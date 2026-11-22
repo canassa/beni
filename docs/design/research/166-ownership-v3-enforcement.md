@@ -19,7 +19,7 @@ real program is never refused. No code changes in this lane.*
   it is still O(n). #2569 closes only when the writers themselves are in place.
 - **v3 has no cache, no interface block and no checked-core block** (`Session.zig:633`, #2549). A build
   under v3 checks `core/` from its sources and reads no cache. Measured whole-process `check` (ReleaseFast,
-  `--jobs=1`, best of 3, load 54 to 78): a one-module program 15 ms → 49 ms, Conduit 64 ms → 257 ms,
+  `--jobs=1`, best of 3, load 54 to 85): a one-module program 15 ms → 49 ms, Conduit 64 ms → 257 ms,
   `bench/corpus` 51 → 106 ms, the todo page 21 → 123 ms. This is the first blocker. It is a slice of its
   own (§6, E1).
 - **What users will see** (§3): 2 963 roots measured. Of 25 real applications, 5 are refused (71
@@ -32,6 +32,12 @@ real program is never refused. No code changes in this lane.*
 - **The real-writes ledger** is 309 of 319, as the brief says. The 10: Conduit 2 and the todo page 1 (the
   entry rule), `FormValidation` 6 (a function held in a list), `browser-tea`'s `Tea.tableFoldl` 1. v3
   also refuses 27 real lines that v1 has no line for (records, `Dict` writes, folds).
+- **Elm's configuration-record idiom is refused everywhere.** An update of a top-level record
+  (`{ Worker.Object.none | … }`, `{ Ui.View.defaultStyle | … }`, `Gpu.Types.deviceDescriptor`) writes a
+  value every caller shares, so v3 refuses it once records are in place: 18 positive fixtures, all 15
+  refused `cloudflare` programs, a bench app and the `gpu` test platform. The fix O1 decided reaches
+  platform APIs: a default record becomes a function (`Worker.Object.none ⊤`), or the program writes
+  `Record.copy`. No copying lowering is proposed for it.
 - **The message is a prototype's** (§3.1): `call call <value>◆ is refused: later-use: …`, "The step 0
   prototype …", one title for every kind of cell. v1's message shows the source and the rewritten line
   with `List.copy`. A slice brings v3's to that level before any user sees it.
@@ -432,7 +438,11 @@ Each lands green on its own. "Nothing emitted moves" means run hashes unchanged.
    `--ownership=` go; core and platform refusals stop builds (§2.2); the v3 refusal fixtures become
    `build/bad`/`check/bad` fixtures with `.diag`; `ownership/` goldens re-recorded; the v3 determinism
    test joins the gates. Writers still copy, so no output changes (§30.7 O4's acceptance).
-   *Done:* gates green, run hashes unchanged, no golden changed but refusals and dumps.
+   *Done:* gates green, no golden changed but refusals and dumps, run hashes unchanged except the
+   `browser-inline` modules whose record verdicts differ between v1 and v3: their records are written
+   in place today through v1's clean bit (`Emit.zig:753`, `:4240`) and move to v3's channel with its
+   hoisted reads, so the emitted module changes where the two disagree though no output does. That
+   count is not measured here; the PR lists each such module.
 6. **E6 — the representation and the in-place lowering, together** (§30.7 O5 on v3). §2.3 to §2.5: the
    writers of `core/List` and `core/Dict` in place, the trie and `$plain()` gone, views `{ $b, $o,
    length }`, constructions and `++` in place, records in place on every platform but `browser` and
@@ -479,7 +489,7 @@ spreads on `browser` and `browser-tea` (O4b).
 
 ## 8. Reproduce
 
-Scratch was `~/.cache/beni-agents/enf183/` (removed). The commands:
+Scratch was `~/.cache/beni-agents/enf183/` (removed); §9 and §10 keep its per-fixture results. The commands:
 
 ```sh
 zig build beni-fmt-check                       # installs zig-out/safe/bin/beni (ReleaseSafe, self-hosted)
@@ -495,3 +505,342 @@ node bench/ownership-sweeps/run.mjs --beni=<accept-every-refusal build> --checke
 The accept-every-refusal build: in `src/own3/Enforce.zig`, `channel.add(…, l.refused, …)` given `false`
 (line 332) and the refusal loop's `if (!l.refused) continue;` made `continue` (line 397), built to its
 own prefix and reverted.
+
+## 9. Appendix: every refused positive fixture
+
+Grouped by the cause of its first refused line. *Lines*: refused lines in the dump. *In place*: the
+verdict of §3.2's measurement-only build (DIFF: shares for real; SAME: the output does not show a
+difference; not run: no runner, or `workers/`).
+
+### unknown (91)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `browser/dom/StatefulNested` | browser | 1 | SAME |
+| `browser/inline/CaseLoader` | platform | 1 | SAME |
+| `browser/inline/NestedStableLoad` | platform | 3 | SAME |
+| `browser/inline/PartialRoutes` | platform | 1 | SAME |
+| `browser/inline/ResearchS3` | platform | 4 | SAME |
+| `browser/inline/ReturnedValidator` | browser-inline | 1 | SAME |
+| `browser/inline/ShapeLoader` | platform | 1 | SAME |
+| `browser/inline/SnapshotFromTable` | platform | 1 | SAME |
+| `browser/inline/TickFresh` | platform | 2 | SAME |
+| `browser/inline/TickInPlace` | platform | 2 | SAME |
+| `browser/inline/ValidatedLoader` | platform | 2 | SAME |
+| `browser/tea/BallMachine` | browser-tea | 125 | DIFF |
+| `browser/tea/ConduitArticleErrors` | browser-tea | 1 | SAME |
+| `browser/tea/ConduitHomeFeedErrors` | browser-tea | 1 | SAME |
+| `browser/tea/ConduitProfileErrors` | browser-tea | 1 | SAME |
+| `browser/tea/ConduitProfileFeedErrors` | browser-tea | 1 | SAME |
+| `browser/tea/DefectInUpdate` | browser-tea | 2 | SAME |
+| `browser/tea/DefectReleasesHost` | browser-tea | 3 | SAME |
+| `browser/tea/ExchangeRows` | browser-tea | 1 | SAME |
+| `browser/tea/InitializationTransfer` | browser-tea | 1 | SAME |
+| `browser/tea/LatestTagger` | browser-tea | 3 | SAME |
+| `browser/tea/LetMarkupHandler` | browser-tea | 3 | SAME |
+| `browser/tea/NavigatePush` | browser-tea | 2 | SAME |
+| `browser/tea/OwnedCommandSend` | browser-tea | 1 | SAME |
+| `browser/tea/PointerInput` | browser-tea | 1 | SAME |
+| `browser/tea/StatefulNested` | browser-tea | 1 | SAME |
+| `browser/tea/StoredBranchPlacement` | browser-tea | 2 | SAME |
+| `browser/tea/TemplateChildren` | browser-tea | 2 | SAME |
+| `browser/tea/TodoPage` | browser-tea | 1 | PLAINFAIL |
+| `browser/tea/VerifyAttributeOrder` | browser-tea | 1 | SAME |
+| `browser/tea/WebGpuInputs` | platform | 7 | SAME |
+| `browser/tea/WebSocketDirect` | browser-tea | 1 | SAME |
+| `browser/tea/WebSocketLifetime` | browser-tea | 3 | SAME |
+| `check/good/AliasAcrossModules` | node | 1 | not run |
+| `emit/release/app/ShapeRecordNames` | platform | 1 | not run |
+| `emit/release/inline/CaseLoader` | platform | 1 | not run |
+| `emit/release/inline/NestedStableLoad` | platform | 3 | not run |
+| `emit/release/inline/RouteCalledElsewhere` | platform | 2 | not run |
+| `emit/release/inline/ShapeLoader` | platform | 1 | not run |
+| `emit/release/inline/SnapshotFromTable` | platform | 1 | not run |
+| `emit/release/inline/TickFresh` | platform | 2 | not run |
+| `emit/release/inline/TickInPlace` | platform | 2 | not run |
+| `emit/release/inline/ValidatedLoader` | platform | 2 | not run |
+| `run/CoreDictRest` | node | 8 | DIFF |
+| `run/CoreListFractionalIndex` | platform | 22 | DIFF |
+| `run/CoreSetRest` | node | 4 | DIFF |
+| `run/EvalOrderLiterals` | node | 1 | SAME |
+| `run/FieldColouringSchema` | node | 30 | SAME |
+| `run/JsonDerivedValues` | node | 2 | DIFF |
+| `run/LetHelperJoinedMethod` | node | 1 | SAME |
+| `run/ListPersistence` | node | 16 | DIFF |
+| `run/MarkdownLimits` | node | 8 | DIFF |
+| `run/PayloadUnreadField` | node | 2 | SAME |
+| `run/PhantomAliasUnifiesByExpansion` | node | 1 | SAME |
+| `run/PtsLiveSiteOrder` | node | 1 | SAME |
+| `run/SanitiserCellLoanKeptApart` | node | 2 | SAME |
+| `run/SanitiserEtaChainApart` | node | 1 | SAME |
+| `run/SanitiserEtaWideTupleApart` | node | 4 | SAME |
+| `run/SanitiserFamilyBaseApart` | node | 6 | SAME |
+| `run/SanitiserFamilyDepthApart` | node | 3 | SAME |
+| `run/SanitiserReturnedClosureApart` | node | 10 | SAME |
+| `run/SanitiserRowOwnWordApart` | node | 1 | SAME |
+| `run/SchemaDeclDepth` | node | 8 | SAME |
+| `run/SchemaDepth` | node | 10 | SAME |
+| `run/SchemaTypeConstructorArgument` | node | 2 | SAME |
+| `run/ShapeRecordNames` | platform | 1 | SAME |
+| `workers/HostFaultFull` | cloudflare | 1 | not run |
+| `workers/HostFaultPut` | cloudflare | 1 | not run |
+| `workers/ObjectAsk` | cloudflare | 2 | not run |
+| `workers/ObjectCounter` | cloudflare | 5 | not run |
+| `workers/ObjectDeep` | cloudflare | 2 | not run |
+| `workers/ObjectDevImport` | cloudflare | 1 | not run |
+| `workers/ObjectHibernate` | cloudflare | 3 | not run |
+| `workers/ObjectHolders` | cloudflare | 2 | not run |
+| `workers/ObjectIsolation` | cloudflare | 3 | not run |
+| `workers/ObjectNoReply` | cloudflare | 3 | not run |
+| `workers/ObjectRefused` | cloudflare | 2 | not run |
+| `workers/ObjectRpc` | cloudflare | 2 | not run |
+| `workers/ObjectSocket` | cloudflare | 2 | not run |
+| `workers/ObjectStorage` | cloudflare | 1 | not run |
+| `workers/ObjectWake` | cloudflare | 4 | not run |
+| `writes/BaseRules` | browser-tea | 1 | not run |
+| `writes/C2SeventeenMessages` | browser-tea | 17 | not run |
+| `writes/DictFold` | browser-tea | 3 | not run |
+| `writes/IndexGuard` | browser-tea | 1 | not run |
+| `writes/ListRows` | browser-tea | 2 | not run |
+| `writes/Pages` | browser-tea | 1 | not run |
+| `writes/StatsConstructors` | browser-tea | 3 | not run |
+| `writes/StatsLists` | browser-tea | 1 | not run |
+| `writes/TagCut` | browser-tea | 9 | not run |
+| `writes/TagHeader` | browser-tea | 4 | not run |
+
+### call (32)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `browser/inline/NestedFoldValue` | browser-inline | 1 | SAME |
+| `repkeys/TopLevel` | node | 3 | not run |
+| `repkeys/Unboxed` | node | 1 | not run |
+| `run/FamilyFunctionRun` | node | 1 | DIFF |
+| `run/NeedAcrossModules` | node | 4 | SAME |
+| `run/NeedCarriedAcrossModulesApart` | node | 1 | SAME |
+| `run/NonRegularMatchRelease` | node | 1 | SAME |
+| `run/SanitiserAltCodes` | node | 4 | SAME |
+| `run/SanitiserAnswerWholeApart` | node | 1 | SAME |
+| `run/SanitiserFunctionResultApart` | node | 3 | SAME |
+| `run/SanitiserHandedWriterApart` | node | 2 | SAME |
+| `run/SanitiserLabelKeepsApart` | node | 1 | SAME |
+| `run/SanitiserLevelCallerNeedApart` | node | 1 | SAME |
+| `run/SanitiserNeedApart` | node | 5 | SAME |
+| `run/SanitiserNeedCarriedCallApart` | node | 1 | SAME |
+| `run/SanitiserNeedCarriedEnvApart` | node | 1 | SAME |
+| `run/SanitiserNeedCarriedFoldApart` | node | 1 | SAME |
+| `run/SanitiserNeedCarriedPartialApart` | node | 1 | SAME |
+| `run/SanitiserNeedCarriedRunnerApart` | node | 1 | SAME |
+| `run/SanitiserNestedPassOn` | node | 2 | DIFF |
+| `run/SanitiserOpenTupleLevelApart` | node | 3 | SAME |
+| `run/SanitiserRecordKeptThenWritten` | node | 4 | DIFF |
+| `run/SanitiserRowBelowRootApart` | node | 4 | SAME |
+| `run/SanitiserRowChainApart` | node | 3 | SAME |
+| `run/SanitiserRowOneKidApart` | node | 2 | SAME |
+| `run/SanitiserRowWiderCallerApart` | node | 2 | SAME |
+| `run/SanitiserRowWildBelowRootApart` | node | 1 | SAME |
+| `run/SanitiserSeenFunctionNeed` | node | 3 | DIFF |
+| `run/SanitiserSuppliedFunctionApart` | node | 4 | SAME |
+| `typekeys/Records` | node | 1 | not run |
+| `writes/B3HelperRecord` | browser-tea | 1 | not run |
+| `writes/NestedFoldValue` | browser-tea | 1 | not run |
+
+### later-use (26)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `browser/inline/TotalCallBranchOwnership` | browser-inline | 3 | SAME |
+| `browser/tea/ConduitEditor` | browser-tea | 47 | not run |
+| `browser/tea/ConduitReader` | browser-tea | 47 | not run |
+| `browser/tea/ConduitTour` | browser-tea | 47 | not run |
+| `browser/tea/ListenerOrder` | browser-tea | 4 | SAME |
+| `browser/tea/LogCommandContext` | browser-tea | 3 | DIFF |
+| `browser/tea/RecordUpdateCompare` | browser-tea | 1 | DIFF |
+| `check/good/StandaloneOwnershipFlag` | node | 1 | not run |
+| `emit/inline/TotalCallBranchForms` | browser-inline | 7 | not run |
+| `emit/inline/TotalCallBranchOwnership` | browser-inline | 3 | not run |
+| `emit/release/app/SpecRecordLambdaUpdate` | node | 2 | not run |
+| `run/BranchValueInPlace` | node | 3 | DIFF |
+| `run/CallbackPairFresh` | node | 1 | SAME |
+| `run/HeldElementInPlace` | node | 1 | DIFF |
+| `run/LetValuePolymorphism` | node | 4 | DIFF |
+| `run/RecordHoistValues` | node | 6 | DIFF |
+| `run/RecordInPlaceValues` | node | 2 | DIFF |
+| `run/SanitiserPatternStoredBackApart` | node | 1 | SAME |
+| `run/SanitiserRecordInnerKept` | node | 6 | DIFF |
+| `run/SanitiserRecordKeptInLiteral` | node | 5 | DIFF |
+| `run/SanitiserRowApart` | node | 1 | SAME |
+| `run/ViewBelowInPlace` | node | 1 | DIFF |
+| `writes/CapW` | browser-tea | 1 | not run |
+| `writes/Conduit` | browser-tea | 47 | not run |
+| `writes/DictSequence` | browser-tea | 4 | not run |
+| `writes/ListEditReads` | browser-tea | 6 | not run |
+
+### supply (15)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `browser/inline/FunctionElements` | browser-inline | 2 | SAME |
+| `browser/tea/DictFoldLeft` | browser-tea | 5 | SAME |
+| `browser/tea/DictFoldRight` | browser-tea | 5 | SAME |
+| `browser/tea/FoldRight` | browser-tea | 5 | SAME |
+| `browser/tea/OpaquePageKeys` | browser-tea | 1 | SAME |
+| `browser/tea/OpaqueUpdate` | browser-tea | 1 | SAME |
+| `browser/tea/Sternhalma` | browser-tea | 1 | PLAINFAIL |
+| `browser/tea/SubscriptionTapFold` | browser-tea | 2 | SAME |
+| `run/SanitiserAnswerHandedOnApart` | node | 6 | SAME |
+| `run/SanitiserFoldKeepsAnswerApart` | node | 1 | SAME |
+| `run/SanitiserHandedBackApart` | node | 8 | SAME |
+| `run/SanitiserLevelCallerSupplyApart` | node | 1 | SAME |
+| `run/SanitiserRecordForwardedInList` | node | 2 | DIFF |
+| `run/SanitiserTraversalApart` | node | 1 | SAME |
+| `writes/B3WrappedUpdate` | browser-tea | 1 | not run |
+
+### escaped (10)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `browser/inline/ModelCallback` | browser-inline | 2 | SAME |
+| `emit/inline/ModelCallback` | browser-inline | 2 | not run |
+| `run/EtaReduceHostValue` | platform | 2 | SAME |
+| `run/ListSanitiserHiddenHolderV2` | platform | 2 | SAME |
+| `run/ListSanitiserHiddenHolder` | platform | 1 | SAME |
+| `run/SanitiserFamilyDepthRunApart` | node | 1 | SAME |
+| `run/SanitiserFamilyJoinBelowApart` | node | 23 | SAME |
+| `run/SanitiserFoldedTypeApart` | node | 1 | SAME |
+| `run/SanitiserGenericClosureApart` | node | 8 | SAME |
+| `run/SanitiserRowNestedLevelApart` | node | 5 | SAME |
+
+### captured (10)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `browser/tea/BikeWars` | browser-tea | 6 | not run |
+| `run/JoinedClosureExclusiveCalls` | node | 2 | SAME |
+| `run/JoinedClosureExclusive` | node | 2 | SAME |
+| `run/JoinedClosureTablesExclusive` | node | 5 | SAME |
+| `run/OnceExclusiveArms` | node | 1 | SAME |
+| `run/SanitiserClosureSlotHolderApart` | node | 1 | SAME |
+| `run/SanitiserLocalFunctionRead` | node | 4 | DIFF |
+| `run/SanitiserOnceLaterRead` | node | 7 | DIFF |
+| `run/SanitiserRowKeptApart` | node | 3 | SAME |
+| `run/SanitiserSplitInClosure` | node | 10 | DIFF |
+
+### disjoint (7)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `browser/dom/KeyedEnds` | browser | 5 | SAME |
+| `browser/tea/KeyedEnds` | browser-tea | 5 | SAME |
+| `run/SanitiserCellCapture` | node | 3 | SAME |
+| `run/SanitiserFamilyApart` | node | 4 | SAME |
+| `run/SanitiserFoldStoredApart` | node | 2 | SAME |
+| `run/SanitiserRowLevelApart` | node | 3 | SAME |
+| `run/SanitiserRowWider` | node | 4 | SAME |
+
+### element (4)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `run/SanitiserLevelResultEscapedApart` | node | 1 | SAME |
+| `run/SanitiserLevelResultFamilyApart` | node | 1 | SAME |
+| `run/SanitiserOperandBeforeSplit` | node | 1 | DIFF |
+| `run/SanitiserPassedTupleRowApart` | node | 1 | SAME |
+
+### limit (3)
+
+| Fixture | Platform | Lines | In place |
+|---|---|---:|---|
+| `check/good/OwnershipAnnotationDag` | node | 0 | not run |
+| `check/good/RequirementBelowDepth512` | node | 0 | not run |
+| `run/EvidenceDagBuildDepth32` | node | 0 | LIMIT |
+
+## 10. Appendix: v1's refusal fixtures under v3
+
+| Fixture | v1 code | v3 |
+|---|---|---|
+| `build/bad/EntryNested` | misplaced_ownership_word | not measured (needs its own flags); a word fixture |
+| `build/bad/EntryNotRecord` | misplaced_ownership_word | not measured (needs its own flags); a word fixture |
+| `build/bad/EntryOnResult` | misplaced_ownership_word | not measured (needs its own flags); a word fixture |
+| `build/bad/EntryOutside` | misplaced_ownership_word | MISPLACED OWNERSHIP WORD |
+| `build/bad/EntryRecordAlias` | misplaced_ownership_word | not measured (needs its own flags); a word fixture |
+| `build/bad/EntryUnknownField` | misplaced_ownership_word | not measured (needs its own flags); a word fixture |
+| `build/bad/everywhere/ConduitArticleErrors` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitBoundTagger` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitCarriedHandler` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitDirectTagger` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitForwardedTagger` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitHomeFeedErrors` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitIdentityTagger` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitLambdaTagger` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitMappedErrors` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitPassedTagger` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitProfileErrors` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitProfileFeedErrors` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitRowErrors` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/ConduitWrappedMarkup` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/EverywhereLaterUse` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/OwnershipEscaped` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/OwnershipLevel` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/RecordMayBeShared` | record_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/everywhere/RecordStillUsed` | record_still_used | RECORD CHANGED WHILE STILL IN USE |
+| `build/bad/inline/ConduitRetainedMarkup` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipAlias` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipBorrowedAppend` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipCaptured` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipConcurrentFiber` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipConcurrentSoon` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipEntryRounds` | ownership_limit | accepted |
+| `build/bad/inline/OwnershipFoldClosure` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipFoldEscape` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipFoldNestedShared` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipFoldSecondKey` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipFoldSharedStart` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipHeldOperand` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipInitCapturedCarried` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipInitCapturedLiteral` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipInitCapturedRecord` | list_still_used,record_may_be_shared,list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipInitCapturedTop` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipLaterUse` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipLimit` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipPending` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipQueuedSnapshot` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipRecursiveChildren` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipRecursiveChildrenUpdate` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipRounds` | ownership_limit | accepted |
+| `build/bad/inline/OwnershipSubscriptionTapAliases` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/OwnershipUnknownTreeResult` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/RecordCallbackKeeps` | record_may_be_shared | RECORD CHANGED WHILE STILL IN USE |
+| `build/bad/inline/RecordConstructorValue` | record_still_used | RECORD CHANGED WHILE STILL IN USE |
+| `build/bad/inline/RootsPayloadRecord` | record_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/inline/RootsSharedRecord` | record_still_used | LIST CHANGED WHILE STILL IN USE |
+| `build/bad/TrustedTypesRaw` | - | not measured (needs its own flags); a word fixture |
+| `check/bad/core/MisplacedOwnershipWord` | misplaced_ownership_word | MISPLACED OWNERSHIP WORD |
+| `check/bad/core/MisplacedResultSelector` | misplaced_ownership_word | MISPLACED OWNERSHIP WORD |
+| `check/bad/inline/BridgeBlockResult` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/BridgeCallbackReturnsParameter` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/BridgeCaptureOperand` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/BridgeCaptureResult` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/BridgeCaseResult` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/BridgeFoldBorrow` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/BridgeRecursiveCapture` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/CapturedSubscriptionShared` | list_still_used | accepted |
+| `check/bad/inline/FunctionElementBorrowed` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/FunctionElementShared` | list_still_used,top_level_list_changed | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/InPlaceLaterUse` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/ListFormsShared` | top_level_list_changed,list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/ListPersistenceShared` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/ListPrependShared` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/ListSpreadShared` | list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/NeedMessage` | list_still_used,list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/OwnershipLimitPessimistic` | ownership_limit,list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/RecursiveUnknownFunction` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/RefConstructShared` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/RefUpdateShared` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/SchemaConversionShared` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/SchemaRuntimeCapturedList` | list_may_be_shared | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/inline/UnknownCalleeShared` | list_may_be_shared,list_still_used | LIST CHANGED WHILE STILL IN USE |
+| `check/bad/InvalidOwnershipSummarySize` | invalid_ownership_summary_size,ownership_summary_size | INVALID OWNERSHIP SUMMARY SIZE |
+| `check/bad/OwnershipTypeWordOutsidePlatform` | misplaced_ownership_word | MISPLACED OWNERSHIP WORD |
+| `check/bad/OwnershipWordOutsidePlatform` | misplaced_ownership_word | MISPLACED OWNERSHIP WORD |
+| `check/good/markup/RawAttribute` | - | accepted |
