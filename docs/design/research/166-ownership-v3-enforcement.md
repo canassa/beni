@@ -177,7 +177,7 @@ warm, compare with cold).
 | Platform | Change |
 |---|---|
 | `node` | `Rt.beni:36` `elements` reads a view's `$b`/`$o`; nothing else (0 refusals) |
-| `cloudflare` | 0 refusals in the platform. 15 of its 21 corpus programs are refused, 12 of them at `{ Worker.Object.none \| … }` (an update of the platform's top-level record) and the `call` of a writer that goes out of sight. The top-level record becomes a function (`none ⊤`), the fix §30.7 O1 decided for a top-level value; the programs follow |
+| `cloudflare` | 0 refusals in the platform. 15 of its 21 corpus programs are refused, every one at `{ Worker.Object.none \| … }` (an update of the platform's top-level record); 8 have no other refusal, 7 also refuse a function that writes its parameter and goes out of sight. The top-level record becomes a function (`none ⊤`), the fix §30.7 O1 decided for a top-level value; the programs follow |
 | `browser-inline` | the `"lists"` key goes; its records move from v1's channel to v3's; 0 refusals in the platform, 8 of 150 corpus pages refused |
 | `browser-base`, `html` | nothing (0 refusals) |
 | `browser`, `browser-tea` (out of scope) | keep compiling: the `$plain()` readers of §2.3, and the platform refusals of §2.2 that stop builds. Records stay spreads (O4b) |
@@ -257,7 +257,7 @@ five Gpu limits.
 **Positive fixtures, by platform** (refused of measured): `node` 96 of 1 115; `browser-tea` 53 of 358;
 projects with their own platform 24 of 218; `cloudflare` 15 of 21; `browser-inline` 8 of 150; `browser`
 2 of 77. By first cause: unknown 91 (most at a top-level value or the entry), call 32, later-use 26,
-supply 15, escaped 10, captured 10, disjoint 7, element 4, limit 3. 20 of them update a top-level record
+supply 15, escaped 10, captured 10, disjoint 7, element 4, limit 3. 18 of them update a top-level record and 6 write a top-level list
 (`{ defaults | … }`), the idiom of Elm's configuration records; v1 refuses it too where it writes records
 in place (`build/bad/everywhere/RecordTopLevel`).
 
