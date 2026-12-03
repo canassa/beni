@@ -1,0 +1,46 @@
+-- run: a `case` whose value nothing reads (a block's statement), with a
+-- record written in place in one arm (#2748; backend.md §4, *A discarded
+-- value is a statement*; ownership-checker.md §31.10, *The optimiser
+-- barrier*). The case is pure, so lowering lists its statements for the
+-- release optimiser to drop, but the arm's store is an update the optimiser
+-- keeps: the release in-place build kept the `if` and dropped the binding of
+-- the scrutinee `List.head [ 5, 6 ]` it reads, and the arm read a name
+-- nothing declared. A discarded statement goes only when nothing kept reads
+-- what it binds, so the binding stays. The earlier bindings and the suspending fold make the dangling name one that
+-- throws; `.in-place` builds it with its records written in place.
+import Dict exposing (Dict)
+import Io
+import List
+import Node exposing (Program)
+import String
+import Task
+
+
+type alias W =
+    xs : List Int
+    n : Int
+
+
+go : ⊤ → List String
+go ⊤ =
+    m = List.length [ 1, 2 ]
+    d = Dict.fromList [ ( 1, [ 3 ] ), ( 2, [ 4 ] ) ]
+    case List.head [ 5, 6 ] of
+        Just h →
+            w = { xs = [ 7 ], n = 0 }
+            if h < 0 then
+                w2 = { w | n = 1 }
+                ⊤
+
+        Nothing →
+            ⊤
+    if Dict.size d > 1 then
+        k = List.foldl [ 8, 9 ] 0 λj acc →
+            Task.yieldNow ⊤
+            acc + j
+        ⊤
+    [ String.fromInt m ]
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines (go ⊤)

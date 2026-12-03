@@ -1,0 +1,42 @@
+-- run: a discarded `case` on a tuple whose first part every call fixes
+-- (#2748; backend.md §4, *A discarded value is a statement*, §9). Lowering
+-- lists the case's statements as pure; the release specialiser folds the
+-- test `n === 1` and writes the arm in the enclosing list, where it is not
+-- listed, and the release optimiser dropped the binding of the scrutinee
+-- `List.head xs` it reads: a plain `--release` threw. A discarded statement
+-- goes only when nothing kept reads what it binds. The eleven extra
+-- parameters make the dangling name one that throws.
+import Io
+import List
+import Node exposing (Program)
+import String
+
+
+probe : Int, List Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int → Int
+probe n xs p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 =
+    case ( n, List.head xs ) of
+        ( 1, Just h ) →
+            y =
+                case List.head [ h, 3 ] of
+                    Just q →
+                        q
+
+                    Nothing →
+                        0
+            ⊤
+
+        ( 1, Nothing ) →
+            z = n + 2
+            ⊤
+
+        ( _, _ ) →
+            ⊤
+    List.length xs + p0 + p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ String.fromInt (probe 1 [ 4 ] 2 3 4 5 6 7 8 9 10 11 12)
+        , String.fromInt (probe 1 [ 5, 6 ] 3 4 5 6 7 8 9 10 11 12 13)
+        ]
