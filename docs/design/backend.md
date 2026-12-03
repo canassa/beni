@@ -7352,6 +7352,68 @@ app's bytes did not move. Fixtures: `emit/release/core/InlineOnce` (a loop, an e
 call, and the four that are not taken in), `emit/release/split/EmptyPage`, `run/InlineOnceOrder`
 (red before the argument rule above: an argument whose parameter nothing read lost its effect).
 
+**A chain of functions called once** (*added 2026-12-03*, #2744). Every declaration is lowered
+where it stands, and a candidate's body is lowered again in each caller. In a chain of n functions,
+each called once by the next, the own part of link i therefore held the i links under it. The module
+held n²/2 bodies, and every part but the last was dropped. A chain of 4 000 links took 26 s and
+9 GiB, where the development build takes 0.05 s: the specialiser sizes its tables by the module's
+nodes, the dead ones too. **So the own part of a candidate that is dropped stops 8 bodies deep**
+(`Lower.inline_keep_depth`). Deeper, where it would write again a body that was written in place
+before, it leaves the call standing (`Lower.leavesCall`).
+
+- **Which part.** The own part of a candidate that is no loop, whose one call passes atoms and
+  stands in a function where the rule above takes it in: its body is an expression, or its call is
+  in tail position of a caller whose body is statements (`Lower.inline_sure`). Such a part is not
+  written, so what it holds reaches no output. Every other part holds every body, as before: a
+  declaration that is no candidate, a loop, a candidate whose call is not taken in.
+- **Which body.** One that was written in place before by the same entry: where a value is read,
+  in tail position of a function that is no loop or of one that is, or where its value is
+  discarded; and in a caller that may suspend or in one that cannot. The first writing of a body is
+  never left out, so every order that lowering discovers is the order it was. A body entered the
+  same way takes in and names the same functions. A safety build checks that at every body written
+  in place (`Lower.inlineEnd`), so the parts that are dropped are the parts that were dropped.
+- **How deep.** 8 bodies. No program of the corpus nests candidates more than 4 deep (7 720
+  lowered modules of the release builds of `emit/`, `run/` and `browser/`: 3 337 at depth 1, 2 087
+  at 2, 1 525 at 3, 771 at 4; `workers/` and `bench/corpus` reach 3), so each of them is lowered
+  node for node as before, and no byte of their output moves.
+
+A call left standing counts as taken in. It names its callee only when its part is written after
+all, which happens when a caller is lowered in a way the first condition does not read: a body
+written in place where its value is discarded, whose `if` is then a conditional expression and
+whose tail call a call. The callee is then written too (`Lower.keepLeftCalls`), and the chain
+comes out as functions of 8 links that call each other: the same values, cut where the one
+function was. This is the one program shape whose bytes move, and only for a chain deeper than 8
+(`run/InlineOnceChainKept`). `Lower.inlineTarget` also asks a flag where it scanned the list of
+open bodies at every call.
+
+**What changes for a chain deeper than 8, and nothing else does.** A dropped part reports no
+`nesting_too_deep` of its own; the part that is written holds the same nesting and reports it
+(#2757). The specialiser's copy limit, which counts the module's nodes, no longer counts the dead
+ones. Local names are numbered in another order, which no output reads.
+
+**What it does not bound.** The part that is written still holds every body, written by
+recursion: a chain of 32 000 links overflows the native stack (#2758). A chain that this rule does
+not take in — a link called with an expression, or a statement body called where its value is
+read — is written by specialisation, whose growth is #352's.
+
+**Measured** on 2026-12-03, ReleaseFast, `--jobs=1`, a chain `f{i} x = f{i-1} x + 1` and a `main`
+that prints its end; time, peak memory, user instructions:
+
+| links | development build | `--release` before | `--release` after |
+|---|---|---|---|
+| 300 | 0.03 s, 18 MiB | 0.08 s, 91 MiB, 287 M | 0.02 s, 40 MiB, 58 M |
+| 1 500 | 0.02 s, 26 MiB | 0.91 s, 1 212 MiB, 6 589 M | 0.04 s, 74 MiB, 203 M |
+| 4 000 | 0.05 s, 38 MiB | 26.29 s, 9 323 MiB, 50 955 M | 0.09 s, 118 MiB, 506 M |
+| 16 000 | 0.18 s, 120 MiB | | 0.30 s, 374 MiB |
+
+The bytes written are the same at each size. Every `build` the corpus walker makes (`emit/`, both
+passes of `run/`, `browser/`: 6 324 builds) and the `--release` build of each project under
+`examples/` and `workers/` and of `bench/corpus`, run with the compiler before the change and
+after: the same exit code, diagnostics and output tree each time. Fixtures: `emit/release/InlineOnceChain` (nine chains of twenty links,
+recorded before the change), `run/InlineOnceChain`, `run/InlineOnceChainKept` (a part that left a
+call standing and is written), and `test-perf`'s *chains of functions called once* (a ratio of
+3.66 before, 1.81 after).
+
 **Once the whole program is in view** (*added 2026-10-02*; the empty page's study, ledger step
 18, which priced every runtime function called once at 112 brotli bytes). The rule above runs in
 `Lower`, one module at a time, before whole-program specialisation: it cannot take in a `pub`
