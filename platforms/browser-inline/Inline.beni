@@ -1326,8 +1326,8 @@ forTemplate html =
 --| `parent` before `end` (null: its last children), made to agree with `list` (`browser-inline.md` §9, amended
 --| 2026-11-23). An item's key is its position when `key` is undefined, the
 --| item itself when it is null — a `String`, a number, a `Char`, a `Bool` or
---| an `Order`, whose identity is its value: the lowering compiles a `For`
---| keyed by reference over no other item (§9, amended 2026-11-27) — and what
+--| an `Order`, whose identity is its value: the checker refuses a `For`
+--| keyed by reference over any other item (`language.md` §11.9) — and what
 --| `key` gives of it otherwise. Each
 --| item takes the row its key had, or, past the rows of that key, a new
 --| one `make` gives: rows that share a key are matched in order, by rank.

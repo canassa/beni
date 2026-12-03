@@ -1,11 +1,12 @@
--- A `For` keyed by reference over records (browser-inline.md §9, amended
--- 2026-11-27): the runtime would match the rows by keeping each record and
--- comparing its identity, which an update that writes the record in place
--- keeps where a copy makes another, so the page would show another thing
--- in the build users get than in the one that copies (`boundary.md`
--- §9.4.8). Class 1 (§5), refused at the `For`, naming a key function and
--- position. Over a `String`, a number, a `Char`, a `Bool` or an `Order`,
--- identity is the value, and the same `For` builds (`browser/inline/ForShapes`).
+-- A `For` keyed by reference over records: the runtime would match the
+-- rows by keeping each record and comparing its identity, which an update
+-- that writes the record in place keeps where a copy makes another
+-- (`boundary.md` §9.4.8). `browser-inline` refused it at the `For` until
+-- 2026-12-03 (`browser-inline.md` §9, amended 2026-11-27); since then the
+-- checker refuses it first, in every platform (`language.md` §11.9:
+-- `for_keyed_by_reference`), and the lowering asserts it never sees one.
+-- Over a `String`, a number, a `Char`, a `Bool` or an `Order`, identity is
+-- the value, and the same `For` builds (`browser/inline/ForShapes`).
 import Html exposing (Html)
 import Tea
 

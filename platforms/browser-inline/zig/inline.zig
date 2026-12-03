@@ -1263,18 +1263,14 @@ const RowBuild = struct {
         const tree = pg.tree;
         const cx = pg.cx;
         const f = tree.for_(n);
-        // By reference over items that are not primitive-`eq`, the rows are
-        // matched by the items' identity, which would keep each item from
-        // one pass to the next, and an item written in place keeps its
-        // identity where a copy makes another (§9, amended 2026-11-27;
-        // `boundary.md` §9.4.8).
-        if (f.mode == .reference and !f.item_is_primitive) return cx.notImplemented(n,
-            \\A limit of the compiler: `browser-inline` does not compile a `For` keyed by reference yet
-            \\when its items are not a `String`, a number, a `Char`, a `Bool` or an `Order`: it would
-            \\match the rows by keeping each item and comparing its identity, which a write in place
-            \\keeps (`docs/design/browser-inline.md` §9; §5, class 1). Key the rows by a key function,
-            \\`keyed={.id}`, or by position, `keyed={False}`.
-        );
+        // By reference, the rows are matched by the items' identity, which
+        // keeps each item from one pass to the next; an item written in
+        // place keeps its identity where a copy makes another (§9, amended
+        // 2026-11-27 and 2026-12-03; `boundary.md` §9.4.8). The checker
+        // refuses a `For` keyed by reference over any item that is not
+        // primitive-`eq` (`unkeyed_for`, `for_keyed_by_reference`;
+        // `language.md` §11.9), so it never reaches a lowering.
+        std.debug.assert(f.mode != .reference or f.item_is_primitive);
         const row = tree.row(f.row);
         if (row.kind == .lambda) if (cx.programBranch(n)) |br| return branchRow(pg, n, br, scope);
         if (row.kind == .function) return namedRow(pg, n, scope, "a `For`", true);
