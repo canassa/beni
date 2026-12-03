@@ -5430,12 +5430,18 @@ hold the programs, and `ordering_test.zig` the second with its two `let` binding
   function (`frontend.md` §9.7) that is not a function is the unification's `type_mismatch`, naming
   `keyed` and its three forms. `keyed={True}`, bare `keyed` and `keyed={False}` are modes and are
   not typed.
-- **`unkeyed_for`**, a `warning`, for a `For` with no `keyed` in a module of the root package: at the
-  declaration's boundary, if `a` is not a primitive-`eq` type — a record, a custom type, a variable —
-  the warning is reported at the `For`, naming `keyed={…}` and `keyed={True}`. *Amended 2026-09-29:* the
-  `keyed={…}` it names is one the item has — `keyed={.id}`, else the first primitive-`eq` field of
-  a record item by name text — and, for an item that is not a record or has no such field, a key
-  function, `keyed={λitem -> …}`.
+- **`unkeyed_for`** and **`for_keyed_by_reference`**, both `error`s, for a `For` keyed by reference,
+  in a module of any package (*amended 2026-12-03, the owner, #2504; they were the one warning
+  `unkeyed_for`, for the root package only*): at the declaration's boundary, if `a` is not a
+  primitive-`eq` type — a record, a list, a tuple, a custom type, an opaque type, a variable that is
+  not `number`-kinded — the error is reported at the `For` tag. The form's mode picks the code: no
+  `keyed` is `unkeyed_for`, bare `keyed` and `keyed={True}` are `for_keyed_by_reference`; a key
+  function and `keyed={False}` are never refused. The message prints the item type, names the two
+  modes left — by key and by position — and hints the key one the item has: `keyed={.id}`, else the
+  first primitive-`eq` field of a record item by name text, and, for an item that is not a record or
+  has no such field, a key function, `keyed={λitem -> …}` (*amended 2026-09-29*). The `item`
+  obligation's flag says the mode is by reference; the `informational` switch no longer gates it.
+  A still-unknown item at the boundary counts as not primitive-`eq`, as `key(k)` does.
 
 **`Show`**, likewise: `when : Maybe a`; `fallback : H m`; the body a row as `For`'s, arity 1 only;
 `keyed={f}` as `For`'s, with the same `key(k)` obligation. Bare `keyed` and `keyed={True}` are the
@@ -5474,7 +5480,7 @@ node in instruction order:
 | event | the event row; the form (`message` or `payload`); the extractor, as an `ext` term when the row has one |
 | hole | the kind (`text`, `html`, `maybe_html`, `list_html`) and, for `text`, the stringification (`string`, `number`, `char`, `bool`) |
 | component | nothing new: its site is an ordinary §13 site |
-| `For` | the mode (`key`, `position`, `reference`); whether the item type is primitive-`eq` (`true` makes reference keying value keying, which a lowering may exploit); the row's arity |
+| `For` | the mode (`key`, `position`, `reference`); whether the item type is primitive-`eq` (always `true` in the `reference` mode since 2026-12-03, which is value keying, and a lowering may exploit it; any other item type has `key` or `position`); the row's arity |
 | `Show` | the mode (`key`, `identity`); whether the value's type is primitive-`eq` |
 
 The row facts themselves — `void`, the namespace, `property`, `stateful`, `url`, `raw`, `classes`,
@@ -5579,14 +5585,15 @@ region named:
 | `untyped_event_attribute` | the quoted name | that a page runs an `on…` attribute as script, and the typed event attributes (the owner's refusal, `language.md` §11.5) |
 | `untyped_srcdoc_attribute` (*added 2026-09-29*) | the quoted name | that a page runs a `srcdoc` document, scripts included, and that a frame's document is loaded from a URL (the owner's decision, `language.md` §11.5). *Amended 2026-11-05:* and the typed `srcdoc` with a constant `sandbox` without `allow-same-origin` as the first fix |
 | `srcdoc_without_sandbox` (*added 2026-11-05*) | the typed `srcdoc` name | which of the three it is — no `sandbox`, a `sandbox` from a value, a `sandbox` with `allow-same-origin` — that the frame's scripts would then run with the page's origin, and a constant `sandbox` as the fix (the owner's decision, Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2; `language.md` §11.5) |
-| `unkeyed_for` (warning) | the `For` tag | the item type and the two ways to silence it |
+| `unkeyed_for` (*warning until 2026-12-03, an error since*) | the `For` tag | the item type and the two modes left, by key and by position |
+| `for_keyed_by_reference` (*added 2026-12-03*) | the `For` tag | the item type and the two modes left, by key and by position |
 | `raw_markup_attribute` (warning) | the attribute | that the value is written as markup, unescaped |
 
 *Renamed the same day, before anything was built:* `for_key_not_primitive` is `key_not_primitive`,
 because `Show` shares it; `invalid_for_keyed` is `invalid_keyed` and is lowering's, read from the
 value's shape (`frontend.md` §9.7), with a non-function the unification's `type_mismatch` (§25.4).
 
-Warnings are reported only for modules of the root package, as `ambiguous_method_receiver` is, and
+Warnings are reported only for modules of the root package, as `ambiguous_method_receiver` is (`unkeyed_for` was one until 2026-12-03 and is an error now), and
 are cached and replayed with the entry like every warning (`fast-compiler.md` §8).
 
 *Amended 2026-11-05 (Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2; #2016):* `srcdoc_without_sandbox` is decided from the syntax alone, like a quoted `on…` name (§25.9's *As built*, below). After an element's items, the generator looks for a typed attribute named `srcdoc` that resolved in the vocabulary. When there is one, it reads every item named `sandbox`, typed or quoted, ASCII case folded: an item whose value is not a constant (`frontend.md` §9.7) is a fault, and so is a string constant whose tokens, split on ASCII whitespace, hold `allow-same-origin`, ASCII case folded. No item named `sandbox` is a fault too. Each fault is a `markup_fault` node at the `srcdoc` name, reported when the solver reaches it, one per element. A bare `sandbox` and a number are constants that hold no token: their own fault or `type_mismatch` is the one message. An element the vocabulary does not know, or a `srcdoc` it does not declare there, is that error and nothing more. The rule needs no type, so it adds no obligation.
@@ -5611,7 +5618,7 @@ superseded. Where the text left a choice, the smallest reading, and these are th
 - **The four obligations, and two more.** `renderable`, `handler`, `attr_form` and `row` are
   §25.4's; `key` is `For`'s and `Show`'s `key(k)`; and **`item`**, decided like `key`, records
   whether a `For`'s item or a `Show`'s value is primitive-`eq` (§25.7's flag) and, for a `For`
-  with no `keyed` in a module of the root package, is the `unkeyed_for` warning when it is not.
+  that is keyed by reference in a module of any package, is `unkeyed_for` or `for_keyed_by_reference` when it is not (*amended 2026-12-03*).
   A `number`-kinded variable or rigid counts as primitive-`eq`, since `Int` and `Float` both are.
   Each obligation's boundary rule is taken at §8.1's step 3 with `try`'s defaults, on the list of
   the frame at its owner's rank, because three of them unify; none reaches step 7.
@@ -6325,7 +6332,7 @@ its callback, so it happens at every step" — and for `foldr` the last paragrap
 hints print an argument (§29.4); one that cannot be printed is `(…)`, and a construction of more
 than eight elements prints its first eight and `…`.
 
-The escape is the binding (rule 7: a warning names how to silence it, as `unkeyed_for` and
+The escape is the binding (rule 7: a warning names how to silence it, as `raw_markup_attribute` and
 `suspicious_argument_order` do). A deliberate prepend onto a list that stays short — a path of a
 few keys, a queue of pending commands — names its new list, and the line reads as the one-off it
 is.

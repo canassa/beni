@@ -815,7 +815,7 @@ beni over `Js` in `Inline.beni`:
     are thrown away). The key is kept in a field of the region's state apart from the arm's
     number, so no key value can be taken for an arm number. `set` runs at every pass of the
     entry, kept or new: nothing is skipped because `v` is the same object (rule 8).
-  - **By identity** (`keyed`, `keyed={True}`), an item an arm wrote in place is the same object,
+  - **By identity** (`keyed`, `keyed={True}`; this is a `Show`, which is not restricted as a `For` is, §11.18), an item an arm wrote in place is the same object,
     so the body is not remounted where `browser-tea` remounts it: the table of `language.md`
     §11.18 read with §9's *Identity*, and the same listed difference as a `For` keyed by
     reference. By key, the two agree.
@@ -2340,7 +2340,7 @@ a `Dict`, `Dict.keyAt`, the index from key to entry pair, and how the bar is rea
 The simple form is S2c's row unit with none of S2d's edits:
 
 - **What it compiles.** A `For` over a `List`, keyed by a key function, by position
-  (`keyed={False}`) or by reference, whose row function is a lambda whose body is one element
+  (`keyed={False}`) or by reference (over simple items only, `language.md` §11.9), whose row function is a lambda whose body is one element
   written in place (after any `let`s). The `For` is the only child of its parent element, or the
   children after it are plain elements, the first of which its rows stand before; text or
   elements may come before it. Its `each` may be any expression: a model path or a list `view`
@@ -2367,9 +2367,11 @@ The simple form is S2c's row unit with none of S2d's edits:
   own attributes are written, and a control whose value changes (a `select`) and the `For` that is
   its only child are one binding of both their read sets, the rows first, so its `value` chooses
   among the options its rows make whichever write reaches either (`browser/inline/ForSelectValue`).
-  Keyed by reference, an item an arm wrote in place is the same object, so its row is kept: the
-  table of `language.md` §11.9 (*the very same item value is in both lists*), where `browser-tea`
-  made a new row.
+  Keyed by reference — which `language.md` §11.9 allows over simple items only (*amended 2026-12-03*,
+  #2504: a record, list or other item is `unkeyed_for` or `for_keyed_by_reference`) — an item is a
+  string, a number, a character, a boolean or an order, which an arm cannot write in place, so the
+  identity is the value and `browser-tea` agrees. For any other item the page says a key or a
+  position.
 - **Row events.** A row's event goes through the program's dispatcher (§8.3, amended
   2026-11-05): the row's `set` evaluates the event's handler value with the row's values, as a
   binding evaluates any value (§8.2, #466), and the listener hands the dispatcher that message —

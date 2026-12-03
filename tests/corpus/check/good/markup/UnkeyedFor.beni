@@ -1,9 +1,9 @@
--- `unkeyed_for` (language.md §11.9, checker-v2.md §25.4): a `For` over
--- records that says nothing about its keying is warned about at its tag
--- (18:10), because an edited record is a new value and its row would be
--- rebuilt. It is a warning, so the module still checks. Over a `String`,
--- identity is equality and there is nothing to say; `keyed={True}` says
--- identity is meant; a key says how rows are matched.
+-- `keyed` is optional over simple values and nowhere else (language.md
+-- §11.9, amended 2026-12-03). A `For` over a `String`, an `Int`, a
+-- `Float`, a `Char`, a `Bool` or an `Order` may leave `keyed` out or write
+-- `keyed={True}`, because identity on those is equality. Over records the
+-- two modes left are by key and by position, and both check. The refused
+-- shapes are in `check/bad/markup/`.
 import Html exposing (Html)
 
 
@@ -12,11 +12,14 @@ type alias Todo =
     label : String
 
 
-pub view : List Todo, List String → Html msg
-view todos tags =
+pub view : List Todo, List String, List Int, List Bool → Html msg
+view todos tags counts flags =
     <div>
-        <For each={todos}>{λt → <p>{t.label}</p>}</For>
         <For each={tags}>{λt → <p>{t}</p>}</For>
-        <For each={todos} keyed>{λt → <p>{t.label}</p>}</For>
+        <For each={tags} keyed>{λt → <p>{t}</p>}</For>
+        <For each={tags} keyed={True}>{λt → <p>{t}</p>}</For>
+        <For each={counts}>{λn → <p>{String.fromInt n}</p>}</For>
+        <For each={flags} keyed>{λb → <p>{if b then "y" else "n"}</p>}</For>
         <For each={todos} keyed={.id}>{λt → <p>{t.label}</p>}</For>
+        <For each={todos} keyed={False}>{λt → <p>{t.label}</p>}</For>
     </div>

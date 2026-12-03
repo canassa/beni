@@ -312,27 +312,48 @@ pub fn keyNotPrimitive(r: *Report, region: Bir.Inst.Index, v: ?Var) Error!void {
     try emit(r, .key_not_primitive, .@"error", region, null, &out);
 }
 
+/// The two modes a `For` over items that are not simple values has left
+/// (language.md §11.9), in plain words, and the hint toward a key.
 /// `field` is a primitive-`eq` field of a record item to suggest keying by;
 /// without one, the hint suggests a key function.
-pub fn unkeyedFor(r: *Report, region: Bir.Inst.Index, token: u32, item: Var, field: ?[]const u8) Error!void {
-    var out: std.Io.Writer.Allocating = .init(r.gpa);
-    defer out.deinit();
-    const w = &out.writer;
-    w.writeAll("This `<For>` says nothing about how its rows are keyed, and its items are:\n\n    ") catch return error.OutOfMemory;
-    try writeType(r, w, item);
+fn forModes(w: *std.Io.Writer, field: ?[]const u8) Error!void {
     w.writeAll(
+        \\Say how its rows are kept when the list changes. There are two ways:
         \\
-        \\
-        \\so each row is kept by the item's identity. An item that is edited is a new
-        \\value, so its row is rebuilt, and focus and input inside it are lost.
+        \\  - by key, which keeps the row of each key wherever it moved
+        \\  - by position, `keyed={False}`, which keeps the row at each position,
+        \\    whatever item is there now
         \\
         \\
     ) catch return error.OutOfMemory;
     if (field) |f| {
-        w.print("Hint: key the rows, `keyed={{.{s}}}`, ", .{f}) catch return error.OutOfMemory;
+        w.print("Hint: key the rows by a field, `keyed={{.{s}}}`.", .{f}) catch return error.OutOfMemory;
     } else {
-        w.writeAll("Hint: key the rows by a `String` or an `Int` computed from each item, `keyed={λitem → …}`, ") catch return error.OutOfMemory;
+        w.writeAll("Hint: key the rows by a `String` or an `Int` computed from each item,\n`keyed={λitem → …}`.") catch return error.OutOfMemory;
     }
-    w.writeAll("or say that identity is meant, `keyed={True}`.") catch return error.OutOfMemory;
-    try emit(r, .unkeyed_for, .warning, region, token, &out);
+}
+
+/// A `For` over items that are not simple values and has no `keyed`.
+pub fn unkeyedFor(r: *Report, region: Bir.Inst.Index, token: u32, item: Var, field: ?[]const u8) Error!void {
+    var out: std.Io.Writer.Allocating = .init(r.gpa);
+    defer out.deinit();
+    const w = &out.writer;
+    w.writeAll("This `<For>` has no `keyed`, and its items are:\n\n    ") catch return error.OutOfMemory;
+    try writeType(r, w, item);
+    w.writeAll("\n\nOnly a `For` over " ++ primitives ++ " may leave `keyed` out.\n\n") catch return error.OutOfMemory;
+    try forModes(w, field);
+    try emit(r, .unkeyed_for, .@"error", region, token, &out);
+}
+
+/// A `For` over items that are not simple values and is keyed by
+/// reference: bare `keyed` or `keyed={True}`.
+pub fn forKeyedByReference(r: *Report, region: Bir.Inst.Index, token: u32, item: Var, field: ?[]const u8) Error!void {
+    var out: std.Io.Writer.Allocating = .init(r.gpa);
+    defer out.deinit();
+    const w = &out.writer;
+    w.writeAll("This `<For>` keeps its rows by reference, `keyed={True}`, and its items are:\n\n    ") catch return error.OutOfMemory;
+    try writeType(r, w, item);
+    w.writeAll("\n\nWhether an edited item is the same value or a new one is not something the\nprogram says, so which rows are kept could not be told from the code. Only a\n`For` over " ++ primitives ++ " may be keyed by reference.\n\n") catch return error.OutOfMemory;
+    try forModes(w, field);
+    try emit(r, .for_keyed_by_reference, .@"error", region, token, &out);
 }
