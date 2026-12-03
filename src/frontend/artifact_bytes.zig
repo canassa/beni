@@ -135,8 +135,13 @@ pub const magic = "BENIFE\x00\x00";
 /// `prepended` and the stored callback (ownership-v2.md §2.13.6) — three new
 /// word bits in a declaration's v2 column, and `misplaced_ownership_word`
 /// has two new readings, which shifted the later ones.
-/// 28 (2026-10-30): declaration rows retain compile-time text import paths.
-pub const format_version: u32 = 28;
+/// 28 (2026-11-04): ASCII synonyms no longer produce spelling diagnostics.
+/// 29 (2026-11-04): remove the unreachable star_in_type parse construct.
+/// 30 (2026-11-05): `^^` (language.md §6.5) — `Token.Tag` gained
+/// `op_caret_caret` and `Ast.Node.Tag` `int_pow`, which shifted later tags.
+/// 31 (2026-12-03): a declaration row retains its compile-time text import
+/// path (`language.md` §5.5), one more word.
+pub const format_version: u32 = 31;
 
 /// The sections, in this order and no other (`fast-compiler.md` §8).
 ///
@@ -893,6 +898,7 @@ test "the row encoder's widths are the structures', with the padding gone" {
     // 110 since it carries the v2 column, two words, and the type word.
     // 118 since it carries its spread chains' range, two words.
     // 122 since it carries its raised ownership summary size, one word.
+    // 126 since it carries its text import path, one word.
     try testing.expectEqual(@as(u32, 126), rowBytes(Bir.Decl));
     // 21 since a constructor carries its `failure` mark.
     try testing.expectEqual(@as(u32, 21), rowBytes(Bir.Ctor));

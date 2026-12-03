@@ -97,7 +97,16 @@ pub const magic = "BENIIFC\x00";
 /// ownership-checker.md §16.7 (c)).
 /// 18: a type row's byte 30 and a hidden row's byte 22 carry the type word,
 /// a constructor row's byte 25 its `failure` mark (ownership-v2.md §2.13.6).
-pub const format_version: u32 = 18;
+/// 19: a vocabulary row's bit 30 marks a refused declaration (checker-v2.md §25.2).
+/// 20: Wire obligations and projected paths.
+/// 21: native realm classes and evaluated realm masks.
+/// 22: realm-only dependencies may name unresolved scheme variables.
+/// 23: an effect class word carries `erased` in bits 10-11
+/// (transparent-effects-proposal.md §14.3 rule 6, amended 2026-11-08).
+/// 24: a type row's byte 31 and a hidden row's byte 23 carry the derived
+/// rows' `impure` bits, `eq` in bit 0 and `compare` in bit 1 (checker-v2.md
+/// §26, amended 2026-11-09).
+pub const format_version: u32 = 24;
 
 /// The columns, in this order and no other (`hidden_types` since
 /// format 4, the vocabulary tables since format 8, `checker-v2.md` §14.2,
@@ -134,7 +143,7 @@ pub const Column = enum(u32) {
             .values => 12,
             .types => 36,
             .ctors => 28,
-            .schemes => 20,
+            .schemes => 24,
             .term_tags => 1,
             .term_lhs, .term_rhs, .extra, .symbols => 4,
             .type_refs => 16,
@@ -392,6 +401,7 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
             row[28] = @backingInt(t.eq.status);
             row[29] = @backingInt(t.compare.status);
             row[30] = @backingInt(t.own_kind);
+            row[31] = impureBits(t.eq, t.compare);
         }
     }
     {
@@ -411,12 +421,13 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
     {
         const out = bytes[offsets_of[@backingInt(Column.schemes)]..];
         for (iface.schemes, 0..) |s, i| {
-            const row = out[i * 20 ..][0..20];
+            const row = out[i * 24 ..][0..24];
             std.mem.writeInt(u32, row[0..4], s.quantified_start, .little);
             std.mem.writeInt(u32, row[4..8], s.quantified_count, .little);
             std.mem.writeInt(u32, row[8..12], @backingInt(s.body), .little);
             std.mem.writeInt(u32, row[12..16], s.effects, .little);
-            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total), .little);
+            std.mem.writeInt(u32, row[20..24], s.wire_paths, .little);
+            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, s.eval_realms) << 8), .little);
         }
     }
     if (iface.terms.len != 0) {
@@ -454,6 +465,7 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
             row[20] = @backingInt(t.eq.status);
             row[21] = @backingInt(t.compare.status);
             row[22] = @backingInt(t.own_kind);
+            row[23] = impureBits(t.eq, t.compare);
         }
     }
     {
@@ -531,13 +543,14 @@ fn readVocab(gpa: Allocator, in: []const u8, n: u32) Allocator.Error![]Interface
 }
 
 /// Whether a vocabulary table's names, `on` ranges and schemes stay inside
-/// their columns, and its facts name only fact words and the pattern bit.
+/// their columns, and its facts name only fact words, the pattern bit and
+/// the refused bit.
 fn verifyVocab(iface: *const Interface, rows: []const Interface.VocabRow) bool {
     const symbols = iface.symbols.len;
     const known: u32 = (@as(u32, 1) << @typeInfo(Bir.FactWord).@"enum".field_names.len) - 1;
     for (rows) |r| {
         if (@backingInt(r.name) >= symbols) return false;
-        if (r.facts & ~(known | Interface.VocabRow.pattern_bit) != 0) return false;
+        if (r.facts & ~(known | Interface.VocabRow.pattern_bit | Interface.VocabRow.refused_bit) != 0) return false;
         if (r.arg.unwrap()) |s| if (@backingInt(s) >= symbols) return false;
         if (r.via.unwrap()) |s| if (@backingInt(s) >= symbols) return false;
         if (r.scheme != .none and @backingInt(r.scheme) >= iface.schemes.len) return false;
@@ -692,7 +705,7 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
             const row = in[i * 36 ..][0..36];
             // Flags past bit 1 and the padding are zero in every record a
             // writer produced (`checker.md` §7: padding is not a field).
-            if (row[15] & ~@as(u8, 7) != 0 or row[31] != 0) return error.BadRecord;
+            if (row[15] & ~@as(u8, 7) != 0 or row[31] & ~@as(u8, 3) != 0) return error.BadRecord;
             t.* = .{
                 .name = @fromBackingInt(@intCast(std.mem.readInt(u32, row[0..4], .little))),
                 .ctors_start = std.mem.readInt(u32, row[4..8], .little),
@@ -708,10 +721,12 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
                 .eq = .{
                     .context = std.mem.readInt(u32, row[20..24], .little),
                     .status = std.enums.fromInt(Interface.Derived.Status, row[28]) orelse return error.BadRecord,
+                    .impure = row[31] & 1 != 0,
                 },
                 .compare = .{
                     .context = std.mem.readInt(u32, row[24..28], .little),
                     .status = std.enums.fromInt(Interface.Derived.Status, row[29]) orelse return error.BadRecord,
+                    .impure = row[31] & 2 != 0,
                 },
             };
         }
@@ -740,14 +755,16 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
         const schemes = try gpa.alloc(Interface.Scheme, lengths[@backingInt(Column.schemes)]);
         iface.schemes = schemes;
         for (schemes, 0..) |*s, i| {
-            const row = in[i * 20 ..][0..20];
-            if (std.mem.readInt(u32, row[16..20], .little) > 1) return error.BadRecord;
+            const row = in[i * 24 ..][0..24];
+            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0x1f01) != 0) return error.BadRecord;
             s.* = .{
                 .quantified_start = std.mem.readInt(u32, row[0..4], .little),
                 .quantified_count = std.mem.readInt(u32, row[4..8], .little),
                 .body = @fromBackingInt(@intCast(std.mem.readInt(u32, row[8..12], .little))),
                 .effects = std.mem.readInt(u32, row[12..16], .little),
-                .total = std.mem.readInt(u32, row[16..20], .little) == 1,
+                .wire_paths = std.mem.readInt(u32, row[20..24], .little),
+                .total = row[16] == 1,
+                .eval_realms = row[17],
             };
         }
     }
@@ -794,7 +811,7 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
         iface.hidden_types = hidden;
         for (hidden, 0..) |*t, i| {
             const row = in[i * 28 ..][0..28];
-            if (row[7] & ~@as(u8, 3) != 0 or row[23] != 0) return error.BadRecord;
+            if (row[7] & ~@as(u8, 3) != 0 or row[23] & ~@as(u8, 3) != 0) return error.BadRecord;
             t.* = .{
                 .name = @fromBackingInt(@intCast(std.mem.readInt(u32, row[0..4], .little))),
                 .arity = std.mem.readInt(u16, row[4..6], .little),
@@ -807,10 +824,12 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
                 .eq = .{
                     .context = std.mem.readInt(u32, row[12..16], .little),
                     .status = std.enums.fromInt(Interface.Derived.Status, row[20]) orelse return error.BadRecord,
+                    .impure = row[23] & 1 != 0,
                 },
                 .compare = .{
                     .context = std.mem.readInt(u32, row[16..20], .little),
                     .status = std.enums.fromInt(Interface.Derived.Status, row[21]) orelse return error.BadRecord,
+                    .impure = row[23] & 2 != 0,
                 },
             };
         }
@@ -964,12 +983,27 @@ pub fn verify(iface: *const Interface, interner: *const InternPool.Global) bool 
     }
     for (iface.schemes) |s| {
         if (!isTerm(terms, @backingInt(s.body))) return false;
+        if (s.wire_paths != Interface.no_terms) {
+            var at: u64 = s.wire_paths;
+            if (at >= iface.extra.len) return false;
+            const count = iface.extra[@intCast(at)];
+            at += 1;
+            for (0..count) |_| {
+                if (at + 2 > iface.extra.len) return false;
+                if (iface.extra[@intCast(at)] >= s.quantified_count) return false;
+                const len = iface.extra[@intCast(at + 1)];
+                at += 2;
+                if (at + len > iface.extra.len) return false;
+                for (iface.extra[@intCast(at)..][0..len]) |field| if (field >= symbols) return false;
+                at += len;
+            }
+        }
         const block = @as(u64, s.quantified_start) + @as(u64, s.quantified_count) * Interface.Quantified.words;
         if (block > iface.extra.len) return false;
         for (0..s.quantified_count) |i| {
             const at = s.quantified_start + i * Interface.Quantified.words;
             const flag_word = iface.extra[at];
-            if (flag_word & ~@as(u32, 0x7ff) != 0 or flag_word & 0xff > 5) return false;
+            if (flag_word & ~@as(u32, 0x1fff) != 0 or flag_word & 0xff > 5) return false;
             const name = iface.extra[at + 1];
             if (name != std.math.maxInt(u32) and name >= symbols) return false;
             const start = iface.extra[at + 2];
@@ -1107,6 +1141,11 @@ pub fn verify(iface: *const Interface, interner: *const InternPool.Global) bool 
 /// `(param, symbol slot, scheme or none)` triples, parameters below the
 /// arity, strictly increasing by `(param, method text)`, or absent with
 /// `no_terms`.
+/// A type row's derived `impure` bits: `eq` in bit 0, `compare` in bit 1.
+fn impureBits(eq: Interface.Derived, compare: Interface.Derived) u8 {
+    return @as(u8, @intFromBool(eq.impure)) | (@as(u8, @intFromBool(compare.impure)) << 1);
+}
+
 fn verifyFacts(iface: *const Interface, interner: *const InternPool.Global, arity: u16, payload_params: u32, key_kinds: u32, eq: Interface.Derived, compare: Interface.Derived) bool {
     const symbols = iface.symbols.len;
     if (key_kinds != Interface.no_terms) {
@@ -1122,6 +1161,8 @@ fn verifyFacts(iface: *const Interface, interner: *const InternPool.Global, arit
     }
     const n = Interface.context_words;
     for ([_]Interface.Derived{ eq, compare }) |d| {
+        // Only a derived function has an effect.
+        if (d.impure and d.status != .present) return false;
         // A private method's row (§14.2): `(type_ref, method)`, a type
         // this record names and a symbol.
         if (d.status == .private_method or d.status == .requirement) {
@@ -1525,7 +1566,7 @@ test "interface v3's rows round-trip, and verify refuses each one that does not 
         .ctors_end = 0,
         .own_kind = .cell,
         .payload_params = 3,
-        .eq = .{ .status = .present, .context = 14 },
+        .eq = .{ .status = .present, .context = 14, .impure = true },
         .compare = .{ .status = .function },
     }, .{
         .name = @fromBackingInt(@intCast(0)),
@@ -1788,7 +1829,8 @@ test "each check the reader makes refuses the one mutation aimed at it" {
         .{ .what = "a term_lhs column shorter than the term tags", .column = .term_lhs, .table = .one_short },
         .{ .what = "a term_rhs column shorter than the term tags", .column = .term_rhs, .table = .one_short },
         .{ .what = "a type's flags past bit 2", .column = .types, .byte = 15, .value = 0x08 },
-        .{ .what = "a type's padding", .column = .types, .byte = 31, .value = 1 },
+        .{ .what = "a type's impure bits past bit 1", .column = .types, .byte = 31, .value = 4 },
+        .{ .what = "an impure bit on a derived row that is not present", .column = .types, .byte = 31, .value = 2 },
         .{ .what = "a type word no version defines", .column = .types, .byte = 30, .value = 0xff },
         .{ .what = "a type kind no version defines", .column = .types, .byte = 14, .value = 0xff },
         .{ .what = "an eq status no version defines", .column = .types, .byte = 28, .value = 0xff },

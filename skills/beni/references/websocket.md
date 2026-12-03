@@ -1,8 +1,10 @@
 # WebSocket
 
 A WebSocket carries text messages in both directions on one connection. The `node` platform has
-the server side. The `browser` and `browser-tea` platforms have the page side. Each has a module
-`WebSocket`.
+the server side. The `browser-base` platform has the page side, and `browser`, `browser-tea` and
+`browser-inline` re-export it. Each side has a module `WebSocket`. On `browser-inline`, call
+`WebSocket.connect` in a command's fiber (`Cmd.perform`); a prerendered page connects after the
+takeover.
 
 ## The operations that every platform has
 
@@ -171,6 +173,15 @@ main = Tea.element { init = init, update = update, view = view, subscriptions = 
   `WebSocket.attach socket schema value` keeps a value of the program's with it, and
   `WebSocket.attachment` reads it back; the attachment is at most 16 384 bytes, counted as two
   bytes per character (about 8 100 characters of ASCII), else `Err TooLarge`.
+- The object hibernates after some seconds with no event and no fiber that waits. Its sockets
+  stay open; its state is gone. The next event starts a new instance: `restore ctx` runs again,
+  `Object.sockets ctx` holds the sockets the host kept, and each socket's id, tags, protocol and
+  attachment are as they were. Keep what a socket needs in its attachment, not in the state. A
+  fiber that waits in the object (`Deferred.wait`, `Object.ask`) keeps the object in memory while
+  it waits: the platform holds a timer and sets the host alarm at most 60 seconds ahead, so the
+  host does not evict the idle object. On Cloudflare this kept an object for the 10 minutes
+  measured; a longer wait is not measured. A deploy or a restart of the host still ends the
+  instance, and the fiber is lost with no event.
 - `Object.sockets ctx` lists the open sockets; `Object.autoReply ctx request response` makes the
   host answer one text with another, without an event; each text is at most 2 048 bytes, else
   `Err RequestTooLarge` or `Err ResponseTooLarge`. A tag is at most 256 bytes of UTF-8.
@@ -226,4 +237,4 @@ route ctx request =
             Worker.text 500 "ROOMS is not declared"
 ```
 
-Sources: `docs/design/boundary.md` §9.10, §9.11, §9.12 (g); `examples/chat/`; the modules' doc comments.
+Sources: `docs/design/boundary.md` §9.10, §9.11, §9.12 (e.5), §9.12 (g); `examples/chat/`; the modules' doc comments.

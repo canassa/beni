@@ -1,8 +1,12 @@
-# Deploys the example programs to GitHub Pages on every push to master.
-# Every pull request builds the site and does not deploy it. The build has
-# no paths filter: it reads the compiler, core/, the platforms, the flake,
-# build.zig and build.zig.zon, the playground and the examples, and a list
-# of those paths would miss the next input that is added.
+# Builds the example programs into the site of GitHub Pages. ci.yml calls
+# this workflow on every pull request and every push, and deploys the site
+# from master in its job `deploy-pages`, after its `browser` job loads the
+# site in Chrome with Pages' 404 rule (`zig build test-pages`, issue #244).
+# The deploy is in ci.yml because a job cannot need a job of another
+# workflow. The build has no paths filter: it reads the compiler, core/,
+# the platforms, the flake, build.zig and build.zig.zon, the playground and
+# the examples, and a list of those paths would miss the next input that is
+# added.
 #
 # Pages takes its site from GitHub Actions (Settings, Pages, Source), so the
 # site is this workflow's artifact, served as it is: no branch, and no
@@ -13,22 +17,14 @@
 name: pages
 
 on:
-  push:
-    branches: [master]
-  pull_request:
+  workflow_call:
 
 permissions: {}
-
-# Deploys run one at a time, and a newer push replaces a waiting one. A
-# newer push to a pull request cancels its older run.
-concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages-deploy' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     name: build the examples
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, azathoth]
     permissions:
       contents: read
     timeout-minutes: 30
@@ -37,23 +33,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # The same pinned installer as ci.yml.
-      - name: nix-installer v3.23.2
-        run: |
-          curl -sSfL -o "$RUNNER_TEMP/nix-installer" \
-            https://github.com/DeterminateSystems/nix-installer/releases/download/v3.23.2/nix-installer-x86_64-linux
-          echo "d3c174b95b948ab1744a9a3507599d030bf31a39033305e8769b51c3134daeff  $RUNNER_TEMP/nix-installer" | sha256sum --check
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-        with:
-          source-binary: ${{ runner.temp }}/nix-installer
-          diagnostic-endpoint: ""
-
-      # ci.yml's caches, read only: this workflow saves nothing.
-      - name: restore the Nix store
-        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7
-        with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-
       - name: dev shell
         run: nix develop --command true
       # As in ci.yml: the global cache stays `~/.cache/zig`, the path that
@@ -62,14 +41,9 @@ jobs:
         run: |
           echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
           ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig nix develop --command zig env | grep -F ".global_cache_dir = \"$HOME/.cache/zig\""
+      # ci.yml's Zig caches, read only: this workflow saves nothing.
       - name: restore the Zig caches
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .zig-cache
-            ~/.cache/zig
-          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
-          restore-keys: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
+        run: .github/ci-cache.sh restore "zig-azathoth-${{ hashFiles('flake.lock') }}"
 
       - name: zig build
         run: nix develop --command zig build
@@ -99,19 +73,3 @@ jobs:
         with:
           path: ${{ runner.temp }}/site
           retention-days: 7
-
-  deploy:
-    name: deploy to GitHub Pages
-    needs: build
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    timeout-minutes: 10
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

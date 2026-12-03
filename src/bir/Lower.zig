@@ -2107,14 +2107,10 @@ fn resolveType(l: *Lower, token: TokenIndex) Allocator.Error!Index {
         },
         .exposed => {
             const module = l.importModule(entry.index);
-            if (symbol == WellKnown.Never.symbol() and module == WellKnown.Basics.symbol()) try l.reportToken(.never_spelling_removed, token);
             return l.importRef(.type_import, .import_type, module, symbol);
         },
     };
     if (prelude.wellKnown(symbol)) |w| {
-        // `Never` is written `⊥` (language.md §12.10): reported, and
-        // resolved to the same type.
-        if (w == .Never) try l.reportToken(.never_spelling_removed, token);
         if (prelude.typeModule(w)) |m| return l.importRef(.type_import, .import_type, m.symbol(), symbol);
     }
     if (l.schemas.contains(symbol)) return l.schemaNamespaceRef(token, .schema_type_ref);
@@ -2165,10 +2161,6 @@ fn resolveQualified(l: *Lower, token: TokenIndex, tag: Inst.Tag, ref_kind: Bir.R
         return l.errorInst(unbound);
     };
     const name = try l.interner.getOrPut(l.gpa, name_text);
-    // `Basics.Never` is written `⊥` (language.md §12.10).
-    if (tag == .type_qualified and module == WellKnown.Basics.symbol() and name == WellKnown.Never.symbol()) {
-        try l.reportToken(.never_spelling_removed, token);
-    }
     return l.importRef(tag, ref_kind, module, name);
 }
 
@@ -2518,7 +2510,9 @@ fn checkOwnCompanions(l: *Lower, slots: anytype, arity: u32) Allocator.Error!voi
         const first = S.at(slots, 0);
         const needs = [_]struct { w: W, ok: bool }{
             .{ .w = .cellnew, .ok = first & W.consumed.bit() != 0 },
-            .{ .w = .cellempty, .ok = first & W.unused.bit() != 0 },
+            // `cellempty`: nothing of parameter 1 goes into the cell: it is unused,
+            // or escaped to code that fills the cell later (a fiber's work).
+            .{ .w = .cellempty, .ok = first & (W.unused.bit() | W.escaped.bit()) != 0 },
             .{ .w = .lent, .ok = first & W.cellread.bit() != 0 },
             .{ .w = .lentoptional, .ok = first & W.cellread.bit() != 0 },
             // `builderdone`: the builder and its length, read only.
@@ -2924,18 +2918,7 @@ fn lowerExpr(l: *Lower, node: NodeIndex) Allocator.Error!Index {
         // the chain as `cons_removed`, and it lowers to the poison that
         // report stands for.
         .cons => return l.errorInst(.cons_removed),
-        .add, .sub, .mul, .div, .int_div, .pow, .append, .eq, .neq, .lt, .gt, .lte, .gte, .bool_and, .bool_or => {
-            const b = l.tree.fullBinop(node);
-            const lhs = try l.lowerExpr(b.lhs);
-            const rhs = try l.lowerExpr(b.rhs);
-            if (Bir.WellKnown.fromOperator(l.opTag(b.op_token))) |origin| {
-                l.cur_token = b.op_token;
-                return l.methodCall(lhs, origin.method().?.symbol(), origin, &.{rhs.int()});
-            }
-            const function = try l.operatorRef(l.opTag(b.op_token));
-            l.cur_token = b.op_token;
-            return l.call(function, &.{ lhs.int(), rhs.int() });
-        },
+        .add, .sub, .mul, .div, .int_div, .pow, .int_pow, .append, .eq, .neq, .lt, .gt, .lte, .gte, .bool_and, .bool_or => return l.lowerBinop(node),
         // Only a `<-` right-hand side can hold one (§6.7); the parser has
         // reported it as `placeholder_outside_argument` already.
         .placeholder => return l.errorInst(.placeholder_outside_argument),
@@ -2945,6 +2928,47 @@ fn lowerExpr(l: *Lower, node: NodeIndex) Allocator.Error!Index {
             return l.errorInst(l.tree.fullError(node).code);
         },
     }
+}
+
+fn isBinop(tag: Ast.Node.Tag) bool {
+    return switch (tag) {
+        .add, .sub, .mul, .div, .int_div, .pow, .int_pow, .append, .eq, .neq, .lt, .gt, .lte, .gte, .bool_and, .bool_or => true,
+        else => false,
+    };
+}
+
+/// A binary operator, and every binary operator on its left spine, with
+/// no native frame per operator (#1780). The parser nests a left-associative
+/// chain `x + x + … + x` one level per operator in the LEFT operand,
+/// `Parse.max_depth` deep, and a recursive `lowerExpr` used one frame per
+/// level of the engine's stack in the WebAssembly compiler. The spine is
+/// collected first, the innermost left operand lowered, and then each
+/// operator from the inside out: its right operand, then its call, which is
+/// the order the recursion made every instruction in.
+fn lowerBinop(l: *Lower, node: NodeIndex) Allocator.Error!Index {
+    var spine: std.ArrayList(NodeIndex) = .empty;
+    defer spine.deinit(l.gpa);
+    var left = node;
+    while (isBinop(l.tree.nodeTag(left))) {
+        try spine.append(l.gpa, left);
+        left = l.tree.fullBinop(left).lhs;
+    }
+    var lhs = try l.lowerExpr(left);
+    var i = spine.items.len;
+    while (i > 0) {
+        i -= 1;
+        const b = l.tree.fullBinop(spine.items[i]);
+        const rhs = try l.lowerExpr(b.rhs);
+        if (Bir.WellKnown.fromOperator(l.opTag(b.op_token))) |origin| {
+            l.cur_token = b.op_token;
+            lhs = try l.methodCall(lhs, origin.method().?.symbol(), origin, &.{rhs.int()});
+            continue;
+        }
+        const function = try l.operatorRef(l.opTag(b.op_token));
+        l.cur_token = b.op_token;
+        lhs = try l.call(function, &.{ lhs.int(), rhs.int() });
+    }
+    return lhs;
 }
 
 /// A list literal with a spread (language.md §6.8, §8): the `List.cons` and
@@ -3072,6 +3096,7 @@ fn operatorFunction(op: Token.Tag) OperatorFunction {
         .op_slash => .{ .module = .Basics, .function = .fdiv },
         .op_slash_slash => .{ .module = .Basics, .function = .idiv },
         .op_caret => .{ .module = .Basics, .function = .pow },
+        .op_caret_caret => .{ .module = .Basics, .function = .ipow },
         .op_plus_plus => .{ .module = .Basics, .function = .append },
         .op_eq_eq => .{ .module = .Basics, .function = .eq },
         .op_ne => .{ .module = .Basics, .function = .neq },
@@ -5622,7 +5647,7 @@ test "the operator table gives every operator a home module, Basics" {
         .op_plus,        .op_minus,   .op_star,      .op_slash,
         .op_slash_slash, .op_caret,   .op_plus_plus, .op_eq_eq,
         .op_ne,          .op_lt,      .op_gt,        .op_le,
-        .op_ge,          .op_and_and, .op_or_or,
+        .op_ge,          .op_and_and, .op_or_or,     .op_caret_caret,
     };
     for (ops) |op| {
         const f = operatorFunction(op);

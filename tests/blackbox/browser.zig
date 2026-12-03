@@ -37,11 +37,11 @@
 //! is about 500 million instructions of a page's 550 to 600 on a TodoMVC-
 //! sized program, and the second page does not pay it again.
 //!
-//! **Run hashes.** A browser build's record line is
-//! `<pass> <node version> <dom> <sha-256>` (`run_hash.lineWith`): the
-//! digest covers what a `run/` one does — the output tree, the golden, the
-//! Node version — plus the DOM's name and checksum, the driver's bytes and
-//! the steps, so a change to any of them runs the page again.
+//! **Run hashes.** A browser build's digest (`run_hash.digestWith`) covers
+//! what a `run/` one does — the output tree, the golden, the Node version —
+//! plus the DOM's name and checksum, the driver's bytes and the steps, so a
+//! change to any of them runs the page again. Chrome (`test-browser`) looks
+//! nothing up and records nothing: every page runs.
 
 const std = @import("std");
 const world = @import("world.zig");
@@ -75,6 +75,40 @@ pub const parser_sha256 = "82dee751f7e23d98b279c78ec7b882d67dfb67ebb7bfca91d4f30
 
 /// The platform a fixture without a `platform/` directory is built for.
 pub const platform_path = "tests/platforms/page";
+
+/// The platform the `browser/gpu/` pages are built for: a fake WebGPU host,
+/// or Chrome's own under `test-webgpu` (docs/design/webgpu.md §10).
+pub const gpu_platform_path = "tests/platforms/gpu";
+
+/// `zig build test-webgpu`: Chrome starts with a real WebGPU adapter
+/// (SwiftShader, Chrome's own software implementation, where there is no
+/// GPU), and the driver gives each page the native host (`--webgpu`). Set
+/// once by the walk before any page runs.
+pub var webgpu: bool = false;
+
+/// How a `--webgpu` page whose host has no adapter begins its transcript:
+/// the driver ran none of its steps, and the case is counted `unsupported`.
+pub const webgpu_unsupported = "(webgpu unsupported:";
+
+/// What a `test-webgpu` walk counts, and the adapter its pages had, as the
+/// first page's report described it.
+pub var webgpu_tally: struct {
+    passed: std.atomic.Value(usize) = .init(0),
+    unsupported: std.atomic.Value(usize) = .init(0),
+    skipped: std.atomic.Value(usize) = .init(0),
+} = .{};
+var webgpu_adapter: ?[]const u8 = null;
+var webgpu_mutex: Io.Mutex = .init;
+
+/// The `test-webgpu` summary: the three counts kept apart, and the adapter.
+pub fn reportWebGpu() void {
+    std.debug.print("test-webgpu: {d} passed, {d} unsupported, {d} skipped\nadapter: {s}\n", .{
+        webgpu_tally.passed.load(.monotonic),
+        webgpu_tally.unsupported.load(.monotonic),
+        webgpu_tally.skipped.load(.monotonic),
+        webgpu_adapter orelse "(no page reported one)",
+    });
+}
 
 /// Where a fixture's project holds its copy of `platform_path`'s files.
 ///
@@ -170,8 +204,8 @@ pub fn writePlatform(arena: Allocator, w: *World, h: Harness) !void {
     for (h.platform) |file| try w.write(try std.fs.path.join(arena, &.{ platform_dir, file.name }), file.bytes);
 }
 
-/// What a browser build's record line covers besides the output tree and
-/// the golden (`run_hash.lineWith`).
+/// What a browser build's digest covers besides the output tree and the
+/// golden (`run_hash.digestWith`).
 pub fn page(arena: Allocator, h: Harness, steps: []const u8) !run_hash.Page {
     return .{ .dom = dom_id, .inputs = try arena.dupe(run_hash.Page.Input, &.{
         .{ .name = "dom sha-256", .bytes = dom_sha256 },
@@ -247,6 +281,7 @@ pub fn driveAll(
         try std.fmt.allocPrint(arena, "--chrome={s}", .{endpoint})
     else
         try std.fmt.allocPrint(arena, "--dom={s}", .{h.dom}));
+    if (chrome != null and webgpu) try argv.append(arena, "--webgpu");
     if (chrome == null) try argv.append(arena, try std.fmt.allocPrint(arena, "--parser={s}", .{h.parser}));
     if (steps) |s| try argv.append(arena, try std.fmt.allocPrint(arena, "--steps={s}", .{s}));
     const reports = try arena.alloc([]const u8, entries.len);
@@ -268,9 +303,14 @@ pub fn driveAll(
             error.FileNotFound => continue,
             else => return err,
         };
-        const Report = struct { code: u8, stdout: []const u8, stderr: []const u8 };
+        const Report = struct { code: u8, stdout: []const u8, stderr: []const u8, webgpu: ?[]const u8 = null };
         // A report cut short: the run stopped while writing it.
         const r = std.json.parseFromSliceLeaky(Report, arena, bytes, .{}) catch continue;
+        if (r.webgpu) |adapter| {
+            webgpu_mutex.lockUncancelable(w.io);
+            defer webgpu_mutex.unlock(w.io);
+            if (webgpu_adapter == null) webgpu_adapter = try std.heap.page_allocator.dupe(u8, adapter);
+        }
         slot.* = .{
             .exit_code = r.code,
             .term = .{ .exited = r.code },
@@ -364,22 +404,22 @@ pub fn fuzz(w: *World, h: Harness, chrome: ?[]const u8, f: Fuzz, timeout_ms: i64
     return error.FuzzReportMissing;
 }
 
-/// The record line of a fuzz run that agreed (`run_hash.lineWith`, pass
-/// `fuzz`): it covers build `a`'s output tree as a page's line covers its
+/// The digest of a fuzz run that agreed (`run_hash.digestWith`, pass
+/// `fuzz`): it covers build `a`'s output tree as a page's digest covers its
 /// build, and as inputs the DOM, the driver, the fuzzer, build `b`'s tree,
 /// the message types, the script and the spec.
-pub fn fuzzLine(arena: Allocator, w: *World, h: Harness, f: Fuzz) ![]const u8 {
-    const b_line = try run_hash.lineWith(arena, w, f.b, "tree", "", "", null);
+pub fn fuzzDigest(arena: Allocator, w: *World, h: Harness, f: Fuzz) ![]const u8 {
+    const b_digest = try run_hash.digestWith(arena, w, f.b, "tree", "", "", null);
     const types: []const u8 = if (f.types) |t| try w.read(t) else "";
     const script: []const u8 = if (f.script) |s| try w.read(s) else "";
     var digested = f;
     digested.replay = false;
-    return run_hash.lineWith(arena, w, f.a, "fuzz", "spec", try fuzzSpec(arena, digested), .{ .dom = dom_id, .inputs = try arena.dupe(run_hash.Page.Input, &.{
+    return run_hash.digestWith(arena, w, f.a, "fuzz", "spec", try fuzzSpec(arena, digested), .{ .dom = dom_id, .inputs = try arena.dupe(run_hash.Page.Input, &.{
         .{ .name = "dom sha-256", .bytes = dom_sha256 },
         .{ .name = "parser sha-256", .bytes = parser_sha256 },
         .{ .name = "driver", .bytes = h.driver_bytes },
         .{ .name = "fuzz", .bytes = h.fuzz_bytes },
-        .{ .name = "b", .bytes = b_line[std.mem.lastIndexOfScalar(u8, b_line, ' ').? + 1 ..] },
+        .{ .name = "b", .bytes = b_digest },
         .{ .name = "types", .bytes = types },
         .{ .name = "script", .bytes = script },
     }) });
@@ -417,13 +457,17 @@ pub const Chrome = struct {
     /// How long Chrome may take to start listening.
     const start_timeout_ms = 30_000;
 
-    pub fn launch(gpa: Allocator, io: Io, exe: []const u8) !Chrome {
+    pub fn launch(gpa: Allocator, io: Io, exe: []const u8, with_webgpu: bool) !Chrome {
         var profile = try World.init(gpa, io);
         errdefer profile.deinit();
         const arena = profile.arena.allocator();
         const dir = try profile.projectPath();
         const log = try profile.tmp.dir.createFile(io, "chrome.log", .{});
         defer log.close(io);
+        // The test process's environment, with the zone every other child
+        // of the harness has (`world.time_zone`): Chrome reads `TZ`.
+        var env = try std.testing.environ.createMap(arena);
+        try env.put("TZ", world.time_zone);
         var child = std.process.spawn(io, .{
             .argv = &.{
                 exe,
@@ -432,7 +476,18 @@ pub const Chrome = struct {
                 try std.fmt.allocPrint(arena, "--user-data-dir={s}/profile", .{dir}),
                 "--no-first-run",
                 "--no-default-browser-check",
-                "--disable-gpu",
+                // `test-webgpu`: Chrome's WebGPU on its software adapter,
+                // SwiftShader, which needs no GPU; the gates' pages need none.
+                if (with_webgpu) "--enable-unsafe-webgpu" else "--disable-gpu",
+                if (with_webgpu) "--use-webgpu-adapter=swiftshader" else "--disable-gpu",
+                // A canvas texture is a shared image the compositor reads.
+                // On ANGLE's SwiftShader GL Chrome composites in software
+                // and has no shared-image backing for a WebGPU swap chain,
+                // so `getCurrentTexture` loses the device (#2267). Skia and
+                // ANGLE on SwiftShader's Vulkan have one.
+                if (with_webgpu) "--enable-features=Vulkan" else "--disable-gpu",
+                if (with_webgpu) "--use-vulkan=swiftshader" else "--disable-gpu",
+                if (with_webgpu) "--use-angle=vulkan" else "--disable-gpu",
                 // A page loads the program's modules from the file system.
                 "--allow-file-access-from-files",
                 "--disable-extensions",
@@ -446,6 +501,7 @@ pub const Chrome = struct {
                 "--disable-backgrounding-occluded-windows",
                 "about:blank",
             },
+            .environ_map = &env,
             .stdin = .ignore,
             .stdout = .ignore,
             .stderr = .{ .file = log },

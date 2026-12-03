@@ -1,0 +1,25 @@
+--! The receipt of one native submit (`docs/design/webgpu.md` §8.3), from
+--! `Gpu.Queue.submit`. It holds the queue's completion promise captured
+--! right after that submit, always drained, so it covers its own
+--! submission and the earlier work on the queue, never a later one.
+
+import Gpu.Engine as Engine
+import Gpu.Error as Error
+import Gpu.Handle as Handle
+import Js
+
+
+--| Wait until the submission's work is done; at once when it is already.
+--| `DeviceLost` once the device's loss is observed, even when the work was
+--| done before it (§8.3: observed loss wins). Work done is not display
+--| done. The receipt of a batch is usable once its batch was accepted
+--| (`ResourcePending` before, `ResourceRejected` after a failed batch). May
+--| suspend; runs under a diagnostic session's lease (§6.4).
+pub done : Handle.Submission → Result Error.Error ⊤
+done submission =
+    native = Js.from submission
+    r = Engine.recordOf native
+    Result.mapError
+        (Engine.usable native (Js.get r "device") Js.null "submission")
+        Error.InvalidInput?
+    Engine.awaitPending native

@@ -251,7 +251,7 @@ pub const Node = struct {
         /// a `SubRange` of parameter type nodes (one or more), `rhs` the
         /// result type.
         type_fn,
-        /// `⊤`, or `()` until the enforce step (language.md §12.10).
+        /// `⊤` or the accepted synonym `()` (language.md §12.10).
         /// `main_token` is the `⊤`, or the `(`.
         type_unit,
         /// `⊥`, core's empty type (language.md §12.10). `main_token` is
@@ -322,7 +322,7 @@ pub const Node = struct {
         /// `(+)` — an operator as a function. `main_token` is the operator
         /// token (the parentheses are the neighbouring tokens).
         op_fn,
-        /// `⊤`, or `()` until the enforce step (language.md §12.10).
+        /// `⊤` or the accepted synonym `()` (language.md §12.10).
         /// `main_token` is the `⊤`, or the `(`.
         unit,
 
@@ -384,6 +384,8 @@ pub const Node = struct {
         int_div,
         /// `^`
         pow,
+        /// `^^`
+        int_pow,
         /// `++`
         append,
         /// `::`
@@ -478,7 +480,7 @@ pub const Node = struct {
         /// A string without interpolation. `main_token` is `str_start`; the
         /// tokens up to the matching `str_end` are the content.
         pat_string,
-        /// `⊤`, or `()` until the enforce step (language.md §12.10).
+        /// `⊤` or the accepted synonym `()` (language.md §12.10).
         /// `main_token` is the `⊤`, or the `(`.
         pat_unit,
         /// `( p )`, grouping. `main_token` is `(`; `lhs` is the inner
@@ -615,6 +617,7 @@ pub const Node = struct {
                 .op_slash => .div,
                 .op_slash_slash => .int_div,
                 .op_caret => .pow,
+                .op_caret_caret => .int_pow,
                 .op_plus_plus => .append,
                 .op_colon_colon => .cons,
                 .op_eq_eq => .eq,

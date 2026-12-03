@@ -9,6 +9,8 @@ one arrow: `List a, (a → b) → List b`. A `where` clause names the methods a 
 needs. Effects are inferred and never written; a value whose result reaches the host or may
 wait says so in a trailing comment, `-- impure` or `-- suspends`.
 ```text
+module Rt
+  value run : Program → Value  -- impure
 module WebSocket
   type AttachError
     TooLarge
@@ -76,6 +78,8 @@ module Worker.Object
     TooManyTags
     TooManySockets
     ProtocolNotOffered
+  type AlarmError
+    TooFar
   type AskError
     Overloaded
     Reset
@@ -95,7 +99,7 @@ module Worker.Object
   value accept : Context msg, Request, List String → Result AcceptError (Socket × Response)  -- impure
   value acceptWith : Context msg, Request, { protocol : Maybe String, tags : List String } → Result AcceptError (Socket × Response)  -- impure
   value alarmAt : Context msg, Int → ⊤  -- impure
-  value alarmIn : Context msg, Duration → ⊤  -- impure
+  value alarmIn : Context msg, Duration → Result AlarmError ⊤  -- impure
   value ask : Ref msg, Schema e a, (Reply a → msg) → Result AskError a  -- suspends
   value autoReply : Context msg, String, String → Result AutoReplyError ⊤  -- impure
   value body : Request → String  -- impure
@@ -107,7 +111,7 @@ module Worker.Object
   value none : Handlers state msg
   value post : Ref msg, msg → ⊤  -- impure
   value reply : Reply a, a → ⊤  -- impure
-  value replySchema : Schema e a → Schema String (Reply a)  -- impure
+  value replySchema : Schema e a → Schema String (Reply a)
   value self : Context msg → Ref msg  -- impure
   value sockets : Context msg → List Socket  -- impure
   value socketsTagged : Context msg, String → List Socket  -- impure

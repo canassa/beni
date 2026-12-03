@@ -46,6 +46,10 @@ pub const Input = struct {
     types: *Types,
     /// The derived contexts, settled in P5 (§11.2): the rows publish them.
     contexts: *Contexts,
+    /// Per local type × method (`Contexts.final`'s index): the derived row
+    /// may be `impure`, read off the solved effect graph (checker-v2.md §26,
+    /// amended 2026-11-09), published as `Interface.Derived.impure`.
+    derived_impure: []const bool = &.{},
     /// The dispatch table P6 wrote: each value's identity parameters are
     /// published as its quantifiers' identity bit (checker-v2.md §33).
     dispatch: ?*const Dispatch = null,
@@ -53,6 +57,8 @@ pub const Input = struct {
     /// instantiations cross into JavaScript (`TypeKeys`, checker-v2.md §36),
     /// published as its `crosses` bit.
     crossing: []const bool = &.{},
+    wire: []const bool = &.{},
+    wire_paths: []const @import("Wire.zig").Requirement = &.{},
 };
 
 /// Fill the module's record, round-trip it under the flag, and translate its
@@ -72,6 +78,8 @@ pub fn fill(in: Input) Error!u32 {
     bodies.shallow = true;
     writer.bodies = &bodies;
     writer.crossing = in.crossing;
+    writer.wire = in.wire;
+    writer.wire_paths = in.wire_paths;
     try writer.seedExtra(iface.extra);
     var p: Publisher = .{ .cx = cx, .stacks = in.stacks, .writer = &writer };
 
@@ -132,7 +140,7 @@ pub fn fill(in: Input) Error!u32 {
 
     try vocabTables(&p, in, iface);
     try ctorTerms(&p, prov, iface);
-    try typeFacts(&p, prov, iface, in.contexts, in.report);
+    try typeFacts(&p, prov, iface, in.contexts, in.derived_impure, in.report);
     try writer.attach(iface);
 
     // `--roundtrip-interfaces` goes HERE (§5): the record is complete and no
@@ -146,11 +154,13 @@ pub fn fill(in: Input) Error!u32 {
     return p.poisoned;
 }
 
-/// The vocabulary tables (§25.8): each row whose declaration checked, with
-/// its attribute's value type or its event's payload type as a scheme. A
-/// declaration whose failure bit is set is published as absent, so an
-/// importer's markup meets `unknown_element` or `unknown_attribute` rather
-/// than a half-read row (§25.2).
+/// The vocabulary tables (§25.8): each row, with its attribute's value type
+/// or its event's payload type as a scheme. A declaration whose failure bit
+/// is set is published REFUSED, with the scheme `<error>`, never as a
+/// half-read row and never as absent: an absent row let a use of its name
+/// fall through to a pattern — the wildcard `"*"` — and meet that row's
+/// type, a message that was not the program's. A use that resolves to a
+/// refused row is silent (§25.2, amended 2026-11-05).
 fn vocabTables(p: *Publisher, in: Input, iface: *Interface) Error!void {
     const gpa = p.cx.gpa;
     const decls = in.provenance.vocab_decl;
@@ -163,9 +173,11 @@ fn vocabTables(p: *Publisher, in: Input, iface: *Interface) Error!void {
             const decl = if (at < decls.len) decls[at] else null;
             at += 1;
             const d = decl orelse continue;
-            if (d.int() < in.report.failed.bit_length and in.report.failed.isSet(d.int())) continue;
             var published = row;
-            if (!std.mem.eql(u8, field, "elements")) {
+            if (d.int() < in.report.failed.bit_length and in.report.failed.isSet(d.int())) {
+                published.facts |= Interface.VocabRow.refused_bit;
+                if (!std.mem.eql(u8, field, "elements")) published.scheme = try p.writer.addError();
+            } else if (!std.mem.eql(u8, field, "elements")) {
                 const root = if (d.int() < in.decl_scheme.len) in.decl_scheme[d.int()].unwrap() else null;
                 published.scheme = try p.scheme(root, d);
             }
@@ -302,11 +314,11 @@ fn ctorTerms(p: *Publisher, prov: *const Interface.Provenance, iface: *Interface
 /// row for every other nominal type of this module a published term names,
 /// found by closing over the writer's type references, which the
 /// context entries' own schemes can extend.
-fn typeFacts(p: *Publisher, prov: *const Interface.Provenance, iface: *Interface, contexts: *Contexts, report: *Report) Error!void {
+fn typeFacts(p: *Publisher, prov: *const Interface.Provenance, iface: *Interface, contexts: *Contexts, derived_impure: []const bool, report: *Report) Error!void {
     const cx = p.cx;
     const writer = p.writer;
     const gpa = cx.gpa;
-    var facts: Facts = .{ .cx = cx, .publisher = p, .writer = writer, .contexts = contexts, .report = report };
+    var facts: Facts = .{ .cx = cx, .publisher = p, .writer = writer, .contexts = contexts, .derived_impure = derived_impure, .report = report };
     defer facts.deinit();
     if (iface.types.len != 0) {
         const out = try gpa.dupe(Interface.Type, iface.types);
@@ -439,6 +451,7 @@ const Facts = struct {
     report: *Report,
     writer: *Schemes.Writer,
     contexts: *Contexts,
+    derived_impure: []const bool,
     words: std.ArrayList(u32) = .empty,
     slots: InternPool.Symbol.Map(u32) = .empty,
 
@@ -523,7 +536,12 @@ const Facts = struct {
             words.appendAssumeCapacity(try f.slot(e.method));
             words.appendAssumeCapacity(e.slot);
         }
-        return .{ .status = .present, .context = try f.writer.addRange(words.items) };
+        return .{ .status = .present, .context = try f.writer.addRange(words.items), .impure = rowImpure(f.derived_impure, t, kind) };
+    }
+
+    fn rowImpure(bits: []const bool, t: u32, kind: Contexts.Kind) bool {
+        const i = t * 2 + @backingInt(kind);
+        return i < bits.len and bits[i];
     }
 
     /// A `private_method` row: `(type_ref, method)`, the type whose module

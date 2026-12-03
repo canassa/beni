@@ -1,0 +1,166 @@
+--! The commands of a compute pass (`docs/design/webgpu.md` §6.2): a pass
+--! begins on an encoder inside its run, and ends with `end`, or by itself
+--! when `with`'s callback returns. Each command is issued at once, under the
+--! same rules as `Gpu.CommandEncoder`'s; after `end`, a command gives
+--! `PassEnded`.
+
+import Binary
+import Gpu.CommandEncoder as CommandEncoder
+import Gpu.Commands as Commands
+import Gpu.Engine as Engine
+import Gpu.Error as Error exposing (InputError)
+import Gpu.Handle as Handle
+import Gpu.Memory as Memory
+import Gpu.Scalar as Scalar
+import Gpu.Session as Session
+import Gpu.Types as Types
+import Js
+
+
+type alias V =
+    Js.Value
+
+
+ignore : V → ⊤
+ignore _ = ⊤
+
+
+--| Begin a compute pass on `encoder`, run `body` with it, and end it, unless
+--| `body` ended it. `body`'s `Err` is latched for the run, as every refusal
+--| is.
+pub with :
+      Handle.CommandEncoder
+    , Types.ComputePassDescriptor
+    , sync (Handle.ComputePass → Result InputError a)
+    → Result InputError a
+with encoder descriptor body =
+    pass = CommandEncoder.beginComputePass encoder descriptor?
+    Session.withPass (Js.from pass) (body pass)
+
+
+--| End the pass; its encoder takes commands again.
+pub end : Handle.ComputePass → Result InputError ⊤
+end pass =
+    native = Js.from pass
+    at = Session.pass native "pass"?
+    Session.endPass at.record native
+    Ok ⊤
+
+
+--| Use `pipeline` for the dispatches that follow.
+pub setPipeline : Handle.ComputePass, Handle.ComputePipeline → Result InputError ⊤
+setPipeline pass pipeline =
+    native = Js.from pass
+    at = Session.pass native "pass"?
+    Commands.setPipeline native at (Js.from pipeline)
+
+
+--| Bind `bindGroup` at `index` — `Nothing` unbinds it — with its dynamic
+--| offsets, in binding order.
+pub setBindGroup :
+      Handle.ComputePass
+    , Scalar.U32
+    , Maybe Handle.BindGroup
+    , List Scalar.U32
+    → Result InputError ⊤
+setBindGroup pass index bindGroup offsets =
+    native = Js.from pass
+    at = Session.pass native "pass"?
+    Commands.setBindGroup native at index (Maybe.map bindGroup Js.from) offsets
+
+
+--| The overload of `setBindGroup` whose dynamic offsets are `length`
+--| elements of a `Uint32Array` view, from element `start`: another view
+--| kind is `ViewKindRequired`, resizable or growable storage
+--| `ResizableBacking` (#1268), and a slice past the view `OutOfRange`.
+pub setBindGroupSlice :
+      Handle.ComputePass
+    , Scalar.U32
+    , Maybe Handle.BindGroup
+    , Binary.View
+    , Int
+    , Int
+    → Result InputError ⊤
+setBindGroupSlice pass index bindGroup offsets start length =
+    native = Js.from pass
+    at = Session.pass native "pass"?
+    Commands.setBindGroupSlice native at index (Maybe.map bindGroup Js.from) offsets start length
+
+
+--| Dispatch `x × y × z` workgroups.
+pub dispatchWorkgroups :
+      Handle.ComputePass
+    , Scalar.U32
+    , Scalar.U32
+    , Scalar.U32
+    → Result InputError ⊤
+dispatchWorkgroups pass x y z =
+    native = Js.from pass
+    _ = Session.pass native "pass"?
+    Js.call native "dispatchWorkgroups"
+        [ Js.from (Scalar.u32ToInt x), Js.from (Scalar.u32ToInt y), Js.from (Scalar.u32ToInt z) ]
+        ▷ ignore
+    Ok ⊤
+
+
+--| Dispatch the workgroup counts that `buffer` holds at `offset`: three
+--| 32-bit counts.
+pub dispatchWorkgroupsIndirect : Handle.ComputePass, Handle.Buffer, Int → Result InputError ⊤
+dispatchWorkgroupsIndirect pass buffer offset =
+    native = Js.from pass
+    at = Session.pass native "pass"?
+    s = at.session
+    Session.usable s (Js.from buffer) "indirectBuffer"?
+    Session.check s (Result.map (Memory.size64 offset "indirectOffset") λ_ → ⊤)?
+    Js.call native "dispatchWorkgroupsIndirect" [ Js.from buffer, Js.from offset ] ▷ ignore
+    Ok ⊤
+
+
+--| Write immediate data (ledger §5): `size` elements of `data` from element
+--| `dataOffset` — bytes for an `ArrayBuffer` or a `DataView` — at byte
+--| `rangeOffset` of the immediates, `Nothing` for the rest of the data.
+--| The part must stay in the data (`OutOfRange`) and be a multiple of 4
+--| bytes, as `rangeOffset` must (`Misaligned`); fixed storage only. The
+--| host's `OperationError` at this call is `HostOperationRejected
+--| ImmediateWriteRejected`, latched for the run; a host without the method
+--| is `UnsupportedCapability`, latched too.
+pub setImmediates : Handle.ComputePass, Int, Binary.Source, Int, Maybe Int → Result InputError ⊤
+setImmediates pass rangeOffset data dataOffset size =
+    native = Js.from pass
+    at = Session.pass native "pass"?
+    Commands.setImmediates native at "GPUComputePassEncoder" rangeOffset data dataOffset size
+
+
+--| Open a debug group.
+pub pushDebugGroup : Handle.ComputePass, String → Result InputError ⊤
+pushDebugGroup pass groupLabel =
+    native = Js.from pass
+    at = Session.pass native "pass"?
+    Commands.pushDebugGroup native at "pass" groupLabel
+
+
+--| Close the latest debug group; `DebugStackEmpty` when none is open.
+pub popDebugGroup : Handle.ComputePass → Result InputError ⊤
+popDebugGroup pass =
+    native = Js.from pass
+    at = Session.pass native "pass"?
+    Commands.popDebugGroup native at "pass"
+
+
+--| Insert a debug marker.
+pub insertDebugMarker : Handle.ComputePass, String → Result InputError ⊤
+insertDebugMarker pass markerLabel =
+    native = Js.from pass
+    _ = Session.pass native "pass"?
+    Commands.insertDebugMarker native markerLabel
+
+
+--| The pass's label.
+pub label : Handle.ComputePass → String
+label pass = Js.to (Js.get (Js.from pass) "label")
+
+
+--| Set the pass's label. It names the pass in the host's diagnostics; an
+--| ended pass keeps it.
+pub setLabel : Handle.ComputePass, String → ⊤
+setLabel pass text = Js.set (Js.from pass) "label" (Js.from text)

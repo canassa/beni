@@ -61,8 +61,9 @@ patient work = Task.timeout (Duration.seconds 2) work
 Every fiber resumes through the program's one queue. `Task.scheduler hook` makes a queue of its
 own, and `Task.withScheduler scheduler (λ⊤ → work)` runs `work` on it: `work`'s fiber resumes
 through that queue while inside, and the fibers `work` starts belong to the scheduler. A defect
-under a scheduler runs its `hook` and stops that scheduler alone: its fibers are cancelled and
-their releases run; on `node` the throw then ends the process, as every defect does.
+under a scheduler runs its `hook`, stops that scheduler and then stops the program, as every
+defect does: on a page every program of the page stops, and on `node` the process ends. Only a
+platform's scheduler (`Task.schedulerWith`, one per request or object) keeps a defect to itself.
 `Task.stopScheduler scheduler deadline done` cancels the fibers of one scheduler — the fibers
 started under it and the fiber inside its `withScheduler`, whole — runs their releases, and calls
 `done` with how many releases the deadline cut short; the fibers of every other scheduler run on.
@@ -88,6 +89,15 @@ apart left right =
   waits until it is set, `Deferred.poll d`.
 - `Clock.now ⊤` is the time in milliseconds on the calling fiber's clock. A test can run a fiber on
   a virtual clock with `Clock.run`.
+- `Clock.virtual t` makes a virtual clock that reads `t`. `Clock.adjust clock d` moves it forward by
+  `d` and wakes each fiber whose sleep ends. It gives a `Result`: `Err (Clock.TooFar left)` when
+  the new reading is more than 9007199254740991, the largest `Int`. The clock then does not move.
+  A test that does not use the result writes `_ = Clock.adjust clock d`.
+- On a virtual clock, a `Task.sleep` that ends after 9007199254740991 never wakes: the fiber waits
+  until it is cancelled. A `Task.timeout` of such a duration puts no limit on its work.
+- `Clock.elapsed ⊤` is a `Float` of milliseconds since a start that the host chooses. It never goes
+  back, so `Clock.elapsed ⊤ - start` is how long the work took. Compare it only with another
+  `elapsed` reading. On a virtual clock it is that clock's reading.
 - `Duration`: `Duration.millis n`, `Duration.seconds n`, `Duration.minutes n`.
 
 A block value that a call makes has one type for a type variable inside a cell, a named type other
@@ -220,7 +230,7 @@ ticker gate tick = Task.forever λ⊤ →
 `main` is evaluated once, when the program starts, and must not wait.
 
 - On `node`, `main = Io.run λ⊤ → …` starts a fiber that can wait: `Io.sleep ms`,
-  `Io.readFile path`, `Io.readDir path`, `Http.Server.listen`, `Deferred.wait`.
+  `Io.readFile path`, `Io.readDir path`, `ChildProcess.run cmd`, `Http.Server.listen`, `Deferred.wait`.
 - On `browser-tea`, work that waits runs in a command's body (`platforms.md`): `Cmd.task`,
   `Cmd.perform`, `Cmd.keyed`. An event handler and `view` must not wait.
 - On `browser`, a handler sends a message and does nothing else.
@@ -253,7 +263,7 @@ main = Io.run λ⊤ →
   minimum for the whole program, and `Log.minimum Log.Debug λ⊤ → …` for one function. The default
   sink is the console at the line's level; the `node` platform writes one `logfmt` line per entry
   to standard error.
-- On a page, a command's body has the log context of the `update` arm that made the command. The
+- On both browser engines, commands made in log scopes are supported: the body keeps the creation context. The
   context stops at the body: a message that the body sends runs its `update` with the program's
   context.
 - A log line is text. Format a value yourself; `Debug.toString`'s text is not a promise.
@@ -268,4 +278,4 @@ save ms =
         Log.warn "saving took ${ms} ms"
 ```
 
-Sources: `docs/design/transparent-effects-proposal.md` §2, §14.7, §16, §17.3, §17.5, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.
+Sources: `docs/design/transparent-effects-proposal.md` §2, §14.7, §16, §17.3, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.

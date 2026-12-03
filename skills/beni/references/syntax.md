@@ -12,6 +12,7 @@ file, so copy from them.
 - `pub type T = A | B` exports the type and its constructors. `pub opaque type T = A | B` exports
   the name only; the constructors stay in the file.
 - Imports come first, one per line. The formatter sorts them. `import M as A` gives an alias.
+  `import "<path>" as <name> : String` reads a text file (`project.md`, *Text files*).
 - `import M exposing (T, A, B, f)` lists each name. List constructors by name beside their type.
   `T(..)` is the error `expected_token`.
 - In scope without an import: the types `Int Float Bool Char String List Maybe Result Order`, the
@@ -66,6 +67,23 @@ There is no block comment.
 - `'c'` is a `Char`: one Unicode scalar value.
 - `Int` and `Float` are JavaScript doubles. `Int.mod n 2` and `Int.rem n 3` replace `modBy` and
   `remainderBy`. `import Int32` gives exact 32-bit arithmetic that wraps.
+- `^` always gives a `Float`, for `Int` and `Float` operands in any mix: `2 ^ 3` is the `Float` 8,
+  and `2 ^ -1` is `0.5`. `^^` is the integer power, `Int, Int → Int`: `2 ^^ 3` is `8`.
+  A negative exponent is an integer division: `2 ^^ -1` is `0`, because it is `1 // (2 ^^ 1)`.
+
+```beni
+pub area : Float → Float
+area r = 3.14 * r ^ 2
+
+
+pub cells : Int → Int
+cells depth = 2 ^^ depth
+```
+
+```beni refused=type_mismatch
+pub cells : Int → Int
+cells depth = 2 ^ depth
+```
 
 ```beni
 pub greeting : String, Int → String
@@ -114,7 +132,7 @@ area r =
 
 ## Lambdas
 
-`λx y → e` is the only lambda. `\x -> e` is the error `backslash_lambda_removed`. A lambda's
+`λx y → e` and `\x y -> e` are accepted lambda spellings. A lambda's
 parameters are irrefutable patterns: a name, `_`, `⊤`, a tuple.
 
 The last argument of a call can be a lambda without parentheses. Its body runs to the end of the
@@ -154,13 +172,13 @@ describe xs =
 
 - `⊤` (U+22A4) is the unit type and its one value: `log : String → ⊤`, `λ⊤ → e`, `f ⊤`.
 - `⊥` (U+22A5) is the type with no values. `never : ⊥ → a` uses one.
-- `()` is the error `unit_spelling_removed`; `Never` is `never_spelling_removed`.
+- `()` is an accepted synonym for `⊤`; prelude `Never` is an accepted name for `⊥`.
 
 ## The Unicode notation
 
-One spelling per symbol. The ASCII form is the error `ascii_symbol_removed`.
+Both spellings are accepted. Plain `beni fmt` preserves each token spelling.
 
-| Write | For Elm's | Code point |
+| Unicode | ASCII synonym | Code point |
 |---|---|---|
 | `→` | `->` | U+2192 |
 | `←` | `<-` | U+2190 |
@@ -169,11 +187,11 @@ One spelling per symbol. The ASCII form is the error `ascii_symbol_removed`.
 | `▷` | `\|>` | U+25B7 |
 | `◁` | `<\|` | U+25C1 |
 | `…` | `...` (a spread) | U+2026 |
-| `×` | a tuple type `( a, b )` | U+00D7 |
+| `×` | `*` in a type | U+00D7 |
 | `λ` | `\` | U+03BB |
 
-`&&`, `||`, `==`, `++`, `+ - * /` stay ASCII. `beni fmt --migrate-unicode <file>` rewrites a file
-that still has the ASCII forms. A type `Int × String` is one pair; `a × b × c` is one flat 3-tuple;
+`&&`, `||`, `==`, `++`, `+ - * /` stay ASCII. `beni fmt --to-unicode <file>` converts code spellings and formats the file.
+`beni fmt --check --to-unicode <file>` checks conversion and formatting. A type `Int × String` is one pair; `a × b × c` is one flat 3-tuple;
 `Int, Int → Int` takes two arguments where `Int × Int → Int` takes one pair.
 
 ## Records
@@ -250,12 +268,12 @@ first xs =
             0
 ```
 
-```beni refused=ascii_symbol_removed
+```beni
 pub twice : Int -> Int
 twice n = n * 2
 ```
 
-```beni refused=unit_spelling_removed
+```beni
 pub start : () → Int
 start () = 0
 ```
@@ -269,19 +287,10 @@ area r =
     3.14159 * squared
 ```
 
-```beni refused=backslash_lambda_removed
+```beni
 pub doubled : List Int → List Int
-doubled xs = List.map xs (\x → x * 2)
+doubled xs = List.map xs \x → x * 2
 ```
 
-Sources: `docs/design/language.md` §0, §2, §4, §5, §6.3, §6.4, §6.6, §12, Appendix A;
+Sources: `docs/design/language.md` §0, §2, §4, §5, §5.5, §6.3, §6.4, §6.5, §6.6, §12, Appendix A;
 `docs/design/ownership-checker.md` §31.
-
-Compile-time text files: `import "./shaders/triangle.wgsl" as triangleSource : String`
-binds a private ordinary String, resolved relative to this source file. The file
-must be UTF-8; its contents (including BOM and line endings) are preserved and
-embedded in the bundle. There is no runtime fetch. Paths cannot interpolate. Both
-`as` and the type annotation are required; no `exposing`. Missing/unreadable or
-invalid UTF-8 files are compile errors. WGSL validation/minification is separate.
-
-Contract: `docs/design/language.md` §5.5.

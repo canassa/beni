@@ -27,8 +27,61 @@ const Cli = beni.Cli;
 const Session = beni.Session;
 const SourceStore = beni.SourceStore;
 const Manifest = beni.js.Manifest;
+const alloc_options = @import("alloc_options");
 
-pub fn main(init: std.process.Init) u8 {
+/// `-Dsafe-allocator` (owner, 2026-11-01): the safety allocator, which finds
+/// leaks, double frees and use-after-free, costs 15-20% of CPU, so it is off
+/// unless a memory problem is being debugged. Without it a build uses the
+/// allocator `std/start.zig` picks for ReleaseFast.
+const is_wasm = builtin.cpu.arch.isWasm();
+/// A build with no threads and no libc has no fast allocator to fall back to;
+/// std uses the safety allocator there as well.
+const use_safe_allocator = !is_wasm and (alloc_options.safe_allocator or (!builtin.link_libc and builtin.single_threaded));
+var safe_allocator: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
+
+/// What `std/start.zig` does for `main(std.process.Init)`, with the allocator
+/// chosen by `-Dsafe-allocator` and not by the build mode.
+pub fn main(minimal: std.process.Init.Minimal) u8 {
+    const gpa = if (use_safe_allocator)
+        safe_allocator.allocator()
+    else if (builtin.link_libc)
+        std.heap.c_allocator
+    else if (is_wasm)
+        std.heap.wasm_allocator
+    else
+        std.heap.smp_allocator;
+    defer if (use_safe_allocator) {
+        _ = safe_allocator.deinit(); // Leaks do not affect the exit code.
+    };
+
+    const arena_backing = if (is_wasm) gpa else std.heap.page_allocator;
+    var arena_allocator: std.heap.ArenaAllocator = .init(arena_backing);
+    defer arena_allocator.deinit();
+
+    var threaded: std.Io.Threaded = .init(gpa, .{
+        .argv0 = .init(minimal.args),
+        .environ = minimal.environ,
+    });
+    defer threaded.deinit();
+
+    var environ_map = std.process.Environ.createMap(minimal.environ, gpa) catch |err|
+        std.process.fatal("failed to parse environment variables: {t}", .{err});
+    defer environ_map.deinit();
+
+    const preopens = std.process.Preopens.init(arena_allocator.allocator()) catch |err|
+        std.process.fatal("failed to init preopens: {t}", .{err});
+
+    return run(.{
+        .minimal = minimal,
+        .arena = &arena_allocator,
+        .gpa = gpa,
+        .io = threaded.io(),
+        .environ_map = &environ_map,
+        .preopens = preopens,
+    });
+}
+
+fn run(init: std.process.Init) u8 {
     const gpa = init.gpa;
     const io = init.io;
     const arena = init.arena.allocator();
@@ -97,8 +150,7 @@ pub fn main(init: std.process.Init) u8 {
         .fmt => |fmt| {
             var options = sessionOptions(fmt.common);
             options.migrate_cons = fmt.migrate_cons;
-            options.migrate_lambda = fmt.migrate_lambda;
-            options.migrate_unicode = fmt.migrate_unicode;
+            options.to_unicode = fmt.to_unicode;
             options.migrate_top = fmt.migrate_top;
             options.migrate_init = fmt.migrate_init;
             options.migrate_names = fmt.migrate_names;
@@ -149,6 +201,7 @@ fn sessionOptions(common: Cli.Common) Session.Options {
         .ownership_everywhere = common.ownership_everywhere,
         .ownership_records_lost = common.ownership_records_lost,
         .ownership_v2 = common.ownership == .v2,
+        .ownership_v3 = common.ownership == .v3,
     };
 }
 
@@ -214,7 +267,8 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     options.keep_type_stores = dump.stage == .types or dump.stage == .ownership or dump.msg_types;
     // `--stage=ownership --ownership=v2`: the check's run of the checker v2
     // keeps what the dump prints, so v2 runs once (#1193).
-    if (dump.stage == .ownership and dump.common.ownership == .v2) options.ownership_v2_dump = .{ .summaries = !dump.ownership_totals };
+    if (dump.stage == .ownership and dump.common.ownership == .v2) options.ownership_v2_dump = .{ .summaries = !dump.ownership_totals, .below = dump.ownership_below, .short_candidates = dump.ownership_short_candidates };
+    if (dump.stage == .ownership and dump.common.ownership == .v3) options.ownership_v3_dump = .{ .summaries = !dump.ownership_totals };
     // A summary is read off solved types, which only a module this run
     // checks keeps (§16.9). A module the report prints is checked here;
     // every other one installed from the checked core keeps its ownership
@@ -222,6 +276,8 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     // facts of the module that declares it, so `--ownership-flips` checks
     // core from source.
     options.no_pack = dump.stage == .ownership and dump.ownership_flips != null;
+    // The step 0 prototype has no block in the checked core: it checks core from source.
+    if (dump.common.ownership == .v3) options.no_pack = true;
     // The chain is read before any source, as `check` and `build` read it
     // (platform.zig): a `--platform` that names nothing is the same exit 2
     // and the same line.
@@ -630,7 +686,7 @@ fn dumpWrites(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, std
 /// it (ownership-checker.md §9.1). An embedded core or platform module is
 /// included when the path names its directory, and never under `.`.
 fn dumpOwnership(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, stderr: *Io.Writer, dump: Cli.Dump) u8 {
-    if (dump.common.ownership == .v2) return dumpOwnershipV2(gpa, session, stdout, stderr, dump);
+    if (dump.common.ownership != .v1) return dumpOwnershipV2(gpa, session, stdout, stderr, dump);
     const Ownership = beni.own.Ownership;
     var buffer: [SourceStore.max_path_bytes]u8 = undefined;
     const target = storePath(&buffer, dump.file);
@@ -777,6 +833,10 @@ fn dumpOwnershipV2(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer
     if (targets.items.len == 0) return fail(stderr, "beni: dump needs at least one module", .{});
     const Run = struct {
         fn go(g: std.mem.Allocator, s: *Session, ts: []const u32, w: *Io.Writer, totals: bool) bool {
+            if (s.options.ownership_v3) {
+                beni.own3.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
+                return true;
+            }
             beni.own2.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
             return true;
         }

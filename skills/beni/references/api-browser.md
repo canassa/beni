@@ -10,7 +10,7 @@ needs. Effects are inferred and never written; a value whose result reaches the 
 wait says so in a trailing comment, `-- impure` or `-- suspends`.
 ```text
 module Browser
-  type Host a
+  alias Host a
   type Program
   alias Send a
   type UrlRequest
@@ -18,34 +18,10 @@ module Browser
     External
   value flush : ⊤ → ⊤  -- impure
   value hosted : { init : Host msg → model, settle : Host msg, model → model, update : Host msg, msg, model → model, view : model → Html msg } → Program  -- impure
-  value installRendered : Value → ⊤  -- impure
   value mountAt : Program, String → Program  -- impure
-  value onRendered : Resume ⊤ → (⊤ → ⊤)  -- impure
   value prerender : Program, List String → Program
   value program : { init : ⊤ → model, update : msg, model → model, view : model → Html msg } → Program  -- impure
   value programs : List Program → Program  -- impure
-module Browser.Events
-  alias Size
-    Size
-  type Visibility
-    Visible
-    Hidden
-  value eachAnimationFrame : (Posix → ⊤) → ⊤  -- suspends
-  value eachAnimationFrameDelta : (Float → ⊤) → ⊤  -- suspends
-  value eachKeyDown : (Event → ⊤) → ⊤  -- suspends
-  value eachKeyPress : (Event → ⊤) → ⊤  -- suspends
-  value eachKeyUp : (Event → ⊤) → ⊤  -- suspends
-  value eachResize : (Size → ⊤) → ⊤  -- suspends
-  value eachVisibilityChange : (Visibility → ⊤) → ⊤  -- suspends
-  value onAnimationFrame : (Posix → msg) → Sub msg  -- impure
-  value onAnimationFrameDelta : (Float → msg) → Sub msg  -- impure
-  value onKeyDown : (Event → msg) → Sub msg  -- impure
-  value onKeyPress : (Event → msg) → Sub msg  -- impure
-  value onKeyUp : (Event → msg) → Sub msg  -- impure
-  value onResize : (Size → msg) → Sub msg  -- impure
-  value onVisibilityChange : (Visibility → msg) → Sub msg  -- impure
-  value size : ⊤ → Size  -- impure
-  value visibility : ⊤ → Visibility  -- impure
 module Browser.Navigation
   type Error
     BadUrl
@@ -70,176 +46,144 @@ module Browser.Navigation
   value reloadPage : ⊤ → ⊤  -- impure
   value replace : Key, String → Result Error ⊤  -- impure
   value replaceUrl : Key, String, (Error → msg) → Cmd msg  -- impure
-module Cmd
-  type Cmd a
-    Cmd
-  type Item a
-    Perform
-    Now
-    Keyed
-    KeyedNow
-    Cancel
-    CancelAll
-    After
+module Browser.Worker
+  type CallError a
+    Application
+    PreparationFailed
+    Transport
+  type Cleanup
+    Confirmed
+    Unconfirmed
+    Abandoned
+  type CloneFailure
+    DetachedBuffer
+    ViewOutOfBounds
+    ClosedResource
+    StreamLocked
+    CanvasHasContext
+    TargetRealmUnavailable
+    SameAgentClusterRequired
+    SendingPortTransferred
+    PortBusy
+    DataChannelNotTransferable
+    MediaSourceAlreadyAttached
+    TrackDetached
+    TrackHandleNotTransferable
+    NativeCloneRejected
+  type ConfigError
+    NonPositiveLimit
+    InvalidDuration
+    InvalidPoolBounds
+    InvalidUtilization
+  type ConnectionId
+  type Context a
+  type Credentials
+    Omit
+    SameOrigin
+    Include
+  alias Definition a b c d e f
+    Definition
+  type EmitError
+    EventQueueFull
+    EventChannelClosed
+    EventTargetRequired
+    EventCloneRejected
+    EventCanvasTransferInvalidState
+  type Handle a
+  type Loss
+    ReadyExpired
+    LeaseExpired
+    ConnectionLost
+  alias OpenError a
+    OpenError
+  type OpenReason a
+    UnsupportedWorkerKind
+    InvalidScriptUrl
+    WorkerSecurityDenied
+    ScriptPolicy
+    TrustedScriptUrlRejected
+    WorkerLoadFailed
+    ReadyDeadlineExceeded
+    ClosedBeforeReady
+    InvalidOptions
+    InitializationFailed
+    HandshakeFailed
+  alias Options
+    Options
   type Policy
-    Restart
-    Ignore
-    Queue
-    Concurrent
-  alias Send a
-  value afterRender : (Send msg → ⊤) → Cmd msg  -- impure
-  value batch : List (Cmd msg) → Cmd msg
-  value cancel : k → Cmd msg where k.compare : k, k → Order
-  value cancelAll : Cmd msg
-  value do : (⊤ → ⊤) → Cmd msg  -- impure
-  value items : Cmd msg → List (Item msg)
-  value keyed : k, Policy, (Send msg → ⊤) → Cmd msg where k.compare : k, k → Order  -- impure
-  value log : Level, String → Cmd msg  -- impure
-  value map : Cmd a, k, (a → msg) → Cmd msg where k.compare : k, k → Order  -- impure
-  value none : Cmd msg
-  value perform : (Send msg → ⊤) → Cmd msg  -- impure
-  value task : (⊤ → a), (a → msg) → Cmd msg  -- impure
-module Dom
-  alias Box
-    Box
-  type Error
-    NotFound
-  type FullscreenError
-    NoElement
-    Unsupported
-    NotActivated
-    Refused
-  alias Viewport
-    Viewport
-  value blur : String → Result Error ⊤  -- impure
-  value box : String → Result Error Box  -- impure
-  value eachFullscreenChange : (Maybe String → ⊤) → ⊤  -- suspends
-  value exitFullscreen : ⊤ → ⊤  -- suspends
-  value focus : String → Result Error ⊤  -- impure
-  value fullscreenElement : ⊤ → Maybe String  -- impure
-  value onFullscreenChange : (Maybe String → msg) → Sub msg  -- impure
-  value rendered : ⊤ → ⊤  -- suspends
-  value requestFullscreen : String → Result FullscreenError ⊤  -- suspends
-  value scrollIntoView : String → Result Error ⊤  -- impure
-  value scrollTo : String, Float, Float → Result Error ⊤  -- impure
-  value viewport : ⊤ → Viewport  -- impure
-module Hosted
-  type Job a
-  type Key
-  type Kind
-    Waits
-    Hears
-  type Later a
-  type Outlet a
-  type Relay a
-  type Tap a
-  value afterRender : Host msg, Later msg → ⊤  -- impure
-  value callJob : Job msg, Send msg → ⊤  -- impure
-  value close : Outlet msg → ⊤  -- impure
-  value closeRelay : Relay msg → ⊤  -- impure
-  value compare : Key, Key → Order
-  value defect : String → a  -- impure
-  value emit : Outlet msg, msg → ⊤  -- impure
-  value eq : Key, Key → Bool
-  value fibered : ⊤ → Bool  -- impure
-  value hear : Relay msg → ⊤  -- impure
-  value hook : ((a → ⊤) → (⊤ → ⊤)), (a → msg) → Tap msg  -- impure
-  value job : (Send msg → ⊤) → Job msg  -- impure
-  value key : k → Key where k.compare : k, k → Order
-  value later : (Send msg → ⊤) → Later msg  -- impure
-  value mapJob : Job a, (a → b) → Job b
-  value mapLater : Later a, (a → b) → Later b  -- impure
-  value mapTap : Tap a, (a → b) → Tap b  -- impure
-  value outlet : Host msg → Outlet msg  -- impure
-  value relay : Host msg, Tap msg → Relay msg  -- impure
-  value retap : Relay msg, List (Tap msg) → ⊤  -- impure
-  value run : Relay msg → ⊤  -- suspends
-  value runHeard : Relay msg → ⊤  -- suspends
-  value runJob : Job msg, Send msg → ⊤  -- suspends
-  value tap : (Send a → ⊤), (a → msg) → Tap msg  -- impure
-  value title : String → ⊤  -- impure
-  value unhear : Relay msg → ⊤  -- impure
-module Http
-  opaque type Body
-  type Error
-    BadUrl
-    BadRequest
-    Timeout
-    NetworkError
-    BadStatus
-    BadBody
-  opaque type Expect a b
-  opaque type Header
-  alias Metadata
-    Metadata
-  opaque type Part
-  type Problem
-    InvalidMethod
-    ForbiddenMethod
-    InvalidHeader
-    ForbiddenHeader
-    BodyNotAllowed
-    MultipartContentType
-    UnprintableBody
-  type Progress
-    Sending
-    Receiving
-  type Response a
-    BadUrl_
-    BadRequest_
-    Timeout_
-    NetworkError_
-    BadStatus_
-    GoodStatus_
-  value emptyBody : Body
-  value expectJson : Expect Error a where a.codec : ⊤ → Codec a  -- impure
-  value expectSchema : Schema e a → Expect Error a  -- impure
-  value expectString : Expect Error String
-  value expectStringResponse : (Response String → Result x a) → Expect x a
-  value expectWhatever : Expect Error ⊤
-  value fractionReceived : { received : Int, size : Maybe Int } → Float
-  value fractionSent : { sent : Int, size : Int } → Float
-  value get : { expect : Expect x a, url : String } → Result x a  -- suspends
-  value header : String, String → Header
-  value jsonBody : Schema e a, a → Body  -- impure
-  value multipartBody : List Part → Body
-  value post : { body : Body, expect : Expect x a, url : String } → Result x a  -- suspends
-  value request : { body : Body, expect : Expect x a, headers : List Header, method : String, timeout : Maybe Duration, tracker : Maybe (Progress → ⊤), url : String } → Result x a  -- suspends
-  value riskyRequest : { body : Body, expect : Expect x a, headers : List Header, method : String, timeout : Maybe Duration, tracker : Maybe (Progress → ⊤), url : String } → Result x a  -- suspends
-  value riskySend : { body : Body, expect : Expect x a, headers : List Header, method : String, timeout : Maybe Duration, tracker : Maybe String, url : String }, (Result x a → msg) → Cmd msg  -- impure
-  value send : { body : Body, expect : Expect x a, headers : List Header, method : String, timeout : Maybe Duration, tracker : Maybe String, url : String }, (Result x a → msg) → Cmd msg  -- impure
-  value stringBody : String, String → Body
-  value stringPart : String, String → Part
-  value track : String, (Progress → msg) → Sub msg  -- impure
-module Listen
-  value each : ((a → ⊤) → (⊤ → ⊤)), (a → ⊤) → ⊤  -- suspends
-  value on : String, String, (Value → a), (a → ⊤) → (⊤ → ⊤)  -- impure
-  value on2 : String, String, String, (Value → a), (a → ⊤) → (⊤ → ⊤)  -- impure
-module Random
-  alias Generator a
-  alias Seed
-  value andThen : (Generator a), (a → Generator b) → Generator b
-  value constant : a → Generator a
-  value float : Float, Float → Generator Float
-  value generate : Generator a, (a → msg) → Cmd msg  -- impure
-  value independentSeed : Generator Seed
-  value initialSeed : Int → Seed
-  value int : Int, Int → Generator Int
-  value lazy : (⊤ → Generator a) → Generator a
-  value list : (Generator a), Int → Generator (List a)
-  value map : (Generator a), (a → b) → Generator b
-  value map2 : (Generator a), (Generator b), (a, b → c) → Generator c
-  value map3 : (Generator a), (Generator b), (Generator c), (a, b, c → d) → Generator d
-  value maxInt : Int
-  value minInt : Int
-  value pair : (Generator a), (Generator b) → Generator (a × b)
-  value step : (Generator a), Seed → a × Seed
-  value uniform : a, List a → Generator a
-  value value : (Generator a) → a  -- impure
-  value weighted : Float × a, List (Float × a) → Generator a
+  type PolicyError
+    TrustedTypesUnavailable
+    TrustedPolicyDenied
+    PolicyRefused
+    InvalidPolicyName
+  type PolicyName
+  type PrepareError
+    InvalidMessage
+    InvalidResource
+    PreparationClosed
+  type Prepared a
+  type Program a b c
+  alias Protocol a b c d e f
+    Protocol
+  type SendError
+    WorkerCloneRejected
+    CanvasTransferInvalidState
+    ChannelClosed
+    QueueFull
+    PreparedForAnotherEndpoint
+  type Ticket a b
+  type TransportError
+    SendFailed
+    MessageDeserializationFailed
+    ProtocolVersionMismatch
+    ProtocolRejected
+    PeerUnresponsive
+    PeerClosed
+    CleanupAbandoned
+  value abort : Handle protocol → Cleanup  -- impure
+  value await : Ticket error reply → Result (CallError error) reply  -- suspends
+  value call : Handle (Protocol call reply streamRequest error event chunk), call → Result (CallError error) reply  -- suspends
+  value cancel : Ticket error reply → Cleanup  -- suspends
+  value close : Handle protocol → Cleanup  -- suspends
+  value connection : Context event → Maybe ConnectionId  -- impure
+  value discard : Prepared a → ⊤  -- impure
+  value emit : Context event, event → Result EmitError ⊤  -- impure
+  value events : Handle (Protocol call reply streamRequest error event chunk) → Stream TransportError event  -- impure
+  value open : Scope, Program config state (Protocol call reply streamRequest error event chunk), config, Options → Result (OpenError error) (Handle (Protocol call reply streamRequest error event chunk))  -- suspends
+  value options : Options
+  value policy : PolicyName → Result PolicyError Policy  -- impure
+  value policyName : String → Result PolicyError PolicyName
+  value prepare : a → Result PrepareError (Prepared a)
+  value program : Definition config state call reply error event → Program config state (Protocol call reply streamRequest error event chunk)
+  value run : Program config state protocol → ⊤  -- impure
+  value scope : Context event → Scope  -- impure
+  value send : Handle (Protocol call reply streamRequest error event chunk), Prepared call → Result SendError (Ticket error reply)  -- impure
+module Browser.WorkerRuntime
+  value run : Program config state protocol → ⊤  -- impure
+module Browser.WorkerStream
+  type Chunk a
+  type ReadError a
+    Failed
+    StreamClosed
+    StreamUnresponsive
+  type Step a
+    Item
+    End
+  type Stream a b
+  value end : Stream error a → ⊤  -- impure
+  value fail : Stream error a, error → ⊤  -- impure
+  value make : Int → Stream error a  -- impure
+  value next : Stream error a → Result (ReadError error) (Step a)  -- suspends
+  value offer : Stream error a, a → Bool  -- impure
+  value release : Chunk a → ⊤
+  value take : Chunk a → a
+  value value : Chunk a → a
+module Browser.WorkerWire
+  value normalize : V, Int, String, V → V  -- impure
 module Rt
   value attr : V, V, V → ⊤  -- impure
   value attrNS : V, V, V, V → ⊤  -- impure
+  value built : V, Int → ⊤ → V  -- impure
   value childHtml : V, V → ⊤  -- impure
   value childList : V, V → ⊤  -- impure
   value childMaybe : V, V → ⊤  -- impure
@@ -259,6 +203,7 @@ module Rt
   value insertText : V, V, V → V  -- impure
   value last : V → V  -- impure
   value listen : V, String, Int → ⊤  -- impure
+  value loadFailed : ⊤ → ⊤  -- impure
   value map : V, V → V  -- impure
   value parentOf : V → V  -- impure
   value patch : V, V, V → V  -- impure
@@ -277,67 +222,4 @@ module Rt
   value templateOf : String, Int → ⊤ → V  -- impure
   value text : V → V
   value unit : V, V → V  -- impure
-module Storage
-  type Area
-    Local
-    Session
-  type Error
-    QuotaExceeded
-    Unavailable
-  value get : Area, String → Maybe String  -- impure
-  value keys : Area → List String  -- impure
-  value remove : Area, String → ⊤  -- impure
-  value save : Area, String, String, (Error → msg) → Cmd msg  -- impure
-  value set : Area, String, String → Result Error ⊤  -- impure
-module Sub
-  type Sub a
-    None
-    Listen
-  value batch : List (Sub msg) → Sub msg
-  value listen : k, (Send a → ⊤), (a → msg) → Sub msg where k.compare : k, k → Order  -- impure
-  value map : Sub a, (a → msg) → Sub msg  -- impure
-  value none : Sub msg
-  value on : k, ((a → ⊤) → (⊤ → ⊤)), (a → msg) → Sub msg where k.compare : k, k → Order  -- impure
-  value taps : Sub msg → List (Key × Kind × Tap msg)
-module Time
-  alias Duration
-  type Posix
-    Posix
-  value every : Duration, (Posix → msg) → Sub msg  -- impure
-  value fromMillis : Int → Posix
-  value inMillis : Duration → Int
-  value millis : Int → Duration
-  value now : ⊤ → Posix  -- impure
-  value seconds : Int → Duration
-  value sleep : Duration → ⊤  -- suspends
-  value toMillis : Posix → Int
-module WebSocket
-  alias Close
-    Close
-  type CloseError
-    InvalidCode
-    ReasonTooLong
-  type ConnectError
-    BadUrl
-    BadProtocol
-    Blocked
-    Unreachable
-  type Event
-    Opened
-    Received
-    Closed
-    Failed
-  type Socket
-  type WriteError
-    NotOpen
-  value buffered : Socket → Int  -- impure
-  value close : Socket, Close → Result CloseError ⊤  -- impure
-  value connect : String, List String, (Socket → a) → Result ConnectError a  -- suspends
-  value disconnect : Socket, Close, (CloseError → msg) → Cmd msg  -- impure
-  value eq : Socket, Socket → Bool
-  value listen : String, List String, (Event → msg) → Sub msg  -- impure
-  value protocol : Socket → String  -- impure
-  value read : Socket → Result Close String  -- suspends
-  value send : Socket, String, (WriteError → msg) → Cmd msg  -- impure
-  value write : Socket, String → Result WriteError ⊤  -- impure
 ```

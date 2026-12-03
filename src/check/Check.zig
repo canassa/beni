@@ -112,6 +112,7 @@ pub const Module = struct {
 const Effects = @import("Effects.zig");
 const TypeKeys = @import("TypeKeys.zig");
 const Hoists = @import("../own/Hoists.zig");
+const Channel = @import("../own2/Hoists.zig");
 
 /// Owned. The session-wide type table.
 types: Types,
@@ -136,6 +137,9 @@ type_keys: []TypeKeys.Artifact,
 plans: []SchemaPlan,
 /// Owned module-local ownership facts, beside dispatch, including cache hits.
 hoists: []Hoists.Table = &.{},
+/// Owned: v2's lowering channel per module (`own2/Hoists.zig`), beside
+/// `hoists`; every slot empty unless the check ran `--ownership=v2`.
+channels: []Channel.Table = &.{},
 counters: Counters,
 
 pub const empty: Check = .{ .types = .empty, .diagnostics = &.{}, .modules = &.{}, .dispatch = &.{}, .type_keys = &.{}, .plans = &.{}, .counters = .{} };
@@ -143,6 +147,8 @@ pub const empty: Check = .{ .types = .empty, .diagnostics = &.{}, .modules = &.{
 pub fn deinit(check: *Check, gpa: Allocator) void {
     for (check.hoists) |*t| t.deinit(gpa);
     gpa.free(check.hoists);
+    for (check.channels) |*t| t.deinit(gpa);
+    gpa.free(check.channels);
     check.types.deinit(gpa);
     for (check.diagnostics) |d| gpa.free(d.message);
     gpa.free(check.diagnostics);
@@ -158,6 +164,8 @@ pub fn deinit(check: *Check, gpa: Allocator) void {
 }
 
 pub const Options = struct {
+    entry_constructors: []const []const u8 = &.{},
+    entry_kinds: []const @import("../js/Manifest.zig").EntryKind = &.{},
     /// Where the per-module `constrain` and `solve` events go (checker.md
     /// §9). The two halves are timed separately because the
     /// constraint/solve split is the architecture (research/02 §1), and a
@@ -171,6 +179,8 @@ pub const Options = struct {
     /// The ownership checker v2's hook (`ownership-v2.md` §3.7, §8 S3a), in
     /// place of v1's under the hidden `--ownership=v2`.
     ownership2: ?*const @import("../own2/Enforce.zig").Context = null,
+    /// The step 0 prototype's hook (research report 111), under the hidden `--ownership=v3`.
+    ownership3: ?*const @import("../own3/Enforce.zig").Context = null,
     /// Emit the informational `warning`s of static-dispatch-spike.md §10 —
     /// today only `ambiguous_method_receiver` (§10.9), and then only for a
     /// module of the ROOT package. Set by `check` and `build` (A.83); a
@@ -359,6 +369,8 @@ pub fn run(
     check.dispatch = dispatch;
     check.hoists = try gpa.alloc(Hoists.Table, modules);
     @memset(check.hoists, .empty);
+    check.channels = try gpa.alloc(Channel.Table, modules);
+    @memset(check.channels, .empty);
     const type_keys = try gpa.alloc(TypeKeys.Artifact, modules);
     @memset(type_keys, .empty);
     check.type_keys = type_keys;
@@ -375,7 +387,7 @@ pub fn run(
         for (kept.items) |*m| m.release(gpa);
         kept.deinit(gpa);
     }
-    if (options.keep_stores or options.ownership != null or options.ownership2 != null) {
+    if (options.keep_stores or options.ownership != null or options.ownership2 != null or options.ownership3 != null) {
         try kept.ensureTotalCapacity(gpa, modules);
         for (0..modules) |_| kept.appendAssumeCapacity(.{
             .store = .init(std.heap.page_allocator),
@@ -411,6 +423,7 @@ pub fn run(
         .counters = counters,
         .kept = kept.items,
         .hoists = check.hoists,
+        .channels = check.channels,
         .dispatch = dispatch,
         .type_keys = type_keys,
         .plans = plans,

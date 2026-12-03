@@ -322,7 +322,7 @@ test "text imports diagnose invalid UTF-8 and unreadable files at the literal" {
         try testing.expectEqualDeep(&[_]@import("diagnostic").Diagnostic{.{
             .code = .text_import_failed,
             .severity = .@"error",
-            .span = .{ .file = "src/Main.beni", .start = .{ .line = 1, .col = 8 }, .end = .{ .line = 1, .col = 9 } },
+            .span = .{ .file = "src/Main.beni", .start = .{ .line = 1, .col = 8 }, .end = .{ .line = 1, .col = 23 } },
             .title = "CANNOT IMPORT TEXT",
             .message = "This text import is not valid UTF-8. Save the file as UTF-8; no replacement\ncharacters or newline conversions are applied.",
         }}, bad.diagnostics);

@@ -254,6 +254,9 @@ pub const Module = struct {
     /// The module's own name, the qualifier of a top-level binding slice 5
     /// makes here.
     self: JsIr.Symbol.Optional = .none,
+    /// The caller's id of the module, which a row of another module's
+    /// `JsIr.far` names it by (`Copy.posOf`).
+    id: u32 = none,
 };
 
 /// `Lower.Result`'s `effect_keep`, `pure_discards`, `unobserved` and
@@ -278,6 +281,9 @@ pub const Tables = struct {
 };
 
 pub const Input = struct {
+    // Refine only the compiler-emitted worker_definition_type guard.
+    // Source typeof expressions never consult allocation-site types here.
+    fold_worker_metadata: bool = false,
     modules: []const Module,
     /// How many whole-program ids `Module.global` uses.
     globals: u32,
@@ -890,6 +896,11 @@ const Mod = struct {
     name_key: std.ArrayList(JsIr.RepKey),
     tables: ?*Tables,
     self: JsIr.Symbol.Optional,
+    /// `Module.id`.
+    id: u32,
+    /// `JsIr.far`, as a list a copy from another module extends
+    /// (`Copy.posOf`).
+    far: std.ArrayList(JsIr.FarPos),
     /// The next disambiguator no name of the module has (slice 5).
     next_tag: u32 = 0,
     /// Per node: the value the evaluating walk computed.
@@ -1033,7 +1044,23 @@ const Mod = struct {
         m.changed();
         m.ir.nodes.items(.tag)[node.int()] = tag;
         m.ir.nodes.items(.data)[node.int()] = .{ .lhs = lhs, .rhs = rhs };
+        m.ir.nodes.items(.host)[node.int()] = false;
+        m.ir.nodes.items(.stores)[node.int()] = false;
         if (JsIr.keyRow(m.node_keys.items, node)) |at| m.node_keys.items[at].key = .wild;
+    }
+
+    /// Mark `node`, a `call`, as one lowered from a `Js.apply`
+    /// (`JsIr.Node.host`): what a copy of such a call keeps.
+    fn setHost(m: *Mod, node: Index) void {
+        std.debug.assert(m.ir.tag(node) == .call);
+        m.ir.nodes.items(.host)[node.int()] = true;
+    }
+
+    /// Mark `node`, a `call`, as one that writes a record in place
+    /// (`JsIr.Node.stores`): what a copy of such a call keeps.
+    fn setStores(m: *Mod, node: Index) void {
+        std.debug.assert(m.ir.tag(node) == .call);
+        m.ir.nodes.items(.stores)[node.int()] = true;
     }
 
     /// `node`, appended by a `Copy` that keeps its source's keys, takes
@@ -1074,6 +1101,8 @@ const Mod = struct {
             else => .wild,
         };
         m.setNode(node, tag, d.lhs, d.rhs);
+        if (m.ir.host(from)) m.setHost(node);
+        if (m.ir.tag(from) == .call and m.ir.stores(from)) m.setStores(node);
         if (key == .wild) return;
         if (JsIr.keyRow(m.node_keys.items, node)) |at| {
             m.node_keys.items[at].key = key;
@@ -1088,8 +1117,7 @@ const Mod = struct {
     /// `copyNode` for a fold: `node`, a decided `cond`, `&&` or `||`, is
     /// the operand `from` it keeps, position included. The kept code is
     /// what runs, so a map names where it was written and not the test
-    /// that decided it; a call kept this way is also the site a copy into
-    /// it takes (`Copy.site`; `backend.md` §11.2, item 6).
+    /// that decided it (`backend.md` §11.2, item 6).
     fn foldTo(m: *Mod, gpa: Allocator, node: Index, from: Index) Allocator.Error!void {
         try m.copyNode(gpa, node, from);
         m.ir.nodes.items(.pos)[node.int()] = m.ir.pos(from);
@@ -1119,6 +1147,17 @@ const Mod = struct {
         try list.append(gpa, .{ .tag = tag, .pos = pos, .data = .{ .lhs = lhs, .rhs = rhs } });
         m.ir.nodes = list.slice();
         return @fromBackingInt(@intCast(@as(u32, @intCast(list.len - 1))));
+    }
+
+    /// A position in another module's source, as a `pos` of this module: a
+    /// new row of `far` (`backend.md` §11.2, *Deferred* item 2, amended
+    /// 2026-11-04). No position once the rows would reach `no_pos`.
+    fn farPos(m: *Mod, gpa: Allocator, where: JsIr.FarPos) Allocator.Error!u32 {
+        const row: u32 = @intCast(m.far.items.len);
+        if (row >= Node.far_bit - 1) return Node.no_pos;
+        try m.far.append(gpa, where);
+        m.ir.far = m.far.items;
+        return Node.far_bit | row;
     }
 
     /// Append a name, keeping the IR's view of the column current. The name
@@ -1501,6 +1540,8 @@ const Spec = struct {
                 .name_key = .{ .items = @constCast(ir.name_key), .capacity = ir.name_key.len, .pointer_stability = .{} },
                 .tables = src.tables,
                 .self = src.self,
+                .id = src.id,
+                .far = .{ .items = @constCast(ir.far), .capacity = ir.far.len, .pointer_stability = .{} },
                 .memo = try arena.alloc(Lat, ir.nodes.len),
                 .lit_of = try arena.alloc(u32, ir.nodes.len),
                 .stamp = try arena.alloc(u32, ir.names.len),
@@ -1665,6 +1706,7 @@ const Spec = struct {
             // A development build's columns are empty and own nothing.
             if (m.node_keys.capacity != 0) m.ir.node_keys = try m.node_keys.toOwnedSlice(s.gpa);
             if (m.name_key.capacity != 0) m.ir.name_key = try m.name_key.toOwnedSlice(s.gpa);
+            if (m.far.capacity != 0) m.ir.far = try m.far.toOwnedSlice(s.gpa);
         }
     }
 
@@ -2978,6 +3020,9 @@ const Spec = struct {
             // that is neither `null` nor `undefined`.
             .unary => blk: {
                 const op: JsIr.UnaryOp = @fromBackingInt(@intCast(d.rhs));
+                if (op == .worker_definition_type and s.in.fold_worker_metadata) {
+                    if (try s.objectTypeOf(m, @fromBackingInt(@intCast(d.lhs)))) |value| break :blk value;
+                }
                 const v = try s.unary(op, m.memo[d.lhs]);
                 break :blk if (op != .yield and v.state == .top) .{ .state = .nonnull, .truth = v.truth } else v;
             },
@@ -3300,6 +3345,10 @@ const Spec = struct {
     fn pureCall(s: *Spec, m: *Mod, call: Index, depth: u32) Allocator.Error!bool {
         if (depth >= max_pure_depth) return false;
         const ir = m.ir;
+        // A call that writes a record in place is a store, whatever its
+        // callee's body shows here (`ownership-checker.md` §31.10, amended
+        // 2026-11-24).
+        if (ir.stores(call)) return false;
         const d = ir.data(call);
         const v = try s.pts.safeChain(m.index, s.cur_top, @fromBackingInt(@intCast(d.lhs))) orelse return false;
         if (v.top or v.prim or v.nullish() or v.sites.len == 0) return false;
@@ -3531,13 +3580,36 @@ const Spec = struct {
         return if (nonzero) .yes else .no;
     }
 
+    /// Inspect only a name: replacing a call, getter, or object initializer
+    /// by its typeof could discard work. Unknown/native allocation sites
+    /// and mixed object/function sets keep the original test.
+    fn objectTypeOf(s: *Spec, m: *Mod, operand: Index) Allocator.Error!?Lat {
+        if (!s.pts.ok or m.ir.tag(operand) != .ident or operand.int() >= s.pts.vals[m.index].len) return null;
+        const value = s.pts.vals[m.index][operand.int()];
+        if (value.top or value.prim or value.undef or value.sites.len == 0) return null;
+        var functions: ?bool = null;
+        for (value.sites) |site_id| {
+            const site = s.pts.sites.items[site_id];
+            if (site.module >= s.mods.len or site.node.int() >= s.mods[site.module].ir.nodes.len) return null;
+            const is_function = switch (s.mods[site.module].ir.tag(site.node)) {
+                .object, .array => false,
+                .arrow, .func_decl, .gen_decl => true,
+                else => return null,
+            };
+            if (value.nul and is_function) return null;
+            if (functions) |previous| if (previous != is_function) return null;
+            functions = is_function;
+        }
+        return .of(try s.intern(.{ .kind = .string, .bytes = if (functions.?) "function" else "object" }));
+    }
+
     fn unary(s: *Spec, op: JsIr.UnaryOp, a: Lat) Allocator.Error!Lat {
         if (a.state == .bot) return .bot;
         if (a.state != .lit) return switch (op) {
             // A boolean, `true` exactly when its operand is falsy.
             .not => .{ .state = .nonnull, .truth = s.truthOf(a).not() },
             // The name of a type: a string that is never empty.
-            .type_of => .{ .state = .nonnull, .truth = .yes },
+            .type_of, .worker_definition_type => .{ .state = .nonnull, .truth = .yes },
             .neg => .nonnull,
             // What the generator is resumed with, not what it yields.
             .yield => .top,
@@ -3555,7 +3627,7 @@ const Spec = struct {
                 if (x == 0) return .top; // -0
                 return s.number(-x);
             },
-            .type_of => {
+            .type_of, .worker_definition_type => {
                 const text: []const u8 = switch (lit.kind) {
                     .number => "number",
                     .string => "string",
@@ -3853,6 +3925,9 @@ const Spec = struct {
             const f = m.ir.extraData(decl.func.?, JsIr.Func);
             var kept: std.ArrayList(u32) = .empty;
             for (m.ir.extraSlice(f.params(), u32), flags) |n, gone| if (!gone) try kept.append(s.arena, n);
+            // And the places of the kept, in the same order.
+            for (m.ir.extraSlice(f.paramPos(), u32), flags) |n, gone| if (!gone) try kept.append(s.arena, n);
+            const kept_n: u32 = @intCast(kept.items.len / 2);
             const start = try m.append(s.gpa, kept.items);
             const at = @backingInt(decl.func.?);
             const fact3 = m.fact3;
@@ -3861,7 +3936,9 @@ const Spec = struct {
             try s.leave(m);
             if (kept_drop[g]) m.fact3 = fact3;
             m.extra.items[at] = start;
-            m.extra.items[at + 1] = start + @as(u32, @intCast(kept.items.len));
+            m.extra.items[at + 1] = start + kept_n;
+            m.extra.items[at + 4] = start + kept_n;
+            m.extra.items[at + 5] = start + 2 * kept_n;
             any = true;
         }
         if (!any) return false;
@@ -4442,7 +4519,7 @@ const Spec = struct {
         const d = ir.data(node);
         switch (ir.tag(node)) {
             .unary => return switch (@as(JsIr.UnaryOp, @fromBackingInt(@intCast(d.rhs)))) {
-                .not, .type_of => s.effectFreeTest(m, @fromBackingInt(@intCast(d.lhs)), depth + 1),
+                .not, .type_of, .worker_definition_type => s.effectFreeTest(m, @fromBackingInt(@intCast(d.lhs)), depth + 1),
                 .neg => s.primitive(m, @fromBackingInt(@intCast(d.lhs))) and try s.effectFreeTest(m, @fromBackingInt(@intCast(d.lhs)), depth + 1),
                 .yield => false,
             },
@@ -4726,7 +4803,7 @@ const Spec = struct {
         // Then this one.
         var changed = false;
         for (items) |raw| {
-            if (try s.decided(m, @fromBackingInt(@intCast(raw))) != null or try s.deadWrite(m, @fromBackingInt(@intCast(raw))) or literalStmt(m.ir, @fromBackingInt(@intCast(raw)))) changed = true;
+            if (try s.decided(m, @fromBackingInt(@intCast(raw))) != null or try s.deadWrite(m, @fromBackingInt(@intCast(raw))) or literalStmt(m.ir, @fromBackingInt(@intCast(raw))) or bareTry(m.ir, @fromBackingInt(@intCast(raw))) != null) changed = true;
         }
         if (!changed) {
             // What follows a statement that cannot complete, when it may go.
@@ -4743,6 +4820,21 @@ const Spec = struct {
             // of a value folded where nothing reads it (a function written
             // in whose last `return` folded to `null`).
             if (literalStmt(m.ir, stmt)) continue;
+            // A `try` with no `catch` whose cleanup folded away is its
+            // guarded statements: a `finally` that does nothing changes
+            // nothing of how they end. They join the list as a kept arm
+            // does, or stay a block of their own.
+            if (bareTry(m.ir, stmt)) |guarded| {
+                if (guarded.len() == 0) continue;
+                if (s.spliceable(m, guarded)) {
+                    try out.appendSlice(s.arena, m.ir.extraSlice(guarded, u32));
+                    continue;
+                }
+                const at = try m.append(s.gpa, &.{ @backingInt(guarded.start), @backingInt(guarded.end) });
+                m.setNode(stmt, .block_stmt, @backingInt(NameIndex.none), at);
+                try out.append(s.arena, raw);
+                continue;
+            }
             // Fact 3: a write of a property no reachable read reaches is not
             // written, nor one of a variable nothing reads; its value is
             // still evaluated when it may do something.
@@ -5156,8 +5248,8 @@ const Spec = struct {
     /// patched (`backend.md` §9, *Reading off*, G8): a `const` or `let`
     /// declared once and assigned nowhere, that lowering does not keep for
     /// an effect (`kept`), is dead when every read of it stands in the
-    /// initialiser of a dead binding. `Opt` drops it whole, so its
-    /// initialiser is written `undefined` here, and the names it read are
+    /// initialiser of a dead binding. `Opt` drops it whole, so it is
+    /// written as the statement `undefined` here, and the names it read are
     /// read by that much less: `m.uses` is left as the live reads. The
     /// counts are `prepareTop`'s, just made. True when one was written.
     fn liveness(s: *Spec, m: *Mod, top: Index, kept: std.DynamicBitSetUnmanaged) Allocator.Error!bool {
@@ -5235,11 +5327,15 @@ const Spec = struct {
                 }
                 try s.noteGone(m, value);
                 // The binding goes, as `Opt` would drop it: a statement of
-                // its literal, which its list's fold takes out
-                // (`literalStmt`).
-                m.setNode(value, .undefined_lit, 0, 0);
-                if (value.int() < m.lit_of.len) m.lit_of[value.int()] = none;
-                m.setNode(node, .expr_stmt, value.int(), 0);
+                // a literal, which its list's fold takes out
+                // (`literalStmt`). The literal is a node of its own, and
+                // the initialiser is left as it was: lowering shares a node
+                // among the places that read the same value — a `case`'s
+                // subject is its tests' and an `as` binding's — so writing
+                // `undefined` over it would write it over every other read
+                // too (#2512).
+                const lit = try m.addNode(s.gpa, .undefined_lit, ir.pos(value), 0, 0);
+                m.setNode(node, .expr_stmt, lit.int(), 0);
                 any = true;
             }
         }
@@ -5318,7 +5414,7 @@ const Spec = struct {
                 } else false;
                 if (!exposes) return false;
                 var stmts: std.ArrayList(u32) = .empty;
-                const e = try s.bodyAt(m, top, small, args, &stmts, ir.pos(v)) orelse return false;
+                const e = try s.bodyAt(m, top, small, args, &stmts) orelse return false;
                 const ret = try m.addNode(s.gpa, .return_stmt, ir.pos(stmt), e.int(), 0);
                 try stmts.append(s.arena, ret.int());
                 try work.replaceRange(s.arena, i, 1, stmts.items);
@@ -5337,7 +5433,11 @@ const Spec = struct {
                     const re = (@as(Node.OptionalIndex, @fromBackingInt(@intCast(ir.data(r).lhs)))).unwrap() orelse break :intoReturn;
                     if (try s.onlyInspected(m, top, x)) break :intoReturn;
                     if (try declCount(s, m, top, x) != 1) break :intoReturn;
-                    if (firstUse(ir, re, x, 0) != .found) break :intoReturn;
+                    if (firstUse(ir, re, x, &.{}, 0) != .found) break :intoReturn;
+                    // A name read before `x` that something assigns — a
+                    // `Js.Ref`'s `let`, which `e` may write — is read after
+                    // `e` once `e` stands in `x`'s place (#2430).
+                    if (firstUse(ir, re, x, try s.changingReads(m, re, x, .{ .top = .{ .top = top, .moved = v } }), 0) != .found) break :intoReturn;
                     if ((try s.usesOf(m, top, x)).?.idents != 1) break :intoReturn;
                     var c: Copy = .{
                         .s = s,
@@ -5364,7 +5464,7 @@ const Spec = struct {
                         const args = try s.arena.dupe(Index, ir.extraSlice(ir.subRange(@fromBackingInt(@intCast(ir.data(v).rhs))), Index));
                         if (args.len != small.params.len) return false;
                         var stmts: std.ArrayList(u32) = .empty;
-                        const e = try s.bodyAt(m, top, small, args, &stmts, ir.pos(v)) orelse return false;
+                        const e = try s.bodyAt(m, top, small, args, &stmts) orelse return false;
                         m.setData(stmt, d.lhs, e.int());
                         try stmts.append(s.arena, stmt.int());
                         try work.replaceRange(s.arena, i, 1, stmts.items);
@@ -5496,8 +5596,7 @@ const Spec = struct {
         } else s.copied_modules[module] = true;
     }
 
-    /// `site` is the call's position (`Copy.site`).
-    fn bodyAt(s: *Spec, m: *Mod, top: Index, small: Small, args: []const Index, stmts: *std.ArrayList(u32), site: u32) Allocator.Error!?Index {
+    fn bodyAt(s: *Spec, m: *Mod, top: Index, small: Small, args: []const Index, stmts: *std.ArrayList(u32)) Allocator.Error!?Index {
         s.noteCopy(small.module, small.owner);
         const fm = &s.mods[small.module];
         const cross = small.module != m.index;
@@ -5506,7 +5605,6 @@ const Spec = struct {
             .src = fm,
             .dst = m,
             .cross = cross,
-            .site = site,
             .renamed = try s.arena.alloc(u32, fm.ir.names.len),
             .subst = try s.arena.alloc(Node.OptionalIndex, fm.ir.names.len),
         };
@@ -5994,7 +6092,7 @@ const Spec = struct {
                 const callee: Index = @fromBackingInt(@intCast(ir.data(node).lhs));
                 if (ir.tag(callee) == .arrow and ir.data(callee).rhs == Node.arrow_plain) {
                     const at = top orelse return true;
-                    if (try s.smallOf(m.index, callee, null, true)) |small| {
+                    if (try s.smallOf(m.index, callee, null, true, at)) |small| {
                         if (try s.inlineSmallAt(m, m.index, at, node, small, true)) {
                             any = true;
                             // What it became may make another.
@@ -6492,7 +6590,6 @@ const Spec = struct {
             .src = fm,
             .dst = m,
             .cross = cross,
-            .site = m.ir.pos(call),
             .renamed = try s.arena.alloc(u32, fm.ir.names.len),
             .subst = try s.arena.alloc(Node.OptionalIndex, fm.ir.names.len),
         };
@@ -6522,6 +6619,161 @@ const Spec = struct {
         try m.copyNode(s.gpa, stmt, copied);
     }
 
+    /// A function body `returnExpr` reads: its parameters and the constants
+    /// it declares, which nothing assigns. Any other local is a function's
+    /// around it — a body written where it is made (`inlineIifesIn`) — and
+    /// may change, unless top-level statement `top`, when it is known,
+    /// assigns it nowhere.
+    const Own = struct {
+        names: []const NameIndex,
+        top: ?Index = null,
+    };
+
+    /// Where `changingReads` asks whether a local may change.
+    const Scope = union(enum) {
+        /// A function body `returnExpr` reads (`Own`).
+        own: Own,
+        /// Top-level statement `top`, where `moved` is to be evaluated
+        /// later than it was: a local some function other than its own
+        /// assigns — a closure writing a `Js.Ref`'s `let` — may change
+        /// under it. With `moved` able to suspend, any local `top` assigns
+        /// may: the function around it runs on meanwhile.
+        top: struct { top: Index, moved: Index },
+    };
+
+    /// The names expression `root` reads, `p` aside, that may change
+    /// before the value `p` stands for is evaluated in its place (#2430):
+    /// a whole-program name a statement assigns, and a local as `scope`
+    /// says. What a read of one answers depends on when it is made.
+    fn changingReads(s: *Spec, m: *Mod, root: Index, p: NameIndex, scope: Scope) Allocator.Error![]const NameIndex {
+        var out: std.ArrayList(NameIndex) = .empty;
+        var locals: std.ArrayList(NameIndex) = .empty;
+        var stack = try s.takeStack();
+        defer s.giveStack(&stack);
+        try JsIr.pushOperand(s.arena, &stack, root);
+        while (JsIr.popOperand(&stack)) |node| {
+            switch (m.ir.tag(node)) {
+                .ident => {
+                    const n: NameIndex = @fromBackingInt(@intCast(m.ir.data(node).lhs));
+                    if (n == p or n == .none) continue;
+                    if (std.mem.indexOfScalar(NameIndex, out.items, n) != null or std.mem.indexOfScalar(NameIndex, locals.items, n) != null) continue;
+                    if (m.globalOf(n)) |g| {
+                        if (g >= s.assigned.len or s.assigned[g]) try out.append(s.arena, n);
+                    } else switch (scope) {
+                        .own => |o| if (std.mem.indexOfScalar(NameIndex, o.names, n) == null) {
+                            if (o.top == null or try s.assignedInTop(m, o.top.?, n)) try out.append(s.arena, n);
+                        },
+                        .top => |t| if (try s.assignedInTop(m, t.top, n)) try locals.append(s.arena, n),
+                    }
+                },
+                // `firstUse` fails at a function: what it reads is not asked.
+                .arrow => {},
+                else => try m.ir.pushOperands(s.arena, &stack, node),
+            }
+        }
+        if (locals.items.len == 0) return out.items;
+        const t = scope.top;
+        if (try s.mayYield(m, t.moved)) {
+            try out.appendSlice(s.arena, locals.items);
+        } else {
+            const captured = try s.closureWritten(m, t.top, locals.items);
+            for (locals.items, captured) |n, c| if (c) try out.append(s.arena, n);
+        }
+        return out.items;
+    }
+
+    /// Whether evaluating `node` may suspend: a `yield` in it, outside the
+    /// functions it makes.
+    fn mayYield(s: *Spec, m: *Mod, node: Index) Allocator.Error!bool {
+        var stack = try s.takeStack();
+        defer s.giveStack(&stack);
+        try JsIr.pushOperand(s.arena, &stack, node);
+        while (JsIr.popOperand(&stack)) |n| switch (m.ir.tag(n)) {
+            .arrow => {},
+            .unary => {
+                if (@as(JsIr.UnaryOp, @fromBackingInt(@intCast(m.ir.data(n).rhs))) == .yield) return true;
+                try m.ir.pushOperands(s.arena, &stack, n);
+            },
+            else => try m.ir.pushOperands(s.arena, &stack, n),
+        };
+        return false;
+    }
+
+    /// Per name of `names`: whether top-level statement `top` assigns it in
+    /// a function other than the one that declares it, or declares it
+    /// nowhere a function's own declarations are seen (a `for…of` or
+    /// `catch` binding), so that a call may run the assignment.
+    fn closureWritten(s: *Spec, m: *Mod, top: Index, names: []const NameIndex) Allocator.Error![]const bool {
+        const ir = m.ir;
+        const declared_in = try s.arena.alloc(u32, names.len);
+        @memset(declared_in, none);
+        // Each assignment's function, per name; checked once the walk is done.
+        const Write = struct { name: usize, func: u32 };
+        var writes: std.ArrayList(Write) = .empty;
+        const At = struct { node: Index, func: u32 };
+        var walk: std.ArrayList(At) = .empty;
+        var kids: std.ArrayList(Index) = .empty;
+        try walk.append(s.arena, .{ .node = top, .func = 0 });
+        var funcs: u32 = 0;
+        while (walk.pop()) |at| {
+            const d = ir.data(at.node);
+            const tag = ir.tag(at.node);
+            var func = at.func;
+            switch (tag) {
+                .const_decl, .let_decl, .func_decl, .gen_decl => {
+                    const n: NameIndex = @fromBackingInt(@intCast(d.lhs));
+                    if (std.mem.indexOfScalar(NameIndex, names, n)) |i| declared_in[i] = at.func;
+                },
+                .assign_stmt => {
+                    const target: Index = @fromBackingInt(@intCast(d.lhs));
+                    if (ir.tag(target) == .ident) {
+                        const n: NameIndex = @fromBackingInt(@intCast(ir.data(target).lhs));
+                        if (std.mem.indexOfScalar(NameIndex, names, n)) |i| try writes.append(s.arena, .{ .name = i, .func = at.func });
+                    }
+                },
+                else => {},
+            }
+            // A function's parameters and body belong to a function of their own.
+            if (tag == .arrow or tag == .func_decl or tag == .gen_decl) {
+                funcs += 1;
+                func = funcs;
+                const f = ir.extraData(@fromBackingInt(@intCast(if (tag == .arrow) d.lhs else d.rhs)), JsIr.Func);
+                for (ir.extraSlice(f.params(), NameIndex)) |n| {
+                    if (std.mem.indexOfScalar(NameIndex, names, n)) |i| declared_in[i] = func;
+                }
+            }
+            kids.clearRetainingCapacity();
+            try pushChildren(s.arena, ir, at.node, &kids);
+            for (kids.items) |k| try walk.append(s.arena, .{ .node = k, .func = func });
+        }
+        const out = try s.arena.alloc(bool, names.len);
+        @memset(out, false);
+        for (writes.items) |w| if (declared_in[w.name] != w.func) {
+            out[w.name] = true;
+        };
+        return out;
+    }
+
+    /// A function's parameters and the constants its body declares, which
+    /// nothing in it assigns: the names `returnExpr` may read before the
+    /// one it folds (`changingReads`).
+    fn ownNames(s: *Spec, ir: *const JsIr, params: []const NameIndex, body: []const Index) Allocator.Error![]const NameIndex {
+        var out: std.ArrayList(NameIndex) = .empty;
+        try out.appendSlice(s.arena, params);
+        var pending: std.ArrayList([]const Index) = .empty;
+        try pending.append(s.arena, body);
+        while (pending.pop()) |list| for (list) |stmt| switch (ir.tag(stmt)) {
+            .const_decl => try out.append(s.arena, @fromBackingInt(@intCast(ir.data(stmt).lhs))),
+            .if_stmt => {
+                const b = ir.extraData(@fromBackingInt(@intCast(ir.data(stmt).rhs)), JsIr.If);
+                try pending.append(s.arena, ir.extraSlice(b.thenBody(), Index));
+                try pending.append(s.arena, ir.extraSlice(b.elseBody(), Index));
+            },
+            else => {},
+        };
+        return out.items;
+    }
+
     /// Arrow `value` of module `module` as slice 8 sees it, or null: one
     /// `return e`, `e` small, holding no function and no `yield`, naming
     /// nothing but its parameters and whole-program names — and not `self`,
@@ -6529,12 +6781,15 @@ const Spec = struct {
     /// `iife`: `value` is the callee of a call that makes it
     /// (`inlineIifes`), so the body is written where it was made, and a
     /// name of a function around it means there what it meant here.
-    fn smallOf(s: *Spec, module: u32, value: Index, self: ?u32, iife: bool) Allocator.Error!?Small {
+    /// `top`: the top-level statement an `iife` is in, whose assignments
+    /// say which of the names around the body may change.
+    fn smallOf(s: *Spec, module: u32, value: Index, self: ?u32, iife: bool, top: ?Index) Allocator.Error!?Small {
         const fm = &s.mods[module];
         if (fm.ir.tag(value) != .arrow or fm.ir.data(value).rhs != Node.arrow_plain) return null;
         const f = fm.ir.extraData(@fromBackingInt(@intCast(fm.ir.data(value).lhs)), JsIr.Func);
         const body = fm.ir.extraSlice(f.body(), Index);
-        const ret = try s.returnExpr(module, body, 0) orelse return null;
+        const own: Own = .{ .names = try s.ownNames(fm.ir, fm.ir.extraSlice(f.params(), NameIndex), body), .top = if (iife) top else null };
+        const ret = try s.returnExpr(module, body, own, 0) orelse return null;
         // Copied: writing a body in appends to `extra`, which may move it.
         const params = try s.arena.dupe(NameIndex, fm.ir.extraSlice(f.params(), NameIndex));
         for (params, 0..) |p, i| if (std.mem.indexOfScalar(NameIndex, params[0..i], p) != null) return null;
@@ -6574,7 +6829,7 @@ const Spec = struct {
             try fm.ir.pushOperands(s.arena, &stack, node);
         }
         const first = try s.arena.alloc(bool, params.len);
-        for (params, first, reads) |p, *fi, r| fi.* = r == 1 and firstUse(fm.ir, ret, p, 0) == .found;
+        for (params, first, reads) |p, *fi, r| fi.* = r == 1 and firstUse(fm.ir, ret, p, try s.changingReads(fm, ret, p, .{ .own = own }), 0) == .found;
         const inspects = try s.arena.alloc(bool, params.len);
         for (inspects, reads, member_reads) |*x, r, mr| x.* = r > 0 and r == mr;
         return .{
@@ -6595,7 +6850,7 @@ const Spec = struct {
     /// the printer writes as the conditional. A conditional made for it is
     /// a node of its own, reached from nowhere but the copies made of it.
     /// Null for any other body.
-    fn returnExpr(s: *Spec, module: u32, body_in: []const Index, depth: u32) Allocator.Error!?Index {
+    fn returnExpr(s: *Spec, module: u32, body_in: []const Index, own: Own, depth: u32) Allocator.Error!?Index {
         if (depth > 8 or body_in.len == 0) return null;
         // A copy below appends to `extra`, which may move: the body is read
         // from a copy of its own (#770).
@@ -6612,8 +6867,8 @@ const Spec = struct {
         if (ir.tag(first) == .const_decl) {
             const v: NameIndex = @fromBackingInt(@intCast(ir.data(first).lhs));
             if (fm.globalOf(v) != null) return null;
-            const r = try s.returnExpr(module, body[1..], depth + 1) orelse return null;
-            if (firstUse(ir, r, v, 0) != .found) return null;
+            const r = try s.returnExpr(module, body[1..], own, depth + 1) orelse return null;
+            if (firstUse(ir, r, v, try s.changingReads(fm, r, v, .{ .own = own }), 0) != .found) return null;
             var reads: u32 = 0;
             var stack = try s.takeStack();
             defer s.giveStack(&stack);
@@ -6643,7 +6898,7 @@ const Spec = struct {
         if (ir.tag(first) == .expr_stmt) {
             const e: Index = @fromBackingInt(@intCast(ir.data(first).lhs));
             if (ir.tag(e) != .assign) return null;
-            const r = try s.returnExpr(module, body[1..], depth + 1) orelse return null;
+            const r = try s.returnExpr(module, body[1..], own, depth + 1) orelse return null;
             var parts: std.ArrayList(u32) = .empty;
             try parts.append(s.arena, e.int());
             if (ir.tag(r) == .sequence) {
@@ -6656,12 +6911,12 @@ const Spec = struct {
         const b = ir.extraData(@fromBackingInt(@intCast(ir.data(first).rhs)), JsIr.If);
         const then = try s.arena.dupe(Index, ir.extraSlice(b.thenBody(), Index));
         const els = try s.arena.dupe(Index, ir.extraSlice(b.elseBody(), Index));
-        const a = try s.returnExpr(module, then, depth + 1) orelse return null;
+        const a = try s.returnExpr(module, then, own, depth + 1) orelse return null;
         const rest: []const Index = if (els.len != 0) blk: {
             if (body.len != 1) return null;
             break :blk els;
         } else body[1..];
-        const c = try s.returnExpr(module, rest, depth + 1) orelse return null;
+        const c = try s.returnExpr(module, rest, own, depth + 1) orelse return null;
         const record = try fm.append(s.gpa, &.{ a.int(), c.int() });
         const cond = try fm.addNode(s.gpa, .cond, ir.pos(first), ir.data(first).lhs, record);
         return cond;
@@ -6678,7 +6933,7 @@ const Spec = struct {
             const fm = &s.mods[decl.module];
             if (fm.ir.tag(decl.stmt) != .const_decl) continue;
             if (std.mem.indexOfScalar(Index, fm.ir.extraSlice(fm.ir.body, Index), decl.stmt) == null) continue;
-            smalls[g] = try s.smallOf(decl.module, @fromBackingInt(@intCast(fm.ir.data(decl.stmt).rhs)), g, false);
+            smalls[g] = try s.smallOf(decl.module, @fromBackingInt(@intCast(fm.ir.data(decl.stmt).rhs)), g, false, null);
         }
         return smalls;
     }
@@ -6718,7 +6973,7 @@ const Spec = struct {
                                 const st = s.pts.sites.items[site];
                                 if (st.kind == .func and !st.escaped and try s.pts.safeChain(@intCast(mi), top, callee) != null) {
                                     if (!asked[site]) {
-                                        by_site[site] = try s.smallOf(st.module, st.node, null, false);
+                                        by_site[site] = try s.smallOf(st.module, st.node, null, false, null);
                                         if (by_site[site]) |*small| small.site = site;
                                     }
                                     asked[site] = true;
@@ -6729,7 +6984,13 @@ const Spec = struct {
                     }
                 }
             }
+            // A lowering may use one generated call in several places.
+            // Writing it changes them all, including when it stays a call:
+            // its old Small must not be applied to the replacement.
+            var visited: std.DynamicBitSetUnmanaged = try .initEmpty(s.arena, ir.nodes.len);
             for (calls.items) |c| {
+                if (visited.isSet(c.call.int())) continue;
+                visited.set(c.call.int());
                 if (m.ir.tag(c.call) != .call) continue;
                 // Every change is to the call's statement.
                 within(m, c.top);
@@ -6908,7 +7169,6 @@ const Spec = struct {
             .src = fm,
             .dst = m,
             .cross = cross,
-            .site = m.ir.pos(call),
             .renamed = try s.arena.alloc(u32, fm.ir.names.len),
             .subst = try s.arena.alloc(Node.OptionalIndex, fm.ir.names.len),
         };
@@ -7660,20 +7920,27 @@ const Spec = struct {
         // A call the statement no longer reaches — `inlineSmallPass` lists
         // a statement's calls before it writes any, and a body written in
         // may have dropped one — changes nothing a walk of it meets.
-        if (!countedCall(m.ir, scan, call)) return null;
+        const copies = countedCalls(m.ir, scan, call);
+        if (copies == 0) return null;
         if (!opaqueChild(m.ir, e) and std.mem.indexOfScalar(Index, scan.sensitive.items, call) != null) return null;
-        return s.retract(m, top, &.{call.int()});
+        const r = (try s.retract(m, top, &.{call.int()})).?;
+        if (copies > 1) {
+            const nodes = try s.walkFrom(m, &.{call.int()});
+            for (1..copies) |_| try s.countNames(m, r.scan, nodes, .take);
+        }
+        return .{ .scan = r.scan, .copies = copies };
     }
 
-    /// Whether `scan` counts `call`, by its callee's name listing it. A call
-    /// of anything else is not known to be counted: a copy of a call's root
+    /// How many occurrences of `call` the scan counts, by its callee's
+    /// name listing it. Rewriting a shared node changes every occurrence.
+    /// A call of anything else is not known to be counted: a copy of a call's root
     /// (`Copy.atom`) shares the call's callee, so the callee alone cannot
     /// say the call itself is still met.
-    fn countedCall(ir: *const JsIr, scan: *NameScan, call: Index) bool {
+    fn countedCalls(ir: *const JsIr, scan: *NameScan, call: Index) u32 {
         const callee: Index = @fromBackingInt(@intCast(ir.data(call).lhs));
-        if (ir.tag(callee) != .ident) return false;
-        const u = findUse(scan, ir.data(callee).lhs) orelse return false;
-        return std.mem.indexOfScalar(Index, u.calls.items, call) != null;
+        if (ir.tag(callee) != .ident) return 0;
+        const u = findUse(scan, ir.data(callee).lhs) orelse return 0;
+        return @intCast(std.mem.countScalar(Index, u.calls.items, call));
     }
 
     /// The name `obj` is, when it is an `ident`.
@@ -7752,7 +8019,11 @@ const Spec = struct {
 
     /// What `retract` kept of a statement before a change replaces subtrees
     /// of it: its scan, the subtrees' part taken out.
-    const Retracted = struct { scan: *NameScan };
+    const Retracted = struct {
+        scan: *NameScan,
+        /// A call rewritten in place changes all of its structural uses.
+        copies: u32 = 1,
+    };
 
     /// Before a change inside top-level statement `top` that replaces the
     /// subtrees at `roots` (each a node the walk of `top` meets, once for
@@ -7770,7 +8041,8 @@ const Spec = struct {
     /// `retract` was given stood: what was kept of `top`, with the new
     /// subtrees' part, kept again as of now.
     fn extend(s: *Spec, m: *Mod, top: Index, r: Retracted, roots: []const u32) Allocator.Error!void {
-        try s.countNames(m, r.scan, try s.walkFrom(m, roots), .add);
+        const nodes = try s.walkFrom(m, roots);
+        for (0..r.copies) |_| try s.countNames(m, r.scan, nodes, .add);
         r.scan.epoch = m.epoch;
         // A safety build checks the update at once: the statement may change
         // again before anything asks for it.
@@ -8121,7 +8393,7 @@ const Spec = struct {
                 if (@as(Node.OptionalIndex, @fromBackingInt(@intCast(d.lhs))).unwrap()) |t| try s.scanNode(fm, t, params, out, depth + 1, own);
                 try s.scanList(fm, ir.subRange(@fromBackingInt(@intCast(d.rhs))), params, out, depth, own);
             },
-            .break_stmt, .continue_stmt, .number, .string, .template_chunk, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .this_lit => {},
+            .break_stmt, .continue_stmt, .number, .string, .template_chunk, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .worker_path, .this_lit => {},
             .expr_stmt, .throw_stmt => try s.scanNode(fm, @fromBackingInt(@intCast(d.lhs)), params, out, depth + 1, own),
             // A `return` in either block is the callee's own: written where
             // the call stood, it leaves the caller from inside the same
@@ -8859,7 +9131,6 @@ const Spec = struct {
             .src = fm,
             .dst = cm,
             .cross = cross,
-            .site = cm.ir.pos(site.call),
             .renamed = try s.arena.alloc(u32, fm.ir.names.len),
             .subst = try s.arena.alloc(Node.OptionalIndex, fm.ir.names.len),
         };
@@ -9100,7 +9371,7 @@ const Spec = struct {
             h.update(std.mem.asBytes(&tag));
             switch (tag) {
                 .ident => if (m.globalOf(@fromBackingInt(@intCast(d.lhs)))) |g| h.update(std.mem.asBytes(&g)),
-                .number, .string, .template_chunk => h.update(ir.bytes(node)),
+                .number, .string, .worker_path, .template_chunk => h.update(ir.bytes(node)),
                 .member, .property => h.update(std.mem.asBytes(&ir.name(@fromBackingInt(@intCast(if (tag == .member) d.rhs else d.lhs))).base)),
                 .binary, .unary, .arrow => h.update(std.mem.asBytes(&d.rhs)),
                 .true_lit, .false_lit, .null_lit, .undefined_lit, .cond, .call, .new_call, .return_stmt, .expr_stmt, .throw_stmt, .if_stmt, .object, .array, .template, .const_decl, .let_decl, .index_get, .assign, .assign_stmt, .sequence => {},
@@ -9241,7 +9512,7 @@ const Spec = struct {
                         if (gx == null or gy == null or gx.? != gy.?) return false;
                     } else if (!pair.names(fwd, back, dx.lhs, dy.lhs)) return false;
                 },
-                .number, .string, .template_chunk => if (!std.mem.eql(u8, ia.bytes(nx), ib.bytes(ny))) return false,
+                .number, .string, .worker_path, .template_chunk => if (!std.mem.eql(u8, ia.bytes(nx), ib.bytes(ny))) return false,
                 .member => if (!ia.name(@fromBackingInt(@intCast(dx.rhs))).eql(ib.name(@fromBackingInt(@intCast(dy.rhs))))) return false,
                 .property => if (!ia.name(@fromBackingInt(@intCast(dx.lhs))).eql(ib.name(@fromBackingInt(@intCast(dy.lhs))))) return false,
                 .binary, .unary => if (dx.rhs != dy.rhs) return false,
@@ -9494,7 +9765,6 @@ const Spec = struct {
                 .src = fm,
                 .dst = cm,
                 .cross = decl.module != fit.site.module,
-                .site = cm.ir.pos(fit.site.call),
                 .renamed = try s.arena.alloc(u32, fm.ir.names.len),
                 .subst = try s.arena.alloc(Node.OptionalIndex, fm.ir.names.len),
                 .cont = &cont,
@@ -10048,12 +10318,6 @@ const Spec = struct {
         src: *Mod,
         dst: *Mod,
         cross: bool,
-        /// Across modules, the position of the call the copy replaces, in
-        /// the destination's source: a position is an offset into ONE
-        /// module's source, so the copy's nodes cannot keep theirs, and
-        /// a release map sends them to the call (`backend.md` §11.2, item
-        /// 2). Only a map reads a position.
-        site: u32 = Node.no_pos,
         /// A declared name of the source, and its new name.
         renamed: []u32,
         /// A parameter of the source, and the argument (a node of the
@@ -10211,7 +10475,7 @@ const Spec = struct {
                     var e = try c.dupDst(v);
                     while (len > 0) {
                         len -= 1;
-                        e = try c.dst.addNode(c.gpa(), .member, ir.pos(from), e.int(), keys[len].int());
+                        e = try c.dst.addNode(c.gpa(), .member, try c.posOf(from), e.int(), keys[len].int());
                     }
                     return e;
                 },
@@ -10234,7 +10498,7 @@ const Spec = struct {
                             else
                                 null;
                             const eq = same orelse return null;
-                            return try c.dst.addNode(c.gpa(), if (eq == (op == .strict_eq)) .true_lit else .false_lit, ir.pos(from), 0, 0);
+                            return try c.dst.addNode(c.gpa(), if (eq == (op == .strict_eq)) .true_lit else .false_lit, try c.posOf(from), 0, 0);
                         },
                         .logical_and, .logical_or => {
                             const l = try c.expr(b.left, depth + 1);
@@ -10315,14 +10579,36 @@ const Spec = struct {
             return c.dst.addName(c.gpa(), name);
         }
 
+        /// `from`'s position as a `pos` of the destination (`backend.md`
+        /// §11.2, *Deferred* item 2, amended 2026-11-04). In one module, its
+        /// own. Across two, the position in the module it was written in:
+        /// a row of the destination's `far`, or an offset of its own when
+        /// the body came back to the module it was written in. Only a map
+        /// reads a position.
+        fn posOf(c: *Copy, from: Index) Allocator.Error!u32 {
+            return c.posAt(c.src.ir.pos(from));
+        }
+
+        /// `posOf` for a `pos` of the source, a parameter's included.
+        fn posAt(c: *Copy, at: u32) Allocator.Error!u32 {
+            if (!c.cross or at == Node.no_pos) return at;
+            const where: JsIr.FarPos = if (Node.isFar(at)) c.src.far.items[at & ~Node.far_bit] else .{ .module = c.src.id, .offset = at };
+            if (where.module == c.dst.id) return where.offset;
+            return c.dst.farPos(c.gpa(), where);
+        }
+
         fn node(c: *Copy, from: Index, tag: Node.Tag, lhs: u32, rhs: u32) Allocator.Error!Index {
-            const pos: u32 = if (c.cross) c.site else c.src.ir.pos(from);
-            const to = try c.dst.addNode(c.gpa(), tag, pos, lhs, rhs);
-            // An allocation copied as itself is still one of its type.
+            const to = try c.dst.addNode(c.gpa(), tag, try c.posOf(from), lhs, rhs);
+            // An allocation copied as itself is still one of its type, and
+            // a host call copied as itself is still one.
             if (tag == c.src.ir.tag(from)) switch (tag) {
                 .object, .array, .arrow => {
                     const k = c.src.ir.nodeKey(from);
                     if (k != .wild) try c.dst.setNodeKey(c.gpa(), to, k);
+                },
+                .call => {
+                    if (c.src.ir.host(from)) c.dst.setHost(to);
+                    if (c.src.ir.stores(from)) c.dst.setStores(to);
                 },
                 else => {},
             };
@@ -10360,14 +10646,24 @@ const Spec = struct {
             return .{ .start = @fromBackingInt(@intCast(start)), .end = @fromBackingInt(@intCast(start + @as(u32, @intCast(out.items.len)))) };
         }
 
+        /// A `Func` record, in `JsIr.Func`'s field order. Each parameter
+        /// keeps its place, as a node does (`posAt`). In one module the
+        /// copy shares the source's range of places, which no pass writes.
         fn func(c: *Copy, record_at: ExtraIndex, depth: u32) Allocator.Error!u32 {
             const f = c.src.ir.extraData(record_at, JsIr.Func);
             var params: std.ArrayList(u32) = .empty;
             for (try c.s.arena.dupe(NameIndex, c.src.ir.extraSlice(f.params(), NameIndex))) |p| try params.append(c.s.arena, (try c.binding(p)).int());
             const pstart = try c.dst.append(c.gpa(), params.items);
             const pend = pstart + @as(u32, @intCast(params.items.len));
+            var places = f.paramPos();
+            if (c.cross) {
+                var positions: std.ArrayList(u32) = .empty;
+                for (try c.s.arena.dupe(u32, c.src.ir.extraSlice(places, u32))) |at| try positions.append(c.s.arena, try c.posAt(at));
+                const at_start = try c.dst.append(c.gpa(), positions.items);
+                places = .{ .start = @fromBackingInt(at_start), .end = @fromBackingInt(at_start + @as(u32, @intCast(positions.items.len))) };
+            }
             const body = try c.list(f.body(), depth);
-            return c.dst.append(c.gpa(), &.{ pstart, pend, @backingInt(body.start), @backingInt(body.end) });
+            return c.dst.append(c.gpa(), &.{ pstart, pend, @backingInt(body.start), @backingInt(body.end), @backingInt(places.start), @backingInt(places.end) });
         }
 
         fn listed(c: *Copy, from: Index, to: Index, which: enum { keep, discards, unobserved }) Allocator.Error!void {
@@ -10392,8 +10688,8 @@ const Spec = struct {
                     return c.node(from, .ident, (try c.binding(@fromBackingInt(@intCast(d.lhs)))).int(), 0);
                 },
                 .field_name => return c.node(from, tag, (try c.property(@fromBackingInt(@intCast(d.lhs)))).int(), 0),
-                .number, .string, .template_chunk, .regex => return c.node(from, tag, try c.bytesOf(from), d.rhs),
-                .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .this_lit => return c.node(from, tag, 0, 0),
+                .number, .string, .worker_path, .template_chunk, .regex => return c.node(from, tag, try c.bytesOf(from), d.rhs),
+                .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .this_lit => return c.node(from, tag, 0, 0),
                 .template, .object, .array => {
                     const r = try c.exprs(ir.extraSlice(JsIr.inlineRange(d), Index), depth);
                     return c.node(from, tag, @backingInt(r.start), @backingInt(r.end));
@@ -10582,29 +10878,35 @@ const max_inline_depth = 150;
 
 /// Where the read of `p` stands in `node`'s evaluation (slice 8): `found`
 /// when it is evaluated unconditionally and nothing evaluated before it
-/// could do anything — run code, throw, or depend on when it runs (a name,
-/// a literal and `===` cannot); `clean` when `node` evaluates no read of
+/// could do anything — run code, throw, or depend on when it runs (a
+/// literal, `===` and a name nothing assigns cannot; a name in `changing`,
+/// which something may assign, can: moving `p`'s value after it would read
+/// it after that value's evaluation instead of before, #2430); `clean` when `node` evaluates no read of
 /// `p` and does nothing; `dirty` when it reads no `p` but may do something;
 /// `fail` when the read is conditional, deferred, or after such a thing.
 const Use = enum { found, clean, dirty, fail };
 
-fn firstUse(ir: *const JsIr, node: Index, p: NameIndex, depth: u32) Use {
+fn firstUse(ir: *const JsIr, node: Index, p: NameIndex, changing: []const NameIndex, depth: u32) Use {
     if (depth > 64) return .fail;
     const d = ir.data(node);
     switch (ir.tag(node)) {
-        .ident => return if (d.lhs == p.int()) .found else .clean,
-        .number, .string, .regex, .true_lit, .false_lit, .null_lit, .undefined_lit, .template_chunk, .global_this, .this_lit => return .clean,
-        .member => return seq(&.{firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, depth + 1)}, true),
-        .index_get => return seq(&.{ firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, depth + 1), firstUse(ir, @fromBackingInt(@intCast(d.rhs)), p, depth + 1) }, true),
+        .ident => {
+            if (d.lhs == p.int()) return .found;
+            const n: NameIndex = @fromBackingInt(@intCast(d.lhs));
+            return if (std.mem.indexOfScalar(NameIndex, changing, n) != null) .dirty else .clean;
+        },
+        .number, .string, .regex, .true_lit, .false_lit, .null_lit, .undefined_lit, .template_chunk, .global_this, .import_meta_url, .worker_path, .this_lit => return .clean,
+        .member => return seq(&.{firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, changing, depth + 1)}, true),
+        .index_get => return seq(&.{ firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, changing, depth + 1), firstUse(ir, @fromBackingInt(@intCast(d.rhs)), p, changing, depth + 1) }, true),
         .unary => {
             const op: JsIr.UnaryOp = @fromBackingInt(@intCast(d.rhs));
-            return seq(&.{firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, depth + 1)}, op != .not and op != .type_of);
+            return seq(&.{firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, changing, depth + 1)}, op != .not and op != .type_of and op != .worker_definition_type);
         },
         .binary => {
             const b = ir.extraData(@fromBackingInt(@intCast(d.lhs)), JsIr.Binary);
             const op: JsIr.BinaryOp = @fromBackingInt(@intCast(d.rhs));
-            const l = firstUse(ir, b.left, p, depth + 1);
-            const r = firstUse(ir, b.right, p, depth + 1);
+            const l = firstUse(ir, b.left, p, changing, depth + 1);
+            const r = firstUse(ir, b.right, p, changing, depth + 1);
             switch (op) {
                 // The right side is evaluated only sometimes.
                 .logical_and, .logical_or => {
@@ -10617,9 +10919,9 @@ fn firstUse(ir: *const JsIr, node: Index, p: NameIndex, depth: u32) Use {
         },
         .cond => {
             const c = ir.extraData(@fromBackingInt(@intCast(d.rhs)), JsIr.Cond);
-            const t = firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, depth + 1);
-            const a = firstUse(ir, c.consequent, p, depth + 1);
-            const e = firstUse(ir, c.alternate, p, depth + 1);
+            const t = firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, changing, depth + 1);
+            const a = firstUse(ir, c.consequent, p, changing, depth + 1);
+            const e = firstUse(ir, c.alternate, p, changing, depth + 1);
             if (a == .found or a == .fail or e == .found or e == .fail) return if (t == .found) .found else .fail;
             return seq(&.{ t, a, e }, false);
         },
@@ -10627,30 +10929,30 @@ fn firstUse(ir: *const JsIr, node: Index, p: NameIndex, depth: u32) Use {
             var parts: [17]Use = undefined;
             const args = ir.extraSlice(ir.subRange(@fromBackingInt(@intCast(d.rhs))), Index);
             if (args.len > 16) return .fail;
-            parts[0] = firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, depth + 1);
-            for (args, 1..) |a, i| parts[i] = firstUse(ir, a, p, depth + 1);
+            parts[0] = firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, changing, depth + 1);
+            for (args, 1..) |a, i| parts[i] = firstUse(ir, a, p, changing, depth + 1);
             return seq(parts[0 .. args.len + 1], true);
         },
         .object, .array, .template => {
             var parts: [16]Use = undefined;
             const items = ir.extraSlice(JsIr.inlineRange(d), Index);
             if (items.len > 16) return .fail;
-            for (items, 0..) |item, i| parts[i] = firstUse(ir, item, p, depth + 1);
+            for (items, 0..) |item, i| parts[i] = firstUse(ir, item, p, changing, depth + 1);
             // A template converts what it holds to a string.
             return seq(parts[0..items.len], ir.tag(node) == .template);
         },
-        .property => return firstUse(ir, @fromBackingInt(@intCast(d.rhs)), p, depth + 1),
-        .spread_property => return seq(&.{firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, depth + 1)}, true),
+        .property => return firstUse(ir, @fromBackingInt(@intCast(d.rhs)), p, changing, depth + 1),
+        .spread_property => return seq(&.{firstUse(ir, @fromBackingInt(@intCast(d.lhs)), p, changing, depth + 1)}, true),
         // The target's object, the value, then the store, which acts.
         .assign => {
             const target: Index = @fromBackingInt(@intCast(d.lhs));
-            return seq(&.{ firstUse(ir, @fromBackingInt(@intCast(ir.data(target).lhs)), p, depth + 1), firstUse(ir, @fromBackingInt(@intCast(d.rhs)), p, depth + 1) }, true);
+            return seq(&.{ firstUse(ir, @fromBackingInt(@intCast(ir.data(target).lhs)), p, changing, depth + 1), firstUse(ir, @fromBackingInt(@intCast(d.rhs)), p, changing, depth + 1) }, true);
         },
         .sequence => {
             var parts: [16]Use = undefined;
             const items = ir.extraSlice(JsIr.inlineRange(d), Index);
             if (items.len > 16) return .fail;
-            for (items, 0..) |item, i| parts[i] = firstUse(ir, item, p, depth + 1);
+            for (items, 0..) |item, i| parts[i] = firstUse(ir, item, p, changing, depth + 1);
             return seq(parts[0..items.len], false);
         },
         else => return .fail,
@@ -10814,17 +11116,17 @@ const mark_node: u32 = mark_exit - 1;
 
 /// The leaves the evaluating walks (`Spec.eval`, `Pts.expr`) take without
 /// their stack.
-const value_leaves = TagSet(&.{ .field_name, .ident, .number, .string, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .this_lit, .template_chunk });
+const value_leaves = TagSet(&.{ .field_name, .ident, .number, .string, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .worker_path, .this_lit, .template_chunk });
 
 inline fn isValueLeaf(t: Node.Tag) bool {
     return value_leaves[@backingInt(t)];
 }
 
 /// The leaves `Spec.patchStmt` has nothing to patch in.
-const patch_leaves = TagSet(&.{ .field_name, .number, .string, .true_lit, .false_lit, .null_lit, .undefined_lit, .template_chunk, .global_this, .this_lit });
+const patch_leaves = TagSet(&.{ .field_name, .number, .string, .true_lit, .false_lit, .null_lit, .undefined_lit, .template_chunk, .global_this, .import_meta_url, .worker_path, .this_lit });
 
 /// The leaves `Spec.countExpr` has nothing to count in: none is a name.
-const count_leaves = TagSet(&.{ .field_name, .number, .string, .template_chunk, .regex, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .this_lit });
+const count_leaves = TagSet(&.{ .field_name, .number, .string, .template_chunk, .regex, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .worker_path, .this_lit });
 
 /// Whether a node of `tag` is a literal, as `Spec.literalValue` reads one.
 fn isLiteralTag(tag: Node.Tag) bool {
@@ -12058,6 +12360,9 @@ const Solver = struct {
             .effect => s.demote(sv.lat[sv.cellOf(mi, a)]),
             .unary => un: {
                 const op: JsIr.UnaryOp = @fromBackingInt(@intCast(ir.data(node).rhs));
+                if (op == .worker_definition_type and s.in.fold_worker_metadata) {
+                    if (try s.objectTypeOf(m, @fromBackingInt(@intCast(ir.data(node).lhs)))) |value| break :un value;
+                }
                 const u = try s.unary(op, sv.lat[sv.cellOf(mi, a)]);
                 break :un if (op != .yield and u.state == .top) .{ .state = .nonnull, .truth = u.truth } else u;
             },
@@ -12721,7 +13026,7 @@ fn constantVal(ir: *const JsIr, node: Index) Pts.Val {
 /// (`Pts.literal_vals`, `Pts.combineNow` of a `constantValue` node).
 fn constantTop(ir: *const JsIr, node: Index) bool {
     return switch (ir.tag(node)) {
-        .global_this, .this_lit => true,
+        .global_this, .import_meta_url, .worker_path, .this_lit => true,
         .unary => @as(JsIr.UnaryOp, @fromBackingInt(@intCast(ir.data(node).rhs))) == .yield,
         else => false,
     };
@@ -16509,7 +16814,7 @@ const Pts = struct {
             .number, .string, .template, .template_chunk, .true_lit, .false_lit => Val.prim_val,
             .null_lit => Val.nul_val,
             .undefined_lit => Val.undef_val,
-            .global_this, .this_lit => Val.top_val,
+            .global_this, .import_meta_url, .worker_path, .this_lit => Val.top_val,
             .ident => try p.narrowed(mi, node, try p.view(try p.nodeVar(mi, node, @fromBackingInt(@intCast(d.lhs))))),
             .member => blk: {
                 const obj = vals[d.lhs];
@@ -16988,7 +17293,7 @@ pub fn pushChildren(gpa: Allocator, ir: *const JsIr, node: Index, stack: *std.Ar
         // million times over a page, and one exhaustive `switch` is one
         // jump where an `else` prong first checks the tag in Zig's own
         // backend, and a second call checks it again.
-        .ident, .field_name, .number, .string, .template_chunk, .regex, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .this_lit => {},
+        .ident, .field_name, .number, .string, .template_chunk, .regex, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .worker_path, .this_lit => {},
         .member, .unary, .spread_property => try JsIr.pushOperand(gpa, stack, @fromBackingInt(@intCast(d.lhs))),
         .index_get => try JsIr.pushOperandSlice(gpa, stack, &.{ @fromBackingInt(@intCast(d.rhs)), @fromBackingInt(@intCast(d.lhs)) }),
         .property => try JsIr.pushOperand(gpa, stack, @fromBackingInt(@intCast(d.rhs))),
@@ -17319,6 +17624,18 @@ fn literalStmt(ir: *const JsIr, stmt: Index) bool {
     };
 }
 
+/// The guarded statements of `stmt` when it is a `try` with no `catch` and
+/// an empty `finally`: what is left of a `Js.finally` whose cleanup folded
+/// to nothing, as `Rt.beni`'s `send` leaves one in a build in which nothing
+/// sets a slot (`boundary.md` §9.8.16 (b), amended 2026-11-06). Null for
+/// any other statement.
+fn bareTry(ir: *const JsIr, stmt: Index) ?JsIr.SubRange {
+    if (ir.tag(stmt) != .try_stmt) return null;
+    const t = ir.extraData(@fromBackingInt(@intCast(ir.data(stmt).rhs)), JsIr.Try);
+    if (t.catches() or t.finalBody().len() != 0) return null;
+    return t.body();
+}
+
 /// How deep `pureCall` follows a call that is an argument of a call.
 const max_pure_depth = 8;
 
@@ -17351,7 +17668,7 @@ fn plainValue(ir: *const JsIr, node: Index, depth: u32) bool {
     return switch (ir.tag(node)) {
         .ident, .field_name, .number, .string, .true_lit, .false_lit, .null_lit, .undefined_lit => true,
         .unary => switch (@as(JsIr.UnaryOp, @fromBackingInt(@intCast(d.rhs)))) {
-            .not, .type_of => plainValue(ir, @fromBackingInt(@intCast(d.lhs)), depth + 1),
+            .not, .type_of, .worker_definition_type => plainValue(ir, @fromBackingInt(@intCast(d.lhs)), depth + 1),
             else => false,
         },
         .binary => switch (@as(JsIr.BinaryOp, @fromBackingInt(@intCast(d.rhs)))) {
@@ -17399,7 +17716,7 @@ fn inertOf(ir: *const JsIr, root: Index, comptime field_reads: bool) bool {
         budget -= 1;
         const d = ir.data(node);
         switch (ir.tag(node)) {
-            .arrow, .ident, .field_name, .number, .string, .template_chunk, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .this_lit => {},
+            .arrow, .ident, .field_name, .number, .string, .template_chunk, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .worker_path, .this_lit => {},
             .property => {
                 if (len == stack.len) return false;
                 stack[len] = @fromBackingInt(@intCast(d.rhs));
@@ -17953,7 +18270,7 @@ fn casedCase(gpa: Allocator, case: CasedCase) !bool {
             };
             const fbody = try b.addRange(&.{try specTestNode(&b, .return_stmt, inner.int(), 0)});
             const params = try b.addNames(&.{});
-            const func = try b.addRecord(JsIr.Func{ .params_start = params.start, .params_end = params.end, .body_start = fbody.start, .body_end = fbody.end });
+            const func = try b.addFunc(params, fbody);
             break :blk try specTestNode(&b, .arrow, @backingInt(func), Node.arrow_plain);
         },
     };
@@ -18300,7 +18617,7 @@ fn freshCase(gpa: Allocator, case: FreshCase) !bool {
     try stmts.append(gpa, try specTestNode(&b, .return_stmt, obj.int(), 0));
     const params = try b.addNames(if (case == .param) &.{p} else &.{});
     const body = try b.addRange(stmts.items);
-    const func = try b.addRecord(JsIr.Func{ .params_start = params.start, .params_end = params.end, .body_start = body.start, .body_end = body.end });
+    const func = try b.addFunc(params, body);
     const arrow = try specTestNode(&b, .arrow, @backingInt(func), Node.arrow_plain);
     var ir = try b.toOwned(try b.addRange(&.{}));
     defer ir.deinit(gpa);
@@ -19872,7 +20189,7 @@ test "a const copy is an alias only when it is its name's one declaration" {
     const decl_d = try b.addParts(.const_decl, Node.no_pos, name_d.int(), read_a2.int());
     const params = try b.addNames(&.{name_d});
     const fbody = try b.addRange(&.{decl_d});
-    const func = try b.addRecord(JsIr.Func{ .params_start = params.start, .params_end = params.end, .body_start = fbody.start, .body_end = fbody.end });
+    const func = try b.addFunc(params, fbody);
     const arrow = try b.addParts(.arrow, Node.no_pos, @backingInt(func), Node.arrow_plain);
     const stmt = try b.addParts(.expr_stmt, Node.no_pos, arrow.int(), 0);
     var ir = try b.toOwned(try b.addRange(&.{ decl_a, decl_b, decl_c, decl_c2, stmt }));
@@ -19941,7 +20258,7 @@ test "returnExpr reads its body after a nested conditional moved extra" {
     const outer_if = try b.addParts(.if_stmt, Node.no_pos, outer_test.int(), @backingInt(outer_rec));
     const params = try b.addNames(&.{name_a});
     const body = try b.addRange(&.{ outer_if, rets[2] });
-    const func = try b.addRecord(JsIr.Func{ .params_start = params.start, .params_end = params.end, .body_start = body.start, .body_end = body.end });
+    const func = try b.addFunc(params, body);
     const arrow = try b.addParts(.arrow, Node.no_pos, @backingInt(func), Node.arrow_plain);
     const decl_f = try b.addParts(.const_decl, Node.no_pos, name_f.int(), arrow.int());
     var ir = try b.toOwned(try b.addRange(&.{decl_f}));
@@ -19953,7 +20270,7 @@ test "returnExpr reads its body after a nested conditional moved extra" {
     defer s.pts.deinit();
     defer s.finish() catch @panic("out of memory");
     const f = ir.extraData(func, JsIr.Func);
-    const ret = (try s.returnExpr(0, ir.extraSlice(f.body(), Index), 0)).?;
+    const ret = (try s.returnExpr(0, ir.extraSlice(f.body(), Index), .{ .names = ir.extraSlice(f.params(), NameIndex) }, 0)).?;
     // `a ? (a ? 1 : 2) : 3`.
     try testing.expectEqual(Node.Tag.cond, ir.tag(ret));
     const outer = ir.extraData(@fromBackingInt(@intCast(ir.data(ret).rhs)), JsIr.Cond);
@@ -19980,7 +20297,7 @@ fn dropProgram(b: *JsIr.Builder, read_param: bool, object_arg: bool) !DropProgra
     const ret = try b.addParts(.return_stmt, Node.no_pos, value.int(), 0);
     const params = try b.addNames(&.{name_a});
     const body = try b.addRange(&.{ret});
-    const func = try b.addRecord(JsIr.Func{ .params_start = params.start, .params_end = params.end, .body_start = body.start, .body_end = body.end });
+    const func = try b.addFunc(params, body);
     const arrow = try b.addParts(.arrow, Node.no_pos, @backingInt(func), Node.arrow_plain);
     const decl_f = try b.addParts(.const_decl, Node.no_pos, name_f.int(), arrow.int());
     const callee = try b.addParts(.ident, Node.no_pos, name_f.int(), 0);

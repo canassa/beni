@@ -27,6 +27,7 @@ The project file, in the directory `beni` runs from (or `--root`):
 | `"build"."base"` | the URL path the output is served under; ends in `/` | `/` |
 | `"build"."origin"` | the address a prerendered site is served at, `https://example.com`: no path; a prerendered `Tea.application` needs it (`prerender.md`) | none |
 | `"html"` | the page shell, a file relative to `beni.json` | the platform's |
+| `"trustedTypes"` | `true` when the page is served with the CSP `require-trusted-types-for 'script'`; see `markup.md`, *Trusted Types*. A boolean, else `build` refuses | `false` |
 | `"exports"` | the names the entry file exports, a list of ASCII identifier names (letters, digits, `_`, `$`), not `default` or `flush`; read when the platform declares `"exports": "program"`, a warning otherwise | none |
 
 A command-line flag replaces the manifest's value, field by field. `check` always takes its paths.
@@ -37,6 +38,38 @@ A command-line flag replaces the manifest's value, field by field. `check` alway
 - A module name segment starts with a capital letter. A hidden entry (`.` prefix) is skipped.
 - Keep one `main : Program` per build. `check` reports no missing `main`; `build` does
   (`missing_main`, `duplicate_main`).
+
+## Text files
+
+`import "<path>" as <name> : String` reads a text file when the program is compiled and binds its
+contents to `<name>`, a private `String`.
+
+- The path is a string literal, relative to the folder of the importing file. It cannot
+  interpolate. `as`, the name and `: String` are all necessary. There is no `exposing`.
+- The file must be UTF-8. The compiler keeps every byte: a byte order mark, `\r\n` line ends, tabs
+  and a last newline stay in the value.
+- The program does not read the file when it runs. An unused text import adds nothing to the
+  output.
+- To export the text, write a `pub` value that refers to the name.
+- A missing file, a file that the compiler cannot read, and a file that is not UTF-8 are the error
+  `text_import_failed`, at the import.
+- `beni build --watch` rebuilds when an imported file changes, whatever its extension.
+
+```text
+import "./shaders/triangle.wgsl" as triangleSource : String
+
+
+pub shader : String
+shader = triangleSource
+```
+
+```beni refused=text_import_failed
+import "./no-such-file.txt" as notes : String
+
+
+pub size : Int
+size = String.length notes
+```
 
 ## `beni build` and the output
 
@@ -49,7 +82,7 @@ A command-line flag replaces the manifest's value, field by field. `check` alway
 | `out/about.html`, `out/blog/index.html` | a prerendered page per route, on `browser-inline` with `Browser.prerender` (`prerender.md`) |
 | `out/<Module>.mjs`, `out/Ui/Card.mjs` | your modules, one file each |
 | `out/_core/`, `out/_platform/` | core and the platform; only what the program reaches |
-| `*.mjs.map` | a source map beside every module, with the beni source inside; `--no-source-maps` drops them |
+| `*.mjs.map` | a source map beside every module, with the beni source inside; under `--release`, also beside a compacted hand-written `.js` file, with the `.js` text inside; `--no-source-maps` drops them |
 
 - Reserved names start with `_`; a module cannot take one.
 - `--release` drops dead bindings, shortens names, joins constants and prints compactly. It refuses
@@ -68,4 +101,4 @@ with `<path>.html` when that file is there (a prerendered page, `prerender.md`),
 `index.html`, so a client-side route survives a reload. `beni build --watch` is the same loop
 without the server.
 
-Sources: `docs/design/frontend.md` §1, §10; `docs/design/backend.md` §2.
+Sources: `docs/design/frontend.md` §1, §10; `docs/design/backend.md` §2; `docs/design/language.md` §5.5.

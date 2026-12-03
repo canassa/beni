@@ -22,7 +22,11 @@
 //! and `run`, after P5, joins, orders the declarations by those references,
 //! and solves each one's summary (§14.4) with the least fixpoint on the
 //! ladder. A summary is what a use instantiates and what the interface
-//! publishes (§14.6, `writeBlock`); `View` is what the dumps print (§14.7).
+//! publishes (§14.6, `writeBlock`); `View` is what the dumps print (§14.7);
+//! `EffectsSummary.zig` reads a summary off the graph. A top-level value
+//! whose evaluation is not `pure` does not generalise its classes: they are
+//! fixed, and `run` solves again with them (§14.3 rule 3, amended
+//! 2026-11-06).
 //!
 //! Nothing here reports, and no emitted byte depends on it. The `sync` step
 //! (§15 there) is the first reader: demands ride beside the rungs — a
@@ -39,6 +43,8 @@ const TypeStore = @import("TypeStore.zig");
 const Types = @import("Types.zig");
 const Walk = @import("Walk.zig");
 const Scc = @import("Scc.zig");
+const Erasure = @import("Erasure.zig");
+const EffectsSummary = @import("EffectsSummary.zig");
 
 const Effects = @This();
 
@@ -53,6 +59,8 @@ pub const deferred_callee: Var = @fromBackingInt(std.math.maxInt(u32));
 
 pub const Pair = struct { a: Var, b: Var };
 pub const Seed = struct { v: Var, rung: Rung };
+pub const realm_origin: u32 = std.math.maxInt(u32) - 1;
+pub const RealmSeed = struct { v: Var, forbidden: u8 };
 
 /// A copy of an own top-level declaration's scheme (§14.3 rule 3), or of a
 /// generalised local `let` (rule 4): `pairs[start..][0..len]` are its
@@ -69,7 +77,7 @@ pub const Site = struct { call: u32 = none, ambient: u32 = none };
 
 /// Which boundary put a demand on its class (§15.2).
 /// `.value` is a top-level value other than `main` (§15.2 item 7).
-pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature };
+pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor };
 
 /// "This class must not suspend" (§15.1), recorded before the run: `v`
 /// carries the class, `site` is the instruction it is attributed to.
@@ -81,7 +89,11 @@ pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, meth
 /// a method the name of the type it is written for, in `field`. `.signature`: a
 /// function type an ordinary declaration's signature marks `sync` (§15.2 item
 /// 1, amended 2026-10-02), `site` its `type_fn` instruction, `decl` the
-/// declaration.
+/// declaration. `.extractor`: the payload extractor a vocabulary event names
+/// with `via`, beni or `foreign` (checker-v2.md §25.8, amended 2026-10-26): a
+/// lowering calls it while the event is dispatched, outside any fiber, so its
+/// class must be `sync`; `v` the extractor's scheme, `decl` the EVENT
+/// declaration, where the refusal points (`sync_boundary`).
 pub const Demand = struct {
     v: Var,
     kind: DemandKind,
@@ -119,6 +131,9 @@ interner: *const InternPool.Global,
 /// until a method decision supplies a real callee; record reads leave them inert.
 edges: std.ArrayList(Pair) = .empty,
 seeds: std.ArrayList(Seed) = .empty,
+realm_seeds: std.ArrayList(RealmSeed) = .empty,
+realm_edges: std.ArrayList(Pair) = .empty,
+has_realm_edges: bool = false,
 joins: std.ArrayList(Pair) = .empty,
 zips: std.ArrayList(Pair) = .empty,
 records: std.ArrayList(Record) = .empty,
@@ -129,6 +144,7 @@ sites: std.ArrayList(Site) = .empty,
 demands: std.ArrayList(Demand) = .empty,
 /// The function types this module's `foreign`s mark `sync`.
 foreign_syncs: std.ArrayList(ForeignSync) = .empty,
+erasures: std.ArrayList(Erasure.Item) = .empty,
 /// The imported values a use read whose own class suspends.
 terminals: std.ArrayList(Terminal) = .empty,
 /// Every lambda's and `let` definition's own arrow (§16.2).
@@ -214,6 +230,8 @@ pub fn deinit(e: *Effects) void {
     const gpa = e.gpa;
     e.edges.deinit(gpa);
     e.seeds.deinit(gpa);
+    e.realm_seeds.deinit(gpa);
+    e.realm_edges.deinit(gpa);
     e.joins.deinit(gpa);
     e.zips.deinit(gpa);
     e.records.deinit(gpa);
@@ -221,6 +239,7 @@ pub fn deinit(e: *Effects) void {
     e.sites.deinit(gpa);
     e.demands.deinit(gpa);
     e.foreign_syncs.deinit(gpa);
+    e.erasures.deinit(gpa);
     e.terminals.deinit(gpa);
     e.fns.deinit(gpa);
     e.uses.deinit(gpa);
@@ -236,10 +255,6 @@ pub fn deinit(e: *Effects) void {
     e.block_next.deinit(gpa);
     e.* = undefined;
 }
-
-// ---------------------------------------------------------------------------
-// Recording (generation, solving, instantiation)
-// ---------------------------------------------------------------------------
 
 /// §14.3 rule 1: a call of `callee` from a body whose class is `ambient`,
 /// written at `site` (§15.4). Only appends; never dereferences the callee,
@@ -297,10 +312,16 @@ pub fn evalNode(e: *Effects, decl: u32) Error!Var {
 /// a nominal type whose body holds a function (§14.5). Any other
 /// application's class is one nothing can ever join, so it is not recorded.
 pub fn carries(e: *const Effects, r: Var) bool {
-    return switch (e.store.content(r)) {
+    return carriesContent(e.types, e.store.content(r));
+}
+
+/// `carries`, by content: also what the sharing pass (`Generalize.share`)
+/// leaves unshared, since a class is keyed by its node.
+pub fn carriesContent(types: *const Types, content: TypeStore.Content) bool {
+    return switch (content) {
         .structure => |s| switch (s) {
             .func => true,
-            .app => |a| a.type != .none and e.types.entry(a.type).has_function,
+            .app => |a| a.type != .none and types.entry(a.type).has_function,
             else => false,
         },
         else => false,
@@ -313,7 +334,7 @@ pub fn carries(e: *const Effects, r: Var) bool {
 pub fn recordCopy(e: *Effects, owner: u32, scheme: Var, copied: []const Var, site: u32) Error!void {
     const start: u32 = @intCast(e.pairs.items.len);
     for (copied) |r| {
-        if (!e.carries(r)) continue;
+        if (!e.realmCarrier(r)) continue;
         const c = e.store.copy(r).unwrap() orelse continue;
         try e.pairs.append(e.gpa, .{ .a = r, .b = c });
     }
@@ -390,11 +411,15 @@ pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Sch
         const class = e.block_classes.items[c];
         const rung: Rung = @fromBackingInt(@intCast(@min(class.rung, 2)));
         try e.seed(rep, rung);
+        if (class.realms != 0) try e.realm_seeds.append(e.gpa, .{ .v = rep, .forbidden = class.realms });
+        if (class.erased != 0) try e.erasures.append(e.gpa, .{ .v = rep, .bits = class.erased });
         // Where a `sync` chain ends (§15.4): this use suspends by itself.
         if (rung == .suspends) try e.terminals.append(e.gpa, .{ .v = rep, .site = site_inst });
         for (class.deps) |d| {
-            const from = reps[d].unwrap() orelse continue;
-            try e.uncalled(from, rep);
+            const from = reps[d & ~Interface.EffectBlock.realm_only].unwrap() orelse continue;
+            if (d & Interface.EffectBlock.realm_only != 0) {
+                try e.realm_edges.append(e.gpa, .{ .a = from, .b = rep });
+            } else try e.uncalled(from, rep);
         }
         // §15.3: the use's copy of a `sync` class must not suspend.
         if (class.sync) try e.demand(e.importedDemand(iface, scheme, e.firstSite(@intCast(c)), rep, site_inst));
@@ -549,9 +574,11 @@ pub fn applyPlain(e: *Effects, iface: *const Interface, scheme: Interface.Scheme
     const class = e.block_classes.items[c];
     const rung: Rung = @fromBackingInt(@intCast(@min(class.rung, 2)));
     try e.seed(method_type, rung);
+    if (class.realms != 0) try e.realm_seeds.append(e.gpa, .{ .v = method_type, .forbidden = class.realms });
     if (rung == .suspends) try e.terminals.append(e.gpa, .{ .v = method_type, .site = site_inst });
     for (class.deps) |d| {
-        var at = if (d < e.block_first.items.len) e.block_first.items[d] else none;
+        const dependency = d & ~Interface.EffectBlock.realm_only;
+        var at = if (dependency < e.block_first.items.len) e.block_first.items[dependency] else none;
         while (at != none) : (at = e.block_next.items[at]) {
             const site = e.block_sites.items[at];
             if (site.root == 0 or site.steps.len != 0) continue;
@@ -559,7 +586,9 @@ pub fn applyPlain(e: *Effects, iface: *const Interface, scheme: Interface.Scheme
             const q = whereQuantifier(iface, scheme, site.root - 1) orelse continue;
             if (q >= subs.len) continue;
             const sub = subs[q].unwrap() orelse continue;
-            try e.uncalled(sub, method_type);
+            if (d & Interface.EffectBlock.realm_only != 0) {
+                try e.realm_edges.append(e.gpa, .{ .a = sub, .b = method_type });
+            } else try e.uncalled(sub, method_type);
         }
     }
 }
@@ -574,10 +603,6 @@ fn whereQuantifier(iface: *const Interface, scheme: Interface.Scheme, k: u32) ?u
     return null;
 }
 
-// ---------------------------------------------------------------------------
-// Solving (§14.4)
-// ---------------------------------------------------------------------------
-
 /// A declaration's summary: `classes[start..][0..len]`.
 pub const Summary = struct { start: u32 = 0, len: u32 = 0 };
 
@@ -587,7 +612,10 @@ pub const Summary = struct { start: u32 = 0, len: u32 = 0 };
 /// `sync`: a use must not let its copy suspend (§15.3).
 /// `sensitive`: the declaration's body reads the class, so the declaration has
 /// a second, suspendable body (§16.2; `EffectPlan`).
-pub const Class = struct { node: u32, rung: Rung, deps_start: u32 = 0, deps_len: u32 = 0, sync: bool = false, sensitive: bool = false };
+/// `outs[outs_start..][0..outs_len]`: the fixed classes (`Solved.fixed`)
+/// the class reaches, which a use's copy flows into (§14.3 rule 3, amended
+/// 2026-11-06). Empty in a module with no fixed class.
+pub const Class = struct { node: u32, rung: Rung, realms: u8 = 0, deps_start: u32 = 0, deps_len: u32 = 0, outs_start: u32 = 0, outs_len: u32 = 0, sync: bool = false, sensitive: bool = false, erased: u2 = 0 };
 
 /// What `run` leaves: the graph, every node's rung, and the summaries.
 ///
@@ -602,6 +630,8 @@ pub const Solved = struct {
     slot: []u32 = &.{},
     uf: std.ArrayList(u32) = .empty,
     level: std.ArrayList(Rung) = .empty,
+    realms: std.ArrayList(u8) = .empty,
+    erased: std.ArrayList(u2) = .empty,
     head: std.ArrayList(u32) = .empty,
     next: std.ArrayList(u32) = .empty,
     to: std.ArrayList(u32) = .empty,
@@ -619,6 +649,17 @@ pub const Solved = struct {
     order_starts: []u32 = &.{},
     classes: std.ArrayList(Class) = .empty,
     deps: std.ArrayList(u32) = .empty,
+    /// Per node: a **fixed** class (§14.3 rule 3, amended 2026-11-06), a
+    /// class of a top-level value whose evaluation is not `pure`, or one
+    /// with it. Every copy of it is the class itself, and it is never
+    /// sensitive (§16.2). Meaningful at a root; `any_fixed` says whether
+    /// any node is. Empty until `fixClasses` runs, and as long as the nodes
+    /// were then: a node made later is no fixed class, since no class is
+    /// joined after step 1 of the solve.
+    fixed: std.ArrayList(bool) = .empty,
+    any_fixed: bool = false,
+    /// The fixed nodes the summaries' classes reach (`Class.outs_start`).
+    outs: std.ArrayList(u32) = .empty,
     /// `dependencies`' bits per node, live while `stamp` is `epoch`.
     mask: std.ArrayList(u64) = .empty,
     stamp: std.ArrayList(u32) = .empty,
@@ -634,6 +675,8 @@ pub const Solved = struct {
         gpa.free(s.slot);
         s.uf.deinit(gpa);
         s.level.deinit(gpa);
+        s.realms.deinit(gpa);
+        s.erased.deinit(gpa);
         s.head.deinit(gpa);
         s.mask.deinit(gpa);
         s.stamp.deinit(gpa);
@@ -647,6 +690,18 @@ pub const Solved = struct {
         gpa.free(s.order_starts);
         s.classes.deinit(gpa);
         s.deps.deinit(gpa);
+        s.fixed.deinit(gpa);
+        s.outs.deinit(gpa);
+    }
+
+    /// Whether node `x`, a root, is a fixed class (§14.3 rule 3, amended
+    /// 2026-11-06).
+    pub fn isFixed(s: *const Solved, x: u32) bool {
+        return x < s.fixed.items.len and s.fixed.items[x];
+    }
+
+    pub fn outsOf(s: *const Solved, c: Class) []const u32 {
+        return s.outs.items[c.outs_start..][0..c.outs_len];
     }
 
     /// How many nodes the graph has.
@@ -661,6 +716,8 @@ pub const Solved = struct {
         const id: u32 = @intCast(s.uf.items.len);
         try s.uf.append(gpa, id);
         try s.level.append(gpa, .pure);
+        if (s.realms.items.len != 0) try s.realms.append(gpa, 0);
+        if (s.erased.items.len != 0) try s.erased.append(gpa, 0);
         try s.head.append(gpa, none);
         try s.mask.append(gpa, 0);
         try s.stamp.append(gpa, 0);
@@ -675,12 +732,12 @@ pub const Solved = struct {
         return s.slot[r.int()] - 1;
     }
 
-    fn maskOf(s: *const Solved, x: u32) u64 {
+    pub fn maskOf(s: *const Solved, x: u32) u64 {
         return if (s.stamp.items[x] == s.epoch) s.mask.items[x] else 0;
     }
 
     /// A new epoch: every mask reads 0 until set under it.
-    fn nextEpoch(s: *Solved) void {
+    pub fn nextEpoch(s: *Solved) void {
         s.epoch +%= 1;
         if (s.epoch == 0) {
             @memset(s.stamp.items, 0);
@@ -688,7 +745,7 @@ pub const Solved = struct {
         }
     }
 
-    fn orMask(s: *Solved, x: u32, bits: u64) void {
+    pub fn orMask(s: *Solved, x: u32, bits: u64) void {
         if (s.stamp.items[x] != s.epoch) {
             s.stamp.items[x] = s.epoch;
             s.mask.items[x] = 0;
@@ -748,6 +805,11 @@ pub const Input = struct {
     scratch: Allocator,
     bir: *const Bir,
     decl_scheme: []const Var.Optional,
+    /// Per declaration, whether its body may make something
+    /// (`Module.makesNothing` answers no): a `pure` evaluation may still
+    /// make a cell, as `Js.ref` does, so its value's classes are fixed
+    /// (§14.3 rule 3, amended 2026-11-15).
+    expansive: []const bool,
     /// Per declaration, its binding group's root (`Groups.root`), so the
     /// members of one group, which share variables until it is generalised,
     /// are solved together.
@@ -759,6 +821,48 @@ pub const Input = struct {
 };
 
 pub fn run(e: *Effects, in: Input) Error!void {
+    try e.solve(in, &.{});
+    // §14.3 rule 3, amended 2026-11-06: a top-level value whose evaluation
+    // is not `pure` does not generalise its classes. Which values those are
+    // is the solve's answer, so solve again with them fixed, until the set
+    // stops growing; sharing only raises a rung, so it only grows. A module
+    // with no such value is solved once. A solve writes `solved` and
+    // `scheme_decl` and nothing else: every other list is recorded before
+    // `run` and only read here. So those two are what a second solve resets.
+    var fixed = try e.fixedValues(in, &.{});
+    while (fixed.len != 0) {
+        e.solved.deinit(e.gpa);
+        e.solved = .{};
+        e.gpa.free(e.scheme_decl);
+        e.scheme_decl = &.{};
+        try e.solve(in, fixed);
+        const grown = try e.fixedValues(in, fixed);
+        if (grown.len == fixed.len) break;
+        fixed = grown;
+    }
+}
+
+/// The top-level values with no parameters whose evaluation class the last
+/// solve left above `pure`, or whose body may make something
+/// (`Input.expansive`: a `pure` call such as `Js.ref` may make a cell), and
+/// whose scheme has a class, ascending, with every one of `was`.
+fn fixedValues(e: *Effects, in: Input, was: []const u32) Error![]const u32 {
+    var out: std.ArrayList(u32) = .empty;
+    for (e.eval, 0..) |ev, d| {
+        const v = ev.unwrap() orelse continue;
+        const fixed_before = std.mem.indexOfScalar(u32, was, @intCast(d)) != null;
+        if (!fixed_before) {
+            const node = e.nodeOf(v) orelse continue;
+            const expansive = d < in.expansive.len and in.expansive[d];
+            if (!expansive and e.solved.level.items[node] == .pure) continue;
+            if (e.solved.classesOf(@intCast(d)).len == 0) continue;
+        }
+        try out.append(in.scratch, @intCast(d));
+    }
+    return out.items;
+}
+
+fn solve(e: *Effects, in: Input, fixed_decls: []const u32) Error!void {
     const gpa = e.gpa;
     const store = e.store;
     const scratch = in.scratch;
@@ -779,15 +883,19 @@ pub fn run(e: *Effects, in: Input) Error!void {
         if (rd.check_start == none) continue;
         for (0..rd.scheme_end - rd.scheme_start) |i| {
             const s_var: Var = @fromBackingInt(@intCast(rd.scheme_start + i));
-            if (!e.carries(e.store.find(s_var))) continue;
+            if (!e.realmCarrier(e.store.find(s_var))) continue;
             try e.unite(s_var, @fromBackingInt(@intCast(rd.check_start + i)));
         }
     }
     for (e.zips.items) |p| try e.zipped(p.a, p.b, scratch);
     for (e.records.items) |r| {
         if (scheme_decl.get(r.scheme) != null) continue;
-        for (e.pairs.items[r.start..][0..r.len]) |p| try e.unite(p.a, p.b);
+        for (e.pairs.items[r.start..][0..r.len]) |p| {
+            if (!try @import("Realms.zig").localCopy(e, p)) try e.unite(p.a, p.b);
+        }
     }
+    // Every copy of a fixed class (§14.3 rule 3, amended 2026-11-06).
+    if (fixed_decls.len != 0) try e.fixClasses(in, fixed_decls, scheme_decl);
     // Every class is final now: flattened, so each later `find` is one read.
     // A root is always the smaller node (`unite`), so ascending order meets
     // a node's parent flattened already. A node met from here on is a class
@@ -801,9 +909,13 @@ pub fn run(e: *Effects, in: Input) Error!void {
         try e.addEdge(p.a, p.b, @intCast(i));
     };
     for (in.wanted_edges) |p| try e.addEdge(p.a, p.b, none);
+    try @import("Realms.zig").connect(e, scratch);
     var work: std.ArrayList(u32) = .empty;
     defer work.deinit(scratch);
     for (e.seeds.items) |sd| try e.raise(try e.nodeFor(sd.v), sd.rung, &work, scratch);
+    for (e.realm_seeds.items) |sd| try e.raiseRealm(try e.nodeFor(sd.v), sd.forbidden, &work, scratch);
+    try Erasure.apply(e, &work, scratch);
+    try Erasure.entries(e, in.bir, in.decl_scheme, &work, scratch);
     try e.propagate(&work, scratch);
     // The demands recorded so far, on their nodes (§15.2). `main`'s and a
     // top-level value's are on its evaluation class, which is no type; every
@@ -827,7 +939,7 @@ pub fn run(e: *Effects, in: Input) Error!void {
     for (in.bir.decls, 0..) |d, i| {
         if (d.kind != .foreign_value and d.kind != .vocab_markup) continue;
         const v = in.decl_scheme[i].unwrap() orelse continue;
-        try e.foreignSummary(@intCast(i), v, d.rung, d.kind == .vocab_markup, scratch);
+        try @import("EffectsForeign.zig").summary(e, @intCast(i), v, d.rung, d.kind == .vocab_markup, scratch);
     }
 
     // 4. Every other declaration, dependencies first.
@@ -846,11 +958,15 @@ pub fn run(e: *Effects, in: Input) Error!void {
         if (scheme_decl.get(r.scheme)) |target| try e.applyRecord(r, target, &work, scratch);
     }
     try e.propagate(&work, scratch);
+    // A fixed class may rise after a summary that it reaches was applied.
+    if (s.any_fixed) try e.refresh(in, scheme_decl, &work);
     // The rungs as the whole module left them: monotone, so at least what
     // each summary read when it was solved. A class that came to suspend
     // publishes no demand (§15.3).
     for (s.classes.items) |*c| {
         c.rung = s.level.items[c.node];
+        c.realms = e.realmOf(c.node);
+        c.erased |= Erasure.of(e, c.node);
         if (c.rung == .suspends) c.sync = false;
     }
     // Top-level values' demands (§15.2 item 7), only where one is broken:
@@ -873,7 +989,7 @@ fn addSource(e: *Effects, src: Source) Error!void {
 pub const none = std.math.maxInt(u32);
 
 /// `v`'s node, through aliases and the effect joins, made the first time.
-fn nodeFor(e: *Effects, v: Var) Error!u32 {
+pub fn nodeFor(e: *Effects, v: Var) Error!u32 {
     // Most variables are no alias: the root without `resolved`'s walk.
     var r = e.store.find(v);
     if (e.store.content(r) == .alias) r, _ = e.store.resolved(r);
@@ -887,6 +1003,95 @@ fn unite(e: *Effects, a: Var, b: Var) Error!void {
     // The smaller node is the root: an order that depends on the module
     // alone (nodes are numbered in the order the graph meets them).
     if (x < y) e.solved.uf.items[y] = x else e.solved.uf.items[x] = y;
+    // A class one with a fixed class is fixed (§14.3 rule 3, amended
+    // 2026-11-06). `x` and `y` are roots: `nodeFor` returns one.
+    if (!e.solved.any_fixed) return;
+    try e.growFixed();
+    const fixed = e.solved.fixed.items;
+    fixed[@min(x, y)] = fixed[x] or fixed[y];
+}
+
+/// `Solved.fixed` as long as the nodes, a new node not fixed.
+fn growFixed(e: *Effects) Error!void {
+    const s = &e.solved;
+    const old = s.fixed.items.len;
+    if (old == s.uf.items.len) return;
+    try s.fixed.resize(e.gpa, s.uf.items.len);
+    @memset(s.fixed.items[old..], false);
+}
+
+/// §14.3 rule 3, amended 2026-11-06: the classes of each of `decls`, top-level
+/// values whose evaluation is not `pure`, are fixed, and every copy a
+/// reference made of a fixed class is that class, as rule 4 shares a
+/// local's. A copy that is one with another declaration's scheme class (a
+/// setter's parameter) makes that class fixed too, so its own copies are
+/// shared in a later pass, until a pass unites nothing.
+fn fixClasses(e: *Effects, in: Input, decls: []const u32, scheme_decl: SchemeDecls) Error!void {
+    const s = &e.solved;
+    var nodes: std.ArrayList(u32) = .empty;
+    defer nodes.deinit(e.gpa);
+    for (decls) |d| {
+        const scheme = in.decl_scheme[d].unwrap() orelse continue;
+        nodes.clearRetainingCapacity();
+        try EffectsSummary.schemeNodes(e, scheme, &nodes);
+        try e.growFixed();
+        for (nodes.items) |nd| {
+            s.fixed.items[s.findCompress(nd)] = true;
+            s.any_fixed = true;
+        }
+    }
+    var again = s.any_fixed;
+    while (again) {
+        again = false;
+        for (e.records.items) |r| {
+            if (scheme_decl.get(r.scheme) == null) continue;
+            for (e.pairs.items[r.start..][0..r.len]) |p| {
+                const x = try e.nodeFor(p.a);
+                if (!s.isFixed(x)) continue;
+                if (x == try e.nodeFor(p.b)) continue;
+                try e.unite(p.a, p.b);
+                again = true;
+            }
+        }
+    }
+}
+
+/// A summary applied before a fixed class it reaches rose gave its copies
+/// the rung it had then (§14.3 rule 3, amended 2026-11-06): give each class
+/// whose node rose its new rung, and raise every copy of it, until no rung
+/// rises. The ladder has three points, so this ends. It runs after the last
+/// `summarise`, so every class's `outs` is final and `applyRecord` has made
+/// each copy's edges into them: a raise here reaches the fixed classes by
+/// those edges, and no `outs` needs to be read again.
+fn refresh(e: *Effects, in: Input, scheme_decl: SchemeDecls, work: *std.ArrayList(u32)) Error!void {
+    const s = &e.solved;
+    const scratch = in.scratch;
+    const stale = try scratch.alloc(bool, s.summaries.len);
+    defer scratch.free(stale);
+    while (true) {
+        @memset(stale, false);
+        var any = false;
+        for (s.summaries, 0..) |sum, d| {
+            for (s.classes.items[sum.start..][0..sum.len]) |*c| {
+                const now = s.level.items[s.find(c.node)];
+                if (@backingInt(now) <= @backingInt(c.rung)) continue;
+                c.rung = now;
+                stale[d] = true;
+                any = true;
+            }
+        }
+        if (!any) return;
+        for (e.records.items) |r| {
+            const target = scheme_decl.get(r.scheme) orelse continue;
+            if (!stale[target]) continue;
+            const classes = s.classesOf(target);
+            for (e.pairs.items[r.start..][0..r.len]) |p| {
+                const ci = s.classIndex(target, try e.nodeFor(p.a)) orelse continue;
+                try e.raise(try e.nodeFor(p.b), classes[ci].rung, work, scratch);
+            }
+        }
+        try e.propagate(work, scratch);
+    }
 }
 
 /// Two readings of one type, position by position, as far as both have the
@@ -907,7 +1112,7 @@ fn zipped(e: *Effects, a: Var, b: Var, scratch: Allocator) Error!void {
         if (store.mark(x) == mark and store.mark(y) == mark) continue;
         store.setMark(x, mark);
         store.setMark(y, mark);
-        if (e.carries(x) and e.carries(y)) try e.unite(x, y);
+        if (e.realmCarrier(x) and e.realmCarrier(y)) try e.unite(x, y);
         // Two readings of one `where` clause carry its constraints in the
         // clause's order: their method types are one class too.
         const wx = Walk.constraints(store.flagsOf(x));
@@ -935,15 +1140,16 @@ fn addEdge(e: *Effects, a: Var, b: Var, origin: u32) Error!void {
 }
 
 /// `origin` is the edge's index in `sites`, or `none`.
-fn edgeNodes(e: *Effects, x: u32, y: u32, origin: u32) Error!void {
+pub fn edgeNodes(e: *Effects, x: u32, y: u32, origin: u32) Error!void {
     const s = &e.solved;
+    if (origin == realm_origin) e.has_realm_edges = true;
     try s.origin.append(e.gpa, origin);
     try s.to.append(e.gpa, y);
     try s.next.append(e.gpa, s.head.items[x]);
     s.head.items[x] = @intCast(s.to.items.len - 1);
 }
 
-fn raise(e: *Effects, x: u32, rung: Rung, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
+pub fn raise(e: *Effects, x: u32, rung: Rung, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
     const s = &e.solved;
     if (@backingInt(rung) <= @backingInt(s.level.items[x])) return;
     s.level.items[x] = rung;
@@ -951,13 +1157,14 @@ fn raise(e: *Effects, x: u32, rung: Rung, work: *std.ArrayList(u32), scratch: Al
 }
 
 /// The least rungs: each node at least every node with an edge into it.
-fn propagate(e: *Effects, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
+pub fn propagate(e: *Effects, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
     const s = &e.solved;
     while (work.pop()) |x| {
         var at = s.head.items[x];
         while (at != none) : (at = s.next.items[at]) {
             const y = s.find(s.to.items[at]);
-            try e.raise(y, s.level.items[x], work, scratch);
+            if (s.origin.items[at] != realm_origin) try e.raise(y, s.level.items[x], work, scratch);
+            if (s.realms.items.len != 0) try e.raiseRealm(y, e.realmOf(x), work, scratch);
         }
     }
 }
@@ -1085,12 +1292,32 @@ fn solveComponent(e: *Effects, in: Input, members: []const u32, scheme_decl: Sch
             }
         }
         try e.propagate(work, scratch);
-        const changed = try e.summarise(in, members);
+        const changed = try EffectsSummary.summarise(e, in, members);
         // The ladder has three points and a scheme finitely many classes, so
         // the summaries stop changing; the bound only guards a bug.
         if (!inward or !changed or rounds > 64) break;
     }
 }
+
+/// A class of a summary by its node, for `applyRecord`'s lookups.
+const NodeClass = struct {
+    node: u32,
+    class: u32,
+
+    fn lessThan(_: void, a: NodeClass, b: NodeClass) bool {
+        return a.node < b.node or (a.node == b.node and a.class < b.class);
+    }
+
+    /// The first class of `node`, as `Solved.classIndex` finds it.
+    fn find(sorted: []const NodeClass, node: u32) ?u32 {
+        const at = std.sort.lowerBound(NodeClass, sorted, node, struct {
+            fn order(n: u32, x: NodeClass) std.math.Order {
+                return std.math.order(n, x.node);
+            }
+        }.order);
+        return if (at < sorted.len and sorted[at].node == node) sorted[at].class else null;
+    }
+};
 
 /// A copy of `target`'s scheme gets `target`'s summary (§14.3 rule 3): its
 /// copies of one class are one class, each gets the class's rung, and the
@@ -1102,9 +1329,22 @@ fn applyRecord(e: *Effects, r: Record, target: u32, work: *std.ArrayList(u32), s
     const reps = try scratch.alloc(u32, classes.len);
     defer scratch.free(reps);
     @memset(reps, none);
-    for (e.pairs.items[r.start..][0..r.len]) |p| {
+    // Each pair's class, kept for `Erasure.applyRecord` and
+    // `Realms.applyCopy`: rescanning the pairs per erased class or per realm
+    // dependency cost classes × pairs × classes (#2329).
+    const of_pair = try scratch.alloc(u32, r.len);
+    defer scratch.free(of_pair);
+    @memset(of_pair, none);
+    // `Solved.classIndex` by a binary search of the classes sorted by node:
+    // a scan per pair costs pairs × classes.
+    const by_node = try scratch.alloc(NodeClass, classes.len);
+    defer scratch.free(by_node);
+    for (classes, by_node, 0..) |c, *slot, ci| slot.* = .{ .node = c.node, .class = @intCast(ci) };
+    std.mem.sort(NodeClass, by_node, {}, NodeClass.lessThan);
+    for (e.pairs.items[r.start..][0..r.len], of_pair) |p, *pc| {
         const sn = try e.nodeFor(p.a);
-        const c = s.classIndex(target, sn) orelse continue;
+        const c = NodeClass.find(by_node, sn) orelse continue;
+        pc.* = c;
         const i = try e.nodeFor(p.b);
         if (reps[c] == none) {
             reps[c] = i;
@@ -1115,21 +1355,59 @@ fn applyRecord(e: *Effects, r: Record, target: u32, work: *std.ArrayList(u32), s
             const li = s.level.items[i];
             if (@backingInt(lr) > @backingInt(li)) try e.raise(i, lr, work, scratch);
             if (@backingInt(li) > @backingInt(lr)) try e.raise(reps[c], li, work, scratch);
+            try e.raiseRealm(i, e.realmOf(reps[c]), work, scratch);
+            try e.raiseRealm(reps[c], e.realmOf(i), work, scratch);
+        }
+    }
+    // The pairs of each class, in pair order: `by_class[starts[ci]..starts[ci + 1]]`.
+    const starts = try scratch.alloc(u32, classes.len + 1);
+    defer scratch.free(starts);
+    @memset(starts, 0);
+    for (of_pair) |c| {
+        if (c != none) starts[c + 1] += 1;
+    }
+    for (1..starts.len) |k| starts[k] += starts[k - 1];
+    const by_class = try scratch.alloc(u32, starts[classes.len]);
+    defer scratch.free(by_class);
+    {
+        const next = try scratch.dupe(u32, starts[0..classes.len]);
+        defer scratch.free(next);
+        for (of_pair, 0..) |c, k| {
+            if (c == none) continue;
+            by_class[next[c]] = @intCast(k);
+            next[c] += 1;
         }
     }
     for (classes, 0..) |c, ci| {
         const rep = reps[ci];
         if (rep == none) continue;
         try e.raise(rep, c.rung, work, scratch);
+        try e.raiseRealm(rep, c.realms, work, scratch);
+        if (c.erased != 0) try Erasure.applyRecord(e, r, by_class[starts[ci]..starts[ci + 1]], c.erased, work, scratch);
         for (s.depsOf(c)) |d| {
-            const from = reps[d];
+            const dc = d & ~Interface.EffectBlock.realm_only;
+            const from = reps[dc];
             if (from == none) continue;
-            try e.edgeNodes(from, rep, none);
-            try e.raise(rep, s.level.items[from], work, scratch);
+            const realm_only = d & Interface.EffectBlock.realm_only != 0;
+            if (realm_only) try @import("Realms.zig").applyCopy(e, r, by_class[starts[dc]..starts[dc + 1]], rep, work, scratch);
+            try e.edgeNodes(from, rep, if (realm_only) realm_origin else none);
+            if (!realm_only) try e.raise(rep, s.level.items[from], work, scratch);
+            try e.raiseRealm(rep, e.realmOf(from), work, scratch);
+        }
+        // The use's copy flows into each fixed class the class reaches
+        // (§14.3 rule 3, amended 2026-11-06).
+        for (s.outsOf(c)) |fixed| {
+            if (fixed == rep) continue;
+            try e.edgeNodes(rep, fixed, none);
+            try e.raise(fixed, s.level.items[rep], work, scratch);
         }
         // §15.3: the use's copy of a `sync` class must not suspend. Where
         // the class sits is read off `target`'s scheme when it is reported.
-        if (c.sync) try e.addSource(.{
+        // Not for a fixed class: the copy is the class itself, which
+        // reaches the demanded node, and that node's own source reports it
+        // where the demand is — not at every use of the value (§14.3 rule
+        // 3, amended 2026-11-06).
+        if (c.sync and !s.isFixed(s.find(c.node))) try e.addSource(.{
             .node = rep,
             .demand = .{ .v = @fromBackingInt(@intCast(none)), .kind = .argument, .site = r.site, .decl = r.owner, .holder = try e.nodeIsHolder(r, ci, target) },
             .target = target,
@@ -1147,320 +1425,27 @@ fn nodeIsHolder(e: *Effects, r: Record, ci: usize, target: u32) Error!bool {
     return false;
 }
 
-/// Read each member's summary off the graph: its scheme's classes, each
-/// one's rung, and — 64 classes at a time, one bit each, pushed forward
-/// along the edges — which of the declaration's other classes reach it.
-/// True when a summary changed.
-fn summarise(e: *Effects, in: Input, members: []const u32) Error!bool {
-    const s = &e.solved;
-    const scratch = in.scratch;
-    var changed = false;
-    const demands = s.sources.items.len != 0;
-    for (members) |d| {
-        const kind = in.bir.decls[d].kind;
-        if (!kind.isValue() or kind == .foreign_value or kind == .vocab_markup) continue;
-        const scheme = in.decl_scheme[d].unwrap() orelse continue;
-        // The declaration's own root class publishes no demand (§15.3).
-        const root: u32 = blk: {
-            const r, _ = e.store.resolved(scheme);
-            break :blk if (e.carries(r)) try e.nodeFor(r) else none;
-        };
-        const nodes = &s.scheme_nodes;
-        nodes.clearRetainingCapacity();
-        const rd = e.readings[d];
-        if (rd.scheme_start != none and e.store.content(e.store.find(scheme)) != .err) {
-            // An annotated scheme's variables are its reading's range: no
-            // walk (see `readings`).
-            for (rd.scheme_start..rd.scheme_end) |i| {
-                const r = e.store.find(@fromBackingInt(@intCast(i)));
-                if (!e.carries(r)) continue;
-                const nd = try e.nodeFor(r);
-                if (std.mem.indexOfScalar(u32, nodes.items, nd) == null) try nodes.append(e.gpa, nd);
-            }
-        } else try e.schemeNodes(scheme, nodes);
-        // One class, the common case, depends on no other: no bits to push.
-        if (nodes.items.len <= 1) {
-            const old = s.classesOf(d);
-            if (nodes.items.len == 0) {
-                if (old.len == 0) continue;
-                s.summaries[d] = .{};
-                changed = true;
-                continue;
-            }
-            const nd = nodes.items[0];
-            const sync = demands and nd != root and s.level.items[nd] != .suspends and try e.reachesDemand(nd, scratch);
-            if (old.len == 1 and old[0].node == nd and old[0].rung == s.level.items[nd] and old[0].sync == sync) continue;
-            changed = true;
-            s.summaries[d] = .{ .start = @intCast(s.classes.items.len), .len = 1 };
-            try s.classes.append(e.gpa, .{ .node = nd, .rung = s.level.items[nd], .sync = sync });
-            continue;
-        }
-        const reach = try scratch.alloc(bool, nodes.items.len);
-        defer scratch.free(reach);
-        @memset(reach, false);
-        const deps = try e.dependencies(nodes.items, scratch, if (demands) reach else null);
-        defer {
-            for (deps) |list| scratch.free(list);
-            scratch.free(deps);
-        }
-        for (nodes.items, reach) |nd, *r| r.* = r.* and nd != root and s.level.items[nd] != .suspends;
-        // Compare with the summary in place, then replace it.
-        const old = s.classesOf(d);
-        var same = old.len == nodes.items.len;
-        if (same) {
-            for (old, nodes.items, deps, reach) |c, nd, ds, sync| {
-                if (c.node != nd or c.rung != s.level.items[nd] or c.sync != sync or !std.mem.eql(u32, s.depsOf(c), ds)) same = false;
-            }
-        }
-        if (same) continue;
-        changed = true;
-        const start: u32 = @intCast(s.classes.items.len);
-        for (nodes.items, deps, reach) |nd, ds, sync| {
-            const deps_start: u32 = @intCast(s.deps.items.len);
-            try s.deps.appendSlice(e.gpa, ds);
-            try s.classes.append(e.gpa, .{ .node = nd, .rung = s.level.items[nd], .deps_start = deps_start, .deps_len = @intCast(ds.len), .sync = sync });
-        }
-        s.summaries[d] = .{ .start = start, .len = @intCast(nodes.items.len) };
-    }
-    return changed;
-}
-
-/// Whether node `nd` reaches a demand along the edges, itself included
-/// (§15.3): one walk under a fresh epoch.
-fn reachesDemand(e: *Effects, nd: u32, scratch: Allocator) Error!bool {
-    const s = &e.solved;
-    s.nextEpoch();
-    var work: std.ArrayList(u32) = .empty;
-    defer work.deinit(scratch);
-    s.orMask(nd, 1);
-    try work.append(scratch, nd);
-    while (work.pop()) |x| {
-        if (s.demanded.items[x]) return true;
-        var at = s.head.items[x];
-        while (at != none) : (at = s.next.items[at]) {
-            const y = s.find(s.to.items[at]);
-            if (s.maskOf(y) != 0) continue;
-            s.orMask(y, 1);
-            try work.append(scratch, y);
-        }
-    }
-    return false;
-}
-
-/// For each of `nodes`, the indices of the others that reach it, ascending;
-/// and, into `reach` when given, whether each reaches a demand (§15.3) —
-/// the same pass, since a node's bits are the nodes that reach it.
-fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: ?[]bool) Error![][]u32 {
-    const s = &e.solved;
-    const out = try scratch.alloc([]u32, nodes.len);
-    for (out) |*o| o.* = &.{};
-    // One class depends on no other: most functions have only their own.
-    if (nodes.len < 2) return out;
-    var lists = try scratch.alloc(std.ArrayList(u32), nodes.len);
-    defer scratch.free(lists);
-    for (lists) |*l| l.* = .empty;
-    var work: std.ArrayList(u32) = .empty;
-    defer work.deinit(scratch);
-    // The demanded nodes a chunk's walk met.
-    var met: std.ArrayList(u32) = .empty;
-    defer met.deinit(scratch);
-    var chunk: usize = 0;
-    while (chunk < nodes.len) : (chunk += 64) {
-        const end = @min(nodes.len, chunk + 64);
-        // The bits live in a column over the nodes, valid under this pass's
-        // epoch: no clearing, and no map keyed by a dense id.
-        s.nextEpoch();
-        met.clearRetainingCapacity();
-        for (nodes[chunk..end], 0..) |nd, b| {
-            s.orMask(nd, @as(u64, 1) << @intCast(b));
-            try work.append(scratch, nd);
-        }
-        while (work.pop()) |x| {
-            if (reach != null and s.demanded.items[x]) try met.append(scratch, x);
-            const bits = s.maskOf(x);
-            var at = s.head.items[x];
-            while (at != none) : (at = s.next.items[at]) {
-                const y = s.find(s.to.items[at]);
-                if (s.maskOf(y) | bits == s.maskOf(y)) continue;
-                s.orMask(y, bits);
-                try work.append(scratch, y);
-            }
-        }
-        for (nodes, 0..) |nd, i| {
-            const bits = s.maskOf(nd);
-            if (bits == 0) continue;
-            for (chunk..end) |j| {
-                if (j == i) continue;
-                if (bits & (@as(u64, 1) << @intCast(j - chunk)) != 0) try lists[i].append(scratch, @intCast(j));
-            }
-        }
-        if (reach) |out_reach| {
-            // A demanded node's bits are the nodes of the chunk that reach
-            // it; its bits are final once the walk is done.
-            var reaching: u64 = 0;
-            for (met.items) |x| reaching |= s.maskOf(x);
-            for (chunk..end) |j| {
-                if (reaching & (@as(u64, 1) << @intCast(j - chunk)) != 0) out_reach[j] = true;
-            }
-        }
-    }
-    for (lists, out) |*l, *o| o.* = try l.toOwnedSlice(scratch);
-    return out;
-}
-
-/// The distinct nodes of `scheme`'s function types and function-holding
-/// applications, its `where` types included, in a depth-first order.
-/// The order is the walk's, deterministic and otherwise immaterial: a
-/// summary's classes are numbered again by site when published, and named
-/// by first print when dumped.
-fn schemeNodes(e: *Effects, scheme: Var, out: *std.ArrayList(u32)) Error!void {
-    const store = e.store;
-    const stack = &e.solved.walk;
-    stack.clearRetainingCapacity();
-    const mark = store.nextMark();
-    try stack.append(e.gpa, scheme);
-    while (stack.pop()) |next| {
-        const r = store.find(next);
-        if (store.mark(r) == mark) continue;
-        store.setMark(r, mark);
-        switch (store.content(r)) {
-            .flex, .rigid => |flags| {
-                const set = Walk.constraints(flags);
-                for (0..set.count(store)) |i| try stack.append(e.gpa, set.at(store, @intCast(i)).fn_var);
-                continue;
-            },
-            else => {},
-        }
-        if (e.carries(r)) {
-            const nd = try e.nodeFor(r);
-            if (std.mem.indexOfScalar(u32, out.items, nd) == null) try out.append(e.gpa, nd);
-        }
-        var k: u32 = 0;
-        while (Walk.stepped(store, r, k)) |c| : (k += 1) try stack.append(e.gpa, c.v);
-    }
-}
-
-/// §14.3 rule 6: a `foreign`'s own arrow has its rung, and so does every
-/// function type in a positive position of its signature; its `where` types
-/// flow into its own arrow; everything else is independent.
-fn foreignSummary(e: *Effects, decl: u32, scheme: Var, rung: Rung, markup: bool, scratch: Allocator) Error!void {
-    const s = &e.solved;
-    const store = e.store;
-    const own_var, _ = store.resolved(scheme);
-    const is_function = switch (store.content(own_var)) {
-        .structure => |st| st == .func,
-        else => false,
-    };
-    var nodes: std.ArrayList(u32) = .empty;
-    defer nodes.deinit(scratch);
-    var positive: std.ArrayList(bool) = .empty;
-    defer positive.deinit(scratch);
-    var evidence: std.ArrayList(bool) = .empty;
-    defer evidence.deinit(scratch);
-    var sync: std.ArrayList(bool) = .empty;
-    defer sync.deinit(scratch);
-    // The function types P2 found marked `sync` in this declaration (§15.2 item 1).
-    var marked: std.ArrayList(u32) = .empty;
-    defer marked.deinit(scratch);
-    for (e.foreign_syncs.items) |f| if (f.decl == decl) try marked.append(scratch, try e.nodeFor(f.v));
-    const Item = struct { v: Var, positive: bool, evidence: bool, where_root: bool = false };
-    var stack: std.ArrayList(Item) = .empty;
-    defer stack.deinit(scratch);
-    try stack.append(scratch, .{ .v = scheme, .positive = true, .evidence = false });
-    const mark = store.nextMark();
-    while (stack.pop()) |item| {
-        const r = store.find(item.v);
-        if (store.mark(r) == mark) continue;
-        store.setMark(r, mark);
-        switch (store.content(r)) {
-            .flex, .rigid => |flags| {
-                const set = Walk.constraints(flags);
-                for (0..set.count(store)) |i| try stack.append(scratch, .{ .v = set.at(store, @intCast(i)).fn_var, .positive = false, .evidence = true, .where_root = true });
-                continue;
-            },
-            else => {},
-        }
-        if (e.carries(r)) {
-            const nd = try e.nodeFor(r);
-            if (std.mem.indexOfScalar(u32, nodes.items, nd) == null) {
-                try nodes.append(scratch, nd);
-                try positive.append(scratch, item.positive);
-                try evidence.append(scratch, item.evidence);
-                // `sync` (§15.2): a function type the platform marked; the
-                // evidence the sibling calls from JavaScript (item 2); a
-                // markup primitive's function parameter, which the page
-                // calls (item 3).
-                const is_func = switch (store.content(r)) {
-                    .structure => |st| st == .func,
-                    else => false,
-                };
-                try sync.append(scratch, std.mem.indexOfScalar(u32, marked.items, nd) != null or item.where_root or (markup and is_func and !item.positive and !item.evidence));
-            }
-        }
-        var k: u32 = 0;
-        while (Walk.stepped(store, r, k)) |c| : (k += 1) {
-            // A parameter flips the position; everything else keeps it.
-            const flips = c.kind == .param;
-            try stack.append(scratch, .{ .v = c.v, .positive = if (flips) !item.positive else item.positive, .evidence = item.evidence });
-        }
-    }
-    const own = if (is_function) try e.nodeFor(own_var) else none;
-    const start: u32 = @intCast(s.classes.items.len);
-    for (nodes.items, positive.items, evidence.items, sync.items) |nd, pos, _, is_sync| {
-        const deps_start: u32 = @intCast(s.deps.items.len);
-        if (nd == own) {
-            for (nodes.items, evidence.items, 0..) |other, ev, j| {
-                if (ev and other != own) try s.deps.append(e.gpa, @intCast(j));
-            }
-        }
-        const class_rung: Rung = if (pos and !isEvidence(nodes.items, evidence.items, nd)) rung else .pure;
-        try s.classes.append(e.gpa, .{
-            .node = nd,
-            .rung = class_rung,
-            .deps_start = deps_start,
-            .deps_len = @intCast(s.deps.items.len - deps_start),
-            .sync = is_sync and nd != own,
-        });
-        var work: std.ArrayList(u32) = .empty;
-        defer work.deinit(scratch);
-        try e.raise(nd, class_rung, &work, scratch);
-        try e.propagate(&work, scratch);
-    }
-    s.summaries[decl] = .{ .start = start, .len = @intCast(nodes.items.len) };
-}
-
-fn isEvidence(nodes: []const u32, evidence: []const bool, nd: u32) bool {
-    for (nodes, evidence) |x, ev| if (x == nd) return ev;
-    return false;
-}
-
-// ---------------------------------------------------------------------------
-// Publication (§14.6)
-// ---------------------------------------------------------------------------
-
 /// What the writer needs of one declaration to write its block.
 pub const Publication = struct {
     effects: *Effects,
     decl: u32,
 };
 
-/// Whether `decl`'s summary says anything a block would carry: some class
-/// with a rung, a dependency (a dependant needs one to depend on it) or a
-/// demand (§15.5).
-/// Most schemes do not, and their block is `no_terms` at no cost.
+/// Whether a scheme has classes to inspect for publication. A pure class can
+/// still join distinct scheme variables, so its sites must be checked too.
 pub fn publishes(e: *const Effects, decl: u32) bool {
-    for (e.solved.classesOf(decl)) |c| {
-        if (c.rung != .pure or c.deps_len != 0 or c.sync or c.sensitive) return true;
-    }
-    return false;
+    return e.solved.classesOf(decl).len != 0;
 }
 
 /// The block of `decl`'s scheme, appended to the record's `extra`: in
 /// `EffectsBlock.zig`.
 pub const writeBlock = @import("EffectsBlock.zig").write;
 
-// ---------------------------------------------------------------------------
-// What the dumps print (§14.7): `EffectsView.zig`
-// ---------------------------------------------------------------------------
-
 pub const View = @import("EffectsView.zig").View;
+
+pub const realmCarrier = @import("Realms.zig").carrier;
+pub const realmOf = @import("Realms.zig").realmOf;
+pub const evalRealms = @import("Realms.zig").evalRealms;
+/// For `Realms.dependencies`: in `EffectsSummary.zig`.
+pub const dependencies = EffectsSummary.dependencies;
+const raiseRealm = @import("Realms.zig").raiseRealm;

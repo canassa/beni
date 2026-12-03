@@ -2,8 +2,8 @@
 //! walker itself: the walker binary (`BENI_CORPUS_TEST_EXE`, installed by
 //! `build.zig`) is run against a corpus of the scenario's own, a `browser/`
 //! directory in the world's project, and what it did is read from its exit
-//! code, its report of the failure, the `.run-hash` records and the counts
-//! `BENI_RUN_HASH_REPORT` makes it write.
+//! code, its report of the failure, the digests in its run-hash cache (the
+//! world's `cache/`) and the counts `BENI_RUN_HASH_REPORT` makes it write.
 //!
 //! The walker runs in the repository root, as every run the build makes
 //! does, so it finds the driver, the DOM and the `page` platform where the
@@ -58,15 +58,24 @@ const loaded =
 ;
 
 /// Run the corpus walker over `corpus/` in the world's project, from the
-/// repository root, with `BENI_RUN_HASHES=<mode>` ("" to check), writing
-/// its counts into `counts/`.
-fn walker(w: *World, mode: []const u8) !world.Result {
-    return walkerIn(w, mode, .inherit);
+/// repository root, on the project's `cache/`, writing its counts into
+/// `counts/`.
+fn walker(w: *World) !world.Result {
+    return walkerIn(w, .inherit);
 }
 
 /// `walker` from `root` instead of the repository root: where the walker
 /// finds the driver, the DOM and the `page` platform.
-fn walkerIn(w: *World, mode: []const u8, root: std.process.Child.Cwd) !world.Result {
+fn walkerIn(w: *World, root: std.process.Child.Cwd) !world.Result {
+    return walkerWith(w, root, false);
+}
+
+/// `walker` with `BENI_WRITE_EXPECTED=1`: the goldens are blessed.
+fn walkerBless(w: *World) !world.Result {
+    return walkerWith(w, .inherit, true);
+}
+
+fn walkerWith(w: *World, root: std.process.Child.Cwd, bless: bool) !world.Result {
     const arena = w.arena.allocator();
     const project = try w.projectPath();
     var env = std.process.Environ.Map.init(arena);
@@ -75,8 +84,9 @@ fn walkerIn(w: *World, mode: []const u8, root: std.process.Child.Cwd) !world.Res
     try env.put("BENI_EXE", w.exe);
     try env.put("BENI_CORPUS_ROOT", try std.fmt.allocPrint(arena, "{s}/corpus", .{project}));
     try env.put("BENI_CORPUS_PART", "browser");
-    try env.put("BENI_RUN_HASHES", mode);
+    try env.put("BENI_RUN_HASH_DIR", try std.fmt.allocPrint(arena, "{s}/cache", .{project}));
     try env.put("BENI_RUN_HASH_REPORT", try std.fmt.allocPrint(arena, "{s}/counts", .{project}));
+    if (bless) try env.put("BENI_WRITE_EXPECTED", "1");
     const argv = try arena.dupe([]const u8, &.{try testing.environ.getAlloc(arena, "BENI_CORPUS_TEST_EXE")});
     return world.spawnAndCaptureIn(arena, w.io, argv, root, world.default_timeout_ms, &env);
 }
@@ -94,9 +104,21 @@ fn expectReported(r: world.Result, text: []const u8) !void {
     }
 }
 
-fn expectCounts(w: *World, skipped: u32, stale: u32, recorded: u32, refused: u32) !void {
-    const want = try std.fmt.allocPrint(w.arena.allocator(), "skipped {d}\nstale {d}\nrecorded {d}\nrefused {d}\n", .{ skipped, stale, recorded, refused });
+fn expectCounts(w: *World, skipped: u32, stale: u32) !void {
+    const want = try std.fmt.allocPrint(w.arena.allocator(), "skipped {d}\nstale {d}\n", .{ skipped, stale });
     try testing.expectEqualStrings(want, try w.read("counts/browser.txt"));
+}
+
+/// The cache's entries, sorted: each an empty file named by a SHA-256 in
+/// lower-case hex.
+fn digests(w: *World) ![]const []const u8 {
+    const files = try w.listFiles("cache");
+    for (files) |name| {
+        try testing.expectEqual(64, name.len);
+        for (name) |ch| try testing.expect(std.ascii.isDigit(ch) or (ch >= 'a' and ch <= 'f'));
+        try testing.expectEqualStrings("", try w.read(try std.fmt.allocPrint(w.arena.allocator(), "cache/{s}", .{name})));
+    }
+    return files;
 }
 
 test "a page that no longer shows its golden fails the case with both transcripts" {
@@ -118,7 +140,7 @@ test "a page that no longer shows its golden fails the case with both transcript
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walker(&w, "");
+    const r = try walker(&w);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -127,15 +149,16 @@ test "a page that no longer shows its golden fails the case with both transcript
     try expectReported(r, "Button.beni: output differs from ");
     try expectReported(r, "/corpus/browser/Button.expected; set BENI_WRITE_EXPECTED=1 to bless\n--- expected ---\n" ++ stale_golden ++ "\n--- actual ---\n" ++ loaded);
     try expectReported(r, "/corpus/browser/Button.beni: GoldenMismatch\n");
-    // The development build's page ran for want of a record, failed, and
-    // ended the case.
-    try expectCounts(&w, 0, 1, 0, 0);
+    // The development build's page ran for want of a verified digest,
+    // failed, and ended the case.
+    try expectCounts(&w, 0, 1);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY SIDE EFFECTS                     │
     // └─────────────────────────────────────────┘
     try testing.expectEqualStrings(stale_golden, try w.read("corpus/browser/Button.expected"));
-    try testing.expect(!w.exists("corpus/browser/Button.run-hash"));
+    // A failed page writes no digest.
+    try testing.expectEqual(0, (try digests(&w)).len);
 }
 
 test "an exception the page throws fails the case with its message and the step that threw it" {
@@ -151,7 +174,7 @@ test "an exception the page throws fails the case with its message and the step 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walker(&w, "");
+    const r = try walker(&w);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -188,7 +211,7 @@ test "a step whose selector matches nothing fails the case with the step's line"
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walker(&w, "");
+    const r = try walker(&w);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -250,7 +273,7 @@ test "a socket opened with a protocol the page did not offer fails the case" {
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walker(&w, "");
+    const r = try walker(&w);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -276,7 +299,7 @@ test "a socket opened with no protocol when the page offered some fails the case
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walker(&w, "");
+    const r = try walker(&w);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -284,6 +307,85 @@ test "a socket opened with no protocol when the page offered some fails the case
     try expectExit(1, r);
     try expectReported(r, "Offer.steps:1: socket 1 open: socket 1 offered [\"v1\"]: `open` names the one the server picked, since a host fails a handshake that picks none\n");
     try expectReported(r, "/corpus/browser/tea/Offer.beni: PageFailed\n");
+}
+
+/// `tests/corpus/browser/tea/Hello`, a static `browser-tea` page, copied
+/// into the world as the page `corpus/browser/tea/Hello`.
+fn writeHello(w: *World) !void {
+    for ([_][]const u8{ "beni", "steps", "expected" }) |ext| {
+        const name = try std.fmt.allocPrint(w.arena.allocator(), "tests/corpus/browser/tea/Hello.{s}", .{ext});
+        const text = try Io.Dir.cwd().readFileAlloc(w.io, name, w.arena.allocator(), .limited(world.max_stream_bytes));
+        try w.write(try std.fmt.allocPrint(w.arena.allocator(), "corpus/browser/tea/Hello.{s}", .{ext}), text);
+    }
+}
+
+test "every browser/tea page is a value-fuzz case, unless no-value-fuzz.txt names it with its reason" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // The owner, 2026-10-28 (#881): a page is fuzzed with messages as
+    // values unless someone wrote down why it cannot be. The page case
+    // writes three digests (its two pages and its fuzz of view events);
+    // the value-fuzz case writes a fourth.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try writeHello(&w);
+    try w.write("corpus/browser/tea/no-value-fuzz.txt", "# pages with no value fuzz\nHello: a static page, nothing to send it\n");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const excluded = try walker(&w);
+    try expectExit(0, excluded);
+    const three = try digests(&w);
+    try w.tmp.dir.deleteFile(w.io, "corpus/browser/tea/no-value-fuzz.txt");
+    const fuzzed = try walker(&w);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectExit(0, fuzzed);
+    try testing.expectEqual(3, three.len);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    // The page case's three were verified; the value fuzz ran and recorded.
+    try expectCounts(&w, 3, 1);
+    try testing.expectEqual(4, (try digests(&w)).len);
+}
+
+test "a no-value-fuzz.txt line that names no page, or gives no reason, fails the walk" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // Fail closed: a stale line would excuse a page that comes back under
+    // that name, and a line with no reason is an opt-out nobody argued.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try writeHello(&w);
+    try w.write("corpus/browser/tea/no-value-fuzz.txt", "Hello: a static page\nGone: it left\n");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const stale = try walker(&w);
+    try w.write("corpus/browser/tea/no-value-fuzz.txt", "Hello\n");
+    const bare = try walker(&w);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectExit(1, stale);
+    try expectReported(stale, "corpus/browser/tea/no-value-fuzz.txt:2: `Gone` names no page of browser/tea: delete the line");
+    try expectExit(1, bare);
+    try expectReported(bare, "corpus/browser/tea/no-value-fuzz.txt:1: `Hello`: a line is `<page>: <reason>`, and the reason says why the page cannot be fuzzed");
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    // Both walks stopped before any page ran.
+    try testing.expect(!w.exists("cache"));
 }
 
 test "a malformed step fails the case before the page loads" {
@@ -300,7 +402,7 @@ test "a malformed step fails the case before the page loads" {
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walker(&w, "");
+    const r = try walker(&w);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -315,68 +417,60 @@ test "a malformed step fails the case before the page loads" {
     try expectReported(r, "/corpus/browser/Button.beni: PageFailed\n");
 }
 
-/// Record `Button`'s run hashes, with `steps` as its script, and return the
-/// record.
-fn recordButton(w: *World, steps: []const u8) ![]const u8 {
+/// Verify `Button`'s two pages, with `steps` as its script, on an empty
+/// cache, and return the two digests they left.
+fn verifyButton(w: *World, steps: []const u8) ![]const []const u8 {
     try w.write("corpus/browser/Button.beni", button);
     try w.write("corpus/browser/Button.steps", steps);
     try w.write("corpus/browser/Button.expected", loaded);
-    try expectExit(0, try walker(w, "record"));
-    try expectCounts(w, 0, 0, 2, 0);
-    return w.read("corpus/browser/Button.run-hash");
+    try expectExit(0, try walker(w));
+    // Both pages ran for want of a verified digest.
+    try expectCounts(w, 0, 2);
+    const found = try digests(w);
+    // One digest per build.
+    try testing.expectEqual(2, found.len);
+    return found;
 }
 
-test "a browser page whose run hash is recorded is not loaded again" {
+test "a browser page whose run hash is verified is not loaded again" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const record = try recordButton(&w, "# Nothing is clicked.\n");
+    const verified = try verifyButton(&w, "# Nothing is clicked.\n");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walker(&w, "");
+    const r = try walker(&w);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     try expectExit(0, r);
     // Both builds skipped, neither page loaded.
-    try expectCounts(&w, 2, 0, 0, 0);
-    // One line per build, naming the DOM the page ran in.
-    var lines = std.mem.splitScalar(u8, record, '\n');
-    for ([_][]const u8{ "dev", "release" }) |pass| {
-        var fields = std.mem.splitScalar(u8, lines.next() orelse return error.RecordTooShort, ' ');
-        try testing.expectEqualStrings(pass, fields.next().?);
-        _ = fields.next() orelse return error.NoNodeVersion;
-        try testing.expectEqualStrings("happy-dom-20.14.5", fields.next() orelse return error.NoDom);
-        try testing.expectEqual(64, (fields.next() orelse return error.NoDigest).len);
-        try testing.expectEqual(null, fields.next());
-    }
-    try testing.expectEqualStrings("", lines.next().?);
-    try testing.expectEqual(null, lines.next());
+    try expectCounts(&w, 2, 0);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY SIDE EFFECTS                     │
     // └─────────────────────────────────────────┘
-    // Checking never writes a record.
-    try testing.expectEqualStrings(record, try w.read("corpus/browser/Button.run-hash"));
+    // A skipped page writes nothing.
+    try testing.expectEqualDeep(verified, try digests(&w));
 }
 
-test "a page recorded in one checkout is not loaded again in a checkout at another path" {
+test "a page verified in one checkout is not loaded again in a checkout at another path" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // The same corpus, recorded from the repository root, then checked
+    // The same corpus, verified from the repository root, then checked
     // from a second checkout: another directory holding the same driver,
     // fuzzer, DOM and `page` platform. The platform is copied, not linked,
     // so its absolute path is the second checkout's. Nothing the page runs
-    // differs, so neither may its output tree nor its record.
+    // differs, so neither may its output tree nor its digest.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const record = try recordButton(&w, "# Nothing is clicked.\n");
+    const verified = try verifyButton(&w, "# Nothing is clicked.\n");
     var checkout = try World.init(testing.allocator, testing.io);
     defer checkout.deinit();
     const arena = w.arena.allocator();
@@ -394,46 +488,95 @@ test "a page recorded in one checkout is not loaded again in a checkout at anoth
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walkerIn(&w, "", .{ .dir = checkout.tmp.dir });
+    const r = try walkerIn(&w, .{ .dir = checkout.tmp.dir });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     try expectExit(0, r);
     // Both builds skipped: the second checkout built the same bytes.
-    try expectCounts(&w, 2, 0, 0, 0);
+    try expectCounts(&w, 2, 0);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY SIDE EFFECTS                     │
     // └─────────────────────────────────────────┘
-    try testing.expectEqualStrings(record, try w.read("corpus/browser/Button.run-hash"));
+    try testing.expectEqualDeep(verified, try digests(&w));
 }
 
-test "a changed step script loads a recorded page again though its golden still matches" {
+test "a page that does not show its golden writes no digest" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("corpus/browser/Button.beni", button);
+    try w.write("corpus/browser/Button.steps", "# Nothing is clicked.\n");
+    try w.write("corpus/browser/Button.expected", "-- load\n<body>\n  <p>not what the page shows</p>\n</body>\n");
+    try expectExit(1, try walker(&w));
+    // No digest: the cache is empty or was never made.
+    const found: []const []const u8 = if (w.exists("cache")) try digests(&w) else &.{};
+    try testing.expectEqual(0, found.len);
+}
+
+test "a blessing run records the release page's digest against the golden it showed" {
+    // The page twin of run_hash_test's "a blessed build looks nothing up
+    // and writes no digest; the pass compared with its golden is
+    // recorded". The golden is wrong. A blessing run writes the development
+    // page's transcript over it, and the release page is compared with the
+    // golden the development page just wrote; so its digest must cover
+    // that golden, not the wrong one the walker read before the pages ran.
+    // Then an ordinary walk, with the same builds and the same golden, must
+    // skip the release page and leave two digests. A digest of the wrong
+    // golden would be a verdict no page gave: with that golden restored,
+    // the release page would skip Node and pass.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("corpus/browser/Button.beni", button);
+    try w.write("corpus/browser/Button.steps", "# Nothing is clicked.\n");
+    try w.write("corpus/browser/Button.expected", "-- load\n<body>\n  <p>not what the page shows</p>\n</body>\n");
+    try expectExit(0, try walkerBless(&w));
+    try testing.expectEqualStrings(loaded, try w.read("corpus/browser/Button.expected"));
+    // Only the release page was looked up, and it ran.
+    try expectCounts(&w, 0, 1);
+    try testing.expectEqual(1, (try digests(&w)).len);
+
+    const r = try walker(&w);
+
+    try expectExit(0, r);
+    // The development page runs; the release page was verified already.
+    try expectCounts(&w, 1, 1);
+    try testing.expectEqual(2, (try digests(&w)).len);
+}
+
+test "a changed step script loads a verified page again though its golden still matches" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const record = try recordButton(&w, "# Nothing is clicked.\n");
+    const verified = try verifyButton(&w, "# Nothing is clicked.\n");
     // The same page, from another script: only the script changed.
     try w.write("corpus/browser/Button.steps", "# Still nothing is clicked.\n");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try walker(&w, "");
+    const r = try walker(&w);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     try expectExit(0, r);
-    try expectCounts(&w, 0, 2, 0, 0);
+    try expectCounts(&w, 0, 2);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY SIDE EFFECTS                     │
     // └─────────────────────────────────────────┘
-    try testing.expectEqualStrings(record, try w.read("corpus/browser/Button.run-hash"));
+    // Two new digests beside the two the first script left.
+    const now = try digests(&w);
+    try testing.expectEqual(4, now.len);
+    for (verified) |d| {
+        var found = false;
+        for (now) |n| found = found or std.mem.eql(u8, n, d);
+        try testing.expect(found);
+    }
 }
 
 test "a library build's page delivers the events its markup delegates, with no program start" {
@@ -503,6 +646,85 @@ test "a library build's page delivers the events its markup delegates, with no p
     // │ VERIFY SIDE EFFECTS                     │
     // └─────────────────────────────────────────┘
     try testing.expect(!w.exists("out/_main.mjs"));
+}
+
+test "the driver waits for a finite data fetch and its body outside the scheduler queue" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // The host completes fetch on turn two and its body on turn
+    // four, through MessagePorts instead of the tracked Immediate queue.
+    // There is no elapsed-time threshold and no fixed sleep.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    for ([_][2][]const u8{
+        .{ "tests/browser/driver.mjs", "tests/browser/driver.mjs" },
+        .{ "tests/browser/compile-cache.mjs", "tests/browser/compile-cache.mjs" },
+        .{ "tests/browser/happy-dom.mjs", "dom.mjs" },
+    }) |file| {
+        const bytes = try Io.Dir.cwd().readFileAlloc(testing.io, file[0], arena, .limited(world.max_stream_bytes));
+        try w.write(try std.fmt.allocPrint(arena, "run/{s}", .{file[1]}), bytes);
+    }
+    try w.write("run/host.mjs",
+        \\import { GlobalWindow as HostWindow } from "./dom.mjs";
+        \\import { MessageChannel } from "node:worker_threads";
+        \\
+        \\export class GlobalWindow extends HostWindow {
+        \\  constructor(options) {
+        \\    super(options);
+        \\    let turn = 0;
+        \\    let fetched;
+        \\    let consumed;
+        \\    const response = new this.Response("hello");
+        \\    response.text = () => new Promise((done) => { consumed = done; });
+        \\    this.fetch = () => new Promise((done) => { fetched = done; });
+        \\    // Deliver native host work outside Node's Immediate queue. Each turn
+        \\    // is a real MessagePort task; no timer or fixed sleep controls it.
+        \\    this.setImmediate = (done) => {
+        \\      const channel = new MessageChannel();
+        \\      channel.port1.once("message", () => {
+        \\        channel.port1.close();
+        \\        channel.port2.close();
+        \\        turn += 1;
+        \\        if (turn === 2) fetched(response);
+        \\        if (turn === 4) consumed("hello");
+        \\        done();
+        \\      });
+        \\      channel.port2.postMessage(null);
+        \\    };
+        \\  }
+        \\}
+        \\
+    );
+    try w.write("run/out/_main.mjs",
+        \\document.body.innerHTML = "<output>loading</output>";
+        \\fetch("data:text/plain,hello").then((response) => response.text()).then((text) => {
+        \\  document.querySelector("output").textContent = text;
+        \\});
+        \\
+    );
+    try w.write("run/check.mjs",
+        \\import { resolve } from "node:path";
+        \\import { fileURLToPath, pathToFileURL } from "node:url";
+        \\process.chdir(fileURLToPath(new URL(".", import.meta.url)));
+        \\process.argv = [process.argv[0], resolve("tests/browser/driver.mjs"), "--dom=" + resolve("host.mjs"), resolve("out/_main.mjs")];
+        \\await import(pathToFileURL(resolve("tests/browser/driver.mjs")).href);
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE AND VERIFY OUTPUT                │
+    // └─────────────────────────────────────────┘
+    // The first snapshot includes both completed
+    // native promises, rather than the initial loading placeholder.
+    try w.expectProgram("run/check.mjs", .{ .stdout =
+        \\-- load
+        \\<body>
+        \\  <output>"hello"</output>
+        \\</body>
+        \\
+    });
 }
 
 /// Fills `cache/v1` with `argv[3]` entries, `argv[4]` seconds old, prunes it
@@ -668,7 +890,7 @@ test "a public library markup helper receives the markup-value diagnostic" {
         .severity = .@"error",
         .span = .{ .file = "Main.beni", .start = .{ .line = 6, .col = 12 }, .end = .{ .line = 6, .col = 13 } },
         .title = "NOT IMPLEMENTED YET",
-        .message = "A limit of the compiler: `browser-inline` has no markup value yet; it compiles\nmarkup only as a program's `view`, written in place\n(`docs/design/browser-inline.md` §5, class 1). Write markup held, passed or\nreturned by a helper in place in the `view`, or build this program with\n`--platform=browser-tea`.",
+        .message = "A limit of the compiler: `browser-inline` has no run-time markup value yet; it\ncompiles markup written in place, and a `let`, a constant or a helper's argument\nthat names markup where a hole shows it (`docs/design/browser-inline.md` §8.2;\n§5, class 1). Show this markup in a hole of the `view` or of a helper, or build\nthis program with `--platform=browser-tea`.",
     }}), r.diagnostics);
     try testing.expect(!w.exists("out"));
 }
@@ -752,6 +974,86 @@ test "a prerendering build refuses a relative base, which a page below the root 
     try expectExit(2, r);
     try testing.expectEqualStrings("beni: this program prerenders, and beni.json's \"build\" \"base\" must then be an absolute URL path, beginning with '/', not './'\n", r.stderr);
     try testing.expect(!w.exists("out"));
+}
+
+test "staged init builds with a Node host-read guard" {
+    // browser-capability-base.md §4.2–4.3: metadata and body are client-only.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    try w.write("beni.json", "{ \"html\": \"shell.html\" }\n");
+    try w.write("shell.html", "<!doctype html><script type=\"module\" src=\"{{entry}}\"></script><body>{{view}}</body>\n");
+    try w.write("Main.beni",
+        \\import Browser
+        \\import Cmd exposing (Cmd)
+        \\import Html exposing (Html)
+        \\import Sub
+        \\import Tea
+        \\import Time
+        \\
+        \\
+        \\init : ⊤ → Int × Cmd Int
+        \\init ⊤ = ( 7, Cmd.perform λsend → send (Time.toMillis (Time.now ⊤)) )
+        \\
+        \\
+        \\update : Int, Int → Int × Cmd Int
+        \\update stamp _ = ( stamp, Cmd.none )
+        \\
+        \\
+        \\view : Int → Html Int
+        \\view n = <p>{n}</p>
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Browser.prerender (Tea.element { init = init, update = update, view = view, subscriptions = λ_ → Sub.none }) [ "/" ]
+    );
+    try w.write("guard.mjs",
+        \\const fail=()=>{throw Error("prerender host read")};
+        \\Date.now=fail;
+        \\for(const name of ["window","document","requestAnimationFrame"])
+        \\  Object.defineProperty(globalThis,name,{get:fail});
+    );
+    try w.write("guard-bin/node", try std.fmt.allocPrint(
+        a,
+        "#!/bin/sh\n: > '{s}'\nexec '{s}' --import '{s}' \"$@\"\n",
+        .{ try w.projectSubPath(a, "node-started"), w.node_exe.?, try w.projectSubPath(a, "guard.mjs") },
+    ));
+    try w.makeExecutable("guard-bin/node");
+    const path = try w.projectSubPath(a, "guard-bin");
+    for ([_]bool{ false, true }) |release| {
+        const args: []const []const u8 = if (release)
+            &.{ "build", "--release", "--platform=browser-inline", "--out=release", "Main.beni" }
+        else
+            &.{ "build", "--platform=browser-inline", "--out=out", "Main.beni" };
+        const r = try w.runWith(args, .{ .path = path });
+        try expectExit(0, r);
+        try testing.expect(w.exists("node-started"));
+        try w.tmp.dir.deleteFile(w.io, "node-started");
+        try testing.expectEqualStrings("", r.stderr);
+        const html = try w.read(if (release) "release/index.html" else "out/index.html");
+        try testing.expectEqualStrings("<!doctype html><script type=\"module\" src=\"/_main.mjs\"></script><body><p data-beni=\"/\">7</p></body>\n", html);
+    }
+    // Both eager host reads are refused before Node or any output starts,
+    // even with a working Node available. Reuse the captured exact refusal.
+    const diagnostic = @import("diagnostic");
+    for ([_][]const u8{ "BaseInitEagerClock", "BaseInitOpaqueCommand" }) |fixture| {
+        const base = try std.fmt.allocPrint(a, "tests/corpus/build/bad/prerender/{s}", .{fixture});
+        const source = try Io.Dir.cwd().readFileAlloc(w.io, try std.fmt.allocPrint(a, "{s}/Main.beni", .{base}), a, .limited(1 << 20));
+        try w.write("Main.beni", source);
+        const expected = try std.json.parseFromSlice([]const diagnostic.Diagnostic, a, try Io.Dir.cwd().readFileAlloc(w.io, try std.fmt.allocPrint(a, "{s}/_expected.diag", .{base}), a, .limited(1 << 20)), .{});
+        defer expected.deinit();
+        for ([_]bool{ false, true }) |release| {
+            const args: []const []const u8 = if (release)
+                &.{ "build", "--release", "--platform=browser-inline", "--out=refused", "Main.beni" }
+            else
+                &.{ "build", "--platform=browser-inline", "--out=refused", "Main.beni" };
+            const r = try w.runWith(args, .{ .path = path });
+            try expectExit(1, r);
+            try testing.expectEqualDeep(expected.value, r.diagnostics);
+            try testing.expect(!w.exists("node-started"));
+            try testing.expect(!w.exists("refused") and !w.exists(".refused.prerender"));
+        }
+    }
 }
 
 test "a Debug.log in a prerendered view is allowed, and what Node wrote reaches stderr as text" {

@@ -615,9 +615,20 @@ validValue value = not (Js.to (Js.call (Js.regExp "[\\r\\n\\x00]" "") "test" [ J
 
 
 -- `new URL(target, base)`, whose `TypeError` from that call alone is the
--- fault (§9.12 (d)). In the sibling, because that catch names the host's
--- error.
-foreign impure resolveUrl : String, String → Maybe String
+-- fault (§9.12 (d)): `Js.catchIf` names it, and throws anything else
+-- again (`CLAUDE.md` rule 9).
+resolveUrl : String, String → Maybe String
+resolveUrl target base =
+    Js.catchIf
+        (λ⊤ →
+            Just
+                (Js.to
+                    (Js.get (Js.construct (Js.global "URL") [ Js.from target, Js.from base ]) "href"
+                    )
+                )
+        )
+        (λerr → Js.instanceOf err (Js.global "TypeError"))
+        λ_ → Nothing
 
 
 -- ---- The bindings -----------------------------------------------------------
@@ -711,9 +722,15 @@ byId ns idText =
             Err InvalidId
 
 
--- `idFromString`, whose `TypeError` is "Invalid Durable Object ID". In the
--- sibling, because that catch names the host's error.
-foreign impure idFromString : Js.Value, String → Maybe Js.Value
+-- `idFromString`, whose `TypeError` is "Invalid Durable Object ID":
+-- `Js.catchIf` names it, and throws anything else again (`CLAUDE.md`
+-- rule 9).
+idFromString : Js.Value, String → Maybe Js.Value
+idFromString namespace idText =
+    Js.catchIf
+        (λ⊤ → Just (Js.call namespace "idFromString" [ Js.from idText ]))
+        (λerr → Js.instanceOf err (Js.global "TypeError"))
+        λ_ → Nothing
 
 
 --| The object's id, 64 hex digits.
@@ -759,6 +776,8 @@ reserved at =
             (String.endsWith at "/__beni/tick"
                 || String.endsWith at "/__beni/alarm"
                 || String.endsWith at "/__beni/hold"
+                || String.endsWith at "/__beni/host-alarm"
+                || String.endsWith at "/__beni/alarms"
             )
     else
         True
@@ -788,11 +807,11 @@ send ref request =
                 Ok (fromHost r)
 
         Err reason →
-            if Js.to (Js.get reason "overloaded") == True then
+            if Js.same (Js.get reason "overloaded") (Js.from True) then
                 Err Overloaded
-            else if Js.to (Js.get reason "durableObjectReset") == True then
+            else if Js.same (Js.get reason "durableObjectReset") (Js.from True) then
                 Err Reset
-            else if Js.to (Js.get reason "retryable") == True then
+            else if Js.same (Js.get reason "retryable") (Js.from True) then
                 Err Transient
             else
                 Js.throw reason
@@ -807,7 +826,10 @@ callService svc request =
             Ok (fromHost r)
 
         Err reason →
-            if Js.to (Js.get reason "retryable") == True then Err Unavailable else Js.throw reason
+            if Js.same (Js.get reason "retryable") (Js.from True) then
+                Err Unavailable
+            else
+                Js.throw reason
 
 
 -- Park on a host promise: `Ok` its value, `Err` its reason, as the fiber's

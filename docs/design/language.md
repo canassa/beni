@@ -11,6 +11,13 @@ indentation rules in §4.
 
 ## 0. Differences from Elm, in one place
 
+**Checked builds.** *Decided by the owner on 2026-11-05 (#1988), specified the same day in §13, not
+built.* There are three builds. The development build and `--release-safe` are **checked**:
+an `Int` that leaves its range, a `Float` `NaN` or infinity used as an operand, an integer
+division by zero and a bad internal index each stop the program at the operation, with an error
+that names it. `--release` inserts no checks. Where this document says division by zero is zero, or
+that no number operation can fail, read §13.
+
 **Ordered dictionaries and sets.** *Amended 2026-10-22, specifying the owner's
 2026-10-17 and 2026-10-19 decisions (#294); specified before implementation.*
 `Dict k v` accepts only `Int` and `String` keys; `Set t` accepts only `Int` and
@@ -120,6 +127,7 @@ until the migrate step rewrites the examples.
 | `( Int, String )` as a type | `Int × String`; `a × b × c` is a 3-tuple, and `Int × Int → Int` takes one pair where `Int, Int → Int` takes two arguments (*2026-10-01, specified; built 2026-10-02*) | §12.8 |
 | `()`, the unit type and value; `Never` | `⊤` in both roles — `String → ⊤`, `else ⊤`, `λ⊤ → e`; `⊥` for the empty type (*2026-10-02, built*) | §12.10 |
 | `if c then a else ()` | `if c then a`: an `if` whose `then` branch is `⊤` may leave out its `else` (*2026-10-02, built*) | §12.10 |
+| `2 ^ 3 : number`, the type of its operands | `2 ^ 3 : Float` for any mix of `Int` and `Float`; `2 ^^ 3 : Int`, the exact integer power, and `2 ^^ -1` is `0` (*2026-11-05, the owner's decision*) | §6.5 |
 
 Everything else — application by juxtaposition, `case … of`, `if … then … else`, records, record
 update, lists, tuples, type aliases, custom types, `as` patterns, `.field` accessors — is Elm's.
@@ -180,7 +188,7 @@ eof
 | `...` | *Added 2026-10-01.* One token, `ellipsis`, wherever code is lexed — longest match, so `...` is never `..` and `.`. It is the spread of a list (§6.8) and, as the first token of a hole in a tag, the spread of a component's attributes (§11.5), which is where it was a token before. Anywhere else it is `unexpected_token`, with a message that says where a spread goes |
 | `::` | *Amended 2026-10-01.* Still one token, `op_colon_colon`, but no construct uses it: it is lexed only so that the parser can report `cons_removed` with the bracket form in the message (§6.8, §10), once for a whole `a :: b :: rest` |
 | `λ`, `\`, `let`, `in` | *Added 2026-10-02 (§12.1, §12.2).* `λ` (`CE BB`) is the symbol `lambda`, the one non-ASCII token. `\` stays the token `backslash` but no construct uses it: it is lexed only so that the parser can report `backslash_lambda_removed`. `let` and `in` stay keywords, used by no construct, so that a `let` can be reported as `let_removed` |
-| `→ ← ≠ ≤ ≥ ▷ ◁ … ×` | *Added 2026-10-01 (§12.7, built 2026-10-02).* Nine more non-ASCII tokens, each the new spelling of a symbol or operator above with its grammar and binding power — `×` excepted, a type token of its own (§12.8). The ASCII `->`, `<-`, `/=`, `<=`, `>=`, `\|>`, `<\|` and `...` become `ascii_*` tokens, lexed after the enforce step only to be reported as `ascii_symbol_removed`, as `\` is. §12.7 lists the lookalikes the lexer refuses with a named suggestion |
+| `→ ← ≠ ≤ ≥ ▷ ◁ … ×` | *Added 2026-10-01 (§12.7, built 2026-10-02).* Nine more non-ASCII tokens, each the new spelling of a symbol or operator above with its grammar and binding power — `×` excepted, a type token of its own (§12.8). The ASCII `->`, `<-`, `/=`, `<=`, `>=`, `\|>`, `<\|` and `...` become `ascii_*` tokens, accepted as exact synonyms (amended 2026-11-04). §12.7 lists the lookalikes the lexer refuses with a named suggestion |
 
 ### 2.3 Comments
 
@@ -242,12 +250,21 @@ division by zero is zero, as it is for `Basics.idiv`, `modBy` and `remainderBy`
 become `Int.mod` and `Int.rem` (§12.4), the names `Int32` already uses, with the same signs and the
 same zero.
 
+*Amended 2026-11-05 (the owner, #1988; §13, specified, not built).* Three statements above change.
+"Silently inexact past it" no longer holds in a checked build: an `Int` is a whole number with
+`|x| ≤ 2⁵³−1`, and an operation that would leave that range stops the program (§13.3). An `int`
+literal past the range at a type other than `Float` is refused at compile time (§13.3). And "every
+one of its operations is total" and "division by zero is zero" now hold under `--release` only:
+`Int32.div`, `rem` and `mod`, like `//`, `Int.mod` and `Int.rem`, stop a checked build on a zero
+divisor (§13.5). `Int32` overflow still wraps in every build, because wrapping is the type's
+contract.
+
 | About `Int32` | |
 |---|---|
 | literals | **there is none**. `Int32.fromInt 7`, or `Int32.fromInt 0xdeadbeef` for a bit pattern: `fromInt` truncates to 32 bits, so a literal past 2147483647 is its low 32 bits and never an error. `Int32.toInt` and `Int32.toUnsignedInt` go back, signed and unsigned. |
 | `+` `-` `*` `/` `//` `^` | **do not work on it, by design.** They are `number`-kinded — `Int` or `Float` — and `Int32` is neither, so `a + b` on two of them is `kind_mismatch`. An operator that read like `Int`'s would hide the one thing the type exists to say. Write `Int32.add`, `sub`, `mul`, `div`, `rem`, `mod`, or call one as a method: `a.add b`. The diagnostic names them. |
 | `==` `/=` `<` `<=` `>` `>=` | **do work.** `core/Int32.beni` declares its own `pub eq` and `pub compare`, and the module rule (`static-dispatch-spike.md` §1.2, §3.3) makes them the type's methods — so an `Int32` is a `Dict` key, a `Set` member and sortable, and a record or custom type holding one derives its own `eq`/`compare` from them. The order is **signed**: `minValue < zero < maxValue`, and `Int32.fromInt 0xffffffff` is -1. |
-| overflow | **two's-complement wrap, always, and never an exception** — that is the guarantee the type buys: no runtime error and no silent inexactness. `minValue` has no negation in the type and `neg minValue` is `minValue`. |
+| overflow | **two's-complement wrap, always, and never an exception** — that is the guarantee the type buys: no runtime error and no silent inexactness. `minValue` has no negation in the type and `neg minValue` is `minValue`. *Amended 2026-11-05:* this row is about overflow and stands in every build; a zero divisor is §13.5. |
 | prelude | **not in it** (Appendix A). `import Int32` is required, and no other module's meaning changes. |
 
 ### 2.6 Strings and interpolation
@@ -803,14 +820,46 @@ non-associative operators reject a second operator of the same precedence withou
 | 5 | `++` | right (`::` stood here until 2026-10-01, §6.8) |
 | 6 | `+` `-` | left |
 | 7 | `*` `/` `//` | left |
-| 8 | `^` | right |
+| 8 | `^` `^^` | right |
 | — | `?` postfix, application, `.field`, `.0` | tighter than all of the above, in that order (tightest last) |
 
 *Amended 2026-10-01 (§12.7, built 2026-10-02):* `◁` and `▷` are written for `<|` and `|>` at
 precedence 0, and `≠`, `≤`, `≥` for `/=`, `<=`, `>=` at precedence 4, each with the binding power
-and associativity of the operator it replaces; the ASCII spellings are removed
-(`ascii_symbol_removed`). `||`, `&&`, `==`, `<`, `>`, `++` and the arithmetic operators do not
+and associativity of the operator it replaces; both spellings are accepted (amended 2026-11-04). `||`, `&&`, `==`, `<`, `>`, `++` and the arithmetic operators do not
 change.
+
+*Amended 2026-11-05 (Jayson's decision, #1985):* **`^` gives a `Float`, and `^^` is the integer
+power.** An `Int` is a double (§2.5), and `^ : number, number → number` gave `2 ^ (0 - 1)` the type
+`Int` and the value `0.5`: a fraction in an `Int`. Now:
+
+| Operator | Function | Type | Value |
+|---|---|---|---|
+| `^` | `Basics.pow` | `number, number2 → Float` | `a ** b`, as before (`backend.md` §4, *Arithmetic is an operator*). The operands are `Int` or `Float` in any mix |
+| `^^` | `Basics.ipow` | `Int, Int → Int` | the integer power, below |
+
+- **A non-negative exponent** gives the exact power, computed with `*` (by squaring), never with
+  `Math.pow` or `**`: the ECMAScript specification does not require `Math.pow` to be exact.
+  `3 ^^ 4 == 81`, `x ^^ 0 == 1`. A power above 2⁵³ is as inexact as any `Int` there, and overflow
+  stays what it is for every `Int`: `2 ^^ 2000` can be `Infinity`.
+- **A negative exponent:** `x ^^ (-n)` is `1 // (x ^^ n)`. So `2 ^^ -1 == 0`, `1 ^^ -1 == 1`,
+  `(-1) ^^ -1 == -1`, and `0 ^^ -1 == 0`, because `1 // 0` is `0` (§2.5).
+- **A fractional exponent is cut toward zero** first. `^` can no longer make one, but a fractional
+  `Int` can still arrive (§6.8, *An index or a count that is not a whole number*).
+- **`^^` always finishes.** Squaring halves the exponent, and an exponent of `Infinity` never
+  reaches zero, so a non-finite exponent is answered before the loop, with one test per call
+  (Cesar's decision, 2026-11-05). For an exponent of `Infinity` or NaN, `x ^^ n` is what `x ** n`
+  is, so `^^` and `^` agree there: `Infinity` for `|x| > 1`, `0` for `x = 0`, and NaN for `x = 1`,
+  `x = -1` and every NaN exponent. For `-Infinity` the negative rule holds:
+  `x ^^ -Infinity` is `1 // (x ^^ Infinity)`, so `2 ^^ -Infinity` is `0` and `1 ^^ -Infinity` is
+  NaN. An exponent is `Infinity` or NaN only after an overflow.
+- **Where an `Int` is wanted and `^` gives a `Float`**, the type mismatch's hint names `^^`.
+
+**Where `^^` differs from Haskell's.** Haskell has three power operators: `^` (an integral
+exponent that must not be negative, the base any number), `^^` (an integral exponent, negative
+allowed, the base fractional: `2 ^^ (-1)` is `0.5`) and `**` (both floating). beni's `^` is
+Haskell's `**` for any mix of `Int` and `Float`. beni's `^^` takes an `Int` base and answers an
+`Int`, so a negative exponent is an integer division, `1 // (x ^^ n)`, where Haskell's `^^` answers
+a fraction and Haskell's `^` raises an error.
 
 | Rule | Detail |
 |---|---|
@@ -943,8 +992,8 @@ observable today; effects will make them observable in what a program *does*.
 | an element or fragment | **its attributes and events, then its children, in source order**, attributes and events interleaved as written, each once; a hole inside a child element is reached when that element is. A constant attribute or a text run evaluates nothing (§11.5) |
 | a component | its props in source order, the spread first where there is one, `children` where the children are written; then the call, **unless it is skipped** (§11.8) |
 | a call of a top-level function in an `Html msg` hole, `{f a b}` | *added 2026-09-29 with §11.6's helper skip:* the callee and the arguments, left to right, with the markup; then the call, with the platform's render, **unless it is skipped** (§11.6) — as a component's is, after the markup's other values |
-| `For` | its attributes in source order; then the row function once per row, first row first, **except for rows that are skipped** (§11.9) |
-| `Show` | its attributes in source order; then, on `Just v`, the key function once and the body once, **unless the body is skipped** (§11.18) |
+| `For` | its attributes in source order, `fallback` excepted; then the row function once per row, first row first, **except for rows that are skipped** (§11.9). *Amended 2026-11-24 (#2662):* the `fallback` is evaluated only while it is shown, when the list is empty, as an arm of a `case` is — never at a render that shows rows |
+| `Show` | its attributes in source order, `fallback` excepted; then, on `Just v`, the key function once and the body once, **unless the body is skipped** (§11.18); on `Nothing`, the `fallback`. *Amended 2026-11-24 (#2662):* the `fallback` is evaluated only while it is shown, as the `Nothing` arm of the `case` a `Show` stands for (§11.18) — never at a render that shows the body |
 | an event handler | the handler *value* is evaluated with the markup; calling a function handler, or an `Html.map` function, happens when the event fires, never during a render |
 
 **Two rows the emitter did not honour, found on 2026-09-18 by writing the fixtures for this
@@ -985,12 +1034,21 @@ alone: a `method_call` adds no `refs` edge (`static-dispatch-spike.md` §1.4) an
 dispatch table carries those edges, the same three legs `emissionOrder` and `js/Reach.zig` read.
 That is also why it was its own slice.
 
+*Amended 2026-11-05 (§13.11; specified, not built):* **a value binding is evaluated once, where it is
+written, in every build, `number` included.** It is never a function of its numeric evidence, so a
+checked build adds no thunk, and a value's crash and its `Debug.log` come when a monomorphic value's
+would. A value whose right side computes at a `number` variable is not generic over it.
+
 **Tests are not evaluations, and that is what a decision tree trades on.** `backend.md` §7 compiles
 a whole `case` to one tree, which may test the parts of the scrutinee in whatever order it likes,
 test one part on several paths, and skip a test it has already made. All of that is reading a value
 that is already there. What the tree may not do is evaluate a written expression twice, or in an
 order this table does not give — which is why it binds the scrutinee at most once and rebuilds
-*occurrences* rather than re-evaluating subjects.
+*occurrences* rather than re-evaluating subjects. *Amended 2026-11-05 (§13; specified, not built):*
+in a checked build a test can crash, when a part is a `NaN` met by an `int` literal pattern, so the
+tree's test order is observable: `( 0, _ )` and `( _, 0 )` over two `NaN`s report whichever is tested
+first. The tree's order stays the compiler's to choose, and it is deterministic and the same in the
+three builds.
 
 **Deliberately unspecified.** Three things, each because pinning it would buy nothing and cost an
 implementation:
@@ -1002,14 +1060,22 @@ implementation:
 - **The order in which one module's top-level constants are initialised**, beyond each preceding its
   own first use. The backend emits them in dependency order today. Nothing can observe the
   difference except a top-level `Debug.log`, and `backend.md` §9 may drop that declaration whole.
-- **Which of two modules that do not depend on each other is loaded first.**
+  *Amended 2026-11-05 (§13.1; specified, not built):* a crash can observe it too, since two failing
+  top-level values decide which one fires. The order stays unspecified for a program to rely on,
+  but the emission order is now part of the checked contract: it is deterministic and the same in
+  the three builds.
+- **Which of two modules that do not depend on each other is loaded first.** *Amended the same day,
+  with the same contract.*
 
 **What an optimiser may assume** (`backend.md` §9 is where it is spent). Every beni expression is
 **pure**: evaluating it produces a value and changes nothing an observer can see — **unless it
 calls something the checker infers `impure` or `suspends`** (`transparent-effects-proposal.md`
 §14). A `foreign` declares its rung (`foreign pure|impure|suspends`), and every other function's is
 inferred from what it calls; `Debug.log` and `Debug.todo` are `foreign impure`, as are `Task.spawn`
-and a platform's primitives that start or observe something. So:
+and a platform's primitives that start or observe something. *Amended 2026-11-05 (§13, specified,
+not built):* a check that stops a checked build is not an effect and does not change an inferred
+rung, but it is observable, so §13.8 limits what `--release-safe` may do with a pure expression
+that carries one. Under `--release` the rules below stand unchanged. So:
 
 - **A binding whose value is never used may be dropped whole — unless its right-hand side may be
   impure or may suspend**, in which case it is **evaluated for its effect** exactly where it is
@@ -1038,7 +1104,10 @@ and a platform's primitives that start or observe something. So:
   string, a literal, a name — changes nothing and cannot fail, so where it runs against another
   such evaluation is not observable, and the backend may choose (`backend.md` §8, *In place, when
   nothing captures*, orders a tail call's assignments this way). An evaluation that makes a call —
-  any call, pure or not — keeps its place.
+  any call, pure or not — keeps its place. *Amended 2026-11-05 (§13, specified, not built):* "cannot
+  fail" holds under `--release` only. In a checked build, arithmetic and a comparison of two numbers
+  can stop the program, so an operation that carries a check is not dropped, not sunk into a branch,
+  and not moved past another evaluation (§13.8).
 - A `let` binding may be sunk into the one branch that uses it, or dropped, but not lifted out of a
   branch into a position where it runs when that branch does not.
 
@@ -1251,7 +1320,7 @@ representations is in the table at the end of this subsection.
 
 *Amended 2026-10-01 (§12.7, built 2026-10-02):* the spread is written `…` (U+2026), one
 token, in expressions, patterns and a tag's attribute hole alike — `[ x, …rest ]`, `[ …init, last ]`,
-`{…attrs}` — and `...` is removed (`ascii_symbol_removed`). Everything below holds with `…` read
+`{…attrs}` — and `...` remains an accepted synonym (amended 2026-11-04). Everything below holds with `…` read
 for `...`.
 
 **Expressions.** A list literal's items are expressions and **spreads**, `...e`, in any number and
@@ -1384,6 +1453,44 @@ depth of log₂ n. The costs are written into each function's doc comment in `co
 *Amended 2026-10-15:* once `browser-direct.md`'s S7 lands, the costs in this table are replaced
 by §6.8's *A list is a plain array*: no thresholds, O(1) reads, and writes that are O(1) in place
 or O(n) copies.
+
+**An index or a count that is not a whole number.** *Added 2026-11-05 (#988, #990).* An `Int` is a
+double (§2.5), so it can hold `0.5`, and NaN. `core/List` and `core/String` give each such
+argument a defined answer, and the answer depends on what the argument is (a fraction is written
+below as a literal, for short; a literal `2.5` is a `Float`):
+
+| The argument is | Functions | A fraction | NaN |
+|---|---|---|---|
+| a **position** | `get`, `set`, `update`, `insertAt`, `removeAt`, `swap` | out of range, as a negative index is: `get` is `Nothing`, and a writer returns the list itself | out of range |
+| a **bound of a slice** | `slice`, `take`, `drop`; `String.slice`, `left`, `right`, `dropLeft`, `dropRight` | cut toward zero first, as JavaScript's `slice` does; then a negative one counts from the end and the result is clamped | 0 |
+| a **count** | `repeat`, `range`, `initialize`; `String.repeat`, `pad`, `padLeft`, `padRight` | cut toward zero: `repeat x 2.5 == repeat x 2` | 0 |
+
+A count below 1 is 0, so the result is `[]` or `""`. The count of `range lo hi` is `hi - lo + 1`, so
+its elements are `lo`, `lo + 1`, … and each one is at most `hi`: `range 0 1.5 == [ 0, 1 ]`, and
+`range 0.5 2 == [ 0.5, 1.5 ]`. The length that `pad`, `padLeft` and `padRight` pad to is a count:
+`padLeft "1" 3.5 '.' == "..1"`, and `pad "1" 5.5 '.' == pad "1" 5 '.'`. A function whose argument
+is a count reads it once, before its loop, so the loop costs what it cost before.
+
+*Amended 2026-11-05 (#1985).* The first sentence above said that an `Int` can hold `2 ^ (0 - 1)`.
+Now `^` gives a `Float` (§6.5), so no beni arithmetic makes a fraction in an `Int`. A fraction
+arrives only from a `foreign` value whose JavaScript gives a fraction where its type says `Int`. No
+`foreign` of `core/` or of the shipped platforms does that, but a platform package can (§5.4). NaN
+still comes from an overflow, as in `2 ^^ 1024 - 2 ^^ 1024`. The rules above stay for such values.
+The fixtures `run/CoreListFractionalIndex` and `run/CoreListFractionalCount` get their `0.5` from a
+test platform's `foreign half : Int` (Cesar's decision, 2026-11-05).
+
+*Amended 2026-11-15 (#1973).* `core/Queue` reads its counts by the same rule. The `n` of
+`Queue.takeN` is a count: `takeN q 2.5 == takeN q 2`, and NaN or a count below 1 answers `[]` and
+does not wait. The capacity of `Queue.bounded`, `dropping` and `sliding` is a count too, and then a
+capacity below 1 is 1: `dropping 1.5` holds one value, and `dropping` of NaN holds one value. Before,
+`takeN q 1.5` moved the queue's start to a fraction, so `poll` read `Just undefined`. The fixture is
+`run/QueueFractionalCount`.
+
+**A count too large for memory** (Jayson's decision, 2026-11-05, #990). A count that no list can
+hold — 2³² or more, or an infinity — stops the program, as any program that runs out of memory
+stops. It is a defect, not a value (`boundary.md` §4, *An unknown error is a defect*): no function
+answers `[]` or a shorter list for it. On Node, `new Array(n)` throws `RangeError` and nothing
+catches it; a smaller count that the memory cannot hold ends as the host's out-of-memory failure.
 
 **What an operation returns unchanged.** A function whose result would equal its input returns the
 input itself wherever `backend.md` §4, *Identity*, says so — `set` of the value already there, `swap
@@ -1562,8 +1669,8 @@ the one place a source break between elements does not pin the vertical form. No
 layout: this overrides the one-line/source-break choice for these bodies.
 *Amended 2026-10-01 (§12.9, built 2026-10-02):* the formatter writes the Unicode symbols with the
 spacing their ASCII spellings had, measures width in code points, breaks a product type before
-each `×`, and until the enforce step prints each token in the spelling it read; it never converts
-one spelling to the other.
+each `×`, and prints each token in the spelling it read; only `--to-unicode` converts
+spellings (amended 2026-11-04).
 
 | Construct | Rule |
 |---|---|
@@ -1603,7 +1710,7 @@ codes named above are the M1 catalogue; each has at least one fixture under
 `tests/corpus/parse/bad/` or `tests/corpus/check/bad/`.
 
 ```
-text_import_failed  invalid_utf8  invalid_module_path  bare_carriage_return  tab_in_source  invalid_character
+invalid_utf8  invalid_module_path  bare_carriage_return  tab_in_source  invalid_character
 invalid_number  unterminated_string  invalid_escape  nested_string_in_interpolation
 invalid_char_literal  doc_comment_unattached  module_doc_not_at_top
 expected_declaration  expected_token  unexpected_token  unclosed_delimiter
@@ -1678,6 +1785,9 @@ invalid_ownership_summary_size
 prerender_impure  prerender_failed  prerender_needs_node
 prerender_needs_origin  invalid_route
 prerender_needs_data  prerender_data_failed  prerender_data_invalid  prerender_data_ignored
+comparison_changes_value
+srcdoc_without_sandbox
+text_import_failed
 ```
 
 **Two of these codes have two sources.** `refutable_let_pattern` and `refutable_parameter_pattern`
@@ -1712,10 +1822,10 @@ name the constructors that are missing. `nesting_too_deep` is shared the same wa
 | `cons_removed`, `two_spreads_in_pattern` | the list syntax | appended on 2026-10-01, again never inserted, with the owner's decision that `::` leaves the language (§6.8, *The list syntax*). Both are the parser's. `cons_removed` is at the first `::` of a chain — in an expression, in a pattern, or as `(::)` — and its message is the bracket form of the whole chain, built from the text the author wrote (`[ a, b, ...rest ]`, `[ x ]`, `List.cons`); the chain is parsed as before and lowered to an error, so it costs one message. `two_spreads_in_pattern` is at a list pattern's second spread, which would make the split between the leading and trailing items ambiguous. A spread outside a list and a pattern spread whose operand is not a name or `_` reuse `unexpected_token`, with messages of their own |
 | `invalid_html_shell` | the backend again | appended on 2026-10-01, again never inserted, with the page shell a platform declares ([`backend.md`](backend.md) §2, *The page shell*; [`boundary.md`](boundary.md) §5.2's `"html"`). A program build writes the shell as `index.html`, its `{{entry}}` replaced by the entry file; a template that never says `{{entry}}` would ship a page that loads nothing — a build that succeeds and does nothing — so it is an error, against the template at `1:1` with no excerpt. A template that cannot be read is the same code, against the `beni.json` that named it |
 | `backslash_lambda_removed` … `suspicious_argument_order` | the syntax batch | the two lines appended on 2026-10-02, again never inserted, with §12 (specified, not built). Three are the parser's: **`backslash_lambda_removed`** at a `\` that begins a lambda, its message the `λ` head; **`let_removed`** at a `let`, its message the block the bindings become (both parse the old form on, as `cons_removed` does, so one mistake costs one message); and **`block_ends_in_binding`** at a block's last item when it is a binding, an annotation or a bind. **`statement_not_unit`** is the checker's ([`checker-v2.md`](checker-v2.md) §29): a statement whose type is not `()`, naming the type, `_ =` and a binding as the fixes. **`name_removed`** is lowering's for an unqualified name and resolution's for a qualified one: `modBy`, `remainderBy` or `logBase`, its message the call rewritten with `Int.mod`, `Int.rem` or `Float.log` (§12.4). **`suspicious_argument_order`** is a `warning`, the checker's, on by default for the root package only: a call of a function §12.4 keeps with an order Elm does not share, in the shape a call written in Elm's order has (§12.5) |
-| `ascii_symbol_removed`, `tuple_type_removed` | Unicode notation | the next line, appended on 2026-10-01, again never inserted, with §12.7–§12.8 (built 2026-10-02). Both are the parser's, and both parse the old form on as the new one, so one stale spelling costs one message. **`ascii_symbol_removed`** is at each `->`, `<-`, `/=`, `<=`, `>=`, `\|>`, `<\|` or `...`, its message the symbol to write, its code point, `beni fmt --migrate-unicode` and the editor input — one code for eight spellings, because the fix and the flag are one. **`tuple_type_removed`** is at the `(` of a parenthesised tuple type, its message the type written with `×`. The lookalikes of §12.7 reuse `invalid_character`, `expected_token` and `unexpected_token`, each with a message naming the symbol |
+| `ascii_symbol_removed`, `tuple_type_removed` | Unicode notation | Allocated 2026-10-01. **Amended 2026-11-04:** `ascii_symbol_removed` is retired; `tuple_type_removed` stays at the `(` of a comma tuple type, with the product spelling in its message. |
 | `core_contract_violation` | the backend again | the line before the last, appended on 2026-10-02, again never inserted. A core package that does not declare a value the code generator calls on its own — `Basics.eq` and `String.compare` for a comparison, `List`'s core-private `unsafeGet`, `view`, `base`, `offset` and `close` for a list pattern, a walk or a building loop ([`backend.md`](backend.md) §4, *The emitter's imports of the core-private exports*). Only a `--core-root` core can lack one. Reported where a module first needs the value, once per module and value, and nothing is written; it replaced `internal` for the two comparison values the same day |
 | `invalid_js_object` | `Js` | the line before the last, appended on 2026-10-02, again never inserted, with `Js.object` ([`boundary.md`](boundary.md) §4.2; [`backend.md`](backend.md) §4, *`Js.object` is an object literal*). The checker's, at a call of core's `Js.object` whose fields are not a list literal of `( "key", value )` pairs, each key a string literal that is a JavaScript identifier other than `__proto__`, no key twice. Only core and a platform package can write one (`js_outside_platform`) |
-| `unit_spelling_removed` … `unit_discarded` | `⊤` and `⊥` | the line before the last, appended on 2026-10-02, again never inserted, with §12.10 (built the same day). **`unit_spelling_removed`** is the parser's, at the `(` of a `()` in a type, an expression or a pattern; **`never_spelling_removed`** lowering's, at a `Never` that names `Basics`' empty type; both go on as `⊤` and `⊥`, so one stale spelling costs one message. **`if_without_else_not_unit`** is the checker's, at the `then` branch of an `if` without `else` whose type is not `⊤`. **`unit_discarded`** is a `warning`, the checker's, for the root package only, at a `_ =` in front of a `⊤` |
+| `unit_spelling_removed` … `unit_discarded` | `⊤` and `⊥` | Allocated 2026-10-02. **Amended 2026-11-04:** unit and Never spelling refusals are retired; `if_without_else_not_unit` and warning `unit_discarded` stay (§12.10). |
 | `view_not_compiled`, `program_mounted_twice` | the program hook | the line before the last, appended on 2026-10-09, again never inserted, with [`boundary.md`](boundary.md) §9.4.6's version 1.6 and `browser-direct`'s slice S0. Both are `build`'s, raised for a lowering that compiles whole programs. **`view_not_compiled`** is a program whose `view` no compiler can reach as markup — a `view` a call computes, a program constructor used as a value — on a platform with no run-time renderer to hand it to ([`browser-direct.md`](browser-direct.md) §11.1): the one refusal of a program shape left, an error because no fallback exists, and its message names `browser-tea`, which renders any `view`. **`program_mounted_twice`** is one top-level program value placed twice among `main`'s placements on a platform whose programs keep their state per program value ([`browser-direct.md`](browser-direct.md) §8.2): two mounts would share one model and show each other's writes, so it is an error, and the message names the escape, a program built by a function |
 | `prepend_in_loop` | the list representation | the line before the last, appended on 2026-10-11, again never inserted, with the owner's decision that a prepend copies (§6.8, *`[ x, …xs ]` copies*). A `warning`, the checker's, on by default for the root package only ([`checker-v2.md`](checker-v2.md) §35): a list built by putting elements in front of an accumulator a loop carries — a parameter a function hands back to itself, or the accumulator a `List.foldl` or `List.foldr` callback receives and returns — which copies the accumulator at every step. Its message shows the push form, `[ …acc, x ]`, which needs no `List.reverse`, and names the escape: bind the new list to a name first. Not at a one-off prepend, a list pattern or a push |
 | `misplaced_ownership_word` | ownership words | the line before the last, appended on 2026-10-12, again never inserted, with ownership words (§5.4; [`ownership-checker.md`](ownership-checker.md) §24.4). Lowering's, at the word, which is dropped: a word in a package that may not write `foreign` (one message per signature: Change 5(b), words on application code, is not approved), inside a type rather than in front of a parameter or the result, a function's word on a value, a result's word on a parameter or a parameter's on the result, or a word that cannot hold beside another written there (`borrowed` with any other, `once` with `many`, `exclusive` without `fresh`, …). *Amended 2026-10-26* (§5.4): the same code, at the word, for the ownership checker v2's words and type words — a word without its companion, a cell word on another parameter than its own, `cellupdate` or `cellmodify` on a function not marked `sync`, a type word on a declaration it does not describe, `failure` on a type that does not have exactly two unary constructors; and for a result selector without its parameters' words, or a stored callback without the words that say where its answer goes (`once taken` and a `written returned` first parameter, or a cell word), or with one that contradicts it |
@@ -1727,7 +1837,10 @@ name the constructors that are missing. `nesting_too_deep` is shared the same wa
 | `invalid_ownership_summary_size` | the raise attribute | the last line, appended on 2026-10-26, never inserted, with [`ownership-v2.md`](ownership-v2.md) §4.4. Lowering's, over the attribute line, which is dropped: an attribute that is not `@ownership_summary_size`, a module's after the preamble, a second one for one owner, a value that is not a decimal integer literal, below the inherited allowance or above 2³²−2, one on a declaration that is not a top-level value, or one with no declaration after it |
 | `prerender_impure`, `prerender_failed`, `prerender_needs_node` | prerendered pages | appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §9 (slice P1). `build`'s, all errors: an `init` or a `view` of a prerendered program that may have an effect other than `Debug`'s, at the call that makes it so; a render that threw, or a run of the prerender tree that gave no record, at `main`, naming the route and quoting what was thrown; and a prerendered program built where no `node` is on `PATH`, at `main` |
 | `prerender_needs_origin`, `invalid_route` | routes of prerendered pages | appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §7 and §9 (slice P3). `build`'s, both errors: a prerendered `Tea.application` in a project whose `beni.json` names no `"build"."origin"`, against that file at `1:1`; and a route that breaks §7.4's rules, at `main`, naming the route and the rule. A route list that may be impure is `prerender_impure`, and two routes that write one file are `output_path_collision` |
-| `prerender_needs_data`, `prerender_data_failed`, `prerender_data_invalid`, `prerender_data_ignored` | build-time data of prerendered pages | the last line, appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §8 and §9 (slice P4). `build`'s: a program that says `Browser.prerenderData` in a project whose `beni.json` names no `"build"."data"`, against that file at `1:1`; a data program whose body gave `Err`, threw, gave a value its schema cannot encode, or ended without its records, at its `main`; a page's text the site's schema cannot decode, at the `Browser.prerenderData` call; and, the one warning, a `"build"."data"` a `main` that does not say `Browser.prerenderData` leaves unused, against `beni.json` |
+| `prerender_needs_data`, `prerender_data_failed`, `prerender_data_invalid`, `prerender_data_ignored` | build-time data of prerendered pages | the line before the last, appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §8 and §9 (slice P4). `build`'s: a program that says `Browser.prerenderData` in a project whose `beni.json` names no `"build"."data"`, against that file at `1:1`; a data program whose body gave `Err`, threw, gave a value its schema cannot encode, or ended without its records, at its `main`; a page's text the site's schema cannot decode, at the `Browser.prerenderData` call; and, the one warning, a `"build"."data"` a `main` that does not say `Browser.prerenderData` leaves unused, against `beni.json` |
+| `comparison_changes_value` | the ownership checker, for comparisons | the last line, appended on 2026-10-31, never inserted, with [`ownership-requirements.md`](ownership-requirements.md) R-5.13.1 and [`ownership-v2.md`](ownership-v2.md) §2.13.13 item 13. The checker's, an `error`, where the ownership codes are, and today only under the hidden `--ownership=v2`: a type's `eq` or `compare`, `pub` or not, that changes a value it is handed, at the write, or calls a function that does, at the call. `==`, `<` and everything that sorts or looks up call a comparison and expect it to change nothing, so this is a rule of the language, never a limit of the checker |
+| `srcdoc_without_sandbox` | markup again | the last line, appended on 2026-11-05, never inserted, with the owner's decision (Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2) that the `html` vocabulary declares `srcdoc` on `iframe` (§11.5). The checker's, an `error`, at the name of a typed `srcdoc`: the same element writes no `sandbox`, a `sandbox` whose value is not a constant, or a constant `sandbox` with the token `allow-same-origin`. The frame's document would then run with the page's origin, and its scripts could read and change the page. The message says which of the three it is and writes a constant `sandbox` as the fix |
+| `text_import_failed` | compile-time text imports | the last line, appended on 2026-12-03, never inserted, with §5.5. The session's, an `error`, at the import's path literal: the path is empty or holds a NUL byte, the file cannot be read, it is not valid UTF-8, or an embedded package does not ship it. The message says which, and names the path as written |
 
 > **Checker v2 (2026-09-24).** `method_needs_annotation` is retired as an ordering refusal by the owner's
 > decision that an own untyped method is checked at its use. A use of a module's own untyped method checks that method's group nested at the moment
@@ -1987,6 +2100,26 @@ frame's document is loaded from a URL instead. And a quoted `href`, `src`, `acti
 `url`: a lowering refuses a script URL in it exactly as it does there (`checker-v2.md` §25.7
 records which escapes are URLs, `backend.md` §15).
 
+**A typed `srcdoc` comes only with a safe `sandbox`** (*amended 2026-11-05*, the owner's
+decision: Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2). The `html` vocabulary declares `srcdoc`
+on `iframe` as a `String` (`boundary.md` §9.13). A frame shows that text as a document of its
+own and runs its scripts. Without a `sandbox`, or with the token `allow-same-origin` in it, the
+document has the page's origin, and its scripts can read and change the page. So an element that
+writes the typed attribute `srcdoc` must also write `sandbox` with a **constant** value (above)
+whose tokens do not hold `allow-same-origin`. The tokens split on ASCII whitespace and compare
+ASCII case-insensitively, as a browser reads them; a quoted value's character references are
+decoded first, as everywhere. The `sandbox` is the typed attribute or the quoted escape
+`"sandbox"`, in any case. Anything else is `srcdoc_without_sandbox`, at the `srcdoc` name: no
+`sandbox`, a `sandbox` from a value the compiler does not know (a hole that is not a string
+literal, an interpolation), or a `sandbox` with `allow-same-origin`. The value must be a constant
+for two reasons: only a constant can be checked, and a frame takes its restrictions when it
+loads a document, so only a value in the template is sure to be there before the document is.
+No other token is checked: with `allow-scripts`, the document runs its scripts in an opaque
+origin, where they cannot reach the page. The rule names the attribute, not the element, as the
+escape's rule does. The quoted `srcdoc` stays `untyped_srcdoc_attribute`, and its message now
+names the typed attribute with a constant `sandbox` as the fix. The rule of 2026-09-29 stays
+true: no `view` writes a document that runs with the page's origin.
+
 **Each attribute may be written once** (`duplicate_attribute`). *Amended 2026-09-29:* on an
 element, names are compared as HTML compares them, ASCII case folded, so `title` and `"TITLE"`
 are one attribute written twice; a component's props are record fields and compare exactly.
@@ -2200,7 +2333,7 @@ not done (research 36 question 7, accepted: identity first, measured before anyt
 `For` is Solid 2's list form (W33; research 27 §7.1, research 36 §4.4). **Its attributes** are
 `each`, the list — `List a`, and `Array a` once `core/` has one (W35; *amended 2026-10-01: there
 will be no `Array`, `List` being array-backed, §6.8, so `each` is a `List a`*) — which is required; `keyed`,
-the keying mode; and `fallback`, an optional `Html msg` shown when the list is empty. An attribute
+the keying mode; and `fallback`, an optional `Html msg` shown when the list is empty, and evaluated only then (*amended 2026-11-24*, §11.18). An attribute
 `For` does not take is `unknown_form_attribute`, with "did you mean" over the three (`key=` is
 answered with `keyed=`), and a missing `each` is `missing_form_attribute`. Its only child is one hole
 holding the **row function**, of type `a -> Html msg` or `a, Int -> Html msg`, whose second parameter
@@ -2555,7 +2688,7 @@ declaration order. `**` is legal and means a run of two or more.
 |---|---|---|
 | `pub element "input" void` | `void` (no children), `svg`, `mathml` (namespace; HTML otherwise) | — |
 | `pub attribute "value" property stateful on "input" "select" "textarea" : String` | `on` then element names (only those elements; every element otherwise), `property` with an optional JavaScript name (a property write; an attribute write otherwise), `stateful` (a property the user edits: compared with the live DOM value), `url` (the value is a URL: a lowering must refuse a script URL), `raw` (the value is markup text written unescaped), `classes` (the attribute also takes a class list, §11.19), `styles` (it also takes a style list, §11.19) | the value type: `String`, `Int`, `Float`, `Bool` or `Maybe String`; `String` for `classes` and `styles` |
-| `pub event "onInput" delegated via targetValue : String` | `on` as above, `name` then the DOM event name (the lower-cased name after `on` otherwise), `delegated`, `preventDefault`, `stopPropagation`, `via` then a `foreign` value of this module (the payload extractor) | the payload type: the extractor's result, or, with no `via`, a `foreign type` the event object is handed as |
+| `pub event "onInput" delegated via targetValue : String` | `on` as above, `name` then the DOM event name (the lower-cased name after `on` otherwise), `delegated`, `preventDefault`, `stopPropagation`, `via` then a `foreign` value of this module (the payload extractor; *since 2026-10-23, #883, an annotated beni declaration of the module serves too*) | the payload type: the extractor's result, or, with no `via`, a `foreign type` the event object is handed as |
 | `pub markup map : Html a, (a -> b) -> Html b` | — | a function type mentioning the markup type; the value is the build's markup runtime's export of that name (`boundary.md` §9.3) |
 
 The facts are data for the platform's markup lowering, which is the only thing that interprets their
@@ -2622,6 +2755,7 @@ text safe to format (research 36 §6). *Whitespace* below is §11.4's.
 | duplicate attributes | the second would silently win | — |
 | markup with no vocabulary | there is nothing to type it against | name a platform |
 | a quoted attribute name beginning with `on`, in any case (`"onclick"=…`) | no script injection from a `view`: the page runs such an attribute's text as script (the owner's refusal, 2026-09-29) | the typed event attribute, `onClick={Clicked}` |
+| a typed `srcdoc` without a constant `sandbox` that is free of `allow-same-origin` (*added 2026-11-05*) | no script injection from a `view`: the frame's document would run with the page's origin (the owner's decision, 2026-11-05, §11.5) | `sandbox=""`, or `sandbox="allow-scripts"` for a document whose scripts must run |
 | a `foreign` building or reading markup in a platform that does not select the build's lowering | the value would be another lowering's representation (§11.13) | a markup primitive |
 
 **Forced, not chosen**: children are evaluated eagerly (§11.8), because beni is strict. **Warned
@@ -2650,7 +2784,7 @@ Appended to §10's catalogue, never inserted (§10). Syntax: `unclosed_element`,
 `unknown_form_attribute`, `missing_form_attribute`, `invalid_keyed` and `vocabulary_outside_platform`.
 The checker's ([`checker-v2.md`](checker-v2.md) §25.9): `no_markup_vocabulary`, `unknown_element`,
 `unknown_attribute`, `child_not_renderable`, `void_element_with_children`, `key_not_primitive`,
-`markup_type_in_foreign`, `untyped_event_attribute`, `untyped_srcdoc_attribute`, and the warnings `unkeyed_for` and `raw_markup_attribute`. A lowering's
+`markup_type_in_foreign`, `untyped_event_attribute`, `untyped_srcdoc_attribute`, `srcdoc_without_sandbox` (*amended 2026-11-05*, §11.5), and the warnings `unkeyed_for` and `raw_markup_attribute`. A lowering's
 own, reported during `build` against a markup node (`boundary.md` §9.4.7): `markup_restructured`.
 The manifest's (`boundary.md` §9.2): `unknown_markup_lowering`. Reused, not duplicated:
 `unexpected_token`, `expected_token`, `unclosed_delimiter`, `missing_field`, `unknown_field`,
@@ -2698,9 +2832,17 @@ says the same thing, since a non-keyed conditional is exactly `case x of Just v 
 …` (§11.6). *Amended 2026-09-29:* the `case` is written from the `Show`'s own `when`, body and
 `fallback` (an empty fragment when it has none), not a fixed example.
 
-**Evaluation and skipping**: the attributes in source order; then, on `Just v`, the key function
+**Evaluation and skipping**: the attributes in source order, the `fallback` excepted (below); then, on `Just v`, the key function
 once, then the body — which **may be skipped**, like a row, when `v` and the body's inputs (§11.9's
 table) are identical to the previous render's and the key did not change.
+
+*Amended 2026-11-24 (#2662, the manager under the owner's standing rule; the owner may reverse it
+there):* **the `fallback` is evaluated only while it is shown**, on `Nothing`, as the `Nothing` arm
+of the `case` above is, whatever its form (markup written in place, `Html.text e`, a call). A
+`Debug.log` or a `Debug.todo` in it runs at no render that shows the body. The same holds for a
+`For`'s `fallback`, evaluated only at a render whose list is empty (§11.9). It is #459's rule for
+an arm (`browser-inline.md` §8.2); `browser-tea` keeps it for every form but `Html.text e`, a value
+its `view` builds and so evaluates at every render, a listed difference (`browser/inline/FallbackShownOnly`).
 
 ### 11.19 `class` and `style` lists
 
@@ -3216,15 +3358,43 @@ their lines after an operand, which is the markup row of §12.2's layout. The mi
 were vertical vertical (the never-join rule), leave the `Toggle` record update nested rather than
 naming `todos`.
 
-### 12.7 Unicode notation: one symbol for each arrow, comparison, pipe and spread
+### 12.7 Unicode notation: symbols and ASCII synonyms
+
+*Amended 2026-11-04 — supersedes the spelling-enforcement history below.* Both
+ASCII and Unicode are accepted as exact synonyms, mixed token by token with no
+spelling diagnostic: `->`/`→`, `<-`/`←`, `/=`/`≠`, `<=`/`≤`, `>=`/`≥`,
+`|>`/`▷`, `<|`/`◁`, `...`/`…`, `\`/`λ`, `()`/`⊤` (type, value, pattern),
+and prelude `Never`/`⊥`. `Never` remains an ordinary shadowable name; `⊥` always
+names Basics' empty type. `*` in a type is `×`: `Int * String * Bool` is a flat
+3-tuple, `(Int * String) * Bool` a nested pair. Comma tuple types remain
+`tuple_type_removed`, and `×` remains refused in expressions.
+
+`beni fmt` preserves each spelling; `fmt --check` accepts formatted ASCII.
+Public `fmt --to-unicode` converts these synonyms while formatting code only.
+`--check --to-unicode` fails while conversion or formatting would change a file.
+Strings, chars, multiline strings, comments and markup text keep their bytes;
+interpolation and markup holes are code. Conversion keeps an unqualified `Never` when the file declares a type, alias,
+schema or foreign type named `Never`, or explicitly imports `Never` from a
+module other than `Basics`. Qualified names follow explicit module aliases
+before the prelude. Comments inside unit parentheses are retained.
+`--migrate-unicode` and `--migrate-lambda` are retired. `--migrate-top` retains
+only structural rewrites (dropping `else ⊤` or `else ()`, deleting warned `_ =`).
+`--migrate-cons` is unchanged. Diagnostics, dumps and type rendering stay Unicode.
+
+`x <-1` lexes as `x <- 1`. The existing `unexpected_token` or `expected_token` diagnostic at a
+rejected bind suggests `x < -1` with a space only when the token after `<-` is
+a number literal.
+A number literal rejected as `bind_rhs_not_application` gets the same hint
+when it immediately follows an ASCII bind. Valid binds stay accepted.
+
 
 *Specified 2026-10-01; built 2026-10-02* — taught, the repository migrated, and the ASCII
-spellings refused (`frontend.md` §11.8's *As built* notes). The owner adopted Lean 4's Unicode notation on 2026-10-01
+spellings initially refused (`frontend.md` §11.8's historical *As built* notes). The owner adopted Lean 4's Unicode notation on 2026-10-01
 ([`plans/browser-decisions.md`](../../plans/browser-decisions.md) S8: "let's adopt the lean unicode
 stuff"), with one spelling each, as §12.1 made `λ` the only lambda: Lean accepts `->` beside `→`
-and `<=` beside `≤`, beni keeps only the symbol. This subsection is the contract for the tokens,
+and `<=` beside `≤`; beni now accepts both too. This subsection is the contract for the tokens,
 §12.8 for tuple types written with `×`, §12.9 for the formatter, the editor and the order of work;
-[`frontend.md`](frontend.md) §11.8 says how the lexer, parser and `beni fmt --migrate-unicode`
+[`frontend.md`](frontend.md) §11.8 says how the lexer, parser and `beni fmt --to-unicode`
 build it. The open choices it made are `plans/syntax-batch.md` §1.3, Z1–Z15, all confirmed by the
 owner as recommended on 2026-10-02.
 
@@ -3253,12 +3423,12 @@ definition).
 
 | Rule | Detail |
 |---|---|
-| **tokens** | each symbol is a token tag of its own, distinct from its ASCII spelling's, because a token's length is re-derived from its tag (`frontend.md` §3.2). The symbol takes the tag name above; the ASCII spelling is renamed `ascii_arrow`, `ascii_arrow_left`, `ascii_ne`, `ascii_le`, `ascii_ge`, `ascii_pipe_right`, `ascii_pipe_left` and `ascii_ellipsis` (so `op_slash_eq`, `op_lte` and `op_gte` are gone as names). The parser treats the two tags of a pair as one token everywhere, so until the enforce step a file may mix spellings, token by token |
+| **tokens** | each symbol is a token tag of its own, distinct from its ASCII spelling's, because a token's length is re-derived from its tag (`frontend.md` §3.2). The symbol takes the tag name above; the ASCII spelling is renamed `ascii_arrow`, `ascii_arrow_left`, `ascii_ne`, `ascii_le`, `ascii_ge`, `ascii_pipe_right`, `ascii_pipe_left` and `ascii_ellipsis` (so `op_slash_eq`, `op_lte` and `op_gte` are gone as names). The parser treats the two tags of a pair as one token everywhere, so a file may mix spellings, token by token |
 | **the lexer** | §2.4's ASCII-only rule gains nine more exceptions beside `λ`: the byte sequences in the table are those tokens wherever code is lexed — a markup hole, an interpolation hole, an attribute's `{…}` value and a `where` clause included. They are **never** recognised inside a string, a character literal, a multiline string, a comment (doc comments included), markup text or a quoted attribute value, which keep whatever bytes they hold. A symbol is never part of an identifier or of another token: `a→b` is three tokens, `≤=` is `≤` then `=`, `……` is two spreads |
-| **negative operands** | §2.2's longest-match trap — `x <-1` lexes as `<-`, so a comparison with a negative operand needs a space — does not exist for the symbols: `x ≤-1` and `x ≥-1` are `x ≤ -1` and `x ≥ -1`, the `-` being negation by §6.5's rule. `x <-1` itself still lexes as `ascii_arrow_left` (the enforce step reports it, and its message names `x < -1`) |
+| **negative operands** | `x <-1` lexes as `x <- 1`. A rejected bind reports `unexpected_token` or `expected_token` with the hint `x < -1`, with a space. Valid binds remain accepted. |
 | **operators as functions** | `(≠)`, `(≤)` and `(≥)` are the 2-ary functions `(/=)`, `(<=)` and `(>=)` were; `(▷)` and `(◁)` are `operator_not_a_function`, as `(\|>)` and `(<\|)` are (§6.5) |
 | **`×` outside a type** | `times` is a type token only. In an expression it is `unexpected_token`, with a message that says multiplication is `*` and a tuple value is `( a, b )` |
-| **the ASCII spellings, removed** | from the enforce step (§12.9) each `ascii_*` token is still lexed, only so that the parser can report **`ascii_symbol_removed`** at it — title REMOVED ASCII SYMBOL, the message naming the symbol, its code point, the flag `beni fmt --migrate-unicode` and the editor input below — and then parse on as the symbol, so one stale token costs one message and the rest of the file checks. It is reported at every occurrence, as `backslash_lambda_removed` is, because each one is an edit and an editor needs each span. The `<-` message adds *if you meant less than a negative number, write `x < -1`*; a `...` where no spread may stand gets `ascii_symbol_removed` and not the spread's `unexpected_token`. The parenthesised tuple type is §12.8's `tuple_type_removed` |
+| **ASCII spellings (amended 2026-11-04)** | Accepted as exact synonyms; no spelling diagnostics. Comma tuple types remain `tuple_type_removed`. |
 | **columns** | §2.1's column counts bytes, so every symbol here (two or three bytes, one column on screen) would move a diagnostic's column and its excerpt's `^` one or two places right of where an editor shows it, on most lines of a program — the defect §12.1's *columns* row accepted for `λ` alone. **From the teach step, a column counts code points** (Unicode scalar values) from the line start, in every diagnostic's `{line, col}`, its excerpt's underline, and every layout comparison. Byte offsets stay what spans are made of. Indentation is ASCII, so no line-start column moves, and §12.1's one exception — a `case` whose first branch shares the `of` line after a `λ` — is no longer one. A code point is not a display cell: a CJK character in a string is two cells and one column, as in Rust's and Lean's own diagnostics. *Built 2026-10-02, before the symbols:* `diagnostic.position` takes the source and counts code points; the parser keeps every token's column when a file holds a byte past ASCII; the excerpt pads and underlines in code points; the token, AST and diagnostic outputs and the formatter's measure all count the same way |
 
 **Lookalikes.** A character that a reader cannot tell from one of the symbols, or that a habit from
@@ -3282,12 +3452,16 @@ non-ASCII byte outside a string, character or comment stays plain `invalid_chara
 | U+FF01 – U+FF5E | the fullwidth forms (`＜`, `＞`, `＝`, `｜` …) | the ASCII character 0xFEE0 below it, named; the parse does **not** go on as that character, which may be a letter |
 | `!=` | ASCII `!` then `=` (a lone `!` is `invalid_character` today) | `≠` — one message for the pair |
 | `=>` | ASCII `=` then `>`, adjacent, where `→` is expected (a `case` branch, a lambda) | `→`, as `expected_token`'s message — the parser's, not the lexer's |
-| `*` in a type | `Int * String` | `×`, as `unexpected_token`'s message |
+| `*` in a type | `Int * String` | accepted synonym of `×` (2026-11-04) |
 
 `x` between two types (`Int x Int`) is an ordinary type variable and cannot be refused; it is a
 `wrong_type_arity` on `Int` like any other.
 
 ### 12.8 `×` writes a tuple type
+
+*Amended 2026-11-04:* `*` is an exact synonym for `×` in types, with the
+same precedence and flat n-ary reading. `(Int * String) * Bool` remains nested.
+Comma tuple types remain refused; `×` in an expression remains refused.
 
 **A tuple type is its element types joined by `×`**: `Int × String` is the type of `( 1, "a" )`.
 It replaces `( Int, String )` in every place a type is written — an annotation, a `type alias`, a
@@ -3299,7 +3473,7 @@ of two or more, `ambiguous_tuple`. `()` is unit, not a product, and does not cha
 Type        := TypeParams '→' Type                               -- n-ary, right assoc in result
              | Product
 TypeParams  := Product (',' Product)*                            -- no comma is a 1-ary function
-Product     := TypeApp ('×' TypeApp)*                            -- n ≥ 2 operands: an n-tuple
+Product     := TypeApp (('×' | '*') TypeApp)*                            -- n ≥ 2 operands: an n-tuple
 TypeApp     := … as in §3 …                                      -- 'equatable' may start each operand
 TypeAtom    := … as in §3, less the tuple line …                 -- '(' Type ')' still groups
 ```
@@ -3351,14 +3525,19 @@ is already U+2026; a type has no spread, so the two cannot be confused.
 
 ### 12.9 The formatter, the editor, and the order of work
 
+*Amended 2026-11-04:* the spelling-enforcement step is withdrawn. The preserving
+formatter is the default indefinitely. `fmt --to-unicode` formats and converts
+code spellings; `--check --to-unicode` checks both. See §12.7 for conversion scope,
+retired flags and the negative-number hint.
+
 | Rule | Detail |
 |---|---|
 | **spacing** | the formatter writes one space either side of `→`, `←`, `≠`, `≤`, `≥`, `▷`, `◁` and `×`, and `…` against its operand (`[ x, …rest ]`, `{…attrs}`), as it wrote their ASCII spellings. `λx → e` |
 | **width** | the 100-column measure (§9, `frontend.md` §3.7) counts code points, as §12.7's columns do: `→` is one column, not three bytes. No canonical file changes for it — a measure that shrinks can only let a construct fit, and the never-join rule keeps every construct an author broke broken. *As built (2026-10-02):* not quite — a hung trailing lambda (§12.5) is joined to its head line whenever the whole fits, so fifteen files of the gate's scope, each with a hung lambda whose joined line is at most 100 code points but more than 100 bytes, were joined in the commit that moved the measure |
 | **a product type** | on one line when it fits and the author wrote it on one line; otherwise it breaks **before** each `×`, the operands after the first one per line, indented 4, `×` leading — the shape of an operator chain (§9). Parentheses the author wrote around a product are kept, as every grouping in a type is (§3) |
-| **during the teach and migrate steps** | the formatter prints each token in the spelling it read, so a file may mix spellings and `beni fmt` moves no file from one to the other; a tuple type written `( a, b )` is printed as it was |
-| **from the enforce step** | a file holding an ASCII spelling or a comma tuple type has syntax errors, so `beni fmt` reports it and leaves it untouched (§9, *total on valid input*); the formatter only ever prints the symbols |
-| **`beni fmt` does not convert** | as with `λ` (§12.1, Y2): converting would make the ASCII a second input spelling. `beni fmt --migrate-unicode` migrates files (`frontend.md` §11.8) |
+| **preserving default (2026-11-04)** | the formatter prints each token in the spelling it read, so a file may mix spellings and `beni fmt` moves no file from one to the other; comma tuple types remain syntax errors |
+| **conversion (2026-11-04)** | `fmt --to-unicode` formats and converts code; `--check --to-unicode` checks both. Comma tuple types remain syntax errors. |
+| **plain `beni fmt`** | preserves spelling, including ASCII `*` products, unit parentheses, backslash lambdas and `Never`. |
 
 **Typing the symbols.** None is on a keyboard. The editor answer is the language server (M5) and
 editor modes, which replace the ASCII spelling **as it is typed**, in code only — never in a
@@ -3366,9 +3545,9 @@ string, a character, a multiline string, a comment or markup text: `->` becomes 
 `≠`, `<=` `≤`, `>=` `≥`, `|>` `▷`, `<|` `◁`, `...` `…`, a `*` typed where a type is expected `×`,
 and `\` `λ` (§12.1). Lean's editors use backslash abbreviations (`\to`, `\le`, `\x`); beni's do
 not, because a typed `\` is already `λ`. An undo after a replacement restores the ASCII, so `x <`
-`-1` can still be typed (and is then refused, with the message to write `x < -1`).
+`-1` can still be typed; a rejected bind suggests `x < -1` with a space.
 
-**The order of work** is §12's for `λ`: **teach** (the lexer reads the symbols and `×`, the
+**The historical order of work** (the spelling-enforcement step was withdrawn on 2026-11-04) was §12's for `λ`: **teach** (the lexer reads the symbols and `×`, the
 parser accepts both spellings, the lookalikes are refused, columns count code points, `beni fmt
 --migrate-unicode` exists), **migrate** (one mechanical commit: the flag over every `.beni` file,
 then plain `beni fmt` over the gate's scope for any tuple type it joined past 100 columns; core's
@@ -3378,6 +3557,10 @@ alongside, by a reviewed script, because the flag does not touch comments), **en
 quotes code switch to the symbols). `plans/syntax-batch.md` slices 18–20.
 
 ### 12.10 `⊤` and `⊥`: the trivial and the empty type, and `if` without `else`
+
+*Amended 2026-11-04:* `()` and prelude `Never` are accepted synonyms of `⊤` and `⊥`.
+`Never` is still shadowable. `--to-unicode` converts spellings; `--migrate-top`
+performs only structural rewrites. The other typing and warning rules stay.
 
 *Specified 2026-10-02; built the same day* (the owner's decision S10,
 [`plans/browser-decisions.md`](../../plans/browser-decisions.md)). **`⊤` is the unit type and its one
@@ -3420,7 +3603,7 @@ Expr        := 'if' Expr 'then' Body ('else' Body)?              -- §12.2's lin
 | **`⊥` is core's empty type, always** | it names the type `Basics` declares, in every module, whatever the module declares or imports under the name `Never`: it cannot be shadowed, as `⊤` cannot. `Basics` keeps declaring the type as `type Never = JustOneMore ⊥` — a declaration needs an upper identifier — and from the enforce step that name is written only inside `Basics`. `never : ⊥ → a` keeps its name |
 | **`T`, the lookalike** | a capital `T` is the one ASCII character a reader may take for `⊤`. The lexer cannot refuse it — `T` is a legal type and constructor name, and a program may declare one — so the hint is resolution's: an **unbound** `T`, as a type (`unbound_type`) or as a constructor in an expression or a pattern (`unbound_constructor`), keeps its code and its message gains one sentence, *did you mean `⊤` (U+22A4 DOWN TACK), the unit type and its value?* A `T` the program declares or imports is that declaration, as any name is: it is never read as `⊤`, and nothing is accepted silently |
 | **lookalikes** | §12.7's *Lookalikes* gain five, each `invalid_character` with the symbol named and the parse going on as that symbol: `⟙` U+27D9 LARGE DOWN TACK, `⫟` U+2ADF SHORT DOWN TACK and `⊺` U+22BA INTERCALATE → `⊤`; `⟘` U+27D8 LARGE UP TACK and `⫠` U+2AE0 SHORT UP TACK → `⊥` |
-| **`( )`** | the unit written with whitespace or a newline between its parentheses is the same `()` (§3 reads two tokens), and is migrated and refused exactly as `()` is. One with a comment between its parentheses is refused the same way; the flag leaves its file alone and names it, for a hand edit |
+| **`( )`** | Whitespace or comments between unit parentheses are accepted; `--to-unicode` retains comments while replacing the delimiters with `⊤`. |
 | **markup** | `()` in markup text or a quoted attribute value is text, which no rule here reaches. In a markup hole or a `{…}` attribute value it is code, and is `⊤` like any other |
 | **the type renderer** | from the enforce step, prints `⊤` for the unit type and `⊥` for `Basics`' empty type, so a diagnostic, `dump --stage=types` and `--stage=interface` show what the program must write. Neither is ever parenthesised. A type's run-time identity (`checker-v2.md` §33) is a key, not source, and keeps `()` |
 | **`Debug.toString`** | from the enforce step, writes the unit value as `⊤` (Appendix B), as beni source writes it: `Mark ⊤` |
@@ -3456,14 +3639,474 @@ the enforce step it is emitted only under `--explain`, which is how the migratio
 The prelude's exposed types keep `Never` (Appendix A), so that a stale `Never` gets the removal
 diagnostic rather than `unbound_type`.
 
-**The migration**, `beni fmt --migrate-top` (`frontend.md` §11.9), is an edit in §12.9's family —
-it keeps the file's layout and reaches its fixed point in one run: `()` → `⊤` in every type,
-expression and pattern; `Never` → `⊥` where the file neither declares nor imports a `Never` of its
-own; `else ⊤` dropped from an `if` whose `else` branch is exactly the unit atom, unless an `else`
+**The structural migration**, `beni fmt --migrate-top` (`frontend.md` §11.9), keeps
+the file's layout and reaches its fixed point in one run: `else ⊤` (or `else ()`) dropped from an `if` whose `else` branch is exactly the unit atom, unless an `else`
 follows it (the `if` then ends the `then` branch of an outer `if`, and dropping it would hand the
 outer `else` to the inner one); and, given the warnings of a `check --explain --diagnostics=json` run as
 `--discards=<file>`, `_ = ` deleted in front of each `unit_discarded` line. Dropping `else ⊤` is
 always type-safe: the two branches were unified, so the `then` branch is already `⊤`.
+
+## 13. Checked builds: what a program may see when something goes wrong
+
+*Decided by the owner on 2026-11-05 (#1988), specified here the same day, **not built**. Revised the
+same day after an independent review of #1999, with every open decision taken by the owner (§13.10).
+Today every build behaves as §13.7 says `--release` does. [`backend.md`](backend.md) §16 says what
+each build emits and in which order the work lands, [`boundary.md`](boundary.md) §4.3 what crosses
+the wall, and [`research/126`](research/126-checked-builds-hole-hunt.md) holds the runs behind each
+row and the review's corrections.*
+
+The owner's goal: "safe mode is able to catch all runtime errors and generate a proper error
+message, it should never let an infinity/nan/whatever slip and let the program go into undefined
+behaviour."
+
+### 13.1 Three builds
+
+| Build | Flag | Inserted checks | Crash report |
+|---|---|---|---|
+| development | none | on | the host's report, and a crash screen on a page (`boundary.md` §9.8.10 (c)) |
+| release-safe | `--release-safe` | on | the host's report: logged and stopped, no screen |
+| release | `--release` | **none** | a host error still stops the program (§13.7); no check is inserted |
+
+The checks cost speed and bundle size, and the owner accepts that for the two checked builds.
+
+**`--release-safe` is not public until the whole guarantee holds.** The flag is accepted only when
+every row of §13.3–§13.6 is built, the generic arithmetic of §13.10 D1 included (`backend.md` §16.8,
+step 5). Before then the work may be staged inside the compiler, behind a hidden flag the tests use,
+but no build is advertised as checked while it skips a check. A development build gains its checks
+at the same step.
+
+**What "behaves the same" means.** Two builds behave the same for a program when the program is
+accepted by both and every run of it prints the same output and the same report, stops at the same
+operation, and ends with the same status, **except for**:
+
+- *documented mode observations*: `Js.development` (the crash screen and what a platform shows only
+  in development), source maps, the names in a stack, and `Debug`, which a release build refuses
+  (§13.10 D4);
+- *resource limits*: how deep a recursion may go and how much may be allocated before the host
+  stops the program. An optimiser may change both, and §13.2 item 3 does not depend on them.
+
+Under that definition: **`--release-safe` behaves the same as the development build.** **`--release`
+behaves the same as both for every run in which no check fires.** A run in which a check fires is
+§13.7. The definition never licenses moving a reachable check, dropping one, or changing which of
+two checks fires first (§13.8). This replaces "a release build behaves exactly as the development
+build does", wherever that sentence stands.
+
+### 13.2 The guarantee
+
+"Undefined behaviour" is a term of C. Beni had no definition of it, so this section gives the term
+one meaning for beni: **a value its type does not admit, in a program that keeps running.**
+
+A value is **true of its type** when:
+
+| Type | True of the type |
+|---|---|
+| `Int` | a whole number with `\|x\| ≤ 2⁵³−1` (`Number.MAX_SAFE_INTEGER`, called `M` below). Never `NaN`, never `±Infinity`, never a fraction. `-0` is a valid `Int` (§13.3) |
+| `Float` | any double, `NaN`, `±Infinity` and `-0.0` included |
+| `Int32` | a whole number `x` with `x \| 0 === x`: the signed 32-bit range |
+| `Char` | exactly one code point. A lone surrogate from the host is one code point here |
+| `String` | a JavaScript string. It may hold a lone surrogate from the host |
+| `Bool` | exactly `true` or `false` |
+| any other type | what `backend.md` §4's table says that type is at run time, with each part true of its own type |
+
+**The guarantee of a checked build.** Whatever the input, a run of a well-typed program does one of
+four things, and no fifth:
+
+1. It goes on, and every value is true of its type.
+2. It stops with a **crash**: an operation found it cannot go on, and the crash names the operation
+   (§13.6).
+3. It stops because the host ran out of something: memory, stack, the longest string or array. The
+   host reports it (§13.6, *Exhaustion*).
+4. It does not end: a loop, a wait.
+
+The guarantee has an exact limit. It does not catch:
+
+- **A run that does not end** (item 4). An infinite loop and a deadlock are not crashes. A deadlock
+  of every fiber is reported on Node by the existing "the program cannot go on" line. A checked
+  build removes the hangs a `NaN` or an infinity caused through an `Int`, because no `Int` counter
+  can hold one, and `i + 1` past the range crashes where a double would stick. A `Float` counter
+  can still stick.
+- **Exhaustion, before it happens** (item 3). No check predicts memory. A process may die with no
+  beni report at all when the host's allocator fails. `List.repeat x n` with an `n` too large for
+  memory stops as any out-of-memory does (#990).
+- **A wrong answer the types admit.** `2 + 2` written where `2 * 3` was meant; a `sortWith` function
+  that is not a total order; a `Float` result off by rounding; a `Float` loop that never meets its
+  target.
+- **A lie in trusted code.** The guarantee rests on the compiler, on `core/` and on the platforms.
+  Checks at the wall (`boundary.md` §4.3 (h)) are a **partial** defence: they test scalar values at
+  a cast and a constructor tag at a `case`, and they do not test a record's fields, a value cast at
+  a type variable, or a value a match never inspects. Bounds checks (§13.6) catch part of a defect
+  in core. A checked build does not re-check the ownership checker's proofs at run time.
+- **A cleanup the rules already skip.** A crash takes the defect path, which on Node runs no
+  finaliser (`transparent-effects-proposal.md` §16.5).
+
+### 13.3 `Int`
+
+**The rule.** `+`, `-` and `*` on `Int`, `round`, `floor`, `ceiling`, `truncate` and every other
+operation that makes an `Int` crash in a checked build when the exact result is not true of `Int`.
+The test is at the operation, not at a later use, and it holds wherever the operation is written: in
+a monomorphic function, under a `number` type variable (§13.10 D1), in a function passed as a value,
+and in core (§13.9).
+
+**The test is exact.** For safe operands `a` and `b`, and `r` the double JavaScript computes for
+`a + b`, `a - b` or `a * b`, `-M ≤ r ≤ M` holds exactly when the true result is in range. If the true
+result `z` has `|z| ≤ M`, it is a double, so `r = z`. If `z ≥ 2⁵³`, rounding is monotonic and `2⁵³`
+is a double, so `r ≥ 2⁵³`; the negative side is the same. `-0` has magnitude zero and passes
+(`research/126` §7.1 has the proof and the random test that corroborates it). The predicate is
+written so that `NaN` fails it: **`r >= -M && r <= M`**, and the program crashes when it is false.
+The reverse form, crashing when `r < -M || r > M`, is wrong: both comparisons are false for `NaN`, so
+it lets a `NaN` through.
+
+**An `Int` has no way to be fractional.** `/` gives a `Float`, and `^` gives a `Float` (#1985). With
+that change, no operation makes a fraction, and the overflow test keeps out the rest. **#1985 is a
+prerequisite** of this section: until it lands, `2 ^ (0 - 1)` is a fractional `Int` that no check of
+this section sees.
+
+**A `number` nothing settles is `Int`.** *Decided 2026-11-05 (§13.10).* `9007199254740991 + 2` has no
+receiver and needs none: its type is open until something fixes it, and at a monomorphic site
+nothing may, as in `Debug.toString (3000000 * 3000000 * 3000000)`. Then it is `Int`, so that program
+crashes, and the message says to annotate `Float` if that was meant. This is `static-dispatch-spike.md`
+§8.6's rule for identities, applied to evidence.
+
+**Literals.** An `int` literal past `M` at any type but `Float` is refused at compile time, in every
+build: `int_literal_out_of_range` (*not built; it joins §10's list when it is*). A literal still typed
+by a `number` variable counts as an `Int`. A hex literal follows the same rule, so `Int32.fromInt
+0xdeadbeef` is legal and a 64-bit pattern is not. Before this rule, `9007199254740993` was silently
+`9007199254740992`, and a 400-digit literal was `Infinity`. At type `Float` a literal keeps today's
+meaning: the nearest double, and `1e999` is `Infinity`. This refuses programs that compile today; the
+owner approved it as a baseline change (§13.7).
+
+**`-0`.** *Decided by the owner, 2026-11-05 (D3).* A double has a negative zero, and `0 * (-1)`,
+`Int.rem (-4) 2`, `(-1) // 2`, `round (-0.4)`, `String.toInt "-0"` and a decoded `-0` all make it. It
+is `==` to `0`, it prints `0`, it is the same `Dict` key and it matches the pattern `0`. **`-0` is a
+valid `Int`, and no build normalises it.** `toFloat` keeps its sign, so `1 / toFloat x` may be
+`-Infinity`. That is an observation of IEEE 754 after a conversion to `Float`, whose domain holds
+`-0.0`, and it is not unsound: no `Int` operation can tell the two zeros apart.
+
+**Where an `Int` comes from.** A source is sealed when it cannot make a value that is not true of
+`Int`. Each row holds in a checked build once its work is built.
+
+| Source | How it is sealed |
+|---|---|
+| `int` literal | refused at compile time, above |
+| `+`, `-`, `*`, `round`, `floor`, `ceiling`, `truncate` | the crash above. `round 1e300` is finite and crashes, because `1e300` is not an `Int` |
+| `//`, `Int.mod`, `Int.rem`, `abs`, `negate`, `min`, `max`, `clamp` | cannot leave the range on true operands, so no overflow test. A zero divisor is §13.5. Their bodies may not overflow on the way to a result that fits (§13.9): `Int.mod` adds its modulus only to a remainder of the other sign, as built for #1992 (2026-11-15) |
+| `^^` | §6.5 specifies `^^` (#1985, built); in a checked build it is exponentiation by squaring with checked `*`, squaring **only while exponent bits remain**, so `1 ^^ M` ends in 53 steps and `3 ^^ 33`, which fits, does not crash on an extra `3⁶⁴`. A negative exponent is `1 // (x ^^ n)`, so `0 ^^ (-1)` crashes, and so does `2 ^^ (-1024)`, whose `x ^^ n` overflows, though `0` would be defined. `core/Basics.beni`'s `powFrom` as built squares `x` once more after the last exponent bit, so it is in §13.9's audit |
+| `String.toInt` | answers `Nothing` past the range. Already so |
+| `Schema.int`, `Json.decode`, a compiled `schema` | refuse with `InvalidValue`, in both directions. Already so |
+| `Char.toCode`, `String.length`, `List.length`, `Dict.size` | a host count or code point, whole and in range |
+| `Int32.toInt`, `Int32.toUnsignedInt` | in range by the type |
+| `Duration` | saturates, as it promises (§13.9; built for #1992, `transparent-effects-proposal.md` §17.6) |
+| `Clock.now` on the real clock, a platform's time | a host time, whole and in range |
+| a virtual clock, a deadline, `Clock.adjust`, `alarmIn` | each public API states its answer (§13.10, *Clocks and deadlines*), built for #2022 (2026-11-24 and 2026-11-27): `transparent-effects-proposal.md` §17.6 (`Clock.adjust` answers `Err (TooFar left)`; a sleep whose wake time is past the last reading never wakes), §17.7 (`timeout`), §17.8 (`Schedule`, `elapsed`), §17.11 (a span's time) and `boundary.md` §9.12 (e.5) (`alarmIn` answers `Err TooFar`). Those sections are normative for them |
+| a host value read through `Js.to` | `boundary.md` §4.3 |
+
+### 13.4 `Float`
+
+Producing `NaN` or `±Infinity` stays legal. **Using one as an operand crashes** in a checked build.
+*Decided by the owner, 2026-11-05 (D6): the rule is uniform.* These rows settle what "use" covers.
+
+| Operation | Checked builds |
+|---|---|
+| **Producing one** from finite operands: `1 / 0`, `(-1) / 0`, `0 / 0`, `sqrt (-1)`, `Float.log 0 10`, `asin 2`, an `^` or a `+ - *` whose exact result does not fit | allowed |
+| **Reading one**: `String.toFloat "1e999"` or `"-1e999"`, a decoded `1e999` under `Schema.float`, a literal such as `1e999` at type `Float` | allowed. `Schema.finiteFloat` refuses it |
+| `isNaN`, `isInfinite` | allowed |
+| Storing and passing: a `let`, a field, a list element, a `Dict` value, an argument, a return | allowed |
+| Printing: `String.fromFloat`, `Debug.toString`, interpolation, and text or an attribute built from them | allowed. It prints `NaN`, `Infinity`, `-Infinity`. The result is a `String` and is true of its type |
+| **Arithmetic with one as an operand**: `+ - * / ^`, unary `-`, `negate`, `abs`, `sum`, `product`, `degrees`, `turns`, `toPolar`, `fromPolar` | crash, for `NaN` and for `±Infinity`. `radians` is the identity and does nothing |
+| **A math function with one as its argument**: `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `Float.log` | crash, for `NaN` and for `±Infinity`. `atan inf` has a meaning, `π/2`, and crashes too: that is the cost of one rule |
+| `round`, `floor`, `ceiling`, `truncate` | crash on `NaN`, `±Infinity`, and any finite value past the `Int` range (§13.3) |
+| `<`, `≤`, `>`, `≥`, `==`, `≠`, `compare`, with a `NaN` on either side | crash, **for every one of the six, `≠` included**. The operands are tested before the comparison: `NaN ≠ 1` is `true` in JavaScript, so a test placed only where a comparison answers `false` misses it |
+| The same, with `±Infinity` and no `NaN` | allowed |
+| Everything built on those comparisons: `min`, `max`, `clamp`, an operator passed as a value (`(<)`, `(==)`, `(≠)`), a derived `eq` or `compare`, `List.eq`, `List.compare`, `List.member`, `List.maximum`, `List.minimum`, `List.sort`, `sortBy`, `sortWith` called with `compare`, an `int` literal pattern at `Float` or at a `number` variable (§3 has no float pattern) | as the comparison they make. `List.maximum [ nan ]` compares nothing and answers `Just nan` |
+| **A count or an index** | no such row. Every count and index is an `Int`, so a `Float` reaches one through `round` or its kin, which crash first |
+| **A `Dict` key or a `Set` member** | no such row. A `Float` key is refused at compile time (§6.8), and an `Int` is never `NaN` |
+| **Producing JSON text**: `Json.encode`, `Schema.print`, `Http.jsonBody`, and any other API whose result is JSON text | a typed `Err`, in every build, never a crash: `PrintFailed` under `Schema.float`, `InvalidValue` under `finiteFloat`. *Decided by the owner, 2026-11-05, amending #1988's "crash" row:* the API returns a `Result`, and CLAUDE.md rule 9's typed error is its answer. `Http.jsonBody` is `BadRequest (UnprintableBody …)` (`boundary.md` §9.8.12) |
+| **Encoding to a host value**: `Schema.encode`, `Json.encodeValue` at `Schema.float` | allowed: `Ok NaN`, `Ok Infinity`. The value is a legal `Float` in a host value, and the schema's Encoded endpoint admits it. `Schema.finiteFloat` refuses it with `InvalidValue` in both directions |
+| **`Duration.times`** (and `Schedule.exponential`, which calls it) | **a named exception to the uniform rule**, in every build. `core/Duration.beni` promises an answer: a `NaN` factor is `zero`, and a product no length holds is the longest duration. It tests its `factor` before it multiplies (§13.9). This is the one place a program may hand core a non-finite operand and get an answer, and it does not reopen D6 (§13.10) |
+| **Written to a host as a number**: `Dom.scrollTo id x y`, and any wrapper that hands a `Float` to a host API as a number | crash, for `NaN` and for `±Infinity`: it is a use as an operand, and the host would silently read it as `0`. The wrapper tests it (`boundary.md` §4.3 (b)) |
+| **A `For` key**: `keyed={f}` whose key is a `Float` | as a comparison: `NaN` crashes at the reconcile that compares it, `±Infinity` is allowed |
+
+A core function whose answer is finite does not crash on the way to it (§13.9): `degrees 1e308` is
+`1.745…e306`, and `toPolar ( 1e200, 0 )` is `( 1e200, 0 )`. `Pcg.float` is arithmetic on its
+bounds.
+
+### 13.5 Integer division
+
+`x // 0`, `Int.mod x 0`, `Int.rem x 0`, `Int32.div x zero`, `Int32.rem x zero` and `Int32.mod x
+zero` crash in a checked build and are `0` under `--release`. Division by zero is most likely a bug
+(the owner, 2026-11-05). `0 ^^ (-1)` is `1 // 0` and crashes too. Core code that relies on the `0`
+must test the divisor first.
+
+`//` is `Math.trunc(a / b)`, which is the exact integer quotient for safe operands and a non-zero
+divisor (`research/126` §7.3 has the proof). `Float` `/` by zero is not included: it produces
+`Infinity` or `NaN`, which stays legal. `Int32` overflow is not included: it wraps in every build,
+and `Int32.div minValue (fromInt (-1))` is `minValue`. An `Int32` shift count stays modulo 32, as
+`core/Int32.beni` documents.
+
+### 13.6 A crash
+
+A crash takes CLAUDE.md rule 9's defect path, not a bare `throw`: an `Error` that no catch names
+leaves the operation and reaches the guards of `boundary.md` §9.8.10 (c), which stop the program.
+**Every way a program's code runs reaches those guards**, in every platform, `browser-inline`
+included: a module being loaded (a top-level value), `init`, `update`, `view`, a handler, a render's
+patch and the property writes the markup lowering generates, after-render work, and a fiber, under
+`Tea` and under a plain `Browser.program` alike. When this section was written two of those paths
+missed the guards (#1994), and that was a defect, not a limit of the rule. Both are fixed: a plain
+program's fiber since 2026-11-15 and a throw while a module loads since 2026-11-17
+(`boundary.md` §9.8.10 (c), the amendments of those dates).
+
+**What a crash stops.** *Decided by the owner, 2026-11-05 (D8).* "Stops" means one thing per
+platform:
+
+| Platform | What stops | Report |
+|---|---|---|
+| a page (`browser`, `browser-tea`, `browser-inline`) | **every program of the page** | the host's report; the crash screen in the development build; `--release-safe` adds nothing |
+| Node | **the process**, exit 1 (§13.10 D5) | standard error |
+| a Worker | **that request, or that Durable Object** (`boundary.md` §9.12) | the host's report |
+
+**A scheduler a program makes contains nothing.** A defect under `Task.scheduler` stops that
+scheduler and then the program, as any fiber's does (§13.10 D8). Only a platform's per-request or
+per-object scheduler, made with `Task.schedulerWith`, contains a defect, because the platform is
+what defines its unit of failure.
+
+A crash's message begins `beni:` and names the operation:
+
+| Cause | Message |
+|---|---|
+| `Int` overflow | `beni: Int overflow in a + b`, with `-`, `*`, `^^`, and the two operands |
+| not an `Int` | `beni: round of NaN is not an Int`, with `floor`, `ceiling`, `truncate`, and the value |
+| integer division | `beni: division by zero in a // 0`, with `Int.mod`, `Int.rem`, `Int32.div`, `Int32.rem`, `Int32.mod` |
+| a `Float` used | `beni: NaN used in a + b`, with the operation and the value, and `Infinity` as the row says |
+| a comparison | `beni: NaN compared in a < b`, with `==`, `≠`, `compare`, and for a derived comparison the type |
+| a value its type does not admit | `beni: a value read from JavaScript is not an Int`, and `beni: a case met a value its type does not admit` (`boundary.md` §4.3 (h)) |
+| a bad internal index | `beni: index i out of bounds of a list of n`, with the core function that read it. This is a defect in core or a platform, and the message says so |
+
+The exact text is not a promise, as `Debug.toString`'s is not, but a fixture pins it. The source
+position is the crash's stack, through a source map where the build has one.
+
+**A check is not caught.** No `Js.catchIf` in core or a platform may name a test that a crash
+passes. Its class is `Error`, and a `catch` that tests `instanceof Error` alone is a defect by rule
+9 (`boundary.md` §4.3 (g)).
+
+**Bounds.** Every internal read of a list or array element by index, in core, in a platform, and in
+code the compiler lowers, gets a bounds check in a checked build. The check follows the **read's
+meaning**, not its spelling: `Js.at`, core's `unsafeGet`, `List.at` and `traverseAt` (which lower to
+an unchecked `index_get`), and any other lowering of an indexed read. For a view, the index is tested
+against the view's **logical length before** the view's offset is added: an index past the view's
+end must not read its base array's next element. The test is an integer test, not two range
+comparisons: an index that is fractional or `NaN` fails it (`0 ≤ i`, `i < n` and `i` whole).
+**Core and the platforms read past the end on purpose today**, and the first draft said they did not:
+a logging prototype found thousands of such reads, in `Rt$reconcile` on every keyed `For` update and
+in `Inline$entry`. The rule stands and those sites change (rule 10): a read that may go past the
+end tests the length first, or says so with `Js.peek` (`boundary.md` §4.2), the named past-the-end
+read, which answers `undefined` and is never bounds-tested. `List.get`
+and `head` already answer `Maybe`, so these checks catch defects in beni and in `foreign` code, not
+in a program. Public list writes need no new check: `List.set`, `insertAt`, `removeAt`, `swap` and
+`update` with an index outside the list, including `NaN`, `±Infinity`, a fraction and a negative,
+change nothing, in every build, and that is their documented answer (core's `outside` test). A future
+in-place lowering owes the same guard (`ownership-checker.md` §30).
+
+**Exhaustion.** Stack overflow, `RangeError: Invalid string length`, `Invalid array length` and
+`Map maximum size exceeded` are the host's errors, and each takes the same path as any uncaught
+throw: a defect, with the host's message. A checked build adds no name to them, because rule 9
+forbids the broad catch that would. A deep non-tail recursion is therefore a defect whose message
+is `RangeError: Maximum call stack size exceeded`. A host may also abort the process with no error
+at all (a V8 heap limit).
+
+### 13.7 `--release`
+
+`--release` inserts no checks. It still stops on a host error: a stack overflow, an invalid array
+length, a defect of rule 9. **It computes what the unchecked JavaScript operators compute, and no pass
+assumes a check would have passed** (`backend.md` §16.5).
+
+**Its baseline.** *Decided by the owner, 2026-11-05.* `--release` output changes only by named
+repairs, each a correctness fix that changes every build and is reviewed with its golden changes.
+**The named repairs are the repairs of `backend.md` §16.8 step 2**, with #1985's `^` and the
+refusals of §13.11: `Duration`'s saturation, `Int.mod`'s exact answer, wide `Random.int`
+(#1992), stable `degrees` and `toPolar` (#2021), the clock and deadline answers (#2022),
+`Html.targetValue`'s type (#1993), the stop paths (#1994), the host wrappers (#1995, #2020), the
+Cloudflare import (#2019), the repairs of the predicate sweep, and the refusal of out-of-range
+literals (§13.3). After those, adding the checks of this section changes no byte of `--release` output: it keeps
+unchecked emission relative to that new baseline.
+
+A run in which a check would fire has these results:
+
+| Operation | `--release` |
+|---|---|
+| `Int` overflow | the double the operator gives: inexact, then `±Infinity`, then `NaN` |
+| `round`, `floor`, `ceiling`, `truncate` of `NaN` or `±Infinity` | *decided, 2026-11-05:* the current `Math` result, that value unchanged, typed `Int`. This build does not enforce `Int`'s invariant, and says so |
+| `Float` arithmetic with `NaN` or `±Infinity` | IEEE 754 |
+| a comparison with `NaN` | `false` for `<`, `≤`, `>`, `≥`, `==`; `true` for `≠`; `EQ` for `compare` |
+| `x // 0`, `Int.mod x 0`, `Int.rem x 0`, and `Int32`'s | `0` |
+| an `Int` that is `NaN` as a `Dict` key | every comparison answers `EQ`, so it replaces or finds another key |
+| `List.repeat`, `List.range`, `String.repeat` with `NaN` | empty |
+| the same with `Infinity` | a `RangeError` from the host |
+| a recursion counted down from `NaN` or `Infinity` | it does not end |
+| a value of the wrong type from the host | it goes on, as today |
+
+So a `--release` program that would have crashed may go on with a value its type does not admit.
+That is the price of the build, and the reason `--release-safe` exists.
+
+### 13.8 What an optimiser may do with a check
+
+§6's *What an optimiser may assume* stands under `--release`. Under `--release-safe`, an expression
+that carries a check is not pure in the sense that section uses, because a dropped check is a crash
+the development build shows:
+
+- it is not dropped when nothing reads it, so a local `x = a + b`, unread, is evaluated. A **reachability**
+  walk is not such a drop: a top-level declaration nothing reaches is not part of the program, in
+  any build, so `unused = round 1e300` at top level runs nothing and fires nothing. What the
+  development build reaches, `--release-safe` keeps, even where a later fold would remove the use;
+- it is not sunk into a branch, duplicated, or moved past another evaluation, so of two expressions
+  that both fail, the one written first is the one that crashes;
+- it is not folded when its operands would fire the check: `9007199254740991 + 1` stays a crash, at
+  compile-time evaluation and in the pure-call evaluator as at run time;
+- a tail call's argument assignments keep the order of their checks;
+- a call that may fail stays one through `Js.pure`, a `foreign pure` rung, a wrapper, a callable
+  alias and a module boundary: `round 1e300` written in a helper of another module and never read
+  still crashes (`backend.md` §16.6, *A checked failure survives `Js.pure`*).
+
+A check may be removed only on proof that it cannot fire (range analysis, a known evidence value).
+A checked operation keeps the inferred rung it has today: **"may fail" is tracked apart from "may
+suspend"**, and a check is neither an effect nor a suspension. Rendering is unchanged: a hole `view`
+does not reach is not evaluated (§11.11), in both checked builds.
+
+### 13.9 Core's own arithmetic
+
+Core is checked as a program is: an `i + 1` in `core/List.beni` is an ordinary checked `+`. A core
+function whose documentation promises an answer keeps that promise in a checked build by one of three
+means, chosen in this order:
+
+1. **A stable implementation**, whose intermediate values are true of their types for every input
+   whose answer is: `degrees` multiplies by `pi / 180`, not by `pi` and then divides; `toPolar`'s
+   radius is a scaled hypotenuse, not `sqrt (x * x + y * y)`; `Int.mod` adds its modulus only when
+   the remainder has the wrong sign; `Duration` tests its operands before it multiplies, adds or
+   rounds, and saturates as it promises.
+2. **A narrowly scoped unchecked host operation**, where no stable form exists: a named `Js`
+   operation, used inside one core function, on values that function has tested. It is written at
+   the site and nowhere else, and the review of a change to it reads it. Core's two `append`s, which
+   add strings that `Js.to` typed `Int`, are of this kind (`boundary.md` §4.3 (e)).
+3. **A check at the public entry**, where the function promises to crash or to answer a typed error:
+   the arguments are tested on the way in, with the operation's message.
+
+There is no blanket exemption for core, and a `Float` carries no record of where it came from. A
+non-finite value core makes on purpose is an answer, not an intermediate: `Float.log 0 10` answers
+`-Infinity`, which the next use by the program checks. The audit owed with this section covers at
+least `Basics` (`degrees`, `turns`, `toPolar`, `fromPolar`, `Float.log`), `Int.mod`, `Duration`,
+`Schedule`, `Random.Pcg` (#1992), `Clock`, `Task`'s virtual sleeps and `Clock.adjust`,
+`Task.timeout`, `platforms/cloudflare/Worker/Object.beni`'s `alarmIn` (#2022; their answers are
+built and specified in `transparent-effects-proposal.md` §17.6–§17.8, §17.11 and `boundary.md`
+§9.12 (e.5)), every `Js.to (Js.from x)` between two types (`backend.md` §16.4), and the runtime
+sites a logging prototype found: in `platforms/browser/Rt.beni`, `reconcile`, `held`, `startPass`,
+`childrenFrom`, `restate` and `bubble` (a host read: `disabled` is `undefined` on a `<div>`, so as
+written every click on a non-control would crash); in `platforms/browser-inline/Inline.beni`, `entry`,
+`assignConst`, and the comment read at `:737`, which casts `Number(data)` to `Int` before it tests
+it. These are found, not finished: the sweep of `backend.md` §16.8 step 2 is what closes the list.
+
+A core function that wraps a host conversion and owns a check uses `Js.cast` there: `round` is `Js.to`
+of `Math.round`, so an exact `Js.to` test would fire first and report "read from JavaScript" where
+§13.6 promises `round`'s own message.
+
+### 13.10 The owner's decisions of 2026-11-05
+
+Every open question of the first draft was decided by the owner on 2026-11-05, each as the review
+recommended. They are normative where the sections above use them.
+
+- **D1. Arithmetic under a `number` type variable** (#1996): compiler-owned numeric evidence, one
+  discriminator per independent `number` variable, so `twice 9007199254740991` crashes and `twice
+  1.0e308` does not. *Refined by the owner, 2026-11-05:* it is delivered on the checker's existing
+  wanted and evidence path, not a parallel mechanism: each instantiation of a `number` variable
+  raises one hidden wanted. The ABI is read from the scheme, not from a body. It is narrowed to `+`,
+  `-` and `*`, and so `sum` and `product`; comparisons, `negate` and `abs` need no discriminator.
+  `backend.md` §16.3 is the ABI.
+- **D2. The wall** (#1997): exact scalar checks at `Js.to` and a crashing default arm for `case`, with
+  explicit trusted escapes, and the statement that the defence is partial. The host audit continues
+  whatever the checks find (`boundary.md` §4.3 (h)).
+- **D3. `-0`** (#1998): a valid `Int`, documented, never normalised (§13.3).
+- **D4. `Debug`** (#1998): `--release-safe` refuses a build that reaches `Debug`, as `--release`
+  does. The hidden test-only `--allow-debug` stays for the corpus.
+- **D5. A defect on Node** (#1998): it stops the process, in a server as anywhere. Code that reads
+  untrusted values validates them before the arithmetic, and does not catch.
+- **D6. Non-finite operands** (§13.4): the uniform rule stands, `abs`, `negate`, `atan` and the
+  composite functions included, with core's means of §13.9.
+- **JSON text** (§13.4): a non-finite `Float` is a typed `Err`, not a crash; host-value encoding is
+  not affected.
+- **The corpus**: three passes, development, `--release` and `--release-safe` (`backend.md` §16.7).
+- **`--release` conversions**: `round` and its kin of `NaN` or `±Infinity` keep the current `Math`
+  result (§13.7).
+- **The release baseline**: the named repairs of §13.7 are approved changes.
+- **Clocks and deadlines** (#2022): each public API states its answer. A deadline supplied from
+  outside that no `Int` can hold is a typed failure; saturation only where a function already
+  promises it (`Duration`). *Built 2026-11-24 and 2026-11-27:* each API's answer is in
+  `transparent-effects-proposal.md` §17.6, §17.7, §17.8, §17.11 and `boundary.md` §9.12 (e.5).
+- **`Html.targetValue : Event → Maybe String`** (#1993): `Nothing` on an element with no string
+  `value`. *Built 2026-11-15* (`boundary.md` §9.3, the amendment of that date).
+- **D7. `number` and values** (#2077; the owner, 2026-11-05, on `research/127`; §13.11 is the rule):
+  1. `+` stays `Basics.add`, closed over `number`. It is not a public method. `+` on user types
+     would be a separate feature.
+  2. A value binding whose right side computes at a `number` variable is never generalised over
+     it. An annotated `big : number` over a computing value is refused, with a hint naming the way
+     out, a parameter: `big ⊤ = …`. A value that computes nothing, such as `zero = 0` or `xs = [ 1, 2
+     ]`, stays generic. In a `let`, the existing rule 2 of `checker-v2.md` §8.4 does this once the
+     variable carries the wanted.
+  3. The top-level default is `Int`, decided in the value's own group and **not** by first use,
+     which would defeat the interface firewall. This is the one new rule.
+  4. `ops = { double = λx → x + x }` is held like the rest. The way out is `ops ⊤`.
+  5. Unannotated functions stay generic over `number`: the variant that would make them monomorphic
+     is not taken. An unresolved `number` at a monomorphic site still means `Int` (§13.3).
+- **D8. What a crash stops** (#1994): a scheduler a program makes does not contain a defect; only
+  a platform's per-request or per-object scheduler does. §13.6 defines "stops" per platform:
+  a page, every program of it; Node, the process; a Worker, that request or object. This overrides
+  `core/Task.beni`'s doc comment and `transparent-effects-proposal.md` §17.5. *Built 2026-11-15*
+  (`transparent-effects-proposal.md` §17.5, the amendment "built 2026-11-15").
+- **`Duration.times`** keeps its promised answers on a non-finite factor, as a named row of §13.4.
+  The first draft kept them without saying so. This does not reopen D6.
+
+### 13.11 A value is not generic over what it computes
+
+*Decided by the owner, 2026-11-05 (D7), on [`research/127`](research/127-number-evidence.md).
+Specified, not built (#2077). The hold was prototyped; numeric evidence (§13.10 D1) was not.* Numeric
+evidence goes in a parameter, and a value has none. Today `big = 9007199254740991 + 2` serves `asInt
+: Int` and `asFloat : Float` at once, though it is one evaluation that must crash at `Int` and must
+not at `Float`. Running it once per type does not help: `Int` and `Float` share `Basics.add`, so a
+memo cannot tell them apart, and with distinct evidence the value re-runs at each change of type,
+effects included, where `--release` runs it once (`research/127`). So the value is held.
+
+**The rule.** A **value binding**, at top level or in a block, is a binding with no parameters whose
+right side is not a lambda. It is never generalised over a `number` variable that **carries the
+hidden numeric wanted** (`backend.md` §16.3): one raised where the right side instantiates a scheme
+that takes a discriminator, such as `+`, `-`, `*`, `sum`, `product`, or a program's `twice`, whether
+that is at the top of the right side or in a lambda or a data structure inside it.
+
+| Binding | Result |
+|---|---|
+| `zero = 0`, `xs = [ 1, 2 ]`, `p = ( zero, Just (-1) )`, `h = List.singleton 2` | computes nothing that needs evidence, so it stays generic and takes no evidence: a literal is the same number at both types |
+| `big = M + 2`, `y = Just (M + 2)`, `n = twice 3` | held |
+| `ops = { double = λx → x + x }` | held like the rest: a function stored in a value has nowhere to take evidence either. The way out is a parameter, `ops ⊤ = { double = λx → x + x }` |
+| `double x = x + x`, `double = λx → x + x` | function bindings: generic, with evidence |
+
+- **In a block**, a held variable belongs to the enclosing frame. Its uses fix it, and a use at another
+  type is `type_mismatch`, whichever is written first. This is the existing rule 2 of `checker-v2.md`
+  §8.4, which needs nothing new once the variable carries the wanted.
+- **At top level**, it defaults to `Int` **in the value's own group**. That is the one new rule. A
+  use never decides it: a first use across a module would make a declaration's type depend on its
+  uses, which defeats the interface firewall, and declaration order must not change whether a
+  program checks. So `asInt = big` type-checks and `big` crashes when it is evaluated, and `asFloat =
+  big + 0.5` is `type_mismatch`; write `big : Float`.
+- **An annotation does not lift this.** `big : number` or `pick : Maybe number` over a computing right
+  side is refused as `constrained_constant`, the existing refusal of a value that would need
+  evidence, and its hint names the way out, a parameter: `big ⊤ = …`. Write `Int` or `Float` if one
+  type was meant.
+
+**Why it is sound.** If a value's `number` root carries no numeric wanted, its values at that root
+come only from `int` literals passed through parametric code. A literal is within `M`, or refused, so
+it is true of `Int` and of `Float`, and one evaluation is right for both. The one exception is `Js.to`,
+whose `a` has no kind: that is trusted code (§13.2), and core and the platforms have no such site.
+
+**What it costs.** Across 3 904 programs and fixtures, the prototype changed no program between
+accepted and refused, and no annotated value computes at `number` (`research/127`, with its limits:
+476 of the cases gave no data, and neither the full gates, Chrome nor Miniflare were run on it).
+A value used at two types would be refused. None exists in this tree.
 
 ## Appendix A. The prelude
 

@@ -199,6 +199,9 @@ pub const Scheme = struct {
     effects: u32 = no_terms,
     /// Pure and terminating by the declaration call graph (effects §14.9).
     total: bool = false,
+    /// Optional block: count, then (quantifier, path length, field symbols).
+    wire_paths: u32 = no_terms,
+    eval_realms: u8 = 0,
 };
 
 /// An effect block's words, read (transparent-effects-proposal.md §14.6).
@@ -207,17 +210,26 @@ pub const Scheme = struct {
 pub const EffectBlock = struct {
     words: []const u32,
 
-    /// A class word is `rung | sync << 8 | sensitive << 9`
-    /// (transparent-effects-proposal.md §15.5, §16.2): the rung, whether a
-    /// use must not let the class suspend, and whether the declaration's body
-    /// reads it — so that the declaration has a second, suspendable body.
-    pub const Class = struct { rung: u32, sync: bool, sensitive: bool = false, deps: []const u32 };
+    /// A class word is `rung | sync << 8 | sensitive << 9 | erased << 10`
+    /// (transparent-effects-proposal.md §15.5, §16.2, §14.3 rule 6 as
+    /// amended 2026-11-08): the rung, whether a use must not let the class
+    /// suspend, whether the declaration's body reads it — so that the
+    /// declaration has a second, suspendable body — and, for a type variable
+    /// the host receives (bit 10) or makes (bit 11) with no type it tracks,
+    /// that a use raises each function type the host makes inside the
+    /// instantiation to `impure`.
+    pub const Class = struct { rung: u32, realms: u8 = 0, sync: bool, sensitive: bool = false, erased: u2 = 0, deps: []const u32 };
 
+    /// A dependency with this bit carries realm availability only.
+    pub const realm_only: u32 = 1 << 31;
     pub const sync_bit: u32 = 1 << 8;
     pub const sensitive_bit: u32 = 1 << 9;
+    /// `erased`'s two bits: the host receives the value, the host makes it.
+    pub const erased_shift: u5 = 10;
+    pub const erased_mask: u32 = 0b11 << 10;
 
     fn validWord(word: u32) bool {
-        return word & ~(sync_bit | sensitive_bit | 0xff) == 0 and word & 0xff <= 2;
+        return word & ~(sync_bit | sensitive_bit | erased_mask | 0x1f0000 | 0xff) == 0 and word & 0xff <= 2;
     }
 
     /// Whether the declaration has a second, suspendable body (§16.2): some
@@ -243,7 +255,7 @@ pub const EffectBlock = struct {
         var k: u32 = 0;
         while (true) : (k += 1) {
             const deps = b.words[at + 1];
-            if (k == i) return .{ .rung = b.words[at] & 0xff, .sync = b.words[at] & sync_bit != 0, .sensitive = b.words[at] & sensitive_bit != 0, .deps = b.words[at + 2 ..][0..deps] };
+            if (k == i) return .{ .rung = b.words[at] & 0xff, .realms = @intCast((b.words[at] >> 16) & 0x1f), .sync = b.words[at] & sync_bit != 0, .sensitive = b.words[at] & sensitive_bit != 0, .erased = @intCast((b.words[at] & erased_mask) >> erased_shift), .deps = b.words[at + 2 ..][0..deps] };
             at += 2 + deps;
         }
     }
@@ -261,7 +273,7 @@ pub const EffectBlock = struct {
             const at = it.at;
             const deps = it.words[at + 1];
             it.at += 2 + deps;
-            return .{ .rung = it.words[at] & 0xff, .sync = it.words[at] & sync_bit != 0, .sensitive = it.words[at] & sensitive_bit != 0, .deps = it.words[at + 2 ..][0..deps] };
+            return .{ .rung = it.words[at] & 0xff, .realms = @intCast((it.words[at] >> 16) & 0x1f), .sync = it.words[at] & sync_bit != 0, .sensitive = it.words[at] & sensitive_bit != 0, .erased = @intCast((it.words[at] & erased_mask) >> erased_shift), .deps = it.words[at + 2 ..][0..deps] };
         }
     };
 
@@ -318,7 +330,7 @@ pub const EffectBlock = struct {
             if (!validWord(words[@intCast(at)])) return null;
             const deps = words[@intCast(at + 1)];
             if (at + 2 + deps > words.len) return null;
-            for (words[@intCast(at + 2)..][0..deps]) |d| if (d >= classes) return null;
+            for (words[@intCast(at + 2)..][0..deps]) |d| if (d & ~realm_only >= classes) return null;
             at += 2 + deps;
         }
         if (at + 1 > words.len) return null;
@@ -359,6 +371,7 @@ pub const Quantified = struct {
     /// the value is applied at crosses into JavaScript (`backend.md` §9,
     /// *Declared-type filtering of fact 3*; checker-v2.md §36). Bit 10.
     crosses: bool = false,
+    wire: bool = false,
     /// Index into this interface's own `symbols` column, NOT a `Symbol`.
     ///
     /// A `Symbol` is an index into the session's interner, whose numbering
@@ -389,11 +402,12 @@ pub const Quantified = struct {
     pub const words = 4;
 
     pub fn flags(q: Quantified) u32 {
-        return @as(u32, q.kind) | (@as(u32, @intFromBool(q.equatable)) << 8) | (@as(u32, @intFromBool(q.identity)) << 9) | (@as(u32, @intFromBool(q.crosses)) << 10);
+        return @as(u32, q.kind) | (@as(u32, @intFromBool(q.equatable)) << 8) | (@as(u32, @intFromBool(q.identity)) << 9) | (@as(u32, @intFromBool(q.crosses)) << 10) | (@as(u32, @intFromBool(q.wire)) << 11);
     }
 
     pub const identity_bit: u32 = 1 << 9;
     pub const crosses_bit: u32 = 1 << 10;
+    pub const wire_bit: u32 = 1 << 11;
 
     pub fn unpack(flag_word: u32, name_word: u32, start: u32, len: u32) Quantified {
         return .{
@@ -401,6 +415,7 @@ pub const Quantified = struct {
             .equatable = (flag_word >> 8) & 1 == 1,
             .identity = (flag_word >> 9) & 1 == 1,
             .crosses = (flag_word >> 10) & 1 == 1,
+            .wire = (flag_word >> 11) & 1 == 1,
             .name = @fromBackingInt(@intCast(name_word)),
             .constraints_start = start,
             .constraints_len = len,
@@ -486,6 +501,15 @@ pub const VocabRow = struct {
     scheme: SchemeIndex = .none,
 
     pub const pattern_bit: u32 = 1 << 31;
+    /// The declaration failed (checker-v2.md §25.2, amended 2026-11-05): the
+    /// row is published, with the scheme `<error>`, so that a use of its name
+    /// resolves to it and is silent instead of falling through to a pattern.
+    /// The checker sets it at publication; the skeleton never does.
+    pub const refused_bit: u32 = 1 << 30;
+
+    pub fn refused(row: VocabRow) bool {
+        return row.facts & refused_bit != 0;
+    }
 
     pub fn has(row: VocabRow, word: Bir.FactWord) bool {
         return row.facts & (@as(u32, 1) << @intCast(@backingInt(word))) != 0;
@@ -699,6 +723,11 @@ pub const Derived = struct {
     /// An `extra` range of `1 + 3 × entries` words when `status == .present`,
     /// else `no_terms`.
     context: u32 = no_terms,
+    /// A `present` row only: the derived function may be `impure`, because
+    /// a position's method is (checker-v2.md §26, amended 2026-11-09). An
+    /// importer seeds the use's method type with it. An evidence
+    /// parameter's effect is the use's own argument, never this bit.
+    impure: bool = false,
 
     pub const Status = enum(u8) {
         /// Not filled: the module was never checked.

@@ -68,7 +68,7 @@ pub type Exit a
 
 
 --| A fiber that is running, or has ended. `join` waits for its value.
-pub foreign type Fiber a
+pub cell foreign type Fiber a
 
 
 --| The fibers a `scope` started. It is cancelled, and waited for, when the
@@ -528,6 +528,13 @@ drainFrom count =
     if h ≥ Js.to (Js.get queue "length") then
         True
     else if count == 64 || Js.read phase == 1 then
+        -- Reuse consumed slots while busy. Copy no more than we consumed,
+        -- and only at a turn boundary, so enqueue stays allocation-free.
+        length = Js.to (Js.get queue "length")
+        if h ≥ 65536 && h ≥ length - h then
+            _ = Js.call queue "copyWithin" [ Js.from 0, Js.from h ]
+            Js.set queue "length" (Js.from (length - h))
+            Js.write head 0
         macrotask (Js.from drain)
         False
     else
@@ -800,8 +807,21 @@ finish value =
 
 finished : V → V
 finished value =
-    complete (Js.read current) (host (Done value))
-    value
+    fiber = Js.read current
+    if stranded fiber then
+        -- It ends while it holds finalisers that a message's `update` left
+        -- when it threw: only after the DOM reported the throw, so the page
+        -- is stopping. It runs them first, as its unwinding would, each
+        -- above a boundary, and then ends with `value` (`boundary.md`
+        -- §9.8.14 (a): every finaliser runs exactly once). Its own list is
+        -- empty: every scope it opened has closed.
+        _ = Js.call (Js.get fiber "stack") "push" [ Js.from λ_ → finished value ]
+        Js.set fiber "finalizers" (withStranded fiber)
+        cleanups fiber
+        Js.null
+    else
+        complete fiber (host (Done value))
+        value
 
 
 -- Replace `fiber`'s stack with its cancellation: its children first, then
@@ -824,7 +844,7 @@ unwind fiber =
 -- last first.
 cleanups : V → ⊤
 cleanups fiber =
-    fins = Js.get fiber "finalizers"
+    fins = if Js.read stranding then withStranded fiber else Js.get fiber "finalizers"
     Js.set fiber "finalizers" Js.null
     stack = Js.get fiber "stack"
     if Js.isNull fins then
@@ -967,11 +987,13 @@ fork parent work sc from =
 --| Wait for a platform's callback: the one way a fiber suspends. The
 --| function is called at once with the `Resume` the platform hands its host
 --| callback, and returns what cancels the wait. When the host calls back
---| before the function returns, nothing waits at all.
+--| before the function returns, nothing waits at all. Neither function
+--| may suspend: the runtime calls the canceller synchronously, during
+--| cancellation.
 --|
 --|     sleep ms =
 --|         Task.callback λresume → startTimer ms resume
-pub callback : sync (Resume a → (⊤ → ⊤)) → a
+pub callback : sync (Resume a → sync (⊤ → ⊤)) → a
 callback register = suspend λwake →
     canceller = Js.from (register (Js.to wake))
     if Js.typeIs canceller "function" then canceller else Js.null
@@ -992,7 +1014,7 @@ endSoon s = Js.each (Js.get s "kids") λf → halt f
 
 --| Start `work` in a new fiber, a child of the current one, and return at
 --| once. The child is cancelled when the current fiber ends.
-pub spawn : (⊤ → a) → Fiber a
+pub spawn : escaped (⊤ → a) → cellempty Fiber a
 spawn work =
     Js.write spawning True
     parent = Js.read current
@@ -1025,7 +1047,7 @@ spawn work =
 
 
 --| Start `work` in a new fiber that belongs to `scope`.
-pub spawnIn : Scope, (⊤ → a) → Fiber a
+pub spawnIn : escaped Scope, escaped (⊤ → a) → cellempty Fiber a
 spawnIn sc work = Js.to (fork (Js.read current) (Js.from work) (Js.from sc) (Js.read current))
 
 
@@ -1064,7 +1086,7 @@ outcomeOf fiber = suspend λwake →
 
 --| Wait for a fiber's value. If it was cancelled, the fiber that joins it is
 --| cancelled too.
-pub join : Fiber a → a
+pub join : cellread Fiber a → lent a
 join fiber =
     f = Js.from fiber
     if Js.isNull (Js.get f "outcome") then
@@ -1233,7 +1255,7 @@ cancelAll fibers = cancelEvery (fiberArray fibers)
 --| Node the end of `Io.run`'s fiber, cancels it and runs its cleanup with
 --| every other fiber's. It sees what the fiber that started it sees — its
 --| clock, its log context. Effect's `forkDetach`.
-pub spawnDetached : (⊤ → a) → Fiber a
+pub spawnDetached : escaped (⊤ → a) → cellempty Fiber a
 spawnDetached work = Js.to (fork Js.null (Js.from work) Js.null (Js.read current))
 
 
@@ -1679,17 +1701,46 @@ teardown ⊤ =
             enqueue c Js.null Js.null
     o = Js.read outside
 
-    if not (Js.read finalising) || Js.isNull o || none (Js.get o "finalizers") then
+    if
+        not (Js.read finalising) || Js.isNull o || not (stranded o) && none (Js.get o "finalizers")
+    then
         ⊤
     else
         fiber = newFiber Js.null (Js.array [])
         Js.write live (Js.read live + 1)
-        Js.set fiber "finalizers" (Js.get o "finalizers")
+        Js.set
+            fiber
+            "finalizers"
+            (if Js.read stranding then withStranded o else Js.get o "finalizers")
+        if Js.read slotted then withSlotsOf o fiber
         Js.set o "finalizers" Js.null
         Js.set o "masks" (Js.from 0)
         unwind fiber
         enqueue fiber Js.null Js.null
     if Js.read live == 0 then allEnded ⊤ else drain ⊤
+
+
+-- Make each of `fiber`'s finalisers, the ones a throw left on `holder`,
+-- the record outside any fiber, start with the slots that `holder` has
+-- then. A finaliser reads the slots of the fiber that runs it, and a
+-- restore among them puts back the record's, so each one has the slots it
+-- would have had in a fiber of its own (`boundary.md` §9.8.14 (d) step 4,
+-- amended 2026-10-23). The scheduler slot stays the program's: `fiber` is
+-- the teardown's. Called as a statement of its own, so that a build in
+-- which nothing sets a slot keeps none of it.
+withSlotsOf : V, V → ⊤
+withSlotsOf holder fiber =
+    Js.set fiber "finalizers"
+        (Js.call (Js.get fiber "finalizers") "map"
+            [ Js.from λfin →
+                λx →
+                    next =
+                        Js.call (Js.global "Object") "assign" [ Js.from {}, Js.get holder "slots" ]
+                    Js.set next "scheduler" Js.undefined
+                    Js.set fiber "slots" next
+                    Js.apply fin [ x ]
+            ]
+        )
 
 
 -- The deferred finalisers of the root scopes among `list`: each root's run
@@ -1933,7 +1984,9 @@ onExit work cleanup =
 --| other ready fiber run first, as `yieldNow` does — Effect's
 --| `sleep(0)`. Inside `Clock.run` the clock is a virtual one: the fiber
 --| waits until `Clock.adjust` moves that clock past the wake time, and a
---| `zero` wait returns at once.
+--| `zero` wait returns at once. A wake time past 9007199254740991, the
+--| last reading of a virtual clock, is one that clock never reaches: the
+--| wait then never ends, and the fiber waits until it is cancelled.
 pub sleep : Duration → ⊤
 sleep duration =
     ms = Duration.toMillis duration
@@ -2068,58 +2121,129 @@ inLogContext context work =
     putSlots fiber old (work (pushFinalizer ⊤ λ⊤ → Js.set fiber "slots" old))
 
 
---| Whether the calling fiber has a log context of its own: one that
---| `withLogContext` set, and not the default. For `browser`'s `send`, which
---| runs a message's `update` with the program's context only when the
---| caller has another (`boundary.md` §9.8.16 (b), amended 2026-10-23). It
---| reads `slotted` first, so in a build in which nothing sets a slot it is
---| `False`, and a release build keeps no call of it.
-pub hasLogContext : ⊤ → Bool
-hasLogContext ⊤ = Js.read slotted && not (Js.isUndefined (currentLogContext ⊤))
-
-
---| Run `work`, which cannot wait, with the default log context, the
---| program's, and put the calling fiber's back when `work` returns. When
---| `work` throws and leaves finalisers, the teardown runs them first, with
---| `work`'s context, and then puts the calling fiber's back.
-pub withoutLogContext : sync (⊤ → a) → a
-withoutLogContext work =
-    -- The record that holds the context, found as `slotRecord` finds it:
+--| Before a message's `update`: set the calling fiber's log-context slot
+--| to the default, the program's, and answer what `endUpdate` needs to
+--| put the caller's slots back. For `browser`'s `send`, which runs `update`
+--| between the two, in a `Js.finally` (`boundary.md` §9.8.16 (b), amended
+--| 2026-10-23 and 2026-11-06). It reads `slotted` and `finalising` first,
+--| so in a build in which nothing sets a slot or registers a finaliser it
+--| is undefined, and a release build keeps no call of it. The other slots
+--| stay the caller's.
+pub beginUpdate : ⊤ → Js.Value
+beginUpdate ⊤ =
+    -- The record that holds the slots, found as `slotRecord` finds it:
     -- `here ⊤` would make one, and `pushFinalizer` writes `finalising`.
     -- Each of those writes, even unreached, keeps a cell that a build with
-    -- no fiber folds away (`newFiber`'s `fibered`). `work` cannot wait, so
-    -- a `Js.finally` puts the old slots back, and no finaliser is needed;
-    -- nor is a write of `slotted`, which was set already.
-    c = Js.read current
-    holder = if Js.isNull c then Js.read outside else c
-    if Js.isNull holder then
-        work ⊤
+    -- no fiber folds away (`newFiber`'s `fibered`). `update` cannot wait,
+    -- so `send`'s `Js.finally` puts the old slots back, and no finaliser is
+    -- needed; nor is a write of `slotted`, which was set already.
+    if Js.read slotted || Js.read finalising then
+        c = Js.read current
+        holder = if Js.isNull c then Js.read outside else c
+        if Js.isNull holder then
+            Js.undefined
+        else
+            old = if Js.read slotted then Js.get holder "slots" else Js.undefined
+            below = finalizerCount holder
+            if Js.isNullish old || Js.isUndefined (Js.get old "logContext") then
+                ⊤
+            else
+                next = Js.call (Js.global "Object") "assign" [ Js.from {}, old ]
+                Js.set next "logContext" Js.undefined
+                Js.set holder "slots" next
+            Js.from λ⊤ → restoreSlots holder old below
     else
-        old = Js.get holder "slots"
-        below = finalizerCount holder
-        next = Js.call (Js.global "Object") "assign" [ Js.from {}, old ]
-        Js.set next "logContext" Js.undefined
-        Js.set holder "slots" next
-        Js.finally (λ⊤ → work ⊤) λ⊤ → restoreSlots holder old below
+        Js.undefined
 
 
--- Put `old` back as `holder`'s slots when `withoutLogContext`'s work ends.
--- A `work` that returned took off every finaliser it put on. One that
+--| After a message's `update`, returned or thrown: put back the slots of
+--| the caller of `send` at once. When `update` throws and leaves
+--| finalisers, they go off the caller's list, and the teardown runs them
+--| first, with `update`'s slots. `mark` is what `beginUpdate` answered. It
+--| reads `slotted` and `finalising` first, so in a build in which nothing
+--| sets a slot or registers a finaliser a release build keeps no call of
+--| it.
+pub endUpdate : Js.Value → ⊤
+endUpdate mark =
+    if Js.read slotted || Js.read finalising then
+        if Js.isUndefined mark then
+            -- No record held a slot or a finaliser as `update` began: every
+            -- slot of the caller was at its default, and every finaliser on
+            -- the record now is `update`'s, which made the record or put the
+            -- first finaliser on. One that returned took off every finaliser
+            -- it put on, and put back every slot it set. One that threw and
+            -- left a slot set left the finaliser that puts it back.
+            c = Js.read current
+            holder = if Js.isNull c then Js.read outside else c
+            if Js.isNull holder || finalizerCount holder == 0 then
+                ⊤
+            else
+                restoreSlots holder Js.undefined 0
+        else
+            Js.to (Js.apply mark [ Js.null ])
+
+
+-- Put `old` back as `holder`'s slots when a message's `update` ends. A
+-- `update` that returned took off every finaliser it put on. One that
 -- threw may leave some, an `annotate`'s restore or a `bracket`'s release,
--- and the teardown runs them, last first, with the slots as they are at
--- the throw. So then the slots stay, and the restore of `old` goes under
--- those finalisers: it runs after them, and before the ones that were
--- there already, as an `onExit` finaliser would (§17.5). It edits the list
--- that is there, as `addFinalizer` would not, which writes `finalising`.
+-- above the `below` that were there before. They go off the list, so that
+-- what the caller closes later takes its own entry off (#921), and are
+-- kept apart on the record as `stranded`: its unwinding runs them first,
+-- and so does its end, when it ends first (`finished`, #1154).
+-- An entry on top of them keeps the slots as they are when they run and
+-- sets the slots of the throw, with which they run; one under them puts
+-- the kept slots back (§17.5). The caller can also go on before the
+-- teardown, when the DOM reports the throw out of an event handler that
+-- the caller fired (`Dom.focus`), so its slots go back at once too. It
+-- edits lists and writes no cell: `addFinalizer` would write `finalising`.
 restoreSlots : V, V, Int → ⊤
 restoreSlots holder old below =
     if finalizerCount holder > below then
-        fins = Js.get holder "finalizers"
-        slotsBack = λ⊤ → Js.set holder "slots" old
-        _ = Js.call fins "splice" [ Js.from below, Js.from 0, Js.from slotsBack ]
-        ⊤
+        Js.write stranding True
+        left = Js.call (Js.get holder "finalizers") "splice" [ Js.from below ]
+        if Js.read slotted then
+            thrown = Js.get holder "slots"
+            kept = Js.ref Js.undefined
+            back = λ⊤ → Js.set holder "slots" (Js.read kept)
+            enter =
+                λ⊤ →
+                    Js.write kept (Js.get holder "slots")
+                    Js.set holder "slots" thrown
+            _ = Js.call left "unshift" [ Js.from back ]
+            _ = Js.call left "push" [ Js.from enter ]
+            ⊤
+        held = Js.get holder "stranded"
+        Js.set
+            holder
+            "stranded"
+            (if Js.isNullish held then left else Js.call held "concat" [ left ])
+    if Js.read slotted then Js.set holder "slots" old
+
+
+-- `holder`'s finalisers, with those a message's `update` left (`stranded`)
+-- on top, so they run first; none of them stays apart.
+withStranded : V → V
+withStranded holder =
+    fins = Js.get holder "finalizers"
+    held = Js.get holder "stranded"
+    if Js.isNullish held then
+        fins
     else
-        Js.set holder "slots" old
+        Js.set holder "stranded" Js.null
+        if Js.isNull fins then held else Js.call fins "concat" [ held ]
+
+
+-- Whether a record holds finalisers that a message's `update` left.
+stranded : V → Bool
+stranded holder = Js.read stranding && not (Js.isNullish (Js.get holder "stranded"))
+
+
+-- Whether a message's `update` has left finalisers when it threw
+-- (`restoreSlots`). Until one has, no record holds any apart: a build in
+-- which nothing can, every one with no `send` of `browser`, folds this to
+-- `False` and keeps none of what reads them.
+stranding : Js.Ref Bool
+stranding = Js.ref False
 
 
 finalizerCount : V → Int
@@ -2158,7 +2282,8 @@ schedulers = Js.array []
 -- `scheduled`), how a drain is queued (`run`) and the drain to queue
 -- (`drain`), how the rest of a long drain is queued (`more`: the
 -- program's macrotask for `scheduler`, `run` again for `schedulerWith`),
--- its defect hook (`hook`), its stop (`stop`) and its
+-- its defect hook (`hook`), whether it contains a defect (`contains`:
+-- only a platform's `schedulerWith` does), its stop (`stop`) and its
 -- end (`ended`) as closures — so that the teardown below is reachable only
 -- from here, and a build that makes no scheduler keeps none of it in
 -- development either — and the teardown's state
@@ -2168,13 +2293,14 @@ schedulers = Js.array []
 -- it and have not ended, since one may be the child of a fiber of
 -- another scheduler and so out of reach of its roots; `lent` the fibers
 -- inside a `withScheduler` of it that belong to another.
-newScheduler : V, V, V → V
-newScheduler runner hook more =
+newScheduler : V, V, V, Bool → V
+newScheduler runner hook more contains =
     Js.write many True
 
     s =
         Js.from
             { abandoned = 0
+            , contains = contains
             , culprit = Js.null
             , deadline = 0
             , drain = Js.null
@@ -2210,16 +2336,20 @@ newScheduler runner hook more =
 
 --| A scheduler whose drains run in a microtask of their own, and go on in
 --| a macrotask after 64 resumptions, as the program's do, so a timer and
---| I/O get their turn. `hook` runs on a defect under it, in the stop,
---| before the throw goes on to the host, as `onDefect`'s does for the
---| program: the one piece of program code that runs there, and it may not
---| wait. `λ⊤ → ⊤` when nothing needs to know.
+--| I/O get their turn. It contains nothing: a defect under it stops it,
+--| then the program, as a defect under the program's own scheduler does
+--| (`transparent-effects-proposal.md` §17.5, amended 2026-11-05, #1994).
+--| `hook` runs on that defect, in the scheduler's stop and before the
+--| program's, as `onDefect`'s does for the program: the one piece of
+--| program code that runs there, and it may not wait. `λ⊤ → ⊤` when
+--| nothing needs to know.
 pub scheduler : sync (⊤ → ⊤) → Scheduler
 scheduler hook =
     Js.to
         (newScheduler (Js.from λd → Js.apply (Js.global "queueMicrotask") [ d ])
             (Js.from hook)
             (Js.from macrotask)
+            False
         )
 
 
@@ -2229,9 +2359,12 @@ scheduler hook =
 --| with the rest of a drain that has used its 64 resumptions, and must run
 --| it in a later turn of the host's event loop — a timer — so that a fiber
 --| that keeps yielding starves nothing (the Worker slice, P705-5); `hook`
---| is `scheduler`'s.
+--| is `scheduler`'s. Unlike `scheduler`'s, a defect under it stops it
+--| alone: the platform defines its unit of failure, a request or an object
+--| (`boundary.md` §9.12), and the program goes on.
 pub schedulerWith : sync ((⊤ → ⊤) → ⊤), sync ((⊤ → ⊤) → ⊤), sync (⊤ → ⊤) → Scheduler
-schedulerWith runner more hook = Js.to (newScheduler (Js.from runner) (Js.from hook) (Js.from more))
+schedulerWith runner more hook =
+    Js.to (newScheduler (Js.from runner) (Js.from hook) (Js.from more) True)
 
 
 --| Run `work` with the calling fiber's scheduler slot set to `scheduler`,
@@ -2480,20 +2613,30 @@ hasEnded : V → Bool
 hasEnded s = not (Js.isNull s) && Js.to (Js.get s "phase") == 3
 
 
--- Whether the deadline of the fiber's scheduler has passed.
+-- Whether the deadline of the scheduler `s` (null for the program's) has
+-- passed.
+expiredOf : V → Bool
+expiredOf s = if Js.isNull s then Js.read expired else Js.to (Js.get s "expired")
+
+
+-- Whether a deadline that cuts the fiber has passed: the one of the
+-- scheduler it belongs to, or the one of the scheduler it is lent to
+-- (transparent-effects-proposal.md §17.5, amended 2026-11-10).
 expiredFor : V → Bool
 expiredFor fiber =
     if Js.read many then
-        s = schedulerOf fiber
-        if Js.isNull s then Js.read expired else Js.to (Js.get s "expired")
+        expiredOf (memberOf fiber) || expiredOf (schedulerOf fiber)
     else
         Js.read expired
 
 
--- A cleanup cut short counts against the fiber's scheduler.
+-- A cleanup cut short counts against the scheduler the fiber belongs to
+-- once its deadline has passed, and otherwise against the one its slot
+-- names.
 countCut : V → ⊤
 countCut fiber =
-    s = schedulerOf fiber
+    m = memberOf fiber
+    s = if not (Js.isNull m) && expiredOf m then m else schedulerOf fiber
     if Js.isNull s then
         Js.write abandoned (Js.read abandoned + 1)
     else
@@ -2584,8 +2727,11 @@ drainFromS s count =
 
 -- `failed`, for a scheduler: the throw goes on to the host out of
 -- whatever `run` queued the drain in; the scheduler stops, its hook runs,
--- and its teardown is queued. One while it tears down is a cleanup's: the
--- fiber goes on to its next finaliser, the drain in a new turn.
+-- and its teardown is queued. A scheduler that contains nothing — every
+-- one a program makes, `scheduler`'s — then stops the program too, as
+-- `failed` does, and the platform's hook runs (#1994).
+-- One while it tears down is a cleanup's: the fiber goes on to its next
+-- finaliser, the drain in a new turn.
 failedS : V → ⊤
 failedS s =
     fiber = Js.read current
@@ -2600,6 +2746,12 @@ failedS s =
         stoppingS s
         hook = Js.get s "hook"
         if Js.isNull hook then ⊤ else Js.to (Js.apply hook [ Js.null ])
+        if Js.to (Js.get s "contains") || Js.read phase ≥ 2 then
+            ⊤
+        else
+            stopping ⊤
+            d = Js.read defect
+            if Js.isNull d then ⊤ else Js.to (Js.apply d [ Js.null ])
     else
         if not (Js.isNull fiber) && Js.isNull (Js.get fiber "outcome") then
             recover fiber
@@ -2687,7 +2839,7 @@ sweepS s =
 
 
 -- `expire`, for a scheduler: of the fibers inside a finaliser, those
--- whose slot names it.
+-- that belong to it or whose slot names it.
 expireS : V → ⊤
 expireS s =
     Js.set s "timer" Js.null
@@ -2701,7 +2853,10 @@ expireS s =
             (λ⊤ →
                 Js.each (copy c) λfiber →
                     w = Js.get fiber "parked"
-                    if Js.isNull w || not (Js.same (schedulerOf fiber) s) then
+                    if
+                        Js.isNull w
+                            || not (Js.same (schedulerOf fiber) s || Js.same (memberOf fiber) s)
+                    then
                         ⊤
                     else
                         Js.set fiber "parked" Js.null
@@ -2736,13 +2891,28 @@ virtualClock epoch = Js.from { now = epoch, sleepers = Js.array [] }
 -- Wait on the virtual clock `clock` until it reads `ms` later than now.
 -- Sleepers are kept ordered by wake time, and by the order they began to
 -- sleep among equal times; a cancelled one is taken out.
+--
+-- A wake time past the last millisecond an `Int` holds is one the clock
+-- never reads, because `adjustClock` refuses each move past it. Such a
+-- wait never wakes: it is not put among the sleepers, and it ends only
+-- when its fiber is cancelled (§17.6, amended 2026-11-27). The test comes
+-- before the sum, so no wake time leaves the `Int` range.
 virtualSleep : V, Int → ⊤
 virtualSleep clock ms = callback λwake →
-    at : Int
-    at = Js.to (Js.get clock "now") + ms
-    entry = Js.from { at = at, wake = Js.from wake }
+    now : Int
+    now = Js.to (Js.get clock "now")
     sleepers = Js.get clock "sleepers"
-    _ = Js.call sleepers "splice" [ Js.from (insertAt sleepers at 0), Js.from 0, entry ]
+
+    -- `null` for a wait that never wakes, on purpose: the list holds only
+    -- entries, so the canceller below finds nothing and takes nothing out.
+    entry =
+        if pastLast now ms then
+            Js.null
+        else
+            at = now + ms
+            made = Js.from { at = at, wake = Js.from wake }
+            _ = Js.call sleepers "splice" [ Js.from (insertAt sleepers at 0), Js.from 0, made ]
+            made
 
     λ⊤ →
         i : Int
@@ -2768,16 +2938,47 @@ insertAt sleepers at i =
 --| to its wake time, wakes every sleeper due then, in the order they began
 --| to sleep, and settles again — so a sleeper the woken code registers is
 --| woken too if it is due by the target. Last, the reading is the target.
-pub adjustClock : Js.Value, Js.Value → ⊤
+--|
+--| A target past the last millisecond an `Int` holds is `Err` of the
+--| milliseconds the clock can still move, after the first settle, and the
+--| clock does not move: its reading and its sleepers stay, and no sleeper
+--| wakes (§17.6, amended 2026-11-24).
+pub adjustClock : Js.Value, Js.Value → Result Int ⊤
 adjustClock clock ms =
     by : Int
     by = Js.to ms
 
     if by ≤ 0 then
-        ⊤
+        Ok ⊤
     else
         settle ⊤
-        advance clock (Js.to (Js.get clock "now") + by)
+
+        -- Read after the settle: a fiber that ran in it may have moved
+        -- this clock, and the test is of the sum that follows.
+        reading : Int
+        reading = Js.to (Js.get clock "now")
+
+        if pastLast reading by then
+            Err (lastMillisecond - reading)
+        else
+            advance clock (reading + by)
+            Ok ⊤
+
+
+-- The last millisecond an `Int` holds, 2⁵³ − 1: the last reading of a
+-- virtual clock, and the longest `Duration` (#2022). `Duration`'s
+-- `longest`, `Log`'s `lastMillisecond` and the cloudflare platform's
+-- `Worker.Object` hold the same number: change them together.
+lastMillisecond : Int
+lastMillisecond = 9007199254740991
+
+
+-- Whether `at + ms` is past the last millisecond, for `ms` at least 0.
+-- The test comes before the sum, and stays in the range itself: a time at
+-- or below 0 has room for every duration, and `lastMillisecond - at` for a
+-- negative `at` would be past the range.
+pastLast : Int, Int → Bool
+pastLast at ms = at > 0 && ms > lastMillisecond - at
 
 
 advance : V, Int → ⊤
@@ -2869,9 +3070,25 @@ metadata : i, Int, Int → Schedule.Metadata i
 metadata input attempt began =
     { input = input
     , attempt = attempt
-    , elapsed = Duration.millis (clockMillis ⊤ - began)
+    , elapsed = since began (clockMillis ⊤)
     , random = Js.to (Js.call (Js.global "Math") "random" [])
     }
+
+
+-- The time from the reading `began` to the reading `now`, as a length
+-- (§17.8, amended 2026-11-24): `zero` when `now` is not later, and the
+-- longest duration when the difference is longer, which a virtual clock
+-- that began below 0 can make. The test comes before the difference: a
+-- start at or above 0 leaves one that fits. `Log`'s `since` is the same
+-- rule for a span's milliseconds: change them together.
+since : Int, Int → Duration
+since began now =
+    if now ≤ began then
+        Duration.zero
+    else if began < 0 && now > lastMillisecond + began then
+        Duration.millis lastMillisecond
+    else
+        Duration.millis (now - began)
 
 
 -- The epoch milliseconds of the calling fiber's clock (core's `Clock.now`).
@@ -3339,6 +3556,9 @@ errorOf o =
 --| to its next point of suspension first. A `zero` duration answers `Nothing` without
 --| starting `work`. Effect's `timeoutOption`.
 --|
+--| On a virtual clock, a `duration` that ends past 9007199254740991, the
+--| clock's last reading, never passes: `work` then has no limit.
+--|
 --|     Task.timeout (Duration.seconds 5) (λ⊤ → Http.get url)
 --|         ▷ Maybe.withDefault (Err Http.Timeout)
 pub timeout : borrowed Duration, once aliased (⊤ → a) → fresh Maybe a
@@ -3530,3 +3750,17 @@ takeOn stack ks i =
     else
         _ = Js.call stack "push" [ Js.at ks i ]
         takeOn stack ks (i - 1)
+
+
+-- Chain private worker cleanup before the installed defect handler.
+pub chainDefect : sync (⊤ → ⊤) → ⊤
+chainDefect hook =
+    previous = Js.read defect
+    Js.write defect
+        (Js.from λ⊤ →
+            hook ⊤
+            if Js.isNull previous then
+                ⊤
+            else
+                Js.to (Js.apply previous [ Js.null ])
+        )

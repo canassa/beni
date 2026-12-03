@@ -87,7 +87,9 @@ const artifact_bytes = @import("frontend/artifact_bytes.zig");
 const Enforce = @import("own/Enforce.zig");
 const Enforce2 = @import("own2/Enforce.zig");
 const Own2Report = @import("own2/Report.zig");
+const Enforce3 = @import("own3/Enforce.zig");
 const stamped = @import("stamped.zig");
+const EntryPlan = @import("entry/Plan.zig");
 
 const Session = @This();
 
@@ -95,6 +97,8 @@ gpa: Allocator,
 io: Io,
 options: Options,
 store: SourceStore = .{},
+/// Core paths are queued once; resident runs reuse their numbered store rows.
+core_enumerated: bool = false,
 /// Per-file phase outputs, sized by `run` before the workers start.
 artifacts: Artifacts = .{},
 interner: InternPool.Global,
@@ -115,6 +119,8 @@ resolution: Resolve = .empty,
 /// The type-check of the last run (checker.md §6). Empty unless the phases
 /// included the check step.
 checked: Check = .empty,
+/// Resolved entry facts refer only to the current checked store.
+entry_plan: EntryPlan = .{},
 /// One persistent-cache key per module (`fast-compiler.md` §8), computed
 /// serially between resolution and the check. Empty unless the phases
 /// included the check step.
@@ -160,7 +166,7 @@ compare_keys: []Key.Key = &.{},
 /// bytes, and hashing that string 634 times would be 634 times too many.
 build_id_bytes: [16]u8 = @splat(0),
 /// Every diagnostic of the last run, in emission order after `run`.
-/// Messages are gpa-owned; file paths point into `store`.
+/// Messages are borrowed from workers; file paths point into `store`.
 diagnostics: std.ArrayList(diagnostic.Diagnostic) = .empty,
 /// Set for the duration of ONE `renderLate` call: the files a late
 /// diagnostic points at that the store does not hold, or must not be asked
@@ -194,7 +200,8 @@ pack: CorePack.Pack = .empty,
 /// that lowered the file, so the slots need no lock and their order is the
 /// file order whatever `--jobs` was.
 pack_frontend: []?[]u8 = &.{},
-/// `Options.ownership` on a chain that edits lists in place
+/// `Options.ownership` with `--ownership-everywhere`, records in place, or a chain
+/// that edits lists in place, the chain optional
 /// (`ownership-checker.md` §28.3): this run enforces.
 enforce_ownership: bool = false,
 /// Owned. Per module, the summary block its cache entry carries
@@ -206,6 +213,9 @@ ownership_sites: []?[]const [6]u64 = &.{},
 /// each module's report from the check's own run of the checker v2, which the
 /// dump prints, so v2 runs once (#1193).
 ownership2_reports: []?*Own2Report.Kept = &.{},
+/// Under `--ownership=v3` (the step 0 prototype, research report 111): each
+/// module's contracts for its importers, and its report for the dump.
+ownership3: ?*Enforce3.State = null,
 
 pub const DiagnosticsFormat = enum { text, json };
 
@@ -219,11 +229,19 @@ pub fn freeOwnershipBlocks(session: *Session) void {
     for (session.ownership2_reports) |slot| if (slot) |k| k.deinit(session.gpa);
     session.gpa.free(session.ownership2_reports);
     session.ownership2_reports = &.{};
+    if (session.ownership3) |s| s.deinit(session.gpa);
+    session.ownership3 = null;
 }
 
+/// One compile-time text import a build read from the file system
+/// (`language.md` §5.5): its resolved path, and its `stat` before the read,
+/// or null when the file could not be stat'ed (missing, for one).
+pub const TextDependency = struct { path: []const u8, stat: ?Io.File.Stat };
+
 pub const Options = struct {
-    /// Explicit text assets, copied with this allocator for the project watcher.
-    text_dependencies: ?struct { allocator: Allocator, paths: *std.ArrayList([]const u8) } = null,
+    /// Explicit text assets, copied with this allocator for the project
+    /// watcher, each with the `stat` taken before its bytes were read.
+    text_dependencies: ?struct { allocator: Allocator, list: *std.ArrayList(TextDependency) } = null,
     /// Worker count, at least 1. `1` runs on the calling thread.
     jobs: u32,
     /// `jobs` is a ceiling rather than a request: it is the machine's CPU
@@ -237,16 +255,9 @@ pub const Options = struct {
     /// `beni fmt --migrate-cons` (hidden): write each file's `::` chains in
     /// the list syntax and touch nothing else (`Format.migrateCons`).
     migrate_cons: bool = false,
-    /// `beni fmt --migrate-lambda` (hidden): write the `\` that begins
-    /// every lambda as `λ` and touch nothing else (`Format.migrateLambda`).
-    migrate_lambda: bool = false,
-    /// `beni fmt --migrate-unicode` (hidden): write every old ASCII
-    /// spelling as its symbol and every comma tuple type with `×`, and
-    /// touch nothing else (`Format.migrateUnicode`).
-    migrate_unicode: bool = false,
-    /// `beni fmt --migrate-top` (hidden): write `()` as `⊤`, the prelude's
-    /// `Never` as `⊥`, drop `else ⊤`, and delete the `_ = ` of each line
-    /// `top_discards` names (`Format.migrateTop`, frontend.md §11.9).
+    /// Convert accepted ASCII notation to Unicode while formatting.
+    to_unicode: bool = false,
+    /// Drop redundant unit else branches and the unit discards named by `--discards`.
     migrate_top: bool = false,
     /// `beni fmt --migrate-init` (hidden): write the `init = e` of every
     /// program record `init = λ⊤ → e` (`Format.migrateInit`, frontend.md
@@ -404,8 +415,15 @@ pub const Options = struct {
     /// `dump --stage=ownership --ownership=v2`: the check's run of the
     /// checker v2 formats what the dump prints and keeps each module's report
     /// (`ownership2_reports`), so the dump does not run it again (#1193).
-    /// `summaries` false for `--ownership-totals`.
-    ownership_v2_dump: ?struct { summaries: bool } = null,
+    /// `summaries` false for `--ownership-totals`; `short_candidates` for
+    /// the hidden `--ownership-short-candidates` (`Groups.Input`).
+    ownership_v2_dump: ?struct { summaries: bool, below: bool = false, short_candidates: bool = false } = null,
+    /// `--ownership=v3` (`Cli.Common.ownership`): the step 0 prototype of
+    /// research report 110 runs in place of v1 (`src/own3/`). Hidden and
+    /// test-only. `ownership_v3_dump`: the check keeps each module's report
+    /// for `dump --stage=ownership`.
+    ownership_v3: bool = false,
+    ownership_v3_dump: ?struct { summaries: bool } = null,
     /// `--records-in-place` (`Cli.Build`, R-8.5): the build enforces on any
     /// chain, as an in-place one does, so that every module whose demands
     /// were all accepted has its records written in place. Hidden and
@@ -614,16 +632,23 @@ pub fn init(gpa: Allocator, io: Io, asked: Options) Allocator.Error!Session {
     // a run under `--ownership=v2` reads and writes no cache, so it never
     // installs an entry v1 checked.
     if (options.ownership_v2) session.options.cache = null;
+    // The step 0 prototype writes no cache section and no block of the
+    // checked core: it reads no cache and checks core from source.
+    if (options.ownership_v3) {
+        session.options.cache = null;
+        session.options.no_pack = true;
+    }
     // Enforcement controls diagnostics. Summaries are computed on every
     // module's checking worker while its solved types are still alive.
-    if (options.ownership) if (options.chain) |c| {
-        session.enforce_ownership = options.ownership_everywhere or options.records_in_place or c.inPlace();
-    };
+    if (options.ownership) {
+        session.enforce_ownership = options.ownership_everywhere or options.records_in_place or
+            (if (options.chain) |c| c.inPlace() else false);
+    }
     // A core read from `--core-root` is not the core the pack was checked
     // from, and a run that makes a pack reads only the rows it was handed.
     if (options.pack_out != null) {
         if (options.pack_in) |bytes| session.pack = CorePack.Pack.init(bytes);
-    } else if (options.core_package and options.core_root == null and !options.no_pack) {
+    } else if (options.core_package and options.core_root == null and !session.options.no_pack) {
         session.pack = CorePack.Pack.init(core_pack.bytes);
     }
     session.profile = try Profile.init(gpa, io, .{
@@ -656,6 +681,7 @@ pub fn deinit(session: *Session) void {
     gpa.free(session.compare_keys);
     session.freeOwnershipBlocks();
     session.keys.deinit(gpa);
+    session.entry_plan.deinit(gpa);
     session.checked.deinit(gpa);
     session.resolution.deinit(gpa);
     session.graph.deinit(gpa);
@@ -682,6 +708,11 @@ pub const RunError = error{
 /// Enumerate `paths`, run `phases.per_file` over every file on
 /// `options.jobs` workers, merge, sort, and render diagnostics to `stderr`.
 pub fn run(session: *Session, paths: []const []const u8, phases: Phases, stderr: *Io.Writer) RunError!Summary {
+    // Even an early input failure must not leave facts from an older store.
+    session.entry_plan.reset();
+    // Drop borrowed messages before releasing the previous worker wave.
+    session.diagnostics.clearRetainingCapacity();
+    for (session.workers) |*worker| worker.truncateDiagnostics(session.gpa, 0);
     const gpa = session.gpa;
 
     // 1. Enumerate — serial, sorted, numbered.
@@ -916,14 +947,28 @@ fn isLazy(session: *const Session, file: SourceStore.Index) bool {
 
 /// Whether a manifest of the chain names the platform module `name`, so the
 /// compiler reaches it with no import: the module of `"program"`'s type,
-/// `"markup"`'s runtime `"module"`, its `"vocabulary"`, and the module of
-/// its `"type"` (`boundary.md` §5, §9.2). With no chain, every platform
-/// module is a root.
+/// `"markup"`'s runtime `"module"`, the top-level `"module"` (a runtime
+/// module without markup, §5.2, 2026-11-04), its `"vocabulary"`, and the
+/// module of its `"type"` (`boundary.md` §5, §9.2). With no chain, every
+/// platform module is a root.
 fn isPlatformRoot(session: *const Session, name: []const u8) bool {
     const chain = session.options.chain orelse return true;
     for (chain.layers) |layer| {
         const m = layer.manifest;
+        for (m.entryKinds) |kind| {
+            if (m.program) |program| if (std.mem.eql(u8, program, kind.programType) and
+                (std.mem.eql(u8, kind.runtime, name) or std.mem.eql(u8, moduleOf(kind.programType), name))) return true;
+            if (std.mem.eql(u8, kind.runtime, name)) {
+                // nextWave reached the runtime together with an imported
+                // Program module; retain that implicit edge in Graph's prune.
+                for (session.lowered, 0..) |lowered, fi| {
+                    const file: SourceStore.Index = @fromBackingInt(@intCast(fi));
+                    if (lowered and session.store.package(file) == .platform and std.mem.eql(u8, session.store.moduleName(file), moduleOf(kind.programType))) return true;
+                }
+            }
+        }
         if (m.program) |qualified| if (std.mem.eql(u8, moduleOf(qualified), name)) return true;
+        if (m.module) |module| if (std.mem.eql(u8, module, name)) return true;
         if (m.markup.type) |qualified| if (std.mem.eql(u8, moduleOf(qualified), name)) return true;
         if (m.markup.module) |module| if (std.mem.eql(u8, module, name)) return true;
         if (m.markup.vocabulary) |module| if (std.mem.eql(u8, module, name)) return true;
@@ -971,6 +1016,14 @@ fn nextWave(session: *Session, done: []const SourceStore.Index, out: *std.ArrayL
                 !referencesModule(bir, bir.symbol(imp.module)))) continue;
             try session.lowerNext(waiting.items, local.slice(bir.symbol(imp.module)), out);
         }
+        // An imported worker Program reaches its entry runtime. Merely
+        // declaring a worker kind in the platform must not load that runtime
+        // (or perturb an ordinary build's module order and short names).
+        if (session.options.chain) |chain| for (chain.layers) |layer| for (layer.manifest.entryKinds) |kind| {
+            if (session.store.package(file) == .platform and std.mem.eql(u8, session.store.moduleName(file), moduleOf(kind.programType))) {
+                try session.lowerNext(waiting.items, kind.runtime, out);
+            }
+        };
         // A minted type is an edge with no import (`Graph.mintedNames`).
         var buffer: [Graph.minted_count]InternPool.WellKnown = undefined;
         for (Graph.mintedNames(bir, &buffer)) |w| try session.lowerNext(waiting.items, @tagName(w), out);
@@ -1127,7 +1180,7 @@ fn readAppManifest(session: *Session) RunError!void {
 }
 
 fn enumerateCore(session: *Session) RunError!void {
-    if (!session.options.core_package) return;
+    if (!session.options.core_package or session.core_enumerated) return;
     const gpa = session.gpa;
     if (session.options.core_root) |dir| {
         session.store.addPath(gpa, session.io, dir, dir, .core) catch |err| switch (err) {
@@ -1137,6 +1190,7 @@ fn enumerateCore(session: *Session) RunError!void {
                 return error.InputPath;
             },
         };
+        session.core_enumerated = true;
         return;
     }
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
@@ -1144,6 +1198,7 @@ fn enumerateCore(session: *Session) RunError!void {
         const p = std.fmt.bufPrint(&buffer, "{s}/{s}", .{ core_package.dir, f.rel }) catch return error.OutOfMemory;
         try session.store.addEmbedded(gpa, p, core_package.dir.len + 1, .core, f.source);
     }
+    session.core_enumerated = true;
 }
 
 /// Whether `file` may write `equatable` (checker.md Appendix A): it is in
@@ -1288,10 +1343,7 @@ fn parsePhase(session: *Session, worker: *Worker, file: SourceStore.Index) anyer
     for (tree.errors) |item| {
         // `fmt --migrate-cons` is the fix for these: it rewrites them.
         if (session.options.migrate_cons and item.code == .cons_removed) continue;
-        if (session.options.migrate_lambda and item.code == .backslash_lambda_removed) continue;
-        if (session.options.migrate_unicode and (item.code == .ascii_symbol_removed or item.code == .tuple_type_removed)) continue;
         if (session.options.migrate_let and item.code == .let_removed) continue;
-        if (session.options.migrate_top and item.code == .unit_spelling_removed) continue;
         message.clearRetainingCapacity();
         try ParseDiagnostics.message(item, text, line_starts, &message.writer);
         try worker.report(
@@ -1832,9 +1884,6 @@ fn formatPhase(session: *Session, worker: *Worker, file: SourceStore.Index) anye
     if (session.artifacts.lexDiagnostics(file).len != 0) return;
     const tree = session.artifacts.ast(file);
     if (tree.errors.len != 0 and !(session.options.migrate_cons and Format.onlyConsRemoved(tree)) and
-        !(session.options.migrate_lambda and Format.onlyBackslashLambdas(tree)) and
-        !(session.options.migrate_unicode and Format.onlyUnicodeRemoved(tree)) and
-        !(session.options.migrate_top and Format.onlyUnitRemoved(tree)) and
         !(session.options.migrate_let and Format.onlyLetRemoved(tree))) return;
 
     const gpa = session.gpa;
@@ -1937,15 +1986,8 @@ fn formatPhase(session: *Session, worker: *Worker, file: SourceStore.Index) anye
             try worker.report(session, file, found.code, at, at, message.written());
             return;
         }
-    } else if (session.options.migrate_unicode) {
-        const problem = Format.migrateUnicode(
-            worker.arena.allocator(),
-            tree,
-            session.artifacts.tokens(file),
-            session.artifacts.comments(file),
-            text,
-            &out.writer,
-        ) catch |err| switch (err) {
+    } else if (session.options.to_unicode) {
+        const problem = Format.toUnicode(worker.arena.allocator(), tree, session.artifacts.tokens(file), session.artifacts.comments(file), text, session.store.lineStarts(file), &out.writer) catch |err| switch (err) {
             error.SyntaxErrors => {
                 out.deinit();
                 return;
@@ -1954,47 +1996,11 @@ fn formatPhase(session: *Session, worker: *Worker, file: SourceStore.Index) anye
             else => |e| return e,
         };
         if (problem) |found| {
-            // frontend.md §11.8: the file is left alone and named.
             out.deinit();
-            const line_starts = session.store.lineStarts(file);
-            const at = diagnostic.position(line_starts, text, found.start);
+            const at = diagnostic.position(session.store.lineStarts(file), text, found.start);
             var message: Io.Writer.Allocating = .init(gpa);
             defer message.deinit();
-            if (found.code) |code| {
-                try message.writer.print(
-                    "`beni fmt --migrate-unicode` left this file alone: with its symbols written in Unicode it does not parse ({t} here). Rewrite it by hand.",
-                    .{code},
-                );
-                try worker.report(session, file, code, at, at, message.written());
-            } else {
-                try message.writer.writeAll(
-                    "`beni fmt --migrate-unicode` left this file alone: this tuple type holds a comment, which joining its elements with `×` would have to move. Write it with `×` by hand, placing the comment yourself.",
-                );
-                try worker.report(session, file, .unexpected_token, at, at, message.written());
-            }
-            return;
-        }
-    } else if (session.options.migrate_lambda) {
-        const problem = Format.migrateLambda(worker.arena.allocator(), tree, session.artifacts.tokens(file), text, &out.writer) catch |err| switch (err) {
-            error.SyntaxErrors => {
-                out.deinit();
-                return;
-            },
-            error.WriteFailed => return error.OutOfMemory,
-            else => |e| return e,
-        };
-        if (problem) |found| {
-            // The rewrite does not parse (frontend.md §11.4): the file is
-            // left alone and named, with where the re-parse stopped.
-            out.deinit();
-            const line_starts = session.store.lineStarts(file);
-            const at = diagnostic.position(line_starts, text, found.start);
-            var message: Io.Writer.Allocating = .init(gpa);
-            defer message.deinit();
-            try message.writer.print(
-                "`beni fmt --migrate-lambda` left this file alone: with its lambdas written `λ` it does not parse ({t} here). Rewrite its lambdas by hand.",
-                .{found.code},
-            );
+            try message.writer.print("`beni fmt --to-unicode` left this file alone: the rewritten text does not parse ({t}). Convert it by hand.", .{found.code});
             try worker.report(session, file, found.code, at, at, message.written());
             return;
         }
@@ -2516,6 +2522,9 @@ fn computeKeys(session: *Session, reported: []const bool) RunError!void {
         &session.interner,
         .{
             .build_id = session.build_id_bytes,
+            .entry_constructors = try session.entryConstructors(worker.arena.allocator()),
+            .entry_roles = try session.entryWireKey(worker.arena.allocator()),
+
             .informational = session.options.informational,
             .explain = session.options.explain,
             .pattern_budget = session.options.pattern_budget,
@@ -2566,6 +2575,68 @@ fn compilerBuildId(override: ?[]const u8) [16]u8 {
 /// every spawn: `std.Thread.SpawnConfig`'s default is nowhere near it.
 pub const check_stack_size = Check.stack_size;
 
+/// Raw constructor selectors are only an early cycle-analysis input. Their
+/// checked identities and signatures are validated by Emit's entry contract.
+/// Metadata roots alone do not activate Wire. An application's dependency
+/// graph must actually reach a kind's Program module before any module runs
+/// the Wire pass or hashes its additional representation ABI.
+fn wireKindUsed(session: *const Session, a: Allocator, kind: @import("js/Manifest.zig").EntryKind) Allocator.Error!bool {
+    if (kind.launches.len == 0) return false;
+    const has_wire = for (kind.parameters) |role| {
+        if (std.mem.eql(u8, role.role, "wire")) break true;
+    } else false;
+    if (!has_wire) return false;
+    return session.entryKindUsed(a, kind);
+}
+
+fn entryKindUsed(session: *const Session, a: Allocator, kind: @import("js/Manifest.zig").EntryKind) Allocator.Error!bool {
+    if (kind.launches.len == 0) return false;
+    const dot = std.mem.lastIndexOfScalar(u8, kind.programType, '.') orelse return false;
+    const name = session.interner.find(kind.programType[0..dot]) orelse return false;
+    const target = session.graph.lookup(.platform, name) orelse return false;
+    const seen = try a.alloc(bool, session.graph.count());
+    defer a.free(seen);
+    @memset(seen, false);
+    var queue: std.ArrayList(Graph.Index) = .empty;
+    defer queue.deinit(a);
+    for (0..session.graph.count()) |mi| {
+        const module: Graph.Index = @fromBackingInt(@intCast(mi));
+        if (session.graph.modulePackage(module) == .app) {
+            seen[mi] = true;
+            try queue.append(a, module);
+        }
+    }
+    while (queue.pop()) |module| {
+        if (module == target) return true;
+        for (session.graph.dependencies(module)) |dependency| {
+            if (seen[dependency.int()] or session.graph.modulePackage(dependency) == .core) continue;
+            seen[dependency.int()] = true;
+            try queue.append(a, dependency);
+        }
+    }
+    return false;
+}
+
+fn entryWireKey(session: *const Session, a: Allocator) Allocator.Error![]const u8 {
+    const chain = session.options.chain orelse return "";
+    var kinds: std.ArrayList(@import("js/Manifest.zig").EntryKind) = .empty;
+    for (chain.layers) |layer| for (layer.manifest.entryKinds) |kind| {
+        if (try session.wireKindUsed(a, kind)) try kinds.append(a, kind);
+    };
+    if (kinds.items.len == 0) return "";
+    return std.json.Stringify.valueAlloc(a, kinds.items, .{});
+}
+
+fn entryConstructors(session: *const Session, a: Allocator) Allocator.Error![]const []const u8 {
+    const chain = session.options.chain orelse return &.{};
+    var out: std.ArrayList([]const u8) = .empty;
+    for (chain.layers) |layer| for (layer.manifest.entryKinds) |kind| {
+        if (!try session.entryKindUsed(a, kind)) continue;
+        for (kind.constructors) |c| try out.append(a, c.name);
+    };
+    return out.toOwnedSlice(a);
+}
+
 fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEntry.Loaded, cutoff: *Check.Cutoff) RunError!Check {
     var ins = try Enforce.inputs(session.gpa, session, cached);
     defer ins.deinit(session.gpa);
@@ -2585,6 +2656,11 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
     var ins2: Enforce2.Inputs = if (session.options.ownership_v2) try Enforce2.inputs(session.gpa, session) else .{ .birs = &.{}, .names = &.{}, .ranks = &.{}, .rank_names = &.{} };
     defer if (session.options.ownership_v2) ins2.deinit(session.gpa);
     const ownership2: Enforce2.Context = .{ .session = session, .ins = &ins2 };
+    // The step 0 prototype's inputs, under `--ownership=v3`.
+    var ins3: Enforce3.Inputs = if (session.options.ownership_v3) try Enforce3.inputs(session.gpa, session) else .{ .birs = &.{}, .names = &.{}, .ranks = &.{}, .rank_names = &.{} };
+    defer if (session.options.ownership_v3) ins3.deinit(session.gpa);
+    if (session.options.ownership_v3) session.ownership3 = try Enforce3.State.init(session.gpa, session.graph.count());
+    const ownership3: ?Enforce3.Context = if (session.ownership3) |state| .{ .session = session, .ins = &ins3, .state = state } else null;
     const Runner = struct {
         session: *Session,
         quiet: []const bool,
@@ -2592,6 +2668,9 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
         cutoff: *Check.Cutoff,
         ownership: *const Enforce.Context,
         ownership2: *const Enforce2.Context,
+        ownership3: ?*const Enforce3.Context,
+        entry_constructors: []const []const u8,
+        entry_kinds: []const @import("js/Manifest.zig").EntryKind,
         result: Check.Error!Check = undefined,
 
         fn go(r: *@This()) void {
@@ -2605,9 +2684,12 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
                 r.session.resolution.provenance,
                 &r.session.interner,
                 .{
-                    .ownership = if (r.session.options.ownership_v2) null else r.ownership,
+                    .ownership = if (r.session.options.ownership_v2 or r.session.options.ownership_v3) null else r.ownership,
                     .ownership2 = if (r.session.options.ownership_v2) r.ownership2 else null,
+                    .ownership3 = r.ownership3,
                     .profile = &r.session.profile,
+                    .entry_constructors = r.entry_constructors,
+                    .entry_kinds = r.entry_kinds,
                     .keep_stores = r.session.options.keep_type_stores,
                     .informational = r.session.options.informational,
                     .explain = r.session.options.explain,
@@ -2624,7 +2706,19 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
             );
         }
     };
-    var runner: Runner = .{ .session = session, .quiet = quiet, .cached = cached, .cutoff = cutoff, .ownership = &ownership, .ownership2 = &ownership2 };
+    const entry_constructors = try session.entryConstructors(session.gpa);
+    defer session.gpa.free(entry_constructors);
+    var kinds: std.ArrayList(@import("js/Manifest.zig").EntryKind) = .empty;
+    defer kinds.deinit(session.gpa);
+    if (session.options.chain) |chain| for (chain.layers) |layer| for (layer.manifest.entryKinds) |kind| {
+        if (try session.wireKindUsed(session.gpa, kind)) {
+            for (kind.parameters) |role| for (role.path) |field| {
+                _ = try session.interner.getOrPut(session.gpa, field);
+            };
+            try kinds.append(session.gpa, kind);
+        }
+    };
+    var runner: Runner = .{ .session = session, .entry_kinds = kinds.items, .entry_constructors = entry_constructors, .quiet = quiet, .cached = cached, .cutoff = cutoff, .ownership = &ownership, .ownership2 = &ownership2, .ownership3 = if (ownership3) |*c| c else null };
     // A build with no threads checks here: its main stack is sized for it
     // (fast-compiler.md §10, *A build with no threads*).
     if (builtin.single_threaded) {
@@ -3271,7 +3365,7 @@ fn lookupSource(context: *const anyopaque, d: *const diagnostic.Diagnostic) ?[]c
     }
     // An ownership message holds its own places (`ownership-checker.md` §28.6).
     switch (d.code) {
-        .list_still_used, .top_level_list_changed, .view_changes_model, .list_may_be_shared, .record_still_used, .top_level_record_changed, .record_may_be_shared => return null,
+        .list_still_used, .top_level_list_changed, .view_changes_model, .list_may_be_shared, .record_still_used, .top_level_record_changed, .record_may_be_shared, .comparison_changes_value => return null,
         else => {},
     }
     const index = session.store.find(d.span.file) orelse return null;
@@ -3433,7 +3527,13 @@ fn loadTextImports(session: *Session) Allocator.Error!void {
             const source = session.store.bytes(file);
             const lines = session.store.lineStarts(file);
             const pos = diagnostic.position(lines, source, start);
-            const end = diagnostic.position(lines, source, start + 1);
+            // The span is the whole literal: one line, no interpolation
+            // (the parser's rule), so its end is the first unescaped quote.
+            var stop: usize = start + 1;
+            while (stop < source.len and source[stop] != '"' and source[stop] != '\n') : (stop += 1) {
+                if (source[stop] == '\\') stop += 1;
+            }
+            const end = diagnostic.position(lines, source, @intCast(@min(stop + 1, source.len)));
             var problem: ?[]const u8 = null;
             if (path.len == 0 or std.mem.indexOfScalar(u8, path, 0) != null) {
                 problem = "The text import path must be nonempty and cannot contain NUL.";
@@ -3442,9 +3542,12 @@ fn loadTextImports(session: *Session) Allocator.Error!void {
                 defer gpa.free(resolved);
                 const embedded = session.store.isEmbedded(file) and !std.fs.path.isAbsolute(path);
                 if (!embedded) if (session.options.text_dependencies) |deps| {
+                    // Stat BEFORE the read: an edit after this stat moves the
+                    // watcher's digest, so a build never misses it.
+                    const stat: ?Io.File.Stat = Io.Dir.cwd().statFile(session.io, resolved, .{}) catch null;
                     const owned = try deps.allocator.dupe(u8, resolved);
                     errdefer deps.allocator.free(owned);
-                    try deps.paths.append(deps.allocator, owned);
+                    try deps.list.append(deps.allocator, .{ .path = owned, .stat = stat });
                 };
                 contents.clearRetainingCapacity();
                 if (embedded) {
@@ -3453,6 +3556,8 @@ fn loadTextImports(session: *Session) Allocator.Error!void {
                     } else problem = "This text import is not included in the compiler's embedded package.";
                 } else @import("fs_read.zig").readFile(session.io, Io.Dir.cwd(), resolved, gpa, &contents, .limited(std.math.maxInt(u32))) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
+                    error.FileNotFound => problem = try std.fmt.allocPrint(session.workers[0].arena.allocator(), "I cannot find the file '{s}'. The path is relative to the folder of this file.", .{path}),
+                    error.IsDir => problem = try std.fmt.allocPrint(session.workers[0].arena.allocator(), "'{s}' is a folder. A text import names one file.", .{path}),
                     else => problem = try std.fmt.allocPrint(session.workers[0].arena.allocator(), "I cannot read the text import '{s}': {t}.", .{ path, err }),
                 };
                 if (problem == null and !std.unicode.utf8ValidateSlice(contents.items))

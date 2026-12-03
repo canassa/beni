@@ -4,15 +4,18 @@
 //!
 //! ```
 //! "BENIKEY\x00"           8       magic
-//! key_version: u32                6 — core_surface over the implicit core
-//!                                 modules (5: no checker id; 4: `v2` checks core;
+//! key_version: u32                7 — text imports in source_hash (6:
+//!                                 core_surface over the implicit core
+//!                                 modules; 5: no checker id; 4: `v2` checks core;
 //!                                 3: the checker id; 2: the cutoff)
 //! build_id: [16]u8                the compiler build id (`src/build_id.zig`),
 //!                                 the compiler-identity component
 //! package: u8                     SourceStore.Package — app, core or platform
 //! name_len: u32, name             the DOTTED module name ("Json.Decode"), UTF-8
 //! options_len: u32, options       the canonical option string, below
-//! source_hash: [16]u8             over the module's source bytes
+//! source_hash: [16]u8             over the module's source bytes, and over
+//!                                 its text imports' paths and bytes when
+//!                                 it has any (`textSourceHash`)
 //! sibling_hash: [16]u8            over its sibling .js, or 16 zero bytes when
 //!                                 it declares no `foreign`
 //! core_surface: [16]u8            over the implicit core modules' sorted
@@ -112,7 +115,10 @@ pub const magic = "BENIKEY\x00";
 /// **6** (`fast-compiler.md` §8, amended 2026-10-01): `core_surface` is over
 /// the implicit core modules (`Graph.implicit_core`) rather than all of core,
 /// because a build checks only the core modules it reaches.
-pub const key_version: u32 = 6;
+/// **7** (`fast-compiler.md` §8, amended 2026-12-03): a module with a
+/// compile-time text import (`language.md` §5.5) hashes its text files into
+/// `source_hash` (`textSourceHash`).
+pub const key_version: u32 = 7;
 
 /// The first recipe: an import contributes its own KEY, and the
 /// core term is `core_epoch` over core's keys. **Nothing is stored under it.**
@@ -459,6 +465,8 @@ pub const Keys = struct {
 pub const Asset = struct { path: []const u8, bytes: []const u8 };
 
 pub const Options = struct {
+    entry_roles: []const u8 = "",
+    entry_constructors: []const []const u8 = &.{},
     build_id: [16]u8,
     informational: bool,
     explain: bool = false,
@@ -559,7 +567,7 @@ fn ownTermsOf(
     const module = graph.module(m);
 
     var options_buffer: [options_buffer_len]u8 = undefined;
-    const option_string = writeOptions(&options_buffer, .{
+    const base_options = writeOptions(&options_buffer, .{
         .core = file.int() < options.lower_core.len and options.lower_core[file.int()],
         .platform = file.int() < options.lower_platform.len and options.lower_platform[file.int()],
         .informational = informationalReaches(options.informational, options.explain, graph.modulePackage(m)),
@@ -567,7 +575,13 @@ fn ownTermsOf(
         .pattern_budget = options.pattern_budget,
         .crossing = options.crossing,
     });
-    // The markup term (`frontend.md` §9.8): a module that writes markup, and
+    const constructor_options = if (options.entry_constructors.len != 0)
+        try std.fmt.allocPrint(scratch, "{s};entry_constructors={s}", .{ base_options, try std.mem.join(scratch, ",", options.entry_constructors) })
+    else
+        base_options;
+    const option_string = if (options.entry_roles.len != 0) try std.fmt.allocPrint(scratch, "{s};entry_roles={s}", .{ constructor_options, options.entry_roles }) else constructor_options;
+    // The markup term (`frontend.md` §9.8):
+    // a module that writes markup, and
     // the vocabulary module, are checked against the chain's markup
     // settings, which reach them through no import — why a module has no
     // vocabulary, and which type is the markup type. Every other module's
