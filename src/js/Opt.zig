@@ -153,8 +153,10 @@ pub fn run(arena: Allocator, ir: *const JsIr) Allocator.Error!Plan {
 /// its effect whether or not anything reads it (`backend.md` §9 item 1, as
 /// amended 2026-09-30). `discarded` are the statements of a `let _ = e` whose
 /// `e` cannot have an effect, which `Lower` wrote as statements with no
-/// binding (`backend.md` §4, *A discarded value is a statement*): dropped
-/// whole, as their `const` was when there was one. `mutable` are the names
+/// binding (`backend.md` §4, *A discarded value is a statement*): dropped,
+/// as their `const` was when there was one, each unless it holds a store
+/// or binds or assigns a name a statement written reads (`keepRead`,
+/// amended 2026-12-03, #2748). `mutable` are the names
 /// of `Js.Ref`s written as a `let` (`Lower.Result.mutable`): a write in
 /// another declaration may rebind one, so no binding whose initialiser reads
 /// one is folded into a later statement.
@@ -173,6 +175,7 @@ pub fn runKeeping(arena: Allocator, ir: *const JsIr, keep: []const Index, discar
         .ir = ir,
         .arena = arena,
         .uses = try arena.alloc(u32, ir.names.len),
+        .kept_uses = try arena.alloc(u32, ir.names.len),
         .use_at = try arena.alloc(Opt.Use, ir.names.len),
         .decls = try arena.alloc(u32, ir.names.len),
         .binds = try arena.alloc(u32, ir.names.len),
@@ -218,12 +221,37 @@ pub fn runKeeping(arena: Allocator, ir: *const JsIr, keep: []const Index, discar
     // A statement that runs a store of a record update written in place
     // is the update, never an unused pure value (`ownership-checker.md`
     // §31.10, *The optimiser barrier*).
-    for (discarded) |node| if (node.int() < ir.nodes.len and !try ir.holdsStore(arena, &o.stack, node)) o.drop(node);
+    o.listed = try arena.alloc(u32, (ir.nodes.len + 31) / 32);
+    @memset(o.listed, 0);
+    for (discarded) |node| if (node.int() < ir.nodes.len and !try ir.holdsStore(arena, &o.stack, node)) {
+        o.listed[node.int() / 32] |= @as(u32, 1) << @intCast(node.int() % 32);
+        o.drop(node);
+    };
+
+    // A discarded statement of the module body may bind or assign a name
+    // another top-level statement reads, which the counts below, one
+    // top-level statement at a time, do not see: only an expression
+    // statement there goes.
+    for (ir.extraSlice(ir.body, Index)) |top| if (o.isListed(top) and ir.tag(top) != .expr_stmt) {
+        const bit = @as(u32, 1) << @intCast(top.int() % 32);
+        o.listed[top.int() / 32] &= ~bit;
+        o.dropped[top.int() / 32] &= ~bit;
+    };
 
     for (ir.extraSlice(ir.body, Index)) |top| {
-        o.current += 1;
-        o.binders.clearRetainingCapacity();
-        try o.countStmt(top);
+        // A discarded statement goes only when nothing kept reads what it
+        // binds or assigns (`keepRead`): the statements one value was
+        // written as are listed apart, and a kept one of them (a store) or a
+        // pass after lowering (`Spec` splicing an arm, inlining a store) can
+        // leave a read of a binding listed beside it. Each one kept is
+        // counted again, so what it reads is kept in turn.
+        while (true) {
+            o.current += 1;
+            o.binders.clearRetainingCapacity();
+            o.skipped.clearRetainingCapacity();
+            try o.countStmt(top);
+            if (!try o.keepRead()) break;
+        }
         for (o.binders.items) |stmt| {
             const i = @as(NameIndex, @fromBackingInt(@intCast(ir.data(stmt).lhs))).unwrap() orelse continue;
             if (i < o.binds.len and o.readOf(i, "binds") > 1) o.repeated[stmt.int() / 32] |= @as(u32, 1) << @intCast(stmt.int() % 32);
@@ -254,6 +282,13 @@ const Opt = struct {
     /// over-count is safe and an under-count is not**, which is why a
     /// parameter counts as a read and an assignment target counts as one too.
     uses: []u32,
+    /// The reads of `uses` outside a discarded statement still dropped
+    /// (`listed`): what `keepRead` asks. Every other rule asks `uses`,
+    /// which counts those reads too, so it judges the statements as if
+    /// they were written.
+    kept_uses: []u32,
+    /// How many discarded statements still dropped the count is inside.
+    in_listed: u32 = 0,
     /// The last expression read of each name, recorded by the counting walk.
     /// With exactly one read this is its use, including the list and statement
     /// that evaluate it; no forward search or distance limit is needed.
@@ -312,6 +347,12 @@ const Opt = struct {
     /// emitted one never does.
     imported: []bool,
     dropped: []u32,
+    /// One bit per node: a discarded statement (`runKeeping`'s
+    /// `discarded`) holding no store, still dropped. `keepRead` clears
+    /// the bit of one that binds or assigns a name a statement written reads.
+    listed: []u32 = &.{},
+    /// The discarded statements the last count skipped.
+    skipped: std.ArrayList(Index) = .empty,
     /// One bit per node: a statement a call was moved into (`readsBefore`'s
     /// rule), never dropped for want of a read, though, unlike a `kept` one,
     /// judged by what it does like any other.
@@ -355,6 +396,7 @@ const Opt = struct {
         if (o.stamp[i] == o.current) return;
         o.stamp[i] = o.current;
         o.uses[i] = 0;
+        o.kept_uses[i] = 0;
         o.decls[i] = 0;
         o.binds[i] = 0;
         o.assigned[i] = false;
@@ -370,6 +412,7 @@ const Opt = struct {
         if (i >= o.uses.len) return;
         o.touch(i);
         o.uses[i] += 1;
+        if (o.in_listed == 0) o.kept_uses[i] += 1;
         o.use_at[i] = .{};
     }
 
@@ -406,6 +449,19 @@ const Opt = struct {
     /// `let $t$n;` above an `if`/`else` chain from being dropped out from
     /// under the assignments that fill it.
     fn countStmt(o: *Opt, stmt: Index) Allocator.Error!void {
+        // A discarded statement still dropped is not written: what it reads
+        // is counted, but not as a read of a statement written
+        // (`kept_uses`, which `keepRead` judges by).
+        if (o.isListed(stmt)) {
+            try o.skipped.append(o.arena, stmt);
+            o.in_listed += 1;
+            defer o.in_listed -= 1;
+            return o.countBody(stmt);
+        }
+        return o.countBody(stmt);
+    }
+
+    fn countBody(o: *Opt, stmt: Index) Allocator.Error!void {
         const d = o.ir.data(stmt);
         switch (o.ir.tag(stmt)) {
             .import_stmt => {
@@ -1027,6 +1083,103 @@ const Opt = struct {
         const target = if (o.ir.tag(value) == .ident) o.inlined[value.int()].unwrap() orelse value else value;
         std.debug.assert(o.ir.tag(target) != .ident or o.inlined[target.int()] == .none);
         return target;
+    }
+
+    /// Whether `stmt` is a discarded statement still dropped.
+    fn isListed(o: *const Opt, stmt: Index) bool {
+        const i = stmt.int();
+        return o.listed[i / 32] & (@as(u32, 1) << @intCast(i % 32)) != 0;
+    }
+
+    /// Keep each discarded statement the last count skipped (`skipped`)
+    /// that binds or assigns a name some statement written reads. A name is
+    /// what it binds at its own level, and the root of every name it
+    /// assigns outside a function it makes (one it makes never runs when it
+    /// is dropped); a binding inside one of its blocks is that block's. An
+    /// over-count is safe: a name a compiler-made name repeats keeps it, and
+    /// the output is only longer. True when one was kept.
+    fn keepRead(o: *Opt) Allocator.Error!bool {
+        var kept_any = false;
+        for (o.skipped.items) |stmt| {
+            if (!try o.writesRead(stmt)) continue;
+            const i = stmt.int();
+            const bit = @as(u32, 1) << @intCast(i % 32);
+            o.listed[i / 32] &= ~bit;
+            o.dropped[i / 32] &= ~bit;
+            kept_any = true;
+        }
+        return kept_any;
+    }
+
+    fn writesRead(o: *Opt, stmt: Index) Allocator.Error!bool {
+        switch (o.ir.tag(stmt)) {
+            .const_decl, .let_decl, .func_decl, .gen_decl => if (o.nameRead(@fromBackingInt(@intCast(o.ir.data(stmt).lhs)))) return true,
+            else => {},
+        }
+        const base = o.stack.items.len;
+        defer o.stack.shrinkRetainingCapacity(base);
+        try o.stack.append(o.arena, stmt);
+        while (o.stack.items.len > base) {
+            const node = JsIr.popOperand(&o.stack).?;
+            const d = o.ir.data(node);
+            switch (o.ir.tag(node)) {
+                .arrow, .func_decl, .gen_decl, .import_stmt, .export_stmt, .break_stmt, .continue_stmt => {},
+                .const_decl => try o.stack.append(o.arena, @fromBackingInt(@intCast(d.rhs))),
+                .let_decl => if (@as(Node.OptionalIndex, @fromBackingInt(@intCast(d.rhs))).unwrap()) |v| try o.stack.append(o.arena, v),
+                .return_stmt => if (@as(Node.OptionalIndex, @fromBackingInt(@intCast(d.lhs))).unwrap()) |v| try o.stack.append(o.arena, v),
+                .assign_stmt, .assign => {
+                    if (o.nameRead(o.rootName(@fromBackingInt(@intCast(d.lhs))))) return true;
+                    try o.stack.appendSlice(o.arena, &.{ @fromBackingInt(@intCast(d.lhs)), @fromBackingInt(@intCast(d.rhs)) });
+                },
+                .expr_stmt, .throw_stmt => try o.stack.append(o.arena, @fromBackingInt(@intCast(d.lhs))),
+                .if_stmt => {
+                    const b = o.ir.extraData(@fromBackingInt(@intCast(d.rhs)), JsIr.If);
+                    try o.stack.append(o.arena, @fromBackingInt(@intCast(d.lhs)));
+                    try o.stack.appendSlice(o.arena, o.ir.extraSlice(b.thenBody(), Index));
+                    try o.stack.appendSlice(o.arena, o.ir.extraSlice(b.elseBody(), Index));
+                },
+                .while_true, .block_stmt => try o.stack.appendSlice(o.arena, o.ir.extraSlice(o.ir.subRange(@fromBackingInt(@intCast(d.rhs))), Index)),
+                .for_of => {
+                    const f = o.ir.extraData(@fromBackingInt(@intCast(d.rhs)), JsIr.ForOf);
+                    try o.stack.append(o.arena, f.iterable);
+                    try o.stack.appendSlice(o.arena, o.ir.extraSlice(f.body(), Index));
+                },
+                .switch_stmt => {
+                    try o.stack.append(o.arena, @fromBackingInt(@intCast(d.lhs)));
+                    try o.stack.appendSlice(o.arena, o.ir.extraSlice(o.ir.subRange(@fromBackingInt(@intCast(d.rhs))), Index));
+                },
+                .switch_case => {
+                    if (@as(Node.OptionalIndex, @fromBackingInt(@intCast(d.lhs))).unwrap()) |t| try o.stack.append(o.arena, t);
+                    try o.stack.appendSlice(o.arena, o.ir.extraSlice(o.ir.subRange(@fromBackingInt(@intCast(d.rhs))), Index));
+                },
+                .try_stmt => {
+                    const t = o.ir.extraData(@fromBackingInt(@intCast(d.rhs)), JsIr.Try);
+                    try o.stack.appendSlice(o.arena, o.ir.extraSlice(t.body(), Index));
+                    try o.stack.appendSlice(o.arena, o.ir.extraSlice(t.finalBody(), Index));
+                    try o.stack.appendSlice(o.arena, o.ir.extraSlice(t.catchBody(), Index));
+                },
+                else => try o.ir.pushOperands(o.arena, &o.stack, node),
+            }
+        }
+        return false;
+    }
+
+    /// Whether a statement the last count wrote reads (or assigns) `n`.
+    fn nameRead(o: *Opt, n: NameIndex) bool {
+        const i = n.unwrap() orelse return false;
+        if (i >= o.kept_uses.len) return false;
+        return o.readOf(i, "kept_uses") > 0;
+    }
+
+    /// The name at the root of an assignment target: `x` of `x`, `x.a.b`
+    /// or `x[i]`; `none` for another root.
+    fn rootName(o: *Opt, target: Index) NameIndex {
+        var node = target;
+        while (true) switch (o.ir.tag(node)) {
+            .ident => return @fromBackingInt(@intCast(o.ir.data(node).lhs)),
+            .member, .index_get => node = @fromBackingInt(@intCast(o.ir.data(node).lhs)),
+            else => return .none,
+        };
     }
 
     fn drop(o: *Opt, node: Index) void {

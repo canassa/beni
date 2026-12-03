@@ -1,0 +1,3 @@
+A discarded `case` with a store in an arm (#2748): built again in place under
+the stale-read sanitiser, as shipped, and as a release ships it, against the
+answer recorded under spreads.

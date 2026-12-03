@@ -1,0 +1,37 @@
+-- #2748: a `case` whose value nothing reads, with a record written in place
+-- in one arm (backend.md §4, *A discarded value is a statement*;
+-- ownership-checker.md §31.10, *The optimiser barrier*). The arm's store
+-- keeps the `if`, and the `if` reads `e`, the scrutinee
+-- `List.head [ b, 6 ]`, so release keeps its binding too: it is not dropped
+-- beside the `if` as a pure statement.
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type alias W =
+    xs : List Int
+    n : Int
+
+
+update : {}, Int → Int
+update _ m =
+    case List.head [ m, 6 ] of
+        Just h →
+            w = { xs = [ 7 ], n = 0 }
+            if h < 0 then
+                w2 = { w | n = 1 }
+                ⊤
+
+        Nothing →
+            ⊤
+    m + 1
+
+
+view : Int → Html {}
+view m = <p onClick={{}}>{String.fromInt m}</p>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

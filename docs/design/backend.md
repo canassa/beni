@@ -2406,6 +2406,15 @@ development build and dropped whole by the release optimiser, which `Lower` tell
 `Result.pure_discards` as it tells it the bindings to keep through `effect_keep`. A `let` whose
 pattern binds names is unchanged.
 
+*Amended 2026-12-03 (#2748).* The statements one discarded value is written as are listed one by one,
+and the optimiser drops each listed statement unless it holds a store of a record written in place
+(`ownership-checker.md` §31.10, *The optimiser barrier*) **or binds or assigns a name that a
+statement it keeps reads** (`Opt.keepRead`, to a fixpoint: a statement kept is counted, and what it
+reads is kept in turn). A kept store in an arm, and the specialiser's work after lowering — an arm
+written into the enclosing list when its test folds, a callee's store written into an arm — had left
+a read of a scrutinee binding that was dropped beside it. Reads are counted one top-level statement at a time, so a listed statement of the module body
+that is not an expression statement is kept.
+
 *Amended 2026-10-02 (`language.md` Â§12.2; specified, not built).* A block's **statement** â the BIR
 `let_stmt` â is emitted exactly as `let _ = e` is, by `Lower.discard`, and `findUnobserved` counts
 it among the discarded positions. A block is the `let` it lowers to, and a trailing lambda the

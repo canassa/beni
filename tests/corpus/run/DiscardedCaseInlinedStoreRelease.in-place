@@ -1,0 +1,4 @@
+A discarded `case` whose arm calls a function that writes a record in place,
+inlined by the release specialiser (#2748): built again in place under the
+stale-read sanitiser, as shipped, and as a release ships it, against the
+answers recorded under spreads.
