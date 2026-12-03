@@ -12,6 +12,7 @@ file, so copy from them.
 - `pub type T = A | B` exports the type and its constructors. `pub opaque type T = A | B` exports
   the name only; the constructors stay in the file.
 - Imports come first, one per line. The formatter sorts them. `import M as A` gives an alias.
+  `import "<path>" as <name> : String` reads a text file (`project.md`, *Text files*).
 - `import M exposing (T, A, B, f)` lists each name. List constructors by name beside their type.
   `T(..)` is the error `expected_token`.
 - In scope without an import: the types `Int Float Bool Char String List Maybe Result Order`, the
@@ -291,5 +292,5 @@ pub doubled : List Int → List Int
 doubled xs = List.map xs \x → x * 2
 ```
 
-Sources: `docs/design/language.md` §0, §2, §4, §5, §6.3, §6.4, §6.5, §6.6, §12, Appendix A;
+Sources: `docs/design/language.md` §0, §2, §4, §5, §5.5, §6.3, §6.4, §6.5, §6.6, §12, Appendix A;
 `docs/design/ownership-checker.md` §31.

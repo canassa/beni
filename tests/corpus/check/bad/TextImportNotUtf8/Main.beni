@@ -1,0 +1,8 @@
+-- A text import whose file is not valid UTF-8 (a lone continuation byte)
+-- is `text_import_failed`: no replacement character is put in its place
+-- (language.md §5.5).
+import "./latin1.txt" as notes : String
+
+
+pub size : Int
+size = String.length notes

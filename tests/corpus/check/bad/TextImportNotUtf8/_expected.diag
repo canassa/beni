@@ -1,0 +1,1 @@
+[{"code":"text_import_failed","severity":"error","span":{"file":"tests/corpus/check/bad/TextImportNotUtf8/Main.beni","start":{"line":4,"col":8},"end":{"line":4,"col":22}},"title":"CANNOT IMPORT TEXT","message":"This text import is not valid UTF-8. Save the file as UTF-8; no replacement\ncharacters or newline conversions are applied."}]

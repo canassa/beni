@@ -1,0 +1,7 @@
+-- A text import whose file is missing is `text_import_failed` at the path,
+-- found before anything is emitted (language.md §5.5).
+import "./no-such-file.wgsl" as shader : String
+
+
+pub size : Int
+size = String.length shader

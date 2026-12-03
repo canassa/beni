@@ -152,7 +152,10 @@ same name — already specified in `language.md` §5.4 and load-bearing for §7 
 *Amended 2026-09-30.* A `foreign` value also **declares its rung** — `pure`, `impure` or
 `suspends` — between `foreign` and its name, and the checker infers every beni function's bits
 from those declarations ([`transparent-effects-proposal.md`](transparent-effects-proposal.md)
-§14.1). `pure` means total and non-throwing. The rung is a promise the platform author makes about
+§14.1). `pure` means total and non-throwing. *Amended 2026-11-05 (#1988; specified, not built):*
+of the sibling's own JavaScript; a check a checked build inserts around or after the call, such as a
+scalar `Js.to` test, may still crash, and that failure is not erased by the rung (§4.2's `pure`,
+`backend.md` §16.6). The rung is a promise the platform author makes about
 the sibling, like the arity check 4 counts, and none of the checks below reads the JavaScript to
 test it. The rung describes the declaration's own arrow and its `where` evidence; a beni function
 passed to the sibling is independent of the call until the `sync` step makes such a parameter
@@ -634,7 +637,13 @@ kept by the release optimiser where it is unused (`language.md` §6, *What an op
 assume*). The argument is a function handed to the intrinsic, so it joins nothing
 (`transparent-effects-proposal.md` §14.3, rule 6); unchecked, like every `Js` declaration — the
 caller answers for the promise. Written with a lambda, it is the lambda's body (`backend.md` §4,
-*`Js.pure` is its body*).
+*`Js.pure` is its body*). *Amended 2026-11-05 (#1988, after the second review of #1999; specified,
+not built):* "throws nothing" no longer holds in a checked build. A check the compiler inserts in
+the body (`round`, `sqrt` and `Float.log` are written under `Js.pure`, `language.md` §13.4), or a
+checked `Js.to` (§4.3 (h)), may crash, and that failure **survives `Js.pure`**: it reaches every
+caller, through wrappers, callable aliases and other modules, and an unread call is not dropped.
+`Js.pure` still says "changes nothing an observer can see", so the rung stays `pure`; the failure is
+a separate fact (`backend.md` §16.6, *A checked failure survives `Js.pure`*).
 
 **`suspending : sync (() -> a) -> a`** (suspends, 2026-10-02, `plans/core-in-beni.md` step 2;
 **decided** by the owner the same day) is the body's value, and the opposite promise to `pure`'s:
@@ -651,7 +660,8 @@ lambda, it is the lambda's body (`backend.md` §4, *`Js.suspending` is its body*
 `bitAnd` is `&` — and `typeOf : Value -> Value` and `instanceOf : Value, Value -> Bool`, `typeof v`
 and `v instanceof C`. Each is written in place as its operator. `rem` answers `NaN` for a zero
 divisor and `shiftRightZero` an unsigned number, both of which an `Int` may not hold: the caller
-guards, as `Int32.rem` does.
+guards, as `Int32.rem` does. *Amended 2026-11-05 (#1988):* §4.3 (e): these carry no check in any
+build, and a zero divisor reaching `Int32.rem` crashes a checked build at `Int32.rem`, not here.
 
 **The comparisons, `lt`, `gt`, `le` and `ge`** (pure, specified 2026-10-23, #882; the owner's
 decision of 2026-10-02, `plans/runtime-in-beni.md` step 7) are `a < b`, `a > b`, `a <= b` and
@@ -841,6 +851,132 @@ is not written*). A release build writes no result for a function whose result i
 function a platform receives through `Js.from` — an event handler, a render callback — returns
 `undefined` where a development build returns `null`. A platform's JavaScript never reads what such
 a function returns; a `()` it is handed, and a `()` it returns, may be either.
+
+**`Js.checked`, `Js.cast`, `Js.peek`** (*specified 2026-11-05, not built; #1988, #2079, #2078*), the
+three declarations checked builds add to this module:
+
+| Declaration | Is |
+|---|---|
+| `pub foreign pure checked : ⊤ → bool` | `true` in the development build and under `--release-safe`, `false` under `--release`, written in place as `Js.development` is (§4.3 (f)) |
+| `pub foreign pure cast : returned Value → a` | **`Js.to` to every pass**, with no test in any build (§4.3 (h)) |
+| `pub foreign impure peek : Value, index → Value` | `o[k]` in every build, `undefined` past the end, never bounds-tested: the read that says it may go past the end. `Js.at` is the read that says it does not |
+
+### 4.3 What crosses the wall in a checked build
+
+*Added 2026-11-05 (the owner's #1988, `language.md` §13). Specified, not built. Revised the same day
+after an independent review of #1999, with the owner's decision D2 (`language.md` §13.10).* A
+checked build's guarantee is that every value is true of its type (`language.md` §13.2). Beni's own
+operations can be checked. A value that comes through this wall cannot be, by its type alone:
+`Js.to : Value → a` is an unchecked cast, and §4.2's "the caller answers for the type" was the whole
+of the protection. This section says what "answers for" now means (a)–(g), and what a checked build
+tests on its own (h).
+
+**(a) A read is true, or it is not a read of that type.** A core or platform function that reads a
+host value and hands it to a program at a concrete type states why the value is true of the type:
+the host's specification, or a test in the wrapper. A host read that can answer another shape
+(`undefined`, `null`, a string, a fraction, `NaN`) tests it and answers `Maybe` or a typed error, or
+crashes with a message that names the read. It does not pass the value on. A cast to a type the host
+does not promise is the defect §4.1 describes, and `Html.targetValue` on an element with no `value`
+was one (#1993): `undefined` typed `String` reached a `String` operation, and the page stopped far
+from the cause. *Decided by the owner, 2026-11-05:* **`Html.targetValue : Event → Maybe String`**,
+`Nothing` when the target has no string `value`. A program that knows its target writes the default
+it wants. *Built 2026-11-15:* §9.3's amendment of that date is the as-built text (`onInput` and
+`onChange` keep a `String` payload through `controlValue`).
+
+**(b) An `Int` read from a host.** A host number read at `Int` is whole and in range by the host's
+specification, or the wrapper tests it with `Number.isSafeInteger`, or the wrapper reads it at
+`Float`. `clientX` is a `Float` for this reason. *Amended 2026-11-05, after the third review of
+#1999:* **a `Float` written to a host as a number** is a use as an operand (`language.md` §13.4): the
+wrapper tests that it is finite and crashes, since a host reads `NaN` as `0` with no complaint.
+`Dom.scrollTo` (`platforms/browser/Dom.beni:106`) is the one such public API found.
+
+**(c) An `Int` written to a host.** Every `Int` is in range in a checked build, but a host may take
+less. A wrapper that passes an `Int` to an API that narrows it owns the narrowing: past `2³¹−1`,
+`setTimeout` fires after 1 ms, and `Task.sleep`'s chain of timers is the model. `history.go` takes a
+WebIDL `long`, which is the value modulo `2³²` read as signed 32 bits: `2³²` is `0`, a reload, and
+`2³² + 1` is `1`. A process exit code is taken modulo 256. The wrapper chains, clamps, or answers a
+typed error, and its documentation says which.
+
+**(d) A host call that throws on a program's argument.** Rule 9 stands: each failure the API
+documents is tested first or caught by name, and becomes a typed error. A program-controlled
+argument that reaches a throw with no typed error is a defect in the wrapper, even though the throw
+does take the defect path. The **reproduced** ones, with their host: a `trailer` response header on
+Node 24.19 (#1995); a non-Latin-1 MIME type in Node 24.19's `Headers`, reached by the browser's
+`Http` (#1995); a file input's non-empty `value` in happy-dom and Chrome 153, from `browser` and
+`browser-inline`, including the property writes the markup lowering generates (#2020; fixed
+2026-11-24: the runtimes do not write a non-empty `value` to a file input, `backend.md` §15.3 and
+`browser-inline.md` §8.3, the amendments of that date). Hosts differ:
+workerd (Miniflare, compatibility date 2026-05-18) accepts a Japanese header value that Node rejects,
+and returns 204 for `Worker.text 204 ""`; it accepted `alarmAt` of `M`, of `-1` and `alarmIn` of
+the longest duration. Those predictions of the first draft are withdrawn. A claim about a host names
+the host, its version or compatibility date, and whether it was run. Predictions not yet reproduced
+are listed in #1995 as predictions.
+
+**(e) The `Js` operators carry no check.** `Js.at`'s bounds check is the one exception
+(`language.md` §13.6). `Js.rem`, `Js.lt`, `Js.same`, the bit operators and `Js.get` compile as
+§4.2 says in every build, so core can write a guard with them, and a `foreign` sibling's JavaScript
+is not checked. An arithmetic operator written in core is an ordinary beni operator and is checked,
+in core as in a program. So core may not write `+` at a type that is false: `core/Basics.beni`'s
+`append` and `core/String.beni`'s `append` read two strings as `Int` "only so that `+` can be
+written", and in a checked build that `+` would crash. They use a named unchecked `Js` operation,
+scoped to those bodies (`language.md` §13.9, `backend.md` §16.4).
+
+**(f) `Js.checked`.** `Js.checked ⊤ : bool` (declared in §4.2) is `true` in the development build and under
+`--release-safe`, and `false` under `--release`, written in place as `Js.development` is, with the
+same dropped arm (`backend.md` §4, *`Js.development` is the build's mode*). `Js.development` keeps
+its meaning, the crash screen's: `true` in the development build only. What every checked build
+needs asks `Js.checked`.
+
+**(g) A crash is not caught.** A crash is an `Error`. A `Js.catchIf` test that holds of every
+`Error` would catch it, so a test names a subclass, a `name` or a `code`, as §4.2 asks. `Js.finally`
+stays allowed. A `catchIf` body that runs program code is reviewed as a catch of that code's crash
+too.
+
+**(h) What a checked build tests at the wall.** *Decided by the owner, 2026-11-05 (D2, #1997).*
+
+- **`Js.to` at a scalar type** is tested in a checked build, with **exact** predicates, and a value
+  that fails is a crash that names the read and the type:
+
+  | Type | The test |
+  |---|---|
+  | `Int` | `Number.isSafeInteger(v)`, which `-0` passes |
+  | `Float` | `typeof v === "number"` |
+  | `Int32` | `typeof v === "number" && (v \| 0) === v`, so a fraction, `NaN` and a number past 32 bits fail (`-0` passes, as `-0 \| 0` is `0`) |
+  | `Char` | a string of exactly one code point, a lone surrogate counting as one (`language.md` §13.2) |
+  | `String` | `typeof v === "string"` |
+  | `Bool` | `v === true \|\| v === false` |
+  | `⊤` | nothing: any value is the unit |
+
+  A test with a weaker predicate is a defect: `typeof v === "number"` does not make an `Int32`, and
+  `typeof v === "string"` does not make a `Char`.
+- **A `case` gets a default arm** in a checked build where it has none, which crashes: "a case met a
+  value its type does not admit". It catches a constructor tag that is not the type's.
+- **Trusted escapes.** Core's intentional representation operations, such as `Int32.toInt`,
+  `Int32.fromInt`, the two `append`s and the list protocol's reads, use a separate unchecked
+  spelling, `Js.cast`, which is never tested. It is for a representation change core makes on a value
+  it holds, never for a read from the host: a host read that the exact test would refuse is fixed,
+  not escaped. `platforms/cloudflare/Worker/Object.beni:1292–1297` is such a read: it casts optional
+  error flags (`overloaded`, `durableObjectReset`, `retryable`) to `Bool` and compares with `True`,
+  and an absent flag is `undefined`, which the `Bool` test would refuse. It compares with
+  `Js.same … (Js.from True)` on the host value instead. It is **not the only one**: *corrected
+  2026-11-05, after the third review of #1999,* a logging prototype found 3 365 failing `Bool` reads
+  in `platforms/browser/Rt.beni` (`bubble`'s `Js.get node "disabled"` is a host read, `undefined` on a
+  `<div>`, so as written a click on any element with a handler would crash), and
+  `platforms/browser-inline/Inline.beni:737` casts `Number(data)` of any comment to `Int` before it
+  tests it. The tests are right and those sites change. The sweep of `backend.md` §16.8 step 2
+  (#2078) finds them all before any test is on.
+- **`Js.cast` is `Js.to` to every pass**: the value restriction (`checker-v2.md` §8.4,
+  `Generalize.transparent`), the wild set (§4.2's amendment of 2026-10-20), and the ownership row
+  all treat it as `Js.to`. It differs only in having no test. Moving a site to it changes no byte of
+  `--release` output. A pass that misses it reopens #488's dropped flows.
+- **Aliases and opaque types.** The test reads the instantiated type through an alias. An opaque type,
+  such as `Duration`, is not read through and stays trusted, as a record's fields do.
+- **What stays trusted**, said plainly: this defence is **partial**. It does not test a record's
+  fields or a constructor's payload at a cast, a `Js.to` instantiated at a type variable or a
+  function type, a list's elements, or a value a match never inspects (an irrefutable pattern, a
+  field read, a value passed on). Those rest on the wrapper's own test under (a). **The host audit
+  continues whatever the checks find**: a check turns a lie into a crash with a name; it does not
+  make the API right.
 
 ## 5. `main`, and what a platform provides
 
@@ -3893,6 +4029,28 @@ has). **A release build adds nothing** — the screen's code is in no release bu
 added for it: `True` in a development build, `False` under `--release`, and an `if` on it keeps only
 the branch the build takes, in reachability and in lowering.
 
+- *Amended 2026-11-05 (#1988, `language.md` §13.6; specified, not built):* **a checked build's
+  crash takes this path.** It is an `Error` that no catch names, thrown at the operation, and this
+  section's "development" and "release" read: the screen is in the development build alone, and
+  `--release-safe`, like `--release`, adds nothing. When this was written two paths missed the
+  guards below, and each was a defect to fix, not a limit of the rule (#1994; both fixed, as the
+  amendments of 2026-11-15 and 2026-11-17 after this list say): a fiber's throw under a plain
+  `Browser.program`, where no mount gave `Task.onDefect` its hook, leaves the page running; and a
+  throw while a module loads, such as a top-level value, runs before `run` and shows no screen, in
+  `browser-tea` and in `browser-inline` (happy-dom and Chrome 153). *Amended again the same day,
+  after the review of #1999:* the path covers **every** platform that runs a page, `browser-inline`
+  included, and every place a program's code or the code the markup lowering generates runs: module
+  load, `init`, `update`, `view`, a handler, a render's patch and its generated property writes (a
+  file input's `value` threw `InvalidStateError` there, #2020, fixed 2026-11-24), after-render
+  work and a fiber. A fiber under a program-made `Task.scheduler` was a third path that missed them
+  (#1994): it stopped that scheduler and left the page running. *Decided by the owner, 2026-11-05:*
+  such a scheduler contains nothing, and a defect under it stops the page (`language.md` §13.6);
+  built 2026-11-15 (`transparent-effects-proposal.md` §17.5).
+  `platforms/browser-inline/Inline.beni`'s `prop` (around `:451–482`) and the Zig lowering's property
+  writes are audited with `Rt.beni`'s host wrappers. The Cloudflare development build of a Worker
+  with a Durable Object did not start (`ReferenceError: Rt$$cloudflare_workers is not defined`,
+  Miniflare, compatibility date 2026-05-18; #2019, fixed by #2352, `workers/ObjectDevImport`):
+  startup and host-import emission are part of this inventory.
 - **Where it is caught.** Four guards, each a `Js.finally` whose body ends by noting that it
   completed and whose cleanup stops the page when it did not: the delegated and own listeners'
   `fire` (a handler and the dispatch it starts), the hosted dispatcher (a send from a fiber), the
@@ -5038,7 +5196,7 @@ road to W51's unmount, which closes one root with the same steps 1–3, and is n
 
 **(j) Development and release.** **The teardown is the same in both builds**: finalisers are the
 program's semantics, and a release build behaves exactly as its development build does
-(`language.md` §6). The differences are only what §9.8.10 (c) already makes them: the crash screen,
+(`language.md` §6; *amended 2026-11-05:* for a run in which no check fires, §13.1). The differences are only what §9.8.10 (c) already makes them: the crash screen,
 with its later-throw list and its abandoned-cleanup line, is in no release build (`Js.development`).
 A release build's log is the host's reports of the throws and the one `console.warn` of (f).
 
@@ -8218,7 +8376,9 @@ pub type ServiceError = Unavailable            -- `retryable` is true: the call 
   a Worker. It is prose here and no declaration, so the module is declared once.
 - **One scheduler and one scope per request.** Each request runs on its own scheduler
   (`Task.withScheduler`, #596) and in its own scope, so a fiber never resumes in another request's
-  I/O context — the measured hazard below cannot arise — and a defect fails only its own request:
+  I/O context — the measured hazard below cannot arise — and a defect fails only its own request
+  (*amended 2026-11-05, `language.md` §13.6:* this is what "stops" means on a Worker, a request or
+  an object, and only a platform's `Task.schedulerWith` scheduler contains a defect):
   the throw leaves the request's drain, the host answers the client with 1101, the request's scope
   is closed (its fibers cancelled, their finalisers run), and no other request is touched. **The
   Worker slice therefore depends on #596** before it can be built.
@@ -9637,7 +9797,11 @@ a hole; #1911 checks the order of the two holes. Pinned by `tests/corpus/browser
 *Added 2026-11-05, for issue #2015. Status: normative for the first slice, output captured whole.
 Three choices are the owner's, asked on the dashboard as `node-process-spawn-q1` (the shape of
 (a)), `q2` (the environment, (b)) and `q3` (the kill policy, (d)). All three are decided as
-recommended (Jayson, 2026-11-05); (i) records the answers.* A `node` program cannot start
+recommended (Jayson, 2026-11-05); (i) records the answers. Amended 2026-11-24, for issue #2023:
+(k) gives the child a standard input, a text written and then closed, and (a), (d), (e), (f), (h),
+(i) and (j) each say where it changes them. The shape of (k)'s field is the owner's choice too:
+`child-stdin-q1`, asked on 2026-11-24 and decided on 2026-11-27 (Cesar); (i) records it.* A `node`
+program cannot start
 another program today. Rex web (`jaysonsantos/rex-web`) must call the installed `rex` CLI (`rex ls
 --json`, `rex api call …`) from a beni server. The `node` platform gains one module,
 **`ChildProcess`** (`platforms/node/ChildProcess.beni`), beni over `Js` with no sibling, as `Io` and
@@ -9658,6 +9822,7 @@ pub type alias Command =
     , args : List String     -- each one argument, as it is: no shell reads it
     , cwd : Maybe String     -- the child's working directory; Nothing: the program's own
     , env : Environment      -- the child's environment, (b)
+    , stdin : Input          -- the child's standard input, (k); NoInput by default (2026-11-24)
     , killAfter : Duration   -- the grace between SIGTERM and SIGKILL, (d); 1 s by default
     , maxOutput : Int        -- the most bytes kept of standard output, and of standard error; 16 MiB by default
     }
@@ -9666,6 +9831,10 @@ pub type Environment
     = Inherit                             -- the program's own environment, as it is
     | Extend (List (String × String))     -- the program's own, with these variables set
     | Only (List (String × String))       -- these variables, and no other
+
+pub type Input                            -- (k) (2026-11-24)
+    = NoInput                             -- nothing to read: /dev/null
+    | Text String                         -- a pipe: this text as UTF-8, and then an end of file
 
 pub type alias Output =
     { status : Status
@@ -9706,7 +9875,7 @@ main = Io.run λ⊤ →
 
 A program changes a default with record update: `{ ChildProcess.command "make" [] | cwd = Just
 "build" }`. `command` gives `cwd = Nothing`, `env = Inherit`, `killAfter = Duration.seconds 1` and
-`maxOutput = 16 777 216`. A field a later slice adds gets a default in `command`, so a program that
+`maxOutput = 16 777 216`. *Amended 2026-11-24 (#2023):* and `stdin = NoInput`, (k). A field a later slice adds gets a default in `command`, so a program that
 builds its `Command` with `command` does not change.
 
 **There is no shell, and there is no string form.** `run` calls `spawn(program, args, { shell:
@@ -9723,6 +9892,8 @@ then its own text, written on purpose.
   path is searched (`/bin:/usr/bin` on Linux and macOS; measured on Node 24.19).
 - **Standard input** is `/dev/null` (Node's `"ignore"`): a child that reads it gets an end of
   file at once and never waits for a terminal. Input to the child is a later slice, (j).
+  *Amended 2026-11-24 (#2023):* that slice is (k). Standard input stays `/dev/null` for a command
+  whose `stdin` is `NoInput`, which is every command that does not set it.
 - **The output** of each stream is kept whole, then decoded as UTF-8 when the child has ended;
   an invalid sequence decodes to U+FFFD, and a byte order mark is kept, as the bytes are. More
   than `maxOutput` bytes on either stream is `Err OutputTooLarge`, (e); `maxOutput` is the bound a
@@ -9773,7 +9944,8 @@ not leave the child behind:
    waits for it, and a program that starts the same child again does not meet the first one.
 3. When the child has exited, the platform closes its ends of the two pipes, so a descendant that
    holds them keeps nothing of beni waiting, and drops what was captured: a cancelled fiber gets
-   no value.
+   no value. *Amended 2026-11-24 (#2023):* it closes its end of the input pipe with them, when
+   (k) made one, and drops the text not yet written.
 
 The signal goes to the child's own process, not to a process group: the child is not `detached`
 and stays in beni's process group, so the terminal's Ctrl-C reaches it with the program. A
@@ -9819,6 +9991,8 @@ means the same.
 | any other code, thrown or as an `error` event before the child started | thrown again, whether or not a fiber still waits |
 | an `error` event after the child started (Node's `kill` failed with `EPERM`, say) | thrown again: nothing names it |
 | an `error` event of an output pipe | no listener: Node throws it, a defect |
+| `EPIPE`, an `error` event of the input pipe: the child closed its standard input, or exited, before the platform wrote the whole text, (k) *(2026-11-24)* | not an error: the rest of the text is dropped, and `run` answers as for any child |
+| any other `error` event of the input pipe *(2026-11-24)* | thrown again: nothing names it |
 
 A file with no `#!` line and no format the system knows is run by `/bin/sh` on Linux (`execvp`'s
 `ENOEXEC` rule; measured: a file of bad bytes exits 126, `Ok (Exited 126)`), so `BadExecutable`
@@ -9847,6 +10021,13 @@ not a group leader, (d); a signal exit is a `Status`, (a). Left out of this slic
 handle with streaming output and input (beni has no `Stream`, §17 decision 17); `pipeTo`, which a
 program writes as two `run`s or one `sh -c`; `shell`, by design; `detached`, `unref` and extra
 descriptors; a template-string command, which is a parser of command lines by another name.
+*Amended 2026-11-24 (#2023):* Effect's command takes its standard input as a `Stream` of bytes
+(`CommandInput`, `ChildProcess.ts`), and the Node spawner forks a fiber that runs the stream into
+the child's `stdin` and does not join it (`setupChildStdin`, `NodeChildProcessSpawner.ts`). (k)
+copies both: the input is a part of the command, and the result does not wait for the write.
+Changed: the input is a text written whole, because beni has no `Stream`. What Effect does with a
+write that fails, its source and its tests do not show (`NodeChildProcessSpawner.test.ts` has no
+such case), so (k)'s rule for a child that stops reading is beni's own.
 
 **(g) Order and determinism.** What a program observes depends on the children it starts and on
 the scheduler's FIFO, never on a pid or a timer: `run` gives no pid, the output is whole, and two
@@ -9879,9 +10060,39 @@ none uses `/bin/echo`, which NixOS lacks.
   guard); `ChildProcessShutdown` (`Io.run` ends while a child sleeps 1 000 seconds; the program
   exits at once); `ChildProcessCancelledLatched` (a cancellation latched while masked reaches
   `run`'s wait, and the release alone signals the child; without that, a hang).
+- (k), *added 2026-11-24 (#2023)*: `ChildProcessInput` (a text sent to `/bin/sh -c 'cat'` and
+  read back; text that is not ASCII, and a NUL; a lone surrogate, which an escape of JSON brings
+  into a string, read back as U+FFFD; 1 MiB through `cat`, which shows that the write and the
+  reads do not wait for each other; `NoInput` and `Text ""`, each an end of file at once, and
+  what a child's `[ -c /dev/stdin ]` says of each: a device, and not a device; two
+  children at once, each with its own text; a program that is not found, with an input; a child
+  that reads one line of 1 MiB and exits; a child that exits and reads nothing, with an empty
+  text, with a short text and with 1 MiB; a child that closes its standard input and writes after
+  that; a `Task.timeout` that ends a child with 1 MiB not yet read; `OutputTooLarge` with 1 MiB
+  not yet read). Without the input pipe's `error` listener the program ends at the first child
+  that stops reading 1 MiB, with Node's `Unhandled 'error' event` — checked by hand on the
+  emitted JavaScript. The last two cases show only that a stopped child leaves no error.
+- (k), where a real child shows nothing, or shows it only by a race: `ChildProcessInputFaults`,
+  whose test platform gives its own children in place of `spawn`'s. One says what `spawn` was
+  asked for as its standard input: `ignore` with `NoInput`, `pipe` with `Text ""` and with a
+  text. Its input pipe fails its first write with `EPIPE`, by Node's route, also a write of no
+  bytes (the child that stopped before the `spawn` event of (k)): `Ok`. The child notes each
+  write that it fails, with its length, so the two lines show that the write came: of 0 bytes,
+  and of 4. Its child goes on only when the pipe is closed, so a platform that does not end the
+  pipe of an empty text leaves the program with nothing to wake it. One does not start, and
+  notes a write to its standard input: there is none. One never reads and writes over
+  `maxOutput`, and notes that its input pipe is destroyed before the signal comes. Each of the
+  three fails with its rule broken in the emitted JavaScript, checked by hand. `ChildProcessInputUnknownCode`: the input pipe
+  fails with `ENOMEM`, a code the start's table names and the input pipe's does not: a defect,
+  with a `.crash` golden.
 - The rows with no fixture: `OutputTooLarge`'s clamp to `MAX_STRING_LENGTH` (a string of 512 MiB
   is no test); an `error` event after the start (no program can make Node's `kill` fail); an
-  output pipe's `error` (left to Node).
+  output pipe's `error` (left to Node). *Amended 2026-11-24 (#2023):* and three facts of (k)
+  that are Node's and measured only: a descendant that reads after the child's exit gets an early
+  end of file (how much it reads is the kernel's); Node's `close` does not wait for the input
+  pipe; and Node gives `EPIPE` for the end of an empty text when the child stopped before the
+  `spawn` event (a real child shows that only when the event is held back; the test platform's
+  child of `ChildProcessInputFaults` stands for it).
 
 **(i) The owner's decisions**, taken on the dashboard.
 
@@ -9899,12 +10110,105 @@ none uses `/bin/echo`, which NixOS lacks.
   beni's process group, so Ctrl-C reaches it; process groups wait for #338. Effect's policy, a
   group signal with no `SIGKILL` unless the program asks, was offered and declined. The capture of the output whole, with streaming later, is the issue's own scope and the
 coordinator's instruction of 2026-11-05.
+- `child-stdin-q1`, the shape of (k)'s field: **one field, a type of cases, no input by default**
+  (Cesar, 2026-11-27 08:14:53 UTC): `stdin : Input` with `NoInput` and `Text text`, as `env` has
+  cases. `Text ""` is an empty pipe. `input : String`, where `""` is no input and a program cannot
+  ask for an empty pipe, was offered and recommended, and declined.
 
-**(j) Not in this slice.** Standard input, a `String` written and closed, then a stream (#2023);
+**(j) Not in this slice.** Standard input, a `String` written and closed, then a stream (#2023)
+*(amended 2026-11-24: the `String` is (k)'s `Text`; the stream waits with the handle, #2024, and
+input as bytes is a later case of `Input`, with #335's bytes)*;
 streaming output and a handle (`pid`, `kill`, line by line), which waits for a `Stream` (§17
 decision 17; #2024); process groups and the signals they need (#338); output as bytes (with
 #335's bytes). Windows is not a target of the `node` platform's tests today: its signals are
 emulated and its `PATH` lookup has its own rules, and this section says nothing of it.
+
+**(k) Standard input: a text, written and then closed.** *Added 2026-11-24, for issue #2023. (The
+shape of the field — a type of cases, not a `String` — is the owner's decision `child-stdin-q1`,
+(i).)* The first slice gave every child an empty standard input. A program could not send a
+request body to `rex api call`, or a document to `jq`. `Command` gets a seventh field,
+**`stdin : Input`**, and `command` gives it `NoInput`:
+
+```elm
+pub type Input
+    = NoInput
+    | Text String
+
+ChildProcess.run { ChildProcess.command "jq" [ ".name" ] | stdin = ChildProcess.Text json }
+```
+
+- **`NoInput` is no input.** Standard input is `/dev/null`, as (a) says, and Node makes no pipe.
+  A program that does not set `stdin` gives its child the same file as before.
+- **`Text text` is a pipe: the platform writes the text, and then closes the pipe.** Standard
+  input is a pipe (`stdio[0] = "pipe"`). Node emits a child's `spawn` event only when the child
+  started, and before every other event of that child. On that event the platform calls
+  `child.stdin.end(text, "utf8")`, one time. The child reads the bytes of the text and then an
+  end of file. After a start that failed, the platform writes nothing.
+- **`Text ""` is an empty pipe, and not `NoInput`.** The platform makes the pipe and closes it
+  the same way, with no bytes. The child reads an end of file at once, as it does from
+  `/dev/null`. But the child can see the difference: `/dev/null` is a character device, and a
+  pipe from Node is a socket (measured on Linux, Node 24.19). A tool that reads its standard
+  input only when that is a pipe does different work for the two. So the two cases stay apart,
+  and the program chooses.
+- **The platform writes the text as UTF-8**, the encoding (a) reads the output in. A lone
+  surrogate becomes U+FFFD (`ef bf bd`; measured), as an invalid sequence of the output does. A
+  NUL character is one `00` byte. The input is data and not an argument, so a NUL is not
+  `InvalidArgument`.
+- **`run` does not wait for the write.** It answers on the child's `close` event, as (a) says.
+  Node's `close` does not count the input pipe (measured: the child's `close` can come before the
+  input pipe's own). The platform writes the input and reads the two outputs on one event loop.
+  So a child that writes while it reads does not stop: `cat` gives back 1 MiB, more than a pipe
+  holds.
+- **The text has no bound of its own.** It is a string that the program holds already. Node
+  keeps its bytes until the child reads them, or until the pipe closes.
+
+**A child that does not read all of its input is not an error.** A child can exit, or close its
+standard input, before it reads the whole text. `grep -q` exits at its first match, and that is a
+success. One of three things then happens to the rest of the text. The program gets the same
+answer for each: `Ok`, with the child's status and output, as for any child that started and
+ended.
+
+1. The kernel's buffer takes the whole text. The write succeeds, although nothing reads the text
+   (measured: 10 bytes to a child that only exits give no error). The same 10 bytes are case 2
+   when the child has exited before the platform handles the `spawn` event (measured, with the
+   event held back for 200 ms: `EPIPE` in 60 of 60 runs).
+2. The write fails with **`EPIPE`**, an `error` event of the input pipe (measured: 1 MiB to seven
+   scripts that stop reading, 150 runs each; every run gave `EPIPE` with `syscall: "write"`, and
+   no run gave another code). The platform's listener takes that error by its name and does
+   nothing more: Node dropped the rest of the text. `run` continues to wait for the child. An
+   empty text can fail the same way, although it has no bytes: Node gives `EPIPE` for the end of
+   the pipe of `Text ""` when the child exited, or closed its standard input, before the
+   platform handles the `spawn` event (measured, with the event held back for 200 ms: 60 of 60
+   runs for each of the two children). With the event at once, `Text ""` gave no error (measured:
+   four scripts, 150 runs each).
+3. The child exits first. Node destroys the input pipe at the child's `exit`, with the text not
+   yet written, and reports no error (measured).
+
+Which of the three happens depends on the length of the text, on the size of the kernel's buffer
+and on the order of two events. So the answer does not say how much the child read. A field of
+`Output` or a `RunError` for it would make a program's result depend on a timer, which (g) rules
+out. In case 1 it would also be wrong. The child's status and its output say what the child did.
+With no listener, the `error` event of case 2 ends Node (measured). That is why the platform
+listens.
+
+- **The input pipe has a table of its own, with one name.** `EPIPE` is the failure Node documents
+  for a write that nothing reads (`errors.md`, *Common system errors*), and the only one measured.
+  The platform throws every other error of the input pipe again, (e). A code of the start's table
+  (`ENOMEM`, say) on the input pipe is not a `RunError`. `ECONNRESET` came in no run. The
+  measurements are Linux's, and macOS is not measured. If a host gives another code for a child
+  that stopped reading, `ChildProcessInput` shows it there as a defect, and the table gets a row
+  then.
+- **A descendant that still reads when the child exits gets an early end of file.** Node destroys
+  the input pipe at the child's exit (case 3). A descendant that holds the other end reads only
+  what the kernel had (measured: the child exits at once, and a descendant that reads later gets
+  146 176 of 8 388 608 bytes). The output is the opposite: there a descendant keeps `run`
+  waiting, (a). A program whose descendant must read the whole text makes the child wait for the
+  descendant.
+- **A stopped child.** When (d) stops the child, or `OutputTooLarge` does, the platform closes
+  the input pipe with the output pipes. It drops the text not yet written. A pipe that the
+  platform destroys reports no error.
+- **Not here.** The input as bytes is a later case of `Input`, and waits for #335's bytes. A
+  streamed input waits for a `Stream` and the handle of #2024 (§17 decision 17).
 
 ## Appendix — what is deliberately not done
 

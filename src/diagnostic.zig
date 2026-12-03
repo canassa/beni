@@ -540,6 +540,10 @@ pub const Code = enum {
     /// `<script>` (`boundary.md` §9.4.7, `backend.md` §15.3). The
     /// lowering's, at the markup. Appended 2026-11-07 (#2208).
     trusted_types_sink,
+    /// Appended 2026-12-03 with compile-time text imports (`language.md`
+    /// §5.5): a text import whose file is missing, unreadable or not valid
+    /// UTF-8. The session's, at the import's path.
+    text_import_failed,
     /// A worded declaration of core or a platform whose body reaches no
     /// JavaScript, and whose words claim less than the ownership checker
     /// v3 finds in its body (`ownership-v3-kernel.md` §6 rule 10). The
@@ -552,6 +556,7 @@ pub const Code = enum {
 /// CASE in Elm's register: they name the problem, not the rule.
 pub fn title(code: Code) []const u8 {
     return switch (code) {
+        .text_import_failed => "CANNOT IMPORT TEXT",
         .invalid_utf8 => "INVALID UTF-8",
         .invalid_module_path => "INVALID MODULE PATH",
         .bare_carriage_return => "BARE CARRIAGE RETURN",
