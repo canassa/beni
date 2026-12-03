@@ -15,6 +15,8 @@ const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
 const Trees = @import("Trees.zig");
+const Slots = @import("Slots.zig");
+const SlotWords = @import("SlotWords.zig");
 
 pub const Node = Trees.Node;
 pub const Hit = Trees.Hit;
@@ -25,7 +27,7 @@ pub const Arrival = Trees.Arrival;
 /// depth), then the slot's own node's plain and open arrivals, in the
 /// canonical entries' order (an ancestor first, a plain run before an open
 /// one). Returns the nodes visited.
-pub fn atSlot(t: *const Trees.Table, gpa: Allocator, root: Node, words: []const u32, out: *std.ArrayList(Hit)) Allocator.Error!u32 {
+pub fn atSlot(t: *const Trees.Table, places: *const Place.Table, slots: *const Slots.Table, gpa: Allocator, root: Node, words: []const u32, out: *std.ArrayList(Hit)) Allocator.Error!u32 {
     var n = root;
     var d: usize = 0;
     while (true) : (d += 1) {
@@ -35,8 +37,39 @@ pub fn atSlot(t: *const Trees.Table, gpa: Allocator, root: Node, words: []const 
             return @intCast(d + 1);
         }
         if (t.open(n).len != 0) try out.append(gpa, .{ .depth = @intCast(d), .open = true, .arrivals = t.open(n) });
-        n = t.kidAt(n, words[d]) orelse return @intCast(d + 1);
+        // A row read here also reads the named kids it holds, its own or another's (§2.1).
+        const st = Place.Step.fromWord(words[d]);
+        if (st.isRow()) for (t.kids(n)) |k| {
+            const ks = Place.Step.fromWord(k[0]);
+            if (!ks.isRow() and places.rowHolds(st, ks)) try allBelow(t, gpa, k[1], d + 1, out);
+        };
+        n = t.kidAt(n, words[d]) orelse {
+            // A step the node names no kid for, read from its row: the words go on from here.
+            if (t.rowKid(places, n, words[d])) |r| for ([_][]const Arrival{ t.here(r), t.open(r) }) |run| try rowRun(slots, gpa, run, d, words.len, out);
+            return @intCast(d + 1);
+        };
     }
+}
+
+/// Whether arrival `a` of a row's kid is read whole at a caller's slot: its slot ends in no row,
+/// so it names a field or a value of the row's, and the caller's steps are no steps of it (§2.1).
+pub fn wholeAtRow(slots: *const Slots.Table, a: Arrival) bool {
+    return (a.kind == .param or a.kind == .cb or a.kind == .lent) and !SlotWords.endsInRow(slots.relWords(a.slot));
+}
+
+/// Arrivals `run` of a row's kid at depth `d` of a read of `len` words: each with the words on
+/// from `d`, or, read whole, as an entry at the slot read.
+fn rowRun(slots: *const Slots.Table, gpa: Allocator, run: []const Arrival, d: usize, len: usize, out: *std.ArrayList(Hit)) Allocator.Error!void {
+    for (run, 0..) |a, i| {
+        const whole = wholeAtRow(slots, a);
+        try out.append(gpa, .{ .depth = @intCast(if (whole) len else d), .open = !whole, .arrivals = run[i..][0..1] });
+    }
+}
+
+/// Every arrival at `n` and below it, at depth `d`.
+fn allBelow(t: *const Trees.Table, gpa: Allocator, n: Node, d: usize, out: *std.ArrayList(Hit)) Allocator.Error!void {
+    for ([_][]const Arrival{ t.here(n), t.open(n) }) |run| if (run.len != 0) try out.append(gpa, .{ .depth = @intCast(d), .open = true, .arrivals = run });
+    for (t.kids(n)) |k| try allBelow(t, gpa, k[1], d, out);
 }
 
 /// The node at slot `words` of tree `root`; null when nothing is at or
@@ -54,6 +87,7 @@ pub fn stepKey(places: *const Place.Table, word: u32) [3]u32 {
         const ca = places.ctorArgOf(s);
         return .{ @backingInt(s.kind), ca[0], ca[1] };
     }
+    if (s.isRow()) return .{ @backingInt(s.kind), 0, 0 };
     return .{ @backingInt(s.kind), s.payload, 0 };
 }
 
@@ -179,6 +213,7 @@ pub fn graft(t: *Trees.Table, gpa: Allocator, words: []const u32, n: Node) Ids.I
 /// `a ∪ b`, pointwise (§2.10 *Lattice*): a node's runs are each side's,
 /// merged; each pair of nodes once (`memo`, the caller's).
 pub fn unite(t: *Trees.Table, gpa: Allocator, memo: *Ids.FixedDict(2), a: Node, b: Node, less: Less) Ids.IndexError!Node {
+    if (@import("Mutate.zig").on(.unite_left)) return a;
     if (b == 0 or a == b) return a;
     if (a == 0) return b;
     if (memo.get(.{ a, b })) |n| return n;
@@ -335,11 +370,11 @@ pub fn effectsWithin(t: *const Trees.Table, gpa: Allocator, memo: *Ids.FixedDict
 
 /// Whether effect tree `n` reaches the slot `words` below its root: an
 /// effect at it or below it, or a deep one above it.
-pub fn effectReaches(t: *const Trees.Table, n0: Node, words: []const u32) bool {
+pub fn effectReaches(t: *const Trees.Table, places: *const Place.Table, n0: Node, words: []const u32) bool {
     var n = n0;
     for (words) |w| {
         if (t.open(n).len != 0) return true;
-        n = t.kidAt(n, w) orelse return false;
+        n = t.kidAt(n, w) orelse return t.rowReaches(places, n, w);
     }
     return t.count(n) != 0;
 }
@@ -360,9 +395,11 @@ test "a slot reader walks only its steps, and the entries come in order" {
     const pair = try t.node(gpa, &.{}, &.{}, &k1);
     var k2 = [_][2]u32{ .{ w1, pair }, .{ w2, pair } };
     const top = try t.node(gpa, &.{.{ .kind = .fresh }}, &.{}, &k2);
+    var slots: Slots.Table = .{};
+    defer slots.deinit(gpa);
     var hits: std.ArrayList(Hit) = .empty;
     defer hits.deinit(gpa);
-    try testing.expectEqual(@as(u32, 3), try atSlot(&t, gpa, top, &.{ w2, w1 }, &hits));
+    try testing.expectEqual(@as(u32, 3), try atSlot(&t, &places, &slots, gpa, top, &.{ w2, w1 }, &hits));
     try testing.expectEqual(@as(usize, 1), hits.items.len);
     try testing.expect(hits.items[0].open and hits.items[0].depth == 2 and hits.items[0].arrivals[0].eql(p));
     try testing.expect(at(&t, top, &.{ w1, 99 }) == null);

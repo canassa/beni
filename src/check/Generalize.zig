@@ -30,6 +30,7 @@ const Obligations = @import("Obligations.zig");
 const Solve = @import("Solve.zig");
 const Effects = @import("Effects.zig");
 const Context = @import("Context.zig");
+const Types = @import("Types.zig");
 const Report = @import("Report.zig");
 const EnvFile = @import("Env.zig");
 const Graph = @import("../resolve/Graph.zig");
@@ -518,12 +519,16 @@ pub fn adjustRanks(
         // An escaped variable is already an outer node: I15 lowered its
         // complete owned closure when attaching or lowering its rank.
         // Mutation sites assert each new/lowered dependency. Its own
-        // boundary still walks the set; this one cannot quantify it.
+        // boundary still walks the set; this one cannot quantify it. It is
+        // left unmarked, as an outer node absent from the pool is: at its
+        // own bucket it is settled without a walk, and a walk of a lower
+        // bucket that reaches it lowers it, and its owned closure with it
+        // (`descends`, §39).
         const escaped = store.rank(root) != TypeStore.generalized and store.rank(root) < young and switch (store.content(root)) {
             .flex, .rigid => true,
             else => false,
         };
-        store.setMark(root, if (escaped) visit_mark else young_mark);
+        if (!escaped) store.setMark(root, young_mark);
         e.* = .{ .v = root, .bucket = @min(store.rank(root), young) };
         all_young = all_young and e.bucket == young;
     }
@@ -594,8 +599,12 @@ fn foldOf(content: TypeStore.Content, group_rank: u32) Fold {
 const RankFrame = Walk.RankFrame;
 
 /// Elm's `adjustRank` without recursion. A young node is marked `visit`
-/// BEFORE its successors are walked, because the graph may be cyclic (a
-/// cycle's rank is read mid-walk, as Elm's recursion reads it).
+/// BEFORE its successors are walked, because the graph may be cyclic, and
+/// its rank is set to its group's at the same time. Elm reads a cycle's old
+/// rank mid-walk, but in Elm a cycle is an infinite type; here every method
+/// type rides back to its receiver through `owned` (§4.1), and a receiver
+/// reached from a lower bucket than its own would hand its old, higher rank
+/// to its method type (§39).
 ///
 /// A node's `owned` successors are pushed onto `stacks.rank_kids` when it is
 /// entered, last first, and entered one at a time as they are popped: the
@@ -651,13 +660,14 @@ fn enter(
 ) Error!?u32 {
     const root = store.find(v);
     const mark = store.mark(root);
-    if (mark != young_mark) return settled(store, root, mark, visit_mark, group_rank);
+    if (!descends(store, root, mark, young_mark, visit_mark, group_rank)) return settled(store, root, mark, visit_mark, group_rank);
     store.setMark(root, visit_mark);
+    // Provisional: an `owned` successor that comes back to this node while it
+    // is still being walked reads its group's rank, not its pre-walk one.
+    // The frame's pop writes the final rank, which is no higher.
+    store.setRank(root, group_rank);
     const content = store.content(root);
-    if (isLeaf(content)) {
-        store.setRank(root, group_rank);
-        return group_rank;
-    }
+    if (isLeaf(content)) return group_rank;
     const fold = foldOf(content, group_rank);
     var max = fold.floor;
     const kids = &stacks.rank_kids;
@@ -716,6 +726,22 @@ fn isLeaf(content: TypeStore.Content) bool {
     };
 }
 
+/// Whether the walk enters `root` and walks its successors: a young node,
+/// and an outer variable that carries requirements and is reached from a
+/// bucket lower than its rank. Lowering that variable alone would leave its
+/// method types and dependants above it (I15), and an escaped root is
+/// never walked at its own bucket, so it is walked here, at the group's
+/// rank, as `lowerTo` would walk it (§39).
+fn descends(store: *TypeStore, root: Var, mark: u32, young_mark: u32, visit_mark: u32, group_rank: u32) bool {
+    if (mark == young_mark) return true;
+    if (mark == visit_mark or store.rank(root) <= group_rank) return false;
+    const content = store.content(root);
+    return switch (content) {
+        .flex, .rigid => !isLeaf(content),
+        else => false,
+    };
+}
+
 /// The rank of a node that is not young: one already visited keeps its own
 /// (final, or an ancestor's still being walked), an older one is lowered to
 /// the group's rank at most.
@@ -746,7 +772,7 @@ const Successor = struct {
     pub inline fn add(s: *Successor, c: Var) Error!void {
         const root = s.store.find(c);
         const mark = s.store.mark(root);
-        const rank = if (mark != s.young_mark)
+        const rank = if (!descends(s.store, root, mark, s.young_mark, s.visit_mark, s.group_rank))
             settled(s.store, root, mark, s.visit_mark, s.group_rank)
         else if (isLeaf(s.store.content(root))) blk: {
             s.store.setMark(root, s.visit_mark);
@@ -756,6 +782,89 @@ const Successor = struct {
         if (s.maxes) s.max.* = @max(s.max.*, rank);
     }
 };
+
+/// Step 5 of §8.1, before `quantify`: every two young nodes of `pool` that are
+/// one type — the same head and the same child roots (`Walk.shareHash`) — become
+/// one node, children first, so equal subtrees are one node (checker-v2.md
+/// §8.4, *amended 2026-11-09*). Instantiation copies a scheme once per use,
+/// and a type that holds two uses of one scheme, `( w f, w f )`, would hold two
+/// copies: a chain of n such declarations has a type of 2ⁿ nodes, and every
+/// walk over it — instantiation, rank adjustment, occurs, the type keys, effect
+/// summaries — paid 2ⁿ (#2034). Shared, the scheme is n nodes.
+///
+/// A variable, an `err` and a function or function-holding application keep
+/// their own node: a variable is its identity, and an effect class is keyed
+/// by its node (`Effects.carriesContent`). A node on a cycle is not shared.
+pub fn share(store: *TypeStore, scratch: Allocator, types: *const Types, pool: []const Var, young: u32) Error!void {
+    const cand = store.nextMark();
+    var candidates: usize = 0;
+    for (pool) |v| {
+        const r = store.find(v);
+        if (store.rank(r) < young or store.mark(r) == cand) continue;
+        switch (store.content(r)) {
+            .flex, .rigid, .err => continue,
+            .structure => |flat| if (flat == .func) continue,
+            .alias => {},
+        }
+        if (Effects.carriesContent(types, store.content(r))) continue;
+        store.setMark(r, cand);
+        candidates += 1;
+    }
+    if (candidates < 2) return;
+    const open = store.nextMark();
+    const done = store.nextMark();
+    const Ctx = struct {
+        store: *TypeStore,
+        pub fn hash(c: @This(), v: Var) u64 {
+            return Walk.shareHash(c.store, v);
+        }
+        pub fn eql(c: @This(), a: Var, b: Var) bool {
+            return Walk.shareEql(c.store, a, b);
+        }
+    };
+    const ctx: Ctx = .{ .store = store };
+    var keys: std.HashMapUnmanaged(Var, void, Ctx, std.hash_map.default_max_load_percentage) = .empty;
+    defer keys.deinit(scratch);
+    try keys.ensureTotalCapacityContext(scratch, @intCast(candidates), ctx);
+    const Item = struct { v: Var, expanded: bool };
+    var stack: std.ArrayList(Item) = .empty;
+    defer stack.deinit(scratch);
+    for (pool) |v| {
+        const start = store.find(v);
+        if (store.mark(start) != cand) continue;
+        try stack.append(scratch, .{ .v = start, .expanded = false });
+        while (stack.items.len != 0) {
+            const top = &stack.items[stack.items.len - 1];
+            const r = top.v;
+            if (!top.expanded) {
+                // Pushed twice, and finished (or entered) since.
+                if (store.mark(r) != cand) {
+                    _ = stack.pop();
+                    continue;
+                }
+                top.expanded = true;
+                store.setMark(r, open);
+                var n: u32 = 0;
+                while (Walk.child(store, r, n, .structural)) |c| : (n += 1) {
+                    const cr = store.find(c);
+                    if (store.mark(cr) == cand) try stack.append(scratch, .{ .v = cr, .expanded = false });
+                }
+                continue;
+            }
+            _ = stack.pop();
+            // Every child is final now, unless it is an ancestor still open.
+            var cyclic = false;
+            var n: u32 = 0;
+            while (Walk.child(store, r, n, .structural)) |c| : (n += 1) {
+                if (store.mark(store.find(c)) == open) cyclic = true;
+            }
+            store.setMark(r, done);
+            if (cyclic) continue;
+            const gop = keys.getOrPutAssumeCapacityContext(r, ctx);
+            if (gop.found_existing) store.share(r, gop.key_ptr.*);
+        }
+    }
+}
 
 /// Step 5 of §8.1: every pool member still at the young rank is quantified;
 /// everything below it escaped and joins the pool of the frame at its rank

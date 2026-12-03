@@ -25,6 +25,9 @@
 //! 5. **Obligations.** Every production file's header says which of §2.14's
 //!    obligations it keeps (`Obligations kept here:`), or that it keeps
 //!    none.
+//! 6. **Mutations.** Every rule `Mutate.zig` names to break has a site.
+//! 7. **Registered.** A file with tests is named in `src/beni.zig`'s `own2`:
+//!    an import alone compiles no test of the file into `unit_test`.
 
 const std = @import("std");
 const testing = std.testing;
@@ -47,6 +50,11 @@ const layers = [_]Entry{
     // the chunks, the task queue and their ids, which nothing used, cut.
     .{ .file = "Ids.zig", .layer = 0, .max_lines = 1120 },
     .{ .file = "Counters.zig", .layer = 0, .max_lines = 580 },
+    // Its lines are its table: a line for each rule broken, and its comment.
+    .{ .file = "Mutate.zig", .layer = 0, .max_lines = 420 },
+    .{ .file = "RowSets.zig", .layer = 0, .max_lines = 60 },
+    .{ .file = "WordRun.zig", .layer = 0, .max_lines = 30 },
+    .{ .file = "StepWord.zig", .layer = 0, .max_lines = 90 },
     // §5 says 1 100 since #1345: the fold targets and levels of a read on a
     // cycle, memoised per path.
     // 1 200 since #1253: one position, one name (`levelPaths`, `expandLevels`).
@@ -65,42 +73,71 @@ const layers = [_]Entry{
     .{ .file = "TagTree.zig", .layer = 2, .max_lines = 250 },
     // What a place graph says below a path, split from `Subtree` (#1714).
     .{ .file = "PlaceBelow.zig", .layer = 2, .max_lines = 70 },
+    .{ .file = "LevelCycle.zig", .layer = 2, .max_lines = 35 },
     // One step of a position, the step relation and the index protocol the pairs and the indices share (#1963).
     .{ .file = "Steps.zig", .layer = 2, .max_lines = 190 },
     // A place graph's encoding and equality, split from `Place` (#1714).
     .{ .file = "PlaceIdentity.zig", .layer = 2, .max_lines = 190 },
     .{ .file = "Slots.zig", .layer = 2, .max_lines = 440 },
+    .{ .file = "Replay.zig", .layer = 2, .max_lines = 130 },
+    // One set of the folds above a slot, checked under runtime safety (§2.1, *One below*, #2377).
+    .{ .file = "UpCheck.zig", .layer = 2, .max_lines = 35 },
+    .{ .file = "SlotWords.zig", .layer = 2, .max_lines = 110 },
     // A contract's result trees, hash-consed by node (#1714, §2.10).
     .{ .file = "Trees.zig", .layer = 2, .max_lines = 200 },
     // The readers and the union of result trees, below the contracts (#1714).
     // A read's result slots as a column, for `ReadOff` and `Relation` (#1714).
-    .{ .file = "FoldRead.zig", .layer = 3, .max_lines = 50 },
+    .{ .file = "PastPayload.zig", .layer = 3, .max_lines = 90 },
+    .{ .file = "LevelTargets.zig", .layer = 3, .max_lines = 50 },
+    .{ .file = "PathsTo.zig", .layer = 3, .max_lines = 70 },
+    .{ .file = "Origin.zig", .layer = 3, .max_lines = 20 },
     .{ .file = "Dests.zig", .layer = 3, .max_lines = 200 },
+    // A relative slot's text, below the contracts: `Needs` errors name it too (§2.10).
+    .{ .file = "RelText.zig", .layer = 3, .max_lines = 50 },
     // The identity tree's one normal form, below `Contract` (#1714).
     .{ .file = "Normal.zig", .layer = 3, .max_lines = 40 },
     .{ .file = "Forest.zig", .layer = 3, .max_lines = 380 },
     // Conditions, split from `Contract` (#1714).
     .{ .file = "Conds.zig", .layer = 3, .max_lines = 200 },
+    // The answers occurrence (§2.11.3).
+    .{ .file = "AnsOcc.zig", .layer = 4, .max_lines = 35 },
     .{ .file = "Contract.zig", .layer = 4, .max_lines = 800 },
+    // The anchors of a read below a caller slot (§2.1, *One below*, #2359).
+    .{ .file = "BelowAnchors.zig", .layer = 4, .max_lines = 60 },
     // A whole subtree held as a symbol (#1706): its readers, above `Slots`.
     .{ .file = "Subtree.zig", .layer = 4, .max_lines = 350 },
+    // What an open arrival says at the `⟲`s above it (#2195).
+    .{ .file = "LevelWide.zig", .layer = 4, .max_lines = 80 },
+    // A route to each first arrival, through `PathsTo` (#2192).
+    .{ .file = "StepsTo.zig", .layer = 4, .max_lines = 45 },
     // How large `below(p)` is, split from `Subtree` (#1714).
     .{ .file = "BelowSize.zig", .layer = 4, .max_lines = 80 },
     .{ .file = "Prepass.zig", .layer = 4, .max_lines = 600 },
     // A selection in its one spelling of a subtree (#1714).
     .{ .file = "Canon.zig", .layer = 5, .max_lines = 120 },
+    // Split from `Relation` (#2195): a read at a caller slot.
+    .{ .file = "ArriveAt.zig", .layer = 5, .max_lines = 60 },
     // A set met against a run of slots in one pass, for `Descent` (#1714).
     .{ .file = "MeetRun.zig", .layer = 5, .max_lines = 70 },
     // The environment rows are read in, split from `Rows` (#1752).
     .{ .file = "RowEnv.zig", .layer = 5, .max_lines = 150 },
+    // Which declarations a comparison's walk covers, split from `Groups`.
+    .{ .file = "ComparisonWalks.zig", .layer = 5, .max_lines = 30 },
+    // The arrivals a need meets in the code a caller hands, split from `Needs` (§2.11.3).
+    .{ .file = "NeedArrivals.zig", .layer = 5, .max_lines = 75 },
+    // A plain arrival at a type variable's slot is open, checked (§2.1, *One below*, #2377).
+    .{ .file = "VarOpen.zig", .layer = 5, .max_lines = 30 },
     .{ .file = "Regions.zig", .layer = 5, .max_lines = 450 },
     .{ .file = "ContractText.zig", .layer = 5, .max_lines = 160 },
     // `within`, split from `Contract` (#1991).
     .{ .file = "Within.zig", .layer = 5, .max_lines = 140 },
     // A value's leaf set (#1714): made with the value, read by `Relation`.
     .{ .file = "Leaves.zig", .layer = 5, .max_lines = 600 },
+    .{ .file = "ValueTypes.zig", .layer = 5, .max_lines = 170 },
     // Worded contracts by declaration and places, one footprint a callee (#1714).
     .{ .file = "Worded.zig", .layer = 5, .max_lines = 60 },
+    // A label applied to an `alt` of known codes, one virtual call each (§2.11.3, #2322).
+    .{ .file = "AltCodes.zig", .layer = 5, .max_lines = 115 },
     .{ .file = "Rows.zig", .layer = 6, .max_lines = 320 },
     .{ .file = "Value.zig", .layer = 6, .max_lines = 480 },
     // A code's summary lines, its called contracts' after it (#2028).
@@ -111,14 +148,32 @@ const layers = [_]Entry{
     .{ .file = "Liveness.zig", .layer = 6, .max_lines = 750 },
     // Compatibility for one pair of points, split from `Liveness` (#1685).
     .{ .file = "Ancestry.zig", .layer = 6, .max_lines = 130 },
+    .{ .file = "Pairs.zig", .layer = 6, .max_lines = 215 },
+    // A reference read by steps, by every route of a `⟲`, split from `Relation` (#2192).
+    .{ .file = "RefRead.zig", .layer = 6, .max_lines = 90 },
+    // What a callee's open arrival says at a caller's folds above it (#2223).
+    .{ .file = "CallFolds.zig", .layer = 6, .max_lines = 150 },
+    // A deep need read at the folds above its slot, split from `Needs` (§2.1, *One below*).
+    .{ .file = "NeedFolds.zig", .layer = 6, .max_lines = 35 },
+    // A `fed` answer through the known codes a code's labels run (#2395).
+    .{ .file = "FedThrough.zig", .layer = 6, .max_lines = 150 },
+    // Whether a prepend may answer its base's array, split from `Relation` (§2.3.4, #2325).
+    .{ .file = "Recons.zig", .layer = 6, .max_lines = 135 },
+    // What a known code keeps of what a label hands it (§2.11.3, *a need on a supply*, #2393).
+    .{ .file = "KeepsNot.zig", .layer = 6, .max_lines = 110 },
+    // A call's mixed condition instantiated once, for `PlainReach` (§2.9.1, #2418).
+    .{ .file = "CondOnce.zig", .layer = 6, .max_lines = 50 },
     .{ .file = "Relation.zig", .layer = 7, .max_lines = 1300 },
     .{ .file = "Taken.zig", .layer = 7, .max_lines = 75 },
     .{ .file = "AnswerKeep.zig", .layer = 7, .max_lines = 90 },
+    // What a known code's run keeps of an argument a later run is handed, split from `SelfFed` (#2367).
+    .{ .file = "RunKeeps.zig", .layer = 7, .max_lines = 75 },
     .{ .file = "HeldBy.zig", .layer = 7, .max_lines = 50 },
     // The distinct check's entries and rounds' state, split from `Distinct` (#1714).
     .{ .file = "Entries.zig", .layer = 7, .max_lines = 400 },
     // The atoms a result holds open already, for the read-off (#1716).
     .{ .file = "Held.zig", .layer = 7, .max_lines = 70 },
+    .{ .file = "SupplyKey.zig", .layer = 7, .max_lines = 55 },
     // A call's subtree of atoms read as the callee's node (#1714).
     .{ .file = "AtomGraft.zig", .layer = 7, .max_lines = 70 },
     // The entries' inline order by jump pointers, for `Chains` (#1714).
@@ -132,6 +187,7 @@ const layers = [_]Entry{
     // A write onto a caller's parameter stops there, its targets read off
     // the callee's tree (#1714, §2.11.2).
     .{ .file = "Graft.zig", .layer = 8, .max_lines = 520 },
+    .{ .file = "OneSet.zig", .layer = 8, .max_lines = 40 },
     // A callee's tree and condition taken as the caller's at a call whose
     // arguments are its parameters whole (#1225, #1714, §2.10).
     .{ .file = "CallGraft.zig", .layer = 8, .max_lines = 170 },
@@ -157,28 +213,51 @@ const layers = [_]Entry{
     .{ .file = "Host.zig", .layer = 8, .max_lines = 120 },
     // A callee's `fed` occurrence at a call, split from `Fed` (#1721).
     .{ .file = "FedCall.zig", .layer = 8, .max_lines = 105 },
+    // A known code's run handed its own answer, its separation by induction (#1713).
+    .{ .file = "SelfFed.zig", .layer = 8, .max_lines = 100 },
+    // A label's answers read, and their occurrence decided (§2.11.3).
+    .{ .file = "Answers.zig", .layer = 8, .max_lines = 190 },
+    // An answers occurrence decided at a caller.
+    .{ .file = "AnswerCall.zig", .layer = 8, .max_lines = 120 },
+    // What a check's plain slots may hold, split from `Distinct`.
+    .{ .file = "PlainReach.zig", .layer = 8, .max_lines = 120 },
+    // An entry of the distinct check expanded, split from `Distinct`.
+    .{ .file = "EntryExpand.zig", .layer = 8, .max_lines = 30 },
     // The module's services a walk reads, split from `Walk` (#1758).
     .{ .file = "WalkContext.zig", .layer = 8, .max_lines = 75 },
     // The labels a virtual call's supply comes through, outward, split
     // from `Eval` (#1758, #1760, #1721).
     .{ .file = "LabelChain.zig", .layer = 8, .max_lines = 145 },
+    // What a traversal's supply says, below the labels' chain's readers.
+    .{ .file = "Each.zig", .layer = 8, .max_lines = 120 },
     // A closure's captures in what holds it, beside `Routed` (#1772).
     .{ .file = "Captures.zig", .layer = 8, .max_lines = 55 },
     // A function value in a result: its called code (#2028).
     .{ .file = "Called.zig", .layer = 8, .max_lines = 70 },
+    // A function value that is one closure of the frame through callees' results (#2395).
+    .{ .file = "FnSite.zig", .layer = 8, .max_lines = 110 },
     // A construction over its base, split from `Walk` (#2028).
     .{ .file = "Construction.zig", .layer = 8, .max_lines = 65 },
     // A demand says whether it is a cell operation (#1727).
-    .{ .file = "Walk.zig", .layer = 9, .max_lines = 1240 },
+    // A block takes its result off the pending operands (#2449).
+    .{ .file = "Walk.zig", .layer = 9, .max_lines = 1245 },
     // A function value run by unknown code: the function objects that escape (#1773, #1775, #1776).
     .{ .file = "FnRun.zig", .layer = 9, .max_lines = 250 },
+    // What carries a need, for `NeedLeaves` (§2.11.3).
+    .{ .file = "NeedCarry.zig", .layer = 9, .max_lines = 85 },
+    .{ .file = "AnswerRead.zig", .layer = 9, .max_lines = 40 },
     // One entry of many objects; an answer apart from nothing (#1710,
     // #1711); what an answer may hold (§2.9.2 step 7).
     .{ .file = "Distinct.zig", .layer = 9, .max_lines = 750 },
+    .{ .file = "MovedReq.zig", .layer = 9, .max_lines = 75 },
     // A call's writes projected by the walk, and a set written out (#1714).
     .{ .file = "Routed.zig", .layer = 9, .max_lines = 90 },
+    // A virtual call's record, from `Eval` (#2166).
+    .{ .file = "Virtual.zig", .layer = 9, .max_lines = 70 },
     // What a callee holds across a run of a known code it is handed (#1955).
     .{ .file = "Across.zig", .layer = 9, .max_lines = 60 },
+    // A known code's capture written through a label it applies, split from `Closures` (#2395).
+    .{ .file = "CaptureRuns.zig", .layer = 9, .max_lines = 100 },
     // What a cell callback's write-back makes escape, from `Eval` (#1729, #1955).
     .{ .file = "Stored.zig", .layer = 9, .max_lines = 65 },
     // A cell callback's label, and what it answers: a loan of the cell or
@@ -200,16 +279,25 @@ const layers = [_]Entry{
     .{ .file = "HoldAt.zig", .layer = 10, .max_lines = 140 },
     // The pending operands by clock and key, split from the walk's copies (#1714).
     .{ .file = "Stack.zig", .layer = 10, .max_lines = 380 },
+    // A write of a fold's accumulator, by its slot (§2.11.3).
+    .{ .file = "FedWrite.zig", .layer = 10, .max_lines = 100 },
+    .{ .file = "ByStructure.zig", .layer = 10, .max_lines = 70 },
     // Resolve grew by the passed-on labels' supply judgement (§2.11.3).
     // A supply part judged by its known objects too (#1712).
     // The read-off, split from `Eval` (#1714).
     // Where the read-off puts what it describes, split from `ReadOff` (#1714).
     .{ .file = "Put.zig", .layer = 11, .max_lines = 170 },
+    // The read-off's columns, split from `ReadOff` (§2.10, #2359).
+    .{ .file = "ReadCols.zig", .layer = 11, .max_lines = 55 },
+    // The memo of subtrees described once per place, split from `Put` (#2195).
+    .{ .file = "PutMemo.zig", .layer = 11, .max_lines = 40 },
+    // The stack of subtrees the read-off describes once per place, split from `Put` (#2197).
+    .{ .file = "Building.zig", .layer = 11, .max_lines = 40 },
     // The best-hold descent over a holder DAG, below Resolve (#1714).
     .{ .file = "Descent.zig", .layer = 11, .max_lines = 330 },
     .{ .file = "Deliver.zig", .layer = 11, .max_lines = 300 },
     // A callee's hand-back is an escape too (#1709).
-    .{ .file = "ClosureRuns.zig", .layer = 11, .max_lines = 85 },
+    .{ .file = "ClosureAnswers.zig", .layer = 11, .max_lines = 110 },
     .{ .file = "Closures.zig", .layer = 11, .max_lines = 140 },
     // A store that may hold one object twice escapes the cell's contents (#1984).
     .{ .file = "Contents.zig", .layer = 11, .max_lines = 140 },
@@ -218,28 +306,45 @@ const layers = [_]Entry{
     // What the labels outward of a virtual call add to its demands and to
     // a passed-on label's supplies, from `Eval` and `ReadOff` (#1758, #1721).
     .{ .file = "Outward.zig", .layer = 11, .max_lines = 90 },
+    // A label's need published and discharged (§2.11.3).
+    .{ .file = "Needs.zig", .layer = 11, .max_lines = 260 },
+    // Where a closure with a need goes, split from `Needs` (§2.11.3).
+    .{ .file = "NeedLeaves.zig", .layer = 11, .max_lines = 90 },
     .{ .file = "EntryHeld.zig", .layer = 11, .max_lines = 70 },
     // What a closure's creation asks of its writes, split from `Eval` (#2028).
     .{ .file = "Once.zig", .layer = 11, .max_lines = 60 },
     // What a called code says of what its creation made (#2028).
     .{ .file = "Made.zig", .layer = 11, .max_lines = 55 },
     .{ .file = "SupplyCond.zig", .layer = 11, .max_lines = 90 },
+    // A traversal's supply, derived from the walk (§2.11.3).
+    .{ .file = "Traversal.zig", .layer = 11, .max_lines = 230 },
     // A supplied part judged, split from `Resolve` (§2.11.3, #2013).
     .{ .file = "LaterFunctions.zig", .layer = 11, .max_lines = 40 },
     .{ .file = "Supplied.zig", .layer = 11, .max_lines = 165 },
+    // A row of a supply at a caller that names more (§2.1, #2172).
+    .{ .file = "SplitRow.zig", .layer = 11, .max_lines = 80 },
     // A label's answer in another label's supply (§2.11.3, #2013).
     .{ .file = "SupplyAnswers.zig", .layer = 11, .max_lines = 70 },
+    .{ .file = "ClosureRuns.zig", .layer = 12, .max_lines = 85 },
     .{ .file = "ReadOff.zig", .layer = 12, .max_lines = 1160 },
     .{ .file = "Resolve.zig", .layer = 12, .max_lines = 680 },
     // The conditions of a contract, split from `ReadOff` (#2028).
     .{ .file = "CondsOff.zig", .layer = 12, .max_lines = 120 },
+    // A frame's write of what it handed a label: a need on the supply (§2.11.3, #2393).
+    .{ .file = "HandedWrites.zig", .layer = 12, .max_lines = 175 },
     // Nested codes' captures, split from `Groups` (#2028).
     .{ .file = "CodeCaps.zig", .layer = 12, .max_lines = 90 },
     // A parameter annotated with a type variable, split from `Groups` (#2028).
     .{ .file = "TypeVarParam.zig", .layer = 12, .max_lines = 95 },
+    // A group's codes solved on their own and its local cycles, split from `Groups` (§2.12, #2035).
+    .{ .file = "Peel.zig", .layer = 12, .max_lines = 110 },
     // A module's codes and one declaration's answer, split from `Groups` (#1758).
     .{ .file = "Codes.zig", .layer = 12, .max_lines = 55 },
+    .{ .file = "BlockWords.zig", .layer = 12, .max_lines = 70 },
+    .{ .file = "Callees.zig", .layer = 12, .max_lines = 290 },
     // Evidence terms as function values (#1708).
+    // Which types share one place graph (§2.1, *A family*).
+    .{ .file = "Family.zig", .layer = 12, .max_lines = 260 },
     .{ .file = "Groups.zig", .layer = 13, .max_lines = 1900 },
     // A refused loan's text, split from `Message` (#1991).
     .{ .file = "LoanNote.zig", .layer = 13, .max_lines = 35 },
@@ -247,6 +352,7 @@ const layers = [_]Entry{
     .{ .file = "BlockNames.zig", .layer = 13, .max_lines = 30 },
     // A contract's called contracts in a block (#2028).
     .{ .file = "BlockCalled.zig", .layer = 13, .max_lines = 35 },
+    .{ .file = "BlockStep.zig", .layer = 13, .max_lines = 60 },
     .{ .file = "Block.zig", .layer = 14, .max_lines = 380 },
     .{ .file = "Message.zig", .layer = 14, .max_lines = 280 },
     .{ .file = "Report.zig", .layer = 14, .max_lines = 150 },
@@ -294,6 +400,182 @@ const base_imports = [_]BaseImport{
 const test_imports = [_][]const u8{ "../lex/Tokenizer.zig", "../parse/Parse.zig", "../bir/Lower.zig" };
 
 /// The files that compare no name to a string literal.
+/// `std.mem`'s compares, by the start of their names: a run of words compared with
+/// another, or searched, whatever the spelling.
+const mem_compares = [_][]const u8{ "eql", "startsWith", "endsWith", "order", "lessThan", "indexOf", "lastIndexOf", "find", "containsAtLeast", "containsAtMost", "count", "cut", "trim", "split", "tokenize", "replace" };
+/// Files whose runs of words are no slot's: an event log, a block's words, interned
+/// runs, a place's name set, route sets, a caller's capture ids, a type's places, a site's codes.
+const no_slot_words = [_][]const u8{ "Block.zig", "Callees.zig", "CodeCaps.zig", "Counters.zig", "Enforce.zig", "Kept.zig", "Ownership.zig", "PlaceIdentity.zig", "RouteWalk.zig", "Routes.zig", "RowSets.zig", "Runs.zig", "Twins.zig", "WordRun.zig" };
+/// A line of a file with slots that compares something else, by a needle on the line.
+const not_slots = [_]struct { file: []const u8, needle: []const u8 }{
+    // Parameter, code, value and leaf ids in small lists.
+    .{ .file = "Answers.zig", .needle = "ids, c.code" },
+    .{ .file = "Closures.zig", .needle = "cl.value" },
+    .{ .file = "Distinct.zig", .needle = "js.items, j" },
+    .{ .file = "MovedReq.zig", .needle = "js.items, Contract.occParam(o)" },
+    .{ .file = "Routed.zig", .needle = "js.items, x.j" },
+    .{ .file = "Contract.zig", .needle = "js.items, e.j" },
+    .{ .file = "Walk.zig", .needle = "items.items, c" },
+    // A record's kid ranks, and a row's names: these read one name, no slot.
+    .{ .file = "Walk.zig", .needle = "ranks.items, st.kidWord()" },
+    .{ .file = "Place.zig", .needle = "t.rowNames(row)" },
+    // Tarjan's stack of places.
+    .{ .file = "Place.zig", .needle = "stack.items" },
+    // The canonical order's keys, which rank and name, and tell no slot from another's row.
+    .{ .file = "Slots.zig", .needle = "t.keyOf(a)" },
+    // Whole selections and runs compared as stored: equal words, the same facts, a miss
+    // only says "changed".
+    .{ .file = "Conds.zig", .needle = "a.sel, b.sel" },
+    .{ .file = "Contract.zig", .needle = "t.occsOf(a)" },
+    .{ .file = "Contract.zig", .needle = "t.readsOf(x.reads)" },
+    // A `[*]` among a slot's words: one step, which no row stands for.
+    .{ .file = "Each.zig", .needle = "Place.Step.elem.word()" },
+    .{ .file = "Traversal.zig", .needle = "relWords(a.slot), elem" },
+    // Two arrivals by their slots' ids: one answer run's, one frame's.
+    .{ .file = "Traversal.zig", .needle = "src.?, pass.?" },
+    // The keys are read only with no row among them: `SlotWords.meetsKey` reads the others (§2.1).
+    .{ .file = "PlainReach.zig", .needle = "sliceAsBytes(key" },
+    // A call and its marked selection, compared as stored: an equal run is the same condition, and a
+    // miss only instantiates it again (#2418).
+    .{ .file = "CondOnce.zig", .needle = "sliceAsBytes(key)" },
+};
+/// Files that read a tree's kid by a step word; `Trees.rowKid` or the reason it is not
+/// needed is in each (§2.1, *One rule per reader*). `Forest.at`'s nothing is no reading:
+/// `AtomGraft` and `Relation` read the row by `Forest.atSlot` and `rowKid` beside it.
+const kid_readers = [_][]const u8{ "AtomGraft.zig", "Deliver.zig", "Descent.zig", "Eval.zig", "Forest.zig", "Graft.zig", "Later.zig", "ReadOff.zig", "Relation.zig", "Trees.zig", "Within.zig" };
+
+fn lineAround(text: []const u8, at: usize) []const u8 {
+    const start = if (std.mem.lastIndexOfScalar(u8, text[0..at], '\n')) |nl| nl + 1 else 0;
+    const end = std.mem.indexOfScalarPos(u8, text, at, '\n') orelse text.len;
+    return text[start..end];
+}
+
+/// Which exceptions excused something: a file of `no_slot_words`, a line of `not_slots`.
+const Excused = struct {
+    files: [no_slot_words.len]bool = @splat(false),
+    lines: [not_slots.len]bool = @splat(false),
+};
+
+fn notSlots(name: []const u8, line: []const u8, used: *Excused) bool {
+    for (not_slots, 0..) |x, i| if (std.mem.eql(u8, x.file, name) and std.mem.indexOf(u8, line, x.needle) != null) {
+        used.lines[i] = true;
+        return true;
+    };
+    return false;
+}
+
+/// `text` with each call chain on one line: `std\n.mem\n.eql` is `std.mem.eql`.
+fn joinChains(gpa: std.mem.Allocator, text: []const u8) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(gpa);
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var line_at: usize = 0;
+    var first = true;
+    while (lines.next()) |line| : (first = false) {
+        const t = std.mem.trimStart(u8, line, " ");
+        if (!first and t.len > 1 and t[0] == '.' and std.ascii.isAlphabetic(t[1]) and !isComment(out.items[line_at..])) {
+            try out.appendSlice(gpa, t);
+            continue;
+        }
+        if (!first) try out.append(gpa, '\n');
+        line_at = out.items.len;
+        try out.appendSlice(gpa, line);
+    }
+    return out.toOwnedSlice(gpa);
+}
+
+/// Where the parenthesis opened at `open` closes, or the end of `text`.
+fn closeOf(text: []const u8, open: usize) usize {
+    var depth: usize = 0;
+    for (text[open..], open..) |c, i| {
+        if (c == '(') depth += 1;
+        if (c == ')') {
+            depth -= 1;
+            if (depth == 0) return i;
+        }
+    }
+    return text.len;
+}
+
+/// Whether a call's argument at the start of `text` is a fixed key, an array by address
+/// and never a slice of a run (`&a[0..2].*`).
+fn fixedKey(text: []const u8) bool {
+    if (text.len < 2 or text[0] != '&') return false;
+    const arg = text[0 .. std.mem.indexOfScalar(u8, text, ',') orelse text.len];
+    return std.mem.indexOf(u8, arg, "..") == null and std.mem.indexOf(u8, arg, ".*") == null;
+}
+
+fn refuse(bad: *usize, quiet: bool, comptime fmt: []const u8, args: anytype) void {
+    if (quiet) bad.* += 1 else fail(bad, fmt, args);
+}
+
+/// Refuses, by syntax, a compare of `std.mem` on anything but bytes, reached by name, by an
+/// alias of `std.mem` or of a compare, or by `@field`; `std.meta.eql`; a run of words as bytes;
+/// a deep hash; and a hash map keyed by a slice of words. A file of `no_slot_words` and a line of
+/// `not_slots` say why they may. A loop written by hand, a type alias of the key and a
+/// `std.mem` reached through a struct pass: this catches the likely spellings and proves nothing (§2.1).
+fn wordCompares(gpa: std.mem.Allocator, name: []const u8, raw: []const u8, bad: *usize, quiet: bool, used: *Excused) !void {
+    for (no_slot_words, 0..) |f, i| if (std.mem.eql(u8, f, name)) {
+        var seen: usize = 0;
+        try wordScan(gpa, name, raw, &seen, true, used);
+        used.files[i] = used.files[i] or seen != 0;
+        return;
+    };
+    return wordScan(gpa, name, raw, bad, quiet, used);
+}
+
+fn wordScan(gpa: std.mem.Allocator, name: []const u8, raw: []const u8, bad: *usize, quiet: bool, used: *Excused) !void {
+    const text = try joinChains(gpa, raw);
+    defer gpa.free(text);
+    for ([_][]const u8{ "std.mem;", "std.mem\n", "\").mem;", "\").mem\n", "std.meta.eql", "@field(std", "@field(mem", ".Deep" }) |needle| {
+        var from: usize = 0;
+        while (std.mem.indexOfPos(u8, text, from, needle)) |at| {
+            from = at + needle.len;
+            if (!isComment(lineAround(text, at)) and !notSlots(name, lineAround(text, at), used)) refuse(bad, quiet, "{s}: `{s}` hides a compare of words from this rule: slots go through `SlotWords` (§2.1)", .{ name, needle });
+        }
+    }
+    for ([_][]const u8{ "sliceAsBytes(", "asBytes(" }) |needle| {
+        var from: usize = 0;
+        while (std.mem.indexOfPos(u8, text, from, needle)) |at| {
+            from = at + 1;
+            const line = lineAround(text, at);
+            if (!isComment(line) and !notSlots(name, line, used)) refuse(bad, quiet, "{s}: words as bytes: slots go through `SlotWords` (§2.1)", .{name});
+        }
+    }
+    var from: usize = 0;
+    while (std.mem.indexOfPos(u8, text, from, "HashMap")) |at| {
+        from = at + 1;
+        const line = lineAround(text, at);
+        if (!isComment(line) and std.mem.indexOf(u8, line, "[]const u32") != null and !notSlots(name, line, used)) refuse(bad, quiet, "{s}: a map keyed by a run of words: slots go through `SlotWords` (§2.1)", .{name});
+    }
+    from = 0;
+    while (std.mem.indexOfPos(u8, text, from, "mem.")) |at| {
+        from = at + 4;
+        if (at != 0 and (std.ascii.isAlphanumeric(text[at - 1]) or text[at - 1] == '_')) continue;
+        var e = from;
+        while (e < text.len and (std.ascii.isAlphanumeric(text[e]) or text[e] == '_')) e += 1;
+        const known = for (mem_compares) |c| {
+            if (std.mem.startsWith(u8, text[from..e], c)) break true;
+        } else false;
+        const line = lineAround(text, at);
+        if (!known or isComment(line)) continue;
+        if (e >= text.len or text[e] != '(') {
+            refuse(bad, quiet, "{s}: an alias of `mem.{s}`: slots go through `SlotWords` (§2.1)", .{ name, text[from..e] });
+            continue;
+        }
+        const comma = std.mem.indexOfScalarPos(u8, text, e, ',') orelse continue;
+        const args = text[e..closeOf(text, e)];
+        const cast = std.mem.indexOf(u8, args, "@ptrCast") != null;
+        if ((std.mem.eql(u8, text[e + 1 .. comma], "u8") and !cast) or fixedKey(std.mem.trimStart(u8, text[comma + 1 ..], " ")) or notSlots(name, line, used)) continue;
+        refuse(bad, quiet, "{s}: `mem.{s}` on {s}: slots go through `SlotWords` (§2.1)", .{ name, text[from..e], text[e + 1 .. comma] });
+    }
+}
+
+fn isListed(list: []const []const u8, name: []const u8) bool {
+    for (list) |x| if (std.mem.eql(u8, x, name)) return true;
+    return false;
+}
+
 const no_name_compare = [_][]const u8{ "Eval.zig", "Relation.zig", "Resolve.zig", "Rows.zig" };
 
 /// A `std.mem.eql(u8, …, "literal")` a fenced file is allowed, by file and
@@ -367,7 +649,7 @@ fn importVerdict(file: []const u8, target: []const u8, in_tests: bool) ?[]const 
     const me = layerOf(file) orelse return "not in §5's table";
     if (std.mem.indexOf(u8, target, "own/") != null) return "v1 (src/own/) is frozen and no v2 file reads it";
     if (std.mem.indexOfScalar(u8, target, '/') == null and std.mem.endsWith(u8, target, ".zig")) {
-        if (std.mem.eql(u8, target, "Counters.zig")) return null;
+        if (std.mem.eql(u8, target, "Counters.zig") or std.mem.eql(u8, target, "Mutate.zig")) return null;
         const other = layerOf(target) orelse return "not in §5's table";
         if (other.layer >= me.layer) return "imports go to strictly lower layers (§5)";
         return null;
@@ -455,6 +737,7 @@ test "own2 fences: alias, name comparisons, Cause order, records asserted" {
     try readSources(gpa, testing.io, &sources);
     var bad: usize = 0;
     var used: [literal_allowlist.len]bool = @splat(false);
+    var exceptions: Excused = .{};
     var members: std.ArrayList([]const u8) = .empty;
     defer members.deinit(gpa);
     for (sources.items) |s| {
@@ -489,6 +772,13 @@ test "own2 fences: alias, name comparisons, Cause order, records asserted" {
                 if (!allowed) fail(&bad, "{s}:{d}: a name compared to a string literal in a fenced file (§5)", .{ s.name, n });
             }
         }
+        // A slot's words are compared in `WordRun`/`SlotWords` alone (§2.1).
+        try wordCompares(gpa, s.name, production(s.text), &bad, false, &exceptions);
+        // A tree's kid by a caller's word: each of these files is decided, and a new one
+        // decides too, by `rowKid` or by saying why an exact kid will do (§2.1).
+        for ([_][]const u8{ ".kidAt(", "Forest.at(" }) |needle| if (std.mem.indexOf(u8, production(s.text), needle) != null and !isListed(&kid_readers, s.name)) {
+            fail(&bad, "{s} reads a tree's kid: take `Trees.rowKid` too, or add it to `kid_readers` (§2.1)", .{s.name});
+        };
         // `Facts.Cause` is exactly R-6.3's list, in its order.
         if (std.mem.eql(u8, s.name, "Facts.zig")) {
             members.clearRetainingCapacity();
@@ -529,8 +819,68 @@ test "own2 fences: alias, name comparisons, Cause order, records asserted" {
             fail(&bad, "{s}:{d}: a column read through `items`: read the table's `col`", .{ s.name, n });
         }
     }
+    for (not_slots, exceptions.lines) |x, u| if (!u) fail(&bad, "{s}: the exception `{s}` excuses nothing: remove it", .{ x.file, x.needle });
+    for (no_slot_words, exceptions.files) |f, u| if (!u) fail(&bad, "{s}: `no_slot_words` excuses nothing here: remove it", .{f});
     for (literal_allowlist, used) |a, u| {
         if (!u) fail(&bad, "rules_test.zig: the allowlist entry for {s} (`{s}`) matches nothing: remove it", .{ a.file, a.needle });
+    }
+    try testing.expectEqual(@as(usize, 0), bad);
+}
+
+test "a file with tests is registered, or its tests never run" {
+    const gpa = testing.allocator;
+    var sources: std.ArrayList(Source) = .empty;
+    defer {
+        for (sources.items) |x| {
+            gpa.free(x.name);
+            gpa.free(x.text);
+        }
+        sources.deinit(gpa);
+    }
+    try readSources(gpa, testing.io, &sources);
+    const root = try std.Io.Dir.cwd().readFileAlloc(testing.io, "src/beni.zig", gpa, .limited(1 << 22));
+    defer gpa.free(root);
+    var bad: usize = 0;
+    for (sources.items) |x| {
+        if (!std.mem.startsWith(u8, x.text, "test \"") and std.mem.indexOf(u8, x.text, "\ntest \"") == null and std.mem.indexOf(u8, x.text, "\ntest {") == null) continue;
+        const named = try std.fmt.allocPrint(gpa, "@import(\"own2/{s}\")", .{x.name});
+        defer gpa.free(named);
+        if (std.mem.indexOf(u8, root, named) == null) fail(&bad, "{s} has tests, and `src/beni.zig`'s `own2` does not name it: `unit_test` never compiles them", .{x.name});
+    }
+    try testing.expectEqual(@as(usize, 0), bad);
+}
+
+test "every mutation has a site" {
+    const gpa = testing.allocator;
+    var sources: std.ArrayList(Source) = .empty;
+    defer {
+        for (sources.items) |x| {
+            gpa.free(x.name);
+            gpa.free(x.text);
+        }
+        sources.deinit(gpa);
+    }
+    try readSources(gpa, testing.io, &sources);
+    // Each file read once: a site's name, and how many sites it has.
+    var sites: std.StringHashMapUnmanaged(u32) = .empty;
+    defer sites.deinit(gpa);
+    const mark = ".on(.";
+    for (sources.items) |x| {
+        if (std.mem.eql(u8, x.name, "rules_test.zig") or std.mem.eql(u8, x.name, "Mutate.zig")) continue;
+        var at: usize = 0;
+        while (std.mem.indexOfPos(u8, x.text, at, mark)) |i| {
+            at = i + mark.len;
+            const end = std.mem.indexOfScalarPos(u8, x.text, at, ')') orelse break;
+            const got = try sites.getOrPutValue(gpa, x.text[at..end], 0);
+            got.value_ptr.* += 1;
+        }
+    }
+    var bad: usize = 0;
+    for (std.enums.values(@import("Mutate.zig").Name)) |m| {
+        const name = @tagName(m);
+        if (m == .none or std.mem.startsWith(u8, name, "word_")) continue;
+        const n = sites.get(name) orelse 0;
+        if (n == 0) fail(&bad, "mutation {s}: no site (`src/own2/Mutate.zig`)", .{name});
     }
     try testing.expectEqual(@as(usize, 0), bad);
 }
@@ -540,7 +890,7 @@ test "the layering table has each file once and every layer below the next" {
         for (layers[i + 1 ..]) |b| try testing.expect(!std.mem.eql(u8, a.file, b.file));
         if (i > 0) try testing.expect(layers[i - 1].layer <= a.layer);
     }
-    try testing.expectEqual(@as(usize, 108), layers.len);
+    try testing.expectEqual(@as(usize, 169), layers.len);
     try testing.expectEqual(@as(usize, 21), causes.len);
 }
 
@@ -559,6 +909,39 @@ test "the import verdict refuses back doors and accepts the base layer" {
     try testing.expect(importVerdict("Ids.zig", "Slots.zig", false) != null);
     try testing.expect(importVerdict("Slots.zig", "Facts.zig", false) != null);
     try testing.expect(importVerdict("Shape.zig", "Nowhere.zig", false) != null);
+}
+
+test "a plain compare of words is refused in each spelling the rule knows" {
+    const refused = [_][]const u8{
+        "const mem = std.mem;\nfn f(a: []const u32) bool { return mem.startsWith(u32, a, a); }\n",
+        "fn f(a: []const u32) ?usize { return std.mem.indexOfDiff(u32, a, a); }\n",
+        "fn f(a: []const u32) std.math.Order { return std.mem.order(u32, a, a); }\n",
+        "const same = std.mem.eql;\n",
+        "const m = @import(\"std\").mem;\n",
+        "fn f(a: []const u32) bool { return std.mem.endsWith(u32, a, a); }\n",
+        "fn f(a: []const u32) bool { return std.mem.eql(u8, std.mem.sliceAsBytes(a), std.mem.sliceAsBytes(a)); }\n",
+        "fn f(a: []const u32) bool { return std.mem.eql(Step, a, a); }\n",
+        "fn f(a: []const u32) bool { return std.meta.eql(a, a); }\n",
+        "fn f(a: []const u32) bool { return std.mem.eql(u8, @ptrCast(a), @ptrCast(a)); }\n",
+        "fn f(a: []const u32) bool { return std.mem.eql(u8, std.mem.asBytes(a), std.mem.asBytes(a)); }\n",
+        "fn f(a: []const u32) ?[]const u32 { return std.mem.cutPrefix(u32, a, a); }\n",
+        "fn f(a: []const u32) ?[]const u32 { return std.mem.cutSuffix(u32, a, a); }\n",
+        "fn f(a: []const u32) void { _ = std.mem.cut(u32, a, a); }\n",
+        "const eq = @field(std.mem, \"eql\");\n",
+        "fn f(a: []const u32) bool { return std.mem.eql(u32, &a[0..2].*, &a[0..2].*); }\n",
+        "fn f(h: anytype, a: []const u32) void { std.hash.autoHashStrat(h, a, .Deep); }\n",
+        "fn f(a: []const u32) bool { return std\n    .mem\n    .eql(u32, a, a); }\n",
+        "const M = std.ArrayHashMap([]const u32, u32, Ctx, true);\n",
+    };
+    var used: Excused = .{};
+    for (refused) |text| {
+        var bad: usize = 0;
+        try wordCompares(testing.allocator, "Probe.zig", text, &bad, true, &used);
+        try testing.expect(bad != 0);
+    }
+    var ok: usize = 0;
+    try wordCompares(testing.allocator, "Probe.zig", "fn f(x: [2]u32) bool { return std.mem.eql(u32, &x, &x) or std.mem.eql(u8, \"a\", \"b\"); }\nconst A = std.mem.Allocator;\n", &ok, true, &used);
+    try testing.expectEqual(@as(usize, 0), ok);
 }
 
 test "the enum member reader is exact: extras, order and words inside words fail" {

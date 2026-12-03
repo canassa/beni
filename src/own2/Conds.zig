@@ -11,6 +11,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Slots = @import("Slots.zig");
+const SlotWords = @import("SlotWords.zig");
 
 pub const Rel = Slots.Rel;
 pub const Error = Ids.ChargeError;
@@ -49,6 +50,7 @@ pub const Cond = struct {
     /// parameter at a slot whose steps continue its own (§2.9.1, *A subtree
     /// held whole*).
     pub fn weakerIn(a: Cond, slots: *const Slots.Table, b: Cond) bool {
+        if (@import("Mutate.zig").on(.weaker_always)) return true;
         if (b.no) return true;
         if (a.no) return false;
         outer: for (a.sel) |x| {
@@ -58,7 +60,7 @@ pub const Cond = struct {
             for (b.sel) |y| {
                 if (!isDeep(y) or occParam(y) != occParam(x) or (isApart(y) and !isApart(x))) continue;
                 const yw = slots.relWords(occRel(y));
-                if (xw.len >= yw.len and std.mem.eql(u32, yw, xw[0..yw.len])) continue :outer;
+                if (SlotWords.startsAt(xw, yw)) continue :outer;
             }
             return false;
         }
@@ -71,7 +73,9 @@ pub const Cond = struct {
 
     /// The conjunction: the union of the selections, in `arena`.
     pub fn conj(arena: Allocator, account: *Ids.Account, a: Cond, b: Cond) Error!Cond {
+        if (@import("Mutate.zig").on(.conj_forgets_no) and a.no) return b;
         if (a.no or b.no) return unprovable;
+        if (@import("Mutate.zig").on(.conj_drop_right) and !a.no) return a;
         if (b.sel.len == 0) return a;
         if (a.sel.len == 0) return b;
         if (std.mem.eql(u64, a.sel, b.sel)) return a;

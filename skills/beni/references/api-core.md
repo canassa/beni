@@ -43,6 +43,7 @@ module Basics
   value gt : number, number → Bool
   value identity : a → a
   value idiv : Int, Int → Int
+  value ipow : Int, Int → Int
   value isInfinite : Float → Bool
   value isNaN : Float → Bool
   value le : number, number → Bool
@@ -56,7 +57,7 @@ module Basics
   value not : Bool → Bool
   value or : Bool, Bool → Bool
   value pi : Float
-  value pow : number, number → number
+  value pow : number, number2 → Float
   value radians : Float → Float
   value round : Float → Int
   value sin : Float → Float
@@ -68,6 +69,448 @@ module Basics
   value truncate : Float → Int
   value turns : Float → Float
   value xor : Bool, Bool → Bool
+module Binary
+  type AccessError
+    AccessBacking
+    OutOfBounds
+  type AllocationError
+    InvalidSize
+    AllocationFailed
+  type Backing
+    Local
+    Shared
+  type BackingError
+    Detached
+    ResizableBacking
+  alias Buffer
+  type BulkWriteError
+    BulkAccess
+    InvalidValueAt
+  alias ByteRange
+    ByteRange
+  type CopyError
+    CopyBacking
+    CopyAllocation
+  type Endian
+    Little
+    Big
+  type Float16Error
+    Float16Access
+    NoFloat16
+  type ListError
+    NotAByte
+    ListAllocation
+  alias SharedBuffer
+  type SharedError
+    SharedAllocation
+    IsolationRequired
+    NoSharedMemory
+  type Source
+    WholeBuffer
+    WholeShared
+    ViewOf
+  alias SourceInfo
+    SourceInfo
+  type TransferError
+    TransferBacking
+    NotTransferable
+    TransferAllocation
+    NoTransfer
+  type View
+    Int8Array
+    Uint8Array
+    Uint8ClampedArray
+    Int16Array
+    Uint16Array
+    Int32Array
+    Uint32Array
+    BigInt64Array
+    BigUint64Array
+    Float16Array
+    Float32Array
+    Float64Array
+    DataView
+  type ViewError
+    ViewBacking
+    ViewOutOfRange
+    Misaligned
+    NoViewConstructor
+  type ViewKind
+    I8
+    U8
+    U8Clamped
+    I16
+    U16
+    I32
+    U32
+    I64
+    U64
+    F16
+    F32
+    F64
+    Data
+  opaque type Word64
+  type WordError
+    InvalidWord
+    PrecisionLost
+  type WriteError
+    WriteAccess
+    InvalidValue
+  value allocate : Int → Result AllocationError Buffer  -- impure
+  value backing : View → Result BackingError Backing  -- impure
+  value byteLength : Backing → Result BackingError Int  -- impure
+  value copy : Source → Result CopyError Buffer  -- impure
+  value copyInto : View, Int, Source → Result AccessError ⊤  -- impure
+  value copyWithin : View, Int, ByteRange → Result AccessError ⊤  -- impure
+  value dataView : Backing → Result BackingError View  -- impure
+  value detached : Buffer → Bool  -- impure
+  value elementSize : ViewKind → Int
+  value fill : View, ByteRange, Int → Result WriteError ⊤  -- impure
+  value fromList : List Int → Result ListError Buffer  -- impure
+  value kind : View → ViewKind
+  value readF16 : View, Int, Endian → Result Float16Error Float  -- impure
+  value readF16s : View, Int, Int, Endian → Result Float16Error (List Float)  -- impure
+  value readF32 : View, Int, Endian → Result AccessError Float  -- impure
+  value readF32s : View, Int, Int, Endian → Result AccessError (List Float)  -- impure
+  value readF64 : View, Int, Endian → Result AccessError Float  -- impure
+  value readF64s : View, Int, Int, Endian → Result AccessError (List Float)  -- impure
+  value readI16 : View, Int, Endian → Result AccessError Int  -- impure
+  value readI16s : View, Int, Int, Endian → Result AccessError (List Int)  -- impure
+  value readI32 : View, Int, Endian → Result AccessError Int  -- impure
+  value readI32s : View, Int, Int, Endian → Result AccessError (List Int)  -- impure
+  value readI8 : View, Int → Result AccessError Int  -- impure
+  value readI8s : View, Int, Int → Result AccessError (List Int)  -- impure
+  value readU16 : View, Int, Endian → Result AccessError Int  -- impure
+  value readU16s : View, Int, Int, Endian → Result AccessError (List Int)  -- impure
+  value readU32 : View, Int, Endian → Result AccessError Int  -- impure
+  value readU32s : View, Int, Int, Endian → Result AccessError (List Int)  -- impure
+  value readU8 : View, Int → Result AccessError Int  -- impure
+  value readU8s : View, Int, Int → Result AccessError (List Int)  -- impure
+  value readWord64 : View, Int, Endian → Result AccessError Word64  -- impure
+  value readWord64s : View, Int, Int, Endian → Result AccessError (List Word64)  -- impure
+  value shared : Int → Result SharedError SharedBuffer  -- impure
+  value sourceInfo : Source → Result BackingError SourceInfo  -- impure
+  value toList : Source → Result BackingError (List Int)  -- impure
+  value transfer : Buffer → Result TransferError Buffer  -- impure
+  value view : Backing, ViewKind, ByteRange → Result ViewError View  -- impure
+  value whole : ByteRange
+  value word64 : Int, Int → Result WordError Word64  -- impure
+  value word64FromInt : Int → Result WordError Word64  -- impure
+  value word64FromSignedInt : Int → Result WordError Word64  -- impure
+  value word64ToInt : Word64 → Result WordError Int
+  value word64ToSignedInt : Word64 → Result WordError Int  -- impure
+  value words : Word64 → { high : Int, low : Int }
+  value writeF16 : View, Int, Endian, Float → Result Float16Error ⊤  -- impure
+  value writeF16s : View, Int, Endian, List Float → Result Float16Error ⊤  -- impure
+  value writeF32 : View, Int, Endian, Float → Result AccessError ⊤  -- impure
+  value writeF32s : View, Int, Endian, List Float → Result AccessError ⊤  -- impure
+  value writeF64 : View, Int, Endian, Float → Result AccessError ⊤  -- impure
+  value writeF64s : View, Int, Endian, List Float → Result AccessError ⊤  -- impure
+  value writeI16 : View, Int, Endian, Int → Result WriteError ⊤  -- impure
+  value writeI16s : View, Int, Endian, List Int → Result BulkWriteError ⊤  -- impure
+  value writeI32 : View, Int, Endian, Int → Result WriteError ⊤  -- impure
+  value writeI32s : View, Int, Endian, List Int → Result BulkWriteError ⊤  -- impure
+  value writeI8 : View, Int, Int → Result WriteError ⊤  -- impure
+  value writeI8s : View, Int, List Int → Result BulkWriteError ⊤  -- impure
+  value writeU16 : View, Int, Endian, Int → Result WriteError ⊤  -- impure
+  value writeU16s : View, Int, Endian, List Int → Result BulkWriteError ⊤  -- impure
+  value writeU32 : View, Int, Endian, Int → Result WriteError ⊤  -- impure
+  value writeU32s : View, Int, Endian, List Int → Result BulkWriteError ⊤  -- impure
+  value writeU8 : View, Int, Int → Result WriteError ⊤  -- impure
+  value writeU8s : View, Int, List Int → Result BulkWriteError ⊤  -- impure
+  value writeWord64 : View, Int, Endian, Word64 → Result AccessError ⊤  -- impure
+  value writeWord64s : View, Int, Endian, List Word64 → Result AccessError ⊤  -- impure
+module Binary.Atomics
+  type Error
+    Backing
+    InvalidView
+    InvalidIndex
+    InvalidValue
+    NoAtomics
+  type Operation
+    Load
+    Store
+    Add
+    Subtract
+    And
+    Or
+    Xor
+    Exchange
+    CompareExchange
+  type Value
+    Number
+    Words
+  value access : View, Int, Operation → Result Error Value  -- impure
+  value isLockFree : Int → Bool  -- impure
+module Binary.Region
+  type AccessError
+    Detached
+    OutOfBounds
+  type BulkWriteError
+    BulkAccess
+    InvalidValueAt
+  type Float16Error
+    Float16Access
+    NoFloat16
+  type ReadOnly
+    ReadOnly
+  type ReadWrite
+    ReadWrite
+  opaque type Region a
+  type WriteError
+    WriteAccess
+    InvalidValue
+  value byteLength : Region mode → Result AccessError Int  -- impure
+  value copyInto : Region ReadWrite, Int, Source → Result AccessError ⊤  -- impure
+  value copyWithin : Region ReadWrite, Int, ByteRange → Result AccessError ⊤  -- impure
+  value fill : Region ReadWrite, ByteRange, Int → Result WriteError ⊤  -- impure
+  value readF16 : Region mode, Int, Endian → Result Float16Error Float  -- impure
+  value readF16s : Region mode, Int, Int, Endian → Result Float16Error (List Float)  -- impure
+  value readF32 : Region mode, Int, Endian → Result AccessError Float  -- impure
+  value readF32s : Region mode, Int, Int, Endian → Result AccessError (List Float)  -- impure
+  value readF64 : Region mode, Int, Endian → Result AccessError Float  -- impure
+  value readF64s : Region mode, Int, Int, Endian → Result AccessError (List Float)  -- impure
+  value readI16 : Region mode, Int, Endian → Result AccessError Int  -- impure
+  value readI16s : Region mode, Int, Int, Endian → Result AccessError (List Int)  -- impure
+  value readI32 : Region mode, Int, Endian → Result AccessError Int  -- impure
+  value readI32s : Region mode, Int, Int, Endian → Result AccessError (List Int)  -- impure
+  value readI8 : Region mode, Int → Result AccessError Int  -- impure
+  value readI8s : Region mode, Int, Int → Result AccessError (List Int)  -- impure
+  value readOnly : Region mode → Region ReadOnly
+  value readU16 : Region mode, Int, Endian → Result AccessError Int  -- impure
+  value readU16s : Region mode, Int, Int, Endian → Result AccessError (List Int)  -- impure
+  value readU32 : Region mode, Int, Endian → Result AccessError Int  -- impure
+  value readU32s : Region mode, Int, Int, Endian → Result AccessError (List Int)  -- impure
+  value readU8 : Region mode, Int → Result AccessError Int  -- impure
+  value readU8s : Region mode, Int, Int → Result AccessError (List Int)  -- impure
+  value readWord64 : Region mode, Int, Endian → Result AccessError Word64  -- impure
+  value readWord64s : Region mode, Int, Int, Endian → Result AccessError (List Word64)  -- impure
+  value region : View → Result BackingError (Region ReadWrite)  -- impure
+  value sourceInfo : Region mode → Result AccessError SourceInfo  -- impure
+  value view : Region mode → View
+  value writeF16 : Region ReadWrite, Int, Endian, Float → Result Float16Error ⊤  -- impure
+  value writeF16s : Region ReadWrite, Int, Endian, List Float → Result Float16Error ⊤  -- impure
+  value writeF32 : Region ReadWrite, Int, Endian, Float → Result AccessError ⊤  -- impure
+  value writeF32s : Region ReadWrite, Int, Endian, List Float → Result AccessError ⊤  -- impure
+  value writeF64 : Region ReadWrite, Int, Endian, Float → Result AccessError ⊤  -- impure
+  value writeF64s : Region ReadWrite, Int, Endian, List Float → Result AccessError ⊤  -- impure
+  value writeI16 : Region ReadWrite, Int, Endian, Int → Result WriteError ⊤  -- impure
+  value writeI16s : Region ReadWrite, Int, Endian, List Int → Result BulkWriteError ⊤  -- impure
+  value writeI32 : Region ReadWrite, Int, Endian, Int → Result WriteError ⊤  -- impure
+  value writeI32s : Region ReadWrite, Int, Endian, List Int → Result BulkWriteError ⊤  -- impure
+  value writeI8 : Region ReadWrite, Int, Int → Result WriteError ⊤  -- impure
+  value writeI8s : Region ReadWrite, Int, List Int → Result BulkWriteError ⊤  -- impure
+  value writeU16 : Region ReadWrite, Int, Endian, Int → Result WriteError ⊤  -- impure
+  value writeU16s : Region ReadWrite, Int, Endian, List Int → Result BulkWriteError ⊤  -- impure
+  value writeU32 : Region ReadWrite, Int, Endian, Int → Result WriteError ⊤  -- impure
+  value writeU32s : Region ReadWrite, Int, Endian, List Int → Result BulkWriteError ⊤  -- impure
+  value writeU8 : Region ReadWrite, Int, Int → Result WriteError ⊤  -- impure
+  value writeU8s : Region ReadWrite, Int, List Int → Result BulkWriteError ⊤  -- impure
+  value writeWord64 : Region ReadWrite, Int, Endian, Word64 → Result AccessError ⊤  -- impure
+  value writeWord64s : Region ReadWrite, Int, Endian, List Word64 → Result AccessError ⊤  -- impure
+module Binary.Wgsl
+  type CodecError
+    ValueShape
+    ValueCount
+    EmptyRuntime
+    IntegerRange
+    SizeOverflow
+    Access
+    Allocation
+    NoFloat16
+  alias Field
+    Field
+  opaque type Layout
+  type LayoutError
+    InvalidDimension
+    InvalidScalar
+    InvalidCount
+    Overflow
+    EmptyStructure
+    DuplicateMember
+    InvalidAlignment
+    InvalidMemberSize
+    RuntimePlacement
+  alias Member
+    Member
+  type Scalar
+    Signed32
+    Unsigned32
+    Float32
+    Float16
+    AtomicSigned32
+    AtomicUnsigned32
+  type UniformError
+    UniformStride
+    UniformOffset
+    UniformStructureGap
+    AtomicInUniform
+    RuntimeInUniform
+  type UniformRules
+    Standard
+    Legacy
+  type Value
+    Integer
+    Floating
+    Composite
+  value alignment : Layout → Int
+  value array : Layout, Int → Result LayoutError Layout  -- impure
+  value byteSize : Layout → Maybe Int
+  value decode : View, Int, Layout → Result CodecError Value  -- impure
+  value encode : Layout, Value → Result CodecError Buffer  -- impure
+  value field : String, Layout → Field
+  value matrix : Scalar, Int, Int → Result LayoutError Layout  -- impure
+  value members : Layout → List Member
+  value runtimeArray : Layout → Result LayoutError Layout
+  value scalar : Scalar → Layout
+  value stride : Layout → Maybe Int
+  value structure : List Field → Result LayoutError Layout  -- impure
+  value uniform : UniformRules, Layout → Result UniformError ⊤
+  value vector : Scalar, Int → Result LayoutError Layout  -- impure
+  value write : View, Int, Layout, Value → Result CodecError ⊤  -- impure
+module Browser.Host.ArrayBuffer
+  type ArrayBuffer
+module Browser.Host.BigInt64Array
+  type BigInt64Array
+module Browser.Host.BigUint64Array
+  type BigUint64Array
+module Browser.Host.DataView
+  type DataView
+module Browser.Host.Document
+  type Document
+  type QueryError
+    SyntaxError
+  value querySelector : Document, String → Result QueryError (Maybe Element)  -- impure
+module Browser.Host.Element
+  type Element
+  value toNode : Element → Node
+module Browser.Host.Float16Array
+  type Float16Array
+module Browser.Host.Float32Array
+  type Float32Array
+module Browser.Host.Float64Array
+  type Float64Array
+module Browser.Host.GPU
+  type GPU
+module Browser.Host.GPUAdapter
+  type GPUAdapter
+module Browser.Host.GPUAdapterInfo
+  type GPUAdapterInfo
+module Browser.Host.GPUBindGroup
+  type GPUBindGroup
+module Browser.Host.GPUBindGroupLayout
+  type GPUBindGroupLayout
+module Browser.Host.GPUBuffer
+  type GPUBuffer
+module Browser.Host.GPUCanvasContext
+  type GPUCanvasContext
+module Browser.Host.GPUCommandBuffer
+  type GPUCommandBuffer
+module Browser.Host.GPUCommandEncoder
+  type GPUCommandEncoder
+module Browser.Host.GPUCompilationInfo
+  type GPUCompilationInfo
+module Browser.Host.GPUCompilationMessage
+  type GPUCompilationMessage
+module Browser.Host.GPUComputePassEncoder
+  type GPUComputePassEncoder
+module Browser.Host.GPUComputePipeline
+  type GPUComputePipeline
+module Browser.Host.GPUDevice
+  type GPUDevice
+module Browser.Host.GPUDeviceLostInfo
+  type GPUDeviceLostInfo
+module Browser.Host.GPUError
+  type GPUError
+module Browser.Host.GPUExternalTexture
+  type GPUExternalTexture
+module Browser.Host.GPUInternalError
+  type GPUInternalError
+module Browser.Host.GPUOutOfMemoryError
+  type GPUOutOfMemoryError
+module Browser.Host.GPUPipelineError
+  type GPUPipelineError
+module Browser.Host.GPUPipelineLayout
+  type GPUPipelineLayout
+module Browser.Host.GPUQuerySet
+  type GPUQuerySet
+module Browser.Host.GPUQueue
+  type GPUQueue
+module Browser.Host.GPURenderBundle
+  type GPURenderBundle
+module Browser.Host.GPURenderBundleEncoder
+  type GPURenderBundleEncoder
+module Browser.Host.GPURenderPassEncoder
+  type GPURenderPassEncoder
+module Browser.Host.GPURenderPipeline
+  type GPURenderPipeline
+module Browser.Host.GPUSampler
+  type GPUSampler
+module Browser.Host.GPUShaderModule
+  type GPUShaderModule
+module Browser.Host.GPUSupportedFeatures
+  type GPUSupportedFeatures
+module Browser.Host.GPUSupportedLimits
+  type GPUSupportedLimits
+module Browser.Host.GPUTexture
+  type GPUTexture
+module Browser.Host.GPUTextureView
+  type GPUTextureView
+module Browser.Host.GPUUncapturedErrorEvent
+  type GPUUncapturedErrorEvent
+module Browser.Host.GPUValidationError
+  type GPUValidationError
+module Browser.Host.HTMLCanvasElement
+  type HTMLCanvasElement
+module Browser.Host.HTMLImageElement
+  type HTMLImageElement
+module Browser.Host.HTMLVideoElement
+  type HTMLVideoElement
+module Browser.Host.ImageBitmap
+  type ImageBitmap
+module Browser.Host.ImageBitmapRenderingContext
+  type ImageBitmapRenderingContext
+module Browser.Host.ImageData
+  type ImageData
+module Browser.Host.Int16Array
+  type Int16Array
+module Browser.Host.Int32Array
+  type Int32Array
+module Browser.Host.Int8Array
+  type Int8Array
+module Browser.Host.Node
+  type Node
+  value setTextContent : Node, String → ⊤  -- impure
+  value textContent : Node → Maybe String  -- impure
+module Browser.Host.OffscreenCanvas
+  type OffscreenCanvas
+module Browser.Host.SharedArrayBuffer
+  type SharedArrayBuffer
+module Browser.Host.TextEncoder
+  type TextEncoder
+  value create : ⊤ → TextEncoder  -- impure
+  value encode : TextEncoder, String → Uint8Array  -- impure
+module Browser.Host.Timers
+  value setTimeout : (⊤ → ⊤), Int → Int  -- impure
+module Browser.Host.Uint16Array
+  type Uint16Array
+module Browser.Host.Uint32Array
+  type Uint32Array
+module Browser.Host.Uint8Array
+  type Uint8Array
+  value byteLength : Uint8Array → Int
+module Browser.Host.Uint8ClampedArray
+  type Uint8ClampedArray
+module Browser.Host.VideoFrame
+  type VideoFrame
+module Browser.Host.WGSLLanguageFeatures
+  type WGSLLanguageFeatures
+module Browser.Host.Window
+  type Window
+  value document : ⊤ → Document  -- impure
+module Browser.Host.WorkerGlobalScope
+  type WorkerGlobalScope
+  value self : ⊤ → WorkerGlobalScope  -- impure
 module Char
   type Char
   value fromCode : Int → Char
@@ -82,8 +525,10 @@ module Char
   value toLower : Char → Char
   value toUpper : Char → Char
 module Clock
+  type AdjustError
+    TooFar
   opaque type Virtual
-  value adjust : Virtual, Duration → ⊤  -- suspends
+  value adjust : Virtual, Duration → Result AdjustError ⊤  -- suspends
   value elapsed : ⊤ → Float  -- impure
   value now : ⊤ → Int  -- impure
   value run : Virtual, (⊤ → a) → a  -- impure
@@ -397,21 +842,21 @@ module Random.Pcg
     Generator
   type Seed
     Seed
-  value andThen : (Generator a), (a → (Generator b)) → (Generator b)
+  value andThen : Generator a, (a → Generator b) → Generator b
   value constant : a → Generator a
   value float : Float, Float → Generator Float
   value independentSeed : Generator Seed
   value initialSeed : Int → Seed
   value int : Int, Int → Generator Int
-  value lazy : (⊤ → (Generator a)) → (Generator a)
-  value list : (Generator a), Int → (Generator (List a))
-  value map : (Generator a), (a → b) → (Generator b)
-  value map2 : (Generator a), (Generator b), (a, b → c) → (Generator c)
-  value map3 : (Generator a), (Generator b), (Generator c), (a, b, c → d) → (Generator d)
+  value lazy : (⊤ → Generator a) → Generator a
+  value list : Generator a, Int → Generator (List a)
+  value map : Generator a, (a → b) → Generator b
+  value map2 : Generator a, Generator b, (a, b → c) → Generator c
+  value map3 : Generator a, Generator b, Generator c, (a, b, c → d) → Generator d
   value maxInt : Int
   value minInt : Int
-  value pair : (Generator a), (Generator b) → (Generator (a × b))
-  value step : (Generator a), Seed → a × Seed
+  value pair : Generator a, Generator b → Generator (a × b)
+  value step : Generator a, Seed → a × Seed
   value uniform : a, List a → Generator a
   value weighted : Float × a, List (Float × a) → Generator a
 module Record
@@ -447,7 +892,7 @@ module Schedule
     Continue
     Stop
   value concat : Schedule i, Schedule i → Schedule i
-  value delays : (Schedule i), List i → List Duration
+  value delays : Schedule i, List i → List Duration
   value during : Duration → Schedule i
   value exponential : Duration, Float → Schedule i
   value fibonacci : Duration → Schedule i
@@ -457,12 +902,12 @@ module Schedule
   value jittered : Schedule i → Schedule i
   value max : Schedule i, Schedule i → Schedule i
   value min : Schedule i, Schedule i → Schedule i
-  value modifyDelay : (Schedule i), (Metadata i, Duration → Duration) → (Schedule i)
+  value modifyDelay : Schedule i, (Metadata i, Duration → Duration) → Schedule i
   value recurs : Int → Schedule i
   value spaced : Duration → Schedule i
-  value step : (Schedule i), Metadata i → (Step i)
+  value step : Schedule i, Metadata i → Step i
   value upTo : Schedule i, Duration → Schedule i
-  value while : (Schedule i), (Metadata i → Bool) → (Schedule i)
+  value while : Schedule i, (Metadata i → Bool) → Schedule i
 module Schema
   alias Codec a
   alias ConstructorShape
@@ -548,7 +993,7 @@ module Schema
     VariantShape
   value bool : Schema Bool Bool
   value conversion : (b → Result (List Issue) a), (a → Result (List Issue) b) → Conversion b a
-  value converted : Schema e b, Conversion b a → Schema e a  -- impure
+  value converted : Schema e b, Conversion b a → Schema e a
   value decode : Schema e a, e → Result (List Issue) a  -- impure
   value decodeWith : Schema e a, Options, e → Result (List Issue) a  -- impure
   value defaultOptions : ⊤ → Options
@@ -556,23 +1001,21 @@ module Schema
   value describe : Schema e a → Description  -- impure
   value encode : Schema e a, a → Result (List Issue) e  -- impure
   value encodeWith : Schema e a, Options, a → Result (List Issue) e  -- impure
-  value encodedOnly : Schema e a → Schema e e  -- impure
-  value erased : Schema e a → Codec a  -- impure
+  value erased : Schema e a → Codec a
   value field : Fields pe pa, String, Schema e a → Fields (pe × e) (pa × a)
   value fields : Fields ⊤ ⊤
   value finiteFloat : Schema Float Float
-  value flip : Schema e a → Schema a e  -- impure
   value float : Schema Float Float
   value injection : (p → a), (a → Maybe p) → Injection p a
   value int : Schema Int Int
   value issue : String → Issue
   value issueAt : List PathSegment, String → Issue
   value key : Fields pe pa, String → Fields pe pa
-  value list : Schema e a → Schema (List e) (List a)  -- impure
+  value list : Schema e a → Schema (List e) (List a)
   value mapping : (p → r), (r → p) → Mapping p r
   value maxDepthCeiling : Int
   value null : Schema (Nullable ⊥) (Nullable ⊥)
-  value nullable : Schema e a → Schema (Nullable e) (Nullable a)  -- impure
+  value nullable : Schema e a → Schema (Nullable e) (Nullable a)
   value nullary : String, String, Injection ⊤ e, Injection ⊤ a → Variant e a
   value optional : Fields pe pa, String, Schema e a → Fields (pe × Presence e) (pa × Presence a)
   value parse : Schema e a, String → Result (List Issue) a  -- impure
@@ -586,7 +1029,6 @@ module Schema
   value string : Schema String String
   value structural : ⊤ → Codec a where a.codec : ⊤ → Codec a
   value tagged : String, List (Variant e a) → Schema e a
-  value typeOnly : Schema e a → Schema a a  -- impure
   value value : Schema Value Value
   value variant : String, String, Schema pe pa, Injection pe e, Injection pa a → Variant e a  -- impure
   value write : Schema e a, a → Result (List Issue) Value  -- impure
@@ -678,26 +1120,28 @@ module Task
   type Scheduler
   type Scope
   type Soon
-  value adjustClock : Value, Value → ⊤  -- suspends
+  value adjustClock : Value, Value → Result Int ⊤  -- suspends
   value andThen : a, (a → b) → b  -- impure
+  value beginUpdate : ⊤ → Value  -- impure
   value bracket : (⊤ → r), (r, Exit a → ⊤), (r → a) → a  -- impure
-  value callback : (Resume a → (⊤ → ⊤)) → a  -- suspends
+  value callback : (Resume a → ⊤ → ⊤) → a  -- suspends
   value cancel : Fiber a → ⊤  -- suspends
   value cancelAll : List (Fiber a) → ⊤  -- suspends
+  value chainDefect : (⊤ → ⊤) → ⊤  -- impure
   value cleansUp : ⊤ → Bool  -- impure
   value closeRoot : Scope → ⊤  -- impure
   value currentClock : ⊤ → Value  -- impure
   value currentLogContext : ⊤ → Value  -- impure
   value defer : Scope, (Exit ⊤ → ⊤) → ⊤  -- impure
+  value endUpdate : Value → ⊤  -- impure
   value forEach : List a, Int, (a → b) → List b  -- suspends
   value forEachOk : List a, Int, (a → Result e b) → Result e (List b)  -- suspends
   value forever : (⊤ → a) → b  -- suspends
   value fromHost : (⊤ → ⊤) → ⊤  -- impure
-  value hasLogContext : ⊤ → Bool  -- impure
   value isWaiting : a → Bool
   value join : Fiber a → a  -- suspends
   value joinAll : List (Fiber a) → List a  -- suspends
-  value keepLogContext : (a → b) → (a → b)  -- impure
+  value keepLogContext : (a → b) → a → b  -- impure
   value never : ⊤ → a  -- suspends
   value onDefect : (⊤ → ⊤) → ⊤  -- impure
   value onExit : (⊤ → a), (Exit a → ⊤) → a  -- impure
@@ -714,10 +1158,10 @@ module Task
   value race : (⊤ → a), (⊤ → a) → a  -- suspends
   value raceAll : (⊤ → a), List (⊤ → a) → a  -- suspends
   value raceOk : List (⊤ → Result e a) → Result (List e) a  -- suspends
-  value repeat : (Schedule a), (⊤ → a) → a  -- suspends
+  value repeat : Schedule a, (⊤ → a) → a  -- suspends
   value restore : Restore, (⊤ → b) → b  -- impure
   value resume : Resume a, a → ⊤  -- impure
-  value retry : (Schedule e), (⊤ → Result e a) → Result e a  -- suspends
+  value retry : Schedule e, (⊤ → Result e a) → Result e a  -- suspends
   value running : Fiber a → Bool  -- impure
   value scheduler : (⊤ → ⊤) → Scheduler  -- impure
   value schedulerBusy : Scheduler → Bool  -- impure
@@ -741,7 +1185,6 @@ module Task
   value withClock : Value, (⊤ → a) → a  -- impure
   value withLogContext : Value, (⊤ → a) → a  -- impure
   value withScheduler : Scheduler, (⊤ → a) → a  -- suspends
-  value withoutLogContext : (⊤ → a) → a  -- impure
   value yieldNow : ⊤ → ⊤  -- suspends
 module Url
   type Protocol
@@ -769,23 +1212,23 @@ module Url.Builder
   value toQuery : List QueryParameter → String
 module Url.Parser
   opaque type Parser a b
-  value custom : String, (String → Maybe a) → (Parser (a → b) b)
-  value fragment : (Maybe String → fragment) → (Parser (fragment → a) a)
+  value custom : String, (String → Maybe a) → Parser (a → b) b
+  value fragment : (Maybe String → fragment) → Parser (fragment → a) a
   value int : Parser (Int → a) a
-  value map : (Parser a b), a → (Parser (b → c) c)
-  value map2 : (Parser (a → b → r) r), (a, b → r) → (Parser (r → c) c)
-  value map3 : (Parser (a → b → d → r) r), (a, b, d → r) → (Parser (r → c) c)
-  value map4 : (Parser (a → b → d → e → r) r), (a, b, d, e → r) → (Parser (r → c) c)
-  value map5 : (Parser (a → b → d → e → g → r) r), (a, b, d, e, g → r) → (Parser (r → c) c)
-  value map6 : (Parser (a → b → d → e → g → h → r) r), (a, b, d, e, g, h → r) → (Parser (r → c) c)
-  value map7 : (Parser (a → b → d → e → g → h → i → r) r), (a, b, d, e, g, h, i → r) → (Parser (r → c) c)
-  value map8 : (Parser (a → b → d → e → g → h → i → j → r) r), (a, b, d, e, g, h, i, j → r) → (Parser (r → c) c)
+  value map : Parser a b, a → Parser (b → c) c
+  value map2 : Parser (a → b → r) r, (a, b → r) → Parser (r → c) c
+  value map3 : Parser (a → b → d → r) r, (a, b, d → r) → Parser (r → c) c
+  value map4 : Parser (a → b → d → e → r) r, (a, b, d, e → r) → Parser (r → c) c
+  value map5 : Parser (a → b → d → e → g → r) r, (a, b, d, e, g → r) → Parser (r → c) c
+  value map6 : Parser (a → b → d → e → g → h → r) r, (a, b, d, e, g, h → r) → Parser (r → c) c
+  value map7 : Parser (a → b → d → e → g → h → i → r) r, (a, b, d, e, g, h, i → r) → Parser (r → c) c
+  value map8 : Parser (a → b → d → e → g → h → i → j → r) r, (a, b, d, e, g, h, i, j → r) → Parser (r → c) c
   value oneOf : List (Parser a b) → Parser a b
-  value parse : (Parser (a → a) a), Url → Maybe a
-  value query : (QueryParser query) → (Parser (query → a) a)
-  value questionMark : (Parser a (query → b)), (QueryParser query) → (Parser a b)
+  value parse : Parser (a → a) a, Url → Maybe a
+  value query : QueryParser query → Parser (query → a) a
+  value questionMark : Parser a (query → b), QueryParser query → Parser a b
   value s : String → Parser a a
-  value slash : (Parser a b), (Parser b c) → (Parser a c)
+  value slash : Parser a b, Parser b c → Parser a c
   value string : Parser (String → a) a
   value top : Parser a a
 module Url.Parser.Internal
@@ -793,16 +1236,16 @@ module Url.Parser.Internal
     Q
 module Url.Parser.Query
   alias Parser a
-  value custom : String, (List String → a) → (Parser a)
+  value custom : String, (List String → a) → Parser a
   value enum : String, Dict String a → Parser (Maybe a)
   value int : String → Parser (Maybe Int)
-  value map : (Parser a), (a → b) → (Parser b)
-  value map2 : (Parser a), (Parser b), (a, b → r) → (Parser r)
-  value map3 : (Parser a), (Parser b), (Parser c), (a, b, c → r) → (Parser r)
-  value map4 : (Parser a), (Parser b), (Parser c), (Parser d), (a, b, c, d → r) → (Parser r)
-  value map5 : (Parser a), (Parser b), (Parser c), (Parser d), (Parser e), (a, b, c, d, e → r) → (Parser r)
-  value map6 : (Parser a), (Parser b), (Parser c), (Parser d), (Parser e), (Parser f), (a, b, c, d, e, f → r) → (Parser r)
-  value map7 : (Parser a), (Parser b), (Parser c), (Parser d), (Parser e), (Parser f), (Parser g), (a, b, c, d, e, f, g → r) → (Parser r)
-  value map8 : (Parser a), (Parser b), (Parser c), (Parser d), (Parser e), (Parser f), (Parser g), (Parser h), (a, b, c, d, e, f, g, h → r) → (Parser r)
+  value map : Parser a, (a → b) → Parser b
+  value map2 : Parser a, Parser b, (a, b → r) → Parser r
+  value map3 : Parser a, Parser b, Parser c, (a, b, c → r) → Parser r
+  value map4 : Parser a, Parser b, Parser c, Parser d, (a, b, c, d → r) → Parser r
+  value map5 : Parser a, Parser b, Parser c, Parser d, Parser e, (a, b, c, d, e → r) → Parser r
+  value map6 : Parser a, Parser b, Parser c, Parser d, Parser e, Parser f, (a, b, c, d, e, f → r) → Parser r
+  value map7 : Parser a, Parser b, Parser c, Parser d, Parser e, Parser f, Parser g, (a, b, c, d, e, f, g → r) → Parser r
+  value map8 : Parser a, Parser b, Parser c, Parser d, Parser e, Parser f, Parser g, Parser h, (a, b, c, d, e, f, g, h → r) → Parser r
   value string : String → Parser (Maybe String)
 ```

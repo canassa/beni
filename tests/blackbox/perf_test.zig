@@ -30,6 +30,8 @@
 
 const std = @import("std");
 const world = @import("world.zig");
+const own2_generated = @import("own2_generated.zig");
+const abuse_support = @import("abuse_support.zig");
 const World = world.World;
 const Io = std.Io;
 const testing = std.testing;
@@ -223,6 +225,66 @@ test "a cyclic receiver in a `let` reports infinite_type within 500 ms" {
     try s.finish("a cyclic receiver", verdict);
 }
 
+// §7.6 item 6 (`ownership-v2.md` §7): each default-limit generated module
+// stops in at most 2 s of ownership-pass wall time on the ReleaseFast
+// compiler, after type checking, with no process start-up. The modules are
+// the ones `build_test.zig` checks the dumps of (`own2_generated.timed`),
+// which held this bound on the whole `dump` process in the gates until
+// #2272 moved it here: a wall clock in the gates measured how busy the
+// machine was. The time is the `ownership2_module` event of `Main.beni`, the
+// best of 3, so the scenario runs alone.
+test "each generated module of §7.6 item 6 is walked within 2 s of ownership-pass wall time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    for (own2_generated.timed) |module| {
+        try s.w.write("Main.beni", try own2_generated.source(s.arena(), module));
+        const id = try std.fmt.allocPrint(s.arena(), "the generated module {any}", .{module});
+        const verdict = try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v2", "--self-profile=trace.json", "Main.beni" }, "Main.beni", "ownership2_module", own2_generated_bound_ms);
+        try s.finish(id, verdict);
+    }
+}
+
+/// §7.6 item 6's bound, in milliseconds of the `ownership2_module` event.
+const own2_generated_bound_ms: f64 = 2_000;
+
+// `abuse_test.zig`'s recursive aliases (`A = A × A`, and `A` met again
+// through `B`) are one RECURSIVE ALIAS each. The builder refuses an alias met
+// inside its own expansion and reads one already expanded as one variable,
+// so nothing doubles per level: the check takes milliseconds. Without both
+// it does not finish. The gates bounded it at 3 s of wall time until #2272;
+// here it is 3 s of CPU time.
+test "a recursive alias in an annotation is refused within 3 s" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    for (abuse_support.recursive_alias_sources) |source| {
+        try s.w.write("Main.beni", source);
+        const verdict = try s.bounded(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "Main.beni" }, 3_000, "recursive_alias");
+        try s.finish("a recursive alias", verdict);
+    }
+}
+
+// `abuse_test.zig`'s case over a 2 000-constructor type: every constructor,
+// all but the last (one `missing_patterns`), one redundant branch more (one
+// `redundant_pattern`), and literal arguments with a default. A constructor
+// with arguments is a key of the lookup table, so none of the four
+// specialises the whole matrix per branch. The gates bounded each at 20 s
+// of wall time until #2272; here it is 20 s of CPU time.
+test "a case over 2 000 constructors is checked within 20 s in every variant" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    for (std.enums.values(abuse_support.WideCaseVariant)) |variant| {
+        try s.w.write("Main.beni", try abuse_support.wideCaseSource(s.arena(), variant, 2_000));
+        const code: ?[]const u8 = switch (variant) {
+            .every, .literals_then_default => null,
+            .missing_last => "missing_patterns",
+            .redundant => "redundant_pattern",
+        };
+        const id = try std.fmt.allocPrint(s.arena(), "a 2 000-constructor case, {t}", .{variant});
+        const verdict = try s.bounded(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "Main.beni" }, 20_000, code);
+        try s.finish(id, verdict);
+    }
+}
+
 // n declarations, each comparing its own nominal type with `==`. The checker
 // finds a method by P3's index (one binary search), not a scan of the
 // declarations, and keeps no site lists. Its control (`x == x` on an `Int`)
@@ -358,6 +420,35 @@ fn sharedPairApp(arena: std.mem.Allocator, depth: usize) ![]const u8 {
     return out.items;
 }
 
+// A static page whose model is an n-long chain `v_k = if c then v_(k-1)
+// else { a = k }`, BUILT for the browser platform. The DOM root proof of
+// #2026, on the deleted `workers-hostfree` branch, ran with no site cap and
+// kept that for the final solve, so this page cost 1.6 / 7.1 / 44 s at 8 000
+// / 16 000 / 32 000 links, a ratio of 4.4 and 6.2 (issue #2089). That proof
+// never reached master; the scenario guards the build when a root proof
+// lands. Calibration (ReleaseFast, wall, master 9d5a878494): 4 000 / 8 000
+// / 16 000 / 32 000 links build in 45 / 75 / 141 / 258 ms. n = 8 000.
+test "building a static page whose model is a long conditional chain is linear in its length" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Chain.beni", try staticPageChain(s.arena(), 8_000));
+    try s.w.write("Chain2.beni", try staticPageChain(s.arena(), 16_000));
+    const build: []const []const u8 = &.{ "build", "--no-cache", "--jobs=1", "--diagnostics=json", "--platform=browser", "--out=out" };
+    try s.finish("building a static page over a conditional chain", try s.ratioOf(build, "Chain.beni", "Chain2.beni", 8_000, &.{}));
+}
+
+/// A `browser` program whose `view` is static markup and whose `init` is
+/// `pick True`: `v0 = { a = 0 }`, then `vk = if c then v(k-1) else { a = k }`
+/// to `count`.
+fn staticPageChain(arena: std.mem.Allocator, count: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Browser\nimport Html exposing (Html)\n\n\ntype alias R =\n    a : Int\n\n\npick : Bool → R\npick c =\n    v0 = { a = 0 }\n");
+    for (1..count + 1) |k| try out.print(arena, "    v{d} = if c then v{d} else {{ a = {d} }}\n", .{ k, k - 1, k });
+    try out.print(arena, "    v{d}\n\n\nview : R → Html ⊤\nview r =\n    <p>Hello</p>\n\n\n", .{count});
+    try out.appendSlice(arena, "main : Browser.Program\nmain = Browser.program { init = λ⊤ → pick True, update = λ_ m → m, view = view }\n");
+    return out.items;
+}
+
 // An alias DAG must not be expanded as a tree. `A0 = Int`,
 // `A{i} = ( A{i-1}, A{i-1} )` and one `f : A{n} -> A{n}`: reading each
 // alias's body once per USE is 2^n expansions for n declarations.
@@ -373,12 +464,12 @@ test "an annotation over a doubling alias DAG is linear in its depth" {
     try s.finish("an annotation over an alias DAG", try s.ratio("D9.beni", "D18.beni", 9));
 }
 
-/// `type alias A0 = Int`, `type alias A{i} = ( A{i-1}, A{i-1} )` up to
-/// `depth`, and `f : A{depth} -> A{depth}`.
+/// `type alias A0 = Int`, `type alias A{i} = A{i-1} × A{i-1}` up to
+/// `depth`, and `f : A{depth} → A{depth}`.
 fn aliasDag(arena: std.mem.Allocator, depth: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(arena, "type alias A0 =\n    Int\n\n\n");
-    for (1..depth + 1) |i| try out.print(arena, "type alias A{d} =\n    ( A{d}, A{d} )\n\n\n", .{ i, i - 1, i - 1 });
+    for (1..depth + 1) |i| try out.print(arena, "type alias A{d} =\n    A{d} × A{d}\n\n\n", .{ i, i - 1, i - 1 });
     try out.print(arena, "f : A{d} → A{d}\nf x =\n    x\n", .{ depth, depth });
     return out.items;
 }
@@ -401,12 +492,83 @@ test "an annotation over an alias DAG whose uses differ in their arguments is no
     try s.finish("an annotation over an alias DAG with arguments", try s.ratio("D16.beni", "D32.beni", 16));
 }
 
-/// `type alias A0 a = Maybe a`, `type alias A{i} a = ( A{i-1} a, A{i-1}
-/// (List a) )` up to `depth`, and `f : A{depth} Int -> Int`.
+// Three diamonds of aliases, each `depth` deep: `A{i} a = A{i-1} (A{i-1}
+// a)` over `A0 a = a`, the same over `K0 a = String`, and `P{i} a b =
+// P{i-1} a (P{i-1} a b)` over `P0 a b = { value : a }` (#1475). Each names
+// 2^depth applications, and its type is `Int`, `String` or `{ value : a }`.
+// The outer application's argument is the inner alias variable, a new root
+// at every level, so a read that keys an alias by all its arguments' roots
+// expanded 2^depth bodies. It keys one by the arguments its type shows
+// (checker-v2.md §7.4, amended 2026-11-06), so each level costs one
+// expansion. `Chain` reads them in its own module, in a private constructor
+// nothing calls (the issue's form) and in public declarations; `Main` reads
+// them through `Chain`'s interface and through its declarations.
+// Calibration (ReleaseFast): see `diamondChain`.
+test "checking a diamond of aliases is linear in its depth" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    for ([_]usize{ 100, 200 }) |depth| {
+        try s.w.write(try std.fmt.allocPrint(s.arena(), "D{d}/Chain.beni", .{depth}), try diamondChain(s.arena(), depth));
+        try s.w.write(try std.fmt.allocPrint(s.arena(), "D{d}/Main.beni", .{depth}), try diamondMain(s.arena(), depth));
+    }
+    try s.finish("a diamond of aliases", try s.ratio("D100", "D200", 100));
+}
+
+/// The three diamonds of the scenario above, `depth` deep, and the
+/// declarations that read them.
+fn diamondChain(arena: std.mem.Allocator, depth: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "type alias A0 a =\n    a\n\n\ntype alias K0 a =\n    String\n\n\ntype alias P0 a b =\n    value : a\n\n\n");
+    for (1..depth + 1) |i| {
+        try out.print(arena, "type alias A{d} a =\n    A{d} (A{d} a)\n\n\n", .{ i, i - 1, i - 1 });
+        try out.print(arena, "type alias K{d} a =\n    K{d} (K{d} a)\n\n\n", .{ i, i - 1, i - 1 });
+        try out.print(arena, "type alias P{d} a b =\n    P{d} a (P{d} a b)\n\n\n", .{ i, i - 1, i - 1 });
+    }
+    try out.print(arena,
+        \\pub type alias Deep a =
+        \\    A{d} a
+        \\
+        \\
+        \\type Unused
+        \\    = Unused (A{d} Int)
+        \\
+        \\
+        \\pub type Hidden
+        \\    = Hidden (A{d} Int)
+        \\
+        \\
+        \\pub name : K{d} Bool
+        \\name = "K"
+        \\
+        \\
+        \\pub boxed : P{d} Int (A{d} String)
+        \\boxed = {{ value = 41 }}
+        \\
+    , .{ depth, depth, depth, depth, depth, depth });
+    return out.items;
+}
+
+fn diamondMain(arena: std.mem.Allocator, depth: usize) ![]const u8 {
+    _ = depth;
+    return try arena.dupe(u8,
+        \\import Chain exposing (Hidden)
+        \\
+        \\
+        \\pub six : Chain.Deep Int
+        \\six =
+        \\    case Hidden 5 of
+        \\        Hidden n →
+        \\            n + Chain.boxed.value
+        \\
+    );
+}
+
+/// `type alias A0 a = Maybe a`, `type alias A{i} a = A{i-1} a × A{i-1}
+/// (List a)` up to `depth`, and `f : A{depth} Int → Int`.
 fn argumentDag(arena: std.mem.Allocator, depth: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(arena, "type alias A0 a =\n    Maybe a\n\n\n");
-    for (1..depth + 1) |i| try out.print(arena, "type alias A{d} a =\n    ( A{d} a, A{d} (List a) )\n\n\n", .{ i, i - 1, i - 1 });
+    for (1..depth + 1) |i| try out.print(arena, "type alias A{d} a =\n    A{d} a × A{d} (List a)\n\n\n", .{ i, i - 1, i - 1 });
     try out.print(arena, "f : A{d} Int → Int\nf _ =\n    1\n", .{depth});
     return out.items;
 }
@@ -417,7 +579,8 @@ fn argumentDag(arena: std.mem.Allocator, depth: usize) ![]const u8 {
 // cost the 2^depth leaves of the tree: an alias is expanded once per read
 // (checker-v2.md §7.4), and each value's type is its annotation's. It is not
 // linear either: each of the `depth` annotations expands its own chain of
-// aliases, so the cost grows about ×3 when the depth doubles (#2074).
+// aliases, so the cost grows about ×3 when the depth doubles (×4 in the limit). That cost is
+// accepted (checker-v2.md §7.4, *Amended 2026-11-08*, #2074).
 // Ownership v1, the default checker, walks the value's 2^depth paths and
 // grows ×4 a level (pending_test.zig's "the default checker's check of a
 // doubling record is not exponential in its depth"), so this claim is the
@@ -453,6 +616,31 @@ test "checking an unannotated doubling record is linear in the size of its type"
     try s.w.write("L13.beni", try doublingRecord(s.arena(), 13, .local));
     try s.w.write("L14.beni", try doublingRecord(s.arena(), 14, .local));
     try s.finish("an unannotated doubling record", try s.ratioWith("L13.beni", "L14.beni", 1 << 13, &.{"--ownership=v2"}));
+}
+
+// Appendix B's CallbackWrapperDag in its tuple form, unannotated: `w0 f =
+// ( f ⊤, f ⊤ )`, `wk f = ( w(k-1) f, w(k-1) f )`. The type of `wk` has
+// 2^(k+1) leaves, and each use of `w(k-1)` copies its scheme. The sharing
+// pass makes equal young nodes one node at generalisation (checker-v2.md
+// §8.4, amended 2026-11-09), so each scheme is k + 1 tuple nodes and every
+// walk over it — instantiation, rank adjustment, occurs, the type keys,
+// effect summaries — is linear in the program (#2034). Calibration
+// (ReleaseFast, wall): without it, depth 16 / 18 / 20 take 0.06 / 0.22 /
+// 3.3 s and 70 / 208 / 723 MB, ×3 in memory every two levels; with it,
+// depth 12 / 24 / 200 each take 10 to 20 ms, the process floor.
+test "checking CallbackWrapperDag's tuple form is linear in its depth" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("D12.beni", try wrapperDag(s.arena(), 12));
+    try s.w.write("D24.beni", try wrapperDag(s.arena(), 24));
+    try s.finish("CallbackWrapperDag's tuple form", try s.ratioWith("D12.beni", "D24.beni", 12, &.{}));
+}
+
+fn wrapperDag(arena: std.mem.Allocator, depth: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "w0 f = ( f ⊤, f ⊤ )\n");
+    for (1..depth + 1) |k| try out.print(arena, "\n\nw{d} f = ( w{d} f, w{d} f )\n", .{ k, k - 1, k - 1 });
+    return out.items;
 }
 
 /// `w0 = { items = … }` and `w{i} = { a = w{i-1}, b = w{i-1} }` up to
@@ -742,21 +930,40 @@ const Perf = struct {
     }
 
     /// One run under `bound_ms` of CPU time, the best of 3, that exits 1 and
-    /// reports `code`: `pending_test.zig`'s `bounded`, a failed compile an
-    /// expected outcome here.
-    fn bounded(s: *Perf, args: []const []const u8, bound_ms: i64, code: []const u8) !Verdict {
+    /// reports `code`, or exits 0 when `code` is null: `pending_test.zig`'s
+    /// `bounded`, a failed compile an expected outcome here.
+    fn bounded(s: *Perf, args: []const []const u8, bound_ms: i64, code: ?[]const u8) !Verdict {
         for (0..3) |_| {
             // Killed at twice the bound of WALL time, judged on CPU time.
             const run = try s.timed(args, bound_ms * 2) orelse continue;
             if (run.ms > bound_ms) continue;
-            const quoted = try std.fmt.allocPrint(s.arena(), "\"code\":\"{s}\"", .{code});
-            if (run.result.exit_code != 1 or std.mem.indexOf(u8, run.result.stderr, quoted) == null) {
+            const answered = if (code) |c| run.result.exit_code == 1 and
+                std.mem.indexOf(u8, run.result.stderr, try std.fmt.allocPrint(s.arena(), "\"code\":\"{s}\"", .{c})) != null else run.result.exit_code == 0;
+            if (!answered) {
                 std.debug.print("a bounded run exited {d}:\n{s}\n", .{ run.result.exit_code, run.result.stderr[0..@min(run.result.stderr.len, 400)] });
                 return error.PerfRunFailed;
             }
-            return .{ .green = true, .detail = try std.fmt.allocPrint(s.arena(), "{s} in {d} ms, CPU time", .{ code, run.ms }) };
+            return .{ .green = true, .detail = try std.fmt.allocPrint(s.arena(), "{s} in {d} ms, CPU time", .{ code orelse "clean", run.ms }) };
         }
         return .{ .green = false, .detail = try std.fmt.allocPrint(s.arena(), "no run of 3 finished within {d} ms of CPU time", .{bound_ms}) };
+    }
+
+    /// The summed duration of `file`'s `event` in a `--self-profile=trace.json`
+    /// run of `args` (the trace path is the caller's), against `bound_ms`. The
+    /// event's duration is wall time, so the best of up to 3, and the
+    /// scenario runs `.alone`; every run must exit 0.
+    fn eventBound(s: *Perf, args: []const []const u8, file: []const u8, event: []const u8, bound_ms: f64) !Verdict {
+        var best: f64 = std.math.inf(f64);
+        for (0..3) |_| {
+            const run = try s.timed(args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+            try expectClean(run.result);
+            best = @min(best, try s.fileEvent("trace.json", event, file));
+            if (best <= bound_ms) break;
+        }
+        return .{
+            .green = best <= bound_ms,
+            .detail = try std.fmt.allocPrint(s.arena(), "{d:.1} ms of the `{s}` event, bound {d:.0} ms", .{ best, event, bound_ms }),
+        };
     }
     /// `ratioWith` on one `--self-profile` event of the file's own module
     /// rather than the process: for a claim about one phase whose program

@@ -32,7 +32,7 @@ core/Task.beni                  Task.allDone        cfcb46c0c1e224d010e21274fed5
 core/Task.beni                  Task.startRacers    016b42b36940ce20650632851f26520e7ff8cc6eb8bbd19108eef05ebc736c30
 core/Task.beni                  Task.errorOf        2625944a2390115aa6323cf8ce7765b188048ae0411b41d10272a48cfc755a3f
 core/Schema.beni                Schema.print        3a80795348d8d28d8d25a8b2d23171e571c557af846f1d8f9edd68af7ebd0dd1
-core/Schema.beni                Schema.printWith    9bcc40b4e9446b99264307c3c3750cdeb7fa03b3f13514fc8f475df9ce2d9a62
+core/Schema.beni                Schema.printWith    0a9ad9d7e3c5bea382fbcc22e83df95e4df62b20a7a6dc3fc2e5e7cbc42a83e3
 core/Js.js                      Js.args             60918ef47c38583496832acc4a33a2c2c7421ae9ff7d3e1668f6bebfe1632360
 core/Js.js                      Js.from             58f75c4409ebd100b249820fbd069e46ce5f285b91b4f581c8c67a66b44dc204
 core/Js.js                      Js.to               5163adb42e6582f154935f9dd82bef550a96e02b87002fcdb9d38fc2f81d072a
@@ -66,15 +66,15 @@ platforms/node/Ssr.beni         Ssr.render          045f71e7ff0de60367e997ca719f
 # Entry protocols audited 2026-10-22: ownership-checker.md §24.8 and §30.3.
 platforms/browser/Browser.beni               Browser.program          a1a03d3bdb04728a2178b66cab64a4ee5b0a208a1df64457b3653f821d0980f8
 platforms/browser/Browser.beni               Browser.hosted           b60687d2b82a5f5c513e529c47f2bcf18fa63bb2aebd38360f9e5cc013dd5c62
-platforms/browser/Browser.beni               Browser.host             33c2cf0b8d1c38fdfc4b36fd6a3c91c2c6ce5b454d67af551bd2043e0cc71032
+platforms/browser/Browser.beni               Browser.host             74e8cc56c08a89a553cafddc1e832bb24313f81a05f65bd5cabf9d3d02727284
 platforms/browser-tea/Tea.beni               Tea.sandbox              8e3b27e500a7feac2eb34e69e9fcf30fa4f498653e306168d75936f47cf113e1
 platforms/browser-tea/Tea.beni               Tea.element              b4024695983c46b54e8cf3822573fbefcf65bc38cb76e55468e728e2bac6f523
 platforms/browser-tea/Tea.beni               Tea.document             1f37469ef95b2ebf4b679547bdc80d9432c4ea5b6169438bd44bb70b6aa58c29
 platforms/browser-tea/Tea.beni               Tea.application          e6200815da17feee44ee77949affb7e41153e018774051e8de9d9ef354b57311
-platforms/browser-inline/Tea.beni            Tea.sandbox              96d472d7f21eb30fba50355254735462bc88f18cef67aa0fc09492a26e6a832f
-platforms/browser-inline/Tea.beni            Tea.element              72619a0d0ef63f937d3f0f68e6412f3c60080726e7147812d277a075103fa579
-platforms/browser-inline/Tea.beni            Tea.document             592e29441537eab629dc45d2a107d82295dfc4eaf264bb836484de0c639d7293
-platforms/browser-inline/Tea.beni            Tea.application          4cd473372280c8571ec6cad16cf378da2ced9ceb5756437141f44a3d26c413b0
+platforms/browser-inline/Tea.beni            Tea.sandbox              a3a2d18901fd25edfe410a3df3ec3c45d8be0b7e0cd9fe54b9f23f292af59443
+platforms/browser-inline/Tea.beni            Tea.element              f89e6be7548770d0b369d157d385943c322cecd8f4c0518541690d78ede63dac
+platforms/browser-inline/Tea.beni            Tea.document             a10025fbe5ce431fa2520f8e50fcca1e57ead7e305e3695cefae384e7b13be7f
+platforms/browser-inline/Tea.beni            Tea.application          34131e7bb868f29f36b268193693fb48a83cf45ffec85250d9cc725e5651dc69
 tests/platforms/page/Page.js                 Page.sandbox             c72696a375ce50996c18cb35783240a89cec50b82254864acd5a2c4832a9df9e
 tests/platforms/page/runtime.js              Page.renderAttributes    b9978143277b8790644dc173f2eb7f1d3cb38da590ecf7fa790a86321ab30b1a
 tests/platforms/page/runtime.js              Page.create              4bfd151d7726aa70d50f176fc43e97f00cd3c775c0a32133e5ad84082ee0b9e6
@@ -173,9 +173,12 @@ core/Task.beni                Task.halt           8b19e9b307160e2904fc4c740b7fe9
 core/Task.beni                Task.waitAll        cfd62c0c96be1c4d6412b45718d27620b00f486519ef3f72e913aa5430b5ab93
 core/Task.beni                Task.cancelEvery    fa8e0cb49cb878f19983611f613bf69ea63925a9db31077e12e9ed48ee7294cb
 core/Task.beni                Task.finish         cd5217a383f07486e37fb5aa9e219c12c5b7a84866c79d7ccb22392cfe6d403d
-core/Task.beni                Task.finished       e77cf9e5d0f4cab4f43b5a369615f14e18d8703f66aa062b99c03e9a0192da60
+core/Task.beni                Task.finished       c552dfcb08ababd8e984c222f850b7ee04af9c1332f5c6fdf30bfa890842428a
 core/Task.beni                Task.unwind         6be38a2d73ff53aea5d7cc0a6d773f782afe1c70f9d7535f51267d7616ca8780
-core/Task.beni                Task.cleanups       b2da6b0339df4c63a1ca664d411deebae7b7807988708d9be4d48869045907dc
+core/Task.beni                Task.cleanups       8c896ed6161c0de80ecccdb12ce3119225868f08c41d1934638f7dae02f5a843
+core/Task.beni                Task.withStranded   f3601c2521f75395316a4498d931dd29ea9d437c603adb52541f909837e2fce2
+core/Task.beni                Task.stranded       86da128f92e2f260898b935e243c6e797163bfc4da09c3467555c146d91d0628
+core/Task.beni                Task.stranding      b2356dff0219d3c8a1f6619239a7eae60b20b0087c25357d117953ebd8fba983
 core/Task.beni                Task.cleaning       5ccb30a07dc655e986d51215637da88816447f81e35cf335649cddbf8908e144
 core/Task.beni                Task.cleaningSet    ff66f5378dffc9dda5d0df5cd10f4b86e958eed6ad5fe94060cac498414c1bf4
 core/Task.beni                Task.inCleanup      ead80c738e4c68223479c15ee38d88e60fcad0a757a6fe2640ce4f862a6c8eef
@@ -207,7 +210,7 @@ core/Task.beni                Task.swept          18f2668b5fbc75c52ecbab2ca01c76
 core/Task.beni                Task.torn           dfaec19994dc780075f0d4fad9f8b536b2a933a51d69bcddd6ce2ed78bd38872
 core/Task.beni                Task.stopping       df36d8526122a31e02615cd6f2ee1e651194e376eed81e58ededc7de8bb669a0
 core/Task.beni                Task.arm            b9120d38c772ff4f3b188db5ff29c4accc0a5fe70ab14e26be8188be7ac85fdd
-core/Task.beni                Task.teardown       9813385bd5b9f41c734ec34bd0d1ab4d8ddcdba279b8fefce6c6e1e5fc10be36
+core/Task.beni                Task.teardown       dbcaf4058d8fc7cec18a7a2286b9888ef1ed1008b619c88f6020cabd043d6275
 core/Task.beni                Task.withSlotsOf    4a1b1318c905a8b6fbfe22a526502686b09be7a4463a1fc397fd71f68304e12a
 core/Task.beni                Task.sweep          5ef425ee5bc15c7d6b95f6a124d4105508dabf6decaaacd1e3b8b4f59408a0f2
 core/Task.beni                Task.recover        cf29995984c9a8997f22b22a974f0d5fde0795d573f902cb7053836b83bb7ee0
@@ -226,8 +229,9 @@ core/Task.beni                Task.unlistFrom     244cb4d00ad6514878c07193e8a676
 core/Task.beni                Task.hasStopped     e2c4a42309f6e3359df8ed6261cb67571fb3853d4cc4764de629a601ab2d79d4
 core/Task.beni                Task.stoppedFor     a59eccbf97a56aa9ea12644dc28100cb7128f33645eee5f5b94516eb6ee2a9c3
 core/Task.beni                Task.hasEnded       45e9123e387e0fbc47be37d7a3492496b97c0c059ae826672c480cc1fa3da8aa
-core/Task.beni                Task.expiredFor     e8a380410afccc637f3e31d702ed8bb907fda25f77bb20b9dd7a462f7f2ed001
-core/Task.beni                Task.countCut       c2128b81b9d6cb80d457329434e2a1634ee513631bc144d438fa5f4fc8841f20
+core/Task.beni                Task.expiredOf      af46a081b334ffba1d91740e12a3ec0525a533fc0ee0f5f265773598ca183fe2
+core/Task.beni                Task.expiredFor     db6cd853f74e18be88301b4fe93fba710c5b0bd93564229544faf07566feefcc
+core/Task.beni                Task.countCut       ce4de3047ac07f3aaae0a0e55fb14eef60b04016f15e83522c292c9d57f59348
 core/Task.beni                Task.scheduleOn     986809c1a2f778b602f8d8c0148a86614d0025995e7ff3937fd3574260525505
 core/Task.beni                Task.requeue        7db618e3c4129eeae5772bfe9463f6deaf993e2f5c191a8d416d07bb9e1dadb6
 #
@@ -272,12 +276,13 @@ core/List.beni                List.putLeaf        8847ea6ba04352a50a6bc68926da33
 core/List.beni                List.padNull        39a836f6465d0326cf54beeaf1bc83c3970c03946514c2e89786f09647ed3051
 core/List.beni                List.triePop        9e55139fa6ad9eeb4c8571834269e46030fa2166b5c65aa1f9a3d51f159de1b4
 core/List.beni                List.popLeaf        a31a18a5497214a95c7c29cdea691ce95b38a58684a4749a03f6d509da66d442
-core/List.beni                List.collapse       1a8f608fe0b4fff1aaa4e272e851abb0c5a7ebd06abc9a1dd543b6e90d78d765
+core/List.beni                List.collapse       7039506d067e4dc40abcaa98ed4a38af0a85bd8f7251ffb9ae9b80dd1a8995fb
 core/List.beni                List.prefixOrNull   e7dc789bab67b84705b7c13f3e2c3e61317415519026d9d554e277f31deb6276
 core/List.beni                List.triePush       f13a52d28c228f55a932610f31c2ab9fcd79cba0cf08af57e68d873683bb108d
 core/List.beni                List.claim          30f7105393dd3ad36e5b1c79bbdaabab4db2b234f38c33e2d1c763ab3bdb9b7d
 core/List.beni                List.treeRight      b2e19afd38f659ab811b1b8903cb67d18348e5227f50296d6824a345c7d07f98
-core/List.beni                List.rightGrow      af6f3773f17db453c90ec40d4525a0bbb41d92e7b0dbc22d7fe95923c9321267
+core/List.beni                List.rightGrow      02be384e61c64fb0a7f7bc8b0045556b22afe611f3f1e5c67d627f5308c11459
+core/List.beni                List.twoTo          68767a991f14e47a1887c247b6cc4c4c1a66cf5339e8910e87db6f16a32d70ea
 core/List.beni                List.copy           783a7a1af5d026d8926ea60a6993dfee60244e28035de7953215f5f28bb5f5a2
 core/List.beni                List.plainOf        50e673fd3a34d122bc7cac5c74b2b2354526df336e4b3f8999c686e561df2948
 core/List.beni                List.triePushed     51f692fddaff6c37093d4082c76d0a07fb581c90892adba38777315c5d1f89d7
@@ -294,14 +299,14 @@ tests/platforms/entry-shape/Start.beni   Start.launch        31d697f6b3153998a89
 # The code generator's inlined forms of List's `at`, `traverseAt`, `put`,
 # `half` and `length`: the code that runs in place of their siblings.
 src/Operator.zig                Operator.listPrimitives cd2e9bc2299beeb212262732d4d6420c0f265b5d4900a2a7282a8b0732cdd18a
-src/js/Lower.zig                Lower.listPrimitives 9c32196b6dd091c0fe5414feb3528e8e03f7d6b7f30b11f568fbba1f24599f77
+src/js/Lower.zig                Lower.listPrimitives e16137ea06ccdba2747ddd9b61a7affb1cdb3121aad4e5541e1421b3c768e186
 # The code generator's forms of `List.cons`: the re-cons of a scalar view and
 # the cons steps of a loop that builds, which run in place of its body.
 src/js/Lower.zig                Lower.listRecons     426b66d3ae9f008c345e1b6a837c3c417ca577210d5c6ccbcc95ada036eafb91
 src/js/Lower.zig                Lower.listConsTail   7c488b8a7cc81baeba74afa8d08b7e21304eb77f4b101363f275ae1f9053ee88
 src/js/Lower.zig                Lower.listIsCons     b627b7ce8a482e9629ccca3be970825edd07c92c2ca0e7d10fe30b021ea3279c
 src/js/Lower.zig                Lower.listConsStep   584c9d920d77481b7bb184d6a433e5272f45bf2d175ce927676f35b44125de2e
-src/js/Lower.zig                Lower.listConsScalar b83eed7b4a45546226966250fcd19936a10e23b1d8a75a6ddbeb50c5e4142a9f
+src/js/Lower.zig                Lower.listConsScalar 5264ba0f316ada6f067a535f2f1907aaa049b377b4fb6355a665f02ee7277b97
 # P-sync's bodies (p-sync.txt).
 platforms/browser/Rt.beni                        Rt.turn                          993db5b0ec6e42701eb33822dcec1ae25e104326546ec5706f8f7e9aaf9406d1
 platforms/browser/Rt.beni                        Rt.delegate                      f8e80a5ec99858411b41e88e1d8031ed360319705c65dcdf03df70e1d3dd3a24
@@ -309,21 +314,33 @@ platforms/browser/Rt.beni                        Rt.delegated                   
 platforms/browser/Rt.beni                        Rt.listen                        1243d5a6e6b5b6928bfbebcc25820de2d99427d260a5ac9563114de5d5d2ca47
 platforms/browser/Rt.beni                        Rt.watchEdits                    20e5623383338d389c4ae2c01bd7d04cf7623ef5d8d2ed568c8e13455c07916d
 platforms/browser/Rt.beni                        Rt.crashScreen                   d52beb68c9c80b7f461581a9321cf9eb120b7d364baffe4f97c39e787016f29a
-platforms/browser/Listen.beni                    Listen.on                        7100b474c9ef24ffcf5362b500fc24dd053bd1795651f2e65fa56f72ed492785
-platforms/browser/Listen.beni                    Listen.on2                       59bceb206e717ce4b3fa393c440c0abc4f74b4b50ab47d22d1b20939841f6e56
-platforms/browser/WebSocket.beni                 WebSocket.attach                 a9b8c1f44e84e971bc4c84e4bc969a6c2645fea2e280d524859382d7553bbfe6
+platforms/browser-base/WebSocket.beni            WebSocket.attach                 a9b8c1f44e84e971bc4c84e4bc969a6c2645fea2e280d524859382d7553bbfe6
 platforms/browser-inline/Inline.beni             Inline.on                        4db2e435823c8c64884b9194e762dda3287615a57b165a58200a8d77177d3085
 platforms/browser-inline/Inline.beni             Inline.onArm                     877b5d232990df7d722a976671c148d74fa0899becb4105b249dd4e486098986
 platforms/browser-inline/Inline.beni             Inline.listen                    02eb3db387e7d4343ff4dd3e68e9d459deb6bd86c0ee6c7efacfb0eb8adb216a
 platforms/browser-inline/Inline.beni             Inline.crashScreen               5110cae95a585c2d779d3966bb8a9f34892b237f7e7e75a569d25e1c74c6ee3f
-platforms/browser-inline/Listen.beni             Listen.on                        40f348e09de5f706a8afe36416725a4da12f6843ef4fd9c5ef91534f680bffcc
 platforms/browser-inline/Browser/Navigation.beni Browser.Navigation.listen        820c62297195fbdb4ee4b9328e8a2f98d511a51ef0bd38307d377ed48f3b9268
 platforms/browser-inline/Browser/Navigation.beni Browser.Navigation.listenOne     2f1113b901986deeebe9aaa54056bad80de223581546533695c0bc8b21628029
 platforms/cloudflare/Worker.beni                 Worker.listenForAbort            506b64fb3c116ce234e4324503beac1b5e544b14c5cd5e09fde0f5df4cbab422
-platforms/node/ChildProcess.beni                 ChildProcess.listen              a0fce93f990dd77a445cf00eb30cdc8b6e30fcda8dc40d8edf36279d0299a56e
+platforms/node/ChildProcess.beni                 ChildProcess.listen              d93b1ed8b34d6c7d015ea09e0b12f1ec288634b5f0b12231cfb8c1c25b3ebcd5
 platforms/node/ChildProcess.beni                 ChildProcess.collectFrom         6af3da57c8500c065ede22e2b201cce489a9ba8e14ac094afe81193dd66cb024
 platforms/node/Http/Server.beni                  Http.Server.startListen          8a48bb866d7921809385bdfb392a78e3a78f7c53d0164856290cb0588c4ba926
 platforms/node/Http/Server.beni                  Http.Server.receive              a3a6dd58c88862430905da2039cb122afa617c3c46384fe8757b1a9c403ca531
 platforms/node/Http/Server.beni                  Http.Server.takeUpgrade          1825577fb408e1e152d476265dfc2b56d70b94a91e379c7b399e35fabd41f12e
 platforms/node/Io.beni                           Io.run                           f78afb0cabb1e257ebdf30547b22bd81f41099db323c79cfef0fba9fe2786f14
 platforms/node/WebSocket.beni                    WebSocket.fromUpgrade            e6582f92cf20d97bc533cfb2802d513d5f75beb72e5452d2580b2d8f5858296b
+platforms/browser/Browser/Worker.beni Browser.Worker.listen e88211e8be765e11de2a2b898f74e3d88d96cba5efe71306778a6ac8edf11b39
+platforms/browser/Browser/Worker.beni Browser.Worker.installFatal c3b108ee115718986d307c19d16740d5f189f2b225dfd6d3c027926058159b6b
+platforms/browser/Browser/Worker.beni Browser.Worker.runDefinition b95f3e5501c78096d7f8a63c77c30143add183977c64c7438c0da36d9fc2a07d
+core/Js.beni                    Js.entryWindow      08f81b7e42b0d7af28376e83e95549f17491d5fbb371fed98aaad2adeba2900b
+src/js/Lower.zig                Js.entryWindow      a706f857621de12a7bf8c9485e34a314c7533d3ddc404c494b5e7f87d07dc209
+platforms/browser-base/Gpu/Engine.beni Gpu.Engine.watchUncaptured d72686cccd1ae9c195ba873e5847380f985004b272d073913f4dc49bd72f7df7
+
+# Renderer-independent guarded listener entry (browser-capability-base.md §4.1).
+platforms/browser-base/Listen.beni               Listen.on                       883bc0127d0e2b1c72b2766d947d12632b230cd41182ab6da45b9e49e78a11dd
+platforms/browser-base/Listen.beni               Listen.on2                      b309938673fb2dfb99b8e1f13b1da21b4913d101143fa23ea9d6752315d5c51e
+platforms/browser-base/Listen.beni               Listen.callback                 0b409ff4f300866bdfe5d600108b346cb4929afa5632f9b8c32195f7a805729d
+platforms/browser-base/Listen.beni               Listen.withEntry                fe6c5ada5b705db0620c9144887ea829546a23040305eaec7b45e423154c6cbd
+platforms/browser-base/Listen.beni               Listen.direct                   40db7e59b6b53586657d04de30d3dc693bd1a941deb7db245b2d8a3028806af7
+platforms/browser-inline/Inline.beni             Inline.subscribe d9c7373da3d53fd382c54a683fdc3b25130741477f7793d0be275db3253d7462
+platforms/browser-inline/Inline.beni             Inline.eventEntry e037867648728040ff8f1bfa1f5b542496749da2f23981b54cde6a3cbe90f56e

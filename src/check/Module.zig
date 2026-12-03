@@ -73,6 +73,7 @@ const Retained = @import("Retained.zig");
 const Effects = @import("Effects.zig");
 const Sync = @import("Sync.zig");
 const Generalize = @import("Generalize.zig");
+const EnvFile = @import("Env.zig");
 const CallStyle = @import("CallStyle.zig");
 const Prepend = @import("Prepend.zig");
 const EffectPlan = @import("EffectPlan.zig");
@@ -84,6 +85,8 @@ const Var = TypeStore.Var;
 
 /// What `Driver.checkInner` hands the checker for one module.
 pub const Input = struct {
+    entry_constructors: []const []const u8 = &.{},
+    entry_kinds: []const @import("../js/Manifest.zig").EntryKind = &.{},
     gpa: Allocator,
     scratch: *Arena,
     patterns: *Arena,
@@ -176,7 +179,9 @@ pub fn check(in: Input) Error!Check.Counters {
     schemas.key_errors = &key_errors;
     var too_deep: std.ArrayList(Context.TooDeep) = .empty;
     defer too_deep.deinit(scratch);
+    var wire_readings: std.ArrayList(Context.WireReading) = .empty;
     var cx: Context = .{
+        .wire_readings = if (in.entry_kinds.len != 0) &wire_readings else null,
         .gpa = gpa,
         .scratch = scratch,
         .store = store,
@@ -349,8 +354,21 @@ pub fn check(in: Input) Error!Check.Counters {
     try @import("Nullary.zig").checked(gpa, bir, &solver.evidence);
     // Every group, nested check and derived context has recorded its
     // edges: the summaries now (§14.4), before P6 and P8 read them.
+    try @import("Realms.zig").seed(&effects, &cx, decl_scheme, &report);
     const effects_token = if (in.profile) |p| p.begin() else null;
-    const effect_units = try solveEffects(&effects, scratch, bir, decl_scheme, &groups, &solver.evidence);
+    var derived_impure: []const bool = &.{};
+    // Per declaration, whether its body may make something: its evaluation
+    // may make a cell even when it is `pure`, as `Js.ref` does
+    // (transparent-effects-proposal.md §14.3 rule 3, amended 2026-11-15).
+    const expansive = try scratch.alloc(bool, bir.decls.len);
+    for (bir.decls, expansive) |d, *x| {
+        const body = d.body.unwrap() orelse {
+            x.* = false;
+            continue;
+        };
+        x.* = !try makesNothing(&report.env, scratch, body);
+    }
+    const effect_units = try solveEffects(&effects, scratch, bir, decl_scheme, expansive, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
     // What the lowering reads of the bits (transparent-effects-proposal.md
     // §16.2), before P8 publishes the sensitive classes it finds.
     const effect_plan = try EffectPlan.build(&effects, .{
@@ -452,13 +470,44 @@ pub fn check(in: Input) Error!Check.Counters {
         .schemas = &schemas,
         .dispatch = in.dispatch,
         .keyed = keyed,
+        .report = &report,
     }) else null;
     if (type_keys) |t| {
         in.type_keys.deinit(gpa);
         in.type_keys.* = t.artifact;
     }
 
-    // Declaration termination needs the elaborated callees and the solved
+    var wire_quantifiers: []const bool = &.{};
+    var wire_paths: []const @import("Wire.zig").Requirement = &.{};
+    if (!quiet and report.errors == 0 and (in.entry_kinds.len != 0 or solver.instantiate.wire.items.len != 0)) {
+        const wire = try @import("Wire.zig").build(.{
+            .cx = &cx,
+            .gpa = gpa,
+            .scratch = scratch,
+            .store = store,
+            .types = in.types,
+            .interner = in.interner,
+            .bir = bir,
+            .local_type = local_type,
+            .inst_type = inst_type,
+            .decl_scheme = decl_scheme,
+            .decl_display = decl_display,
+            .casts = &.{},
+            .uses = &.{},
+            .copies = solver.instantiate.copies.items,
+            .schemas = &schemas,
+            .dispatch = in.dispatch,
+            .keyed = false,
+        }, solver.instantiate.wire.items, in.entry_kinds, report.staging().items);
+        in.type_keys.wire = wire.artifact;
+        wire_quantifiers = wire.quantifiers;
+        wire_paths = wire.paths;
+
+        try report.flush();
+    }
+
+    // Declaration termination needs
+    // the elaborated callees and the solved
     // effect rungs. Publish only a closed, acyclic pure call graph.
     if (!quiet) try @import("Totality.zig").run(&effects, .{
         .scratch = scratch,
@@ -484,8 +533,11 @@ pub fn check(in: Input) Error!Check.Counters {
         .roundtrip = in.roundtrip_interfaces,
         .types = in.types,
         .contexts = &solver.contexts,
+        .derived_impure = derived_impure,
         .dispatch = in.dispatch,
         .crossing = if (type_keys) |t| t.crossing else &.{},
+        .wire = wire_quantifiers,
+        .wire_paths = wire_paths,
     });
     try reportKeyErrors(&report, key_errors.items, &reported_keys);
     try reportTooDeep(&report, too_deep.items[p4_notes..], &reported_deep, scratch);
@@ -496,7 +548,8 @@ pub fn check(in: Input) Error!Check.Counters {
     if (in.roundtrip_dispatch) try roundtripTable(in, &report);
     if (in.roundtrip_dispatch) try roundtripKeys(in, &report);
     if (!quiet) {
-        try Cycles.run(scratch, bir, in.dispatch, in.interner, report.staging());
+        const deferred = try @import("../entry/Static.zig").definitions(scratch, bir, in.module, in.graph, in.interfaces, in.interner, in.entry_constructors);
+        try Cycles.runDeferred(scratch, bir, in.dispatch, in.interner, report.staging(), deferred);
         try report.flush();
         // Last, so every error the module has gates it.
         if (report.errors == 0) try assertEvidence(in, bir, &report, p6);
@@ -545,12 +598,45 @@ pub fn check(in: Input) Error!Check.Counters {
     };
 }
 
+/// Whether evaluating `inst` makes nothing (transparent-effects-proposal.md
+/// §14.3 rule 3, amended 2026-11-15): a value by checker-v2.md §8.4's
+/// syntax (`Generalize.isValue`), or a block whose every binding is a
+/// function or makes nothing and whose result makes nothing. A statement
+/// is work, so a block with one makes something.
+fn makesNothing(env: *const EnvFile.Env, scratch: Allocator, inst: Bir.Inst.Index) Error!bool {
+    const bir = env.bir;
+    var at = inst;
+    while (at.int() < bir.insts.len and bir.instTag(at) == .let) {
+        const data = bir.instData(at);
+        for (bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(data.lhs))), Bir.Inst.Index)) |item| {
+            if (item.int() >= bir.insts.len) return false;
+            const item_data = bir.instData(item);
+            switch (bir.instTag(item)) {
+                .let_def => {
+                    const def = bir.extraData(@fromBackingInt(@intCast(item_data.lhs)), Bir.LetDef);
+                    if (def.params_start != def.params_end) continue;
+                    if (!try makesNothing(env, scratch, @fromBackingInt(@intCast(item_data.rhs)))) return false;
+                },
+                .let_pattern => if (!try makesNothing(env, scratch, @fromBackingInt(@intCast(item_data.rhs)))) return false,
+                else => return false,
+            }
+        }
+        at = @fromBackingInt(@intCast(data.rhs));
+    }
+    return Generalize.isValue(env, scratch, at);
+}
+
 /// Effect inference's solve (transparent-effects-proposal.md §14.4): each
 /// declaration's binding group, so the members of one are solved together,
 /// and what every answered wanted means for the bits — a derived answer's
 /// arguments flow into it (§14.3 rule 7), a joined one is the wanted it
-/// names.
-fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_scheme: []const Var.Optional, groups: *Groups, evidence: *const Evidence) Error![]const u32 {
+/// names. A derived answer of this module's type also takes its row's
+/// positions (P5's body wanteds), whose methods the derived function calls
+/// (checker-v2.md §26, amended 2026-11-09); one of another module's type
+/// was seeded from the row's published bit when it was answered. After the
+/// solve, each row's bit is written to `derived_impure` (per local type ×
+/// method) for P8.
+fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_scheme: []const Var.Optional, expansive: []const bool, groups: *Groups, evidence: *const Evidence, eager: *const Eager, contexts: *const Contexts, derived_impure: *[]const bool) Error![]const u32 {
     // Each declaration's binding group, kept in `scratch` for `EffectPlan`.
     const unit = try scratch.alloc(u32, bir.decls.len);
     for (unit, 0..) |*u, d| {
@@ -561,11 +647,30 @@ fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_sch
     defer edges.deinit(scratch);
     var joins: std.ArrayList(Effects.Pair) = .empty;
     defer joins.deinit(scratch);
+    // Per local type × method, its eager row, or none.
+    const row_of = try scratch.alloc(u32, contexts.count * 2);
+    @memset(row_of, Contexts.none);
+    for (eager.rows.items, 0..) |row, i| {
+        const t = contexts.local(row.type_id) orelse continue;
+        row_of[t * 2 + @backingInt(row.kind)] = @intCast(i);
+    }
     for (evidence.wanteds.items, evidence.answers.items) |w, answer| {
         if (w.state != .answered) continue;
         switch (answer) {
-            .derived => |a| for (evidence.argsOf(a.args)) |sub| {
-                try edges.append(scratch, .{ .a = evidence.get(sub).method_type, .b = w.method_type });
+            .derived => |a| {
+                for (evidence.argsOf(a.args)) |sub| {
+                    try edges.append(scratch, .{ .a = evidence.get(sub).method_type, .b = w.method_type });
+                }
+                const t = contexts.local(a.type_id) orelse continue;
+                const r = row_of[t * 2 + @backingInt(Contexts.kindOf(w.method))];
+                if (r == Contexts.none) continue;
+                for (evidence.argsOf(eager.rows.items[r].body)) |position| {
+                    const p = evidence.get(position);
+                    // A position open on a marker is a context entry: the
+                    // use's own argument, above.
+                    if (p.state != .answered) continue;
+                    try edges.append(scratch, .{ .a = p.method_type, .b = w.method_type });
+                }
             },
             .codec => |a| for (evidence.argsOf(a.args)) |sub| {
                 try edges.append(scratch, .{ .a = evidence.get(sub).method_type, .b = w.method_type });
@@ -578,10 +683,24 @@ fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_sch
         .scratch = scratch,
         .bir = bir,
         .decl_scheme = decl_scheme,
+        .expansive = expansive,
         .unit = unit,
         .wanted_edges = edges.items,
         .wanted_joins = joins.items,
     });
+    const impure = try scratch.alloc(bool, contexts.count * 2);
+    @memset(impure, false);
+    derived_impure.* = impure;
+    for (eager.rows.items) |row| {
+        const t = contexts.local(row.type_id) orelse continue;
+        for (evidence.argsOf(row.body)) |position| {
+            const p = evidence.get(position);
+            if (p.state != .answered) continue;
+            const node = effects.nodeOf(p.method_type) orelse continue;
+            if (effects.levelOf(node) == .pure) continue;
+            impure[t * 2 + @backingInt(row.kind)] = true;
+        }
+    }
     return unit;
 }
 

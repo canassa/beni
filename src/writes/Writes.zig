@@ -118,13 +118,21 @@ pub const Input = struct {
 /// Under them the platform's other functions are walked like the
 /// program's own rather than taken as opaque.
 pub const Effects = struct {
+    command_context: bool = false,
     sub_none: Ref = .{},
     sub_batch: Ref = .{},
     sub_map: Ref = .{},
     sub_on: Ref = .{},
+    sub_listen: Ref = .{},
     cmd_none: Ref = .{},
     cmd_batch: Ref = .{},
     cmd_perform: Ref = .{},
+    cmd_after_render: Ref = .{},
+    /// `browser-inline.md` §4, amended 2026-11-23 (keyed commands).
+    cmd_keyed: Ref = .{},
+    cmd_cancel: Ref = .{},
+    cmd_cancel_all: Ref = .{},
+    cmd_map: Ref = .{},
 
     pub const Ref = struct {
         m: u32 = none,
@@ -179,6 +187,8 @@ pub const Declaration = struct {
     first: u32,
     /// The start, a function term.
     start: u32,
+    /// A scoped body (`Sub.listen`), rather than a synchronous installer.
+    waits: bool = false,
     /// The constructor the tagger gives, and the key of `Program.keys` it is.
     ctor: u32 = none,
     key_index: u32 = none,
@@ -187,6 +197,12 @@ pub const Declaration = struct {
     /// constructor makes of it (`browser-inline.md` §10.3), and `key_index`
     /// is none.
     message: bool = false,
+    /// The key `key_index` names has no step that names the constructor —
+    /// no step at all, or a default step last — so its handler takes the
+    /// message itself, not the constructor's fields: the value reaches it
+    /// as the message the tagger makes of it (`browser-inline.md` §3,
+    /// amended 2026-11-09, #2258).
+    whole: bool = false,
     /// Per field of the constructor: `payload` or a literal term.
     fields: []const u32 = &.{},
     /// Where the start is: its lambda's instruction or its declaration's
@@ -634,6 +650,11 @@ pub const Program = struct {
     /// The view's walk reached W: every hole reads ρ, and the dump says so.
     view_capped: bool = false,
     subscription_reads: []const u32 = &.{rho_path},
+    /// A document's or an application's title: the model paths the `title`
+    /// field of the view's result reads (`browser-inline.md` §10.2, amended
+    /// 2026-11-10). ρ for every other kind, and when the view's walk was
+    /// cut short: the top, never a partial read set.
+    title_reads: []const u32 = &.{rho_path},
     /// `Input.effects` only: the subscription set and `init`'s command.
     subscriptions: Subscriptions = .{},
     /// The record's `subscriptions` field, the instruction its value is in
@@ -955,7 +976,7 @@ mu_seen: std.ArrayList(u32) = .empty,
 mu_walk: u32 = 0,
 /// `Input.effects`: the marker terms a subscription set, a declaration
 /// and a command are tuples headed by (`effectTerm`), made on first use.
-markers: [3]u32 = .{ none, none, none },
+markers: [5]u32 = .{ none, none, none, none, none },
 /// `Input.effects`: the last value `direct` walked in a key, before the
 /// k-limit cut it (`evalKey`).
 uncut: u32 = none,
@@ -2528,8 +2549,14 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
                     .let_pattern => {
                         const v = try a.eval(f, @fromBackingInt(idata.rhs), g);
                         try a.bind(f, @fromBackingInt(idata.lhs), v);
+                        // A `view`'s statement `_ = e` too: its reads, as a
+                        // `let`'s (`browser-inline.md` §8.2, amended 2026-11-23).
+                        try a.recordLet(f, @fromBackingInt(idata.rhs), v);
                     },
-                    .let_stmt => _ = try a.eval(f, @fromBackingInt(idata.rhs), g),
+                    .let_stmt => {
+                        const v = try a.eval(f, @fromBackingInt(idata.rhs), g);
+                        try a.recordLet(f, @fromBackingInt(idata.rhs), v);
+                    },
                     else => {},
                 }
             }
@@ -2645,6 +2672,12 @@ fn caseOn(a: *Writes, f: *Frame, s: u32, branches: []const Inst.Index, g: u32) E
     // 2026-10-09: tag reads).
     var reads: u32 = 0;
     for (branches) |br| try a.patReads(f, @fromBackingInt(b.instData(br).lhs), s, &reads);
+    // A proven closed choice has no run-time selector left to carry.
+    // Preserve its literal result so constructor helpers such as Duration
+    // can feed a static subscription key through a clamp or conversion.
+    if (a.in.effects != null and a.ctx.mode == .closed and a.isConstantTerm(s) and
+        items.items.len == 1 and items.items[0].gamma == 0)
+        return items.items[0].term;
     return a.mkAlt(s, keyed, reads, items.items);
 }
 
@@ -2705,6 +2738,7 @@ fn topValue(a: *Writes, m: u32, d: u32, g: u32) Error!u32 {
     if (a.in.effects) |fx| {
         if (fx.sub_none.is(m, d)) return a.effectTerm(.sub, &.{});
         if (fx.cmd_none.is(m, d)) return a.effectTerm(.cmd, &.{});
+        if (fx.cmd_cancel_all.is(m, d)) return a.effectTerm(.cmd, &.{try a.marker(.cancel)});
     }
     const id = a.fnId(m, d);
     if (a.ctx.mode != .view) {
@@ -2789,6 +2823,24 @@ fn evalMethod(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     const dt = a.dispatchOf(f.m) orelse return a.freshCall(all);
     const site = dt.siteOf(inst) orelse return a.freshCall(all);
     const ci = site.callee.unwrap() orelse return a.freshCall(all);
+    if (a.in.effects != null and a.ctx.mode == .closed and all.len == 2) {
+        const primitive = switch (dt.term(ci)) {
+            .primitive => |p| p == .num_compare or p == .strict_eq,
+            else => false,
+        };
+        if (primitive) if (a.effectInteger(all[0])) |left| if (a.effectInteger(all[1])) |right| {
+            const yes: ?bool = switch (mc.origin) {
+                .eq => left == right,
+                .neq => left != right,
+                .lt => left < right,
+                .le => left <= right,
+                .gt => left > right,
+                .ge => left >= right,
+                .none => null,
+            };
+            if (yes) |answer| return a.mkCon(if (answer) a.ctor_true else a.ctor_false, &.{});
+        };
+    }
     switch (dt.term(ci)) {
         .top => |t| return a.callTop(f.m, t.decl.int(), all, f.m, inst, g),
         .ext => |t| {
@@ -2861,15 +2913,17 @@ fn funArity(a: *Writes, t: u32) u32 {
 // declarations, a declaration one headed by the declaration marker —
 // `key, start, tag`, then each function a `Sub.map` composed onto the tag —
 // and a command one headed by the command marker whose parts are its
-// bodies. A marker is a string literal no program can write (its second
-// half is not 0), so no other value is one of these.
+// bodies — a cancellation (`Cmd.cancel`, `cancelAll`), which has none, is
+// the cancel marker itself among them. A marker is a string literal no
+// program can write (its second half is not 0), so no other value is one
+// of these.
 
-const Marker = enum(u2) { sub = 0, decl = 1, cmd = 2 };
+const Marker = enum(u3) { sub = 0, decl = 1, cmd = 2, work = 3, cancel = 4 };
 
 fn marker(a: *Writes, which: Marker) Error!u32 {
     const i = @backingInt(which);
     if (a.markers[i] == none) {
-        const names = [_][]const u8{ "sub", "decl", "cmd" };
+        const names = [_][]const u8{ "sub", "decl", "cmd", "work", "cancel" };
         a.markers[i] = try a.mkLit(lit_string, try a.internBytes(names[i]), 0xffff_ffff);
     }
     return a.markers[i];
@@ -2891,25 +2945,97 @@ fn effectParts(a: *const Writes, t: u32, which: Marker) ?[]const u32 {
     return a.terms.words.items[start .. start + a.termLen(t) - 2];
 }
 
+/// Whether `t` is an effect term of kind `which`, or alternatives each of
+/// which is one; ⊥ is not.
+fn allEffect(a: *const Writes, t: u32, which: Marker) bool {
+    if (a.effectParts(t, which) != null) return true;
+    if (a.termTag(t) != .alt or a.altLen(t) == 0) return false;
+    for (0..a.altLen(t)) |i| {
+        if (!a.allEffect(a.altItem(t, @intCast(i)).term, which)) return false;
+    }
+    return true;
+}
+
 /// A list of effect terms of kind `which` joined into one, or null when
 /// the list is not a literal of them.
 fn effectConcat(a: *Writes, list: u32, which: Marker) Error!?u32 {
-    if (a.termTag(list) == .lst and a.lstElems(list) == 0 and a.termWord(list, 1) == none) return try a.effectTerm(which, &.{});
+    // Only `[]` is empty (`.clear`): a list substitution lost, `replaced`
+    // with no elements, is unknown (browser-inline.md §4, amended 2026-11-23).
+    if (a.termTag(list) == .lst and a.lstElems(list) == 0 and a.termWord(list, 1) == none and
+        @as(Edit, @fromBackingInt(a.termWord(list, 2))) == .clear) return try a.effectTerm(which, &.{});
+    // `List.map`'s list of commands (`applyRow`): every element's command,
+    // its alternatives' bodies joined, and the reads of the list it walked
+    // skipped. It has an element at `*`, the callback's command, so a list
+    // that summary substitution lost, `replaced` with none, stays unread
+    // (browser-inline.md §4, amended 2026-11-23, #2641).
+    if (which == .cmd and a.termTag(list) == .lst and a.termWord(list, 1) == none and
+        @as(Edit, @fromBackingInt(a.termWord(list, 2))) == .replaced)
+    {
+        var parts: std.ArrayList(u32) = .empty;
+        var mapped = false;
+        for (0..a.lstElems(list)) |i| {
+            const e = a.lstElem(list, @intCast(i));
+            if (e.eps == none and a.termTag(e.term) == .fresh) continue;
+            if (e.index != sym_star or !a.allEffect(e.term, .cmd)) return null;
+            if (!try a.commandParts(e.term, &parts)) return null;
+            mapped = true;
+        }
+        if (!mapped) return null;
+        return try a.effectTerm(which, parts.items);
+    }
     if (a.termTag(list) != .lst_lit) return null;
     var parts: std.ArrayList(u32) = .empty;
     var i: u32 = 1;
     while (i < a.termLen(list)) : (i += 1) {
-        const ps = a.effectParts(a.termWord(list, i), which) orelse return null;
+        const item = a.termWord(list, i);
+        if (which == .cmd) {
+            if (!try a.commandParts(item, &parts)) return null;
+            continue;
+        }
+        const ps = a.effectParts(item, which) orelse return null;
         try parts.appendSlice(a.arena(), ps);
     }
     return try a.effectTerm(which, parts.items);
+}
+
+/// The bodies of command term `t` appended to `parts`; false when `t` is
+/// not a command. A command chosen when it is made — `Cmd.batch [ if c then
+/// x else y ]`, `Cmd.map (if c then x else y) …` — has the bodies of each
+/// alternative: the reader asks only whether one may suspend
+/// (`write-sets.md`, amended 2026-11-23). A set of subscriptions that is
+/// chosen is not one, so only commands are read so.
+fn commandParts(a: *Writes, t: u32, parts: *std.ArrayList(u32)) Error!bool {
+    if (a.termTag(t) == .alt) {
+        for (0..a.altLen(t)) |k| {
+            if (!try a.commandParts(a.altItem(t, @intCast(k)).term, parts)) return false;
+        }
+        return true;
+    }
+    const ps = a.effectParts(t, .cmd) orelse return false;
+    try parts.appendSlice(a.arena(), ps);
+    return true;
 }
 
 /// A call of one of `Input.effects`' functions, as its term; null for any
 /// other call.
 fn effectCall(a: *Writes, fx: Effects, m: u32, d: u32, args: []const u32) Error!?u32 {
     if (fx.sub_on.is(m, d) and args.len == 3) return try a.effectTerm(.sub, &.{try a.effectTerm(.decl, args)});
+    if (fx.sub_listen.is(m, d) and args.len == 3) return try a.effectTerm(.sub, &.{try a.effectTerm(.work, args)});
     if (fx.cmd_perform.is(m, d) and args.len == 1) return try a.effectTerm(.cmd, args);
+    if (fx.cmd_after_render.is(m, d) and args.len == 1) return try a.effectTerm(.cmd, args);
+    // A keyed body is the body it runs: its key and policy are the
+    // runtime's table's, and a cancellation runs no body (`browser-inline.md`
+    // §4, amended 2026-11-23).
+    if (fx.cmd_keyed.is(m, d) and args.len == 3) return try a.effectTerm(.cmd, args[2..3]);
+    if (fx.cmd_cancel.is(m, d) and args.len == 1) return try a.effectTerm(.cmd, &.{try a.marker(.cancel)});
+    if (fx.cmd_map.is(m, d) and args.len == 3) {
+        // The segment goes in front of each key path and the tagger onto
+        // each body's sends, both when the command runs: its bodies are
+        // the command's own.
+        var parts: std.ArrayList(u32) = .empty;
+        if (!try a.commandParts(args[0], &parts)) return try a.freshCall(args);
+        return try a.effectTerm(.cmd, parts.items);
+    }
     if (fx.sub_batch.is(m, d) and args.len == 1) return try a.effectConcat(args[0], .sub) orelse try a.freshCall(args);
     if (fx.cmd_batch.is(m, d) and args.len == 1) return try a.effectConcat(args[0], .cmd) orelse try a.freshCall(args);
     if (fx.sub_map.is(m, d) and args.len == 2) {
@@ -2917,11 +3043,12 @@ fn effectCall(a: *Writes, fx: Effects, m: u32, d: u32, args: []const u32) Error!
         const decls = try a.arena().dupe(u32, a.effectParts(args[0], .sub) orelse return try a.freshCall(args));
         const mapped = try a.arena().alloc(u32, decls.len);
         for (decls, mapped) |x, *y| {
-            const ps = try a.arena().dupe(u32, a.effectParts(x, .decl) orelse return try a.freshCall(args));
+            const kind: Marker = if (a.effectParts(x, .work) != null) .work else .decl;
+            const ps = try a.arena().dupe(u32, a.effectParts(x, kind) orelse return try a.freshCall(args));
             const more = try a.arena().alloc(u32, ps.len + 1);
             @memcpy(more[0..ps.len], ps);
             more[ps.len] = args[1];
-            y.* = try a.effectTerm(.decl, more);
+            y.* = try a.effectTerm(kind, more);
         }
         return try a.effectTerm(.sub, mapped);
     }
@@ -2950,8 +3077,12 @@ fn commandAt(a: *Writes, t: u32, pair: bool, memo: *std.AutoHashMapUnmanaged(u64
         for (0..a.altLen(t)) |i| {
             const c = try a.commandIn(a.altItem(t, @intCast(i)).term, pair, memo);
             switch (c.class) {
-                .suspends => return c,
-                .unknown => out = c,
+                // Any unread alternative makes the command unread, even beside
+                // one that suspends (browser-inline.md §4, amended 2026-11-23).
+                .unknown => return c,
+                .suspends => if (out.class != .suspends) {
+                    out = c;
+                },
                 .runs => if (out.class == .none) {
                     out = c;
                 },
@@ -2966,7 +3097,10 @@ fn commandAt(a: *Writes, t: u32, pair: bool, memo: *std.AutoHashMapUnmanaged(u64
     }
     const bodies = try a.arena().dupe(u32, a.effectParts(t, .cmd) orelse return .{ .class = .unknown });
     if (bodies.len == 0) return .{ .class = .none };
+    const cancel = a.markers[@backingInt(Marker.cancel)];
     for (bodies) |body| {
+        // A cancellation runs, with no body to ask whether it suspends.
+        if (body == cancel) continue;
         if (a.termTag(body) != .fun) return .{ .class = .unknown };
         const at = a.funSite(body);
         if (try a.commandBodySuspends(body)) return .{ .class = .suspends, .module = at.m, .inst = at.inst };
@@ -3133,11 +3267,12 @@ fn readSubscriptions(a: *Writes, result: u32, keys: []const Key) Error!Subscript
     const out = try a.arena().alloc(Declaration, decls.len);
     const payload = try a.mkSame(mu_path);
     for (decls, out, 0..) |x, *o, i| {
-        const ps = try a.arena().dupe(u32, a.effectParts(x, .decl) orelse return .{ .class = .unknown });
+        const waits = a.effectParts(x, .work) != null;
+        const ps = try a.arena().dupe(u32, a.effectParts(x, if (waits) .work else .decl) orelse return .{ .class = .unknown });
         if (ps.len < 3) return .{ .class = .unknown };
         if (!a.isConstantTerm(ps[0]) or a.termTag(ps[1]) != .fun) return .{ .class = .unknown };
         const at = a.funSite(ps[1]);
-        o.* = .{ .key = ps[0], .first = @intCast(i), .start = ps[1], .module = at.m, .inst = at.inst };
+        o.* = .{ .key = ps[0], .first = @intCast(i), .start = ps[1], .module = at.m, .inst = at.inst, .waits = waits };
         for (out[0..i], 0..) |before, j| if (before.key == ps[0]) {
             o.first = @intCast(j);
             break;
@@ -3156,7 +3291,11 @@ fn readSubscriptions(a: *Writes, result: u32, keys: []const Key) Error!Subscript
         const c = a.termWord(v, 1);
         o.ctor = c;
         switch (leafOf(keys, c)) {
-            .key => |ki| o.key_index = ki,
+            .key => |ki| {
+                o.key_index = ki;
+                const ks = keys[ki].steps;
+                o.whole = ks.len == 0 or ks[ks.len - 1].ctor == none;
+            },
             // The key tree splits the message again on the value itself:
             // which key it is is known only when the value is, so it goes
             // through the dispatcher as the message (`browser-inline.md`
@@ -3202,8 +3341,42 @@ fn applicationSubscriptions(a: *Writes, frame: *Frame, fs: Fields, sub: u32) Err
 /// A call of the top-level `(m, d)`: a core row, `Fresh` for a `foreign` or
 /// a platform function without one, the body inlined in `view` for the
 /// program's own functions, and otherwise its summary instantiated.
+/// Exact integer operations while reading a static effect description.
+/// Outside the double's exact integer range the ordinary conservative
+/// summary applies. No host code is evaluated to recover a constant key.
+fn effectInteger(a: *Writes, t: u32) ?i64 {
+    if (a.termTag(t) != .lit or a.termWord(t, 1) != lit_int) return null;
+    const bits = @as(u64, a.termWord(t, 2)) | (@as(u64, a.termWord(t, 3)) << 32);
+    const n: i64 = @bitCast(bits);
+    return if (n >= -9007199254740991 and n <= 9007199254740991) n else null;
+}
+
+fn effectIntegerCall(a: *Writes, name: []const u8, args: []const u32) Error!?u32 {
+    if (args.len != 2) return null;
+    const x = a.effectInteger(args[0]) orelse return null;
+    const y = a.effectInteger(args[1]) orelse return null;
+    if (std.mem.eql(u8, name, "max")) return if (x > y) args[0] else args[1];
+    if (std.mem.eql(u8, name, "min")) return if (x < y) args[0] else args[1];
+    const yes: ?bool = if (std.mem.eql(u8, name, "gt")) x > y else if (std.mem.eql(u8, name, "ge")) x >= y else if (std.mem.eql(u8, name, "lt")) x < y else if (std.mem.eql(u8, name, "le")) x <= y else null;
+    if (yes) |v| return try a.mkCon(if (v) a.ctor_true else a.ctor_false, &.{});
+    // `//` as `Basics.idiv` answers it: truncated towards zero, 0 for a zero
+    // divisor. `Duration`'s constructors divide before they multiply (#1992).
+    if (std.mem.eql(u8, name, "idiv")) {
+        const q: i64 = if (y == 0) 0 else @divTrunc(x, y);
+        const bits: u64 = @bitCast(q);
+        return try a.mkLit(lit_int, @truncate(bits), @truncate(bits >> 32));
+    }
+    const calculated: i128 = if (std.mem.eql(u8, name, "add")) @as(i128, x) + y else if (std.mem.eql(u8, name, "sub")) @as(i128, x) - y else if (std.mem.eql(u8, name, "mul")) @as(i128, x) * y else return null;
+    if (calculated < -9007199254740991 or calculated > 9007199254740991) return null;
+    const bits: u64 = @bitCast(@as(i64, @intCast(calculated)));
+    return try a.mkLit(lit_int, @truncate(bits), @truncate(bits >> 32));
+}
+
 fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Inst.Index, g: u32) Error!u32 {
     const decl = a.bir(m).decls[d];
+    if (a.in.effects != null and a.ctx.mode == .closed and a.in.packages[m] == .core and std.mem.eql(u8, a.in.module_names[m], "Basics")) {
+        if (try a.effectIntegerCall(a.declName(m, d), args)) |constant| return constant;
+    }
     if (a.command_probe) |probe| {
         const dispatch = a.dispatchOf(m);
         const own = if (dispatch) |dt| dt.effectDecl(d).own else .yes;
@@ -3262,6 +3435,13 @@ fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Ins
     if (decl.kind == .foreign_value or !decl.kind.isValue()) return a.opaqueCall(args, m, site_m, site);
     if (decl.params == 0) return a.apply(try a.topValue(m, d, g), args, g);
     if (args.len != decl.params) return a.opaqueCall(args, m, site_m, site);
+    // A static subscription's constructor is read with its actual
+    // captures, not a summary that has already forgotten their literals.
+    // Duration is pure beni code; its constructors/clamps are read the
+    // same way, and its numerical operations above retain exact literals.
+    if (a.in.effects != null and a.ctx.mode == .closed and a.walk_platform and
+        (a.in.packages[m] != .core or std.mem.eql(u8, a.in.module_names[m], "Duration")))
+        return a.direct(m, d, args, g);
     if (a.ctx.mode == .view and a.isOwn(m)) return a.direct(m, d, args, g);
     const s = try a.summary(m, d);
     return a.instantiate(s, a.fnId(m, d), args, g);
@@ -3742,10 +3922,13 @@ fn substNode(a: *Writes, sub: *const Subst, t: u32) Error!u32 {
                     // update then reaches its fixpoint (§4.3).
                     var all: std.ArrayList(Elem) = .empty;
                     defer all.deinit(a.gpa);
-                    for (0..a.lstElems(bv)) |i| try all.append(a.gpa, a.lstElem(bv, @intCast(i)));
+                    const n_arg = a.lstElems(bv);
+                    for (0..n_arg) |i| try all.append(a.gpa, a.lstElem(bv, @intCast(i)));
                     for (elems) |el| {
-                        for (all.items) |x| {
-                            if (try a.sameElem(x, el)) break;
+                        for (all.items, 0..) |*x, k| {
+                            if (try a.sameElem(x.*, el)) break;
+                            // Over one of the argument's own (#1004).
+                            if (k < n_arg and try a.foldFreshElem(bv, x, el)) break;
                         } else try all.append(a.gpa, el);
                     }
                     return a.mkLst(a.termWord(bv, 1), .kept, none, none, all.items);
@@ -4017,6 +4200,33 @@ fn sameElem(a: *Writes, x: Elem, y: Elem) Allocator.Error!bool {
     defer al.deinit(a.gpa);
     if (!try a.alphaRoot(&al, r1, r2)) return false;
     return try a.alphaSym(&al, x.index, y.index) and try a.alphaPath(&al, x.eps, y.eps) and try a.alphaTerm(&al, x.term, y.term);
+}
+
+/// A callee's element over an argument's element, both at `*` and both
+/// `Fresh`, in a composed `kept` update (#1004): one element, `x`. The
+/// callee's element root stands for an element of the argument list `bv`,
+/// so its paths are replaced by what `bv`'s elements depend on.
+fn foldFreshElem(a: *Writes, bv: u32, x: *Elem, el: Elem) Error!bool {
+    if (x.index != sym_star or el.index != sym_star) return false;
+    if (x.eps == none or el.eps == none) return false;
+    if (a.termTag(x.term) != .fresh or a.termTag(el.term) != .fresh) return false;
+    const r = a.rootOf(el.eps);
+    var d = a.termWord(x.term, 1);
+    var replaced = false;
+    const de = a.termWord(el.term, 1);
+    for (0..a.deps_t.len(de)) |i| {
+        const q = a.deps_t.word(de, i);
+        if (a.rootOf(q) == r) {
+            replaced = true;
+            continue;
+        }
+        d = try a.depsUnion(d, try a.depsOfPath(q));
+    }
+    if (replaced) for (0..a.lstElems(bv)) |i| {
+        d = try a.depsUnion(d, try a.deps(a.lstElem(bv, @intCast(i)).term));
+    };
+    x.term = try a.mkFresh(d);
+    return true;
 }
 
 /// Whether every alternative of `r` is the element itself.
@@ -4305,11 +4515,26 @@ fn applyRow(a: *Writes, row: Core.Row, m: u32, site: Inst.Index, args: []const u
         .fold => return a.applyFold(args, g),
         .dict_insert, .dict_remove, .dict_update, .dict_swap, .dict_insert_at, .dict_sort_by, .dict_filter, .dict_map, .dict_get, .dict_empty => return a.applyDictRow(row, m, site, args, g),
         .fresh => return a.freshCall(args),
-        .debug_todo => return a.freshEmpty(),
+        .debug_todo => return a.bottom(),
+        .task_bracket, .task_on_exit => {
+            const n: usize = if (row == .task_bracket) 3 else 2;
+            if (args.len != n) return a.freshCall(args);
+            const unit = try a.mkLit(lit_unit, 0, 0);
+            const resource = if (row == .task_bracket) try a.apply(args[0], &.{unit}, g) else unit;
+            // `bracket`'s use is its last argument, `onExit`'s work its first.
+            const use = if (row == .task_bracket) args[2] else args[0];
+            const r = try a.apply(use, if (row == .task_bracket) &.{resource} else &.{unit}, g);
+            // The release, or the cleanup, answers `⊤`: walked for what it
+            // reads, its answer dropped.
+            const exit = try a.freshEmpty();
+            if (row == .task_bracket) _ = try a.apply(args[1], &.{ resource, exit }, g) else _ = try a.apply(args[1], &.{exit}, g);
+            return r;
+        },
         .log_scope => {
             if (args.len < 2) return a.freshCall(args);
             const r = try a.apply(args[args.len - 1], &.{try a.mkLit(lit_unit, 0, 0)}, g);
-            return if (a.scopedBodies(r, 64)) a.freshEmpty() else r;
+            const keeps_context = if (a.in.effects) |fx| fx.command_context else false;
+            return if (!keeps_context and a.scopedBodies(r, 64)) a.freshEmpty() else r;
         },
         .debug_log => {
             if (args.len != 2) return a.freshCall(args);
@@ -4323,6 +4548,19 @@ fn applyRow(a: *Writes, row: Core.Row, m: u32, site: Inst.Index, args: []const u
             const fun = args[args.len - 1];
             const eps = try a.mintEps(xs);
             const r = try a.apply(fun, &.{try a.mkSame(eps)}, g);
+            // A list of commands, one for each element (`Cmd.batch (List.map
+            // xs λx → Cmd.perform …)`): a list built afresh whose every
+            // element is the callback's command, which is all `Cmd.batch`
+            // needs, and which reads what `xs` reads, as `readsOf` keeps it
+            // (browser-inline.md §4, amended 2026-11-23, #2641).
+            if (row == .map and a.allEffect(r, .cmd)) {
+                // As `freshCall` notes it: the list a key reads of its message.
+                if (a.ctx.mode == .key) try a.noteMu(xs);
+                var elems: std.ArrayList(Elem) = .empty;
+                try elems.append(a.arena(), .{ .index = sym_star, .eps = eps, .term = r });
+                try elems.appendSlice(a.arena(), try a.readsOf(xs, &.{xs}));
+                return a.mkLst(none, .replaced, none, none, elems.items);
+            }
             const p = a.listBase(xs) orelse return a.freshCall(args);
             if (a.isIdentity(r, eps)) return xs;
             const index = if (row == .map) sym_star else try a.argSym(m, site, 1, args[1]);
@@ -6182,7 +6420,13 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
         // `Navigation.onUrlRequest onUrlRequest` and
         // `Navigation.onUrlChange onUrlChange`, as `browser-tea`'s
         // `Tea.application` batches them (`browser-inline.md` §10.3).
-        if (kind == .application and a.in.effects != null and result != none) result = a.applicationSubscriptions(&frame, fs, result) catch |err| switch (err) {
+        // A set that reads the model is answered as one (`browser-inline.md`
+        // §3, amended 2026-11-23), which the lowering refuses for an
+        // application, rather than as a set the pass could not read.
+        const own_reads_model = result != none and for (a.deps_t.get(try a.deps(result))) |p| {
+            if (a.rootOf(p) == rho_path) break true;
+        } else false;
+        if (kind == .application and a.in.effects != null and result != none and !own_reads_model) result = a.applicationSubscriptions(&frame, fs, result) catch |err| switch (err) {
             error.WorkCap => none,
             else => |e| return e,
         };
@@ -6209,6 +6453,11 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
             defer reads.deinit(a.gpa);
             try a.anchors(result, &reads);
             prog.view_reads = try a.arena().dupe(u32, reads.items);
+            if (view_complete and (kind == .document or kind == .application)) {
+                reads.clearRetainingCapacity();
+                try a.anchors(a.titleOf(result), &reads);
+                prog.title_reads = try a.arena().dupe(u32, reads.items);
+            }
         }
     };
     a.ctx = .{ .mode = .closed };
@@ -6259,6 +6508,19 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
     for (maps, a.map_ctor_acc.items) |*mc, x| mc.* = .{ .path = try a.arena().dupe(u64, if (x[0] == 0 or x[0] >= a.call_paths.items.len) &.{} else a.call_paths.items[x[0]]), .ctor = x[1] };
     prog.map_ctors = maps;
     return prog;
+}
+
+/// The `title` of a document view's result: the field's term when the
+/// result is the record the view wrote, and otherwise the whole result,
+/// which reads no less.
+fn titleOf(a: *const Writes, result: u32) u32 {
+    if (a.termTag(result) != .rec) return result;
+    var i: u32 = 3;
+    while (i < a.termLen(result)) : (i += 2) {
+        const name = a.in.interner.slice(@fromBackingInt(a.termWord(result, i)));
+        if (std.mem.eql(u8, name, "title")) return a.termWord(result, i + 1);
+    }
+    return result;
 }
 
 fn finishViewParams(a: *Writes) Error![]const ViewParam {
@@ -7661,7 +7923,9 @@ pub fn closureLocal(a: *const Writes, t: u32, local: u32) u32 {
 /// it builds, and so may any term deeper than `depth`.
 fn scopedBodies(a: *const Writes, t: u32, depth: u32) bool {
     if (depth == 0) return true;
-    if (a.effectParts(t, .cmd)) |bodies| return bodies.len != 0;
+    if (a.effectParts(t, .cmd)) |bodies| return for (bodies) |body| {
+        if (body != a.markers[@backingInt(Marker.cancel)]) break true;
+    } else false;
     return switch (a.termTag(t)) {
         .same, .lit, .fresh, .ixeq => false,
         .tup => for (1..a.termLen(t)) |k| {

@@ -12,11 +12,14 @@ const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
 const Slots = @import("Slots.zig");
+const Replay = @import("Replay.zig");
+const SlotWords = @import("SlotWords.zig");
 const Subtree = @import("Subtree.zig");
 const BelowSize = @import("BelowSize.zig");
 const Forest = @import("Forest.zig");
 const Contract = @import("Contract.zig");
 const Graft = @import("Graft.zig");
+const Origin = @import("Origin.zig");
 const Value = @import("Value.zig");
 const Relation = @import("Relation.zig");
 const Distinct = @import("Distinct.zig");
@@ -25,16 +28,24 @@ const FnRun = @import("FnRun.zig");
 const Outward = @import("Outward.zig");
 const SupplyCond = @import("SupplyCond.zig");
 const SupplyAnswers = @import("SupplyAnswers.zig");
+const SplitRow = @import("SplitRow.zig");
+const SupplyKey = @import("SupplyKey.zig");
 const Held = @import("Held.zig");
 const Routed = @import("Routed.zig");
 const CallGraft = @import("CallGraft.zig");
 const Canon = @import("Canon.zig");
 const AtomGraft = @import("AtomGraft.zig");
 const Put = @import("Put.zig");
+const Needs = @import("Needs.zig");
+const PastPayload = @import("PastPayload.zig");
+const PutMemo = @import("PutMemo.zig");
+const LevelTargets = @import("LevelTargets.zig");
+const Building = @import("Building.zig");
 const Made = @import("Made.zig");
 const Host = @import("Host.zig");
 const Cells = @import("Cells.zig");
-const Dests = @import("Dests.zig");
+const ReadCols = @import("ReadCols.zig");
+const BelowAnchors = @import("BelowAnchors.zig");
 
 const Error = Eval.Error;
 const PathId = Ids.PathId;
@@ -111,7 +122,7 @@ fn valueBody(s: *Sink, v: u32, q: PathId, out: Put.ResList, stack: ?*std.ArrayLi
                     .tuple => try Step.index(f.account, @intCast(n)),
                     .ctor => try f.places.ctorStep(gpa, f.account, x.head, @intCast(n)),
                     .list => Step.elem,
-                    .record => try Step.field(f.account, f.wordsOf(x.extra)[n]),
+                    .record => try Step.ofRank(f.account, f.wordsOf(x.extra)[n]),
                     .closure => Step.env,
                     .opaque_ => null,
                 };
@@ -140,6 +151,7 @@ fn valueBody(s: *Sink, v: u32, q: PathId, out: Put.ResList, stack: ?*std.ArrayLi
 
 /// Whether no step below slot `sl` names what it holds.
 fn unnamed(f: *Value.Frame, sl: PathId) bool {
+    if (@import("Mutate.zig").on(.family_exit_off)) return false;
     const k = f.places.kind(f.places.pathPlace(sl));
     return k == .@"var";
 }
@@ -153,12 +165,19 @@ fn describeLeaf(s: *Sink, li: u32, q: PathId, whole: bool, out: Put.ResList) Err
     const l = f.leafAt(li);
     if (try hosted(s, li, q.int(), l.kind == .ref, out)) if (l.kind == .ref) try Put.arriveWide(s, q, .{ .kind = .host }, out) else try Put.arrive(s, q, .{ .kind = .host }, out);
     switch (l.kind) {
-        .site, .fresh => try Put.arrive(s, q, try Made.made(s, l), out),
+        .site, .fresh => {
+            try Put.arrive(s, q, try Made.made(s, l), out);
+            // A closure's captures leave with it, reached by no structure here.
+            if (l.kind == .site and !(try s.described.getOrPut(e.gpa(), try Building.describedKey(s, li, q, out))).found_existing) for (e.w.closures.items) |cl| if (cl.inst == l.atom) for (f.kidsOf(f.val(cl.value))) |k| try describe(s, k, q, out);
+        },
         .shared => try Put.arriveWide(s, q, .{ .kind = .shared, .j = l.atom, .slot = l.extra }, out),
-        // Unknown here, unknown below: no step of it is fresh (§2.1, a fold).
-        .top, .loan => for ([_]bool{ false, true }) |wide| if (wide) try Put.arriveWide(s, q, .{ .kind = .top }, out) else try Put.arrive(s, q, .{ .kind = .top }, out),
+        // Unknown here, unknown below: no step of it is fresh (§2.1, *A family*).
+        .top, .loan => {
+            for ([_]bool{ false, true }) |wide| if (wide) try Put.arriveWide(s, q, .{ .kind = .top }, out) else try Put.arrive(s, q, .{ .kind = .top }, out);
+            try describeOrigin(s, l, q, out);
+        },
         .host => try Put.arrive(s, q, .{ .kind = .host }, out),
-        .answer => try Put.arrive(s, q, try Made.answer(s, l.atom, l.extra), out),
+        .answer => try Put.arrive(s, q, try Made.answer(s, l.atom, l.extra, l.whole), out),
         .recons => unreachable,
         .ref => {
             const r = f.roots.items[l.root];
@@ -170,7 +189,11 @@ fn describeLeaf(s: *Sink, li: u32, q: PathId, whole: bool, out: Put.ResList) Err
             // by structure at its own place, with no cycle below, is one open arrival,
             // never one a slot below it (§2.10, *Arrivals by structure*). So is one in
             // the result at its own path, whatever its size (§2.11.2).
-            if (r.kind == .param and !l.at_pos and f.places.pathPlace(pslot) == f.places.pathPlace(q) and Subtree.symbolic(f.slots, l.slots) and l.slots == try Subtree.below(f.slots, gpa, f.account, f.places, pslot) and (try acyclicBelow(s, f.places.pathPlace(q)) or (pslot == q and out.label == none))) return Put.arriveWide(s, q, .{ .kind = .param, .j = r.a, .slot = try f.slots.relOf(gpa, f.account, f.places, pslot), .deep = f.places.kind(f.places.pathPlace(pslot)) == .@"var", .path = pslot.int() }, out);
+            if (r.kind == .param and !l.at_pos and f.places.pathPlace(pslot) == f.places.pathPlace(q) and Subtree.symbolic(f.slots, l.slots) and l.slots == try Subtree.below(f.slots, gpa, f.account, f.places, pslot) and (try Eval.acyclicBelow(s, f.places.pathPlace(q)) or (pslot == q and out.label == none))) return Put.arriveWide(s, q, .{ .kind = .param, .j = r.a, .slot = try f.slots.relOf(gpa, f.account, f.places, pslot), .deep = f.places.kind(f.places.pathPlace(pslot)) == .@"var", .path = pslot.int() }, out);
+            if (r.kind == .cb and out.label == none and !l.at_pos and f.places.pathPlace(pslot) == f.places.pathPlace(q) and l.slots == try Subtree.below(f.slots, gpa, f.account, f.places, pslot) and try Eval.acyclicBelow(s, f.places.pathPlace(q))) {
+                const crel = (try f.slots.relUnder(gpa, f.account, f.places, r.path, pslot)) orelse Slots.root;
+                return Put.arriveWide(s, q, try Made.answer(s, r.a, crel, true), out);
+            }
             // A call's or a supply's whole subtree by structure: one key below it (§2.10).
             if (by_structure and (r.kind == .call or r.kind == .supply) and Subtree.wholeOf(f.slots, l.slots) == pslot) return describeCallWide(s, l, pslot, q, out);
             // A whole subtree (`↓p`, §2.3.1): a call's or a supply's through one key
@@ -180,13 +203,13 @@ fn describeLeaf(s: *Sink, li: u32, q: PathId, whole: bool, out: Put.ResList) Err
             defer named.deinit(gpa);
             try named.appendSlice(gpa, if (held) Subtree.explicit(f.slots, l.slots) else f.slots.items(try Subtree.writeOut(f.slots, gpa, f.account, f.places, l.slots)));
             // The result slots of the slots this leaf names: the read's column.
-            const col = if (by_structure) try readDests(s, pslot, q) else none;
+            const col = if (by_structure) try ReadCols.read(s, pslot, q) else none;
             if (by_structure) {
                 var domain: std.ArrayList(u32) = .empty;
                 defer domain.deinit(gpa);
                 try domain.appendSlice(gpa, named.items);
                 if (held and r.kind != .param) for (Subtree.subs(f.slots, l.slots)) |el| try domain.append(gpa, Slots.pathOf(el).int());
-                try fillDests(s, pslot, q, domain.items, col);
+                try ReadCols.fill(s, pslot, q, domain.items, col);
             }
             if (held) for (Subtree.subs(f.slots, l.slots)) |el| {
                 const x = Slots.pathOf(el);
@@ -202,7 +225,7 @@ fn describeLeaf(s: *Sink, li: u32, q: PathId, whole: bool, out: Put.ResList) Err
                 if (by_structure) {
                     var ps: std.ArrayList(u32) = .empty;
                     defer ps.deinit(gpa);
-                    try destsOf(s, col, pslot, .from(sl), q, &ps);
+                    try ReadCols.dests(s, col, pslot, .from(sl), q, &ps);
                     if (ps.items.len == 0) {
                         at = q;
                     } else {
@@ -212,7 +235,7 @@ fn describeLeaf(s: *Sink, li: u32, q: PathId, whole: bool, out: Put.ResList) Err
                     }
                 }
                 try describeOne(s, l, r, sl, at, out);
-                // Past a fold (§2.1): no slot below a concrete `at` names it.
+                // Out of a family (§2.1, *The exit rule*): no slot below a concrete `at` names it.
                 if (mapped and unnamed(f, .from(sl)) and f.places.kind(f.places.pathPlace(at)) != .@"var") {
                     // A parameter's by its slot; any other root's contract names no such slot.
                     if (r.kind == .param) try Put.arriveWide(s, at, .{ .kind = .param, .j = r.a, .slot = try f.slots.relOf(gpa, f.account, f.places, .from(sl)), .deep = true, .path = sl }, out) else try Put.arriveWide(s, at, .{ .kind = .top }, out);
@@ -235,7 +258,7 @@ fn describeSub(s: *Sink, l: Value.Leaf, col: u32, x: PathId, q: PathId, by_struc
     const sub = try f.leaf(.{ .kind = .ref, .root = l.root, .pos = l.pos, .slots = try f.slots.internSorted(gpa, f.account, &.{x.int() | Slots.sub_bit}), .tags = l.tags });
     var xs: std.ArrayList(u32) = .empty;
     defer xs.deinit(gpa);
-    try expandFor(s.e, sub, .{ .kind = .describe, .a = out.label, .b = q.int(), .c = out.k, .tags = l.tags }, &xs);
+    try expandFor(s.e, sub, .{ .kind = .describe, .a = out.label, .b = q.int(), .c = out.k, .tags = l.tags, .key = out.key }, &xs);
     for (xs.items) |y| try describeLeaf(s, y, q, true, out);
 }
 
@@ -247,24 +270,52 @@ fn describeBelow(s: *Sink, root: u32, prefix: PathId, tags: u32, q: PathId, out:
     const r = f.roots.items[root];
     const call: u32, const which: u32 = switch (r.kind) {
         .call => .{ r.a, none },
-        .supply => blk: {
-            const su = f.supplies.items[r.a];
-            break :blk .{ su.call, (su.label << 16) | su.k };
-        },
+        .supply => .{ f.supplies.items[r.a].call, r.a },
         .param, .cb => unreachable,
     };
     if (try canNode(s, q, out) and try callNode(s, call, which, prefix, tags, q, out)) return;
     const saved = e.ev.cur_sub;
-    e.ev.cur_sub = if (e.solver != null) .{ .kind = .describe_below, .a = out.label, .b = q.int(), .c = out.k, .d = prefix.int(), .tags = tags } else null;
-    const ki = e.ev.instBelow(call, prefix, which) catch |err| {
+    const live = e.solver != null;
+    e.ev.cur_sub = if (live) .{ .kind = .describe_below, .a = out.label, .b = q.int(), .c = out.k, .d = prefix.int(), .tags = tags, .key = out.key } else null;
+    // Every anchor (§2.1, *One below*): the prefix's key by its steps, a fold's all of it at `q` and below.
+    var anchors: std.ArrayList(BelowAnchors.Anchor) = .empty;
+    defer anchors.deinit(e.gpa());
+    e.ev.instBelow(call, prefix, which, if (live) .{ .kind = .describe_whole, .a = out.label, .b = q.int(), .c = out.k, .tags = tags, .key = out.key } else null, &anchors) catch |err| {
         e.ev.cur_sub = saved;
         return err;
     };
     e.ev.cur_sub = saved;
-    if ((try s.described.getOrPut(e.gpa(), try Put.describedKey(s, ki | Relation.open_bit, q, out))).found_existing) return;
-    const held = try Held.atoms(f, try Put.resList(s, out), q);
+    for (anchors.items) |an| if (an.at == prefix and !BelowAnchors.isFold(f, prefix)) try describeKey(s, an.key, prefix, tags, q, out) else try describeFold(s, an.key, tags, q, out);
+}
+
+/// The items of a fold's key `ki`, each all of it at result slot `q` and below it (`describeEach`).
+fn describeFold(s: *Sink, ki: u32, tags: u32, q: PathId, out: Put.ResList) Error!void {
+    const e = s.e;
+    if ((try s.described.getOrPut(e.gpa(), try Building.describedKey(s, ki | Relation.open_bit, .from(q.int() | Relation.open_bit), out))).found_existing) return;
+    var i: usize = 0;
+    while (i < e.ev.keys.items[ki].leaves.items.len) : (i += 1) {
+        const k = e.ev.keys.items[ki];
+        if (try e.fr().withTags(try e.ev.widen(k.leaves.items[i], k.at.items[i]), tags)) |y| try describeEach(s, y, q, out);
+    }
+}
+
+/// Leaf `li` of a fold's key at result slot `q` and at every slot below it: no steps from the
+/// read's prefix name a slot below the fold, and the result's own folds are other places.
+fn describeEach(s: *Sink, li: u32, q: PathId, out: Put.ResList) Error!void {
+    const f = s.e.fr();
+    if (Held.has(try Held.atoms(f, try Put.resList(s, out), try SupplyKey.relAt(s, q, out.key)), f.leafAt(li))) return;
+    try describeLeaf(s, li, q, true, out);
+    for (f.slots.items(try Subtree.belowAll(f.slots, s.e.gpa(), f.account, f.places, q))) |qs| try describeLeaf(s, li, .from(qs), true, out);
+}
+
+/// The prefix's key `ki` of a read below it, each item at the result slot its steps take `q` to.
+fn describeKey(s: *Sink, ki: u32, prefix: PathId, tags: u32, q: PathId, out: Put.ResList) Error!void {
+    const e = s.e;
+    const f = e.fr();
+    if ((try s.described.getOrPut(e.gpa(), try Building.describedKey(s, ki | Relation.open_bit, q, out))).found_existing) return;
+    const held = try Held.atoms(f, try Put.resList(s, out), try SupplyKey.relAt(s, q, out.key));
     // The result slots of the key's items: the read's column.
-    const col = try readDests(s, prefix, q);
+    const col = try ReadCols.read(s, prefix, q);
     {
         var domain: std.ArrayList(u32) = .empty;
         defer domain.deinit(e.gpa());
@@ -274,7 +325,7 @@ fn describeBelow(s: *Sink, root: u32, prefix: PathId, tags: u32, q: PathId, out:
             const y = (try f.withTags(x, tags)) orelse continue;
             if (!Held.has(held, f.leafAt(y))) try domain.append(e.gpa(), at & ~Relation.open_bit);
         }
-        try fillDests(s, prefix, q, domain.items, col);
+        try ReadCols.fill(s, prefix, q, domain.items, col);
     }
     var i: usize = 0;
     while (i < e.ev.keys.items[ki].leaves.items.len) : (i += 1) {
@@ -301,19 +352,7 @@ fn canNode(s: *Sink, q: PathId, out: Put.ResList) Error!bool {
             s.frozen = 2;
         };
     }
-    return s.frozen == 1 and try acyclicBelow(s, e.fr().places.pathPlace(q));
-}
-
-fn acyclicBelow(s: *Sink, p: PlaceId) Error!bool {
-    if (s.acyclic.get(.{p.int()})) |x| return x == 1;
-    const places = s.e.fr().places;
-    var ok = !places.cyclic(p);
-    if (ok) for (places.steps(p).children) |c| if (!try acyclicBelow(s, c)) {
-        ok = false;
-        break;
-    };
-    try s.acyclic.put(s.e.gpa(), .{p.int()}, if (ok) 1 else 2);
-    return ok;
+    return s.frozen == 1 and try Eval.acyclicBelow(s, e.fr().places.pathPlace(q));
 }
 
 /// Value `v` at result slot `q`, as a subtree relative to `q`, once per
@@ -321,13 +360,13 @@ fn acyclicBelow(s: *Sink, p: PlaceId) Error!bool {
 fn nodeOfValue(s: *Sink, v: u32, q: PathId, out: Put.ResList) Error!Contract.Node {
     const f = s.e.fr();
     const key: [6]u32 = .{ 1, v, 0, 0, f.places.pathPlace(q).int(), 0 };
-    if (Put.memoGet(s, key)) |n| return if (n == none) 0 else n;
+    if (PutMemo.get(s, key)) |n| return if (n == none) 0 else n;
     try s.nodes.put(s.e.gpa(), key, none);
     try f.charge(.inspection, 1);
-    try Put.begin(s, q);
+    try Building.begin(s, q);
     try valueBody(s, v, q, out, null);
-    const n = try Put.end(s);
-    try Put.memoPut(s, key, n);
+    const n = try Building.end(s);
+    try PutMemo.put(s, key, n);
     return n;
 }
 
@@ -341,12 +380,13 @@ fn callNode(s: *Sink, call: u32, which: u32, prefix: PathId, tags: u32, q: PathI
     const f = e.fr();
     const c = e.ev.contractOf(call) orelse return false;
     if (e.contracts.head(c).flags.pessimistic) return false;
+    if (try BelowAnchors.foldsAbove(f, e.gpa(), e.ev.arena, prefix)) return false; // §2.1, *One below*
     const pw = f.slots.relWords(try f.slots.relOf(e.gpa(), f.account, f.places, prefix));
     var n = e.ev.resRoot(c, which);
     try f.charge(.inspection, @intCast(1 + pw.len));
     for (pw) |w| {
         if (e.contracts.trees.open(n).len != 0) return false;
-        n = e.contracts.trees.kidAt(n, w) orelse return true;
+        n = e.contracts.trees.kidAt(n, w) orelse return e.contracts.trees.rowKid(f.places, n, w) == null;
     }
     const got = (try callNodeAt(s, call, which, c, n, prefix, tags, q, false, out)) orelse return false;
     try Put.emitPart(s, q, got, out);
@@ -363,7 +403,7 @@ fn callNodeAt(s: *Sink, call: u32, which: u32, c: Contract.Id, n: Contract.Node,
     const t = &e.contracts.trees;
     const key: [6]u32 = .{ 2, call, which, n, f.places.pathPlace(q).int(), tags };
     // Below an open node a slot's key reads it too: no subtree is shared.
-    if (!above) if (Put.memoGet(s, key)) |m| return if (m == none) 0 else if (m == none - 1) null else m;
+    if (!above) if (PutMemo.get(s, key)) |m| return if (m == none) 0 else if (m == none - 1) null else m;
     // Every kid's step reaches a slot of both.
     const kids = try gpa.dupe([2]u32, t.kids(n));
     defer gpa.free(kids);
@@ -371,12 +411,12 @@ fn callNodeAt(s: *Sink, call: u32, which: u32, c: Contract.Id, n: Contract.Node,
     defer gpa.free(at);
     for (kids, at) |k, *a| {
         const st = Step.fromWord(k[0]);
-        if (st.kind == .level) return fail(s, key, above);
-        a.* = .{ (try f.places.extend(gpa, f.gc(), cs, st)) orelse return fail(s, key, above), (try f.places.extend(gpa, f.gc(), q, st)) orelse return fail(s, key, above) };
+        if (st.kind == .level) return PutMemo.fail(s, key, above);
+        a.* = .{ (try f.places.extend(gpa, f.gc(), cs, st)) orelse return PutMemo.fail(s, key, above), (try f.places.extend(gpa, f.gc(), q, st)) orelse return PutMemo.fail(s, key, above) };
     }
     if (!above) try s.nodes.put(gpa, key, none);
     try f.charge(.inspection, 1);
-    try Put.begin(s, q);
+    try Building.begin(s, q);
     const here = try gpa.dupe(Contract.Arrival, t.here(n));
     defer gpa.free(here);
     const opens = try gpa.dupe(Contract.Arrival, t.open(n));
@@ -395,7 +435,9 @@ fn callNodeAt(s: *Sink, call: u32, which: u32, c: Contract.Id, n: Contract.Node,
     }
     // Open: atoms and calls' results hold below it; anything else is its
     // projection at the slot, and each slot below through that slot's key.
-    for (opens) |a| {
+    for (opens) |a0| {
+        // At a family's payload, all of it at every depth (§2.1, *The exit rule*).
+        const a = Subtree.wholeAt(f.places, a0, cs) orelse a0;
         ls.clearRetainingCapacity();
         try e.ev.arrivalLeaves(call, c, a, &.{}, &ls);
         // What holds below the slot: an arrival by structure is the
@@ -435,12 +477,12 @@ fn callNodeAt(s: *Sink, call: u32, which: u32, c: Contract.Id, n: Contract.Node,
         defer all.deinit(gpa);
         for (f.slots.items(try Subtree.belowAll(f.slots, gpa, f.account, f.places, cs))) |sl| if (sl != cs.int()) try all.append(gpa, sl);
         // The result slots of every slot below `cs`: the read's column.
-        const col = try readDests(s, cs, q);
-        try fillDests(s, cs, q, all.items, col);
+        const col = try ReadCols.read(s, cs, q);
+        try ReadCols.fill(s, cs, q, all.items, col);
         for (all.items) |sl| {
             var ps: std.ArrayList(u32) = .empty;
             defer ps.deinit(gpa);
-            try destsOf(s, col, cs, .from(sl), q, &ps);
+            try ReadCols.dests(s, col, cs, .from(sl), q, &ps);
             if (ps.items.len == 0) try ps.append(gpa, q.int());
             const run = try gpa.dupe(u32, try e.ev.instAt(call, .from(sl), which));
             defer gpa.free(run);
@@ -451,55 +493,13 @@ fn callNodeAt(s: *Sink, call: u32, which: u32, c: Contract.Id, n: Contract.Node,
     for (kids, at) |k, a| {
         const m = (try callNodeAt(s, call, which, c, k[1], a[0], tags, a[1], above or opens.len != 0, out)) orelse {
             _ = s.building.pop();
-            return fail(s, key, above);
+            return PutMemo.fail(s, key, above);
         };
         try Put.emitPart(s, a[1], m, out);
     }
-    const m = try Put.end(s);
-    if (!above) try Put.memoPut(s, key, m);
+    const m = try Building.end(s);
+    if (!above) try PutMemo.put(s, key, m);
     return m;
-}
-
-fn fail(s: *Sink, key: [6]u32, above: bool) Error!?Contract.Node {
-    if (!above) try s.nodes.put(s.e.gpa(), key, none - 1);
-    return null;
-}
-
-/// The slots of `domain` entered in the column `d` of the read `(from, q)`,
-/// in their order: a path's id is above its parent's, so a slot's ancestors
-/// in the domain are entered before it (`Dests.addPath`).
-fn fillDests(s: *Sink, from: PathId, q: PathId, domain: []const u32, d: u32) Error!void {
-    const gpa = s.e.gpa();
-    const xs = try gpa.dupe(u32, domain);
-    defer gpa.free(xs);
-    std.mem.sort(u32, xs, {}, std.sort.asc(u32));
-    for (xs) |x| try addDest(s, from, q, d, x);
-}
-
-fn env(s: *Sink) Dests.Env {
-    const f = s.e.fr();
-    return .{ .gpa = s.e.gpa(), .account = f.account, .places = f.places, .slots = f.slots };
-}
-
-/// `slot`'s entry in the column of the read `(from, q)` (`Dests.addPath`).
-fn addDest(s: *Sink, from: PathId, q: PathId, d: u32, slot: u32) Error!void {
-    try Dests.addPath(env(s), &s.reads.cols.items[d], from, q, slot);
-}
-
-/// The column of the read of a value below `from` at result slot `q`
-/// (§2.10 *Read-off*): an entry per slot the read meets, added as it meets
-/// it (a leaf's slots, a key's items, one delivered later).
-fn readDests(s: *Sink, from: PathId, q: PathId) Error!u32 {
-    return s.reads.col(s.e.gpa(), .{ from.int(), q.int() });
-}
-
-/// The result slots below `q` that the steps from `from` down to `slot`
-/// reach (`Slots.replay`; from `q` itself where `slot` is not below
-/// `from`), appended to `out`: from the read's column `col` where it has
-/// the slot, else replayed.
-fn destsOf(s: *Sink, col: u32, from: PathId, slot: PathId, q: PathId, out: *std.ArrayList(u32)) Error!void {
-    if (s.reads.cols.items[col].at(slot.int())) |ds| return out.appendSlice(s.e.gpa(), ds);
-    try Dests.replay(env(s), from, slot, q, out);
 }
 
 /// An item of a key below `prefix` (leaf `li` at slot `at`), described at
@@ -514,8 +514,8 @@ fn describeItem(s: *Sink, col: u32, li: u32, at: u32, prefix: PathId, q: PathId,
     var ps: std.ArrayList(u32) = .empty;
     defer ps.deinit(gpa);
     if (slot == prefix) try ps.append(gpa, q.int()) else {
-        try addDest(s, prefix, q, col, slot.int());
-        try destsOf(s, col, prefix, slot, q, &ps);
+        try ReadCols.add(s, prefix, q, col, slot.int());
+        try ReadCols.dests(s, col, prefix, slot, q, &ps);
         if (ps.items.len == 0) try ps.append(gpa, q.int());
     }
     for (ps.items) |dest| {
@@ -543,12 +543,14 @@ fn describeCallWide(s: *Sink, l: Value.Leaf, sl: PathId, dest: PathId, out: Put.
     const k = f.places.kind(f.places.pathPlace(sl));
     if ((k != .@"opaque" and k != .@"var") or f.places.pathPlace(sl) == f.places.pathPlace(dest)) return;
     for (f.slots.items(try Subtree.belowAll(f.slots, gpa, f.account, f.places, dest))) |qs| {
-        const rel = (try f.slots.relBelow(gpa, f.account, f.places, dest, .from(qs))) orelse continue;
-        const words = f.slots.relWords(rel);
-        if (words.len == 0) continue;
+        // What arrives at `qs` by every route from `dest` (§2.1, *Every name*).
+        const rels = try f.slots.relsBelow(gpa, f.account, f.places, dest, .from(qs), f.arena);
         var ps: std.ArrayList(Relation.Proj) = .empty;
         defer ps.deinit(gpa);
-        if (!try e.ev.throughCall(l.root, sl, words, false, l.tags, 0, &ps)) {
+        const known = for (rels) |rel| {
+            if (f.slots.relWords(rel).len != 0 and !try e.ev.throughCall(l.root, sl, f.slots.relWords(rel), false, l.tags, 0, &ps)) break false;
+        } else true;
+        if (!known) {
             const all = try f.leaf(.{ .kind = .ref, .root = l.root, .pos = l.pos, .slots = try Subtree.below(f.slots, gpa, f.account, f.places, sl), .tags = l.tags });
             try describeLeaf(s, all, .from(qs), true, out);
             continue;
@@ -566,10 +568,11 @@ fn wholeAtoms(s: *Sink, l: Value.Leaf, sl: PathId, dest: PathId, out: Put.ResLis
     const r = f.roots.items[l.root];
     if (r.kind != .call or l.tags != 0 or out.label != none or e.w.code.called != null) return false;
     const cl = f.calls.items[r.a];
-    if (cl.contract == none) return false;
+    if (cl.contract == none or (try @import("CallFolds.zig").of(&e.ev, r.a, none)).len != 0) return false;
     if (e.ev.live) |lv| if (cl.code != none and lv.draftRes(lv.ctx, cl.code) != null) return false;
     const pk = f.places.kind(f.places.pathPlace(sl));
     if (pk == .@"var" or pk == .@"opaque" or f.places.pathPlace(sl) != f.places.pathPlace(dest)) return false;
+    if (try BelowAnchors.foldsAbove(f, e.gpa(), e.ev.arena, sl)) return false; // §2.1, *One below*
     const xw = if (sl == r.path) &.{} else f.slots.relWords(try f.slots.relOf(e.gpa(), f.account, f.places, sl));
     var hits: std.ArrayList(Contract.Hit) = .empty;
     defer hits.deinit(e.gpa());
@@ -582,6 +585,15 @@ fn wholeAtoms(s: *Sink, l: Value.Leaf, sl: PathId, dest: PathId, out: Put.ResLis
     return true;
 }
 
+/// What a `⊤` lies inside leaves with it: open at `q`, since no slot says where (§2.1).
+fn describeOrigin(s: *Sink, l: Value.Leaf, q: PathId, out: Put.ResList) Error!void {
+    if (l.kind != .top or l.root == Value.none) return;
+    var ls: std.ArrayList(u32) = .empty;
+    defer ls.deinit(s.e.gpa());
+    try Origin.leaves(&s.e.ev, l, &ls);
+    for (ls.items) |x| try describeWide(s, x, q, out);
+}
+
 /// Leaf `li` at result slot `q` and, by structure, at every slot below it.
 fn describeWide(s: *Sink, li: u32, q: PathId, out: Put.ResList) Error!void {
     const e = s.e;
@@ -592,9 +604,12 @@ fn describeWide(s: *Sink, li: u32, q: PathId, out: Put.ResList) Error!void {
     switch (l.kind) {
         .site, .fresh => try Put.arriveWide(s, q, try Made.made(s, l), out),
         .shared => try Put.arriveWide(s, q, .{ .kind = .shared, .j = l.atom, .slot = l.extra }, out),
-        .top, .loan => try Put.arriveWide(s, q, .{ .kind = .top }, out),
+        .top, .loan => {
+            try Put.arriveWide(s, q, .{ .kind = .top }, out);
+            try describeOrigin(s, l, q, out);
+        },
         .host => try Put.arriveWide(s, q, .{ .kind = .host }, out),
-        .answer => try Put.arriveWide(s, q, try Made.answer(s, l.atom, l.extra), out),
+        .answer => try Put.arriveWide(s, q, try Made.answer(s, l.atom, l.extra, l.whole), out),
         .recons => unreachable,
         .ref => {
             const r = f.roots.items[l.root];
@@ -633,7 +648,7 @@ fn describeWide(s: *Sink, li: u32, q: PathId, out: Put.ResList) Error!void {
                 k -= 1;
                 var ps: std.ArrayList(u32) = .empty;
                 defer ps.deinit(gpa);
-                try Slots.replay(gpa, f.account, f.places, r.path, first[0..k], &ps);
+                try Replay.replay(gpa, f.account, f.places, r.path, first[0..k], &ps);
                 if (ps.items.len == 0) continue;
                 if (f.places.pathPlace(.from(ps.items[0])) == f.places.pathPlace(q)) {
                     base = k;
@@ -668,8 +683,8 @@ fn describeWide(s: *Sink, li: u32, q: PathId, out: Put.ResList) Error!void {
                         for (qs_all) |qs| try Put.arrive(s, .from(qs), a, out);
                     },
                     .cb => {
-                        const crel = (try f.slots.relBelow(gpa, f.account, f.places, r.path, Slots.pathOf(sl))) orelse Slots.root;
-                        const a = try Made.answer(s, r.a, crel);
+                        const crel = (try f.slots.relUnder(gpa, f.account, f.places, r.path, Slots.pathOf(sl))) orelse Slots.root;
+                        const a = try Made.answer(s, r.a, crel, PastPayload.answerWhole(f.places, sl));
                         try Put.arrive(s, q, a, out);
                         for (qs_all) |qs| try Put.arrive(s, .from(qs), a, out);
                     },
@@ -697,7 +712,7 @@ fn describeWide(s: *Sink, li: u32, q: PathId, out: Put.ResList) Error!void {
                 }
                 var ps: std.ArrayList(u32) = .empty;
                 defer ps.deinit(gpa);
-                try Slots.replay(gpa, f.account, f.places, q, w[b..], &ps);
+                try Replay.replay(gpa, f.account, f.places, q, w[b..], &ps);
                 if (ps.items.len == 0) try ps.append(gpa, q.int());
                 for (ps.items) |dest| switch (r.kind) {
                     .param => {
@@ -707,14 +722,17 @@ fn describeWide(s: *Sink, li: u32, q: PathId, out: Put.ResList) Error!void {
                         // never by steps the slot cannot take.
                         const pk = f.places.kind(f.places.pathPlace(Slots.pathOf(sl)));
                         const wild = pk == .@"var" or pk == .@"opaque";
-                        const a: Contract.Arrival = .{ .kind = .param, .j = r.a, .slot = rels[i], .deep = wild, .path = Slots.pathOf(sl).int() };
-                        if (wild and f.places.pathPlace(Slots.pathOf(sl)) != f.places.pathPlace(.from(dest))) {
+                        // Open away from its own slot, a cycle with a middle would fold it
+                        // out of its words (`LevelWide`): all of it at each slot, too.
+                        const away = Slots.pathOf(sl).int() != dest and LevelTargets.hasMiddle(f.places, f.places.pathPlace(.from(dest)));
+                        const a: Contract.Arrival = .{ .kind = .param, .j = r.a, .slot = rels[i], .deep = wild or away, .path = Slots.pathOf(sl).int() };
+                        if ((wild and f.places.pathPlace(Slots.pathOf(sl)) != f.places.pathPlace(.from(dest))) or away) {
                             for (f.slots.items(try Subtree.belowAll(f.slots, gpa, f.account, f.places, .from(dest)))) |qs| try Put.arrive(s, .from(qs), a, out);
                         } else if (whole or Slots.isSub(sl)) try Put.arriveWide(s, .from(dest), a, out) else try Put.arrive(s, .from(dest), a, out);
                     },
                     .cb => {
-                        const crel = (try f.slots.relBelow(gpa, f.account, f.places, r.path, Slots.pathOf(sl))) orelse Slots.root;
-                        const a = try Made.answer(s, r.a, crel);
+                        const crel = (try f.slots.relUnder(gpa, f.account, f.places, r.path, Slots.pathOf(sl))) orelse Slots.root;
+                        const a = try Made.answer(s, r.a, crel, PastPayload.answerWhole(f.places, sl));
                         if (whole or Slots.isSub(sl)) try Put.arriveWide(s, .from(dest), a, out) else try Put.arrive(s, .from(dest), a, out);
                     },
                     .call, .supply => if (whole or Slots.isSub(sl)) try describeCallWide(s, l, Slots.pathOf(sl), .from(dest), out) else {
@@ -737,13 +755,13 @@ fn describeOne(s: *Sink, l: Value.Leaf, r: Value.Root, sl: u32, at: PathId, out:
             try Put.arrive(s, at, .{ .kind = .param, .j = r.a, .slot = try f.slots.relOf(gpa, f.account, f.places, .from(sl)), .deep = deep, .path = sl }, out);
         },
         .cb => {
-            const rel = (try f.slots.relBelow(gpa, f.account, f.places, r.path, .from(sl))) orelse Slots.root;
-            try Put.arrive(s, at, try Made.answer(s, r.a, rel), out);
+            const rel = (try f.slots.relUnder(gpa, f.account, f.places, r.path, .from(sl))) orelse Slots.root;
+            try Put.arrive(s, at, try Made.answer(s, r.a, rel, PastPayload.answerWhole(f.places, sl)), out);
         },
         .call, .supply => {
             const one = try f.leaf(.{ .kind = .ref, .root = l.root, .pos = l.pos, .slots = try f.slots.internSorted(gpa, f.account, &.{sl}), .tags = l.tags });
             // Once a slot; a subtree described once per place has its memo.
-            if ((try s.described.getOrPut(gpa, try Put.describedKey(s, one, at, out))).found_existing) return;
+            if ((try s.described.getOrPut(gpa, try Building.describedKey(s, one, at, out))).found_existing) return;
             // The callee's arrivals there, its parameters renamed, never
             // replayed onto the arguments (`CallGraft`, §2.10).
             if (r.kind == .call and l.tags == 0 and e.w.code.called == null) {
@@ -761,7 +779,7 @@ fn describeOne(s: *Sink, l: Value.Leaf, r: Value.Root, sl: u32, at: PathId, out:
             }
             var ls: std.ArrayList(u32) = .empty;
             defer ls.deinit(gpa);
-            try expandFor(e, one, .{ .kind = .describe, .a = out.label, .b = at.int(), .c = out.k, .tags = l.tags }, &ls);
+            try expandFor(e, one, .{ .kind = .describe, .a = out.label, .b = at.int(), .c = out.k, .tags = l.tags, .key = out.key }, &ls);
             for (ls.items) |x| try describeLeaf(s, x, at, true, out);
         },
     }
@@ -782,8 +800,12 @@ fn paramEffects(s: *Sink, li: u32, deep: bool, out: Put.EffList) Error!void {
         if ((try seen.getOrPut(gpa, .{x})).found_existing) continue;
         if ((try s.effected.getOrPut(gpa, .{ x, @intFromBool(deep), @backingInt(out) })).found_existing) continue;
         const l = f.leafAt(x);
+        if (l.kind == .answer and out == .writes) _ = try Needs.publish(s, l.atom, 0, l.extra, deep or l.whole);
         if (l.kind == .answer and out == .escapes) _ = try Contract.Draft.addEffect(Put.effList(s, out), s.arena, .{ .j = f.cbs.items[l.atom].j, .slot = f.cbs.items[l.atom].slot, .deep = true });
         if (out == .escapes and try Made.selfEscape(s, l)) continue;
+        if (out == .escapes and l.kind == .top and l.root != Value.none) try Origin.leaves(&e.ev, l, &stack);
+        // An escaping loan lets what it lends escape: its cell's contents, `π_j◆` (§2.13.7, #2403).
+        if (out == .escapes and l.kind == .loan) try stack.append(gpa, l.atom);
         if (l.kind != .ref) continue;
         const r = f.roots.items[l.root];
         switch (r.kind) {
@@ -793,7 +815,7 @@ fn paramEffects(s: *Sink, li: u32, deep: bool, out: Put.EffList) Error!void {
                     if (Slots.isNot(sl)) continue;
                     var eff: Contract.Effect = .{ .j = r.a, .slot = try f.slots.relOf(gpa, f.account, f.places, Slots.pathOf(sl)), .deep = deep or Slots.isSub(sl) };
                     // An edit in place of what a cell holds is deep at its `◆`: never a cell operation (§2.13.7).
-                    // So is a write below a non-regular type's fold, a `var` place no step can name.
+                    // So is a write at a family's payload: a `var` whose base no step can name.
                     eff.deep = eff.deep or (out == .writes and ((!l.at_pos and Cells.endsInContents(f.slots, eff.slot)) or f.places.kind(f.places.pathPlace(Slots.pathOf(sl))) == .@"var"));
                     if (try Contract.Draft.addEffect(Put.effList(s, out), s.arena, eff)) if (out != .reads) if (e.solver) |sv| try sv.effFact(sv.ctx, e.x, out == .writes, eff);
                 }
@@ -804,7 +826,14 @@ fn paramEffects(s: *Sink, li: u32, deep: bool, out: Put.EffList) Error!void {
                 try expandFor(e, x, .{ .kind = .effect, .a = @backingInt(out), .b = @intFromBool(deep), .tags = l.tags }, &ls);
                 try stack.appendSlice(gpa, ls.items);
             },
-            .cb => {},
+            // What the label answers leaves, and the code it runs is not told (#2059).
+            .cb => if (out == .escapes) {
+                s.d.labels.items[try s.labelIndex(r.a)].answer_left = true;
+            } else if (out == .writes) for (f.slots.items(try Subtree.writeOut(f.slots, gpa, f.account, f.places, l.slots))) |sl| {
+                // Deep where a step names no level (a payload's `var`), and whole where no slot names it.
+                const rel = try f.slots.relUnder(gpa, f.account, f.places, r.path, .from(sl));
+                _ = try Needs.publish(s, r.a, 0, rel orelse Slots.root, deep or rel == null or f.places.kind(f.places.pathPlace(.from(sl))) == .@"var");
+            },
         }
     }
 }
@@ -813,20 +842,20 @@ fn paramEffects(s: *Sink, li: u32, deep: bool, out: Put.EffList) Error!void {
 /// it reaches is `host` where it was said, or, said inside a subtree
 /// described once per place, at every slot of its list (§2.10).
 fn escapeFacts(e: *Evaluation, leaf: u32) Error!void {
+    if (@import("Mutate.zig").on(.contract_no_escapes)) return;
     try paramEffects(&e.sink, leaf, true, .escapes);
 
     const s = &e.sink;
-    const f = e.fr();
     const from = try s.host.sync(&e.ev, e.escapes.items);
     var i: usize = 0;
     if (from != s.host.escs.items.len) while (i < s.host.told.items.len) : (i += 1) {
         const t = s.host.told.items[i];
         if (!try s.host.reaches(&e.ev, e.escapes.items, from, t.leaf, Distinct.overlap)) continue;
-        const r = if (t.built) Slots.root else try f.slots.relOf(e.gpa(), f.account, f.places, .from(t.q));
-        const list = try Put.resList(s, .{ .label = t.label, .k = t.k });
-        try f.charge(.edge, 1);
-        const new = if (t.wide or t.built) try Contract.Draft.addWide(list, s.arena, r, .{ .kind = .host }) else try Contract.Draft.addArrival(list, s.arena, r, .{ .kind = .host });
-        if (new and t.label == none) if (e.solver) |sv| try sv.resFact(sv.ctx, e.x, r, t.wide or t.built, .{ .kind = .host }, 0);
+        if (t.wide and !t.built) {
+            try Put.wideLevels(s, .from(t.q), .{ .kind = .host }, .{ .label = t.label, .k = t.k, .key = t.key });
+            continue;
+        }
+        try Put.host(s, .from(t.q), t.built, .{ .label = t.label, .k = t.k, .key = t.key });
     };
 }
 
@@ -836,13 +865,14 @@ fn hosted(s: *Sink, li: u32, q: u32, wide: bool, out: Put.ResList) Error!bool {
     const e = s.e;
     try Put.handed(s, li, out);
     if (!Host.own(e.fr(), li) or e.ev.expandable(e.fr().leafAt(li))) return false;
-    try s.host.tell(e.gpa(), .{ .leaf = li, .q = q, .label = out.label, .k = out.k, .wide = wide, .built = s.building.items.len != 0 or q == none });
+    try s.host.tell(e.gpa(), .{ .leaf = li, .q = q, .label = out.label, .k = out.k, .key = out.key, .wide = wide, .built = s.building.items.len != 0 or q == none });
     _ = try s.host.sync(&e.ev, e.escapes.items);
     return s.host.reaches(&e.ev, e.escapes.items, 0, li, Distinct.overlap);
 }
 
 /// A demand's written parameter slots (whatever its verdict).
 fn demandFacts(e: *Evaluation, di: usize) Error!void {
+    if (@import("Mutate.zig").on(.contract_no_writes)) return;
     const dm = e.demands.items[di];
     if (dm.graft[0] != Ids.none_int) {
         const eff: Contract.Effect = .{ .j = dm.graft[0], .slot = dm.graft[1], .node = dm.graft[2] };
@@ -870,19 +900,18 @@ pub fn factsOff(e: *Evaluation, arena: Allocator, d: *Contract.Draft) Error!void
     const rv = f.val(w.result);
     d.flags.returns = rv.kind != .bot;
     d.flags.cross = !Slots.holdsAny(f.places, rpath);
-    if (d.flags.returns and !d.flags.cross) try describe(s, w.result, rpath, .{});
+    if (d.flags.returns and !d.flags.cross and !@import("Mutate.zig").on(.contract_no_res)) try describe(s, w.result, rpath, .{});
     // Reads: every local whose value is a parameter's, in one pass (§2.3.4).
     const pass = f.sets.newPass();
     if (code.called) |cd| for (0..cd.own_places.len) |j| {
         _ = try Contract.Draft.addEffect(&d.reads, arena, .{ .j = @intCast(j), .slot = Slots.root, .deep = true });
     };
     for (w.uses.items[w.last.uses..]) |u| {
+        if (@import("Mutate.zig").on(.contract_no_reads)) break;
         const b = w.bindings[u.local];
         if (b.value == none) continue;
-        var ps: std.ArrayList(Relation.Proj) = .empty;
-        defer ps.deinit(gpa);
         const lroot = try f.places.rootPath(gpa, try e.ctx.placeOfLocal(e.ctx.ctx, u.local));
-        const rel = (try f.slots.relBelow(gpa, f.account, f.places, lroot, u.path)) orelse Slots.root;
+        const rel = (try f.slots.relUnder(gpa, f.account, f.places, lroot, u.path)) orelse Slots.root;
         // A call use reads what its callee's footprint reads of the
         // argument (§2.10 *Read-off*, §2.11.2 item 1), not all of it.
         if (u.kind == .call and u.use_node != .none) foot: {
@@ -894,16 +923,7 @@ pub fn factsOff(e: *Evaluation, arena: Allocator, d: *Contract.Draft) Error!void
             for (e.contracts.readsOf(h.reads)) |x| if (x[0] == ft[1]) try readsThrough(s, b.value, f.slots.relWords(rel), x[1], pass);
             continue;
         }
-        // A choice is read by route sets, a value two arms reach once.
-        if (f.val(b.value).kind == .alt) {
-            const req = [1]Routed.Req{.{ .words = f.slots.relWords(rel), .deep = true, .out = &ps }};
-            try Routed.project(&e.ev, b.value, &req, 0, pass);
-        } else {
-            e.ev.pass = pass;
-            defer e.ev.pass = 0;
-            try e.ev.project(b.value, f.slots.relWords(rel), true, 0, 0, &ps);
-        }
-        for (ps.items) |p| try paramEffects(s, p.leaf, true, .reads);
+        try readsDeep(s, b.value, f.slots.relWords(rel), pass);
     }
     // Writes: every demand's parameter targets, whatever its verdict.
     for (0..e.demands.items.len) |di| try demandFacts(e, di);
@@ -913,9 +933,10 @@ pub fn factsOff(e: *Evaluation, arena: Allocator, d: *Contract.Draft) Error!void
     for (0..n_esc) |i| try paramEffects(s, e.escapes.items[i].leaf, true, .escapes);
     // Labels: the direct ones with their arguments, the passed-on ones with
     // their callees' supplies.
+    const cb_pass = f.sets.newPass();
     for (f.cbs.items[w.last.cbs..], w.last.cbs..) |cb, ci| {
         if (cb.inst != none) {
-            const at = try Put.labelIndex(s, @intCast(ci));
+            const at = try s.labelIndex(@intCast(ci));
             const dl = &d.labels.items[at];
             dl.calls = if (cb.calls > 1 or dl.calls == .many) .many else if (dl.calls == .none) .once else .many;
             for (cb.args, 0..) |a, k| {
@@ -923,11 +944,13 @@ pub fn factsOff(e: *Evaluation, arena: Allocator, d: *Contract.Draft) Error!void
                 const ap = f.val(a).place;
                 const root = if (ap != .none) try f.places.rootPath(gpa, ap) else rpath;
                 try describe(s, a, root, .{ .label = at, .k = @intCast(k) });
+                // A supply is read, all of it, temporary or not (§2.11.3 *a supply is read*, #2297).
+                if (!@import("Mutate.zig").on(.supply_no_reads)) try readsDeep(s, a, &.{}, cb_pass);
             }
         }
     }
     for (e.passes.items) |p| {
-        const at = try Put.labelIndex(s, p[0]);
+        const at = try s.labelIndex(p[0]);
         const call = f.calls.items[p[1]];
         const lab = e.contracts.labelsOf(e.contracts.head(call.contract).labels)[p[2]];
         const dl = &d.labels.items[at];
@@ -936,6 +959,7 @@ pub fn factsOff(e: *Evaluation, arena: Allocator, d: *Contract.Draft) Error!void
         // source says alone. Inside a known code an outer label runs, it runs as often (#1721).
         const lc: Contract.Calls = if (lab.calls != .none and Outward.outwardMany(e, p[1])) .many else lab.calls;
         dl.calls = if (lc == .none) dl.calls else if (dl.calls == .none) lc else .many;
+        dl.answer_left = dl.answer_left or lab.answer_left;
         // The supplies at this call's function type: a callee's supply slot
         // of a type variable's place (`apply : (a → b), a → b`) takes the
         // whole argument, whose structure this frame's type names. Each
@@ -954,30 +978,81 @@ pub fn factsOff(e: *Evaluation, arena: Allocator, d: *Contract.Draft) Error!void
                     const v = try e.ev.valueAt(call.args[a.j], f.slots.relWords(a.slot));
                     var ps: std.ArrayList(u32) = .empty;
                     defer ps.deinit(gpa);
-                    try Slots.replay(gpa, f.account, f.places, try f.places.rootPath(gpa, site.items[su.k]), es.wordsOf(rs), &ps);
-                    for (ps.items) |p2| try describe(s, v, .from(p2), .{ .label = at, .k = su.k });
+                    try Replay.replay(gpa, f.account, f.places, try f.places.rootPath(gpa, site.items[su.k]), es.wordsOf(rs), &ps);
+                    // A row read at a wider site is each of its steps there, the argument's own (§2.1).
+                    const aw = f.slots.relWords(a.slot);
+                    const paired = SlotWords.endsInRow(es.wordsOf(rs)) and SlotWords.endsInRow(aw);
+                    for (ps.items) |p2| {
+                        const st = f.places.pathStep(.from(p2)).word();
+                        const at_step = if (paired) try e.ev.valueAt(call.args[a.j], try std.mem.concat(e.ev.arena, u32, &.{ aw[0 .. aw.len - 1], &.{st} })) else v;
+                        try describe(s, at_step, .from(p2), .{ .label = at, .k = su.k });
+                    }
                 }
             };
             _ = try d.labels.items[at].supplyOf(arena, su.k);
             for (es.items.items) |x| {
                 const rel = f.slots.rels.find(es.wordsOf(x)) orelse try f.slots.relOfWords(gpa, f.account, f.places, es.wordsOf(x));
-                if (at_site and !SupplyAnswers.staysOpen(x)) try SupplyAnswers.closesAtSite(e, su, x, call.args.len) else if (x.open) try Contract.Draft.markOpen(&(try d.labels.items[at].supplyOf(arena, su.k)).res, arena, rel);
+                // Each arrival's parts, planned first: an open entry whose every part is written by
+                // its value's structure, each at its own key, leaves nothing open at its own (§2.1,
+                // *An arrival's level*). Marked open, it would also open every plain arrival there.
+                var parts: std.ArrayList(SplitRow.Part) = .empty;
                 for (x.arrivals) |a| {
-                    var ls: std.ArrayList(u32) = .empty;
-                    defer ls.deinit(gpa);
-                    {
-                        const saved = e.ev.cur_sub;
-                        e.ev.cur_sub = if (e.solver != null) .{ .kind = .supply, .a = at, .b = su.k, .c = rel } else null;
-                        defer e.ev.cur_sub = saved;
-                        try FnRun.supplyLeaves(&e.ev, p[1], a, &ls);
-                    }
-                    for (ls.items) |l| try supplyArrive(s, l, rel, .{ .label = at, .k = su.k });
+                    // A passed-on supply is read at the argument, as a direct one is.
+                    if (a.kind == .param and a.j < call.args.len and !@import("Mutate.zig").on(.supply_no_reads)) try readsDeep(s, try e.ev.valueAt(call.args[a.j], f.slots.relWords(a.slot)), &.{}, cb_pass);
+                    try SplitRow.plan(&e.ev, p[1], es.wordsOf(x), x.open and !at_site, a, e.ev.arena, &parts);
                 }
+                const placed = for (parts.items) |pt| {
+                    if (pt.place == .none) break false;
+                } else parts.items.len != 0;
+                if (at_site and !SupplyAnswers.staysOpen(x)) try SupplyAnswers.closesAtSite(e, su, x, call.args.len) else if (x.open and !placed) try Contract.Draft.markOpen(&(try d.labels.items[at].supplyOf(arena, su.k)).res, arena, rel);
+                for (parts.items) |pt| try supplyPart(s, p[1], pt, .{ .label = at, .k = su.k }, rel);
             }
             const sup = try d.labels.items[at].supplyOf(arena, su.k);
             for (e.contracts.effectsOf(su.kept)) |kp| _ = try Contract.Draft.addEffect(&sup.kept, arena, kp);
         }
     }
+}
+
+/// One part of a supply's arrival at its key (`SplitRow`, §2.1, *An arrival's level*).
+fn supplyPart(s: *Sink, q: u32, pt: SplitRow.Part, out: Put.ResList, entry: Slots.Rel) Error!void {
+    const e = s.e;
+    const f = e.fr();
+    const gpa = e.gpa();
+    const key = f.slots.rels.find(pt.key) orelse try f.slots.relOfWords(gpa, f.account, f.places, pt.key);
+    const res = try Put.resList(s, out);
+    if (key != entry) try Contract.Draft.markOpen(res, s.arena, key);
+    if (pt.by_slot) {
+        try f.charge(.edge, 1);
+        _ = try Contract.Draft.addArrival(res, s.arena, key, pt.a);
+        return;
+    }
+    if (pt.place != .none) return describe(s, pt.v, try f.places.rootPath(gpa, pt.place), .{ .label = out.label, .k = out.k, .key = key });
+    var ls: std.ArrayList(u32) = .empty;
+    defer ls.deinit(gpa);
+    {
+        const saved = e.ev.cur_sub;
+        e.ev.cur_sub = if (e.solver != null) .{ .kind = .supply, .a = out.label, .b = out.k, .c = key, .key = out.key } else null;
+        defer e.ev.cur_sub = saved;
+        try FnRun.supplyLeaves(&e.ev, q, pt.a, &ls);
+    }
+    for (ls.items) |l| try supplyArrive(s, l, key, out);
+}
+
+/// Every parameter slot value `v` holds at `words` and below, read (a local's use, or a supply).
+fn readsDeep(s: *Sink, v: u32, words: []const u32, pass: u32) Error!void {
+    const e = s.e;
+    var ps: std.ArrayList(Relation.Proj) = .empty;
+    defer ps.deinit(e.gpa());
+    // A choice is read by route sets, a value two arms reach once.
+    if (e.fr().val(v).kind == .alt) {
+        const req = [1]Routed.Req{.{ .words = words, .deep = true, .out = &ps }};
+        try Routed.project(&e.ev, v, &req, 0, pass);
+    } else {
+        e.ev.pass = pass;
+        defer e.ev.pass = 0;
+        try e.ev.project(v, words, true, 0, 0, &ps);
+    }
+    for (ps.items) |p| try paramEffects(s, p.leaf, true, .reads);
 }
 
 /// A callee's reads of an argument (tree `n`), read where value `v` is used
@@ -995,7 +1070,7 @@ fn readsThrough(s: *Sink, v: u32, at: []const u32, n: Contract.Node, pass: u32) 
         if (x.kind != .ref or x.family != Slots.empty or f.roots.items[x.root].kind != .param) break :whole;
         const sl = f.pos.items[x.pos].slot;
         const k = f.places.kind(f.places.pathPlace(sl));
-        if (k == .@"var" or k == .@"opaque" or !try acyclicBelow(s, f.places.pathPlace(sl))) break :whole;
+        if (k == .@"var" or k == .@"opaque" or !try Eval.acyclicBelow(s, f.places.pathPlace(sl))) break :whole;
         // A subtree written out (at most `Slots.below_min` objects) is read
         // slot by slot: what a slot holds no object of reads nothing.
         if (!Subtree.symbolic(f.slots, try Subtree.below(f.slots, gpa, f.account, f.places, sl))) break :whole;
@@ -1021,11 +1096,12 @@ pub fn deliver(e: *Evaluation, sub: Relation.Sub, x: u32, at: u32) Error!void {
     const f = e.fr();
     const y = (try f.withTags(x, sub.tags)) orelse return;
     switch (sub.kind) {
-        .describe => try describeLeaf(&e.sink, y, .from(sub.b), true, .{ .label = sub.a, .k = sub.c }),
-        .describe_below => try describeItem(&e.sink, try readDests(&e.sink, .from(sub.d), .from(sub.b)), y, at, .from(sub.d), .from(sub.b), try Held.atoms(e.fr(), try Put.resList(&e.sink, .{ .label = sub.a, .k = sub.c }), .from(sub.b)), .{ .label = sub.a, .k = sub.c }),
+        .describe => try describeLeaf(&e.sink, y, .from(sub.b), true, .{ .label = sub.a, .k = sub.c, .key = sub.key }),
+        .describe_below => try describeItem(&e.sink, try ReadCols.read(&e.sink, .from(sub.d), .from(sub.b)), y, at, .from(sub.d), .from(sub.b), try Held.atoms(e.fr(), try Put.resList(&e.sink, .{ .label = sub.a, .k = sub.c, .key = sub.key }), try SupplyKey.relAt(&e.sink, .from(sub.b), sub.key)), .{ .label = sub.a, .k = sub.c, .key = sub.key }),
+        .describe_whole => try describeEach(&e.sink, y, .from(sub.b), .{ .label = sub.a, .k = sub.c, .key = sub.key }),
         .forward_below => unreachable,
         .effect => try paramEffects(&e.sink, y, sub.b != 0, @fromBackingInt(@intCast(sub.a))),
-        .supply => try supplyArrive(&e.sink, y, sub.c, .{ .label = sub.a, .k = sub.b }),
+        .supply => try supplyArrive(&e.sink, y, sub.c, .{ .label = sub.a, .k = sub.b, .key = sub.key }),
         .escape => try Eval.addEscape(e, y, sub.a),
         .escape_fn => unreachable,
         .forward => unreachable,
@@ -1050,9 +1126,12 @@ fn supplyArrive(s: *Sink, li: u32, rel: Slots.Rel, out: Put.ResList) Error!void 
         const a: Contract.Arrival = switch (l.kind) {
             .site, .fresh => try Made.made(s, l),
             .shared => .{ .kind = .shared, .j = l.atom, .slot = l.extra },
-            .top, .loan => .{ .kind = .top },
+            .top, .loan => blk: {
+                if (l.kind == .top and l.root != Value.none) try Origin.leaves(&s.e.ev, l, &stack);
+                break :blk .{ .kind = .top };
+            },
             .host => .{ .kind = .host },
-            .answer => try Made.answer(s, l.atom, l.extra),
+            .answer => try Made.answer(s, l.atom, l.extra, l.whole),
             .recons => unreachable,
             .ref => {
                 const r = f.roots.items[l.root];
@@ -1060,16 +1139,16 @@ fn supplyArrive(s: *Sink, li: u32, rel: Slots.Rel, out: Put.ResList) Error!void 
                     .param => for (f.slots.elems(l.slots)) |el| {
                         if (Slots.isNot(el)) continue;
                         const sl = Slots.pathOf(el);
-                        _ = try Contract.Draft.addArrival(try Put.resList(s, out), s.arena, rel, .{ .kind = .param, .j = r.a, .slot = try f.slots.relOf(gpa, f.account, f.places, sl), .deep = Slots.isSub(el) or f.places.kind(f.places.pathPlace(sl)) == .@"var", .path = sl.int() });
+                        _ = try Contract.Draft.addArrival(try Put.resList(s, out), s.arena, rel, .{ .kind = .param, .j = r.a, .slot = try f.slots.relOf(gpa, f.account, f.places, sl), .deep = Slots.isSub(el) or f.places.kind(f.places.pathPlace(sl)) == .@"var" or (SlotWords.endsInRow(f.slots.relWords(rel)) and !SlotWords.endsInRow(f.slots.relWords(try f.slots.relOf(gpa, f.account, f.places, sl)))), .path = sl.int() });
                     },
                     .cb => for (f.slots.items(try Subtree.writeOut(f.slots, gpa, f.account, f.places, l.slots))) |sl| {
-                        const below = (try f.slots.relBelow(gpa, f.account, f.places, r.path, .from(sl))) orelse Slots.root;
-                        _ = try Contract.Draft.addArrival(try Put.resList(s, out), s.arena, rel, try Made.answer(s, r.a, below));
+                        const below = (try f.slots.relUnder(gpa, f.account, f.places, r.path, .from(sl))) orelse Slots.root;
+                        _ = try Contract.Draft.addArrival(try Put.resList(s, out), s.arena, rel, try Made.answer(s, r.a, below, PastPayload.answerWhole(f.places, sl)));
                     },
                     .call, .supply => {
                         var ls: std.ArrayList(u32) = .empty;
                         defer ls.deinit(gpa);
-                        try expandFor(e, x, .{ .kind = .supply, .a = out.label, .b = out.k, .c = rel, .tags = l.tags }, &ls);
+                        try expandFor(e, x, .{ .kind = .supply, .a = out.label, .b = out.k, .c = rel, .tags = l.tags, .key = out.key }, &ls);
                         try stack.appendSlice(gpa, ls.items);
                     },
                 }

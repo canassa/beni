@@ -11,6 +11,7 @@
 const std = @import("std");
 const Ids = @import("Ids.zig");
 const Contract = @import("Contract.zig");
+const AnsOcc = @import("AnsOcc.zig");
 const Forest = @import("Forest.zig");
 const Eval = @import("Eval.zig");
 
@@ -31,13 +32,14 @@ pub fn staysOpen(x: anytype) bool {
 pub fn closesAtSite(e: *Eval.Evaluation, su: Contract.Supply, x: anytype, n_args: usize) Error!void {
     if (!std.debug.runtime_safety or !x.open) return;
     const c = try e.contracts.cond(e.ev.arena, su.below);
-    for (c.sel) |o| if (Contract.isFed(o)) return;
+    for (c.sel) |o| if (Contract.isFed(o) and !AnsOcc.is(o)) return;
     for (x.arrivals) |a| std.debug.assert(c.no or a.kind == .fresh or (a.kind == .param and a.j < n_args));
 }
 
 /// Each supply that holds the answer of another label: where that label's
 /// function runs more than once in the frame, its answers must be apart.
 pub fn repeated(e: *Eval.Evaluation, d: *Contract.Draft, arena: Allocator) Error!void {
+    if (@import("Mutate.zig").on(.repeated_off)) return;
     const f = e.fr();
     var arrs: std.ArrayList(Contract.Arrival) = .empty;
     for (d.labels.items, 0..) |*g, gi| for (g.supplies.items) |*sup| {

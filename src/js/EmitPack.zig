@@ -4,13 +4,9 @@
 //! `Lower` already draws, each with the marks, the names, the import asks,
 //! the facts it consumed and the outgoing edges a join replays.
 //!
-//! **A row is a function of its module's check and of one build option.**
-//! Lowering reads a short list of facts about the build (`Lower.Funnel`),
-//! and of them only `--schema-library` is not a term of the module key (the
-//! same split `EdgePack` made for `--release` and `--schema-library`; a
-//! release build reads no row, `backend.md` §9, *Walk-1*). So the row is
-//! keyed by the module key and that option, and the maker writes one row
-//! per option.
+//! A row depends on its checked module. A development build reuses its
+//! cached units when the facts recorded during lowering still hold. Release
+//! builds lower their units separately (backend.md, Walk-1).
 //!
 //! **A refused module has no row.** A module the maker cannot cache — one
 //! that writes markup, names a program constructor or a placement, declares
@@ -58,6 +54,7 @@
 //!   introduced: u32, then per    ident: u32
 //!   needed: u32, then per need   module: u32, value: u32 (or `no_value`),
 //!                                base: u32 (a string or `no_string`)
+//!   hosts: u32, then per host    specifier: u32 (a string)
 //!   facts: u32, then per fact    question: u8, where: u8, module: u32,
 //!                                index: u32, answer: u8
 //!   runtime: u8
@@ -79,28 +76,25 @@ const Key = @import("../cache/Key.zig");
 const iface_bytes = @import("../resolve/iface_bytes.zig");
 
 pub const magic = "BENIEMIT";
-/// 1: the first.
-pub const version: u32 = 2;
+/// 1: the first. 4: a unit's `hosts` (#2019).
+pub const version: u32 = 4;
 
 /// The build options a row depends on beyond its module key.
-pub const Options = struct {
-    schema_library: bool,
-};
+pub const Options = struct {};
 
 /// Every combination of `Options`: the rows the maker writes per module.
 pub const every_options = [_]Options{
-    .{ .schema_library = false },
-    .{ .schema_library = true },
+    .{},
 };
 
 /// The key of the row that holds the units of the module whose key is
 /// `module`, made with `options`.
-pub fn key(module: Key.Key, options: Options) Key.Key {
+pub fn key(module: Key.Key, _: Options) Key.Key {
     var bytes: [magic.len + 4 + 16 + 1]u8 = undefined;
     @memcpy(bytes[0..magic.len], magic);
     std.mem.writeInt(u32, bytes[magic.len..][0..4], version, .little);
     @memcpy(bytes[magic.len + 4 ..][0..16], &module);
-    bytes[magic.len + 20] = @intFromBool(options.schema_library);
+    bytes[magic.len + 20] = @intFromBool(false);
     return iface_bytes.hash(&bytes);
 }
 
@@ -225,7 +219,7 @@ pub const Selector = struct {
 /// - `arm_dead` — `index` the arm body's instruction.
 /// - `probe` — `index` the dropped arm's body instruction, `where` the
 ///   `Variant`.
-/// - `development`, `schema_library`, `schema_shapes`, `markup`, `debug` — a
+/// - `development`, `schema_shapes`, `markup`, `debug` — a
 ///   module-level yes-or-no; `module` and `index` are 0.
 /// - `consumed`, `wanted` — `index` the declaration.
 /// - `nullary` — `a` in `module`, `b` in `index`, `where` the key's
@@ -262,7 +256,6 @@ pub const Fact = struct {
         nullary = 11,
         primitive = 12,
         entry = 13,
-        schema_library = 14,
         core_private = 15,
         debug = 16,
         markup = 17,
@@ -325,6 +318,10 @@ pub const Unit = struct {
     introduced: []const u32 = &.{},
     /// In ask order.
     needed: []const Needed = &.{},
+    /// The `Js.module` specifiers the unit's text reads, as strings, in
+    /// ask order: the join rebuilds the head, so a taken unit brings its
+    /// namespace imports (`boundary.md` §4.2, #2019).
+    hosts: []const u32 = &.{},
     /// Sorted and deduplicated.
     facts: []const Fact = &.{},
     /// Which runtime exports the unit reaches: bit 0 `deep`, bit 1
@@ -514,6 +511,8 @@ pub const Builder = struct {
                 try appendU32(gpa, &out, need.value);
                 try appendU32(gpa, &out, need.base);
             }
+            try appendU32(gpa, &out, @intCast(unit.hosts.len));
+            for (unit.hosts) |host| try appendU32(gpa, &out, host);
             try appendU32(gpa, &out, @intCast(unit.facts.len));
             for (unit.facts) |fact| {
                 try out.append(gpa, @backingInt(fact.question));
@@ -583,7 +582,7 @@ pub fn decode(arena: Allocator, bytes: []const u8) Allocator.Error!?Row {
     const text = r.take(text_len) orelse return null;
 
     const unit_count = r.word() orelse return null;
-    if (@as(u64, unit_count) * 29 > r.rest()) return null;
+    if (@as(u64, unit_count) * 33 > r.rest()) return null;
     const units = try arena.alloc(Unit, unit_count);
     var at: u32 = 0;
     for (units) |*unit| {
@@ -636,6 +635,15 @@ pub fn decode(arena: Allocator, bytes: []const u8) Allocator.Error!?Row {
             if (need.base != no_string and need.base >= string_count) return null;
         }
         unit.needed = needed;
+
+        const host_count = r.word() orelse return null;
+        if (@as(u64, host_count) * 4 > r.rest()) return null;
+        const hosts = try arena.alloc(u32, host_count);
+        for (hosts) |*host| {
+            host.* = r.word() orelse return null;
+            if (host.* >= string_count) return null;
+        }
+        unit.hosts = hosts;
 
         const fact_count = r.word() orelse return null;
         if (@as(u64, fact_count) * 11 > r.rest()) return null;
@@ -710,6 +718,7 @@ fn testRow(b: *Builder) !void {
     b.flags = .{ .deep = true, .eq_prim = true };
     const module_text = try b.internString("List");
     const base_text = try b.internString("foldl");
+    const host_text = try b.internString("cloudflare:workers");
     const other = try b.internModule(.core, module_text);
     const ident = try b.internIdent(.{ .module = module_text, .base = base_text, .tag = 1 });
     try b.addUnit(.{
@@ -720,6 +729,7 @@ fn testRow(b: *Builder) !void {
         },
         .introduced = &.{ident},
         .needed = &.{.{ .module = other + 1, .value = 2 }},
+        .hosts = &.{host_text},
         .facts = &.{
             .{ .question = .arm_dead, .index = 9, .answer = true },
             .{ .question = .decl, .index = 1, .answer = true },
@@ -767,6 +777,8 @@ test "a row round-trips through its bytes" {
     try testing.expectEqualSlices(u32, &.{0}, first.introduced);
     try testing.expectEqual(@as(u32, 1), first.needed[0].module);
     try testing.expectEqual(@as(u32, 2), first.needed[0].value);
+    try testing.expectEqual(@as(usize, 1), first.hosts.len);
+    try testing.expectEqualStrings("cloudflare:workers", row.strings[first.hosts[0]]);
     // Sorted and deduplicated: one `decl(1)` is one fact, the group order
     // is the question's, the two modules in slot order inside it.
     try testing.expectEqual(@as(usize, 3), first.facts.len);
@@ -788,6 +800,7 @@ test "a row round-trips through its bytes" {
     try testing.expectEqual(@as(u32, @backingInt(Selector.Synth.primitive)), second.selector.a);
     try testing.expectEqual(runtime_deep | runtime_list_eq, second.runtime);
     try testing.expectEqual(@as(usize, 0), second.edges.len);
+    try testing.expectEqual(@as(usize, 0), second.hosts.len);
 
     // A re-encode of the decoded row is the same bytes.
     var again: Builder = .init(testing.allocator);
@@ -801,6 +814,7 @@ test "a row round-trips through its bytes" {
             .marks = u.marks,
             .introduced = u.introduced,
             .needed = u.needed,
+            .hosts = u.hosts,
             .facts = u.facts,
             .runtime = u.runtime,
             .edges = u.edges,
@@ -814,10 +828,10 @@ test "a row round-trips through its bytes" {
     try testing.expectEqualSlices(u8, bytes, bytes2);
 }
 
-test "a key depends on the module key and on each option" {
+test "a key depends on the module key" {
     const a: Key.Key = @splat(0x11);
     const b: Key.Key = @splat(0x22);
-    var seen: [4]Key.Key = undefined;
+    var seen: [2 * every_options.len]Key.Key = undefined;
     var n: usize = 0;
     for ([_]Key.Key{ a, b }) |module| {
         for (every_options) |options| {
@@ -827,7 +841,7 @@ test "a key depends on the module key and on each option" {
             n += 1;
         }
     }
-    try testing.expectEqualSlices(u8, &key(a, every_options[1]), &key(a, every_options[1]));
+    try testing.expectEqualSlices(u8, &key(a, every_options[0]), &key(a, every_options[0]));
 }
 
 test "malformed rows are refused" {

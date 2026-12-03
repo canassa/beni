@@ -1271,6 +1271,7 @@ defaults, so that inside a project `beni build` and `beni serve` need no argumen
 | `"build"."origin"` | *added 2026-10-29* ([`prerender.md`](prerender.md) §7.3, slice P3): the address a prerendered site is served at, `http://` or `https://`, a host of ASCII letters, digits, `.` and `-`, and at most a port — no path; a prerendering build of a `Tea.application` needs it, and makes each route's `Url` with it (`prerender_needs_origin` otherwise). Any other value is `beni: beni.json's "build" "origin" must be an http or https origin with no path, as "https://example.com", not '<value>'`, exit 2, from a build that prerenders. It has no flag | none |
 | `"build"."data"` | *added 2026-10-29* ([`prerender.md`](prerender.md) §8.2, slice P4, #1218): the build-time data program of a prerendered site, an object with `"paths"`, a nonempty list of the data program's `<path>`s, and `"inputs"`, an optional list of files and directories `--watch` and `serve` watch for it (§8.8 there); it is built for `node` and run before the prerender. A site whose `main` says `Browser.prerenderData` needs it (`prerender_needs_data`); with any other `main` it is the warning `prerender_data_ignored`. It has no flag | none |
 | `"html"` | the page shell, a file relative to the manifest's directory, in the platform's place (`backend.md` §2, *The page shell*) | the platform chain's |
+| `"trustedTypes"` | *added 2026-11-07* (the owner's decision, #2208; `backend.md` §15.3, *Templates under Trusted Types*): `true` when the page is served with a Content Security Policy that says `require-trusted-types-for 'script'`. The markup lowering then writes no HTML-parsing sink: `dom` builds its templates with DOM calls, and refuses `raw`, `srcdoc` and `<script>` (`trusted_types_sink`, `boundary.md` §9.4.7). A chain whose lowering does not declare the setting (`browser-inline`'s `inline`) refuses the build with `beni: beni.json's "trustedTypes" is true, and the markup lowering '<name>' does not support Trusted Types`, exit 2; a chain with no markup lowering, or `ssr`, which writes no DOM, builds as before. `false` is the same as absent; a value that is not a boolean is this table's exit-2 failure. It has no flag. A worker script URL under Trusted Types is `Browser.Worker`'s, and needs no key (`workers.md` §6) | `false` |
 | `"exports"` | the entry file's named exports, a list of ECMAScript identifiers, each the answer of `run(main)`'s `exports(name)` (*added 2026-10-20*, `boundary.md` §5.2 and §9.12 (c)); read when the platform chain declares `"exports": "program"`, and the warning `exports_ignored` otherwise; a name that is not an ASCII identifier name, is `default` or is listed twice is `invalid_entry_export`, a diagnostic of the build (exit 1, reported during emit as `invalid_entry_file` is); a value that is not a list of strings is this row's exit-2 failure, like any key of the wrong type | none |
 
 **The command line wins, field by field**: a `--platform`, a positional path or an `--out` replaces
@@ -1393,7 +1394,7 @@ file `beni build` or `beni serve` writes carries it**, development or `--release
 keeps the release output and every `emit/` golden free of it by construction. `/_beni/` is the
 server's own namespace, and no file the build writes can be there — no emitted path begins with
 `_beni` (`backend.md` §2, rule 1's reserved names are `_main.mjs`, `_core/`, `_platform/`,
-`_manifest.txt` and the platform's entry). A failed build does not move the count, so a page keeps
+`_manifest.txt` and the platform's entry, and from slice P4b of `prerender.md` §8.12 `_data/`, which does not begin with `_beni` either). A failed build does not move the count, so a page keeps
 showing the last good build while the errors are on the terminal.
 
 *Specified 2026-10-29, built the same day (#1160, slice P3, #1194):* a prerendered site's page for `/about` is `about.html`,
@@ -2043,6 +2044,7 @@ bytes each.
 | `references/effects.md` | no effect syntax, the two inferred bits, `Result` and no exceptions, `Task`, `Debug` in a release build, `Log` |
 | `references/schemas.md` | the `schema` declaration, `Type` and `Encoded`, `parse` and `print`, the modifiers, `tagged`, `core/Schema` |
 | `references/markup.md` | elements, attributes, holes, events, components, `For`, `Show`, `class` and `style` lists, `Html.map`, what is refused |
+| `references/pointer.md` | the pointer events, `Html.Pointer` and its readers, the buttons, `onContextMenu` (*added 2026-11-24*, #2087: `markup.md` was at its 300 lines) |
 | `references/platforms.md` | `node`, `browser`, `browser-tea`, `browser-inline` and `html`: what `main` is on each, and the modules each adds |
 | `references/project.md` | `beni.json`, `beni new`, the output tree, `beni serve` |
 | `references/cli.md` | every command and flag of `beni help`, the hidden migration flags a diagnostic names, the exit codes, `--diagnostics=json` |
@@ -2060,6 +2062,13 @@ The generator rewrites each line by these rules:
 
 - It removes every effect class: `!e1`, `!(impure | e1)`, `!sync`, in a type and in a `where`
   clause. The compiler infers them and a program never writes them.
+- *Amended 2026-11-06 (#1645):* it removes the parentheses that the dump writes only to hold a
+  class, so a type reads as a diagnostic prints it. A nominal type with a class is in
+  parentheses everywhere except at the top: `→ (Cmd msg !impure)` becomes `→ Cmd msg`. It keeps
+  them only as an argument of an application, when the type has arguments of its own:
+  `List (Cmd msg)`. A function-typed result is in parentheses when its arrow has a class:
+  `→ (⊤ → ⊤ !impure) !impure` becomes `→ ⊤ → ⊤`, because `→` is right-associative in its result
+  (`language.md` §3). A function in every other position keeps them.
 - A value's own class is the mark after its type and before its `where` clause. A class at the
   end of the line that belongs to the `where` clause is not the value's. When the value's class
   is `impure` or `suspends`, the value keeps that one fact as a trailing comment: `-- impure` or
@@ -2071,7 +2080,8 @@ The generator rewrites each line by these rules:
   `-- ⊥ is declared here: the type with no values`.
 
 So `value map : List a, (a → b !e1) → List b !e1` becomes `value map : List a, (a → b) →
-List b`. `value sleep : Duration → ⊤ !suspends` becomes `value sleep : Duration → ⊤  --
+List b`. `value value : (Generator a !e1) → a !(impure | e1)` becomes `value value : Generator a →
+a  -- impure`. `value sleep : Duration → ⊤ !suspends` becomes `value sleep : Duration → ⊤  --
 suspends`. `value expectJson : Expect Error a !(impure | e1) where a.codec : ⊤ → Codec a !e1`
 becomes `value expectJson : Expect Error a where a.codec : ⊤ → Codec a  -- impure`. Some lines
 stay as the dump prints them: `module …`, `value …`, `alias …`, `opaque type …`, the bare
@@ -2109,7 +2119,9 @@ that way. Until then a reference states a value only in a whole module, or not a
 ### 12.2 Installed beside the binary
 
 `zig build install` copies `skills/beni/` to `<prefix>/share/beni/skills/beni/`, byte for byte
-and with every file. With the default prefix that is `zig-out/share/beni/skills/beni/`. Nothing
+and with every file. Before it copies, it deletes each entry of `<prefix>/share/beni/skills/`
+that `skills/` does not have, so a file that an earlier build installed does not stay
+(`tests/install_prune.zig`). With the default prefix that is `zig-out/share/beni/skills/beni/`. Nothing
 of the folder is compiled into `beni`, so its size does not move the binary's. A Nix package
 installs the same tree under `$out/share/beni/skills/beni/`.
 

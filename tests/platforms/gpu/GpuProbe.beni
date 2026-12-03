@@ -1,0 +1,165 @@
+--! What the engine hands the host, as text: a descriptor converted by
+--! `Gpu.Native`, written as JSON, so a fixture shows that a `Default`
+--! member is left out, a `Value` set even to its default, a `Nothing`
+--! written as `null`, and each union arm in its native shape.
+
+import Gpu.Engine as Engine
+import Gpu.Handle as Handle
+import Gpu.Native as Native
+import Gpu.Types as Types
+import Js
+
+
+json : Js.Value → String
+json v = Js.to (Js.call (Js.global "JSON") "stringify" [ v ])
+
+
+--| The native dictionary of adapter options.
+pub adapterOptions : Types.AdapterOptions → String
+adapterOptions d = json (Native.adapterOptions d)
+
+
+--| The native dictionary of a device descriptor.
+pub deviceDescriptor : Types.DeviceDescriptor → String
+deviceDescriptor d = json (Native.deviceDescriptor d)
+
+
+--| The native dictionary of a buffer descriptor.
+pub bufferDescriptor : Types.BufferDescriptor → String
+bufferDescriptor d = json (Native.bufferDescriptor d)
+
+
+--| The native dictionary of a texture descriptor.
+pub textureDescriptor : Types.TextureDescriptor → String
+textureDescriptor d = json (Native.textureDescriptor d)
+
+
+--| The native dictionary of a sampler descriptor.
+pub samplerDescriptor : Types.SamplerDescriptor → String
+samplerDescriptor d = json (Native.samplerDescriptor d)
+
+
+--| The native dictionary of a bind group layout descriptor.
+pub bindGroupLayoutDescriptor : Types.BindGroupLayoutDescriptor → String
+bindGroupLayoutDescriptor d = json (Native.bindGroupLayoutDescriptor d)
+
+
+--| The native dictionary of a render pass layout.
+pub renderPassLayout : Types.RenderPassLayout → String
+renderPassLayout d = json (Native.renderPassLayout d)
+
+
+--| The native dictionary of a color target state.
+pub colorTargetState : Types.ColorTargetState → String
+colorTargetState d = json (Native.colorTargetState d)
+
+
+--| The native dictionary of a depth-stencil state.
+pub depthStencilState : Types.DepthStencilState → String
+depthStencilState d = json (Native.depthStencilState d)
+
+
+--| The native dictionary of the base every descriptor inherits.
+pub objectDescriptorBase : Types.ObjectDescriptorBase → String
+objectDescriptorBase d = json (Native.objectDescriptorBase d)
+
+
+--| The native dictionary of the base every pipeline descriptor inherits.
+pub pipelineDescriptorBase : Types.PipelineDescriptorBase → String
+pipelineDescriptorBase d = json (Native.pipelineDescriptorBase d)
+
+
+--| The native value of a color.
+pub color : Types.Color → String
+color c = json (Native.color c)
+
+
+--| Take the device's diagnostic lease, as a session will: `True` when it
+--| was free.
+pub lease : Handle.Device → Bool
+lease device = Engine.tryLease (Js.from device)
+
+
+--| Give the device's lease back.
+pub releaseLease : Handle.Device → ⊤
+releaseLease device = Engine.releaseLease (Js.from device)
+
+
+--| How many of the engine's channels to a program are open: each request
+--| holds one while it is pending, and each device until its loss is
+--| reported and nothing of it is pending.
+pub openChannels : ⊤ → Int
+openChannels ⊤ = Engine.openChannelCount ⊤
+
+
+--| Whether two surfaces are one canvas context: a page that renders again
+--| keeps its canvas node, and so its surface.
+pub sameSurface : Handle.Surface, Handle.Surface → Bool
+sameSurface a b = Js.same (Js.from a) (Js.from b)
+
+
+-- The surface `remember` was given last.
+remembered : Js.Ref (Maybe Js.Value)
+remembered = Js.ref Nothing
+
+
+--| Remember `surface`, and say whether it is the context remembered
+--| before, `Nothing` the first time.
+pub remember : Handle.Surface → Maybe Bool
+remember surface =
+    before = Js.read remembered
+    Js.write remembered (Just (Js.from surface))
+    Maybe.map before λb → Js.same b (Js.from surface)
+
+
+-- The render bundle `keepBundle` was given last.
+keptBundles : Js.Ref (Maybe Js.Value)
+keptBundles = Js.ref Nothing
+
+
+--| Keep a render bundle, as a program that stores a provisional handle
+--| might.
+pub keepBundle : Handle.RenderBundle → ⊤
+keepBundle b = Js.write keptBundles (Just (Js.from b))
+
+
+--| The render bundle kept last.
+pub keptBundle : ⊤ → Maybe Handle.RenderBundle
+keptBundle ⊤ = Maybe.map (Js.read keptBundles) Js.to
+
+
+-- The texture view `keepView` was given last.
+keptViews : Js.Ref (Maybe Js.Value)
+keptViews = Js.ref Nothing
+
+
+--| Keep a texture view, as a program that stores a frame's view might.
+pub keepView : Handle.TextureView → ⊤
+keepView v = Js.write keptViews (Just (Js.from v))
+
+
+--| The texture view kept last.
+pub keptView : ⊤ → Maybe Handle.TextureView
+keptView ⊤ = Maybe.map (Js.read keptViews) Js.to
+
+
+--| Whether a diagnostic lease of the device is held now.
+pub leased : Handle.Device → Bool
+leased device = Js.to (Js.get (Engine.recordOf (Js.from device)) "leased")
+
+
+--| The host's own value of limit `name` of an adapter, read from its
+--| native `limits`, never from beni's snapshot: `Nothing` when it has none.
+pub adapterLimit : Handle.Adapter, String → Maybe Int
+adapterLimit adapter name = rawLimit (Js.get (Js.from adapter) "limits") name
+
+
+--| The host's own value of limit `name` of a device.
+pub deviceLimit : Handle.Device, String → Maybe Int
+deviceLimit device name = rawLimit (Js.get (Js.from device) "limits") name
+
+
+rawLimit : Js.Value, String → Maybe Int
+rawLimit limits name =
+    value = Js.get limits name
+    if Js.isUndefined value then Nothing else Just (Js.to value)

@@ -8,9 +8,8 @@
 //! is. A parameter's escape says to every caller that the code it hands has
 //! callers nobody checks; a closure's escape makes its parameter writes
 //! demands on `⊤` and a capture write `once` (`Closures`). The other objects
-//! such a value reaches (a closure's captures) are not function objects and
-//! do not escape here. A closure handed to a label escapes at the read-off,
-//! which says it into the supply (`Put.handed`).
+//! such a value reaches (a closure's captures) do not escape here. A closure
+//! handed to a label escapes at the read-off (`ReadOff.handed`).
 //!
 //! Obligations kept here: O1 (an unknown caller's supplies are `⊤`: the
 //! code it runs is said to escape, never dropped).
@@ -18,7 +17,9 @@
 const std = @import("std");
 const Ids = @import("Ids.zig");
 const Contract = @import("Contract.zig");
+const FnSite = @import("FnSite.zig");
 const LabelChain = @import("LabelChain.zig");
+const Origin = @import("Origin.zig");
 const RouteWalk = @import("RouteWalk.zig");
 const Relation = @import("Relation.zig");
 const Slots = @import("Slots.zig");
@@ -31,8 +32,9 @@ const Error = Value.Error;
 /// unknown code (its own storage: the parameters' function slots and the
 /// frame's closures it is); `answer`, a known code's answer to its label,
 /// handed back to the callee (every parameter function slot it holds; a
-/// closure it holds is `Closures`' hand-back).
-pub const Mode = enum { run, run_deep, answer };
+/// closure it holds is `Closures`' hand-back); `run_read`, `run` by known
+/// code that only reads the answer (`answerRead`).
+pub const Mode = enum { run, run_deep, answer, run_read };
 
 /// The function objects of value `v` at `words` that `mode` gives, into
 /// `out`, under a subscription, so that what a growing draft adds later is
@@ -66,7 +68,7 @@ fn wantOf(ev: *Relation.Eval, cx: WalkContext.Context, closures: anytype, mode: 
     var out: std.ArrayList(u32) = .empty;
     for (closures) |c| if (frameSite(ev.contracts, cx, closures, c.inst)) try out.append(ev.arena, c.inst);
     std.mem.sort(u32, out.items, {}, std.sort.asc(u32));
-    return .{ .sites = out.items, .deep = mode == .run_deep };
+    return .{ .sites = out.items, .deep = mode == .run_deep, .fold = true };
 }
 
 /// Which function objects to give: every parameter function slot, and the
@@ -75,6 +77,9 @@ const Want = struct {
     sites: []const u32 = &.{},
     /// Every object the value reaches, not its own storage alone.
     deep: bool = false,
+    /// A run: a `var` slot is a payload's, as only a function runs: all it holds goes (§2.1).
+    fold: bool = false,
+    whole: bool = false, // In a `⊤`'s origin, likewise.
 };
 
 /// Whether `site` is one of the frame's closures `closures` (each with its
@@ -117,6 +122,8 @@ fn expanded(ev: *Relation.Eval, stack: *std.ArrayList(u32), want: Want, out: *st
     const gpa = ev.gpa();
     var seen: Ids.FixedDict(1) = .{};
     defer seen.deinit(gpa);
+    var origins: std.ArrayList(u32) = .empty;
+    defer origins.deinit(gpa);
     while (stack.pop()) |li| {
         if ((try seen.getOrPut(gpa, .{li})).found_existing) continue;
         try ev.charge(.inspection, 1);
@@ -126,14 +133,18 @@ fn expanded(ev: *Relation.Eval, stack: *std.ArrayList(u32), want: Want, out: *st
             continue;
         }
         switch (l.kind) {
+            .top => if (l.root != Value.none) try Origin.leaves(ev, l, &origins),
+            .loan => try stack.append(gpa, l.atom), // A function out of a cell is the one it holds (§2.13.7).
             .site => if (std.sort.binarySearch(u32, want.sites, l.atom, order) != null) try out.append(gpa, li),
-            .ref => if (f.roots.items[l.root].kind == .param) {
+            // A label's answer that runs: the answer has left where nobody says (`answer_left`).
+            .ref => if (f.roots.items[l.root].kind == .cb) try out.append(gpa, li) else if (f.roots.items[l.root].kind == .param) {
                 var fs: std.ArrayList(u32) = .empty;
                 defer fs.deinit(gpa);
                 // A subtree held whole (`↓p`) that may hold a closure keeps
                 // the leaf whole: more than its function objects escape.
                 const whole = for (f.slots.elems(l.slots)) |s| {
-                    if (Slots.isSub(s) and f.places.holds(f.places.pathPlace(Slots.pathOf(s))).closure) break true;
+                    if (Slots.isSub(s) and (f.places.holds(f.places.pathPlace(Slots.pathOf(s))).closure or (want.fold and f.places.holds(f.places.pathPlace(Slots.pathOf(s))).any))) break true;
+                    if (want.whole or (want.fold and f.places.kind(f.places.pathPlace(Slots.pathOf(s))) == .@"var")) break true;
                     if (s & (Slots.sub_bit | Slots.not_bit) == 0 and f.places.kind(f.places.pathPlace(.from(s))) == .closure) try fs.append(gpa, s);
                 } else false;
                 if (whole) {
@@ -148,6 +159,10 @@ fn expanded(ev: *Relation.Eval, stack: *std.ArrayList(u32), want: Want, out: *st
             else => {},
         }
     }
+    if (origins.items.len == 0) return;
+    var whole = want;
+    whole.whole = true;
+    return expanded(ev, &origins, whole, out);
 }
 
 fn order(a: u32, b: u32) std.math.Order {
@@ -210,11 +225,9 @@ pub fn oneParam(ev: *Relation.Eval, v: u32, words: []const u32) Error!?[2]u32 {
     return got;
 }
 
-/// `oneParam` of value `v` of frame `f`, read at its walk through the
-/// contracts settled then (an earlier group's, an import's, words; a call
-/// of a member of the walk's own group has none, so it gives null), as the
-/// identity control reads them (§2.11.2, §2.11.3).
-pub fn settled(f: *Value.Frame, contracts: *Contract.Table, cx: WalkContext.Context, v: u32) Error!?[2]u32 {
+/// `oneParam` of value `v` of frame `f`, else `FnSite.one`, read at its walk through the contracts settled then (an earlier
+/// group's, an import's, words; a member of the walk's own group has none: null), as the identity control reads them (§2.11.2–3).
+pub fn settled(f: *Value.Frame, contracts: *Contract.Table, cx: WalkContext.Context, v: u32) Error!?WalkContext.Followed {
     // The walk's calls read their contracts at the evaluation; here, for
     // this read only, each settled code's.
     var set: std.ArrayList(u32) = .empty;
@@ -228,7 +241,8 @@ pub fn settled(f: *Value.Frame, contracts: *Contract.Table, cx: WalkContext.Cont
     };
     var ev: Relation.Eval = .{ .f = f, .contracts = contracts, .arena = f.arena, .routed = routedLeaves, .code_sig = .{ .ctx = cx.ctx, .of = cx.codeSig } };
     defer ev.deinit();
-    return oneParam(&ev, v, &.{});
+    if (try oneParam(&ev, v, &.{})) |p| return .{ .param = p };
+    return if (try FnSite.one(&ev, v, &.{})) |s| .{ .site = s } else null;
 }
 
 fn routedLeaves(e: *Relation.Eval, v: u32, words: []const u32, deep: bool, _: u32, out: *std.ArrayList(u32)) Error!void {

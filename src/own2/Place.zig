@@ -45,6 +45,8 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const stamped = @import("../stamped.zig");
+const RowSets = @import("RowSets.zig").RowSets;
+const StepWord = @import("StepWord.zig");
 
 pub const PlaceId = Ids.PlaceId;
 pub const PathId = Ids.PathId;
@@ -111,61 +113,9 @@ pub const Holds = packed struct(u8) {
     }
 };
 
-pub const StepKind = enum(u4) {
-    /// `.f`: the payload is the field name's text rank.
-    field,
-    /// `.i`: a tuple index.
-    index,
-    /// `C#i`: the payload indexes the table's interned `(constructor,
-    /// argument)` pairs; canonical order among them is by the pair.
-    ctor_arg,
-    /// `[*]`.
-    elem,
-    /// `◆`.
-    contents,
-    /// `◇`.
-    env,
-    /// `⟨n⟩`: an opaque type's published slot.
-    slot,
-    /// `⟲`: one or more levels below a recursive place. Payload 0.
-    level,
-};
-
-/// A step, one word: `kind` in the top four bits (§3.1).
-pub const Step = packed struct(u32) {
-    payload: u28,
-    kind: StepKind,
-
-    pub const level: Step = .{ .kind = .level, .payload = 0 };
-    pub const elem: Step = .{ .kind = .elem, .payload = 0 };
-    pub const contents: Step = .{ .kind = .contents, .payload = 0 };
-    pub const env: Step = .{ .kind = .env, .payload = 0 };
-
-    /// A payload past 28 bits is the named format limit `step_payload`, never a truncation.
-    fn checked(account: *Account, kind: StepKind, payload: u32) Ids.AccountError!Step {
-        try account.limit(.step_payload, @as(u64, payload) + 1);
-        return .{ .kind = kind, .payload = @intCast(payload) };
-    }
-
-    pub fn field(account: *Account, rank: u32) Ids.AccountError!Step {
-        return checked(account, .field, rank);
-    }
-    pub fn index(account: *Account, i: u32) Ids.AccountError!Step {
-        return checked(account, .index, i);
-    }
-    pub fn slot(account: *Account, n: u32) Ids.AccountError!Step {
-        return checked(account, .slot, n);
-    }
-    pub fn word(s: Step) u32 {
-        return @bitCast(s);
-    }
-    pub fn fromWord(w: u32) Step {
-        return @bitCast(w);
-    }
-    pub fn eql(a: Step, b: Step) bool {
-        return a.word() == b.word();
-    }
-};
+pub const StepKind = StepWord.StepKind;
+pub const Step = StepWord.Step;
+pub const row_rank = StepWord.row_rank;
 
 /// One child of a type node, as a `Source` describes it.
 pub const Child = struct { step: Step, @"var": u32 };
@@ -207,7 +157,7 @@ pub const Place = struct {
     /// A declared class for a `closure` place (#587's slot); `.none` today.
     class: ClassId,
     /// The strongly connected component of the place graph this place is
-    /// in (`settleCycles`): what `sameCycle` reads for §2.2's `⟲` matching.
+    /// in (`settleCycles`): what `sameComponent` reads for §2.2's `⟲` matching.
     scc: u32,
     /// `objectsBelow` (§2.3.1) and `PlaceBelow.familyBelow`, set with `scc`.
     below: Below = .{},
@@ -218,9 +168,11 @@ pub const Place = struct {
 /// A subtree of more object slots than this is held whole, `↓p` (§2.3.1).
 pub const below_min: u8 = 16;
 
-/// A place's objects below it, saturating at `below_min + 1`, and whether a
-/// family is below it: one byte, so `Place` stays 24 bytes.
-pub const Below = packed struct(u8) { objects: u5 = 0, family: bool = false, _: u2 = 0 };
+/// A place's objects below it, saturating at `below_min + 1`, whether a
+/// family is below it, and whether a place no step below names is (`wild`:
+/// a `var`, an opaque or a function place, §2.9.1 *Deep occurrences*): one
+/// byte, so `Place` stays 24 bytes.
+pub const Below = packed struct(u8) { objects: u5 = 0, family: bool = false, wild: bool = false, _: u1 = 0 };
 
 pub const StepEntry = struct { step: Step, child: PlaceId };
 
@@ -243,7 +195,7 @@ pub const PathNode = struct {
 };
 
 pub const PathInfo = packed struct(u32) {
-    depth: u29,
+    depth: u28,
     /// At or below a summary position: a `[*]` or a `⟲` on the way.
     summary: bool,
     /// The step re-entered a place on the path: the first return, a plain step (#1253),
@@ -251,6 +203,9 @@ pub const PathInfo = packed struct(u32) {
     ret: bool = false,
     /// A `⟲` on the way: else the path is its own canonical name (`Slots.canon`).
     levels: bool = false,
+    /// A `⟲` on the way past a path that is no sealed first return: the one
+    /// way `expandLevels` can name other paths. Set when the `⟲` is made.
+    joins: bool = false,
 };
 
 pub const Error = Ids.ChargeError;
@@ -280,6 +235,8 @@ pub const Table = struct {
     /// their index, so a module has 2²⁸ of them (`ctor_steps`); the
     /// canonical order among them is by the pair (`stepLess`).
     ctor_args: Ids.FixedDict(2) = .{},
+    /// Row steps: the sets of field ranks each excludes, the payload their index.
+    rows: RowSets = .{},
     /// `hits` and `up`'s memos, path → a run of `fold_runs` into
     /// `fold_paths` (§2.7, *A read that leaves its path on a cycle*).
     hit_memo: Ids.IdColumn(PathId) = .{},
@@ -305,6 +262,7 @@ pub const Table = struct {
         t.path_index.deinit(gpa);
         t.extend_memo.deinit(gpa);
         t.ctor_args.deinit(gpa);
+        t.rows.deinit(gpa);
         t.hit_memo.deinit(gpa);
         t.up_memo.deinit(gpa);
         t.level_memo.deinit(gpa);
@@ -383,6 +341,32 @@ pub const Table = struct {
         const got = try t.ctor_args.getOrPut(gpa, .{ c, i });
         if (!got.found_existing) got.value_ptr.* = got.index;
         return .{ .kind = .ctor_arg, .payload = @intCast(got.value_ptr.*) };
+    }
+
+    /// The row step that excludes `ranks`, sorted (§2.1, *The row of a record*).
+    pub fn rowStep(t: *Table, gpa: Allocator, account: *Account, ranks: []const u32) Error!Step {
+        try account.reserve(.path, @intCast(ranks.len + 1));
+        return .{ .kind = .row, .payload = @intCast(try t.rows.intern(gpa, ranks)) };
+    }
+
+    /// The row step of a record whose fields are `kids`, each a `.step`, sorted.
+    pub fn rowOf(t: *Table, gpa: Allocator, account: *Account, kids: anytype) Error!Step {
+        var ranks: std.ArrayList(u32) = .empty;
+        defer ranks.deinit(gpa);
+        for (kids) |k| try ranks.append(gpa, k.step.payload);
+        return t.rowStep(gpa, account, ranks.items);
+    }
+
+    /// The field ranks row step `step` excludes, sorted.
+    pub fn rowNames(t: *const Table, step: Step) []const u32 {
+        std.debug.assert(step.kind == .row);
+        return t.rows.names(step.payload);
+    }
+
+    /// Whether row step `row` may stand for step `s`: a wider row, or a field it does not exclude.
+    pub fn rowHolds(t: *const Table, row: Step, s: Step) bool {
+        if (s.kind == .row) return true;
+        return s.kind == .field and std.mem.indexOfScalar(u32, t.rowNames(row), s.payload) == null;
     }
 
     /// The `(constructor, argument)` a `ctor_arg` step stands for.
@@ -623,8 +607,14 @@ pub const Table = struct {
                 var below: u32 = if (lone) @intFromBool(!t.places.col.kind[p].own().isEmpty()) else if (t.places.col.holds[p].isEmpty()) 0 else below_min + 1;
                 for (if (lone) kids else kids[0..0]) |c| below = @min(below + t.objectsBelow(c), below_min + 1);
                 var fam = false;
+                var wild = false;
                 for (stack.items[std.mem.lastIndexOfScalar(u32, stack.items, p).?..]) |m| {
                     const rg = ranges[m];
+                    wild = wild or switch (t.places.col.kind[m]) {
+                        .@"var", .@"opaque", .closure => true,
+                        else => false,
+                    };
+                    for (children[rg.start..][0..rg.len]) |c| wild = wild or ((c.int() < first or !on_stack[c.int() - first]) and t.places.col.below[c.int()].wild);
                     fam = fam or (!lone and (!t.places.col.holds[m].isEmpty() or !t.places.col.kind[m].own().isEmpty()));
                     for (children[rg.start..][0..rg.len], t.step_tab.col.step[rg.start..][0..rg.len]) |c, s| {
                         const held = !t.places.col.holds[c.int()].isEmpty() or !t.places.col.kind[c.int()].own().isEmpty();
@@ -637,7 +627,7 @@ pub const Table = struct {
                     const m = stack.pop().?;
                     on_stack[m - first] = false;
                     sccs[m] = p + 1;
-                    t.places.col.below[m] = .{ .objects = @intCast(below), .family = fam };
+                    t.places.col.below[m] = .{ .objects = @intCast(below), .family = fam, .wild = wild };
                     if (m == p) break;
                 }
                 var least: u32 = 0; // `lower`
@@ -650,18 +640,15 @@ pub const Table = struct {
         }
     }
 
-    /// Whether a step from `p` to `q` is on a cycle of `p`: `q` can reach
-    /// `p` again (§2.2's `⟲` matching). O(1): a column compare, plus a
-    /// child scan for the self-loop.
-    pub fn sameCycle(t: *const Table, p: PlaceId, q: PlaceId) bool {
-        if (p != q) return t.places.col.scc[p.int()] == t.places.col.scc[q.int()];
-        const s = t.steps(p);
-        for (s.children) |c| if (c == p) return true;
-        return false;
+    /// Whether `p` and `q` are one strongly connected component of the place
+    /// graph (§2.2's `⟲` matching): for a step from `p` to `q`, whether the
+    /// step is on a cycle. Reflexive: a place is in its own component, on a
+    /// cycle or not, which is `cyclic`'s question. O(1): a column compare.
+    pub fn sameComponent(t: *const Table, p: PlaceId, q: PlaceId) bool {
+        return t.places.col.scc[p.int()] == t.places.col.scc[q.int()];
     }
 
-    /// The strongly connected component of `p`: two places of one
-    /// component are on one cycle (`sameCycle`) when they are distinct.
+    /// The strongly connected component of `p` (`sameComponent`).
     pub fn sccOf(t: *const Table, p: PlaceId) u32 {
         return t.places.col.scc[p.int()];
     }
@@ -792,7 +779,7 @@ pub const Table = struct {
                 const r = try t.levelsOf(gpa, charge, path);
                 if (r.len == 1) out = t.fold_paths.items[r.start];
             }
-        } else if (t.sameCycle(here, target)) {
+        } else if (t.sameComponent(here, target)) {
             var at = path;
             while (at != .none) : (at = t.pathParent(at)) {
                 try charge.reserve(gpa, .path, 1);
@@ -809,13 +796,20 @@ pub const Table = struct {
                         break;
                     }
                     deepest = at;
-                } else if (!t.sameCycle(there, target)) break;
+                } else if (!t.sameComponent(there, target)) break;
             }
         }
         const result = out orelse try t.node(gpa, charge.account, path, step, target);
         // A first return: a plain step back onto a place of the path.
         if (out == null and deepest != .none) t.paths.col.info[result.int()].ret = true;
+        if (t.pathStep(result).kind == .level and !(try t.sealed(charge, gpa, t.pathParent(result)))) t.paths.col.info[result.int()].joins = true;
         return result;
+    }
+
+    /// The `⟲` that `extend` folds a step back onto return `d`'s place onto, from
+    /// below `d` with a second of it above: `d⟲` itself, never `d`'s level paths.
+    pub fn foldOnto(t: *Table, gpa: Allocator, account: *Account, d: PathId) Error!PathId {
+        return t.node(gpa, account, d, Step.level, t.pathPlace(d));
     }
 
     /// The canonical paths a `⟲` at `path` stands for when they are several
@@ -882,11 +876,11 @@ pub const Table = struct {
         if (try t.path_index.getOrInsert(gpa, .{ parent.int(), step.word() }, PathKeys{ .t = t }, t.paths.len())) |hit| return .from(hit);
         const id: PathId = .from(@intCast(t.paths.len()));
         const summary = t.paths.col.info[parent.int()].summary or step.kind == .elem or step.kind == .level;
-        const anchor = step.kind == .level or t.sameCycle(t.pathPlace(parent), place);
+        const anchor = step.kind == .level or t.sameComponent(t.pathPlace(parent), place);
         const up: PathId = if (anchor) .from(@intCast(t.paths.len())) else t.paths.col.anchor_up[parent.int()];
         const pj = t.paths.col.jump[parent.int()];
         const jump = if (depth - 1 - t.pathDepth(pj) == t.pathDepth(pj) - t.pathDepth(t.paths.col.jump[pj.int()])) t.paths.col.jump[pj.int()] else parent;
-        const info: PathInfo = .{ .depth = @intCast(depth), .summary = summary, .ret = step.kind == .level, .levels = t.paths.col.info[parent.int()].levels or step.kind == .level };
+        const info: PathInfo = .{ .depth = @intCast(depth), .summary = summary, .ret = step.kind == .level, .levels = t.paths.col.info[parent.int()].levels or step.kind == .level, .joins = t.paths.col.info[parent.int()].joins };
         try t.paths.append(gpa, .{ .parent = parent, .step = step, .place = place, .info = info, .anchor_up = up, .jump = jump });
         return id;
     }
@@ -894,7 +888,7 @@ pub const Table = struct {
     /// Whether `p` is on a cycle of the place graph: a step back to itself,
     /// or a strongly connected component of two places or more.
     pub fn cyclic(t: *const Table, p: PlaceId) bool {
-        for (t.steps(p).children) |c| if (t.sameCycle(p, c)) return true;
+        for (t.steps(p).children) |c| if (t.sameComponent(p, c)) return true;
         return false;
     }
 
@@ -980,7 +974,7 @@ pub const Table = struct {
             while (j < n) : (j += 1) {
                 const st = t.steps(t.pathPlace(x));
                 try charge.reserve(gpa, .inspection, 1);
-                if (st.children[j] != target and !t.sameCycle(target, st.children[j])) continue;
+                if (!t.sameComponent(target, st.children[j])) continue;
                 const np = (try t.extend(gpa, charge, x, st.steps[j])) orelse continue;
                 if (t.pathPlace(np) == target and !(try found.getOrPut(gpa, .{np.int()})).found_existing) try acc.append(gpa, np);
                 // A sealed first return at `target` is taken whole: below it
@@ -1105,7 +1099,7 @@ pub const Table = struct {
                 const st = t.steps(here);
                 const s = st.steps[j];
                 try charge.reserve(gpa, .inspection, 1);
-                if (!t.sameCycle(here, st.children[j])) continue;
+                if (!t.sameComponent(here, st.children[j])) continue;
                 const y = (try t.extend(gpa, charge, x, s)) orelse continue;
                 const plain = t.pathParent(y) == x and t.pathStep(y).word() == s.word();
                 if (!f.expanded) {
@@ -1163,7 +1157,7 @@ pub const Table = struct {
             try charge.reserve(gpa, .path, 1);
             if (t.isReturn(at)) return false;
             const there = t.pathPlace(at);
-            if (there != p and !t.sameCycle(there, p)) break;
+            if (!t.sameComponent(there, p)) break;
         }
         return true;
     }
@@ -1221,7 +1215,7 @@ const TestGraph = struct {
                 .contents => Step.contents,
                 .env => Step.env,
                 .slot => Step.slot(g.account, c.payload) catch unreachable,
-                .level => unreachable,
+                .level, .row => unreachable,
             };
             try out.append(g.gpa, .{ .step = step, .@"var" = c.@"var" });
         }

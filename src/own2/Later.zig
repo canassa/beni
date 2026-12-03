@@ -9,6 +9,7 @@
 //! read whose levels fold above it), none skipped.
 
 const std = @import("std");
+const Place = @import("Place.zig");
 const Ids = @import("Ids.zig");
 const Facts = @import("Facts.zig");
 const Slots = @import("Slots.zig");
@@ -114,6 +115,7 @@ pub const Uses = struct {
     /// Whether a use reads the hold at `q` (§2.7): a whole or field use does;
     /// a call use does where its callee's footprint reaches `q`.
     fn footprintReads(u: *Uses, x: Facts.Use, q: PathId) Error!bool {
+        if (@import("Mutate.zig").on(.later_footprint_none)) return false;
         if (x.kind != .call or x.use_node == .none) return true;
         const fr = u.f();
         const foot = u.w.foots.items[x.use_node.int()];
@@ -121,12 +123,18 @@ pub const Uses = struct {
         if (u.feet) |l| try l.append(fr.gpa, foot);
         if (call.contract == none) return true;
         const h = u.contracts.head(call.contract);
-        const rem = (try fr.slots.relBelow(fr.gpa, fr.account, fr.places, x.path, q)) orelse return true;
-        // The callee's read and write trees a parameter (§2.7), charged.
-        const rw = fr.slots.relWords(rem);
-        try fr.charge(.inspection, @intCast(rw.len + 1));
-        for (u.contracts.readsOf(h.reads)) |r| if (r[0] == foot[1] and Forest.effectReaches(&u.contracts.trees, r[1], rw)) return true;
-        for (u.contracts.writesOf(h.writes)) |r| if (r[0] == foot[1] and writeMeets(&u.contracts.trees, r[1], rw)) return true;
+        // Each route from the argument to the hold is a slot of the
+        // callee's parameter (§2.1, *Every name*): a read at any reads it.
+        const rems = try fr.slots.relsBelow(fr.gpa, fr.account, fr.places, x.path, q, fr.gpa);
+        defer fr.gpa.free(rems);
+        if (rems.len == 0) return true;
+        for (rems) |rem| {
+            // The callee's read and write trees a parameter (§2.7), charged.
+            const rw = fr.slots.relWords(rem);
+            try fr.charge(.inspection, @intCast(rw.len + 1));
+            for (u.contracts.readsOf(h.reads)) |r| if (r[0] == foot[1] and Forest.effectReaches(&u.contracts.trees, fr.places, r[1], rw)) return true;
+            for (u.contracts.writesOf(h.writes)) |r| if (r[0] == foot[1] and writeMeets(&u.contracts.trees, fr.places, r[1], rw)) return true;
+        }
         return false;
     }
 };
@@ -134,11 +142,11 @@ pub const Uses = struct {
 /// Whether write tree `n0` meets the slot `words` below its root (§2.7, a
 /// footprint entry read at a path): a write at it or below it, or at a
 /// proper prefix of it. The walk down its steps, charged by the caller.
-pub fn writeMeets(t: *const Trees.Table, n0: Trees.Node, words: []const u32) bool {
+pub fn writeMeets(t: *const Trees.Table, places: *const Place.Table, n0: Trees.Node, words: []const u32) bool {
     var n = n0;
     for (words) |w| {
         if (t.here(n).len != 0 or t.open(n).len != 0) return true;
-        n = t.kidAt(n, w) orelse return false;
+        n = t.kidAt(n, w) orelse return t.rowReaches(places, n, w);
     }
     return t.count(n) != 0;
 }

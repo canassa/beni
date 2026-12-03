@@ -1270,7 +1270,11 @@ pub fn run(o: *Ownership, targets: []const u32) Allocator.Error![]const ModuleRe
             }
             const rp = o.in.positions.get(o.in.positions.ctx, m, bir.insts.items(.main_token)[h.inst]);
             const pp = o.in.positions.get(o.in.positions.ctx, m, bir.insts.items(.main_token)[h.placement]);
-            wr.print(": read {d}:{d}; {s} {d}:{d}", .{ rp.line, rp.col, if (h.phase == 1) "after operands" else "before", pp.line, pp.col }) catch return error.OutOfMemory;
+            wr.print(": read {d}:{d}; {s} {d}:{d}", .{ rp.line, rp.col, switch (h.phase) {
+                1 => "after operands",
+                2 => "after",
+                else => "before",
+            }, pp.line, pp.col }) catch return error.OutOfMemory;
             try hoist_lines.append(arena, .{ .text = try text.toOwnedSlice() });
         };
         r.hoist_lines = hoist_lines.items;
@@ -4118,9 +4122,9 @@ fn schemaRunRow(o: *Ownership, m: u32, d: u32) Allocator.Error!?Summary {
 }
 
 /// §30.10: what `core/Schema`'s makers put in the slots of the schema they
-/// return, added to the summary read off the body. `box` makes every
-/// schema an interpreting builder answers, whose functions the checker
-/// does not follow: both its slots hold `⊤`. `list`, `nullable` and
+/// return, added to the summary read off the body. `composed` replaces the
+/// removed `box`: runtime adapters are still not followed, so both outcome
+/// slots retain `⊤` even though their workers are compiled. `list`, `nullable` and
 /// `erased` answer what their schema answers, and `converted` that and what
 /// its conversion's functions answer (the conversion's slots, which a call
 /// of `conversion` fills, `conversionSlots`).
@@ -4136,7 +4140,7 @@ fn schemaMakerRow(o: *Ownership, m: u32, d: u32, s: Summary) Allocator.Error!Sum
     var arguments_only = false;
     // `derived` and `structural` answer what their evidence answers, which
     // only a call knows (`codecRunRow`): from the body, anything.
-    if (eqlAny(name, &.{ "box", "derived", "structural" })) {
+    if (eqlAny(name, &.{ "composed", "derived", "structural" })) {
         for (slots) |p| try extra.append(keep, .{ .path = p, .prov = .{ .kind = .top, .a = unfollowed } });
     } else if (std.mem.eql(u8, name, "value") and bir.decls[d].params == 0) {
         // A `Value` is answered as it was handed: the run's input.
@@ -4153,9 +4157,8 @@ fn schemaMakerRow(o: *Ownership, m: u32, d: u32, s: Summary) Allocator.Error!Sum
     var res: std.ArrayList(ResEntry) = .empty;
     for (s.res) |r| {
         // `list`, `nullable`, `erased` and `converted` branch on their
-        // argument's engine: the interpreting arm, whose `box` answers `⊤`,
-        // runs only for a schema whose slots hold `⊤` already. Their slots
-        // are their arguments', and nothing else.
+        // argument's workers. Their outcome slots are the child/conversion
+        // slots, including any unfollowed composed adapter, and nothing else.
         if (arguments_only) if (o.firstStep(r.path)) |st| {
             if (st.kind == .schema_decoded or st.kind == .schema_encoded) continue;
         };
@@ -4855,7 +4858,7 @@ fn assertDictFocus(o: *Ownership, s: Summary) Allocator.Error!Summary {
     return o.normalize(out);
 }
 
-/// §23.3: the send positions — `browser`'s `Hosted` functions that hand a
+/// §23.3: the send positions — `browser-base`'s `Hosted` functions that hand a
 /// body to the runtime, which calls it with a send, and the taggers the
 /// runtime sends the results of.
 const HostedRow = enum {
@@ -4888,19 +4891,9 @@ const HostedRow = enum {
 };
 
 fn hostedRow(o: *const Ownership, m: u32, d: u32) ?HostedRow {
-    // `browser-inline`'s commands and subscriptions (#426): `Cmd.perform`
-    // hands its body a send as `job` does, `Sub.on` its start one as `tap`
-    // does, and `Sub.map` tags what a tagger made, as `mapTap`.
-    if (m < o.in.platform_names.len and std.mem.eql(u8, o.in.platform_names[m], "browser-inline")) {
-        const ib = o.in.birs[m];
-        const iname = o.in.interner.slice(ib.symbol(ib.decls[d].name));
-        const imod = o.in.module_names[m];
-        if (std.mem.eql(u8, imod, "Cmd") and std.mem.eql(u8, iname, "perform")) return .body;
-        if (std.mem.eql(u8, imod, "Sub") and std.mem.eql(u8, iname, "on")) return .sub_keyed;
-        if (std.mem.eql(u8, imod, "Sub") and std.mem.eql(u8, iname, "map")) return .map_borrowed;
-        return null;
-    }
-    if (m >= o.in.platform_names.len or !std.mem.eql(u8, o.in.platform_names[m], "browser")) return null;
+    // The shared opaque job/tap boundary owns these assertions for both
+    // renderers. A reexport does not change the defining package.
+    if (m >= o.in.platform_names.len or !std.mem.eql(u8, o.in.platform_names[m], "browser-base")) return null;
     if (!std.mem.eql(u8, o.in.module_names[m], "Hosted")) return null;
     const bir = o.in.birs[m];
     const name = o.in.interner.slice(bir.symbol(bir.decls[d].name));
@@ -7702,7 +7695,28 @@ const U32SliceContext = struct {
 /// below the path (§23.2).
 /// `fields`: a record write of the capture, with the fields it writes
 /// (§31.4 item 4); null for a list's.
-const Capture = struct { local: u32, path: u32, read_inst: u32 = none, deep: bool = false, extent: WriteExtent = .deep, fields: ?[]const u32 = null };
+const Capture = struct {
+    local: u32,
+    path: u32,
+    read_inst: u32 = none,
+    deep: bool = false,
+    extent: WriteExtent = .deep,
+    fields: ?[]const u32 = null,
+    /// An eager read carried out of a nested closure (§31.6): the creation
+    /// of the outermost closure it was carried out of, or `none` while it
+    /// is in the frame of the closure that reads it.
+    creation: u32 = none,
+};
+
+/// A local function's read of a local of the frame that makes it (§31.6,
+/// amended 2026-11-24): read once, where `resolveLate` finds the local
+/// bound in the block, under the key of the function's `let_def`.
+const LateEager = struct {
+    cap: Capture,
+    def: u32,
+    tok: u32,
+    done: bool = false,
+};
 
 /// How a lambda was consumed: what decides its demands on its own
 /// parameters (§16.5).
@@ -8309,6 +8323,13 @@ const Walker = struct {
     /// §31.6: captures of a record's field path read when a lambda is made.
     eager_reads: u32 = 0,
     hoist_table: Hoists.Builder = .{},
+    /// The `let_def` of the local function `closure` walks next
+    /// (`walkGroup`): the key of its reads read at its block (#2620).
+    local_def: u32 = none,
+    /// A local function's reads of a local of the frame that makes it,
+    /// each read once in its block, after the local is bound and before
+    /// any call (§31.6, amended 2026-11-24; `resolveLate`).
+    late_eager: std.ArrayList(LateEager) = .empty,
     hoist_uses: std.ArrayList(struct { use: Use, prefix: u32 }) = .empty,
     hoist_read_index: std.AutoHashMapUnmanaged([4]u32, u32) = .empty,
     current_inst: u32 = none,
@@ -13896,6 +13917,8 @@ const Walker = struct {
     /// and its class read off it (§16.5).
     fn closure(w: *Walker, params: []const Inst.Index, body: Inst.Index, ci_in: ?u32, tok: u32, fn_ty: ?Var) Allocator.Error!AV {
         const creation = w.current_inst;
+        // Read before the body: a block in it sets its own.
+        const def = w.local_def;
         const saved_frame = w.frame;
         const saved_ctx = w.ctx;
         const id: u32 = @intCast(w.frames.items.len);
@@ -13968,16 +13991,61 @@ const Walker = struct {
             const value = try w.single(.{ .kind = .closure, .a = ci });
             try w.useCaptures(value, w.token(body));
             // §31.6: its reads of outer field paths happen here, where it is
-            // made: reads of the version the creation sees.
+            // made: reads of the version the creation sees. A read of a local
+            // of an enclosing frame is carried out to the closure made in
+            // that frame and read there, once, for every closure it nests:
+            // an inner closure is made when the outer one runs, which may be
+            // after a write of the field (#2617). A local not bound yet is
+            // one its block binds after the lambda (only a lambda that is
+            // an item's value may name one, and only a call after that
+            // item may run it, `let_forward_reference`): read once just
+            // after that item, in `resolveLate`, as a local function's is;
+            // the lambda stays where it is and reads the temporary (#2658).
             for (w.frames.items[id].eager.items) |cap| {
-                if (cap.read_inst != none) try w.publishRead(.{ .local = cap.local, .path = cap.path, .point = w.point, .frame = w.frame, .ctx = w.ctx, .token = tok, .read_inst = cap.read_inst, .capture = creation }, none, creation, 0, none);
+                if (cap.local < w.local_av.len and w.local_av[cap.local] == null) {
+                    if (cap.read_inst != none) try w.late_eager.append(w.a, .{ .cap = cap, .def = creation, .tok = tok });
+                    continue;
+                }
                 if (cap.local < w.local_frame.len and w.local_frame[cap.local] == w.frame) {
+                    if (cap.read_inst != none) try w.publishRead(.{ .local = cap.local, .path = cap.path, .point = w.point, .frame = w.frame, .ctx = w.ctx, .token = tok, .read_inst = cap.read_inst, .capture = creation }, none, creation, 0, none);
                     try w.uses.append(w.a, .{ .local = cap.local, .path = cap.path, .point = w.point, .frame = w.frame, .ctx = w.ctx, .token = w.token(body), .record_read = true, .read_inst = cap.read_inst, .capture = creation });
-                } else if (w.frame != 0) try w.frames.items[w.frame].eager.append(w.a, cap);
+                } else if (w.frame != 0) {
+                    var out = cap;
+                    out.creation = creation;
+                    try w.frames.items[w.frame].eager.append(w.a, out);
+                } else try w.publishEager(cap, creation, tok);
             }
             if (cls.once) try w.onceCreation(ci, w.token(body));
+        } else for (w.frames.items[id].eager.items) |cap| {
+            // A local function's captures are read when it runs (§18.8), and
+            // it may run anywhere in its block, before or after a write. One
+            // made inside a closure runs inside it, so a read of a local of a
+            // frame around that closure is carried out with the closure's
+            // own (#2617). One of a local of the frame that makes the
+            // function, read directly or by a closure in its body, is read
+            // once in the block (`resolveLate`): at its entry when the local
+            // is bound by then, else just after the item that binds it. That
+            // is after the local's binding and before every call (#2620).
+            // A local not bound yet is one of the block's own: its frame is
+            // not known, so it is never carried out from here.
+            const bound = cap.local < w.local_av.len and w.local_av[cap.local] != null;
+            const here = cap.local < w.local_frame.len and w.local_frame[cap.local] == w.frame;
+            if (bound and !here) {
+                if (w.frame != 0) try w.frames.items[w.frame].eager.append(w.a, cap) else if (cap.creation != none) try w.publishEager(cap, creation, tok);
+                continue;
+            }
+            if (cap.read_inst == none or def == none) continue;
+            try w.late_eager.append(w.a, .{ .cap = cap, .def = def, .tok = tok });
         }
         return w.single(.{ .kind = .closure, .a = ci });
+    }
+
+    /// An eager read that no enclosing closure carries further (§31.6):
+    /// read where the outermost closure it was carried out of is made.
+    fn publishEager(w: *Walker, cap: Capture, creation: u32, tok: u32) Allocator.Error!void {
+        if (cap.read_inst == none) return;
+        const at = if (cap.creation != none) cap.creation else creation;
+        try w.publishRead(.{ .local = cap.local, .path = cap.path, .point = w.point, .frame = w.frame, .ctx = w.ctx, .token = tok, .read_inst = cap.read_inst, .capture = at }, none, at, 0, none);
     }
 
     /// §18.8: the creation of a once closure (or a call of a once local
@@ -14045,11 +14113,17 @@ const Walker = struct {
             try group.append(w.a, .{ ld.local, ci });
             if (ld.local < w.early.len) w.early[ld.local] = 1;
         }
+        const late_from = w.late_eager.items.len;
         if (group.items.len > 0) try w.walkGroup(items, group.items);
         for (group.items) |g| if (g[0] < w.early.len) {
             w.early[g[0]] = 0;
         };
-        for (items) |item| {
+        // A local function's read of a local bound by the block's entry is
+        // read there, before any item calls the function (#2620).
+        if (items.len > 0) try w.resolveLate(late_from, items[0], 0);
+        for (items, 0..) |item, at| {
+            // ... and one of a local an item binds, just after that item.
+            if (at > 0) try w.resolveLate(late_from, items[at - 1], 2);
             const saved_inst = w.current_inst;
             if (w.mode == .report) w.inst_parent[item.int() - w.decl.inst_start.int()] = saved_inst;
             w.current_inst = item.int();
@@ -14078,10 +14152,36 @@ const Walker = struct {
                 else => {},
             }
         }
+        if (items.len > 0) try w.resolveLate(late_from, items[items.len - 1], 2);
+        // A read no item of the block binds is of a local bound later in a
+        // block around it, across a local function's frame: carried out to
+        // that frame, whose own walk places it.
+        for (w.late_eager.items[late_from..]) |late| {
+            if (!late.done and w.frame != 0) try w.frames.items[w.frame].eager.append(w.a, late.cap);
+        }
+        w.late_eager.shrinkRetainingCapacity(late_from);
         const body: Inst.Index = @fromBackingInt(@intCast(data.rhs));
         const result = try w.eval(body);
         try w.consume(&.{body}, w.token(body));
         return result;
+    }
+
+    /// Place the late reads of the block whose entries start at `from` whose
+    /// local is bound now in the walk's frame (§31.6, amended 2026-11-24):
+    /// before `at` (phase 0, the block's entry) or just after it (phase 2,
+    /// the item that bound the local). The read is a use at this point,
+    /// so a write before it hoists it further, before that write.
+    fn resolveLate(w: *Walker, from: usize, at: Inst.Index, phase: u32) Allocator.Error!void {
+        for (w.late_eager.items[from..]) |*late| {
+            if (late.done) continue;
+            const l = late.cap.local;
+            if (l >= w.local_av.len or w.local_av[l] == null or w.local_frame[l] != w.frame) continue;
+            late.done = true;
+            w.point += 1;
+            const use: Use = .{ .local = l, .path = late.cap.path, .point = w.point, .frame = w.frame, .ctx = w.ctx, .token = late.tok, .record_read = true, .read_inst = late.cap.read_inst, .capture = late.def };
+            try w.publishRead(use, none, at.int(), phase, none);
+            try w.uses.append(w.a, use);
+        }
     }
 
     /// §18.7: a block's local functions are one group. Their closures exist
@@ -14107,6 +14207,8 @@ const Walker = struct {
             w.closures.items[g[1]].class = bottom;
             try w.bindLocal(g[0], try w.single(.{ .kind = .closure, .a = g[1] }));
         }
+        // A round's late reads go with its demands and uses.
+        const late_base = w.late_eager.items.len;
         const snap = try w.snapshot();
         const assume = try w.a.alloc(*const Summary, group.len);
         for (group, assume) |g, *x| x.* = w.closures.items[g[1]].class.?;
@@ -14118,6 +14220,7 @@ const Walker = struct {
                 const ld = b.extraData(@fromBackingInt(@intCast(b.instData(item).lhs)), Bir.LetDef);
                 if (ld.params_start == ld.params_end) continue;
                 const params = b.extraSlice(.{ .start = ld.params_start, .end = ld.params_end }, Inst.Index);
+                w.local_def = item.int();
                 _ = try w.closure(params, @fromBackingInt(@intCast(b.instData(item).rhs)), group[gi][1], w.token(item), w.localType(ld.local));
                 gi += 1;
             }
@@ -14136,6 +14239,7 @@ const Walker = struct {
             }
             if (!changed) return;
             try w.restore(snap);
+            w.late_eager.shrinkRetainingCapacity(late_base);
             for (group, assume) |g, *x| {
                 if (round + 1 >= round_cap) {
                     const p = try w.a.create(Summary);
@@ -14154,6 +14258,7 @@ const Walker = struct {
                     const ld = b.extraData(@fromBackingInt(@intCast(b.instData(item).lhs)), Bir.LetDef);
                     if (ld.params_start == ld.params_end) continue;
                     const params = b.extraSlice(.{ .start = ld.params_start, .end = ld.params_end }, Inst.Index);
+                    w.local_def = item.int();
                     _ = try w.closure(params, @fromBackingInt(@intCast(b.instData(item).rhs)), group[gi][1], w.token(item), w.localType(ld.local));
                     gi += 1;
                 }
@@ -16395,6 +16500,7 @@ const Walker = struct {
             for (s.uses) |u| {
                 if (u.param == e.prov.a and u.bits & bit_f != 0 and w.o.overlap(u.path, e.prov.path)) rwritten = true;
             }
+            if (!rwritten) rwritten = try w.recordWrittenByCallback(s, avs, e);
             const lwritten = !record and for (s.uses) |u| {
                 if (u.param == e.prov.a and u.bits & bit_w != 0 and w.o.writeOverlap(u.path, e.prov.path, u.extent)) break true;
             } else try w.writtenByCallback(s, avs, e, ei, &writers);
@@ -16416,7 +16522,8 @@ const Walker = struct {
                 continue;
             }
             const classes = try w.classesOf(actual);
-            var keeps = classes.len == 0;
+            // A closure's capture: no result names it, whoever keeps the closure.
+            var keeps = classes.len == 0 or w.o.hasStep(e.path, .env);
             for (classes) |cls| {
                 const c = (try w.classSummary(cls)) orelse {
                     keeps = true;
@@ -16467,6 +16574,28 @@ const Walker = struct {
             // One line per callback, as the supply edge reports.
             return;
         }
+    }
+
+    /// §31.5: whether another function the callee hands the record to may
+    /// write it, or answer it for the callee to write: the keep edge's
+    /// `rwritten` through a callback.
+    fn recordWrittenByCallback(w: *Walker, s: *const Summary, avs: []const AV, e: SupplyEntry) Allocator.Error!bool {
+        for ([_][]const SupplyEntry{ s.supply, s.rsupply }) |entries| for (entries) |x| {
+            if (x.fun == e.fun or x.prov.kind != .param or x.prov.a != e.prov.a or !w.o.overlap(x.prov.path, e.prov.path)) continue;
+            const actual = (try w.actualOf(s, avs, x.fun)) orelse continue;
+            if (w.fnParamOf(actual) orelse try w.slotOf(actual)) |_| return true;
+            const classes = try w.classesOf(actual);
+            if (classes.len == 0) return true;
+            const rneed = if (s.funOf(x.fun)) |facts| facts.rneed else false;
+            for (classes) |cls| {
+                const c = (try w.classSummary(cls)) orelse return true;
+                for (c.uses) |u| if (u.param == x.k and u.bits & bit_f != 0) return true;
+                if (rneed) for ([_][]const ResEntry{ c.res, c.objs }) |answers| for (answers) |r| {
+                    if (r.prov.kind == .param and r.prov.a == x.k) return true;
+                };
+            }
+        };
+        return false;
     }
 
     /// Whether the callee hands `πᵢ` of supply `e` (index `ei`) to another
@@ -20172,8 +20301,9 @@ const Walker = struct {
         });
     }
 
-    /// §31.5: whether the records of `av` are the caller's to hand over at
-    /// this point — a probe on their objects, every field written.
+    /// §31.5: whether the records of `av`, at every path, are the caller's
+    /// to hand over at this point — a probe on their objects, every field
+    /// written.
     fn recordProbe(w: *Walker, inst: Inst.Index, av: AV, others: []const AV) Allocator.Error!u32 {
         const idx: u32 = @intCast(w.probe_ok.items.len);
         try w.probe_ok.append(w.a, false);
@@ -20181,13 +20311,16 @@ const Walker = struct {
         try w.probe_approx.append(w.a, false);
         try w.probe_info.append(w.a, null);
         var base: std.ArrayList(Entry) = .empty;
+        var below: std.ArrayList(Entry) = .empty;
         for (try w.expand(av)) |e| {
-            if (e.path != eps) continue;
             const k = w.cells.items[e.cell].kind;
             if (k == .closure or k == .func) continue;
             if (w.isSend(w.cells.items[e.cell])) continue;
-            try base.append(w.a, .{ .path = eps, .cell = e.cell, .approx = e.approx, .grown = e.grown });
+            const at_root = e.path == eps and !w.cells.items[e.cell].condition_only and w.recordObject(e.cell) != null;
+            try (if (at_root) &base else &below).append(w.a, .{ .path = eps, .cell = e.cell, .approx = e.approx, .grown = e.grown });
         }
+        // With no record at the root it is a probe on nothing, which fails.
+        if (base.items.len != 0) try base.appendSlice(w.a, below.items);
         try w.demandOn(.{
             .kind = .probe,
             .token = w.token(inst),
@@ -21359,6 +21492,12 @@ const Walker = struct {
                     }
                 };
                 for (cells.items) |c| {
+                    // §31.5: what is handed on holds what this local holds
+                    // of it, which a callback may keep or write.
+                    if (spec.kind == .probe) if (try w.coversAt(c.cell, e.cell)) |inside| if (inside.rest != eps) {
+                        try holders.append(w.a, .{ .local = @intCast(l), .path = e.path, .approx = e.approx });
+                        continue;
+                    };
                     var split = false;
                     const cv = (try w.coversAt(e.cell, c.cell)) orelse blk: {
                         const b = (try w.splitBase(c.cell, @intCast(l))) orelse continue;
@@ -21999,7 +22138,9 @@ const Walker = struct {
                     // §31.4 item 4: after a once closure's creation, the write
                     // happens at a call the lowering cannot place before the
                     // read, so a read of a written field is a whole use.
-                    .hoist => if (rec.kind != .creation) {
+                    // After a probe, the write is the callback's: nothing
+                    // places a read before it, or stops the read keeping it.
+                    .hoist => if (rec.kind != .creation and rec.kind != .probe) {
                         try hoisted.append(w.a, ui);
                         const prefix: u32 = @intCast(w.o.steps(h.path).len + 1);
                         try w.hoist_uses.append(w.a, .{ .use = u, .prefix = prefix });
@@ -22428,8 +22569,12 @@ const Walker = struct {
         // E: a parameter cell in Esc.
         for (w.escaped.items) |x| {
             // §31.4 item 2: a record object's escape is `bit_k`, the record
-            // demand's E.
-            const rec_only = w.listFacing(x.cell) == null;
+            // demand's E. §31.8 (2026-11-04): only an explicit object-only
+            // escape (`c ∖ All`) is that shallow. A whole record a callee
+            // keeps escapes with everything it reaches, even when its type
+            // holds no list.
+            const escaped_cell = w.cells.items[x.cell];
+            const rec_only = escaped_cell.kind == .except and escaped_cell.b == except_all;
             const c = w.cells.items[try w.takenBase(if (rec_only) (w.recordObject(x.cell) orelse x.cell) else x.cell)];
             if (w.paramIndex(c, frame, params)) |pi| try uses.append(keep, .{ .param = pi, .path = c.path, .bits = if (rec_only) bit_k else if (x.why != 0) bit_j else bit_e, .grown = x.grown });
         }

@@ -127,6 +127,7 @@ until the migrate step rewrites the examples.
 | `( Int, String )` as a type | `Int × String`; `a × b × c` is a 3-tuple, and `Int × Int → Int` takes one pair where `Int, Int → Int` takes two arguments (*2026-10-01, specified; built 2026-10-02*) | §12.8 |
 | `()`, the unit type and value; `Never` | `⊤` in both roles — `String → ⊤`, `else ⊤`, `λ⊤ → e`; `⊥` for the empty type (*2026-10-02, built*) | §12.10 |
 | `if c then a else ()` | `if c then a`: an `if` whose `then` branch is `⊤` may leave out its `else` (*2026-10-02, built*) | §12.10 |
+| `2 ^ 3 : number`, the type of its operands | `2 ^ 3 : Float` for any mix of `Int` and `Float`; `2 ^^ 3 : Int`, the exact integer power, and `2 ^^ -1` is `0` (*2026-11-05, the owner's decision*) | §6.5 |
 
 Everything else — application by juxtaposition, `case … of`, `if … then … else`, records, record
 update, lists, tuples, type aliases, custom types, `as` patterns, `.field` accessors — is Elm's.
@@ -777,13 +778,46 @@ non-associative operators reject a second operator of the same precedence withou
 | 5 | `++` | right (`::` stood here until 2026-10-01, §6.8) |
 | 6 | `+` `-` | left |
 | 7 | `*` `/` `//` | left |
-| 8 | `^` | right |
+| 8 | `^` `^^` | right |
 | — | `?` postfix, application, `.field`, `.0` | tighter than all of the above, in that order (tightest last) |
 
 *Amended 2026-10-01 (§12.7, built 2026-10-02):* `◁` and `▷` are written for `<|` and `|>` at
 precedence 0, and `≠`, `≤`, `≥` for `/=`, `<=`, `>=` at precedence 4, each with the binding power
 and associativity of the operator it replaces; both spellings are accepted (amended 2026-11-04). `||`, `&&`, `==`, `<`, `>`, `++` and the arithmetic operators do not
 change.
+
+*Amended 2026-11-05 (Jayson's decision, #1985):* **`^` gives a `Float`, and `^^` is the integer
+power.** An `Int` is a double (§2.5), and `^ : number, number → number` gave `2 ^ (0 - 1)` the type
+`Int` and the value `0.5`: a fraction in an `Int`. Now:
+
+| Operator | Function | Type | Value |
+|---|---|---|---|
+| `^` | `Basics.pow` | `number, number2 → Float` | `a ** b`, as before (`backend.md` §4, *Arithmetic is an operator*). The operands are `Int` or `Float` in any mix |
+| `^^` | `Basics.ipow` | `Int, Int → Int` | the integer power, below |
+
+- **A non-negative exponent** gives the exact power, computed with `*` (by squaring), never with
+  `Math.pow` or `**`: the ECMAScript specification does not require `Math.pow` to be exact.
+  `3 ^^ 4 == 81`, `x ^^ 0 == 1`. A power above 2⁵³ is as inexact as any `Int` there, and overflow
+  stays what it is for every `Int`: `2 ^^ 2000` can be `Infinity`.
+- **A negative exponent:** `x ^^ (-n)` is `1 // (x ^^ n)`. So `2 ^^ -1 == 0`, `1 ^^ -1 == 1`,
+  `(-1) ^^ -1 == -1`, and `0 ^^ -1 == 0`, because `1 // 0` is `0` (§2.5).
+- **A fractional exponent is cut toward zero** first. `^` can no longer make one, but a fractional
+  `Int` can still arrive (§6.8, *An index or a count that is not a whole number*).
+- **`^^` always finishes.** Squaring halves the exponent, and an exponent of `Infinity` never
+  reaches zero, so a non-finite exponent is answered before the loop, with one test per call
+  (Cesar's decision, 2026-11-05). For an exponent of `Infinity` or NaN, `x ^^ n` is what `x ** n`
+  is, so `^^` and `^` agree there: `Infinity` for `|x| > 1`, `0` for `x = 0`, and NaN for `x = 1`,
+  `x = -1` and every NaN exponent. For `-Infinity` the negative rule holds:
+  `x ^^ -Infinity` is `1 // (x ^^ Infinity)`, so `2 ^^ -Infinity` is `0` and `1 ^^ -Infinity` is
+  NaN. An exponent is `Infinity` or NaN only after an overflow.
+- **Where an `Int` is wanted and `^` gives a `Float`**, the type mismatch's hint names `^^`.
+
+**Where `^^` differs from Haskell's.** Haskell has three power operators: `^` (an integral
+exponent that must not be negative, the base any number), `^^` (an integral exponent, negative
+allowed, the base fractional: `2 ^^ (-1)` is `0.5`) and `**` (both floating). beni's `^` is
+Haskell's `**` for any mix of `Int` and `Float`. beni's `^^` takes an `Int` base and answers an
+`Int`, so a negative exponent is an integer division, `1 // (x ^^ n)`, where Haskell's `^^` answers
+a fraction and Haskell's `^` raises an error.
 
 | Rule | Detail |
 |---|---|
@@ -916,8 +950,8 @@ observable today; effects will make them observable in what a program *does*.
 | an element or fragment | **its attributes and events, then its children, in source order**, attributes and events interleaved as written, each once; a hole inside a child element is reached when that element is. A constant attribute or a text run evaluates nothing (§11.5) |
 | a component | its props in source order, the spread first where there is one, `children` where the children are written; then the call, **unless it is skipped** (§11.8) |
 | a call of a top-level function in an `Html msg` hole, `{f a b}` | *added 2026-09-29 with §11.6's helper skip:* the callee and the arguments, left to right, with the markup; then the call, with the platform's render, **unless it is skipped** (§11.6) — as a component's is, after the markup's other values |
-| `For` | its attributes in source order; then the row function once per row, first row first, **except for rows that are skipped** (§11.9) |
-| `Show` | its attributes in source order; then, on `Just v`, the key function once and the body once, **unless the body is skipped** (§11.18) |
+| `For` | its attributes in source order, `fallback` excepted; then the row function once per row, first row first, **except for rows that are skipped** (§11.9). *Amended 2026-11-24 (#2662):* the `fallback` is evaluated only while it is shown, when the list is empty, as an arm of a `case` is — never at a render that shows rows |
+| `Show` | its attributes in source order, `fallback` excepted; then, on `Just v`, the key function once and the body once, **unless the body is skipped** (§11.18); on `Nothing`, the `fallback`. *Amended 2026-11-24 (#2662):* the `fallback` is evaluated only while it is shown, as the `Nothing` arm of the `case` a `Show` stands for (§11.18) — never at a render that shows the body |
 | an event handler | the handler *value* is evaluated with the markup; calling a function handler, or an `Html.map` function, happens when the event fires, never during a render |
 
 **Two rows the emitter did not honour, found on 2026-09-18 by writing the fixtures for this
@@ -1379,9 +1413,9 @@ by §6.8's *A list is a plain array*: no thresholds, O(1) reads, and writes that
 or O(n) copies.
 
 **An index or a count that is not a whole number.** *Added 2026-11-05 (#988, #990).* An `Int` is a
-double (§2.5), so it can hold `2 ^ (0 - 1)`, which is `0.5`, and NaN. `core/List` and `core/String`
-give each such argument a defined answer, and the answer depends on what the argument is (a
-fraction is written below as a literal, for short; a literal `2.5` is a `Float`):
+double (§2.5), so it can hold `0.5`, and NaN. `core/List` and `core/String` give each such
+argument a defined answer, and the answer depends on what the argument is (a fraction is written
+below as a literal, for short; a literal `2.5` is a `Float`):
 
 | The argument is | Functions | A fraction | NaN |
 |---|---|---|---|
@@ -1394,6 +1428,21 @@ its elements are `lo`, `lo + 1`, … and each one is at most `hi`: `range 0 1.5 
 `range 0.5 2 == [ 0.5, 1.5 ]`. The length that `pad`, `padLeft` and `padRight` pad to is a count:
 `padLeft "1" 3.5 '.' == "..1"`, and `pad "1" 5.5 '.' == pad "1" 5 '.'`. A function whose argument
 is a count reads it once, before its loop, so the loop costs what it cost before.
+
+*Amended 2026-11-05 (#1985).* The first sentence above said that an `Int` can hold `2 ^ (0 - 1)`.
+Now `^` gives a `Float` (§6.5), so no beni arithmetic makes a fraction in an `Int`. A fraction
+arrives only from a `foreign` value whose JavaScript gives a fraction where its type says `Int`. No
+`foreign` of `core/` or of the shipped platforms does that, but a platform package can (§5.4). NaN
+still comes from an overflow, as in `2 ^^ 1024 - 2 ^^ 1024`. The rules above stay for such values.
+The fixtures `run/CoreListFractionalIndex` and `run/CoreListFractionalCount` get their `0.5` from a
+test platform's `foreign half : Int` (Cesar's decision, 2026-11-05).
+
+*Amended 2026-11-15 (#1973).* `core/Queue` reads its counts by the same rule. The `n` of
+`Queue.takeN` is a count: `takeN q 2.5 == takeN q 2`, and NaN or a count below 1 answers `[]` and
+does not wait. The capacity of `Queue.bounded`, `dropping` and `sliding` is a count too, and then a
+capacity below 1 is 1: `dropping 1.5` holds one value, and `dropping` of NaN holds one value. Before,
+`takeN q 1.5` moved the queue's start to a fraction, so `poll` read `Just undefined`. The fixture is
+`run/QueueFractionalCount`.
 
 **A count too large for memory** (Jayson's decision, 2026-11-05, #990). A count that no list can
 hold — 2³² or more, or an infinity — stops the program, as any program that runs out of memory
@@ -1695,6 +1744,7 @@ prerender_impure  prerender_failed  prerender_needs_node
 prerender_needs_origin  invalid_route
 prerender_needs_data  prerender_data_failed  prerender_data_invalid  prerender_data_ignored
 comparison_changes_value
+srcdoc_without_sandbox
 ```
 
 **Two of these codes have two sources.** `refutable_let_pattern` and `refutable_parameter_pattern`
@@ -1746,6 +1796,7 @@ name the constructors that are missing. `nesting_too_deep` is shared the same wa
 | `prerender_needs_origin`, `invalid_route` | routes of prerendered pages | appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §7 and §9 (slice P3). `build`'s, both errors: a prerendered `Tea.application` in a project whose `beni.json` names no `"build"."origin"`, against that file at `1:1`; and a route that breaks §7.4's rules, at `main`, naming the route and the rule. A route list that may be impure is `prerender_impure`, and two routes that write one file are `output_path_collision` |
 | `prerender_needs_data`, `prerender_data_failed`, `prerender_data_invalid`, `prerender_data_ignored` | build-time data of prerendered pages | the line before the last, appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §8 and §9 (slice P4). `build`'s: a program that says `Browser.prerenderData` in a project whose `beni.json` names no `"build"."data"`, against that file at `1:1`; a data program whose body gave `Err`, threw, gave a value its schema cannot encode, or ended without its records, at its `main`; a page's text the site's schema cannot decode, at the `Browser.prerenderData` call; and, the one warning, a `"build"."data"` a `main` that does not say `Browser.prerenderData` leaves unused, against `beni.json` |
 | `comparison_changes_value` | the ownership checker, for comparisons | the last line, appended on 2026-10-31, never inserted, with [`ownership-requirements.md`](ownership-requirements.md) R-5.13.1 and [`ownership-v2.md`](ownership-v2.md) §2.13.13 item 13. The checker's, an `error`, where the ownership codes are, and today only under the hidden `--ownership=v2`: a type's `eq` or `compare`, `pub` or not, that changes a value it is handed, at the write, or calls a function that does, at the call. `==`, `<` and everything that sorts or looks up call a comparison and expect it to change nothing, so this is a rule of the language, never a limit of the checker |
+| `srcdoc_without_sandbox` | markup again | the last line, appended on 2026-11-05, never inserted, with the owner's decision (Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2) that the `html` vocabulary declares `srcdoc` on `iframe` (§11.5). The checker's, an `error`, at the name of a typed `srcdoc`: the same element writes no `sandbox`, a `sandbox` whose value is not a constant, or a constant `sandbox` with the token `allow-same-origin`. The frame's document would then run with the page's origin, and its scripts could read and change the page. The message says which of the three it is and writes a constant `sandbox` as the fix |
 
 > **Checker v2 (2026-09-24).** `method_needs_annotation` is retired as an ordering refusal by the owner's
 > decision that an own untyped method is checked at its use. A use of a module's own untyped method checks that method's group nested at the moment
@@ -2005,6 +2056,26 @@ frame's document is loaded from a URL instead. And a quoted `href`, `src`, `acti
 `url`: a lowering refuses a script URL in it exactly as it does there (`checker-v2.md` §25.7
 records which escapes are URLs, `backend.md` §15).
 
+**A typed `srcdoc` comes only with a safe `sandbox`** (*amended 2026-11-05*, the owner's
+decision: Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2). The `html` vocabulary declares `srcdoc`
+on `iframe` as a `String` (`boundary.md` §9.13). A frame shows that text as a document of its
+own and runs its scripts. Without a `sandbox`, or with the token `allow-same-origin` in it, the
+document has the page's origin, and its scripts can read and change the page. So an element that
+writes the typed attribute `srcdoc` must also write `sandbox` with a **constant** value (above)
+whose tokens do not hold `allow-same-origin`. The tokens split on ASCII whitespace and compare
+ASCII case-insensitively, as a browser reads them; a quoted value's character references are
+decoded first, as everywhere. The `sandbox` is the typed attribute or the quoted escape
+`"sandbox"`, in any case. Anything else is `srcdoc_without_sandbox`, at the `srcdoc` name: no
+`sandbox`, a `sandbox` from a value the compiler does not know (a hole that is not a string
+literal, an interpolation), or a `sandbox` with `allow-same-origin`. The value must be a constant
+for two reasons: only a constant can be checked, and a frame takes its restrictions when it
+loads a document, so only a value in the template is sure to be there before the document is.
+No other token is checked: with `allow-scripts`, the document runs its scripts in an opaque
+origin, where they cannot reach the page. The rule names the attribute, not the element, as the
+escape's rule does. The quoted `srcdoc` stays `untyped_srcdoc_attribute`, and its message now
+names the typed attribute with a constant `sandbox` as the fix. The rule of 2026-09-29 stays
+true: no `view` writes a document that runs with the page's origin.
+
 **Each attribute may be written once** (`duplicate_attribute`). *Amended 2026-09-29:* on an
 element, names are compared as HTML compares them, ASCII case folded, so `title` and `"TITLE"`
 are one attribute written twice; a component's props are record fields and compare exactly.
@@ -2218,7 +2289,7 @@ not done (research 36 question 7, accepted: identity first, measured before anyt
 `For` is Solid 2's list form (W33; research 27 §7.1, research 36 §4.4). **Its attributes** are
 `each`, the list — `List a`, and `Array a` once `core/` has one (W35; *amended 2026-10-01: there
 will be no `Array`, `List` being array-backed, §6.8, so `each` is a `List a`*) — which is required; `keyed`,
-the keying mode; and `fallback`, an optional `Html msg` shown when the list is empty. An attribute
+the keying mode; and `fallback`, an optional `Html msg` shown when the list is empty, and evaluated only then (*amended 2026-11-24*, §11.18). An attribute
 `For` does not take is `unknown_form_attribute`, with "did you mean" over the three (`key=` is
 answered with `keyed=`), and a missing `each` is `missing_form_attribute`. Its only child is one hole
 holding the **row function**, of type `a -> Html msg` or `a, Int -> Html msg`, whose second parameter
@@ -2640,6 +2711,7 @@ text safe to format (research 36 §6). *Whitespace* below is §11.4's.
 | duplicate attributes | the second would silently win | — |
 | markup with no vocabulary | there is nothing to type it against | name a platform |
 | a quoted attribute name beginning with `on`, in any case (`"onclick"=…`) | no script injection from a `view`: the page runs such an attribute's text as script (the owner's refusal, 2026-09-29) | the typed event attribute, `onClick={Clicked}` |
+| a typed `srcdoc` without a constant `sandbox` that is free of `allow-same-origin` (*added 2026-11-05*) | no script injection from a `view`: the frame's document would run with the page's origin (the owner's decision, 2026-11-05, §11.5) | `sandbox=""`, or `sandbox="allow-scripts"` for a document whose scripts must run |
 | a `foreign` building or reading markup in a platform that does not select the build's lowering | the value would be another lowering's representation (§11.13) | a markup primitive |
 
 **Forced, not chosen**: children are evaluated eagerly (§11.8), because beni is strict. **Warned
@@ -2668,7 +2740,7 @@ Appended to §10's catalogue, never inserted (§10). Syntax: `unclosed_element`,
 `unknown_form_attribute`, `missing_form_attribute`, `invalid_keyed` and `vocabulary_outside_platform`.
 The checker's ([`checker-v2.md`](checker-v2.md) §25.9): `no_markup_vocabulary`, `unknown_element`,
 `unknown_attribute`, `child_not_renderable`, `void_element_with_children`, `key_not_primitive`,
-`markup_type_in_foreign`, `untyped_event_attribute`, `untyped_srcdoc_attribute`, and the warnings `unkeyed_for` and `raw_markup_attribute`. A lowering's
+`markup_type_in_foreign`, `untyped_event_attribute`, `untyped_srcdoc_attribute`, `srcdoc_without_sandbox` (*amended 2026-11-05*, §11.5), and the warnings `unkeyed_for` and `raw_markup_attribute`. A lowering's
 own, reported during `build` against a markup node (`boundary.md` §9.4.7): `markup_restructured`.
 The manifest's (`boundary.md` §9.2): `unknown_markup_lowering`. Reused, not duplicated:
 `unexpected_token`, `expected_token`, `unclosed_delimiter`, `missing_field`, `unknown_field`,
@@ -2716,9 +2788,17 @@ says the same thing, since a non-keyed conditional is exactly `case x of Just v 
 …` (§11.6). *Amended 2026-09-29:* the `case` is written from the `Show`'s own `when`, body and
 `fallback` (an empty fragment when it has none), not a fixed example.
 
-**Evaluation and skipping**: the attributes in source order; then, on `Just v`, the key function
+**Evaluation and skipping**: the attributes in source order, the `fallback` excepted (below); then, on `Just v`, the key function
 once, then the body — which **may be skipped**, like a row, when `v` and the body's inputs (§11.9's
 table) are identical to the previous render's and the key did not change.
+
+*Amended 2026-11-24 (#2662, the manager under the owner's standing rule; the owner may reverse it
+there):* **the `fallback` is evaluated only while it is shown**, on `Nothing`, as the `Nothing` arm
+of the `case` above is, whatever its form (markup written in place, `Html.text e`, a call). A
+`Debug.log` or a `Debug.todo` in it runs at no render that shows the body. The same holds for a
+`For`'s `fallback`, evaluated only at a render whose list is empty (§11.9). It is #459's rule for
+an arm (`browser-inline.md` §8.2); `browser-tea` keeps it for every form but `Html.text e`, a value
+its `view` builds and so evaluates at every render, a listed difference (`browser/inline/FallbackShownOnly`).
 
 ### 11.19 `class` and `style` lists
 

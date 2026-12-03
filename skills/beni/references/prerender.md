@@ -1,7 +1,6 @@
 # Prerendered pages
 
-On `browser-inline`, `Browser.prerender` writes one HTML page per route. Each page holds the
-program's first render for its route. A static host serves the pages as files. When the page
+On `browser-inline`, `Browser.prerender` writes one HTML page per route. Each page holds the program's first render for its route. A static host serves the pages as files. When the page
 loads, the program takes it over: it does not render the page again.
 
 ```beni platform=browser-inline
@@ -136,17 +135,17 @@ main =
 
 ## What must be pure
 
-`init`, `view` and the route list must be pure: the build computes each page, and the browser
-computes the same first render again. A call that may read the clock, randomness or the host is
-`prerender_impure`, at the call. `Debug.log` is allowed, also in another module. A render that
-throws fails the build (`prerender_failed`), with the route.
+`init`, `view` and routes must be pure: the build and browser compute the same first render. Host, clock and random reads are `prerender_impure`, at the call.
+`Debug.log` is allowed, also in another module. A render that throws fails the build (`prerender_failed`), with the route.
+- An inline or local named init may return a pure model with `Cmd.none`, `Cmd.perform`, `Cmd.afterRender`, or a literal `Cmd.batch`. Only the client makes the command metadata and runs the body: `Cmd.afterRender` can focus or measure (`Dom.focus`, `Dom.box`) the page it took over.
+  Eager arguments and captures must be pure. Opaque helpers and metadata selecting the model remain compiler limits; host reads remain refused.
 - The build reads all the code that they can run, in each module of the program and its
   platforms. `init` can name a function of another module: `init = Counter.init`.
 - A constant is computed when its module loads. A read of a constant whose code may be impure
   (`seed = Clock.now ⊤`) is `prerender_impure`, also in a called function or a lambda.
 - A function with no parameters whose body is not a lambda (`stamp = Clock.now`) has no body that
   a call runs: write the parameter (`start ⊤ = initial ⊤`), or a call of it can be refused.
-- A method call or an operator that may be impure is `prerender_impure`.
+- A method call or an operator is checked in the function it calls: `<` in the type's `compare`.
 
 ## What `init` gets
 
@@ -185,8 +184,8 @@ program gets each event in order, once, as a message to `update`. The control's 
 and selected option are the ones the user left. The browser does not run a default action again.
 
 - A page whose program listens to no event gets no script.
-- Pointer events (`Html.onPointerDown` and the others) are not recorded. Their position is read
-  while the event is dispatched. The `click` of a tap is recorded.
+- Pointer events (`Html.onPointerDown` and the others) and `Html.onContextMenu` are not recorded.
+  Their position is read while the event is dispatched. The `click` of a tap is recorded.
 - An event that no listener hears changes nothing. A control keeps the text the user typed after
   an event.
 - When the page differs from the program (below), the recorded events are dropped.

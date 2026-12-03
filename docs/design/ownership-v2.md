@@ -18,7 +18,7 @@ complete new resource; S3a must measure the latter (#1056). The resource bounds 
 
 **The local value domain [O 2026-11-02, #1685].** The shape domain this document first specified (shape nodes, cells, κ, views, fold-first propagation) is replaced by the slot domain: §2.3 (slots, positions, roots, values, leaves, choices as tags), §2.9 (the selection, the one relation, the distinct check), §2.10 (contracts), §2.11 (calls, callbacks, closures), §2.12 (⊥, deliveries, validation), §3.2–§3.6 and §5. Text elsewhere that speaks of a cell, a node, κ, a class or a view reads as a leaf, a value, a selection, a contract or a call's instantiation (§2.3's note).
 
-**Reading order for an implementer.** §1 says why the shape family; §2 is the semantics every module obeys and
+**Reading order for an implementer.** §1 says why the slot domain; §2 is the semantics every module obeys and
 §2.14 the lemmas each rule must keep; §3 the layout of every table; §5 the files and the layering gate; §8 the
 slice you are on. Appendix A maps every requirement to its section; Appendix B every pending fixture to its slice.
 
@@ -86,41 +86,70 @@ cyclic types (#955), pairwise in width (#693), instantiated as lists (#716).
 
 ### 1.3 The choice
 
-**v2 is (a), with (d)'s place set and solver, (c)'s contract and driver, and a per-path sharing predicate in place of
-Clean's deep uniqueness: exclusivity is claimed at one path under a summary position, never at every descendant
-(§2.9, I-κ).**
+*Replaced 2026-11-06 (#2143). Until then this section chose family (a) with structurally interned shape nodes,
+`delta`, a lazy `union`, widening onto the place graph, and κ per path. The owner replaced that carrier on 2026-11-02
+(#1685; report 109), and §2.3–§2.12 changed then. This section did not. The old text is in git history.*
+
+**v2 is a type-indexed slot domain: family (a)'s provenance and per-rule over-approximation, over (d)'s finite
+vocabulary of type paths, with (c)'s loud contract and driver. A selection replaces κ.**
 
 1. **Places are type-shaped and folded per type SCC**, derived from the solved type graph, which `unify` builds
-   coinductively (`checker-v2.md` §7.3): a cyclic type with no name (#955) is one place.
-2. **Abstract values are structurally interned shape nodes over places**, with a `delta` node for a record update, a lazy
-   `union` node for a join that cannot merge, and *widening onto the place graph* in every fixpoint unknown, so
-   `w5`'s result is 17 nodes (#856), an `update` of N arms is O(N) (#716, #975), and every fixpoint must range over a
-   finite lattice (§2.12), with inventory growth guarded before expansion (§4.4).
-3. **Cells label one object per occurrence; positions and folded labels can denote many occurrences**; refinements (`elem`, `others`, `level`, `below`) are
-   materialised at a match or a destructive read (SRW focus) and their non-alias is a *condition*, so a taken
-   element stored back refutes exclusivity (R-4.6.9), distinct fresh elements keep it (R-4.6.7), `List.map`'s
-   result is exclusive when its callback's results instantiate to distinct cells (R-5.2.9), and a split on a parameter yields `xreq`.
-4. **Exclusivity is a condition per value interpretation and path** under a summary position (R-4.6.4), with one
-   `apart{…}` atom per construction (#693) and the invariant I-κ of §2.14.
-5. **Summaries are classes over a function type's places**, instantiated by grafting with a memo per node; a
-   function parameter's class is a placeholder (`cb_j`) resolved at the call; a closure a class returns or supplies
-   carries its own class (R-5.4.8, R-5.4.9). A class names no declaration: the room #587 needs (§2.10).
-6. **Two fixpoint shapes, one driver**: a worklist over frames for groups and local functions, and sparse
-   propagation of cells over per-path inclusion edges for a callback's feedback and the entry's model (Morphic
-   I:114-171), both use finite lattices, no round cap (R-7.4); their retained operation graphs obey §4.1.
-7. **Rows are data**: ownership words (oc §24) extended by the type/value words in §2.13.6; a send is a call of a worded
-   operation on a nominal `Send` type (§2.13.5). No Zig names a declaration.
-8. **The contract fails loudly** (Koka `fip`): every unprovable write is an error with a named fix; a resource limit
-   is an `ownership_limit`; nothing is ever a copy.
+   coinductively (`checker-v2.md` §7.3): a cyclic type with no name (#955) is one place (§2.1).
+2. **Objects are named by slots.** A slot is a canonical path of a place (§2.3.1). The types fix the vocabulary before
+   the walk starts, so every fixpoint ranges over a finite set, and nothing widens.
+3. **A value is a small tree, not a history** (§2.3.3): what this frame built, with references at its leaves to subtrees
+   of what it did not build. Its leaves say where its objects can come from (§2.3.4).
+4. **Conditions are one kind of thing**, the selection (§2.9.1): a set of parameter slots, each object of which occurs
+   once among them. Conjunction is a union. No table of pairs exists.
+5. **One relation compares two leaves** (§2.9.2): no, under a selection, or may. Choices are tags on leaves (§2.3.5): two
+   arms of one `case` never coexist, because a frame runs each instruction at most once.
+6. **A contract describes a code over slots** (§2.10): arrivals, reads, writes, escapes, stores, labels and conditions.
+   A call instantiates it once (§2.11.2). A function parameter is a label, resolved where the code is known (§2.11.3). A
+   function in a result has a called contract. A contract names no declaration: the room #587 needs.
+7. **One fixpoint shape**: ⊥, deliveries of facts along edges, then one validation walk that trusts nothing the
+   deliveries computed (§2.12). Rounds end by the finite vocabulary. A resource cap of 4 096 rounds stands behind that
+   (`Groups.zig`) and fails `ownership_limit`: it accepts nothing (R-7.4, O11).
+8. **The contract fails loudly** (Koka `fip`): every unprovable write is an error with a named fix; a resource limit is
+   an `ownership_limit`; nothing is ever a copy. Rows are data (§2.13.6), and no Zig names a declaration.
+
+**Why this family.** The shape carrier was indexed by values, with no bound known in advance, and representation was
+§1.2's named risk: `Dict.removeMin` passed 1.15 M growth records against a limit of 65 536 (#1372, #1590), and two
+experiments refuted fixes inside the model (§2.3). The slot experiment took generic `removeMin` to 20 214 records with
+growth 0 (report 109, §6, recommendation 1). A vocabulary the types fix is what buys that bound. Report 109's
+recommendation 5, a soundness argument per rule over the slot carrier, was not taken on 2026-11-02. §2.14 is that argument.
+
+**What the requirements get from it.**
+
+| | Property | How the slot domain meets it | Limit |
+|---|---|---|---|
+| P1 | per-path liveness | a use at its path, §2.7, read against a hold's path | a hold is by slot, so two objects at one slot are one hold |
+| P2 | per-path callee effects | `reads`, `writes` as trees over slots, §2.10 | exact to the slot; a `⟲` is every level |
+| P3 | provenance | arrivals, and `fresh` as one atom per call | an atom names every object of the call, so a call never tells two of its fresh objects apart by name |
+| P4 | callbacks | labels: supplies, `kept`, `sep`, `below`, `each`, `calls`, answers | a code no label names has escaped |
+| P5 | exclusive contents, per written path | a selection at the written slot; `taken` rows and `each` supplies ask the written slot plain and the family apart | a fold's element: `lost`, C.9 gap 3 |
+| P6 | levels told apart where the text does | positions within a frame; a first return is a plain step, §2.1 | below a first return, levels fold onto one `⟲` |
+| P7 | directional aliasing | the relation is asked of live holders only, §2.8 | none |
+
+**What the implementation gave up,** beyond those limits:
+
+- **Materialisation as a fact of the value.** The refinements `elem`, `others`, `level` and `below·s` are gone (not
+  `below(p)`, the slot set of §2.3.1). A position says what the source projected, in one frame. Across a call only a selection separates two objects of one slot.
+- **`delta`.** A record update copies (§2.11.5), so R-4.8's `update` demand, O7 and O12 wait for S5. Records are not
+  written in place today, and no sanitiser pass checks them.
+- **Non-regular types.** A non-regular type's family shares one place graph (§2.1, *A family*), so a place stands for
+  instantiations that differ in structure, and a function and its caller read one map. These types stay (the owner, 2026-11-07, #2214).
+- **Precision against v1.** R-8.3 is not met: `tests/blackbox/ownership-v2-known.txt` carried 361 rows where v1 accepts and
+  v2 refuses at `1550a68d61`, and eight amendments of §2 end in *Refused that a perfect checker accepts*.
+- **Size.** The first plan named 21 modules and 19 050 lines. `src/own2/` has 121 files and 32 537 lines, without S5,
+  S7, S8b, S9 or S10.
 
 ---
 
 ## 2. The semantic core
 
 Notation: `ε` the empty path; steps `.f`, `.i`, `C#i`, `[*]` (list/dictionary position), `◇` (closure
-environment), `◆` (`Ref` contents), `⟨n⟩` (opaque slot), `⟲` (one or more levels below a recursive place).
-`A(e)` the abstract value `(shape, κ interpretation)` of `e`; node operations below project the shape
-component, and semantic transfer transports both; `Σ` the frame state; `γ` concretisation. BIR = `src/bir/Bir.zig`: a declaration
+environment), `◆` (`Ref` contents), `⟨n⟩` (opaque slot), `⟲` (one or more levels below a recursive place), `…` (a record's row, §2.1).
+`A(e)` the value of `e` (§2.3.3); `Σ` the frame state (§2.4); `γ` concretisation (§2.14.2). BIR = `src/bir/Bir.zig`: a declaration
 is a contiguous instruction range in evaluation order, every binding a distinct local index (`Lower.bindLocal`
 appends; nothing rebinds).
 
@@ -139,15 +168,14 @@ variables (`Instantiate.ctorType` allocates flex variables per use, needs a live
 recursive type forever) — and memoises on `(head TypeId, argument PlaceIds)`, which is this section's own
 structural identity `(kind, head, children)`: so a recursive type, named or not, folds onto itself at its head,
 a *different instantiation* (`Tree (Tree (List Int))`'s inner tree, `Maybe (Maybe a)`, `Dict String (Dict String …)`'s
-inner dictionary) is another place (R-4.7.3), and a non-regular nested type (`Nest a = Cons a (Nest (List a))`),
-whose instantiations never repeat, folds at its head after the first level — one place for every `Nest`, the
-argument places joined — so the graph stays finite. `Place.zig` is a pure graph walk over a `Place.Source`
+inner dictionary) is another place (R-4.7.3), and a non-regular type (`Nest a = Cons a (Nest (List a))`),
+whose instantiations never repeat, has one place for all of them (*A family*, below), so the graph stays finite. `Place.zig` is a pure graph walk over a `Place.Source`
 interface that describes one node as `(kind, head, children)`; the adapter from the checker's tables is built at
 the `Enforce`/`Groups` boundary (§8, S3a) and is the one piece of `own2/` that reads a type's structure (§5).
 
 | Place kind | Steps | Holds a cell of kind | Notes |
 |---|---|---|---|
-| `record` | `.f` per field | `record` | every record type (R-4.8.1) |
+| `record` | `.f` per field, and `…` when the row is open | `record` | every record type (R-4.8.1); `…`: *The row of a record*, below |
 | `tuple` | `.i` | none | never written |
 | `ctor` | `C#i` per constructor and argument | none | **a sum**: paths through different constructors are alternatives (§2.2); a record-alias constructor is a `record` |
 | `list` | `[*]` | `list` | `[*]` is a *summary* place (positions merged); supplied for List and Builder by `sequence` metadata (§2.13.6) |
@@ -155,31 +183,96 @@ the `Enforce`/`Groups` boundary (§8, S3a) and is the one piece of `own2/` that 
 | `ref` | `◆` | `ref` | types carrying `cell` metadata, including Ref/Deferred; `◆` is a barrier (§2.13.7) |
 | `closure` | `◇` | `closure` | the environment; children are the captured paths; carries a class slot (§2.10) |
 | `opaque` | `⟨n⟩` per published slot | `opaque` | `Js.Value`, `Html`, a program (R-4.6.5) |
-| `var` | none | any | a type variable may hold anything (R-5.5.11) |
+| `var` | none; a family's payload has steps, each back to itself | any | a type variable may hold anything (R-5.5.11); a record's row is one |
 | `cross` | none | none | primitives, `⊤`, `⊥`, a nominal type reaching no tracked place, a crossing foreign type |
 
-**A step past a fold** (#1957). A `var` place a non-regular type folded to has no steps, yet its value has structure: `Wrap
-(Leaf [ ys ])` of `T (List Int)`, where `T a = Leaf a | Wrap (T (List a))`, steps past the `var` at `Leaf`'s payload. No other `var` place
-is ever stepped, because code cannot take a type variable's value apart. So a value projected by a step such a place cannot name is `⊤`: no slot says
-what is below the fold, so a write of it is refused `unknown`, and a `⊤` that leaves as a result arrives at its slot and open below it,
-since a step of it is no more fresh than it is. A value *at* the `var` slot, not stepped past it, is a parameter's as ever: a write of it is
-deep, since the slot's own object may be a list of lists. A result
-that leaves by a concrete type over the fold (`pick t = case t of Wrap (Leaf ys) → ys`, `List (List Int)` over `var`) arrives at its slot
-and open below it, deep, and a caller's suffix past its own argument's fold reads what arrived whole (`Relation.arrivalLeaves`). Only a
-slot below a root counts: a lambda's own parameter is a `var` place too, with no fold in it. A call's or an answer's value mapped so is `⊤`
-below that slot, since its contract names none. Before this,
-the step read as a scalar: no demand was made, no write reached the contract, and the build emitted a copying push, a silent fallback
-`PolyRecCps`'s `useCps` shows (Appendix B, the `cps` site). Refused that a perfect checker accepts: any write past the fold, over fresh data too (#2038). Fixtures `run/SanitiserFoldedType`, `run/SanitiserFoldedTypeApart`.
+**A family** (#2214, the owner's decision, 2026-11-07; until then *A step past a fold*, the name older comments and fixtures cite). `type T a = Leaf a | Wrap (T (List a))` has no finite place graph if each instantiation has its own places, and a fold that gave up at the second level left a function and its caller on different graphs: the caller's `T (List Int)` and the callee's `T a` named one value by slots that met at no step. So a non-regular type has one graph for all its instantiations.
 
-**A step no place names** (#2043). A fold is not the only such step. `Q { r | a : List Int }` in a template drops its row, so `Q { b : List Int }` has a
+- *Which types.* A head's **edges** are the applications in its constructor templates, an alias read through first and a function type's parts skipped, since a function is a leaf of the graph. An edge is **own** when its arguments are the head's parameters, in order. A strongly connected set of heads with an edge inside it that is not own is a **family** (`Family.zig`). Declarations alone decide it, so it depends on no use and no order, and since imports are acyclic a family lies inside one module.
+- *Why this line and not the expansive cycle.* Viroli's and Kennedy and Pierce's expansive cycle asks whether the closure of instantiations is infinite: an edge on a cycle puts a parameter strictly inside an argument. That is the wrong question here, because finite is not enough. `T a b = S (T b a)` and `T a = C (T Int)` have finite closures, and a generic function reads a graph with one period and a caller another. The question is whether a function and its caller read one graph. If every edge on a cycle is own, then all the cycle's heads have one arity and `H τ̄` unfolds to `G τ̄` at the same `τ̄`: a caller's graph is the callee's under the substitution, and the memo on `(head, arguments)` closes it after one round. If one is not own, some instantiation leaves the cycle at other arguments than it entered with. So own is the exact line, an expansive cycle is one case of it (an edge that puts a parameter inside an argument is not own), and the analysis needs no parameter edges. A head of no parameters in a family keeps its one place, as it would anyway.
+- *The graph.* A family has one **payload** place `X`, a `var`. Every head of the family has one place, itself applied to `X` at every parameter, whatever its arguments: `T Int`, `T (List Int)` and `T a` are one place. A **context** is an argument of an application of a family's head in a family's template, read with every parameter at `X`. `X` has every step a context can take, at any depth through what the contexts name, and **each of these steps comes back to `X`**. So for `T`: `T --Wrap--> T`, `T --Leaf--> X`, `X --[*]--> X`, and with it `T` is an ordinary recursive type to everything below `Place`. If a context has an open row, `X` has one row step, excluding the fields `X` names. A template's own structure above the first parameter is as written: a field typed `Int` crosses at every instantiation.
+- *Why every step comes back.* What stands below `X` is what an instantiation chose, and no reading of a context says at which depth it starts. And **a step carries no type**: a constructor step is `(ordinal, argument)`. `T a = Leaf a | Wrap (T (Pair a))`, `Pair a = P Int a`, at `T B` with `B = B (List Int) Int`: `Leaf (B xs _)` steps `(0,0)` from `X`, which is `P`'s `Int` by its word and `B`'s list by its value. A child that crossed would say no object is there, no demand would be made, and the build would copy in silence; a child of a kind of its own (`Maybe X`) claims what a base does not have. So the payload is **absorbing**: every step it names stays at it, no place below `X` crosses, and it needs no state per context, so no subset of contexts is ever built. (`Int` in `T a = C (T (List Int))` is the same case: `X --[*]--> X`.)
+- *The exit rule: a read at the payload takes what arrives whole.* A word past `X` names no depth. Most readers take *no step matches* for *nothing here*, and nothing here reads as fresh, so a larger may-be-here set alone does not make a refusal; the attack on the first prototype had 1 032 `TRAP` of 15 449 programs by that road, against 37 on master. But *a read at `X` is never empty*, this rule's first wording, is not enough: a read can be non-empty at the wrong depth. `over t x = case t of TL _ → TL x; TW u → TW (over u (one x))` has the open entry `#1.0#0.0… π2ε* fresh`. A read of `y` at `#1.0#0.0[*]` followed the word into the argument, `π2[*]`, an `Int` of `k : List Int`, while the object at `y` is `k` itself, and the sibling `fresh` then made the read look fresh. So:
+
+  So at `X` no arrival's level is known: at every depth, for every arrival kind, from an open entry or a plain one, and from an entry at `X` or above it. An arrival read at a caller slot at `X` is therefore read whole, all of it, deep, at no suffix. That is the first case of the one rule for reading an arrival, stated in *The row of a record*, *An arrival's level* (`Subtree.wholeAt`; `ArriveAt.at` for a key, `feedAt` for a slot and all below it, `throughCall`, `ReadOff.callNodeAt`, `PlainReach`). No suffix survives, because it is the suffix that says a depth. An entry above `X` is no exception: `T a → T a` that lifts its argument on the way has `ε… π1ε`, and the words below `ε` name the argument at one level too few. What a read gives away this way is measured under *What it gives up*. Two readers of a whole read owe it something. A subtree held whole may hold a function at `X`, and a value that runs names no closure slot, so a run keeps a symbol whose place may hold a `var` (`FnRun`). And a family whose contexts are all functions has a payload with no step, which is a plain `var`: its slot through a record's row stays deep, since a constructor there holds its list below itself (`Subtree.inRow`). Fixture `run/SanitiserFamilyDepthRun`.
+
+  A reader that is not reading an arrival has its own form of the rule. Every read that fails at or past a payload reads the value whole:
+  - A step `X` cannot name is the base's: `.xs` of `T { xs : List Int }` when no context has that field. It is *A step no place names*, below: `⊤` on a walk's step, and a read whose words run past `X` takes `X`'s slot whole (`PastPayload.prefix`).
+  - An arrival at a slot that is not at `X`, whose words run into an argument past a payload, and read empty there: a parameter's deep, any other root's `⊤` (`PastPayload.read`). A suffix past such an arrival reads the arrival's slot whole (`Relation.arrivalLeaves`), and so does `Relation.throughCall` off a payload.
+  - A level of `X` on a value that is not itself at `X` is read whole. A literal's own structure is typed by no cycle (`Relation.projectLevels`, `RouteWalk`), a concrete reference has no such level (`RefRead`), and a contract's tree has no kid at a `⟲` word (#2195), so a call's result is read whole there too (`Relation.levelsWhole`). The same holds of a `⟲` on a literal at any place with no cycle.
+  - A value that leaves the family for a concrete type, `pick : T (List Int) → List (List Int)`, arrives at the result's slot from a `var` slot: `ReadOff`'s `unnamed` reads the arrival whole, open at its slot, since no slot of the concrete type is a slot of `X`'s.
+
+  *What may stay empty.* A literal read by a step of another constructor, form or index is Lemma E's `impossible`: a path's words before its first `⟲` are exact, a typed pattern took them, so the value there has that type. A word at or past `X` names no depth, and the read is whole, above; so does one after a `⟲`. An unexplained empty read at a payload is not allowed to stand: that is G4, #2145, and every other empty read keeps its reason there.
+
+  *A write makes a demand.* A write with no demand is a copy in silence, which the language does not have (`X1`–`X6` of the attack). The oracle cannot see one, so the bar reads the emitted JavaScript: every list write of an accepted program's own modules goes through the sanitiser, or is in an arm a literal rules out.
+- *A value at `X` is a parameter's as ever.* A write of it is deep, since its own object may be a list of lists. Every reader that takes a `var` slot for deep or whole does so at `X` too; those readers look at the kind, never at the steps. A slot of a `var` is held whole in a read-off for the same reason, so naming a step of `X` narrows a read only in the frame that took the step.
+- *Why it is sound.* §2.14.3, Lemma T's row for a family: by induction on the unfolding of the type, each object of a value has a slot of the graph.
+- *What it gives up.* The match between `n` Wraps and `n` list levels: at `T X` a list at `#Wrap.0#Leaf.0[*]` and a level below it are one family of slots, so a program that writes one and holds the other at a depth that never meets it is refused. `PolyRecBranch` 61:31 is one: a `List a` cannot be the same object as an `a`, and the graph no longer says which is which. `ApproximateAliasLevels` 109:13 is another, two arms that never coexist. What a concrete base says below `X`: at `T (Maybe (List Int))` a step `X` cannot name is `⊤`, so a write past it is refused even over fresh data. A level read whole holds every sibling in the value. Measured on the truth list of `~/.cache/beni-agents/review-2219/w` (2 784 programs that an oracle independent of the checker finds safe, 887 of them first left out of the denominator and rechecked): 2 212 stay accepted, 79.5%, against master's 2 046, 73.5%. Of the 572 refused, 436 are the summary-size limit on random families (master: 588 of 738), and 32 that master accepts are refused, 10 of them by that limit. `SndCntThenWrite`, `SndFstParam` and `DisK` are accepted, and so is `PolyRec`'s `pushArg`.
+- *Across modules.* A family is decided by declarations and read off the BIR of the declaring module, private constructors included. So a change to a private template that moves a type in or out of a family changes the places of its importers: the interface hash covers it (§3.6). A block writes `X` as any place, with its steps and children (`PlaceIdentity`), and a reader re-interns it.
+- *Rejected.* A payload per head argument, or one kept per base: `T Int` and `T (List Int)` then differ, and a generic callee meets neither. The contexts' own graph below `X`, or children that merge by step (`X --[*]--> Maybe X`): a step carries no type (above), and merging is a subset construction, 2ⁿ places on a family of `n` nested tuples (`review-1map/gen/blow.mjs`). A black box for every non-regular type (`~/.cache/beni-agents/s4n/`): sound, and it loses every program the graph keeps. Fixtures `run/SanitiserFamily*`.
+
+A level read on a built value is read at the place the path names, not the value's own. Before families a non-regular type's instantiations never repeated, so
+`Wrap (Wrap (Leaf k))` of `T (List Int)` sat at a place of its own, and `#1.0⟲` met no kid on a cycle, read empty, and `k` was edited in place (#2062). The path's
+steps from the value it starts at reach the place of the `⟲` (`LevelCycle.of`), and the literal's kids are walked along that place's cycle. So an
+element `a` of a literal, which reaches the type's own nominal only by what `a` stands for, is no level. Where two paths of one read part (`RouteWalk`), the rest of each goes on from the place the walk has reached, never the kid's own (`Eval.tail_place`): `Wrap (Wrap x _) (Wrap y _)` read `wr x + wr y` at `x`'s own place, met no level, and edited `k` (#2062, `run/SanitiserLevelPart`). Refused that a perfect checker accepts: `⟲` takes every kid on the cycle, so a literal that holds an unwritten sibling twice is refused `disjoint` at the write, as a regular type's is.
+*Amended 2026-11-07 (#2192): every route.* A part of a literal that this frame did not build, a reference, can stand on the cycle at another place than the `⟲`'s: `x` of `P (Wrap x) 0` in `type T = Leaf (List Int) | Wrap Box | P T Int`, `type Box = Bx T T`. Its next levels were the shortest steps to the `⟲`'s place and the levels below them: one route, `#Bx.0`, so a write at `#Bx.1` was never read and `k` there was edited in place. A `⟲` covers every level, so a reference's next levels are **every first arrival** at the `⟲`'s place, each canonical path once, by one route (`StepsTo.of`: it walks the cycle's steps only, folds by `extend`, so a middle type's own loop ends, and does not go on past an arrival). The walk follows slots, not routes (`PathsTo.of`): where the target has returned on the path the walk started from, or on one a fold took it up to, every step onto it folds onto one path whatever came before, so each place below is met once; elsewhere each canonical path below is met once (one arrival on doubling middles was `2^(d+1)` nodes, `run/SanitiserLevelRoutesDense`), and for each the arrival and the levels below it (`RefRead.levels`). A level below one route can fold onto another's arrival (`#L2.0#L1.0#Wrap.0#L1.0` is `#L2.0⟲#L1.0`), and one slot read twice is two objects at one write, refused `disjoint`, so each slot is read once. A sibling the `⟲` does not reach stays apart: a position is read only by the routes below it, never by `↓x`.
+The `⟲` of a contract says nothing of how far the callee went: `wp` that stops at `Wrap` and `wr` that goes on write one slot, `#P.0⟨T⟩#Leaf.0`. So a read of that slot covers `Wrap`'s routes whichever it is, and `wp (P (Wrap x) 0)` with a live `k` at any route is refused; it was already at the shortest. Off the cycle, which a family's one place leaves nowhere, the shortest route stays. Cost: the slots read are named by route (§2.1, *One position, one name*), so the read is linear in those slots and a type that doubles on its cycle doubles them per level. A narrow callee over `d` such types, wrapped in a literal: the caller's total is 2 129, 15 527, 124 351, 1 040 615, 8 901 863 records for `d` = 1…5, where one route was 1 083, 3 914, 15 587, 65 108, 278 333. That is 2^`d` times, the ratio of the slots named, and the summary-size limit stops it past `d` = 2 (a recursive walker over all of them stops at `d` = 2 at its own declaration). Fixtures `run/SanitiserLevelRoutes`, `run/SanitiserLevelRoutesLoop`, `run/SanitiserLevelRoutesMutual`, `run/SanitiserLevelRoutesFolded`, `run/SanitiserLevelRoutesApart`.
+*Amended 2026-11-07 (#2195): a call's result.* A result tree is keyed by canonical slots, and a slot below an open node can fold out of the node's words: in `hg t0 = case t0 of P (Wrap m) _ → P (Wrap m) 0; _ → Leaf []` the arrival `π1#P.0#Wrap.0` is open at `#P.0#Wrap.0`, a middle place, and `#P.0⟲#Leaf.0`, a slot below it, does not start with those words. `Forest.atSlot` walks a slot's words from the root, so it met no kid at the `⟲`, and the read said fresh. So an open arrival is also said at each fold above its slot `q` that a walk below `q` can reach (`LevelWide.of`, from `Put.arriveWide`). *The folds* (`LevelTargets.of`): `Place.extend` folds a step onto place `P` from below a path `x`, with no `P` between, onto `x`'s suffix only, onto the first `P` up from `x` when that is a `⟲`, else onto its `⟲` when a second `P` is above it. So each place of the cycle has at most one fold out of `x`, read off the suffix with no walk, and the folds out of each fold are found the same way. The walk up stops where the path leaves the cycle's strongly connected component, never at a place met twice: `q`'s own place is met on it like any other. The set is a superset (a route can fold before it reaches `P`), and a fold below another by the words is dropped, since a reader below it meets the higher one first. *What is said there.* An arrival a step goes on from is a parameter read at its own slot: the read-off says one open on a cycle only at the parameter's own path (`ReadOff.describeLeaf`), and a parameter's arrival at another slot on a cycle with a middle (`ReadOff.describeWide`, what a `⊤` lies inside) is said deep at each slot below it instead. `extend` reads only the path and the step, so a result slot below `q` names the same parameter slot, and at fold `t` the arrival is `π·t`, with no walk: a reader goes on from `t` by the rest of its words to its own slot. An arrival no step goes on from is said as it is: an atom, a deep arrival at a type variable, an opaque, `self`, or a label's answer, which comes here only as what a `⊤` lies inside (`ReadOff.describeOrigin`), and that `⊤` is said at every fold first, so a reader can only gain by it. A fold on `q`'s own path gets `t`'s own arrival, which says `q`'s by structure (`Normal`). A fold off it gets a copy (`Arrival.level_copy`), and `Normal` drops nothing below a copy. *A read of every slot* (`Relation.feedAt`, a below key at the root) writes out an open parameter arrival's slots, each by its own words, a slot folded above the arrival's slot too, and skips a copy: the arrival it was said for, or a non-copy above that, is in the same tree and writes out every slot its objects reach. At a family's payload the exit rule comes first (§2.1, *A family*): a copy read at a caller slot at `X` is, like every arrival, all of it, deep, at no suffix (`Subtree.wholeAt`), so it is read there and not skipped, and a slot at `X` folded above the arrival's slot is the parameter's own slot read whole. That reads more than the skip, never less: the copy holds the parameter's subtree at `t`, which holds what `q`'s does. So a caller pays for an arrival once, not once a fold (`run/SanitiserLevelResultDense`, which passed the allowance when each fold wrote its slots out again). An escape can reach a told leaf after the read-off said it (`ReadOff.escapeFacts`: a closure handed to a label runs last), and that `host` goes the same way (`Put.wideLevels`). A subtree described once per place holds no cycle (`ReadOff.canNode`), so it has no fold target. A cycle of one place has no middle: a first return's levels fold below it, so its tree does not change. Fixtures `run/SanitiserLevelResult`, `run/SanitiserLevelResultHeld`, `run/SanitiserLevelResultSupply`, `run/SanitiserLevelResultApart`, and with their twins `run/SanitiserLevelResultLaps`, `run/SanitiserLevelResultAst`, `run/SanitiserLevelResultEscaped`, `run/SanitiserLevelResultOwnPlace` (a fold above `q`'s own place), `run/SanitiserLevelResultLower` (a fold no route to it passes a higher one on), `run/SanitiserLevelResultDense` `run/SanitiserLevelResultAbove` (a fold on `q`'s path, through a frame), and `run/SanitiserLevelResultFamily` (a family's folds, and a copy read whole at its payload).
+*Amended 2026-11-07 (#2197): a slot written out into a result.* A slot of a value replayed at a result slot further round the cycle can land on a **join** (*one position, one name*, below): in `type T = E | Leaf (List Int) | N U`, `type U = X | A T U | B U T`, `hg x = N (B (A E (B X x)) E)` holds `x` at `#N.0#B.0⟲#B.1`, and `x`'s `#N.0#A.0⟲#Leaf.0` replays to `#N.0#B.0⟲#A.0⟲#Leaf.0`, a name no walk gives: `U` has folded above it, so a step of `T` goes back to `#N.0#B.0⟲`, and the lists below are `#N.0#B.0⟲#A.0#Leaf.0`, `…⟲#B.1#Leaf.0`. A reader's slot comes from a walk or from `Slots.canon`, so it never read the join: it met no entry and read fresh. So an arrival or a subtree said at a join is also said at each level path it stands for (`Put.levelNames`, from `Slots.joinNames`; `RowEnv.identityInto`; a late `host`). The join's own entry stays, so the change only adds facts. A `fresh` arrival is left out, since a slot with no entry reads fresh. An open arrival at a join is not said at a level path that its own entry at a fold above `q` says by structure, a copy included (`LevelWide.saysAt`, #2342): a walk to that path meets the fold first and reads the same parameter slot, `π·t` with the rest of the words, and a read of every slot that skips the copy reads the arrival at `q` itself, whose slots below are named by their level paths (`Subtree.belowAll` takes `Slots.canon` of each), so it writes out the same slots with the same arrivals. Without this, `run/SanitiserLevelResultFamily` passed the summary limit (its `main` read 3.3 times what it read before). This rule sits where a result's entry is made, and not in `Replay`: a replay that expanded a join took each level path on from there for every reader, frames included, whose slots `Slots.canon` expands anyway, and passed the summary limit on `run/SanitiserLevelRoutesFolded`. `PathInfo.joins` says in one read of a column whether a path has a `⟲` to expand, and an object's names are `canon`'s memo. It is one object at one of the level paths, but the tree says it at all of them, so what reads the tree as occurrences can take it for two. Refused that a perfect checker accepts: a callback handed a literal that holds an argument on a join, with a walker that asks its writes apart, `run (N (A (N (B X (Leaf k))) X)) λy → wr y` with `k` dead after, refused `disjoint` (#2198). A walker that rebuilds its argument pays the most, since each call's slots are replayed one step in and its tree gains entries it needs (`run/SanitiserLevelSlotsCopy`): over a cycle of `d` doubling middles its total is 1.3, 2.1, 3.1, 4.1 times base for `d` = 1…4, so a factor of `d`, no product of routes; a walker pays under 4%, the parameter's holder 4 to 18%. Fixtures `run/SanitiserLevelSlots`, `run/SanitiserLevelSlotsNested`, `run/SanitiserLevelSlotsCopy`, `run/SanitiserLevelSlotsSupply`, `run/SanitiserLevelSlotsPick`, `run/SanitiserLevelSlotsApart`.
+*Amended 2026-11-09 (#2223): a fold the caller's instance adds.* A callee's place graph is its own type's, and a type variable's slot has no step below it, so `LevelWide` says an open arrival there at no fold: `hg : G a → Maybe (G a)`, `hg t = case t of GP (GL m) _ → Just (GP (GL m) 0)`, says `π1#1.0#0.0*` open at `#0.0#1.0#0.0`. At a caller of `G R`, `type R = RL (List Int) | RW (G R)`, a walk below that slot returns to `G R` and folds above it, onto `#Just.0#GP.0⟲`: `k` of `GP (GL (RW (GL (RL k)))) 0` is at `#Just.0#GP.0⟲#GL.0#RL.0`, whose words do not start with the entry's, so `Forest.atSlot` met no kid there, the read said fresh, and `k` was edited in place. So the caller says each open arrival of a call's tree, the result's or a supply's, at the folds that a walk below the entry's slot reaches in the caller's own graph (`CallFolds.of`: the entry's words replayed from the call's root, then `LevelTargets.of` there), unless the callee says it at that fold already: an atom as it is, or a parameter at its own slot as `LevelWide` says one, the parameter at the fold's own slot. No other arrival there is evidence: `f t d = case t of GQ _ (GL m) → GQ (GL m) d; _ → t` hands `t` back whole, `ε… π1ε`, and that names other objects of `π1` at the fold than `π1#2.1#0.0` at `#2.0#0.0` does (`run/SanitiserLevelCallerPassThrough`). Its level there is not known: below the fold the words name the caller's instance, which the callee's tree does not, so it is read whole, all of it, deep, at no suffix, at every slot at or below the fold (*An arrival's level*). *Every reader of a call's tree* says it or leaves the call to one that does. `Relation.instAt`, `instAtLive` (a contract's tree) and `knownAnswer` (a slot the answer's place cannot name) take the folds with the walk (`CallFolds.hits`), and `instBelow` at and below its prefix (`CallFolds.below`). A need's discharge (`Needs.discharge`, §2.11.3 *a need*) adds each fold at or above the need's slot, and below it when the need is deep, to what `NeedArrivals.of` meets in the known code's contract, read whole: `hg t d = case t of GP (GL m) _ → Just (GP (GL m) 0); _ → Just d` handed as `app2`'s callback, whose need is at `#0.0#1.0⟲#0.0#0.0`, met only `d` there, and `k` in `t` was edited in place (`run/SanitiserLevelCallerNeed`). The readers that take a call's tree by its words alone (`throughCall`, `uniformAtoms`, `CallGraft.slotArrivals`, `PlainReach.instCondMixed`, `ReadOff.wholeAtoms`, and through it `AtomGraft.atomsAt`) leave such a call to the general path. `ReadOff.callNode` reads only where no place below the result slot is on a cycle (`canNode`), so no fold is there. A member's draft (`instAtLive`, `instBelow`, `Deliver`, a need of a member) is read while its group is solved and its candidate as a contract in the validation round, as below. A fixed contract handed as a callback (`Needs.allFresh`) has no call, and passes only when every arrival is fresh, which a fold cannot change. The effect trees (`Later.writeMeets`, `Descent`) are a callee's reads and writes of its parameters, not a call's tree. *A read below a slot reads the folds above it.* `↓p`, every slot below caller slot `p`, holds every slot a walk below `p` reaches (`Subtree.belowAll`), and on a cycle with a middle that includes the folds above `p` (`LevelTargets.of`): `#GP.0#GL.0` of `G R` reaches `#GP.0⟲` through `RW`. A read of `↓p` of a call or a supply (`Relation.wholeItems`) read one key below `p` by its words, so a parameter written deep at a type variable's slot, which a fold read whole makes of a callback's write, missed `k` at `#GP.0⟲#GL.0#RL.0` of a supply cut per slot (`run/SanitiserLevelCallerBelow`, and the need above). It reads one key below each fold too. Refused that a perfect checker accepts: the key at a fold is the fold's whole subtree, and a known code's write that relies on two supplies apart is refused `disjoint` (#2360). The read-off of a result from a call's subtree at such a slot (`ReadOff.describeBelow`) read the one key, and its published result missed the folds, with no type variable (#2359): it reads them now, by *One below*, below. The walk follows the tree by its places, a node a visit, and stops below a place that reaches no place on a cycle with a middle, where no fold is; it replays an entry's words only at an open node on such a cycle. A fold below the entry's slot is read through the entry's node, by the words, and is not said again. The first cut read every entry of a tree whose root reached a middle: `browser/gpu/MapLifecycle`'s `failedBody`, at 64 649 of its 65 536 growth on master, passed its limit; it is at 65 240 now. A member that calls another member of its group reads its draft while the group is solved, and its candidate as a contract in the validation round (§2.12), which says these folds. Refused that a perfect checker accepts: the whole read holds every object of the arrival at each slot below the fold, so two slots written there meet in it, and such a write is refused `disjoint` though the arrival's objects at the two are apart (#2328). Fixtures `run/SanitiserLevelCaller`, `run/SanitiserLevelCallerDeep` (a cycle through two places), `run/SanitiserLevelCallerTwoVars` (one of two variables closes it), `run/SanitiserLevelCallerAnswer` (a callback's answer at the variable), `run/SanitiserLevelCallerSupply` (a supply, read by the lambda), `run/SanitiserLevelCallerGroup` (a caller in the callee's group), `run/SanitiserLevelCallerPassThrough` and `run/SanitiserLevelCallerPassThroughPart` (a pass-through of the parameter at the root and below it), `run/SanitiserLevelCallerNeed` (a need met at the fold) and `run/SanitiserLevelCallerBelow` (a supply read below a slot whose folds are above it), each with its twin `…Apart`.
+*Amended 2026-11-09 (#2377, #2359, the owner's decision): one below.* In the reading frame's graph the slots at and below a slot `p` are the slots at and below `p` and at and below each fold above it, `Up(p)` (§2.7), each by its words: `p`'s anchors (`Subtree.anchors` in a frame's own graph, `BelowAnchors.of` for a call's tree). **Every reader of a contract tree at and below `p` reads the tree at `p` and at each fold of `Up(p)`, never only the subtree at `p`'s words.** A callee's canonical words name the same slot in its caller, since places are memoised on a head and its arguments and nominal places do not merge, so a read at one slot misses only the folds a caller's instance adds, and `CallFolds` (above) is this rule in the caller's graph; a read below a slot misses the callee's own folds above it too. *One set.* `LevelTargets.of`, read off the suffix (*The folds*, above), is `Up(p)` (`Place.foldsUp`) or a superset of it. Both stay, and in a safety build with `-Downership-full-cross-check` each `of` makes `foldsUp` on an account of its own and checks that every path of it is in its answer (`UpCheck.agrees`). It fills `Place`'s memos and makes paths, so that build may number paths apart from one without the flag, as the flag's other cross-checks may; without the flag, runtime safety or not, no `of` checks, and a test build names and charges every path as a release build does. *The readers.* `Relation.instBelow` gives a key below each anchor (`BelowAnchors.of`), and drops one below another (`LevelTargets.coveredBy`), so no reader takes the prefix's key alone. `BelowAnchors.whole` widens the items of every key. `ReadOff.describeBelow` reads the prefix's key by its steps and each item of a fold's key all of it at the result slot and at every slot below it (`describeEach`): no steps from the prefix name a slot below the fold, and the result's own folds are other places. While a group is solved a fold's key delivers to `describe_whole`. A prefix that is itself a fold on a cycle with a middle names every level below it with its words, so its own key is read as a fold's is (`BelowAnchors.isFold`): `outer t = case hc t of Just (GP (GL (RW g)) _) → g` reads `hc`'s tree at `#Just.0#GP.0#GL.0#RW.0`, which is `#Just.0#GP.0⟲`, and its steps named one level of `outer`'s result (`run/SanitiserLevelCallerReadOffFold`). The readers that read a call's tree at a slot by its words and conclude something of every slot below it (`ReadOff.wholeAtoms` and through it `AtomGraft.atomsAt`, `Relation.uniformAtoms`, `ReadOff.callNode`) leave a slot with a fold above it to `describeBelow` (`BelowAnchors.foldsAbove`). A deep need reads each fold above its slot in the known code's tree, whole (`NeedFolds.of`); no program reaches that read yet that #2360 does not refuse first. `hc t = case t of GP x n → Just (GP x n); _ → Nothing` says `π1#1.0⟲#0.0#0.0` at `#0.0#1.0⟲#0.0#0.0`, and `outer t = case hc t of Just (GP (GL r) _) → r; _ → RL []` read `hc`'s tree below `#Just.0#GP.0#GL.0` by its words, so `outer`'s result said `k` nowhere and its caller edited `k` in place (`run/SanitiserLevelCallerReadOff`). Where `hc` says nothing at the read slot, the read of atoms said the subtree fresh (`run/SanitiserLevelCallerReadOffAtoms`). *A type variable's slot.* A plain arrival at a `var` slot is always open: `Put.arrive` marks the slot open, and so do the rows (`RowEnv`), so a reader below it meets it and `CallFolds`, which reads open arrivals only, misses none. Under runtime safety each function's result is checked when it is committed (`VarOpen.check`). Refused that a perfect checker accepts: an item of a fold's key is said at every slot below the result slot, so while it is live an edit of any list there is refused, though its objects are at the fold's levels only (#2383; no program of the s6q generator or the ledger meets it yet). Fixtures `run/SanitiserLevelCallerReadOff`, `run/SanitiserLevelCallerReadOffAtoms` and `run/SanitiserLevelCallerReadOffFold`, each with its twin `…Apart`.
+*Amended 2026-11-09 (#2353, #2377): every name.* Re-rooting a slot under another root maps it to every slot its objects reach: every route to a fold above the old root, and every level path of a join, never one route or one join name. The re-rootings are the read-off of a value's slots into a result (`Dests`), a holder's slots of a target (`HoldAt`), a parameter written out into a result (`RowEnv.identityInto`), a call's footprint read at a hold (`Later.footprintReads`, `Descent.cover`), a kept leaf's effect slots (`CondsOff`), a cell named below a position (`Cells`) and a type variable's subtree read on through a call (`ReadOff.describeCallWide`). A slot below `from` that folds at a level above it has no steps of its own from `from`. `cut t0 = case t0 of W ( W m, _ ) → W m; _ → E` over `type T = L (List Int) | W (T × Int) | E` reads `m` at `#W.0.0#W.0`, and `m`'s slot `#W.0.0⟲#L.0` holds every level of `T` from the second down. Its shortest route from `m`'s slot, `.0#L.0`, replayed at the result's `#W.0`, named the result's first level alone, `#W.0.0#L.0`. The result's own fold `#W.0.0⟲#L.0`, where the deeper levels land, read fresh, and `k` was edited in place. A cycle through a second type (`T = W U`, `U = Z T`), through three, through `R` of `G R`, and through a tuple, a record, a `Maybe` or a `List` inside the cycle are the same fact. `Slots.relsBelow` names every route: one walk from `from` and from an `ε` of its place together, step by step, each pair of canonical paths once. Both sides are finite, so the walk ends. A route that folds on `from`'s side and not yet on the `ε`'s is a name of its own, and a `⟲` in a name stands for every route around its cycle where it is replayed. A slot below a `from` that is inside a level is reached again by a route around the cycle, so it takes the walk too, never its own steps alone (`Dests.addPath`). A re-rooting from a root's `ε` has one route, its words (`Slots.relUnder`). A reader that needs a slot's words, not its result slots, reads each name (`Later`, `Descent`: the most any name reads; `Cells`, `describeCallWide`: all of the subtree when a name cannot be followed). Before this only `RefRead.levels` kept the rule (#2192). The second half, a `⟲` re-rooted at a join, which says every level path the join stands for, is #2197's, above. Fixtures `run/SanitiserLevelReroot` (a tuple in the cycle), `run/SanitiserLevelRerootMiddle` (a second type) and `run/SanitiserLevelRerootGeneric` (`G R`), each with its twin `…Apart`; mutation `reroot_one_route`. Cost, over every corpus and core root: the accounts rise 0.12% in all, and 167 of 19 543 declarations move; the most, `bench/corpus`'s `Codec.Decode.map5`, from 55 750 to 60 348, inside its source continuation (60 267 of 60 416) with no growth. Refused that a perfect checker accepts: three generated programs that master accepts, with no live read, now pass the summary-size limit their module sets (#2385).
+*Amended 2026-11-09 (#2354): a read below a join's name.* A deep read of a value is held whole as the symbol `↓p` (`Subtree.below`) when many object places lie below `p`'s place, and the symbol keeps `p`'s own words, a join included; written out, each slot is `Slots.canon`'s, so a join's level paths. On a family that is the common case: a list at the payload `X` absorbs every step, so `X` has objects without end below it. A reader in the frame meets the symbol through `Subtree.anchors`, which takes every name of `p` and of each fold above it (`Place.expandLevels`). A reader of a call's tree below `p` took `BelowAnchors.of`: `p` and its folds, each by its own words, never its level paths, and a callee's tree is keyed by level paths (*a slot written out into a result*, above). `type A0 a = L0 a | A03 (A3 a) | A01 (A1 a) | E0`, `type A3 a = A32 (A2 a) | A30 (A0 (List a))`, `type A2 a = L2 a | A20 (A0 a)`, `type A1 a = A11 (A1 a) | A12 (A2 a)` is one family. A walker `w0` writes every list below `#A03.0#A32.0#A20.0#A01.0#A11.0#A12.0⟲#L2.0`: `A1` has returned above `A2`'s first return there, so that `⟲` is a join, and one of its level paths is `#A03.0#A32.0#A20.0⟲#A03.0#A32.0#L2.0`. `hg t0 = case t0 of A01 (A11 (A12 (A20 m))) → A03 (A32 (A20 (A01 (A11 (A12 (A20 m)))))); _ → E0` says `k` of `A01 (A11 (A12 (A20 (A03 (A32 (L2 k))))))` at that level path. The read of `w0 (hg …)` below the join's name read the join's key alone, met nothing, and `k` was edited in place. So `BelowAnchors.of` takes every name of `p` and of each fold above it, as `Subtree.anchors` does, and the folds above each name of `p`: *One below* at every name. A name below an anchor already taken adds no fold, since `LevelTargets.of` closes over every fold it finds; taking its folds again read high folds whole and pushed three generated programs past their summary-size limit. A level path's key is not the prefix's, so it is read as a fold's is, all of it at each slot of the result below (`ReadOff.describeBelow`); `foldsAbove` is true for a join, so the readers of atoms leave it to that reader. A path with no join costs one read of a column (`PathInfo.joins`). The regular twin of the program, `L2 (List Int)`, was refused already: below a list of `Int` few places hold objects, so `below` writes the slots out by `canon`. Fixtures `run/SanitiserFamilyJoinBelow` and its twin `…Apart`; mutation `below_join_one_name`.
+A function at a family's payload is a value no label names, and it runs: `pf t a = case t of Wrap (Leaf [ f ]) → f a`, or `ap f a`, or `List.map fs λf → f a`. A slot at `X` is no function slot, since `X` is a `var`. A `⊤` keeps the value it was stepped from, its **origin** (§2.3.4), so a run of it runs what the payload holds: the origin's objects escape whole
+(`FnRun.expanded`), a caller's closure there has escaped, and a writer is refused `unknown` (§2.11.3). A `var` slot read by a run is the same fact reached without a step, as in `List.head fs` of
+`fs` at the payload, and only a payload holds a function, since code cannot call another type variable's value (`Want.fold`). Before this `pf` said nothing of `f`, and a writer edited what it was handed in place (#2069). Fixtures
+`run/SanitiserFoldFunction`, `run/SanitiserFoldFunctionApart`, `run/SanitiserTopOrigin`, `run/SanitiserTopOriginApart`.
+
+**A record alias's constructor** (#2056). `type alias Pt = { xs : List Int, n : Int }` declares a constructor of its fields, argument `i` being field `i` in declaration order, and `Pt k 1` is the record, at a `record` place, which has field steps and no `C#i`. So the walk builds a record of the fields those arguments name, a pattern `Pt ys _` takes the field's step, and a constructor used as a function hands each argument to its field by declaration, not by the order of the place's steps, which is the text's. Before this `(Pt k 1).xs` named no step, read as a scalar, and `k` was edited under it. Fixtures `run/SanitiserRecordCtor`, `run/SanitiserRecordCtorApart`.
+
+**A step no place names** (#2043). A family's base is not the only such step. `Q { r | a : List Int }` in a template drops its row, so `Q { b : List Int }` has a
 record place with no `.b`, and a schema member inside a nominal type is read through a template that cannot name its fields. A step a place
-cannot name is `⊤` at any place but `cross`, which holds no object, and a schema member in a template is a `var` place, as a fold is. Refused
+cannot name is `⊤` at any place but `cross`, which holds no object, and a schema member in a template is a `var` place. *Amended 2026-11-06 (#2057): a template no longer drops its row (*The row of a record*, below), so this is what remains: a schema member, and an argument the template's walk cannot read as a record, such as a knot of a cyclic type.* Refused
 that a perfect checker accepts: any write through such a step, over fresh data too (#2038). Fixtures `run/SanitiserUnnamedStep`,
 `run/SanitiserUnnamedStepApart`.
-*Amended 2026-11-05 (#2047):* an arrival read past an argument's fold reads empty, and an empty reading tells a caller the object is fresh, so
-the value at the fold is read whole: a parameter's deep, any other root's as `⊤` (`FoldRead.zig`), and an open arrival at a `var` slot is
-read deep whatever it says (`Subtree.readAt`); a read that runs past a fold is that fold's slot, in each arm of a choice (`FoldRead.prefix`). `f t c = if c then t else Leaf []`, whose result is wide, and `PW (PW _ x) _ → List.concat x`,
-whose own slot runs past the fold, are refused.
+*Amended 2026-11-05 (#2047), 2026-11-07 (#2214):* an arrival read past a step `X` cannot name reads empty, and an empty reading tells a caller the object is fresh, so
+the value at `X` is read whole: a parameter's deep, any other root's as `⊤`. An open arrival at a `var` slot is
+read deep whatever it says (`Subtree.readAt`), and a read whose steps run out at a payload is that payload's slot, in each arm of a choice. `f t c = if c then t else Leaf []`, whose result is wide, and `PW (PW _ x) _ → List.concat x` are read through their slots.
+
+**The row of a record** (#2057). `{ r | a : List Int }` is a record with a field the type names and fields it does not. A record place has one more
+step for those, the **row step** `…`, whenever its row is open: its child is a `var` place, and its slot, the **row slot**, is an ordinary object slot.
+
+- *What it means at run time.* A record value at such a place is a JavaScript object with the named fields and any others. The row slot stands for every object held by a
+  field the place does not name, at any depth: a slot no step below can name, so deep (§2.9.1). **Every object in a record is at exactly one of them**: a field the
+  place names is reached by that field's step, and any other field's objects are at `…`. So no object of a record is unnamed, and the argument is total.
+- *What it is related to.* `.a` and `…` are two steps of one place, so two distinct positions (§2.3.2): their objects are apart only where a selection says so. `up rec = { rec | a = List.push rec.a 9 }` keeps
+  `…` as an update's base holds it, so the write of `.a` asks `π1{.a,…*~}`, and `up { a = k, b = k }` is refused at the call.
+- *The step carries the names it excludes.* A contract's slot is relative steps, read at another record (§2.11.2), and the caller's record may name more. So a row step's payload is the **set of field names its place names**,
+  interned per module, by name in a block (§3.6). `…{a}` is printed `…`. At most one row step leaves a place, so nothing orders two of them, and it sorts after every field step.
+- *Reading a row at a caller.* `…` from a record place is each field step its names do not hold, and the place's own `…` if it has one; each read deep. So `π1…{a}` at `{ a, b, c }` is `.b*`, `.c*`; at `{ s | a, b }` it is `.b*`, `…{a,b}*`;
+  at a closed `{ a }` it is nothing, which is true: the record has no other field. At a `var` or `opaque` place it is that place's object, as any step a place cannot follow (§2.13.9). A built value reads the same way over its kids.
+- *A caller's step into a callee's row.* A row is parametric: `r` is one type, and a callee cannot move an object between fields of it. So a caller slot `.b` of a result whose callee says `… π1…` is `π1.b`, not all of `π1…`. **A row step followed by a field or row step is that step** when the names admit it, and names nothing when they do not (`π1…{a}.a`).
+  Reading a slot of a result tree (`Forest.atSlot`), a caller's `.f` the tree has no kid for, or a caller's row step, meets the node's `…` kid as an open entry at the kid's parent. So `idr { a = k, b = j }`'s `.b` is `j`, and `.b` of `idr { a = x, b = j, c = k }` holds nothing of `k`.
+- *A template.* `type Q r = Q { r | a : List Int }` substitutes the row as it does any parameter: the argument's fields join `a`, its row is the record's. An argument that is no record leaves the row open.
+- *An update.* `{ rec | a = x }` of a base at an open place keeps `…` as it keeps every field it does not write: a `record` value's kids are by step, and one is the row's, the base projected by `…`. So a whole read of the copy, a holder of it or a return of it reaches the row, and a read of `.a` does not.
+- *A pattern.* A record pattern names fields, so it takes field steps. A variable pattern takes the record whole, at a place with its row.
+- *A callback.* A supply is a tree as `res` is, read by the same reader: `appR { a = x, b = k } λr → List.push r.b 1` delivers `π1…` at the lambda's `.b` and a write reaches the actual's `.b`. A closure in a row is a function's slot in a caller's frame, where the type names it. A label below a parameter's root (`app rec o = g = o.g; g rec`) has no instruction at the call, so its supplies sit at the code's own type, which names what the code steps, and `.b` is a field of it. A code with a type variable in its own type has no such place: `{ a, b, t : t }`, or `wrC : { q | c : L } → L`, whose row is one. Its supplies sit at the label's origin, the callee's view of the function, and the row stands for the fields the view leaves out (#2172). Not where the view is a type variable's place for a supply, as `run2 : (a → b), a → b` is for every code it runs: such a place names nothing below it, so what the frame knows of the supply, a record twice in a tuple, was written as the leaves of a deep read at an open key (`ε… π1ε π1.a … π1.n.z`), at no level a reader can see, and a caller's `.1.n.z` appended to them named nothing (*An arrival's level*). That supply sits instead at the type the frame makes the closure at (`λq → o q`, `fwd o _`), else at the code's own, whichever first has no type variable below it, and is then written by its structure (`Virtual.make`, #2222). An open entry whose every arrival is so written, each part at its own key, marks nothing open at its own key: the mark opens every plain arrival there, and the callee's own plain entry at that slot (`ε π1ε π1.a …`) then became leaves at no known level again, which each wrapper of a chain read whole at every slot until the summary passed its limit (`ReadOff.factsOff`). A closure the frame does not make but has as a call's whole result (`mkg (unj o)`, `compose f identity`, `idg (mkg h)`; `Called.value`) is at that call's type, which is the frame's own; A virtual call's answer sits by the same rule as its supplies, at a closure the frame makes too (`identity` at `Model → Model`). A label's answer that a known code gives (`cb(π3ε)` of `compose@ε`, handed on to `f`) is a value too: the read-off writes it at an open supply entry by its structure, as it writes an argument (`SplitRow.plan`). Before, both kept a type variable's place, so the frame's record update reached the caller as the leaves of a deep read at `ε…` (`ε… π1.inner π1.inner.seen π1.inner.todo fresh`), and a caller's `.inner.todo` appended to them named nothing: an aliased list was taken as fresh (#2283). A closure whose type the frame has at no instruction, a function in a record a call returns or a virtual call's answer, keeps the origin's place. Fixtures `run/SanitiserEtaWideTuple`, `run/SanitiserEtaWideTupleApart`, `run/SanitiserGenericClosure`, `run/SanitiserGenericClosureApart`.
+- *A field step at a place that does not name it.* A caller's or a code's `.b` read at a record place with no `.b` and a row is at the row, `Replay.rowOf`: that is where the object is (*every object in a record is at exactly one of them*). No step goes on from the row's `var`, so `.b.x` stays there, and a read through it is deep. A built record read at a field no kid names reads its row's kid (`RecordKid.holds`); no program reaches that arm, and it is there so that `project` and `recordKid` agree. Past a row, a step can still find no place: a cast hands a code's `.b` a closed `{ a }` (`Js.to (Js.from x)`), or a tuple's `.1` a list. What such a step names is inside that place, so `Relation.Eval.project` reads every step of the place, deep (`Replay.inside`), at any place that holds objects. Not the place's own object: `xs : List Int` read at `.1` holds nothing, which is true, and `run/`'s cast fixtures rest on it. Compiler input reaches this, so it is a reading and never a panic, and it is `project`'s, not `Replay`'s. `Replay`'s other callers keep an empty as they did: `knownAnswer` then reads the contract, `FedCall.holdsAt` and `Loans.holds` then say *may hold*, `Dests` then takes the key's slot, `RowEnv` and `Canon` keep the arrival or the occurrence, `pathAt` is a demand's text, and `HoldAt` and `MovedReq`, which read a holder's own slots or a row's steps, add nothing. Before this such a read gave nothing, `Eval.callWriteFrom` took it for a crossing value and dropped the write as no demand, and a writer edited the actual's `.b` in place: 620 of the 1,500 programs of one generator trapped (#2172). Fixtures `run/SanitiserRowBelowRoot`, `run/SanitiserRowBelowRootApart`, `run/SanitiserRowWildBelowRoot`, `run/SanitiserRowWildBelowRootApart`.
+- *An arrival's level.* **A reader appends a caller's steps to an arrival only where the arrival stands at the entry's level: a step below the entry's slot is the same step below the arrival's. Where the level is not known, the arrival is read whole: all of it, deep, at the caller's slot, with no steps appended. The level is not known in two cases: at a family's payload `X`, for every arrival, since one place stands for every depth (*A family*, *The exit rule*; `Subtree.wholeAt`); and at a supply's open entry or a row's kid, for an arrival the read-off could not write by the value's structure (below; `Forest.wholeAtRow`).** This is the one rule for a whole read of an arrival; §2.1 states it here only. A reader of an open entry or a row's kid appends those steps to every arrival there, and an arrival's words do not say its level. `app : { r | a }` has `… π1…`. `app rec.n o` gives `… π1.n…`, at the row's level: a caller's `.z` reads `π1.n.z`. `app (idr rec) o`, where `rec.n : { s | x }`, read the row deep and also gave `… π1.n…`, one level too low: a caller's `.n.z` read `π1.n…` and `.n.z`, which names nothing, so the read was empty and the write was dropped. The two contracts are one text, so no test of an arrival tells them apart. A slot that ends in a row is therefore no evidence of a level, and neither is an open entry: `.t… π1.t.0 π1.t.1`, a tuple's objects at the tuple's open key, read a caller's `.t.0` as `π1.t.0.0`, since a tuple has no object at `.t` for a step to go on from. Only the read-off, which has the value, knows. So:
+  - *The writer keeps the level where the value has structure.* At a callee's supply entry that is open or ends in a row, the read-off writes the argument by the argument's own structure (`SplitRow`, `ByStructure`), never as the leaves of a deep read. A row at a record is each step of the record the row holds, for every value: a parameter's record, a built record, an update, a choice, a call's result. A field goes to its own key. A parameter's position with an object at its slot is one arrival at that key (`π1.b`, the slot itself, so a later `.b.0` reads `π1.b.0`). Anything else is described by its place, each part at its own key, as a direct label's argument is (§2.10 *Read-off*), and that includes a tuple or a constructor, which has no object at its slot. The row's own step stays at the entry's row word: `Trees.rowKid` reads one row kid, and a second one, `…{a,n}` beside `…{a}`, excludes `.n`, so `.n` read nothing there (`V4`). Those parts are written below the supply's key, which a result list and a subscription carry in a field of their own, never packed into another number (`SupplyKey`), because the place they are described at is the value's and has no path from the supply's root.
+  - *The reader gives the suffix up where nothing says a level.* An arrival with no record to walk stays at the row's kid. If its slot ends in no row it is read whole (`Forest.wholeAtRow`, in `Forest.atSlot`, `feedBelow`, the walks to a key's prefix, and a member's draft and what it gains), and the read-off writes it deep, because a whole read of `π1.n` that stops at the record's own object does not reach `.n.z`. Whole reading is sound only when it is deep, and it costs what it reads: a read of `.c` also reads `π1.b`. That is why it is the fallback. At a family's payload (#2214), the rule's first case, this half has no writer half: no writer can keep a level there, so every arrival read at `X` is whole.
+  - *A level is not a precision choice.* Reading whole where the writer could have kept the level refuses what the closed twin accepts (34 programs of `h9`, by lambdas and wrappers), and appending where the level is not known loses the read, which is unsound. An arrival by structure and a read-off arrival at one slot differ only in `path`, so `Contract.arrivalLess` orders by it: `Forest.merge` takes two arrivals neither of which is less as one, and two that are not `eql` were added again each round, until `ownership_summary_size` (`L14nestedList`, an `ev` that passes `rec` to itself).
+  Fixtures `run/SanitiserRowWiderCaller`, `run/SanitiserRowWiderCallerApart`, `run/SanitiserRowOneKid`, `run/SanitiserRowNestedLevel`, `run/SanitiserOpenTupleLevel`, `run/SanitiserRowConverges`, each with its twin.
+- *A row of another's names.* A caller's `…{b}` at a node of `.a` and `…{a}` holds `.a` too: `Forest.atSlot` reads each kid the word holds, whole, as well as the row. So does a row read at a node with a kid of that very word: a supply at a code's origin reads `…{a}` where `.t` and `…{a}` are kids (`f2 rec o = f1 rec { g = λq → o.g q }`), and the object at `.t` is that row's. Fixtures `run/SanitiserRowWiderCaller`, `run/SanitiserRowWiderCallerApart`, `run/SanitiserRowChain`, `run/SanitiserRowChainApart`.
+- *What a contract says.* `idr rec = rec` is `res ε π1ε, .a π1.a, … π1…*`. A reader of `.status` still reads `π1.status` and nothing else; a whole read of `rec` reads `…` too.
+
+- *One comparison, and one rule per reader.* `…` and `.b` are unequal words and may be one object, so a slot's words are compared in one file: `SlotWords.under` (how much of a caller's words an entry covers, a row reading the step after its parent), `SlotWords.overlaps` (one slot at or below the other, a row read at the other's steps), and the two that say a row changes nothing: `SlotWords.same`, an identity, and `SlotWords.startsAt` and `SlotWords.endsAt`, for two slots of one frame or where a miss only keeps a fact a hit would leave out. `rules_test` refuses, by syntax, in `src/own2/` outside a list of files with no slots: a `std.mem` compare or search of anything but bytes, reached by name, by an alias of `std.mem` or of the compare, by `@field`, or split over lines; bytes that are a cast of words (`@ptrCast`, `asBytes`, `sliceAsBytes`); a slice of a run as a fixed key; `std.meta.eql`; a deep hash; and a `HashMap` written with a `[]const u32` key on its line. Each has a named exception for what is no slot (a fixed key, an id list, a whole stored selection), and an exception that excuses nothing fails the rule. So the obvious compare of a slot's words must name one of the five. The rule catches spellings, and it proves nothing: a type alias of a key, a `std.mem` reached through a struct, a hash map's own context, a hand-written loop over words, a compare of two `Rel` ids (`a.slot == b.slot`), a word to a place (`Place.child`, `extend`) and `Forest.at` pass it. The loops, the ids and the places are decided by reading them, and the last by `kid_readers`. A reader that keeps a hash of a slot's words (`PlainReach`) reads by `SlotWords.overlaps` when a row is among them, because a miss there relaxes the check. The rest is by reader. A reader that walks a caller's words down a callee's tree takes `Trees.rowKid`, which holds the row's names, so a read of the row is no read of a field it excludes; `rules_test` names the files that read a kid by a word, so a new one decides too. A reader of a row step and the step after it takes `SlotWords.collapse`. A reader of a built record's kids takes `RecordKid.holds`: `project`, `Captures`, `recordKid`. A `⟲` read through a row stays at the record's place (`LevelCycle.of`): the row step names the field after it. A step a frame's place has no child at in `Graft`'s fold keeps its occurrences, which are read at the caller; `Graft`'s other readers of steps refuse a row step and take the general path. A slot's draft holds arrivals, never a node, at a row (`Put.emitPart`).
+- *A selection moved onto a wider record.* A condition moved to a caller by its steps (`MovedReq`, §2.11.2) reads a row at the frame's record, by `Replay`, as any caller does: `π1…{a,z}*` at `x : { a, z, b, c }` is `π1.b*`, `π1.c*`. Copied as words it was a slot that overlaps the `.b` the same selection names, so one object was asked apart from itself. A condition renamed whole (`CallGraft`) needs no reading: its callee's and its caller's places are one place. A supply passed on at a site that names more (`ReadOff`) reads the same way, each of the row's steps paired with the argument's own step, so `app`'s `.b` is `π1.b` and not the whole row.
+- *A result's row is counted.* A call that does not vouch for a one-entry result is read through what its slots come from, except a slot whose arrivals are one set (#1710). A row is not such a slot (`OneSet`): a caller reads a row at its own steps, each on its own, so what a cast put at two fields of a row is two entries there, and a row's arrival is asked deep. An open record costs no more here than a closed one.
+- *Its limit.* A row read at a wide record is every field it leaves, each read through a contract, so a call at a record of about 2 000 fields passes a declaration's allowance and fails with `ownership_summary_size`, loud and named (§4.4).
+
+*Why it is sound.* Take a record `o` at a place `P` of a callee, called with `o` at the caller's place `P'`, whose names hold `P`'s by typing. Any object below `o` is below a field `f`. If `P` names `f`, the callee's slot `.f` reads it at the caller, as before. Otherwise it is in `γ(π…)`, which the caller's reading makes `.f` of `P'` deep. A write the callee makes through `…`, an escape, a read, an arrival and an occurrence all instantiate by that reading, so each reaches every object the row can hold (O1: a holder is added, never removed). The narrowing of a caller's `.b` to `π1.b` removes only objects of other fields, and it rests on parametricity: a function of type `{ r | a } → { r | a }` holds no operation that moves one field of `r` to another; a callback, a `foreign` and a worded row have their own arrivals at the result, which are read as they are. Refused that a perfect checker accepts: any two objects of one row asked apart from a named field when only one of them is written or held, as the row is one slot; a field a code with a type variable in its own type writes below a parameter's root, which is a write of its whole row at the origin's type, so `.c` is reached by a write of `.b` (#2174); and a write of a row's object reached by a family's payload (§2.1). *Rejected:* reading an open row as a `var` place. It refused 17 positions v1 accepts, and because an update copies kept fields from the place's steps, it lost what the update kept (`RecordUpdateEscapes`). The row is a step, so the named fields keep their slots.
+Four whole reads that a closed record meets reach the row too, and are refused where a perfect checker accepts: a closure holds what it captures whole (#2136); a `case` reads its whole scrutinee (https://github.com/canassa/beni/issues/2140); a callback's answers condition asks the whole element (https://github.com/canassa/beni/issues/2141); a function a lambda reads from a supplied record is unknown (https://github.com/canassa/beni/issues/2142). Fixtures: `run/SanitiserRow`, `run/SanitiserRowApart`, `run/SanitiserRowAcrossModules`, `run/SanitiserRowWide`, `run/SanitiserRowWideApart`, `run/SanitiserRowClosure`, `run/SanitiserRowClosureApart`, `run/SanitiserRowSetter`.
 
 **Identity.** Initial construction uses a dense `by_var` memo for structural source nodes and the adapter's
 `(head, argument places)` memo for nominal applications. Each source graph node and outgoing edge is visited
@@ -332,6 +425,7 @@ place holds none; its object slots are below it.
   steps. It is one module table, filled once per path when first asked, and charged to every account
   that reads it, at the entry's stored fill cost on that account's own first read (§4.1, *A module table's
   entries*). A slot that holds a `var` place stands for anything below it.
+- **The row slot** (§2.1, *The row of a record*) is an object slot at a `var` place, so `below` holds it and every reader of `below` needs nothing more.
 - **Relative steps.** A contract (§2.10) names a parameter's or a result's slot by its step words from the
   root, `π2#Node.0⟲#Node.1`. Constructor steps are `(ordinal, argument)` pairs and field steps are field
   names, so the words mean the same in every module (§3.6).
@@ -411,7 +505,7 @@ A **root** is a source of a value in a frame:
 | `cb L` | the result of callback label `L` (§2.11.3): a call of a function this frame was handed |
 | `site ι` | the object built by literal, record, constructor-record or lambda instruction `ι`, one per activation |
 | `fresh k` | the objects call `k`'s callee allocated (one atom per call site: one allocation is one identity at every slot) |
-| `shared d` | the top-level value `d` of some module; never written (`top-level`, §2.8) |
+| `shared d` | the top-level value `d` of some module; a write of it is refused (`top-level`, §2.8), and a cell it holds is written only behind its barrier (§2.13.7) |
 | `⊤` | unknown provenance; never empty, and a write to it is refused `unknown` |
 
 A **position** is a projection of a root by the source: `(root, parent position, step)`. A step is a plain
@@ -473,6 +567,9 @@ A value is an entry of the walk's value table:
 | `alt` | `choice`, `arms` | one value of several, by the arm that ran (§2.3.5) |
 | `shared` | `d` | a top-level value |
 
+*Amended 2026-11-06 (#2143, #2149): as built, no value has a `family`.* `Walk.Walker.project` sets one only from one, so every
+position names its step exactly, and a `⟲` or a `[*]` is a position of its own slot. §2.14 reads no family.
+
 *Amended 2026-11-03 (#1713): a top-level value that holds no object.* A reference to a parameterless
 declaration whose contract returns and says no arrival at any slot (`Dict.empty`, which is `Dict Leaf`) is `scalar`,
 not `shared d`: there is no object to name, so a write a callee makes of a slot below it (`#Dict.0#Node.2`, a path
@@ -494,8 +591,8 @@ The **leaves** of a value are its objects, each said once:
 | `ref(root, position, slots, tags, at_position)` | the objects at `slots` (a slot set) inside the subtree at `position` of `root`. `at_position`: the leaf is the position's own storage only (a shallow write target) |
 | `site ι`, `fresh k` | the atom's objects |
 | `shared d` | the top-level value's objects |
-| `⊤` | unknown objects |
-| `host` | objects JavaScript made, or beni objects that escaped (§2.10, *host objects*): a `foreign`'s unknown result, or an escaped object a callee answers |
+| `⊤` | unknown objects. With an **origin** `v`, a value of the frame: objects inside `v` that no slot names |
+| `host` | objects JavaScript made, beni objects that escaped (§2.10, *host objects*), or what a top-level value's call answers and no block names (§2.11.1): a `foreign`'s unknown result, an escaped object a callee answers, or such a call's result |
 
 A deep read of a value reaches every leaf of it: for a `ref`, `below` of its slot, a symbol `↓p` past
 `below_min` slots (§2.3.1). **Shallow storage and
@@ -533,6 +630,27 @@ node. The slot domain now does the same:
   before an evaluation reads contracts. Such a storage is the set's element `recons ι` (a leaf of its own
   kind): a reader replaces it with the base's storage when the evaluation says the prepend may re-cons,
   and with nothing otherwise. The rest of the set is the same in every evaluation.
+  *Amended 2026-11-09 (#2325):* **When a prepend may re-cons** (`Recons.zig`). Core's `cons` answers the base's
+  array only when the item put in front is `Js.same` as the element stored just before the base's view. The
+  evaluation says no in two cases, and yes in every other.
+  1. *Made after the base.* Every object the item reaches was made after the base's value was obtained (a
+     literal's site, a call's fresh objects at a later point). Such an object is no element of the base's array.
+  2. *Computed by the prepend.* The front before the spread is computed by the prepend's own instruction, so the
+     frame names its value nowhere else, and the base is computed with no reference to it. A list, record or tuple
+     literal there is a new object, and the walk gives the prepend no base storage at all. A call there is marked
+     on the value (`Recons.frontFlag`), and the evaluation takes it when the item is that call's whole result, a
+     list or a record, and its own storage expands to that call's `fresh` atom alone. A callee that kept the
+     object says a `host` arrival beside `fresh` (§2.10), and one that may hand an argument back says the
+     argument's arrival: both stay yes.
+
+  Rule 2 asks nothing of the base, and it must not. An element stored before a view is named by no contract and
+  by no slice of a built list: `hide v s = case [ v, …s ] of [ _, …rest ] → rest` answers `[*] π2[*]`, and the
+  array behind its result still has `v` before the view, so `[ v, …hide v s ]` re-conses. So "the item meets
+  none of the base's elements" is not a sound test: the base's elements are not the array's. A constructor
+  application is not taken by rule 2: a type of one constructor with one field is its field in a release build
+  (`backend.md` §9), and `Js.same` compares a scalar by value. A tuple that a call answers is not taken: it has
+  no storage to ask. Fixtures: `ownership/PrependFresh` (`bikeWars`), `run/SanitiserPrependFront` (accepted) and
+  `run/SanitiserPrependFrontHeld` (refused); mutants `recons_never` and `recons_front_any`.
 - **Reading.** A deep read of a value is its set's elements, one leaf per route with the reader's outer
   tags merged in (a route that conflicts with them is dropped); a `many` element is two entries of the
   distinct check (§2.9.3). A **pass** that reads many values' leaves for one purpose (the read-off's deep
@@ -550,6 +668,14 @@ node. The slot domain now does the same:
   deferred storage, and the pass skips a node without it (a read reads parameters' objects only), so a
   tower of literals costs its parameters' leaves, never its atoms. A pass never fills what is kept: an
   instantiation or an expansion (§2.11.2) made under it is made whole.
+
+*Amended 2026-11-05 (#2069): a `⊤` keeps what it lies inside.* A step no place names (§2.1) gives a `⊤` whose origin is the value it stepped from, and the origin is part of the leaf,
+so it goes wherever the value goes: into a record, a literal, a cell, a capture, a callee's argument. A `⊤` on the value alone was lost at the first of these, since `project` makes a leaf per read.
+A write of it stays `unknown`, and an overlap stays `may`. Three readers read through the origin, each at its deep leaves under the leaf's tags, the rest of its use being `⊤`'s as ever:
+
+- **A run** (`FnRun`): every object of the origin goes, whole, wherever its slots stop, since no slot says which one runs. So a step a record place cannot name (§2.1, *A step no place names*) is covered with a fold's.
+- **A read-off** of a result or a supply (`ReadOff`): the `⊤`'s arrivals, and the origin open at that slot, so a caller that runs `pick t` reads its own argument there. Sound by O1: a holder is added, never removed. Precise as before, since a `⊤` result already overlaps everything.
+- **An escape** (`ReadOff.paramEffects`): the origin's objects escape with it, or a caller's closure handed on through a cell would be nobody's. A write of a `⊤` adds no write effect: it is refused where it stands.
 
 This is the value's representation, not a memo: a set is made exactly once, when its value is, and stored
 in a column of the value table by the value's id (§3.3).
@@ -725,7 +851,7 @@ pre-pass (§2.12) as a two-arm region, so it has arms in this tree.
 
 ### 2.6 Transfer rules
 
-*Amended 2026-11-02 (#1685).* `Transfer.eval` is now `Eval.eval`, one case per BIR tag over the values of
+*Amended 2026-11-02 (#1685).* `Transfer.eval` is now `Walk.Walker.eval`, one case per BIR tag over the values of
 §2.3.3; its value table, not a shape, is what each case returns. The table's rules stand with these changes:
 `local`, projections and patterns give positions (§2.3.2); `lambda` and `let_def` with parameters are codes
 (§2.11.4); `call` and `method_call` instantiate a contract (§2.11.2), or apply a label (§2.11.3);
@@ -853,6 +979,10 @@ being read at which `extend` puts what the use reads.
   *Amended 2026-10-30 (#1253):* a fold target is now `a⟲` for `a` a first return (§2.1), which may be below `p`
   or above it, so `hits` tells what is below a path by prefix; and a sealed first return folds nothing
   outside itself, so `hits` does not walk its steps.
+  *Amended 2026-11-09 (#2377, the owner's decision):* `Up(p)` is the one set of the folds above `p`.
+  §2.1's *The folds* (`LevelTargets.of`) reads it off the suffix, a superset, checked against `Place.foldsUp` under
+  runtime safety, and every reader of a contract tree at and below `p` reads `p` and each fold of `Up(p)` (§2.1,
+  *One below*).
 - **A `call` use's node is replayed in the caller's place graph**, as the graft replays it (§2.10, *Read-off*;
   `Walk.Graft`): from `q`, a step that `extend` folds out of the path being built, and a callee `⟲` at `p`,
   which lands at `levels(p)`, are exits with the callee node they lead to, and the cursor reads on from there. The
@@ -951,6 +1081,19 @@ a reader asks for it, once a set. A chain of n leaves, each over the one below p
 level and not Σk items: #1146's chain of knots through calls and #1130's 400-call chain read at its end are
 linear (`build_test.zig`). Charged: a node made or found is one `set`, a pair of nodes a union meets one
 `inspection`, a key listed one `edge`.
+
+*Amended 2026-11-10 (#2412): a call that answers only fresh objects.* A call's leaf whose callee's settled
+result tree has §4.1's fresh-only certificate (`Trees.Table.only`, every arrival at and below its root
+`fresh`) comes from the call's one atom and nothing else: every arrival a read of any of its slots can meet,
+one open above the read's prefix and one said at a caller's fold included, is `fresh`, and a `fresh`
+arrival is that atom at every slot (§2.10). So its one kid in the walk is that atom (`Eval.freshOnlyAtom`,
+one `inspection`), never its expansion, and its keys and facts are the expansion's. Not for a supply's leaf, a
+member's draft, a pessimistic contract, an empty tree, or a leaf with a slot behind a cell's `◆` (what a
+store put there is no arrival; `close` reads it when the expansion names nothing). Where the expansion would
+name nothing the atom is one key more: a holder more, never one less. Before this, `demo` of §7.6 item 6's
+WideCallbackResult keyed its holder of `use`'s N×M answer by one item per slot (`feedTree`): 33 578 records
+at N = M = 64 and `ownership_summary_size` from 128. Multiplicity is no part of a key, so the shortcut is
+exact here; the distinct check, which counts entries, takes it only inside a vouched block (§2.9.3).
 
 **The holder index and its sweep** (#1714, 2026-11-02; #1214's live chains, restated on slots). Step 5 asks
 only the holders that are *live at the demand*: bound before its point and used after it (`Liveness.lastUse`).
@@ -1127,6 +1270,14 @@ was pending at, compatible with, not read one by one for, and answers `under` fo
 each push met every earlier push as a pending operand: sib n = 10 / 80 cost 1 990 / 73 040 demands' records, now
 1 526 / 13 803.
 
+*Amended 2026-11-10 (#2449): a block's result.* A block `let … in e` has `e`'s value. The walk put `e` on the
+stack for its consumer, the block, and the block took the value and left the operand there. So the result of
+an `if` arm that has a `let` of its own stayed pending to the end of the frame, and every later write of what
+it held was refused `held-operand`: `( first, s2 ) = if t then ( ( shake, s ) = roll seed; ( List.push xs
+shake, s ) ) else …` followed by `List.push first 0`. Now the block removes its body's operand when it takes
+the value (`Walk`, `.let`), as a `case` removes each arm's. From there on the block's own instruction is the
+operand, while its consumer waits. Fixture `ownership/ArmLetResult`; mutant `block_result_pending`.
+
 **The escape index** (#1714, 2026-11-02). Step 2 reads the escapes through an index, never by a scan of
 every escape per target. Escapes are bucketed by their leaves' base keys, each bucket sorted by point, with a
 tree of the least `rank₂` over each range of it. For an escape `x` before `p`, `x` is compatible with `p`
@@ -1260,6 +1411,20 @@ reference's slots lose the plain ones' at its route by `Subtree.without`. Withou
 (§2.3.1) read a family more coarsely than its slots written out: the deep projection gave the object at
 `[*]#0.0` apart and the plain one gave it again, and the check refused `incLabels [ Rose [] [], Rose [] [] ]`.
 
+*Amended 2026-11-10 (#2418): a call's mixed condition is instantiated once.* Where a check holds apart and
+plain entries of one call, it asks the callee's `res_cond` with the occurrences that arrive at no plain slot
+marked apart (`PlainReach.instCondMixed`). The check asked it again at each round in which the call's group
+gained entries, and each asking instantiated the condition on the call's arguments again, which is a check of
+the call before it. So a chain `s_k = keep s_(k-1) v_k`, where `keep` answers a record of its argument's
+fields with one list field pushed, cost 2ⁿ checks: 4 324 records at 4 calls, 48 571 at 8, and
+`ownership_summary_size` at 12, with no write refused. The value is now kept by call, mode, `keeping` and the
+marked selection for the evaluation (`CondOnce`), as `instCond` keeps the unmarked one by call and mode. A
+strict check that hoped hopes again when its value is taken, and a value computed under a cycle's cut is kept
+as `instCond`'s is (§2.9.2, *A value under another cut*). The chain is 10 731 records at 8 calls, 38 264 at
+16 and 147 163 at 32, growth 0: the growth of the chain that pushes onto a plain list. Fixtures:
+`ownership/StateChain` (12 calls, checked at the default allowance) and a counted test at 8, 16 and 32 calls;
+mutant `mixed_memo_off`.
+
 #### 2.9.2 The one relation
 
 `overlap(x, t)` of a holder's leaf `x` (deep) and a target leaf `t` answers **no**, **under** a condition, or
@@ -1295,7 +1460,49 @@ reference's slots lose the plain ones' at its route by `Subtree.without`. Withou
    the label's own condition (its supplies' elements distinct, its function apart from them) already keeps
    them apart.
 
-The relation is computed once per pair of leaves per walk and reserved before work.
+The relation is a row per pair of leaves per walk, solved as §2.9.2 says, and reserved before work.
+
+**The fixed point of the pairs** [#2146]. The steps above are one equation per pair, and the pairs a pair reaches
+can reach it back: a fold's supply and its answer are `S → [ init, A ]`, `A → [ S, q ]`. The relation is the
+**least fixed point** of those equations (§2.11.3), so a depth-first read that cuts a pair met again has a partial
+value everywhere below the cut. At `(A, t)` with `t = q`, the read of `(S, t)` reaches `(A, t)` again, and that
+`no` is `S`'s value only until `A` is done. Kept, it answered the next read of `(S, t)`, whose true value holds
+`q`, so which pair was asked first decided the verdict: `w = ( r.0, r.1 )` over a fold's two-field accumulator
+wrote in place under a live reader, and the same program with `w = ( r.1, r.0 )` was refused.
+
+The relation is solved by one depth-first walk that finds the equations' strongly connected components as it goes
+(`Pairs.zig`, Tarjan's algorithm). Rows are numbered in the order they are entered. Each row keeps the value it has
+so far; a row read while it is open, or closed but unsolved, gives that value and passes on the lowest number it read.
+A row that read no number below its own is its component's head, and it walks the component again until no value of
+it moves. The number is not the row's depth: a closed member's low is a depth a later sibling can stand at, and by depth
+that sibling passes for a head, with a value made under a cut (`H → [ A, C, t ]`, `A → [ H, B ]`, `B → [ A ]`,
+`C → [ B ]`: `run/SanitiserPairCrossEdge*`). `may` is the top: a head that reaches it stops at once and forgets its
+members, which saw less.
+
+- **Where the equations are joins** (every step above but `keeping`'s), they are monotone, each value only joins
+  upward over a finite lattice, and the walk ends in the least fixed point, whichever pair it met first.
+- **Where they are not.** `AnswerKeep.kept` turns a `may` into `under` the function's `fresh`, so a larger value can
+  map to a smaller one: its equations are not monotone and have no least fixed point. The walk **accumulates** there,
+  joining each pass into the row, and it stops at a post-fixed point: no equation asks more than its row holds. Which
+  post-fixed point can depend on the order the pairs are met. That is precision, not soundness. A model of 15 000
+  random systems with `kept` edges, 12 orders each, has 51 order splits, and of the 1 807 980 equations it checked none
+  asks more than its row. Its order sensitivity is tracked with #2160.
+- **A value under another cut.** A pair's equation may read a call's separation (`apartIn`), and `instCond` reads `no`
+  on a cycle of its own and keeps what it made. A solved row can rest on that, so a row is free of the relation's cuts,
+  not of that one: sound, since each reader of `no` has its own route, and order-sensitive as #2160 says.
+- **What is kept.** `Pairs.solved` is a retained table: computed answers, kept across queries for an evaluation and
+  dropped at the next outer query after a key grows (§2.12), since a key that grew changed what a leaf expands to. A row of a walk is not kept in
+  any form: a value enters `solved` when its head has solved its component. **It is kept by the owner's decision
+  (2026-11-06), an exception for this table only**: the rule that caches go stands for every other.
+- **Why it is kept.** Two measurements of the alternatives. With no rows, cutting only the pairs on the path is correct
+  and exponential: `x_k = pick (id1 x_(k-1)) (id2 x_(k-1))` passes its account at n = 20. With rows per query, each demand
+  walks again what the last solved, so `y_k = pick c y_(k-1) (List.push z k)` is n²: continuation 69 564 at n = 200 and
+  760 296 at n = 800, against 29 369 and 119 501 here, and the flat-cost test fails. Removing it needs a design that
+  holds no state between demands and is still flat on that chain; none is known.
+- **A query.** A read made while another runs (a call's separation inside a pair's equation, a delivery) has a walk
+  of its own: it reads no open row of the other.
+- **Cost.** Each pair once, a component once more per pass that moved a value. Core's heads settle in two passes, the
+  second only to confirm what the first found.
 
 #### 2.9.3 Non-duplication: the distinct check
 
@@ -1330,6 +1537,23 @@ its own (`Relation.Eval.readAt`), so it is a second entry, as the kids it came f
   over `.0` and `.1`, and claimed `nondup yes` while `dup` is `no`. A call that does not vouch for such an entry
   at a type variable's or opaque slot is `no` outright: the arrivals there are one set, so `xs` twice inside a
   cast is one leaf and expansion cannot count it.
+  *Amended 2026-11-10 (#2413):* a subtree held whole, `↓p` (§2.3.1), is such a set only where its slots
+  written out would be: below `p` a family (a `[*]` or a cycle that holds an object, so no finite list of
+  slots), or a place no step below names (a `var`, an opaque or a function place, `Place.Below.wild`, set
+  with the strongly connected components; a function's too, as §2.9.1 makes its occurrence deep). Otherwise
+  `below(p)` is a finite set of nameable slots that is `↓p` only because it has more than `below_min`, and
+  the call's group is expanded through it (`BelowAnchors.whole`, the callee's arrivals at and below `p` at
+  their own slots, each item an entry) as it would be through the written-out slots (`OneSet`,
+  `PlaceBelow.countable`). Before this, a call that answered 16 slots or more was `no` outright: §7.6 item
+  6's WideCallbackResult with fresh leaves refused `demo`'s push from N × (M + 1) = 16 (`run/WideCallbackFresh`;
+  its supplied twin, `run/WideCallbackSupplied`, is refused, the parameter met at two fields).
+  The caller's places are not enough: the expansion reads the callee's tree, and an arrival the callee says
+  open (by structure, at a slot no step below names in the callee, §2.10) is one item for every slot below it,
+  one entry, which nothing counts. So the call's tree must say nothing open at, below or above `p` but a
+  label's answer, and nothing at a caller's fold (`Eval.countsBelow`, one `inspection` a node): a label's
+  answer is a call's leaf the check reads again, by this rule. `ownership/core/WideCastSubtree`: `castG`
+  answers one list at all 16 fields through `Js` (`ε…` open, `nondup no`), and a reader of `↓ε` that counted
+  the caller's slots claimed `nondup yes` and edited a list another field still held.
 - *Amended 2026-11-02 (#1711):* **a callback's answer** (a `cb` leaf, or a passed-on label's answer) is the
   unknown code's: any object its caller reaches — what the label was supplied, the code's captures, the caller's
   other arguments, another answer of the same code. It is apart from no other entry but an alternative to it or
@@ -1342,6 +1566,10 @@ its own (`Relation.Eval.readAt`), so it is a second entry, as the kids it came f
   conflict and are not merged, so an atom an `else if` chain reaches through D arms costs D, never D².
 - When a call's group meets another root's, the latest call is expanded into its arguments' entries (one
   level), which form one **block** the call has vouched for, and the check runs again.
+  *Amended 2026-11-10 (#2412):* in a block, a call whose callee's result tree is fresh-only (§4.1) expands to
+  its one atom (`EntryExpand`): every leaf its expansion names is that atom, and a block keeps one entry of a
+  leaf and compares none of its pairs, so the block is the one it would have made, in one record and not one
+  per slot. An unvouched expansion (the next item) writes every item out: there an atom met twice is `no`.
 - A call's group of two entries or more whose instantiated `res_cond` is `no` is expanded the same way, but
   as no block: the call has vouched for nothing, so its parts are compared through what they come from, each
   on its own (as §2.9.2 step 3 does for one pair). Refusing there refused a write of one field of a record a
@@ -1458,6 +1686,7 @@ returns, under the candidates of its group (§2.12), and validated by a separate
 source's own projections, so two distinct positions are two places in one structure, and their objects are
 distinct exactly when the root's separation says so. Leaves never forget a provenance: unknown provenance is
 `⊤`, never an empty set, and a call's leaf is expanded to its arrivals whenever it meets another root.
+*Amended 2026-11-06 (#2143):* this paragraph is the argument's outline. §2.14 is the argument, and §2.14.3 says what an empty set may claim.
 
 ### 2.10 Contracts
 
@@ -1593,7 +1822,7 @@ its own (§2.3.4), and never `⊤`. An imported `foreign` is read this way too: 
 importer applies, so the importer reads its words, or their absence, itself. A parameterless `foreign`
 (`Js.null`) is a `host` value. `lent` and `lentoptional` results, and every other source of `⊤` (unknown
 code's answer, a worded declaration that is not a `foreign`, a declaration past its limit, an imported one
-with no contract), stay `⊤`.
+with no contract), stay `⊤`, except a called value's (§2.11.1, #2132).
 - **Why it holds.** A `foreign` body is JavaScript. It reaches a beni object in three ways only: through an
   argument, through what an earlier `foreign` call kept, and through what a beni callback that it calls
   answers. An argument with no word, or `escaped`, escapes deep at the call (§2.4, boundary rule 6); a
@@ -1671,6 +1900,9 @@ report, F4). Master's v2 printed a shared subtree as `.1 = .0`. The contract bec
   540 000 records against the 215 000 of slots written out. The lazy reader must keep a call's cost flat in
   its argument's width (tests 151, 155, 171) without moving `Schema.shapeOf`'s row past today's. If it
   cannot do both, the choice is the owner's.
+  *As built* [#2035]: a label's answer read whole at its own place, its subtree acyclic, is one open arrival
+  `cb L`, deep (all of the answer, at every slot by its steps), never one `cb` entry per slot below: `h f =
+  { a0 = f ⊤, … }` over an M-field answer is N nodes, not N × (M + 1) (§7.6 item 6).
 - **The read-off describes a value once per place.** `describe` (§2.10 *Read-off*) gives a node per
   `(value, result place)`, not per result path: a value read at a place is described by the place's steps,
   so a value of a doubling type is k descriptions. A call's leaf is described by the callee's result tree
@@ -1782,6 +2014,39 @@ declaration of the module checked before (its contract); a worded declaration (i
 imported declaration (its published contract, §3.6, or the pessimistic one); a constructor; a derived or
 user `eq`/`compare` that `Dispatch` names (§2.13.13); a function **value** (§2.11.3–4). A call whose result
 and arguments all cross is harmless: no contract is read.
+
+*Amended 2026-11-06 (#2132): a published contract is a call's only at the call's arity.* A declaration with no
+parameters, called with arguments, is a function value, and what it publishes is what its body answers: `res ε fresh`
+for `mk = Pt`, arity 0, which says nothing of what a call does. Read as the contract of `Lib.mk [] k`, it let `k` go
+free while the result held it, and the sanitised run trapped. The one reading of a block for a call is
+`Callees.publishedCall`, and these go through it: a call and a pipe, a method call, a function reference used as a
+value (§2.11.4), and a dispatch site's evidence. Each reads the chain's end and then each name of the alias chain
+(R-5.5.6), since a private end publishes nothing and its alias publishes its contract. A contract is read only at the
+call's arity. What it answers then, for a value:
+- **What its body is**, when that is a lambda or a constructor, or a choice, `case` or `let` whose every arm is one of
+  these, a declaration, or a local function, none with captures: the called contract at `ε` (§2.11.3, *A value's
+  lambda*), of the same arity, the join of the arms'. In its own module, that code, or that join.
+- **Else the pessimistic contract**, its result `host`. So `mk = build ⊤`, `mk = r.f` and a let around a lambda with
+  captures escape every argument and answer `host`, imported or in their own module. This is a refusal for want of a
+  contract, not a finding about the program: `x = (Lib.mk [] k).a; s = show x; List.push k 2` over `mk = build ⊤`
+  runs correctly, and it is refused because a block says nothing of what the call does. A value of the same form may
+  keep what it is handed in a fiber, and the caller is the same text (`run/SanitiserValueKept`, accepted before and wrong). So
+  the caller cannot be accepted on today's block. #2152 holds the precision.
+- **Why `host` holds and `⊤` was too much.** A value's function is made when its module starts, so no frame's
+  object is in its closure. It reaches a frame's object only through an argument, which escapes deep at the call, or
+  as something that escaped at an earlier point. So §2.10's argument for a `foreign` holds as it stands: an object
+  that no host leaf names is an object it does not hold, and one it may name is refused `escaped`. A value's closure
+  holds what its module made for it, or a shared value. A shared value's cell is written (`Queue.offer` writes a
+  top-level `q`), but what goes in has escaped at that call, and what comes out of such a call is `host`, refused as a
+  target: `run/SanitiserValueCallQueue`. `⊤` said
+  more: a later `List.push k 2` of a list the call never saw was refused, as held by the call's result. A function
+  **parameter** stays unknown code: its closure holds its caller's objects, escaped or not.
+A worded declaration and a `foreign` keep their words, stated over the scheme. An alias of a declaration with
+parameters keeps that declaration's contract, whose arity is the call's. `(x.m) a` is two calls: the method at its
+own instruction, and a call of what it answers, a function value (§2.11.3), never the method again. Evidence is read
+at the declaration's own arity: its reader looks for writes, and a value's own contract has none, since a writer held
+in a top-level value is refused where it is made (`once`, §2.11.4).
+Pinned: `run/SanitiserValueCallImported` and its `…Apart`.
 
 #### 2.11.2 Instantiation, once per call site
 
@@ -1985,6 +2250,17 @@ function slot `(j, s)` and the call's instruction (its origin). In the frame:
   over the supply's leaves as a family;
 - the arguments are used whole at the call (the callee's footprint is not known).
 
+*Amended 2026-11-08 (#2297): **a supply is read.*** "Used whole" is a read in the frame's `reads` (§2.10) of
+every parameter slot the argument holds, deep, whether or not the argument is a local's. A use is a local's
+(§2.7), so an argument that is a temporary — `func (traverseAt a (o + i))` — had no use, and its parameter slots
+no read: `mapHelp`, `indexedMapHelp`, `filterMapHelp`, `foldlFrom` and `foldrFrom` said `reads π1ε` where C.2 and
+C.4 say `[*] R`. A label passed on is read the same way: a callee's supply arrival `π_j·s` is a read of what the
+call's argument `j` holds at `s`, deep (`applyTo (traverseAt xs 0) func`, with `applyTo x f = f x`). Sound
+because the code that runs is unknown to the callee and may read all it is handed (O5): before, a direct caller
+of `mapHelp` could write an element of `π1` in place before the call, and the callback read the changed element.
+`List.map`, `List.foldl` and `List.foldr` read `π1ε*` already, through `base`'s row (C.1), so no caller of core's
+surface changes, and nothing outside `core/List` can name `traverseAt`.
+
 A label of a callee whose function slot is projected from one of the caller's parameters becomes a label of
 the caller, its supplies projected onto the caller's arguments, its origin kept: so a callback handed through
 `List.map` to `mapHelp` and back to itself is one label, and a recursive group's labels are finite (one per
@@ -2047,10 +2323,226 @@ At a caller where the label's function value is **known** — a lambda, a local 
 constructor, or an `alt` of them — the label is applied: for each possible code `K`, `K`'s contract is
 instantiated (§2.11.2) on the supplies (projected onto the caller) and `K`'s captures. The answer `cb L` is the
 least fixed point of that instantiation over the caller's leaves (a fold's accumulator is fed its own
-answer: `foldl f acc xs` supplies `cb L` back to `L`), a finite set of leaves. `K`'s writes become demands at
+answer: `foldl f acc xs` supplies `cb L` back to `L`), a finite set of leaves; a read of it is solved to that
+fixed point, and a value met under a cycle's cut is never an answer of the pair relation (§2.9.2, *The fixed point of the pairs*; *A value under another cut* is #2160). `K`'s writes become demands at
 the call (`callsite`): refused `later-use` on a kept slot, relying on the supply's distinctness condition and
 on `K.req`; accepted `callback-param` otherwise. `K`'s escapes escape the supplies. `K.once` with `calls`
 many refuses `once`.
+
+*As built 2026-11-10 (#2322): **an `alt` of known codes.*** The label's function value is an `alt` when an `if` or a
+`case` chooses the code, or when a built list holds several (`pick [ λ⊤ → Ok, λ⊤ → Bad [ 1 ] ]`, read at its `[*]`).
+Until this note only a value that was one closure was applied, and an `alt` was unknown code, `⊤`
+(`RecursiveFunctions` 8:13, `ReturnedValidator` 33:13). Now, where every alternative is a known code's closure (or
+`⊥`), nested `alt`s and every element of a built list on the way read through (`AltCodes.of`), and there are at most
+64 of them, the label is applied to each: one virtual call per alternative, made one after another
+(`Relation.Eval.alts`). Each is judged as the one known code of a label is: its writes are `callsite` demands, its
+escapes escape, its capture writes are `once` and count the label's runs, and `kept`, `need` and `req` read it. Where a
+reader asks something of the label's code, it asks it of every alternative: the answer `cb L` is the join of their
+answers (`Relation.Eval.arrivalLeaves`, `SplitRow.plan`); a `need` is discharged against each (`Needs`); an `answers`
+occurrence holds when it holds of each, the conditions conjoined (`AnswerCall`); a capture written through a label
+outward is `many` when it is so through any of them (`CaptureRuns`); and what a callee may hold across a run of one
+alternative includes the answers of the others, of this label and of the call's other labels (`Across`). Two readers
+stay conservative: a `fed` occurrence (`FedCall`, `FedThrough`) is `no` at an `alt`, so a fold whose callback is an
+`alt` gets no twin; and a label supplied a cell's contents (§2.13.7) stays unknown code at an `alt`, as `Stored` and
+`Loans` read one code's answer. The arms' routes are not used: every alternative's effects apply at the call. Sound
+because a run of the label runs one of the alternatives: what it writes, escapes, keeps or answers is what that
+alternative's code does on the same supplies and captures, which its virtual call states, so the union of the
+alternatives' effects and the join of their answers cover it; a condition that holds of every alternative holds of
+the one that runs; and each alternative counts its runs as the label's, so an alternative run more than once (`two`,
+a map over the list) writes its capture `many`. Fixtures: `run/SanitiserAltCodes` (accepted, in place, the sanitised
+run printing the same) and `run/SanitiserAltCodesRefused` (one alternative answers a list the frame reads after,
+writes its capture under a label run twice or by a map, writes or keeps a shared argument, or answers its argument for
+the callee to edit: each refused); `check/bad/inline/RecursiveValidatorShared` is now refused for its own reason,
+`top_level_list_changed`.
+
+*Amended 2026-11-09 (#1713): **a known code's run handed its own answer back.*** At such a caller, the conditions asked of
+the virtual call `v` of `K` (the label `L` of call `q`) read `v`'s own arguments, and where `L` hands its answer back as
+its argument `k` (a fold's accumulator: `cb L` arrives at the root of supply `k`), supply `k` holds `v`'s own answer. So
+`K`'s `req` (§2.11.2 item 4) and `v`'s separation, `K`'s `res_cond` instantiated on `v`'s arguments, each read `v`'s
+answer inside themselves, and the separation met its own call on its cut and read `no` (§2.9.2, *A value under another
+cut*). Every `List.foldl xs [ [ 0 ] ] λk acc → List.update acc 0 λl → List.push l k` was refused `disjoint (approx)` at
+the fold, and so was the same fold through `List.map acc …`, a helper, `foldr` and a hand-written fold. A run is handed
+the first value **or** an earlier run's answer, one of them, never both. So where the call's own arguments do not give
+the condition, it is asked again (`SelfFed.zig`) with supply `k` read through its **twin**: a root of its own that reads
+every arrival of the supply but `cb L` (`Value.Frame.selfAnswer`). `v`'s separation is `K`'s `res_cond` on the twin,
+and `K`'s `req` is the `req` on the twin conjoined with the distinct check of `v`'s answer, deep, which reads that
+separation. The twin is made only where:
+
+- `cb L` arrives at supply `k` only, and at its root only;
+- `K`'s answer is `fed` for `k` (`FedCall.at` answers `yes`): at every slot that holds an object it holds `K`'s argument
+  `k`'s objects or fresh ones, and no other argument's, capture's or label's;
+- every arrival of `k` in `K`'s answer is at the same slot as the entry it is at: an answer's objects at a slot `s` are
+  what the run was handed at `s`, or fresh. No recursive type is needed for this to matter: a pair swapped
+  (`( b, List.push a … )`), a record's fields swapped and a tree's depth 1 lifted to its root each move the first value's
+  object at one slot to a slot whose pairs the twin read for another object (`run/SanitiserFoldAnswerFedSlot`,
+  `self_fed_slot_off`);
+- and `K` keeps nothing a later run writes (`RunKeeps.nothing`, amended by #2367 below): it has no store, writes no cell's `◆`, and no label
+  of it is handed anything or lets its answer go; it has no escape (a cell's contents, a send, a closure that is kept) but
+  of its argument `k`, and none of those at or above a slot of `k` it writes, or below a slot it writes open. Otherwise a
+  part of a run's answer may also be held by a cell or a capture, and a later run edits that part in place through the
+  accumulator (`run/SanitiserFoldAnswerFedKept`, `self_fed_keeps_ok`: a callback that also puts its answer's first element
+  in a captured `Ref` prints another cell; v1 accepts it too, #2349). A part kept below every slot `K` writes stays as it
+  was kept: `FoldKeepsInner`'s `grandchild` keeps `acc[0][0]` in a closure and pushes onto `acc[0]`, and is accepted.
+
+Sound by induction on the runs, under the condition `C` the twin gives. A run `n` is handed at `k` the first value or the
+answer of a run `m < n`. The first value is what the twin reads, so `C` gives `K`'s `res_cond` and `req` for that run as
+they are asked. For an earlier answer, by the second and third conditions its objects at `s` are the first value's at `s`,
+or objects a run made, which are apart from every object that existed before them; by the last, no object a run keeps
+elsewhere is one a later run writes, so a write in place through the accumulator reaches no other holder: so the pairs
+of it with the other arguments are the first value's pairs, which `C` gives, or apart; and its own separation is run `m`'s, which holds by
+the induction. Run `0` is handed the first value. So every run's answer is separated, and every run's `req` holds. No
+condition is computed under a hypothesis, so nothing is kept that needs one: the twin is another root, with its own keys,
+and `instCond`'s cut stays where it was, for every other cycle (G12). Where the call's own arguments do give the condition,
+it stands as before, so no verdict moves to refused. Measured on the fixtures (2026-11-09): accepted, in place, with the
+sanitised runs printing the same, the folds above and `FoldKeepsInner`'s `grandchild` (79:20); refused, `FoldKeepsInnerRefused`'s
+75:19, whose callback keeps the element it writes (its own write is refused too, escaped, inside it), an answer that holds an element twice
+(directly and through a helper: without the answer's own separation in `req`, the sanitised run reads a stale list,
+`self_fed_answer_free`), a capture answered, an element handed, a list a closure in the answer reads, a part of the
+answer kept in a captured cell (as a lambda and through a helper), an arrival moved to another slot, a top-level first
+value (`run/SanitiserFoldAnswerFed`, `run/SanitiserFoldAnswerFedRefused`, `run/SanitiserFoldAnswerFedKept`,
+`run/SanitiserFoldAnswerFedSlot`, `ownership/FoldAnswerFed`). Not by this rule: a
+fold whose first value is another fold's result, whose separation is not read at a family (#2339), and a hand-written
+recursion that hands `List.update`'s answer back as its own accumulator (#2338), both refused, sound.
+
+*Amended 2026-11-09 (#2367): **a `fed` answer keeps nothing.*** The `fed` occurrence above, decided at a known code `K`
+(`FedCall.at`), asked only what `K`'s answer holds: its argument `k`'s objects or fresh ones. The induction it rests on also
+needs that no run keeps an object of its answer that a later run writes, and only the twin asked that. So a fold whose
+callback writes its accumulator in place and keeps its answer past its run was accepted on the plain path: `List.foldl [ 1, 2 ]
+[ [ 0 ] ] λx acc → (a = List.push acc [ x ]; _ = Task.soon λ⊤ → say (shows a); a)`, the same with `List.set`, `Task.spawn`, a
+view (`List.drop a 1`, a pattern's rest) or a function the caller gives (`g a`). The next run is handed `a` and edits it in
+place before the task reads it; the sanitised runs read a stale list. The same keep in a hand-written loop is refused
+`escaped`, since the loop's own call is handed what escaped. Now `FedCall.at` answers `yes` at a known code only where `K`
+also keeps nothing a later run writes (`RunKeeps.nothing`, the condition the twin asked before, which the twin now reads
+through `FedCall.at`), for every `k` but `fresh`, which no fold's storage asks (`FedWrite` asks `fed` of the written supply's own
+argument):
+
+- no store and no write of a cell's `◆` whose contents may hold an object (a cell of `Int` holds none: `Ref.update n λi → i + 1`
+  in the callback keeps nothing);
+- no escape of `k` at or above a slot of `k` it writes, or below one it writes open. An escape of another argument or a capture
+  keeps nothing a later run writes: where `K`'s answer holds such an object at a slot a later run writes, the `fed` occurrence is
+  `no` already;
+- no label that lets its answer go; and no label handed `k` at or above a slot of `k` `K` writes (or below one it writes open),
+  or any object that is not a parameter's or a shared one (a fresh object, another label's answer) where `K`'s answer holds
+  such an object at a slot of `k` it writes. A label's code is the caller's, so what it is handed it may keep; an object
+  handed that is not `k`'s reaches a later run's write only through the answer, at a written slot (a label's answer holds
+  `k`'s objects only where that label is handed them, which the first half asks).
+
+Sound because the induction's step (an earlier answer's objects at a written slot are the first value's or a run's own) now
+also has that no other holder outlives the run that made them: an escape, a store, a cell or a label's code holds no object
+of `k` a later run writes, and no object a label is handed sits at a written slot. The precision moves both ways, on the twin too: the
+conditions on stores, cell writes, other arguments' escapes and labels were the twin's whole-code tests before, and are now
+asked of the objects a later run writes, so `List.foldl [ [ 1 ], [ 2 ] ] [ [ 0 ] ] λx acc → (_ = Task.soon … x …; List.update acc
+0 λm → List.push m 5)` is accepted, sound. Refused that a perfect checker accepts: a callback that hands a label a fresh object (or a label's answer)
+while its answer holds another fresh object at a slot it writes; and a callback that hands `k` itself to a label that keeps
+nothing, `List.foldl xs [] λx acc → if has acc x then acc else List.push acc x` with `has` a predicate the caller gives or a
+local lambda (accepted on master, which also accepted the `has` that keeps `l` in a task and traps): the label's code is not
+known in the callback, and passing the obligation outward to where it is known is #2386. Fixtures `run/SanitiserFoldKeepsAnswer` (each fold refused;
+accepted, the sanitised run traps) and `run/SanitiserFoldKeepsAnswerApart` (each accepted, the sanitised run prints the same);
+the folds of `ownership/FoldKeepsInnerRefused` whose callback keeps `acc` in a task (25:12, 29:15, 32:16, 33:5, 36:17, 46:16, 64:18)
+and `ownership/FoldAccumulators`' 36:18 are refused at the fold too, as well as inside the callback, where they were refused
+already. Measured (2026-11-09, Debug): the corpus and core ledger moves only these positions and the fixtures' own; the
+probe lists' 8 229 programs that fold move no verdict but refusal positions in programs refused already.
+
+*Amended 2026-11-09 (#2395): **a `fed` answer through a composition.*** `comp f g = λx a → g x (f x a)` answers what its
+label `g` answers (`comp@ε: res ε… cb(π4ε@23)`). `FedCall.at` read a label's answer in `K`'s only where that label passes
+on, so `List.foldl xs [ 0 ] (comp (λx a → List.push a x) λ_ v → v)` was refused `disjoint` at the fold. At a caller the
+labels of `K` are applied too, to known codes. So an answer of `K`'s label `m` at `K`'s root, `m` applied to a known code
+`M`, is now read through `M` (`FedThrough.answers`): it counts as `K`'s argument `k` or fresh when `M`'s answer, at every
+slot that holds an object (not only those a later run writes: `M`'s slots are its own type's, which a later label may reshape),
+holds only fresh objects and what `M` is handed at supplies of `m` that hold nothing but `k`'s objects, fresh
+ones, objects of no slot, or such answers of `K`'s other labels, label by label, eight deep at most (`FedThrough.code`).
+`K` must then keep nothing of `k`, asked in full (`FedThrough.keepsNone`): no store, no write of a cell's `◆` that may hold
+an object, no escape of `k` at any slot, no label that lets its answer go, and every label handed anything but another
+argument (`k`, a fresh object, a label's answer) applied to a known code that keeps nothing of what it is handed there, at
+any slot, in turn. That asks more than `RunKeeps.nothing`, whose written slots are `K`'s own: in a composition the writes
+are its labels' codes'. A label of `K` passed on beside one read through is `no`. Sound by the induction above: a run's
+answer is `M`'s, which holds at every slot only what `M` made or was handed at such supplies, by induction on the
+depth `k`'s objects or fresh ones; and no code the run hands any of them to keeps one, so no holder but the answer
+outlives the run. Refused that a perfect checker accepts: a composition whose codes keep a part of `k` below every slot a
+later run writes. Fixtures `run/SanitiserHandedBackApart`'s `viaComp`, `run/SanitiserHandedBackKept`'s `keptInCell`,
+`keptBeside` and `answersCapture`.
+*Amended 2026-11-09 (#2393, #2386): **a need on a supply.*** A frame that hands an object to a label and edits it later
+relies on the label's code keeping nothing of it, and nothing asked that. At a known code `K`, "`K`'s escapes escape the
+supplies" projects `K`'s escapes onto the virtual call's arguments, the label's supplies; where a supply is an object of
+another frame (a frame's own `fresh`), the escape lands on nothing, while that frame's later write was accepted `fresh`. So
+`scenario g = (b = List.push [ 0 ] 1; g b; List.push b 2)` with `main` giving `keep v = (_ = Task.soon λ⊤ → … v …; ⊤)` was
+accepted, and the task read the edited list: in the frame, one or two callees down, in a `List.map` lambda, after a callee
+that hands the list over and returns it, in a hand-written loop one frame down, for a task, a fiber, a view a task reads and
+a closure stored in a cell (390 of `gen2`'s 720 programs and 11 of `gen`'s 30 300 trapped; v1 accepts them too). A write
+of a kept slot by `K` was refused (`later-use`), and a `Ref.set` of the supply too; a keep by an escape was compared with
+nothing.
+
+**What the callee publishes.** A label's `need` holds slots of what it is handed as well as of its answer: `j` 0 is the
+answer (as above, printed `need s`), `j = k + 1` is its argument `k` (printed `need k+1:s`), and says *the code keeps nothing
+of what it is handed there* (`Contract.Label.need`; no new field, so the block is unchanged). The frame publishes `need k+1:ε*`,
+whole and deep (`HandedWrites`), for each label `L` of the frame and argument `k` where:
+
+1. a demand of the frame, of any verdict, may meet (`may`, §2.9.2) an object handed to `L` as `k`, at the hand-over's point
+   or after it in a compatible region (§2.5, as an escape is read, §2.8), and is not the handing call's own write: a direct
+   callback call's arguments, deep, and a passed-on label's supplies, read at the call by their `param`, label-answer and
+   `lent` arrivals. A callee's write at the handing call is ordered inside the callee, which publishes its own need. A
+   meeting under a condition on the frame's parameters (`under`) publishes nothing: the write's own conditions keep the two
+   apart, since a caller's operand rule keeps a written argument apart from the other arguments (§2.11.2 item 4), and a
+   write of a family's element relies on the family's separation;
+2. or an object the frame made (a construction, or a fresh object of a call the frame makes, but not one a callee made and
+   hands its own label, which that callee's own answer publishes) is handed to `L` as `k`, and the frame's answer may hold
+   an object it made that the handed one reaches and that can be edited in place (not a record's, a tuple's, a
+   constructor's or a closure's construction, whose parts are objects of their own): a caller may edit the answer out of
+   the frame's sight. An answer that holds only opaque values (a `Js.Value`) and a callee's object that may be a host
+   object at every slot (`ε… host`) are never edited in place by a caller (§2.10, *host objects*), so they publish nothing.
+   A caller reads a supply's `fresh` arrival as the call's one atom (O14), which meets every fresh object of the answer, so
+   it skips that arrival and this rule stands for it.
+
+**What a caller does with it** (`Needs`, in the same passes as a need on the answer): case 1, `L` passes on: the need joins
+`F.need` with the same `j` (the label is the same function slot). Case 2, `L` is applied to a known code `K`, the virtual call
+`v` (`KeepsNot.nothing`): `K` keeps nothing of its argument `k` at `s` when it has no store and no write of a cell's `◆` that
+may hold an object, no label that lets its answer go, no escape of `k` at or above `s` (or below it, for a deep need) at a
+slot that holds an object at `v` (a `List Int`'s elements hold none, so `List.member`'s `escapes π1[*]*` keeps nothing of a
+`List Int`), and each label of `K` handed `k` there carries the need on: it passes on to the frame's label (`need k′+1:ε*`),
+or its known code is asked the same, recursively; anything else is refused. Cases 3 and 4, a fixed contract or unknown code:
+refused. The refusal is `need`, at the call that gives the code: "*f* edits a list after it hands it to this function,
+which may keep it". A need on a supply is a need for the rules that follow a value: a closure whose code has one goes only
+where a label discharges it (*A closure that leaves*, *An entry*, *A comparison*). A need on the answer met by the code's own
+parameter `k` (*a need*, case 2) is the same edit seen from the other side: the frame edits, through the answer, what it
+handed the code as `k`, so it also asks that the code keeps nothing of `k` there (`Needs.discharge`; `keep v = (_ = Task.soon
+λ⊤ → … v …; v)` with `c = g b; List.push c 2` in the frame was accepted, and traps on master too).
+
+**A fold's callback that hands its accumulator on (#2386).** `RunKeeps.nothing` refused a callback that hands `k` to a label
+at or above a slot of `k` a later run writes, since the label's code was not known in the callback. Now, where the fold's
+label is handed its own answer back as `k` (`KeepsNot.selfFed`), such a label passes the need on, as above (`KeepsNot.handed`):
+it passes on to the frame's label, or its known code keeps nothing of what it is handed. `Needs` publishes the need that
+answer relies on at every such call, by the same walk (`RunKeeps.nothing` with a sink that publishes, where `FedCall.at`
+passes one that does not), so `fed` answers `yes` only where a caller will discharge the need. `dedupe has xs = List.foldl xs
+[] λx acc → if has acc x then acc else List.push acc x` is accepted, and `dedupe List.member …` discharges it; a `has` that
+keeps `l` in a task is refused at the call that gives it. A local `full = λl → List.length l > 1` is a known code there, and
+keeps nothing.
+
+Sound because after its run the label's code can reach a handed object only through what it kept: a store or a cell's
+contents, an escape (a task, a fiber, a send, a closure that is kept or stored), another label it handed the object to, or a
+label's answer it let go; its own answer goes back to the frame, whose holders of it are judged as a label's answer's are
+(§2.11.3, *a need*). `KeepsNot` refuses each of the first and last, and the third is judged the same at its own code, through
+known codes, or passed outward to the caller that names the code; a fixed contract and unknown code are refused. Every write
+of a handed object after the hand-over is seen by a frame that publishes the need: its own demands, a callee's write at a
+later call, a callee's write at the handing call (the callee's own need, passed on), and a caller's write of an object the
+frame handed and answered (rule 2 for what the frame made; a parameter's object and a label's answer reach the caller by their
+own arrivals, where rule 1 applies). The need passes outward with the label to the frame that applies a known code, or to
+`main`, whose labels are all applied, or it is refused where a value that carries it leaves. Refused that a perfect checker
+accepts: the need is the whole supply, deep, so a code that keeps one part while the frame edits another is refused; a frame
+that answers an object it made and handed is published whether or not a caller edits the answer (`gen`'s kept-mode `List.map`,
+`Maybe.map` and `Maybe.andThen` callbacks that hand a list they then answer, and a loop that hands its element: 26 programs,
+#2399). Fixtures `run/SanitiserLabelKeeps` (each call
+that gives a keeping function refused; accepted on master, the sanitised run reads a stale list), `run/SanitiserLabelKeepsApart`
+(the same frames given a code that keeps nothing, and frames that only read after the hand-over or edit before it: accepted, the
+same output), `run/SanitiserFoldHandsLabel` (#2386: the core predicate, a declaration and a local lambda, accepted; refused on
+master) and `run/SanitiserFoldHandsLabelKeeps` (a keeping predicate, refused at the call that gives it). A cell operation
+(`Ref.set`, a cell's `◆` replaced) publishes nothing: a holder of the cell is meant to see the new contents, and the old
+contents are not edited (§2.13.7). Measured (2026-11-09, Debug): `gen2`'s 720 programs, 390 `TRAP` before, 0 `TRAP`, `DIFF`
+or `CRASH` now, every keep-nothing twin `SAME` (and the 15 fold twins, refused before, `SAME`); `gen`'s 30 300, 11 `TRAP`
+before, 0 now, 121 refused before and `SAME` now (#2386's class), 26 `SAME` before and refused now (#2399); s6q's 21 339
+and the probe lists' 47 835 programs `SAME` on master: no verdict moves and no `LIMIT`. The corpus, core and platform
+ledger (2 689 roots) moves `BallMachine`'s 26:40 to refused (#2401) and nothing else outside these fixtures; no limit line
+moves; 10 of 21 080 accounts grow, by 33 876 records in all (3 % of the ledger's growth), the most `Gpu.Buffer.withMapped`,
+13 476 to 26 843 of its 65 536. Refused that a perfect checker accepts, besides #2399: the whole supply is the need (#2400).
 
 Where the function value is **unknown** (`⊤`, a call's result, a value stored in a cell), the answer is `⊤`,
 every supply escapes, and a supplied object can no longer be written.
@@ -2097,6 +2589,21 @@ The rule has two halves.
    a growing draft adds later is read the same way, through an `escape_fn` subscription (§2.12 *Deliveries*),
    so it too gives function objects only.
 
+*Amended 2026-11-05 (#2059):* what a closure answers leaves with the closure, and so do its captures. A closure run by code the frame cannot
+follow hands its answer to whoever runs it, so a capture among the arrivals of its result escapes, and so does what a capture function holds when the
+answer is that function's, with every capture supplied to it, label by label (`ClosureAnswers`). A function capture itself stays unescaped unless the
+answer's type can hold a function: it runs at its label. **Unless the runner is known and only reads:** a contract whose result, supplies, escapes
+and stores name neither the parameter nor an answer of it (`AnswerRead`) keeps the answer inside the call, so `List.map [ (λ⊤ → y), … ] λq → List.length
+(q ⊤)` leaves `y` free to edit, and what such a closure runs answers into the same read. A label that is a cell's callback stores its answer, so
+it never only reads (`Ref.update r q`). The closure has still escaped for its writes (§2.11.4); only its answer stays. A value that holds a label's answer
+and escapes (a closure spawned on it) marks the label `answer_left` (block version 24): a caller's closure there is not escaped for that, but what it answers has
+escaped, and the run is not read-only. And what a closure hands a
+function it is given, a capture too, is seen by nobody: it escapes whatever runs the closure (`λf → f y`). A closure that arrives in a result as a
+`.site` leaf, back through a label's answer, has no structure to carry its captures, so read-off describes them at that slot, once per slot and list
+(`ReadOff.describeLeaf`); and `Captures` finds every closure built at an arrival's steps, through each element of a list and each arm of a choice.
+Refused that a perfect checker accepts: the bare-closure cases this now shares (`List.map [ c, d ] λq → q ⊤` with `c` a local writer of its own list,
+as the amendment below says). Fixtures `run/SanitiserClosureResult`, `run/SanitiserClosureResultApart`.
+
 *Amended 2026-11-05 (#2041):* a closure's own labels of its captures escape with it (`ClosureRuns.zig`). A captured function is not run by the
 value's escape, but it is by the code the escape hands to unknown callers: `chain y g = List.map [ (λ⊤ → g y), (λ⊤ → []) ] λq → q ⊤` runs `g`
 on `y` in a place no label names, and its write was judged by nobody. So each closure in `fn_escapes`, a captured closure among them, and
@@ -2137,6 +2644,57 @@ every supply, direct or passed on, so it costs no reading of its own. A closure'
 `fn_escapes`, which `Closures` reads after the frame's other escapes and its hand-backs, so a demand already
 named by the call that hands a closure back keeps that name. Measured (Debug): the oracle's 1 332 probes, 31 of
 them trapping before, 0 TRAP, 0 DIFF; the cost table unchanged in growth.
+
+*Amended 2026-11-09 (#2395): **a closure handed back.*** A callee that hands back a closure of the frame (itself,
+`ident f = f`; in a record it returns; captured by a closure it returns) escaped the closure at that call (§2.11.4,
+#1709). So `List.foldl xs [ 0 ] (ident λx a → List.push a x)` and `f = ident λa → List.push a 1` then `f [ 0 ]` were
+refused `unknown`, where the same lambda handed directly is accepted, and so was every fold over a composition
+(`comp f g = λx a → g x (f x a)`), the form users write since `>>` went. The frame sees every use of what a walked call
+answers it, so the escape is now where the value goes, not where it comes back:
+
+- **Followed.** A value that is, by every arrival through the callees' results it comes from (their `res`, under any
+  tags), one closure of the frame (made at one site, once, and no worded row's) is that closure (`FnSite.one`; at the
+  walk through the settled contracts, `FnRun.settled`, as a parameter's slot is). A call of it is a code call, and a
+  label applied to it a virtual call. A supply is not read through: it stands for a label's runs.
+- **Escaped where it goes.** A closure among the arrivals of a callee's result that escapes (stored, run by unknown
+  code, given to JavaScript) or that the frame returns has escaped there (`FnSite.escapedSites`, read by `Closures`):
+  its parameter writes are demands on `⊤`, refused `unknown`, and a capture write `once`, as at any escape. A returned
+  one is named by the call that hands it back.
+- **Runs add up** (amended 2026-11-09, the review of #2410). A walked call that runs the closure (a virtual call of
+  it, under any depth of labels) and hands it back has run it once already when the frame runs what it gets back. The
+  frame's holder of the closure after that run is the call's own answer, which a write at the call does not stale
+  (§2.8), but the next run reads the capture the first wrote in place, where a plain run reads it unwritten:
+  `g = runBack λ⊤ → List.push k 1` and then `g ⊤` pushed `k` twice. So a closure of the frame run under two calls of
+  the walk (a code call of it is one, made under itself), one of which runs it and hands it back (its result holds
+  the closure at some slot through the callees' results, a returned closure's capture among them: `runBack f`,
+  `{ run = f }`, `Just f`, `ident (runBack f)`, `λ⊤ → f ⊤`),
+  runs more than once (`CaptureRuns.handedAgain`): each capture write made at a run of it, or at a run made under one
+  (a code it applies writing the capture through a label, §2.11.4), is `many`, refused `once`.
+- **A known code's answer** to a callee's label still escapes every closure it hands back, at the virtual call: the
+  callee runs it out of the frame's sight (§2.11.4). So does a **worded row or a fixed contract** that hands one back
+  (`Task.raceOk`, `Dict.singleton`), at its call: its labels need not say what it runs, and a fiber starter runs what
+  it is handed in fibers no label names (§2.11.4, #1734). Only a walked code's contract is read as complete.
+
+Sound because every use of a value a walked call answers is the frame's own, and each is judged: called (a code call
+when followed; otherwise unknown code, which escapes it by the rule above), handed to a label (applied, passed on, or
+escaped by the same rule), handed to a callee (whose contract's escapes, stores and labels are instantiated on it, and
+whose result is this rule's again), built into a value or captured (whose uses are these), or returned (an escape). The
+hand-back escape stood in for all of these at once; each now says what it does. Refused that a perfect checker accepts:
+a closure a callee hands back under a supply, and a let-bound lambda handed through a composition to a fold, whose
+nested virtual call is placed at its own type's variables (#2407). Fixtures `run/SanitiserHandedBackApart` (each shape
+refused on master, accepted in place, the sanitised run printing the same), `run/SanitiserHandedBackCallback` and
+`run/SanitiserHandedBackKept` (refused: a later read, two calls on one list, a capture writer run twice, a fold whose
+composition keeps the accumulator in a cell, keeps the list it is handed, or answers a capture).
+
+Sound for the runs: every run of a closure of the frame is a call of it in the frame, a code call or a virtual call
+under the call of the walk whose labels apply it. Runs under one call are that callee's count (`calls` many, labels of
+one slot). Of runs under two calls, the later one uses a holder of the closure that outlives the earlier one's
+writes: a local or a value, which the liveness of §2.8 refuses, or the earlier call's answer and what is made of it,
+which is that call handing the closure back, which *runs add up* refuses. Refused that a perfect checker accepts: a
+closure run and handed back under one arm and run under another, exclusive one. Fixtures
+`run/SanitiserHandedBackKept`'s `ranBack`, `ranBackField`, `ranBackIdent`, `ranBackJust`, `ranBackApplied` and
+`ranBackAgain` (each trapped under the sanitiser before the runs added up), and `run/SanitiserHandedBackApart`'s
+`ranOnce`, `ranOnceField`, `ranOnceJust` and `ranInside`, whose runs add up to one, accepted in place.
 
 *Amended 2026-11-05 (#1955): a capture written across the callee's run.* A known code applied at a callee's label
 runs inside the callee, while the callee holds what it was handed. Its supplies are judged at the callee (their kept
@@ -2221,7 +2779,7 @@ the instantiation, through one level of a call that holds it, and the frame's fu
 apart. Sound because unknown code answers from what it was handed and what its closure holds. What it was handed is
 that element, a part of the plain occurrence, which already asks each of its objects to occur once among all the
 selected occurrences. What its closure holds is apart from them by the occurrence added. Nothing else reaches a code:
-a top-level value is never written, and `⊤` holds only what has escaped, and an escaped object is refused.
+a write of a top-level value is refused, and `⊤` holds only what has escaped, and an escaped object is refused.
 
 **A cell's contents are a list the condition can read, since the contents relation (#1991, §2.13.7).** A condition over what a cell holds reads what `Ref.make` was given, or an answer as the cell's own. That is sound because a store that may hold one object twice makes the contents escape: after `Ref.set c [ a, a ]`, `Ref.update c λr → List.map r push1` is refused `escaped`, at the caller too when a helper makes the edit (`run/SanitiserTakenElementCell`). `CellEdit.elementEdit`, which refused every write through a `◆` then a `[*]` while v2 could not tell, is gone, so an element of a list in a cell is edited in place when its stores keep the elements apart.
 
@@ -2317,6 +2875,140 @@ Refused that a perfect checker accepts: rows that share a part the callback does
 deep and plain and not per written slot, as `takenOccs` is for `List.update`; and an edit of the elements of a list
 `List.map` answered or `List.reverse` built, because a result's separation is another rule (Appendix C.6, *As built*).
 
+*Amended 2026-11-05 (#1979, #2046): **a traversal's supply.*** Nothing in a contract told a traversal from any other label: `map`'s
+supply and `app v f = f v`'s read alike, and so did `List.map` and `sel xs p = case xs of [ h, …t ] → ( p h, t )`. A supply now says
+so: printed `[1 each: …]`, the `each` mark on `Contract.Supply`, or `[1 walk: …]` where the stronger `walk` holds too, block version 24.
+Both are derived from the walk, never from a name.
+
+**What `each` says.** In one activation of the callee, every run of the label is handed at `k` one element of one family
+`π_j·p[*]` of a parameter (E1), no position of that family is handed twice (E2), and no holder of the callee reaches the element
+after the run (E3). The claim is about positions: `[ a, a ]` has two positions, and whether the two hold one object is the
+family's own condition, which the caller asks. E3 is the supply having no `kept` slot. **`walk`** adds E4: the callee reads the family
+only to hand it over. A contract's `reads` cannot say that (`shows t` and a walk both read `π1ε*`), and no position's holder is a holder of
+another position, so E3 does not imply it. So `walk` comes only from a `taken` row, which the index obligation pins (§2.13.6).
+
+**How it is derived** (`Traversal.zig`, at the read-off, after the labels' kept slots). Supply `k` of a label of the frame is `each` when
+`kept` is empty, nothing but one parameter's arrivals at or below a `[*]` arrive at it, and its sources are these:
+
+- a **direct call** whose argument `k` is the result of a `taken` row, or a pattern's `front` position of a value. At most one direct call.
+- a **pass** to a callee's supply that is `each`, over a value of the frame: the source is that value (its own slot, or a `slice`
+  position of it), read through a call only where that call answers its parameter whole, unwritten (`base`, `Each.answersWhole`): any
+  other call's result is no walk of what it was handed (`List.map (dbl xs) f`). Two passes must walk one value: then they are alternatives, since a holder of that value at the first, the
+  second pass's argument, would have kept the first's supply. Inside a known code, the code must be run once by every label
+  outward, or its argument must be that label's `each` supply, level by level (`Traversal.runsEach`): `List.map rss λrs → List.map rs f`
+  is one traversal of `rss[*][*]`, and `List.map ys λ_ → List.map xs f` hands `xs` once per `ys`, and is none.
+- a known code that **hands on** its own argument: a pass whose callee label is `once`, keeps nothing, and has the code's own
+  parameter whole at its root, where the label running the code is `each` at that parameter (`mp rs f = List.map rs λv → f v`).
+
+`walk` holds when every source is a `taken` element, or a pass of a `walk` supply over a value whole, outside a known code: a holder of that
+value after the pass keeps its supply, and a pattern's `front` is held by nothing that would, so `[ x, …rest ]` never gives it.
+
+A direct call and a pass together must name different positions: a `taken` element and a pass over its container whole are
+one traversal by the index obligation (§2.13.6, pinned); a pattern's `front` at `i` and a `slice` from `j > i` of the same value are
+apart by their positions (§2.3.2). Anything else is no traversal: `go xs f = case xs of [ x, …_ ] → [ f x, …go xs f ]` hands `x` again.
+In a group the mark starts from the first round's own sources and only falls, as a condition does (`within` refuses a claim
+of `each` a walk does not give; a join is the conjunction). So `mapHelp`, its sisters, and a hand-written `myMap` over `[ x, …rest ]` are `each`; `filter`, `partition` and `map2`
+are not, their labels' supplies being `kept`, and `any` is not, as it reads with `at`, which makes no split.
+
+**What it licenses, so far.**
+
+1. **A row's unwritten parts stay in the row (#1979).** A `callsite` write through an `each` supply asks of the family only what a `taken`
+   row's does (§2.13.6, `RowEnv.takenOccs`): the family's occurrences of `sep` and `below` are read apart (`Each.relaxed`), and the
+   written slot plain. A write that names no slot of the supply, deep at the root of a supply described by structure (`Ref.make v`
+   of a row whose entries are `.0`, `.1`), relaxes nothing and asks `sep` and `below` as they stand. All of it is **one selection**: instantiated one by one, the plain slot is never compared with what the
+   function holds, `π2{ε*~}`, and `List.map [ a, [ 2 ] ] λl → List.push l (List.length a)` reads the edited `a` (it did, in the first
+   build). So `List.map [ ( k, [ 1 ] ), ( k, [ 2 ] ) ] λ( a, b ) → ( a, List.push b 3 )` is accepted in place, and the same call writing `a` is
+   refused. Only a call that applies the code relaxes: at a pass the plain condition is instantiated on the argument and stored
+   as it is, so a callee's own `[ ( k, j ), ( k, j ) ]` handed to a parameter's function is `no` there, and its supply is not `each` anyway
+   (`fresh` and the parameter's slots arrive at it, E1).
+2. **What the callee holds of the family (#2046).** An answer in a known code run by a label is judged against what the callee may hold
+   across the run (§2.11.3, *A capture handed to a label*). Now an argument `j` that a label **takes** is left out of those operands:
+   a `walk` supply hands its whole family, and it reaches no result, store or escape of the callee (`Each.takes`). `List.map xs λv → g (f v)` with `f` an identity is
+   accepted. `sel` is not left out: its supply is no `walk`, as neither is a hand-written walker's, and a callee that hands `h` and
+   then reads `t` (`y = p h`, `shows t`) would read what the answer wrote. A capture keeps every argument as an operand: a capture
+   is no element, and rule 3 of *An answer handed on* still asks what a repeated function answers.
+
+3. **The answers of distinct runs over apart elements are apart (#1978, #2007, #2031).** A result that holds a label's answers was `no`:
+   an answer is unknown code's, and a family of them is any object at all. A contract now keeps a second condition, `res_read`,
+   printed `answers ⇐ …`, only where `res_cond` is `no`: the result's separation with its answers **read**. Reading is a second run of
+   the distinct check (§2.9.3, `Answers.zig`), asked only where the first says `no` and met an answer, a `taken` element or a call with a `res_read`
+   on the way (`Relation.read_mode`). A call's kept condition and a pair's value are per mode, since an ask outside a check may fall back to
+   reading (`Distinct.modeOf`). The first run, and every call inside it, is exactly the old one: a call that vouches
+   is read differently from one that does not, so a selection in place of `no` inside a check would refuse what the old check took apart.
+   Only the outcome `no` of a whole check can change, and only to a condition that also holds. A recursive code with no label and no `taken`
+   row publishes no `res_read`: it has no answer of its own, and `Schema.shapeOf` paid for its calls' reading over nine rounds, past its
+   limit. Such a result stays `no`, a precision gap, never a change of what is checked.
+
+   An answer is read as what its run was handed, deep, and the check gathers the **answers occurrence** `π_j{s!!k}` (`s!!` with no object
+   argument, `Contract.occAns`). A direct call's answer needs at most one object argument. A passed-on label's needs at most one object supply, `each`
+   or `once`: otherwise (`rep n x f = [ f x, …rep (n - 1) x f ]`) it stays an answer and meets everything. A `taken` element's and an `each`
+   supply's parts are read **apart**, entries of one family that are never compared; anything else is read plain, so `[ f x, f x ]` meets
+   itself. An answer met twice (`y = f ⊤; [ y, y ]`) is `no`, and so are the apart reads of two functions, whose occurrences would
+   each ask their family in a selection of their own. A `taken` element's expansion is not compared with its container's family in this
+   reading (the index obligation), so `reverse` and `filter` read `π1{[*]*}`.
+
+   The occurrence is decided at a caller (`Answers.at`), over every label of the function slot in **one** selection: at a label that
+   passes on it renames; at a known code `K` it asks `K`'s own result separation (`λ_ → ( a = [ 1 ]; [ a, a ] )` fails it) and reads `K`'s
+   result. `fresh` asks nothing. `K`'s argument `k` asks that supply's arrivals plain and deep, in the selection of the callee's other occurrences, and is `no` where the
+   supply's own `sep` or `below` is: `List.map (dupL a) f` repeats its family inside the callee, where nothing that renames the occurrence would ask it.
+   A capture that holds an object at the slot, read from the capture's own position, is `no`. A label `K` passes on renames, and one `K` applies is read the same way. Anything else is `no`. So
+   `List.map xs λ_ → [ 1 ]` holds whatever `xs` is (C.6), `List.map xs λl → l` asks `xs`'s elements apart, and `λ_ → k` is `no`.
+   A supply's `below` is never read: a pass that closes an entry relies on it staying `no` (*A pass closes what it describes*), and `comp f g x = g (f x)`
+   would otherwise hand a write below `[ s, s ]` to nothing that asks it (a generated sweep's 60 traps).
+   A result of nothing but fresh answers asks only that occurrence, so the check stops expanding that call (`Answers.allMade`): expanded, a tuple of
+   `n` answers costs `n`, and `wk f = ( w(k-1) f, w(k-1) f )` doubled with the depth. Its entries stay in their group, so one object read twice
+   out of the result still meets itself (`[ fst d, fst d ]`).
+
+   *Amended 2026-11-09 (#1713): **a `taken stored` row's result is read.*** A worded row (§2.13.6) whose callback is
+   `once taken stored` (`List.update`'s `focus`) answers `π1` with one element replaced by the callback's answer. It had
+   `res_cond` `no` and no `res_read`, so `x = List.update [ [ 0 ], [ 1 ] ] 0 λi → List.push i 1` then `List.update x 1 …`
+   was refused, and no fold over `List.update` could be separated. Now such a row publishes `res_read` = its `res_cond`
+   had the row been exclusive (`π1`'s selection at every slot the result takes from it) conjoined with the answers
+   occurrence of the callback on argument 1: `answers ⇐ sel π1{ε,[*]*} π3{ε!!1}` for `List.update`. Sound because the
+   other positions are `π1`'s, apart where `π1` is, and the answers occurrence holds where the callback answers only parts
+   of the element it was handed, each once, or objects it makes (above): so the new element is apart from the other
+   positions, which no longer hold the element it replaced. A callback that answers a capture fails the occurrence, so
+   `p/UpdateReturnsHeld`'s `direct`, `helper` and `viaSet` stay refused and its `fresh` is accepted. Only a `once` row is
+   read: a `many` row's callback answers at several positions. `Rows.fromWords`.
+
+ Take a known code `K` applied at the caller to a label with an `each` supply, over positions `P` of the
+family. By induction on the walk's sources, each run gets a distinct position: one direct call's position and a pass's positions are disjoint
+by the case that allowed them, the pass's own by the callee's `each`, alternatives never both run, and a code run once a
+level hands on its one element. Then for license 3, by the case split. A run's answer holds only what it was handed and what it made, by the occurrence decided from `K`'s result.
+Made objects are new per run. What it was handed is one element, at a position no other run has, so two runs' parts are apart exactly under the family's
+plain condition, which the decision asks when and only when `K` answers it; a non-traversal answer's parts are compared as entries. Inside one run, `K`'s own
+separation keeps each object once. Against every other entry: an entry apart from what was handed is apart from the answer, and a made object from
+every object that existed before it. A capture answered is the one way the same object comes back, and it is refused. For license 1: a write by run `r` reaches, in the family, only objects at its written slot
+of its own element, each of which occurs once among the family and every apart occurrence, by the plain occurrence. So no other
+run's element, whatever else it shares, reaches the written object, and what the function holds is asked apart in that one selection.
+For license 2: `f`'s answer is one object of what `f` was handed or held. The callee's holders of the family after the run reach only other
+elements, and read each only to hand it over (E4), once (E2); that element's run is judged at its own call, and a repeated
+`f` answers apart by rule 3. `takes` excludes every other way for the callee to reach the family after it returns.
+
+Fixtures: `run/SanitiserTraversal` (the written key, an element handed twice, a callee that returns the rest, one that reads it after
+the run, a deep write through a structural supply, two maps of one list: each refused, and each traps without its rule) and
+`run/SanitiserTraversalApart` (rows sharing a key, directly, through a helper and a walker; `List.map xs λv → g (f v)`: accepted in place).
+
+*Amended 2026-11-05 (#2032): **a fold's storage.*** A fold's accumulator is the one supply that is the same object from run to run, by the `fed`
+occurrence of *a label's answer handed back to it*. That occurrence asked the whole answer to be the argument `k` or fresh, and the
+condition asked the accumulator's every object once and apart from the elements. So `List.foldl xs [] λx a → List.push a x`, whose answer holds `x`
+at `[*]`, was refused, and `List.foldl xs (List.foldr xs [] …) …` too, whose accumulator holds what the elements are. The write reaches none of that: it
+writes `a`'s storage. So a write of a supply with its own `fed` occurrence (`FedWrite.zig`) is asked by the slot it writes. The occurrence is
+decided at the written slots: an answer's entry matters where a later run writes it, at a prefix of the written words, or below them for a deep write
+(`FedCall.Written`). The supply's own arrivals are read apart, and the written object plain, in one selection, without the deep mark a type variable's
+slot gives: below the code's own type it is one object. Everything else in the condition stands, and the function's holds stay in it. A `fed` that renames
+at a pass keeps its whole form: a hand-off through another label asks the whole answer.
+
+Sound. A run's write of `a` at slots `W` reaches the objects at `W` of what it was handed: the first value, or an earlier run's answer. The occurrence at `W`
+says an answer holds at `W` only the argument's objects, at any slot of it, or fresh ones: a `Dict`'s rotation moves nodes between slots, so the slot is not
+compared. A move across slots is judged in the code that makes it, whose write's target reaches, through the group's fixpoint, what its other operands reach
+(`( b, List.push a x )` is refused there, and so is an object made twice). So by induction every run writes the first value's object at `W`, or an
+object one run made, once. The plain occurrence keeps the first value's apart from everything else in the selection, the elements and what the
+function holds. An element stored at `[*]` is only ever read: a code that writes `[*]` has `[*]` in `W`, its answer's `[*]` holds its other argument there, and the
+occurrence is `no`. So the fold element's condition stays `lost` (C.9 gap 3), and an element write of the result is refused, as `run/FoldOverFoldShared`
+and `run/FeedbackPrevTwice` require. Fixtures: `run/SanitiserFoldStored` (the first value read after, elements written, an element answered and pushed
+onto, a capture answered: refused) and `run/SanitiserFoldStoredApart`, `ownership/FoldStoresElements`.
+
 *Amended 2026-11-05 (#2028, #2029, #2030): **a function value in a result.*** A closure a declaration returns was
 followed by nobody: `res ε fresh π1ε` says what it holds and nothing of what it does, so at `g = mk xs` the call `g ⊤`
 was unknown code. Its answer was `⊤`, and whatever its code answered was refused `unknown` or `alias` at every write
@@ -2373,6 +3065,17 @@ down. Every level's cost is its own, one more walk of a body. The tower is bound
 finite form on `grow` (its capture is its own result, whose capture is its own result) and doubles on `ClosureTower`.
 It needs a fold, and each fold needs an argument that it is sound. The called contract *is* that fold: the captures are
 closed over by `D`'s parameters and `self`, so what stays is what the call does.
+
+**A value's lambda** (*amended 2026-11-06, #2132*). A declaration with no parameters whose body is a lambda or a
+constructor has a
+called contract at `ε`: the one place it publishes what a call of it does (§2.11.1). It bends this section's
+convention in two ways, and only here. Its slot is `ε` of the **value**, not of a function's result, since the value has
+no result to stand in; and it is the lambda's or the constructor's own contract, not a called code: its parameters are the function type's
+own and nothing else, with no `self` and no `D` parameters. That is exact, since `D` has none, and the body of a
+declaration with no parameters has no parameter to capture, and `armContracts` takes an arm only with no captures, so
+no read of the value can make its objects another's. `Callees.importedCall` reads it only at the call's arity. Nothing else meets it: `Called.value` asks `calledOf` of a walked call's contract, and
+a value's own contract is never that of a call. No format change: a block already writes a contract's called
+contracts (§3.6, version 23). A choice, `case` or `let` whose arms are all such codes has their join there, and any other value has none (§2.11.1).
 
 **Which slots.** `ε` of a function result and, below it, a record's field or a tuple's part, on through records and
 tuples (`{ run = λ⊤ → … }`). A slot's type has to be read to know its parameters, and a constructor's argument needs
@@ -2436,6 +3139,77 @@ fixtures), and 3 accepted → refused, all `run/SanitiserRowCallbackHolds`, whos
 3.3 s unchanged, every root's records +0.6 %, growth unchanged everywhere, the highest declaration ×2.9
 (`Tea.startAfter`, one body walked twice), and `ClosureTower` flat at 939 records a level at depths 1, 8, 16 and 24 (503
 before), growth 0.
+
+*Amended 2026-11-06 (#2116): **a need.*** A write of a label's answer was refused in the callee, `unknown`, so `pushOuter f = List.push (f ⊤) [ 0 ]`
+was refused whatever `f` was. The callee cannot judge that write: only a caller knows the function. So the write moves outward, and the rest of this
+amendment says how far and with what.
+
+**What the callee publishes.** A label's contract carries `need`, a set of slots of its answer, each `deep` or not (`Contract.Label.need`, `L.need`, printed
+`need ε`, `need [*]*`). A demand whose target is the label's answer at slot `s` is judged in the callee as every target is (§2.8) and adds `s` to `need`,
+whatever its verdict, as a parameter's write is published (`ReadOff.paramEffects`). Judging it, the answer is a known object with one difference from the others:
+
+- it has no base key, so it stays in the unknown bucket, and the holders that can meet it are the holders of an answer;
+- the relation (§2.9.2) says it `may` be another leaf of its own root by position, and `may` be what another label's answer holds as that step 7 says: a holder `w = g a` of an answer `g` was handed
+  holds `a`. Against anything else it says `no`, since the discharge below judges the rest.
+
+The verdict's ground is `call`. A target that also reaches `⊤` is refused `unknown` as before. A family's payload is no step a need cannot name: one place stands for every level there (§2.1, *A family*), so an answer read at it is read whole (§2.1, *An arrival's level*). The answer's leaf says so (`whole`), and then its need is deep, and so is the `cb` arrival the read-off writes for it: at a symbol, a `var`'s place or an opaque's, as a parameter's arrival is (`PastPayload.answerWhole`). Where no slot below the label's root names what the leaf holds, the need is the whole answer, deep.
+
+**What a caller does with it.** At a call whose callee's label `L` has a need `s` (`Needs.zig`, in `callEffects`, so that it reads a member of the group as a call's writes do):
+
+1. **`L` passes on** to a label `F` of the frame: `s` joins `F.need`. So a forwarding parameter, a recursive call and a lambda that hands its capture on all keep the need, outward, with `F`'s origin.
+2. **`L` is applied** to a known code `K`, the virtual call `v`: each arrival of `K`'s result at `s` is discharged by kind, an arrival at or above `s` by the words that remain, and for a deep need each below it too:
+   - `fresh`: a demand on that leaf, so that an escape of it or a holder at the caller is judged. A fresh answer is a new object each run, so `many` asks nothing.
+   - `K`'s own parameter `k` at `p`: exactly the write `K` would make of `π_k p`, `callWrite` at `v`: the kept slots, the supply's `sep` and `below`, `each`, `FedWrite` and the entry marks all hold it. The verdict is what that write's would be.
+   - `K`'s label `m`: the same rule at `(v, m)`, one level in. That is how a forwarding lambda (`λy → f y`) reaches its capture `f`.
+   - anything else, a capture, `self`, `⊤`, a loan, a host object, a top-level value: refused **`need`**.
+   *How `K`'s result is read* (`NeedArrivals`). Every entry of `K`'s result tree, or of a member's draft as it stands, is compared with `s` by `SlotWords`, as `instAt` and `instBelow` read a call's result. So a row is read at the caller's step, and a row's kid whose level nothing says is read whole and deep (§2.1, *The row of a record*, *An arrival's level*). An entry at or above `s` gives its arrivals, with the words that remain, when it is exact or open; an entry below `s` gives them when the need is deep. Where `s` from the place of `v`'s result stands at or runs past a family's payload, every entry that meets `s` is read whole, deep. A read that meets no entry proves nothing is there no more than a caller's own write with no target does, which `Resolve` refuses: it is refused `need`. So is a label of `K` the caller cannot name. A call and its label are refused once, however many of the label's needs fail.
+   A need below the root (`s ≠ ε`) also asks `K`'s result separation, instantiated at `v`: `λ_ → ( a = [ 1 ]; [ a, a ] )` answers one object at two positions.
+3. **`L`'s function is a fixed contract** (a worded row, an import's value): its whole result must be `fresh`, else `need`. It has no place to say where a fold is, so `s` alone cannot be trusted. *As built:* its contract is read as `wants` reads a closure's (`NeedCarry.contractOf`), where it once took a code's number for a contract's. No walk reaches this case today: an import's value is a code of its own (`Callees.funcRef`), applied as `K`, and a fixed contract's closure is made only as a callee (`Called.value`), never an argument; a closure of a code at a label is always applied (`known`). Refused here otherwise.
+4. **`L`'s function is unknown** (`⊤`, a value read from a cell, a choice of codes): refused `need`, approximately. Nothing vouches for what it answers.
+
+**Why a capture is refused outright.** It is what v1 does, and it is cheap and it is enough: `R-5.2.8` makes the answer *owned*, and a closure holds its capture for its next run, so a capture is never owned by the run that answers it. Treating
+one as a capture write (`once`) would add nothing a program needs and a hole: the closure may be left in the callee's result, `pushThen f = ( y = f ⊤; List.push y 1; λ⊤ → f ⊤ )`, and a capture write of a returned closure is only seen where the closure is.
+
+**A closure that leaves; a value that carries a need.** The rule is one invariant: *a value that can carry an undischarged need goes only to a place that discharges it, and anywhere else it is refused `need`.* A need starts at a closure of the frame whose code has a label with a need, and a value **carries** it when it reaches such a closure by any route, transitively: the closure itself, a record, tuple, list, constructor or choice that holds it, a closure that captures it, a partial application that has it as an argument, a call's answer it arrives in, or a cell that lends it (`NeedCarry.reached`: the value's leaves, deep, a call's and a supply's expanded, a closure's own leaf followed into what it holds). The places that discharge a need are the labels of a call that receives the value (§2.11.3 *a need*, cases 1 to 4): a label's own need passes on or is read at its known code, and what a known code captures is handed to the label's virtual call, which is read as any call. Every other place is refused, at the closure that has the need:
+- **it leaves the frame** (`NeedLeaves.escaped`): an escape, a run by unknown code (`fn_escapes`), or the result. No caller reads its contract. `mk f = λx → List.push (f x) 1` is refused, as a returned writer is, and so is `λ⊤ → wr` returned or run by unknown code, whatever `wr`'s own closure does;
+- **it is handed to a call under no label of the call's contract** (`NeedLeaves.stored`): stored, kept or run later as unknown code, which reads no need. `Dict.singleton 1 (λs → List.push (s ⊤).b 1)` stores the writer, and so does `Dict.singleton 1 λ⊤ → wr`, `Dict.singleton 1 (konst _ wr)`, `Dict.singleton 1 λt → wr t` (whose own labels have no need: inside it `wr` is unknown code), a fold's initial value that holds one, and a list of them handed to a runner that reads its elements. A virtual call is a call too: a known code that only holds a writer it captures (`apply λ⊤ → wr`) hands it to its virtual call under no label, and is refused there;
+- an `entry` and a comparison, below.
+
+`stored` walks a call's arguments by structure only to set apart what a label runs; everything else it hands, of every kind, goes to the one check. `escaped` asks the same check of every leaf that leaves. *Do the result's leaves include captures by construction?* Yes for every value the frame built: a built value's leaf set is its own leaf with its kids' sets (§2.3.4), and a closure's kids are its captures and a partial application's arguments, so `λ⊤ → wr` returned reached `wr`'s leaf before this rule. They did not include what arrives through a call (`x = apply λ⊤ → wr`, then `x` returned): a call's leaf is read by expanding it, which the check does. And a closure run by unknown code was matched by its own leaf only, while what it captures is added to `fn_escapes` after `escaped` read them (`ClosureRuns.labels`): the check follows the closure into its captures, so the order no longer matters. A closure is refused once an evaluation, however many places it reaches. Refused that a perfect checker accepts: a carried need stored and never run on an object anyone reads again (`Dict.singleton 1 λ⊤ → wr` whose `Dict` only ever runs it on a fresh answer), as before for a writer stored directly.
+
+**An entry.** A function handed to an `entry` parameter has no caller until S7 (#2004): `EntryHeld` refuses at that call any closure with a need, `need`, whatever it answers. Nothing is accepted early. `ownership/NeedEntry`; run in a page, the program traps under the sanitiser at its second message.
+
+**A comparison.** `==` and `<` run `eq` and `compare` by dispatch, with no call that reads a contract. After `Needs.pass`'s fixed point, in a comparison's walk, a label of the draft with a need refuses each call that makes one (`Needs.compared`), and any write accepted on a ground but `fresh` is `comparison_changes_value`, a quiet discharge too: every written parameter comes from such a demand. A need a fresh answer meets stays accepted (§2.13.13 item 13). `run/SanitiserNeedComparison`.
+
+**Join and fixpoint.** `need` is a set that only grows, so it joins by union, `⊥` is empty, and `leq` is inclusion (`Within`). After a round's deliveries `Groups` runs `Needs.pass` over the members until no pass adds anything, reading a member's draft as it stands, and `Needs.State` keeps each discharge to once a round. What a pass adds goes into a draft: a need passed on, or a demand. So a need or a `K` arrival that comes after a discharge was made is read by the next round, since a draft that moved a contract makes the group go round again; slots are finite, so the group ends with the rest. A label a member's draft has and the contract a round read does not is read next round; the validation walk reads the settled candidates, so nothing is left out. A need needs no `Deliver` item: nothing is delivered, it is re-read.
+
+**Blocks.** A label's word has a bit for a `need`, and where it is set one run of `(slot, deep)` follows in the canonical slot order (version 28), so a label with no need costs a block nothing. An importer reads it from the block in the interface, and the callers of the callee's own module from the tables, and they say the same (`run/NeedAcrossModules`, `ownership/NeedAcrossModules`). v2 writes no cache entry yet (§3.6): the block is what S6's entry will hold, so a need has no cached path to test until then.
+
+**What it does not touch.** `below`, `sep`, `kept` and `each` are the callee's claims about what it hands; a need is a claim about what it gets back, so a supply is derived as before: an answer in a supply stays unknown code's to `Supplied.judge` (`Demand.supplied`), and §2.11.3 *An answer handed on* holds. `res_read` and `fed` say which objects an answer may be, and a write moves no object. `AnswerRead` looks at result, supplies, escapes and stores, and a need is none of these; a code it calls read-only is known, so it discharges as any code. An `entry` argument has no caller, as a write of its parameter has none (#2004, §2.11.3 *As built*): S7 owes both.
+
+**Sound, assuming three things.** The argument below holds only where these do, and a need turns a refusal into an acceptance, so where one fails a program can misbehave:
+
+1. The callee's read-off is complete: `writes` and `need` name each write (`ReadOff.paramEffects`, `Needs.publish`).
+2. `K`'s read-off is complete: its result tree names each object at each slot (`ReadOff.factsOff`, §2.10), at its level or whole (§2.1, *An arrival's level*). `NeedArrivals` reads all of that tree.
+3. A supply is complete: `kept`, `sep`, `below` and `each` say what the callee still holds of what it hands (`Supplied.judge`, `Resolve`, §2.11.3).
+
+**Where they come from.** The first draft of a need landed on contracts that failed two of these: a record's open row had no slot (#2057), and a contract ran short past a non-regular type's second level (#2062), on a parameter and on a supply alike, so a need short there turned a refusal into a wrong run. Both are now the checker's own rules, which a caller's read already relies on: a row has a slot and one comparison of words (§2.1, *The row of a record*; `SlotWords`), and a family has one place graph, at whose payload every arrival is read whole (§2.1, *A family*, *The exit rule*, *An arrival's level*). A need adds three readings to them, each the caller's rule on one more reader: `NeedArrivals` compares every entry by `SlotWords` and reads a payload whole; the answer's leaf and its `cb` arrival keep a whole read deep (`whole`, `PastPayload.answerWhole`); and a read that meets nothing is refused. So a need is short exactly where a caller's own write of `K`'s result would read short. Such holes are the read-off's, not a need's, and a need moves them only from behind a refusal: #2222 is one open on master (a wide record twice in a tuple through a wrapped callback). A soundness defect of a contract is a need's defect too, and each is fixed in the contract.
+
+Take a run of the callee in which a write `W` reaches an object `o` through the answer of a run `r` of function value `v`. Three questions are asked of `W`, and each case split is exhaustive.
+
+*Does the read-off name `W`?* `W` is at a slot `s` of the answer, and then `L.need ∋ s`, or it is past a step no slot names. A typed program steps a place only where its type has that step, so a step is unnamed only at a family's payload (§2.1, *A family*) or an opaque or `var` place. At a payload the answer is read whole, so `L.need` holds its slot deep (`whole`), and an opaque's or a `var`'s slot is deep too (`PastPayload.answerWhole`). A slot no step below the label's root names is the whole answer, deep. So a write `W` is always under a slot of `L.need`, at it or below a deep one. A `where` method is no label: its answer is `⊤`, refused `unknown`.
+
+*Where does `v` go?* Outward by §2.11.3's case split: it passes on (the frame's caller has the need, and a chain of frames is finite); or it is a known code, a fixed row or unknown, and the last two are refused unless the whole result is fresh; or the frame has no caller that reads its contract, and then one of three rules refuses it: a closure that leaves, an entry, a comparison. A function value reaches a callee's code only by a call, a store, an escape, an entry or a dispatch, as itself or carried by another value: in a structure, a capture, a partial application's argument, a call's answer or a cell, which `NeedCarry` follows to the closure whose label has the need, by induction on how the value was made (a value made outside the frame carries no need of the frame's: it was refused, or read under a label, where it was made). A call that receives it runs it under a label of its contract, which carries the need on (what the code it runs captures is handed on to the label's virtual call, read the same way), or else it is refused as a store (`NeedLeaves.stored`); a store in a structure the frame builds and an escape are the first of the three, and `==` and `<` are the only dispatch that runs a method with no call to read a contract at.
+
+*What is `o`?* So some caller applies a code `K`, and `K`'s result at `s` contains `o`, by the read-off of `K`.
+
+- `o` is fresh in `r`: nothing existed before `r` that holds it, so what can see it is what `r`'s result went to, all in the callee. Those holders are judged against the target in the callee, and §2.9.2's two clauses are every way a holder of the answer can arise: the answer itself, by position, and a later answer of a code handed it. An escape is judged at the caller's demand on the leaf.
+- `o` is `K`'s argument: the wrapper `K′ = λa → (x = K a; write x; x)` writes exactly `o`, earlier than `W` does. Between the two instants the callee can only observe `o` through a holder of the answer (the first case) or through what it handed `K` (the supply). The second keeps the supply, by `Supplied.judge`: a holder of the supplied part or of the answer after the call is `kept`, so the wrapper's write is refused `call`. Otherwise the callee holds none of `o` from `r` to `W`, so moving the write forward changes nothing it can see, and the wrapper's write is judged as any known code's: at the caller, under the supply's conditions.
+- `o` is what `K`'s label answers: by induction on the depth of the known codes.
+- Anything else is refused.
+
+A second write of `o` by another run needs two runs to answer `o`. A fresh object has one run; a `K` argument is apart between runs under the supply's condition, as a write of `K` is. A need never accepted a capture. Below the root, one object at two slots of an answer is the result separation's. *Is the read of `K` total?* Each entry of `K`'s tree is one of: at or above `s`, exact or open (read with the rest of `s`), a row holding `s`'s next step (read there, or whole), plain and strictly above `s` (it names no object at `s`, as `instAt` reads it), below `s` (read when the need is deep), or apart from `s` by `SlotWords`, and at a payload every entry that meets `s` is read whole. Each arrival is `fresh`, a parameter, a label, or refused. Refused that a perfect checker accepts: a fixed function with one non-fresh part anywhere; a capture nobody reads again, a write of `[*]` of an answer whose every step asks `sep`, since an answer's family is any object to the distinct check, a label's supply kept only by the local holding the answer (`y = f x; List.push y 1` with `f` an identity), a closure with a need that leaves whatever it answers (`mk`, even with a fresh function), and a write of one answer while another answer of the same function is held (`( List.push (f ⊤) 1, List.push (f ⊤) 2 )`, which a fresh function would make safe: the callee cannot tell it from `y = f x; List.push (f x) 1`).
+Fixtures: `ownership/NeedOuterOnly`, `ownership/NeedLabels`, `ownership/NeedUnknown`, `run/SanitiserNeed` (a capture, the caller's list handed through, a list answered through a forwarding lambda, a stored callback, a recursive helper, a returned closure: each refused, each traps without its rule), `run/SanitiserNeedApart` (accepted in place), `run/SanitiserNeedLevel` and `run/SanitiserNeedComparison`, `ownership/NeedEntry`, `run/NeedAcrossModules` and `ownership/NeedAcrossModules` (the same through a block). A value that carries a need, each refused and each trapping without the rule, with its accepted twin (`…Apart`): `run/SanitiserNeedCarriedEnv` (a closure that captures a writer), `run/SanitiserNeedCarriedCall` (one that calls it), `run/SanitiserNeedCarriedFold` (a fold's initial value), `run/SanitiserNeedCarriedPartial` (a partial application), `run/SanitiserNeedCarriedRunner` (a recursive runner), `run/NeedCarriedAcrossModules` (an imported writer). An answer read whole at a payload, written in `main` alone: `run/SanitiserAnswerWholeDirect`, which traps on a checker without `whole`.
 
 #### 2.11.4 Closures
 
@@ -2507,6 +3281,24 @@ such write is a `callsite` demand on `⊤` at the first escape, refused `unknown
 code's capture write at its escape, at its capture by another closure (which may call it any number of times), or at a label of a callee that may call it again (`calls` many, or two labels
 of one function slot), is refused `once`.
 
+*Amended 2026-11-09 (#2395): **a capture written through a label the code applies.*** A code that hands its capture to
+a function it calls by a label (`λ⊤ → f y` with `f` a capture; a called code `mk y g = λ⊤ → g y`) writes nothing in its own
+contract: the write is made where the label is applied, by the known code there, as a write of its own parameter, which
+the label is handed the capture as. Only a code's own capture writes were `once`, so `two (λ⊤ → f y)` with `f = push1` and
+`two h = ( h ⊤, h ⊤ )` pushed `y` twice in place (on master too), and `two (mk [ 1 ] push1)` was refused only by the
+hand-back escape that *a closure handed back* withdraws. Now a known code's write of its own parameter is followed through
+the arrivals of each label outward (`CaptureRuns.many`): where it reaches a capture of an outer known code (a closure's
+capture, a called code's `D` parameter), it is that code's capture write, and it is refused `once` where any label outward
+runs that code more than once (`LabelChain.outwardMany`), or where that code, or one outward, is a closure whose runs add up
+(§2.11.3, *a closure handed back*, *runs add up*; the outermost code may be a closure the frame calls directly, whose
+captures follow its arguments). An arrival that is another label's answer (`λ⊤ → f (g ⊤)` with
+`g = λ⊤ → y`) is read through the known code that label applies, its answer's arrivals by the same rule; a fresh arrival is
+no capture; any other arrival, or a label applied to no known code, is asked of the code's runs. Sound because the arrival
+chain names every object the written parameter can be (§2.11.3, *every label outward*): a parameter's, a label's answer's
+(which its known code's result names), or a fresh one, so a write that reaches a capture is one, made at each run of the
+code that holds it. Fixture: `run/SanitiserHandedBackKept`'s `capturedTwice` and `answeredTwice` (the sanitised runs
+trapped on master), `laterTwice` and `thunkTwice` (found by the review of #2395, trapping once the hand-back escape went).
+
 *Amended 2026-11-02 (#1727):* a **cell operation** on a captured `Ref` is not a write of a capture for `once`. A
 cell operation is a shallow write of a `◆` slot (`Ref.set`, `Ref.update`, `Ref.modify`: the `cellwrite` rows of
 §2.13.7, `Eval.cellWrite`). It rewrites the cell, which is the shared mutable place, so a second call stales no
@@ -2536,6 +3328,9 @@ escaped at that call: the caller's later call of it is unknown code that instant
 its parameter writes are `callsite` demands on `⊤` there, refused `unknown`, and a capture write is refused
 `once`, as at any escape. Before this, the hand-back was not an escape, and the write the code accepted as
 `param` ran on a list the caller still read (`same λl → List.push l 1` applied to `xs`, then `xs` read).
+*Amended 2026-11-09 (#2395):* only a known code's answer to a callee's label escapes this way now. What a walked call
+hands back is followed where the frame runs it and escapes where it goes (§2.11.3, *a closure handed back*): `same λl →
+List.push l 1` applied to `xs` is a code call, and the write of `xs` is refused `later-use` where `xs` is read after.
 *Amended 2026-11-03 (#1773):* a parameter's function slot a callee hands back is followed when the value is that
 slot by every arrival, and escapes otherwise; a known code's answer to a label escapes the parameters' function
 slots it holds as well as its closures (§2.11.3, *a function value goes where a value goes*).
@@ -2559,6 +3354,45 @@ by, each step an arrival (§2.10), so each object the write reaches is judged by
 the chain ends, as a virtual call always follows the call it applies a label of. Fixtures
 `run/SanitiserCapturedWriter` (refused; the sanitised runs trapped) and `run/SanitiserCapturedWriterApart` (the
 same shapes on apart or fresh lists, accepted in place).
+
+**A virtual call is an evaluation's** (#2166). A contract's labels are sorted by `(j, slot, origin)`, so a label's index
+moves when the contract gains a label before it, and a candidate gains labels from round to round. An index means
+something only in the contract it was read from. So **nothing that outlives an evaluation holds an index in a contract.**
+What holds one is the evaluation's and goes with it: `known`, `label_map`, `lent`, `applied` and `passes`, and every
+`cb(i)` read, each against the contract the evaluation read at that call.
+
+A virtual call follows from what an evaluation reads: the labels of the contract read at a call, and the value at each
+label's slot. So each evaluation makes its virtual calls and their supplies from nothing (`Eval.evaluate`, `Virtual.zig`):
+`Frame.calls` is cut back to the walk's, and `Frame.supplies` is emptied. No table of them lasts between rounds, a
+virtual call of a label that has gone cannot be read, and a code read as unknown escapes in every evaluation. A key of a
+supply is its index in `Frame.supplies`, which is the evaluation's too.
+
+The roots these calls make stay in the frame, as the values `valueAt` makes do. A root from an earlier evaluation is
+unreachable: only a virtual call's arguments and its answer lead to one, and they are made again. A leaf `fresh` of a
+virtual call's index is read through `Frame.calls` as it stands. The kept judgements of §2.12 compare ids only when the
+group's print says the round read what the one before it read, and then the evaluation is the same one, with the same
+numbers. The cost is charged: one root and its leaves per virtual call per round. Measured: core's records +0.12 %
+(2 097 776 → 2 100 314), a tower of 64 labelled closures +3.8 %, 26 rounds of labels through a group +0.3 %.
+
+`Frame.cbs` does last, since a derived label's record is a name a leaf `answer` holds. So what asks which labels run reads
+this evaluation's: `AnswerKeep.repeats` counts a direct label or one passed on now. It answers *yes* to let a holder off
+(`AnswerKeep.kept`, `Supplied`), so a label only an earlier evaluation met must not add to it.
+
+Before, a virtual call was kept under `(q, li)`. In `List.foldl … λi acc → ( k0 acc.2, List.foldl … λj s → k1 s, k2
+acc.0 )` the lambda gains `k1`'s label a round after `k2`'s and `k0`'s and sorts it first. Index 0 went from `k2`'s label to
+`k1`'s, index 1 from `k0`'s to `k2`'s, and the records stayed: `k2`'s label applied `k0`'s code, so what `k2` answers
+never held its capture `q`. The program was accepted and trapped, and a `let` moved gave a refusal. A code read as
+unknown made its escape once, in the evaluation that made the record, so the next evaluation's verdict went without it. Fixtures
+`run/SanitiserLabelRounds`, `run/SanitiserLabelRoundsOrder` (refused) and `run/SanitiserLabelRoundsApart`,
+`run/SanitiserLabelRoundsCopied` (accepted; the second was refused by the wrong label's answer), `run/SanitiserWildCodeRounds` (refused, the escape) and `run/SanitiserWildCodeRoundsApart` (accepted);
+`ordering_test.zig` compares the two let orders.
+
+Measured, against master at `add0059ab`. `review-2161/g5`: 136 TRAP and 552 of 1 110 classes split by let order on master with
+#2146's relation, 0 and 0 now, 2 022 programs accepted before and 2 448 now. The 120 of those g5 programs accepted before
+and refused now each trap on master with #2146's relation, on shorter folds. Two generators in `s2166/` (26 760 programs:
+captures through inner lambdas, nested folds, recursion through a group, record-held codes, every let and declaration
+order): 0 TRAP, 0 classes split. Their 72 TRAP of the record-held family were the escape. `repeats_stale_labels`
+survives: no probe reaches a stale label there. The 240 `review-2173/g9` programs it differs on hold quiet labels, which `repeats` doesn't count, and they move no verdict.
 
 #### 2.11.5 Other constructs
 
@@ -2686,10 +3520,26 @@ panics. Measured (Debug, one job): `rot` with 8, 16, 32 and 64 lists costs 6 799
 287 898 records (8 377, 28 522, 105 321 and 406 404 before), growth 0 of 65 536 at 64 (51 561 before);
 its demand records fall from 198 658 to 58 232. The cost table's other rows are unchanged.
 
+**As built** [#2035] (`Peel.zig`): *a non-recursive nested code is solved first.* The codes of a group are its
+declarations' bodies, lambdas and local functions, and every one of them used to be a member of the rounds,
+so a declaration that runs its own lambda through a label read the lambda's growing draft through keys, in
+three rounds, where its plain contract would do. Before the rounds, a lambda or a local function whose walk
+calls and makes only codes outside the group or settled already is solved on its own, in the order the codes
+are walked (nested codes first), passes repeated until none settles: its rounds have it as their one member,
+and a code solved so is **settled**. A code is settled only when its one evaluation read no draft (its own)
+and no contract of a group code that is not settled (`Groups`'s reads, the same record the rounds' staleness
+check reads); one that did is put back to ⊥ and is a member of the rounds with the rest, never tried again.
+A settled code's contract is final, since everything it read was; the rest are solved as above, reading it as
+a callee outside the group. Recursive codes are never settled this way: their walk calls themselves. The
+rounds are fewer. The verdicts are as sound as before, not always the same: the validation round read the
+joined candidates, so a refusal may land elsewhere or go (a nested `List.foldl` whose inner callback pushes
+onto its accumulator is refused once, at the inner call, as with a top-level callback). Each scan of a code is
+charged (`inspection`), since a pass may scan every code again.
+
 **Termination.** The vocabulary is finite: the slots are fixed by the types, the arrivals by the parameters'
 slots and the labels by the instructions. Every delivered fact is added once; every condition moves at most
-once per occurrence. The account (§4.4) bounds the work in records, reserved before work; there is no round
-cap.
+once per occurrence. The account (§4.4) bounds the work in records, reserved before work. *As built:* a group
+past 4 096 rounds fails `ownership_limit` (`Groups.zig`). It is loud, and it accepts nothing.
 
 **Soundness.** The validation walk is an ordinary walk under the candidates. A post-fixed point of the
 contract transfer is a sound summary of every activation of the group by induction on the activation tree,
@@ -3051,6 +3901,12 @@ at the adapter boundary; Prepass itself neither compares declaration-name string
      ("reach and Esc stop at ◆") holds for holders (`Cells.behindCell`) and for cell operations, not for the reach of
      an escape. A cell operation beside such an escape is accepted (`Ref.set`, or an update whose answer is fresh):
      it changes no list that a loan names (`run/SanitiserFiberReplace`).
+     *Amended 2026-11-10 (#2403):* the same holds for a loan the closure captures. `l = Ref.get r`, kept in a task,
+     escapes what it lends, so the function's contract escapes `π1◆` (the read-off follows an escaped loan to the
+     contents it names, `ReadOff.paramEffects`). Before this, the contract said only `reads π1ε`, and a caller's
+     later `Ref.update r λm → List.push m 2` was accepted while the task held the old list, inlined or not
+     (`run/SanitiserCellLoanKept`: direct, given as a function, and by `Ref.modify`). A function that reads the
+     contents and keeps nothing, or keeps `List.copy` of them, escapes nothing (`run/SanitiserCellLoanKeptApart`).
    - **An in-place edit of a captured cell's contents makes the closure `once`** (§2.11.4), refused where it escapes
      or where a label may call it many times. So the work of a fiber never edits contents that another fiber can hold
      a loan of (`run/SanitiserFiberBranch`: one branch of `Task.par` holds a loan across a sleep, and the other branch
@@ -3233,9 +4089,10 @@ at the adapter boundary; Prepass itself neither compares declaration-name string
      and on a listener (`addEventListener`, an emitter's `on` or `once`) added in a declaration not listed.
      | Platform | Bodies | Why no program code runs inside a host call |
      |---|---|---|
-     | `node` | `Http.Server.startListen`, `receive`, `takeUpgrade`, `WebSocket.fromUpgrade`, `Io.run`, `ChildProcess.listen`, `collectFrom` | an emitter's listener resumes a fiber (`Task.resume`), which queues it; `Io.run`'s `beforeExit` only reports; a child's `data` listener keeps a chunk, or closes the pipes and signals the child, and Node emits nothing back inside those calls (`boundary.md` §9.14) |
-     | `browser` | `Rt.turn`, `delegate`, `delegated`, `listen`, `watchEdits`, `crashScreen`, `Listen.on`, `on2`, `WebSocket.attach` | a message a handler sends is queued for the turn's flush; a `Listen` value is queued for a fiber. **One exception, #2006:** a DOM handler's own extractor runs at the dispatch, so under a `focus()` it runs inside that host call |
-     | `browser-inline` | `Inline.on`, `onArm`, `listen`, `crashScreen`, `Listen.on`, `Browser.Navigation.listen`, `listenOne` | the same, and the same exception |
+     | `node` | `Http.Server.startListen`, `receive`, `takeUpgrade`, `WebSocket.fromUpgrade`, `Io.run`, `ChildProcess.listen`, `collectFrom` | an emitter's listener resumes a fiber (`Task.resume`), which queues it; `Io.run`'s `beforeExit` only reports; a child's `data` listener keeps a chunk, or closes the pipes and signals the child, and Node emits nothing back inside those calls (`boundary.md` §9.14). *Amended 2026-11-24 (#2023):* a child's `spawn` listener writes the command's input to the child's pipe. Node reports a failure of that write on a later tick, never inside the call: a stream emits `error` from `process.nextTick` (Node's `lib/internal/streams/destroy.js`; measured on Node 24.19, where the stack of a write that fails inside `end` starts at `processTicksAndRejections`). The input pipe's `error` listener returns or throws the error again (§9.14 (k)) |
+     | `browser` | `Rt.turn`, `delegate`, `delegated`, `listen`, `watchEdits`, `crashScreen`, `WebSocket.attach`, `Gpu.Engine.watchUncaptured` | a message a handler sends is queued for the turn's flush; a `Listen` value is queued for a fiber. A device's `uncapturederror` listener queues the event for its listener fibers and resumes the device's sentinel; a browser dispatches the event as a task of its own, never inside a call (`webgpu.md` §8). **One exception, #2006:** a DOM handler's own extractor runs at the dispatch, so under a `focus()` it runs inside that host call |
+     | `browser-inline` | `Inline.on`, `onArm`, `listen`, `crashScreen`, `Browser.Navigation.listen`, `listenOne`; shared `Listen` in `browser-base` | pinned `Inline.subscribe` binds registration to `eventEntry`: stopped callbacks do nothing; nested callbacks read synchronously under the existing guard, and sends join its queue. An outer callback enters `send` and drains after its reader returns. Neither helper adds ownership words or suspension; the same extractor exception applies. |
+     | `browser-base` | `Listen.on`, `on2`, with pinned `callback`, `withEntry` and `direct` helpers | captures a renderer-selected synchronous entry at listener installation, restores nested registration in `finally`, then reads and sends inside that entry; no additional list writes, ownership words or suspension. Renderer sends keep their existing queue rule; direct fiber listeners queue through the task boundary. Event readers retain the existing extractor exception above (`browser-capability-base.md` §4.1). |
      | `browser-tea`, `html` | none | no host code of their own |
      | `cloudflare` | `Worker.listenForAbort` | the listener stops the scheduler; a request's handlers are the host's calls with nothing beneath them, and resume fibers |
      Core's own half, `Task.schedule`, `drain` and `fromHost`, was pinned with `Task`.
@@ -3989,93 +4846,373 @@ at the adapter boundary; Prepass itself neither compares declaration-name string
 
 ### 2.14 Soundness
 
-**Concretisation.** Use-label `mark` cells have no object concretisation and never enter result cells.
-For object cells, `γ(c)`: `site ι` the objects ι allocates in this frame's activations; `param πᵢ·q` the objects at
-`q` of argument `i` on entry (`⟲` every level); `elem c·ι`/`others c·ι` the position taken at ι and the others;
-`level`/`below` likewise; `loan c·ι` the objects of `c`; `env x·q`, `shared M.v·q`, `msg·q` the objects at `q` of the
-capture, the top-level value, the message; `result ι·k`/`esc ι·k` the objects the callee's allocation `k` made in
-the activation the frame's call ι started; `cb j@λ·q` the object at `q` the frame's parameter `j` returned at the
-concrete call λ labels (every call in λ's chains when λ is folded); `⊤` all. `γ(n)` as §2.3; `γ(Σ)` the configurations where
-each bound local holds a value in `γ(Σ(x))`.
+*Replaced 2026-11-06 (#2143). Until then this section argued over `cellsAt`, `delta`, `widen`, κ snapshots and the
+path-multiset primitive, none of which exist since the slot domain replaced them on 2026-11-02 (`91aa599da0`). The names
+Lemma 1, Lemma 2, I-κ, the Corollary and O1–O15 stay, since other sections cite them. κ reads as a selection (§2.3's note).*
 
-**Lemma 1 (holder completeness).** *At every point `p` of an execution of an accepted program, in every open frame,
-for every object `o` some continuation of `p` may dereference, call or compare by identity, and every reference to
-`o` the configuration holds: either (i) `o ∈ γ(c)` for a cell `c` escaped at `p` (§2.4: `c` or a trie ancestor, at a
-compatible point), or (ii) the reference is held by a local `x` in scope at `p` and `o ∈ γ(cellsAt(Σ(x), q))` at the
-path `q` it is reached by — except that while a split ι is in force (§2.2) a holder of the container does not name
-`elem c·ι` although it still references that position at run time: no continuation of `p` reads that index until
-the write-back or the frame's end, which is O9's pinned obligation on the callers of a `taken` primitive, so the
-clause holds for every reference a continuation may use — or (iii) by a pending operand `m` and `o ∈ γ(cellsAt(m, q))`, or (iv) through the frame's
-parameters or environment and the enclosing call's `use` reports it (`A`, `E`, `W`), or (v) by the runtime,
-JavaScript, a top-level value or a message, and `o ∈ γ(c)` for an `esc`, `⊤`, `shared` or `msg` cell held at one
-of (i)–(iv).*
+**What this section is.** An argument in prose, walked against the code at `cf263c80ef`. It is not a proof, and the Lean
+oracle does not cover it: `proofs/ownership/` models the thesis's summaries and names `src/own2` nowhere (R-8.11).
 
-*Proof sketch.* Induction on the execution prefix (thesis §6.3). Base: a frame's entry, every reachable object
-in `γ(param πᵢ·q)` by canonical paths (`⟲` covers every level, O6), captures in `γ(env)`, top-level in `γ(shared)`.
-Step: one transfer rule (O1–O4, O6, O7) or a call (O5: the callee's `res` over-approximates its result, its `E`
-what it hands on, its `fun(j)` what it supplies; its `refs` the `Ref` cells it touches; a callee without facts
-yields `⊤` and escape, O1, O10; a limit stops compilation and authorises no write, O11), a pattern match (O6), a record update (O7), a
-join (O4), an escape (O8, deep), a row (O9). Slot reads use the settled `contents` relation; ◆ writes fork/join it
-by control flow and reject every borrowed stored payload. Ordinary collection stores retain loan origins
-and lifetimes, including through summaries; only a copy of the corresponding storage removes its tag. Returned aliases of stored contents are loans.
-Call-boundary uses include arguments/captures/environments throughout a possible suspension, even on the
-last caller use. An unknown class touches every slot. Thus ◆ hides only owned contents, never an external
-loan the caller may still read (§2.13.7). ∎
+**The review's verdict (2026-11-06, #2150).** *The argument maps holes, and it cannot reject a wrong fix, because nothing in it
+runs.* Its first version called a refuted fact unchecked (G5), and read two pull requests that turn refusals into wrong runs
+as fitting (§2.14.7). A reader can use this section to find where a hole lies. A reviewer cannot use it to say that a change is
+sound. Three things would make it run:
 
-**Lemma 2 (labels).** *Within one activation, two occurrences of one unfolded label denote one object, and two
-different `cb j` labels denote the results of two different calls of `j`.* The first because a label enters a value
-only at the store of the value it names (O1, O2); the second because a label is a function of the concrete call
-chain (the frame's instruction, then the callee's label, which is the same function one level down), so different
-labels have disjoint chains — which the uniform fold keeps: a first instruction is folded everywhere or nowhere in
-a class, so no unfolded label's chains lie inside a folded label's. Whether two different calls' results are one object is what §2.11 item 5's
-instantiation decides from what the callback returns under what it was handed (O14). A folded label is
-approximate: two occurrences of it from one value are `lost`, and `within` rests on two per-cell claims, each an
-obligation — a `result` not reached through a feedback supply is allocated afresh by each call (O1), and two `taken`
-positions of one traversal (§2.2) of a container exclusive at that path are two objects (I-κ, O9). A closure call changes the
-identity of its new allocations only, never captured origins. The recursive environment quotient unions
-possibilities and keeps every capture edge; settled facts and independently validated obligations are required.
-A cycle or exhausted resource cannot establish either claim. ∎
+1. **The mutation harness** (#2148): each obligation's rule broken on purpose, and a fixture that fails, so that a pin is a measurement. *It runs since 2026-11-07:* `zig build test-own2-mutations`, §7 item 7. 32 of its 172 mutants fail no test, the gates' corpus included (#2187, #2188), and 9 are pinned by the net alone, 6 of them by a STALE line.
+2. **A check per obligation:** a run-time-safety check or a differential that fails on the obligation's own statement, as
+   `SupplyAnswers.closesAtSite` does for one claim and `Kept`'s cross-check for one fast path.
+3. **A rule for new routes:** a change that adds a route a function value or an answer takes answers H1–H6 of §2.14.5 in its text,
+   row by row, and adds a negative fixture for each row it says holds.
 
-**Invariant I-κ (exclusivity).** *If κ(v,q) holds at program point p (`yes`, or a conjunction whose atoms
-hold of the actual arrivals), objects of the written kind reached at q in distinct coexisting positions
-of its summary place are pairwise apart. For every many-to-one path map μ, q includes the multiset
-of all compatible coexisting occurrences in μ⁻¹(q), computed before cell deduplication by §2.9's
-primitive. This includes an unfolded actual read through a folded template path, not only a snapshot
-that widen already folded. Read-off, printing and Block/BlockRead preserve that same image. This is a claim at q, not at every
-descendant. Sharing between explicit paths remains represented at **both** paths by their cells and is
-tested when those paths are compared or held. Folding such paths moves their comparison into κ; it cannot
-erase it. A deep demand establishes the invariant at every tracked path it demands.*
-Kept by O13–O15; relied on by Exclusive (§2.8), the split (§2.2) and `taken` (§2.13.6).
+**What the Theorem does not claim.** It does not say that an accepted program is safe. Its hypotheses split in three (§2.14.7),
+and the last part cannot be tested on any program: `C11foldTwo` has regular types, no open row and no entry, is accepted,
+and traps.
 
-**Corollary (no stale read).** If a demand at `p` on `c` is accepted, no reference to any `o ∈ γ(c)` other than the
-demand's own result is dereferenced after `p` compatibly: not by a local (Dead: holders found through `reach` and
-the trie, Lemma 1 (ii)), a pending or other operand (Dead, Disjoint, (iii)), a closure (Dead through captures), a
-callee (its `use` recorded the use; a callee's read is whole, never hoisted), the runtime or JavaScript (Unescaped,
-deep, (i), (v)), a top-level value (Unescaped), another position of a container (Exclusive and I-κ), a stale view (a
-view shares the cell), a loan (Dead over loans; P-sync for the suspension rule). Hence no step of `S_u` uses a
-stale reference and by thesis Lemma 6.1 the trace equals the value semantics' (R-3.1, R-3.2). Per-field acceptance
-is sound because every read of a written field a later use needs is a `field`-kind use this frame's index
-enumerated (O12), and the lowering reads it before the store (R-1.12).
+#### 2.14.1 The concrete semantics
 
-**Obligations** (each slice's review checklist; `rules_test` names them in file headers):
+**Run-time values.** A value is a scalar, a tuple, a constructor application, a record, a list, a closure, a cell (`Ref`,
+`Deferred`, `Fiber`) or a host value.
 
-| | Obligation | Binds |
-|---|---|---|
-| O1 | *Over-approximation.* A construct's result node contains every object it can produce; a construct without facts yields `⊤` and escape | §2.6, §2.11, §2.13 |
-| O2 | *Uses at consumers,* at a path at or above the one read, in the right region, with the right kind (`field` only for this frame's own reads) | §2.7, every `use` entry |
-| O3 | *Extensive operations.* `proj`, `put`, `join`, `map`, `recast`, `widen` are extensive on `γ`; `leq` implies `γ`-inclusion | §2.3 |
-| O4 | *Join is union;* `Esc` only grows | §2.3, §2.4 |
-| O5 | *Summaries cover bodies:* `res`, `E`, `W`, `fun`, `classes`, `slots`, `refs`, `writes`; instantiation is extensive | §2.10–§2.12 |
-| O6 | *Materialisation partitions:* `γ(elem) ∪ γ(others) = γ(proj(c,[*]))`, `γ(level) ∪ ⋃γ(below·s) = γ(c⟲)`; the sides are disjoint only under κ(ι); `⟲` covers every level | §2.2, §2.13.3 |
-| O7 | *Delta is the base written:* `γ(delta(b, O))` = `γ(b)` with children in `O` replaced; the `ε` object is `b`'s | §2.3, §2.6 |
-| O8 | *Escape is deep, directional and forever:* an escaped node's every cell is escaped; a write is blocked by an escaped ancestor-or-self, a deep demand also by a descendant; never undone; `shared` never owned | §2.4, §2.8 |
-| O9 | *Rows state their bodies;* the index obligation of a `taken` result is pinned on each caller; P-sync and P1–P4, P7 on each runtime | §2.13.6, §2.13.7, R-5.10.7 |
-| O10 | *Unknown is never empty* | §2.3, §2.11, R-3.4 |
-| O11 | *No bound accepts:* reserve before expansion, terminal error on exhaustion; no partial summary or lowering channel | §4.4, R-3.7 |
-| O12 | *Hoisted reads are this frame's own:* every hoist is a `field`-kind use the index recorded (a field chain, a record pattern, a field capture of a closure created after the write), never a callee's or a whole use | §2.7, §3.7 |
-| O13 | *Constructions keep I-κ:* a literal's or construction's κ is `yes` only when the stored cells are pairwise apart per path and each stored value's condition at that path holds; a stored refinement of the base's own `[*]` is `shared` | §2.9 |
-| O14 | *Instantiation keeps I-κ:* the path-multiset primitive compares the full actual preimage of every folded template path; κ(res) instantiated is `yes` only when every atom holds of the actual arrivals (a `sep` over two labels holds if their instantiations under their supplies are apart; a `within` holds if each instantiated cell is distinct per call — a fresh `result` not reached through a feedback supply, or a `taken` supply of one traversal (§2.2) under its container's κ; folding is uniform per first instruction, so distinct labels have disjoint chains); a `delta`, a storage permutation and a `taken` write-back lower κ exactly as the stored value's condition says | §2.9, §2.10, §2.11, §2.13.15 |
-| O15 | *Join and widen only weaken guarantees:* retain every operand read under its own snapshot; a fold additionally checks the multiset of all coexisting source arrivals, across depths included. Being above each member read is necessary but not sufficient for I-κ after quotienting. Functional output snapshots preserve both explicit routes to a repeated cell; `Shape.join` alone certifies no κ. | §2.3, §2.9, §2.10 |
+**Objects.** An **object** is a value with an identity that a write can change or that a holder outside the frame can
+keep: a list's storage, a record, a closure, a cell, a host object. A tuple or a constructor application is a JavaScript
+object too, but nothing writes it (R-4.8.9), so it has no identity here: a path goes through it (§2.3.1). A view
+(`rest`) has no object of its own: it names a range of its base's storage.
+
+**Paths.** A **concrete path** `c` is a sequence of the steps `.f`, `.i`, `C#i`, `[n]`, `◆`, `◇x`, `⟨n⟩`. `at(v, c)` is what
+`c` reaches from `v`, when it reaches anything. `reach(v)` is the objects at every `c` from `v`.
+
+**Activations.** An **activation** `a` is one run of one code: its arguments, and a value per instruction it ran. BIR has
+no loops, so **each instruction runs at most once in an activation**: `site ι`, `call k` and a choice each have at most one
+outcome per `a`. A loop is recursion, so it is many activations. Tags and atoms rest on this fact, and on nothing else.
+
+**Two semantics.** `S_v` is the value semantics: every write copies. `S_u` is the in-place semantics: an accepted write
+edits its object. The goal is R-3.1: the observable trace of `S_u` is the trace of `S_v` (thesis Lemma 6.1). A **fiber** is a
+stack of activations; P-sync (§2.13.7) says that no other beni code runs between two points of one fiber that do not suspend.
+
+#### 2.14.2 Concretisation
+
+**The slot of a path.** `τ_P(c)` walks `c` from place `P` by `Place.extend`, reading `[n]` as `[*]`, and gives `(s, r)`: `s`
+the canonical slot reached and `r` the concrete steps left when `s`'s place has no such step. `r` is empty unless `s` is one
+of the slots Lemma T lists. Every object slot of `below(p)` is `τ` of some path below `p`, and a `⟲` stands for every
+level (§2.1, *one position, one name*).
+
+**The concrete paths of a position** in `a`: the root's value, then each step. A plain step is itself. `front i` is `[i]`,
+`back j` is `[n-1-j]`, `slice a b` is the range `[a, n-b)`. `[*]` is any `[n]`.
+
+**γ per leaf.** `γ_a(l)` is the objects leaf `l` stands for in activation `a`. A tag set holds in `a` when each of its
+`(choice, arms)` names the arm the choice took in `a`. A leaf with tags or routes stands for nothing in an `a` where none
+of them holds.
+
+| Leaf (`Value.LeafKind`) | `γ_a` |
+|---|---|
+| `ref(param j, p, S)` | the objects at each path of `p` extended by `c`, in argument `j` of `a`, with `τ(c) = (s, r)`, `s ∈ S`. With `at_pos`: the object at `p` only. Where `s` is a `var`, `opaque` or function slot and `at_pos` is off: every object at and below it |
+| `ref(call k, p, S)` | the same, in the value call `k` returned in `a` |
+| `ref(cb L, p, S)` | the same, in the value the direct call of label `L` returned in `a` |
+| `ref(supply s, p, S)` | the same, in argument `k` of **every** run of the label during call `k'` in `a`: a family over runs, not one object |
+| `site ι` | the object instruction `ι` allocated in `a`: one object, or none where the instruction did not run |
+| `fresh k` | every object allocated during call `k` in `a` that no value before the call reached. One atom names them all |
+| `shared d` | `reach` of top-level value `d` |
+| `answer L, s` | the objects at slot `s` of the value of any run of `L`'s function that `a` can observe |
+| `⊤` | **every object**. With an origin `v` it stands for the same set. The origin adds readers (§2.3.4); it never narrows `γ`. `Distinct.overlapRaw` answers `may` for a `⊤` once tags have not parted the two leaves, and unless the target is a `◆` at its own position (a cell's barrier) |
+| `host` | objects JavaScript made; objects that escaped at an earlier point (§2.10, *host objects*); and what a top-level value's call answers (§2.11.1): objects that activation made, objects that module made when it started, and shared values |
+| `loan l, k` | `γ_a(l)`, reached through a cell's contents. Held, it holds what `l` names. Written, it is refused |
+| `recons ι` | a prepend's base storage in an `a` where the item put in front is `Js.same` as the element stored before the base's view (§2.13.6); else nothing |
+
+`γ_a(v)` of a value is the union over its leaf set (§2.3.4). `γ_a(∅) = ∅`. A selection `sel` **holds** in `a` when each object
+at a selected occurrence occurs once among them (§2.9.1). `no` holds nowhere.
+
+#### 2.14.3 Totality, and what an empty set says
+
+**Lemma T (totality).** *Let `v` be the run-time value of a well-typed expression at place `P`. Every `c` from `v` has a
+`τ_P(c) = (s, r)`. Every object at `c` lies at an object slot `s`, or, with `r` not empty, below a slot of this table. No
+object lies at a `cross` place or below one.*
+
+The cases are on why a step can fail. Types give the rest: a typed program steps a place only where its type has that step.
+
+| `τ` stops at | Why the type allows it | What stands for what is below | Status |
+|---|---|---|---|
+| a type variable's `var` | the code cannot take the value apart | the slot, deep (`Subtree.below`, `Subtree.readAt`); an occurrence there is deep (§2.9.1) | met |
+| a function slot | a parameter's `◇` names no capture | the slot, deep (#1956); a closure built in the frame has its captures as kids | met |
+| `opaque` | no step names what is inside | the slot, deep (`Relation.Eval.project`'s `inside`, `Subtree.readAt`) | met; probe `OpaqueMid` |
+| an open record's row | fields no place names | the row step, a slot of its own (#2135); a field step the place does not name is at it (`Replay.rowOf`, #2172) | **G3**, read below |
+| a family's payload, at any word | no context says at which depth a value starts; an instantiation chose the base, and the graph has no slot for it | a read of an arrival: the arrival whole (`Subtree.wholeAt`). A slot: itself, deep (`Subtree.below`, `Subtree.readAt`); `⊤` on a walk's step (§2.1, *The exit rule*) | met, the row below |
+| a schema member in a template | a template cannot name its fields | `⊤` (§2.1, *A step no place names*) | met |
+
+**A family's row** (§2.1, *A family*; closes G2). *Let `v` be a value of `H τ̄`, `H` a head of family `F`, and `c` a concrete path from `v`. Then `τ(c)` exists, and the object at `c` lies at or below its slot.* By induction on the unfolding of `H τ̄`, that is on the number of steps of `F`'s templates `c` takes. A step of a template whose target is not a parameter is typed the same at every instantiation, so the place's step exists: the target is a head of `F` (the one place), or a type the template names, and an application of a head of `F` inside it is again `F`'s one place. So `τ` follows `c` from `H X̄` until `c` first stands at a parameter occurrence, which is at `X`. What stands there has type `C₁[…Cₙ[τ]…]` for contexts `Cᵢ`, `n` the number of family steps taken. Induction on `n` and the context: a step of a context is a step `X` has by construction, and it stays at `X`, whatever the depth, so `τ` stays at `X`. At `τ` itself a step `X` names stays at `X`, and a step it cannot name stops `τ` at `(X, r)`, and `γ` of a `var` slot off `at_pos` is every object at and below it. No case needs the number of Wraps to match the number of list levels. The Lemma gives each object a slot; that a read reaches the slot is O3, and at a payload it is the exit rule: a read at `X` takes what arrives whole, since a word there says no depth, so the object is in the read at whichever depth it stands. No place below `X` crosses, by construction, so this row keeps the Lemma's last sentence for a family: the children of `X` are `X`, which is `var`. A place above `X` that crosses is typed so at every instantiation, as a template says. Since a head has one place, a caller's slot is a callee's slot, and the argument of Lemma C for a generic call is the argument for any other. Fixtures `run/SanitiserFamily*`, the mutants `family_permuted_own`, `payload_cross_child`, `payload_no_steps`, `payload_level_walked`, `payload_read_off`, `empty_past_arrival`, `family_exit_off`, `payload_arrival_exact`.
+
+`cross` holds no object by construction: `Place` reclassifies a `ctor` or `tuple` that reaches no tracked place, and a
+primitive, `⊤` or `⊥` has none. A dictionary's keys are `Int` or `String` by the type rule (`INVALID DICTIONARY KEY`,
+probe `DictKey`), so `[*]` naming values only leaves no key object unnamed.
+
+**Lemma E (what an empty leaf set claims).** *An empty read of a value, position, slot or arrival claims that **no object
+is there**, and it must be true for one of five reasons.*
+
+| Reason | Claim | True because | Where it arises |
+|---|---|---|---|
+| `crossing` | the place holds no object | Lemma T | `Slots.holdsAny`, `Frame.resolveRef`, `Frame.setsOf` for `scalar` |
+| `impossible` | this arm cannot run | another constructor of a literal, an index past a literal's end, `[]`, two tags of one choice, a field a row step excludes (`…{a}.a`) | `Relation.Eval.project`'s `built` arms, `Frame.mergeTags` |
+| `bot` | no value yet | a fixpoint's start, or an activation that does not return, §2.12 | `Walk.Walker.project`, `case` dropping an arm |
+| `cycle` | what this read would add is added by the reader it re-enters | true of a component's **head** only, and of a head by entry number, never by depth: the head unites every member. A member's own answer, read before the head ends, is short, so it may not be kept. `Relation.Eval.instAt` honours this, and `Pairs.zig` solves the relation to it (G5, closed) | `Relation.Eval.instAt`, `Relation.Eval.expandRouted`, `Pairs.zig`, §2.12's keys |
+| `covered` | another reader names these objects | named per site: a held atom, an unchanged set node, a label of a later round | `Held.has`, `Leaves` passes, `Relation.Eval.feedDraft` |
+
+An empty set is the most permissive answer there is. A caller reads it as *nothing to judge*, and `fresh` is the ground left
+when nothing else is found. So **O10 is not a default. It is a claim each reader must discharge.** The audit's rule, *a read
+that finds nothing is `⊤`*, is wrong: a different constructor, `[]` and a scalar do hold nothing, and flipping the default
+refuses core (five refusals in `core/Markdown`, two in `platforms/browser`'s `WebSocket`, measured by the review of
+2026-11-06).
+
+**Rule (each empty read carries its reason).** *A read that gives nothing returns one of the five reasons, by name. A read
+with no reason panics under runtime safety, and is `⊤` otherwise.* The rule can be stated, and it is not built: nothing in
+`src/own2/` tells an empty read from a lost one (G4). It is necessary and not sufficient. The review of 2026-11-06 sorts 60 of
+the then 170 oracle failures as wrong **non-empty** reads (a level along the wrong cycle, an arrival read at the object and
+not the subtree), which only O3 reaches. And it would have passed G5: that read had a true-sounding reason, `cycle`, and a wrong answer.
+
+#### 2.14.4 The invariant
+
+**Invariant I (what a walk preserves).** Let `a` be an activation of a frame, and `A` its walk's value table. At each
+point `p`, for each local `x` in scope and pending operand `m`:
+
+- **I1, coverage.** `reach(x) ⊆ γ_a(A(x))`, by the tags of the choices `a` took.
+- **I2, storage.** `x`'s own object is in `γ_a` of its storage set (§2.3.4).
+- **I3, separation.** Where the frame's `req` holds on entry (I-κ), a leaf and a **writable** target the relation answers
+  `under` a gathered selection for have disjoint `γ_a`. `no` is weaker: **it does not mean disjoint.** A parameter's leaf and an atom answer
+  `no` (`Distinct.overlapRaw`), and a parameter may hold a `shared` value or a `host` object; a `host` leaf answers `no` to all but `⊤`
+  and `host`. Such a `no` is sound only because the relation is read to accept a write, and such a target is refused by Known or
+  Unescaped first, here or in a caller's demand. For a `site` or `fresh` target, `no` does mean disjoint: it did not exist when the
+  parameter was bound.
+- **I4, escape.** Every object a holder outside the frame's fiber or outside beni can reach is in `γ_a` of a leaf in
+  `Esc` at an earlier compatible point, or is `host`, `⊤` or `shared`.
+
+I1 is O1 for one transfer step. I3 is O3 and O14. I4 is O8.
+
+**Lemma 1 (holder completeness).** *At every point `p` of an execution of an accepted program, in every open frame, for
+every object `o` that some continuation of `p` may dereference, call or compare by identity, each reference to `o` the
+configuration holds is one of these: (i) `o ∈ γ(l)` for a leaf `l` escaped at `p` (§2.4: `l` or a leaf it is inside, at a
+compatible point), or (ii) held by a local `x` in scope at `p`, and `o ∈ γ(l)` for a hold `(l, q)` of `x` (§2.8), except that
+while a `taken` result is in force, a holder of the container does not name the element, since no continuation reads that
+index again, which is O9's pinned obligation on every body that reads a `taken` result; or (iii) held by a pending operand
+`m` and `o ∈ γ(A(m))`, or (iv) reached through the frame's parameters or captures, and the enclosing call's contract reports
+it in `reads`, `writes`, `escapes` or `stores`, or (v) held by the runtime, JavaScript, a top-level value or a message, and
+`o ∈ γ(l)` for a `host`, `⊤`, `shared` or `loan` leaf held at one of (i)–(iv).*
+
+*Proof sketch.* Induction on the execution prefix. Base: a frame's entry, where each object of an argument is at a `ref` of
+`param j` by Lemma T. Step: one `Walk.Walker.eval` case (O1, O2), a pattern (O6), a join (O4), an escape (O8), a row (O9), or a call by
+Lemma C. A cell's contents are behind `◆`, so a holder of the cell is no holder of them (`Cells.behindCell`, in `Resolve.judge`):
+what reaches them is a store, read through `Contents.check` and the `stores` of §2.10, or a loan, which is a leaf of its own. ∎
+
+**Lemma 2 (labels).** *Within one activation, one `cb` root names the result of one instruction; two labels with different
+origins name different call instructions; and each dynamic run of a function value in a callee's activation is a run some
+label of the callee covers, or a run of a code that escaped.* The first is §2.14.1's fact. The second is the label's
+identity, `(j, s, origin)`, kept when a label passes on (§2.11.3). The third is the case split of §2.14.5.
+
+**Invariant I-κ (separation).** *If `Sep(sel)` holds of a frame's arguments on entry, and a demand relied on `sel`, then at
+each later point the objects at selected occurrences are pairwise apart among what the frame can still reach. An apart
+occurrence asks only that its objects meet no plain one (§2.9.1). A `(j, s)*` asks every slot below `s` (§2.3.1). `Sep` is a claim
+of one activation, at one point: it is established at a call by instantiation (O14), kept by a construction by the distinct
+check (O13), and never assumed of a result that `res_cond` does not give.*
+
+**Lemma C (contracts).** *Let `C` be the settled contract of code `D`. Take an activation of `D` whose arguments satisfy
+`C.req`, and whose function slots hold values for which every label condition, `fed`, `fresh` and `answers` occurrence of `C`
+holds. Then: (a) each object of the result at slot `q` is named by an arrival of `C.res` at `q`, read with the leaves of §2.11.2;
+(b) the activation reads, writes, escapes and stores only what `C` says; (c) if `C.res_cond` holds on the arguments, `Sep` holds of
+the result; (d) each run of a function value at parameter slot `(j, s)` is covered by a label of `C`, whose supplies describe
+its arguments.*
+
+*Proof sketch.* Induction on the activation tree. A non-recursive code: its walk reads off what it did (`ReadOff.factsOff`),
+under I1. A group: the validation walk is an ordinary walk under the candidates, and `Within.within` checks that it stays
+inside them, so a recursive call is described at least as widely as the body can produce it (§2.12). A call inside the body
+uses the hypothesis on the callee: its write is a demand on `C'.writes` projected onto the arguments, which by the callee's
+own induction names the written object, and `C'.req` is instantiated by `Distinct.instSel`, where a `no` refuses. ∎
+
+**Lemma F (fibers).** *An object two fibers can reach is never written in place.* Every fiber starter's row escapes its work
+(§2.13.7, O9), and an escape is deep, reaches through `◆`, and never ends. A closure that edits a captured list or a cell's
+contents is `once`, so it is refused where it escapes (§2.11.4). So the objects that fibers share are in `Esc`, and a write of
+one is refused `escaped`. This is coarser than the suspension rule §2.13.7 specifies, which is not built. It needs no reasoning
+about interleavings, which is why P-sync is the only scheduling fact used.
+
+**The Theorem's hypotheses.** Stated here so that none is silent.
+
+- **Assumed of the world (A):** the checker's types are sound, so Lemma T's typed steps hold. Every row states its body (O9): a row's
+  words are read as true, and a false one (#1759's `fresh`) is a hole no rule here sees. P-sync and P1–P4, P7 hold of each runtime.
+  Thesis Lemma 6.1: no stale reference in `S_u` implies the trace of `S_v`. That lemma is about the thesis's calculus, and nobody has
+  checked that its calculus covers beni's fibers and cells.
+- **Testable on a program (B):** rows of §2.14.7 a tool could decide from the source: an open row
+  reaches a write (G3), it has an `entry` parameter (G1), it calls an imported value (G9), it is built with `--library` (G11), it writes a
+  record in place (G8).
+- **Not testable on any program (C):** G4, G6, G12 (G5 is closed). Each says that the checker's own reads are right. No fact of a program
+  shows that a read of the checker was not short.
+
+**Theorem (conditional on A, B and C).** *Let a program be accepted, with no demand refused or pending, and let no row of (B)
+apply to it. If the rows of (C) are closed, then in every execution of `S_u`, an accepted in-place write edits an object that no live
+holder reads: for a write at demand `d` at point `p` of activation `a`, of object `o`, no reference to `o` other than the write's own
+result is dereferenced after `p`.*
+
+**So the Theorem cannot claim this:** *this accepted program is safe.* (C) is open today, so the implication
+has a premise nobody has shown. What stands is a map: if a program fails, the failure is a row of §2.14.7 or a row nobody has found.
+
+*Proof sketch.* `o ∈ γ_a(t)` for a target `t` of `d`: a direct write by I2, a callee's by Lemma C(b), a known code's by Lemma 3
+below. `t` is not `⊤`, a loan, `host` or `shared`: `Resolve.judge` refuses those first. (In `keeping` mode, a supplied part judged by
+`Supplied`, it does not refuse an unknown target; that judgement makes no write and only keeps a slot.) Take any reference to `o`. By
+Lemma 1 it is one of (i)–(v). (i), and (v) by its escaped leaf: `Resolve.judge`'s Unescaped, O8. (ii): the live sweep (O2) finds the
+holder, and Dead refuses a `may`. An `under` joins `req`, and I-κ keeps the two apart. A `no` is I3: disjoint for an atom this activation
+made, and otherwise a case a caller's demand refuses. So case (ii) rests on the caller's demand as (iv) does. (iii): the same through
+`Stack.Index.judge`. (iv): the write is published in `writes`, so the caller makes a demand for it, and the argument recurs on the
+activation tree. **The recursion has four ends, and only the first closes it:** `main`, which has no arguments; an `entry` parameter (G1); a
+`--library` export, whose caller is JavaScript (G11, #2151); and a comparison, which `==` and `<` run by dispatch with no call that reads a
+contract, so `Groups` turns an accepted `param` line there into `comparison_changes_value` (§2.13.13): a refusal, not a caller. Disjoint
+covers the other operands of the instruction. Two fibers: Lemma F. ∎
+
+**Corollary (no stale read).** If a demand at `p` on target `t` is accepted, no reference to any `o ∈ γ(t)` other than the
+demand's own result is dereferenced after `p` compatibly: not by a local (Dead, Lemma 1 (ii)), a pending or other operand
+(Dead, Disjoint, (iii)), a closure (Dead through its kids), a callee (its `reads` are at the call's use), the runtime or JavaScript
+(Unescaped, (i), (v)), a top-level value (Unescaped), another position of a container (Exclusive and I-κ), a view (a view is a
+position of its base, so it meets the base's storage: Dead), a loan (Dead over loans, Lemma F for a suspension). Hence no step of
+`S_u` uses a stale reference, and by thesis Lemma 6.1 the trace equals `S_v`'s (R-3.1, R-3.2).
+
+#### 2.14.5 Callbacks
+
+§2.11.3 is 602 lines with 15 dated amendments, so the question is whether it hides a second design problem. **Finding: the
+argument can be stated, as one lemma with one case split and six classes of holder. That no class lacks a rule is unrefuted, not
+shown. One of its three facts was false (F1, closed by #2146). The other two have no counterexample yet. It is a list of routes, not a derivation.**
+
+**A run is one of four things** (Lemma 2's third clause, `FnRun.zig`, `Closures.zig`). A call of a function value is a call of
+a closure built here (a code call), of a choice of them (each arm), of one parameter's function slot (a label), or of anything
+else (it escaped). A label applied to a value meets a known code (a virtual call), a followed slot (it passes on), or anything
+else (it escaped). There is no fifth case: a type variable's value cannot be called (parametricity), a `where` method's evidence
+escapes at the site (§2.11.5), a value in a cell was escaped when stored, a function at a family's payload escapes at its run (§2.1), and a schema
+conversion is a closure in a result (probe `SchemaWriter`, refused `unknown`).
+
+**Lemma 3 (a run's writes).** *Let run `r` of code `K`, applied at label `L` of callee `D` at call `c` of frame `G`, write
+object `o`. Then `o` is reachable at the run's start from a supply of `r` or a capture of `K`, or `r` made it, and no holder of `o` in the six
+classes below is used after the write.*
+
+| | Holder of `o` | Rule | Field | Code |
+|---|---|---|---|---|
+| H1 | a holder in `G` after `c` | a `callsite` demand on the arrival | — | `Eval.callWrite`, `Resolve.judge` |
+| H2 | what `D` holds after the run, or an operand of the call in `D` | `kept` slots, §2.11.3 *a taken supply*; capture writes across the run | `kept`, `taken` | `Supplied.judge`, `Across.operands`, `AnswerKeep.kept` |
+| H3 | another run, of `K` or of another code, over one family | a selection over the family | `sep`, `below`, `each`, `walk`, `fed`, `fresh`, `answers` | `SupplyCond.publish`, `Traversal`, `Each`, `Fed`, `FedWrite`, `SupplyAnswers.repeated`, `Answers` |
+| H4 | `K`'s own closure, for its next run | `once`, against `calls` | `calls`, `once` | `Once.demands`, `LabelChain.outwardMany`, `Supplied.heldByClosure` |
+| H5 | another function value's closure | a function slot is a deep occurrence; a later function is asked apart | — | `Distinct.deepAt`, `LaterFunctions` |
+| H6 | unknown code, JavaScript, a cell | Known, Unescaped; an escaped code's writes are demands on `⊤` | `answer_left` | `Closures.escapedWrites`, `ClosureRuns`, `ClosureAnswers`, `Stored` |
+
+*What an answer can be.* Each rule about an answer rests on one fact: code answers what it was handed, what its closure
+reaches, or what it makes (§2.9.2 step 7). This is I1 applied to `K`'s frame, so it needs nothing new. A `top-level` value is
+reached, and a write of it is refused (a cell it holds is written behind its barrier, and what goes in has escaped); `⊤` has escaped.
+
+**Each amendment of §2.11.3 is one row of that table on one route** (a direct call, a pass, a lambda inside a label, a result,
+an answer). Nothing makes a new route answer every row: `need` (#2134) adds a route, and its soundness argument has to walk
+H1–H6 by hand. That explains the rate of amendments, and it is why this section's third demand above is a rule. It is not by itself a defect of the
+design. **A slot names objects, so a code has no name but a label**: every route a label does not follow ends in an escape, which costs precision and not soundness.
+
+**The three facts.**
+
+- **F1, the answer is a least fixed point** (§2.11.3). **Refuted on regular types, then closed by #2146 for every equation that is
+  a join.** It was computed by a depth-first read that cuts a cycle, and `Distinct.overlap` kept what it computed under a cut, so a holder
+  of a member read a short answer. `C11foldTwo`, a plain `List.foldl` with two labels and a tuple accumulator, was accepted and its
+  sanitised run trapped. The relation is now solved by components (§2.9.2, *The fixed point of the pairs*; G5). `kept`'s equations have
+  no least fixed point: their answer is an accumulated post-fixed point.
+- **F2, the induction of `fed`, `each` and `taken`:** no counterexample. Each has a soundness paragraph in §2.11.3, and each relies on a fact
+  about all runs that no check sees: `each`'s E2 (no position handed twice), `fed` (an answer holds at the written slots only the
+  argument's objects or fresh ones), and the index obligation. `taken` is pinned; `each` and `fed` are derived by the walk and
+  tested, and only `SupplyAnswers.closesAtSite` checks one of these claims at run time, under safety.
+- **F3, a kept slot is complete:** no counterexample. H2 needs `kept` to name every slot `D` reads after a run. `kept` is derived by the holder sweep at
+  the call, so it inherits O2.
+
+**What would change this finding.** A failing program in a class of the table above with every rule of that row applied, or a
+new class. The audit counts 17 such defects in 15 hours and no new class. That count is not re-checked here, and about 30 probes of
+mine are no sweep.
+
+**The route of a called value (#2132, rule 3).** A call of a top-level value with no contract is a run of "anything else":
+its arguments escape deep and its answer is `host` (§2.11.1). With a contract, its lambda's or its arms', it is a call of
+a fixed contract, and its labels are that contract's, so the table applies as to any callee. Without one, by row:
+Each row names what a mutation of the rule moved in `run/SanitiserValueCallRuns` (`Main`'s lines), and says where nothing moved. A hand walk of this list overstated three rows, so a row counts only what a mutation shows.
+- **H1.** A holder in the caller after the call. *No contract:* the argument escaped, so Unescaped refuses a write of it;
+  turning Unescaped off moves `h1` 22:9 to `once`, and `Once.demands` off drops 22:17. An answer is `host`, refused by
+  Known: Known off drops `run/SanitiserValueCallQueue` 29:9 and 47:9. *A value's lambda:* `Eval.labelsOf` off drops `h1l`
+  85:9, and `Once.demands` off drops 85:18.
+- **H2.** What the value holds after the run. *No contract:* it was handed the object, so the object escaped; Unescaped off,
+  or `Rows.pessimistic`'s escapes off, drops `h2reader` 93:9, whose callback writes nothing. *A value's lambda:*
+  `Eval.labelsOf` off drops `h2l` 36:10. `Supplied.mayBeHeld` off moves nothing: no fixture here reaches `kept`, since a
+  value with no contract reads none and `mapl` keeps nothing.
+- **H3.** Another run over one family. *No contract:* each run is unknown code, the family's objects escaped, and
+  `Closures.escapedWrites` is a demand on them: off, it drops `h2` 29:10 and `h3` 43:10. *A value's lambda:* `Eval.labelsOf`
+  off drops `h3l` 50:10.
+- **H4.** The callback's closure for its next run. *No contract:* `Closures.escapedWrites` off drops `h4` 57:10. *A value's
+  lambda:* `Eval.labelsOf` off drops `h4l` 64:10.
+- **H5.** Another function value's closure. *No contract:* both are operands of one call and both escape, so Unescaped off moves
+  `h5` 71:9 to `once`, and `Once.demands` off drops 71:18. *A value's lambda:* `twol`'s contract has both labels, and
+  `Across.operands` is what refuses: off, it drops `h5l` 78:9, the `disjoint` of the run's writes with the other operand. `Distinct.deepAt` and `LaterFunctions.ask`
+  off move nothing: the two closures are operands of one call, so no later function is asked, and no fixture of this route can
+  reach them.
+- **H6.** Unknown code, a cell, a fiber: what the escape stands for. Unescaped off accepts `run/SanitiserValueKept`, and drops
+  `run/SanitiserValueCallQueue` 20:9 and 38:9. `Rows.pessimistic`'s escapes off drop Kept's 26:9 and Queue's 38:9. Its `deep` off
+  moves nothing: a built argument escapes through its own leaves, so `Lib.held [ d ]` stays refused.
+Mutated: every row. Unmoved, and so unpinned here: `Supplied.mayBeHeld`, `Distinct.deepAt`, `LaterFunctions.ask`, `Rows.pessimistic`'s `deep`. `Eval.callWrite`, the row's code, is only `callWriteFrom`'s wrapper for a callee's own writes, and off it moves nothing on this route.
+
+#### 2.14.6 Obligations
+
+*Restated 2026-11-06 (#2143) for slots, numbers kept (each slice's review checklist). *Amended 2026-11-07 (#2148).* "Pinned" names fixtures that fail when the mutation named beside them is built. **mutated** means `test-own2-mutations` ran it on the commits `plans/own2-mutations.md` names, which has every mutation and result. A mutation is one way to break a rule, so a pin is no proof that the obligation holds. **STALE** marks a pin that rests on `ownership-v2-known.txt` alone: with the rule broken, a line it excuses goes unused and the gates' corpus fails. That is a real pin and a weak one: it says a verdict moved, not that a program went wrong, and it goes with the list. A fixture with no **mutated** beside it is a claim. **Survives** names a rule whose mutant fails nothing in the corpus as the gates run it. A file header's `O`n is a claim, and
+`rules_test` checks only that a header has the words `Obligations kept here:` (G7).*
+
+| | Obligation, restated | Met by | Pinned by | Status |
+|---|---|---|---|---|
+| O1 | *Over-approximation.* A value's leaf set names every object it can hold (I1). A construct without facts yields `⊤` and escapes its operands | `Walk.Walker.eval`, `Walk.Walker.project`, `Value.Frame.setsOf`, `Relation.Eval.project`, `Rows.pessimistic`, `Eval.callEscape` | `run/SanitiserFoldedType`, `run/SanitiserCastTwin` **mutated** (`unnamed_step_empty`); `run/SanitiserEscapedResult` **mutated** (`pessimistic_no_escape`); `run/SanitiserFoldFunction` **mutated** (`walker_project_scalar`). `walker_row_scalar` **survives** (#2187) | broken past G3, by `J11wideClosed`, `B1closureInRowHeld` |
+| O2 | *Uses at consumers,* at a path at or above the one read, in the right region, with the right kind (`field` only for this frame's own reads). Every live holder, pending operand and later use is visited | `Walk.Walker.use`, `Liveness.Index.build`, `Regions`, `Later.Uses`, `Sweep.Live`, `Descent.descend`, `HoldAt.holdsAt`, `Stack.Index.judge`, `Holders.Operands.judged` | `Walk.Walker.use`, `Sweep.Live`, `Regions`, `HoldAt`, `Stack.judge`, the other operands: each **mutated**, its first `run/Sanitiser*` fixture in the table. `Operands.judged`, `Descent.descend`: **mutated**, `ownership/` goldens only. Half of `Stack.judge` (`stack_agg_off`) **survives** (#2188) | unshown. Fast paths: G6 |
+| O3 | *Reads are extensive.* `project`, `expand`, `instAt`, `instBelow`, `Subtree.readAt` and `below` lose no object of `γ`. `no` and `under` from the relation mean disjoint `γ` under that condition. `within` implies inclusion of what is said | `Relation.Eval.project`, `Relation.Eval.arrivalLeaves`, `RouteWalk.project`, `Distinct.overlapRaw`, `Distinct.positional`, `Entries`, `Within.within` | `run/SanitiserFoldedType` **mutated** (`read_at_shallow`); `positional_always_apart`, `apart_of_no`, `two_params_no`, `overlap_no_expand` **mutated**. `Pairs` by its unit tests alone (`pairs_one_pass`, `ov_join_left`). `within_always`, `made_meets_off`, `overlap_host_no`, `inst_memo_under_cut` is gone (#2299), its cut being a panic under safety | **broken on regular types: G5, `C11foldTwo`** |
+| O4 | *Join is union;* escapes only grow. A `case` keeps each arm's value whole, and a contract join never drops a slot. (The header of `Resolve.zig` calls another claim O4: it is O5's `req`) | `Leaves.Table.alt`, `Contract.Table.join`, `Forest.unite`, `Eval.addEscapeAt` | `add_escape_drop` **mutated** (15 fixtures), `unite_left` **mutated** (blanket), `project_alt_first` **mutated** by `ownership/` goldens only. `alt_first_arm` crashes on core | kept, not pinned |
+| O5 | *Contracts cover bodies:* `res`, `reads`, `writes`, `req`, `escapes`, `stores`, `labels`, `need`. Instantiation is extensive. Each published contract was walked under candidates it stays within (Lemma C) | `ReadOff.factsOff`, `Put`, `Deliver`, `Groups`' validation round, `Within.within`, `Relation.Eval.arrivalLeaves`, `Eval.callEffects`, `Graft` | `contract_no_res`, `contract_no_reads`, `contract_no_escapes`, `contract_no_stores`, `contract_no_req` **mutated**, each by `run/Sanitiser*` fixtures; `contract_no_writes` blanket. `need` is not on master, so it has no mutation. `Within.within` always true **survives** (#2188): it is false on 8 fixtures, and with it ignored no verdict moves. The claim here before that goldens fail does not reproduce. `graft_stop_off`: one v1 parity line, 14 **STALE** lines | no file names it |
+| O6 | *Positions partition.* Two positions of one root are related when they may name one element (§2.3.2); `[*]` meets each list step; `⟲` covers every level; a slice is a range of its parent. Replaces materialisation | `Steps.stepRel`, `Value.Frame.related`, `Value.Frame.child`, `Steps.fileUnder`, `Place.extend`, `Place.expandLevels`, `Slots.canon`, `StepsTo.of`, `RefRead.levels`, `LevelWide.of`, `LevelTargets.of`, `CallFolds.of`, `Relation.instBelow`, `PathsTo.of`, `Slots.joinNames`, `Put.levelNames`, `Slots.relsBelow`, `BelowAnchors.of` | `run/SanitiserPatternStoredBack`, `run/SanitiserWideDistinct` **mutated** (`step_elem_apart`); `run/SanitiserLevelRoutes` and its siblings (`level_route_shortest`), `run/SanitiserLevelRoutesFolded` (`level_slot_twice`), `run/SanitiserLevelResult` and its siblings (`level_wide_off`), `run/SanitiserLevelCaller` and its siblings (`caller_folds_off`), `run/SanitiserLevelCallerBelow`, `run/SanitiserLevelCallerNeed`, `run/SanitiserLevelCallerReadOff`, `run/SanitiserLevelCallerReadOffAtoms` and `run/SanitiserLevelCallerReadOffFold` (`below_folds_off`), `run/SanitiserLevelRoutesDense`, `run/SanitiserLevelSlots` and its siblings (`level_join_kept`), `run/SanitiserLevelReroot` and its siblings (`reroot_one_route`), `run/SanitiserFamilyJoinBelow` (`below_join_one_name`), all **mutated**; a front and a back: the unit test alone; a slice: `ownership/` goldens and a unit test; `level_replay_same`: `ownership/` goldens alone. Every **mutated** | **Open** until §2.1's two rules hold: *One below* (every reader at and below a slot reads each fold above it) and *Every name* (a slot re-rooted maps to every slot its objects reach). The step relation is kept. A reference's next levels are every route (§2.1, #2192), and an open arrival of a result or a supply is said at the folds above it, the callee's own (§2.1, #2195) and those a cycle a type variable closes at the caller adds, read whole there, a need's discharge and a read below a slot included (#2223), and what a result says at a join is said at each of its level paths, for a slot written out one by one too (§2.1, #2197). *One below* holds since #2359: a result read off below a call's slot reads the folds above it, a slot that is itself a fold read whole, and so do the readers of atoms. *Every name* holds on a family's heads since #2354: a read of a call's tree below a slot named through a join reads each of its level paths too (`BelowAnchors.of`). **Not covered yet**: no known case. A slot re-rooted by every route, not one of several, is §2.1 *Every name* (#2353). A member that calls another of its group at such an instance reads its draft while the group is solved and its candidate as a contract in the validation round, which says the caller's folds (§2.12; `run/SanitiserLevelCallerGroup`). A family's `⟲` is a regular type's, on its one graph (§2.1), so a family whose heads close a cycle with a middle inherits the regular rows' rules and their holes; the one found there, a read below a join's name that a symbol `↓p` keeps (#2354), is closed |
+| O7 | *Withdrawn until S5.* `delta` is gone: a record update builds a record (`Walk.Walker.record`) with a fresh site, and no storage of the base is written (§2.11.5). When S5 makes a record write, this obligation returns: the written object is the base's, and the kept fields are its | — | — | withdrawn |
+| O8 | *Escape is deep and forever:* every leaf of an escaped value is escaped, through `◆`; a write is blocked by an escape of itself or of a leaf it lies inside, a deep demand also below it; `shared` is never written | `Eval.addEscapeAt`, `ReadOff.escapeFacts`, `Holders.Escapes.escaped`, `Closures.escapedWrites`, `Stored`, `Contents.check`, `Host` | `run/SanitiserEscapedResult`, `run/SanitiserAnswerLeft` and others, **mutated** (`unescaped_off` 9 fixtures, `call_escape_off`, `escape_shallow`, `add_escape_drop`, `stored_off`, `contents_check_off`, `host_reach_off`, `escaped_writes_off`); `shared_writable`: `ownership/` goldens alone. `escape_unknown_off`: v1 parity alone (3 lines) | no file names it |
+| O9 | *Rows state their bodies.* A row is taken as given (§2.13.6). The index obligation of a `taken` result is pinned on each caller. P-sync and P1–P4, P7 hold of each runtime. Every fiber starter's row escapes its work | `Rows.fromWords`, `Taken`, `RowEnv`, `tests/corpus/ownership/p-sync.txt` | Trusted words: 19 of 27 **mutated** (`word_<w>`), `run/SanitiserTakenElement`, `run/SanitiserTimeoutAnswer`. `cellcomplete` **STALE** (113 lines), `entry` **STALE** (15), `taken_mark_off` **STALE** (15), `once` v1 parity alone. `builderdone`, `lentoptional`, `prepended`, `unused` **survive**, `unknown` is equivalent (#2188) | hypothesis A; the flip reports do not exist (G7) |
+| O10 | *Unknown is never empty.* Every empty read has a reason of Lemma E | the `⊤` fallbacks of `Relation.Eval.instAt`, `arrivalLeaves`, `Walk.Walker.project`; `PastPayload.prefix`, `Origin.leaves` | `run/SanitiserTopOrigin` **mutated** (`origin_leaves_off`), `run/SanitiserFamilyRead` **mutated** (`payload_read_off`, `empty_past_arrival`). `payload_prefix_off` alone **survives**: `PastPayload.read` answers the same read. `arrival_no_label_empty` **STALE** (4 lines). Eight fallbacks **survive**: no program reaches them (#2187) | **not kept by construction: G4** |
+| O11 | *No bound accepts:* reserve before expansion, terminal error on exhaustion, no partial summary or lowering channel | `Ids.Account.reserve`, `Ownership`, `Hoists.Builder.finish` | `ownership/WideModelArms` and the limit unit tests **mutated** (`reserve_off`); `hoists_of_refused`: a unit test alone | kept |
+| O12 | *Hoisted reads are this frame's own* (§2.7, §3.7). Nothing hoists until S5; `Liveness` already reports `field` uses, and `Hoists` publishes the list half only | `Liveness.Index.build`, `Hoists` | `hoists_drop_write` **mutated** (47 fixtures, the site lists). The rest waits for S5: no mutation is possible while nothing hoists | waits for S5 |
+| O13 | *Constructions keep I-κ.* A value's `Sep` is the distinct check: two entries of one atom that coexist, related positions whose slots meet, or a `⊤` or `shared` entry make it `no` | `Distinct.sepOf`, `Distinct.distinct`, `Entries`, `Distinct.resConds` | `ownership/NestedLambdaSend` **mutated** (`sep_top_ok`, no `run/Sanitiser*` fixture); `atom_twice_off`, `within_group_off`, `sep_family_off`, `made_meets_own_off`, `answer_meets_off` **mutated**; `distinct_yes`, `res_conds_off` crash on core. `sep_answer_supply_off` **survives** (#2188) | no file names it |
+| O14 | *Instantiation keeps I-κ.* A callee's selection at a call asks every projected object; `yes` only when the entries hold of the actual arguments. A label's half: a supply's condition holds at every call that applies the label, outward. An answer's half: `fed`, `fresh`, `answers` are decided at a known code from its contract | `Distinct.instSel`, `Distinct.instSelFeed`, `CallGraft.sel`, `Graft.movedReq`, `SupplyCond.publish`, `Outward.finishDemands`, `Traversal`, `FedCall`, `RunKeeps`, `AnswerCall`, `Answers`, `SelfFed`, `Distinct.reqOn` | `relies_off`, `moved_req_yes`, `repeated_off`, `each_takes_true`, `fed_relies_off`, `fed_call_no`, `answer_call_no`, `all_made_true`, `self_fed_answer_free`, `self_fed_slot_off`, `self_fed_keeps_ok` **mutated**; `inst_sel_yes`, `inst_cond_yes`, `below_direct_off`, `below_pass_off` crash on core. **Survive** (#2188): `below_outer_off`, the four gates of `each`, `fed_covered_true` | §2.14.5's F2 |
+| O15 | *A join only weakens.* An `alt` keeps its arms, routes are exact (§2.3.5), `many` is the arms' maximum, a condition only weakens, and `no` is never made a selection. Replaces the widen rule | `Leaves.Table.alt`, `Routes`, `Coexist.setsMeet`, `Cond.conj`, `Contract.Table.join` | `join_once_off`, `sets_meet_never` **mutated**; `conj_drop_right`, `conj_forgets_no` crash on core. `join_calls_second`, `weaker_always` **survive** (#2188) | no file names it |
+
+**The headers, checked 2026-11-06.** 79 of the 121 files of `src/own2` say `none`. O5, O7, O8, O13 and O15 are cited by none. A file
+that keeps O10, such as `PastPayload.zig` or `Origin.zig`, says `none of §2.14's directly`. `Relation.zig` and `ReadOff.zig` call O10's
+rule O1. The headers keep the numbers but not the meanings (G7).
+
+#### 2.14.7 The gap list
+
+Each row is a fact the argument needs that the code does not give. A row is of hypothesis (B), testable on a program (G1, G3, G8, G9,
+G11), or (C), about the checker's own reads and testable on none (G4, G6, G12; G5 is closed). G7 and G10 are about the argument's tools. Probe
+names are directories under `~/.cache/beni-agents/`, in `s214/probes/` where no other path is given.
+
+| | The argument needs | The code gives | Evidence | Issue |
+|---|---|---|---|---|
+| G1 | the base case of the Theorem's (iv): a caller for every parameter | v2 makes no demand at an `entry` argument, so a write of a parameter of `update` or `view` is judged by nobody. `EntryHeld` holds the line for traversals only, and no fixture of its own pins it: `entry_held_off`, `entry_mark_off` and `word_entry` fail only **STALE** lines (15, 2, 15, from `ownership/EntryTakenElement`) | `List.push m 1` in `view` misbehaves (§2.11.3, *As built*) | #2004, #1020 |
+| G2 | Lemma T, O3 and O6 for a non-regular type | **Closed (#2214).** One place graph per family (§2.1, *A family*): the `var` with structure below it is a place with steps, a caller and a callee read one graph, and the row is Lemma T's by induction on the unfolding. What remains is a precision loss, named in §2.1 | sweeps `m1`, `m2`: 4 744 and 272 DIFF on master before, 0 after (#2214's table). Real code has none, over 2 422 roots | #2062, #2138, #2214 |
+| G3 | Lemma T for an open record | a row step at every open record, and since #2172 a field step that place does not name read at it (§2.1, *The row of a record*). A row's object is named, so Lemma T's row is met. What remains is Lemma E's, by reader: `Relation.Eval.project` reads all of a place a step leaves empty, and an arrival in a supply's open entry or row's kid stands at the entry's level or is read whole, deep (§2.1, *An arrival's level*); a reader that walks a place or a tree by its own steps is argued in §2.1, *one rule per reader*, and checked by nothing | #2135's table said every oracle and generator `TRAP` with an open row became `REFUSED`, and it was false: its fourth review found 620 of 1,500 programs of one generator trapped. And #2172's first version repeated the mistake: 154 484 generated programs, no `TRAP`, and its next review found 71 of a new generator's, because a read of a wrapper's row and a keep read after the write were shapes no generator had. And its third head repeated it again: 175 101 generated programs, no `TRAP` and no `DIFF`, and the next review's generator trapped 41 of 12 002, with 112 programs lost to the size limit, because the oracle printed a limit as `REFUSED`. A limit is now counted apart. At #2172's head: 193 826 generated programs, no `DIFF`, and `TRAP` only where master traps: 6 closed records through an eta-wrapped callback (#2222), no open row among them. 4 limit failures, on master too (#2228) | #2135 for #2057; #2172. No sweep shows that the class is empty. A generator shows what it generates, and it has been wrong twice |
+| G4 | Lemma E: every empty read has a reason | At a family's payload the exit rule (§2.1) reads whole, and §2.1's *What may stay empty* gives the rest its reason. Elsewhere no reader says why. `Relation.Eval.project` gives nothing on a step of another form, with no `else` (its `else` arm reads everything); of its empty reads, a step no place answers is read inside that place (`Replay.inside`, #2172), and the rest keep no reason. `Walk.Walker.project` gives `scalar` where §2.3.3 says `bot`. `Eval.callWriteFrom` drops a write with no target as *a crossing value consumed*, while `Resolve.judge` refuses `targets.len == 0` `unknown`: two meanings of one empty | a census of the readers (source only, `Groups`, `Enforce`, `Traversal` in part): no assert on any. Eleven have no reason from the code alone; six probes of them are refused | #2145 |
+| G5 | F1: a cycle's reads end in the least fixed point | **Closed (#2146).** It was false on regular types: `Distinct.overlap` answered `no` to a pair in progress and **memoised what it computed under that cut**. `Pairs.zig` keeps no value before its component's head, found by entry number, has solved it (§2.9.2, *The fixed point of the pairs*); `kept`'s non-monotone equations are accumulated. `instBelow` and `expandRouted` cut with no `min_cut`, and no program reaches either: outside a group a fill's reads go to older points, and each panics under runtime safety if reached | `C11foldTwo`, `C7swap`, `C13param` (`review-2150/probes`), `run/SanitiserPairCycle*`: `TRAP` before, refused now, and `run/SanitiserPairCrossEdge*`, which a head by depth still lets through. A generator of 27 120 programs over this shape: 244 `TRAP`s to 0, and it did not find the cross edge, which needs an exact edge order. A model of 15 000 random join systems, 12 orders each: 55 wrong least fixed points and 71 order splits by depth, 0 and 0 by number. Those two cuts: 0 of 58 823 programs. The ledger's roots show nothing either way, which is a measure of the corpus | #2146 |
+| G6 | O2: a fast path answers what the plain reading answers (`aggregated`, `Operands`, `Stack`, `Descent`, `Graft`, `Kept`, `Twins`) | §2.8 argues each one. In v2, `-Downership-full-cross-check` covers `Kept` alone (`Kept.cross`; the spine is v1's), and no CI job or gate runs it | `.github/workflows/`, `build.zig:231` | #2147 |
+| G7 | §7 item 7: a rule mutation harness, and each trusted word's flip report (R-8.7, R-5.10.7) | *The harness and the flip reports run since 2026-11-07.* `rules_test` still checks that a header has the words, not that its `O`n exists or means this table's | `plans/own2-mutations.md`: 32 of 172 mutants fail no test, 9 are pinned by the net alone | #2148, #2187, #2188 |
+| G8 | S5: Theorem for records | §2.11.5 copies, no `update` demand exists, and the sanitiser has no record pass. The Theorem says nothing of a record write yet | §2.11.5, §7.3 | #1018 |
+| G9 | a call's value names its contract, across modules | an imported value called with arguments reads the value's contract | `review-2117b/probes/X4btop` | #2132 |
+| G10 | §2.3.3's `family` | a value's `family` is never set: `Walk.Walker.project` makes one only from one. Every family arm is dead, so the claim that a family stands for a step a position cannot name is no fact of the code | `grep`, census | #2149 |
+| G11 | the Theorem's (iv): a checked caller at every export | a `--library` export accepts `param` with no caller: JavaScript is the caller, and its next read traps | `review-2150/probes/Lib1` | #2151 |
+| G12 | a verdict does not depend on the order pairs are asked, or on the order a frame's declarations are met | **Open for #2160.** A label's rounds no longer move a verdict (#2166): a virtual call was kept by its label's index in a sorted list that grew between rounds, and the order of a frame's lets decides the round a label is gained in, so moving a `let` moved a verdict on regular types (§2.11.3, *A virtual call is an evaluation's*). The relation's equations that are joins no longer depend on it (#2146): the memo of G5 was filled in the order holds were read, and `Resolve.heldAt` calls `HoldAt.holdsAt` before it asks for a later use, so a dead field's `may` filled it. `C7swap` and `C8swapB`, and `C11foldTwo` and `C12foldTwoB`, differ only in which tuple field is read, and only the second of each was refused. **Open:** `Eval`'s label index across rounds, a soundness hole in the caller (#2166); `instCond` keeps a value computed under its cut, sound since the cut reads `no`, and `kept`'s equations are order-sensitive in precision (#2160). `ordering_test.zig` varies declarations, never the order of questions | `review-2150/probes`; 3 804 classes of the generator: 112 split before, 0 now | #2146, #2160, #2166 |
+
+**In flight: two pull requests make programs worse, and this section did not stop them.** The first version of this list read #2134 and
+#2104 as fitting. They do not. On the heads their reviews read, master's `REFUSED` becomes a wrong run:
+
+- #2104: `Rs1` (with `ResWrapP`, `ResWrapQ`, `ResCase`, 50 of `n7`) goes `REFUSED` → `DIFF`. A `⟲`'s fold word misses `Forest.atSlot`'s exact lookup.
+- #2134: `N5polyframe` goes `REFUSED` → `DIFF`, since `FoldCross` misses a fold of one place. `L1` goes `REFUSED` → wrong, a need short past a fold. Holes
+  that master hid behind an `unknown` are moved into acceptances.
+
+Nothing in §2.14 would have refused either: G2 then absorbed every non-regular case, so an argument that said *past a fold, see G2* could not tell a
+change that shrinks the hole from one that widens it. #2214 replaces #2104 and #2134's `FoldCross` (§2.1, *A family*). #2135 gives Lemma T's row for a record its slot, and #2172 the steps that row must answer for; G3 keeps what neither shows. *Rebased past both (#2116):* `FoldCross` is gone, and removing it moves no probe. `N5polyframe`, `L1`–`L5` and `R3idrK`–`R7upd` are refused on master and on #2134's head, and the `Snd*` probes run the same on both.
+`own2-open-past-fold-wip` changes how an open arrival is read past a fold; it does not give a fold a place.
+
+**The audit, checked.** (`~/.cache/beni-agents/fable-conv/report.md`.) Right: §1 and §2.14 had no argument for this domain; `γ(`
+occurred only in §2.14; 79 of 121 headers say `none`; O5, O7, O8, O13 and O15 are cited nowhere; `family`'s neighbours are as it says.
+Wrong: the map is not the only cause (60 of the 170 are wrong non-empty reads, per the review; `MidRec*`, `Base` are of that kind), and G5 is no map at all;
+a `⊤` is `⊤` wherever it is stored, and only its origin was lost (#2091's review); *a read that finds nothing is `⊤`* refuses core.
+§2.14 keeps the review's position: empty is a claim that needs its reason.
 
 The Lean oracle stays advisory (R-8.11).
 
@@ -4158,8 +5295,8 @@ demands   : Columns { point, kind, base_inst, base_local, base_path, token, call
 escapes   : (leaf, point) pairs
 ```
 
-No table holds a pointer; every reference is an index. The relation (§2.9.2) and the distinct check (§2.9.3)
-(`Distinct.zig`) keep their per-walk results in `FixedDict`s keyed by leaf pairs and value ids, reserved before insertion.
+No table holds a pointer; every reference is an index. The relation (§2.9.2) (`Pairs.zig`) and the distinct check
+(§2.9.3) (`Distinct.zig`) keep their per-walk results in `FixedDict`s keyed by leaf pairs and value ids, reserved before insertion.
 
 ### 3.4 Conditions
 
@@ -4193,7 +5330,7 @@ Contract.Table (per module)
   effects   : Columns { j: u32, slot: Rel, flags: u8 (deep | fields) }   reads, writes and escapes
   conds     : []u64 occurrence words; a range with the `no` flag in `heads.flags` per condition
   labels    : Columns { j: u32, slot: Rel, origin: [3]u32, calls: u8, supplies: Range }
-  supplies  : Columns { k: u32, res: Range, kept: Range, cond: Range }
+  supplies  : Columns { k: u32, res: Range, kept: Range, cond: Range, each: bool, walk: bool }
 ```
 
 *Specified 2026-11-02 (#1714), not built (§2.10, contracts as trees):* `res` and a supply's `res` become one
@@ -4235,7 +5372,7 @@ It is a serialization of each contract's words, with every module-local id made 
   head string, ordinal·argument)`, a field is `(field, name string, 0)`, an index, `[*]`, `⟲`, `◆`, `◇` their
   kind and payload. Heads and field names are entries of the block's string table (§3.6's envelope, as
   before). The reader re-interns each step in its own place table (`Place.ctorStep`, `Step.field` by the
-  field's rank in the reader's module).
+  field's rank in the reader's module). *Version 27 (#2057):* a row step is `(row, 0, 0)`, then a count `n`, then `n` name strings, the names it excludes, sorted by rank; the reader interns the set (`Place.rowStep`).
 - **A contract** is its arity and flags, then each field in the order of §3.5, each list in its canonical
   order (§2.10 *Determinism*). A label's origin is `(declaration name string, instruction offset, module
   name string)`. A `shared d` arrival is the declaration's qualified name string.
@@ -4281,6 +5418,14 @@ v2 publishes no block for (a limit) has no row and is not a reason to refuse the
 checker a build runs; a v2 word error in core or a platform is not carried either. An importer that reads an
 import as unknown (no block, or one that does not decode) says so in its report: `unknown block <Module>: its
 declarations read the pessimistic contract`.
+
+*As built (#2116): version 28.* A label's `calls` word carries a bit for a `need`, and where it is set the need's run follows: a count, then each slot's steps and its `deep` bit (§2.11.3, *a need*).
+
+*As built (#1979): version 24.* A supply's `k` word carries the `each` mark in its top bit and `walk` in the next (§2.11.3, *a traversal's supply*).
+
+*As built (#2057): version 27.* A row step, above.
+
+*As built (#1978): version 26.* `res_read` follows `res_cond`.
 
 *As built (#2028): version 23.* After a contract's labels, a count, then per function slot of its result the slot's
 steps and its called contract, written as a contract is, in the canonical order of the slots (§2.11.3).
@@ -4376,7 +5521,7 @@ every growth reservation of §4.4 does. Per walk:
 |---|---|---|
 | values, positions, leaves, tags | one record each, interned: O(source + projections) | `shape`, `path`, `cell`, `set` |
 | `below`, `canon` of a path | once per path per module, its slots | `memo`, `path` |
-| the relation of two leaves | once per pair met, plus a call's expansion | `cond` |
+| the relation of two leaves | once per pair met, a cycle's pairs once more per pass (§2.9.2, *The fixed point of the pairs*), plus a call's expansion | `cond` |
 | the distinct check | linear in entries and their ancestors' index hits (§2.9.3); pairs only for list-step groups | `cond`, `inspection` |
 | a call's instantiation | once per call per candidate generation: the callee's arrivals × the projected positions | `edge`, `inspection` |
 | demand resolution | per demand, its targets × the holders live at it (§2.8, *The holder index and its sweep*), plus one liveness query per holder path; its escapes by the escape index, O((1 + k) log e) | `demand`, `use`, `inspection` |
@@ -4900,6 +6045,18 @@ the policy and its proof. The headroom gate measures **G_f/R_f**, while reportin
   product when applicable; no such certificate is assumed for supplied/captured/feedback descendants.
   Independent N-way/M-way callback-result unions can require NM pair tasks too. Both products are charged,
   even if every comparison succeeds or no cell is newly added.
+  *As built* [#2035]: `h`'s N fields are N open `cb` arrivals (§2.10, *Arrivals by structure*); the lambda is
+  settled before the code that hands it (§2.12, *As built* #2035), so that code reads its contract once, as a
+  template, and grafts it at each of the N fields (`AtomGraft`) where it says only atoms. The **fresh-only
+  certificate** is a bit of a result tree's node (`Trees.Table.only`, made with the node from its arrivals and
+  its kids'): every arrival at and below it is `fresh`. A known code's answer whose tree has it asks nothing
+  of the distinct check (`AnswerCall.known`, `FedThrough.code`), so no slot of it is visited. A supplied or
+  captured answer has no such bit and is read slot by slot, the product, charged.
+  *As built* [#2412, #2413]: the certificate is read twice more, so a reader of the wide answer costs no more
+  than its writer. A holder of a call's leaf whose callee's tree has it is keyed by the call's atom (§2.8,
+  *Base keys*), and in a vouched block the distinct check expands such a call to that atom (§2.9.3): one
+  record, not one per slot. A `↓p` of a call whose `below(p)` is finite and nameable is expanded, not one set
+  (§2.9.3, #2413), which is what lets `use` vouch for its fresh answer at all. No limit moves.
 - Canonical path **length** ≤2·places does not bound their **number**; a small acyclic graph can have
   exponentially many paths. Enumerate only on demand and reserve each path/continuation first. Keep shared
   shape DAGs shared (`DeepTupleDag`), use genuine dependency backreferences for recursion, and never prebuild
@@ -5087,34 +6244,64 @@ L0  Ids  Counters  Scratch
 |---|---|---|---|
 | `Ids.zig` | 0 | id newtypes, `Columns`, the fixed-key dictionaries, the account and its reservation, the named limits | Counters |
 | `Counters.zig` | 0 | the data-oriented measurement behind `-Downership-v2-counters` | — |
+| `Mutate.zig` | 0 | the rules broken one at a time on purpose, behind `-Downership-v2-mutation` (§7 item 7) | — |
 | `Scratch.zig` | 0 | a walk's sparse sets and maps | Counters |
-| `Place.zig` | 1 | place graphs, steps, canonical paths, levels and their expansion | Ids |
+| `Place.zig` | 1 | place graphs, canonical paths, levels and their expansion; a step's word is `StepWord`'s, a row's names `RowSets`' | Ids, RowSets, StepWord |
 | `Runs.zig` | 1 | runs of words interned by content, a column by path id (§3.2) | Ids |
+| `RowSets.zig` | 0 | a row step's sets of excluded names (§2.1, *The row of a record*) | — |
+| `WordRun.zig` | 0 | two runs of words compared as words, the half of `SlotWords` that `Slots` needs (§2.1) | — |
+| `StepWord.zig` | 0 | a step of a canonical path, one word (§2.1, §3.1), from `Place` | — |
+| `StepsTo.zig` | 4 | a route to each first arrival between two places on a cycle (§2.1, #2192), from `Relation` | Ids, Place, PathsTo |
+| `LevelWide.zig` | 4 | what an open arrival says at the `⟲`s above it (§2.1, #2195) | Ids, Place, Trees, LevelTargets |
+| `LevelTargets.zig` | 3 | the folds a walk below a result slot reaches above it, read off the path (§2.1, #2195), from `LevelWide` | Ids, Place, UpCheck (under `-Downership-full-cross-check`) |
+| `BelowAnchors.zig` | 4 | the anchors of a read below a caller slot, the slot and each fold above it, each by every name it has and through a key of its own (§2.1, *One below*, #2359, #2354), for `Relation`, `ReadOff`, `NeedFolds` | Ids, LevelTargets |
+| `PathsTo.zig` | 3 | the first arrivals of a walk at a place, by slots and not routes (§2.1, #2192), for `StepsTo` | Ids, Place |
+| `RefRead.zig` | 6 | a reference read by steps, and a `⟲` through it by every route (§2.1, #2192), from `Relation` | Ids, Place, Replay, Slots, SlotWords, Subtree, PastPayload |
+| `Recons.zig` | 6 | whether a prepend may answer its base's own array (§2.3.4, *When a prepend may re-cons*, #2325), from `Relation` | Ids |
+| `CondOnce.zig` | 6 | a call's mixed condition instantiated once an evaluation (§2.9.1, #2418), for `PlainReach` | Ids, Contract |
+| `CallFolds.zig` | 6 | what a callee's open arrival says at a caller's folds its own type has not, read whole (§2.1, #2223), for `Relation`, `CallGraft`, `PlainReach`, `ReadOff`, `Needs` | Ids, Replay, SlotWords, Trees, Place, LevelTargets |
+| `ArriveAt.zig` | 5 | an arrival read at a caller slot: whole at a family's payload, an open parameter's slots below each by its own words (§2.1, §2.10, #2195), from `Relation` | Ids, Contract, SlotWords, Subtree |
+| `ValueTypes.zig` | 5 | the records of a walk's value tables (§2.3, §3.3), from `Value` | Ids, Place, Slots, Steps |
+| `BlockWords.zig` | 12 | what a block's step is written to and read from, concrete (§3.6), from `Block` | Ids, Place |
+| `BlockStep.zig` | 13 | one step of a relative slot in a block (§3.6), from `Block` | Place, RowSets, BlockWords |
 | `Routes.zig` | 1 | tag lists with shared tails and jump pointers, route sets (§2.3.5, §2.9.3, #1714) | Ids |
 | `Facts.zig` | 2 | the records that cross layers: uses, demand kinds, verdicts, causes, the pre-pass's facts, report lines | Ids |
 | `TagTree.zig` | 2 | a run of tag lists as the tree of their shared tails; the members a list may hold with (§2.8, #1714) | Ids, Routes |
 | `PlaceBelow.zig` | 2 | what a place graph says below a path: object slots counted, a family read off (§2.3.1, #1714) | Ids, Place |
+| `LevelCycle.zig` | 2 | the place a path's `⟲` means on a built value (§2.1, #2062) |
 | `Steps.zig` | 2 | one step of a position, §2.3.2's relation of two steps of one parent, and the protocol by which every index of positions files and asks (#1963) | Ids, Place |
 | `PlaceIdentity.zig` | 2 | a place graph's structural identity: `encode`, `decode`, `equals` (§2.1, §3.1), split from `Place` (#1714) | Ids, Place |
-| `Slots.zig` | 2 | slot sets, `below`, canonical names, relative steps (§2.3.1, §3.2) | Ids, Place, Runs |
-| `Trees.zig` | 2 | a contract's result trees, nodes hash-consed by content (§2.10, §3.5, #1714) | Ids, Runs |
-| `Dests.zig` | 3 | a read's result slots as a column, an entry per slot met made once from its nearest ancestor in it (§2.10 *Read-off*, #1714) | Ids, Place, Slots |
+| `Slots.zig` | 2 | slot sets, `below`, canonical names, relative steps, every route below a path (§2.3.1, §3.2, §2.1 *Every name*) | Ids, Place, Runs |
+| `Replay.zig` | 2 | relative steps replayed at a path; a record's row read at a caller (§2.1, §2.11.2), from `Slots` | Ids, Place, StepWord |
+| `UpCheck.zig` | 2 | under `-Downership-full-cross-check` in a safety build, that `LevelTargets.of` holds `Up(p)`, made on an account of its own (§2.1, *One below*; §2.7) | Ids, Place |
+| `SlotWords.zig` | 2 | the one comparison of two slots' words, a row read at the other's steps (§2.1) | Place, StepWord, WordRun |
+| `Trees.zig` | 2 | a contract's result trees, nodes hash-consed by content (§2.10, §3.5, #1714) | Ids, Place, Runs |
+| `RelText.zig` | 3 | a relative slot's text, split from `ContractText` (§2.10, #2116) | Place, Slots |
+| `Dests.zig` | 3 | a read's result slots as a column, an entry per slot met made once from its nearest ancestor in it (§2.10 *Read-off*, #1714); a slot read at another root by every route to it (§2.1 *Every name*) | Ids, Place, Slots, Replay |
 | `Contract.zig` | 3 | the contract table, join, `within`, canonical order (§2.10, §3.5) | Ids, Place, Slots |
 | `Subtree.zig` | 3 | a whole subtree held as a symbol: `below`, `belowAll`, anchors, meet by prefix (§2.3.1, #1706) | Ids, Place, Slots |
 | `Prepass.zig` | 3 | SCCs, alias chains, read counts, `eq`/`compare`, spreads, `withDefault` shapes, lambdas' frames | Ids, Facts |
 | `Canon.zig` | 5 | a contract's selection in one spelling of a subtree: a small `below(p)` written out (§2.9.1, #1714) | Ids, Place, Slots, Subtree, Conds |
 | `Rows.zig` | 4 | words → contracts; constructors, derived methods, schema members (§2.13.6) | Ids, Place, Slots, Subtree, Contract |
+| `ComparisonWalks.zig` | 5 | which declarations a comparison's walk covers, split from `Groups` (§2.13.6, #2116) | Prepass |
+| `NeedArrivals.zig` | 5 | the arrivals a need meets in the code a caller hands: every entry by `SlotWords`, a payload whole (§2.11.3, *a need*, #2116) | Ids, Forest, Contract, SlotWords, PastPayload |
+| `VarOpen.zig` | 5 | under runtime safety, that a plain arrival at a type variable's slot is open (§2.1, *One below*), for `Groups` | Ids, Place, Slots, Contract |
+| `NeedFolds.zig` | 6 | what a deep need meets at the folds above its slot, read whole (§2.1, *One below*), split from `Needs` | Ids, Contract, Replay, BelowAnchors, NeedArrivals |
+| `FedThrough.zig` | 6 | a `fed` answer through the known codes a code's labels run, a composition's (§2.11.3, *a `fed` answer through a composition*, #2395), for `FedCall`; and whether an argument may hold an object at a slot, for `RunKeeps` | Ids, Slots, Replay, Forest, Contract, Place |
 | `Regions.zig` | 4 | the region tree, compatibility, `rank₂` (§2.5) | Ids, Facts, Prepass |
 | `ContractText.zig` | 4 | a contract's text, the dump's `summary` line (§2.10, §3.5) | Ids, Place, Slots, Contract |
 | `Worded.zig` | 4 | a module's worded contracts by declaration and places, one footprint a callee (§4.1, #1714) | Ids, Runs, Contract |
+| `AltCodes.zig` | 5 | a label applied to an `alt` of known codes: the alternatives' closures and their virtual calls, which readers take together (§2.11.3, #2322) | Ids, Contract, StepWord |
 | `Leaves.zig` | 4 | a value's leaf set: the persistent Patricia set, its coexisting and choice joins, a plain subtree under a route set, its pass reader (§2.3.4, §2.3.5, §2.11.2, #1714) | Ids, Routes |
-| `Value.zig` | 5 | a walk's roots, positions, values, leaves and tags; each value's leaf set made with it (§2.3, §3.3) | Ids, Place, Slots, Subtree, Contract, Leaves |
+| `Value.zig` | 5 | a walk's roots, positions, values, leaves and tags; each value's leaf set made with it (§2.3, §3.3) | Ids, Place, Slots, Replay, ValueTypes, Subtree, Contract, Leaves |
 | `Liveness.zig` | 5 | the use index and its queries (§2.7, §3.4a) | Ids, Facts, Place, Regions |
 | `Ancestry.zig` | 6 | compatibility for one pair of points: binary lifting over the region tree (§2.5, §4.1) | Ids, Regions |
+| `Pairs.zig` | 6 | the relation solved: its equations' least fixed point, by strongly connected components (§2.9.2) | Ids, Conds |
 | `Relation.zig` | 6 | a value's leaves, projection, a call's instantiation and expansion (§2.11.2) | Ids, Place, Slots, Subtree, Contract, Value |
 | `Entries.zig` | 6 | the distinct check's entries and its rounds' state: groups kept across rounds, the within-group index, the heaps of roots to expand (§2.9.3) | Ids, Slots, Subtree, Contract, Value |
 | `AtomGraft.zig` | 7 | a call's subtree of atoms read as the callee's node: the atom test on a result tree's node, and whether a cycle spans a result slot (§2.10 *Read-off*, #1714) | Ids, Trees, Forest, Value |
 | `Held.zig` | 6 | the atoms a draft's result holds open at or above a slot, which the read-off of a call's subtree below it need not describe again (§2.10 *Read-off*, #1716) | Ids, Contract, Value |
+| `SupplyKey.zig` | 6 | the key a supply's part is described below, carried in its own field (§2.1, *An arrival's level*) | Ids, Slots |
 | `Walk.zig` | 7 | one walk: a rule per BIR tag, uses, pending operands, escapes, constructions, calls (§2.6, §2.7) | Ids, Facts, Place, Slots, Contract, Value, Relation, Regions, Liveness, Prepass |
 | `Distinct.zig` | 7 | the one relation, selections, a call's separation, the distinct check (§2.9) | Ids, Place, Slots, Subtree, Contract, Value, Relation, Entries, CallGraft, Fed |
 | `RouteWalk.zig` | 8 | one walk of a value along several paths, a value several arms or levels below a `⟲` reach read once under a route set; an arrival's leaves at a parameter's slot with their sets (§2.3.5, §2.11.2, #1714) | Ids, Place, Slots, Relation, Coexist |
@@ -5125,38 +6312,58 @@ L0  Ids  Counters  Scratch
 | `CallGraft.zig` | 8 | a call whose arguments are the caller's parameters whole: the callee's arrivals at a call slot and its condition renamed, never projected; a demand's written path replayed when its line is printed (§2.10 *a parameter's path grafted*, §2.11.2, #1225, #1714) | Ids, Place, Slots, Contract, Relation |
 | `Coexist.zig` | 2 | whether two route sets hold together; the atom pairs a parting rules out (§2.3.5, §2.9.3, §2.11.2, #1714) | Ids, Routes |
 | `Cells.zig` | 7 | a cell's `◆` as an evaluation reads it: cell operations and their targets behind the barrier, the contents an answer may share (§2.13.7, #1729) | Ids, Place, Slots, Contract, Value, Relation, Forest |
+| `KeepsNot.zig` | 6 | whether a known code keeps nothing of what a label hands it: stores, cell writes, escapes, labels handed it, which carry the need on (§2.11.3, *a need on a supply*, #2393) | Ids, Slots, Replay, Forest, Contract, Place, SlotWords |
+| `RunKeeps.zig` | 7 | whether a known code's run keeps nothing of its fed argument a later run writes, which `FedCall` asks of every `fed` occurrence it decides at a known code (§2.11.3, #2367); split from `SelfFed`; a label handed it carries a need on where the label is `fed` (#2386) | Forest, Contract, SlotWords, FedThrough, KeepsNot |
 | `Fed.zig` | 8 | a label's answer handed back to it: what a pass reads and judges for that answer (§2.11.3, #1713); below `Distinct` | Ids, Slots, Contract, Relation |
-| `FedCall.zig` | 8 | a callee's `fed` occurrence at a call, renamed or decided, and the label argument a callee's parameter arrives at whole (§2.11.3, #1713, #1721); below `Distinct` | Ids, Slots, Forest, Contract, Relation |
+| `FedCall.zig` | 8 | a callee's `fed` occurrence at a call, renamed or decided, and the label argument a callee's parameter arrives at whole (§2.11.3, #1713, #1721); below `Distinct` | Forest, Contract, Relation, RunKeeps, FedThrough, KeepsNot |
+| `SelfFed.zig` | 8 | a known code's run handed its own answer back: the twin of the fed supply, which reads every arrival but that answer (§2.11.3, #1713); below `Distinct` | Ids, Forest, Contract, Relation |
 | `WalkContext.zig` | 8 | the module's services a walk reads; `Groups` implements them (§2.6, §2.11.3) | Ids, Contract, Relation, Value |
 | `LabelChain.zig` | 8 | the labels a virtual call's supply comes through, outward (§2.11.3, #1758, #1760, #1721) | Ids, Forest, Contract, RowEnv, Value |
+| `NeedLeaves.zig` | 11 | where a closure with a need goes: an escape, a return, a call under no label, each refused (§2.11.3, *A closure that leaves*, #2116) | Ids, Value, Eval, Walk |
+| `Needs.zig` | 11 | a label's need published and discharged at each call, a caller's folds too (§2.11.3, *a need*, #2116; §2.1, #2223), a need on a supply discharged by `KeepsNot` (#2393), and a fold's handed accumulator carried on (#2386) | Ids, Slots, Contract, Distinct, LabelChain, NeedArrivals, NeedFolds, NeedCarry, KeepsNot, RunKeeps, CallFolds, SlotWords, Graft, Value, Eval, Walk |
 | `Outward.zig` | 11 | what the outward labels add: a demand's instantiated `req` and outer conditions, a passed-on label's outer supplies (§2.11.2 item 4, §2.11.3) | Ids, Contract, RowEnv, LabelChain, Graft, Distinct, Eval |
 | `Captures.zig` | 8 | a closure's captures in what holds it: a parameter arrival at an argument closure takes them, deep (§2.10, #1772) | Ids, Place, Value, Relation |
 | `Across.zig` | 9 | what a callee holds across a run of a known code it is handed: a capture write's operands at every label outward (§2.11.3, #1955) | Ids, Value, LabelChain |
+| `CaptureRuns.zig` | 9 | a known code's write of its own parameter that reaches, through the labels outward, a capture of an outer known code run more than once: `once` (§2.11.4, *a capture written through a label the code applies*, #2395); a closure a walked call runs and hands back, run again (§2.11.3, *runs add up*); split from `Closures` | Ids, Value, Relation, LabelChain, FnSite |
 | `Stored.zig` | 9 | what a cell callback's write-back makes escape: the contents and the answer's objects at a shared slot (§2.13.7, #1729, #1955) | Place, Contract, Relation, Cells, LabelChain |
 | `Contents.zig` | 11 | a cell's contents stay separated: a store that may hold one object twice escapes them; the `stores` a contract publishes (§2.13.7, #1984, #1986), and a move between slots judged as an edit | Ids, Place, Slots, Contract, Relation, Forest, LabelChain, Distinct, Cells, Loans, Stored, Eval |
 | `Loans.zig` | 9 | a cell callback's label by its supply below the `◆`, and what it answers as its caller reads it: a loan of the cell, or `Ref.modify`'s `.0` owned when the stored `.1` keeps none of it (§2.13.7, #1977) | Ids, Place, Slots, Value, Contract, Forest, Relation, LabelChain, Trees |
 | `Called.zig` | 8 | a function value in a result: the closure of a called code a call's result is (§2.11.3, #2028) | Ids, Slots, Value, Contract |
+| `FnSite.zig` | 8 | a function value that is one closure of the frame through callees' results, and the closures an escaped or returned result reaches through them, and whether a call hands one back (§2.11.3, *a closure handed back*, #2395) | Ids, Subtree, Contract, Relation |
+| `Virtual.zig` | 9 | a virtual call: a label's application to a known code, with its roots (§2.11.3, #2166) | Ids, BelowSize, Contract, Value, WalkContext |
 | `Construction.zig` | 8 | a construction over its base, split from `Walk` (§2.13.2) | Ids, Facts, Place, Value, Relation |
-| `FnRun.zig` | 9 | a function value the frame cannot follow: the one parameter function slot a value is, and the function objects that escape where it is not (§2.11.3, #1773, #1775, #1776) | Contract, LabelChain, RouteWalk, Relation, Value, WalkContext |
+| `FnRun.zig` | 9 | a function value the frame cannot follow: the one parameter function slot a value is, and the function objects that escape where it is not (§2.11.3, #1773, #1775, #1776) | Contract, FnSite, LabelChain, RouteWalk, Relation, Value, WalkContext |
+| `AnswerRead.zig` | 9 | whether known code only reads what it runs a parameter for (§2.11.3, #2059) |
 | `Codes.zig` | 12 | a module's codes and one declaration's answer (§2.10, §2.12) | Ids, Walk, Kept |
 | `Eval.zig` | 8 | an evaluation of a walk: labels, virtual calls, call demands, read-off (§2.10, §2.11, §2.12) | Ids, Place, Slots, Subtree, Contract, Value, Relation, Distinct, Walk, Cells, Loans |
 | `Holders.zig` | 8 | what resolution reads of a frame's leaves: their base keys, the escape index, the operand index (§2.8) | Ids, Place, Value, Relation, Distinct, Contract, Walk, Regions |
 | `Sweep.zig` | 8 | the holder index and its sweep: holds listed once a holder (a DAG once a node), buckets by next use and position, aggregated holders (§2.8) | Ids, Place, Slots, Value, Relation |
 | `Stack.zig` | 8 | the pending operands by clock and key: their leaves listed once, lists by push with trees of removal and `rank₂`, aggregated ones (§2.8) | Ids, Value, Relation, Distinct, Walk, Regions |
 | `Later.zig` | 8 | a holder's later uses that read a hold at a path, through call uses' footprints, asked once a judgement (§2.7, §2.8, #1714) | Ids, Facts, Slots, Value, Relation, Contract, Forest, Walk, Liveness, Regions |
-| `HoldAt.zig` | 10 | the paths at which a hold holds a target, and the relation there (§2.8, #1714), split from `Descent` | Ids, Slots, Subtree, MeetRun, Value, Relation, Distinct |
+| `HoldAt.zig` | 10 | the paths at which a hold holds a target, and the relation there (§2.8, #1714), split from `Descent` | Ids, Slots, Dests, Subtree, MeetRun, Value, Relation, Distinct |
 | `Descent.zig` | 10 | the best-hold descent over a holder DAG; the paths at which a hold holds a target (§2.8, #1714) | Ids, Facts, Trees, PlaceBelow, Liveness, Later, Sweep, DagRoutes, HoldAt |
 | `Kept.zig` | 10 | a group's judgements kept across its rounds: each with its key, the footprints and holder events it read, its writes; the round's print of what no key names (§2.12, #1714) | Ids, Facts, Contract, Value, Walk |
 | `Resolve.zig` | 11 | demands offline: holders, the six conditions, verdicts (§2.8) | Ids, Facts, Place, Slots, Subtree, Value, Relation, Distinct, Walk, Eval, Liveness, Regions, Holders, Sweep, Stack, TagTree, Later, Cells, Kept, Fed |
 | `Deliver.zig` | 9 | a group's deliveries: its members' drafts, who reads which fact, the queue (§2.12 step 2) | Ids, Slots, Contract, Relation, Eval |
-| `Closures.zig` | 9 | a closure that escapes (or a callee hands back) or may run again: its unknown callers' supplies are `⊤`, a `once` code's capture writes refused (§2.11.3–4) | Ids, Relation, Eval |
+| `Closures.zig` | 9 | a closure that escapes (also through a callee's result, or handed back by a known code to its callee) or may run again: its unknown callers' supplies are `⊤`, a `once` code's capture writes refused (§2.11.3–4) | Ids, Relation, Eval, FnSite, CaptureRuns |
 | `Once.zig` | 11 | what a closure's creation asks of what its code writes, split from `Eval` (§2.11.4) | Ids, Contract, Relation, Cells, Eval |
+| `Building.zig` | 11 | the stack of subtrees the read-off describes once per place, split from `Put` (§2.10, #2197); their memo is `PutMemo` | Ids, SupplyKey, Contract, Relation, Eval |
 | `Made.zig` | 11 | what a called code says of what its creation made: its `self` parameter (§2.11.3, #2028) | Ids, Slots, Value, Contract, Eval |
 | `CondsOff.zig` | 12 | the conditions of a contract, split from `ReadOff` (§2.10) | as `ReadOff` |
+| `HandedWrites.zig` | 12 | a frame's write of what it handed a label, at or after the hand-over, and its answer holding what it made and handed: a need on the label's supply (§2.11.3, *a need on a supply*, #2393) | Ids, Slots, Place, Relation, Distinct, Regions, Value, Eval, Needs |
+| `ReadCols.zig` | 11 | the read-off's columns: the result slots each slot a read meets reaches, split from `ReadOff` (§2.10) | Ids, Dests, Eval |
 | `CodeCaps.zig` | 12 | nested codes' captures, split from `Groups` (§2.11.4) | Ids |
 | `TypeVarParam.zig` | 12 | whether a parameter's annotated type is a type variable, split from `Groups` (§2.13.9) | Ids |
-| `Groups.zig` | 10 | the module: adapters, callees, groups, rounds, validation, results (§2.12) | Ids, Facts, Place, Slots, Contract, Rows, Worded, Prepass, Regions, Value, Relation, Walk, Eval, Resolve, Deliver, Closures |
+| `Peel.zig` | 12 | which lambda or local function of a group is solved on its own, before the codes that make it, and whether a group's local functions form a cycle, split from `Groups` (§2.12, #2035) | Ids, Walk |
+| `Callees.zig` | 12 | what a call runs and what a function reference is, the one reading of a block for a call, split from `Groups` (§2.11.1, §2.11.4) | Ids, Slots, Rows, Prepass, Walk |
+| `Family.zig` | 12 | which types share one place graph, from their declarations (§2.1, *A family*) | Bir |
+| `Groups.zig` | 10 | the module: adapters, groups, rounds, validation, results (§2.12) | Ids, Facts, Place, Slots, Contract, VarOpen, Rows, Worded, Prepass, Regions, Value, Relation, Walk, Eval, Resolve, Deliver, Closures |
 | `Block.zig` | 11 | contracts ↔ words, format v-next, validation by re-encoding (§3.6) | Ids, Place, Slots, Contract, Groups |
+| `FedWrite.zig` | 10 | a write of a fold's accumulator, by its slot (§2.11.3) | FedCall, Distinct, LabelChain |
+| `ByStructure.zig` | 10 | a value at a supply's key, by its own structure (§2.1, *An arrival's level*) | Ids, Contract, Relation, Slots, Value |
+| `Each.zig` | 8 | what a traversal's supply says: its family, what its callee takes, what a write of it asks (§2.11.3) | Contract, LabelChain, Place |
+| `Traversal.zig` | 11 | which supplies are a traversal's, derived from the walk (§2.11.3) | Each, LabelChain, Taken, Eval, Forest |
+| `SplitRow.zig` | 11 | a supply's row and open entries, each step of a record at its own key (§2.1, *An arrival's level*) | Place, Contract, Relation, Value, SlotWords, ByStructure |
 | `BlockCalled.zig` | 13 | a contract's called contracts in a block (§3.6, version 23) | Contract, Slots |
 | `SummaryText.zig` | 6 | a declaration's `summary` lines, its called contracts' after it (§2.11.3) | Place, Slots, Contract, ContractText |
 | `BlockNames.zig` | 13 | how a block names a field and a declaration (§3.6), split from `Block` | none |
@@ -5286,11 +6493,13 @@ are identical and nothing is written (R-7.11).
 
    **Specified limits of this instrument:**
 
-   - A plain array's `length` is non-configurable, so it cannot trap. As built (#1547) the poisoned array
-     takes the written list's length, the number an in-place write leaves there: a stale length-only read
-     (`List.length`, a pattern's `[]` or `[ _, …_ ]` test) then answers as the in-place run answers, and
-     the output differs from the golden instead of trapping. Indexed reads/methods trap. A stale length
-     read the written list's length does not change (`List.set`) changes nothing in place either. Do not
+   - A plain array's `length` is non-configurable, so it cannot trap on its own. As built (#1547) the
+     poisoned array takes the written list's length, the number an in-place write leaves there, so a
+     read through a foreign sibling still answers as the in-place run does. Since #2347 every length
+     read a module lowers (`List.length`, a pattern's `[]` or `[ _, …_ ]` test, a loop's offset) goes
+     through `_sanitize.len`, which traps on a poisoned plain array, so a stale length-only read traps
+     too, and one the write leaves unchanged (`List.set`) as well. Indexed reads/methods trap. A length
+     read inside JavaScript a platform or core writes is not lowered and still answers only. Do not
      claim complete stale-read detection from a green run.
    - Persistent `Dict` writes have no v1 demand to justify poisoning. Add Dict storage poisoning with
      #961 at S8; until then it is outside this instrument's coverage.
@@ -5385,7 +6594,52 @@ are identical and nothing is written (R-7.11).
    On dagon's pinned ReleaseFast build, each default-limit generated module above must stop in **≤2 seconds
    of ownership-pass wall time**, after type checking, with no new process startup included; record CPU/model,
    build id, peak bytes and category counts. This is an implementation acceptance target, not a measurement
-   already obtained or an asymptotic-to-seconds inference. Double excess depth/width and require ≤1.25×
+   already obtained or an asymptotic-to-seconds inference.
+   **[amended 2026-11-09, #2272]** The bound is checked in `test-perf` only: `perf_test.zig`'s *each generated
+   module of §7.6 item 6 is walked within 2 s of ownership-pass wall time* times the `ownership2_module` event of
+   each module `build_test.zig` dumps (`tests/blackbox/own2_generated.zig`), the best of up to 3. The gates check what
+   those dumps say (`unchecked`, `growth`, the totals, the verdicts) and no time: a wall-clock bound in the gates
+   measured how busy the machine was.
+   **[amended 2026-11-10, #2035]** The fresh-only shortcut is built (§4.1, *As built* #2035) and tested apart:
+   *the checker v2 walks a fresh M-field actual of an N-field wrapper in no growth, linear in N + M* (N = M = 64
+   and 512), and the 512 module is timed with the others. Measured, Debug, records (`account` totals, growth 0
+   unless given):
+
+   | N = M | `h` before | `h` | `use` fresh before | `use` fresh | `use` supplied before | `use` supplied |
+   |---:|---:|---:|---:|---:|---:|---:|
+   | 16 | 3 211 | 1 032 | 23 106 | 888 | 25 360 | 2 171 |
+   | 32 | 10 539 | 2 088 | 87 510 (growth 43 476) | 1 720 | 95 988 (growth 51 761) | 6 283 |
+   | 64 | 37 527 | 4 244 | limit | 3 396 | limit | 20 683 |
+   | 128 | 140 913 | 8 814 | limit | 6 934 | limit | 74 123 |
+   | 256 | 544 431 | 18 092 | limit | 14 036 | limit | 279 435 (growth 3 720) |
+   | 512 | limit | 36 942 | limit | 28 278 | limit | limit |
+
+   The supplied twin is still the product, read slot by slot and charged; it now stops at 512, past the
+   default allowance, and the 64-wide guard test above ends at the dump's verdict. A reader of the wide
+   result (`demo`) still keys its holder slot by slot (#2412), and the fresh twin's push is refused from 16
+   result slots on, as before (#2413).
+   **[amended 2026-11-10, #2412, #2413]** The holder is keyed by the call's atom and a block expands a fresh-only
+   call to it (§4.1, *As built* #2412), and `use`'s answer is counted through its labels, not one set (§2.9.3,
+   #2413): `use` vouches for its fresh answer (`nondup yes`) and `demo`'s push is accepted at every size,
+   tested apart: *the checker v2 keys a holder of a wide fresh call answer as one atom, and reads a supplied one
+   slot by slot* (N = M = 64 and 512 fresh, 32 supplied), and `run/WideCallbackFresh` and
+   `run/WideCallbackSupplied` at N = M = 4 under the sanitiser. Measured, Debug, records (`account` totals,
+   growth 0 unless given; *was* is the table above's binary):
+
+   | N = M | `use` fresh was | `use` fresh | `demo` fresh was | `demo` fresh | `use` supplied was | `use` supplied | `demo` supplied was | `demo` supplied |
+   |---:|---:|---:|---:|---:|---:|---:|---:|---:|
+   | 16 | 889 | 1 207 | 2 566 | 415 | 2 172 | 2 780 | 5 127 | 5 127 |
+   | 32 | 1 721 | 2 344 | 8 808 | 415 | 6 284 | 7 470 | 19 049 | 19 049 |
+   | 64 | 3 397 | 4 629 | 33 578 (growth 5 915) | 415 | 20 684 | 23 024 | 74 539 (growth 46 876) | 74 539 (growth 46 876) |
+   | 128 | 6 935 | 9 384 | limit | 415 | 74 124 | 78 770 | limit | limit |
+   | 256 | 14 037 | 18 919 | limit | 415 | 279 436 (growth 3 721) | 288 692 (growth 12 977) | limit | limit |
+   | 512 | 28 279 | 38 026 | limit | 415 | limit | limit | 315 (`use` unknown) | 315 (`use` unknown) |
+
+   The fresh push was refused at every size and is accepted at every size. `use` fresh is still linear in N + M:
+   it now walks its answer's N labels where it read one set. The supplied twin is the product as before, read
+   slot by slot and charged, refused at every size it is walked; `use` supplied pays its distinct check's
+   expansion too, all of it `no`. The 80-wide guard test still stops in `demo`.
+   Double excess depth/width and require ≤1.25×
    post-input ownership time once the same owner is exhausting; compare input processing separately.
    Count successful reservations, failed reservation, tasks executed, notification edges, set inspections,
    live-count transitions, template/path visits and bytes. Assert every task executes at most once and no
@@ -5400,8 +6654,14 @@ are identical and nothing is written (R-7.11).
    exclusive, with a shared-returning actual is not, and with `λl → List.push l 1` relies on the input's κ.
    Mapping identity over `[x,x]` may run but its result is not exclusive; mapping an inner writer over it is
    refused. `twoAt` over `[x,x]` cannot establish distinct objects from distinct positions.
-7. **Rule mutations** (R-8.7): `-Downership-mutation=<rule>`; `zig build test-own-mutations` requires each to fail a
-   fixture; every trusted word's flip fails its pinning fixture. **Limits gate** (R-7.4): `own_limits_test.zig`.
+7. **Rule mutations** (R-8.7): `-Downership-v2-mutation=<rule>`; `zig build test-own2-mutations` requires each to fail a
+   fixture, or to stand in `tests/own2-mutations-survivors.txt` with its issue; every trusted word's flip fails its pinning fixture. **Limits gate** (R-7.4): `own_limits_test.zig`.
+   *As built, 2026-11-07 (#2148):* `src/own2/Mutate.zig` names each mutation, a site of one line in the rule, decided at compile time, so a
+   build without the option has no cost. `gates` refuses the option. Each mutant is a self-hosted child build in a `--prefix` of its own; the
+   selection is `run/Sanitiser*`, `ownership/` and the `own2` unit tests. A mutant nothing killed then runs the corpus as the gates run it: unfiltered,
+   with the parity net, `staleKnown` and `coreParity`, and any non-zero exit there is a pin. A survivor is a mutant that passes that. All 165 take about two hours on a loaded machine, the 40 candidates 45 minutes of it (budget `--budget`, 150 minutes; `--per`, 40 minutes a mutant;
+   `--only` a list of names). The table is `plans/own2-mutations.md`. No obligation has a mutant for each of its sentences, O7 has none (withdrawn),
+   and O12 has one (only the list half exists until S5).
 8. **Lists independent of records** (R-8.6): `--ownership-records-lost` keeps every list line byte-identical.
 
 ---
@@ -5420,7 +6680,7 @@ belongs to the named slice's acceptance, in addition to the existing fixtures. S
 construction towers and fold/link read tests. The S4-verifier spike below is a separate prerequisite
 to S3b. S3b closes with the eighth, call-built tower, direct/imported selected writes, LevelLimit,
 FoldedBCall and folded-W preimage checks, semantic κ transport and per-dependency settled generations;
-S4 closes with callback/supply, traversal, closure and independent proof twins. A linear summary or green unit suite does not replace
+S4 closes with callback/supply, traversal, closure and group-check twins **[restated 2026-11-08, #2277]**: in the slot domain the independent proof is no longer a verifier with certificates but §2.12's validation round, Lemma C's induction and §2.9.2's solved pairs, and the S4 row names the fixture that shows each and what is still owed. A linear summary or green unit suite does not replace
 these combination probes. No unresolved soundness/ordinary-length defect is deferred to S9.
 
 PR-sized slices in dependency order; acceptance names fixtures (`o/`, `p/` as in the requirements).
@@ -5439,11 +6699,11 @@ its runtime half is rebased, its ownership half rewritten as words.
 | S4-verifier | **Recursive-proof verifier spike (before S3b)** | Decide feasibility of §2.12's independent base/preservation verifier on finite recursive obligation graphs. Use the existing summary/value algebra with explicit test equations, without waiting for the S3b call consumer or claiming walker inference. Retain captures, feedback, choice/coexistence and pre-fold within provenance; waiting proof cycles cannot establish their own assumptions. | The hardest Appendix B recursive-proof rows: every C.11 red twin (TwoTraversalsShared, FoldOverFoldShared, NestedTraversalShared/AcrossModules), FeedbackPrevTwice, FoldCallbackIdentity, RefinementFeedbackTwice, JoinedClosurePorts and CallFeedbackGeneration/GrowFresh/GrowAlias, with the named positive controls. Independently check base and step, reject circular self-proof, test late weakening and failure rollback, and count proof/dependency work. Deliver a feasibility result and executable verifier witnesses. If the existing guarantees cannot be met, stop and report the obstacle before S3b; keep fold-element lost unless a separately reviewed proof justifies its change. **As built (#1180): feasible, guarantees kept; fold-element `lost` kept** (*S4-verifier: as built and verdict*, below). | S3a | — |
 | S3b | **Declarations call each other** | `Calls` for summarised declarations (W/E/A, `res`, κ instantiation, `xreq`), a call's view by reference (§4.1's *call view and direct obligation*: template plus actual-root references and a constant-width substitution, never a copy of the callee's class over the arguments, #1097), Shape.map's correspondence hook transporting κ snapshots with graph relabelling and the substitution context in a κ root's key, relabelling nodes only (snapshot paths stay relative to the value's root, the argument's snapshot linked at the graft) and preserving the `positions` kind (§2.3, §2.9, §3.4), `Groups` with the worklist `Fix` **and `Fix.propagate`** (cells and bits along a group's edges), levels, initialization transfer, `eq`/`compare`'s `writes`; A member of a group is walked again whole, as growth, once per new `res.shape` of a member it calls (§4.1's qualified Θ(NK) row); a fact a walk read is checked by the read check (one validation walk per member per pass of the stop rule); a delivered fact (marks, cells, κ) wakes no walk, so the work facts cause is never a full frame replay (the owner's Q1 decision, 2026-10-31; slice 4's plan). Separate initial/final source phases and direct-call lanes, singleton result-label instantiation, growth for cross-products; validation of inferred records pre-reserved. R-7.4 qualified-family scaling fixtures.  Observable-position κ propagation and simulation (#1063/#1064); context-scoped, explicit-stack Shape.map correspondence including grafts and projections; full effect preservation and exact join keys (§2.11). In S3b no stored atom has two sides that `ι⋆` merges, so there are no `sep` pairs to record; they first exist in S4 (#1441); calls of a function parameter, and with them Appendix C.2–C.5's walker derivation, are S4's. | Appendix B's recursive combination matrix (every S3b row), same-module and imported as soon as calls work; LevelLimit alias/disjoint and LevelPlacesKinds folded-W probes; a straight-line chain of pushes and `ValueCellsGuards.rebuilt` both have G_f flat at the per-instruction cost, and the wide graft never spends growth (#1097); Split, Nest, PathCut, ParamHole, DeeperLevel, MarkerAcross (their calls of summarised declarations of the module; MarkerAcross's `incAll` a recursive group; moved from S3a, whose lines of one declaration they keep), RoseKidsHeld (Appendix B; defined by such a call); ReturnsFresh, ReturnsArg, CallerSide, MutualTypes, MutualCycles, LevelLimit, LevelPlaces* (LevelPlacesKinds' 64:5 stays refused: where `viaKid` folds `twoR`'s two `W` paths into one, the fold creates the reliance v1 records, `xreq excl π1#Rose.1`), AliasWriter (Recursion's `List.close` waits for S4); `p/MutualListField`, `p/WriteOneLevel`, `p/AliasWriterCall`; the R-5.13.1 fixture; local ordering tests (core-dump #428 waits for S6). RecursiveFunctions, FoldLevels and Initialization* need S4/S7/S8 and stay red  KappaLeafJoin, KappaEmptyProjection, IdentityMapKappa and joins under two shared-owner routes; validation after a new κ constraint arrives; no stale memo after failure. Count `wrap (wrap … r)` at 10/100/1,000 calls, same-module and imported, with existing argument aggregates reused; all eight tower families meet the total O(n log n) bound. FoldedBCall refuses the reused-k actual and accepts distinct allocation and whole-choice controls. Keep #1144's cyclic-record delta-override/base-projection regressions. Count #1146's X_k chain at 4/16/64/256/1,024: linkArgs has no per-node route scan, root-path merge or source-depth fold walk, and its total link work is O(n log n) at most. **As built, slice 1 (calls of walked declarations, #1016):** a call of a declaration of an earlier group applies its class; one of its own group (recursion, slice 4), an unbuilt one or one past its limit stays unbuilt, and a cold run walks the callees it reaches first. The callee's `xreq` is discharged on the call's first write (§2.11 step 7); a write's path extends its demand's path and text; item 3's other paths follow (a)–(c); a `⟲` path reads every position it stands for; a stepped recast that keeps its whole inner reads the inner's reach, approximately (§2.13.9). Pinned: `CallOtherPaths` (each rule's twins), `SharedHolderRoutesCall` (#1223's same-module call twins), `PatternWideCall` (#1224's returned and supplied twins at 40 and 1 000, the 100-item returned one after #1231). Every ownership fixture, `run/` program and `browser/` page holds v1's verdicts outside `ownership-v2-known.txt`. `linkArgs` links a position once per `(node, snapshot it starts from)` when `res` has no knot, so a doubling DAG costs its distinct nodes (#1252: `w1 x = ( x, x )` … `w5` 59 / 109 / 191 / 355 / 683 records, it was 603 → 6 467 at `w4` → `w5`), and evidence terms are walked once each (`EvidenceDagBuildDepth32`). Debt: `UnusedSubtree` and `Split.bumpHead` lose precision (#1253). **Slice 2 (the call view by reference, #1097)** is 2a, the `view` kind and its readers, and 2b, `Calls.apply` returning a view with κ across a call (reads that cross into an actual's own snapshot, incremental summary reads, lazy conditions; #1265, #1121). `Demands.holdPaths` and `laterUse` read views as part of #1214's holder index, which replaces slice 2c. **2b is done** when the `apply` + read-off + publish share is flat per call at 10, 100 and 1 000 calls by category, Demands' resolve excluded, with the 2a guards green and no verdict or block changed. **The whole-build condition** (growth 0, the continuation flat per call, §2.11 *Done*) holds once #1214 lands. **As built, 2a:** `Shape.view`, `force` (one step, memoised, a chain followed in growth, each step kept for κ), `forced` and `viewReach`; every kind switch of `own2/` reads a view at its answer (Shape, Cond's κ, reach and fold walks, Calls' argument walk, `holdPaths`, the printer), and a class is stored forced, so a template, a block and a summary hold none (`Summary.Table.add` checks it; `Block.Writer` refuses one loudly, `BlockRead` answers `Malformed`); every `kind` test of a frame value forces (`isNothing`), and the chain join is memoised per view. Nothing makes a view yet; the guards that 2b keeps are pinned on the eager path: `KappaAtView`, the `pick` chain and `id` tower flat per call at 50 and 200, a push at depth 32 and 64 linear, and a twin of eight push chains with an early read byte for byte at `--jobs=1` and `--jobs=8`. **As built, 2b:** calls answer views; each parameter part of a leaf image is a re-root view over an interned one-cell leaf, and a κ read at one may cross into the actual's own snapshot `R` where `eqOn` holds on its region (`Shape.region`, `tested`, `wholly` per construction, `base_epoch` gated by relevance, the empty value always tested; `eqOn` over `diffKeys`, memoised per map-node pair with no region in the key). `kappaOf`, `dagKappa` and the view chain are one explicit-stack machine (`Cond.machine`), memoised at inner DAG nodes; `deep` memoises explicit states and carries the crossing's pairs; a crossed read whose epoch moved is redone at `C`. The derivation reads aggregates memoised per radix node (`setAgg`, `aggJoin`, `summaryExcl`, `shallow`, `anyLost`, `cellPart`), an atom's two sides merged along their tries (`aggMergeSets`); `mapUnion`, `innersOf`, `recastWhole`'s image and `Shape.union`'s absorption test are memoised. Conditions are lazy (`inst` atoms, resolved in creation order by `Cond.resolved` at the readers; read-off resolves before it publishes, `Summary.Table.add` checks it). `-Downership-full-cross-check` recomputes every read, `deep`, derivation, atom and resolution the old way. Pinned: `CallChainShare` (six families, flat per call), `CrossProjectedActual`, a 400-call chain read at its end on a 64 KiB stack, and the memos' unit tests; measured flat or log per call at 10, 100 and 1 000 calls, with no `base_epoch` move and no redo. The 2a guard's chain of joins was `scenario/CK-1214` until #1214, and is gated since (§2.8 *As built (#1214)*). Debt: Cond.zig past 4 000 lines (§5's targets raised); `Grafter.graft` is reached only by tests. Slice 4 (recursive groups) owes, as required fixtures, #1159's probes, #1199's Repro A and B and #1219's repro through real calls. Its plan, PR cut and fixtures are *S3b slice 4: recursive groups — the plan*, below the table. **As built, slice 3 (imported calls, #1316):** a call of an unworded declaration of another module applies the class that module's block publishes, exactly as a walked one of the module (§2.11: the same semantics); the importer reads the block once, at its first call into the module, into its own tables (`Groups.Imports`, `Enforce.ImportReader`, `BlockRead.read`), its records the reading declaration's baseline. A class the block's directory marks as not to be applied (its walk unbuilt or past a limit), a module that publishes no block (one with a declaration past a limit publishes none), and a block that does not decode or names what the session cannot resolve are unbuilt, never a guess (R-5.7.4). The envelope `Ownership.publish` writes gains the directory, a `(declaration name, applies)` pair per class (block version 12, §3.6 *As built in S3b slice 3*). Names cross as text: a head `package·module·type` (a crossing type by its own head, `⊤`'s as the empty name), a field by its text, a shared value `Module.name` (a module name two modules share resolves to nothing), and an instruction in a namespace of the importer's past its own (`Module.importInst`), so a label of another module meets none of the importer's. The block's places are re-interned onto the importer's (§2.1), the part of S6's re-interning a call needs: a place whose structure alone names the adapter's node — a nominal type of no parameters, a crossing type, a sequence or a cell of a named element, a record or a tuple of named fields, a leaf — is the adapter's place, checked by `Place.equals`, and its parts are the adapter's parts at the same steps (a walk of the pair of graphs, constructor types first; a walk that would give one place two of the importer's is not taken); the rest are built again over those. Without it a block's `Tree` met the caller's as a recast, so `CallOtherPathsImported.depthsDistinct` was refused approximately, and an imported `step` chain grew per call (2 137 records a call at 160 calls against 731 same-module; flat with it: 777 against 776 for a `Maybe` root). Pinned: `CallOtherPathsImported` (`CallOtherPaths`' twins of rules (a)–(c) with the callees in another module, and `⟲` across three: `Main` → `Paths.viaLeft` → `Deep.twoDepths`), `ImportedSummaries` (a shared value named through the block, refused, its copy accepted; an unbuilt callee leaves its caller unchecked), the imported `step` and `shared` `CallChainShare` families; `ApartAcrossModules`, `CrossModule`, `core/CastAcross` and `Conduit`'s imported calls are checked, with v1's verdicts. Debt: a parameterised constructor type named alone keeps the block's namespace (#1317, S6). **As built (slot domain, 2026-11-03, #1685):** the rebuild on slots (§2.1–§2.3) deletes the mechanisms this row names in shape terms: κ snapshots and their transport, `Shape.map`'s correspondence, the call view, `Grafter`/`linkArgs`, grafted cyclic records, fold certificates and `Fix.propagate` (`Calls.zig`, `Cond.zig`, `Shape.zig` and their 368 unit tests). The record above stays as history; the row now reads in slot terms. *Builds:* calls of summarised declarations apply the callee's contract (§2.10) by one instantiation per call site (§2.11.2): the projections of `C.res` arrivals onto the arguments (a `⟲` slot projected exactly into a literal and by descendant paths into a reference), each projection carrying its route set; `res_cond` instantiated once and judged by the distinct check (§2.9.3); `C.writes` as one write tree a parameter, which stops at a caller's parameter with its tree grafted (§2.11.2, *A write onto a caller's parameter stops at the parameter*), as demands that rely on the call's one `req` instantiation; and `C.escapes` and `C.labels`. Recursive groups are solved by one inference walk with symbolic group calls, then deliveries along edges, with no re-walk; a group's demand judgements are kept across its rounds and taken again only when what they read is unchanged (§2.12, `Kept.zig`). Contracts cross modules as block `own2` rows (v17). `eq`/`compare` writes are refused (R-5.13.1). Function aliases are calls (R-5.5.6). Initialization transfer is S7's (question 1). *Acceptance:* (1) every S3b row of Appendix B's matrix, same-module and imported, green, with no `unchecked` line, growth 0 and the v1-unsound positions refused: the 22 matrix fixtures and their `…Imported` twins, LevelLimit\*, LevelPlaces\* (64:5 still refused), Split, Nest, PathCut, ParamHole, DeeperLevel, MarkerAcross, RoseKidsHeld, ReturnsFresh, ReturnsArg, CallerSide, MutualTypes, MutualCycles, AliasWriterCall/AliasGroupCall/AliasImported, MutualListField, WriteOneLevel, ComparisonWrites, FoldedBCall's five verdicts, CallOtherPaths(Imported), SharedHolderRoutesCall, PatternWideCall, ImportedSummaries, ParamLeafByNode, and the slot join fixtures `SlotJoinKeepsSlots`, `SlotJoinCanonical` and `SlotJoinSharedRoutesCall`(`Imported`) (a join under two shared-owner routes read through a call). The four `@ownership_summary_size` raises of CrossDepthKids(+Imported), LevelPositionsWide, StepLanesInGrowth and MutualWritersMutualTypes are gone: each checks at the default with growth 0. (2) Counted in `build_test.zig`, at the default allowance, growth 0: the eight tower families in n log n (10/40/160 gated); `wrap (wrap … r)` flat per call with the identity control, same-module and imported, and the `wrap2` refused twin; the eight CallChainShare families flat per call; one demand per state below a parameter's leaf (doubling DAG, K-wide, a write through a doubling DAG of shared values); #1146's chain of knots through calls in n log n at 4/16/64/256/1 024; #1289's insert chain; R-7.4's ring and GroupRotate (growth 0 at 4…64); a chain of n choices and k list fields read at two positions, linear; arms that share a subtree; the fold certificate through a shared DAG; a 400-call chain read at its end, linear in its calls; #1225's callee write paths at 32…256 (`DeepWrittenPathCall` for the verdicts). (3) No limit in core (`core.v2.unchecked` holds only `(row)` lines), and every ownership, run and browser fixture holds v1's verdicts outside `ownership-v2-known.txt`, whose entries name an owner after S3b or a v1 defect. The sanitiser oracle over every probe set: 0 TRAP, 0 DIFF. *Moot, with what replaces each:* KappaLeafJoin, KappaEmptyProjection, IdentityMapKappa, SharedOwnerRoutesJoin and KappaTransport's S3b half (never built, on master either) are a join that keeps every arm's slots and a canonical join, pinned by `SlotJoinKeepsSlots`, `SlotJoinCanonical` and `SlotJoinSharedRoutesCall`(`Imported`); "validation after a new κ constraint" is the kept judgements' exactness check (`-Downership-full-cross-check` compares each kept judgement with the full one); #1144's cyclic-record regressions are recursion by canonical `⟲` slots, pinned by `SlotRecursiveFamilies`, `MutualCycles` and *deep reads on a cycle are linear in the depth*; #1146's `linkArgs` count is the chain of knots counted through calls (*counts #1146's chain of knots through calls in n log n*); #1130's 400-call chain is *reads a chain of 400 calls at its end in records linear in its calls*. Its 64 KiB stack half is not pinned: the binary gives its check thread `Check.stack_size`, and no test reaches a smaller one. *Landed since the audit:* walls 1–3 of #1714 (write trees grafted at a parameter, route-set projections with a route wrap over a shared subtree, kept judgements), #1748 (a `many` leaf's second copy has its own route), #1742 (`ValuePath`'s deeper paths), and on `own2-cost-values` #1094's normal form (`Canon.zig`: a deep occurrence whose below has at most `below_min` slots is read off written out, so `Dict.descend` takes 3 rounds, not 5). *Status on `own2-s3b-closeout` (2026-11-03):* build_test has 13 failures, all #1714: the six CallChainShare step/shared/merge/indep families, the two `wrap` identity controls, the fold certificate through a shared DAG, k list fields (fixed on `own2-cost-values`), and the three counted pins this note adds. These three fail on the base too, so they are measured defects, not new ones: the chain of knots is 1 428 / 5 527 / 26 505 / 180 665 / 1 907 809 records (×6.8 and ×10.6 at the last two steps, quadratic), the 400-call chain 12 824 → 112 175 from 100 to 400 calls (×8.7), both in one demand's base keys (`Holders.Keys.close` makes each holder's sorted run from its kids' runs, so a chain of n holders makes n² items); a callee's deep write path is linear (813 / 1 453 / 2 733 / 5 293 records at 32…256 steps) but at 256 steps the caller's read-off of the callee's path takes growth 1 195, because the continuation is sized by the caller's 4-token source. *Since `466b86c7d` (2026-11-03):* the chain of knots and the 400-call chain pass at their bounds (§2.8 *Base keys*, shared sets), so build_test has 11 failures; #1225's callee write paths still take growth at 256 (#1714). *Since 2026-11-03 (#1714):* a pass takes a set node once under tags that cannot filter it (§2.3.4 *Reading*), so the inline chains of choices are n log n (a new pin); a call whose arguments are the caller's parameters whole reads the callee's arrivals and condition renamed (§2.10 *a parameter's path grafted*, §2.11.2), so `call256` takes 1 649 records and growth 0, but `shared256` still takes growth 1 033: its result's distinct check expands the call's leaf onto the argument, and the later-use judgement of its write reads the 256-step target, each a step at a time. *Since 2026-11-03 (#1714, owed test (c)):* a path is read off its trie node (§2.3.1 *a path read off its node*), a demand's target and a hold are a parameter's path (§2.8 *Targets as paths*), an arrival keeps its path (§2.10) and the write graft's walk carries it (§2.11.2): `call256` takes 1 134 records and `shared256` 1 824, growth 0, and the test passes, so build_test has 10 failures. What is left a step: the graft's walk of the callee's 256-node tree and its group's text, and one `relOf` of the target and of its `[*]` for the selections that name them, once per account.
  | S3a, S4-verifier | — |
-| S4 | **Callbacks, closures, folds** | `callParam`, supply/need/keep edges, shared actual templates and label/supply views (`sep`/`within`/`need`), §7.6's callback cost scenarios, the sparse feedback fixpoint, function values and pending, once tokens across aliases/forwarding, local groups, `withDefault`, carried classes and the supply key's `port` (§3.5); split `single`/`entry` (§2.2 *Traversals*, §3.2, §3.6 *Traversal marks*); §2.10 closure-recursion rule, captures retain original identity, settled facts and independent proof certificates; all 13 carried-recursion definition sites in Appendix B, GrowFresh/GrowAlias, ClosureTower. Repeat baseline/growth instrumentation. Implement request/answer callback proof scheduling and test unresolved cycles. This slice owns the new recursion/identity/alias-token work, not only porting v1.  Replace S2 positional nested-class arrays with the keyed code/port/context graph; selected callback stored effects; exact run/worklist keys; constructor-supported cyclic class/environment codec and traversal marks before any import, with canonical cross-module twins. Read-off creates `within` from distinct pre-fold `sep` labels (§2.11 *Carried-class boundary (S4)*): the pairs first exist here, with the `cb` labels and `foldWithin`'s members, and are published as the certificate (P, ℓ, M) of §2.12, with the class and the block (#1441 records the evidence; this was S3b's 5b). | Appendix B's S4 combinations, independent base/preservation verification and failure-after-reservation cases; Appendix C.2–C.5 (`mapHelp`, `List.map`, `foldlFrom`, `List.foldl`/`foldr`) derived by the walker, not supplied by a test; Callbacks, Need*, CallbackKeeps, ConditionalCallbackKeep, FoldAccumulators, FoldKeepsInner*, Once, Clo*, ClosureCapture, CapturedParam, SlotInLambda, LambdaParamNeed, CarriedLambda, CarriedFold, LocalGroups, PolyRec*, MergeCallbackCycle, MaybeDefault, ResultDefault, UnknownCallee*, Accumulator's fold, Prepend's `map`, Disjoint's `capture`; `p/CyclicFold`, `p/NeedOuterOnly`, `p/EditAnsweredList`, `p/OnceOtherHolder`, `p/CalledTwicePusher`, `p/JoinedFunctionValue`, `p/PatternStoredBack`, `p/ExclusiveFreshHelper`, `p/UpdateReturnsHeld`, `p/AppliedLambdaRecursion` (R-7.12), RecursiveFunctions, Recursion, Binders, OneListTwoLevels, Accumulator, Disjoint, Prepend, PrependFresh | S3b | — |
+| S4 | **Callbacks, closures, folds** | **[restated 2026-11-08, #2277; guarantee (ii) and owed (a) restated 2026-11-08, #2299]** for the slot domain (#1685, #1954). Each item says what it was in the shape domain (*was …*), so nothing of the old list is dropped: an item is either discharged by the slot-domain mechanism named, or listed as owed at the end. **Labels and supplies** (*was* `callParam`, supply/need/keep edges): a callback call's label `(j, s)` with its origin and `calls`, its supplies, their `kept` slots and the label's `need`, passed outward through callees and through a known code a label runs (§2.11.3, *a need*; `LabelChain`, `Outward`, `Supplied.judge`, `AnswerKeep.kept`, `Needs`, `NeedArrivals`, `NeedCarry`, `NeedLeaves`); a need on a supply, which a frame that edits what it handed a label publishes and a known code discharges by keeping nothing of it (§2.11.3, *a need on a supply*, #2393, #2386; `HandedWrites`, `KeepsNot`). **Instantiation once per call site and a supply's conditions** (*was* shared actual templates and label/supply views `sep`/`within`/`need`): `sep` and `below` derived from the supplied value (`SupplyCond`, §2.11.3 *a taken supply*) and instantiated at each call (§2.11.2; `Distinct.instSel`, `CallGraft.sel`; O14). `within` over the splits is withdrawn: the condition selects the family (Appendix C.6, *As built on the slot domain*). **A known code at a label** (*was* request/answer callback proof scheduling and its unresolved cycles): the virtual call instantiates `K`'s contract on the supplies and captures; the answer `cb L` is the least fixed point over the caller's leaves, solved by components (§2.9.2, *The fixed point of the pairs*; `Pairs`); `K`'s writes are `callsite` demands; unknown code answers `⊤` and its supplies escape. A cycle that never returns stays ⊥ (§2.12), and a group past 4 096 rounds is `ownership_limit` (*was* "test unresolved cycles"): the ⊥ cycle is `forever` in `ownership/RecursiveGroups` and `RecursiveGroupsPermuted`, and `ownership/BottomCycle`'s `.v2` pins v2's own `res ⊥` (#2299); the 4 096-round limit (`Groups`) has no fixture and cannot have one inside the 1 s test budget: a ring of n members takes n+2 rounds, quadratic in n, and `ownership_summary_size` stops n=320 first (measured on #2276), so it stays owed, unreachable. **Feedback** (*was* the sparse feedback fixpoint): `fed` (§2.11.3, *a label's answer handed back to it*; `Fed`, `FedCall`), a fold's storage (`FedWrite`), a known code's run handed its own answer read through a twin (`SelfFed`, #1713), the `answers` and `fresh` occurrences (`Answers`, `AnswerCall`), and in a group §2.12's deliveries (`Deliver`). **Traversals** (*was* split `single`/`entry`, §2.2 *Traversals*, §3.2, §3.6 *Traversal marks*): a supply's `each` and `walk` marks, derived by `Traversal` from `taken` rows (§2.13.6), a pattern's `front` and `slice` positions (§2.3.2) and passes, read by `Each` (§2.11.3, *a traversal's supply*; block version 24). **Function values and pending operands**: a function value goes where a value goes (§2.11.3; `FnRun`, `ClosureRuns`, `ClosureAnswers`, `LaterFunctions`); a pending operand is a holder (§2.8; `Holders.Operands`). **Once tokens across aliases and forwarding**: a label's `calls` adds up its sources (§2.11.3, #1721); `Once.demands`, `LabelChain.outwardMany`, `Supplied.heldByClosure` (§2.14.5, H4). **Closures** (*was* §2.10's closure-recursion rule, "captures retain original identity" and carried classes, a callable's code and environment carried through results, supplies and recursion): a closure is `built(closure, code, kids = its captures)` (§2.11.4; `Captures`, `CodeCaps`, `Closures`); a function value in a result has a called contract `D@s`, solved in `D`'s group (§2.11.3, *a function value in a result*, *Recursion and the bound*; `Called`). A function value reached through a supply or a label's answer is unknown code (§2.11.3 *At the caller*): `Captures` still holds its environment, and its code is discharged pessimistically, as `⊤` or an escape, not carried. **Local groups, `withDefault`, polymorphic recursion**: a block's local functions that call each other are a group (§2.12, `Groups`); the virtual `withDefault (map m f) d` region (§2.5, §2.13.12; `Prepass`, `Regions`). **Settled facts and exact keys** (*was* settled generations and exact run/worklist keys): a code's `version` and the reads recorded against it, settled when every read saw the version that stands (`Codes`, `Groups`); deliveries keyed `(call, caller slot)`; judgements kept by demand key (§2.12, *As built* #1685 and #1714; `Kept`). **Identity, not position** (*was* "replace S2's positional nested-class arrays with the keyed code/port/context graph" and the supply key's `port`, §3.5): codes are numbered by `Groups`, contracts are hash-consed trees (§3.5, `Trees`), labels are matched by origin and supplies by `k` in a join and in `within` (`Contract.Table.join`, `Within.within`), and a supply's part is described below its own key (§2.1, *An arrival's level*; `SupplyKey`). No join pairs by index. **Selected callback stored effects**: `stores` and a cell callback's write-back (§2.13.7, §3.6 version 22; `Stored`). **The block** (*was* the constructor-supported cyclic class/environment codec and traversal marks before any import): the node table in post-order, regular types included (§3.6 version 17), called contracts (23), `each`/`walk` (24), `need` (28); a block that does not re-encode to its own words is unknown, pessimistic at every importer. Cross-module twins: the `*Imported/` fixtures and `run/NeedAcrossModules`; the cache entry, and the block's integrity check that catches a valid but wrong word, are S6's (the S6 row). **The independent check of a recursive proof** (*was* "settled facts and independent proof certificates", the S4-verifier's `Fix.Prover`, and "read-off creates `within` from distinct pre-fold `sep` labels … published as the certificate (P, ℓ, M)", #1441): no verifier and no certificate exist in `src/own2/`; the guarantee they bought, that a recursive proof cannot establish its own assumption, is held by three mechanisms. (i) *A group's contract is checked, not trusted.* The deliveries only compute a candidate. A code's published contract is what its validation walk reads off under the candidates, and only when `Within.within` holds of it; otherwise the candidate is joined and the group walked again, counted `inference defects` (§2.12 step 3 and *As built*; `Groups`). Lemma C's induction on the activation tree (§2.14.4) is the base and the step: a candidate starts at ⊥, so an arrival needs a returning alternative, and a code with none stays ⊥ (the old `waiting`). (ii) *A cycle of the pair relation proves nothing of itself.* In `Pairs`, a value met under a cycle's cut is never an answer, and no value enters `Pairs.solved` before its component's head has solved it (§2.9.2, *The fixed point of the pairs*; G5, closed by #2146). Outside `Pairs` the rule holds because instantiation is acyclic: a non-live `Relation.Eval.instAt` re-enters only a strictly earlier call (prepend arguments through `RouteWalk`, `Relation.project`, `readSet`, `mayRecons`, `expand`), never its own key, and `instAtLive` reads drafts only in a group's inference rounds (a recursive group's validation round also uses the non-live `instAt`, its solver absent), the argument being per frame, so it covers that round too; there is no cut, and meeting a key on `inst_stack` is a panic under runtime safety (#2299; a build without safety answers `top`, which any caller may keep). `instCond` is where the rule does not hold: `Distinct.instCond` does keep a value it computed under its own cut, and a solved row can rest on that value; it is sound only because the cut reads the pessimistic `no` (§2.9.2, *A value under another cut*; G12, open for #2160). `kept`'s non-monotone equations accumulate to a post-fixed point, sound and order-sensitive in precision (§2.9.2, *Where they are not*). (iii) *A callback that re-enters* (*was* W2's `diverge` guard): two runs over one family are apart only by a selection over the family (§2.14.5, H3: `sep`, `below`, `each`, `fed`, `answers`), and an object a closure's creation made is never apart from `own` (§2.11.3, *a function value in a result*). The pre-fold `sep` pairs, `foldWithin` and the certificate have no slot-domain object: no label is folded, and a family's payload is one place (§2.1, *A family*). The fold-element condition stays `lost` [O 2026-10-26]. #1229's six obligations map onto these: Dead at translation is a supply's `kept` slots (H2); affine closures for A3 are `calls` and `once` (H4); route tags are the routes of §2.3.5, and a route a label does not follow ends in an escape; W2's guard is (iii); D2 without coinduction is (i) and (ii); reading the certificate is the instantiation of `req` and of a supply's condition (O14). All 13 carried-recursion definition sites in Appendix B, GrowFresh/GrowAlias, ClosureTower; §7.6's callback cost scenarios; repeat baseline/growth instrumentation (the `account` lines). This slice owns the new recursion/identity/alias-token work, not only porting v1. **Discharged (#2299):** the mutant `within_always` of the validation round's check is killed: `ownership/ShortCandidates`, `ShortCandidatesLocal` and `ownership/BottomCycle`'s `.v2-short` start every recursive group (a block's recursive local functions too) at ⊥, and each fixture requires a defect on some recursive group (`plans/own2-mutations.md`); `instAt`'s cut and its mutant `inst_memo_under_cut` are gone, since no program reaches the cut and it is now a panic under safety (ii). **Discharged (#2035):** §7.6's fresh-only shortcut (§4.1 and §2.12, *As built* #2035; `Peel`, `Trees.Table.only`). **Discharged (#2412, #2413):** a holder of WideCallbackResult's fresh answer is keyed by the call's atom, in records independent of the answer's width, and the fresh twin's push is accepted at every size while the supplied one is read slot by slot and refused (§2.8 *Base keys*, §2.9.3, §4.1 *As built* #2412, §7.6 item 6). **Owed, with no slot-domain mechanism that discharges it yet:** (a) the validation round's check is pinned for `within_always` only; no other mutant of that round is claimed killed by a fixture. `Pairs`'s own cut is pinned: the mutant `overlap_cycle_may` is killed by `run/SanitiserAnswerFoldCycle`, and `pairs_one_pass` by `own2.Pairs`' unit tests only, with no fixture; (b) §2.14.5's F2: `each`'s E2 (no position handed twice), `fed`'s claim about what an answer holds, and the index obligation are facts about all runs that no check sees; `taken` is pinned, `each` and `fed` are derived and tested, and only `SupplyAnswers.closesAtSite` checks one of them, at run time under safety; (c) failure after a reservation inside a callback's or a closure's work (only `Ids`' generic reservation tests, #2276); (d) §7.6: CallbackWrapperDag's tuple form at 8/16/24 (#2034), WideCallbackResult's tuple variant, and the ≤ 2 s ReleaseFast measurement (the bound itself is a `test-perf` scenario since #2272; the record of CPU/model, build id, peak bytes and category counts is still owed). **[restated 2026-11-09, #1713]** *Acceptance leaves four positions, and owes five causes, one of them discharged since (P, #2325).* PolyRecBranch 61:31 is no longer S4's acceptance: §2.1's one-map rule for non-regular types (#2214, the owner's 2026-11-07 decision) makes a family's payload one place, so the row contradicted its own design; it is a precision item, #2323 (after S4; see #2218). `p/CyclicFold` 14:18 leaves too: the 2026-11-03 amendment of §2.11.3 refuses a code that answers another argument, #2324. ClosureCapture 25:24 (a field capture, §2.11.4) moves to S5, which owns field captures. A position whose refusal moved from the callback's write to the call (Callbacks 30:10, CallbackKeeps 104:14, FoldAccumulators 62:24) counts as met: the program is refused in v1 and in v2 alike, and v2 refuses it at the call, as `callsite` specifies. **Owed causes, each with an issue:** F and U, a fold's accumulator edited through `List.update` or `List.map` (the label's own answer asked of its caller; `List.update`'s result gets no `res_read`), in progress, Part of #1713; E, a label whose function value is an `alt` of known codes is not applied (`Eval.labelsOf`; RecursiveFunctions 8:13, ReturnedValidator 33:13, RecursiveValidatorShared 26:13), #2322, **discharged 2026-11-10** (§2.11.3, *an `alt` of known codes*: the three positions accepted, RecursiveValidatorShared refused `top_level_list_changed`); P is discharged (#2325; §2.3.4, *When a prepend may re-cons*): a front the prepend itself computes is no element of the base's array, and PrependFresh 47:41 is accepted; K, whether a holder of a label's answer keeps its supply only under `fresh(L)` (CallbackKeeps 108:14), a spec decision, #2326; D, core/Dict's walkers (FoldAccumulators 9:19 and 15:21 to 27:22, CapturedParam 21:17, MergeCallbackCycle), after #961, #2327. | **[restated 2026-11-08, #2277]** Appendix B's S4 combinations, with the sub-cases not written yet (#2276). In the rows S3b and S4 share (V×R, C×R, C×G, R×F, R×A, L×J, J×A) S4's half is the same combination through a label, direct and in its `Imported/` twin: V×R, the element handed by a traversal's supply and stored back by the callback's answer refused, the once-handed element edited in the callback accepted; C×R, one traversal of the recursive value's lists by `each` accepted; C×G, the late weakening reaching a writer through a local group's label or a called contract `D@s`; R×F, one-traversal supplies keep their condition, and a fold callback that stores a handed element at another depth is refused; R×A, the container and its element handed to one label that keeps the slot refused, the remainder and an exclusive element accepted; L×J, two runs' fresh answers joined keep `yes`, one answer returned twice refused; J×A, two calls of one code under different supplies keep each supply's own condition, a callback that answers a shared value refused. **The group check and failure cases** (*was* independent base/preservation verification and failure-after-reservation): a test that makes a candidate short on purpose and shows the validation round catches it (joined, `inference defects` counted, the verdicts those of the exact candidate), so that `within_always` no longer survives; a cycle of the relation that would support itself, refused (`run/SanitiserPairCycle*`, `run/SanitiserPairCrossEdge*`); late weakening (C×G RecursiveSummaryGeneration, L×G LinkedSupplyVersion, A×G CallFeedbackGeneration); a proof cycle that only assumes itself refused (F×G FoldCallbackIdentity); a reservation that fails during a group's rounds, a label's fixed point or a called contract's walk publishes nothing and accepts nothing (O11). Appendix C.2–C.5 (`mapHelp`, `List.map`, `foldlFrom`, `List.foldl`/`foldr`) derived by the walker, not supplied by a test, and pinned by a golden of `beni dump --core` (none pins it today, #2276); Callbacks, Need*, CallbackKeeps, ConditionalCallbackKeep, FoldAccumulators, FoldKeepsInner*, Once, Clo*, ClosureCapture, CapturedParam, SlotInLambda, LambdaParamNeed, CarriedLambda, CarriedFold, LocalGroups, PolyRec*, MergeCallbackCycle, MaybeDefault, ResultDefault, UnknownCallee*, Accumulator's fold, Prepend's `map`, Disjoint's `capture`; `p/CyclicFold`, `p/NeedOuterOnly`, `p/EditAnsweredList`, `p/OnceOtherHolder`, `p/CalledTwicePusher`, `p/JoinedFunctionValue`, `p/PatternStoredBack`, `p/ExclusiveFreshHelper`, `p/UpdateReturnsHeld`, `p/AppliedLambdaRecursion` (R-7.12), RecursiveFunctions, Recursion, Binders, OneListTwoLevels, Accumulator, Disjoint, Prepend, PrependFresh. **S7 owns three fixtures' six refusals:** v1's `need` refusals in SlotInLambda (57:22, 60:22), LambdaParamNeed (37:26, 46:64) and UnknownCalleeTagger (48:5, 55:22) are refusals of a send through `Cmd.task` and of an entry's model (#2004, #1020). At S4 the update's write is `param`, a demand on an `entry` parameter that has no caller (§2.14.4, G1; §2.11.3 *An entry*), so S4 closes with these fixtures' other verdicts, and the six refusals are S7's acceptance. Until S7 lands, v2 accepts these six send and entry cases, and that is unsound: an `update` that edits its model in place is judged by nobody (G1; #2004, #1020). v2 is opt-in (`--ownership=v2`), so no default build depends on it. | S3b | — |
 | S8-ref | **`Ref`/`Deferred` slot state (moved ahead of S5, 2026-11-02)** | the part of S8 that needs neither records nor entry: `Ref`/`Deferred` slot state (the versioned `contents(handle-origin, ◆)` relation) and its ordered transforms; `Ref.modify` loan returns (the selected cellmodify .1 write-back, on S4's callback stored effects; no blanket ownership demand on .0); the deep no-loan ◆, consumed and escape checks; the loan-dead rule at every `Ref`/`Deferred` write (#1404); ordinary stored loan propagation through the worded `List` rows (§2.13.7); unknown refs=top and re-entry; call-boundary suspension liveness via `effectAt`; P-sync pinned per platform; region/effect serialization in the block (its own envelope version, as S3b slice 3 did; S6 completes the cache); the `List.copy` depth-correct diagnostic. *Stays behind, and why:* a loan that reaches a **send** or a **model** is refused by demands that S7's `Send` and `Entry` create (§2.13.4, §2.13.5), so `LoanSend` and R-5.12.3's model row close in S7. `Record.copy`'s fix and a loan put by a record **update** (`{ b \| xs = Ref.get r }`) need S5's update demands and `Record.copy`; until then such a declaration gets the pessimistic class, as S3a's rule says, and is neither refused nor accepted. `Dict` loans wait for #961 (the rest of S8). | `p/RefOwnsContents`; Appendix B's `LoanStoredInCell`, `LoanAtSuspendingCall`, `LoanModifyReturn`, `UnknownCellReentry`, `SlotStateBranches`, `ModifyResultPaths`, the `List` halves of `LoanStoredLocal` and `LoanCopyDepth`; R-5.12.3's rows except the model row; R-5.10.12's `Ref`/`Deferred` read-only rows; #1404's `xs = Ref.get cell; Ref.set cell [ 1 ]; List.length xs` and its record-literal and tuple twins (`boxBuilt`), with v1's verdicts; the owning-extraction pair `RefTakeOwned` (`take slot = Ref.modify slot λold → ( old, Nothing )`, then a consuming use of the result, and a `Ref.get slot` that sees the empty slot: accept) and `RefTakeKeepsLoan` (`( old, old )`, then the same consuming use: refuse, because the result is a loan of the slot). *First step built 2026-11-05 (#1977, §2.13.7's amendment of that date):* loans name their cell, `Ref.modify`'s owned `.0`, the cell label found below a `◆` that is no object; fixtures `run/RefTakeOwned`, `run/RefTakeKeepsLoan`, `run/RefTakeWhileHeld`, `run/RefTakeUnseenHolder`, `run/SanitiserLoanPerCell` (SlotStateBranches' and LoanModifyReturn's greens, #1404's three programs). *Closed in slot terms 2026-11-05 (#1991, §2.13.7's amendment of that date):* the versioned `contents` relation is one name per slot, a store a weak update, and the rule that a store that may hold one object twice makes the contents escape (`Contents.zig`, the `stores` column, #1984, #1986). Slot reads and writes are the contract's `reads`, `writes`, `escapes` and `stores`; their order is the frame's points; strong update is declined as precision only. A loan has its own refusal, `loan`, naming what lent it, its cell and a fix as deep as the write, which is the `List.copy` depth diagnostic (`LoanNote.zig`, `ownership/LoanNames`). `ModifyResultPaths`' independent `.0` is owned (`run/RefModifyIndependent`). P-sync is pinned per platform (`p-sync.txt`), with one exception filed as #2006. Regions and effect rungs are not serialised, because v2 publishes no loan and reads no rung (§3.6, version 22). The suspension rows stand as #1734 restated them: a loan held across a suspension is safe because no other fiber may edit those contents, so `LoanAtSuspendingCall`'s red is `run/SanitiserFiberReader`, `SanitiserFiberBranch` and `SanitiserFiberReplace`, and its green is the sync reader and `show (List.copy (Ref.get r))`. Fixtures: `run/CellStoresTwice`, `CellStoresApart`, `CellStoresAcrossModules`, `LoanStoredInCell`, `LoanStoredLocal`, `SlotStateBranches`, `LoanCopyDepth`, `CellWordsReadOnly`, `RefModifyIndependent`; `UnknownCellReentry` is `run/SanitiserCellReentry` and `SanitiserCellReentryApart`; `LoanModifyReturn` is `run/SanitiserCellLoan`'s `modified` and `run/SanitiserLoanPerCell`. **What remains:** `LoanCopyDepth`'s green (`List.map (Ref.get r) List.copy`, then an inner edit) waits for the element edit over a map's result, S4's C.6 row 2 (#2007); #2006's page fixture; a helper's published loan and `Deferred.poll`'s (`lentoptional`) stay `⊤`, so they are refused `unknown` and not `loan`, by design until a contract can name a loan | S4 | — |
 | S5 | **Records** | record cells, `delta`, `update` demands, per-field Dead with `field`/`call` use kinds, hoists and `Hoists` v2 (constructor step), record κ through the kind filter, v2 `--ownership-records-lost` (list verdicts unchanged; record conditions deliberately removed, dump/CLI parity fixtures), `Record.copy`, once closures over records, field captures  Settled-version authorization and hoist placement contract (§2.8), independent record/list mode caches. | every `Record*` fixture, `run/RecordHoistValues`, `run/RecordInPlace*`, the `.in-place` fixtures; `p/RecordSplitPushBack`, `p/RecordWriteBeforeKeep`, `p/RecordKeptInLiteral`, `p/RecordInnerKept`, `p/RecordWrapperRead`, `p/RecordProvenanceCallbackResult`, `p/RecordCopyOpen`, `p/RecordIndexExchange`, `p/ReturnedLambdaWrite`, `p/OnceLaterArgument`, `p/PrependFreshRecord`, Toplevel; R-4.8.7's fixture | S4 | — |
-| S6 | **Modules, blocks, cache, core** | `Block` completed (class tables, lazy directory, versioning), the cache entry section, firewall test, core and platform facts in the checked core, `dump` of embedded core; Backreference graph encoding, no nested class copies; resource policy and allowances in cache metadata; imports charged identically cached or fresh.  Structural re-interning (#1055), global place/position refinement and counted grouping (#1065, built in S2b's writer), exact read-frontier/owner sharing, transactional populated-table decode/remap, same-session vs disk parity and semantic-only firewall hash (§3.6). | CrossModule, ApartAcrossModules, OpaqueSlots, WideCtorBlock, SchemaCtorBlock, SchemaMemberExt, SchemaCtorCached, every `.cached` fixture, `cache_test`; R-7.6 #428 core dumps under jobs=1/8; core/platform block publication and cache parity for supported constructs; full clean-core verdict waits for S9 after S7/S8  unchanged exported reads after internal body/accounting changes do not invalidate clients; different κ does; mixed versions, corrupt labels/effects and repeated lazy imports. | S5 | S7 |
-| S7 | **Entry, sends, markup, schemas, casts** | `Entry` (both protocols, the sparse model fixpoint, the invariant), v2's dual alias-provenance/nominal `Send.to` inputs (§2.13.5), v2-only paired fixtures and cold/warm parity; existing platform API/corpus unchanged, no v1 adapter, markup rows, schema rows, `try`'s early return, `recast`  Resolve sender alias roles before expansion from BIR/interface terms, preserve capability through expanded-type wrappers and cached packages; add a role column only where the existing terms lose it (§2.13.5). Model feedback uses the same observed κ frontier; view/command roots join before any final authorization. Repeat instrumentation. | Entry*, HostedEntry*, WideModel, WideModelArms, SplitArmsJoin, OwnedSend, SendInPayload, NestedLambdaSend, SubOnShared, Http*, RandomGenerate, EntryUrlTaggers, Conduit, ViewEventPayload, Question, Schema*, core/*Cast*; `p/ConduitEntryRecords`, `p/SendRecordObjects`, `p/ListenTopLevelStart`, `p/PushTagger`, `p/RecordForItem`, `p/RecordSchemaRun`, `p/RecordVariantMove`, `p/RecordProvenance{CtorValue,EntryPage,SameVariant,TopLevelOk}`, `p/SchemaIssuesFresh`, `p/SchemaIssuesExclusive`, Initialization*, FoldLevels; `LoanSend` and R-5.12.3's model row (their loans come from S8-ref, 2026-11-02) | S5, S8-ref | S6 |
+| S6 | **Modules, blocks, cache, core** | `Block` completed (class tables, lazy directory, versioning), the cache entry section, firewall test, core and platform facts in the checked core, `dump` of embedded core; Backreference graph encoding, no nested class copies; resource policy and allowances in cache metadata; imports charged identically cached or fresh.  Structural re-interning (#1055), global place/position refinement and counted grouping (#1065, built in S2b's writer), exact read-frontier/owner sharing, transactional populated-table decode/remap, same-session vs disk parity and semantic-only firewall hash (§3.6). **[restated 2026-11-08, #2277]** The block's integrity check: a block whose words decode and re-encode to themselves but hold a valid but wrong word (an id, a mark or a `single` spelling rewritten to another valid one) is caught and read as unknown, pessimistic at every importer. `src/own2/` has only `Block.zig`'s re-encode round trip, which catches words that do not re-encode and not this; it was the S4 block extension's (§8, *Left to S3b/S4*). | CrossModule, ApartAcrossModules, OpaqueSlots, WideCtorBlock, SchemaCtorBlock, SchemaMemberExt, SchemaCtorCached, every `.cached` fixture, `cache_test`; R-7.6 #428 core dumps under jobs=1/8; core/platform block publication and cache parity for supported constructs; full clean-core verdict waits for S9 after S7/S8  unchanged exported reads after internal body/accounting changes do not invalidate clients; different κ does; mixed versions, corrupt labels/effects and repeated lazy imports. **[restated 2026-11-08, #2277]** A block with one word rewritten to a valid but wrong value is read as unknown by its importer, cached and fresh. | S5 | S7 |
+| S7 | **Entry, sends, markup, schemas, casts** | `Entry` (both protocols, the sparse model fixpoint, the invariant), v2's dual alias-provenance/nominal `Send.to` inputs (§2.13.5), v2-only paired fixtures and cold/warm parity; existing platform API/corpus unchanged, no v1 adapter, markup rows, schema rows, `try`'s early return, `recast`  Resolve sender alias roles before expansion from BIR/interface terms, preserve capability through expanded-type wrappers and cached packages; add a role column only where the existing terms lose it (§2.13.5). Model feedback uses the same observed κ frontier; view/command roots join before any final authorization. Repeat instrumentation. | Entry*, HostedEntry*, WideModel, WideModelArms, SplitArmsJoin, OwnedSend, SendInPayload, NestedLambdaSend, SubOnShared, Http*, RandomGenerate, EntryUrlTaggers, Conduit, ViewEventPayload, Question, Schema*, core/*Cast*; `p/ConduitEntryRecords`, `p/SendRecordObjects`, `p/ListenTopLevelStart`, `p/PushTagger`, `p/RecordForItem`, `p/RecordSchemaRun`, `p/RecordVariantMove`, `p/RecordProvenance{CtorValue,EntryPage,SameVariant,TopLevelOk}`, `p/SchemaIssuesFresh`, `p/SchemaIssuesExclusive`, Initialization*, FoldLevels; `LoanSend` and R-5.12.3's model row (their loans come from S8-ref, 2026-11-02); the `need` refusals of SlotInLambda, LambdaParamNeed and UnknownCalleeTagger, which v1 makes and v2 leaves to the send and entry demands (moved from S4, **[restated 2026-11-08, #2277]**) | S5, S8-ref | S6 |
 | S7-workers | **Worker callback protocols and native backing moves (2026-11-02)** | §2.13.17: `entryKinds` rows as a source of `Obligation.entry`, the `handlers` and `machine` rows, protocol needs on function ports, their block and interface columns, and the row version in a reverse user's cache key. §2.13.18: the `backing` place kind and its slot relation, the `backingfresh`, `backingof`, `transferred` and `reserves` words, the `transfer` demand with its not-stored-in-a-slot condition, the `T` use mark on parameters, callback supplies and a handler's result, the `slot` provenance on `res` with its block column and instantiation, the generic-forwarding rule, and linear tokens consumed whatever their result. The workers runtime's trusted rows WP1–WP4 and WB1–WB4, pinned (R-5.10.7). | the `Worker*` and `Transfer*` fixtures of §2.13.17–§2.13.18, against a test platform with the decided rows; `.cached` twins of `WorkerRowChanged` and of an imported helper; release bytes unchanged by the checks | S7, S8-ref, S6 | S8 |
 | S8 | **`Dict`, `Ref`, `Log`** | *The `Ref`/`Deferred` slot-state part moved to S8-ref (2026-11-02, below the table); what remains:* #961 rebased onto v2 with its `Dict` rows as words; the loans that reach a `Dict` (`Dict.insert`'s stored loans, `Dict.copy`'s depth-correct diagnostic); `Task.callback`'s `Resume`; the worded `Js`/`Task`/`Log`/schema surfaces re-justified  Complete cross-package pin closure through Task.callback/resume and all asserted helpers (#1061); specify ownership metadata independently of frozen v1 for Log.once, Task.keepLogContext, Js.maySuspend and Dict (#1053, §9); word `Dict.focus` with callback `stored` in its `dict`/Maybe form (§2.13.6, #1021). The selected cellmodify .1 write-back, ordinary stored loans and region/effect serialization (§2.13.7) are S8-ref's. | DictFocus, DictValueWritten, DictTupleFocus*, DictUpdateStoredAnswer, Permutations, WriteExtents; `p/DictFocusGrow`, `p/DictHelperAlias`, `p/DictRecordAlias`, `p/DictTupleAlias`, `p/CopyApart`, `p/LogAnnotateUpdate`; R-5.10.12's `Task`/`Log`/`Js`/schema fixtures; Words, WordsBrowser, JsPure, TaskWords, core/JsWords; the `Dict` halves of `LoanStoredLocal` and `LoanCopyDepth` and `DictUpdateStoredAnswer` (Appendix B) | S5, S7, S8-ref, #961 | S6 |
 | S8b | **In-place list lowering (oc O5)** | consume v2's clean list-write channel (`src/own2/Hoists.zig`, #1547): emit a write in place only when its module and every module that calls it, directly or transitively, are clean — for now the whole program clean, core and platforms included (the manager's decision, 2026-11-01, §7.3); a write short of that is authorised no store, as a refused or unchecked module's is; replace trie/claimability fallback with the decided array/read-only-view representation on every platform, emit accepted writes in place, remove automatic copying paths, keep explicit `List.copy`; make refused/unchecked modules emit no writes  Authorize only channel-listed writes after all module checks; preserve operand evaluation order and views/base offsets; no claim/copy fallback, no unchecked inlining path. Re-pin every changed primitive/helper/codegen implementation, rerun unsafe-direction flips and sanitiser blind-spot #1035, and version the lowering channel. | list sanitiser and accepted-write traps on node/browser, list run/browser hashes, O5 black-box scenarios; switch-over criterion (4) demonstrated | S5, S8 | S6 |
@@ -5486,7 +6746,7 @@ re-derived (§2.12 *`within`: emission and discharge*): an ordinary κ atom emit
 published certificate, and discharged by route. That costs S4's read-off and Calls five computed
 facts (that section's list), and one precision loss (#1220). The witnesses supply those facts by hand
 (Dead, affine closures, route tags, W2's guard, D2 without coinduction, consuming the certificate);
-producing them is S4's, #1229. The fold-element condition stays `lost`.*
+producing them is S4's, #1229. The fold-element condition stays `lost`.* **[restated 2026-11-08, #2277]** `Fix.Prover` was deleted with the shape domain (#1685, #1954), and nothing in `src/own2/` takes its place by name. What it verified, and #1229's six facts, are now held by the mechanisms the S4 row names (*The independent check of a recursive proof*), with the pins it lists as owed; the rest of this note is the spike's record.
 `Fix.Prover` (§5) is the verifier. A goal is a Boolean claim `(claim, port, arg)`; the layer above's
 equations (test-written here, S4's walker and read-off later) expand it, once per settled generation,
 into its settled alternatives. A goal holds when every alternative holds, and an alternative when its
@@ -5527,7 +6787,7 @@ and κ at the split. They follow the crossing rules and answer `Cond.Traversal`.
 an out-of-range id, or a `single` word that is neither of its two spellings, as unknown. The spellings
 are far apart, so a flipped bit is caught. A rewrite to the other valid spelling, or to a valid but
 wrong id, is not detectable by the codec; the block's integrity check must catch it (the S4 block
-extension, S6's cache entry). `Families` are persistent sets of `(code, port, allocation)`
+extension, S6's cache entry; **[restated 2026-11-08, #2277]** the check is S6's, in its row). `Families` are persistent sets of `(code, port, allocation)`
 alternatives, so a join never pairs by index. `Uses` keep once tokens as two persistent sets: arms join
 by union, and a sequence adds the intersection as "many". Settled generations: every port has a
 version. An expansion records the versions it reads. Reverse reader and user edges carry their
@@ -5650,7 +6910,7 @@ refutations for a step's escape, keep and capture effects (the verifier reads va
 mint a fresh `result` cell for a value reached through a feedback, including through carried closures.
 `Summary.join`'s positional nested tables give way to keyed families. Block and BlockRead write and
 read the mark words under the block's integrity check (the S4 block extension), and S6 runs
-NestedTraversalAcrossModules across a real module boundary.
+NestedTraversalAcrossModules across a real module boundary. **[restated 2026-11-08, #2277]** In the slot domain the alternatives, marks and certificates are not owed in this form: there are none to produce, and the S4 row names what replaces each. The block's integrity check this paragraph names is S6's (the S6 row). Two obligations of this paragraph still stand. "Calls must not mint a fresh `result` cell for a value reached through a feedback, including through carried closures": the slot domain holds it by `fed` and `fresh` (§2.11.3, *a label's answer handed back to it*; `Fed`, `AnswerCall`), and `fed`'s claim about what an answer holds is checked by nothing (§2.14.5 F2, #2279). "S6 runs NestedTraversalAcrossModules across a real module boundary": Appendix B gives that fixture to S6, and it is not written (#2276).
 
 **S3b slice 4: recursive groups — the plan (#1016).** *Specified 2026-10-30; not built. It starts
 when #1346 (#1335: Holders, `foldCondOf` and the block codec on cycles with no node on them) has
@@ -6424,7 +7684,7 @@ on; *As built, part 2*, *Where it runs*).
 - **(a′) is `Cell.keysOverlap`, in every build.** The group's keys go into a trie over the path
   table's own nodes, keyed by `(origin, index, c, path)`. The test is O(Σ |k|). The keys overlap when
   a key's node is already in the trie or is above another key, or when a trie node has a `⟲` child and
-  another child whose place is on that `⟲`'s cycle (`Place.sameCycle`). That is `pathsMayAlias`'s
+  another child whose place is on that `⟲`'s cycle (`Place.sameComponent`). That is `pathsMayAlias`'s
   relation at the divergence node, so the verdict equals "some pair has `alias` not `no`".
   `KappaRead.certClassAgg` and `Grafter.ruleFourSides` both call it, once per group and before any
   maximum or `exclOf`. An overlapping group is dropped whole. The pairwise loops they used before are
@@ -7913,7 +9173,7 @@ open owner decision; it is not settled by these soundness/precision/cost require
 | the rotate-`update` family's Θ(N²) facts cost time on a real app | `test-perf` at N = 64/256; sharing keeps the representation O(N); no real TEA app in the corpus has it |
 | `recast` loses exactness core's `Schema` needs | S7 runs core's `Schema` under the diff first; structural place identity covers core; a miss is a refusal of core, which fails beni's build loudly (R-1.10) |
 | the nominal `Send` churns the platforms and corpus | S7 handles both inputs inside v2; S9 keeps the old API/corpus diff intact; S10 migrates the API and checks the recorded semantic baseline before deleting v1 |
-| the keep-edge rule still misses a path | `p/RecordKeptInLiteral`, `p/RecordInnerKept`, `p/RecordWriteBeforeKeep` plus the sanitiser over `run/` |
+| the keep-edge rule still misses a path | `o/RecordKeptInLiteral`, `o/RecordInnerKept`, `p/RecordWriteBeforeKeep` plus the sanitiser over `run/` |
 | the entry's sparse fixpoint and κ invariant do not settle fast on Conduit | §2.10–§2.12's recursive quotient and §4.1's total operation-graph proof; S7 measures pushes on Conduit and Bike Wars |
 | the Lean oracle models another algorithm (#399) | advisory (R-8.11); the sanitiser is the arbiter |
 | v2 refuses what v1 accepted outside the requirements | a stop condition in S9, reported, never worked around (R-8.3) |
@@ -8144,8 +9404,8 @@ a finding to report with a witness, not authority to merge labels, silently copy
 |---|---|---|
 | DeepTupleDag (269) | R-7.2 | S3a |
 | MutualListField (279), WriteOneLevel (280), AliasWriterCall (284) | R-4.7.4, R-4.7.8, R-5.5.6 | S3b (all three moved to `tests/corpus/ownership/`: MutualListField by 5c, WriteOneLevel by 4a, AliasWriterCall by 5e) |
-| PatternStoredBack (278), ExclusiveFreshHelper (275), UpdateReturnsHeld (277), AppliedLambdaRecursion (311), CyclicFold (296), NeedOuterOnly (294), EditAnsweredList (295), OnceOtherHolder (297), CalledTwicePusher (298), JoinedFunctionValue (301) | R-4.6.9, R-4.6.7, R-4.6.10, R-7.12, R-5.3.7, R-5.2.8, R-5.2.9, R-5.4.3, R-5.4.4, R-5.5.5 | S4 |
-| RecordSplitPushBack (264), RecordWriteBeforeKeep (272), RecordKeptInLiteral (273), RecordInnerKept (274), RecordWrapperRead (290), RecordProvenanceCallbackResult (291), RecordCopyOpen (309), RecordIndexExchange (283), ReturnedLambdaWrite (300), OnceLaterArgument (299), PrependFreshRecord (282) | R-4.6.9, R-4.8.11, R-4.8.12, R-4.8.14, R-4.10.4, R-4.8.17, R-5.4.9, R-5.4.5, R-4.4.3 | S5 |
+| PatternStoredBack (278), ExclusiveFreshHelper (275), UpdateReturnsHeld (277), AppliedLambdaRecursion (311), CyclicFold (296), NeedOuterOnly (294; moved to `tests/corpus/ownership/` by #2116), EditAnsweredList (295), OnceOtherHolder (297), CalledTwicePusher (298), JoinedFunctionValue (301) | R-4.6.9, R-4.6.7, R-4.6.10, R-7.12, R-5.3.7, R-5.2.8, R-5.2.9, R-5.4.3, R-5.4.4, R-5.5.5 | S4 |
+| RecordSplitPushBack (264), RecordWriteBeforeKeep (272), RecordKeptInLiteral (273, moved to `tests/corpus/ownership/`), RecordInnerKept (274, moved with it), RecordWrapperRead (290), RecordProvenanceCallbackResult (291), RecordCopyOpen (309), RecordIndexExchange (283), ReturnedLambdaWrite (300), OnceLaterArgument (299), PrependFreshRecord (282) | R-4.6.9, R-4.8.11, R-4.8.12, R-4.8.14, R-4.10.4, R-4.8.17, R-5.4.9, R-5.4.5, R-4.4.3 | S5 |
 | ConduitEntryRecords (—), SendRecordObjects (305), ListenTopLevelStart (306), PushTagger (—), RecordForItem (262), RecordSchemaRun (271), RecordVariantMove (292), RecordProvenanceCtorValue (291), RecordProvenanceEntryPage (291), RecordProvenanceSameVariant (291), RecordProvenanceTopLevelOk (291), SchemaIssuesFresh (307), SchemaIssuesExclusive (293) | R-5.8.9, R-5.9.3, R-5.9.9, R-5.5.12, R-5.8.6, R-5.11.3, R-4.8.15, R-4.8.14, R-5.11.5, R-4.10.8 | S7 |
 | DictFocusGrow (267), DictHelperAlias (270), DictRecordAlias (270), DictTupleAlias (270), CopyApart (276), RefOwnsContents (286), LogAnnotateUpdate (308) | R-4.10.12, R-4.10.13, R-4.6.8, R-5.12.3, R-5.12.2 | S8 |
 | *to write, red twins found by review:* CallbackResultTwice (`twice f = (y = f ⊤; _ = f ⊤; [ y, y ])` then `List.update … 0 λl → List.push l 9`: `exclusive`), CallbackResultForwarded (`h f = (_ = f ⊤; f ⊤); k f = (a = h f; [ a, a ])`, its recursive `h f n` twin, and `once`/`dup`: `exclusive`), the `dup2` and 3-cycle twins of RecordIndexExchange (`exclusive`) | R-4.6.2, R-4.8.17 | S4, S5 |
@@ -8522,12 +9782,12 @@ taken result (`Taken.zig`), and `within` over the splits does not exist: the con
 | Row | As built |
 |---|---|
 | `List.map xs λl → List.push l 1` | **as specified**, over a parameter and a local; refused `later-use` when `xs` is read again |
-| `List.map xs (λ_ → [ 1 ])` | the map itself is accepted. **Not met:** an element write of its result is refused `disjoint` (approx): the slot domain has no rule for a many label's answers being one per invocation (C.3's `within(ι_m⋆)`) |
+| `List.map xs (λ_ → [ 1 ])` | **as specified** since #1978: `answers ⇐ sel π1{[*]*~} π2{ε!!1}`, the slot domain's `excl(ι_m⋆) ∧ within(ι_m⋆)`; the occurrence asks nothing of `xs` for a `fresh` code (§2.11.3, *a traversal's supply*, license 3) |
 | `List.map xs (λ_ → shared)` | **as specified**: refused `top-level` |
-| `List.map [ x, x ] λl → l` | **as specified** for the write of the result, refused, though by the same missing rule, not for the alias |
-| `List.foldl xs [] λx acc → List.push acc x` | accepted over `Int` elements. **Not met** over lists: refused `disjoint` (approx), at the accumulator's supply, not the element's (§2.11.3, *a label's answer handed back to it*) |
+| `List.map [ x, x ] λl → l` | **as specified**: the occurrence asks the supply plain, and `[ x, x ]` fails it |
+| `List.foldl xs [] λx acc → List.push acc x` | **as specified** since #2032 (§2.11.3, *a fold's storage*): the storage write is accepted, the element's condition stays `lost` |
 | the tuple accumulator, a captured `saved` | **as specified**: refused, each `disjoint` (approx) |
-| `edit list f` | **as specified** for the write inside `edit`. `p/EditAnsweredList`'s `patched` is refused at `bumpAll` by the same missing rule as row 2 |
+| `edit list f` | **as specified**: `ownership/EditAnsweredList`'s `patched` is accepted, its `shared` refused |
 
 ### C.7 Why the asserted rows are needed
 

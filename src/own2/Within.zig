@@ -37,9 +37,10 @@ pub fn within(t: *const Table, arena: Allocator, slots: *const Slots.Table, got:
     if (g.flags.returns and !c.flags.returns) return false;
     if (g.flags.once and !c.flags.once) return false;
     if ((g.flags.taken_write and !c.flags.taken_write) or (g.flags.entry and !c.flags.entry)) return false;
-    if (g.flags.returns and !c.res_cond.no) {
-        if (!(try t.cond(arena, g.res_cond)).weakerIn(slots, try t.cond(arena, c.res_cond))) return false;
-    }
+    for ([_]bool{ false, true }) |read| if (g.flags.returns) {
+        const cr = try t.resCond(arena, claim, read);
+        if (!cr.no and !(try t.resCond(arena, got, read)).weakerIn(slots, cr)) return false;
+    };
     if (!(try t.cond(arena, g.req)).weakerIn(slots, try t.cond(arena, c.req))) return false;
     if (!try readsWithin(t, arena, g.reads, c.reads) or !try readsWithin(t, arena, g.writes, c.writes) or !effectsWithin(t, slots, g.escapes, c.escapes)) return false;
     // A condition asked more is an escape more often.
@@ -53,11 +54,12 @@ pub fn within(t: *const Table, arena: Allocator, slots: *const Slots.Table, got:
     // Labels by identity; `cb` arrivals compared through them.
     for (t.labelsOf(g.labels)) |l| {
         const m = findLabel(t, c, l) orelse return false;
-        if (@backingInt(l.calls) > @backingInt(m.calls)) return false;
+        if (@backingInt(l.calls) > @backingInt(m.calls) or (l.answer_left and !m.answer_left) or !effectsWithin(t, slots, l.need, m.need)) return false;
         for (t.suppliesOf(l.supplies)) |s| {
             const u = for (t.suppliesOf(m.supplies)) |u| {
                 if (u.k == s.k) break u;
             } else return false;
+            if ((u.each and !s.each) or (u.walk and !s.walk)) return false;
             if (!try treeWithin(t, arena, slots, ids, s.res_root, u.res_root)) return false;
             if (!effectsWithin(t, slots, s.kept, u.kept)) return false;
             if (!u.below.no and !(try t.cond(arena, s.below)).weakerIn(slots, try t.cond(arena, u.below))) return false;

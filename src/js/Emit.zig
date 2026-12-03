@@ -83,6 +83,7 @@ const Lower = @import("Lower.zig");
 const CheckedTypes = @import("../check/Types.zig");
 const Dispatch = @import("../check/Dispatch.zig");
 const Convention = @import("../check/Convention.zig");
+const EntryPlan = @import("../entry/Plan.zig");
 const JsIr = @import("JsIr.zig");
 const Join = @import("Join.zig");
 const Opt = @import("Opt.zig");
@@ -113,6 +114,7 @@ const beni_markup = @import("beni_markup");
 const Interface = @import("../resolve/Interface.zig");
 const Writes = @import("../writes/Writes.zig");
 const Lift = @import("Lift.zig");
+const WorkerEntry = @import("WorkerEntry.zig");
 
 const Emit = @This();
 
@@ -160,7 +162,16 @@ const entry_export_binding = "$beniExport";
 
 /// What the platform chain tells the emitter (boundary.md §5.2, §9.1): each
 /// output key taken from the first package of the chain that declares it.
+pub const EntryKind = struct {
+    definition: Manifest.EntryKind,
+    root: []const u8,
+    layer: u32,
+};
+
 pub const Platform = struct {
+    entry_kinds: []const EntryKind = &.{},
+    entry_host: EntryPlan.Realm = .unknown,
+    obsolete_host_root: ?[]const u8 = null,
     /// Module-qualified name of the opaque `Program` type `main` must have.
     /// Null for a chain that declares none, which only a library builds for.
     program: ?[]const u8 = null,
@@ -487,11 +498,6 @@ pub const Options = struct {
     /// `--sanitize-lists`, the hidden test-only flag (`src/Cli.zig`,
     /// `Lower.Input.sanitize_lists`, `ownership-v2.md` §7.3).
     sanitize_lists: bool = false,
-    /// `--schema-library`, the hidden test-only flag (`src/Cli.zig`): every
-    /// schema declaration's `parse` and `print` run its description through
-    /// the library interpreter, and no worker is written — the forced
-    /// library path of `schema.md` §10, which changes no answer.
-    schema_library: bool = false,
     /// `--schema-shapes`: shapes for every validator run with one (true),
     /// or for none (false), whatever the count; null, the count decides.
     schema_shapes: ?bool = null,
@@ -528,6 +534,9 @@ pub const Options = struct {
     /// left out.
     origin: ?[]const u8 = null,
     address: []const u8 = "",
+    /// The project's `"trustedTypes": true` (`frontend.md` §10.1), handed
+    /// to the lowering as `Build.trusted_types` (`boundary.md` §9.4.7).
+    trusted_types: bool = false,
     /// A prerendering build's: whether the program `main` prerenders is a
     /// `Named.routed` constructor's, which needs `origin`
     /// (`prerender_needs_origin`).
@@ -673,6 +682,7 @@ pub fn run(
     options: Options,
     io_failure: *?Session.IoFailure,
 ) Error!Result {
+    session.entry_plan.reset();
     var e: Emitter = .{
         .gpa = gpa,
         .scratch = scratch,
@@ -696,12 +706,14 @@ pub fn run(
     // platform whose manifest names an impossible entry file is broken
     // whatever the program does, and `--library` — which writes no entry
     // file at all — must not be the way to find out it is fine.
+    if (options.platform.obsolete_host_root) |root| try e.reportInFile(.obsolete_host_promise, .{ .path = try std.fmt.allocPrint(scratch, "{s}/beni.json", .{root}) }, "The platform-wide `host: page` promise is obsolete. Declare `entryHost: window` for the page entry; entryKinds supply each worker realm. EntryHost checks every entry separately.", .{});
     try e.checkEntryFileName();
     try e.checkEntryExports();
     try e.checkLowering();
     try e.checkForeignShapes();
     try e.checkSiblings();
     try e.checkMarkupRuntime();
+    try e.checkEntryKinds();
     // A library has no entry point and is not asked for one (§2): the
     // search is off, so `missing_main` does not fire and a `main` that
     // happens to be there is not type-checked against the platform's
@@ -710,6 +722,10 @@ pub fn run(
     // export list — `Reach.collectRoots` says why at length.
     const entry = if (options.library) null else try e.findEntry();
     if (e.hasErrors() or (entry == null and !options.library)) return e.nothingWritten(gpa);
+    if (session.entry_plan.selected != .none) {
+        e.options.platform.entry_host = session.entry_plan.kinds.get(@backingInt(session.entry_plan.selected)).realm;
+        e.options.platform.page = false;
+    }
 
     // §9's reachability walk, between `findEntry` and `emitModules` and
     // BEFORE lowering: an unreachable declaration is then never lowered at
@@ -741,8 +757,17 @@ pub fn run(
         try e.runWrites();
         try e.findLifts();
         try e.cutPrerender();
+        if (lw.constructs) try e.cutConstructors(lw);
     };
-    try e.eliminate(entry);
+    try e.workerDiscoveryReach(entry);
+    try e.planWorkers(entry);
+    try e.directWorkerWire(entry);
+    if (e.workerHostModule() != null) {
+        e.extra_roots = try e.withFuzzRoots(try e.coarseRuntimeRoots());
+        try e.walk();
+    }
+    if (entry) |root| try e.checkEntryRealm(root);
+    if (e.hasErrors()) return e.nothingWritten(gpa);
     try e.shareValidators();
 
     // `boundary.md` §9.2: a markup primitive that survives needs the markup
@@ -783,6 +808,8 @@ pub fn run(
     // §2's page shell, beside the entry file, in either layout.
     if (entry) |at| try e.emitShell(at);
     try e.emitDirectPlan();
+    try e.emitWorkers();
+    if (e.hasErrors()) return e.nothingWritten(gpa);
     // §2's rule 2, with everything produced and nothing written yet.
     try e.checkOutputPaths();
     if (e.hasErrors()) return e.nothingWritten(gpa);
@@ -821,6 +848,7 @@ pub fn run(
 /// Diagnostics are owned by the caller, messages included, like `run`'s.
 pub fn checkContract(gpa: Allocator, scratch: Allocator, session: *Session, options: Options) Allocator.Error![]const Item {
     var io_failure: ?Session.IoFailure = null;
+    session.entry_plan.reset();
     var e: Emitter = .{
         .gpa = gpa,
         .scratch = scratch,
@@ -831,12 +859,38 @@ pub fn checkContract(gpa: Allocator, scratch: Allocator, session: *Session, opti
     errdefer for (e.diagnostics.items) |d| gpa.free(d.message);
     // A broken platform is broken for `check` too, and this is the check a
     // platform author runs before committing (`frontend.md` §1).
+    if (options.platform.obsolete_host_root) |root| try e.reportInFile(.obsolete_host_promise, .{ .path = try std.fmt.allocPrint(scratch, "{s}/beni.json", .{root}) }, "The platform-wide `host: page` promise is obsolete. Declare `entryHost: window` for the page entry; entryKinds supply each worker realm. EntryHost checks every entry separately.", .{});
     try e.checkEntryFileName();
     try e.checkEntryExports();
     try e.checkLowering();
     try e.checkForeignShapes();
     try e.checkSiblings();
     try e.checkMarkupRuntime();
+    try e.checkEntryKinds();
+    // Entry reachability is needed only when this check can reach a worker
+    // launch. Ordinary checks keep their existing declaration-only path.
+    if (!e.hasErrors() and session.entry_plan.launches.len != 0) {
+        var entry: ?Emitter.Entry = null;
+        var multiple = false;
+        for (0..e.graph().count()) |mi| {
+            const m: Graph.Index = @fromBackingInt(@intCast(mi));
+            if (e.graph().modulePackage(m) != .app) continue;
+            const b = e.bir(m);
+            for (b.decls, 0..) |d, di| {
+                if (d.kind != .value or b.symbol(d.name) != InternPool.WellKnown.main.symbol()) continue;
+                if (entry != null) multiple = true else entry = .{ .module = m, .decl = @fromBackingInt(@intCast(di)) };
+            }
+        }
+        if (multiple) entry = null;
+        e.options.library = entry == null;
+        var pool: Emitter.Workers = try .init(gpa, session.io, e.workerCount());
+        defer pool.deinit();
+        e.pool = &pool;
+        e.extra_roots = try e.coarseRuntimeRoots();
+        try e.workerDiscoveryReach(entry);
+        var found: std.ArrayList(u32) = .empty;
+        try e.discoverWorkers(entry, &found);
+    }
     return e.diagnostics.toOwnedSlice(gpa);
 }
 
@@ -1304,6 +1358,14 @@ const Emitter = struct {
     /// Scratch-owned, filled by `eliminate` before the first module is
     /// lowered.
     live: Reach.Result = .empty,
+    worker_fingerprint: []const u8 = "",
+    worker_candidates: []const WorkerEntry.Descriptor = &.{},
+    deferred: []const Reach.Node = &.{},
+    worker_entries: []const WorkerEntry.Descriptor = &.{},
+    worker_runtime: ?EntryPlan.Value = null,
+    worker_kind: EntryPlan.KindIndex = .none,
+    worker_events: ?bool = null,
+    output_prefix: []const u8 = "",
     /// `Lower.Input.core_private`, the same for every module of the build.
     core_private: Lower.CorePrivate = @splat(true),
     /// `Lower.Input.clean_modules`, the same for every module of the build.
@@ -1384,6 +1446,9 @@ const Emitter = struct {
     fuzz_seeds: []const Fields.Seed = &.{},
     /// The fields' short spellings, assigned after the optimiser.
     field_table: ?Fields.Table = null,
+    wire_names: ?*const Fields.Table = null,
+    worker_wire_direct_module: ?Graph.Index = null,
+    worker_wire_direct_calls: []const Bir.Inst.Index = &.{},
     /// Whether this build is one scope-hoisted file (§9, *One scope-hoisted
     /// file under `--release`*), decided after lowering.
     hoisted: bool = false,
@@ -1479,11 +1544,557 @@ const Emitter = struct {
         }
     };
 
-    fn graph(e: *Emitter) *const Graph {
+    fn resolvedValue(e: *Emitter, m: Graph.Index, at: Bir.Inst.Index) ?Reach.Node {
+        const b = e.bir(m);
+        const d = b.instData(at);
+        return switch (b.instTag(at)) {
+            .top => .{ .module = m, .kind = .decl, .index = d.lhs },
+            .ext_value => blk: {
+                const other: Graph.Index = @fromBackingInt(d.lhs);
+                if (other.int() >= e.session.resolution.provenance.len) return null;
+                const p = e.session.resolution.provenance[other.int()];
+                if (d.rhs >= p.value_decl.len) return null;
+                break :blk .{ .module = other, .kind = .decl, .index = p.value_decl[d.rhs].int() };
+            },
+            else => null,
+        };
+    }
+
+    fn constructorKind(e: *Emitter, m: Graph.Index, at: Bir.Inst.Index) ?EntryPlan.KindIndex {
+        const b = e.bir(m);
+        if (b.instTag(at) != .call) return null;
+        const callee = e.resolvedValue(m, @fromBackingInt(b.instData(at).lhs)) orelse return null;
+        const plan = &e.session.entry_plan;
+        for (0..plan.kinds.len) |ki| {
+            const k = plan.kinds.get(ki);
+            if (k.launches.len == 0) continue;
+            for (k.constructors.start..k.constructors.start + k.constructors.len) |ci| {
+                const c = plan.constructors.get(ci).value;
+                if (callee.module == c.module and callee.index == c.decl) return @fromBackingInt(@intCast(ki));
+            }
+        }
+        return null;
+    }
+
+    // Browser workers share the page's existing private fatal path. Keep the
+    // bridge in worker-bearing entries, so Rt's source (including source maps)
+    // and every ordinary page remain byte-for-byte unchanged.
+    fn workerHostModule(e: *const Emitter) ?Graph.Index {
+        if (e.worker_runtime != null or e.worker_entries.len == 0) return null;
+        if (!std.mem.eql(u8, e.options.platform.program orelse return null, "Browser.Program")) return null;
+        return e.runtime_module;
+    }
+
+    fn workerHostClient(e: *Emitter) ?Graph.Index {
+        if (e.workerHostModule() == null) return null;
+        return e.graph().find(.platform, e.session.interner.find("Browser.Worker") orelse return null);
+    }
+
+    fn workerHostRoots(e: *Emitter, out: *std.ArrayList(Reach.Node)) !void {
+        const module = e.workerHostModule() orelse return;
+        const b = e.bir(module);
+        for (b.decls, 0..) |d, di| {
+            const name = e.session.interner.slice(b.symbol(d.name));
+            if (std.mem.eql(u8, name, "stop") or std.mem.eql(u8, name, "stopped"))
+                try out.append(e.scratch, .{ .module = module, .kind = .decl, .index = @intCast(di) });
+        }
+        if (e.workerHostClient()) |client| for (e.bir(client).decls, 0..) |d, di| {
+            if (std.mem.eql(u8, e.session.interner.slice(e.bir(client).symbol(d.name)), "installHostStop"))
+                try out.append(e.scratch, .{ .module = client, .kind = .decl, .index = @intCast(di) });
+        };
+    }
+
+    fn workerHostBridge(e: *Emitter, text: *std.ArrayList(u8), hoisted: bool) !void {
+        const module = e.workerHostModule() orelse return;
+        const client = e.workerHostClient() orelse return;
+        const install = try e.moduleSpelling(client, "installHostStop");
+        const stop = try e.moduleSpelling(module, "stop");
+        const stopped = try e.moduleSpelling(module, "stopped");
+        if (hoisted) {
+            try text.print(e.scratch, "{s}({s},{s});", .{ install, stop, stopped });
+        } else {
+            try text.print(e.scratch, "import{{{s} as __beniWorkerStop,{s} as __beniWorkerStopped}}from\"./{s}\";\nimport{{{s} as __beniInstallWorkerStop}}from\"./{s}\";\n__beniInstallWorkerStop(__beniWorkerStop,__beniWorkerStopped);\n", .{ stop, stopped, try e.outputPath(module), install, try e.outputPath(client) });
+        }
+    }
+
+    fn workerDiscoveryReach(e: *Emitter, entry: ?Entry) !void {
+        try e.eliminate(entry);
+        if (e.hasWorkerLaunch() or e.session.entry_plan.selected != .none) {
+            try e.workerCandidates();
+            e.reach.deferred = e.deferred;
+            var wire_types: std.ArrayList(Dispatch.TypeId) = .empty;
+            for (e.worker_candidates) |descriptor| {
+                if (descriptor.wire) |wire| try wire_types.appendSlice(e.scratch, wire.types);
+            }
+            e.reach.wire_types = wire_types.items;
+            try e.walk();
+        }
+    }
+
+    fn hasWorkerLaunch(e: *const Emitter) bool {
+        const plan = &e.session.entry_plan;
+        for (0..plan.constructors.len) |ci| {
+            const value = plan.constructors.get(ci).value;
+            if (e.live.decl(value.module, value.decl) or e.live.twin(value.module, value.decl)) return true;
+        }
+        for (0..plan.launches.len) |li| {
+            const value = plan.launches.get(li).value;
+            if (e.live.decl(value.module, value.decl) or e.live.twin(value.module, value.decl)) return true;
+        }
+        return false;
+    }
+
+    fn builtinWorkerWire(e: *Emitter) ?Graph.Index {
+        const worker = e.graph().find(.platform, e.session.interner.find("Browser.Worker") orelse return null) orelse return null;
+        const normalizer = e.graph().find(.platform, e.session.interner.find("Browser.WorkerWire") orelse return null) orelse return null;
+        // A user-supplied platform with these module names is still user code.
+        if (!e.session.store.isEmbedded(e.graph().moduleFile(worker)) or !e.session.store.isEmbedded(e.graph().moduleFile(normalizer))) return null;
+        return worker;
+    }
+
+    fn encodeWorkerPrivate(e: *Emitter) bool {
+        if (!e.options.release or e.worker_candidates.len == 0) return false;
+        for (e.worker_candidates) |descriptor| if (!e.workerWirePlanOptional(descriptor.kind)) return false;
+        return true;
+    }
+
+    fn privateWorkerModule(e: *Emitter, module: Graph.Index) bool {
+        return e.encodeWorkerPrivate() and e.builtinWorkerWire() == module;
+    }
+
+    fn workerWirePlanOptional(e: *Emitter, kind: EntryPlan.KindIndex) bool {
+        const runtime = e.session.entry_plan.kinds.get(@backingInt(kind)).runtime;
+        const module = e.graph().find(.platform, e.session.interner.find("Browser.WorkerRuntime") orelse return false) orelse return false;
+        return runtime.module == module and e.session.store.isEmbedded(e.graph().moduleFile(module)) and e.builtinWorkerWire() != null;
+    }
+
+    // A runtime shared by several connections needs the interpreter if any
+    // connection in this entry can cross a representation that needs a walk.
+    // Keep shared wire naming independent of this entry-local omission.
+    fn directWorkerWire(e: *Emitter, entry: ?Entry) !void {
+        if (e.worker_candidates.len == 0) return;
+        var found = false;
+        for (e.worker_candidates) |descriptor| {
+            if (!e.live.decl(descriptor.module, descriptor.decl) and !e.live.twin(descriptor.module, descriptor.decl)) continue;
+            const wire = descriptor.wire orelse return;
+            const root = for (wire.roots) |root| {
+                if (root.decl == descriptor.decl) break root;
+            } else return;
+            const needs = try @import("../check/Wire.zig").normalization(e.scratch, wire);
+            for (wire.roles[root.roles.start..][0..root.roles.len]) |role| if (needs[role.node]) return;
+            found = true;
+        }
+        if (!found) return;
+        const worker = e.builtinWorkerWire() orelse return;
+        const normalizer = e.graph().find(.platform, e.session.interner.find("Browser.WorkerWire") orelse return) orelse return;
+        const normalize = for (e.bir(normalizer).decls, 0..) |d, i| {
+            if (std.mem.eql(u8, e.session.interner.slice(e.bir(normalizer).symbol(d.name)), "normalize")) break i;
+        } else return;
+        const b = e.bir(worker);
+        var calls: std.ArrayList(Bir.Inst.Index) = .empty;
+        var cuts: std.ArrayList(Reach.Cut) = .empty;
+        try cuts.appendSlice(e.scratch, e.cuts);
+        for (b.insts.items(.tag), b.insts.items(.data), 0..) |tag, d, i| {
+            if (tag != .call) continue;
+            const callee = e.resolvedValue(worker, @fromBackingInt(d.lhs)) orelse continue;
+            if (callee.module != normalizer or callee.index != normalize) continue;
+            try calls.append(e.scratch, @fromBackingInt(@intCast(i)));
+            try cuts.append(e.scratch, .{ .module = worker, .lo = d.lhs, .hi = d.lhs });
+        }
+        if (calls.items.len == 0) return;
+        e.worker_wire_direct_module = worker;
+        e.worker_wire_direct_calls = calls.items;
+        e.cuts = cuts.items;
+        try e.eliminate(entry);
+    }
+
+    fn workerCandidates(e: *Emitter) !void {
+        if (e.session.entry_plan.launches.len == 0) return;
+        var fingerprint = std.hash.Wyhash.init(1);
+        fingerprint.update(if (e.options.release) "release" else "development");
+        if (e.options.release and e.builtinWorkerWire() != null) fingerprint.update(@import("WorkerEncoding.zig").version);
+        for (e.options.platform.entry_kinds) |kind| fingerprint.update(try std.json.Stringify.valueAlloc(e.scratch, kind.definition, .{}));
+        for (0..e.graph().count()) |mi| {
+            const module: Graph.Index = @fromBackingInt(@intCast(mi));
+            const file = e.graph().moduleFile(module);
+            fingerprint.update(e.session.interner.slice(e.graph().moduleName(module)));
+            fingerprint.update(&.{0});
+            fingerprint.update(e.session.store.bytes(file));
+            for (e.bir(module).decls) |decl| if (decl.kind == .foreign_value) {
+                if (e.readAsset(try e.siblingPath(e.session.store.path(file)))) |bytes| fingerprint.update(bytes);
+                break;
+            };
+        }
+        e.worker_fingerprint = try std.fmt.allocPrint(e.scratch, "{x:0>16}", .{fingerprint.final()});
+        var out: std.ArrayList(WorkerEntry.Descriptor) = .empty;
+        for (0..e.graph().count()) |mi| {
+            const m: Graph.Index = @fromBackingInt(@intCast(mi));
+            const b = e.bir(m);
+            for (b.decls, 0..) |d, di| {
+                if (d.kind != .value or d.params_start != d.params_end) continue;
+                const body = d.body.unwrap() orelse continue;
+                const kind = e.constructorKind(m, body) orelse continue;
+                const identity = try std.fmt.allocPrint(e.scratch, "{s}/{s}/{s}", .{
+                    try e.outputPath(m), e.session.interner.slice(e.graph().moduleName(m)), e.session.interner.slice(b.symbol(d.name)),
+                });
+                // Input-derived identity, independent of discovery order and jobs.
+                const id = try std.fmt.allocPrint(e.scratch, "{x:0>16}", .{std.hash.Wyhash.hash(0, identity)});
+                try out.append(e.scratch, .{ .module = m, .decl = @intCast(di), .kind = kind, .identity = identity, .id = id, .wire = &e.session.checked.type_keys[m.int()].wire, .elide_stable_wire = e.workerWirePlanOptional(kind), .fingerprint = try std.fmt.allocPrint(e.scratch, "{s}-{s}", .{ e.worker_fingerprint, id }) });
+            }
+        }
+        std.mem.sort(WorkerEntry.Descriptor, out.items, {}, struct {
+            fn less(_: void, a: WorkerEntry.Descriptor, b: WorkerEntry.Descriptor) bool {
+                return std.mem.lessThan(u8, a.identity, b.identity);
+            }
+        }.less);
+        e.worker_candidates = out.items;
+        const deferred = try e.scratch.alloc(Reach.Node, out.items.len);
+        for (deferred, out.items) |*n, d| n.* = .{ .module = d.module, .kind = .decl, .index = d.decl };
+        e.deferred = deferred;
+    }
+
+    fn staticPrograms(e: *Emitter, m: Graph.Index, at: Bir.Inst.Index, kind: EntryPlan.KindIndex, found: *std.ArrayList(u32), allowed: ?[][]bool, depth: u32) Allocator.Error!bool {
+        if (depth > max_alias_depth) return false;
+        const b = e.bir(m);
+        if (e.resolvedValue(m, at)) |n| {
+            for (e.worker_candidates, 0..) |candidate, i| {
+                if (candidate.module == n.module and candidate.decl == n.index and candidate.kind == kind) {
+                    if (std.mem.indexOfScalar(u32, found.items, @intCast(i)) == null) try found.append(e.scratch, @intCast(i));
+                    if (allowed) |refs| refs[m.int()][at.int()] = true;
+                    return true;
+                }
+            }
+            const target = e.bir(n.module).decls[n.index];
+            if (target.params_start != target.params_end) return false;
+            const ok = try e.staticPrograms(n.module, target.body.unwrap() orelse return false, kind, found, allowed, depth + 1);
+            if (ok) if (allowed) |refs| {
+                refs[m.int()][at.int()] = true;
+            };
+            return ok;
+        }
+        const d = b.instData(at);
+        switch (b.instTag(at)) {
+            .case => {
+                const branches = b.extraSlice(b.subRange(@fromBackingInt(d.rhs)), Bir.Inst.Index);
+                for (branches) |branch| {
+                    if (!try e.staticPrograms(m, @fromBackingInt(b.instData(branch).rhs), kind, found, allowed, depth + 1)) return false;
+                }
+                return branches.len != 0;
+            },
+            else => return false,
+        }
+    }
+
+    fn isDeferred(e: *Emitter, m: Graph.Index, di: usize, selected: ?Entry) bool {
+        for (e.deferred) |n| {
+            if (n.module == m and n.index == di) return selected == null or selected.?.module != m or selected.?.decl.int() != di;
+        }
+        return false;
+    }
+
+    fn discoverWorkers(e: *Emitter, selected: ?Entry, found: *std.ArrayList(u32)) !void {
+        if (e.session.entry_plan.launches.len == 0) return;
+        const plan = &e.session.entry_plan;
+        const allowed = try e.scratch.alloc([]bool, e.graph().count());
+        for (allowed, 0..) |*refs, mi| {
+            refs.* = try e.scratch.alloc(bool, e.bir(@fromBackingInt(@intCast(mi))).insts.len);
+            @memset(refs.*, false);
+        }
+        for (0..e.graph().count()) |mi| {
+            const m: Graph.Index = @fromBackingInt(@intCast(mi));
+            const b = e.bir(m);
+            for (b.decls, 0..) |decl, di| {
+                if (!e.live.decl(m, di) and !e.live.twin(m, di)) continue;
+                if (e.isDeferred(m, di, selected)) continue;
+                for (decl.inst_start.int()..decl.inst_end.int()) |ii| {
+                    const at: Bir.Inst.Index = @fromBackingInt(@intCast(ii));
+                    if (b.instTag(at) != .call) continue;
+                    const data = b.instData(at);
+                    const callee = e.resolvedValue(m, @fromBackingInt(data.lhs)) orelse continue;
+                    for (0..plan.kinds.len) |ki| {
+                        const k = plan.kinds.get(ki);
+                        for (k.launches.start..k.launches.start + k.launches.len) |li| {
+                            const launch = plan.launches.get(li);
+                            if (callee.module != launch.value.module or callee.index != launch.value.decl) continue;
+                            allowed[mi][data.lhs] = true;
+                            if (e.options.library) {
+                                try e.report(.not_implemented, e.graph().moduleFile(m), b.insts.items(.main_token)[ii], "Worker launches in `--library` builds are not implemented yet.", .{});
+                                continue;
+                            }
+                            const args = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Bir.Inst.Index);
+                            if (launch.parameter >= args.len or !try e.staticPrograms(m, args[launch.parameter], @fromBackingInt(@intCast(ki)), found, allowed, 0)) {
+                                try e.report(.worker_entry_not_static, e.graph().moduleFile(m), b.insts.items(.main_token)[ii], "This launch needs a top-level Program declaration, or a finite choice between such references. A runtime factory cannot define a worker entry.", .{});
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Only the callee position of a direct call is a supported launch
+        // reference. Passing it to a callback or alias would hide the edge.
+        for (0..e.graph().count()) |mi| {
+            const m: Graph.Index = @fromBackingInt(@intCast(mi));
+            const b = e.bir(m);
+            for (b.decls, 0..) |decl, di| {
+                if (!e.live.decl(m, di) and !e.live.twin(m, di)) continue;
+                if (e.isDeferred(m, di, selected)) continue;
+                for (decl.inst_start.int()..decl.inst_end.int()) |ii| {
+                    if (allowed[mi][ii]) continue;
+                    const at: Bir.Inst.Index = @fromBackingInt(@intCast(ii));
+                    const value = e.resolvedValue(m, at) orelse continue;
+                    for (0..plan.launches.len) |li| {
+                        const launch = plan.launches.get(li).value;
+                        if (value.module != launch.module or value.index != launch.decl) continue;
+                        try e.report(.worker_entry_not_static, e.graph().moduleFile(m), b.insts.items(.main_token)[ii], "Use this worker launch as a direct call. Passing or aliasing the launch function hides its worker entry.", .{});
+                    }
+                }
+            }
+        }
+        if (e.hasErrors()) return;
+        // Program bodies belong to their own realm. Only references reached
+        // through a launch argument may become descriptors in this realm.
+        for (0..e.graph().count()) |mi| {
+            const m: Graph.Index = @fromBackingInt(@intCast(mi));
+            const b = e.bir(m);
+            for (b.decls, 0..) |decl, di| {
+                if (!(e.live.decl(m, di) or e.live.twin(m, di)) or e.isDeferred(m, di, selected)) continue;
+                for (decl.inst_start.int()..decl.inst_end.int()) |ii| {
+                    if (allowed[mi][ii]) continue;
+                    const at: Bir.Inst.Index = @fromBackingInt(@intCast(ii));
+                    if (e.resolvedValue(m, at) == null) continue;
+                    for (0..plan.kinds.len) |ki| {
+                        var candidates: std.ArrayList(u32) = .empty;
+                        if (!try e.staticPrograms(m, at, @fromBackingInt(@intCast(ki)), &candidates, null, 0) or candidates.items.len == 0) continue;
+                        try e.report(.worker_entry_not_static, e.graph().moduleFile(m), b.insts.items(.main_token)[ii], "Use this Program only as a worker launch argument, directly or through an alias or finite choice. Its body runs only in its own worker.", .{});
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    fn descriptorsFor(e: *Emitter, module: Graph.Index) ![]const WorkerEntry.Descriptor {
+        if (e.worker_candidates.len == 0) return &.{};
+        const out = try e.scratch.dupe(WorkerEntry.Descriptor, e.worker_candidates);
+        const from = try std.fmt.allocPrint(e.scratch, "{s}{s}", .{ e.output_prefix, try e.outputPath(module) });
+        for (out) |*d| {
+            const to = try std.fmt.allocPrint(e.scratch, "_workers/{s}/_main.mjs", .{d.id});
+            d.url = try relativeSpecifier(e.scratch, from, to);
+        }
+        return out;
+    }
+
+    fn selectedRuntime(e: *const Emitter) ?EntryPlan.Value {
+        return e.worker_runtime orelse e.session.entry_plan.runtime();
+    }
+
+    fn workerPrelude(e: *Emitter, text: *std.ArrayList(u8)) !void {
+        // Install the realm listeners before any emitted or imported initializer.
+        try text.print(e.scratch, "globalThis.__beniWorkerFingerprint = \"{s}\";\n", .{e.worker_fingerprint});
+        try text.appendSlice(e.scratch,
+            \\const report = event => {
+            \\  const cause = event.error ?? event.reason;
+            \\  globalThis.postMessage({worker: 1, kind: "Defect", payload: {
+            \\    name: typeof cause?.name === "string" ? cause.name.slice(0, 64) : null,
+            \\    message: String(cause?.message ?? event.message ?? cause ?? "Worker defect").slice(0, 4096),
+            \\    stack: String(cause?.stack ?? "").slice(0, 16384)
+            \\  }});
+            \\};
+            \\globalThis.addEventListener("error", report);
+            \\globalThis.addEventListener("unhandledrejection", report);
+            \\const pending = [];
+            \\const hold = event => {
+            \\  event.stopImmediatePropagation();
+            \\  if (pending.length === 64) {
+            \\    for (const port of event.ports ?? []) port.close();
+            \\    throw new RangeError("Worker startup message queue is full");
+            \\  }
+            \\  pending.push(event);
+            \\};
+            \\globalThis.addEventListener("message", hold);
+            \\globalThis.addEventListener("messageerror", hold);
+            \\
+        );
+    }
+
+    fn workerFinally(e: *Emitter, text: *std.ArrayList(u8)) !void {
+        try text.appendSlice(e.scratch,
+            \\} finally {
+            \\  globalThis.removeEventListener("message", hold);
+            \\  globalThis.removeEventListener("messageerror", hold);
+            \\}
+            \\for (const event of pending) globalThis.dispatchEvent(new MessageEvent(event.type, {
+            \\  data: event.data, origin: event.origin, lastEventId: event.lastEventId,
+            \\  source: event.source, ports: event.ports
+            \\}));
+            \\
+        );
+    }
+
+    fn workerBootstrap(e: *Emitter, entry: Entry) !void {
+        const runner = e.worker_runtime.?;
+        const runtime_path = try e.outputPath(runner.module);
+        const main_path = try e.outputPath(entry.module);
+        const run_name = try e.moduleSpelling(runner.module, "run");
+        const main_name = e.entryName(entry) orelse try e.moduleSpelling(entry.module, e.session.interner.slice(e.bir(entry.module).symbol(e.bir(entry.module).decl(entry.decl).name)));
+        var text: std.ArrayList(u8) = .empty;
+        try e.workerPrelude(&text);
+        try text.print(e.scratch,
+            \\try {{
+            \\  const runtime = await import("./{s}");
+            \\  const program = await import("./{s}");
+            \\  runtime.{s}(program.{s});
+            \\
+        , .{ runtime_path, main_path, run_name, main_name });
+        try e.workerFinally(&text);
+        try e.produce(default_entry_file, text.items, e.session.store.path(e.graph().moduleFile(entry.module)));
+    }
+    fn workerEventCapability(e: *Emitter, descriptor: WorkerEntry.Descriptor) Allocator.Error!?bool {
+        const parameters = e.options.platform.entry_kinds[@backingInt(descriptor.kind)].definition.parameters;
+        const wire = &e.session.checked.type_keys[descriptor.module.int()].wire;
+        for (parameters, 0..) |parameter, pi| {
+            if (!std.mem.eql(u8, parameter.role, "wire") or parameter.path.len != 1 or !std.mem.eql(u8, parameter.path[0], "event")) continue;
+            for (wire.roots) |root| {
+                if (root.decl != descriptor.decl) continue;
+                for (wire.roles[root.roles.start..][0..root.roles.len]) |role| {
+                    if (role.index != pi) continue;
+                    const has_value = try @import("../check/Wire.zig").inhabited(e.scratch, wire);
+                    return has_value[role.node];
+                }
+            }
+            return true;
+        }
+        return null;
+    }
+
+    fn workerProjection(e: *Emitter, descriptor: WorkerEntry.Descriptor) !Emitter {
+        var options = e.options;
+        options.platform.entry_host = e.session.entry_plan.kinds.get(@backingInt(descriptor.kind)).realm;
+        options.platform.page = false;
+        options.platform.lowering = null;
+        options.platform.markup_runtime = null;
+        options.platform.markup_module = null;
+        options.platform.runtime = null;
+        options.platform.html = null;
+        options.platform.exports = .none;
+        options.platform.entry_exports = &.{};
+        options.platform.entry = default_entry_file;
+        options.fuzz = false;
+        return .{
+            .gpa = e.gpa,
+            .scratch = e.scratch,
+            .session = e.session,
+            .options = options,
+            .io_failure = e.io_failure,
+            .pool = e.pool,
+            .core_private = e.core_private,
+            .clean_modules = e.clean_modules,
+            .v2_whole = e.v2_whole,
+            .forwarding_foreigns = e.forwarding_foreigns,
+            .worker_fingerprint = descriptor.fingerprint,
+            .worker_kind = descriptor.kind,
+            .worker_events = try e.workerEventCapability(descriptor),
+            .worker_candidates = e.worker_candidates,
+            .deferred = e.deferred,
+            .worker_entries = e.worker_entries,
+            .wire_names = e.wire_names,
+            .worker_runtime = e.session.entry_plan.kinds.get(@backingInt(descriptor.kind)).runtime,
+            .output_prefix = try std.fmt.allocPrint(e.scratch, "_workers/{s}/", .{descriptor.id}),
+        };
+    }
+
+    fn planWorkers(e: *Emitter, entry: ?Entry) !void {
+        if (e.worker_candidates.len == 0 and !e.hasWorkerLaunch()) return;
+        var found: std.ArrayList(u32) = .empty;
+        try e.discoverWorkers(entry, &found);
+        if (e.options.library) {
+            for (e.worker_candidates) |d| if (e.live.decl(d.module, d.decl) or e.live.twin(d.module, d.decl)) {
+                try e.report(.not_implemented, e.graph().moduleFile(d.module), e.bir(d.module).decls[d.decl].name_token, "Worker Program exports in `--library` builds are not implemented yet.", .{});
+            };
+            return;
+        }
+        var at: usize = 0;
+        while (at < found.items.len and !e.hasErrors()) : (at += 1) {
+            const descriptor = e.worker_candidates[found.items[at]];
+            var projection = try e.workerProjection(descriptor);
+            projection.extra_roots = try projection.coarseRuntimeRoots();
+            const root: Entry = .{ .module = descriptor.module, .decl = @fromBackingInt(descriptor.decl) };
+            try projection.eliminate(root);
+            try projection.checkEntryRealm(root);
+            try projection.discoverWorkers(root, &found);
+            try e.diagnostics.appendSlice(e.gpa, projection.diagnostics.items);
+            projection.diagnostics.deinit(e.gpa);
+        }
+        const selected = try e.scratch.alloc(bool, e.worker_candidates.len);
+        @memset(selected, false);
+        for (found.items) |i| selected[i] = true;
+        var entries: std.ArrayList(WorkerEntry.Descriptor) = .empty;
+        for (e.worker_candidates, selected) |d, keep| if (keep) try entries.append(e.scratch, d);
+        if (e.hasErrors()) return;
+        e.worker_entries = entries.items;
+        try e.planWireNames();
+        for (entries.items) |d| try e.session.entry_plan.entries.append(e.gpa, .{
+            .module = d.module,
+            .decl = d.decl,
+            .kind = d.kind,
+            .id = std.hash.Wyhash.hash(0, d.identity),
+        });
+    }
+
+    fn emitWorkers(e: *Emitter) !void {
+        const plan = &e.session.entry_plan;
+        for (0..plan.entries.len) |i| {
+            const root_entry = plan.entries.get(i);
+            const descriptor: WorkerEntry.Descriptor = .{
+                .module = root_entry.module,
+                .decl = root_entry.decl,
+                .kind = root_entry.kind,
+                .identity = "",
+                .id = try std.fmt.allocPrint(e.scratch, "{x:0>16}", .{root_entry.id}),
+                .fingerprint = try std.fmt.allocPrint(e.scratch, "{s}-{x:0>16}", .{ e.worker_fingerprint, root_entry.id }),
+            };
+            var projection = try e.workerProjection(descriptor);
+            defer {
+                for (projection.owned.items) |bytes| e.gpa.free(bytes);
+                projection.owned.deinit(e.gpa);
+                projection.points_to.deinit(e.gpa);
+                projection.rep_key_text.deinit(e.gpa);
+            }
+            const root: Entry = .{ .module = descriptor.module, .decl = @fromBackingInt(descriptor.decl) };
+            projection.extra_roots = try projection.coarseRuntimeRoots();
+            try projection.eliminate(root);
+            try projection.directWorkerWire(root);
+            try projection.shareValidators();
+            try projection.refuseMarkupWithoutLowering();
+            if (e.options.release and !e.options.allow_debug) try projection.refuseDebug();
+            if (!projection.hasErrors()) {
+                try projection.openDebugContext();
+                try projection.emitModules(root);
+                if (!projection.hasErrors()) {
+                    if (!projection.hoisted) {
+                        try projection.copyAssets();
+                        try projection.workerBootstrap(root);
+                    }
+                }
+            }
+            try e.diagnostics.appendSlice(e.gpa, projection.diagnostics.items);
+            projection.diagnostics.deinit(e.gpa);
+            // Produce copies before freeing this projection's print buffers.
+            for (projection.pending.items) |out| try e.produce(out.path, out.bytes, out.origin);
+            if (e.hasErrors()) return;
+        }
+    }
+
+    fn checkEntryRealm(e: *Emitter, entry: Entry) !void {
+        try @import("RealmCheck.zig").check(e, entry.module, entry.decl.int());
+    }
+
+    pub fn graph(e: *Emitter) *const Graph {
         return &e.session.graph;
     }
 
-    fn bir(e: *Emitter, m: Graph.Index) *const Bir {
+    pub fn bir(e: *Emitter, m: Graph.Index) *const Bir {
         return e.session.artifacts.bir(e.graph().moduleFile(m));
     }
 
@@ -1600,7 +2211,7 @@ const Emitter = struct {
         return diagnostic.position(line_starts, e.session.store.bytes(file), tokens.starts[token]);
     }
 
-    fn report(e: *Emitter, code: diagnostic.Code, file: SourceStore.Index, token: u32, comptime fmt: []const u8, args: anytype) !void {
+    pub fn report(e: *Emitter, code: diagnostic.Code, file: SourceStore.Index, token: u32, comptime fmt: []const u8, args: anytype) !void {
         const message = try std.fmt.allocPrint(e.gpa, fmt, args);
         errdefer e.gpa.free(message);
         try e.diagnostics.append(e.gpa, .{ .code = code, .file = file, .token = token, .message = message });
@@ -1616,7 +2227,7 @@ const Emitter = struct {
     /// manifest failure is an exit-2 line naming the path
     /// (`src/platform.zig`), and this is the same honesty inside a
     /// diagnostic.
-    fn reportInFile(e: *Emitter, code: diagnostic.Code, at: Session.At, comptime fmt: []const u8, args: anytype) !void {
+    pub fn reportInFile(e: *Emitter, code: diagnostic.Code, at: Session.At, comptime fmt: []const u8, args: anytype) !void {
         return e.reportInFileAs(code, .@"error", at, fmt, args);
     }
 
@@ -1647,7 +2258,7 @@ const Emitter = struct {
     /// wrong*: an `At` covering `length` bytes of `source` from `offset`,
     /// which is what `js/Sibling.zig` hands back for every export,
     /// reference and specifier it reads.
-    fn inSibling(path: []const u8, source: []const u8, offset: u32, length: u32) Session.At {
+    pub fn inSibling(path: []const u8, source: []const u8, offset: u32, length: u32) Session.At {
         return .{
             .path = path,
             .start = positionIn(source, offset),
@@ -1739,6 +2350,11 @@ const Emitter = struct {
             var declared: std.ArrayList(Declared) = .empty;
             for (b.decls, 0..) |d, index| {
                 if (d.kind != .foreign_value) continue;
+                // This private selector has no sibling: even library output
+                // writes its fallback inline, so unrelated Js.js users pay nothing.
+                if (e.graph().modulePackage(m) == .core and
+                    std.mem.eql(u8, e.session.interner.slice(e.graph().moduleName(m)), "Js") and
+                    std.mem.eql(u8, e.session.interner.slice(b.symbol(d.name)), "entryWindow")) continue;
                 // The calling convention every call of this `foreign` is
                 // lowered with (`check/Convention.zig`, checker-v2.md §12.5),
                 // so check 4 and the call sites cannot disagree: the arity is
@@ -2090,6 +2706,7 @@ const Emitter = struct {
     /// file, copied once, whose exports include `run` — or no file, the
     /// runtime module being both (`moduleIsRuntime`).
     fn markupRuntimeIsProgramRuntime(e: *Emitter) bool {
+        if (e.genericRuntimeSelected()) return false;
         const p = e.options.platform;
         if (e.moduleIsRuntime()) return true;
         const markup = p.markup_runtime orelse return false;
@@ -2343,6 +2960,381 @@ const Emitter = struct {
         }
     }
 
+    /// Checked interface view, including alias arguments. No checker inference
+    /// runs in emit: this reads the immutable schemes it already proved.
+    fn genericRuntimeSelected(e: *const Emitter) bool {
+        if (e.session.entry_plan.validated) return e.selectedRuntime() != null;
+        // Before validation this selects the legacy markup export request,
+        // not an executable or trusted runtime. Publication follows below.
+        const program = e.options.platform.program orelse return false;
+        for (e.options.platform.entry_kinds) |kind| {
+            if (std.mem.eql(u8, program, kind.definition.programType)) return true;
+        }
+        return false;
+    }
+
+    fn entryRun(e: *const Emitter) ?struct { module: Graph.Index, decl: u32 } {
+        if (e.selectedRuntime()) |runner| return .{ .module = runner.module, .decl = runner.decl };
+        const module = e.runtime_module orelse return null;
+        const runner = e.suppliedAs("run") orelse return null;
+        return .{ .module = module, .decl = runner.decl };
+    }
+
+    const RuntimeType = struct {
+        iface: *const Interface,
+        at: Interface.TermIndex,
+        bindings: []const RuntimeType = &.{},
+    };
+
+    fn expandRuntimeType(e: *Emitter, original: RuntimeType) !RuntimeType {
+        var view = original;
+        for (0..max_alias_depth) |_| {
+            const term = view.iface.term(view.at);
+            switch (term.tag) {
+                .@"var" => {
+                    if (term.lhs >= view.bindings.len) return view;
+                    view = view.bindings[term.lhs];
+                },
+                .alias => {
+                    const ref = view.iface.typeRef(@fromBackingInt(@intCast(term.lhs))) orelse return view;
+                    if (ref.body == .none) return view;
+                    const args = view.iface.range(term.rhs);
+                    const bindings = try e.scratch.alloc(RuntimeType, args.len);
+                    for (args, bindings) |arg, *binding| binding.* = .{ .iface = view.iface, .at = @fromBackingInt(@intCast(arg)), .bindings = view.bindings };
+                    view = .{ .iface = view.iface, .at = ref.body, .bindings = bindings };
+                },
+                else => return view,
+            }
+        }
+        return view;
+    }
+
+    fn runtimeNamesProgram(e: *Emitter, original: RuntimeType, qualified: []const u8, arity: u32, generic: ?Interface.Scheme) !bool {
+        const view = try e.expandRuntimeType(original);
+        const term = view.iface.term(view.at);
+        if (term.tag != .app) return false;
+        const ref = view.iface.typeRef(@fromBackingInt(@intCast(term.lhs))) orelse return false;
+        if (ref.package != .platform or
+            !std.mem.eql(u8, e.session.interner.slice(view.iface.symbol(ref.module)), platformModule(qualified)) or
+            !std.mem.eql(u8, e.session.interner.slice(view.iface.symbol(ref.name)), shortName(qualified))) return false;
+        const args = view.iface.range(term.rhs);
+        if (args.len != arity) return false;
+        if (generic) |scheme| {
+            const seen = try e.scratch.alloc(u32, args.len);
+            for (args, 0..) |arg, i| {
+                const argument = try e.expandRuntimeType(.{ .iface = view.iface, .at = @fromBackingInt(@intCast(arg)), .bindings = view.bindings });
+                const t = argument.iface.term(argument.at);
+                if (t.tag != .@"var" or t.lhs >= scheme.quantified_count) return false;
+                const quantified = view.iface.quantified(scheme, t.lhs);
+                if ((quantified.flags() & ~(Interface.Quantified.wire_bit | Interface.Quantified.crosses_bit)) != 0 or quantified.constraints_len != 0) return false;
+                for (seen[0..i]) |previous| if (previous == t.lhs) return false;
+                seen[i] = t.lhs;
+            }
+        }
+        return true;
+    }
+
+    fn entryKindError(e: *Emitter, kind: EntryKind, comptime fmt: []const u8, args: anytype) !void {
+        try e.reportInFile(.invalid_entry_kind, .{ .path = try std.fmt.allocPrint(e.scratch, "{s}/{s}", .{ kind.root, Manifest.file_name }) }, fmt, args);
+    }
+
+    fn entryKindModule(e: *Emitter, name: []const u8) !?Graph.Index {
+        return e.graph().find(.platform, try e.session.interner.getOrPut(e.gpa, name));
+    }
+
+    const RuntimeValue = struct { module: Graph.Index, decl: u32, iface: *const Interface, scheme: Interface.Scheme, scheme_index: Interface.SchemeIndex };
+
+    fn entryKindValue(e: *Emitter, qualified: []const u8) !?RuntimeValue {
+        const module = try e.entryKindModule(platformModule(qualified)) orelse return null;
+        const decl = e.moduleValue(module, shortName(qualified)) orelse return null;
+        if (module.int() >= e.session.resolution.interfaces.len) return null;
+        const iface = &e.session.resolution.interfaces[module.int()];
+        const b = e.bir(module);
+        const value = iface.findValue(&e.session.interner, b.symbol(b.decls[decl].name)) orelse return null;
+        const scheme_index = iface.values[@backingInt(value)].scheme;
+        if (scheme_index == .none or @backingInt(scheme_index) >= iface.schemes.len) return null;
+        return .{ .module = module, .decl = decl, .iface = iface, .scheme = iface.schemes[@backingInt(scheme_index)], .scheme_index = scheme_index };
+    }
+
+    /// A concrete record exposes its field path now. Generic variables retain
+    /// the path obligation in the entry row for instantiation; they are not
+    /// certified Wire merely because this structural check succeeds.
+    fn entryRolesFit(e: *Emitter, original: RuntimeType, row: Manifest.EntryKind) !bool {
+        const root = try e.expandRuntimeType(original);
+        const term = root.iface.term(root.at);
+        if (term.tag != .app) return false;
+        const args = root.iface.range(term.rhs);
+        for (row.parameters) |parameter| {
+            if (parameter.index >= args.len) return false;
+            var view: RuntimeType = .{ .iface = root.iface, .at = @fromBackingInt(@intCast(args[parameter.index])), .bindings = root.bindings };
+            for (parameter.path) |field_name| {
+                view = try e.expandRuntimeType(view);
+                const field_type = view.iface.term(view.at);
+                if (field_type.tag == .@"var") break;
+                if (field_type.tag != .record) return false;
+                const fields = view.iface.range(field_type.lhs);
+                var found: ?Interface.TermIndex = null;
+                var i: usize = 0;
+                while (i < fields.len) : (i += 2) {
+                    const symbol = view.iface.symbol(@fromBackingInt(@intCast(fields[i])));
+                    if (std.mem.eql(u8, e.session.interner.slice(symbol), field_name)) {
+                        found = @fromBackingInt(@intCast(fields[i + 1]));
+                        break;
+                    }
+                }
+                view.at = found orelse return false;
+            }
+        }
+        return true;
+    }
+
+    fn checkConstructorRecord(e: *Emitter, original: RuntimeType, machine: bool) !bool {
+        const view = try e.expandRuntimeType(original);
+        const term = view.iface.term(view.at);
+        if (term.tag != .record) return false;
+        const extension = try e.expandRuntimeType(.{
+            .iface = view.iface,
+            .at = @fromBackingInt(@intCast(term.rhs)),
+            .bindings = view.bindings,
+        });
+        if (extension.iface.term(extension.at).tag != .empty_record) return false;
+        const fields = view.iface.range(term.lhs);
+        const names: []const []const u8 = if (machine) &.{ "init", "update", "subscriptions", "request" } else &.{ "init", "start", "handle" };
+        const arities: []const u32 = if (machine) &.{ 2, 3, 1, 2 } else &.{ 2, 2, 3 };
+        if (fields.len != names.len * 2) return false;
+        for (names, arities) |name, arity| {
+            var found = false;
+            var field_index: usize = 0;
+            while (field_index < fields.len) : (field_index += 2) {
+                const symbol = view.iface.symbol(@fromBackingInt(@intCast(fields[field_index])));
+                if (!std.mem.eql(u8, e.session.interner.slice(symbol), name)) continue;
+                const field = try e.expandRuntimeType(.{ .iface = view.iface, .at = @fromBackingInt(@intCast(fields[field_index + 1])), .bindings = view.bindings });
+                const function = field.iface.term(field.at);
+                if (function.tag != .func or field.iface.range(function.lhs).len != arity) return false;
+                found = true;
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    fn checkEntryKinds(e: *Emitter) !void {
+        const plan = &e.session.entry_plan;
+        plan.reset();
+        if (e.options.platform.entry_kinds.len == 0) return;
+        errdefer plan.reset();
+        var active: std.ArrayList(EntryKind) = .empty;
+        for (e.options.platform.entry_kinds) |kind| {
+            const name = platformModule(kind.definition.programType);
+            const symbol = try e.session.interner.getOrPut(e.gpa, name);
+            if (e.graph().find(.platform, symbol) == null) {
+                const waiting = for (0..e.session.store.count()) |fi| {
+                    const file: SourceStore.Index = @fromBackingInt(@intCast(fi));
+                    if (e.session.store.package(file) == .platform and e.session.store.isEmbedded(file) and
+                        std.mem.eql(u8, e.session.store.moduleName(file), name)) break true;
+                } else false;
+                if (waiting) continue;
+            }
+            try active.append(e.scratch, kind);
+        }
+        e.options.platform.entry_kinds = active.items;
+        const Identity = struct { module: Graph.Index, type: Interface.TypeIndex };
+        const identities = try e.scratch.alloc(?Identity, e.options.platform.entry_kinds.len);
+        @memset(identities, null);
+        for (e.options.platform.entry_kinds, 0..) |kind, kind_index| {
+            const row = kind.definition;
+            const errors_before = e.diagnostics.items.len;
+            const realm = std.meta.stringToEnum(EntryPlan.Realm, row.realm);
+            if (realm == null) {
+                try e.entryKindError(kind, "The entry kind `{s}` names unknown realm `{s}`.", .{ row.programType, row.realm });
+                continue;
+            }
+            const program_module = try e.entryKindModule(platformModule(row.programType)) orelse {
+                try e.entryKindError(kind, "I cannot find the entry kind's Program module `{s}`.", .{platformModule(row.programType)});
+                continue;
+            };
+            if (program_module.int() >= e.session.resolution.interfaces.len) continue;
+            const program_iface = &e.session.resolution.interfaces[program_module.int()];
+            const program_name = try e.session.interner.getOrPut(e.gpa, shortName(row.programType));
+            const type_index = program_iface.findType(&e.session.interner, program_name) orelse {
+                try e.entryKindError(kind, "The entry kind `{s}` must name a public nominal Program type.", .{row.programType});
+                continue;
+            };
+            const identity: Identity = .{ .module = program_module, .type = type_index };
+            const duplicate = for (identities[0..kind_index]) |previous| {
+                if (previous) |actual| if (actual.module == identity.module and actual.type == identity.type) break true;
+            } else false;
+            identities[kind_index] = identity;
+            if (duplicate) {
+                try e.entryKindError(kind, "The entry kind `{s}` is declared more than once. A Program type identifies one entry kind.", .{row.programType});
+                continue;
+            }
+            const program_type = program_iface.types[@backingInt(type_index)];
+            if (program_type.kind == .alias) {
+                try e.entryKindError(kind, "The entry kind `{s}` names an alias. Name its nominal Program type instead.", .{row.programType});
+                continue;
+            }
+            for (row.parameters, 0..) |parameter, parameter_index| {
+                if (parameter.index >= program_type.arity or (!std.mem.eql(u8, parameter.role, "wire") and !std.mem.eql(u8, parameter.role, "local"))) {
+                    try e.entryKindError(kind, "The entry kind `{s}` has an invalid type-parameter role at index {d}.", .{ row.programType, parameter.index });
+                    continue;
+                }
+                for (parameter.path) |field| if (field.len == 0) {
+                    try e.entryKindError(kind, "The entry kind `{s}` has an empty field in a type-role path.", .{row.programType});
+                };
+                for (row.parameters[0..parameter_index]) |previous| {
+                    if (previous.index != parameter.index) continue;
+                    const prefix = @min(previous.path.len, parameter.path.len);
+                    var overlap = true;
+                    for (previous.path[0..prefix], parameter.path[0..prefix]) |a, b| overlap = overlap and std.mem.eql(u8, a, b);
+                    if (overlap) try e.entryKindError(kind, "The entry kind `{s}` has overlapping type roles at index {d}.", .{ row.programType, parameter.index });
+                }
+            }
+            for (0..program_type.arity) |parameter_index| {
+                const covered = for (row.parameters) |parameter| {
+                    if (parameter.index == parameter_index) break true;
+                } else false;
+                if (!covered) try e.entryKindError(kind, "The entry kind `{s}` has no role for type parameter {d}.", .{ row.programType, parameter_index });
+            }
+            var constructors: std.ArrayList(EntryPlan.Constructor) = .empty;
+            for (row.constructors) |constructor| {
+                const protocol_known = std.mem.eql(u8, constructor.callbackProtocol, "handlers") or std.mem.eql(u8, constructor.callbackProtocol, "machine");
+                const value = try e.entryKindValue(constructor.name);
+                if (!protocol_known or value == null) {
+                    try e.entryKindError(kind, "The entry constructor `{s}` must resolve to a public beni function and name callbackProtocol handlers or machine.", .{constructor.name});
+                    continue;
+                }
+                const root = try e.expandRuntimeType(.{ .iface = value.?.iface, .at = value.?.scheme.body });
+                const term = root.iface.term(root.at);
+                if (term.tag != .func or constructor.parameter >= root.iface.range(term.lhs).len or
+                    !try e.runtimeNamesProgram(.{ .iface = root.iface, .at = @fromBackingInt(@intCast(term.rhs)), .bindings = root.bindings }, row.programType, program_type.arity, null))
+                {
+                    try e.entryKindError(kind, "The entry constructor `{s}` has an invalid callback parameter index or Program result.", .{constructor.name});
+                    continue;
+                }
+                if (!try e.entryRolesFit(.{ .iface = root.iface, .at = @fromBackingInt(@intCast(term.rhs)), .bindings = root.bindings }, row)) {
+                    try e.entryKindError(kind, "The entry constructor `{s}` has a Program result that does not contain the declared type-role paths.", .{constructor.name});
+                }
+                const callback = root.iface.range(term.lhs)[constructor.parameter];
+                if (!try e.checkConstructorRecord(.{ .iface = root.iface, .at = @fromBackingInt(@intCast(callback)), .bindings = root.bindings }, std.mem.eql(u8, constructor.callbackProtocol, "machine"))) {
+                    try e.entryKindError(kind, "The entry constructor `{s}` needs a closed `{s}` callback record with the protocol's field arities.", .{ constructor.name, constructor.callbackProtocol });
+                }
+                try constructors.append(e.scratch, .{
+                    .value = .{ .module = value.?.module, .decl = value.?.decl, .scheme = value.?.scheme_index },
+                    .parameter = constructor.parameter,
+                    .protocol = std.meta.stringToEnum(EntryPlan.Protocol, constructor.callbackProtocol).?,
+                });
+            }
+            var launches: std.ArrayList(EntryPlan.Launch) = .empty;
+            for (row.launches) |launch| {
+                const value = try e.entryKindValue(launch.name) orelse {
+                    try e.entryKindError(kind, "I cannot find the public beni entry launch `{s}`.", .{launch.name});
+                    continue;
+                };
+                const root = try e.expandRuntimeType(.{ .iface = value.iface, .at = value.scheme.body });
+                const term = root.iface.term(root.at);
+                const args = if (term.tag == .func) root.iface.range(term.lhs) else &.{};
+                if (launch.parameter >= args.len or
+                    !try e.runtimeNamesProgram(.{ .iface = root.iface, .at = @fromBackingInt(@intCast(args[launch.parameter])), .bindings = root.bindings }, row.programType, program_type.arity, null))
+                {
+                    try e.entryKindError(kind, "The entry launch `{s}` has an invalid Program parameter index or type.", .{launch.name});
+                    continue;
+                }
+                if (!try e.entryRolesFit(.{ .iface = root.iface, .at = @fromBackingInt(@intCast(args[launch.parameter])), .bindings = root.bindings }, row)) {
+                    try e.entryKindError(kind, "The entry launch `{s}` has a Program parameter that does not contain the declared type-role paths.", .{launch.name});
+                }
+                try launches.append(e.scratch, .{
+                    .value = .{ .module = value.module, .decl = value.decl, .scheme = value.scheme_index },
+                    .parameter = launch.parameter,
+                });
+            }
+            const run_name = try std.fmt.allocPrint(e.scratch, "{s}.run", .{row.runtime});
+            const runner = try e.entryKindValue(run_name) orelse {
+                try e.entryKindError(kind, "The entry kind `{s}` needs runtime module `{s}` with a public beni `run` value.", .{ row.programType, row.runtime });
+                continue;
+            };
+            const file = e.graph().moduleFile(runner.module);
+            if (file.int() >= e.session.file_layers.len or e.session.file_layers[file.int()] != kind.layer) {
+                try e.entryKindError(kind, "The runtime module `{s}` must belong to the platform package declaring entry kind `{s}`.", .{ row.runtime, row.programType });
+                continue;
+            }
+            const root = try e.expandRuntimeType(.{ .iface = runner.iface, .at = runner.scheme.body });
+            const term = root.iface.term(root.at);
+            if (term.tag != .func) {
+                try e.report(.invalid_entry_kind, file, e.bir(runner.module).decls[runner.decl].name_token, "`{s}.run` must take exactly one `{s}` and return `⊤`, with no evidence parameters or specialized type arguments.", .{ row.runtime, row.programType });
+                continue;
+            }
+            const args = root.iface.range(term.lhs);
+            const result = try e.expandRuntimeType(.{ .iface = root.iface, .at = @fromBackingInt(@intCast(term.rhs)), .bindings = root.bindings });
+            const convention = Convention.ofDecl(e.dispatchOf(runner.module), e.bir(runner.module), runner.decl);
+            if (term.tag != .func or args.len != 1 or convention.arity != 1 or convention.evidence != 0 or result.iface.term(result.at).tag != .unit or
+                !try e.runtimeNamesProgram(.{ .iface = root.iface, .at = @fromBackingInt(@intCast(args[0])), .bindings = root.bindings }, row.programType, program_type.arity, runner.scheme))
+            {
+                try e.report(.invalid_entry_kind, file, e.bir(runner.module).decls[runner.decl].name_token, "`{s}.run` must take exactly one `{s}` and return `⊤`, with no evidence parameters or specialized type arguments.", .{ row.runtime, row.programType });
+                continue;
+            }
+            var may_suspend = false;
+            if (runner.iface.effectBlock(runner.scheme)) |effects| {
+                var sites = effects.sites();
+                while (sites.next()) |site| {
+                    if (site.root != 0) continue;
+                    // Alias expansions still name run's own arrow. Structural
+                    // steps enter a parameter/result or another nested value.
+                    const own_arrow = for (site.steps) |step| {
+                        if (Interface.EffectBlock.stepKind(step) != @backingInt(@import("../check/Walk.zig").StepKind.expansion) or
+                            Interface.EffectBlock.stepIndex(step) != 0) break false;
+                    } else true;
+                    if (!own_arrow) continue;
+                    const class = effects.class(site.class);
+                    const effect_dependency = for (class.deps) |dependency| {
+                        if (dependency & Interface.EffectBlock.realm_only == 0) break true;
+                    } else false;
+                    may_suspend = may_suspend or class.rung == 2 or (effect_dependency and !class.sync);
+                }
+            }
+            if (may_suspend) {
+                try e.report(.entry_runtime_suspends, file, e.bir(runner.module).decls[runner.decl].name_token, "`{s}.run` may suspend, but the generated entry calls it synchronously. Install listeners, start an owned root fiber, then return; initialization may suspend inside that fiber.", .{row.runtime});
+                continue;
+            }
+            if (e.options.platform.program) |program| if (std.mem.eql(u8, program, row.programType)) {
+                if (e.exportsProgram()) {
+                    try e.entryKindError(kind, "The generic entry runtime for `{s}` returns `⊤`, so it cannot also supply the result required by exports program.", .{row.programType});
+                    continue;
+                }
+            };
+            if (e.diagnostics.items.len != errors_before) continue;
+            const constructor_start: u32 = @intCast(plan.constructors.len);
+            for (constructors.items) |constructor| try plan.constructors.append(e.gpa, constructor);
+            const launch_start: u32 = @intCast(plan.launches.len);
+            for (launches.items) |launch| try plan.launches.append(e.gpa, launch);
+            const role_start: u32 = @intCast(plan.roles.len);
+            for (row.parameters) |parameter| {
+                const symbols = try e.scratch.alloc(InternPool.Symbol, parameter.path.len);
+                for (parameter.path, symbols) |field, *symbol| symbol.* = try e.session.interner.getOrPut(e.gpa, field);
+                try plan.appendRole(e.gpa, parameter.index, std.meta.stringToEnum(EntryPlan.RoleKind, parameter.role).?, symbols);
+            }
+            const resolved = try plan.appendKind(e.gpa, .{
+                .program = e.session.checked.types.find(e.graph(), .platform, try e.session.interner.getOrPut(e.gpa, platformModule(row.programType)), program_name),
+                .module = program_module,
+                .interface_type = type_index,
+                .arity = program_type.arity,
+                .realm = realm.?,
+                .layer = kind.layer,
+                .runtime = .{ .module = runner.module, .decl = runner.decl, .scheme = runner.scheme_index },
+                .constructors = .{ .start = constructor_start, .len = @intCast(constructors.items.len) },
+                .launches = .{ .start = launch_start, .len = @intCast(launches.items.len) },
+                .roles = .{ .start = role_start, .len = @intCast(row.parameters.len) },
+            });
+            if (e.options.platform.program) |program| if (std.mem.eql(u8, program, row.programType)) {
+                plan.selected = resolved;
+            };
+        }
+        if (!e.options.library and !e.hasErrors() and e.options.platform.entry_kinds.len != 0 and e.options.platform.runtime == null and !e.moduleIsRuntime() and plan.selected == .none) {
+            if (e.options.platform.program) |program| try e.reportInFile(.invalid_entry_kind, .{ .path = try e.manifestPath() }, "The platform has no runtime file or entryKinds row for its top Program `{s}`.", .{program});
+        }
+        if (e.hasErrors()) plan.reset() else plan.finish();
+    }
+
     // ---- boundary.md §9.2: the runtime module -----------------------------
 
     /// The runtime module the chain names, or null (`boundary.md` §9.2, *A
@@ -2494,8 +3486,10 @@ const Emitter = struct {
     /// module*), coarse: every export it supplies and every value the file
     /// imports from it.
     fn coarseRuntimeRoots(e: *Emitter) ![]const Reach.Node {
-        const module = e.runtime_module orelse return &.{};
         var out: std.ArrayList(Reach.Node) = .empty;
+        try e.workerHostRoots(&out);
+        if (e.selectedRuntime()) |runner| try out.append(e.scratch, .{ .module = runner.module, .kind = .decl, .index = runner.decl });
+        const module = e.runtime_module orelse return out.items;
         for (e.supplied) |s| try out.append(e.scratch, .{ .module = module, .kind = .decl, .index = s.decl });
         for (e.program_names) |n| if (e.moduleValue(module, n)) |decl| {
             try out.append(e.scratch, .{ .module = module, .kind = .decl, .index = decl });
@@ -2507,7 +3501,10 @@ const Emitter = struct {
     /// a lowering imported, `run` and `start` where the entry file calls
     /// them, and the values the kept part of the file imports.
     fn preciseRuntimeRoots(e: *Emitter, entry: ?Entry) ![]const Reach.Node {
-        const module = e.runtime_module orelse return &.{};
+        var out: std.ArrayList(Reach.Node) = .empty;
+        try e.workerHostRoots(&out);
+        if (e.selectedRuntime()) |runner| try out.append(e.scratch, .{ .module = runner.module, .kind = .decl, .index = runner.decl });
+        const module = e.runtime_module orelse return out.items;
         var names: std.ArrayList([]const u8) = .empty;
         try names.appendSlice(e.scratch, e.module_uses.items);
         if (entry != null) {
@@ -2516,6 +3513,9 @@ const Emitter = struct {
             // The page's unmount (`boundary.md` §9.4.5, amended 2026-10-17):
             // the page may call it whatever the program reached.
             if (e.suppliedAs("stop") != null) try names.append(e.scratch, "stop");
+            // What a development entry calls when the program's modules
+            // throw while they load (`boundary.md` §9.8.10 (c), #1994).
+            if (e.loadGuard() != null) try names.append(e.scratch, load_failed);
         } else {
             // A build with no entry file (`--library`): the page's own
             // entry mounts the exported program, so the program runtime's
@@ -2524,10 +3524,10 @@ const Emitter = struct {
                 if (e.suppliedAs(w) != null) try names.append(e.scratch, w);
             }
         }
-        const uses = try e.programUses(entry);
+        const uses = try e.programUses();
         try names.appendSlice(e.scratch, uses);
         e.program_uses = uses;
-        var out: std.ArrayList(Reach.Node) = .empty;
+
         for (names.items) |n| if (e.moduleValue(module, n)) |decl| {
             try out.append(e.scratch, .{ .module = module, .kind = .decl, .index = decl });
         };
@@ -2537,20 +3537,35 @@ const Emitter = struct {
     /// The values of the runtime module the markup runtime's kept part
     /// imports: all of them when the file is copied whole, none when it is
     /// not written.
-    fn programUses(e: *Emitter, entry: ?Entry) ![]const []const u8 {
+    fn programUses(e: *Emitter) ![]const []const u8 {
         const spec = try e.programSpecifier() orelse return &.{};
         const source = try e.markupRuntimePath() orelse return &.{};
         const program_runtime = e.markupRuntimeIsProgramRuntime();
         if (!e.uses_markup_runtime and !program_runtime) return &.{};
         const bytes = e.readAsset(source) orelse return &.{};
         if (!e.options.release) return e.program_names;
+        return try Minify.programUses(e.scratch, bytes, spec, try e.markupRuntimeKeep()) orelse e.program_names;
+    }
+
+    /// The exports `--release` keeps of the markup runtime: what the
+    /// modules import, and, when it is the program runtime too, `run` and
+    /// `start`. A build with an entry file imports them there; a build with
+    /// no entry file (`--library`) keeps them all the same, as it keeps the
+    /// file's other exports whole (issue #1877). `copyAssets` cuts the file
+    /// to these, and `programUses` reads the imports of the same kept part,
+    /// so the two cannot disagree.
+    ///
+    /// The names are the file's OWN exports to keep, never imports: when the
+    /// module supplies `run` or `start`, keeping a file export of that name
+    /// is a no-op if the file has none, and if it has one, `copyAssets`
+    /// writes it, so its imports must be listed. `rewriteProgramImports`
+    /// writes only names of the file's own `import … from "beni:<Module>"`,
+    /// so a name the file declares never enters an import.
+    fn markupRuntimeKeep(e: *Emitter) ![]const []const u8 {
         var keep: std.ArrayList([]const u8) = .empty;
+        if (e.markupRuntimeIsProgramRuntime()) try keep.appendSlice(e.scratch, &.{ "run", "start" });
         try keep.appendSlice(e.scratch, e.markup_exports.items);
-        if (program_runtime and entry != null) {
-            if (e.suppliedAs("run") == null) try keep.append(e.scratch, "run");
-            if (e.suppliedAs("start") == null) try keep.append(e.scratch, "start");
-        }
-        return try Minify.programUses(e.scratch, bytes, spec, keep.items) orelse e.program_names;
+        return keep.items;
     }
 
     /// The whole-program name of the runtime module's value `name`.
@@ -2827,8 +3842,9 @@ const Emitter = struct {
     /// is looked through (`boundary.md` §5: an alias is the same type, so
     /// `main : App` with `type alias App = Node.Program` is a program), or
     /// null for anything that is not a named type — a function, a record,
-    /// an unbound parameter. An applied nominal type is null too: the
-    /// platform's `Program` takes no arguments.
+    /// an unbound parameter. An applied nominal Program is accepted when
+    /// entryKinds supplies its checked generic runtime contract; legacy
+    /// platform program declarations retain their zero-argument contract.
     fn expandedTypeName(
         e: *Emitter,
         module: Graph.Index,
@@ -2863,7 +3879,7 @@ const Emitter = struct {
         if (id == .none) return null;
         const named = types.entry(id);
         if (named.kind != .alias) {
-            if (args.len != 0) return null;
+            if (args.len != 0 and !e.genericRuntimeSelected()) return null;
             return .{
                 .module = e.session.interner.slice(named.module_name),
                 .name = e.session.interner.slice(named.name),
@@ -3075,7 +4091,7 @@ const Emitter = struct {
         const sg = if (e.schema_graph) |*g| g else return;
         // A size optimisation, priced on what ships: a development build
         // writes every branch in place, as it did.
-        if (e.options.schema_library or !e.options.release) return;
+        if (!e.options.release) return;
         sg.share = try SchemaShare.decide(e.scratch, sg, &e.live);
         e.share_roots = try SchemaShare.roots(e.scratch, sg, sg.share);
         if (e.share_roots.len == 0) return;
@@ -3089,7 +4105,7 @@ const Emitter = struct {
     /// more walk settles it.
     fn reshareValidators(e: *Emitter) !bool {
         const sg = if (e.schema_graph) |*g| g else return false;
-        if (e.options.schema_library or !e.options.release) return false;
+        if (!e.options.release) return false;
         const again = try SchemaShare.decide(e.scratch, sg, &e.live);
         if (again.set.eql(sg.share.set)) return false;
         sg.share = again;
@@ -3185,7 +4201,7 @@ const Emitter = struct {
         // Version 1.14: the platform's `Sub` and `Cmd` values, by name.
         var effects: ?Writes.Effects = null;
         if (findLowering(e.options.platform.lowering.?).?.effects) |fx| {
-            var found: Writes.Effects = .{};
+            var found: Writes.Effects = .{ .command_context = fx.command_context };
             for (0..n) |i| {
                 if (packages[i] != .platform) continue;
                 const m: Graph.Index = @fromBackingInt(@intCast(i));
@@ -3200,11 +4216,19 @@ const Emitter = struct {
                     found.sub_batch = ref(e, m, "batch");
                     found.sub_map = ref(e, m, "map");
                     found.sub_on = ref(e, m, "on");
+                    found.sub_listen = ref(e, m, "listen");
                 }
                 if (std.mem.eql(u8, names[i], fx.cmd)) {
                     found.cmd_none = ref(e, m, "none");
                     found.cmd_batch = ref(e, m, "batch");
                     found.cmd_perform = ref(e, m, "perform");
+                    if (fx.after_render) found.cmd_after_render = ref(e, m, "afterRender");
+                    if (fx.keyed) {
+                        found.cmd_keyed = ref(e, m, "keyed");
+                        found.cmd_cancel = ref(e, m, "cancel");
+                        found.cmd_cancel_all = ref(e, m, "cancelAll");
+                        found.cmd_map = ref(e, m, "map");
+                    }
                 }
             }
             effects = found;
@@ -3271,6 +4295,56 @@ const Emitter = struct {
         }
         try cuts.append(e.scratch, .{ .module = spine.module, .lo = try Lift.low(b, e.scratch, args[1].int()), .hi = args[1].int() });
         e.cuts = cuts.items;
+    }
+
+    /// `boundary.md` §9.4.6, version 1.14: a lowering that sets `constructs`
+    /// compiles a program constructor's call as the mount alone, and
+    /// `Lower.programCall` writes no callee. So the callee's edge is not
+    /// followed: nothing imports the constructor, and a development build
+    /// writes no module for it (`browser-inline.md` §10.5, amended
+    /// 2026-11-09, #2106). The calls are those `Lower.findPrograms` finds:
+    /// every `call` in a value declaration whose callee is one of the
+    /// lowering's `programs`, in any module but core's, as every module is
+    /// lowered with the lowering.
+    fn cutConstructors(e: *Emitter, lowering: *const beni_markup.Lowering) !void {
+        if (lowering.programs.len == 0) return;
+        var cuts: std.ArrayList(Reach.Cut) = .empty;
+        try cuts.appendSlice(e.scratch, e.cuts);
+        const before = cuts.items.len;
+        for (0..e.graph().count()) |mi| {
+            const m: Graph.Index = @fromBackingInt(@intCast(mi));
+            // Core imports no platform module, so it calls no constructor.
+            if (e.graph().modulePackage(m) == .core) continue;
+            const b = e.bir(m);
+            const tags = b.insts.items(.tag);
+            const data = b.insts.items(.data);
+            for (b.decls) |decl| {
+                if (!decl.kind.isValue()) continue;
+                var at = decl.inst_start.int();
+                while (at < decl.inst_end.int()) : (at += 1) {
+                    if (tags[at] != .call) continue;
+                    if (!e.isProgramConstructor(m, @fromBackingInt(data[at].lhs), lowering)) continue;
+                    try cuts.append(e.scratch, .{ .module = m, .lo = data[at].lhs, .hi = data[at].lhs });
+                }
+            }
+        }
+        if (cuts.items.len != before) e.cuts = cuts.items;
+    }
+
+    /// Whether instruction `at` of module `m` names one of the lowering's
+    /// program constructors: `Lower.programConstructorOf`'s rule, a value of
+    /// a platform module whose module and name are one of `programs`.
+    fn isProgramConstructor(e: *Emitter, m: Graph.Index, at: Bir.Inst.Index, lowering: *const beni_markup.Lowering) bool {
+        const v = e.resolvedValue(m, at) orelse return false;
+        if (e.graph().modulePackage(v.module) != .platform) return false;
+        const module = e.session.interner.slice(e.graph().moduleName(v.module));
+        const vb = e.bir(v.module);
+        if (v.index >= vb.decls.len) return false;
+        const name = e.session.interner.slice(vb.symbol(vb.decls[v.index].name));
+        for (lowering.programs) |p| {
+            if (std.mem.eql(u8, p.module, module) and std.mem.eql(u8, p.name, name)) return true;
+        }
+        return false;
     }
 
     /// `prerender.md` §8.4: the schema `Browser.prerenderData` is handed is
@@ -3551,7 +4625,9 @@ const Emitter = struct {
         @memset(piece_at, &.{});
         for (e.writes_calls) |call| {
             const prog = &call.program;
-            if (prog.subscriptions_inst != Writes.none) {
+            // A set that reads the model is evaluated where the page runs
+            // (`browser-inline.md` §3, amended 2026-11-23): its field is not cut.
+            if (prog.subscriptions_inst != Writes.none and prog.subscriptions.class != .model) {
                 const b = e.writes_birs[prog.subscriptions_module];
                 try cuts.append(e.scratch, .{ .module = @fromBackingInt(@intCast(prog.subscriptions_module)), .lo = try Lift.low(b, e.scratch, prog.subscriptions_inst), .hi = prog.subscriptions_inst });
             }
@@ -3704,6 +4780,51 @@ const Emitter = struct {
             }
         }
     }
+    /// A lowering names its own entry-capture helper. If source
+    /// reachability cannot reach it, no subscription can retain the entry
+    /// and the registration context is unnecessary. This is build-wide:
+    /// uncertain or mixed starts keep the context, never lose a guard.
+    fn subscriptionEntryNeeded(e: *Emitter) bool {
+        const lowering = findLowering(e.options.platform.lowering orelse return true) orelse return true;
+        const effects = lowering.effects orelse return true;
+        const capture = effects.entry_capture orelse return true;
+        for (0..e.graph().count()) |i| {
+            const m: Graph.Index = @fromBackingInt(@intCast(i));
+            if (e.session.store.package(e.graph().moduleFile(m)) != .platform) continue;
+            if (!std.mem.eql(u8, e.session.interner.slice(e.graph().moduleName(m)), capture.module)) continue;
+            const decl = e.moduleValue(m, capture.name) orelse return true;
+            return e.live.decl(m, decl);
+        }
+        return false;
+    }
+
+    /// The lowering owns the complete writer set. A private declaration is
+    /// still a dependency: the application cannot import it, but can reach
+    /// it through a public wrapper. Unknown descriptions remain guarded.
+    fn updateContextNeeded(e: *Emitter) bool {
+        const lowering = findLowering(e.options.platform.lowering orelse return true) orelse return true;
+        const effects = lowering.effects orelse return true;
+        const writers = effects.update_writers orelse return true;
+        for (writers) |writer| {
+            for (0..e.graph().count()) |i| {
+                const m: Graph.Index = @fromBackingInt(@intCast(i));
+                const package = e.session.store.package(e.graph().moduleFile(m));
+                if ((writer.package == .core and package != .core) or
+                    (writer.package == .platform and package != .platform)) continue;
+                if (!std.mem.eql(u8, e.session.interner.slice(e.graph().moduleName(m)), writer.module)) continue;
+                const b = e.bir(m);
+                const live = for (b.decls, 0..) |decl, index| {
+                    if (!decl.kind.isValue()) continue;
+                    if (!std.mem.eql(u8, e.session.interner.slice(b.symbol(decl.name)), writer.name)) continue;
+                    break e.live.decl(m, @intCast(index));
+                } else return true;
+                if (live) return true;
+                break;
+            }
+        }
+        return false;
+    }
+
     fn buildDirect(e: *Emitter) !void {
         const a = e.scratch;
         const w = e.writes.?;
@@ -3713,6 +4834,8 @@ const Emitter = struct {
         }
         const calls = e.writes_calls;
         const effects = e.writes_effects;
+        const subscription_entry = e.subscriptionEntryNeeded();
+        const update_context = e.updateContextNeeded();
         const birs = e.writes_birs;
         const programs = try a.alloc(Lower.Direct.Program, calls.len);
         // Per program, its read sets and its keys' writes, for the root plan.
@@ -3721,7 +4844,7 @@ const Emitter = struct {
         var text: std.Io.Writer.Allocating = .init(a);
         for (calls, programs, plan_groups, plan_writes) |call, *out, *pg_out, *pw_out| {
             const prog = &call.program;
-            out.* = .{ .module = call.module, .inst = call.inst, .keys = &.{}, .steps = &.{}, .holes = &.{}, .groups = 0, .key_groups = &.{}, .written = &.{} };
+            out.* = .{ .update_context = update_context, .module = call.module, .inst = call.inst, .keys = &.{}, .steps = &.{}, .holes = &.{}, .groups = 0, .key_groups = &.{}, .written = &.{} };
             // The keys: the pass's leaves, or the one `*` key of a program
             // it does not recognise (`write-sets.md` §1.1).
             const star_writes = [_]Writes.Write{.{ .path = Writes.rho_path, .kind = .value }};
@@ -3762,6 +4885,13 @@ const Emitter = struct {
                 } else false;
             }
             out.settles = settles;
+            const retitles = try a.alloc(bool, keys.len);
+            for (key_writes, retitles) |kw, *retitles_key| {
+                retitles_key.* = for (prog.title_reads) |r| {
+                    if (w.conflicts(r, kw)) break true;
+                } else false;
+            }
+            out.retitles = retitles;
             // Version 1.14: the subscription set and the commands.
             if (effects != null) {
                 const where = struct {
@@ -3799,7 +4929,7 @@ const Emitter = struct {
                         const set = try a.alloc(beni_markup.Program.Subscription, subs.decls.len);
                         const starts = try a.alloc(Lower.Direct.Start, subs.decls.len);
                         for (subs.decls, set, starts) |dcl, *s, *st| {
-                            s.* = .{ .handler = dcl.key_index, .fields = @intCast(dcl.fields.len), .first = dcl.first, .where = try where(e, a, dcl.module, dcl.inst), .message = dcl.message };
+                            s.* = .{ .handler = dcl.key_index, .fields = @intCast(dcl.fields.len), .first = dcl.first, .where = try where(e, a, dcl.module, dcl.inst), .message = dcl.message, .whole = dcl.whole, .entry = subscription_entry, .waits = dcl.waits };
                             const info = try w.funInfo(dcl.start);
                             st.* = .{
                                 .kind = switch (info.kind) {
@@ -3811,7 +4941,7 @@ const Emitter = struct {
                                 .decl = info.d,
                                 .inst = info.inst,
                                 .bound = try a.dupe(u32, info.bound),
-                                .message = if (dcl.message) e.directCtor(w, dcl.ctor) else null,
+                                .message = if (dcl.message or dcl.whole) e.directCtor(w, dcl.ctor) else null,
                             };
                             // A lambda of another module: the piece it is
                             // lifted as, and its captures' values here.
@@ -3925,6 +5055,15 @@ const Emitter = struct {
                 if (prog.recognised and prog.keys[ki].steps.len != 0) {
                     const last = prog.keys[ki].steps[prog.keys[ki].steps.len - 1];
                     key.fields = if (last.ctor != Writes.none) w.ctorArity(last.ctor) else 1;
+                    // Version 1.35: a path through a constructor of other than
+                    // one field, a record or a tuple — the leaf's fields would
+                    // lose the rest of the message — hands the handler the
+                    // message itself (`browser-inline.md` §8.4, amended
+                    // 2026-11-23).
+                    if (keyTakesMessage(w, last.path)) {
+                        key.message = true;
+                        key.fields = 1;
+                    }
                 }
                 if (prog.recognised) {
                     const c = prog.keys[ki].caps;
@@ -4770,6 +5909,20 @@ const Emitter = struct {
 
     /// The constructor steps from the message's root to message path `p`:
     /// what a dispatcher reads to reach the value a key's step tests.
+    /// Whether a key whose last step splits the message at path `p` must
+    /// take the message whole (`Program.Key.message`): some step on the way
+    /// is a constructor of other than one field, a record or a tuple, whose
+    /// other fields a handler of the leaf's fields would not be handed.
+    fn keyTakesMessage(w: *const Writes, p: u32) bool {
+        var q = p;
+        while (q != Writes.none and w.pathParent(q) != Writes.none) : (q = w.pathParent(q)) switch (w.pathKind(q)) {
+            .ctor => if (w.ctorArity(w.pathA(q)) != 1) return true,
+            .tag => {},
+            else => return true,
+        };
+        return false;
+    }
+
     fn directAccess(e: *Emitter, w: *const Writes, p: u32) ![]const Lower.Direct.Access {
         var chain: std.ArrayList(u32) = .empty;
         var q = p;
@@ -4885,6 +6038,72 @@ const Emitter = struct {
     /// name, and a build that reaches `Debug` — only under the harness's
     /// `--allow-debug` — prints field names and tags: neither renames a
     /// field or gives a type integer tags.
+    /// Union the real entry boundaries before assigning the wire palette.
+    /// Complete solved row facts supply interference, including private fields
+    /// that will be shortened independently in each projection.
+    fn planWireNames(e: *Emitter) !void {
+        if (!e.options.release or e.worker_entries.len == 0) return;
+        var wire_fields: std.StringArrayHashMapUnmanaged(void) = .empty;
+        for (e.worker_entries) |descriptor| {
+            const plan = descriptor.wire orelse continue;
+            const kind = e.options.platform.entry_kinds[@backingInt(descriptor.kind)].definition;
+            for (kind.parameters) |parameter| {
+                if (!std.mem.eql(u8, parameter.role, "wire")) continue;
+                for (parameter.path) |field| try wire_fields.put(e.scratch, field, {});
+            }
+            for (plan.nodes) |node| {
+                if (node.kind != .record and node.kind != .open_record) continue;
+                for (plan.edges[node.edges.start..][0..node.edges.len]) |edge| {
+                    const label = edge.label.unwrap() orelse continue;
+                    try wire_fields.put(e.scratch, try e.scratch.dupe(u8, e.session.interner.slice(label)), {});
+                }
+            }
+        }
+        if (wire_fields.count() == 0) return;
+        var pinned: std.StringHashMapUnmanaged(void) = .empty;
+        var plain: std.StringHashMapUnmanaged(void) = .empty;
+        // Constructor slots and representation/runtime properties are plain
+        // JavaScript properties, not record fields.
+        for ("abcdefghijklmnopqrstuvwxyz") |ch| {
+            const text = try e.scratch.dupe(u8, &.{ch});
+            try plain.put(e.scratch, text, {});
+        }
+        for ([_][]const u8{ "$", "$wire", "$plain", "$b", "$o", "length", "id", "url" }) |text| try plain.put(e.scratch, text, {});
+        try e.closeBoundary();
+        if (e.boundary) |boundary| {
+            var it = boundary.pinned.keyIterator();
+            while (it.next()) |text| try pinned.put(e.scratch, text.*, {});
+        } else for (wire_fields.keys()) |text| try pinned.put(e.scratch, text, {});
+        for (e.worker_entries) |descriptor| {
+            var projection = try e.workerProjection(descriptor);
+            projection.extra_roots = try projection.coarseRuntimeRoots();
+            try projection.eliminate(.{ .module = descriptor.module, .decl = @fromBackingInt(descriptor.decl) });
+            try projection.closeBoundary();
+            if (projection.boundary) |boundary| {
+                var it = boundary.pinned.keyIterator();
+                while (it.next()) |text| try pinned.put(e.scratch, text.*, {});
+            } else for (wire_fields.keys()) |text| try pinned.put(e.scratch, text, {});
+            projection.diagnostics.deinit(e.gpa);
+        }
+        var it = pinned.keyIterator();
+        while (it.next()) |text| try plain.put(e.scratch, text.*, {});
+        const counts = try e.scratch.alloc(Fields.Count, wire_fields.count());
+        for (counts, wire_fields.keys()) |*count, text| count.* = .{ .text = text, .uses = 1 };
+        var conflicts = try e.fieldConflicts(counts);
+        const table = try e.scratch.create(Fields.Table);
+        table.* = try Fields.assignReserved(e.scratch, counts, &pinned, &plain, &conflicts, &plain);
+        e.wire_names = table;
+    }
+
+    /// A JavaScript platform runtime receives the manifest's Program in its
+    /// development representation, even when the app has no worker entries.
+    /// Keep the same seed when specialization refines the field boundary.
+    fn jsRuntimeProgramType(e: *Emitter) !Dispatch.TypeId {
+        if (e.options.platform.runtime == null) return .none;
+        const qualified = e.options.platform.program orelse return .none;
+        return e.session.checked.types.find(e.graph(), .platform, try e.session.interner.getOrPut(e.gpa, platformModule(qualified)), try e.session.interner.getOrPut(e.gpa, shortName(qualified)));
+    }
+
     fn closeBoundary(e: *Emitter) !void {
         e.boundary = null;
         if (!e.options.release or e.options.library or e.reachesDebug()) return;
@@ -4902,7 +6121,10 @@ const Emitter = struct {
             b.* = e.bir(m);
             d.* = e.dispatchOf(m);
         }
+        const runtime_types = [_]Dispatch.TypeId{try e.jsRuntimeProgramType()};
         e.boundary = try Fields.close(.{
+            .observed_types = &runtime_types,
+
             .arena = e.scratch,
             .graph = e.graph(),
             .birs = birs,
@@ -4912,6 +6134,10 @@ const Emitter = struct {
             .interner = &e.session.interner,
             .seeds = e.fuzz_seeds,
         });
+        if (e.boundary) |*boundary| for (e.worker_entries) |descriptor| {
+            const plan = descriptor.wire orelse continue;
+            for (plan.types) |id| if (id != .none and id.int() < boundary.integer_tags.bit_length) boundary.integer_tags.unset(id.int());
+        };
     }
 
     /// `backend.md` §3, *Amended 2026-10-20*, and §9, *Declared-type
@@ -5089,7 +6315,29 @@ const Emitter = struct {
         for (counts, uses.keys(), uses.values()) |*c, text, n| c.* = .{ .text = text, .uses = n };
         var conflicts = try e.fieldConflicts(counts);
         for (object_fields.items) |obj| try conflicts.record(obj.names, obj.open);
-        e.field_table = try Fields.assign(e.scratch, counts, &boundary.pinned, &plain, &conflicts);
+        var reserved: std.StringHashMapUnmanaged(void) = .empty;
+        // Reserve the wire palette before assigning entry-local names. A
+        // page-private field can never steal a wire spelling in this entry.
+        if (e.wire_names) |wire| {
+            var kept = wire.kept.keyIterator();
+            while (kept.next()) |text| {
+                try boundary.pinned.put(e.scratch, text.*, {});
+                try reserved.put(e.scratch, text.*, {});
+            }
+            var names = wire.map.iterator();
+            while (names.next()) |entry| {
+                try boundary.pinned.put(e.scratch, entry.key_ptr.*, {});
+                try reserved.put(e.scratch, entry.value_ptr.*, {});
+            }
+        }
+        e.field_table = try Fields.assignReserved(e.scratch, counts, &boundary.pinned, &plain, &conflicts, &reserved);
+        if (e.wire_names) |wire| {
+            var names = wire.map.iterator();
+            while (names.next()) |entry| {
+                _ = e.field_table.?.kept.remove(entry.key_ptr.*);
+                try e.field_table.?.map.put(e.scratch, entry.key_ptr.*, entry.value_ptr.*);
+            }
+        }
     }
 
     /// `browser-inline.md` §8.4, amended 2026-10-24: a route whose function
@@ -5115,7 +6363,7 @@ const Emitter = struct {
             for (@constCast(prog.routes.rows)) |*row| {
                 if (row.decode == Writes.none) continue;
                 const fm: Graph.Index = @fromBackingInt(@intCast(row.fn_module));
-                const sites = try SchemaValid.sites(e.scratch, e.graph(), in.interfaces, in.provenance, &e.session.interner, birs[row.fn_module], tables[row.fn_module], fm, sg, false, true);
+                const sites = try SchemaValid.sites(e.scratch, e.graph(), in.interfaces, in.provenance, &e.session.interner, birs[row.fn_module], tables[row.fn_module], fm, sg, true);
                 const k = sites.shapeCodecOfCall(row.decode) orelse continue;
                 if (row.case_form and !caseRowFits(in, sg, birs[row.fn_module], fm, k, row)) continue;
                 row.shape = k;
@@ -5185,7 +6433,16 @@ const Emitter = struct {
             b.* = e.bir(m);
             d.* = e.dispatchOf(m);
         }
+        // Entry roles are bidirectional boundary types: their constructors
+        // may arrive from a peer even when this projection never builds one.
+        var wire_types: std.ArrayList(Dispatch.TypeId) = .empty;
+        for (e.worker_candidates) |descriptor| {
+            const wire = descriptor.wire orelse continue;
+            try wire_types.appendSlice(e.scratch, wire.types);
+        }
         var in: Reach.Input = .{
+            .entry_window = JsIntrinsic.entryWindow(e.options.platform.entry_host, e.options.library),
+            .wire_types = wire_types.items,
             .graph = e.graph(),
             .store = &e.session.store,
             .birs = birs,
@@ -5199,8 +6456,8 @@ const Emitter = struct {
             .release = e.options.release,
             .vocabulary = e.graph().markup.vocabulary,
             .extra_roots = e.extra_roots,
+            .deferred = e.deferred,
             .plans = e.session.checked.plans,
-            .schema_library = e.options.schema_library,
             .test_hooks = e.options.test_hooks,
             .forwarding_foreigns = e.forwarding_foreigns,
             .cuts = e.cuts,
@@ -5225,7 +6482,7 @@ const Emitter = struct {
         // core, under its module key and the two options they depend on
         // (`EdgePack`; `fast-compiler.md` §8, *The checked core, embedded*).
         const rows = try e.scratch.alloc(?[]const u8, count);
-        const options: EdgePack.Options = .{ .release = e.options.release, .schema_library = e.options.schema_library };
+        const options: EdgePack.Options = .{ .release = e.options.release };
         var built_insts: usize = 0;
         for (rows, birs, 0..) |*row, b, i| {
             const m: Graph.Index = @fromBackingInt(@intCast(@as(u32, @intCast(i))));
@@ -5233,7 +6490,9 @@ const Emitter = struct {
             // No packed row holds `--test-hooks`: that build makes every
             // edge list afresh (`backend.md` §4, *`Js.testHooks` is the
             // build's test hooks*).
-            if (!e.options.test_hooks and e.session.packCovers(e.graph().moduleFile(m)) and e.session.keys.isCacheable(m)) {
+            // Embedded edge rows were made without a concrete entry realm.
+            const realm_sensitive = JsIntrinsic.entryWindow(e.options.platform.entry_host, e.options.library) != null and JsIntrinsic.hasEntryWindow(e.graph(), e.session.resolution.interfaces, b, &e.session.interner);
+            if (!realm_sensitive and !e.options.test_hooks and e.session.packCovers(e.graph().moduleFile(m)) and e.session.keys.isCacheable(m)) {
                 row.* = e.session.pack.find(.edges, EdgePack.key(e.session.keys.of(m), options));
             }
             if (row.* == null) built_insts += b.insts.len;
@@ -5243,12 +6502,12 @@ const Emitter = struct {
         // runs over the modules whose edges are built here, in module order,
         // serially, before any edge list is made, so it is input-derived
         // (CLAUDE.md rule 5).
-        if (!e.options.schema_library) {
+        {
             var runs: usize = 0;
             for (rows, birs, 0..) |row, b, i| {
                 if (row != null) continue;
                 const m: Graph.Index = @fromBackingInt(@intCast(@as(u32, @intCast(i))));
-                const s = try SchemaValid.sites(e.scratch, e.graph(), in.interfaces, in.provenance, &e.session.interner, b, tables[i], m, &e.schema_graph.?, false, true);
+                const s = try SchemaValid.sites(e.scratch, e.graph(), in.interfaces, in.provenance, &e.session.interner, b, tables[i], m, &e.schema_graph.?, true);
                 runs += SchemaValid.shapeRunCount(s);
             }
             in.schema_shapes = e.options.schema_shapes orelse (runs >= SchemaValid.shape_threshold);
@@ -5650,6 +6909,7 @@ const Emitter = struct {
                 const source_path = e.session.store.path(e.graph().moduleFile(m));
                 slot.specifiers = try specifierTable(e.scratch, &by_depth, paths, paths[i]);
                 slot.sibling = try e.siblingSpecifier(source_path);
+                slot.worker_descriptors = try e.descriptorsFor(m);
                 slot.derived_runtime = try relativeSpecifier(e.scratch, paths[i], derived_runtime_path);
                 if (e.options.sanitize_lists) slot.sanitize_runtime = try relativeSpecifier(e.scratch, paths[i], sanitize_runtime_path);
                 if (maps) |root| try e.planMap(slot, root, paths[i], e.graph().moduleFile(m));
@@ -5659,7 +6919,7 @@ const Emitter = struct {
                     .lowering = lowering.?,
                     .vocabulary = vocabulary.?,
                     .runtime = if (markup_output) |o| try relativeSpecifier(e.scratch, paths[i], o) else "",
-                    .build = .{ .release = e.options.release, .library = e.options.library, .fuzz = e.options.fuzz, .prerender = e.options.prerender.mode(), .address = e.options.address },
+                    .build = .{ .release = e.options.release, .library = e.options.library, .fuzz = e.options.fuzz, .prerender = e.options.prerender.mode(), .address = e.options.address, .trusted_types = e.options.trusted_types },
                     .module = e.runtime_module,
                     .supplied = e.supplied,
                 };
@@ -5860,6 +7120,7 @@ const Emitter = struct {
     /// One module's way from `Bir` to bytes. Written by the one worker that
     /// took the module, read by the calling thread once every worker is done.
     const ModuleSlot = struct {
+        worker_descriptors: []const WorkerEntry.Descriptor = &.{},
         specifiers: []const []const u8 = &.{},
         sibling: []const u8 = "",
         derived_runtime: []const u8 = "",
@@ -6174,14 +7435,24 @@ const Emitter = struct {
             // module, if it has one (`backend.md` §9, *The join*). A
             // release build reads no row: its bytes come from the release
             // optimiser, not from development text.
+            var event_constructors: std.ArrayList(u32) = .empty;
+            if (e.worker_events != null and e.worker_kind != .none) {
+                const range = e.session.entry_plan.kinds.get(@backingInt(e.worker_kind)).constructors;
+                for (range.start..range.start + range.len) |ci| {
+                    const ctor = e.session.entry_plan.constructors.get(ci);
+                    if (ctor.value.module == m) try event_constructors.append(scratch, ctor.value.decl);
+                }
+            }
             var reuse: ?*const EmitPack.Row = null;
             // Walk 1 is untouched (`lower_only`): its one purpose is what
             // the module uses of the runtime module, and it prints nothing.
             // The cross-check (`crossCheck`) lowers a module again only to
             // compare trees, so it reads no row either: its units are fresh
             // and must compare with the first lowering's.
-            if (read_rows and !t.lower_only and !e.options.release and !e.options.test_hooks and e.session.packCovers(file) and e.session.keys.isCacheable(m)) {
-                const key = EmitPack.key(e.session.keys.of(m), .{ .schema_library = e.options.schema_library });
+            // A guarded module must be lowered for this entry, not from the unknown-realm pack.
+            const realm_sensitive = JsIntrinsic.entryWindow(e.options.platform.entry_host, e.options.library) != null and JsIntrinsic.hasEntryWindow(e.graph(), e.session.resolution.interfaces, e.bir(m), &e.session.interner);
+            if (!realm_sensitive and read_rows and event_constructors.items.len == 0 and e.worker_wire_direct_module != m and e.workerHostModule() != m and (e.workerHostClient()) != m and !t.lower_only and !e.options.release and !e.options.test_hooks and e.session.packCovers(file) and e.session.keys.isCacheable(m)) {
+                const key = EmitPack.key(e.session.keys.of(m), .{});
                 if (e.session.pack.find(.emit, key)) |bytes| {
                     if (try EmitPack.decode(scratch, bytes)) |decoded| {
                         const row = try scratch.create(EmitPack.Row);
@@ -6191,7 +7462,18 @@ const Emitter = struct {
                 }
             }
             return Lower.lower(e.gpa, scratch, overlay, .{
+                .entry_window = JsIntrinsic.entryWindow(e.options.platform.entry_host, e.options.library),
+                .encode_worker_private = e.privateWorkerModule(m),
+                .worker_events = e.worker_events,
+                .worker_event_constructors = event_constructors.items,
                 .bir = e.bir(m),
+                .worker_host = e.workerHostModule() == m,
+                .worker_host_client = (e.workerHostClient()) == m,
+                .worker_kinds = e.options.platform.entry_kinds,
+                .worker_wire = &e.session.checked.type_keys[m.int()].wire,
+                .worker_wire_direct_calls = if (e.worker_wire_direct_module == m) e.worker_wire_direct_calls else &.{},
+                .worker_descriptors = slot.worker_descriptors,
+                .worker_definition = if (t.entry != null and t.entry.?.module == m) t.entry.?.decl.int() else null,
                 .birs = e.reach.birs,
                 .provenance = e.session.resolution.provenance,
                 .token_starts = e.session.artifacts.spans(file).starts,
@@ -6210,7 +7492,7 @@ const Emitter = struct {
                 },
                 // v2's channel (`own2/Hoists.zig`): the list writes v2
                 // accepted, in a build that enforces, for the sanitiser.
-                .list_writes = if (e.session.options.ownership_v2 and e.session.enforce_ownership and m.int() < e.session.checked.channels.len)
+                .list_writes = if ((e.session.options.ownership_v2 or e.session.options.ownership_v3) and e.session.enforce_ownership and m.int() < e.session.checked.channels.len)
                     &e.session.checked.channels[m.int()]
                 else
                     null,
@@ -6234,7 +7516,6 @@ const Emitter = struct {
                 .clean_modules = e.clean_modules,
                 .boundary = if (e.boundary) |*b| b else null,
                 .schemas = if (e.schema_graph) |*g| g else null,
-                .schema_library = e.options.schema_library,
                 .schema_shapes = e.reach.schema_shapes and m.int() < e.edges_read.len and !e.edges_read[m.int()],
                 .core_private = e.core_private,
                 .debug = if (e.debug_context) |*cx| cx else null,
@@ -6354,12 +7635,14 @@ const Emitter = struct {
                 .unobserved = slot.unobserved,
                 .rename = &renamer,
                 .compact = true,
+                .artifact_path = if (e.worker_entries.len != 0) try std.fmt.allocPrint(scratch, "{s}{s}", .{ e.output_prefix, if (e.hoisted) e.options.platform.entry else try e.outputPath(@fromBackingInt(@intCast(i))) }) else "",
                 .imported = if (e.options.library or e.hoisted) null else &e.imported,
                 .hand_written = &e.hand_written,
                 .hoisted = e.hoisted,
                 .bare_globals = true,
                 .bare_blocked = e.bare_blocked,
                 .page = e.options.platform.page,
+                .realm = e.options.platform.entry_host,
                 .fields = if (e.field_table) |*table| table else null,
                 .marks = if (mapped) &marks else null,
                 .footer = if (mapped and !e.hoisted) slot.map_footer else "",
@@ -6407,6 +7690,7 @@ const Emitter = struct {
     /// whole-program. A whole-program name is identified by its text, so each
     /// is moved into the session's pool first, as `numberModule` does.
     fn specialise(e: *Emitter, slots: []ModuleSlot, todo: []const u32, entry_or_library: ?Entry, one_scope: bool) !void {
+        // Worker target paths remain symbolic until final artifact printing (#1627).
         const token = e.session.profile.begin();
         defer e.session.profile.end(0, token, .specialise, 0, 0);
         var ids: std.AutoHashMapUnmanaged(Rename.Globals.Key, u32) = .empty;
@@ -6485,6 +7769,7 @@ const Emitter = struct {
         if (e.runtime_module) |module| {
             var names: std.ArrayList([]const u8) = .empty;
             try names.appendSlice(e.scratch, e.program_uses);
+            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "stop", "stopped" });
             for ([_][]const u8{ "start", "flush", "stop" }) |w| {
                 if (e.suppliedAs(w) != null) try names.append(e.scratch, w);
             }
@@ -6492,6 +7777,10 @@ const Emitter = struct {
                 if (ids.get(Rename.Globals.key(try e.moduleName(module, n)))) |g| try escaping.append(e.scratch, g);
             }
             if (e.suppliedAs("run") != null) run_id = ids.get(Rename.Globals.key(try e.moduleName(module, "run")));
+        }
+        if (e.selectedRuntime()) |runner| run_id = ids.get(Rename.Globals.key(try e.moduleName(runner.module, "run")));
+        if (e.workerHostClient()) |client| {
+            if (ids.get(Rename.Globals.key(try e.moduleName(client, "installHostStop")))) |g| try escaping.append(e.scratch, g);
         }
         var main_id: ?u32 = null;
         if (entry_or_library) |entry| {
@@ -6579,6 +7868,7 @@ const Emitter = struct {
         std.mem.sortUnstable(Spec.FieldKey, field_keys.items, {}, Spec.FieldKey.lessThan);
         var spec_workers: SpecWorkers = .{ .e = e };
         const stats = try Spec.run(e.gpa, e.scratch, .{
+            .fold_worker_metadata = e.worker_runtime != null,
             .parallel = .{ .context = &spec_workers, .run = SpecWorkers.run },
             .modules = modules.items,
             .globals = ids.count(),
@@ -6931,7 +8221,9 @@ const Emitter = struct {
             bb.* = e.bir(m);
             dt.* = e.dispatchOf(m);
         }
+        const runtime_types = [_]Dispatch.TypeId{try e.jsRuntimeProgramType()};
         const refined = try Fields.close(.{
+            .observed_types = &runtime_types,
             .arena = e.scratch,
             .graph = e.graph(),
             .birs = birs,
@@ -7295,6 +8587,10 @@ const Emitter = struct {
     /// a file that cannot be read exactly, or one that must keep a module
     /// of its own and might do something when it is evaluated.
     fn planHoist(e: *Emitter, slots: []ModuleSlot, todo: []const u32, paths: []const []const u8, entry: Entry, uses_runtime: bool) !?Hoist {
+        // Worker bindings are inside the bootstrap try block; none may
+        // be exported by the module-level footer after its finally.
+        if (e.worker_runtime != null and
+            (e.exportsProgram() or e.suppliedAs("flush") != null or e.suppliedAs("stop") != null)) return null;
         const scratch = e.scratch;
         var files: std.ArrayList(HandFile) = .empty;
 
@@ -7328,7 +8624,7 @@ const Emitter = struct {
             // `run` and `start` are the file's unless the runtime module
             // supplies them (`backend.md` §15.1, *The runtime module*).
             if (e.suppliedAs("run") == null) try files.items[runtime_index.?].keep.appendSlice(scratch, &.{"run"});
-        } else if (!e.moduleIsRuntime() or e.suppliedAs("run") == null) return null;
+        } else if (e.entryRun() == null) return null;
         var markup_index: ?u32 = null;
         if (e.markupRuntimeIsProgramRuntime()) {
             markup_index = runtime_index;
@@ -7413,7 +8709,10 @@ const Emitter = struct {
             (if (module_at.get(paths[rt.int()]) != null) .{ .module = rt.int() } else null)
         else
             null;
-        if (e.suppliedAs("run") != null) try entry_edges.append(scratch, module_piece orelse return null);
+        if (e.selectedRuntime()) |runner| {
+            if (module_at.get(paths[runner.module.int()]) == null) return null;
+            try entry_edges.append(scratch, .{ .module = runner.module.int() });
+        } else if (e.suppliedAs("run") != null) try entry_edges.append(scratch, module_piece orelse return null);
         var start: @FieldType(Hoist, "start") = null;
         if (try e.startData()) |s| {
             if (e.suppliedAs("start") != null) {
@@ -7547,6 +8846,16 @@ const Emitter = struct {
                 }
             }
         }
+
+        if (e.worker_runtime != null) for (files.items, 0..) |f, i| {
+            if (f.declined or f.read.imports.len != 0) return null;
+            if (runtime_index == @as(?u32, @intCast(i)) and f.read.exportBinding("flush") != null) return null;
+            // The bootstrap lives outside the body's try scope. Its bindings
+            // must not shadow a hand-written file's free host names.
+            for ([_][]const u8{ "report", "pending", "hold" }) |name| {
+                if (f.read.free.contains(name)) return null;
+            }
+        };
 
         return .{
             .entry = entry,
@@ -7692,14 +9001,15 @@ const Emitter = struct {
     /// which each module that builds one declares — is declared once, by the
     /// first module in the file's order that keeps it, and every later
     /// module's declaration of it is dropped and its name is the first one's.
-    /// Each is the same object literal of constants (the constructor's one
-    /// representation), the first is evaluated before every later module,
+    /// The kept literal covers every copy (including after field pruning),
+    /// the first is evaluated before every later module,
     /// and values are immutable, so each use reads an equal value, as one
     /// module's uses already share one. The answer maps each dropped name's
     /// key to the first declaration's name.
     fn shareNullaries(e: *Emitter, slots: []ModuleSlot, h: *const Hoist) !std.AutoHashMapUnmanaged(Rename.Globals.Key, JsIr.Name) {
+        const Copy = struct { name: JsIr.Name, module: usize, stmt: JsIr.Node.Index, value: JsIr.Node.Index };
         const interner = &e.session.interner;
-        var first: std.StringHashMapUnmanaged(JsIr.Name) = .empty;
+        var groups: std.StringHashMapUnmanaged(std.ArrayList(Copy)) = .empty;
         var shared: std.AutoHashMapUnmanaged(Rename.Globals.Key, JsIr.Name) = .empty;
         for (h.order) |p| switch (p) {
             .file => {},
@@ -7710,25 +9020,101 @@ const Emitter = struct {
                 for (ir.extraSlice(ir.body, JsIr.Node.Index)) |stmt| {
                     if (ir.tag(stmt) != .const_decl or slot.plan.isDropped(stmt)) continue;
                     const d = ir.data(stmt);
-                    if (!nullaryLiteral(ir, @fromBackingInt(@intCast(d.rhs)))) continue;
+                    const value: JsIr.Node.Index = @fromBackingInt(@intCast(d.rhs));
+                    if (!nullaryLiteral(ir, value)) continue;
                     const name = try e.poolName(slot, @fromBackingInt(@intCast(d.lhs)));
                     if (name.module == .none or !importedNullaryBase(interner.slice(name.base))) continue;
-                    const text = interner.slice(name.base);
-                    const got = try first.getOrPut(e.scratch, text);
-                    if (!got.found_existing) {
-                        got.value_ptr.* = name;
-                        continue;
+                    // Property names must compare in the shared pool too.
+                    for (ir.extraSlice(JsIr.inlineRange(ir.data(value)), JsIr.Node.Index)) |prop| {
+                        _ = try e.poolName(slot, @fromBackingInt(@intCast(ir.data(prop).lhs)));
                     }
-                    // The plan has a bit for every node it ran on (`Opt.run`);
-                    // a module with none keeps its declaration and its name.
-                    const words: []u32 = @constCast(slot.plan.dropped);
-                    if (stmt.int() / 32 >= words.len) continue;
-                    try shared.put(e.scratch, Rename.Globals.key(name), got.value_ptr.*);
-                    words[stmt.int() / 32] |= @as(u32, 1) << @intCast(stmt.int() % 32);
+                    const group = try groups.getOrPut(e.scratch, interner.slice(name.base));
+                    if (!group.found_existing) group.value_ptr.* = .empty;
+                    try group.value_ptr.append(e.scratch, .{ .name = name, .module = i, .stmt = stmt, .value = value });
                 }
             },
         };
+        var it = groups.valueIterator();
+        while (it.next()) |group| {
+            const copies = group.items;
+            if (copies.len < 2) continue;
+            var fullest: usize = 0;
+            var most_fields: usize = 0;
+            for (copies, 0..) |candidate, ci| {
+                const ir = &slots[candidate.module].lowered.?.ir;
+                const count = ir.extraSlice(JsIr.inlineRange(ir.data(candidate.value)), JsIr.Node.Index).len;
+                // A covering copy must be one of the largest. Two largest
+                // copies can cover each other only if their fields agree,
+                // so one deterministic choice and one coverage pass suffice.
+                if (count > most_fields or (count == most_fields and std.mem.order(u8, interner.slice(candidate.name.module.unwrap().?), interner.slice(copies[fullest].name.module.unwrap().?)) == .lt)) {
+                    fullest = ci;
+                    most_fields = count;
+                }
+            }
+            const chosen = copies[fullest];
+            const chosen_ir = &slots[chosen.module].lowered.?.ir;
+            const covered = for (copies) |other| {
+                if (!nullaryCovers(chosen_ir, chosen.value, &slots[other.module].lowered.?.ir, other.value)) break false;
+            } else true;
+            if (!covered) continue;
+            const kept = copies[0];
+            // Keep the earliest declaration's position, so an earlier use
+            // cannot read a later module's uninitialised constant. Its
+            // initializer is the deterministically chosen covering literal.
+            if (chosen.module != kept.module or chosen.value != kept.value) {
+                try e.copyNullaryLiteral(&slots[kept.module], kept.value, &slots[chosen.module], chosen.value);
+            }
+            const kept_ir = &slots[kept.module].lowered.?.ir;
+            for (copies[1..]) |copy| {
+                const slot = &slots[copy.module];
+                if (std.debug.runtime_safety) std.debug.assert(nullaryCovers(kept_ir, kept.value, &slot.lowered.?.ir, copy.value));
+                const words: []u32 = @constCast(slot.plan.dropped);
+                if (copy.stmt.int() / 32 >= words.len) continue;
+                try shared.put(e.scratch, Rename.Globals.key(copy.name), kept.name);
+                words[copy.stmt.int() / 32] |= @as(u32, 1) << @intCast(copy.stmt.int() % 32);
+            }
+        }
         return shared;
+    }
+
+    /// Move a small literal between modules, keeping every index and byte
+    /// offset local to its owner. Allocate each column once for the copy.
+    fn copyNullaryLiteral(e: *Emitter, dst: *ModuleSlot, target: JsIr.Node.Index, src: *ModuleSlot, value: JsIr.Node.Index) !void {
+        const ir = &dst.lowered.?.ir;
+        const source = &src.lowered.?.ir;
+        const props = source.extraSlice(JsIr.inlineRange(source.data(value)), JsIr.Node.Index);
+        const names_at = ir.names.len;
+        const bytes_at = ir.string_bytes.len;
+        const extra_at = ir.extra.len;
+        var bytes_len: usize = 0;
+        for (props) |prop| {
+            const v: JsIr.Node.Index = @fromBackingInt(@intCast(source.data(prop).rhs));
+            if (source.tag(v) == .string or source.tag(v) == .number) bytes_len += source.bytes(v).len;
+        }
+        ir.names = try e.gpa.realloc(@constCast(ir.names), names_at + props.len);
+        ir.string_bytes = try e.gpa.realloc(@constCast(ir.string_bytes), bytes_at + bytes_len);
+        ir.extra = try e.gpa.realloc(@constCast(ir.extra), extra_at + props.len);
+        var nodes = ir.nodes.toMultiArrayList();
+        try nodes.ensureUnusedCapacity(e.gpa, props.len * 2);
+        defer ir.nodes = nodes.slice();
+        var at = bytes_at;
+        for (props, 0..) |prop, i| {
+            const d = source.data(prop);
+            @constCast(ir.names)[names_at + i] = source.name(@fromBackingInt(@intCast(d.lhs)));
+            const v: JsIr.Node.Index = @fromBackingInt(@intCast(d.rhs));
+            var data: JsIr.Node.Data = .{ .lhs = 0, .rhs = 0 };
+            if (source.tag(v) == .string or source.tag(v) == .number) {
+                const bytes = source.bytes(v);
+                @memcpy(@constCast(ir.string_bytes)[at..][0..bytes.len], bytes);
+                data = .{ .lhs = @intCast(at), .rhs = @intCast(bytes.len) };
+                at += bytes.len;
+            }
+            const vi: u32 = @intCast(nodes.len);
+            nodes.appendAssumeCapacity(.{ .tag = source.tag(v), .pos = JsIr.Node.no_pos, .data = data });
+            @constCast(ir.extra)[extra_at + i] = @intCast(nodes.len);
+            nodes.appendAssumeCapacity(.{ .tag = .property, .pos = JsIr.Node.no_pos, .data = .{ .lhs = @intCast(names_at + i), .rhs = vi } });
+        }
+        nodes.items(.data)[target.int()] = .{ .lhs = @intCast(extra_at), .rhs = @intCast(extra_at + props.len) };
     }
 
     /// The table's key for a hand-written top-level binding nothing imports:
@@ -7779,6 +9165,11 @@ const Emitter = struct {
             .file => |x| if (h.files[x].declined) try e.importDeclined(&out, h, x),
             .module => {},
         };
+
+        if (e.worker_runtime != null) {
+            try e.workerPrelude(&out);
+            try out.appendSlice(scratch, "try {\n");
+        }
 
         // §11.2, *The join*: each module's marks become a stretch of the
         // one file's map, and everything else the file holds is unmapped.
@@ -7837,23 +9228,29 @@ const Emitter = struct {
             } else try e.moduleSpelling(e.runtime_module.?, "start");
             try out.print(scratch, "{s}({s});", .{ callee, s.data });
         }
-        const run_name = if (e.suppliedAs("run") != null)
-            try e.moduleSpelling(e.runtime_module.?, "run")
-        else if (runtime.?.declined) "run" else runtime.?.spelling(runtime.?.read.exportBinding("run").?);
-        if (e.options.prerender == .tree) {
-            // No call: the exports above are the whole entry.
-        } else if (e.exportsProgram()) {
-            // `boundary.md` §9.12 (c): the hoisted file exports what `run`
-            // returns. The bindings are longer than any short name `Rename`
-            // spells (8 characters at most), so no hoisted declaration can
-            // take them.
-            const prog = entry_program_binding;
-            const exp = entry_export_binding;
-            try out.print(scratch, "const {s}={s}({s});export default {s}.default;", .{ prog, run_name, main_name, prog });
-            for (e.options.platform.entry_exports, 0..) |name, i| {
-                try out.print(scratch, "const {s}{d}={s}.exports(\"{s}\");export{{{s}{d} as {s}}};", .{ exp, i, prog, name, exp, i, name });
-            }
-        } else try out.print(scratch, "{s}({s});", .{ run_name, main_name });
+        try e.workerHostBridge(&out, true);
+        if (e.options.prerender != .tree) {
+            const run_name = if (e.entryRun()) |runner|
+                try e.moduleSpelling(runner.module, "run")
+            else if (runtime.?.declined) "run" else runtime.?.spelling(runtime.?.read.exportBinding("run").?);
+            if (e.exportsProgram()) {
+                // `boundary.md` §9.12 (c): the hoisted file exports what `run`
+                // returns. The bindings are longer than any short name `Rename`
+                // spells (8 characters at most), so no hoisted declaration can
+                // take them.
+                const prog = entry_program_binding;
+                const exp = entry_export_binding;
+                try out.print(scratch, "const {s}={s}({s});export default {s}.default;", .{ prog, run_name, main_name, prog });
+                for (e.options.platform.entry_exports, 0..) |name, i| {
+                    try out.print(scratch, "const {s}{d}={s}.exports(\"{s}\");export{{{s}{d} as {s}}};", .{ exp, i, prog, name, exp, i, name });
+                }
+            } else try out.print(scratch, "{s}({s});", .{ run_name, main_name });
+        }
+
+        if (e.worker_runtime != null) {
+            try out.appendSlice(scratch, "\n");
+            try e.workerFinally(&out);
+        }
 
         // The program runtime's `flush` (§15.11) is the page's to call, not
         // the program's: a test harness (`tests/browser/driver.mjs`) or an
@@ -8105,11 +9502,18 @@ const Emitter = struct {
                 }
             }
         }
+        if (entry != null) if (e.selectedRuntime()) |runner| {
+            if (e.globals.lookup(try e.moduleName(runner.module, "run"))) |ordinal| e.imported.set(ordinal);
+        };
+        if (e.workerHostClient()) |client| {
+            if (e.globals.lookup(try e.moduleName(client, "installHostStop"))) |ordinal| e.imported.set(ordinal);
+        }
         // What the markup runtime and the entry file import from the
         // runtime module (`backend.md` §15.1, *The runtime module*).
         if (e.runtime_module) |module| {
             var names: std.ArrayList([]const u8) = .empty;
             try names.appendSlice(e.scratch, e.program_uses);
+            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "stop", "stopped" });
             if (entry != null) for ([_][]const u8{ "run", "start", "flush", "stop" }) |w| {
                 if (e.suppliedAs(w) != null) try names.append(e.scratch, w);
             };
@@ -8440,12 +9844,11 @@ const Emitter = struct {
         };
         // What the entry file imports from it (`emitEntry`), and, when it is
         // the markup runtime too, what the modules do.
-        var keep: std.ArrayList([]const u8) = .empty;
-        try keep.appendSlice(e.scratch, &.{ "run", "start" });
-        if (e.markupRuntimeIsProgramRuntime()) try keep.appendSlice(e.scratch, e.markup_exports.items);
         const out = try e.runtimeOutputPath();
-        const text: HandText = if (e.markupRuntimeIsProgramRuntime()) try e.rewriteProgramImports(bytes, out) else .{ .text = bytes };
-        try e.produceHandWritten(out, text, runtime_source, keep.items);
+        if (e.markupRuntimeIsProgramRuntime()) {
+            return e.produceHandWritten(out, try e.rewriteProgramImports(bytes, out), runtime_source, try e.markupRuntimeKeep());
+        }
+        try e.produceHandWritten(out, .{ .text = bytes }, runtime_source, &.{ "run", "start" });
     }
 
     /// A hand-written file — a sibling, a runtime: copied as written, or
@@ -8490,7 +9893,7 @@ const Emitter = struct {
         // A missing file was reported by `checkMarkupRuntime` already.
         const bytes = e.readAsset(source) orelse return;
         const out = (try e.markupRuntimeOutputPath()).?;
-        try e.produceHandWritten(out, try e.rewriteProgramImports(bytes, out), source, e.markup_exports.items);
+        try e.produceHandWritten(out, try e.rewriteProgramImports(bytes, out), source, try e.markupRuntimeKeep());
     }
 
     /// Where the markup runtime is written: its package's output directory,
@@ -8523,6 +9926,7 @@ const Emitter = struct {
         // a markup runtime module, so `exportsProgram` here means a runtime
         // file or a runtime module without markup (§5.2, 2026-11-04).
         if (e.exportsProgram()) return e.emitEntryExporting(entry, runtime_path, module_path, imported, start);
+        if (e.selectedRuntime()) |runner| return e.emitEntryWithModule(entry, runner.module, imported, start);
         if (e.runtime_module) |module| return e.emitEntryWithModule(entry, module, imported, start);
 
         // The header comment is a development affordance: it says which
@@ -8725,14 +10129,16 @@ const Emitter = struct {
             }
         };
         const as = " as ";
-        if (e.suppliedAs("run") != null) {
+        if (e.entryRun() != null) {
             try Add.one(e, &imports, module_path, try std.fmt.allocPrint(e.scratch, "{s}{s}run", .{ try e.moduleSpelling(module, "run"), as }));
         } else try Add.one(e, &imports, runtime_path, "run");
         if (start) |s| {
             if (e.suppliedAs("start") != null) {
-                try Add.one(e, &imports, module_path, try std.fmt.allocPrint(e.scratch, "{s}{s}start", .{ try e.moduleSpelling(module, "start"), as }));
+                try Add.one(e, &imports, try e.outputPath(e.runtime_module.?), try std.fmt.allocPrint(e.scratch, "{s}{s}start", .{ try e.moduleSpelling(e.runtime_module.?, "start"), as }));
             } else try Add.one(e, &imports, s.path, "start");
         }
+        const guarded = e.loadGuard() != null;
+        if (guarded) try Add.one(e, &imports, try e.outputPath(e.runtime_module.?), try std.fmt.allocPrint(e.scratch, "{s}{s}{s}", .{ try e.moduleSpelling(e.runtime_module.?, load_failed), as, load_failed }));
         var text: std.ArrayList(u8) = .empty;
         if (!release) try text.appendSlice(e.scratch,
             \\// Generated by `beni build` (docs/design/boundary.md §5.2): the entry file
@@ -8745,31 +10151,70 @@ const Emitter = struct {
             else
                 try text.print(e.scratch, "import {{ {s} }} from \"./{s}\";\n", .{ i.names.items, i.path });
         }
-        if (release)
+        if (guarded) {
+            // A top-level value that throws stops the page as any other
+            // defect does (`boundary.md` §9.8.10 (c), #1994). A static
+            // `import` would throw before this file's body ran, out of
+            // reach of any guard; this one is a `finally`, so the throw
+            // goes on to the host, which reports it, and nothing is caught.
+            try text.print(e.scratch,
+                \\
+                \\let loaded = false;
+                \\let program;
+                \\try {{
+                \\  program = await import("./{s}");
+                \\  loaded = true;
+                \\}} finally {{
+                \\  if (!loaded) {s}();
+                \\}}
+                \\const {{ {s} }} = program;
+                \\
+                \\
+            , .{ try e.outputPath(entry.module), load_failed, imported });
+        } else if (release)
             try text.print(e.scratch, "import{{{s}}}from\"./{s}\";\n", .{ imported, try e.outputPath(entry.module) })
         else
             try text.print(e.scratch, "import {{ {s} }} from \"./{s}\";\n\n", .{ imported, try e.outputPath(entry.module) });
+        try e.workerHostBridge(&text, false);
         if (start) |s| try text.print(e.scratch, "start({s});\n", .{s.data});
         try text.print(e.scratch, "run({s});\n", .{imported});
         // The page's `flush` (§15.11), from the module the page loads when
         // the runtime module supplies it: the entry file imports `run` from
         // no program runtime, so it is the one a harness reads.
-        if (e.suppliedAs("flush")) |s| if (e.live.decl(module, s.decl)) {
-            const spelled = try e.moduleSpelling(module, "flush");
+        if (e.suppliedAs("flush")) |s| if (e.live.decl(e.runtime_module.?, s.decl)) {
+            const spelled = try e.moduleSpelling(e.runtime_module.?, "flush");
             if (release)
-                try text.print(e.scratch, "export{{{s} as flush}}from\"./{s}\";\n", .{ spelled, module_path })
+                try text.print(e.scratch, "export{{{s} as flush}}from\"./{s}\";\n", .{ spelled, try e.outputPath(e.runtime_module.?) })
             else
-                try text.print(e.scratch, "export {{ {s} as flush }} from \"./{s}\";\n", .{ spelled, module_path });
+                try text.print(e.scratch, "export {{ {s} as flush }} from \"./{s}\";\n", .{ spelled, try e.outputPath(e.runtime_module.?) });
         };
         // The page's unmount (`boundary.md` §9.4.5, amended 2026-10-17).
-        if (e.suppliedAs("stop")) |s| if (e.live.decl(module, s.decl)) {
-            const spelled = try e.moduleSpelling(module, "stop");
+        if (e.suppliedAs("stop")) |s| if (e.live.decl(e.runtime_module.?, s.decl)) {
+            const spelled = try e.moduleSpelling(e.runtime_module.?, "stop");
             if (release)
-                try text.print(e.scratch, "export{{{s} as stop}}from\"./{s}\";\n", .{ spelled, module_path })
+                try text.print(e.scratch, "export{{{s} as stop}}from\"./{s}\";\n", .{ spelled, try e.outputPath(e.runtime_module.?) })
             else
-                try text.print(e.scratch, "export {{ {s} as stop }} from \"./{s}\";\n", .{ spelled, module_path });
+                try text.print(e.scratch, "export {{ {s} as stop }} from \"./{s}\";\n", .{ spelled, try e.outputPath(e.runtime_module.?) });
         };
         try e.produce(e.options.platform.entry, text.items, try e.manifestPath());
+    }
+
+    /// The runtime module's value a development entry calls when a module
+    /// of the program throws while it loads (`boundary.md` §9.8.10 (c),
+    /// amended 2026-11-17, #1994).
+    const load_failed = "loadFailed";
+
+    /// The declaration of the runtime module's `loadFailed`, when this is a
+    /// development build and the module declares one: then the entry file
+    /// loads the program's module with `import()` inside a `try … finally`
+    /// that names no catch (CLAUDE.md rule 9), and calls it when the load did
+    /// not complete. A release build is one hoisted file whose top-level
+    /// values run before `run` as they always did, and a stop there adds
+    /// nothing a page shows, so it keeps its static `import`.
+    fn loadGuard(e: *Emitter) ?u32 {
+        if (e.options.release) return null;
+        const module = e.runtime_module orelse return null;
+        return e.moduleValue(module, load_failed);
     }
 
     const StartData = struct { path: []const u8, data: []const u8 };
@@ -9204,7 +10649,7 @@ const Emitter = struct {
 
     /// Where a module's sibling JavaScript is READ from: next to the source,
     /// under its own name. `core/Basics.beni` becomes `core/Basics.js`.
-    fn siblingPath(e: *Emitter, source_path: []const u8) ![]const u8 {
+    pub fn siblingPath(e: *Emitter, source_path: []const u8) ![]const u8 {
         return std.fmt.allocPrint(e.scratch, "{s}.js", .{stripExtension(source_path, SourceStore.extension)});
     }
 
@@ -9237,7 +10682,7 @@ const Emitter = struct {
 
     /// The bytes of an asset: the embedded copy when the compiler carries
     /// one, else the file on disk.
-    fn readAsset(e: *Emitter, path: []const u8) ?[]const u8 {
+    pub fn readAsset(e: *Emitter, path: []const u8) ?[]const u8 {
         for (e.options.embedded) |asset| {
             if (std.mem.eql(u8, asset.path, path)) return asset.bytes;
         }
@@ -9272,7 +10717,7 @@ const Emitter = struct {
     fn planMap(e: *Emitter, slot: *ModuleSlot, root: MapRoot, path: []const u8, file: SourceStore.Index) Allocator.Error!void {
         slot.map_file = try std.fmt.allocPrint(e.scratch, "{s}.map", .{path});
         slot.map_footer = try std.fmt.allocPrint(e.scratch, "//# sourceMappingURL={s}.map\n", .{std.fs.path.basenamePosix(path)});
-        slot.source_url = try e.sourceUrl(root, slot.map_file, file);
+        slot.source_url = try e.sourceUrl(root, try std.fmt.allocPrint(e.scratch, "{s}{s}", .{ e.output_prefix, slot.map_file }), file);
     }
 
     /// The URL of `file` in the map at `map_file`, a path in the output
@@ -9297,7 +10742,7 @@ const Emitter = struct {
             try e.owned.append(e.gpa, bytes);
         }
         try e.pending.append(e.scratch, .{
-            .path = try e.scratch.dupe(u8, relative_path),
+            .path = try std.fmt.allocPrint(e.scratch, "{s}{s}", .{ e.output_prefix, relative_path }),
             .bytes = bytes,
             .origin = try e.scratch.dupe(u8, origin),
         });
@@ -9305,7 +10750,7 @@ const Emitter = struct {
 
     fn produce(e: *Emitter, relative_path: []const u8, bytes: []const u8, origin: []const u8) Allocator.Error!void {
         try e.pending.append(e.scratch, .{
-            .path = try e.scratch.dupe(u8, relative_path),
+            .path = try std.fmt.allocPrint(e.scratch, "{s}{s}", .{ e.output_prefix, relative_path }),
             .bytes = try e.scratch.dupe(u8, bytes),
             .origin = try e.scratch.dupe(u8, origin),
         });
@@ -9733,6 +11178,29 @@ fn importedNullaryBase(base: []const u8) bool {
     return segments >= 2;
 }
 
+/// Every field of a dropped copy must exist in the kept literal with
+/// exactly the same value. Conflicting or incomparable copies are not shared.
+fn nullaryCovers(a: *const JsIr, av: JsIr.Node.Index, b: *const JsIr, bv: JsIr.Node.Index) bool {
+    const ap = a.extraSlice(JsIr.inlineRange(a.data(av)), JsIr.Node.Index);
+    const bp = b.extraSlice(JsIr.inlineRange(b.data(bv)), JsIr.Node.Index);
+    for (bp) |y| {
+        const by = b.data(y);
+        const vb: JsIr.Node.Index = @fromBackingInt(@intCast(by.rhs));
+        for (ap) |x| {
+            const ax = a.data(x);
+            if (!a.name(@fromBackingInt(@intCast(ax.lhs))).eql(b.name(@fromBackingInt(@intCast(by.lhs))))) continue;
+            const va: JsIr.Node.Index = @fromBackingInt(@intCast(ax.rhs));
+            if (a.tag(va) != b.tag(vb)) return false;
+            switch (a.tag(va)) {
+                .number, .string => if (!std.mem.eql(u8, a.bytes(va), b.bytes(vb))) return false,
+                else => {},
+            }
+            break;
+        } else return false;
+    }
+    return true;
+}
+
 /// Whether `value` is an object literal of plain properties whose values
 /// are literals: what a padded nullary constructor's constant is.
 fn nullaryLiteral(ir: *const JsIr, value: JsIr.Node.Index) bool {
@@ -10020,4 +11488,37 @@ fn bracketOf(src: []const u8, start: u32) i32 {
         ')', '}', ']' => -1,
         else => 0,
     };
+}
+
+test "a shared nullary literal covers all fields and rejects conflicts" {
+    var b: JsIr.Builder = .init(testing.allocator);
+    defer b.deinit();
+    const make = struct {
+        fn object(builder: *JsIr.Builder, fields: []const u32) !JsIr.Node.Index {
+            var props: std.ArrayList(JsIr.Node.Index) = .empty;
+            defer props.deinit(builder.gpa);
+            for (fields, 0..) |v, i| {
+                const name = try builder.intern(JsIr.Name.local(@fromBackingInt(@intCast(i))));
+                const number = try builder.addString(if (v == 0) "0" else "1");
+                const value = try builder.addParts(.number, JsIr.Node.no_pos, number[0], number[1]);
+                try props.append(builder.gpa, try builder.addParts(.property, JsIr.Node.no_pos, name.int(), value.int()));
+            }
+            const range = try builder.addRange(props.items);
+            return builder.addParts(.object, JsIr.Node.no_pos, @backingInt(range.start), @backingInt(range.end));
+        }
+    }.object;
+    const empty = try make(&b, &.{});
+    const tag = try make(&b, &.{0});
+    const full = try make(&b, &.{ 0, 1 });
+    const equal = try make(&b, &.{ 0, 1 });
+    const conflict = try make(&b, &.{ 1, 1 });
+    var ir = try b.toOwned(.empty);
+    defer ir.deinit(testing.allocator);
+    try testing.expect(nullaryCovers(&ir, full, &ir, empty));
+    try testing.expect(nullaryCovers(&ir, full, &ir, tag));
+    try testing.expect(nullaryCovers(&ir, full, &ir, equal));
+    try testing.expect(!nullaryCovers(&ir, empty, &ir, tag));
+    try testing.expect(!nullaryCovers(&ir, tag, &ir, full));
+    try testing.expect(!nullaryCovers(&ir, full, &ir, conflict));
+    try testing.expect(!nullaryCovers(&ir, conflict, &ir, full));
 }

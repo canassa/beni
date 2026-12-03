@@ -17,17 +17,19 @@ outputs: stdout, the JSON diagnostics on stderr, and the exit code.
 | `bir/` | `dump --stage=bir` | `<name>.bir` | lowering golden: resolution, desugaring, interface skeleton |
 | `check/good/` | `check`, then `dump --stage=interface` | `<name>.iface` | resolves clean against the project and core; the golden is the module's public face |
 | `writes/` | `check`, then `dump --stage=writes`, both `--platform=browser-tea` | `<name>.writes` | the write-set pass (`write-sets.md` §8.1): per message key its write set and class, per view hole its class and reads; a project may name its sources elsewhere (`_expected.sources`), carry the hidden `--writes-work` cap (`.writes-work`), and be the gate of §8.2 (`.gate`: its `keys` lines must show two thirds bounded) |
-| `ownership/` | `check`, then `dump --stage=ownership` | `<name>.ownership` | the ownership checker's report (`ownership-checker.md` §9): one line per demand with its verdict and cause; a project takes `_expected.ownership`. Beside a `.platform` file, one platform per line, the fixture is a case per platform (`<name> [<platform>]`), checked and dumped under it, with one golden per platform (`<name>.<platform>.ownership`, the last part of a path); a token `<platform>+everywhere` is that platform with the hidden `--ownership-everywhere`. Where the chain edits lists in place (its first `"lists"`, read from the manifests) or the token says `+everywhere`, the `check` must fail, with the ownership codes alone, exactly when the report has a rejected or pending line or a `limit` line, and elsewhere it must pass (§28.10, §16.7). With a `.cached` file (its reason), each such `check` is run twice more with a cache directory of its own — writing every cache entry and summary block, then installing them — and both must agree with the `--no-cache` one (§28.4). With a `.v2` file (its reason), `dump --stage=ownership --ownership=v2` must give the golden's verdict and count lines (`module`, demand, `demands`, `total`, `records`, `limits`, `cause`; R-7.15), or those of a `<name>.v2.ownership` where v2 differs on purpose (`ownership-v2.md` §8); the other lines of a v2 golden (`summary`, `hoist`, `limit` and block lines) are not compared, on purpose: R-7.15 (`ownership-requirements.md`) makes them v2's own, not required of a checker, so a `.v2.ownership` holds them only as the output of its last blessing and they may drift while the verdicts hold; a `<name>.v2.diag` pins the diagnostics of that fixture's `check --ownership=v2` whole, for a code only v2 raises (`comparison_changes_value`) |
+| `ownership/` | `check`, then `dump --stage=ownership` | `<name>.ownership` | the ownership checker's report (`ownership-checker.md` §9): one line per demand with its verdict and cause; a project takes `_expected.ownership`. Beside a `.platform` file, one platform per line, the fixture is a case per platform (`<name> [<platform>]`), checked and dumped under it, with one golden per platform (`<name>.<platform>.ownership`, the last part of a path); a token `<platform>+everywhere` is that platform with the hidden `--ownership-everywhere`. Where the chain edits lists in place (its first `"lists"`, read from the manifests) or the token says `+everywhere`, the `check` must fail, with the ownership codes alone, exactly when the report has a rejected or pending line or a `limit` line, and elsewhere it must pass (§28.10, §16.7). With a `.cached` file (its reason), each such `check` is run twice more with a cache directory of its own — writing every cache entry and summary block, then installing them — and both must agree with the `--no-cache` one (§28.4). With a `.v2` file (its reason), `dump --stage=ownership --ownership=v2` must give the golden's verdict and count lines (`module`, demand, `demands`, `total`, `records`, `limits`, `cause`; R-7.15), or those of a `<name>.v2.ownership` where v2 differs on purpose (`ownership-v2.md` §8); the other lines of a v2 golden (`summary`, `hoist`, `limit` and block lines) are not compared, on purpose: R-7.15 (`ownership-requirements.md`) makes them v2's own, not required of a checker, so a `.v2.ownership` holds them only as the output of its last blessing and they may drift while the verdicts hold; a `<name>.v2.diag` pins the diagnostics of that fixture's `check --ownership=v2` whole, for a code only v2 raises (`comparison_changes_value`); a `<name>.v2-short` (its reason) runs that dump again with the hidden `--ownership-short-candidates`, every recursive group (not a single non-recursive declaration) validated from ⊥ with no inference round, and it must give the same verdict lines and an `inference defects` count (`ownership-v2.md` §2.12 step 3, §8 S4) |
 | `typekeys/` | `check`, then `dump --stage=typekeys` | `<name>.typekeys` | the checker's type-key artifact (`checker-v2.md` §36): every node, the keys the module adds to the wild set, each local's key and each allocating instruction's; a project takes `_expected.typekeys`; the fixture must check clean, and a `core/` fixture is checked with `--core` |
 | `repkeys/` | `build --release --rep-keys` (hidden) | `<name>.repkeys` | the representation keys a release build lowers with (`js/RepKeys.zig`, `backend.md` §9): the build's table of canonical closed types, each with what it is at run time and whether it is in the wild set, then per module every name and node lowering keyed; a project takes `_expected.repkeys` and may carry a `platform/` of its own; `repkeys/inline/` builds for `browser-inline`; the build must say nothing |
 | `check/bad/` | `check --diagnostics=json` | `<name>.diag` | must fail resolution; the **whole** diagnostic list is the golden |
 | `build/bad/<Dir>/` | `build --diagnostics=json --platform=…` | `<Dir>/_expected.diag` | must fail the BUILD: exit 1, the whole diagnostic list, and no `out/` |
 | `build/bad-release/<Dir>/` | the same, **plus `--release`** | `<Dir>/_expected.diag` | must build clean WITHOUT the flag and fail with it (`backend.md` §9's refusal of `Debug`) |
+| `external-platform/` | explicit scenarios in `external_platform_test.zig`, against the compiler carrying the toy Zig lowerings | expectations in the scenario | generated markup expressions; source projects copied into a test world |
 | `run/` | `build --platform=node`, then `node out/_main.mjs` | `<name>.expected` | **the second boundary**: the emitted program's stdout |
 | `run/`, with `<name>.requests` | `build --platform=node`, then `node tests/serve/driver.mjs out/_main.mjs <name>.requests` | `<name>.expected` | a server program driven by the script: the transcript of its answers, then its streams and exit (*A server program*) |
 | `browser/` | `build --platform=tests/platforms/page`, then the program in a page, driven by `<name>.steps` | `<name>.expected` | the second boundary in a DOM: the page after the load and after each step |
+| `browser/gpu/<Dir>/` | `build --platform=tests/platforms/gpu` (`gpu-test`, over `browser-tea`), then the page as above | `_expected.expected`, a defect's `_expected.release-expected` | WebGPU (`docs/design/webgpu.md` §10): the gates run each page on the platform's fake host, whose `GpuHost.inject` injects the faults the ledger names; `zig build test-webgpu` runs the same pages in Chrome on a real adapter (SwiftShader), with `_expected.webgpu-expected` where Chrome's page differs and `_expected.webgpu-skip` (its reason) for a page it cannot run, and counts `passed`, `unsupported` and `skipped` apart |
 | `browser/prerender/<Dir>/` | `build --platform=browser-inline`, with and without the hidden `--no-prerender`, each in both modes, then each page opened on the file it wrote that a host answers the script's address with | `_expected/<page>.html`, `_expected.expected` | a prerendered page (`prerender.md`): the page the build writes, and one transcript for the page with no view and the prerendered one (*Prerendered pages*) |
-| `workers/` | `build --platform=cloudflare`, then `node tests/workers/driver.mjs out _expected.steps` under Miniflare | `_expected.expected` | a Worker (`boundary.md` §9.12 (k)): the transcript of each request's answer and the Worker's console; projects only, two cases each (the development build, and `--release --allow-debug`, each with a digest of its own); not a gate — `zig build test-workers` in `nix develop .#workers` (*A Worker*) |
+| `workers/` | `build --platform=cloudflare`, then `node tests/workers/driver.mjs out _expected.steps` under Miniflare | `_expected.expected` | a Worker (`boundary.md` §9.12 (k)): the transcript of each request's answer and the Worker's console; a fixture's `host-faults.mjs` makes a host call fail (*A host fault*); projects only, two cases each (the development build, and `--release --allow-debug`, each with a digest of its own); not a gate — `zig build test-workers` in `nix develop .#workers` (*A Worker*) |
 | `regress/` | as above, by subdirectory | as above | named after the bug they pin, e.g. `Shadowing2.beni` |
 
 **Warnings on a fixture that compiles.** A `check/good/`, `writes/`,
@@ -113,7 +115,8 @@ nothing it recorded with the old meaning. Locally one directory serves
 every worktree, so run a branch that changes the harness with a
 `BENI_RUN_HASH_DIR` of its own. Headless Chrome (`zig build test-browser`)
 looks nothing up and records nothing: it runs every page, every time (the
-owner, 2026-10-28). The code is
+owner, 2026-10-28), and no page fuzz (the owner, 2026-11-09, #2340).
+The code is
 `tests/blackbox/run_hash.zig`, and `run_hash_test.zig` drives the walker to
 show a verified build skipped, a changed one run, a mismatch failed with
 nothing written, and one digest written by eight writers at once.
@@ -277,17 +280,12 @@ runs the program again (`tests/blackbox/serve.zig`).
 
 ### A program whose schemas are all compiled
 
-A `run/` or `browser/` fixture with a `<name>.compiled-schemas` file
-(`_expected.compiled-schemas` in a project) asserts `schema.md` §6's guarantee,
-*A statically known schema runs compiled*. Every schema it builds is fixed at
-compile time, so its development build must ship no library interpreter,
-whichever of the runners and `describe` it calls:
-`_core/Schema.mjs` must declare neither `Schema$run`, which every interpreting
-runner calls, nor `Schema$box`, the one maker of an `Interpreted` schema. The file's
-text says why the fixture qualifies. Like `.crash`, it is written by hand and
-never blessed. It costs no build of its own, because it reads the output of the
-development build the case already makes. Conduit's pages and the schema
-fixtures that build only compiled schemas carry one.
+Every `run/` fixture checks its development output for the removed Schema
+interpreter: if `_core/Schema.mjs` exists, it must declare neither `Schema$run`
+nor `Schema$box`. A `<name>.compiled-schemas` marker additionally requires that
+module to exist; browser fixtures use the marker to opt into the same assertion.
+The marker is written by hand and never blessed. The check reads the output of
+the existing development build and adds no build pass.
 
 ### The ownership differentials: records and lists in place
 
@@ -321,6 +319,17 @@ checked (`ownership-v2.md` §7.3), which a trap's message then repeats. With a
 must refuse it under the pass's flags, and when it accepts the program instead
 the sanitised build is run anyway and the case fails, its trap or its other
 output the evidence.
+
+A `<name>.sanitize-lists-v3` file (its reason) gives the same pass under the
+ownership prototype (`--ownership=v3 --ownership-everywhere`), checked against
+its `dump --stage=ownership --ownership=v3`. A `browser/` page may carry one too,
+on any platform: the page is built once more under `--ownership=v3
+--ownership-everywhere --sanitize-lists` and must show `.expected`, and the
+build must wrap at least one list write. These are the tests of
+`boundary.md` §9.4.8, one per platform that renders markup
+(`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`, `browser/tea/HolesInPlace`,
+`browser/inline/HolesInPlace`): a runtime that kept a list from a hole and
+reads it after `update` wrote it traps.
 
 The `-refuses` file names the refusal it expects. A line that starts with `#`
 is the reason. Every other line is one refusal, `line:col code writer`: the
@@ -432,6 +441,40 @@ either: `/__beni/host-alarm` is its firing (204), and `/__beni/alarms`
 answers `host <none|program|wake>, program <none|set>`. Each of the two
 cases starts Miniflare once.
 
+A script whose first step is `{"hooks": false}`, written exactly so, is
+built without `--test-hooks`, both cases, as a user builds it. A
+`--test-hooks` build lowers afresh every unit that reads the flag, so only
+a build without it takes the binary's emit rows as a user's development
+build does (`backend.md` §9, *The join*; #2019). Such a Worker has no
+hooks: the driver asks no mark, and prints the console's lines after the
+last step. The line anywhere else, or spelled otherwise, is a script error.
+
+**A host fault.** The real host throws only the failures the platform
+names. A fixture that must see another one — the test of a `catch`, which
+must let every other thrown value stop the program (`CLAUDE.md` rule 9) —
+holds a `host-faults.mjs` (`boundary.md` §9.12 (k), #1263). It is a wrapper
+entry module. The build does not change: it is the one a user makes. After
+the build, the harness copies the file into the output directory as
+`_host-faults.mjs`, and the driver starts the Worker from it in place of
+`_worker.mjs`. The copy is in the output tree, so the digest covers it. For
+a hand run, copy the file yourself. The wrapper
+
+- imports `./_worker.mjs` (`import * as built from "./_worker.mjs"`);
+- replaces a host call, so that it throws what the fixture names for one
+  argument and calls the host for every other: a method on the prototype of
+  a host object (`Object.getPrototypeOf(state.storage.kv).put`, in the
+  constructor of a class that extends the build's;
+  `Object.getPrototypeOf(env.ROOMS).idFromString`, in a `fetch` around the
+  build's), or a global (`globalThis.URL`);
+- exports the build's default and every object class again, since the host
+  reads them from the entry.
+
+The script then has a step that takes the host's own path through the
+replaced call, and a step that takes the fault. `workers/HostFaultPut`,
+`HostFaultFull`, `HostFaultId` and `HostFaultUrl` are the models. Give each
+new `catch` of the `cloudflare` platform such a fixture, and prove it: with
+the test of the `catch` changed to `λ_ → True` the fixture must fail.
+
 ### `browser/`: a program in a page
 
 A `browser/` fixture is built like a `run/` one, twice, for the `page`
@@ -484,7 +527,12 @@ project) against it, one step per line, `#` for a comment:
                                 `click`s before it
     mouse <selector> <name>     a bubbling `MouseEvent` of that name
                                 (`mouseover`, `mouseout`, `mousemove`, …),
-                                button 0
+                                button 0; or `contextmenu`, the mouse event
+                                that a browser dispatched before
+                                `contextmenu` became a `PointerEvent`
+                                (Chrome 92, Firefox 129, Safari 18.2): it
+                                has no `pointerId`, `pointerType` or
+                                `isPrimary`
     drag <selector> <name>      a bubbling drag event of that name
                                 (`dragstart`, `drag`, `dragenter`,
                                 `dragover`, `dragleave`, `drop`,
@@ -493,22 +541,32 @@ project) against it, one step per line, `#` for a comment:
                                 `dragleave` and `dragend`; one whose
                                 default a handler prevented logs
                                 `(drop's default prevented)` (or its name's)
-    pointer <selector> <name> [<x> <y>] [id:<n>] [type:<t>] [secondary] [box:<selector>] [trusted]
+    pointer <selector> <name> [<x> <y>] [id:<n>] [type:<t>] [button:<n>] [buttons:<n>] [secondary] [box:<selector>] [trusted]
                                 one `PointerEvent` of that name
                                 (`pointerdown`, `pointermove`, `pointerup`,
                                 `pointercancel`, `pointerenter`,
                                 `pointerleave`, `pointerover`,
-                                `pointerout`) at the point `x`, `y`
+                                `pointerout`, or `contextmenu`, which a
+                                current browser dispatches as a
+                                `PointerEvent`) at the point `x`, `y`
                                 (default 0 0), CSS pixels from the top-left
                                 corner of the `box:` element's border box
                                 (default the element itself; a selector
                                 with no spaces); `pointerId` `n` (default
                                 1), `pointerType` `t` (`mouse`, the
                                 default, `pen`, `touch`, or `none` for
-                                `""`), primary unless `secondary`. It bubbles and
+                                `""`), primary unless `secondary` (a
+                                `contextmenu` is never primary, as the
+                                standard dispatches it, and takes no
+                                `secondary`); its
+                                `button` the `button:` number, -1 to 5, and
+                                its `buttons` the `buttons:` number, 0 to
+                                63 (default 0 for each: the step sends what
+                                it names, not what a device would). It bubbles and
                                 is cancelable as the standard fires it:
                                 `pointerenter` and `pointerleave` do
-                                neither, `pointercancel` does not cancel.
+                                neither, `pointercancel` does not cancel,
+                                `contextmenu` does both.
                                 One whose default a handler prevented logs
                                 `(pointerdown's default prevented)` (or its
                                 name's). happy-dom has no layout: there,
@@ -522,7 +580,8 @@ project) against it, one step per line, `#` for a comment:
                                 point at a child of it. With `trusted`, a
                                 user's mouse move to the point: only
                                 `pointermove`, with the mouse's defaults
-                                (`id:1`, `type:mouse`, primary). It is
+                                (`id:1`, `type:mouse`, primary) and no
+                                `button:` or `buttons:`. It is
                                 trusted (below): a `pointermove`, then a
                                 `mousemove`, and neither logs a prevented
                                 default. In Chrome the mouse goes to the
@@ -614,6 +673,17 @@ project) against it, one step per line, `#` for a comment:
     timers                      log `(timers: <n>)`, the virtual clock's
                                 timers that have neither fired nor been
                                 cleared
+    posted                      wait in real time, 5 s at most, until
+                                every `iframe` of the page with a
+                                `srcdoc` has loaded, and 100 ms more;
+                                then log `(#<id> posted
+                                <json>)` for each message a frame posted
+                                to the page since the last `posted` (a
+                                frame with no id is `iframe <n>`), by
+                                frame in document order and, within one
+                                frame, in the order it came; or `(no
+                                frame posted)`. happy-dom runs no script
+                                of a frame (*known differences*, below)
     listeners <window|document> [<name>]
                                 log `(listeners: <n>)`, the listeners the
                                 page added to that target (for that event)
@@ -689,8 +759,10 @@ with nothing under it, then `-- load`: how a fixture starts a page at an
 address or with something stored. Every page starts with empty storage.
 
 **The page's clock is virtual.** The driver replaces `setTimeout`,
-`clearTimeout`, `setInterval`, `clearInterval` and `Date.now` before the
-program loads: `Date.now()` is 0 until an `advance` step moves it, and a
+`clearTimeout`, `setInterval`, `clearInterval`, `Date.now` and
+`performance.now` before the program loads: `Date.now()` and
+`performance.now()` are 0 until an `advance` step moves them
+(`browser/tea/ClockElapsedAdvance`), and a
 timer fires only when an `advance` step reaches its time — an interval at
 each of its times, as one timer that `timers` counts once — so a debounce of 250 ms costs no wall-clock time and
 a fixture about timing is deterministic in both DOMs. So are the page's
@@ -711,14 +783,19 @@ queues, runs before the next chunk arrives
 **A step's page is the page once all the work core's scheduler queued for
 the step has run, in both DOMs.** The driver does not wait for work a page
 starts outside that scheduler: a `window.postMessage`, a
-`BroadcastChannel`, a worker's reply or a `requestIdleCallback`. A page has
-settled once its microtasks have run and a turn of the event loop has
-passed with no continuation of core's scheduler left to run. The scheduler
-runs 64 tasks a turn and goes on in a `setImmediate` under happy-dom, and
-in a message to a `MessagePort` in Chrome, which has no `setImmediate`; so
-the driver takes more turns while a `setImmediate` is pending, or while a
-message the page posted to a `MessagePort` is not yet delivered, which the
-driver counts from the post to the delivery. A step that starts more
+`BroadcastChannel`, a worker's reply or a `requestIdleCallback`. It does
+wait, 2 ms at a time and 10 s at most, for a host promise it counts from
+its call to its settling: a `data:` fetch and its finite response-body
+reads, an image's `decode()` and `createImageBitmap()`
+(`browser/tea/WebGpuInputs`), and under `--webgpu` Chrome's own WebGPU
+(`docs/design/webgpu.md` §10). One still pending after 10 s fails the
+step. A page has settled once its microtasks have run and a turn of the
+event loop has passed with no continuation of core's scheduler left to
+run. The scheduler runs 64 tasks a turn and goes on in a `setImmediate`
+under happy-dom, and in a message to a `MessagePort` in Chrome, which has
+no `setImmediate`; so the driver takes more turns while a `setImmediate` is
+pending, or while a message the page posted to a `MessagePort` is not yet
+delivered, which the driver counts from the post to the delivery. A step that starts more
 fibers than 64 therefore shows them all run
 (`browser/tea/SettlesManyFibers`).
 
@@ -778,8 +855,13 @@ abort of a pending request (or of a body still streaming) rejects it with
 the signal's reason, as the host's `fetch` does, and logs `(fetch <n>
 aborted: <the reason's name>)`, so a cancelled `Restart` and a timeout are
 both visible. A `data:` URL goes to the host's own `fetch` and is neither
-numbered nor logged. A request still pending when the script ends fails the
-case, so no fixture forgets one.
+numbered nor logged. The driver waits for that fetch and its finite body
+consumption methods (`text`, `json`, `arrayBuffer`, `bytes`, `blob`,
+`formData`) before it takes the snapshot. It observes the original
+promises and preserves their results and rejections. Scripted requests
+remain pending for their explicit `respond` or `fail` steps. A scripted
+request still pending when the script ends fails the case, so no fixture
+forgets one.
 
 **The page's `WebSocket` is scripted** (`boundary.md` §9.11 (l)), as its
 `fetch` is, in both DOMs. Each `new WebSocket` is logged as it is made —
@@ -889,7 +971,8 @@ fuzz sweep leaves about 116 000 entries, which the gates' runs then clear
 128 at a time. Deleting the directory is always safe; a missing entry is
 compiled again. `zig build test-browser` runs the
 same fixtures in one headless Chrome (a fresh target per page) against the
-same goldens; Chrome comes from `-Dchrome=` or `PATH` (`nix develop
+same goldens, with no page fuzz and no value-fuzz case; Chrome comes
+from `-Dchrome=` or `PATH` (`nix develop
 .#browser`). `tests/blackbox/browser.zig` has the measurements behind the
 choice. Where the two DOMs are known to differ, a fixture that reaches the
 difference carries a `<name>.chrome-expected`, which `test-browser`
@@ -991,6 +1074,13 @@ compares instead of `.expected`. The differences known today:
   loading anything, so a fixture shows the address before such a click;
 - `history.back()`: happy-dom fires the `popstate` at once, in the step's
   task, Chrome in a later one; the `back` and `forward` steps wait for it.
+- frames: happy-dom loads a frame's `srcdoc` and fires its `load`, but it
+  runs no script of the frame, whatever the frame's `sandbox` says. It
+  loads no `src` and fires no `load` for a frame without a `srcdoc`. So
+  under the gates no frame posts, and `posted` logs `(no frame posted)`;
+  Chrome runs the scripts that the frame's `sandbox` lets run
+  (`browser/dom/IframeSrcdoc`). happy-dom also lets the page read a
+  sandboxed frame's document, which Chrome gives an opaque origin.
 
 **Run hashes** work as in `run/`, the digest covering the DOM's name and
 checksum, the driver and the steps as well. `test-browser` never skips and
@@ -1043,7 +1133,11 @@ it wrote that a static host answers the script's address with — its first
 happy-dom, its module and `src` scripts left out and its inline scripts run — and runs `_expected.steps` against the one
 `_expected.expected`, so the page from the shell with no view and the
 prerendered page give one transcript. No build may leave its prerender tree,
-`.<out>.prerender`. `build/bad/prerender/` projects are refused
+`.<out>.prerender`. A project that holds `_expected.webgpu` (its reason) draws with a
+real adapter: `zig build test-webgpu` runs it too, beside `browser/gpu/`, and compares all
+four builds with one golden, `_expected.webgpu-expected`, which a blessing run of
+`test-webgpu` writes from the first build (`browser-capability-base.md` §6). The gates
+compare its page with no adapter against `_expected.expected`. `build/bad/prerender/` projects are refused
 prerendering builds: an `init`, a `view` or a route list that is not pure, a
 render that throws, a shell without `{{view}}` or with two, a route that
 breaks §7.4's rules or two that write one file, an application with no
@@ -1148,6 +1242,10 @@ is a line `<page>: <reason>` of `browser/tea/no-value-fuzz.txt` (a
 project by its directory's name), and the file fails closed: a line that
 names no page, or gives no reason, fails the walk, so a page that comes
 back is fuzzed until someone writes down again why it cannot be.
+The page fuzz and the value-fuzz cases run under happy-dom in the gates
+and not in Chrome: `zig build test-browser` runs each page's pages and
+no fuzz (the owner, 2026-11-09, #2340). The fuzzer cost about half of the
+Chrome job's CPU.
 
 **`emit/release/split/`** — release applications, whose golden is
 `_main.mjs` whole — are built with `--platform=browser`, the `dom` lowering

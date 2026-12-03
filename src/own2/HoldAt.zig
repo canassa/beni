@@ -8,6 +8,7 @@
 const std = @import("std");
 const Ids = @import("Ids.zig");
 const Slots = @import("Slots.zig");
+const Dests = @import("Dests.zig");
 const Subtree = @import("Subtree.zig");
 const MeetRun = @import("MeetRun.zig");
 const Value = @import("Value.zig");
@@ -32,6 +33,7 @@ pub fn holdsAt(ev: *Relation.Eval, hd: Hold, target: u32, out: *std.ArrayList(He
     const g = ev.gpa();
     const o = try Distinct.overlap(ev, hd.leaf, target, true);
     if (o.kind == .no) return;
+    if (@import("Mutate.zig").on(.hold_at_off)) return;
     if (!hd.refine) return out.append(g, .{ hd.q, o });
     // The path of the hold: below `q` by the steps from the leaf's
     // position to the slots that meet the target's.
@@ -60,10 +62,10 @@ pub fn holdsAt(ev: *Relation.Eval, hd: Hold, target: u32, out: *std.ArrayList(He
                 any = true;
                 continue;
             }
-            const rel = (try fr.slots.relBelow(g, fr.account, fr.places, pslot, .from(ts))) orelse continue;
+            // Held at every slot a route to the target reaches (§2.1, *Every name*).
             var ps: std.ArrayList(u32) = .empty;
             defer ps.deinit(g);
-            try Slots.replay(g, fr.account, fr.places, hd.q, fr.slots.relWords(rel), &ps);
+            _ = try Dests.routes(.{ .gpa = g, .account = fr.account, .places = fr.places, .slots = fr.slots }, pslot, .from(ts), hd.q, &ps);
             for (ps.items) |p| {
                 try out.append(g, .{ .from(p), o });
                 any = true;

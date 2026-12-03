@@ -7,12 +7,12 @@
 //! Obligations kept here: none of §2.14's directly (`Distinct.instSelFeed`
 //! asks it; `Resolve` judges the part).
 
-const std = @import("std");
-const Ids = @import("Ids.zig");
-const Slots = @import("Slots.zig");
 const Forest = @import("Forest.zig");
 const Contract = @import("Contract.zig");
 const Relation = @import("Relation.zig");
+const RunKeeps = @import("RunKeeps.zig");
+const FedThrough = @import("FedThrough.zig");
+const KeepsNot = @import("KeepsNot.zig");
 
 const Error = Relation.Error;
 const Eval = Relation.Eval;
@@ -37,11 +37,12 @@ pub fn supplyOf(e: *Eval, call: u32, label: u32, j: u32) Error!?u32 {
 
 pub const Got = union(enum) { yes, no, occ: u64 };
 
-/// A callee's `fed` occurrence `o` at call `call`: the caller's own when
-/// the callee's function slot is one of the caller's parameters (the
-/// label passes on), `yes` when it is a known code whose answer holds only
-/// its argument `k` and fresh objects, else `no`.
-pub fn at(e: *Eval, call: u32, o: u64) Error!Got {
+/// A callee's `fed` occurrence `o` at call `call`: the caller's own when the callee's function slot is one
+/// of the caller's parameters (the label passes on), `yes` when it is a known code whose answer holds only
+/// its argument `k` and fresh objects and that keeps nothing of `k` a later run writes (`RunKeeps`, #2367),
+/// else `no`.
+pub fn at(e: *Eval, call: u32, o: u64, written: anytype) Error!Got {
+    if (@import("Mutate.zig").on(.fed_call_no)) return .no;
     const c = e.contractOf(call) orelse return .no;
     const j = Contract.fedParam(o);
     const k = Contract.fedArg(o);
@@ -63,17 +64,25 @@ pub fn at(e: *Eval, call: u32, o: u64) Error!Got {
         // frame's, handed `k` whole (`λx acc → step x acc`): fed where that
         // label is, at the argument it is handed `k` as (#1721).
         var through: ?u64 = null;
+        // An answer of a label `K` applies to a known code: fed where that code's is, label by label (#2395).
+        const ks = if (k == Contract.fresh_arg) 0 else FedThrough.bit(k);
+        var composed = false;
         for (es.items.items) |rs| {
             if (!try holdsAt(e, root, es.wordsOf(rs))) continue;
+            if (@TypeOf(written) != @TypeOf(null) and !written.reaches(e.places(), es.wordsOf(rs))) continue;
             for (rs.arrivals) |a| switch (a.kind) {
                 .param => if (a.j != k) {
                     const x = if (a.j < e.f.calls.items[vi].args.len) e.f.val(e.f.calls.items[vi].args[a.j]) else return .no;
-                    if (x.kind != .ref or try holdsAt(e, e.f.roots.items[x.root].path, e.f.slots.relWords(a.slot))) return .no;
+                    if (x.kind != .ref or try holdsAt(e, e.f.pos.items[x.pos].slot, e.f.slots.relWords(a.slot))) return .no;
                 },
                 .fresh => {},
                 .cb => {
                     if (es.wordsOf(rs).len != 0) return .no;
-                    const fc = e.label_map.get(.{ vi, a.j }) orelse return .no;
+                    const fc = e.label_map.get(.{ vi, a.j }) orelse {
+                        if (k != Contract.fresh_arg and ks == 0 or !try FedThrough.answers(e, vi, a.j, ks, 0)) return .no;
+                        composed = true;
+                        continue;
+                    };
                     const k2 = if (k == Contract.fresh_arg) k else (try supplyOf(e, vi, a.j, k)) orelse return .no;
                     const cb = e.f.cbs.items[fc];
                     const occ = Contract.occFed(cb.j, cb.slot, k2);
@@ -83,6 +92,8 @@ pub fn at(e: *Eval, call: u32, o: u64) Error!Got {
                 else => return .no,
             };
         }
+        if (composed and through != null) return .no;
+        if (k != Contract.fresh_arg and !try if (composed) FedThrough.keepsNone(e, vi, ks, 0) else RunKeeps.nothing(e, vi, k, try KeepsNot.selfFed(e, call, @intCast(li), k), KeepsNot.none_sink)) return .no;
         if (through) |t| return .{ .occ = t };
         return .yes;
     }
@@ -90,11 +101,4 @@ pub fn at(e: *Eval, call: u32, o: u64) Error!Got {
 }
 
 /// Whether the place `words` below `root` may hold an object.
-fn holdsAt(e: *Eval, root: Ids.PathId, words: []const u32) Error!bool {
-    var ps: std.ArrayList(u32) = .empty;
-    defer ps.deinit(e.gpa());
-    try Slots.replay(e.gpa(), e.account(), e.places(), root, words, &ps);
-    if (ps.items.len == 0) return true;
-    for (ps.items) |p| if (Slots.holdsAny(e.places(), .from(p))) return true;
-    return false;
-}
+pub const holdsAt = RunKeeps.holdsAt;

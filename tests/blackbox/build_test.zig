@@ -14,6 +14,7 @@
 const std = @import("std");
 const diagnostic = @import("diagnostic");
 const world = @import("world.zig");
+const own2_generated = @import("own2_generated.zig");
 const World = world.World;
 const testing = std.testing;
 
@@ -2637,9 +2638,8 @@ test "a --library --release build keeps every core/Schema value it exports, even
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
     // `core/Schema` exports each core-private value the specialised path
-    // calls from other modules (`schema.md` §6) when it survives. Under
-    // `--schema-library` no worker calls them, and inside `core/Schema` one
-    // of them may be called from one place: a compiled maker's worker calls
+    // calls from other modules (`schema.md` §6) when it survives. Inside
+    // `core/Schema` one may be called once: a composed maker's worker calls
     // `belowBackward` once. A release build writes a function called from
     // one place where it is called (`backend.md` §9), and it did that to
     // such a value too, so no declaration was left. A `--library` build,
@@ -2675,7 +2675,7 @@ test "a --library --release build keeps every core/Schema value it exports, even
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try w.run(&.{ "build", "--platform=node", "--library", "--release", "--schema-library", "--out=out", "Lib.beni" });
+    const r = try w.run(&.{ "build", "--platform=node", "--library", "--release", "--out=out", "Lib.beni" });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -3900,9 +3900,12 @@ test "a release page ships the hosted program's loop only when it mounts one" {
     // Every page guards `run` and `flush` with a `try … finally` that stops
     // it on a defect (`boundary.md` §9.8.10 (c)); the hosted loop adds its
     // own three latches, the dispatcher's, the render's and the
-    // after-render phase's.
+    // after-render phase's. The last two only clear `busy`, which nothing
+    // of this page reads: their cleanup folds away, and a `try` whose
+    // `finally` is empty is its guarded statements (`backend.md` §9,
+    // amended 2026-11-06). So the dispatcher's is the one the loop adds.
     try testing.expectEqual(@as(usize, 2), std.mem.count(u8, plain_js, "finally"));
-    try testing.expectEqual(@as(usize, 5), std.mem.count(u8, hosted_js, "finally"));
+    try testing.expectEqual(@as(usize, 3), std.mem.count(u8, hosted_js, "finally"));
 }
 
 test "a page with no delegated event calls no start and ships no listener" {
@@ -5496,6 +5499,85 @@ test "a markup runtime the build rewrites maps back to the file as written" {
     try testing.expect(!w.exists("out/_main.mjs.map"));
 }
 
+test "a release library keeps the runtime module import that the kept run uses" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // Issue #1877. The platform `views` names `ssr` with a program runtime
+    // split between `markup.js` and the module `Views` (`boundary.md`
+    // §9.2). A build with `--library` has no entry file, but it keeps the
+    // file's `run` and `start` (`backend.md` §9), so it must also keep
+    // their imports of `beni:Views`. Here only `run` calls `escape`: the
+    // ssr exports the program does not reach are cut, and with them every
+    // other use of the name. `escape` is also JavaScript's legacy global,
+    // so a lost import does not throw: `run` calls the global and prints
+    // `hello` with no brackets.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("views/beni.json",
+        \\{ "platform": true, "name": "views", "platforms": ["node"], "reexports": ["Node"], "runtime": "markup.js", "markup": { "lowering": "ssr", "runtime": "markup.js", "module": "Views" } }
+    );
+    try w.write("views/Views.beni",
+        \\pub escape : String → String
+        \\escape text = "<" ++ text ++ ">"
+        \\
+        \\
+        \\pub list : String, String, String → String
+        \\list items row empty = items
+        \\
+    );
+    try w.write("views/markup.js",
+        \\import process from "node:process";
+        \\import { escape } from "beni:Views";
+        \\
+        \\export const escapeAttr = (value) => value;
+        \\export const safeUrl = (url) => url;
+        \\export const classes = (entries) => "";
+        \\export const styles = (entries) => "";
+        \\export const rawText = (text, tag) => text;
+        \\export const text = (s) => ({ t: s });
+        \\export const map = (html, f) => html;
+        \\export const run = (program) => {
+        \\  process.stdout.write(escape(program.$o) + "\n");
+        \\};
+        \\
+    );
+    try w.write("Main.beni",
+        \\import Node exposing (Program)
+        \\
+        \\
+        \\main : Program
+        \\main =
+        \\    Node.print "hello"
+        \\
+    );
+    try w.write("call-run.mjs",
+        \\import { run } from "./lib/_platform/markup.foreign.mjs";
+        \\run({ $o: "hello" });
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const built = try w.runWith(&.{ "build", "--platform=views", "--release", "--library", "--out=lib", "Main.beni" }, .{ .raw_diagnostics = true });
+    try expectBuilt(built);
+    const ran = try w.runNode(&.{"call-run.mjs"});
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqualStrings("", ran.stderr);
+    try testing.expectEqualStrings("<hello>\n", ran.stdout);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    // The kept file imports `escape` from the module's file.
+    const kept = try w.read("lib/_platform/markup.foreign.mjs");
+    try testing.expect(std.mem.indexOf(u8, kept, "as escape}from") != null);
+}
+
 test "a release library map names the module a copied body came from" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
@@ -7078,7 +7160,7 @@ test "a program builds the same with the edge lists the binary carries as with l
     // └─────────────────────────────────────────┘
     // A build reads the edge lists of the modules the binary carries from
     // the checked core, keyed by the module key and `--release` and
-    // `--schema-library` (`fast-compiler.md` §8, *The checked core,
+    // (`fast-compiler.md` §8, *The checked core,
     // embedded*, amended 2026-10-15). A core read through `--core-root`
     // installs nothing from it, so the same program then builds every
     // module's lists. The two trees must be the same, in development and
@@ -9306,6 +9388,75 @@ test "the checker v2's rule 3 atoms cross a block unchanged" {
     try testing.expectEqualStrings(a, b);
 }
 
+test "the checker v2's need crosses a block unchanged" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `ownership-v2.md` §2.11.3, *a need*: `via` forwards its function to a
+    // writer of its answer, so its own label carries the need. It reads the
+    // writer's contract from the block when `pushOf` is imported, and from
+    // the module's tables when it is not: it says the need both ways.
+    const writer =
+        \\pub pushOf : (⊤ → List (List Int)) → List (List Int)
+        \\pushOf f = List.push (f ⊤) []
+        \\
+    ;
+    var one = try World.init(testing.allocator, testing.io);
+    defer one.deinit();
+    try one.write("Main.beni", writer ++ "\n\npub via : (⊤ → List (List Int)) → List (List Int)\nvia f = pushOf f\n");
+    var two = try World.init(testing.allocator, testing.io);
+    defer two.deinit();
+    try two.write("Walk.beni", writer);
+    try two.write("Main.beni", "import Walk\n\n\npub via : (⊤ → List (List Int)) → List (List Int)\nvia f = Walk.pushOf f\n");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const same = try one.run(&.{ "dump", "--stage=ownership", "--ownership=v2", "Main.beni" });
+    const imported = try two.run(&.{ "dump", "--stage=ownership", "--ownership=v2", "--root=.", "." });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expect(std.mem.indexOf(u8, try summaryLine(same.stdout, "via"), " need ε") != null);
+    try testing.expect(std.mem.indexOf(u8, try summaryLine(imported.stdout, "via"), " need ε") != null);
+}
+
+test "a sanitised write of a label's answer rests on its callers" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `ownership-v2.md` §2.11.3, *a need*: the ground `call` is a write of an
+    // answer each caller discharges, so a trap there may be a caller's.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Node exposing (Program)
+        \\
+        \\
+        \\push1 : (⊤ → List Int) → List Int
+        \\push1 f = List.push (f ⊤) 1
+        \\
+        \\
+        \\main : Program
+        \\main = Node.print (String.fromInt (List.length (push1 λ⊤ → [ 1 ])))
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const built = try w.run(&.{ "build", "--ownership=v2", "--ownership-everywhere", "--sanitize-lists", "--platform=node", "--out=o", "Main.beni" });
+    const emitted = try w.read("o/Main.mjs");
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 0), built.exit_code);
+    try testing.expect(std.mem.indexOf(u8, emitted, "a caller may be unchecked") != null);
+    try testing.expect(std.mem.indexOf(u8, emitted, "whatever its callers") == null);
+}
+
 /// The `req` of `via`'s summary line.
 fn viaXreq(dump: []const u8) ![]const u8 {
     var lines = std.mem.splitScalar(u8, dump, '\n');
@@ -10162,6 +10313,33 @@ test "the checker v2's call costs are flat per call through chains of calls and 
     try testing.expect(cost[1][2] * 10 <= cost[0][2] * 22);
 }
 
+test "the checker v2 solves each pair once through a chain of diamonds" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `ownership-v2.md` §2.9.2, *The fixed point of the pairs*: each level
+    // reaches the one below by two calls, so the relation of `x_n` and `p`, an
+    // `under` that walks them all, has 2ⁿ paths and 3n pairs. A walk that cut
+    // only the pairs on its path passes its account by n = 20.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = testing.allocator;
+    var cost: [2]u64 = undefined;
+    for ([_]u32{ 20, 80 }, 0..) |n, run| {
+        var src: std.ArrayList(u8) = .empty;
+        defer src.deinit(a);
+        try src.appendSlice(a, "pick : List Int, List Int → List Int\npick a b =\n    if List.length a > List.length b then a else b\n\n\nid1 : List Int → List Int\nid1 a = a\n\n\nid2 : List Int → List Int\nid2 a = a\n\n\npub dag : List Int, List Int → List Int\ndag p r =\n    x0 = r\n");
+        for (1..n + 1) |k| try src.print(a, "    y{d} = id1 x{d}\n    u{d} = id2 x{d}\n    x{d} = pick y{d} u{d}\n", .{ k, k - 1, k, k - 1, k, k, k });
+        try src.print(a, "    z = List.push p 2\n    pick z x{d}\n", .{n});
+        cost[run] = try continuationFor(&w, src.items, "dag");
+    }
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expect(cost[1] * 10 <= cost[0] * 44);
+}
+
 /// `chain`'s total in a v2 dump of #1146's chain of knots through calls,
 /// `n` deep: `x_k = knot c x_{k-1} e`, where `knot c x t = if c then T
 /// [ x ] else t` and `e` is `x_{k-1}` again or, `params`, the parameter `t`
@@ -10280,6 +10458,58 @@ test "the checker v2 reads a chain of 400 calls at its end in records linear in 
             return error.TestUnexpectedResult;
         }
     }
+}
+
+test "the checker v2 instantiates a call's mixed condition once through a chain that threads a record" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `ownership-v2.md` §2.9.1 *Apart occurrences*, §4.1 (#2418): `s_k = keep
+    // s_(k-1) { list = [ k ], model = [] }`, where `keep` answers a record of
+    // its argument's fields with one list field pushed. A check asked each
+    // call's mixed condition again at each round in which the call's group
+    // gained entries, and each asking instantiated the chain below it again:
+    // 4 324 records at 4 calls, 48 571 at 8, and `ownership_summary_size` at
+    // 12. Once per call, mode and selection, 8 calls cost 10 731 records, 16
+    // cost 38 264 and 32 cost 147 163, with growth 0: twice the calls cost at
+    // most 4.5 times the records, which is the growth of the chain that
+    // pushes onto a plain list (11 940 at 16 calls, 42 679 at 32).
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const c8 = try recordChainTotal(&w, 8);
+    const c16 = try recordChainTotal(&w, 16);
+    const c32 = try recordChainTotal(&w, 32);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    if (c16 * 10 > c8 * 45 or c32 * 10 > c16 * 45) {
+        std.debug.print("record chain: {d} records at 8 calls, {d} at 16, {d} at 32\n", .{ c8, c16, c32 });
+        return error.TestUnexpectedResult;
+    }
+}
+
+/// `chain`'s total in a v2 dump of `s_k = keep s_(k-1) { list = [ k ], model =
+/// [] }` for k up to `n`: every push accepted, no limit, growth 0.
+fn recordChainTotal(w: *World, n: u32) !u64 {
+    const a = testing.allocator;
+    var src: std.ArrayList(u8) = .empty;
+    defer src.deinit(a);
+    try src.appendSlice(a, "type alias V =\n    list : List Int\n    model : List Int\n\n\ntype alias S =\n    seed : Int\n    versions : List V\n    count : Int\n    bad : List String\n    checks : Int\n\n\n");
+    try src.appendSlice(a, "keep : S, V → S\nkeep s v = { seed = s.seed, versions = List.push s.versions v, count = s.count, bad = s.bad, checks = s.checks }\n\n\npub chain : S → S\nchain s0 =\n");
+    for (1..n + 1) |k| try src.print(a, "    s{d} = keep s{d} {{ list = [ {d} ], model = [] }}\n", .{ k, k - 1, k });
+    try src.print(a, "    s{d}\n", .{n});
+    try w.write("Main.beni", src.items);
+    const dump = try w.run(&.{ "dump", "--stage=ownership", "--ownership=v2", "Main.beni" });
+    try testing.expectEqual(@as(u8, 0), dump.exit_code);
+    try testing.expect(std.mem.indexOf(u8, dump.stdout, "\n  limit ") == null);
+    try testing.expect(std.mem.indexOf(u8, dump.stdout, ": rejected ") == null);
+    try testing.expectEqual(@as(u64, 0), try accountField(dump.stdout, "chain", "growth"));
+    return accountTotal(dump.stdout, "chain");
 }
 
 /// `chain`'s total in a v2 dump of a chain of n choices written inline:
@@ -13498,8 +13728,8 @@ test "the checker v2 charges a declaration near its limit the same in either ord
     // and result slots read off a column per read, #1714, from `recordProduct`), and `g` first under one below it. The run
     // checks that both lie within 5 % of the growth it reports, so a change
     // of cost that moves them out fails here and names the growth.
-    const above: u64 = 79_000;
-    const below: u64 = 74_000;
+    const above: u64 = 80_000;
+    const below: u64 = 75_000;
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -14518,21 +14748,64 @@ fn expectBoundedOrLimit(dump: []const u8, owner: []const u8, max_total: u64) !bo
     return false;
 }
 
-/// §7.6 item 6: each default-limit generated module stops in at most two
-/// seconds of ownership-pass wall time. The whole process is timed here, on
-/// the ReleaseSafe compiler the gates run, so the bound is looser than the
-/// spec's (a ReleaseFast pass) in the process's start and the front end and
-/// tighter in nothing; the generators run in well under a quarter of it.
-const generated_wall_ms: i64 = 2_000;
-
-/// A generated module's v2 dump at the default allowance.
-fn dumpGenerated(w: *World, src: []const u8) ![]const u8 {
-    try w.write("Main.beni", src);
-    const start = std.Io.Timestamp.now(testing.io, .awake);
+/// A generated module's v2 dump at the default allowance. Only its
+/// structure is checked here. §7.6 item 6's two seconds of ownership-pass
+/// wall time are `perf_test.zig`'s, on the same modules
+/// (`own2_generated.timed`) and the ReleaseFast compiler: a wall-clock bound
+/// in the gates measured how busy the machine was (#2272).
+fn dumpGenerated(w: *World, module: own2_generated.Module) ![]const u8 {
+    try w.write("Main.beni", try own2_generated.source(w.arena.allocator(), module));
     const dump = try w.run(&.{ "dump", "--stage=ownership", "--ownership=v2", "Main.beni" });
-    try testing.expect(start.durationTo(std.Io.Timestamp.now(testing.io, .awake)).toMilliseconds() <= generated_wall_ms);
     try testing.expectEqual(@as(u8, 0), dump.exit_code);
     return dump.stdout;
+}
+
+test "the checker v2 keeps a reading of a label's answers out of a result's condition" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `ownership-v2.md` §2.11.3, *a traversal's supply*: the first run of the
+    // distinct check is exactly the old one. A write of one part of a call's
+    // result beside a holder of another asks the call's condition, may fall
+    // back to reading, and must leave no answer behind for `res_cond`.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\pairUp v = ( v, [ 1 ] )
+        \\
+        \\
+        \\forced f x =
+        \\    p = pairUp (f x)
+        \\    h = p.0
+        \\    t2 = List.push p.1 2
+        \\    if List.length h + List.length t2 > 0 then p else p
+        \\
+        \\
+        \\comp f g x =
+        \\    p = pairUp (f x)
+        \\    h = p.0
+        \\    t2 = List.push p.1 2
+        \\    n = List.length h + List.length t2
+        \\    if n > 0 then g p.0 else []
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const dump = try w.run(&.{ "dump", "--stage=ownership", "--ownership=v2", "--ownership-everywhere", "Main.beni" });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 0), dump.exit_code);
+    const at = std.mem.indexOf(u8, dump.stdout, "summary forced:") orelse return error.TestUnexpectedResult;
+    const line = dump.stdout[at..][0 .. std.mem.indexOfScalar(u8, dump.stdout[at..], '\n') orelse return error.TestUnexpectedResult];
+    try testing.expect(std.mem.indexOf(u8, line, "; nondup no; answers ⇐ sel π2{ε*} π1{ε!!1}") != null);
+    // A supply's `below` is never read.
+    const cat = std.mem.indexOf(u8, dump.stdout, "summary comp:") orelse return error.TestUnexpectedResult;
+    const cline = dump.stdout[cat..][0 .. std.mem.indexOfScalar(u8, dump.stdout[cat..], '\n') orelse return error.TestUnexpectedResult];
+    try testing.expect(std.mem.indexOf(u8, cline, "below ⇐ sel π3{ε*} π1{ε!!1}") == null);
 }
 
 test "the checker v2 walks CallbackWrapperDag's doubling wrappers in records that stay flat in the depth" {
@@ -14543,38 +14816,31 @@ test "the checker v2 walks CallbackWrapperDag's doubling wrappers in records tha
     // w(k-1) f )` names 2^(k+1) callback answers in `wk`. Each wrapper is
     // walked within the default allowance, or stops at the loud
     // `ownership_summary_size`, never silently. The tuple form is the
-    // spec's own, at depth 10: its type has 2^(k+1) leaves and `beni check`
-    // pays for them (depth 24 is #2034). The list form (`++`) has a constant
-    // type and runs at 8/16/24. Measured on the slot domain: 270 to 330
-    // records per wrapper, growth 0, at every depth.
+    // spec's own: its type has 2^(k+1) leaves, which the checker keeps as
+    // k + 1 shared nodes (checker-v2.md §8.4, amended 2026-11-09). Before
+    // that, it paid for every leaf, and depth 24 took minutes (#2034). The
+    // list form (`++`) has a constant type. Both run at 8/16/24. Measured
+    // on the slot domain: the tuple form 320 / 464 / 608 records, the list
+    // form 270 to 330 records per wrapper, growth 0, at every depth.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = testing.allocator;
-    var tuples: std.ArrayList(u8) = .empty;
-    defer tuples.deinit(a);
-    try tuples.appendSlice(a, "w0 f = ( f ⊤, f ⊤ )\n");
-    for (1..11) |k| try tuples.print(a, "\n\nw{d} f = ( w{d} f, w{d} f )\n", .{ k, k - 1, k - 1 });
-    var lists: std.ArrayList(u8) = .empty;
-    defer lists.deinit(a);
-    try lists.appendSlice(a, "w0 f = f ⊤ ++ f ⊤\n");
-    for (1..25) |k| try lists.print(a, "\n\nw{d} f = w{d} f ++ w{d} f\n", .{ k, k - 1, k - 1 });
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const tuple_dump = try dumpGenerated(&w, tuples.items);
-    const list_dump = try dumpGenerated(&w, lists.items);
+    const tuple_dump = try dumpGenerated(&w, .{ .wrapper_tuples = 24 });
+    const list_dump = try dumpGenerated(&w, .{ .wrapper_lists = 24 });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
-    for ([_][]const u8{ "w2", "w6", "w10" }) |owner| try testing.expect(!try expectBoundedOrLimit(tuple_dump, owner, 2_000));
-    try testing.expect(try accountTotal(tuple_dump, "w10") <= 2 * try accountTotal(tuple_dump, "w2"));
-    for ([_][]const u8{ "w8", "w16", "w24" }) |owner| {
-        try testing.expect(!try expectBoundedOrLimit(list_dump, owner, 2_000));
-        try testing.expectEqual(@as(u64, 0), try accountField(list_dump, owner, "growth"));
+    for ([_][]const u8{ tuple_dump, list_dump }) |dump| {
+        for ([_][]const u8{ "w8", "w16", "w24" }) |owner| {
+            try testing.expect(!try expectBoundedOrLimit(dump, owner, 2_000));
+            try testing.expectEqual(@as(u64, 0), try accountField(dump, owner, "growth"));
+        }
+        try testing.expect(try accountTotal(dump, "w24") <= 2 * try accountTotal(dump, "w8"));
     }
-    try testing.expect(try accountTotal(list_dump, "w24") <= 2 * try accountTotal(list_dump, "w8"));
 }
 
 test "the checker v2 walks ClosureTower at depths 8, 16 and 24 in a flat number of records" {
@@ -14590,16 +14856,11 @@ test "the checker v2 walks ClosureTower at depths 8, 16 and 24 in a flat number 
     // spend past the allowance or run on silently.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = testing.allocator;
-    var src: std.ArrayList(u8) = .empty;
-    defer src.deinit(a);
-    try src.appendSlice(a, "w0 : ⊤ → (Bool → List Int)\nw0 ⊤ =\n    xs = [ 0 ]\n    λ_ → xs\n");
-    for (1..25) |k| try src.print(a, "\n\nw{d} : ⊤ → (Bool → List Int)\nw{d} ⊤ =\n    a = w{d} ⊤\n    b = w{d} ⊤\n    λflag → if flag then a flag else b flag\n", .{ k, k, k - 1, k - 1 });
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const dump = try dumpGenerated(&w, src.items);
+    const dump = try dumpGenerated(&w, .{ .closure_tower = 24 });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -14610,28 +14871,6 @@ test "the checker v2 walks ClosureTower at depths 8, 16 and 24 in a flat number 
         if (!stopped) totals[i] = try accountTotal(dump, owner);
     }
     if (totals[0] != 0 and totals[2] != 0) try testing.expect(totals[2] <= 2 * totals[0]);
-}
-
-const WideLeaf = enum { scalar, fresh, supplied };
-
-/// §7.6 item 6's WideCallbackResult: `h f` builds an `n`-field record of
-/// `f ⊤`; each answer is an `m`-field record of lists (or of `Int`s for
-/// `.scalar`, which has `h` alone). `use` hands `h` a lambda answering `[]`
-/// in every field (`.fresh`) or the parameter `x` (`.supplied`). `demo`
-/// writes one list of the answer while a list of another field is read.
-fn wideSource(a: std.mem.Allocator, src: *std.ArrayList(u8), n: u32, m: u32, leaf: WideLeaf) !void {
-    const field = if (leaf == .scalar) "Int" else "List Int";
-    try src.appendSlice(a, "type alias R = { ");
-    for (0..m) |j| try src.print(a, "{s}b{d} : {s}", .{ if (j == 0) "" else ", ", j, field });
-    try src.appendSlice(a, " }\n\n\ntype alias H = { ");
-    for (0..n) |i| try src.print(a, "{s}a{d} : R", .{ if (i == 0) "" else ", ", i });
-    try src.appendSlice(a, " }\n\n\npub h : (⊤ → R) → H\nh f = { ");
-    for (0..n) |i| try src.print(a, "{s}a{d} = f ⊤", .{ if (i == 0) "" else ", ", i });
-    try src.appendSlice(a, " }\n");
-    if (leaf == .scalar) return;
-    try src.appendSlice(a, "\n\npub use : List Int → H\nuse x =\n    h λ⊤ → { ");
-    for (0..m) |j| try src.print(a, "{s}b{d} = {s}", .{ if (j == 0) "" else ", ", j, if (leaf == .fresh) "[]" else "x" });
-    try src.appendSlice(a, " }\n\n\npub demo : List Int → List Int × List Int\ndemo x =\n    r = use x\n    ( List.push r.a0.b0 1, r.a1.b1 )\n");
 }
 
 test "the checker v2 keeps a direct N-field wrapper of scalar answers at baseline for any written width" {
@@ -14646,19 +14885,11 @@ test "the checker v2 keeps a direct N-field wrapper of scalar answers at baselin
     for ([_]u32{ 64, 512 }, 0..) |n, i| {
         var w = try World.init(testing.allocator, testing.io);
         defer w.deinit();
-        var src: std.ArrayList(u8) = .empty;
-        defer src.deinit(testing.allocator);
-        const a = testing.allocator;
-        try src.appendSlice(a, "type alias H = { ");
-        for (0..n) |k| try src.print(a, "{s}a{d} : Int", .{ if (k == 0) "" else ", ", k });
-        try src.appendSlice(a, " }\n\n\npub h : (⊤ → Int) → H\nh f = { ");
-        for (0..n) |k| try src.print(a, "{s}a{d} = f ⊤", .{ if (k == 0) "" else ", ", k });
-        try src.appendSlice(a, " }\n");
 
         // ┌─────────────────────────────────────────┐
         // │ EXECUTE                                 │
         // └─────────────────────────────────────────┘
-        const dump = try dumpGenerated(&w, src.items);
+        const dump = try dumpGenerated(&w, .{ .scalar_wrapper = n });
 
         // ┌─────────────────────────────────────────┐
         // │ VERIFY OUTPUT                           │
@@ -14678,22 +14909,18 @@ test "the checker v2 answers a 16-wide callback product exactly and a 32-wide on
     // holds, so reading and writing the N×M descendants is the product the
     // allowance bounds. At 16 the answer is exact: `demo` writes
     // `r.a0.b0` while `r.a1.b1` is read, and both fields are `x`, so it is
-    // refused. At 32 the product spends 48 105 of the 65 536 growth
-    // records. The fresh actual is the shortcut that does not exist yet
-    // (#2035).
+    // refused. At 32 the product is walked within the allowance. The fresh
+    // actual is the next test's.
     const a = testing.allocator;
     var seen_demo: u32 = 0;
     for ([_]u32{ 16, 32 }, 0..) |n, i| {
         var w = try World.init(a, testing.io);
         defer w.deinit();
-        var src: std.ArrayList(u8) = .empty;
-        defer src.deinit(a);
-        try wideSource(a, &src, n, n, .supplied);
 
         // ┌─────────────────────────────────────────┐
         // │ EXECUTE                                 │
         // └─────────────────────────────────────────┘
-        const dump = try dumpGenerated(&w, src.items);
+        const dump = try dumpGenerated(&w, .{ .wide = .{ .n = n, .m = n, .leaf = .supplied } });
 
         // ┌─────────────────────────────────────────┐
         // │ VERIFY OUTPUT                           │
@@ -14707,21 +14934,101 @@ test "the checker v2 answers a 16-wide callback product exactly and a 32-wide on
     try testing.expectEqual(@as(u32, 1), seen_demo);
 }
 
-test "the checker v2 stops a 64-wide callback product loudly with ownership_limit and nothing else but its dependents" {
+test "the checker v2 walks a fresh M-field actual of an N-field wrapper in no growth, linear in N + M" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // §7.6 item 6, the fresh-only shortcut, tested apart from the product:
+    // `use` hands `h` a lambda that answers M fresh lists. `h` says each of
+    // its N fields is its label's whole answer, one open arrival (§2.10);
+    // the lambda is solved before `use` (§2.12), and its answer, fresh at
+    // every slot, is grafted once per field (`AtomGraft`) and asks nothing
+    // of the distinct check (`Trees.Table.only`). So `h` and `use` spend no
+    // growth, and their records grow with N + M, not N × M: `use` 4 629 at
+    // 64 and 38 026 at 512 (it counts its answer's slots by their labels
+    // since #2413), `h` 4 244 and 36 942 (Debug, 2026-11-10).
+    const a = testing.allocator;
+    var totals: [2][2]u64 = undefined;
+    for ([_]u32{ 64, 512 }, 0..) |n, i| {
+        var w = try World.init(a, testing.io);
+        defer w.deinit();
+
+        // ┌─────────────────────────────────────────┐
+        // │ EXECUTE                                 │
+        // └─────────────────────────────────────────┘
+        const dump = try dumpGenerated(&w, .{ .wide = .{ .n = n, .m = n, .leaf = .fresh } });
+
+        // ┌─────────────────────────────────────────┐
+        // │ VERIFY OUTPUT                           │
+        // └─────────────────────────────────────────┘
+        for ([_][]const u8{ "h", "use" }, 0..) |owner, k| {
+            try testing.expect(!try expectBoundedOrLimit(dump, owner, 60_000));
+            try testing.expectEqual(@as(u64, 0), try accountField(dump, owner, "growth"));
+            totals[i][k] = try accountTotal(dump, owner);
+        }
+    }
+    // Eight times N and M cost at most ten times the records, never 64.
+    for (0..2) |k| try testing.expect(totals[1][k] <= 10 * totals[0][k]);
+}
+
+test "the checker v2 keys a holder of a wide fresh call answer as one atom, and reads a supplied one slot by slot" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // §7.6 item 6: `demo` holds `use`'s N×M answer in `r`, pushes `r.a0.b0`
+    // and reads `r.a1.b1`. Fresh, `use`'s tree says only `fresh`
+    // (`Trees.Table.only`), so `r`'s base keys are the call's one atom
+    // (§2.8, *Base keys*) and the push is accepted (§2.9.3, #2413): 415
+    // records at 64 and at 512 (Debug, 2026-11-10), where it was 33 578 at
+    // 64 and `ownership_summary_size` from 128 (#2412). Supplied (`b_j = x`),
+    // the answer is the product: read slot by slot, charged, refused.
+    const a = testing.allocator;
+    var totals: [2]u64 = undefined;
+    for ([_]u32{ 64, 512 }, 0..) |n, i| {
+        var w = try World.init(a, testing.io);
+        defer w.deinit();
+
+        // ┌─────────────────────────────────────────┐
+        // │ EXECUTE                                 │
+        // └─────────────────────────────────────────┘
+        const dump = try dumpGenerated(&w, .{ .wide = .{ .n = n, .m = n, .leaf = .fresh } });
+
+        // ┌─────────────────────────────────────────┐
+        // │ VERIFY OUTPUT                           │
+        // └─────────────────────────────────────────┘
+        try testing.expect(!try expectBoundedOrLimit(dump, "demo", 2_000));
+        try testing.expectEqual(@as(u64, 0), try accountField(dump, "demo", "growth"));
+        try testing.expect(std.mem.indexOf(u8, dump, "List.push r.a0.b0: accepted fresh") != null);
+        totals[i] = try accountTotal(dump, "demo");
+    }
+    // Eight times N and M add at most a quarter: the holder is keyed by its atom, not its slots.
+    try testing.expect(totals[1] <= totals[0] + totals[0] / 4);
+
+    var w = try World.init(a, testing.io);
+    defer w.deinit();
+    const dump = try dumpGenerated(&w, .{ .wide = .{ .n = 32, .m = 32, .leaf = .supplied } });
+    try testing.expect(!try expectBoundedOrLimit(dump, "demo", 60_000));
+    try testing.expect(std.mem.indexOf(u8, dump, "List.push r.a0.b0: rejected") != null);
+    // Slot by slot: at least a record a slot of the 32×32 answer.
+    try testing.expect(try accountTotal(dump, "demo") >= 32 * 32);
+}
+
+test "the checker v2 stops an 80-wide callback product loudly with ownership_limit and nothing else but its dependents" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
     // §7.6 item 6: "generated cases exceeding the growth allowance must fail
-    // with ownership_limit". N = M = 64 supplied descendants are 4 096
-    // products, past the default allowance on the slot domain. The dump says
-    // `limit use`, the declaration is unchecked, and `check` refuses with
-    // `ownership_limit` for `use`. (Should the product ever fit, the dump's
-    // verdict stands and the test ends there.)
+    // with ownership_limit". N = M = 80 supplied descendants are 6 400
+    // products, past the default allowance on the slot domain (64 fits since the
+    // fresh-only shortcut of §7.6 item 6). The dump says
+    // `limit demo`, the declaration is unchecked, and `check` refuses with
+    // `ownership_limit` for `demo`. A product that fits is a failure here, not
+    // a quiet return.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     var src: std.ArrayList(u8) = .empty;
     defer src.deinit(testing.allocator);
-    try wideSource(testing.allocator, &src, 64, 64, .supplied);
+    try own2_generated.wideSource(testing.allocator, &src, 80, 80, .supplied);
     try w.write("Main.beni", src.items);
 
     // ┌─────────────────────────────────────────┐
@@ -14735,11 +15042,11 @@ test "the checker v2 stops a 64-wide callback product loudly with ownership_limi
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     try testing.expectEqual(@as(u8, 0), dump.exit_code);
-    if (!try expectBoundedOrLimit(dump.stdout, "use", 400_000)) return;
+    try testing.expect(try expectBoundedOrLimit(dump.stdout, "demo", 400_000));
     try testing.expectEqual(@as(u8, 1), check.exit_code);
     try testing.expect(std.mem.indexOf(u8, check.stderr, "\"code\":\"ownership_limit\"") != null);
     try testing.expect(std.mem.indexOf(u8, check.stderr, "ownership_summary_size") != null);
-    // `demo` reads `use`'s unknown answer and is refused for that; nothing else is.
+    // `demo` is the one declaration stopped; nothing else is refused but a dependent's list_may_be_shared.
     try testing.expectEqual(@as(usize, 1), std.mem.count(u8, check.stderr, "\"code\":\"ownership_limit\""));
     try testing.expectEqual(std.mem.count(u8, check.stderr, "\"code\":"), 1 + std.mem.count(u8, check.stderr, "\"code\":\"list_may_be_shared\""));
 }
@@ -14759,21 +15066,11 @@ test "the checker v2 composes N-way and M-way callback unions exactly, in record
     for ([_]u32{ 16, 64, 256 }, 0..) |n, i| {
         var w = try World.init(a, testing.io);
         defer w.deinit();
-        var src: std.ArrayList(u8) = .empty;
-        defer src.deinit(a);
-        for ([_][]const u8{ "pickN", "pickM" }) |name| {
-            try src.print(a, "{s} : Int, (⊤ → List Int) → List Int\n{s} k f =\n    case k of\n", .{ name, name });
-            for (0..n - 1) |k| try src.print(a, "        {d} → f ⊤\n\n", .{k});
-            try src.appendSlice(a, "        _ → f ⊤\n\n\n");
-        }
-        try src.appendSlice(a, "pub both : Int, Int, (⊤ → List Int) → List Int × List Int\nboth i j f = ( pickN i f, pickM j f )\n\n\n");
-        try src.appendSlice(a, "pub fresh : Int, Int → List Int × List Int\nfresh i j =\n    ( p, q ) = both i j λ⊤ → [ 1 ]\n    ( List.push p 1, q )\n\n\n");
-        try src.appendSlice(a, "pub shared : Int, Int, List Int → List Int × List Int\nshared i j x =\n    ( p, q ) = both i j λ⊤ → x\n    ( List.push p 1, q )\n");
 
         // ┌─────────────────────────────────────────┐
         // │ EXECUTE                                 │
         // └─────────────────────────────────────────┘
-        const dump = try dumpGenerated(&w, src.items);
+        const dump = try dumpGenerated(&w, .{ .union_composition = n });
 
         // ┌─────────────────────────────────────────┐
         // │ VERIFY OUTPUT                           │
@@ -14798,40 +15095,14 @@ test "the checker v2 walks mutual carried lambdas in no growth and answers exact
     // `ping` and `pong` hand each other a lambda that calls the one they were
     // given. The group terminates with growth 0 and no limit, a fresh actual
     // is accepted, and one that answers the caller's `x` is refused.
+    // The program is `own2_generated.Module.mutual_lambdas`.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const src =
-        \\ping : Int, (⊤ → List Int) → List Int
-        \\ping n f =
-        \\    if n == 0 then
-        \\        f ⊤
-        \\
-        \\    else
-        \\        pong (n - 1) λ⊤ → f ⊤
-        \\
-        \\
-        \\pong : Int, (⊤ → List Int) → List Int
-        \\pong n f =
-        \\    if n == 0 then
-        \\        f ⊤
-        \\
-        \\    else
-        \\        ping (n - 1) λ⊤ → f ⊤
-        \\
-        \\
-        \\pub fresh : Int → List Int
-        \\fresh n = List.push (ping n λ⊤ → [ 1 ]) 2
-        \\
-        \\
-        \\pub shared : Int, List Int → List Int × List Int
-        \\shared n x = ( List.push (ping n λ⊤ → x) 2, x )
-        \\
-    ;
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const dump = try dumpGenerated(&w, src);
+    const dump = try dumpGenerated(&w, .mutual_lambdas);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -14856,17 +15127,11 @@ test "the checker v2 walks a chain of folds that feed each other in records line
     for ([_]u32{ 40, 80 }, 0..) |n, i| {
         var w = try World.init(testing.allocator, testing.io);
         defer w.deinit();
-        const a = testing.allocator;
-        var src: std.ArrayList(u8) = .empty;
-        defer src.deinit(a);
-        try src.appendSlice(a, "pub chain : List Int → List Int\nchain xs =\n    r0 = List.foldl xs [] λx acc → List.push acc x\n");
-        for (1..n + 1) |k| try src.print(a, "    r{d} = List.foldl r{d} [] λx acc → List.push acc x\n", .{ k, k - 1 });
-        try src.print(a, "    r{d}\n", .{n});
 
         // ┌─────────────────────────────────────────┐
         // │ EXECUTE                                 │
         // └─────────────────────────────────────────┘
-        const dump = try dumpGenerated(&w, src.items);
+        const dump = try dumpGenerated(&w, .{ .fold_chain = n });
 
         // ┌─────────────────────────────────────────┐
         // │ VERIFY OUTPUT                           │

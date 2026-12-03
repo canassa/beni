@@ -1,16 +1,16 @@
-//! L11: contracts as words (`docs/design/ownership-v2.md` §3.6, format
-//! v-next): what a module publishes for its importers. Every module-local
-//! id is written canonically: a relative slot as its steps, a field by its
-//! name (a string of the block's table), a constructor argument by
-//! `(ordinal, argument)`, a top-level value and a label's origin by their
-//! qualified names. The reader re-interns each step in its own tables and
-//! encodes what it decoded again: the words must be the block's, or the
-//! block is unknown (its codes are pessimistic at every importer).
+//! L11: contracts as words (`docs/design/ownership-v2.md` §3.6, format v-next): what a module
+//! publishes for its importers. Every module-local id is written canonically: a relative slot as its
+//! steps, a field by its name (a string of the block's table), a constructor argument by `(ordinal,
+//! argument)`, a top-level value and a label's origin by their qualified names. The reader re-interns
+//! each step in its own tables and encodes what it decoded again: the words must be the block's, or
+//! the block is unknown (its codes are pessimistic at every importer).
 //!
 //! Obligations kept here: O10 (a block's contract means at the importer
 //! what it meant at the writer: validated by re-encoding).
 
 const std = @import("std");
+const BlockStep = @import("BlockStep.zig");
+const BlockWords = @import("BlockWords.zig");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
@@ -21,12 +21,12 @@ const BlockNames = @import("BlockNames.zig");
 const BlockCalled = @import("BlockCalled.zig");
 
 pub const magic: u32 = 0x324e574f;
-pub const version: u32 = 23;
-pub const Error = Ids.ChargeError || error{BadBlock};
+pub const version: u32 = 28;
+pub const Error = BlockWords.Error;
 const Step = Place.Step;
 
-pub const Names = BlockNames.Names;
-pub const Remap = BlockNames.Remap;
+pub const Names = BlockWords.Names;
+pub const Remap = BlockWords.Remap;
 
 /// A writer's node to its index in the node table (from 1).
 const Index = std.AutoHashMapUnmanaged(Contract.Node, u32);
@@ -43,22 +43,13 @@ const Writer = struct {
         try w.out.append(w.gpa, x);
     }
 
-    pub fn rel(w: *Writer, r: Slots.Rel) Allocator.Error!void {
-        try w.word(@intCast(w.slots.relWords(r).len));
-        for (w.slots.relWords(r)) |wd| try w.step(wd);
+    fn step(w: *Writer) BlockWords.Out {
+        return .{ .gpa = w.gpa, .out = w.out, .places = w.places, .names = w.names };
     }
 
-    /// One step as `(kind, a, b)`.
-    fn step(w: *Writer, wd: u32) Allocator.Error!void {
-        const s = Step.fromWord(wd);
-        switch (s.kind) {
-            .field => try w.out.appendSlice(w.gpa, &.{ @backingInt(s.kind), w.names.field(w.names.ctx, s.payload), 0 }),
-            .ctor_arg => {
-                const ca = w.places.ctorArgOf(s);
-                try w.out.appendSlice(w.gpa, &.{ @backingInt(s.kind), ca[0], ca[1] });
-            },
-            else => try w.out.appendSlice(w.gpa, &.{ @backingInt(s.kind), s.payload, 0 }),
-        }
+    pub fn rel(w: *Writer, r: Slots.Rel) Allocator.Error!void {
+        try w.word(@intCast(w.slots.relWords(r).len));
+        for (w.slots.relWords(r)) |wd| try BlockStep.write(w.step(), wd);
     }
 
     fn cond(w: *Writer, c: Contract.StoredCond) Allocator.Error!void {
@@ -95,7 +86,7 @@ const Writer = struct {
             try Forest.sortedKids(&w.t.trees, w.gpa, w.places, n, &ks);
             try w.word(@intCast(ks.items.len));
             for (ks.items) |k| {
-                try w.step(k[0]);
+                try BlockStep.write(w.step(), k[0]);
                 try w.word(nodeIndex(index, k[1]));
             }
             try index.put(w.gpa, n, @intCast(at));
@@ -134,7 +125,7 @@ const Writer = struct {
         defer index.deinit(w.gpa);
         try w.table(roots.items, &index);
         try w.word(nodeIndex(&index, h.res_root));
-        try w.cond(h.res_cond);
+        for ([_]Contract.StoredCond{ h.res_cond, h.res_read }) |x| try w.cond(x);
         for ([_]Ids.Range{ h.reads, h.writes }) |rr| {
             try w.word(rr.len);
             for (w.t.readsOf(rr)) |x| {
@@ -156,10 +147,11 @@ const Writer = struct {
             try w.rel(l.slot);
             try w.word(w.names.decl(w.names.ctx, .{ l.origin[0], l.origin[1] }));
             try w.word(l.origin[2]);
-            try w.word(@backingInt(l.calls));
+            try w.word(@backingInt(l.calls) | @as(u32, @intFromBool(l.answer_left)) << 2 | @as(u32, @intFromBool(l.need.len != 0)) << 3);
+            if (l.need.len != 0) try w.effects(l.need);
             try w.word(l.supplies.len);
             for (w.t.suppliesOf(l.supplies)) |s| {
-                try w.word(s.k);
+                try w.word(s.k | @as(u32, @intFromBool(s.each)) << 31 | @as(u32, @intFromBool(s.walk)) << 30);
                 try w.word(nodeIndex(&index, s.res_root));
                 try w.effects(s.kept);
                 try w.cond(s.cond);
@@ -185,8 +177,7 @@ pub fn write(gpa: Allocator, t: *const Contract.Table, slots: *const Slots.Table
 }
 
 const Reader = struct {
-    words: []const u32,
-    at: usize = 0,
+    cur: BlockWords.Cursor,
     gpa: Allocator,
     arena: Allocator,
     account: *Ids.Account,
@@ -198,34 +189,17 @@ const Reader = struct {
     decl_string: Ids.FixedDict(2) = .{},
 
     fn next(r: *Reader) Error!u32 {
-        if (r.at >= r.words.len) return error.BadBlock;
-        r.at += 1;
-        return r.words[r.at - 1];
+        return r.cur.next();
+    }
+
+    fn step(r: *Reader) BlockWords.In {
+        return .{ .cur = &r.cur, .gpa = r.gpa, .arena = r.arena, .account = r.account, .places = r.places, .remap = r.remap, .field_string = &r.field_string };
     }
 
     pub fn rel(r: *Reader) Error!Slots.Rel {
         const out = try r.arena.alloc(u32, try r.count());
-        for (out) |*o| o.* = try r.step();
+        for (out) |*o| o.* = try BlockStep.read(r.step());
         return r.slots.relOfWords(r.gpa, r.account, r.places, out);
-    }
-
-    /// One step `(kind, a, b)` as this module's step word.
-    fn step(r: *Reader) Error!u32 {
-        const kind = try r.next();
-        const a = try r.next();
-        const b = try r.next();
-        if (kind > @backingInt(Place.StepKind.level)) return error.BadBlock;
-        const k: Place.StepKind = @fromBackingInt(@intCast(kind));
-        const s: Step = switch (k) {
-            .field => blk: {
-                const rank = r.remap.field(r.remap.ctx, a) orelse return error.BadBlock;
-                (try r.field_string.getOrPut(r.gpa, .{rank})).value_ptr.* = a;
-                break :blk try Step.field(r.account, rank);
-            },
-            .ctor_arg => try r.places.ctorStep(r.gpa, r.account, a, b),
-            else => .{ .kind = k, .payload = @intCast(a & 0x0fff_ffff) },
-        };
-        return s.word();
     }
 
     fn decl(r: *Reader) Error![2]u32 {
@@ -264,15 +238,13 @@ const Reader = struct {
             const plain = try r.arrivals();
             const open = try r.arrivals();
             const kids = try r.arena.alloc([2]u32, try r.count());
-            for (kids) |*k| k.* = .{ try r.step(), try node(out.items, try r.next()) };
+            for (kids) |*k| k.* = .{ try BlockStep.read(r.step()), try node(out.items, try r.next()) };
             try out.append(r.arena, try t.trees.node(r.gpa, plain, open, kids));
         }
     }
 
-    /// A count, no more than the block's words.
     pub fn count(r: *Reader) Error!u32 {
-        const n = try r.next();
-        return if (n > r.words.len) error.BadBlock else n;
+        return r.cur.count();
     }
 
     fn arrivals(r: *Reader) Error![]Contract.Arrival {
@@ -307,7 +279,7 @@ const Reader = struct {
         var nodes: std.ArrayList(Contract.Node) = .empty;
         try r.table(t, &nodes);
         d.res.base = try node(nodes.items, try r.next());
-        d.res_cond = try r.cond();
+        for ([_]*Contract.Cond{ &d.res_cond, &d.res_read }) |x| x.* = try r.cond();
         for ([_]*std.ArrayList(Contract.Effect){ &d.reads, &d.writes }) |list| for (0..try r.count()) |_| {
             const j = try r.next();
             try list.append(r.arena, .{ .j = j, .slot = Slots.root, .node = try node(nodes.items, try r.next()) });
@@ -325,12 +297,13 @@ const Reader = struct {
             const md = try r.decl();
             const off = try r.next();
             const calls = try r.next();
-            if (calls > 2) return error.BadBlock;
+            if (calls & 3 > 2 or calls > 15) return error.BadBlock;
             const li = try d.labelOf(r.arena, j, slot, .{ md[0], md[1], off });
-            d.labels.items[li].calls = @fromBackingInt(@intCast(calls));
+            d.labels.items[li].calls = @fromBackingInt(@intCast(calls & 3));
+            d.labels.items[li].answer_left = calls >> 2 & 1 != 0;
+            if (calls >> 3 != 0) try r.effects(&d.labels.items[li].need);
             for (0..try r.count()) |_| {
-                const k = try r.next();
-                const s = try d.labels.items[li].supplyOf(r.arena, k);
+                const s = try BlockNames.supply(&d.labels.items[li], r.arena, try r.next());
                 s.res.base = try node(nodes.items, try r.next());
                 try r.effects(&s.kept);
                 s.cond = try r.cond();
@@ -355,7 +328,7 @@ const Reader = struct {
 pub fn read(gpa: Allocator, words: []const u32, t: *Contract.Table, slots: *Slots.Table, places: *Place.Table, account: *Ids.Account, remap: Remap, out: *std.ArrayList(Contract.Id)) Error!void {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
-    var r: Reader = .{ .words = words, .gpa = gpa, .arena = arena_state.allocator(), .account = account, .places = places, .slots = slots, .remap = remap };
+    var r: Reader = .{ .cur = .{ .words = words }, .gpa = gpa, .arena = arena_state.allocator(), .account = account, .places = places, .slots = slots, .remap = remap };
     defer r.field_string.deinit(gpa);
     defer r.decl_string.deinit(gpa);
     if (try r.next() != magic or try r.next() != version) return error.BadBlock;
@@ -366,10 +339,10 @@ pub fn read(gpa: Allocator, words: []const u32, t: *Contract.Table, slots: *Slot
     defer again.deinit(gpa);
     for (0..n) |_| {
         const len = try r.next();
-        const start = r.at;
+        const start = r.cur.at;
         if (start + len > words.len) return error.BadBlock;
         const c = try r.contract(t);
-        if (r.at != start + len) return error.BadBlock;
+        if (r.cur.at != start + len) return error.BadBlock;
         // The round trip: encoded again in this module's terms, the same words.
         again.clearRetainingCapacity();
         var w: Writer = .{ .t = t, .slots = slots, .places = places, .names = .{ .ctx = &r, .field = Reader.fieldString, .decl = Reader.declString }, .out = &again, .gpa = gpa };

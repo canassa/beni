@@ -5,9 +5,8 @@
 //! callers to hand it a list nothing else holds. A known caller says what
 //! it hands (§2.11.3: a label's supplies, the `callsite` demands). Where the
 //! closure escapes instead — to a callee with the pessimistic contract, to
-//! JavaScript, into a cell, back to its caller in a callee's answer — its
-//! caller is unknown and so are its supplies
-//! (O1): each such write is a demand on `⊤`, refused `unknown`.
+//! JavaScript, into a cell, back to a callee in a known code's answer — its
+//! caller is unknown and so are its supplies (O1): each such write is a demand on `⊤`, refused `unknown`.
 //!
 //! A closure whose code writes a capture is `once` (R-2.8): an escape of it,
 //! or a callee that may call it more than once (a label whose `calls` is
@@ -23,6 +22,8 @@ const Forest = @import("Forest.zig");
 const Contract = @import("Contract.zig");
 const Relation = @import("Relation.zig");
 const Eval = @import("Eval.zig");
+const FnSite = @import("FnSite.zig");
+const CaptureRuns = @import("CaptureRuns.zig");
 
 const none: u32 = Ids.none_int;
 
@@ -35,9 +36,9 @@ pub fn escapedWrites(e: *Eval.Evaluation) Eval.Error!void {
     var out: std.ArrayList(u32) = .empty;
     defer out.deinit(gpa);
     if (e.w.result != none) try e.ev.leavesOf(e.w.result, 0, &out);
-    // What a callee hands back: a closure among a call's result arrivals is
-    // a function value that callee returns, which the caller calls as
-    // unknown code (§2.11.3), so its callers are unknown from there on.
+    // A closure a known code hands back to the callee whose label runs it is run by code the frame does not see (§2.11.3);
+    // one a walked code hands back is followed where the frame runs it, and escapes where the result goes (`FnSite`, #2395);
+    // one a worded row or a fixed contract hands back escapes at the call, as its labels may not say what it runs.
     var back: std.ArrayList(Eval.Escape) = .empty;
     defer back.deinit(gpa);
     var back_done = false;
@@ -45,7 +46,7 @@ pub fn escapedWrites(e: *Eval.Evaluation) Eval.Error!void {
         const c = (e.ctx.contractOf(e.ctx.ctx, cl.code)) orelse continue;
         const h = e.contracts.head(c);
         const sig = try e.ctx.codeSig(e.ctx.ctx, cl.code);
-        if (h.writes.len == 0) continue;
+        if (h.writes.len == 0 or @import("Mutate.zig").on(.escaped_writes_off)) continue;
         var flat: std.ArrayList(Contract.Effect) = .empty;
         defer flat.deinit(gpa);
         try e.contracts.writesFlat(gpa, gpa, f.account, f.slots, f.places, h.writes, &flat);
@@ -53,6 +54,7 @@ pub fn escapedWrites(e: *Eval.Evaluation) Eval.Error!void {
         if (!back_done) {
             back_done = true;
             try handedBack(e, &back);
+            try FnSite.escapedSites(&e.ev, e.escapes.items, out.items, &back);
         }
         // Its first escape, else (for a capture write) another closure that
         // captures it, which may call it any number of times (as v1 has it).
@@ -100,32 +102,26 @@ pub fn escapedWrites(e: *Eval.Evaluation) Eval.Error!void {
             });
         }
     }
-    // A known code's capture write at a label that may call it again.
+    // A known code's capture write at a label that may call it again, also one made through a label it applies, or at a run
+    // of a closure a walked call runs and hands back, which runs again (#2395).
+    var again: std.ArrayList(u32) = .empty;
+    defer again.deinit(gpa);
+    for (e.w.closures.items) |cl| if (try CaptureRuns.handedAgain(&e.ev, e.chain(), cl.value, cl.inst)) try again.append(gpa, cl.value);
     for (e.demands.items) |*d| {
-        if (d.call == none or d.call >= f.calls.items.len) continue;
-        const call = f.calls.items[d.call];
-        if (!call.virtual or call.callee_val == none or d.arg == none) continue;
-        const own = call.args.len - f.kidsOf(f.val(call.callee_val)).len;
-        if (d.arg < own or d.cell) continue;
-        const outer = @import("LabelChain.zig").virtualOuter(e.chain(), d.call) orelse continue;
-        const labels = e.contracts.labelsOf(e.contracts.head(f.calls.items[outer[0]].contract).labels);
-        const lab = labels[outer[1]];
-        var same: u32 = 0;
-        for (labels) |l| {
-            if (l.j == lab.j and l.slot == lab.slot) same += 1;
-        }
-        if (lab.calls == .many or same > 1) d.many = true;
+        if (d.call == none or d.call >= f.calls.items.len or d.arg == none or d.cell) continue;
+        if (try CaptureRuns.many(e.chain(), d.call, d.arg, again.items)) d.many = true;
     }
 }
 
-/// The objects each call of the walk hands back to the frame through its
-/// callee's result: its `res` arrivals of the arguments, projected, as
+/// The objects each virtual call hands back to the callee through its
+/// code's result, and each call of a worded row or a fixed contract hands back to the frame: its `res` arrivals of the arguments, projected, as
 /// escapes at the call.
 fn handedBack(e: *Eval.Evaluation, out: *std.ArrayList(Eval.Escape)) Eval.Error!void {
     const f = e.fr();
     const gpa = e.gpa();
     for (f.calls.items, 0..) |call, q| {
-        if (call.contract == none) continue;
+        // A walked code's labels say what it runs; a worded row or a fixed contract's may not (`Task.raceOk`).
+        if (call.contract == none or q < e.w.walk_calls and call.code != none and !e.contracts.head(call.contract).flags.words) continue;
         var es: Forest.Entries = .{};
         defer es.deinit(gpa);
         try es.of(&e.contracts.trees, gpa, f.places, e.contracts.head(call.contract).res_root, &.{});

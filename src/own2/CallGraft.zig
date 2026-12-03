@@ -18,6 +18,7 @@ const std = @import("std");
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
 const Slots = @import("Slots.zig");
+const Replay = @import("Replay.zig");
 const Contract = @import("Contract.zig");
 const Relation = @import("Relation.zig");
 
@@ -61,7 +62,7 @@ fn settled(ev: *Relation.Eval, call: u32) Error!?Relation.Sig {
 /// is made already, is not read at all.
 pub fn slotArrivals(ev: *Relation.Eval, call: u32, sl: Ids.PathId, out: *std.ArrayList(Contract.Arrival)) Error!bool {
     // A slot instantiated already is read as its key holds it.
-    if (ev.inst_memo.get(.{ call, sl.int(), none }) != null) return false;
+    if (ev.inst_memo.get(.{ call, sl.int(), none }) != null or (try @import("CallFolds.zig").of(ev, call, none)).len != 0) return false;
     const sig = (try settled(ev, call)) orelse return false;
     for (0..sig.params.len) |j| {
         if (argParam(ev, call, sig.params, @intCast(j)) != null) break;
@@ -123,7 +124,7 @@ pub fn sel(ev: *Relation.Eval, c: Cond, call: u32) Error!?Cond {
         if (!got.found_existing) {
             got.value_ptr.* = argParam(ev, call, sig.params, j) orelse return null;
             const ow = try owner.getOrPut(g, .{got.value_ptr.*});
-            if (ow.found_existing) return null;
+            if (ow.found_existing and !@import("Mutate.zig").on(.graft_sel_twice)) return null;
             ow.value_ptr.* = j;
         }
         x.* = (o & ~(@as(u64, 0x1fff_ffff) << 32)) | (@as(u64, got.value_ptr.*) << 32);
@@ -141,6 +142,6 @@ pub fn textPath(places: *Place.Table, slots: *const Slots.Table, gpa: std.mem.Al
     defer account.deinit(gpa);
     var ps: std.ArrayList(u32) = .empty;
     defer ps.deinit(gpa);
-    Slots.replay(gpa, &account, places, root, slots.relWords(rel), &ps) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else .none;
+    Replay.replay(gpa, &account, places, root, slots.relWords(rel), &ps) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else .none;
     return if (ps.items.len != 0) .from(ps.items[0]) else .none;
 }

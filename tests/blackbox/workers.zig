@@ -12,6 +12,9 @@
 //! (`run_hash.digestWith`) covers the driver's bytes, the script and the
 //! Wrangler configuration as well as the output tree, the golden and the
 //! Node version, so a change to any of them runs the Worker again.
+//!
+//! A fixture may hold a wrapper entry that makes a host call fail
+//! (`host_faults`).
 
 const std = @import("std");
 const world = @import("world.zig");
@@ -24,6 +27,23 @@ pub const driver_path = "tests/workers/driver.mjs";
 
 /// The host's name in the digest, where a `browser/` digest has its DOM's.
 pub const id = "workers";
+
+/// A fixture's host faults (tests/corpus/README.md, *A host fault*;
+/// boundary.md §9.12 (k)): a wrapper entry module the fixture holds under
+/// this name. The build is the one a user makes, for `cloudflare`; the
+/// wrapper imports `./_worker.mjs`, replaces a host call so that it throws
+/// what the fixture names, and exports the build's default and its object
+/// classes again. With it a fixture sees the test of a `catch`
+/// (`CLAUDE.md` rule 9): a failure the platform does not name must stop
+/// the program, which no fixture can make the real host throw (#1263).
+pub const host_faults = "host-faults.mjs";
+
+/// The wrapper's name in the output directory, beside `_worker.mjs`, where
+/// the harness copies it after the build and the driver starts the Worker
+/// from it. The name begins with `_`, which no module's file does
+/// (`backend.md` §2), and is in the output tree, so a build's digest
+/// covers the wrapper with the tree.
+pub const host_faults_entry = "_host-faults.mjs";
 
 /// The harness's files, resolved once per process from the working
 /// directory, which is the repository root in every run the build makes.
@@ -62,4 +82,27 @@ pub fn inputs(arena: Allocator, h: Harness, steps: []const u8, config: []const u
         .{ .name = "steps", .bytes = steps },
         .{ .name = "wrangler", .bytes = config },
     }) };
+}
+
+/// Whether the script's first step is `{"hooks": false}`, written exactly
+/// so (`driver.mjs` checks the same): the fixture is built without
+/// `--test-hooks`, as a user builds it. A `--test-hooks` build lowers
+/// every unit that reads the flag afresh, so only a build without it takes
+/// the binary's emit rows as a user's build does (#2019). The driver sends
+/// no `/__beni/mark` to such a Worker.
+pub fn withoutHooks(steps: []const u8) bool {
+    var lines = std.mem.splitScalar(u8, steps, '\n');
+    while (lines.next()) |raw| {
+        const line = std.mem.trim(u8, raw, " \t\r");
+        if (line.len == 0 or line[0] == '#') continue;
+        return std.mem.eql(u8, line, "{\"hooks\": false}");
+    }
+    return false;
+}
+
+test withoutHooks {
+    try std.testing.expect(withoutHooks("# a comment\n\n{\"hooks\": false}\n{\"path\": \"/\"}\n"));
+    try std.testing.expect(!withoutHooks("{\"path\": \"/\"}\n{\"hooks\": false}\n"));
+    try std.testing.expect(!withoutHooks("{\"hooks\":false}\n"));
+    try std.testing.expect(!withoutHooks(""));
 }

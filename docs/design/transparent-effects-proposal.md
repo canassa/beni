@@ -1329,6 +1329,56 @@ every group of the module has been checked (§14.4).
    definitions generalise their bits — and it is what makes `List.map` serve a pure and a
    suspending callback with one definition. It is also §4.4's subsumption where it matters: a pure
    function passed where a suspending one is expected meets a fresh class, never its definition.
+   *Amended 2026-11-06 (#1662): **a top-level value whose evaluation is not `pure` does not
+   generalise its classes.*** A top-level value with no parameters is evaluated once, when its
+   module is loaded, so each class of its scheme is the class of one value at run time. A fresh
+   copy per use was unsound for a value that holds a cell: with `cellR = Ref.make λ⊤ → "initial"`,
+   `Ref.set cellR slow` in one declaration and `(Ref.get cellR) ⊤` in another, the read checked as
+   `impure`, and the value had two bodies (§16.2), `Main$cellR` and `Main$cellR$s`, so the write
+   went into one cell and the read came from the other (`run/TopLevelRefSuspendingCallback`). This
+   is checker-v2.md §8.4's value restriction applied to the bits, with the same argument: only an
+   effect can make a cell, so a value whose evaluation class (rule 1) is `pure` made none, and rule
+   3 stays sound for it. When the evaluation class is `impure` or `suspends`, every class of the
+   value's scheme is **fixed**:
+   - Every copy that a reference in the module makes of a fixed class is that class, as rule 4
+     shares a local's classes, so a write through one use reaches every read. A class of another
+     declaration's scheme that is one with a fixed class is fixed too (a setter's parameter), and
+     its copies are shared the same way.
+   - A scheme class that reaches a fixed class keeps that edge at every use: the use's copy flows
+     into the fixed class (a setter that stores `λ⊤ → k ⊤`). A scheme class that a fixed class
+     reaches gets the fixed class's final rung at every use (a reader's own arrow).
+   - A fixed class is never sensitive (§16.2), so the value has one body and is evaluated once.
+   - The precision lost is the module's. When one use hands the value a callback that suspends,
+     every use reads the class as one that suspends, and a use in a `sync` position (§15) is
+     refused, although each use had its own copy before (`check/bad/TopLevelFixedClassSync`).
+     The refusal is reported once, where the demand is: a use of a fixed class adds no `sync`
+     source of its own, because the copy is the class itself and reaches the demanded node.
+
+   *Amended 2026-11-15 (#1788):* **a top-level value whose body may make something is fixed too,
+   whatever its evaluation class.** A body makes nothing when it is a value by checker-v2.md
+   §8.4's syntax, or a block with no statement whose every binding is a function or makes nothing
+   and whose result makes nothing (`h =` a block `f = maxOf` then `f`). "Only an effect can make a cell"
+   was false for core and the platforms: `Js.ref` is `pure` and makes one. With
+   `slot = Js.ref λ⊤ → 0`, `Js.write slot sleeping` in one declaration and `(Js.read slot) ⊤` in
+   another, the value had two bodies, `Main$slot` and `Main$slot$s`, the write went into one cell
+   and the read came from the other, and the reader did not wait for the callback
+   (`run/core/TopLevelJsRefSuspendingCallback`). §8.4's syntax is the one its top-level type rule
+   reads: a value is a literal, a reference, a `λ`, or a tuple, list or record of values, and any
+   other call and a constructor application are not. So a cell made by a helper
+   (`slot = cellOf λ⊤ → 0`) and one that a block makes and closures capture are fixed with it, and
+   a body that makes nothing made no cell. The precision lost is the same as above:
+   a `pure` call whose result has a polymorphic callback in its scheme no longer gives each use its
+   own copy. `Js.ref` stays `pure`: as `impure` it makes core's own `Schema.derivedInt32`, a
+   polymorphic value over a monomorphic memo cell, an `impure_polymorphic_value`, and the type
+   rule's hole of the same root is #2520.
+
+   The set of fixed values is read off the evaluation classes that the solve gives, so
+   `Effects.run` solves again with that set until the set stops growing. It can only grow, because
+   sharing only raises a rung. A module with no such value is solved once, as before, and emits the
+   same bytes. The escape hatch is rule 3's own: a parameter (`mk ⊤ = Ref.make …` is a function and
+   generalises its bits). *Not closed:* another module's use copies an imported value's classes
+   fresh, so a write from another module into an exported cell, or through an exported setter,
+   does not reach the reads of the module that defines the cell (#2126, the owner's decision).
 4. **A reference to a generalised local `let` binding shares its classes** (§4.2 rule 7): its
    instance and its definition are one class, which is §4.3's extraction hazard, accepted.
 5. **An annotation's arrows are inferred, never promised.** The annotation says nothing about
@@ -1351,6 +1401,49 @@ every group of the module has been checked (§14.4).
    later (a page's handler, `Task.start`'s observer), and the join carried a suspending callback's
    rung into the call too, so a `sync_boundary` error gained a second, cascading `must_not_suspend`
    at its caller.
+   *Amended 2026-11-08 (#1697): erased types and `entry` records.* The rule above reads only the
+   function types *written* in a signature. A function type can also reach the host through a type
+   variable — `Js.from : a → Value` takes any value, `Js.to : Value → a` makes any value — and
+   through a record the runtime calls with no beni call between. The checker did not see either,
+   so a host-made `send` was `pure`, and the release optimiser removed a call to it: on
+   `browser-inline`, `Sub.on K (λsend → …) Got` and `Cmd.perform λsend → …`, written in `main`,
+   sent nothing under `--release`, with no diagnostic. Two additions close the class:
+
+   - **A type variable that occurs once in a `foreign`'s signature is an erasure** (its `where`
+     types not counted). It is on one side of the boundary: the host *receives* the value (the
+     variable is in a negative position, as in `Js.from`) or *makes* it (a positive position, as in
+     `Js.to`). Its class carries that side (§14.6, the `erased` bits). At each use, the checker
+     walks the type the variable is instantiated with, once every class is final: each function
+     type in a position the host makes is `impure` — the value itself when the host makes it, a
+     parameter of a function the host receives, and so on, a parameter flipping the side — and so
+     is each nominal application that holds a function in such a position (§14.5). A function the
+     host receives keeps its own class: it is beni's, and the host calls it. A variable that occurs
+     twice (`Js.same : a, a → Bool`, `Js.read : Ref a → a`) is not an erasure: the host hands back
+     only the values beni gave it.
+   - **When the erased value is itself a type variable, the use marks it**, so a beni declaration
+     that erases its own parameter (`Schema.toHost : a → Js.Value`) publishes the same side to its
+     callers. A variable that the erased value only holds is not marked: core's `List` erases a
+     `List a` and a callback `a → b` to run them in the host's loops, which call the callback with
+     the list's own elements, never with a value the host made. Marking those made a
+     `Url.Parser.oneOf` impure and refused three prerendered pages (`prerender.md` §3.1).
+   - **A nominal value the host receives is not raised.** Its one class (§14.5) holds its own arrows
+     too, and core's `List` erases every element it stores, so raising it made every function-holding
+     element of every list impure.
+   - **An `entry` record parameter is an erasure that the host receives**
+     (`boundary.md` §5.2, `ownership-checker.md` §30.3): the runtime receives the record and calls
+     its functions. The same walk applies to the declaration's own scheme, and here a nominal value
+     that the record's functions return is raised as well: the runtime runs what it holds — a
+     command's body — with arguments it makes. So `Tea.element`'s `Cmd msg` is `impure`, and a body
+     written where that class is monomorphic keeps every `send`.
+
+   The rule gives `impure`, never the `foreign`'s own rung: the rung describes the erasure, which
+   does nothing, and says nothing about what the host does with the value. It never gives
+   `suspends`, so no `sync` demand and no second body changes. A generalised class needs none of
+   this — the lowering keeps a call whose callee class is a scheme class — so the defect, and the
+   rule, concern a monomorphic class: a lambda written in `main` or in another top-level value.
+   Measured on the branch: the release output of every `examples/` application and of 340
+   `browser/` pages is byte-identical to master's; only the two fixtures that pin the defect,
+   `browser/inline/SubStartSends` and `browser/inline/PerformSends`, change.
 7. **A derived `eq` or `compare` joins its context.** The derived function calls the evidence of
    each context entry, so each entry's method type `⊑` the method type it answers.
 8. **Recursion needs nothing.** A binding group's members share their variables until the group is
@@ -1414,6 +1507,9 @@ site_count × { class, root, step_count, step_count × step }
 
 - A **rung** is `0` pure, `1` impure, `2` suspends. A class's **deps** are classes of the same
   block, ascending.
+- *Amended 2026-11-08 (§14.3 rule 6's amendment, #1697):* a class word also carries **`erased`**
+  in bits 10–11: bit 10 when the class is a type variable that the host receives, bit 11 when the
+  host makes it. A class with either bit is worth writing. Interface format 22 → 23.
 - A **site** is one function type or nominal application of the scheme that belongs to a class
   worth writing — one with a rung, a dependency, a dependant, or multiple scheme
   variables joined to the same class. Pure shared classes retain their joins across
@@ -1826,6 +1922,18 @@ reaches no `$s` body, and elimination (`backend.md` §9) writes none.
   declaration that asks about its argument has two bodies, and the call's answer rides in its
   instruction's choice-of-body column; and a use whose choice is `yes` keeps only the target's
   `$s` body, where it kept both.
+- *Amended 2026-11-06* (#1662, §14.3 rule 3 amended the same day): **a top-level value is
+  evaluated once; a second body never evaluates its initializer again.** A fixed class is never
+  sensitive, so a top-level value whose evaluation is not `pure` has one body. Two bodies had
+  evaluated the initializer twice: one `Ref` became two cells
+  (`run/TopLevelRefSuspendingCallback`, `run/TopLevelRecordCellOnce`), and the statements of a
+  block ran twice (`run/TopLevelBlockRunsOnce`). Where a use's copy may suspend, the one body is
+  the suspendable form, because the shared class then reaches `suspends`. A value whose evaluation
+  is `pure` keeps the two bodies this section gives it: to evaluate it twice makes nothing that a
+  program can tell apart.
+  *Amended 2026-11-15 (#1788):* that holds only for a value whose body makes nothing (§14.3 rule
+  3, amended the same day: a value by checker-v2.md §8.4's syntax, or a block of such bindings). A
+  `pure` call can make a cell (`Js.ref`), so any other value is fixed too and has one body.
 
 ### 16.3 The lowering
 
@@ -1887,6 +1995,21 @@ const Main$fetchSum = (a$1, b$2) =>
 - **A `let` function** a continuation's statements declare is hoisted in front of the suspension
   point when something before the point calls it, so `language.md` §7's "a function may be read
   anywhere" still holds.
+  *Amended 2026-11-24 (#2663): a local a closure in front of the point names.* A lambda, a `let`
+  function or a closure inside either may name a value written below it in its block (§7 refuses
+  only a read that runs before the value: `let_forward_reference`), and a suspension point between
+  the two used to put the value's `const` inside the continuation, where the closure cannot see it:
+  a `ReferenceError` in development and, under `--release` renaming, a read of whatever else held
+  the short name. The rule is the function rule's, for every split — a statement, a call in an item,
+  a join, a loop's fast path and slow copy, at any depth: a declaration of the rest that the
+  statements in front of the point, the call or the joined tree name (inside any function they
+  make, and through any `let` function hoisted for them) is written as `let name;` in front of the
+  point and `name = value;` where its `const` stood. The value is evaluated in the same place and
+  turn, so evaluation order (`language.md` §6) is unchanged, and a closure reads the binding the
+  assignment fills; it can only run after it (§7). A rest whose declarations nothing in front names
+  is emitted byte for byte as before. A `--release` safety build also checks that every local the
+  renamer spells is declared in its scope or one around it, so this class is a stopped build there
+  rather than a silent wrong answer (`backend.md` §9 item 2).
 - **Anything else that would hold a suspension point in a statement list that falls through** — a
   markup hole whose lowering nests statements, today — is refused at build with `not_implemented`,
   naming the call, rather than emitted wrongly.
@@ -1928,7 +2051,7 @@ pub foreign type Fiber a
 pub foreign type Scope
 pub foreign type Resume a
 
-pub foreign suspends callback : sync (Resume a → (⊤ → ⊤)) → a  -- the suspension primitive
+pub foreign suspends callback : sync (Resume a → sync (⊤ → ⊤)) → a  -- the suspension primitive
 pub foreign impure spawn : (⊤ → a) → Fiber a                     -- a child of the current fiber
 pub foreign suspends join : Fiber a → a                            -- a cancelled child cancels the joiner
 pub foreign suspends wait : Fiber a → Exit a                       -- observes, never propagates (`await` is reserved in JavaScript)
@@ -2487,6 +2610,12 @@ the teardown with the context that it was put on in, as an `onExit` finaliser wo
 `update`'s commands. The other slots are the caller's. `boundary.md` §9.8.16 (b), amended the
 same day, has the details.
 
+*Amended 2026-11-06 (#1153):* `send` now puts the caller's slots back after every `update`, also
+when the caller has no log context of its own, through `Task.beginUpdate` and `Task.endUpdate`,
+which replace `withoutLogContext`. A body that goes on after a throw that the DOM reports thus
+has its own context, also when it has none. `boundary.md` §9.8.16 (b), amended the same day, has
+the details.
+
 **Changing a slot** is only ever **scoped to a function**: `Clock.run`, `Log.annotate`, `Log.span`,
 `Log.minimum`, `Log.withSink`, `Trace.span`, `Trace.withExporter` and (P9) `Random.withSeed` set
 the field on the current fiber (or the outside record), run their function, and put the old value
@@ -2587,7 +2716,14 @@ pub onSchedulerCount : Scheduler, sync (Int → ⊤) → ⊤           -- `f` wi
   (*P699-3*) — and when the last has ended `s` is *stopped* for good. The program's scheduler and
   every other scheduler are not touched: their fibers run on and their queues drain as before. A
   throw that leaves the program's drain is what it was: the program stops, and every scheduler
-  with it (below).
+  with it (below). *Amended 2026-11-05 by the owner's decision (#1994), built 2026-11-15:* **a
+  scheduler a program makes contains nothing.** A defect under `scheduler hook` stops that
+  scheduler, as above, and then the program, as a throw out of the program's drain does: its
+  hook runs first, then the program enters *stopping* and the hook `onDefect` was given runs,
+  which on a page stops every program of it. Only `schedulerWith`, a platform's per-request or
+  per-object scheduler, contains a defect, because the platform defines its unit of failure
+  (`boundary.md` §9.12). The scheduler record says which (`contains`), and `failedS` reads it.
+  Page: `browser/tea/DefectUnderScheduler`.
 - **A scheduler that has stopped for good is a dead end** (*P699-1*). A fiber resumed through it
   afterwards — one that names it in its slot, or one lent to it — is cancelled, and its cleanup
   runs on the program's queue; a fiber started under it is cancelled before it runs, as `fork`
@@ -2629,6 +2765,18 @@ pub onSchedulerCount : Scheduler, sync (Int → ⊤) → ⊤           -- `f` wi
   function runs; one `f` watches, the last given. An object's scheduler always holds its consumer
   fiber, so a count above one says a fiber a handler started still runs, and the count's drop to
   one is when an unanswered `ask` can be told `NoReply`.
+  *Amended 2026-11-10 (#2093; Cesar's decision, 2026-11-10, dashboard `scheduler-stop-lent-q1`: "both deadlines cut", the first that passes):* **a fiber lent to
+  another scheduler stays under its own scheduler's deadline.** A fiber of `s` whose finaliser
+  enters `withScheduler s2` and waits there is under two deadlines: the deadline of `s`, the
+  scheduler it belongs to, and the deadline of `s2`, the scheduler it is lent to. Each one cuts the
+  finaliser when it passes, so the first that passes cuts it, as `boundary.md` §9.8.14 (f) cuts a
+  finaliser of the scheduler's own. The cut counts in the `done` of `s` once the deadline of `s` has
+  passed, and otherwise in the `done` of `s2`. Before, only the scheduler the slot named could cut:
+  the release waited inside `s2`, so the stop of `s` never ended, `schedulerBusy s` stayed `True` and
+  `done` was never called. A stop of `s2` itself cancels the lent wait in its sweep (§9.8.14 (d) step
+  1), before any deadline. Fixtures: `run/SchedulerStopLent` (only `s` stops: its deadline cuts the
+  release, `done` is told 1), `run/SchedulerStopLentBoth` (both stop: the sweep of `s2` ends the
+  release, each `done` is told 0).
 - **`soon` work** queued from under a scheduler goes on that scheduler's queue and is dropped once
   the scheduler has stopped, as the program's is. `fromHost` and `onTurn` are the program
   scheduler's: a wake under a scheduler always goes through its `run`.
@@ -2840,6 +2988,78 @@ pub elapsed : ⊤ → Float                  -- impure: milliseconds since a sta
   the host's `performance.now()` answer 5.5, 10.25, 7 and 12, and `elapsed` answers 5.5, 10.25,
   10.25 and 12.
 
+*Amended 2026-11-24 (#2022; the owner's decision of 2026-11-05 on #1988: "specify per public API. A
+typed failure for an unrepresentable deadline supplied from outside, and saturation only where it is
+already promised").* **No arithmetic of a clock leaves the `Int` range.** `L` is 9007199254740991,
+2⁵³ − 1: the last millisecond that an `Int` holds, and the longest `Duration`. Before this
+amendment a virtual clock added with no bound: `Clock.virtual L`, then an `adjust` of 2 ms, read
+9007199254740992, a number that is not an `Int`.
+
+```elm
+-- core/Clock.beni
+pub type AdjustError
+    = TooFar Duration                    -- how far the clock can still move
+pub adjust : Virtual, Duration → Result AdjustError ⊤
+```
+
+- **`Duration` saturates, and this section now says so.** A count, a sum or a product past the
+  longest duration is the longest duration, `L` ms. `core/Duration.beni` promises it and
+  `run/DurationSaturates` pins it (#1992). This is the saturation that the decision calls
+  "already promised". No other function here gets saturation.
+- **The range of a reading.** `Clock.virtual t` takes each `Int`, a negative one included: a time
+  before 1970 is a time. A virtual clock reads only whole numbers from −`L` to `L`, because
+  `adjust` is the only operation that moves one.
+- **`Clock.adjust v d` answers a `Result`.** The new reading is a deadline that the caller
+  supplies. When the reading plus `d` is at most `L`, `adjust` moves the clock as this section
+  says and answers `Ok ⊤`. When the sum is more than `L`, no `Int` holds the new reading. The
+  answer is then `Err (TooFar left)`. `left` is `L` minus the reading: how far the clock can
+  still move.
+- **A failed `adjust` does not move the clock.** The reading and the sleepers stay as they were,
+  and no sleeper wakes. The call settles first, as each `adjust` but `zero` does. It tests the
+  reading after that settle, because a fiber that ran in the settle can move the clock.
+  `adjust v left` then moves the clock to `L`, its last reading. An `adjust` of `zero` answers
+  `Ok ⊤` on each clock, a clock that reads `L` included.
+- **The test comes before the sum**, and the test stays in the range also. A reading at or below 0
+  has room for each duration, because a duration is at most `L`. Above 0, the test is
+  `d > L − reading`. For a negative reading, `L − reading` is itself past `L`, so the sign is
+  tested first.
+- **A call of `adjust` as a statement is refused** (`statement_not_unit`), because its value is a
+  `Result`. A test whose times are far from `L` writes `_ = Clock.adjust v d`, as the example of
+  this section does.
+- **`Metadata.elapsed` and a log span's time** are differences of two readings. A difference can
+  be more than `L`: a clock that began at −`L` can read 10. §17.8 and §17.11 give each its answer.
+- **A wait whose wake time is past `L` never wakes.** *Added 2026-11-27 (#2022; Jayson's answer
+  of 2026-11-25 to the dashboard question `clock-int-range-q1`: "It never wakes").* A sleeper's
+  wake time is the reading plus the duration. That time is internal: no caller supplies it as a
+  value, so the decision above did not settle it. When the sum is more than `L`, no `Int` holds
+  the wake time, and the clock never reads it, because `adjust` refuses each move past `L`. The
+  wait is then never due.
+  - **`Task.sleep` does not fail, and its type does not change.** The fiber waits until it is
+    cancelled, as a fiber that waits on a `Task.never` does. The cancel ends the wait and runs
+    the fiber's cleanup. A program whose last fiber waits so can never wake (§17.10).
+  - **The test comes before the sum.** It is the test of `adjust`: a reading at or below 0 has
+    room for each duration, and above 0 the test is `d > L − reading`. The kernel computes no
+    wake time past `L`, and it does not put such a wait in the list of sleepers.
+  - **Each wait on a virtual clock is a `Task.sleep`**, so this holds for each of them: the timer
+    of `Task.timeout` (§17.7), the delay that `Task.retry` and `Task.repeat` sleep (§17.8), and a
+    platform's `Time.sleep`.
+  - **What does not change.** A wait due at `L` wakes when the clock reads `L`. A wait of `zero`
+    returns at once, also on a clock that reads `L`. The real clock has no such sum: its wait is
+    a chain of host timers.
+  - **What a program saw before.** Before the first part of this amendment (2026-11-24) the clock
+    moved past `L`, and a sleeper due 1 ms after `L` woke at the reading 9007199254740992. Since
+    that part, `adjust` refuses that move, so such a sleeper did not wake. The kernel still
+    computed its wake time, with no bound, and kept it in the list of sleepers. This part states
+    the answer and removes that sum. No `run/` program can see the difference between the two
+    parts.
+- **Fixtures.** `run/VirtualClockAdjustTooFar`: a clock at `L` − 5 refuses 6 ms with
+  `TooFar (5 ms)` and still reads `L` − 5, a sleeper due at `L` − 3 did not wake, 5 ms then moves
+  the clock to `L` and wakes it, each later `adjust` but `zero` is `TooFar zero`, and a clock at
+  −`L` moves by `L` twice. `run/VirtualClockSleepPastEnd`: on a clock at `L` − 5, a sleep of 5 ms
+  wakes at `L`; a sleep of 6 ms does not wake, `Task.poll` gives `Nothing`, and a cancel ends it
+  and runs its release; a `timeout` of 6 ms around work that ends at `L` gives `Just` its value;
+  a `repeat` with a delay of 6 ms runs its work one time; a sleep of `zero` at `L` returns.
+
 ### 17.7 Structured combinators (P3)
 
 ```elm
@@ -2928,6 +3148,12 @@ clock — the one reading that does not depend on how fast a timer fires. A chil
 `Maybe` (report 23 §0.2 row 6), and `Maybe.withDefault` is `timeoutOrElse`. HTTP's own per-request
 `timeout` (`boundary.md` §9.8.12) stays: it answers `Error.Timeout`, this cancels the fiber, which
 aborts the request through its canceller; `Http`'s doc says which to reach for.
+
+*Amended 2026-11-27 (#2022).* **On a virtual clock, a `d` that ends past the clock's last reading
+never passes.** The timer of `timeout` is a `Task.sleep d`, and a wait whose wake time is past
+9007199254740991 never wakes (§17.6, amended the same day). So `timeout` then puts no limit on
+`work`: when `work` returns, the answer is `Just` its value, and the timer is cancelled as each
+timer is. `timeout` gets no typed failure and no new case. Fixture: `run/VirtualClockSleepPastEnd`.
 
 **Fixtures** (report 23 rows 25–33 under these names, both builds): `run/ParBoth`,
 `run/ParChildCancelled`, `run/ParOkFailCancelsSibling`, `run/ForEachOrder`, `run/ForEachBounded`
@@ -3153,6 +3379,45 @@ three runs, then the last `Err`); `run/RetryNotOnCancel` (row 35: a cancelled at
 retried, and the caller is cancelled); `run/RepeatWhile`; page `browser/tea/RetryRequest` (a faked
 service failing twice; `advance` through the backoff).
 
+*Amended 2026-11-24 (#2022; the owner's decision of 2026-11-05 on #1988: saturation only where it
+is already promised).* **A schedule's times are `Duration`s, and `Duration` promises saturation**
+(§17.6, amended the same day). So a schedule and its runner compute each time with `Duration`'s
+own operations, and no step leaves the `Int` range. `L` is 9007199254740991, the longest duration
+in milliseconds.
+
+- **`fixed`.** Its state is three durations: the interval, the `elapsed` of its first step
+  (`start`), and the time when the run it last asked for was due (`lastRun`). `lastRun` is a
+  `Duration.sum`, so it is at most `L`.
+- **`fixed`'s test "more than one interval behind"** is `elapsed − lastRun > interval`. That is a
+  difference of two durations, which is in range. It was `elapsed > lastRun + interval`, a sum
+  with no bound. For each `lastRun` that fits, the two tests agree. A `lastRun` that saturated is
+  a time that no `elapsed` passes, and both tests say no.
+- **`fixed`'s delay** is the time to the next multiple of the interval from `start`. When
+  `elapsed` is before `start`, that delay is the interval plus the remainder, which is more than
+  one interval. A step can see an earlier `elapsed`: `Schedule.step` takes metadata that a program
+  writes, and the real clock can go back. That sum is a `Duration.sum` also, so a delay past `L`
+  is `L`. Before this amendment, `fixed (millis L)` stepped at 5 ms and then at 0 ms answered a
+  delay of 9007199254740996 ms, a `Duration` longer than the longest.
+- **`Metadata.elapsed`**, which `retry` and `repeat` make, is the time from the reading at the
+  start of the first run to the reading now, on the running fiber's clock. It is `zero` when the
+  reading now is not later, as before (`Duration.millis` of a negative count). It is the longest
+  duration when the difference is more than `L`. A virtual clock that began at −`L` and reads 10
+  ran for more than `L` milliseconds. The runner tests before it subtracts. A start at or above 0
+  leaves a difference that fits. For a start below 0 the test is `now > L + start`.
+- **The delay that a runner sleeps** *(added 2026-11-27)* is a `Task.sleep` on the running
+  fiber's clock. On a virtual clock, a delay that ends past `L` is a wait that never wakes
+  (§17.6). `retry` and `repeat` then do not run `work` again, and they end only when their fiber
+  is cancelled. `run/VirtualClockSleepPastEnd` pins it for `repeat`: with a delay of 6 ms on a
+  clock at `L` − 5, the work runs one time.
+- **Nothing else in `Schedule` adds times with no bound.** `delays` sums with `Duration.sum`,
+  `fibonacci` also, `exponential` and `jittered` go through `Duration.times`, and `concat`'s
+  shift subtracts one duration from another.
+- **Fixtures.** `run/ScheduleFixedLongest` (pure, through `step`: the delay above is `L`; an
+  interval of 100 ms with `start` 50 and `elapsed` 20 still waits 130 ms; a schedule whose
+  `lastRun` saturated is not behind). `run/RepeatElapsedLongest` (on a virtual clock that begins
+  at −`L`: a schedule that prints `elapsed` sees `L` at the reading 0 and `L` again at 10, where
+  it saw 9007199254741000).
+
 ### 17.9 `Semaphore`, `Queue`, `Latch` (P5)
 
 ```elm
@@ -3309,8 +3574,10 @@ another), `run/SemaphoreHandoffCancelled` (point 3), `run/SemaphoreReleaseUnmatc
 `run/SemaphoreOversizeThenResize` (an oversize holder counts `n`, so a `resize` and its `release`
 leave the true free count), `run/SemaphoreTryNegativeSize` (a try on a semaphore made or resized
 below 0 answers `Nothing`), `run/SemaphoreMiddleCancelled` (a waiter cancelled in the middle of
-the queue leaves it, and those on either side are served in order) and `run/SemaphoreTryCancelled`
-(a holder cancelled inside `tryWithPermits` gives its permits back).
+the queue leaves it, and those on either side are served in order), `run/SemaphoreTryCancelled`
+(a holder cancelled inside `tryWithPermits` gives its permits back) and
+`run/SemaphoreHandoffStoppedScheduler` (point 3 under a scheduler's stop: §17.9 point 7's
+amendment of 2026-11-05).
 
 *Amended 2026-10-26 (#1040): `Queue` and `Latch` as built.* Both modules are beni over
 `Task.callback` and `Task.resume`, with no `foreign`. A queue keeps its takers and its parked
@@ -3369,12 +3636,30 @@ The text above left eight points open. They are settled as follows.
    ended queue does not answer `Nothing` or `[]`: a take that would get that waits, and so does a
    parked taker. When the count drops to 0 — the handed taker runs, or gives its values back — the
    waiting takers are served, in order, with what is held then. So a value given back after the
-   `end` goes to the next taker, and no taker sees the end while a value can still return. A
-   taker resumed through a scheduler that has stopped for good is cancelled by the kernel without
-   its canceller (§17.5's amendment, *a stopped scheduler is a dead end*), so its values are lost
-   and its hand-off is never settled. The stop cancels, and so runs the canceller of, every taker
-   it can interrupt. Only a taker parked where it cannot be interrupted, in a release or an
-   `uninterruptible` region, and left there when the stop's deadline passed, can be resumed so.
+   `end` goes to the next taker, and no taker sees the end while a value can still return.
+   *Amended 2026-11-05 (#1051). This withdraws the text of 2026-10-26, which said that a taker
+   on a stopped scheduler, parked where the stop cannot interrupt it, loses the values handed to
+   it. The text was written from the code with no fixture. A fixture shows that this does not
+   happen:* **a scheduler's stop never loses a hand-off.**
+   - The stop cancels every taker that it can interrupt, and so runs each canceller (point 2).
+   - At the deadline, a taker parked inside a finaliser has its wait cancelled, and its canceller
+     runs too (`boundary.md` §9.8.14 (f)). So the values go to the next taker.
+   - The deadline does not cut a taker in an `uninterruptible` region, or in a `bracket` release
+     that runs after its use returned. That taker keeps its scheduler from stopping for good,
+     because a scheduler stops for good only when every fiber of it has ended (§17.5's
+     amendment). Its scheduler's queue still drains while the scheduler tears down. So a
+     hand-off from another scheduler resumes the taker through that queue, and the taker runs
+     with the values. The stop's `done` waits for it, as for any uninterruptible region
+     (`boundary.md` §9.8.14 (a)).
+   - A release that waits inside `withScheduler` of another scheduler is not cut by the
+     deadline of its own scheduler (#2093). The stop then waits for that release too, but no
+     value is lost.
+
+   So no parked taker reaches §17.5's dead end. Only a fiber that the scheduler does not count,
+   such as one started after the scheduler stopped for good, is resumed through it. And even
+   there, a fiber that is masked or unwinding goes on with its value. `Semaphore`'s hand-off is
+   the same, for permits. `run/QueueHandoffStoppedScheduler` and
+   `run/SemaphoreHandoffStoppedScheduler` pin each case.
 8. **`Latch`'s waiters are released in the order they began to wait.** A waiter cancelled while
    it waits is taken off the list. `open` and `release` take the whole list at once and start a
    new one. So a fiber that begins to wait at a latch closed again in the same turn waits for the
@@ -3383,8 +3668,9 @@ The text above left eight points open. They are settled as follows.
 Fixtures, besides the eight the text above lists: `run/QueueHandoffCancelled` (point 2),
 `run/QueueOfferAcceptedCancelled` (point 3), `run/QueueTakeNoJump` (point 1),
 `run/QueueTakeUnderTimeout` (point 2, under `timeout` on a virtual clock and under `race`),
-`run/QueueEndAfterHandoffCancelled` (points 2 and 7 together) and `run/CancelManyWaitersQueue`
-(400 000 takers cancelled at once).
+`run/QueueEndAfterHandoffCancelled` (points 2 and 7 together), `run/CancelManyWaitersQueue`
+(400 000 takers cancelled at once) and `run/QueueHandoffStoppedScheduler` (point 7's amendment of
+2026-11-05).
 `run/QueueTakeAllTakeN` carries point 5, and `run/QueueEndWakesOfferers` carries point 4's
 `end`. The retained-heap check of `bench/fiber` that the text above names is not part of this
 work (the owner, 2026-10-26, #1040).
@@ -3596,6 +3882,27 @@ rules, and the open question of the context of a message that a body sends.
 *Amended 2026-10-23 (#818; the owner, Cesar, dashboard `node-log-q4`):* that question is decided.
 A message's `update` has the program's log context, whoever sends the message. So the lines that
 it writes, and the commands that it makes, have only what its own arm sets.
+
+*Amended 2026-11-24 (#2022): a span's time is a length of time.* `L` is 9007199254740991, the
+longest duration in milliseconds. The milliseconds of a log span in `Entry.spans` are the time
+from the reading when the span began to the reading when the line is written. They follow
+`Duration`'s rule (§17.6): never negative, and at most `L`. Before this amendment they were
+`now − began` with no bound, and that difference can leave the `Int` range in each direction. A
+virtual clock reads each `Int` from −`L` to `L`. A program can also write a line on a different
+clock from the one its span began on (`Log.span` around `Clock.run`). So a span that began at the
+reading −`L` printed 9007199254741000 ms at the reading 10. The two changes:
+
+- **A difference past `L` is `L`.** `Log` tests before it subtracts, as `retry`'s `elapsed` does
+  (§17.8).
+- **A reading now that is before the span's start gives 0**, where it gave a negative number. A
+  host clock that goes back, or a change of clock inside the span, makes such a reading. A negative
+  time since a start has no meaning, and `Clock.elapsed` already holds the same rule (§17.6: "a
+  duration is never negative").
+
+`Entry.time` is a reading, not a difference, and does not change. Fixture:
+`run/LogSpanLongest` (a span that begins at −`L` on a virtual clock: `L` ms at the reading 0 and
+at the reading 10; a span that begins at 500 and writes a line on a clock that reads 200: 0 ms; a
+span from a clock at −`L` to a clock at `L`: `L` ms, and the other way round: 0 ms).
 
 ### 17.12 Choices this section made, for the owner to see
 

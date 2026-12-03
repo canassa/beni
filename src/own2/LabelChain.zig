@@ -7,42 +7,46 @@
 //! Obligations kept here: none of §2.14's directly.
 
 const std = @import("std");
+const SlotWords = @import("SlotWords.zig");
 const Ids = @import("Ids.zig");
 const Forest = @import("Forest.zig");
 const Contract = @import("Contract.zig");
 const RowEnv = @import("RowEnv.zig");
 const Value = @import("Value.zig");
+const AltCodes = @import("AltCodes.zig");
 
 const Allocator = std.mem.Allocator;
 const Error = Value.Error;
 
-/// What the chain reads of an evaluation: its frame, the walk's virtual
-/// calls (`(call, label)` → the virtual call applying it) and the contracts.
+/// What the chain reads of an evaluation: its frame, the virtual calls it
+/// applies (`Relation.Eval.known`, `applied`) and the contracts. A label
+/// here is a position in a contract this evaluation reads, so all of it is
+/// the evaluation's and none outlives it.
 pub const Chain = struct {
     f: *Value.Frame,
-    virt: *const Ids.FixedDict(2),
+    known: *const Ids.FixedDict(2),
+    alts: *const AltCodes.Table,
+    applied: *const std.ArrayList([2]u32),
     contracts: *Contract.Table,
     arena: Allocator,
 };
 
-/// The walk's call a virtual call applies a label of: `(call, label)`.
+/// The call a virtual call applies a label of: `(call, label)`. Null for a
+/// walk's call, and for a virtual call this evaluation does not apply.
 pub fn virtualOuter(c: Chain, q: u32) ?[2]u32 {
-    const it = c.virt.keys.items;
-    var i: usize = 0;
-    while (i + 1 < it.len) : (i += 2) {
-        if (c.virt.values.items[i / 2] == q) return .{ it[i], it[i + 1] };
-    }
-    return null;
+    if (q >= c.applied.items.len or c.applied.items[q][0] == Ids.none_int) return null;
+    return c.applied.items[q];
 }
 
 /// The label of `(call, label)` pair `o`.
-fn labelAt(c: Chain, o: [2]u32) Contract.Label {
+pub fn labelAt(c: Chain, o: [2]u32) Contract.Label {
     return c.contracts.labelsOf(c.contracts.head(c.f.calls.items[o[0]].contract).labels)[o[1]];
 }
 
 /// Whether call `q` is a known code's run by a label that calls it many
 /// times (`calls` many), at any level outward (§2.11.3, #1721).
 pub fn outwardMany(c: Chain, q: u32) bool {
+    if (@import("Mutate.zig").on(.outward_many_off)) return false;
     var cur = q;
     while (c.f.calls.items[cur].virtual) {
         const o = virtualOuter(c, cur) orelse return false;
@@ -50,7 +54,7 @@ pub fn outwardMany(c: Chain, q: u32) bool {
         if (lab.calls == .many) return true;
         // Labels of one function slot add up: `two h = ( h ⊤, h ⊤ )`.
         for (c.contracts.labelsOf(c.contracts.head(c.f.calls.items[o[0]].contract).labels), 0..) |x, li| {
-            if (li != o[1] and x.j == lab.j and x.slot == lab.slot and x.calls != .none) return true;
+            if (li != o[1] and x.j == lab.j and x.slot == lab.slot and x.calls != .none and !@import("Mutate.zig").on(.labels_add_up_off)) return true;
         }
         cur = o[0];
     }
@@ -103,11 +107,9 @@ pub fn supplyLevels(c: Chain, q: u32, k: u32, words: []const u32, out: *std.Arra
                 for (es.items.items) |rs| for (rs.arrivals) |a| {
                     if (a.kind != .param or a.j >= own) continue;
                     const at = es.wordsOf(rs);
-                    const nw: []const u32 = if (std.mem.startsWith(u32, kw.words, at))
-                        try std.mem.concat(c.arena, u32, &.{ f.slots.relWords(a.slot), kw.words[at.len..] })
-                    else if (std.mem.startsWith(u32, at, kw.words)) f.slots.relWords(a.slot) else continue;
+                    const nw: []const u32 = if (SlotWords.under(f.places, at, kw.words)) |n| try std.mem.concat(c.arena, u32, &.{ f.slots.relWords(a.slot), kw.words[n..] }) else if (SlotWords.under(f.places, kw.words, at) != null) f.slots.relWords(a.slot) else continue;
                     const seen = for (next.items) |n| {
-                        if (n.k == a.j and std.mem.eql(u32, n.words, nw)) break true;
+                        if (n.k == a.j and SlotWords.same(n.words, nw)) break true;
                     } else false;
                     if (!seen) try next.append(gpa, .{ .call = o[0], .lab = lab, .k = a.j, .words = nw });
                 };
@@ -126,14 +128,9 @@ pub fn keptOutward(c: Chain, q: u32, k: u32, words: []const u32) Error!bool {
     defer lvs.deinit(c.f.gpa);
     try supplyLevels(c, q, k, words, &lvs);
     for (lvs.items) |lv| for (c.contracts.suppliesOf(lv.lab.supplies)) |su| if (su.k == lv.k) {
-        for (c.contracts.effectsOf(su.kept)) |kp| if (overlaps(lv.words, c.f.slots.relWords(kp.slot))) return true;
+        for (c.contracts.effectsOf(su.kept)) |kp| if (SlotWords.overlaps(c.f.places, lv.words, c.f.slots.relWords(kp.slot))) return true;
     };
     return false;
-}
-
-/// Whether one of two slots' words is a prefix of the other's.
-pub fn overlaps(a: []const u32, b: []const u32) bool {
-    return std.mem.startsWith(u32, a, b) or std.mem.startsWith(u32, b, a);
 }
 
 /// Every entry of tree `root`, in the canonical order, in the chain's arena.

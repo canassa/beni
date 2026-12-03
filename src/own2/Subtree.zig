@@ -11,7 +11,9 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
+const PastPayload = @import("PastPayload.zig");
 const Place = @import("Place.zig");
+const SlotWords = @import("SlotWords.zig");
 const Slots = @import("Slots.zig");
 const Trees = @import("Trees.zig");
 
@@ -28,11 +30,28 @@ const empty = Slots.empty;
 /// them (a type variable's or an opaque place). A plain one is as it is.
 pub fn readAt(places: *const Place.Table, a: Trees.Arrival, slot: PathId, open: bool) Trees.Arrival {
     var x = a;
-    if (open) x.deep = switch (places.kind(places.pathPlace(slot))) {
+    if (@import("Mutate.zig").on(.read_at_shallow)) x.deep = false else if (open) x.deep = switch (places.kind(places.pathPlace(slot))) {
         .@"var" => true,
         .@"opaque" => a.deep,
         else => false,
     };
+    return x;
+}
+
+/// Arrival `a` read at caller slot `slot` when that slot stands at a family's payload:
+/// all of it, deep, at no suffix, since a word there says no depth (§2.1, *The exit
+/// rule*). Null off a payload, where the words do say it.
+pub fn wholeAt(places: *const Place.Table, a: Trees.Arrival, slot: PathId) ?Trees.Arrival {
+    if (@import("Mutate.zig").on(.payload_arrival_exact) or !PastPayload.payload(places, places.pathPlace(slot))) return null;
+    var x = a;
+    x.deep = true;
+    return x;
+}
+
+/// A caller's slot in a row is that slot of the argument, by structure (§2.1).
+pub fn inRow(t: *const Table, a: Trees.Arrival, suffix: []const u32) Trees.Arrival {
+    var x = a;
+    if (suffix.len != 0 and a.kind != .fresh and a.kind != .top and a.kind != .host and a.kind != .shared and SlotWords.endsInRow(t.relWords(a.slot))) x.deep = false;
     return x;
 }
 
@@ -189,6 +208,7 @@ pub fn without(t: *Table, gpa: Allocator, account: *Ids.Account, places: *Place.
 /// other at or below which something holds an object. Never by writing
 /// out `below(p)`. An exclusion is read against explicit slots only.
 pub fn meetIn(t: *Table, gpa: Allocator, account: *Ids.Account, places: *Place.Table, a: SetId, b: SetId) Error!bool {
+    if (@import("Mutate.zig").on(.meet_in_never)) return false;
     if (!symbolic(t, a) and !symbolic(t, b)) return t.meet(account, a, b);
     if (a == empty or b == empty) return false;
     if (a == b) return true;

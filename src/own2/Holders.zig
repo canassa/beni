@@ -37,6 +37,8 @@ pub const Key = [3]u32;
 /// holds no target, and a target that may be one is refused `escaped`.
 pub const Facts = struct {
     unknown: bool = false,
+    /// `unknown`, and not by a label's answer alone: a need cannot say it (§2.11.3).
+    top: bool = false,
     param: bool = false,
     host: bool = false,
     /// The first call that lent an object here (§2.13.7), else `none`.
@@ -44,14 +46,17 @@ pub const Facts = struct {
     shared: [2]u32 = .{ none, none },
 
     pub fn join(a: *Facts, b: Facts) void {
-        a.* = .{ .unknown = a.unknown or b.unknown, .param = a.param or b.param, .host = a.host or b.host, .loan = @min(a.loan, b.loan), .shared = leastShared(a.shared, b.shared) };
+        a.* = .{ .unknown = a.unknown or b.unknown, .top = a.top or b.top, .param = a.param or b.param, .host = a.host or b.host, .loan = @min(a.loan, b.loan), .shared = leastShared(a.shared, b.shared) };
     }
 };
 
 /// The callee of call `q` and its first argument, as instructions.
 pub fn calleeAndCell(f: *const Value.Frame, q: u32) [2]u32 {
     const c = f.calls.items[q];
-    return .{ c.head, if (c.arg_insts.len != 0) c.arg_insts[0] else none };
+    // A code handed as a value: the reference it was made at, or the call that runs it.
+    const made = if (c.virtual) f.val(c.callee_val).site else none;
+    const named = if (c.head != none) c.head else if (made != none) made else c.inst;
+    return .{ named, if (c.arg_insts.len != 0) c.arg_insts[0] else none };
 }
 
 /// Conditions gathered (§2.9.4): each met condition's occurrences appended,
@@ -211,7 +216,10 @@ pub const Keys = struct {
                     // A slot behind a `◆` where the frame names nothing: with
                     // no slot state, what a store put there (§2.13.7, #1977).
                     .call, .supply => if (w.span.items[at][0] == w.span.items[at][1] and !l.at_pos) for (f.slots.elems(l.slots)) |s| {
-                        if (!Slots.isNot(s) and Cells.behindCell(f.places, Slots.pathOf(s))) fx.unknown = true;
+                        if (!Slots.isNot(s) and Cells.behindCell(f.places, Slots.pathOf(s))) {
+                            fx.unknown = true;
+                            fx.top = true;
+                        }
                     },
                 },
                 .site => if (mode == .runs) try acc.append(g, .{ 1, l.atom, 0 }),
@@ -220,8 +228,12 @@ pub const Keys = struct {
                     fx.shared = leastShared(fx.shared, .{ l.atom, l.extra });
                     if (mode == .runs) try acc.append(g, .{ 3, l.atom, l.extra });
                 },
-                .answer, .top => fx.unknown = true,
-                .loan => fx = .{ .unknown = true, .param = fx.param, .host = fx.host, .loan = @min(fx.loan, l.extra), .shared = fx.shared },
+                .answer => fx.unknown = true,
+                .top => {
+                    fx.unknown = true;
+                    fx.top = true;
+                },
+                .loan => fx = .{ .unknown = true, .top = true, .param = fx.param, .host = fx.host, .loan = @min(fx.loan, l.extra), .shared = fx.shared },
                 .host => fx.host = true,
                 .recons => unreachable,
             }
@@ -325,7 +337,15 @@ const Walker = struct {
         const start: u32 = @intCast(w.kids.items.len);
         const l = e.f.leafAt(li);
         // Each kid once under its route set (§2.3.5, *a key's leaf*): a key is not a route.
-        if (l.kind == .ref and e.expandable(l)) try e.expandRouted(li, &w.kids);
+        // A call that answers only fresh objects keys its subtree as its atom (§7.6 item 6), but at a
+        // slot behind a `◆`, which `close` reads when the expansion names nothing there.
+        if (l.kind == .ref and e.expandable(l)) {
+            var atom = try e.freshOnlyAtom(l);
+            for (e.f.slots.elems(l.slots)) |s| if (!Slots.isNot(s) and Cells.behindCell(e.f.places, Slots.pathOf(s))) {
+                atom = null;
+            };
+            if (atom) |x| try w.kids.append(g, x) else try e.expandRouted(li, &w.kids);
+        }
         try w.span.append(g, .{ start, @intCast(w.kids.items.len) });
         try k.grow(g, e.f.leaves.items.len);
         try w.frames.append(g, .{ .at = at, .next = start });
@@ -417,7 +437,7 @@ pub const Escapes = struct {
         const ks = try keys.of(ev, t);
         x.query += 1;
         const q: Query = .{ .x = x, .ev = ev, .regions = regions, .escs = escs, .t = t, .point = point, .call = call, .relied = relied };
-        if (x.unknown_bucket != none) if (try q.in(x.unknown_bucket)) return true;
+        if (!@import("Mutate.zig").on(.escape_unknown_off)) if (x.unknown_bucket != none) if (try q.in(x.unknown_bucket)) return true;
         if (ks.unknown) {
             for (0..x.runs.items.len) |b| if (try q.in(@intCast(b))) return true;
             return false;
@@ -430,7 +450,7 @@ pub const Escapes = struct {
             }
             if (x.bucket.get(k)) |b| if (try q.in(b)) return true;
         }
-        if (params) for (x.params.items) |b| if (try q.in(b)) return true;
+        if (!@import("Mutate.zig").on(.escape_params_off)) if (params) for (x.params.items) |b| if (try q.in(b)) return true;
         return false;
     }
 
@@ -590,6 +610,7 @@ pub const Operands = struct {
     /// parameter's untagged target and the others are aggregated (`T(t)`
     /// then joins `relied` through one that answers `under`).
     pub fn judged(x: *Operands, ev: *Relation.Eval, keys: *Keys, call: u32, j: u32, t: u32, relied: *Gather, out: *std.ArrayList(u32)) Error!bool {
+        if (@import("Mutate.zig").on(.operands_judged_off)) return false;
         const g = ev.gpa();
         const f = ev.f;
         const run = try x.make(ev, keys, call);

@@ -41,6 +41,7 @@ const Slots = @import("Slots.zig");
 const Subtree = @import("Subtree.zig");
 const Contract = @import("Contract.zig");
 const RowEnv = @import("RowEnv.zig");
+const AnsOcc = @import("AnsOcc.zig");
 const Ast = @import("../parse/Ast.zig");
 
 pub const Error = Ids.ChargeError;
@@ -63,13 +64,16 @@ pub const Signature = struct {
 pub const Env = RowEnv.Env;
 
 /// The pessimistic contract (§2.10): every argument read and escaped deep,
-/// the result `⊤` (a `foreign`'s `host`, §2.10), not separated.
+/// the result `⊤`, or `host` for a `foreign` (§2.10) or a called top-level
+/// value (§2.11.1), not separated.
 pub fn pessimistic(env: Env, arity: u32, host: bool) Error!Contract.Id {
     var d: Draft = .{ .arity = arity, .flags = .{ .returns = true, .pessimistic = true } };
     for (0..arity) |j| {
         _ = try Draft.addEffect(&d.reads, env.arena, .{ .j = @intCast(j), .slot = Slots.root, .deep = true });
+        if (@import("Mutate.zig").on(.pessimistic_no_escape)) continue;
         _ = try Draft.addEffect(&d.escapes, env.arena, .{ .j = @intCast(j), .slot = Slots.root, .deep = true });
     }
+    if (@import("Mutate.zig").on(.pessimistic_res_empty)) return env.commit(&d);
     try Draft.markOpen(&d.res, env.arena, Slots.root);
     _ = try Draft.addArrival(&d.res, env.arena, Slots.root, .{ .kind = if (host) .host else .top });
     d.res_cond = .unprovable;
@@ -80,13 +84,14 @@ pub fn pessimistic(env: Env, arity: u32, host: bool) Error!Contract.Id {
 /// result crossing, nothing written.
 pub fn comparison(env: Env, arity: u32) Error!Contract.Id {
     var d: Draft = .{ .arity = arity, .flags = .{ .returns = true, .cross = true } };
+    if (@import("Mutate.zig").on(.comparison_row_no_reads)) return env.commit(&d);
     for (0..arity) |j| _ = try Draft.addEffect(&d.reads, env.arena, .{ .j = @intCast(j), .slot = Slots.root, .deep = true });
     return env.commit(&d);
 }
 
 /// A constructor used as a function (§2.13.1): the result's `C#k` is
 /// argument `k`, slot for slot; a constructor duplicates nothing.
-pub fn ctor(env: Env, sig: Signature, ordinal: u32) Error!Contract.Id {
+pub fn ctor(env: Env, sig: Signature, ordinal: u32, ranks: []const u32) Error!Contract.Id {
     var d: Draft = .{ .arity = @intCast(sig.params.len), .flags = .{ .returns = true } };
     const r = try env.root(sig.result);
     d.flags.cross = !Slots.holdsAny(env.places, r);
@@ -94,10 +99,10 @@ pub fn ctor(env: Env, sig: Signature, ordinal: u32) Error!Contract.Id {
     for (sig.params, 0..) |p, k| {
         const from = try env.root(p.place);
         _ = try Draft.addEffect(&d.reads, env.arena, .{ .j = @intCast(k), .slot = Slots.root, .deep = true });
-        const st: Place.Step = if (env.places.kind(sig.result) == .record) blk: {
-            const steps = env.places.steps(sig.result).steps;
-            break :blk if (k < steps.len) steps[k] else continue;
-        } else try env.places.ctorStep(env.gpa, env.account, ordinal, @intCast(k));
+        const st: Place.Step = if (env.places.kind(sig.result) == .record)
+            (if (k < ranks.len) try Place.Step.field(env.account, ranks[k]) else continue)
+        else
+            try env.places.ctorStep(env.gpa, env.account, ordinal, @intCast(k));
         const at = (try env.places.extend(env.gpa, .growth(env.account), r, st)) orelse continue;
         try env.identity(&d, at, @intCast(k), from);
         for (env.slots.items(try Subtree.belowAll(env.slots, env.gpa, env.account, env.places, from))) |s| {
@@ -119,6 +124,8 @@ pub fn fromWords(env: Env, sig: Signature) Error!Contract.Id {
     const rw = sig.result_words;
     var exclusive = true;
     var known_result = false;
+    // A `once taken stored` callback's answer, put back at `[*]`.
+    var taken_answer: ?u64 = null;
     for (sig.params, 0..) |p, k| {
         const j: u32 = @intCast(k);
         const from = try env.root(p.place);
@@ -161,8 +168,9 @@ pub fn fromWords(env: Env, sig: Signature) Error!Contract.Id {
                 // the caller (`Eval.takenOccs`), the origin marking it.
                 if (Env.has(ws, .stored)) if (try env.places.extend(env.gpa, .growth(env.account), r, Place.Step.elem)) |re| {
                     _ = try Draft.addWide(&d.res, env.arena, try env.rel(re), .{ .kind = .cb, .j = li, .slot = Slots.root });
+                    if (Env.has(ws, .once)) taken_answer = AnsOcc.occ(j, Slots.root, 0);
                 };
-                exclusive = false;
+                if (taken_answer == null) exclusive = false;
                 continue;
             };
             // A callback of a row: called by the row's own code, which the
@@ -289,5 +297,13 @@ pub fn fromWords(env: Env, sig: Signature) Error!Contract.Id {
         for (d.res.items.items) |s| if (s.node == 0) if (s.a.kind == .param) try occs.append(env.arena, if (s.a.deep) Contract.occDeep(Contract.occ(s.a.j, s.a.slot)) else Contract.occ(s.a.j, s.a.slot));
         d.res_cond = try Contract.Cond.of(env.account, occs.items);
     }
+    // `π1` with one element replaced by the answer: separated where `π1` is
+    // and the callback answers parts of its element or fresh objects
+    // (§2.11.3 item 3, *a taken row's answer*).
+    if (taken_answer) |ta| if (!d.res_cond.no) {
+        var one = [1]u64{ta};
+        d.res_read = try Contract.Cond.conj(env.arena, env.account, d.res_cond, try Contract.Cond.of(env.account, &one));
+        d.res_cond = .unprovable;
+    };
     return env.commit(&d);
 }

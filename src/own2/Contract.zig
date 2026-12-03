@@ -4,13 +4,13 @@
 //! in one table of flat runs; a contract is a record of ranges, immutable
 //! once committed. A join makes a new contract.
 //!
-//! Obligations kept here: none of §2.14's directly; `within` is §2.12's
-//! validation test.
+//! Obligations kept here: none of §2.14's directly; `within` is §2.12's validation test.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
+const SlotWords = @import("SlotWords.zig");
 const Slots = @import("Slots.zig");
 const Trees = @import("Trees.zig");
 const Normal = @import("Normal.zig");
@@ -48,8 +48,7 @@ pub const sortOccs = Conds.sortOccs;
 pub const ArrivalKind = Trees.ArrivalKind;
 pub const Arrival = Trees.Arrival;
 
-/// A read, write or escape (§2.10): parameter `j`'s slot, `deep` when it
-/// reaches every slot below.
+/// A read, write or escape (§2.10): parameter `j`'s slot, `deep` when it reaches every slot below.
 pub const Effect = struct {
     j: u32,
     slot: Rel,
@@ -64,19 +63,21 @@ pub const StoredCond = struct {
     run: Range = .{},
 };
 
-/// A store a caller judges (§2.13.7, *The contents relation*): a value is
-/// stored in the `◆` at parameter `j`'s `slot`, and what that cell holds
-/// escapes at the call unless `cond` holds there.
+/// A store a caller judges (§2.13.7, *The contents relation*): a value is stored in the `◆` at
+/// parameter `j`'s `slot`, and what that cell holds escapes at the call unless `cond` holds there.
 pub const Store = struct { j: u32, slot: Rel, cond: StoredCond };
 
-/// A callback label (§2.11.3): the function slot it calls, its origin
-/// `(module, declaration, offset)`, how often, and its supplies.
+/// A callback label (§2.11.3): the function slot it calls, its origin `(module, declaration, offset)`, how often, its supplies.
 pub const Label = struct {
     j: u32,
     slot: Rel,
     origin: [3]u32,
     calls: Calls = .none,
+    /// The callee lets its answer go: a value that holds it escapes (§2.11.3).
+    answer_left: bool = false,
     supplies: Range = .{},
+    /// The slots of its answer the callee writes (`j` 0, §2.11.3, *a need*), and of its argument `j - 1` the code must keep nothing of (*a need on a supply*).
+    need: Range = .{},
 };
 
 pub const Calls = enum(u8) { none, once, many };
@@ -105,14 +106,18 @@ pub const last_origin: u32 = 1 << 29;
 
 pub const Supply = struct {
     k: u32,
-    /// `res` as a result tree (§2.10, *a contract is a tree of shared
-    /// subtrees*): its root node.
+    /// `res` as a result tree (§2.10, *a contract is a tree of shared subtrees*): its root node.
     res_root: Node = 0,
     kept: Range,
     cond: StoredCond,
-    /// What a write below the supply's root relies on: the callee's own
-    /// claim about what it hands, derived from it (§2.11.3).
+    /// What a write below the supply's root relies on: the callee's own claim about what it hands, derived from it (§2.11.3).
     below: StoredCond = .{},
+    /// A traversal's (§2.11.3, *a traversal's supply*): each run is handed one element of one
+    /// family, each position at most once, and the callee holds none of it after the run.
+    each: bool = false,
+    /// `each`, and the callee reads the family only to hand it over: every
+    /// source is a `taken` row's, by the index obligation (§2.13.6).
+    walk: bool = false,
 };
 
 pub const Flags = packed struct(u8) {
@@ -138,6 +143,8 @@ pub const Head = struct {
     /// `res` as a result tree: its root node.
     res_root: Node = 0,
     res_cond: StoredCond = .{},
+    /// Where `res_cond` is `no`, the result's separation with its labels' answers read (§2.11.3, *a traversal's supply*).
+    res_read: StoredCond = .{ .no = true },
     /// One tree a parameter (`Table.readsOf`).
     reads: Range = .{},
     /// One tree a parameter, as the reads (`Table.writesOf`, §2.11.2 *A
@@ -156,6 +163,7 @@ pub const Draft = struct {
     flags: Flags = .{},
     res: Res = .{},
     res_cond: Cond = .{},
+    res_read: Cond = .unprovable,
     reads: std.ArrayList(Effect) = .empty,
     writes: std.ArrayList(Effect) = .empty,
     req: Cond = .{},
@@ -167,6 +175,7 @@ pub const Draft = struct {
 
     /// A store into the cell at `(j, slot)`, which asks every condition stored there.
     pub fn addStore(d: *Draft, arena: Allocator, account: *Ids.Account, s: DraftStore) Error!void {
+        if (@import("Mutate.zig").on(.contract_no_stores)) return;
         for (d.stores.items) |*x| if (x.j == s.j and x.slot == s.slot) {
             x.cond = try Cond.conj(arena, account, x.cond, s.cond);
             return;
@@ -194,7 +203,9 @@ pub const Draft = struct {
         slot: Rel,
         origin: [3]u32,
         calls: Calls = .none,
+        answer_left: bool = false,
         supplies: std.ArrayList(DraftSupply) = .empty,
+        need: std.ArrayList(Effect) = .empty,
 
         pub fn supplyOf(l: *DraftLabel, arena: Allocator, k: u32) Allocator.Error!*DraftSupply {
             for (l.supplies.items) |*s| if (s.k == k) return s;
@@ -208,6 +219,8 @@ pub const Draft = struct {
         kept: std.ArrayList(Effect) = .empty,
         cond: Cond = .{},
         below: Cond = .{},
+        each: bool = false,
+        walk: bool = false,
     };
 
     /// Every plain arrival at `slot` is open (a type variable's slot).
@@ -292,6 +305,11 @@ pub const Table = struct {
 
     pub fn head(t: *const Table, c: Id) Head {
         return t.heads.items[c];
+    }
+    /// Code `c`'s result separation; `read`: with its labels' answers read.
+    pub fn resCond(t: *const Table, arena: Allocator, c: Id, read: bool) Allocator.Error!Cond {
+        const h = t.heads.items[c];
+        return t.cond(arena, if (read and h.res_cond.no) h.res_read else h.res_cond);
     }
     pub fn calledOf(t: *const Table, c: Id, rel: Rel) ?Id {
         return t.called.get(.{ c, rel });
@@ -426,7 +444,7 @@ pub const Table = struct {
             for (c.sel) |y| {
                 if (y == x or !isDeep(y) or occParam(y) != occParam(x) or (isApart(y) and !isApart(x))) continue;
                 const yw = slots.relWords(occRel(y));
-                if (xw.len < yw.len or !std.mem.eql(u32, yw, xw[0..yw.len])) continue;
+                if (!SlotWords.startsAt(xw, yw)) continue;
                 if (xw.len == yw.len and isDeep(x) and (isApart(x) == isApart(y))) continue;
                 continue :outer;
             }
@@ -498,8 +516,7 @@ pub const Table = struct {
 
     /// The tree of a draft's result, its `cb` arrivals renumbered by
     /// `rank`: its arrivals as entries (sorted by their slots' canonical
-    /// keys, a plain run before an open one), its subtrees and its base
-    /// joined in.
+    /// keys, a plain run before an open one), its subtrees and its base joined in.
     pub fn putRes(t: *Table, gpa: Allocator, slots: *const Slots.Table, r: *const Draft.Res, rank: []const u32) Ids.IndexError!Node {
         var flat: std.ArrayList(Flat) = .empty;
         defer flat.deinit(gpa);
@@ -599,6 +616,7 @@ pub const Table = struct {
         // The result and the supplies name the labels by their sorted order.
         h.res_root = try t.putRes(gpa, slots, &d.res, rank);
         h.res_cond = try t.putCond(gpa, slots, d.res_cond);
+        h.res_read = try t.putCond(gpa, slots, if (d.res_cond.no) d.res_read else Cond.unprovable);
         h.reads = try t.putReads(gpa, slots, d.reads.items);
         h.writes = try t.putReads(gpa, slots, d.writes.items);
         h.req = try t.putCond(gpa, slots, d.req);
@@ -617,10 +635,10 @@ pub const Table = struct {
             var made: std.ArrayList(Supply) = .empty;
             defer made.deinit(gpa);
             for (l.supplies.items) |*s| {
-                try made.append(gpa, .{ .k = s.k, .res_root = try t.putRes(gpa, slots, &s.res, rank), .kept = try t.putEffects(gpa, slots, s.kept.items), .cond = try t.putCond(gpa, slots, s.cond), .below = try t.putCond(gpa, slots, s.below) });
+                try made.append(gpa, .{ .k = s.k, .res_root = try t.putRes(gpa, slots, &s.res, rank), .kept = try t.putEffects(gpa, slots, s.kept.items), .cond = try t.putCond(gpa, slots, s.cond), .below = try t.putCond(gpa, slots, s.below), .each = s.each, .walk = s.walk });
             }
             try t.supplies.appendSlice(gpa, made.items);
-            try t.labels.append(gpa, .{ .j = l.j, .slot = l.slot, .origin = l.origin, .calls = l.calls, .supplies = .{ .start = sstart, .len = @intCast(made.items.len) } });
+            try t.labels.append(gpa, .{ .j = l.j, .slot = l.slot, .origin = l.origin, .calls = l.calls, .answer_left = l.answer_left, .need = try t.putEffects(gpa, slots, l.need.items), .supplies = .{ .start = sstart, .len = @intCast(made.items.len) } });
         }
         h.labels = .{ .start = lstart, .len = @intCast(d.labels.items.len) };
         try t.heads.append(gpa, h);
@@ -633,15 +651,17 @@ pub const Table = struct {
         var d: Draft = .{ .arity = h.arity, .flags = h.flags };
         d.res.base = h.res_root;
         d.res_cond = try t.cond(arena, h.res_cond);
+        d.res_read = try t.cond(arena, h.res_read);
         for (t.readsOf(h.reads)) |x| try d.reads.append(arena, .{ .j = x[0], .slot = Slots.root, .node = x[1] });
         for (t.writesOf(h.writes)) |x| try d.writes.append(arena, .{ .j = x[0], .slot = Slots.root, .node = x[1] });
         d.req = try t.cond(arena, h.req);
         try d.escapes.appendSlice(arena, t.effectsOf(h.escapes));
         for (t.storesOf(h.stores)) |s| try d.stores.append(arena, .{ .j = s.j, .slot = s.slot, .cond = try t.cond(arena, s.cond) });
         for (t.labelsOf(h.labels)) |l| {
-            var dl: Draft.DraftLabel = .{ .j = l.j, .slot = l.slot, .origin = l.origin, .calls = l.calls };
+            var dl: Draft.DraftLabel = .{ .j = l.j, .slot = l.slot, .origin = l.origin, .calls = l.calls, .answer_left = l.answer_left };
+            try dl.need.appendSlice(arena, t.effectsOf(l.need));
             for (t.suppliesOf(l.supplies)) |s| {
-                var ds: Draft.DraftSupply = .{ .k = s.k, .cond = try t.cond(arena, s.cond), .below = try t.cond(arena, s.below) };
+                var ds: Draft.DraftSupply = .{ .k = s.k, .cond = try t.cond(arena, s.cond), .below = try t.cond(arena, s.below), .each = s.each, .walk = s.walk };
                 ds.res.base = s.res_root;
                 try ds.kept.appendSlice(arena, t.effectsOf(s.kept));
                 try dl.supplies.append(arena, ds);
@@ -653,7 +673,7 @@ pub const Table = struct {
 
     /// `a ⊔ b` (§2.10 *Lattice*): never drops a result slot.
     pub fn join(t: *Table, gpa: Allocator, arena: Allocator, account: *Ids.Account, slots: *const Slots.Table, a: Id, b: Id) Error!Id {
-        if (a == b) return a;
+        if (a == b or @import("Mutate.zig").on(.contract_join_left)) return a;
         var d = try t.draftOf(arena, a);
         try t.mergeInto(gpa, arena, account, slots, &d, b);
         return t.commit(gpa, account, slots, &d);
@@ -667,12 +687,15 @@ pub const Table = struct {
         const a_returns = d.flags.returns;
         d.flags.returns = a_returns or b_returns;
         if (!a_returns) d.flags.cross = hb.flags.cross else if (b_returns) d.flags.cross = d.flags.cross and hb.flags.cross;
-        d.flags.once = d.flags.once or hb.flags.once;
+        d.flags.once = !@import("Mutate.zig").on(.join_once_off) and (d.flags.once or hb.flags.once);
         d.flags.taken_write = d.flags.taken_write or hb.flags.taken_write;
         d.flags.entry = d.flags.entry or hb.flags.entry;
         // A side that does not return says nothing of the result's condition.
         const bc = try t.cond(arena, hb.res_cond);
+        const br = try t.resCond(arena, b, true);
+        const dr = if (d.res_cond.no) d.res_read else d.res_cond;
         if (!a_returns) d.res_cond = bc else if (b_returns) d.res_cond = try weakest(arena, account, d.res_cond, bc);
+        d.res_read = if (!a_returns) br else if (b_returns) try weakest(arena, account, dr, br) else dr;
         d.req = try Cond.conj(arena, account, d.req, try t.cond(arena, hb.req));
         // Labels of `b`, matched to `d`'s by (j, slot, origin): `b`'s index → `d`'s.
         const map = try arena.alloc(u32, hb.labels.len);
@@ -680,9 +703,16 @@ pub const Table = struct {
         for (t.labelsOf(hb.labels), 0..) |l, i| {
             const at = map[i];
             const dl = &d.labels.items[at];
-            dl.calls = @fromBackingInt(@intCast(@max(@backingInt(dl.calls), @backingInt(l.calls))));
+            dl.calls = if (@import("Mutate.zig").on(.join_calls_second)) l.calls else @fromBackingInt(@intCast(@max(@backingInt(dl.calls), @backingInt(l.calls))));
+            dl.answer_left = dl.answer_left or l.answer_left;
+            for (t.effectsOf(l.need)) |e| _ = try Draft.addEffect(&dl.need, arena, e);
             for (t.suppliesOf(l.supplies)) |s| {
+                const had = for (dl.supplies.items) |x| {
+                    if (x.k == s.k) break true;
+                } else false;
                 const ds = try dl.supplyOf(arena, s.k);
+                ds.each = s.each and (ds.each or !had);
+                ds.walk = s.walk and (ds.walk or !had);
                 try t.mergeRes(gpa, slots, &ds.res, s.res_root, map);
                 for (t.effectsOf(s.kept)) |e| _ = try Draft.addEffect(&ds.kept, arena, e);
                 ds.cond = try weakest(arena, account, ds.cond, try t.cond(arena, s.cond));
@@ -711,16 +741,16 @@ pub const Table = struct {
         const x = t.heads.items[a];
         const y = t.heads.items[b];
         if (x.arity != y.arity or @as(u8, @bitCast(x.flags)) != @as(u8, @bitCast(y.flags))) return false;
-        if (!t.condEql(x.res_cond, y.res_cond) or !t.condEql(x.req, y.req)) return false;
+        if (!t.condEql(x.res_cond, y.res_cond) or !t.condEql(x.res_read, y.res_read) or !t.condEql(x.req, y.req)) return false;
         if (x.res_root != y.res_root) return false;
         if (!std.mem.eql([2]u32, t.readsOf(x.reads), t.readsOf(y.reads)) or !std.mem.eql([2]u32, t.writesOf(x.writes), t.writesOf(y.writes)) or !t.effectsEql(x.escapes, y.escapes)) return false;
         if (x.stores.len != y.stores.len or x.labels.len != y.labels.len) return false;
         for (t.storesOf(x.stores), t.storesOf(y.stores)) |p, q| if (p.j != q.j or p.slot != q.slot or !t.condEql(p.cond, q.cond)) return false;
         for (t.labelsOf(x.labels), t.labelsOf(y.labels)) |p, q| {
-            if (p.j != q.j or p.slot != q.slot or !std.mem.eql(u32, &p.origin, &q.origin) or p.calls != q.calls) return false;
+            if (p.j != q.j or p.slot != q.slot or !std.mem.eql(u32, &p.origin, &q.origin) or p.calls != q.calls or p.answer_left != q.answer_left or !t.effectsEql(p.need, q.need)) return false;
             if (p.supplies.len != q.supplies.len) return false;
             for (t.suppliesOf(p.supplies), t.suppliesOf(q.supplies)) |s, u| {
-                if (!t.condEql(s.below, u.below)) return false;
+                if (s.each != u.each or s.walk != u.walk or !t.condEql(s.below, u.below)) return false;
                 if (s.k != u.k or s.res_root != u.res_root or !t.effectsEql(s.kept, u.kept) or !t.condEql(s.cond, u.cond)) return false;
             }
         }
@@ -741,9 +771,9 @@ pub const Table = struct {
     pub fn continues(slots: *const Slots.Table, q: Rel, suffix: []const u32, p: Rel, deep: bool) bool {
         const qw = slots.relWords(q);
         const pw = slots.relWords(p);
-        if (pw.len < qw.len or !std.mem.eql(u32, qw, pw[0..qw.len])) return false;
+        if (!SlotWords.startsAt(pw, qw)) return false;
         if (deep) return true;
-        return std.mem.eql(u32, pw[qw.len..], suffix);
+        return SlotWords.same(pw[qw.len..], suffix);
     }
 };
 
@@ -760,8 +790,8 @@ fn arrivalLess(slots: *const Slots.Table, a: Arrival, b: Arrival) bool {
     if (a.kind != b.kind) return @backingInt(a.kind) < @backingInt(b.kind);
     if (a.j != b.j) return a.j < b.j;
     if (a.deep != b.deep) return !a.deep;
-    if (a.kind == .param or a.kind == .cb) return slots.relLess(a.slot, b.slot);
-    return a.slot < b.slot;
+    if (a.slot != b.slot) return if ((a.kind == .param or a.kind == .cb) and slots.relOrder(a.slot, b.slot) != .eq) slots.relLess(a.slot, b.slot) else a.slot < b.slot; // a row's names are not in its key (`Slots.internRel`)
+    return a.path < b.path; // total over `eql`: `Forest.merge` would add such a pair each round (§2.1)
 }
 
 fn effectLess(slots: *const Slots.Table, a: Effect, b: Effect) bool {
@@ -770,3 +800,24 @@ fn effectLess(slots: *const Slots.Table, a: Effect, b: Effect) bool {
 }
 
 const testing = std.testing;
+
+test "two rows that differ only in their names are ordered" {
+    const gpa = testing.allocator;
+    var slots: Slots.Table = .{};
+    defer slots.deinit(gpa);
+    var places: Place.Table = .{};
+    defer places.deinit(gpa);
+    var account: Ids.Account = .{};
+    defer account.deinit(gpa);
+    const t = (Place.Step{ .kind = .index, .payload = 0 }).word();
+    const ra = try slots.relOfWords(gpa, &account, &places, &.{ t, (Place.Step{ .kind = .row, .payload = 1 }).word() });
+    const rb = try slots.relOfWords(gpa, &account, &places, &.{ t, (Place.Step{ .kind = .row, .payload = 2 }).word() });
+    try testing.expect(ra != rb and slots.relOrder(ra, rb) == .eq);
+    for ([_]ArrivalKind{ .param, .cb }) |k| {
+        const a: Arrival = .{ .kind = k, .slot = ra };
+        const b: Arrival = .{ .kind = k, .slot = rb };
+        try testing.expect(!a.eql(b));
+        try testing.expect(arrivalLess(&slots, a, b) != arrivalLess(&slots, b, a));
+        try testing.expect(!arrivalLess(&slots, a, a));
+    }
+}

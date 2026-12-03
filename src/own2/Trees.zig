@@ -16,6 +16,7 @@
 //! Obligations kept here: none of §2.14's directly (tables only).
 
 const std = @import("std");
+const Place = @import("Place.zig");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Runs = @import("Runs.zig").Runs;
@@ -36,8 +37,11 @@ pub const Arrival = struct {
     slot: u32 = 0,
     /// `param`: the module's path `slot` names from the parameter's root, when
     /// the read-off knew it (never in a block): a caller handing that
-    /// parameter whole reads the path, not the steps (§2.11.2, #1714).
+    /// parameter whole reads the path, not the steps (§2.11.2, #1714). Or
+    /// `level_copy`: said at a fold above an open arrival below it (`LevelWide`).
     path: u32 = Ids.none_int,
+
+    pub const level_copy: u32 = Ids.none_int - 1;
 
     pub fn eql(a: Arrival, b: Arrival) bool {
         return a.kind == b.kind and a.deep == b.deep and a.j == b.j and a.slot == b.slot and a.path == b.path;
@@ -57,9 +61,9 @@ pub const Table = struct {
     nodes: Runs = .{},
     /// Per node: its entries at and below it (saturating).
     counts: std.ArrayList(u32) = .empty,
-    /// Per node: whether every arrival at and below it is an atom (fresh,
-    /// `⊤`, a shared value), made with the node (`AtomGraft`).
-    atoms: std.ArrayList(bool) = .empty,
+    /// Per node, made with it: bit 0, every arrival at and below it is an atom (fresh,
+    /// `⊤`, a shared value; `AtomGraft`); bit 1, every one is `fresh` (§7.6 item 6).
+    atoms: std.ArrayList(u2) = .empty,
     /// Arrival runs by content (four words an arrival), each with its
     /// range of `arrivals`; run 0 is the empty run.
     arr_runs: Runs = .{},
@@ -73,6 +77,22 @@ pub const Table = struct {
         t.arr_runs.deinit(gpa);
         t.arr_range.deinit(gpa);
         t.arrivals.deinit(gpa);
+    }
+
+    /// The kid of `n` at its row step, when that row holds `word` (§2.1): the one way a
+    /// reader of a callee's tree takes a caller's step `n` has no kid at. A node's kids sort
+    /// by word, so the row's is the last.
+    pub fn rowKid(t: *const Table, places: *const Place.Table, n: Node, word: u32) ?Node {
+        const ks = t.kids(n);
+        if (ks.len == 0) return null;
+        const row = Place.Step.fromWord(ks[ks.len - 1][0]);
+        if (!row.isRow() or !places.rowHolds(row, Place.Step.fromWord(word))) return null;
+        return ks[ks.len - 1][1];
+    }
+
+    /// Whether `n`'s row, read at `word`, holds an entry.
+    pub fn rowReaches(t: *const Table, places: *const Place.Table, n: Node, word: u32) bool {
+        return t.count(t.rowKid(places, n, word) orelse return false) != 0;
     }
 
     /// The node of these arrivals and kids (sorted here), by content.
@@ -91,13 +111,16 @@ pub const Table = struct {
         for (ks) |k| try words.appendSlice(gpa, &k);
         const id = try t.nodes.intern(gpa, words.items);
         if (t.counts.items.len == 0) try t.counts.append(gpa, 0);
-        if (t.atoms.items.len == 0) try t.atoms.append(gpa, true);
+        if (t.atoms.items.len == 0) try t.atoms.append(gpa, 3);
         if (id == t.counts.items.len) {
             var n: u64 = @intFromBool(h != 0) + @as(u64, @intFromBool(o != 0));
-            var a = allAtoms(plain) and allAtoms(wide);
+            var a: u2 = 3;
+            for ([_][]const Arrival{ plain, wide }) |run| for (run) |x| {
+                a &= if (x.kind == .param or x.kind == .cb) 0 else if (x.kind == .fresh) 3 else 1;
+            };
             for (ks) |k| {
                 n += t.counts.items[k[1]];
-                a = a and t.atoms.items[k[1]];
+                a &= t.atoms.items[k[1]];
             }
             try t.counts.append(gpa, @intCast(@min(n, std.math.maxInt(u32))));
             try t.atoms.append(gpa, a);
@@ -141,14 +164,9 @@ pub const Table = struct {
         const w = t.nodes.get(n)[2..];
         return @as([*]const [2]u32, @ptrCast(w.ptr))[0 .. w.len / 2];
     }
-    /// Whether every arrival at and below `n` is an atom.
-    pub fn atomsOnly(t: *const Table, n: Node) bool {
-        return n == 0 or t.atoms.items[n];
-    }
-
-    fn allAtoms(run: []const Arrival) bool {
-        for (run) |a| if (a.kind == .param or a.kind == .cb) return false;
-        return true;
+    /// Whether every arrival at and below `n` is an atom (`bit` 1) or `fresh` (`bit` 2).
+    pub fn only(t: *const Table, n: Node, bit: u2) bool {
+        return n == 0 or t.atoms.items[n] & bit != 0;
     }
 
     /// `j` when `n` is `ε… π_j·ε` and nothing else: the whole subtree of

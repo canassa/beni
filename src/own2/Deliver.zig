@@ -12,6 +12,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Slots = @import("Slots.zig");
+const SlotWords = @import("SlotWords.zig");
 const Forest = @import("Forest.zig");
 const Contract = @import("Contract.zig");
 const Relation = @import("Relation.zig");
@@ -225,18 +226,18 @@ pub const Solver = struct {
             var sub = n;
             var d: usize = rw.len;
             if (pw.len > rw.len) {
-                if (!std.mem.eql(u32, rw, pw[0..rw.len])) continue;
+                if (!SlotWords.startsAt(pw, rw)) continue;
                 // Down to the prefix: an open node on the way holds below it.
                 while (d < pw.len and sub != 0) : (d += 1) {
-                    if (t.open(sub).len != 0) {
+                    const on = t.kidAt(sub, pw[d]);
+                    const row = if (on == null) t.rowKid(e0.ev.f.places, sub, pw[d]) orelse 0 else 0;
+                    for ([_][]const Contract.Arrival{ t.open(sub), t.here(row), t.open(row) }, 0..) |run, ri| if (run.len != 0) {
                         const at = sl.rels.find(pw[0..d]) orelse try sl.relOfWords(s.gpa, e0.ev.f.account, e0.ev.f.places, pw[0..d]);
-                        const opens = try s.gpa.dupe(Contract.Arrival, t.open(sub));
-                        defer s.gpa.free(opens);
-                        for (opens) |a| try e.ev.feedBelowDraft(kw[1], at, true, a);
-                    }
-                    sub = t.kidAt(sub, pw[d]) orelse 0;
+                        for (try e.ev.arena.dupe(Contract.Arrival, run)) |a| try e.ev.feedBelowDraft(kw[1], if (ri != 0 and Forest.wholeAtRow(sl, a)) kw[2] else at, true, a);
+                    };
+                    sub = on orelse 0;
                 }
-            } else if (!std.mem.eql(u32, pw, rw[0..pw.len])) continue;
+            } else if (SlotWords.under(e0.ev.f.places, pw, rw) == null) continue;
             var es: Forest.Entries = .{};
             defer es.deinit(s.gpa);
             try es.of(t, s.gpa, e0.ev.f.places, sub, if (pw.len > rw.len) pw else rw);
@@ -253,9 +254,9 @@ pub const Solver = struct {
             const e = &s.evals[kw[0]];
             try e.ev.f.charge(.edge, 1);
             const words = sl.relWords(kw[2]);
-            if (words.len < rw.len or !std.mem.eql(u32, rw, words[0..rw.len])) continue;
+            if (!SlotWords.startsAt(words, rw)) continue;
             hits.clearRetainingCapacity();
-            _ = try Forest.atSlot(t, s.gpa, n, words[rw.len..], &hits);
+            _ = try Forest.atSlot(t, e.ev.f.places, e.ev.f.slots, s.gpa, n, words[rw.len..], &hits);
             var arrs: std.ArrayList(struct { a: Contract.Arrival, n: u32, open: bool }) = .empty;
             defer arrs.deinit(s.gpa);
             for (hits.items) |h| for (h.arrivals) |a| try arrs.append(s.gpa, .{ .a = a, .n = @intCast(rw.len + h.depth), .open = h.open });
@@ -283,8 +284,8 @@ pub const Solver = struct {
                 const e = &s.evals[kw[0]];
                 try e.ev.f.charge(.edge, 1);
                 const words = e.ev.f.slots.relWords(kw[2]);
-                if (words.len < rw.len or !std.mem.eql(u32, rw, words[0..rw.len])) continue;
-                try e.ev.feedDraft(kw[1], arrival, @intCast(rw.len), true);
+                const n = SlotWords.under(e.ev.f.places, rw, words) orelse continue;
+                try e.ev.feedDraft(kw[1], arrival, @intCast(if (SlotWords.endsInRow(rw) and Forest.wholeAtRow(e.ev.f.slots, arrival)) words.len else n), true);
             }
         } else if (s.res_watch.get(.{ x, rel })) |li| {
             var i: usize = 0;

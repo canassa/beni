@@ -75,7 +75,7 @@ changes whether a program checks or what it prints (`ordering_test.zig`).
 [`schema.md`](docs/design/schema.md) records the fork — an inspectable description
 plus specialised top-level parse/print functions, both success and failure paths
 compiled, each direction independently eliminated. Runtime composition uses
-`core/Schema` under the same engine-owned context contract and differential tests.
+`core/Schema` compiled workers under the same engine-owned context contract and behavior tests.
 Validation lowers to JsIr over raw host values, with no Value-ADT marshalling.
 The parser accepts both brace and aligned declaration bodies, the formatter
 emits nonempty record bodies and tagged variants as layout, and unresolved
@@ -83,11 +83,11 @@ schema plans survive in AST/BIR dumps and the frontend cache. The checker
 resolves schema namespaces and both endpoint types, publishes
 member/constructor schemes, and caches an immutable resolved plan.
 `core/Schema` supplies the public type surface and, since 2026-10-02, the
-library interpreter (builders, runners, `describe`; `schema.md` §5, §16 slice S3). **Since 2026-10-02 `build` compiles a `schema` declaration** to its own
+compiled builder workers and inspection metadata (`schema.md` §5, A.14). **Since 2026-10-02 `build` compiles a `schema` declaration** to its own
 parse and print (`schema.md` §6 *The specialised path*, §16 *As built — S4*): faster than the
 library interpreter on every workload and ahead of Valibot, Zod and Effect, each direction
-reachable on its own; the corpus builds every schema `run/` fixture compiled and through the
-library (hidden `--schema-library`) against one golden. A.6 owns interface v2, frontend artifact v3 (now
+reachable on its own; schema `run/` fixtures execute compiled in dev and release against
+independent expected answers. The interpreter and forced-library flag are removed (A.14). A.6 owns interface v2, frontend artifact v3 (now
 v4: a new token and a wider exposed row), cache entry v2 (now v3) and the
 unhashed plan v1. Remaining decisions lead the document; H4 remains open. The
 incrementality-first schema work schema.md A.2–A.4 records has landed.
@@ -327,8 +327,11 @@ zig build fmt-check       # zig fmt --check
 zig build beni-fmt-check  # .beni formatting is gated: beni fmt --check, exemptions in tests/fmt-exempt.txt
 zig build test-pending    # red fixtures of open findings (tests/pending/); not a gate
 zig build test-perf       # timing scenarios on a ReleaseFast beni; not a gate
+zig build test-own2-mutations  # each rule of ownership v2 broken on purpose (`src/own2/Mutate.zig`): which fixture catches it; not a gate
 zig build test-browser    # the browser/ corpus in headless Chrome (nix develop .#browser); not a gate
 zig build test-workers    # the workers/ corpus under Miniflare (nix develop .#workers); not a gate, CI runs it
+zig build test-webgpu     # the browser/gpu/ corpus and browser/prerender/ pages marked _expected.webgpu, in headless Chrome on a real WebGPU adapter (nix develop .#browser); not a gate
+zig build gpu-bindings    # write the generated WebGPU modules from the pinned IDL; their staleness check is in test-blackbox
 zig build playground      # the playground site, beni as ReleaseSmall wasm -> zig-out/playground/ (docs/design/playground.md)
 zig build test-playground # that wasm against the native beni, byte for byte, on the corpus; not a gate, CI runs it
 zig build test-playground-page  # the playground in headless Chrome (nix develop .#browser); not a gate
@@ -478,7 +481,9 @@ network — with run hashes like `run/`'s; `zig build test-browser` runs the
 same fixtures in headless Chrome, every page every time, with no run hash
 (the owner, 2026-10-28). Every `browser/tea/` page is also a value-fuzz
 case unless `tests/corpus/browser/tea/no-value-fuzz.txt` names it with a
-reason (the owner, 2026-10-28). On Linux, run it as `nix develop .#browser
+reason (the owner, 2026-10-28). The page fuzzer and the value-fuzz cases
+run under happy-dom in the gates and not in Chrome (the owner, 2026-11-09,
+#2340). On Linux, run it as `nix develop .#browser
 -c zig build test-browser`. The shell's Chromium is the flake's own, and it
 ignores the caller's `LD_LIBRARY_PATH`. Thus a host library directory on
 that path, such as an `alsa-lib` for a newer glibc, cannot stop it. A
@@ -495,16 +500,18 @@ reach in `zig-out/coverage/summary.md` and `lcov.info`
 only ran — no test necessarily checked it. Details: `tests/coverage.zig`.
 
 **The Lean ownership proofs** (`proofs/ownership/`, Lean 4.29.1, `nix develop
-.#ownership`) are outside the gates. CI's `lean` job checks them, and `check`
-needs it: `scripts/audit.sh HEAD` (the independent audit of a clean export),
+.#ownership`) are outside the gates. **CI checks them only on demand** (the
+owner, 2026-11-09): no push, pull request or nightly run checks them. To check
+them, run the `ci` workflow by hand with the `lean` input:
+`gh workflow run ci.yml --ref <branch> -f lean=true`. Do this for any change to
+`proofs/ownership/`, `flake.nix`, `flake.lock` or a `.gitattributes` file, and
+say in the pull request that you did. CI's `lean` job then runs
+`scripts/audit.sh HEAD` (the independent audit of a clean export),
 then `lake build` (the kernel check and the in-build axiom audit). The audit
 runs first, because an `#eval` in an audited module runs during `lake build`
 and can rewrite the audit files; after the build, the job fails when the build
-changed or added a file that git does not ignore. On a push to `master`, and
-on a pull request whose base is not `master`, it runs both. On a pull request
-to `master` it runs them only when the pull request changes
-`proofs/ownership/`, `flake.nix`, `flake.lock`, `.github/workflows/ci.yml` or
-a `.gitattributes` file; otherwise it skips them and passes. The job runs the
+changed or added a file that git does not ignore. Otherwise the job skips its
+steps and passes, because `check` needs it. The job runs the
 pull request's own audit files, so it does not catch a pull request that
 weakens them: #263 adds `.github/CODEOWNERS`, which names the owner for them,
 and when the ruleset on `master` requires a review from code owners, such a
@@ -639,9 +646,13 @@ Solid's speed is its **compiler**, not its signals, and that half is open to The
 Elm Architecture — `view` compiled to cloned templates with a reference check
 per dynamic hole beats Solid 2 on script on every benchmark operation, while a
 **virtual DOM is the slowest sensible design measured** and is a fallback at
-most, never the architecture. It works because values are immutable and a record
-update is a spread, so an untouched value is the *same object*: **field identity
-is load-bearing**, and no optimiser change may break it. Signals stay possible
+most, never the architecture. **Field identity is not load-bearing**: lists and
+records the ownership checker proves unshared are written in place (the owner,
+2026-11-15, "like regular js does"; `backend.md` §4), so a changed value can be
+the *same object*. A hole refreshes because the compile-time write set names a
+field it reads (`write-sets.md`), never because `===` says it changed; where the
+write set cannot say, every hole below the path refreshes. No renderer may skip
+work on an identity check of a value a program can write. Signals stay possible
 as a library and are not forbidden (rule 7); they buy no speed.
 
 **JSX is a language feature** — grammar, typing, formatter, codegen — specified

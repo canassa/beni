@@ -18,8 +18,9 @@
 const std = @import("std");
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
-const Slots = @import("Slots.zig");
+const LevelCycle = @import("LevelCycle.zig");
 const Relation = @import("Relation.zig");
+const RefRead = @import("RefRead.zig");
 const Coexist = @import("Coexist.zig");
 
 const Error = Relation.Error;
@@ -43,6 +44,7 @@ const Item = struct { v: u32, at: u32, route: u32, run: u32, tags: u32 = 0, rout
 const Walk = struct {
     e: *Eval,
     reqs: []const Req,
+    root: Place.PlaceId, // the place of the value the paths start at
     items: std.ArrayList(Item) = .empty,
     /// `(value, at, route, run, place, origin)` → its item.
     index: Ids.FixedDict(6) = .{},
@@ -65,6 +67,9 @@ const Walk = struct {
     }
 
     /// The run of paths `xs`, one id per content.
+    fn levelPlace(w: *Walk, it: Item, x: anytype) u32 {
+        return LevelCycle.of(w.e.places(), w.root, w.reqs[w.runs.items[it.run][0]].words[0..it.at], x.place).int();
+    }
     fn run(w: *Walk, xs: []const u32) Error!u32 {
         const g = w.e.gpa();
         const h = std.hash.Wyhash.hash(3, std.mem.sliceAsBytes(xs));
@@ -162,8 +167,6 @@ const Walk = struct {
     fn emit(w: *Walk, r: u32, it: Item) Error!void {
         const e = w.e;
         const g = e.gpa();
-        var tmp: std.ArrayList(Proj) = .empty;
-        defer tmp.deinit(g);
         const q = w.reqs[r];
         const x = e.f.val(it.v);
         if (it.routes == 0 and q.words.len == it.at and q.deep and !e.parts and (x.kind == .alt or x.kind == .built)) {
@@ -189,11 +192,9 @@ const Walk = struct {
             }
             return;
         }
-        try e.project(it.v, q.words[it.at..], q.deep, it.tags, it.route, &tmp);
-        for (tmp.items) |p| {
-            if (it.routes != 0 and !try Coexist.setsMeet(&e.f.sets.tags, g, e.account(), e.f.leafAt(p.leaf).tags, it.routes, 0, 0)) continue;
-            try q.out.append(g, .{ .leaf = p.leaf, .route = p.route, .occ = p.occ, .routes = it.routes });
-        }
+        // Two paths parted here: the rest starts at the walk's place, not the kid's own.
+        e.tail_place = LevelCycle.of(e.places(), w.root, q.words[0..it.at], x.place);
+        try emitWords(w, r, it, q.words[it.at..]);
     }
 };
 
@@ -204,7 +205,12 @@ fn emitWords(w: *Walk, r: u32, it: Item, words: []const u32) Error!void {
     var tmp: std.ArrayList(Proj) = .empty;
     defer tmp.deinit(e.gpa());
     try e.project(it.v, words, w.reqs[r].deep, it.tags, it.route, &tmp);
-    for (tmp.items) |p| {
+    try deliver(w, r, it, tmp.items);
+}
+
+fn deliver(w: *Walk, r: u32, it: Item, ps: []const Proj) Error!void {
+    const e = w.e;
+    for (ps) |p| {
         if (it.routes != 0 and !try Coexist.setsMeet(&e.f.sets.tags, e.gpa(), e.account(), e.f.leafAt(p.leaf).tags, it.routes, 0, 0)) continue;
         try w.reqs[r].out.append(e.gpa(), .{ .leaf = p.leaf, .route = p.route, .occ = p.occ, .routes = it.routes });
     }
@@ -233,13 +239,13 @@ fn descend(w: *Walk, it: Item) Error!void {
             for (e.f.kidsOf(x), 0..) |k, n| {
                 const kst: Step = switch (x.form) {
                     .list => Step.elem,
-                    .record => try Step.field(e.account(), e.f.wordsOf(x.extra)[n]),
+                    .record => try Step.ofRank(e.account(), e.f.wordsOf(x.extra)[n]),
                     .tuple => try Step.index(e.account(), @intCast(n)),
                     .ctor => try pl.ctorStep(g, e.account(), x.head, @intCast(n)),
                     .closure, .opaque_ => continue,
                 };
                 const kp = pl.child(place, kst) orelse continue;
-                if (kp != origin and !pl.sameCycle(kp, origin)) continue;
+                if (!pl.sameComponent(kp, origin)) continue;
                 var kid = withKid(it, k, try kidRoute(e, it.route, @intCast(n)));
                 kid.place = kp.int();
                 kid.below = true;
@@ -249,26 +255,14 @@ fn descend(w: *Walk, it: Item) Error!void {
         .scalar, .bot => {},
         .ref => if (it.below) {
             if (place == origin) try w.arrive(on);
-            // A part on the cycle at another place: its next level is the
-            // steps to the cycle's place; its own levels below by its slots.
-            var to: std.ArrayList(u32) = .empty;
-            defer to.deinit(g);
-            if (place != origin and x.family == Slots.empty) try e.stepsTo(e.f.pos.items[x.pos].slot, origin, &to);
-            var lv: std.ArrayList(u32) = .empty;
-            defer lv.deinit(g);
+            // A part on the cycle at another place: its next levels are every
+            // route to the cycle's place; its own levels below by its slots.
+            const tos = try e.levelRoutes(x, place, origin);
             for (w.runs.items[it.run]) |r| {
-                const rest = w.reqs[r].words[it.lvl + 1 ..];
-                if (to.items.len != 0) {
-                    lv.clearRetainingCapacity();
-                    try lv.appendSlice(g, to.items);
-                    try lv.appendSlice(g, rest);
-                    try emitWords(w, r, it, lv.items);
-                }
-                lv.clearRetainingCapacity();
-                try lv.appendSlice(g, to.items);
-                try lv.append(g, Step.level.word());
-                try lv.appendSlice(g, rest);
-                try emitWords(w, r, it, lv.items);
+                var tmp: std.ArrayList(Proj) = .empty;
+                defer tmp.deinit(g);
+                try RefRead.levels(e, x, tos, w.reqs[r].words[it.lvl + 1 ..], w.reqs[r].deep, it.tags, it.route, &tmp);
+                try deliver(w, r, it, tmp.items);
             }
         },
         .alt => {
@@ -284,11 +278,12 @@ fn descend(w: *Walk, it: Item) Error!void {
 /// read once and a value several arms reach once under the union of their
 /// routes (§2.11.2). `pass`: the pass a deep read of a value reads under.
 pub fn project(e: *Eval, v: u32, reqs: []const Req, route: u32, pass: u32) Error!void {
+    if (@import("Mutate.zig").on(.route_walk_empty)) return;
     const g = e.gpa();
     const saved = e.pass;
     e.pass = pass;
     defer e.pass = saved;
-    var w: Walk = .{ .e = e, .reqs = reqs };
+    var w: Walk = .{ .e = e, .reqs = reqs, .root = LevelCycle.rootOf(e.f, v) };
     defer w.deinit();
     const all = try e.arena.alloc(u32, reqs.len);
     for (all, 0..) |*x, i| x.* = @intCast(i);
@@ -347,7 +342,7 @@ pub fn project(e: *Eval, v: u32, reqs: []const Req, route: u32, pass: u32) Error
                 .index => x.form == .tuple,
                 .elem => x.form == .list,
                 .field => x.form == .record,
-                .level => x.place != .none,
+                .level => x.place != .none and ((e.places().kind(.from(w.levelPlace(it, x))) != .@"var" and e.places().onCycle(.from(w.levelPlace(it, x)))) or @import("Mutate.zig").on(.payload_level_walked)),
                 else => false,
             };
             if (!shared) {
@@ -359,7 +354,7 @@ pub fn project(e: *Eval, v: u32, reqs: []const Req, route: u32, pass: u32) Error
             const kid_run = try w.run(grp.items);
             const kid: Item = .{ .v = 0, .at = it.at + 1, .route = 0, .run = kid_run, .tags = it.tags, .routes = it.routes };
             switch (st.kind) {
-                .level => try w.arrive(.{ .v = it.v, .at = it.at, .route = it.route, .run = kid_run, .tags = it.tags, .routes = it.routes, .lvl = it.at, .place = x.place.int(), .origin = x.place.int() }),
+                .level => try w.arrive(.{ .v = it.v, .at = it.at, .route = it.route, .run = kid_run, .tags = it.tags, .routes = it.routes, .lvl = it.at, .place = w.levelPlace(it, x), .origin = w.levelPlace(it, x) }),
                 .ctor_arg => {
                     const ca = e.places().ctorArgOf(st);
                     if (ca[0] == x.head and ca[1] < ks.len) try w.arrive(withKid(kid, ks[ca[1]], try kidRoute(e, it.route, ca[1])));

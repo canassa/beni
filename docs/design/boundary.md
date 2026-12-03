@@ -432,10 +432,17 @@ read or which records it may construct.
 fields and gives constructors integer tags wherever no JavaScript can see the difference, so
 "where can JavaScript see it" is now part of this contract. **JavaScript sees the representation
 of exactly the types a `foreign` annotation names, and of the type a `Js.from` or `Js.to` is
-used at** — written records, named types and their bodies, transitively. Those keep their source
+used at, and of the manifest Program handed to a JavaScript platform runtime** —
+written records, named types and their bodies, transitively. Those keep their source
 field names and string tags in every build, and a type of one constructor with one field keeps
 its object, where elsewhere a release build represents it by its field (*amended 2026-10-02*;
 `backend.md` §9, *A type of one constructor with one field is its field*).
+
+The Program type named by a platform manifest whose runtime is JavaScript is
+also visible, with its body transitively: the runtime receives `main` directly.
+This boundary applies with or without managed worker entries, and remains when
+specialization refines field names. A runtime written in beni uses the ordinary
+typed calls and casts to establish its boundary.
 
 *Amended 2026-10-14 (inert foreign reachability):* absence of tag construction
 is not permission to forget a differently typed result. A foreign can convert
@@ -747,6 +754,30 @@ is the build's mode*). *(Amended 2026-10-02: it is `development : () -> bool`, w
 `Js.development ()` — `Bool` is a core type `Js` may not name, and a `foreign` value that is not a
 function may not be polymorphic (§4, check 1). The call is written in place as the literal, as the
 value was.)*
+
+### Private entry realm selector (2026-11-06, Part of #2120)
+
+`Js.entryWindow : ⊤ → fresh bool` is pure and has no data inputs. Only core
+and platform packages may import it, through the existing `Js` privilege wall;
+it is not an application API. The result is a fresh Boolean: true for a Window
+entry and false for any other concrete entry. It describes the compilation
+entry, not the mutable JavaScript globals. `Js.global` and existing runtime
+realm probes retain their semantics.
+
+Concrete entry builds write the Boolean in place and eliminate the untaken arm
+of an `if` on the selector before checking kept worker code. No selector call,
+fallback, or runtime realm test is emitted in a page or worker entry, in either
+mode. Only `--library` output may retain an inline `typeof globalThis.document !==
+"undefined"` fallback. Unknown-entry internal cache rows preserve the symbolic
+reference, never a page's or worker's answer. The backend subsection specifies
+per-entry emission and cache reuse. This compiler-only foreign has no sibling
+export: lowering supplies both the concrete answer and the library fallback.
+A nonliteral unit argument is still evaluated for its effects.
+A kept selector use in an entry whose realm is unknown is
+`worker_realm_violation`; it never defaults to false or uses the library
+fallback. The core pack leaves the entry fact unresolved, guarded by a debug
+assert; concrete entry emitters skip such unresolved rows as specified above.
+
 
 **`object : fields → Value`** (pure, 2026-10-02, the owner's decision on research 50 §7) is an
 object literal: `Js.object [ ( "k1", v1 ), ( "k2", v2 ) ]` is `{k1: v1, k2: v2}`. The argument is a
@@ -1092,8 +1123,8 @@ module supplies `run` and every export of §9.4.5's union, and each one it does 
 `pub` value with a body is `foreign_export_mismatch`, reported against the manifest that named the
 module at `1:1` (a markup primitive at its declaration, as with a file) — there is no file to hold
 it instead. A build writes no runtime file, and the entry file imports `run` (and `start`) from the
-module's output. A chain that names neither is refused before a source is read, as before. A chain
-with no `"program"` asks the module for no `run`. `browser` is such a platform since this
+module's output. A chain with neither runtime form nor an `"entryKinds"` row is refused
+before a source is read. A chain with no `"program"` asks the module for no `run`. `browser` is such a platform since this
 amendment: its `runtime.js` exported nothing once `safeUrl` moved to `Rt.beni`, and is deleted.
 
 **A runtime module without markup** (*specified 2026-11-03, built 2026-11-04*; #1812,
@@ -1119,6 +1150,23 @@ The `run/` fixture `ProgramModule`, a program over a platform of its own that de
 `"program"` and `"module"` and nothing else, proves the shape in both builds; the two refusals
 are tested beside `markup_split`'s (`tests/blackbox/platform_test.zig`); `cloudflare` takes it
 when its `runtime.js` moves (#1813).
+**A platform may select a beni entry runtime with `"entryKinds"`** (added 2026-11-01).
+Each row names a nominal `programType`, `realm`, runtime module in `runtime`, and
+explicit `constructors`, `launches` and `parameters` arrays. Rows combine across
+the platform chain. The top-level `"program"` selects its row by nominal identity;
+`main` may apply that type, for example `main : Start.Program String`, including
+through an alias. `"runtime"` is optional when the chain has an entry-kind row.
+Check and build validate all rows; a program build with no legacy runtime and no
+row for its top Program reports `invalid_entry_kind`. A `--library` build does
+not require a runtime for that top Program and writes no entry file.
+
+The selected module supplies a public beni `run : Program a → ⊤` (with the
+Program's declared type parameters), independent of markup. The entry calls
+`run(main)` synchronously. An invalid row or runtime signature is
+`invalid_entry_kind`; a `run` whose own arrow may suspend is
+`entry_runtime_suspends`. It may start a root fiber whose initialization suspends,
+then return. The full metadata and runtime contract is
+[`workers-entry-implementation.md`](workers-entry-implementation.md).
 
 **Whether the platform edits lists in place is part of that shape, and it is `"lists"`** (*added
 2026-10-13*, [`ownership-checker.md`](ownership-checker.md) §28.2). `"lists": "in-place"` says that the
@@ -1138,7 +1186,9 @@ and `browser-direct`'s manifest drops it. What a platform does owe instead:
 - **ownership words** on every `foreign` that takes or returns a list or a function (§4,
   amended the same day);
 - **the word `entry`** on the record parameter of each program constructor whose functions the
-  runtime calls (`ownership-checker.md` §30.3);
+  runtime calls (`ownership-checker.md` §30.3). The effect checker reads it too: the record is
+  erased as a `foreign`'s parameter is (`transparent-effects-proposal.md` §14.3 rule 6, amended
+  2026-11-08);
 - **the direct row's obligations** that its runtime keeps: P1–P4 and P7, in
   `ownership-checker.md` §30.3 and `backend.md` §15.5's amendment of 2026-10-15.
 
@@ -1158,17 +1208,16 @@ a list on a chain that declares no `"exports"` is the warning `exports_ignored`.
 does not declare it reads no list, and `run`'s result is not read, as before. §9.12 (c) has the
 contract whole.
 
-**Whether the chain always runs in a page is part of that shape, and it is `"host"`** (*added
-2026-10-24*, the owner's decision on #936). `"host": "page"` says that every program built for
-the chain runs in a page, where `window` is a global, so a release build writes `Js.global
-"window"` as plain `window` (`backend.md` §9, item 8, amended the same day). No other value is
-accepted, and a chain that does not say it gets `globalThis.window`, because a bare `window`
-throws `ReferenceError` where there is no window — under Node, in Workers, in a Web Worker.
-Inherited first-found down the chain like every field (§9.1). `browser` and `browser-inline`
-declare it, so a platform layered on either does as well; `node`, `cloudflare`, `html` and the
-test platforms `page`, `toy`, `entry` and `entry-shape` do not. It is a promise about the host,
-which nothing checks: a chain that declares it and is loaded where there is no window fails at
-the first such read.
+**Each entry has an execution realm, checked by EntryHost** (`workers.md` §4).
+A platform declares its top entry with `"entryHost": "window"` for a page,
+or another realm from the native universe. Each `entryKinds` row supplies its
+own realm. The compiler checks native availability in each entry's execution
+projection before output. A proven Window entry permits a release build to
+write `Js.global "window"` as bare `window`; other entries keep
+`globalThis.window`. A worker projection never inherits the page's proof.
+The old `"host": "page"` promise reports `obsolete_host_promise` and names the
+replacement. The first declared `entryHost` is inherited down the platform
+chain like the other output fields (§9.1).
 
 ### 5.3 One project, several platforms
 
@@ -1713,6 +1762,15 @@ no sibling, so `Html.js` goes the way the rest of the platforms' JavaScript goes
 *Done 2026-11-03*: the three extractors are beni declarations of `Html.beni`, `targetValue` and
 `targetChecked` `pub`, `pointer` not, each `Event → …` or `Dispatched → Pointer` over `Js.get`,
 and `Html.js` is deleted (`plans/runtime-in-beni.md` step 14).
+*Amended 2026-11-15 (#1993; §4.3 (a), the owner's decision of 2026-11-05).* `targetValue` is
+`Event → Maybe String`, `Nothing` when the target has no string `value`. It is no longer the
+extractor of an event. `onInput` and `onChange` name `controlValue`, which is not `pub`, and are
+allowed only `on "input" "select" "textarea"`, whose `value` is a string by the HTML specification,
+so their payload stays `String`. The specification is the reason the read is true (§4.3 (a)), so
+`controlValue` carries no test, and a release page is byte for byte what it was.
+In the same way, `targetChecked` is `Event → Maybe Bool`, `Nothing` when the target has no boolean
+`checked`, and `onCheck`, allowed only `on "input"`, names the private `controlChecked` (the owner,
+2026-11-16).
 
 **A markup primitive binds to the markup runtime, not to a sibling.** `pub markup map : Html a,
 (a -> b) -> Html b` in the vocabulary module is a value whose implementation is the export `map` of
@@ -2586,7 +2644,11 @@ of the same date own selection and verification.
 **Version 1.14** (*amended 2026-10-17*, additive, gated on nothing; `browser-inline.md`): what a
 program lowering needs to compile a program's effects and its placement away.
 - `Lowering.constructs`: a program constructor's call is compiled as the mount alone, for a
-  platform whose `Program` is the mount.
+  platform whose `Program` is the mount. *Amended 2026-11-06 (#1232):* the constructor's own body
+  is then never called, and a call that reaches it is a call the lowering did not compile — a bug
+  in beni, not a value (`CLAUDE.md` rule 9). Such a platform writes the body as a throw of an
+  `Error` that names the constructor and says so, never as a value of its `Program` type;
+  `browser-inline`'s four do (`browser-inline.md` §10.5).
 - `Program.Code.program_shape`: a `programReport` refusal by a language rule (`browser-inline.md` §5, class 3), reported as the `program_shape` code, whose title says no "yet".
 - `Lowering.places`: a call of a `first` placement whose first argument is a program constructor's
   call and whose second a string literal is compiled as the program call alone, and the hook is
@@ -2756,6 +2818,21 @@ takes the route and the page's text, from that text — and binds the lambda's p
 known (`program_shape`) and, in the prerender tree, one whose conversions may be impure
 (`prerender_impure`). A lowering that targets 1.22 sees what it saw.
 
+Version 1.24 is Trusted Types (§9.4.7, *Amended 2026-11-07*).
+
+**Version 1.25** (*added 2026-11-09*, additive, gated on nothing; `browser-inline.md` §3, #2258):
+`Program.Subscription.whole`, a declaration whose key has no step that names the tagger's
+constructor — no step, or a default step last — so that the key's handler takes the message
+itself (`Program.Key.fields`). The lowering sends each value to that handler as
+`programSubscriptionMessage(i, payload)`, the message the tagger makes of it, which since 1.25 also
+answers for such a declaration. A lowering that targets 1.24 sees what it saw, and hands such a
+handler the bare value, which is the defect 1.25 corrects; `inline` targets 1.25.
+
+**Version 1.32** (*added 2026-11-10*, additive, gated on nothing; `browser-inline.md` §10.2, #1168):
+`programRetitles(key)` reports whether the key's writes conflict with what a document's `title`
+reads, conservatively true for unknown reads and for a program that is not a document. A lowering
+that targets 1.31 sees what it saw; `inline` targets 1.32.
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source
@@ -2827,6 +2904,107 @@ be written against it; they are 1.0's contract:
 - **A module whose only survivors are markup primitives** — `html`'s `Html` when a program calls
   `Html.text` and nothing else of it — is not written: its primitives are the runtime's exports and
   nothing imports the module.
+
+*Amended 2026-11-07 (the owner's decision on #2208; interface 1.24).* **Trusted Types is a build
+option, and a second code a lowering may raise.** `Build.trusted_types` is true when the project's
+`beni.json` says `"trustedTypes": true` (`frontend.md` §10.1). A lowering that honours it declares
+`Lowering.trusted_types = true`, and then writes no HTML-parsing sink into the page; a build whose
+chain's lowering does not declare it is refused before any module is lowered (exit 2, the message
+`frontend.md` §10.1 gives), because a page whose markup reaches a sink would stop on its first
+render, which the key exists to prevent. `dom` declares it (`backend.md` §15.3, *Templates under
+Trusted Types*), and so does `ssr`, which writes strings and no DOM; `inline` does not, since its
+runtime writes rows with `insertAdjacentHTML`. `cx.reportTrustedTypes(node, message)` reports
+**`trusted_types_sink`**, an error at the markup node, for markup that would reach a sink however it
+were lowered — `dom`'s `raw`, `srcdoc` and `<script>` — and is reported as `markup_restructured`
+is: during `build`, before a byte is written. The code is the lowering's because only the lowering
+knows what its runtime writes through a sink; `check` does not read the key, and no check result
+depends on it (§9.6). The key reaches the lowering as an option, never through the cache: no emitted
+byte is cached (§9.6).
+
+#### 9.4.8 A hole's value is read while the markup renders, and never kept
+
+*Added 2026-11-13, the owner's decision.* **The checker counts a `view`'s markup as holding none of
+the lists in its holes once the runtime has it. In return, every platform's runtime reads a hole's
+value only while it renders the markup that holds it, and keeps no list from a hole to read after
+that render.** The compiler cannot see a runtime's code, so it trusts this rule. Every platform that
+renders markup must keep it, and a test for each one shows that it does (below).
+
+**The render.** A runtime renders a markup value from the time it has the value (the answer of a
+`view`, or of a markup primitive in it) until the page or the string shows that value. A render
+always ends before the runtime runs `update` again, or any other function of the program's record,
+or a command's or a subscription's callback. During the render, the runtime calls the code the
+markup gives it: a helper in a hole (`language.md` §11.6), a `For` row's function, a key function.
+The `dom` runtime renders in its microtask flush (§9.8.4, `backend.md` §15.11). It calls `view` there
+and renders the answer at once, so no `update` runs between the two. The `ssr` runtime renders as
+the markup is made (`backend.md` §15.6). The `inline` runtime has no `view` at run time: a binding
+reads the model's paths while the binding runs (`browser-inline.md` §8.3).
+
+**What a runtime may do with a hole's value during the render:** read it and everything it holds, as
+often as it must. This includes a `For`'s list, a `class` or `style` list, the arguments of a helper
+call, and a row's item.
+
+**What a runtime may keep after the render:**
+
+- the DOM nodes it made, and its own state;
+- a value whose type holds no list and no record: a string, a number, a boolean, a key that a key
+  function made of those. §9.4.4 still applies: a skip by `===` is allowed only for these;
+- the messages and functions that the markup gives for events: an `on…` message or handler, and
+  `Html.map`'s function. The runtime keeps these after the render and sends them to `update`. The
+  checker counts each of them as **escaped** where the markup is made (`ownership-v3-kernel.md`
+  §6.12). So no list they hold is written in place while the runtime holds it.
+
+**What a runtime must not do:** keep a list that it got from a hole, or a value that holds one (a
+record, a tuple, a constructor, a closure that is not an event's), and read it after the render. In
+particular, a runtime must not:
+
+- compare it with the next render's value, by content or by identity, to skip a patch or to match
+  rows (§9.4.4 says the same about identity);
+- render a row, a block or a `Show` body again later from its kept item or inputs, when an `update`
+  ran since;
+- read it on the next frame, in after-render work (§9.8.6), or when it diffs subscriptions;
+- give it to the program later, other than in an event's message or function above.
+
+A runtime that needs a value from one render in the next keeps a value that holds no list. If it
+cannot, the compiler must not treat the program's lists as unshared; the rule is changed in this
+section first.
+
+**What the checker concludes from the rule** (`ownership-v3-kernel.md` §6.12, §6.13). The rule is
+about the runtime, so the checker uses it only where the program gives markup to the runtime:
+
+- In the program, a markup value holds its holes' values until it is rendered. A program that
+  writes a list in place after it put the list in markup, and before the markup is rendered, is
+  refused. This includes a write in the same function, a write in the caller of a helper that
+  answers the markup, and a write while the markup is in the model.
+- What a `view` answers (markup, or a record or tuple with markup in it, as `Tea.Document`) is
+  rendered before `update` runs again. So at the entry it holds no part of the model. `update` can
+  then own the model's lists and write them in place.
+- A markup primitive of the vocabulary (`Html.map`) answers markup that holds its arguments. The
+  markup it gets is not escaped. Its other arguments (`map`'s function) escape.
+
+**The tests.** A fixture with a `.sanitize-lists-v3` file is built again under `--ownership=v3
+--ownership-everywhere --sanitize-lists`, and must print or show its `.expected`
+(`tests/corpus/README.md`). Its model's lists are in holes, and `update` pushes onto them in place.
+Under the sanitiser each accepted write poisons the old list. So a runtime that kept a list from an
+earlier render and reads it traps. One fixture for each platform that renders markup:
+`run/SsrHolesInPlace` (`node`, `ssr`), `browser/dom/HolesInPlace` (`browser`, `dom`),
+`browser/tea/HolesInPlace` (`browser-tea`, through `dom`), and `browser/inline/HolesInPlace`
+(`browser-inline`). `html` renders nothing of its own, and `cloudflare` has no markup lowering. The
+sanitiser cannot see a comparison by identity, because a poisoned list's copy is a new object. Only
+a build that writes lists in place, as shipped, can show that kind of fault. Research report 117 §9
+has the audit of each runtime against this rule.
+
+**Known breaches, 2026-11-13** (research report 117 §9). Each is a defect to fix, not a reason to
+weaken the rule:
+
+- the `dom` runtime runs `update` inside a render when removing a focused node fires `blur` there
+  (Chrome), and then renders the old view's answer (#2502);
+- the `dom` lowering keeps a helper's `let` value, which can be a list, from one render to the next
+  (#2503);
+- a `For` keyed by reference over list or record items compares the kept old item by identity
+  (#2504);
+- on the checker side, a markup value holds a hole's result where the `dom` lowering reads the
+  hole's inputs at render time (#2505), and markup kept in the model is not seen at the entry
+  (#2506), so two of the refusals promised above are not yet made.
 
 ### 9.5 How a lowering is compiled into beni
 
@@ -3172,7 +3350,7 @@ queued there, and the guard runs it before the dispatch ends. A body that sends 
 puts that message on the same queue, so the message is applied after the body returns, in this
 dispatch, never re-entrantly; a body that sends nothing ends the dispatch. Rule 4 holds in this
 form: the page that shows the message's model is written before any body of that message runs.
-`Cmd.none` writes nothing at all, not even an empty call. A command that may suspend is refused
+`Cmd.none` writes nothing at all, not even an empty call. *Amended 2026-11-18, the owner:* a command that may suspend runs too (§9.8, amended 2026-11-10); it was refused
 when the program is built, with `browser-inline.md` §5's text. Two events in one task are two
 dispatches, each with its own write pass: nothing coalesces them.
 
@@ -3362,6 +3540,17 @@ field names where `box` is live: it reads the host rectangle's `x`, `y`, `width`
 (`backend.md` §9 item 4's closed list); a page that never measures a node renames them, since no
 JavaScript reads these records. `emit/release/tea/DomCapabilities` pins both.
 
+*Amended 2026-11-10 (`browser-capability-base.md` §3, §9 *Dom*).* `Dom` is a module of
+`browser-base`, re-exported by `browser`, `browser-tea` and `browser-inline`, and imports no
+renderer. `Dom.rendered` and HTTP's after-render wait go through the base's private `Phase`
+module, which owns the hosted loop's phase state that `Browser` held: the loop's `flush`, the
+after-render phase, its queued work and its waiting fibers. `Browser.hosted` hands its loop to
+`Phase.mount`; `Browser.onRendered` is `Phase.onRendered`. On `browser-inline`, which writes the
+page inside the dispatch, no loop is mounted: `Dom.rendered` resumes from a microtask, once the
+scheduler's drain that runs the fiber (and with it the dispatch that writes the page) has returned,
+and `Cmd.afterRender` runs after the write pass as a `perform` that cannot suspend does
+(`browser-inline.md` §4). `browser/prerender/BaseDom` pins both, prerendered and not.
+
 **`Browser.flush : () -> ()`**, `impure`, renders every program with a message waiting now, then runs
 phase (2). Called during a dispatch or a flush it does nothing more than the flush already queued,
 so no render sees a half-handled message.
@@ -3441,7 +3630,7 @@ pub foreign pure hosted :
     }
     → Program
 pub foreign impure flush : ⊤ → ⊤
-pub foreign impure onRendered : Resume ⊤ → (⊤ → ⊤)     -- `Dom.rendered` is `Task.callback` over it
+pub foreign impure onRendered : Resume ⊤ → (⊤ → ⊤)     -- `Dom.rendered` is `Task.callback` over it; `Phase.onRendered` since 2026-11-10
 ```
 
 `init` is called once, at mount, with the program's `Host`; `update` for each message; `settle` once
@@ -3744,7 +3933,25 @@ the branch the build takes, in reachability and in lowering.
   a throw out of a fiber stops it — no fiber runs again, as `Task`'s "a defect ends the program"
   says — and calls the hook a platform gave `Task.onDefect : (() -> ()) -> ()` (impure, core). A
   hosted mount hands it the page's stop, which reaches `Browser.beni` as the mount's fourth
-  argument, `h(root, flush, setPhase, stop)`, as the loop reaches it (§9.8.7).
+  argument, `h(root, flush, setPhase, stop)`, as the loop reaches it (§9.8.7). *Amended
+  2026-11-15 (#1994; as built):* a plain `Browser.program`'s `update` can start a fiber too
+  (`Task.spawnDetached`), and its throw left the page running, since no hosted mount had given
+  the hook. `Rt.beni`'s `run` now gives `Task.onDefect` the page's stop for every page, and the
+  page's stop shuts the runtime down (§9.8.14) for every page, not only once a hosted mount has
+  set the after-render phase: a plain program's fibers are cancelled by a defect as a hosted
+  mount's are. Pages: `browser/dom/DefectInFiber`, `browser/dom/DefectCancelsFibers`.
+- **A throw while the program's modules load stops the page too.** *Amended 2026-11-17 (#1994;
+  the owner's choice of 2026-11-16; as built):* a top-level value that throws ran when its module
+  was evaluated, before `run`, out of reach of the four guards, and the page showed no crash screen
+  on `browser`, `browser-tea` or `browser-inline`. A runtime module may now declare `pub
+  loadFailed : ⊤ → ⊤` (`Rt.beni` stops the page, `Inline.beni` takes its defect path). In a
+  development build the entry file then loads the program's module with `import()` inside a
+  `try … finally` that names no catch, and calls `loadFailed` when the load did not complete; the
+  throw goes on to the host, and the crash screen takes its message from the host's report as
+  for any defect. The cost is the development build's: the program's modules are fetched after
+  the runtime's, and the entry file uses top-level `await`. A release build is one hoisted file
+  and keeps its static `import`: nothing has mounted, and its stop adds nothing a page shows.
+  Pages: `browser/{dom,tea,inline}/DefectAtLoad`.
 - **An error a primitive did not expect is a throw in the fiber that waited on it** (rule 9):
   `Http`'s sibling names each failure `fetch` documents — a `TypeError` from `new URL` is
   `BadUrl`, a rejection with a `TypeError` is `NetworkError`, a `SyntaxError` from `JSON.parse`
@@ -3945,6 +4152,11 @@ section is normative for `browser`'s `Http` and **replaces §9.8.8's `Http` row*
 them are migrated by the slice that lands this (`plans/http-and-routing.md`). The choices it takes
 for the owner are H1–H5 of that plan; each is written here as recommended and is reversible until
 its slice lands. *Amended 2026-10-02:* the owner confirmed H1–H5 as recommended.
+*Amended 2026-11-10 (`browser-capability-base.md` §3, §9 *Http*):* `Http` is a module of
+`browser-base`, re-exported by `browser`, `browser-tea` and `browser-inline`, and imports no
+renderer. Its after-render wait (`ready`) is `Phase.onRendered` (§9.8.6). On `browser-inline`
+`send`, `riskySend` and a request in a `Cmd.task` or `Cmd.perform` body compile as any
+unkeyed command; `browser/prerender/BaseHttp` sends its request only after the takeover.
 
 **The model is elm/http 2.0** (the owner, 2026-10-01: mirror Elm's packages, read their code;
 `Http.elm` and `Elm/Kernel/Http.js` at `2.0.0`). Its pieces keep their names — `request`, `get`,
@@ -4247,6 +4459,12 @@ H7 with one change, recorded under (a). *Amended 2026-10-29 (#1163):* `browser-i
 `Browser.Navigation`, `Browser.UrlRequest`, `Tea.document` and `Tea.application` too, with these
 semantics; what its `inline` lowering compiles of them, and its two departures (no `each` forms, a
 `sync` refusal tagger), are `browser-inline.md` §10.
+*Amended 2026-11-10 (`browser-capability-base.md` §3, §9 *Navigation*):* the host operations of
+`Browser.Navigation` — reading and changing the address, `load`, `reload`, history traversal, URL
+resolution, the link-click guard of (c) and the shared listeners — are `browser-base`'s private
+`Browser.Address`. `browser` and `browser-inline` each keep a facade with its own `Key`, `Error` and
+`Browser.UrlRequest`, whose constructors programs match; a facade hands `Browser.Address` its
+`Error` constructors and maps a link to its own `UrlRequest`.
 
 **(a) Where `Url` lives** (H7). `Url`, `Url.Parser`, `Url.Parser.Query` and `Url.Builder` are
 pure and use nothing of a page, so they are **core modules**: a library, the `node` platform and a
@@ -4446,7 +4664,10 @@ each `DOMException` named where it cannot, nothing else caught):
   way to see a silent drop. On `Ok ()`, every follower is sent the new `Url` once (below).
 - **`replaceUrl`** is the same with `replaceState`.
 - **`back key n`** and **`forward key n`** call `history.go(-n)` and `history.go(n)`; `n = 0` does
-  nothing (Elm's `n && history.go(n)`). A `SecurityError` is `Err Throttled`. The address changes
+  nothing (Elm's `n && history.go(n)`). `history.go` takes a WebIDL `long`, its argument modulo
+  2³², so a delta past −2³¹ to 2³¹ − 1 is clamped to that range first: unclamped, 2³² was a reload
+  and 2³² − 1 one entry back (#1995); no history holds 2³¹ entries, so the clamped delta goes
+  nowhere, as any delta past the history does. A `SecurityError` is `Err Throttled`. The address changes
   later, when the host traverses: the `popstate` it fires is what followers hear. *Unlike Elm*, no
   message is sent at the call — Elm's `go` sent `onUrlChange` with the address *before* the
   traversal, then the `popstate` sent the new one.
@@ -4623,6 +4844,10 @@ fiber holds is released; and no other code of the program runs. What is reached,
 by `Hosted`'s set of added listeners, and is removed by the function `Hosted` gave
 `Task.onShutdown`, in a microtask queued at the stop, before the sweep.)*
 
+*(Amended 2026-11-06, #1154: a finaliser that a message's `update` left when it threw is held
+apart on the caller's record. The record's unwinding runs it first; when the caller's fiber reaches
+its end before the teardown, the fiber runs it before it ends. §9.8.16 (b), amended the same day.)*
+
 A dropped body or after-render function is program code, which (c) of §9.8.10 says no longer runs; it
 holds no finaliser — work that cannot suspend cannot have parked on anything — so dropping it
 releases nothing that needed releasing. Outlets and relays are not closed one by one: every send is
@@ -4789,6 +5014,10 @@ test driver's virtual clock owns). When it passes:
   finaliser's boundary, are discarded — and the fiber goes on to its next finaliser;
 - from then on, each finaliser still to run runs until its first suspension and is abandoned
   there.
+
+*(Amended 2026-11-10, #2093: under a scheduler of its own (§9.12, proposal §17.5), a fiber that
+belongs to `s` and is lent to `s2` inside a finaliser is cut by whichever of the two deadlines passes
+first; the deadline of `s` is not lost because the slot names `s2`.)*
 
 Every finaliser therefore **starts** exactly once, and the teardown ends in bounded time. The count
 of abandoned ones reaches `done`; the `browser` platform writes one `console.warn` line when it is
@@ -5217,18 +5446,19 @@ a fiber: the child copies its parent's context (`internal/effect.ts:5463`).
   of these commands is `impure`, and the command that it returns depends on the log context where
   it is made. The command is still a value that does nothing until the page runs it. Proposal
   §6.6 has a note.
-- **Not covered:** `browser-inline`'s `Cmd.perform`, which runs its body in the same dispatch after
-  `update` returns. #751 tracks it. *Amended 2026-10-25 (#751):* in part. The write-set pass reads an `update` arm through
-  `Log.annotate`, `span`, `minimum` and `withSink` (a core row, `src/writes/Core.zig`), where it
-  refused the arm before (a limit of the compiler): its model is written and its own lines carry
-  the arm's context (`browser/inline/LogScopeInUpdate`). A command with a body made inside one
-  is still refused, as before (`build/bad/inline/CommandInLogScope`): `Cmd.perform` does not yet
-  give its body to `Task.keepLogContext`, because the write-set pass would then read every body
-  as one that may suspend, the checker's `poly` answer taken for `yes` (#1003). One gap is
-  the ownership checker's, not this one's: a record update written inside the scope's lambda
-  (`Log.annotate "k" "v" λ⊤ → ( { model | n = … }, … )`) is refused as shared on every platform,
-  because it does not know that the four scopes call `work` once (#996); a record update made
-  before the scope is accepted.
+- **`browser-inline` (amended 2026-11-10; owner approved).** The shared `Cmd.perform`
+  captures creation context through `Hosted.job` and `Task.keepLogContext`. Commands made
+  inside `Log.annotate`, `span`, `minimum` or `withSink` are supported; the #1003 refusal is
+  removed. The body retains that scope and a reply update uses program context, including
+  when the body waits. `browser/inline/CommandInLogScope`, its Async/Record/Swapped variants,
+  and `LogScopeInUpdate` exercise this. Update context restoration stays protected by
+  `Js.finally`; a build with no reachable context/finalizer writer omits that boundary
+  (`browser-capability-base.md` §4.2). The owner accepted LogScopeInUpdate's +205 Brotli
+  bytes in release for this contract; pages without these capabilities retain no cost.
+  The 2026-10-25 amendment also recorded a separate ownership gap (#996): a record update
+  made inside a scope's lambda was refused as shared, while one made before it was accepted.
+  That historical ownership finding is separate from command-context support.
+
 
 *Amended 2026-10-23 (#818; the owner, Cesar, dashboard `node-log-q4`): a message's `update` has the
 program's log context, whoever sends the message.* A context stops at the body. This decides the
@@ -5288,6 +5518,79 @@ bullet "Open: the context of a message that a body sends" of the amendment of 20
 - **Not covered:** `browser-inline` (#751). *Amended 2026-10-25 (#751):* it will need nothing: a
   message a body sends there is queued, and its `update` runs after the body has returned, outside
   the body's context, with the program's.
+
+*Amended 2026-11-06 (#1153): after each `update`, `send` puts back the slots of its caller, also of a
+caller that has no log context of its own.* The amendment of 2026-10-24 names this case "Not
+covered". A body with no log context did not get `withoutLogContext`. So `update`'s `annotate` wrote
+the body's slots, and after a throw that the DOM reports, the rest of the body had `update`'s
+context. The issue's first possible fix (`withoutLogContext` whenever a slot is set) does not fix
+the issue's own probe: there `update` sets the first slot of the page, so when `send` runs, no slot
+is set and no record holds the slots.
+
+- **Where.** `send` runs every `update` in a `Js.finally`. Before the call, `Task.beginUpdate` finds
+  the record that holds the slots: the calling fiber, or the record outside any fiber. When a slot
+  is set and the record exists, it keeps the record, its slots and the number of its finalisers.
+  When the caller also has a log context, it sets the slot to the default, as `withoutLogContext`
+  did. After the call, returned or thrown, `Task.endUpdate` puts the kept slots back at once, and
+  after a throw it edits the list as the amendment of 2026-10-24 says. When no slot was set, or no
+  record existed, as `update` began, every slot of the caller was at its default. Then `endUpdate`
+  sets the record's slots to the defaults, and when `update` threw and left finalisers, it puts one
+  entry on top of them, which sets `update`'s slots of the throw again for the teardown. No restore
+  of the old slots is needed under them, because the old slots are the defaults. `Task.beginUpdate`
+  and `Task.endUpdate` replace `Task.hasLogContext` and `Task.withoutLogContext`.
+- **What a program sees.** A program that has no defect sees no change: an `update` that returns
+  has put back every slot that it set. After a throw that the DOM reports, the rest of the body has
+  its own context, also when it has none (`browser/tea/LogBareBodyAfterReportedThrow` and its
+  three siblings).
+- **Cost.** Both functions read `slotted` first. In a build in which nothing sets a slot, they fold
+  away, and the `finally` is then empty. The specialiser writes a `try` that has no `catch` and an
+  empty `finally` as its guarded statements (`backend.md` §9, amended 2026-11-06). So the release
+  build of a page that sets no slot is byte for byte the build of before. Where a slot is set, each
+  message reads the record, counts its finalisers and makes one small record, and a message sent
+  inside a context copies the slot record once, as before. A development build folds nothing, so
+  each page ships both functions.
+- **Not covered**, as before: a scope that the body closes after the throw takes the wrong entry
+  off the list (#921), and a body in a fiber that ends after the throw drops `update`'s finalisers
+  (#1154).
+
+*Amended 2026-11-06 (#1154, #921): the finalisers that a throwing `update` leaves go off the
+caller's list.* Two defects that the amendment above leaves had one cause: after the throw,
+`update`'s finalisers stayed on the caller's list. A scope that the caller closed after a throw
+that the DOM reports took `update`'s entry off the list, not its own, so the caller's release ran
+a second time at the teardown (#921). And a body in a fiber that ended before the teardown took
+`update`'s finalisers with it: the teardown did not find the fiber, and they never ran (#1154).
+§9.8.14 (a) asks that every finaliser runs exactly once.
+
+- **Where.** When `update` throws and leaves finalisers above the ones that the caller had,
+  `Task.endUpdate` takes them off the caller's list and keeps them apart on the same record. On top
+  of them goes an entry that keeps the record's slots as they are when it runs and sets `update`'s
+  slots of the throw. Under them goes an entry that puts the kept slots back. The caller's list is
+  then what it was before `update`, so each scope that the caller closes later takes its own entry
+  off.
+- **When they run.** When the record's fiber unwinds, it runs them first, then its own finalisers.
+  At the teardown, the fiber that runs the finalisers of the record outside any fiber (§9.8.14 (d)
+  step 4) runs them first in the same way. When the record's fiber reaches its end first, it runs
+  them before it ends, each above a boundary as its unwinding would, and then ends with its value.
+  Its own list is then empty, because every scope that it opened has closed. They are told
+  `Cancelled`, as every finaliser that the page's stop runs is. A fiber of their own would also do,
+  but `complete` would then call `newFiber`, and that write of `fibered`, even where it is never
+  reached, keeps the fiber runtime in a release page that has no fiber.
+- **Without a slot.** The same holds for a `bracket` that `update` opens in a build that sets no
+  slot. So `beginUpdate` and `endUpdate` read `finalising` as well as `slotted`. When no record
+  held a finaliser as `update` began, every finaliser on the record after it is `update`'s.
+- **What a program sees.** A program that has no defect sees no change: an `update` that returns
+  has taken off every finaliser that it put on. After a throw that the DOM reports, each finaliser
+  runs once, with the context of the scope that it was put on in
+  (`browser/tea/LogUpdateFinalisersAfterBodyEnds`, `UpdateBracketAfterBodyEnds`,
+  `BodyReleaseOnceAfterReportedThrow`).
+- **Cost.** A build in which nothing sets a slot and nothing registers a finaliser keeps none of
+  it, and a build with no `send` of `browser` keeps none of the readers: a cell, `stranding`, that
+  only the move sets, is read first. Measured with one compiler against the core of the amendment
+  above, in release: the pages that set a slot grow by 280 to 391 raw bytes (107 to 166 brotli);
+  the 25 of 328 pages that register a finaliser and set no slot by 666 to 671 (146 to 233 brotli);
+  the other 287, Conduit and the empty pages among them, and the Node programs that open a
+  `bracket` do not change. *Open (dashboard `dom-throw-body-q1`):* whether pages that set no slot
+  pay for this, or keep their bytes and the defect.
 
 *Amended 2026-10-14 (§9.8.19; `plans/queue.md` row 82):* `send`'s record has elm/http 2.0's
 `tracker : Maybe String`, and `Http.track` is the subscription that hears it. `riskySend` is `send`
@@ -5715,6 +6018,10 @@ and each reader as the DOM names the property it reads.
 | `localX`, `localY : Pointer → Float` | the position in the handler's element, (c) |
 | `pointerEvent : Pointer → Event` | the same event as an `Event`: the modifier readers and `preventDefault` take it |
 
+*Amended 2026-11-24* (#2087, (h)): `Html` also has `button`, `buttons : Pointer → Int` and the event
+`onContextMenu`, `delegated via pointer : Pointer`. `pointerId` is -1 on an event that has no
+pointer.
+
 `pointerover`, `pointerout`, `gotpointercapture` and `lostpointercapture` wait for a use, as the
 drag events that no program has needed do (§9.8.10, *amended 2026-10-13*). So do the pen's pressure
 and tilt, `getCoalescedEvents()` (the points between two `pointermove`s, which a drawing page needs
@@ -5858,7 +6165,8 @@ an absolutely positioned element (WebKit bug 218015, open). On a `pointerdown`, 
 stops the compatibility mouse events `mousedown`, `mousemove` and `mouseup` until that pointer's
 `pointerup` or `pointercancel` (Pointer Events §11.2), and never `mouseover`, `mouseout`,
 `mouseenter`, `mouseleave`, `click`, `auxclick` or `contextmenu`. `Html.preventDefault
-(Html.pointerEvent p)` does it, as for any event. When the browser does take a gesture — on an
+(Html.pointerEvent p)` does it, as for any event. *Amended 2026-11-24* (#2087): a page stops the
+browser's menu in its `onContextMenu` handler, (h). When the browser does take a gesture — on an
 element with no `touch-action: none` — it sends `pointercancel`, then `pointerout` and
 `pointerleave`, and nothing more of that pointer, so a game ends a pointer's steering on
 `onPointerCancel` as on `onPointerUp`, and an `onPointerLeave` hears a leave after each cancel.
@@ -5905,6 +6213,131 @@ fails them. `browser/inline/PointerPoint` has no such element, because `browser-
 `press` and under a trusted move: one turn and one render for each event, with the outer handler
 running with the view of before the event. It also pins that a pointer handler on a disabled button
 does not run.
+
+**(h) The buttons, and the context menu.** *Added 2026-11-24* (issue #2087). Before this part, no
+reader gave the button of a pointer event, so a page could not tell a right-click from a
+left-click. The vocabulary had no `contextmenu` event, and a quoted `"oncontextmenu"` is
+`untyped_event_attribute` (`language.md` §11.5), which stays. So a page could not open a menu of its
+own, and could not stop the browser's menu.
+
+`Html` gains:
+
+| | Is |
+|---|---|
+| `button : Pointer → Int` | the DOM's `button`: the button whose change made the event |
+| `buttons : Pointer → Int` | the DOM's `buttons`: the buttons that are down, as a sum |
+| `onContextMenu` | the DOM's `contextmenu`, `delegated via pointer : Pointer` |
+
+**The values** are the DOM's (Pointer Events level 3, §4.1.1.2 and §4.1.1.3):
+
+| The device's button | `button` | its part of `buttons` |
+|---|---|---|
+| the left mouse button, a touch contact, a pen contact | 0 | 1 |
+| the middle mouse button | 1 | 4 |
+| the right mouse button, the pen's barrel button | 2 | 2 |
+| the back button (X1) | 3 | 8 |
+| the forward button (X2) | 4 | 16 |
+| the pen's eraser button | 5 | 32 |
+
+`button` is -1 when no button and no contact changed since the last event. That is each
+`pointermove` of a pointer whose buttons stay as they are. For a mouse, a `pointerdown` comes when
+the first button goes down (§4.2.3), and a `pointerup` when the last button comes up (§4.2.6). A
+button that changes between the two comes with a `pointermove` (§4.2.4; §4.1.1.1, *chorded button
+interactions*), whose `button` is that button (measured in Chrome, *As built, 2026-11-24*).
+`buttons` is 0 when no button is down. The numbers name the main and the secondary
+button, not a side: on a mouse that is set up for the left hand, the main button is the right one,
+and its `button` is 0 (MDN, `MouseEvent.button`).
+
+**Why `Int`.** Each reader gives the DOM's value, as `pointerType` does ((a), (b)). `buttons` is a
+sum, so no closed type holds it. A page compares `button` with a number (`Html.button p == 2`) and
+tests a part of `buttons` with `Int32.and`.
+
+**Why the readers take a `Pointer`.** Each `Pointer` comes from the extractor of a pointer event or
+of `onContextMenu`, and each of those events is a `MouseEvent` at least. A `MouseEvent` has a number
+`button` and a number `buttons`. So the standard is the reason that each read is true of `Int`
+(§9.3, amended 2026-11-15), and neither reader carries a test. An `Event` can be a key event or a
+`focus`, which has neither property. A reader of the button for the `Event` of the mouse events
+(`onMouseDown`, `onMouseUp`) waits for a use: it must give an answer for an event with no button.
+
+**`onContextMenu`.** The browser dispatches `contextmenu` when the user asks for the context menu,
+typically with the right mouse button or with the keyboard's menu key (MDN, *contextmenu event*).
+The handler gets a `Pointer`, as a pointer handler does, for the reason of (d): a page
+opens its menu at a point, and the point in the handler's element needs that element. So the
+handler reads `clientX` and `clientY`, `localX` and `localY`, `button` and `buttons`, and through
+`pointerEvent` the modifier keys. The event bubbles and can be cancelled (measured in Chrome, *As
+built, 2026-11-24*; the standards' text that was read for this part does not say). So it is
+`delegated`: under `dom` its walk is the walk of (d), with `currentTarget` defined as the node whose
+handler runs, and a handler on a node whose `disabled` is true does not run.
+
+**The handler cancels the browser's menu, or does not.** `Html.preventDefault (Html.pointerEvent p)`
+in the handler stops the browser's menu, as it stops any default (§9.8.10 (a)). The declaration has
+no `preventDefault` of its own: a page can show the browser's menu on a part of an element and its
+own on another (rule 7). `preventDefault` on the `pointerdown` does not stop the `contextmenu`
+((e); Pointer Events level 3, §11).
+
+**The event's pointer.** Pointer Events level 3 (§4.2.12) says that a `contextmenu` is a
+`PointerEvent`. Chrome 92, Firefox 129 and Safari 18.2 are the first versions that dispatch one
+(MDN's compatibility data, `contextmenu_event.type_pointerevent`). A browser before them dispatches
+a `MouseEvent`, which has no `pointerId`, no `pointerType` and no `isPrimary`. The standard has
+three rules for the event (§4.2.12.1). Each attribute of a `PointerEvent` but `pointerId` and
+`pointerType` has its default value. An event that a pointing device made has the `pointerId` and
+the `pointerType` of the pointer events that caused it. An event that no pointing device made,
+such as a menu that the keyboard asks for, has `pointerId` -1 and `pointerType` `""`. So on an
+`onContextMenu`:
+
+- **`isPrimary` is `False`**, for the mouse too. The section does not name `isPrimary`: the rule
+  of the default values gives it, and the default of `isPrimary` is `false` (§4.1,
+  `PointerEventInit`). Chrome 153 does this (*As built, 2026-11-24*).
+- `pointerType` is `""` when the event has no pointer, as (b) says of a pointer that the browser
+  cannot name.
+- **`pointerId` is -1 when the event has no `pointerId`.** Before this part, the reader gave the
+  property as it was: on a `MouseEvent` that is `undefined`, a value that is not an `Int`. Now the
+  reader gives -1 for a property that is null or absent, which is the standard's value for an event
+  with no pointing device. On each event of (b) the property is a number and the reader gives it,
+  as before.
+
+`clientX`, `clientY`, `localX`, `localY`, `button` and `buttons` are properties of a `MouseEvent`,
+so they are true on each form of the event.
+
+**What a page cannot rely on.** These are facts of the browsers, not of beni:
+
+- The system decides whether the menu comes at the press or at the release of the button, so the
+  event comes after the `pointerdown` or after the `pointerup` (§4.2.12.3), and `buttons` is the
+  buttons that are down at that time. The order of `contextmenu` and the pointer events is not
+  defined (§11). Chrome 153 on Linux dispatches it at the press.
+- A menu that the keyboard asks for. The standard gives it `pointerId` -1 and `pointerType` `""`.
+  Chrome 153 gives it the mouse's `pointerId` and `"mouse"`, a `button` of -1, and the point at the
+  centre of the element that has the focus. So a page cannot tell such a menu by its pointer in each
+  browser. The page still gets the event and a point.
+- Safari on iOS dispatches no `contextmenu` for a touch (MDN's compatibility data; WebKit bug
+  213953, open, which says that a mouse connected to an iPad does give the event). A page for a
+  touch screen measures a long press with `onPointerDown`, `onPointerUp` and a timer.
+- In Firefox, a right-click with Shift held shows the browser's menu and dispatches no
+  `contextmenu`, so no page can stop that menu (MDN, *contextmenu event*; not measured here).
+
+`auxclick`, the click of a button that is not the main button, waits for a use.
+
+**A prerendered page does not record `contextmenu`** before its takeover (`prerender.md` §6.5,
+amended 2026-11-24), for the reason that it does not record a pointer event: the extractor reads
+`currentTarget`, which a delivery after the dispatch cannot give. A menu that the user asks for
+before the takeover is the browser's.
+
+**Proofs.** The `pointer` step gains `button:<n>` and `buttons:<n>`, and the event name
+`contextmenu`, which it dispatches as a `PointerEvent`. The `mouse` step accepts `contextmenu` and
+dispatches a `MouseEvent`, the form of a browser before the versions above
+(`tests/corpus/README.md`). `browser/tea/PointerButtons` pins the two readers on a down, a move and
+an up; a menu at the point in the handler's element, with a child of that element as the target; an
+element that cancels the browser's menu and one that does not; and `pointerId` -1, `pointerType`
+`""` and `isPrimary` `False` on the `MouseEvent` form. `browser/inline/PointerButtons` is the same
+page under `browser-inline`, with the same transcript. `browser/dom/PointerButtons` pins, under
+`browser`: the two readers on a down; nested `onContextMenu` handlers, where the outer one reads a
+point in its own box; a handler on a disabled control, which does not run; a row added later; an
+element that does not cancel the browser's menu; and `pointerId` -1 on the `MouseEvent` form.
+`check/bad/markup/UntypedContextMenu` pins that a quoted `"oncontextmenu"` is still
+`untyped_event_attribute`, and that its hint now names `onContextMenu`. `browser/prerender/EarlyMenu` pins that the
+capture script of a page with a click handler does not record a `contextmenu`, and that the click
+after it is delivered. `browser/prerender/EarlyMenuOnly` pins that a page whose only listeners are
+a pointer event's and `onContextMenu`'s gets no capture script.
 
 *As built, 2026-10-20* (`platforms/html/Html.beni` and `Html.js`, `tests/browser/driver.mjs`), as
 specified, with these findings:
@@ -5996,6 +6429,42 @@ specified, with these findings:
   `sternhalma` 7 428 → 7 474). `examples/steer` delegated no event before, so its build had
   `listen` and no walk. Now it has the walk and `delegate`: 405 bytes raw more, and 4 321 → 4 449
   brotli. A page that delegates no event is the same bytes.
+
+*As built, 2026-11-24* (#2087; `platforms/html/Html.beni`, `platforms/browser-inline/zig/
+inline.zig`, `tests/browser/driver.mjs`), as (h) says, with these findings:
+
+- **No lowering changed for the event.** `dom` and `inline` read the event's facts from the
+  vocabulary, so the declaration is the whole of `onContextMenu`. The one change is `inline`'s
+  `capturedKinds`, which leaves `contextmenu` out of a prerendered page's capture script.
+- **Measured in headless Chrome 153 on Linux**, with a user's events sent through
+  `Input.dispatchMouseEvent` and `Input.dispatchKeyEvent`, on an element with a child:
+
+  | The user's action | Chrome dispatches | `button` | `buttons` |
+  |---|---|---|---|
+  | the right button goes down | `pointerdown`, `mousedown`, `contextmenu` | 2 | 2 |
+  | the right button comes up | `pointerup`, `mouseup`, `auxclick` | 2 | 0 |
+  | the right button goes down while the left is down | `pointermove`, `mousedown`, `contextmenu` | 2 | 3 |
+  | a move with the two buttons down | `pointermove` | -1 | 3 |
+  | the right button comes up while the left is down | `pointermove`, `mouseup`, `auxclick` | 2 | 1 |
+  | the middle button goes down | `pointerdown`, `mousedown` | 1 | 4 |
+  | the menu key, with the focus on the element | `contextmenu` | -1 | 0 |
+
+  Each `contextmenu` was a `PointerEvent` whose `bubbles`, `cancelable` and `composed` were true,
+  with `isPrimary` false. The mouse's had `pointerId` 1 and `pointerType` `"mouse"`. The menu key's
+  had the same `pointerId` and `pointerType`, not the standard's -1 and `""`, and its point was the
+  centre of the element. A listener on the element saw the child as the `target`. A listener that
+  called `preventDefault` set `defaultPrevented`. Headless Chrome shows no menu, so the measurement
+  does not see the menu itself.
+- **The steps send what a script names**, not a user's right-click: no step is trusted for
+  `contextmenu`, so no fixture sees its turn under `dom`. The walk is the one that `PointerNested`
+  pins for the trusted pointer events. The page fuzzer sends no `contextmenu` either. Issue #2693
+  has both.
+- **Size** (the compiler before and after the change, every `.mjs` of the build, brotli at quality
+  11). A page that calls `pointerId` is 28 bytes raw more under `--release` and 52 more in
+  development: `browser/dom/PointerEvents` 10 957 → 10 985 raw and 4 424 → 4 423 brotli,
+  `browser/tea/PointerInput` 8 356 → 8 384 and 3 290 → 3 294, `browser/inline/PointerInput` 6 272 →
+  6 300 and 2 507 → 2 507. A page that does not call it is the same bytes, with pointer events
+  (`browser/dom/PointerNested`) or with none. No `emit/` golden moved.
 
 #### 9.8.21 Dates: the calendar, time zones and ISO 8601 (2026-11-04)
 
@@ -6437,6 +6906,7 @@ header is set and before the first byte is sent**, so a fault leaves nothing beh
 | a header name is not a token | `http.validateHeaderName` throws `ERR_INVALID_HTTP_TOKEN`, a `TypeError`; caught from that call alone |
 | a header value holds a character Node refuses (CR, LF, NUL, a control character) | `http.validateHeaderValue` throws `ERR_INVALID_CHAR`, a `TypeError`; caught from that call alone |
 | a header named `content-length` or `transfer-encoding`, in any case | checked by name in the sibling; the transport owns both |
+| a header named `trailer`, in any case | checked by name in the sibling: every body goes with a `content-length` and never chunked, and on such a body `writeHead` throws `ERR_HTTP_TRAILER_INVALID` (measured, Node 24; it ended the server before #1995) |
 
 The sibling catches exactly those two codes, from those two calls, and nothing else; the
 `ERR_HTTP_INVALID_HEADER_VALUE` of `validateHeaderValue` cannot happen with a `String`, and
@@ -6488,7 +6958,7 @@ for this module. "Thrown again" means the error is a defect, and the process end
 | the server | `checkExpectation` (any other `Expect`) | left to Node: 417 |
 | the server | `connect` (a `CONNECT` request) | left to Node: the socket is destroyed |
 | the server | `upgrade` (an `Upgrade` header) | left to Node: an ordinary request, which reaches the handler |
-| the response | `ERR_INVALID_HTTP_TOKEN` or `ERR_INVALID_CHAR` from the two validators, a status outside 200 to 999, a body on 204, 205 or 304, a `content-length` or `transfer-encoding` of the program's | an invalid response: 500 and a line on standard error |
+| the response | `ERR_INVALID_HTTP_TOKEN` or `ERR_INVALID_CHAR` from the two validators, a status outside 200 to 999, a body on 204, 205 or 304, a `content-length`, `transfer-encoding` or `trailer` of the program's | an invalid response: 500 and a line on standard error |
 | the response | `res.destroyed` before the write | the write is dropped: the client is gone |
 | the response | the socket fails during the write (`ECONNRESET`, `EPIPE`) | `clientError`, the same default handler: nothing is writable, so the socket is destroyed |
 | the response | any other throw | thrown again |
@@ -6564,7 +7034,7 @@ rows of (e):
 - the four events Node answers by itself: no fixture; the probe behind (c) settled them.
 - the response: `HttpServerInvalidResponse` (status 1000 and 100, a body on 204 and on 205, a
   204 with no body, a 205 with no body, a bad header name, a bad header value, `Content-Length`
-  and `transfer-encoding` of the program's); `HttpServerDuplicateHeaders` (two `set-cookie`);
+  and `transfer-encoding` of the program's, a `Trailer`); `HttpServerDuplicateHeaders` (two `set-cookie`);
   `HttpServerBadClients` (a client gone before its answer, the write dropped; a client gone
   during a 16 MiB write, the socket's error left to Node); `HttpServerCloseFromHandler` (the
   program's `connection: keep-alive` replaced after `close`) and `HttpServerCloseThenInvalid`
@@ -8024,7 +8494,9 @@ pub sockets : Context msg → List Socket  -- every accepted socket still open, 
 pub socketsTagged : Context msg, String → List Socket
 
 pub alarmAt : Context msg, Int → ⊤       -- `setAlarm(ms since the epoch)`; replaces the one set; shared with the wake, (e.5)
-pub alarmIn : Context msg, Duration → ⊤  -- `alarmAt` of `Clock.now ⊤` plus the duration
+pub type AlarmError
+    = TooFar                             -- the time is past the last millisecond an `Int` holds, (e.5)
+pub alarmIn : Context msg, Duration → Result AlarmError ⊤  -- `alarmAt` of the host's `Date.now()` plus the duration, (e.5), amended 2026-11-24
 pub cancelAlarm : Context msg → ⊤        -- `deleteAlarm`, unless the wake holds the host alarm, (e.5)
 
 -- The socket operations that need the object ((g) has their meaning):
@@ -8233,6 +8705,35 @@ inside a handler queues it behind the events already waiting ((e.10)).
     would set, and two paths drive it ((k)). `/__beni/host-alarm` is the firing of the host
     alarm, and `/__beni/alarms` answers which alarm the host would hold — `none`, `program` or
     `wake` — and whether the program has a time.
+  ***Amended 2026-11-24 (#2022; the owner's decision of 2026-11-05 on #1988: a typed failure for
+  an unrepresentable deadline supplied from outside): `alarmIn` answers a `Result`.***
+  `alarmIn ctx d` is a deadline that the program supplies as a length: the host's time now plus
+  `d`. `L` is 9007199254740991, the last millisecond that an `Int` holds.
+  - **A time past `L` is `Err TooFar`.** When the time now plus `d` is more than `L`, no `Int`
+    holds the alarm's time, and `alarmIn` answers `Err TooFar`. Otherwise it is `alarmAt` of that
+    time and answers `Ok ⊤`. Before this amendment the sum had no bound, and `alarmIn` of the
+    longest duration gave `setAlarm` a number that is not an `Int`.
+  - **A failed `alarmIn` changes nothing.** The program's time, the table `beni_alarm` and the
+    host alarm stay as they were: an alarm that was set is still set.
+  - **The time now is the host's `Date.now()`**, not the fiber's clock slot. The signature list
+    said "`Clock.now ⊤`". The code read `Date.now()` from its first commit, and that is correct.
+    The host alarm fires on the host's clock. The wake and the test "the program's time has come"
+    read `Date.now()`. A virtual clock's reading means nothing to `setAlarm`. On the real clock
+    the two readings are the same. Under `Clock.run` only `Date.now()` is right.
+  - **The test comes before the sum** and stays in the range: a time now at or below 0 has room
+    for each duration, and above 0 the test is `d > L − now`.
+  - **`alarmAt` does not change.** Its time is an `Int` that the program holds, so it is
+    representable. The host takes each one: workerd accepted `alarmAt` of `L` and of −1 with 200
+    (*measured* in the review of #1999 under Miniflare, compatibility date 2026-05-18; #2022
+    records it). A time in the past fires at the next firing, as `workers/ObjectWake` shows with
+    `alarmAt ctx 0`.
+  - **`L` is the language's bound, not the host's.** A JavaScript `Date` ends at 8.64 × 10¹⁵ ms,
+    which is below `L`. What a deployed workerd does with an alarm between those two times is
+    *owed*: only the acceptance under Miniflare is measured. #1995 tracks host calls that misfire
+    on a program's argument.
+  - **Fixture.** `workers/ObjectAlarmTooFar`: `alarmIn` of the longest duration answers
+    `Err TooFar` and `/__beni/alarms` shows no program time; after an `alarmIn` of one hour the
+    same call answers `Err TooFar` again and the program's time is still set.
   Local workerd hibernates an idle object too: the review of #860 ran the
   probe's source under the pinned Miniflare and saw a new instance after 15 s and again after 25 s
   on the same socket (the probe's own dry run idled 2 s and saw nothing), so the corpus can hold
@@ -9033,6 +9534,19 @@ Cesar's to review and goes in a PR of its own. *Amended 2026-10-20 (M8, L3), the
   under `waitUntil` at the platform's deadline and after a client disconnect (#600). *2026-10-23:
   #593's and #600's facts are measured by the deployed probe ((e.5), (d)); #595 stays, and #593
   stays open for the corpus fixture.*
+- *Amended 2026-11-10 (#1263).* **A fixture's host faults.** The real host throws only the
+  failures the platform names, so no fixture saw the test of a `catch`: with each test of (d)'s
+  `new URL`, (e)'s `idFromString` and (h)'s `kv.put` changed to take every reason, the kind still
+  passed whole. A fixture may therefore hold a `host-faults.mjs`, a wrapper entry module. The
+  build is the one a user makes for `cloudflare`, and it does not change. The harness copies the
+  file into the output directory as `_host-faults.mjs`, beside `_worker.mjs`, after the build,
+  and the driver starts the Worker from it when it is there. The wrapper imports `./_worker.mjs`,
+  replaces a host call so that it throws what the fixture names for one argument, and exports the
+  build's default and its object classes again. The copy is in the output tree, so the case's
+  digest covers it. `workers/HostFaultPut`, `HostFaultFull`, `HostFaultId` and `HostFaultUrl` hold
+  the three tests: a thrown value the platform does not name stops the object or the request
+  (rule 9 of `CLAUDE.md`), and the named one is the typed failure. A new `catch` of this platform
+  gets such a fixture (`tests/corpus/README.md`, *A host fault*).
 
 **(l) The owner's answers.** Taken on the dashboard; each is recorded here the day it comes, and
 the part of the section it settles keeps its text.
@@ -9111,7 +9625,7 @@ dated amendment, before the code (rule 1).
 | A response body as bytes | `Http` (§9.8.12) | the failures that `Http` maps now | #1887 |
 | Random bytes | `browser`, `node` | none: the wrapper splits a request into calls of 65 536 bytes, so `QuotaExceededError` cannot happen | #1888 |
 | A monotonic clock | `core/Clock` | none | #1889 |
-| `sandbox` on `iframe` (*amended 2026-11-04*: `srcdoc` is not needed, below) | `html` (§9.3) | none: `sandbox` takes the standard's tokens as a type | #1890 |
+| `sandbox` on `iframe` (*amended 2026-11-04*: `srcdoc` is not needed, below; *amended 2026-11-05*: `srcdoc` comes with a rule, below) | `html` (§9.3) | none: `sandbox` takes the standard's tokens as a type | #1890 |
 | Messages between a page and its frame | `browser` | a message that its `Schema` refuses; a frame that is not in the document | #1891 |
 | The clipboard | `browser` | no clipboard (an insecure page); `NotAllowedError` | #1892 |
 | A scroll into view with `block` and `inline` options | `Dom` (§9.8.6) | the failures of `Dom.scrollIntoView` now | #1896 |
@@ -9148,12 +9662,18 @@ not know lifts no restriction, so a misspelt one keeps the frame restricted. A f
 restrictions when it navigates, so the attribute's doc comment asks for text when `src` comes from
 a hole; #1911 checks the order of the two holes. Pinned by `tests/corpus/browser/tea/IframeSandbox`.
 
+*Amended 2026-11-05, the owner's decision* (Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2; #2016): `html` declares `srcdoc` on `iframe` as a `String`, for a program that shows a document it builds. The checker refuses it unless the same element has a constant `sandbox` without `allow-same-origin` (`srcdoc_without_sandbox`, `language.md` §11.5). The frame's origin is then opaque, so its scripts, when `allow-scripts` lets them run, cannot reach the page, and the rule of 2026-09-29 stays true. `sandbox` stays a `String` (q2), for the reason above. The quoted `"srcdoc"` stays `untyped_srcdoc_attribute`. Both lowerings write the value as an attribute value, so the text never becomes markup of the page: `dom` bakes a constant into the template with `&`, `<` and `"` escaped and writes a hole with `setAttribute`, and `ssr` escapes `&`, `<`, `"` and CR. A constant `sandbox` is in the template, so the frame has it before its document loads. Pinned by `tests/corpus/browser/dom/IframeSrcdoc` (in Chrome, a frame without `allow-scripts` runs no script and one with it does), `tests/corpus/run/MarkupSrcdoc`, `tests/corpus/emit/dom/DomIframeSrcdoc`, and `tests/corpus/check/bad/markup/SrcdocWithoutSandbox` with `check/good/markup/SrcdocWithSandbox`.
+
 ### 9.14 The `node` platform runs a program (2026-11-05)
 
 *Added 2026-11-05, for issue #2015. Status: normative for the first slice, output captured whole.
 Three choices are the owner's, asked on the dashboard as `node-process-spawn-q1` (the shape of
 (a)), `q2` (the environment, (b)) and `q3` (the kill policy, (d)). All three are decided as
-recommended (Jayson, 2026-11-05); (i) records the answers.* A `node` program cannot start
+recommended (Jayson, 2026-11-05); (i) records the answers. Amended 2026-11-24, for issue #2023:
+(k) gives the child a standard input, a text written and then closed, and (a), (d), (e), (f), (h),
+(i) and (j) each say where it changes them. The shape of (k)'s field is the owner's choice too:
+`child-stdin-q1`, asked on 2026-11-24 and decided on 2026-11-27 (Cesar); (i) records it.* A `node`
+program cannot start
 another program today. Rex web (`jaysonsantos/rex-web`) must call the installed `rex` CLI (`rex ls
 --json`, `rex api call …`) from a beni server. The `node` platform gains one module,
 **`ChildProcess`** (`platforms/node/ChildProcess.beni`), beni over `Js` with no sibling, as `Io` and
@@ -9174,6 +9694,7 @@ pub type alias Command =
     , args : List String     -- each one argument, as it is: no shell reads it
     , cwd : Maybe String     -- the child's working directory; Nothing: the program's own
     , env : Environment      -- the child's environment, (b)
+    , stdin : Input          -- the child's standard input, (k); NoInput by default (2026-11-24)
     , killAfter : Duration   -- the grace between SIGTERM and SIGKILL, (d); 1 s by default
     , maxOutput : Int        -- the most bytes kept of standard output, and of standard error; 16 MiB by default
     }
@@ -9182,6 +9703,10 @@ pub type Environment
     = Inherit                             -- the program's own environment, as it is
     | Extend (List (String × String))     -- the program's own, with these variables set
     | Only (List (String × String))       -- these variables, and no other
+
+pub type Input                            -- (k) (2026-11-24)
+    = NoInput                             -- nothing to read: /dev/null
+    | Text String                         -- a pipe: this text as UTF-8, and then an end of file
 
 pub type alias Output =
     { status : Status
@@ -9222,7 +9747,7 @@ main = Io.run λ⊤ →
 
 A program changes a default with record update: `{ ChildProcess.command "make" [] | cwd = Just
 "build" }`. `command` gives `cwd = Nothing`, `env = Inherit`, `killAfter = Duration.seconds 1` and
-`maxOutput = 16 777 216`. A field a later slice adds gets a default in `command`, so a program that
+`maxOutput = 16 777 216`. *Amended 2026-11-24 (#2023):* and `stdin = NoInput`, (k). A field a later slice adds gets a default in `command`, so a program that
 builds its `Command` with `command` does not change.
 
 **There is no shell, and there is no string form.** `run` calls `spawn(program, args, { shell:
@@ -9239,6 +9764,8 @@ then its own text, written on purpose.
   path is searched (`/bin:/usr/bin` on Linux and macOS; measured on Node 24.19).
 - **Standard input** is `/dev/null` (Node's `"ignore"`): a child that reads it gets an end of
   file at once and never waits for a terminal. Input to the child is a later slice, (j).
+  *Amended 2026-11-24 (#2023):* that slice is (k). Standard input stays `/dev/null` for a command
+  whose `stdin` is `NoInput`, which is every command that does not set it.
 - **The output** of each stream is kept whole, then decoded as UTF-8 when the child has ended;
   an invalid sequence decodes to U+FFFD, and a byte order mark is kept, as the bytes are. More
   than `maxOutput` bytes on either stream is `Err OutputTooLarge`, (e); `maxOutput` is the bound a
@@ -9289,7 +9816,8 @@ not leave the child behind:
    waits for it, and a program that starts the same child again does not meet the first one.
 3. When the child has exited, the platform closes its ends of the two pipes, so a descendant that
    holds them keeps nothing of beni waiting, and drops what was captured: a cancelled fiber gets
-   no value.
+   no value. *Amended 2026-11-24 (#2023):* it closes its end of the input pipe with them, when
+   (k) made one, and drops the text not yet written.
 
 The signal goes to the child's own process, not to a process group: the child is not `detached`
 and stays in beni's process group, so the terminal's Ctrl-C reaches it with the program. A
@@ -9335,6 +9863,8 @@ means the same.
 | any other code, thrown or as an `error` event before the child started | thrown again, whether or not a fiber still waits |
 | an `error` event after the child started (Node's `kill` failed with `EPERM`, say) | thrown again: nothing names it |
 | an `error` event of an output pipe | no listener: Node throws it, a defect |
+| `EPIPE`, an `error` event of the input pipe: the child closed its standard input, or exited, before the platform wrote the whole text, (k) *(2026-11-24)* | not an error: the rest of the text is dropped, and `run` answers as for any child |
+| any other `error` event of the input pipe *(2026-11-24)* | thrown again: nothing names it |
 
 A file with no `#!` line and no format the system knows is run by `/bin/sh` on Linux (`execvp`'s
 `ENOEXEC` rule; measured: a file of bad bytes exits 126, `Ok (Exited 126)`), so `BadExecutable`
@@ -9363,6 +9893,13 @@ not a group leader, (d); a signal exit is a `Status`, (a). Left out of this slic
 handle with streaming output and input (beni has no `Stream`, §17 decision 17); `pipeTo`, which a
 program writes as two `run`s or one `sh -c`; `shell`, by design; `detached`, `unref` and extra
 descriptors; a template-string command, which is a parser of command lines by another name.
+*Amended 2026-11-24 (#2023):* Effect's command takes its standard input as a `Stream` of bytes
+(`CommandInput`, `ChildProcess.ts`), and the Node spawner forks a fiber that runs the stream into
+the child's `stdin` and does not join it (`setupChildStdin`, `NodeChildProcessSpawner.ts`). (k)
+copies both: the input is a part of the command, and the result does not wait for the write.
+Changed: the input is a text written whole, because beni has no `Stream`. What Effect does with a
+write that fails, its source and its tests do not show (`NodeChildProcessSpawner.test.ts` has no
+such case), so (k)'s rule for a child that stops reading is beni's own.
 
 **(g) Order and determinism.** What a program observes depends on the children it starts and on
 the scheduler's FIFO, never on a pid or a timer: `run` gives no pid, the output is whole, and two
@@ -9395,9 +9932,39 @@ none uses `/bin/echo`, which NixOS lacks.
   guard); `ChildProcessShutdown` (`Io.run` ends while a child sleeps 1 000 seconds; the program
   exits at once); `ChildProcessCancelledLatched` (a cancellation latched while masked reaches
   `run`'s wait, and the release alone signals the child; without that, a hang).
+- (k), *added 2026-11-24 (#2023)*: `ChildProcessInput` (a text sent to `/bin/sh -c 'cat'` and
+  read back; text that is not ASCII, and a NUL; a lone surrogate, which an escape of JSON brings
+  into a string, read back as U+FFFD; 1 MiB through `cat`, which shows that the write and the
+  reads do not wait for each other; `NoInput` and `Text ""`, each an end of file at once, and
+  what a child's `[ -c /dev/stdin ]` says of each: a device, and not a device; two
+  children at once, each with its own text; a program that is not found, with an input; a child
+  that reads one line of 1 MiB and exits; a child that exits and reads nothing, with an empty
+  text, with a short text and with 1 MiB; a child that closes its standard input and writes after
+  that; a `Task.timeout` that ends a child with 1 MiB not yet read; `OutputTooLarge` with 1 MiB
+  not yet read). Without the input pipe's `error` listener the program ends at the first child
+  that stops reading 1 MiB, with Node's `Unhandled 'error' event` — checked by hand on the
+  emitted JavaScript. The last two cases show only that a stopped child leaves no error.
+- (k), where a real child shows nothing, or shows it only by a race: `ChildProcessInputFaults`,
+  whose test platform gives its own children in place of `spawn`'s. One says what `spawn` was
+  asked for as its standard input: `ignore` with `NoInput`, `pipe` with `Text ""` and with a
+  text. Its input pipe fails its first write with `EPIPE`, by Node's route, also a write of no
+  bytes (the child that stopped before the `spawn` event of (k)): `Ok`. The child notes each
+  write that it fails, with its length, so the two lines show that the write came: of 0 bytes,
+  and of 4. Its child goes on only when the pipe is closed, so a platform that does not end the
+  pipe of an empty text leaves the program with nothing to wake it. One does not start, and
+  notes a write to its standard input: there is none. One never reads and writes over
+  `maxOutput`, and notes that its input pipe is destroyed before the signal comes. Each of the
+  three fails with its rule broken in the emitted JavaScript, checked by hand. `ChildProcessInputUnknownCode`: the input pipe
+  fails with `ENOMEM`, a code the start's table names and the input pipe's does not: a defect,
+  with a `.crash` golden.
 - The rows with no fixture: `OutputTooLarge`'s clamp to `MAX_STRING_LENGTH` (a string of 512 MiB
   is no test); an `error` event after the start (no program can make Node's `kill` fail); an
-  output pipe's `error` (left to Node).
+  output pipe's `error` (left to Node). *Amended 2026-11-24 (#2023):* and three facts of (k)
+  that are Node's and measured only: a descendant that reads after the child's exit gets an early
+  end of file (how much it reads is the kernel's); Node's `close` does not wait for the input
+  pipe; and Node gives `EPIPE` for the end of an empty text when the child stopped before the
+  `spawn` event (a real child shows that only when the event is held back; the test platform's
+  child of `ChildProcessInputFaults` stands for it).
 
 **(i) The owner's decisions**, taken on the dashboard.
 
@@ -9415,12 +9982,105 @@ none uses `/bin/echo`, which NixOS lacks.
   beni's process group, so Ctrl-C reaches it; process groups wait for #338. Effect's policy, a
   group signal with no `SIGKILL` unless the program asks, was offered and declined. The capture of the output whole, with streaming later, is the issue's own scope and the
 coordinator's instruction of 2026-11-05.
+- `child-stdin-q1`, the shape of (k)'s field: **one field, a type of cases, no input by default**
+  (Cesar, 2026-11-27 08:14:53 UTC): `stdin : Input` with `NoInput` and `Text text`, as `env` has
+  cases. `Text ""` is an empty pipe. `input : String`, where `""` is no input and a program cannot
+  ask for an empty pipe, was offered and recommended, and declined.
 
-**(j) Not in this slice.** Standard input, a `String` written and closed, then a stream (#2023);
+**(j) Not in this slice.** Standard input, a `String` written and closed, then a stream (#2023)
+*(amended 2026-11-24: the `String` is (k)'s `Text`; the stream waits with the handle, #2024, and
+input as bytes is a later case of `Input`, with #335's bytes)*;
 streaming output and a handle (`pid`, `kill`, line by line), which waits for a `Stream` (§17
 decision 17; #2024); process groups and the signals they need (#338); output as bytes (with
 #335's bytes). Windows is not a target of the `node` platform's tests today: its signals are
 emulated and its `PATH` lookup has its own rules, and this section says nothing of it.
+
+**(k) Standard input: a text, written and then closed.** *Added 2026-11-24, for issue #2023. (The
+shape of the field — a type of cases, not a `String` — is the owner's decision `child-stdin-q1`,
+(i).)* The first slice gave every child an empty standard input. A program could not send a
+request body to `rex api call`, or a document to `jq`. `Command` gets a seventh field,
+**`stdin : Input`**, and `command` gives it `NoInput`:
+
+```elm
+pub type Input
+    = NoInput
+    | Text String
+
+ChildProcess.run { ChildProcess.command "jq" [ ".name" ] | stdin = ChildProcess.Text json }
+```
+
+- **`NoInput` is no input.** Standard input is `/dev/null`, as (a) says, and Node makes no pipe.
+  A program that does not set `stdin` gives its child the same file as before.
+- **`Text text` is a pipe: the platform writes the text, and then closes the pipe.** Standard
+  input is a pipe (`stdio[0] = "pipe"`). Node emits a child's `spawn` event only when the child
+  started, and before every other event of that child. On that event the platform calls
+  `child.stdin.end(text, "utf8")`, one time. The child reads the bytes of the text and then an
+  end of file. After a start that failed, the platform writes nothing.
+- **`Text ""` is an empty pipe, and not `NoInput`.** The platform makes the pipe and closes it
+  the same way, with no bytes. The child reads an end of file at once, as it does from
+  `/dev/null`. But the child can see the difference: `/dev/null` is a character device, and a
+  pipe from Node is a socket (measured on Linux, Node 24.19). A tool that reads its standard
+  input only when that is a pipe does different work for the two. So the two cases stay apart,
+  and the program chooses.
+- **The platform writes the text as UTF-8**, the encoding (a) reads the output in. A lone
+  surrogate becomes U+FFFD (`ef bf bd`; measured), as an invalid sequence of the output does. A
+  NUL character is one `00` byte. The input is data and not an argument, so a NUL is not
+  `InvalidArgument`.
+- **`run` does not wait for the write.** It answers on the child's `close` event, as (a) says.
+  Node's `close` does not count the input pipe (measured: the child's `close` can come before the
+  input pipe's own). The platform writes the input and reads the two outputs on one event loop.
+  So a child that writes while it reads does not stop: `cat` gives back 1 MiB, more than a pipe
+  holds.
+- **The text has no bound of its own.** It is a string that the program holds already. Node
+  keeps its bytes until the child reads them, or until the pipe closes.
+
+**A child that does not read all of its input is not an error.** A child can exit, or close its
+standard input, before it reads the whole text. `grep -q` exits at its first match, and that is a
+success. One of three things then happens to the rest of the text. The program gets the same
+answer for each: `Ok`, with the child's status and output, as for any child that started and
+ended.
+
+1. The kernel's buffer takes the whole text. The write succeeds, although nothing reads the text
+   (measured: 10 bytes to a child that only exits give no error). The same 10 bytes are case 2
+   when the child has exited before the platform handles the `spawn` event (measured, with the
+   event held back for 200 ms: `EPIPE` in 60 of 60 runs).
+2. The write fails with **`EPIPE`**, an `error` event of the input pipe (measured: 1 MiB to seven
+   scripts that stop reading, 150 runs each; every run gave `EPIPE` with `syscall: "write"`, and
+   no run gave another code). The platform's listener takes that error by its name and does
+   nothing more: Node dropped the rest of the text. `run` continues to wait for the child. An
+   empty text can fail the same way, although it has no bytes: Node gives `EPIPE` for the end of
+   the pipe of `Text ""` when the child exited, or closed its standard input, before the
+   platform handles the `spawn` event (measured, with the event held back for 200 ms: 60 of 60
+   runs for each of the two children). With the event at once, `Text ""` gave no error (measured:
+   four scripts, 150 runs each).
+3. The child exits first. Node destroys the input pipe at the child's `exit`, with the text not
+   yet written, and reports no error (measured).
+
+Which of the three happens depends on the length of the text, on the size of the kernel's buffer
+and on the order of two events. So the answer does not say how much the child read. A field of
+`Output` or a `RunError` for it would make a program's result depend on a timer, which (g) rules
+out. In case 1 it would also be wrong. The child's status and its output say what the child did.
+With no listener, the `error` event of case 2 ends Node (measured). That is why the platform
+listens.
+
+- **The input pipe has a table of its own, with one name.** `EPIPE` is the failure Node documents
+  for a write that nothing reads (`errors.md`, *Common system errors*), and the only one measured.
+  The platform throws every other error of the input pipe again, (e). A code of the start's table
+  (`ENOMEM`, say) on the input pipe is not a `RunError`. `ECONNRESET` came in no run. The
+  measurements are Linux's, and macOS is not measured. If a host gives another code for a child
+  that stopped reading, `ChildProcessInput` shows it there as a defect, and the table gets a row
+  then.
+- **A descendant that still reads when the child exits gets an early end of file.** Node destroys
+  the input pipe at the child's exit (case 3). A descendant that holds the other end reads only
+  what the kernel had (measured: the child exits at once, and a descendant that reads later gets
+  146 176 of 8 388 608 bytes). The output is the opposite: there a descendant keeps `run`
+  waiting, (a). A program whose descendant must read the whole text makes the child wait for the
+  descendant.
+- **A stopped child.** When (d) stops the child, or `OutputTooLarge` does, the platform closes
+  the input pipe with the output pipes. It drops the text not yet written. A pipe that the
+  platform destroys reports no error.
+- **Not here.** The input as bytes is a later case of `Input`, and waits for #335's bytes. A
+  streamed input waits for a `Stream` and the handle of #2024 (§17 decision 17).
 
 ## Appendix — what is deliberately not done
 

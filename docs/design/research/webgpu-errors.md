@@ -1,6 +1,6 @@
 # WebGPU failure ledger
 
-**Proposed binding contract, researched 2026-10-29.** Read with
+**Binding contract, researched 2026-10-29; adopted with [webgpu.md](../webgpu.md) on 2026-11-08.** Read with
 [webgpu.md](../webgpu.md) §5–§8. Sources are pinned in
 [sources.json](webgpu/sources.json); the [full IDL](webgpu/webgpu.idl) includes
 all operations and conversion domains. This ledger covers the pinned standard,
@@ -71,7 +71,7 @@ and GPU/WGSL features use their own specified checks.
 
 | Native API | Documented observation and policy beyond shared rules |
 |---|---|
-| `createBuffer` | Descriptor preflight plus GPU validation/OOM scopes. With `mappedAtCreation`, native `RangeError` for the CPU-side mapped allocation → `MappedAllocationFailed { bytes, message }`. It is not a `GPUOutOfMemoryError` |
+| `createBuffer` | Descriptor preflight plus GPU validation/OOM scopes. With `mappedAtCreation`, a size that is not a multiple of 4 is refused by preflight as `MappedSizeUnaligned { path, size }` before the native call, which would throw `RangeError` before allocating ([#1269](https://github.com/canassa/beni/issues/1269); `webgpu.md` §7.1). Only after that check, native `RangeError` for the CPU-side mapped allocation → `MappedAllocationFailed { bytes, message }`. It is not a `GPUOutOfMemoryError`. Acceptance keeps the two causes in separate fixtures |
 | `createTexture`, `Texture.createView` | Validate enum/format feature requirements before native call; GPU validation/OOM as specified. Feature-gated format checks can throw `TypeError`; map only the native format-check path documented for that call, to `FormatFeatureRejected { format, required, message }`. A failure despite fully verified feature conversion with no remaining documented condition is a defect |
 | `createSampler`, `createBindGroupLayout`, `createBindGroup`, `createPipelineLayout`, `createQuerySet` | Typed descriptors, resource/device checks, full relevant GPU scopes. Layout alternatives and binding resource unions are typed. No invented DOM exception paths |
 | `createShaderModule` | GPU validation scope reports invalid WGSL/module requirements. `getCompilationInfo` messages are returned too; no error strings are thrown to the application. Hints and auto/explicit pipeline layouts retain their full descriptor fields |
@@ -94,7 +94,7 @@ Sources: WebGPU [buffers](https://gpuweb.github.io/gpuweb/#buffers),
 | `Buffer.getMappedRange` | Preflight active mapping, bounds/alignment, overlap with active ranges. DOM `OperationError` at exactly this call → `MappedRangeRejected message`. This call does **not** allocate new backing storage: do not invent an allocation `RangeError` path |
 | `Buffer.unmap` / `destroy` while map pending | Pending native map rejects with `AbortError`; mark shared wrapper state before native call. Every alias and range is invalidated. Idempotent cleanup; no use after detachment |
 | Use of mapped ArrayBuffer outside allowed access | WebGPU forbids transfer/detach operations except unmap, causing `TypeError`. The public mapped-range API offers neither operation. Its occurrence inside a wrapper is a defect, not a normal range error |
-| `AllowSharedBufferSource` conversion | Preserve the actual source variant, element type, view offset and byte length. Detached/resized/out-of-bounds views have typed preflight errors. Shared backing requires typed shared handles and applicable host isolation; no raw JS escape. Unexpected converter failure → defect |
+| `AllowSharedBufferSource` conversion | Preserve the actual source variant, element type, view offset and byte length. Detached/resized/out-of-bounds views have typed preflight errors. Resizable `ArrayBuffer` or growable `SharedArrayBuffer` backing is refused as `ResizableBacking { path }` even when never resized and in bounds: the parameter has no `[AllowResizable]` ([#1268](https://github.com/canassa/beni/issues/1268); `webgpu.md` §3.1). The same holds for the `setBindGroup` `Uint32Array` overload. Shared backing requires typed shared handles and applicable host isolation; no raw JS escape. Unexpected converter failure → defect |
 | Safe CPU binary encoders | Return explicit range/value/size errors; preserve f16/f32/integer bit patterns and raw bytes. Any new host allocation primitive has its own narrowly documented allocation classifier, outside the GPU-error classifier |
 
 Source: WebGPU [buffer mapping](https://gpuweb.github.io/gpuweb/#buffer-mapping)
@@ -108,8 +108,8 @@ imported algorithms during implementation; each adapter is a shipping prerequisi
 |---|---|
 | `createCommandEncoder`, `beginComputePass`, `beginRenderPass`, `createRenderBundleEncoder` | Check lifecycle and descriptors, including feature-gated attachment formats. Scope the native calls. Encoder state belongs to shared runtime state, not unchecked phantom types |
 | `setBindGroup` sequence overload | Check binding/device and dynamic offset domains; GPU validation remains authoritative |
-| `setBindGroup` typed-array slice overload | Native `RangeError` if start + length exceeds the array; preflight → `DynamicOffsetSliceOutOfBounds`. Retain only this native call's documented residual `RangeError` mapping, never array allocation/user callback errors |
-| `setImmediates` | Source element/byte ranges and multiple-of-four content size → `ImmediateSourceRange` preflight; documented native DOM `OperationError` at this call → `ImmediateWriteRejected message`. GPU range alignment/layout/capability validation is scoped |
+| `setBindGroup` typed-array slice overload | Native `RangeError` if start + length exceeds the array; preflight → `OutOfRange { path = "dynamicOffsetsData" }`, and a start or length outside `GPUSize64`/`GPUSize32` → `NumericDomain` (amended 2026-11-08 by the manager, under the owner's delegation of names: the same arms every other range uses). Retain only this native call's documented residual `RangeError` mapping, never array allocation/user callback errors |
+| `setImmediates` | Source element/byte ranges and multiple-of-four content size → `OutOfRange` / `Misaligned` preflight at `size`, a `rangeOffset` outside `GPUSize32` → `NumericDomain` (amended 2026-11-08, as for the slice above); documented native DOM `OperationError` at this call → `ImmediateWriteRejected message`. GPU range alignment/layout/capability validation is scoped |
 | Set pipeline/index/vertex buffers, viewport/scissor/blend/stencil, direct/indexed/indirect draws, dispatches | Typed finite/range values and lifecycle checks. All GPU validation captured for the encoding segment, including usage-scope conflicts, limits, indirect alignment and missing state. Debug groups/markers are also covered |
 | Copy buffer/texture commands; `clearBuffer`; `resolveQuerySet` | Typed source/destination/ranges/layouts; GPU validation and resource-state checks. Row alignment rules are per operation: encoder buffer-texture copies require 256-byte row alignment where specified; queue writes do not inherit that blanket rule |
 | Occlusion begin/end; timestamp writes in pass descriptors | Feature/query index/state preflight and host validation. No invented `writeTimestamp` method: it is not in the pinned IDL. Exact query results remain u64 bytes/two-word values |
@@ -118,7 +118,7 @@ imported algorithms during implementation; each adapter is a shipping prerequisi
 | `Queue.submit` | Check duplicates, single-use command buffers, mapped/destroyed resources and device identity; native submit validation is scoped. A successful encode is not a successful submit. Failure does not imply rollback of preceding writes or other submitted buffers |
 | `Queue.writeBuffer` | Source content range and byte length multiple of four preflight. Documented DOM `OperationError` → `BufferWriteSourceRejected message`; destination availability/usage/alignment/bounds produce GPU validation. Preserve typed-array element-offset semantics |
 | `Queue.writeTexture` | Correct copy/source layouts, extents, usages, texel blocks and feature rules; GPU errors scoped. No generic `OperationError` branch copied from writeBuffer |
-| `Queue.onSubmittedWorkDone` | Completion of prior queue work, not general semantic correctness. No normal rejection in this baseline; rejection → defect. Known device loss separately wins a pending wrapper wait |
+| `Queue.onSubmittedWorkDone` | Completion of prior queue work, not general semantic correctness. No normal rejection in this baseline; rejection → defect. Known device loss separately wins a pending wrapper wait. A submission receipt captures this promise right after its own native submit, so it never covers later work ([#1271](https://github.com/canassa/beni/issues/1271); `webgpu.md` §8.3) |
 
 Sources: WebGPU [command encoding](https://gpuweb.github.io/gpuweb/#command-encoding),
 [programmable passes](https://gpuweb.github.io/gpuweb/#programmable-passes),
@@ -144,12 +144,18 @@ Sources: [external texture import](https://gpuweb.github.io/gpuweb/#dom-gpudevic
 [HTML image sources](https://html.spec.whatwg.org/multipage/canvas.html#image-sources-for-2d-rendering-contexts),
 and [OffscreenCanvas](https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface).
 
+*Amended 2026-11-08 (S5, #2243).* The usability state that HTML's check reads is readable in the
+same host turn, so the engine reads it before both calls and refuses what the host would refuse or
+find *bad*: `SourceClosed`, `SourceDetached`, `SourceEmpty`, `SourceBroken`, `SourceNotReady`
+(`webgpu.md` §8, *As built — S5*). A *bad* source therefore never reaches the device's validation
+through these calls; the native classifiers above are unchanged for what remains.
+
 ## 7. Scopes, lifecycle and deliberately unexpected paths
 
 | Native API / observation | Policy |
 |---|---|
 | `pushErrorScope` | Closed filter enum; called inside a non-suspending stack section. Unexpected throw → defect; balance every successfully pushed scope in a finalizer |
-| `popErrorScope` | Null is no reported GPU error, not proof of no device loss. A native DOM `OperationError` for an empty *explicit managed diagnostic stack* → `ScopeUnderflow`. Underflow in an automatic wrapper-owned scope is a beni defect, because user code cannot unbalance that stack |
+| `popErrorScope` | Null is no reported GPU error, not proof of no device loss. An empty *explicit managed diagnostic stack* → `ScopeUnderflow`, decided by the session's own count before any native call, so the engine never pops one of its own scopes for the user (amended 2026-11-08 as built, `webgpu.md` §6.4). A native rejection of a user pop that count allows — `OperationError` included — is a defect, as is underflow in an automatic wrapper-owned scope, because user code cannot unbalance that stack |
 | Scope returns GPU error | Match exact known class; retain representative for that filter/segment. Do not claim every error or first failing instruction is known |
 | Scope promise rejects unexpectedly | Defect. Drain the other scope promises without replacing the original defect |
 | `device.lost` | Promise resolves once, with known enum reason. Defined reason `unknown` → `UnknownLoss`; a new string → defect. Unexpected rejection → defect |

@@ -8,6 +8,7 @@
 //!   zig build fmt-check       `zig fmt --check` over every Zig source tree
 //!   zig build beni-fmt-check  `beni fmt --check` over the .beni files, minus tests/fmt-exempt.txt
 //!   zig build skill-api       write skills/beni/references/api-*.md from `beni dump --stage=interface`
+//!   zig build gpu-bindings    write the generated WebGPU modules from the pinned IDL (docs/design/webgpu.md §2.2)
 //!   zig build gates           the gates above, in one build graph
 //!
 //! The black-box suites spawn a ReleaseSafe `beni` built by Zig's
@@ -34,6 +35,7 @@
 //!   zig build test-pending        tests/pending/ and the non-timing scenarios
 //!   zig build test-pending-perf   the timing scenarios, on a ReleaseFast beni
 //!                                 (plans/checker-rewrite.md §2)
+//!   zig build test-own2-mutations each rule of ownership v2 broken: which fixture fails
 //!   zig build test-perf           the FIXED timing scenarios, on a ReleaseFast
 //!                                 beni (promoted from test-pending-perf)
 //! And where the test time goes, not a gate either:
@@ -223,11 +225,14 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const llvm = b.option(bool, "llvm", "Build the ReleaseSafe compiler the black-box suites spawn with LLVM, the code users get, instead of Zig's self-hosted backend: about a minute's compile instead of seconds") orelse false;
     const test_filters = b.option([]const []const u8, "test-filter", "Compile only the tests whose name contains this text (repeatable); `gates` refuses it") orelse &.{};
+    const no_v2_parity = b.option(bool, "no-v2-parity", "Run the corpus without the v1/v2 parity net, for `test-own2-mutations`; `gates` refuses it") orelse false;
+    const corpus_except = b.option([]const u8, "corpus-except", "Leave out the corpus fixtures whose path holds one of these comma-separated texts; unlike -Dcorpus the net still runs. `gates` refuses it") orelse "";
     const corpus_only = b.option([]const u8, "corpus", "Run only the corpus fixtures whose repo-relative path contains this text; `gates` refuses it") orelse "";
     // The ownership checker's own cross-check of an indexed spine condition
     // against the pairwise one runs in safety builds for values of eight
     // entries or fewer; this runs it for every value, at a cost in time.
     stable_generated = b.option(bool, "stable-generated", "Copy the build id and the checked core to fixed paths under .zig-cache/stable/, so `--watch -fincremental` sees their new contents instead of keeping the first build's") orelse false;
+    harness_prefix = b.option([]const u8, "harness-prefix", "The tests find the binaries this build installs here, not under zig-out: the same absolute path as --prefix");
     const own_full_check = b.option(bool, "ownership-full-cross-check", "Cross-check every ownership spine condition against the pairwise one, not only those of values of eight entries or fewer (safety builds; slow)") orelse false;
     const own_opts = b.addOptions();
     own_opts.addOption(bool, "full_cross_check", own_full_check);
@@ -237,9 +242,10 @@ pub fn build(b: *std.Build) void {
     // given to the gates.
     const own_record_mutation = b.option([]const u8, "ownership-record-mutation", "Test-only: break the record demand one way (hoist-whole, no-held-operand, no-disjoint, call-as-hoist, wrong-placement); `gates` refuses it") orelse "none";
     own_opts.addOption([]const u8, "record_mutation", own_record_mutation);
-    // The v2 checker broken one way on purpose, to show that a `runtime_safety`
-    // check fires (ownership-v2.md §2.9 rule 3). Hidden; never given to the gates.
-    const own2_mutation = b.option([]const u8, "ownership-v2-mutation", "Test-only: break the v2 checker one way (rule3-route, rule3-one-position, propagate-full-read, propagate-no-fold-first, propagate-no-resumed-pass2, propagate-no-merge-reopen, cert-rule4-sum, cert-view-cells, cert-untagged, cert-stop-early, cert-unmarked, cert-keys-only, cert-keys-only-reader1, cert-keys-only-reader2, cert-drop-key, cert-drop-any, cert-saturate-side, cert-rule4-per-class, cert-rule4-no-key-sum, cert-rule4-trie-per-class); `gates` refuses it") orelse "none";
+    // The v2 checker with one rule broken on purpose (`src/own2/Mutate.zig`),
+    // which `test-own2-mutations` runs against the fixtures. Hidden; never given
+    // to the gates.
+    const own2_mutation = b.option([]const u8, "ownership-v2-mutation", "Test-only: break one rule of the v2 checker, a member of `src/own2/Mutate.zig`'s `Name`; `gates` refuses it") orelse "none";
     own_opts.addOption([]const u8, "v2_mutation", own2_mutation);
     // The v2 checker's order reversed on purpose, to show that a verdict does
     // not depend on it (ownership-v2.md §2.9 rule 4 (a′), §2.11 item 3 (d)):
@@ -361,11 +367,29 @@ pub fn build(b: *std.Build) void {
     // The skill for coding agents (`docs/design/frontend.md` §12.2): the
     // folder `skills/beni/` goes beside the binary, under
     // `<prefix>/share/beni/skills/`, byte for byte, and never into it.
+    // `addInstallDirectory` never deletes a file the source no longer has,
+    // so `tests/install_prune.zig` first deletes every installed entry the
+    // source lacks: a file another branch installed does not stay (#1987).
     const skills_install = b.addInstallDirectory(.{
         .source_dir = b.path("skills"),
         .install_dir = .prefix,
         .install_subdir = "share/beni/skills",
     });
+    {
+        const prune_exe = b.addExecutable(.{
+            .name = "beni-install-prune",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("tests/install_prune.zig"),
+                .target = b.graph.host,
+                .optimize = .Debug,
+            }),
+        });
+        const prune = b.addRunArtifact(prune_exe);
+        prune.addDirectoryArg(b.path("skills"));
+        prune.addDirectoryArg(b.graph.path(.install_prefix, "share/beni/skills"));
+        prune.has_side_effects = true;
+        skills_install.step.dependOn(&prune.step);
+    }
     b.getInstallStep().dependOn(&skills_install.step);
 
     const run_step = b.step("run", "Build and run beni");
@@ -373,6 +397,59 @@ pub fn build(b: *std.Build) void {
     run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
     run_step.dependOn(&run_cmd.step);
+
+    // Native binding catalogue generation: workers-native-bindings.md.
+    // An explicit command consumes the pinned archive and writes ordinary
+    // nominal types plus source-indexed metadata; it exposes no operations.
+    const native_module = b.createModule(.{
+        .root_source_file = b.path("src/native/Generate.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const native_tool_module = b.createModule(.{
+        .root_source_file = b.path("tests/native_bindings.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    native_tool_module.addImport("native_bindings", native_module);
+    native_tool_module.addAnonymousImport("webref_idl", .{
+        .root_source_file = b.path("docs/design/research/workers/webref-idl-3.86.0.tgz"),
+    });
+    native_tool_module.addAnonymousImport("webref_receipt", .{
+        .root_source_file = b.path("docs/design/research/workers/sources.json"),
+    });
+    const native_tool = b.addExecutable(.{ .name = "beni-native-bindings", .root_module = native_tool_module });
+    const native_step = b.step("native-bindings", "Generate the pinned native type and binding metadata catalogue");
+    const native_run = b.addRunArtifact(native_tool);
+    native_run.addPassthruArgs();
+    native_step.dependOn(&native_run.step);
+    const native_tests = b.addTest(.{
+        .name = "native_bindings_test",
+        .root_module = native_tool_module,
+        .test_runner = testRunner(b),
+        .filters = test_filters,
+    });
+    const native_unit_tests = b.addTest(.{
+        .name = "native_idl_test",
+        .root_module = native_module,
+        .test_runner = testRunner(b),
+        .filters = test_filters,
+    });
+    const native_test_step = b.step("test-native-bindings", "Test pinned native type and metadata generation");
+    const native_test_run = runTests(b, native_tests);
+    native_test_step.dependOn(&native_test_run.step);
+    const native_unit_run = runTests(b, native_unit_tests);
+    native_test_step.dependOn(&native_unit_run.step);
+    // Compile every generated nominal type with the real development compiler.
+    // These files are output of the command, not hand-written stand-ins.
+    const native_generated = b.addRunArtifact(native_tool);
+    native_generated.addFileArg(b.path("docs/design/research/workers/webref-idl-3.86.0.tgz"));
+    const native_directory = native_generated.addOutputDirectoryArg("native-bindings");
+    const native_check = b.addRunArtifact(exe);
+    native_check.addArgs(&.{ "check", "--core", "--no-cache" });
+    native_check.addPrefixedDirectoryArg("--root=", native_directory);
+    native_check.addDirectoryArg(native_directory);
+    native_test_step.dependOn(&native_check.step);
 
     // ---- Hermetic suite. ----
     // `src/beni.zig` references every internal module from its test block;
@@ -601,6 +678,8 @@ pub fn build(b: *std.Build) void {
         .diagnostic = diagnostic_mod,
         .filters = test_filters,
         .corpus_only = corpus_only,
+        .corpus_except = corpus_except,
+        .no_v2_parity = no_v2_parity,
         .safe_dir = safe_dir,
         .safe_install = &safe_install.step,
         .perf_install = &perf_install.step,
@@ -679,11 +758,23 @@ pub fn build(b: *std.Build) void {
     // The `browser/` corpus in a real browser: every fixture's pages run in
     // one headless Chrome instead of happy-dom, against the same goldens
     // (`tests/blackbox/browser.zig`), so a difference between the two DOMs
-    // that a fixture reaches fails here. Chrome comes from `-Dchrome` or
+    // that a fixture reaches fails here. It runs no page fuzz and no
+    // value-fuzz case: those run under happy-dom in the gates alone (the
+    // owner, 2026-11-09, #2340). Chrome comes from `-Dchrome` or
     // `PATH` (`nix develop .#browser`); with none the step fails and says
     // so. Takes `-Dcorpus`; not a gate. Each case has its own hang guard.
     const browser_step = b.step("test-browser", "Run the browser/ corpus in a headless Chrome instead of happy-dom");
     browser_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/corpus", .part = "browser", .browser = "chrome" }).step);
+
+    // `browser/gpu/`, the WebGPU pages, in a headless Chrome with a real
+    // WebGPU adapter (docs/design/webgpu.md §10): SwiftShader, Chrome's own
+    // software implementation, where the host has no GPU. Each page gets the
+    // native host instead of the gates' fake, its faults wrap native methods,
+    // and the summary keeps passed, unsupported (no adapter) and skipped
+    // (`.webgpu-skip`) apart and names the adapter. A heavy job: run it under
+    // the shared lock, as `test-browser`. Takes `-Dcorpus`; not a gate.
+    const webgpu_step = b.step("test-webgpu", "Run the browser/gpu/ corpus and the browser/prerender/ pages marked _expected.webgpu in a headless Chrome with a real WebGPU adapter (nix develop .#browser)");
+    webgpu_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/corpus", .part = "browser", .browser = "webgpu" }).step);
 
     // `workers/`: the `cloudflare` platform's fixtures, each build run under
     // Miniflare (docs/design/boundary.md §9.12 (k); tests/blackbox/workers.zig).
@@ -767,6 +858,16 @@ pub fn build(b: *std.Build) void {
     // §31.12's mutation controls: each breaks the record demand one way and
     // must fail at least one `ownership/Record*` fixture. Not a gate: each
     // builds the compiler again with its mutation, so it runs child builds.
+    // Each rule of the v2 checker broken on purpose (`src/own2/Mutate.zig`,
+    // `docs/design/ownership-v2.md` §7 item 7): a child build of the compiler per
+    // mutation, and which fixtures fail. It writes its table; it reports, and
+    // fails only when a mutant cannot be built or the control is not green.
+    const own2_mutations_step = b.step("test-own2-mutations", "Build beni with each rule of the v2 checker broken and say which fixtures catch it (`-- --help`); not a gate");
+    const own2_mutations = b.addSystemCommand(&.{ "node", "tests/own2-mutations.mjs", b.graph.zig_exe });
+    own2_mutations.has_side_effects = true;
+    own2_mutations.stdio = .inherit;
+    own2_mutations.addPassthruArgs();
+    own2_mutations_step.dependOn(&own2_mutations.step);
     const mutations_step = b.step("test-record-mutations", "Build beni with each record-demand mutation (ownership-checker.md §31.12) and check that the record fixtures catch it; not a gate");
     const mutations = b.addSystemCommand(&.{ "node", "tests/record-mutations.mjs", b.graph.zig_exe });
     mutations.has_side_effects = true;
@@ -1248,6 +1349,35 @@ pub fn build(b: *std.Build) void {
         blackbox_step.dependOn(step);
     }
 
+    // The generated WebGPU modules (docs/design/webgpu.md §2.2): `zig build
+    // gpu-bindings` writes them from the pinned archive, and their staleness
+    // check, the uniform-exposure assertion (§2.3) and the census of every
+    // IDL declaration run in `test-blackbox`, a gate: the check reads the
+    // committed files. So does the coverage gate (`tests/gpu_coverage.zig`,
+    // §10.1), which `tests/gpu_bindings.zig` imports.
+    {
+        const gpu_tool_module = b.createModule(.{
+            .root_source_file = b.path("tests/gpu_bindings.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        gpu_tool_module.addImport("native_bindings", native_module);
+        gpu_tool_module.addAnonymousImport("webref_idl", .{
+            .root_source_file = b.path("docs/design/research/workers/webref-idl-3.86.0.tgz"),
+        });
+        const gpu_tool = b.addExecutable(.{ .name = "beni-gpu-bindings", .root_module = gpu_tool_module });
+        const gpu_step = b.step("gpu-bindings", "Write the generated WebGPU modules from the pinned IDL (docs/design/webgpu.md §2.2)");
+        const gpu_run = b.addRunArtifact(gpu_tool);
+        gpu_run.addArgs(&.{ "docs/design/research/workers/webref-idl-3.86.0.tgz", "." });
+        gpu_run.setCwd(b.path("."));
+        gpu_run.has_side_effects = true;
+        gpu_step.dependOn(&gpu_run.step);
+        const gpu_tests = b.addTest(.{ .name = "gpu_bindings_test", .root_module = gpu_tool_module, .test_runner = testRunner(b), .filters = test_filters });
+        const gpu_test_run = runTests(b, gpu_tests);
+        gpu_test_run.setCwd(b.path("."));
+        blackbox_step.dependOn(&gpu_test_run.step);
+    }
+
     // ---- The three gates as one step. ----
     // One build graph instead of three chained invocations: the unit tests
     // and the formatting check run while the black-box suites do, and the
@@ -1322,8 +1452,11 @@ const gate_steps = [_][]const u8{ "test", "test-blackbox", "fmt-check", "beni-fm
 /// A gate runs every test with the intended checker.
 fn gatesRefusal(b: *std.Build, filtered: bool) ?[]const u8 {
     if (filtered) return "`gates` runs every test: drop -Dtest-filter and -Dcorpus, or give them to a test step";
+    if (b.user_input_options.contains("harness-prefix")) return "`gates` tests the binary it builds: drop -Dharness-prefix";
+    if (b.user_input_options.contains("corpus-except")) return "`gates` runs every test: drop -Dcorpus-except";
+    if (b.user_input_options.contains("no-v2-parity")) return "`gates` requires the v1/v2 parity net: drop -Dno-v2-parity";
     if (b.user_input_options.contains("ownership-record-mutation")) return "`gates` requires the intended checker: drop -Downership-record-mutation, which breaks it on purpose; use test-record-mutations";
-    if (b.user_input_options.contains("ownership-v2-mutation")) return "`gates` requires the intended checker: drop -Downership-v2-mutation, which breaks it on purpose";
+    if (b.user_input_options.contains("ownership-v2-mutation")) return "`gates` requires the intended checker: drop -Downership-v2-mutation, which breaks it on purpose; use test-own2-mutations";
     if (b.user_input_options.contains("ownership-v2-switch")) return "`gates` requires the intended checker: drop -Downership-v2-switch, which reverses one of its orders on purpose";
     if (b.user_input_options.contains("ownership-v2-counters")) return "`gates` requires the intended checker: drop -Downership-v2-counters, which adds counters to its dump";
     if (b.user_input_options.contains("ownership-v2-trace")) return "`gates` requires the intended checker: drop -Downership-v2-trace";
@@ -1795,7 +1928,7 @@ fn sourcePath(b: *std.Build, rel: []const u8) []const u8 {
 }
 
 fn installPath(b: *std.Build, rel: []const u8) []const u8 {
-    return sourcePath(b, b.pathJoin(&.{ "zig-out", rel }));
+    return if (harness_prefix) |p| b.pathJoin(&.{ p, rel }) else sourcePath(b, b.pathJoin(&.{ "zig-out", rel }));
 }
 
 /// Every file under `<root>/<prefix>`, recursively, as paths relative to
@@ -2023,6 +2156,11 @@ fn entityTable(b: *std.Build) *std.Build.Module {
 }
 
 var entity_table_module: ?*std.Build.Module = null;
+
+/// `-Dharness-prefix`: where the tests of this build find what it installed. The
+/// configure step cannot read `--prefix`, so a build that gives one and spawns a
+/// binary it installed gives this too.
+var harness_prefix: ?[]const u8 = null;
 
 /// `-Downership-full-cross-check`, as the module `ownership_options` every
 /// build of the compiler imports (`src/own/Ownership.zig`).
@@ -2425,6 +2563,10 @@ const Blackbox = struct {
     filters: []const []const u8,
     /// `-Dcorpus`, pinned as `BENI_CORPUS_ONLY` on every run.
     corpus_only: []const u8,
+    /// `-Dcorpus-except`, pinned as `BENI_CORPUS_EXCEPT` on every run.
+    corpus_except: []const u8,
+    /// `-Dno-v2-parity`, pinned as `BENI_NO_V2_PARITY` on every run.
+    no_v2_parity: bool,
     /// Where the ReleaseSafe compiler is installed under the prefix:
     /// `safe_bin_dir`, or `safe_llvm_bin_dir` under `-Dllvm`.
     safe_dir: []const u8,
@@ -2518,6 +2660,8 @@ const Blackbox = struct {
         r.setEnvironmentVariable("BENI_CASE_TIMEOUT_MS", env.timeout_ms);
         r.setEnvironmentVariable("BENI_CORPUS_PART", env.part);
         r.setEnvironmentVariable("BENI_CORPUS_ONLY", bb.corpus_only);
+        r.setEnvironmentVariable("BENI_CORPUS_EXCEPT", bb.corpus_except);
+        r.setEnvironmentVariable("BENI_NO_V2_PARITY", if (bb.no_v2_parity) "1" else "");
         r.setEnvironmentVariable("BENI_PENDING_SCENARIOS", env.scenarios);
         r.setEnvironmentVariable("BENI_PERF_SHARD", env.perf_shard);
         r.setEnvironmentVariable("BENI_TEST_SHARD", env.shard);

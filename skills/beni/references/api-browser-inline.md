@@ -23,47 +23,45 @@ module Browser.Navigation
     CrossOrigin
     Throttled
   alias Key
-  value back : Key, Int, (Error → msg) → (Cmd msg)
+  value back : Key, Int, (Error → msg) → Cmd msg  -- impure
   value currentUrl : ⊤ → Maybe Url  -- impure
-  value forward : Key, Int, (Error → msg) → (Cmd msg)
+  value eachUrlChange : (Url → ⊤) → ⊤  -- suspends
+  value eachUrlRequest : (UrlRequest → ⊤) → ⊤  -- suspends
+  value forward : Key, Int, (Error → msg) → Cmd msg  -- impure
   value goBack : Key, Int → Result Error ⊤  -- impure
   value goForward : Key, Int → Result Error ⊤  -- impure
   value key : ⊤ → Key
-  value load : String, (Error → msg) → (Cmd msg)
+  value load : String, (Error → msg) → Cmd msg  -- impure
   value loadPage : String → Result Error ⊤  -- impure
-  value onUrlChange : (Url → msg) → (Sub msg)
-  value onUrlRequest : (UrlRequest → msg) → (Sub msg)
+  value onUrlChange : (Url → msg) → Sub msg  -- impure
+  value onUrlRequest : (UrlRequest → msg) → Sub msg  -- impure
   value push : Key, String → Result Error ⊤  -- impure
-  value pushUrl : Key, String, (Error → msg) → (Cmd msg)
-  value reload : ⊤ → (Cmd msg)
+  value pushUrl : Key, String, (Error → msg) → Cmd msg  -- impure
+  value reload : ⊤ → Cmd msg  -- impure
   value reloadPage : ⊤ → ⊤  -- impure
   value replace : Key, String → Result Error ⊤  -- impure
-  value replaceUrl : Key, String, (Error → msg) → (Cmd msg)
-module Cmd
-  type Cmd a
-    None
-    Perform
-    Batch
-  alias Send a
-  value batch : List (Cmd msg) → Cmd msg
-  value bodies : Cmd msg → List (Send msg → ⊤)
-  value none : Cmd msg
-  value perform : (Send msg → ⊤) → Cmd msg
+  value replaceUrl : Key, String, (Error → msg) → Cmd msg  -- impure
 module Inline
   opaque type NavigationKey
   value address : ⊤ → Url  -- impure
+  value armShown : V, V, V, V → ⊤  -- impure
   value arrived : Url → ⊤  -- impure
   value busy : ⊤ → Bool  -- impure
   value caught : V → ⊤  -- impure
-  value commands : (Cmd V), V → ⊤  -- impure
+  value commands : Cmd V, V → ⊤  -- impure
   value decoded : Schema e d, V → V  -- impure
   value deliver : V → ⊤  -- impure
+  value emptyRow : ⊤ → V  -- impure
   value entry : V, V → V  -- impure
   value escape : V → V  -- impure
   value escapeAttribute : V → V  -- impure
   value escapePre : V → V  -- impure
   value first : ⊤ → ⊤  -- impure
+  value forRows : V, V, V, V, V, V → ⊤  -- impure
+  value forTemplate : String → V  -- impure
+  value keyShown : V, V, V, V, V → ⊤  -- impure
   value listen : V, V, V → ⊤  -- impure
+  value liveSet : V → V  -- impure
   value load : V, V, V, V → ⊤  -- impure
   value loadAll : V, V, V → ⊤  -- impure
   value loadAllPlanned : V, V, V → ⊤  -- impure
@@ -71,6 +69,7 @@ module Inline
   value loadAllShapedConst : V, V, V, (V, V → Result V V) → ⊤  -- impure
   value loadAllShapedPlanned : V, V, V, (V, V → Result V V) → ⊤  -- impure
   value loadAllShapedPlannedConst : V, V, V, (V, V → Result V V) → ⊤  -- impure
+  value loadFailed : ⊤ → ⊤  -- impure
   value loadPlanned : V, V, V, V → ⊤  -- impure
   value loadShaped : V, V, V, V, (V, V → Result V V) → ⊤  -- impure
   value loadShapedConst : V, V, V, V, (V, V → Result V V) → ⊤  -- impure
@@ -88,32 +87,33 @@ module Inline
   value pass : V → ⊤  -- impure
   value passes : V → ⊤  -- impure
   value prop : V, V, V → ⊤  -- impure
+  value region : V, V, V → V  -- impure
   value root : V → V  -- impure
   value roots : V, V, Int, V, Int → ⊤  -- impure
   value routeUrl : String, String → Url  -- impure
+  value rowArm : V, V, V, V → ⊤  -- impure
+  value rowText : V, V, V → V  -- impure
   value run : V → ⊤  -- impure
+  value safeUrl : V → V  -- impure
   value send : V, V, V → ⊤  -- impure
+  value settle : V, V, Sub V → ⊤  -- impure
+  value startWork : V, V → V  -- impure
   value stop : ⊤ → ⊤  -- impure
   value stopped : ⊤ → Bool  -- impure
+  value style : V, V, V → ⊤  -- impure
+  value subscribe : (⊤ → a) → a  -- impure
   value take : V, V, V, V → V  -- impure
   value text : V, V → ⊤  -- impure
   value title : String → ⊤  -- impure
+  value toggle : V, V, Bool → ⊤  -- impure
+  value update : (⊤ → ⊤) → ⊤  -- impure
   value when : V, Bool → ⊤  -- impure
-module Listen
-  value on : String, String, (Value → a), (a → ⊤) → (⊤ → ⊤)  -- impure
-module Sub
-  type Sub a
-    Sub
-  value batch : List (Sub msg) → Sub msg
-  value map : (Sub a), (a → msg) → (Sub msg)
-  value none : Sub msg
-  value on : k, ((a → ⊤) → (⊤ → ⊤)), (a → msg) → (Sub msg) where k.compare : k, k → Order
 module Tea
   alias Document a
     Document
   alias Program
-  value application : { init : Url, Key → model × Cmd msg, onUrlChange : Url → msg, onUrlRequest : UrlRequest → msg, subscriptions : model → Sub msg, update : msg, model → model × Cmd msg, view : model → Document msg } → Program
-  value document : { init : ⊤ → model × Cmd msg, subscriptions : model → Sub msg, update : msg, model → model × Cmd msg, view : model → Document msg } → Program
-  value element : { init : ⊤ → model × Cmd msg, subscriptions : model → Sub msg, update : msg, model → model × Cmd msg, view : model → Html msg } → Program
-  value sandbox : { init : ⊤ → model, update : msg, model → model, view : model → Html msg } → Program
+  value application : { init : Url, Key → model × Cmd msg, onUrlChange : Url → msg, onUrlRequest : UrlRequest → msg, subscriptions : model → Sub msg, update : msg, model → model × Cmd msg, view : model → Document msg } → Program  -- impure
+  value document : { init : ⊤ → model × Cmd msg, subscriptions : model → Sub msg, update : msg, model → model × Cmd msg, view : model → Document msg } → Program  -- impure
+  value element : { init : ⊤ → model × Cmd msg, subscriptions : model → Sub msg, update : msg, model → model × Cmd msg, view : model → Html msg } → Program  -- impure
+  value sandbox : { init : ⊤ → model, update : msg, model → model, view : model → Html msg } → Program  -- impure
 ```

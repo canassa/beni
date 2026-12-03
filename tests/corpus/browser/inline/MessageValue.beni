@@ -1,0 +1,39 @@
+-- A handler value the model holds is a message no key can be named for
+-- when the program is built (docs/design/browser-inline.md §8.3, amended
+-- 2026-11-05): the listener reads it from the model when the button is
+-- clicked, and the program's dispatcher hands it to its key. Each click
+-- counts the way the last one chose: up, down, up.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Up
+    | Down
+
+
+type alias Model =
+    next : Msg
+    count : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Up →
+            { model | count = model.count + 1, next = Down }
+
+        Down →
+            { model | count = model.count - 1, next = Up }
+
+
+view : Model → Html Msg
+view model = <button onClick={model.next}>{model.count}</button>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → { next = Up, count = 0 }, update = update, view = view })
+        "root"

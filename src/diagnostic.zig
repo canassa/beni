@@ -518,6 +518,28 @@ pub const Code = enum {
     /// specifier is not a string literal naming a `node:` or `cloudflare:`
     /// built-in. The checker's, at the argument.
     invalid_js_module,
+    /// Appended on 2026-11-05 with the typed `srcdoc` of `html` (the
+    /// owner's decision, `language.md` §11.5): an element that writes the
+    /// typed `srcdoc` without a constant `sandbox` free of the token
+    /// `allow-same-origin`. The checker's, at the `srcdoc` name.
+    srcdoc_without_sandbox,
+    /// Generic entry contracts (workers-entry-implementation.md). Appended after
+    /// upstream diagnostics. Cached ordinals are compiler-build-key scoped.
+    invalid_entry_kind,
+    worker_message_not_serializable,
+    worker_realm_violation,
+    invalid_native_binding,
+    obsolete_host_promise,
+    entry_runtime_suspends,
+    worker_entry_not_static,
+    /// A kept `importScripts` in a module worker (`workers.md` §4 and §6),
+    /// appended 2026-11-07.
+    module_worker_import_scripts,
+    /// Markup that would reach a Trusted Types sink, in a build whose
+    /// project says `"trustedTypes": true`: `dom`'s `raw`, `srcdoc` and
+    /// `<script>` (`boundary.md` §9.4.7, `backend.md` §15.3). The
+    /// lowering's, at the markup. Appended 2026-11-07 (#2208).
+    trusted_types_sink,
 };
 
 /// Every code has exactly one title (frontend.md §1.1). Titles are SHOUTING
@@ -620,6 +642,15 @@ pub fn title(code: Code) []const u8 {
         .missing_main => "MISSING MAIN",
         .duplicate_main => "TWO MAINS",
         .main_not_program => "MAIN IS NOT A PROGRAM",
+        .invalid_entry_kind => "INVALID ENTRY KIND",
+        .worker_message_not_serializable => "WORKER MESSAGE NOT SERIALIZABLE",
+        .worker_realm_violation => "WORKER REALM VIOLATION",
+        .trusted_types_sink => "TRUSTED TYPES SINK",
+        .module_worker_import_scripts => "IMPORTSCRIPTS IN A MODULE WORKER",
+        .invalid_native_binding => "INVALID NATIVE BINDING",
+        .obsolete_host_promise => "OBSOLETE HOST PROMISE",
+        .worker_entry_not_static => "WORKER ENTRY NOT STATIC",
+        .entry_runtime_suspends => "ENTRY RUNTIME SUSPENDS",
         .where_variable_unbound => "UNKNOWN CONSTRAINED VARIABLE",
         .duplicate_where_constraint => "DUPLICATE CONSTRAINT",
         .unknown_method => "UNKNOWN METHOD",
@@ -728,6 +759,7 @@ pub fn title(code: Code) []const u8 {
         .invalid_entry_export => "INVALID ENTRY EXPORT",
         .exports_ignored => "EXPORTS IGNORED",
         .invalid_js_module => "INVALID HOST MODULE",
+        .srcdoc_without_sandbox => "SRCDOC WITHOUT A SAFE SANDBOX",
     };
 }
 

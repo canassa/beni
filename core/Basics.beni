@@ -147,11 +147,48 @@ idiv a b =
                 )
 
 
---| Exponentiation. What `^` desugars to.
+--| Exponentiation. What `^` desugars to. The operands are `Int` or `Float`
+--| in any mix, and the result is always a `Float`: `pow 2 (-1)` is `0.5`.
+--| For an `Int` power, use `^^` (`ipow`).
 --|
 --|     pow 3 2 == 9
-pub pow : number, number → number
+--|     pow 2 (-1) == 0.5
+pub pow : number, number2 → Float
 pow a b = a ^ b
+
+
+--| The integer power. What `^^` desugars to. A non-negative exponent gives
+--| the exact power, computed with `*`; a negative one is `1 // (x ^^ n)`,
+--| so `2 ^^ -1` is 0 and `0 ^^ -1` is 0. A fractional exponent is cut
+--| toward zero first.
+--|
+--|     ipow 3 4 == 81
+--|     ipow 2 0 == 1
+--|     ipow 2 (-1) == 0
+--|     ipow (-1) (-1) == -1
+pub ipow : Int, Int → Int
+ipow x n =
+    p = truncate (toFloat n)
+    if p < 0 then
+        1 // ipow x (negate p)
+    else if Js.pure λ⊤ → Js.to (Js.call (Js.global "Number") "isFinite" [ Js.from p ]) then
+        powFrom x p 1
+    else
+        -- Infinity or NaN, which squaring would halve forever: what `**`
+        -- answers (Cesar's decision, 2026-11-05).
+        Js.pure λ⊤ → Js.to (Js.call (Js.global "Math") "pow" [ Js.from x, Js.from p ])
+
+
+-- `acc` times `x` to the power `p`, `p` a whole number from 0 up: each step
+-- squares `x` and halves `p`, so a finite `p` takes at most 1 024 steps.
+-- Only `*` multiplies, because `**` and `Math.pow` need not be exact.
+powFrom : Int, Int, Int → Int
+powFrom x p acc =
+    if p == 0 then
+        acc
+    else
+        h = p // 2
+        powFrom (x * x) h (if p == 2 * h then acc else acc * x)
 
 
 --| Check if two values are equal, by their type's own `eq`: exactly what
@@ -372,10 +409,10 @@ isInfinite x =
 --|
 --|     negate 42 == -42
 --|
---| This is what the prefix `-` desugars to, which is why it is written as a
---| subtraction from zero rather than as `-n`.
+--| This is what the prefix `-` desugars to. It keeps the sign of zero, as
+--| IEEE 754 does: `1 / negate 0.0` is `-Infinity`.
 pub negate : number → number
-negate n = 0 - n
+negate n = -n
 
 
 --| Get the absolute value of a number.
@@ -493,8 +530,13 @@ never (JustOneMore nvr) = never nvr
 --| Convert degrees to the standard angle unit, radians.
 --|
 --|     degrees 180 == 3.141592653589793
+--|
+--| A finite answer comes out finite: `degrees 1e308` is `1.7453292519943295e306`.
 pub degrees : Float → Float
-degrees angle = angle * pi / 180
+degrees angle =
+    -- `angle * pi / 180` multiplies first, and that product overflows for an
+    -- angle past about 5.7e307 whose answer is finite.
+    angle * (pi / 180)
 
 
 --| Convert radians to the standard angle unit, radians. This is `identity`,
@@ -515,8 +557,35 @@ turns angle = 2 * pi * angle
 --| Convert Cartesian coordinates to polar coordinates.
 --|
 --|     toPolar ( 0, 1 ) == ( 1, 1.5707963267948966 )
+--|
+--| The radius does not overflow or underflow on the way: `toPolar ( 1e200, 0 )`
+--| is `( 1e200, 0 )`, and `toPolar ( 1e-200, 0 )` is `( 1e-200, 0 )`.
 pub toPolar : Float × Float → Float × Float
-toPolar ( x, y ) = ( sqrt (x * x + y * y), atan2 y x )
+toPolar ( x, y ) = ( hypotenuse x y, atan2 y x )
+
+
+-- The length of the hypotenuse, `sqrt (x * x + y * y)`, with no overflow or
+-- underflow in the squares. A side past 2^500 or under 2^-500 is scaled by
+-- 2^∓600 first. A power of two scales exactly, so in the middle of the range
+-- the answer is the unscaled formula's, bit for bit, and outside it the answer
+-- is as exact. `Math.hypot` would do the same, but its rounding is the
+-- engine's choice, and this answer is the same on every engine.
+hypotenuse : Float, Float → Float
+hypotenuse x y =
+    side = max (abs x) (abs y)
+    -- 2^600 and 2^-600, each written exactly. The bounds are 2^500 and 2^-500.
+    up = 4.149515568880993e180
+    down = 2.409919865102884e-181
+    if side > 3.273390607896142e150 then
+        up * squaresRoot (x * down) (y * down)
+    else if side < 3.054936363499605e-151 then
+        down * squaresRoot (x * up) (y * up)
+    else
+        squaresRoot x y
+
+
+squaresRoot : Float, Float → Float
+squaresRoot x y = sqrt (x * x + y * y)
 
 
 --| Convert polar coordinates to Cartesian coordinates.

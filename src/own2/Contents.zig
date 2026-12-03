@@ -13,6 +13,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
+const SlotWords = @import("SlotWords.zig");
 const Slots = @import("Slots.zig");
 const Contract = @import("Contract.zig");
 const Relation = @import("Relation.zig");
@@ -33,6 +34,7 @@ const none: u32 = Ids.none_int;
 /// the cell holds escapes at the store. One that hangs on the frame's own
 /// parameters goes in the code's draft `d` for its callers to judge.
 pub fn check(e: *Evaluation, arena: Allocator, d: *Contract.Draft) Error!void {
+    if (@import("Mutate.zig").on(.contents_check_off)) return;
     const f = e.fr();
     var q: u32 = 0;
     while (q < f.calls.items.len) : (q += 1) {
@@ -77,7 +79,7 @@ fn moved(e: *Evaluation, vi: u32, es: *const Forest.Entries, modify: bool, besid
             ws = ws[1..];
         }
         for (rs.arrivals) |a| {
-            if (a.kind != .param or a.j != 0 or std.mem.eql(u32, f.slots.relWords(a.slot), ws)) continue;
+            if (a.kind != .param or a.j != 0 or SlotWords.same(f.slots.relWords(a.slot), ws)) continue;
             const n = e.demands.items.len;
             try Eval.callWrite(e, vi, .{ .j = 0, .slot = a.slot, .deep = true });
             if (beside != none) for (e.demands.items[n..]) |*d| {

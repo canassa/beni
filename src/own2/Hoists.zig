@@ -30,9 +30,9 @@ pub const format_version: u32 = 2;
 
 /// One accepted list write: the demand's instruction, its kind (a writer
 /// call, a construction's spread, a `++`), and whether its verdict is a
-/// condition on the declaration's callers (`param` and the other grounds
-/// that are not `fresh` or `call`): then it is sound only where every
-/// caller was checked.
+/// condition on the declaration's callers (every ground but `fresh`; `call`
+/// is a write of a label's answer, which each caller discharges as a need,
+/// §2.11.3): then it is sound only where every caller was checked.
 pub const Write = struct {
     inst: u32,
     kind: Facts.DemandKind,
@@ -41,7 +41,7 @@ pub const Write = struct {
 
 /// Whether a verdict accepted on ground `a` rests on the callers.
 pub fn reliesOnCallers(a: Facts.Verdict.Accepted) bool {
-    return a != .fresh and a != .call;
+    return a != .fresh;
 }
 
 pub const Table = struct {
@@ -95,6 +95,7 @@ pub const Builder = struct {
 
     /// A demand's verdict at instruction `inst`.
     pub fn add(b: *Builder, scratch: Allocator, inst: u32, kind: Facts.DemandKind, refused: bool, callers: bool) Allocator.Error!void {
+        if (@import("Mutate.zig").on(.hoists_drop_write)) return;
         if (refused) {
             b.refused = true;
             return;
@@ -107,7 +108,7 @@ pub const Builder = struct {
     /// A refused or limited module publishes no write.
     pub fn finish(b: *Builder, scratch: Allocator, gpa: Allocator, limited: bool) Allocator.Error!Table {
         defer b.writes.deinit(scratch);
-        if (b.refused or limited) return .empty;
+        if ((b.refused or limited) and !@import("Mutate.zig").on(.hoists_of_refused)) return .empty;
         const items = b.writes.items;
         std.mem.sort(Write, items, {}, struct {
             fn lessThan(_: void, x: Write, y: Write) bool {

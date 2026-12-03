@@ -3,7 +3,7 @@
 //! (its callee's `res_cond` on its arguments), the distinct check over the
 //! objects a value reaches, and the relation of two leaves. It reads a
 //! value's leaves and a call's instantiation through `Relation.Eval`, which
-//! keeps every memo of one evaluation.
+//! keeps the instantiations and separations of one evaluation.
 //!
 //! Obligations kept here: the relation's half of O3 (two positions of one
 //! root are apart only under the root's separation).
@@ -24,14 +24,21 @@ const AnswerKeep = @import("AnswerKeep.zig");
 const HeldBy = @import("HeldBy.zig");
 const FedCall = @import("FedCall.zig");
 const Entries = @import("Entries.zig");
+const OneSet = @import("OneSet.zig");
 const RouteWalk = @import("RouteWalk.zig");
 const CallGraft = @import("CallGraft.zig");
 const ApartPlain = @import("ApartPlain.zig");
 const Graft = @import("Graft.zig");
+const PlainReach = @import("PlainReach.zig");
+const EntryExpand = @import("EntryExpand.zig");
+const Answers = @import("Answers.zig");
+const AnswerCall = @import("AnswerCall.zig");
+const AnsOcc = @import("AnsOcc.zig");
 const Coexist = @import("Coexist.zig");
 const Chains = @import("Chains.zig");
 const Ends = @import("Ends.zig");
 const AtomSets = @import("AtomSets.zig");
+const SelfFed = @import("SelfFed.zig");
 
 const Error = Relation.Error;
 const Cond = Contract.Cond;
@@ -73,6 +80,8 @@ fn occOf(e: *Eval, j: u32, s: u32, only_apart: bool) Error!?u64 {
 /// named (a type variable's or an opaque place, §2.9.1; a function's, whose
 /// code reads its captures, #1956).
 fn deepAt(e: *Eval, s: Slots.PathId, o: u64) Error!u64 {
+    if (@import("Mutate.zig").on(.deep_at_closure_off) and e.places().kind(e.places().pathPlace(s)) == .closure) return o;
+    if (@import("Mutate.zig").on(.deep_at_off)) return o;
     return switch (e.places().kind(e.places().pathPlace(s))) {
         .@"var", .@"opaque", .closure => Contract.occDeep(o),
         else => o,
@@ -114,119 +123,52 @@ fn sepLeaf(e: *Eval, li: u32) Error!Cond {
 }
 
 /// The callee's `res_cond` on call `call`'s arguments, once per call; a
-/// cycle through it reads `no`.
+/// cycle through it reads `no`. A virtual call handed its own answer reads
+/// it through its twin (`SelfFed`, §2.11.3).
 pub fn instCond(e: *Eval, call: u32) Error!Cond {
+    if (@import("Mutate.zig").on(.inst_cond_yes)) return Cond.yes;
     try condStates(e);
-    switch (e.cond_state.items[call] & 3) {
-        2 => return e.cond_of.items[call],
+    if (e.contractOf(call)) |c| if (!e.contracts.head(c).res_read.no) hoped(e);
+    // Each call once a mode: an ask may fall back to reading, and a strict
+    // run is exactly the check before it (§2.11.3).
+    const at = 3 * call + modeOf(e);
+    switch (e.cond_state.items[at] & 3) {
+        2 => return e.cond_of.items[at],
         1 => return Cond.unprovable,
         else => {},
     }
-    e.cond_state.items[call] |= 1;
-    const got = if (e.contractOf(call)) |c| try instSel(e, try e.contracts.cond(e.arena, e.contracts.head(c).res_cond), call) else Cond.unprovable;
-    e.cond_state.items[call] ^= 3; // in progress → done, `mixed_on` kept
-    e.cond_of.items[call] = got;
+    e.cond_state.items[at] |= 1;
+    var got = Cond.unprovable;
+    if (e.contractOf(call)) |c| {
+        const rc = try e.contracts.resCond(e.arena, c, e.read_mode == .reading);
+        got = try instSel(e, rc, call);
+        if (got.no) if (try SelfFed.of(e, call, FedCall)) |tw| {
+            got = try instSelOn(e, rc, call, tw.args, null);
+        };
+    }
+    e.cond_state.items[at] ^= 3; // in progress → done, `mixed_on` kept
+    e.cond_of.items[at] = got;
     return got;
 }
 
-/// `cond_state`'s bit while `instCondMixed` asks the call.
-const mixed_on: u8 = 4;
+/// A known code's `req` on its virtual call `call` (§2.11.2 item 4): where
+/// it fails on the call's own arguments and the label is handed its own
+/// answer, on the twin, with the answer's separation (`SelfFed`, §2.11.3).
+pub fn reqOn(e: *Eval, c: Cond, call: u32) Error!Cond {
+    const got = try instSel(e, c, call);
+    if (!got.no) return got;
+    const tw = (try SelfFed.of(e, call, FedCall)) orelse return got;
+    const r = e.f.roots.items[e.f.calls.items[call].root];
+    const answer = try e.f.leaf(.{ .kind = .ref, .root = e.f.calls.items[call].root, .pos = r.pos, .slots = try Subtree.below(e.f.slots, e.gpa(), e.account(), e.places(), r.path) });
+    if (@import("Mutate.zig").on(.self_fed_answer_free)) return instSelOn(e, c, call, tw.args, null);
+    return Cond.conj(e.arena, e.account(), try instSelOn(e, c, call, tw.args, null), try distinct(e, &.{.{ .leaf = answer, .route = 1 }}, false));
+}
 
 fn condStates(e: *Eval) Error!void {
-    while (e.cond_state.items.len < e.f.calls.items.len) {
+    while (e.cond_state.items.len < 3 * e.f.calls.items.len) {
         try e.cond_state.append(e.gpa(), 0);
         try e.cond_of.append(e.gpa(), .{});
     }
-}
-
-/// The callee's `res_cond` on call `call`'s arguments, for a check that
-/// asks some of the call's slots only to be apart (§2.9.1): an
-/// occurrence of the callee that arrives at no plain slot of the check
-/// is asked apart, so that what an apart slot repeats inside it is not
-/// asked once (`List.unzipHelp`'s builders, whose elements come from one
-/// family of its parameter). `idx`: the call's entries of `ents`.
-/// A cycle through it reads `no`, as `instCond`'s does (a fold's step fed
-/// its own answer asks it inside its arguments; #1723).
-fn instCondMixed(e: *Eval, call: u32, ents: []const Ent, idx: []const u32) Error!Cond {
-    try condStates(e);
-    if (e.cond_state.items[call] & mixed_on != 0) return Cond.unprovable;
-    e.cond_state.items[call] |= mixed_on;
-    defer e.cond_state.items[call] &= ~mixed_on;
-    const g = e.gpa();
-    const c = e.contractOf(call) orelse return Cond.unprovable;
-    const h = e.contracts.head(c);
-    const full = try e.contracts.cond(e.arena, h.res_cond);
-    if (full.no or full.sel.len == 0) return full;
-    // The plain slots of the check, as words from the call's root.
-    var plain: std.ArrayList([]const u32) = .empty;
-    defer plain.deinit(g);
-    for (idx) |i| {
-        if (Contract.isApart(ents[i].occ)) continue;
-        // A whole subtree is plain at every slot below its top: every
-        // occurrence may arrive there.
-        if (Subtree.symbolic(e.f.slots, e.f.leafAt(ents[i].leaf).slots)) return instSel(e, full, call);
-        for (e.f.slots.items(e.f.leafAt(ents[i].leaf).slots)) |x| {
-            try plain.append(g, e.f.slots.relWords(try e.f.slots.relOf(g, e.account(), e.places(), .from(x))));
-        }
-    }
-    // What arrives at the plain slots, read once for every occurrence:
-    // the callee's result tree is walked once per plain slot, not once
-    // per (occurrence, slot).
-    var reach: Reach = .empty;
-    defer reach.deinit(g);
-    var hits: std.ArrayList(Contract.Hit) = .empty;
-    defer hits.deinit(g);
-    for (plain.items) |words| {
-        try e.charge(.cond, e.contracts.trees.count(h.res_root));
-        hits.clearRetainingCapacity();
-        try e.hitsAt(h.res_root, words, &hits);
-        // A slot the result tree does not name may hold anything.
-        if (hits.items.len == 0) return instSel(e, full, call);
-        for (hits.items) |hit| for (hit.arrivals) |a| {
-            if (a.kind != .param) continue;
-            // The arrival's slot is its own steps, then what the plain
-            // slot takes on below an open one.
-            const aw = try std.mem.concat(e.arena, u32, &.{ &.{a.j}, e.f.slots.relWords(a.slot), words[hit.depth..] });
-            try e.charge(.cond, @intCast(aw.len));
-            try reachMark(&reach, g, aw, if (a.deep) reach_deep else reach_at);
-            for (1..aw.len) |n| try reachMark(&reach, g, aw[0..n], reach_below);
-        };
-    }
-    const out = try e.arena.alloc(u64, full.sel.len);
-    for (full.sel, 0..) |o, k| {
-        out[k] = o;
-        if (Contract.isApart(o)) continue;
-        if (!try arrivesAtPlain(e, &reach, o)) out[k] = o | Contract.apart_bit;
-    }
-    return instSel(e, try Cond.of(e.account(), out), call);
-}
-
-/// What arrives at a check's plain slots, by a callee's result tree: for
-/// each word sequence `j · slot`, an arrival of parameter `j` there
-/// (`reach_at`), a deep one (`reach_deep`), or an arrival below it
-/// (`reach_below`).
-const Reach = std.StringHashMapUnmanaged(u8);
-const reach_at: u8 = 1;
-const reach_deep: u8 = 2;
-const reach_below: u8 = 4;
-
-fn reachMark(r: *Reach, g: Allocator, key: []const u32, bit: u8) Error!void {
-    const got = try r.getOrPut(g, std.mem.sliceAsBytes(key));
-    got.value_ptr.* = if (got.found_existing) got.value_ptr.* | bit else bit;
-}
-
-/// Whether occurrence `o` of a callee may arrive at one of the check's
-/// plain slots: an arrival at its own slot, a deep arrival above it, or,
-/// for a deep occurrence (which reaches every slot below its own), an
-/// arrival below it.
-fn arrivesAtPlain(e: *Eval, reach: *const Reach, o: u64) Error!bool {
-    const key = try std.mem.concat(e.arena, u32, &.{ &.{Contract.occParam(o)}, e.f.slots.relWords(Contract.occRel(o)) });
-    try e.charge(.cond, @intCast(key.len));
-    const at = reach.get(std.mem.sliceAsBytes(key)) orelse 0;
-    if (at & (reach_at | reach_deep) != 0) return true;
-    if (Contract.isDeep(o) and at & reach_below != 0) return true;
-    for (1..key.len) |n| if ((reach.get(std.mem.sliceAsBytes(key[0..n])) orelse 0) & reach_deep != 0) return true;
-    return false;
 }
 
 /// A callee's condition (a selection over its parameters) on call
@@ -240,21 +182,34 @@ pub fn instSel(e: *Eval, c: Cond, call: u32) Error!Cond {
 /// *a label's answer handed back to it*): `Fed` reads the label's own answer
 /// handed back as what its call was handed, and decides `fed` occurrences.
 pub fn instSelFeed(e: *Eval, c0: Cond, call: u32, feed: ?Fed.Feed) Error!Cond {
+    return instSelOn(e, c0, call, null, feed);
+}
+
+/// `instSelFeed` on `args` in place of the call's own, when given.
+fn instSelOn(e: *Eval, c0: Cond, call: u32, args: ?[]const u32, feed: ?Fed.Feed) Error!Cond {
+    if (@import("Mutate.zig").on(.inst_sel_yes)) return Cond.yes;
     if (c0.no) return Cond.unprovable;
     if (c0.sel.len == 0) return Cond.yes;
     var fed: std.ArrayList(u64) = .empty;
     var rest: std.ArrayList(u64) = .empty;
-    for (c0.sel) |o| if (!Contract.isFed(o)) try rest.append(e.arena, o) else switch (try FedCall.at(e, call, o)) {
+    var own: Cond = .yes;
+    var own_n: usize = 0;
+    for (c0.sel) |o| own_n += @intFromBool(!Contract.isFed(o));
+    for (c0.sel) |o| if (!Contract.isFed(o)) try rest.append(e.arena, o) else if (AnsOcc.is(o)) {
+        if (!try AnswerCall.at(e, call, o, instCond, FedCall, &rest, &own, &fed)) return Cond.unprovable;
+    } else switch (try FedCall.at(e, call, o, null)) {
         .yes => {},
         .no => return Cond.unprovable,
         .occ => |x| try fed.append(e.arena, x),
     };
+    if (rest.items.len != own_n) return withFed(e, try Cond.conj(e.arena, e.account(), own, try instSelOn(e, try Cond.of(e.account(), rest.items), call, args, feed)), fed.items);
     const c: Cond = .{ .sel = rest.items };
     if (c.sel.len == 0) return withFed(e, Cond.yes, fed.items);
     // Arguments that are the caller's parameters whole: renamed (`CallGraft`).
     if (try CallGraft.sel(e, c, call)) |rc| return withFed(e, rc, fed.items);
     const g = e.gpa();
-    const cl = e.f.calls.items[call];
+    var cl = e.f.calls.items[call];
+    if (args) |a| cl.args = a;
     var ps: std.ArrayList(Proj) = .empty;
     defer ps.deinit(g);
     // A parameter asked deep apart and plain below: its objects part by part.
@@ -326,6 +281,17 @@ fn projectAll(e: *Eval, c: Cond, cl: Value.Call, got: []std.ArrayList(Proj), pla
     }
 }
 
+/// A result's separation: as a call reads it, and, where that is `no`, with
+/// its labels' answers read (§2.11.3, *a traversal's supply*).
+pub fn resConds(e: *Eval, v: u32, d: anytype, recursive: bool) Error!void {
+    if (@import("Mutate.zig").on(.res_conds_off)) return;
+    e.read_mode = .strict;
+    defer e.read_mode = .ask;
+    d.res_cond = try sepOf(e, v);
+    e.read_mode = .reading;
+    if (d.res_cond.no and Answers.reads(e, d.labels.items.len, recursive)) d.res_read = try sepOf(e, v);
+}
+
 /// `Sep(v)`: v's components each separated, all apart.
 pub fn sepOf(e: *Eval, v: u32) Error!Cond {
     var ls: std.ArrayList(u32) = .empty;
@@ -362,6 +328,7 @@ fn singular(f: *Value.Frame, o: u64, li: u32) bool {
 /// any object its caller reaches, so an answer is apart from no other
 /// entry but an alternative to it or one its own block vouches for.
 fn answerMeets(f: *Value.Frame, ents: []const Ent, alive: []const bool, fresh: usize) Error!bool {
+    if (@import("Mutate.zig").on(.answer_meets_off)) return false;
     for (ents, 0..) |en, i| {
         if (!alive[i] or !isAnswer(f, f.leafAt(en.leaf))) continue;
         for (ents[if (i >= fresh) 0 else fresh..], if (i >= fresh) 0 else fresh..) |o, k| {
@@ -373,6 +340,21 @@ fn answerMeets(f: *Value.Frame, ents: []const Ent, alive: []const bool, fresh: u
     return false;
 }
 
+/// A mode of a call's kept condition and of a pair's row: what a condition
+/// met in one must not answer another.
+fn modeOf(e: *const Eval) u32 {
+    return switch (e.read_mode) {
+        .ask => 0,
+        .strict, .hope => 1,
+        .reading => 2,
+    };
+}
+
+/// A `no` from here on may be another answer read (`distinct`).
+fn hoped(e: *Eval) void {
+    if (e.read_mode == .strict) e.read_mode = .hope;
+}
+
 fn isAnswer(f: *const Value.Frame, l: Value.Leaf) bool {
     return l.kind == .answer or (l.kind == .ref and f.roots.items[l.root].kind == .cb);
 }
@@ -382,20 +364,44 @@ fn isAnswer(f: *const Value.Frame, l: Value.Leaf) bool {
 /// across rounds (`Entries.Rounds`): a round checks only the groups its
 /// expansion changed, each for its new entries.
 pub fn distinct(e: *Eval, ps: []const Proj, routed: bool) Error!Cond {
+    // Where it would say `no`, a label's answers are read (`Answers`).
+    var rd: Answers.Reader = .{};
+    defer rd.deinit(e.gpa());
+    if (e.read_mode == .reading) return check(e, ps, routed, &rd);
+    if (e.read_mode != .ask) return check(e, ps, routed, null);
+    e.read_mode = .strict;
+    const c = check(e, ps, routed, null);
+    const hope = e.read_mode == .hope;
+    e.read_mode = .ask;
+    if ((c catch return c).no == false or !hope) return c;
+    e.read_mode = .reading;
+    defer e.read_mode = .ask;
+    return check(e, ps, routed, &rd);
+}
+
+fn check(e: *Eval, ps: []const Proj, routed: bool, read: ?*Answers.Reader) Error!Cond {
+    if (@import("Mutate.zig").on(.distinct_yes)) return Cond.yes;
     const g = e.gpa();
     const f = e.f;
     var st: Entries.Rounds = .{};
     defer st.deinit(g);
-    // A callee's occurrence that names one object: its entries are candidates of it.
-    for (ps, 0..) |p, k| try st.add(g, .{ .leaf = p.leaf, .route = p.route, .occ = p.occ, .block = none, .routes = p.routes, .one = if (routed and singular(f, p.occ, p.leaf)) @intCast(k) else none }, .{ none, @intCast(k), 0 });
     // The conditions met, gathered and made one at the end: a merge per
     // entry or group would cost their product (§2.9.3's linear bound).
     var occs: Occs = .{};
     defer occs.deinit(g);
+    // A callee's occurrence that names one object: its entries are candidates of it.
+    for (ps, 0..) |p, k| {
+        if (read) |rd| if (try rd.take(e, &st, &occs, p.leaf, none, .{ none, @intCast(k), 0 })) continue;
+        try st.add(g, .{ .leaf = p.leaf, .route = p.route, .occ = p.occ, .block = none, .routes = p.routes, .one = if (routed and singular(f, p.occ, p.leaf)) @intCast(k) else none }, .{ none, @intCast(k), 0 });
+    }
+    if (read) |rd| if (rd.failed) return Cond.unprovable;
     // A family asks its own root's separation; ⊤ and shared objects are
     // never known to be once.
     for (st.ents.items) |en| {
         const l = f.leafAt(en.leaf);
+        if (isAnswer(f, l)) hoped(e);
+        if (@import("Mutate.zig").on(.sep_top_ok) and l.kind != .ref) continue;
+        if (@import("Mutate.zig").on(.sep_family_off) and l.kind == .ref) continue;
         switch (l.kind) {
             .ref => if (!l.at_pos and try isFamily(e, l) and !Contract.isApart(en.occ)) {
                 if (f.roots.items[l.root].kind == .cb and !e.expandable(l)) return Cond.unprovable;
@@ -407,6 +413,7 @@ pub fn distinct(e: *Eval, ps: []const Proj, routed: bool) Error!Cond {
         // A callback answer may be what the label was supplied (unknown code
         // may answer its argument): never apart from another entry that
         // reaches a supply (`pickSecond`: `( f b, b )`).
+        if (@import("Mutate.zig").on(.sep_answer_supply_off)) continue;
         if (l.kind == .ref and f.roots.items[l.root].kind == .cb and !e.expandable(l)) {
             var sl: std.ArrayList(u32) = .empty;
             defer sl.deinit(g);
@@ -470,16 +477,21 @@ pub fn distinct(e: *Eval, ps: []const Proj, routed: bool) Error!Cond {
                 },
                 .call => {
                     gr.must = 0;
+                    if (read != null and try Answers.allMade(e, r.a)) {
+                        if (try Chains.gather(e, &occs, try instCond(e, r.a))) return Cond.unprovable;
+                        gr.settled = true;
+                        continue;
+                    }
                     if ((idx.len >= 2 or Entries.manyObjects(f, ents, idx)) and !Entries.allApart(ents, idx)) {
                         // A call that does not vouch for its parts is read
                         // through what they come from (§2.9.2 step 3),
                         // each part on its own.
-                        const c = if (Entries.anyApart(ents, idx)) try instCondMixed(e, r.a, ents, idx) else try instCond(e, r.a);
+                        const c = if (Entries.anyApart(ents, idx)) try PlainReach.instCondMixed(e, r.a, ents, idx, instSel, try condStates(e)) else try instCond(e, r.a);
                         if (c.no) {
                             // At a slot no step below can name, the arrivals
                             // are one set: `xs` twice inside a cast is one leaf
                             // there, so expansion cannot count it (#1710).
-                            if (idx.len == 1 and Entries.wildEntry(f, ents[idx[0]])) return Cond.unprovable;
+                            if (idx.len == 1 and (try OneSet.of(f, ents[idx[0]]) or !try e.countsBelow(r.a, ents[idx[0]].leaf))) return Cond.unprovable;
                             gr.must = 1;
                         } else if (try Chains.gather(e, &occs, c)) return Cond.unprovable;
                     }
@@ -502,7 +514,7 @@ pub fn distinct(e: *Eval, ps: []const Proj, routed: bool) Error!Cond {
         }.ok);
         const latest = must orelse st.top(&st.expandable, struct {
             fn ok(gr: *const Entries.Group) bool {
-                return gr.members.items.len != 0;
+                return gr.members.items.len != 0 and !gr.settled;
             }
         }.ok) orelse break;
         if (must == null and st.nonempty < 2) break;
@@ -527,7 +539,7 @@ pub fn distinct(e: *Eval, ps: []const Proj, routed: bool) Error!Cond {
             defer list.deinit(g);
             var rs: std.ArrayList(u32) = .empty;
             defer rs.deinit(g);
-            try expandEntry(e, en, &list, &rs);
+            try EntryExpand.expand(e, en, blk != none, &list, &rs);
             // One entry of its root expanding to one leaf: a chain of calls
             // that hand one object on is read to its end, each call's
             // group one entry of one object (it asks nothing of its own).
@@ -535,6 +547,7 @@ pub fn distinct(e: *Eval, ps: []const Proj, routed: bool) Error!Cond {
             for (list.items, 0..) |x, nth| {
                 const xl = f.leafAt(x);
                 if (xl.kind == .top or xl.kind == .shared or xl.kind == .loan) return Cond.unprovable;
+                if (isAnswer(f, xl) or (read == null and Taken.containerRoot(f, e.contracts, f.leafAt(en.leaf)) != none)) hoped(e);
                 try e.charge(.edge, 1);
                 e.route_count += 1;
                 if (blk != none and (try seen.getOrPut(g, .{ x, rs.items[nth] })).found_existing) continue;
@@ -544,12 +557,16 @@ pub fn distinct(e: *Eval, ps: []const Proj, routed: bool) Error!Cond {
                 // chain reads already (the least fixpoint, §2.9.3).
                 if (try Chains.onChain(e, &st, ti, x)) continue;
                 if ((en.one != none or Contract.isApart(en.occ)) and (try cands.getOrPut(g, .{ x, en.one, blk, @truncate(en.occ), @intCast(en.occ >> 32), rs.items[nth] })).found_existing) continue;
-                try st.add(g, .{ .leaf = x, .route = 0x4000_0000 | e.route_count, .occ = if (Contract.isApart(en.occ)) en.occ else 0, .block = blk, .routes = rs.items[nth], .one = en.one }, .{ ti, @intCast(nth), st.par.items[ti][2] + 1 });
+                if (read) |rd| if (try rd.take(e, &st, &occs, x, blk, .{ ti, @intCast(nth), st.par.items[ti][2] + 1 })) {
+                    if (rd.failed) return Cond.unprovable;
+                    continue;
+                };
+                try st.add(g, .{ .leaf = x, .route = 0x4000_0000 | e.route_count, .occ = if (Contract.isApart(en.occ)) en.occ else 0, .block = blk, .routes = rs.items[nth], .one = en.one, .taken = read != null and Taken.containerRoot(f, e.contracts, f.leafAt(en.leaf)) != none }, .{ ti, @intCast(nth), st.par.items[ti][2] + 1 });
             }
         }
         // Families of the expansion ask their own separation.
         for (st.ents.items[start..]) |en| {
-            if (en.block == none) continue;
+            if (en.block == none and !en.read) continue;
             const l = f.leafAt(en.leaf);
             if (l.kind == .ref and !l.at_pos and try isFamily(e, l) and !e.expandable(l) and !Contract.isApart(en.occ)) {
                 if (f.roots.items[l.root].kind == .cb) return Cond.unprovable;
@@ -561,50 +578,37 @@ pub fn distinct(e: *Eval, ps: []const Proj, routed: bool) Error!Cond {
     return Cond.of(e.account(), try e.arena.dupe(u64, occs.run.items));
 }
 
-/// An entry's expansion (§2.3.5, *a key's leaf*): each leaf without its
-/// route set, the set its entry's routes (`rs`), where the entry has none;
-/// else each leaf written out, under the entry's routes.
-fn expandEntry(e: *Eval, en: Ent, list: *std.ArrayList(u32), rs: *std.ArrayList(u32)) Error!void {
-    const g = e.gpa();
-    if (en.routes != 0) {
-        try e.expand(en.leaf, list);
-        for (list.items) |_| try rs.append(g, en.routes);
-        return;
-    }
-    try e.expandRouted(en.leaf, list);
-    for (list.items) |*x| {
-        var l = e.f.leafAt(x.*);
-        try rs.append(g, l.routes);
-        if (l.routes == 0) continue;
-        l.routes = 0;
-        x.* = try e.f.leaf(l);
-    }
-}
-
 // ---- the one relation (§2.9.2) -------------------------------------------
 
 /// The relation of holder leaf `x` (deep) and target leaf `t`;
-/// `target`: `t` is a shallow write target.
+/// `target`: `t` is a shallow write target. Its answer is the least fixed
+/// point over the pairs it reaches (`Pairs`), whatever else is being asked.
 pub fn overlap(e: *Eval, x: u32, t: u32, target: bool) Error!Ov {
+    try e.pairs.begin(e.gpa(), e.grown);
+    defer e.pairs.end();
+    return pair(e, x, t, target);
+}
+
+/// A pair the current query reaches: solved, or its equation (`overlapRaw`).
+fn pair(e: *Eval, x: u32, t: u32, target: bool) Error!Ov {
     try e.charge(.cond, 1);
-    const key: [3]u32 = .{ x, t, @as(u32, @intFromBool(target)) | @as(u32, @intFromBool(e.keeping)) << 1 };
-    const got = try e.ov_memo.getOrPut(e.gpa(), key);
-    if (got.found_existing) {
-        return if (got.value_ptr.* == none) Ov.no else e.ovs.items[got.value_ptr.*];
+    const key: [3]u32 = .{ x, t, @as(u32, @intFromBool(target)) | @as(u32, @intFromBool(e.keeping)) << 1 | modeOf(e) << 2 };
+    const fr = switch (try e.pairs.enter(e.gpa(), key)) {
+        .value => |v| return v,
+        .frame => |fr| fr,
+    };
+    while (true) {
+        const got = try overlapRaw(e, x, t, target);
+        if (try e.pairs.leave(e.gpa(), e.arena, e.account(), fr, got)) |v| return v;
     }
-    got.value_ptr.* = none;
-    const r = try overlapRaw(e, x, t, target);
-    const at: u32 = @intCast(e.ovs.items.len);
-    try e.ovs.append(e.gpa(), r);
-    (try e.ov_memo.getOrPut(e.gpa(), key)).value_ptr.* = at;
-    return r;
 }
 
 fn overlapRaw(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
     const x = e.f.leafAt(xi);
     const t = e.f.leafAt(ti);
     // A loan holds what it lends (§2.13.7); written, it is unknown.
-    if (x.kind == .loan and t.kind != .loan) return overlap(e, x.atom, ti, target);
+    if (@import("Mutate.zig").on(.loan_holds_nothing) and x.kind == .loan and t.kind != .loan) return .no;
+    if (x.kind == .loan and t.kind != .loan) return pair(e, x.atom, ti, target);
     if (x.routes == 0 and t.routes == 0) {
         if (!try e.f.sets.tags.meet(e.f.account, x.tags, t.tags)) return .no;
     } else if (!try Coexist.setsMeet(&e.f.sets.tags, e.gpa(), e.account(), x.tags, x.routes, t.tags, t.routes)) return .no;
@@ -615,16 +619,23 @@ fn overlapRaw(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
         if (tp.kind == .plain and Step.fromWord(tp.a).kind == .contents) return .no;
     }
     if (x.kind == .top or t.kind == .top or x.kind == .loan or t.kind == .loan) return .may;
-    if (e.made) |m| if (m(e, x) | m(e, t) == 3) return .may;
+    if (!@import("Mutate.zig").on(.made_meets_off)) if (e.made) |m| if (m(e, x) | m(e, t) == 3) return .may;
     // A host object is no target that is still writable: it may be another host object only (§2.10).
+    if (@import("Mutate.zig").on(.overlap_host_no) and (x.kind == .host or t.kind == .host)) return .no;
     if (x.kind == .host or t.kind == .host) return if (x.kind == t.kind) .may else .no;
     const xr = x.kind == .ref;
     const tr = t.kind == .ref;
-    if (Taken.side(e.f, e.contracts, x, t)) |w| return Taken.apartFromOthers(Ov, e, xi, ti, w, target, apartOf, overlap);
+    if (Taken.side(e.f, e.contracts, x, t)) |w| return Taken.apartFromOthers(Ov, e, xi, ti, w, target, apartIn, pair);
     // An unknown label's answer, written: anything; holding the target,
     // what it was supplied or its label's function slot holds.
-    if (t.kind == .answer or (tr and e.f.roots.items[t.root].kind == .cb)) return if (e.keeping) AnswerKeep.kept(Ov, e, xi, ti, overlap, answerHolds) else .may;
-    if (x.kind == .answer or (xr and e.f.roots.items[x.root].kind == .cb)) return answerHolds(e, x, ti, target);
+    if (t.kind == .answer or (tr and e.f.roots.items[t.root].kind == .cb)) {
+        if (e.keeping) return AnswerKeep.kept(Ov, e, xi, ti, pair, answerHolds);
+        // The rest of what it may be is the need's, judged at each caller (§2.11.3).
+        if (x.kind == .answer or (xr and e.f.roots.items[x.root].kind == .cb)) return if (x.root == t.root and x.atom == t.atom) .may else answerHolds(e, x, ti, target);
+        if (!xr or !e.expandable(x)) return .no;
+    } else if (@import("Mutate.zig").on(.answer_holds_no) and (x.kind == .answer or (xr and e.f.roots.items[x.root].kind == .cb))) {
+        return .no;
+    } else if (x.kind == .answer or (xr and e.f.roots.items[x.root].kind == .cb)) return answerHolds(e, x, ti, target);
     if (xr and tr and x.root == t.root) return positional(e, xi, ti, target);
     if (xr or tr) {
         // An object made after a call is none of the call's result (§2.9.2
@@ -633,6 +644,7 @@ fn overlapRaw(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
         if (Chains.madeAfter(e, x, t) or Chains.madeAfter(e, t, x)) return .no;
         const ex = xr and e.expandable(x);
         const et = tr and e.expandable(t);
+        if (@import("Mutate.zig").on(.overlap_no_expand)) return .no;
         if (ex or et) {
             const expand_x = if (ex and et) x.root > t.root else ex;
             var list: std.ArrayList(u32) = .empty;
@@ -640,7 +652,7 @@ fn overlapRaw(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
             try e.expand(if (expand_x) xi else ti, &list);
             var acc: Ov = .no;
             for (list.items) |l| {
-                const o = if (expand_x) try overlap(e, l, ti, target) else try overlap(e, xi, l, target);
+                const o = if (expand_x) try pair(e, l, ti, target) else try pair(e, xi, l, target);
                 acc = try Ov.join(e.arena, e.account(), acc, o);
                 if (acc.kind == .may) return acc;
             }
@@ -649,6 +661,7 @@ fn overlapRaw(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
         if (xr and tr) {
             // Two parameters: apart under both selections; the holder's
             // objects need only be apart from the target's (§2.9.1).
+            if (@import("Mutate.zig").on(.two_params_no)) return .no;
             const c = try Cond.conj(e.arena, e.account(), try selOf(e, e.f.roots.items[x.root].a, x.slots, true), try sel(e, e.f.roots.items[t.root].a, t.slots));
             return .{ .kind = .under, .cond = c };
         }
@@ -672,13 +685,14 @@ fn answerHolds(e: *Eval, x: Leaf, ti: u32, target: bool) Error!Ov {
     for (cb.args) |sv| try e.leavesOf(sv, 0, &sl);
     var acc: Ov = .no;
     for (sl.items) |l| {
-        acc = try Ov.join(e.arena, e.account(), acc, try overlap(e, l, ti, target));
+        acc = try Ov.join(e.arena, e.account(), acc, try pair(e, l, ti, target));
         if (acc.kind == .may) return acc;
     }
     return Ov.join(e.arena, e.account(), acc, try HeldBy.of(Ov, e, cb.j, cb.slot, ti, sel));
 }
 
 fn positional(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
+    if (@import("Mutate.zig").on(.positional_always_apart)) return apartOf(e, xi, ti, target);
     const x = e.f.leafAt(xi);
     const t = e.f.leafAt(ti);
     if (x.slots == Slots.empty or t.slots == Slots.empty) return .no;
@@ -687,18 +701,25 @@ fn positional(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
         // A write of a position's own storage never meets what lies
         // inside it: no value holds itself.
         if (target and t.at_pos and r.second_prefix and x.pos != t.pos) {
-            if (!(try Subtree.meetIn(e.f.slots, e.gpa(), e.account(), e.places(), x.slots, t.slots))) return apartOf(e, xi, ti, target);
+            if (!(try Subtree.meetIn(e.f.slots, e.gpa(), e.account(), e.places(), x.slots, t.slots))) return apartIn(e, xi, ti, target);
             // The holder below the written position holds the slot only
             // where a level folds back onto it.
         }
         if (try Subtree.meetIn(e.f.slots, e.gpa(), e.account(), e.places(), x.slots, t.slots)) return .may;
     }
-    return apartOf(e, xi, ti, target);
+    return apartIn(e, xi, ti, target);
 }
 
 /// Two leaves of one root at distinct places: apart under the root's
-/// separation.
+/// separation. A query, as `overlap`.
 pub fn apartOf(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
+    if (@import("Mutate.zig").on(.apart_of_no)) return .no;
+    try e.pairs.begin(e.gpa(), e.grown);
+    defer e.pairs.end();
+    return apartIn(e, xi, ti, target);
+}
+
+fn apartIn(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
     const x = e.f.leafAt(xi);
     const t = e.f.leafAt(ti);
     const r0 = e.f.roots.items[x.root];
@@ -719,7 +740,7 @@ pub fn apartOf(e: *Eval, xi: u32, ti: u32, target: bool) Error!Ov {
     try e.expand(ti, &lt);
     var acc: Ov = .no;
     for (lx.items) |a| for (lt.items) |b| {
-        acc = try Ov.join(e.arena, e.account(), acc, try overlap(e, a, b, target));
+        acc = try Ov.join(e.arena, e.account(), acc, try pair(e, a, b, target));
         if (acc.kind == .may) return acc;
     };
     return acc;

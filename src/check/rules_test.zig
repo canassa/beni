@@ -31,6 +31,7 @@ const testing = std.testing;
 const File = struct { path: []const u8, text: []const u8 };
 
 const files = [_]File{
+    .{ .path = "AliasShape.zig", .text = @embedFile("AliasShape.zig") },
     .{ .path = "Boundary.zig", .text = @embedFile("Boundary.zig") },
     .{ .path = "Category.zig", .text = @embedFile("Category.zig") },
     .{ .path = "Check.zig", .text = @embedFile("Check.zig") },
@@ -55,8 +56,11 @@ const files = [_]File{
     .{ .path = "EffectPlan.zig", .text = @embedFile("EffectPlan.zig") },
     .{ .path = "EffectsBlock.zig", .text = @embedFile("EffectsBlock.zig") },
     .{ .path = "Effects.zig", .text = @embedFile("Effects.zig") },
+    .{ .path = "EffectsForeign.zig", .text = @embedFile("EffectsForeign.zig") },
+    .{ .path = "EffectsSummary.zig", .text = @embedFile("EffectsSummary.zig") },
     .{ .path = "EffectsView.zig", .text = @embedFile("EffectsView.zig") },
     .{ .path = "Elaborate.zig", .text = @embedFile("Elaborate.zig") },
+    .{ .path = "Erasure.zig", .text = @embedFile("Erasure.zig") },
     .{ .path = "Env.zig", .text = @embedFile("Env.zig") },
     .{ .path = "Evidence.zig", .text = @embedFile("Evidence.zig") },
     .{ .path = "Exhaustive.zig", .text = @embedFile("Exhaustive.zig") },
@@ -78,6 +82,7 @@ const files = [_]File{
     .{ .path = "Messages.zig", .text = @embedFile("Messages.zig") },
     .{ .path = "Module.zig", .text = @embedFile("Module.zig") },
     .{ .path = "MutableTypes.zig", .text = @embedFile("MutableTypes.zig") },
+    .{ .path = "NativeBinding.zig", .text = @embedFile("NativeBinding.zig") },
     .{ .path = "Nullary.zig", .text = @embedFile("Nullary.zig") },
     .{ .path = "Obligations.zig", .text = @embedFile("Obligations.zig") },
     .{ .path = "PatternStore.zig", .text = @embedFile("PatternStore.zig") },
@@ -85,6 +90,7 @@ const files = [_]File{
     .{ .path = "Producers.zig", .text = @embedFile("Producers.zig") },
     .{ .path = "Publish.zig", .text = @embedFile("Publish.zig") },
     .{ .path = "Recursion.zig", .text = @embedFile("Recursion.zig") },
+    .{ .path = "Realms.zig", .text = @embedFile("Realms.zig") },
     .{ .path = "Render.zig", .text = @embedFile("Render.zig") },
     .{ .path = "RenderIdentity.zig", .text = @embedFile("RenderIdentity.zig") },
     .{ .path = "Report.zig", .text = @embedFile("Report.zig") },
@@ -111,6 +117,7 @@ const files = [_]File{
     .{ .path = "Useful.zig", .text = @embedFile("Useful.zig") },
     .{ .path = "Vocab.zig", .text = @embedFile("Vocab.zig") },
     .{ .path = "Walk.zig", .text = @embedFile("Walk.zig") },
+    .{ .path = "Wire.zig", .text = @embedFile("Wire.zig") },
     .{ .path = "checker_test.zig", .text = @embedFile("checker_test.zig") },
     .{ .path = "int_hash.zig", .text = @embedFile("int_hash.zig") },
     .{ .path = "reads.zig", .text = @embedFile("reads.zig") },

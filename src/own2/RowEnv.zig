@@ -2,7 +2,6 @@
 //! §2.10, §2.13.6), split from `Rows`: the tables a contract is made of,
 //! a row's result slots at and below a place, a parameter's slots as the
 //! result's, and what a `taken` callback's write asks at its caller.
-//!
 //! Obligations kept here: none of §2.14's directly (`Rows` keeps O9).
 
 const std = @import("std");
@@ -10,6 +9,8 @@ const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
 const Slots = @import("Slots.zig");
+const Dests = @import("Dests.zig");
+const SlotWords = @import("SlotWords.zig");
 const Subtree = @import("Subtree.zig");
 const Contract = @import("Contract.zig");
 const Forest = @import("Forest.zig");
@@ -34,7 +35,7 @@ pub const Env = struct {
     contracts: *Contract.Table,
 
     pub fn has(words: u32, w: W) bool {
-        return words & w.bit() != 0;
+        return words & w.bit() != 0 and @import("Mutate.zig").keeps(w);
     }
 
     pub fn root(env: Env, p: PlaceId) Error!PathId {
@@ -79,10 +80,10 @@ pub const Env = struct {
         // A contract names each result slot (§2.10): a whole subtree is
         // written out (`belowAll`, §2.3.1, charged).
         for (env.slots.items(try Subtree.belowAll(env.slots, env.gpa, env.account, env.places, from))) |s| {
-            const below = (try env.slots.relBelow(env.gpa, env.account, env.places, from, .from(s))) orelse continue;
+            // Every route to `s` from `from`, each from `prefix` (§2.1, *Every name*).
             var at: std.ArrayList(u32) = .empty;
             defer at.deinit(env.gpa);
-            try Slots.replay(env.gpa, env.account, env.places, prefix, env.slots.relWords(below), &at);
+            if (!try Dests.routes(.{ .gpa = env.gpa, .account = env.account, .places = env.places, .slots = env.slots }, from, .from(s), prefix, &at)) continue;
             // An opaque or a type variable's slot holds anything (a cast's
             // inner, §2.13.9): every object of it, at every result slot
             // below where it lands.
@@ -95,16 +96,14 @@ pub const Env = struct {
                 _ = try Draft.addArrival(list, env.arena, pr, .{ .kind = .param, .j = j, .slot = try env.rel(.from(s)), .deep = true });
                 continue;
             }
-            for (at.items) |q| {
+            for (at.items) |q0| for ([_][]const u32{ &.{q0}, try env.slots.joinNames(env.gpa, env.arena, env.account, env.places, .from(q0)) }) |ps| for (ps) |q| {
                 const qr = try env.rel(.from(q));
                 if (env.isVar(.from(q))) try Draft.markOpen(list, env.arena, qr);
                 _ = try Draft.addArrival(list, env.arena, qr, arrival);
-                // Below where it lands, each result slot is that slot's
-                // steps taken inside the parameter (a cast read back is the
-                // part it was built from, §2.13.9): the slot is open, so a
-                // caller's slot below it takes its own steps on from `s`.
+                // Below where it lands, each result slot is that slot's steps inside the parameter
+                // (a cast read back, §2.13.9): open, so a caller's slot takes its own steps on.
                 if (wild) try Draft.markOpen(list, env.arena, qr);
-            }
+            };
         }
     }
 
@@ -116,17 +115,16 @@ pub const Env = struct {
 /// A write at `words` of a `taken` label's supply `su` (§2.13.6): its
 /// container stays, so what is written occurs once in it, and apart from
 /// everything else it holds. As the label's caller's occurrences: every
-/// parameter slot of the supply (the element) deep and apart, the written
-/// slot plain from the deepest entry at a prefix of `words`, or an open
-/// one; a supply passed on by structure names a tuple's parts at its root,
-/// or nothing. A written slot no parameter's was judged at the pass.
+/// parameter slot of the supply (the element) deep and apart, the written slot plain
+/// from the deepest entry at a prefix of `words`, or an open one; a supply passed on by
+/// structure names a tuple's parts at its root. A slot no parameter's was judged at the pass.
 pub fn takenOccs(contracts: *const Contract.Table, places: *const Place.Table, slots: *Slots.Table, account: *Ids.Account, gpa: Allocator, arena: Allocator, su: Contract.Supply, words: []const u32, deep: bool) Error!?[]u64 {
     var es: Forest.Entries = .{};
     defer es.deinit(gpa);
     try es.of(&contracts.trees, gpa, places, su.res_root, &.{});
     var best: ?u32 = null;
     for (es.items.items) |rs| for (rs.arrivals) |a| {
-        if (a.kind == .param and std.mem.startsWith(u32, words, es.wordsOf(rs))) best = @max(best orelse 0, rs.len);
+        if (a.kind == .param) best = @max(best orelse 0, @as(u32, @intCast(SlotWords.under(places, es.wordsOf(rs), words) orelse continue)));
     };
     const at_best = best orelse return null;
     var out: std.ArrayList(u64) = .empty;
@@ -135,13 +133,14 @@ pub fn takenOccs(contracts: *const Contract.Table, places: *const Place.Table, s
         // An arrival below another's is in its deep occurrence already.
         const covered = blk: {
             for (es.items.items) |rt| for (rt.arrivals) |b| {
-                if (b.kind == .param and b.j == a.j and b.slot != a.slot and std.mem.startsWith(u32, slots.relWords(a.slot), slots.relWords(b.slot))) break :blk true;
+                if (b.kind == .param and b.j == a.j and b.slot != a.slot and SlotWords.under(places, slots.relWords(b.slot), slots.relWords(a.slot)) != null) break :blk true;
             };
             break :blk false;
         };
         if (!covered) try out.append(arena, Contract.occDeep(Contract.occApart(a.j, a.slot)));
-        if (!std.mem.startsWith(u32, words, es.wordsOf(rs)) or (rs.len != at_best and !rs.open)) continue;
-        const at = try std.mem.concat(arena, u32, &.{ slots.relWords(a.slot), words[rs.len..] });
+        const n = SlotWords.under(places, es.wordsOf(rs), words) orelse continue;
+        if (n != at_best and !rs.open) continue;
+        const at = try std.mem.concat(arena, u32, &.{ slots.relWords(a.slot), words[n..] });
         const o = Contract.occ(a.j, try slots.relOfWords(gpa, account, places, at));
         try out.append(arena, if (deep or a.deep) Contract.occDeep(o) else o);
     };

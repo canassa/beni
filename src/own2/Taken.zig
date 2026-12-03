@@ -36,7 +36,7 @@ fn containerAt(f: *const Value.Frame, contracts: *const Contract.Table, root: u3
 }
 
 /// The root of the container leaf `l` takes an element out of, else `none`.
-fn containerRoot(f: *const Value.Frame, contracts: *const Contract.Table, l: Leaf) u32 {
+pub fn containerRoot(f: *const Value.Frame, contracts: *const Contract.Table, l: Leaf) u32 {
     if (l.kind != .ref) return none;
     const c = containerAt(f, contracts, l.root, l.pos);
     if (c == none) return none;
@@ -47,6 +47,7 @@ fn containerRoot(f: *const Value.Frame, contracts: *const Contract.Table, l: Lea
 /// Which of `x`, `t` is a taken element whose container's root the other
 /// is a reference of: 0 for `x`, 1 for `t`; else null.
 pub fn side(f: *const Value.Frame, contracts: *const Contract.Table, x: Leaf, t: Leaf) ?u1 {
+    if (@import("Mutate.zig").on(.taken_side_off)) return null;
     if (t.kind == .ref and containerRoot(f, contracts, x) == t.root) return 0;
     if (x.kind == .ref and containerRoot(f, contracts, t) == x.root) return 1;
     return null;

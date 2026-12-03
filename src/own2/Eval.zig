@@ -15,7 +15,7 @@ const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Place = @import("Place.zig");
 const Slots = @import("Slots.zig");
-const BelowSize = @import("BelowSize.zig");
+const Replay = @import("Replay.zig");
 const Contract = @import("Contract.zig");
 const Forest = @import("Forest.zig");
 const Value = @import("Value.zig");
@@ -29,9 +29,13 @@ const LabelChain = @import("LabelChain.zig");
 const Across = @import("Across.zig");
 const Stored = @import("Stored.zig");
 const Loans = @import("Loans.zig");
+const AltCodes = @import("AltCodes.zig");
 const Captures = @import("Captures.zig");
+const AnswerRead = @import("AnswerRead.zig");
 const FnRun = @import("FnRun.zig");
+const FnSite = @import("FnSite.zig");
 const Called = @import("Called.zig");
+const Virtual = @import("Virtual.zig");
 const W = @import("Walk.zig");
 
 pub const Error = Ids.ChargeError;
@@ -45,7 +49,6 @@ const Context = W.Context;
 const Demand = W.Demand;
 pub const Escape = W.Escape;
 const CallSite = W.CallSite;
-const fixed_bit = W.fixed_bit;
 
 // ===========================================================================
 // An evaluation (§2.10 *Read-off*, §2.11, §2.12)
@@ -94,7 +97,12 @@ pub const Evaluation = struct {
         return &e.w.f;
     }
     pub fn chain(e: *Evaluation) LabelChain.Chain {
-        return .{ .f = &e.w.f, .virt = &e.w.virt, .contracts = e.contracts, .arena = e.ev.arena };
+        return .{ .f = &e.w.f, .known = &e.ev.known, .alts = &e.ev.alts, .applied = &e.ev.applied, .contracts = e.contracts, .arena = e.ev.arena };
+    }
+    /// Frame label `cb` passes on call `q`'s callee's label `li`.
+    fn pass(e: *Evaluation, cb: u32, q: u32, li: u32) Error!void {
+        try e.passes.append(e.gpa(), .{ cb, q, li });
+        _ = try e.ev.passed.getOrPut(e.gpa(), .{cb});
     }
     /// Whether call `q` is the walk's last call or a virtual call under it;
     /// every call is, in any other code (`first` 0).
@@ -118,16 +126,15 @@ pub fn evaluate(w: *Walk, contracts: *Contract.Table, ctx: Context, arena: Alloc
     if (w.code.called != null) e.ev.made = madeOrOwn;
     const f = &w.f;
     const gpa = f.gpa;
+    // Virtual calls and their supplies are made afresh below, from the labels read now (§2.11.3).
+    f.calls.shrinkRetainingCapacity(w.walk_calls);
+    f.supplies.clearRetainingCapacity();
     try e.demands.appendSlice(gpa, w.demands.items[w.last.demands..]);
     try e.escapes.appendSlice(gpa, w.escapes.items[w.last.escapes..]);
     // The contracts the walk's calls read now.
     for (f.calls.items[0..w.walk_calls]) |*c| {
         if (c.code != none) c.contract = (ctx.contractOf(ctx.ctx, c.code)) orelse try ctx.pessimistic(ctx.ctx, @intCast(c.args.len));
         if (c.contract == none) c.contract = try ctx.pessimistic(ctx.ctx, @intCast(c.args.len));
-    }
-    // A virtual call made by an earlier evaluation reads its code's contract now.
-    for (f.calls.items[w.walk_calls..]) |*c| {
-        if (c.code != none) c.contract = (ctx.contractOf(ctx.ctx, c.code)) orelse try ctx.pessimistic(ctx.ctx, @intCast(c.args.len));
     }
     // A construction's targets under the contracts read now.
     for (e.demands.items) |*d| if (d.base_value != none) {
@@ -184,64 +191,24 @@ fn labelsOf(e: *Evaluation, q: u32) Error!void {
             fv = cv;
             x = f.val(cv);
         };
-        if (x.kind == .built and x.form == .closure and x.head & fixed_bit == 0) {
-            // A known code: a virtual call of it on the label's supplies.
-            const got = try e.w.virt.getOrPut(gpa, .{ q, @intCast(li) });
-            if (!got.found_existing) {
-                const sig = try e.ctx.codeSig(e.ctx.ctx, x.head);
-                // The supplies and the answer at the call site's function
-                // type, never the code's own: a polymorphic code (`a → a`)
-                // has a type variable's place, which no step below it can
-                // name (`.values` of an `R → R` label). The site is the
-                // argument's instruction, else the type the label's origin
-                // call has its callee at (a capture has no instruction at
-                // the call, #1758). Where neither is to hand, a code with
-                // such a place is unknown.
-                var site: std.ArrayList(PlaceId) = .empty;
-                defer site.deinit(gpa);
-                var site_result: ?PlaceId = if (f.slots.relWords(l.slot).len == 0 and l.j < call.arg_insts.len) try e.ctx.siteSig(e.ctx.ctx, call.arg_insts[l.j], &site) else null;
-                if (site_result == null or site.items.len != sig.own) {
-                    site.clearRetainingCapacity();
-                    site_result = try e.ctx.originSig(e.ctx.ctx, l.origin, &site);
-                }
-                const at_site = site_result != null and site.items.len == sig.own;
-                var wild = false;
-                if (!at_site) for (sig.params[0..@min(sig.own, sig.params.len)]) |p| {
-                    wild = wild or try BelowSize.wildBelow(gpa, f.places, p);
-                };
-                if (!at_site) wild = wild or try BelowSize.wildBelow(gpa, f.places, sig.result);
-                var args: std.ArrayList(u32) = .empty;
-                defer args.deinit(gpa);
-                for (0..sig.own) |k| {
-                    const sk = try e.w.supply_of.getOrPut(gpa, .{ q, @intCast(li), @intCast(k) });
-                    if (!sk.found_existing) {
-                        const si: u32 = @intCast(f.supplies.items.len);
-                        const root = try f.addRoot(.supply, si, if (at_site) site.items[k] else if (k < sig.params.len) sig.params[k] else .none);
-                        try f.supplies.append(gpa, .{ .call = q, .label = @intCast(li), .k = @intCast(k), .root = root });
-                        sk.value_ptr.* = si;
-                    }
-                    try args.append(gpa, try f.refRoot(f.supplies.items[sk.value_ptr.*].root));
-                }
-                try args.appendSlice(gpa, f.kidsOf(x));
-                const vi: u32 = @intCast(f.calls.items.len);
-                const root = try f.addRoot(.call, vi, if (at_site) site_result.? else sig.result);
-                const kids = try f.mkKids(args.items);
-                try f.calls.append(gpa, .{ .inst = call.inst, .point = call.point, .args = kids, .arg_insts = &.{}, .root = root, .code = if (wild) none else x.head, .virtual = true, .answers = @intCast(li), .callee_val = fv });
-                got.value_ptr.* = vi;
-                f.calls.items[vi].contract = (if (wild) null else e.ctx.contractOf(e.ctx.ctx, x.head)) orelse try e.ctx.pessimistic(e.ctx.ctx, @intCast(kids.len));
-                // Read as unknown code, the known code still runs: it has
-                // escaped here, so its own parameter writes are demands on
-                // `⊤` and a capture write is `once` (§2.11.4, #1758).
-                if (wild) {
-                    var ls: std.ArrayList(u32) = .empty;
-                    defer ls.deinit(gpa);
-                    try e.ev.leavesOf(fv, 0, &ls);
-                    for (ls.items) |lf| try addEscape(e, lf, call.point);
-                }
+        // One closure of the frame by every arrival (`ident λa → …`): that closure (#2395).
+        if (!(x.kind == .built and x.form == .closure)) if (try FnSite.one(&e.ev, arg, f.slots.relWords(l.slot))) |site| if (FnSite.closureAt(e.contracts, e.ctx, e.w.closures.items, site)) |cv| {
+            fv = cv;
+            x = f.val(cv);
+        };
+        // A known code, or an `alt` of them that no cell supplies: a virtual call of each on the label's supplies (#2322).
+        var vs: std.ArrayList(u32) = .empty;
+        defer vs.deinit(gpa);
+        if (try AltCodes.of(f, fv, arg, f.slots.relWords(l.slot), &vs) and vs.items.len != 0 and (vs.items.len == 1 or try Loans.supply(f, e.contracts, l) == null)) {
+            const vi: u32 = @intCast(f.calls.items.len);
+            for (vs.items, 0..) |v, i| std.debug.assert(try virtualCall(e, q, l, f.val(v).head, v) == vi + i);
+            if (vs.items.len > 1) {
+                try e.ev.alts.put(gpa, &e.ev.applied, q, @intCast(li), vi, @intCast(vs.items.len));
+                continue;
             }
-            try e.ev.known.put(gpa, .{ q, @intCast(li) }, got.value_ptr.*);
+            try e.ev.apply(q, @intCast(li), vi);
             // A label supplied one cell's contents may store what it answers there, passed on or not (#1955).
-            if (try Loans.supply(f, e.contracts, l)) |cs| try cellAnswer(e, q, @intCast(li), h.flags.words and l.origin[2] == 1, cs, got.value_ptr.*);
+            if (try Loans.supply(f, e.contracts, l)) |cs| try cellAnswer(e, q, @intCast(li), h.flags.words and l.origin[2] == 1, cs, vi);
             continue;
         }
         // The frame's own parameter, or a value that is one by every
@@ -264,7 +231,7 @@ fn labelsOf(e: *Evaluation, q: u32) Error!void {
                 try f.cbs.append(gpa, .{ .j = j, .slot = slot, .origin = origin });
             }
             try e.ev.label_map.put(gpa, .{ q, @intCast(li) }, got.value_ptr.*);
-            if (!e.quiet) try e.passes.append(gpa, .{ got.value_ptr.*, q, @intCast(li) });
+            if (!e.quiet) try e.pass(got.value_ptr.*, q, @intCast(li));
             // What the passed-on code answers is stored in the cell, and it is unknown here (§2.13.7).
             if (h.flags.words) if (try Loans.supply(f, e.contracts, l)) |cs| blk: {
                 try Loans.lend(&e.ev, q, @intCast(li), cs);
@@ -286,8 +253,29 @@ fn labelsOf(e: *Evaluation, q: u32) Error!void {
         try FnRun.supplied(&e.ev, e.chain(), q, l, &ls);
         e.ev.cur_sub = saved;
         for (ls.items) |lf| try addEscape(e, lf, call.point);
-        try escapeFns(e, arg, f.slots.relWords(l.slot), .run, call.point, q);
+        try escapeFns(e, arg, f.slots.relWords(l.slot), if (try Loans.supply(f, e.contracts, l) == null and try AnswerRead.of(e.chain(), call.contract, l.j, false)) .run_read else .run, call.point, q);
     }
+}
+
+/// The virtual call of call `q`'s label `l` on the closure `fv` of code
+/// `code` (§2.11.3): this evaluation's, made from what it reads now.
+fn virtualCall(e: *Evaluation, q: u32, l: Contract.Label, code: u32, fv: u32) Error!u32 {
+    const f = e.fr();
+    const vi = try Virtual.make(f, e.ctx, q, l, code, fv);
+    const c = &f.calls.items[vi];
+    const wild = c.code == none;
+    c.contract = (if (wild) null else e.ctx.contractOf(e.ctx.ctx, code)) orelse try e.ctx.pessimistic(e.ctx.ctx, @intCast(c.args.len));
+    // Read as unknown code, the known code still runs: it has escaped here,
+    // so its own parameter writes are demands on `⊤` and a capture write is
+    // `once` (§2.11.4, #1758).
+    if (wild and !@import("Mutate.zig").on(.unknown_code_no_escape)) {
+        const point = c.point;
+        var ls: std.ArrayList(u32) = .empty;
+        defer ls.deinit(e.gpa());
+        try e.ev.leavesOf(fv, 0, &ls);
+        for (ls.items) |lf| try addEscape(e, lf, point);
+    }
+    return vi;
 }
 
 /// The function objects of value `v` at `words` that unknown code runs at
@@ -297,7 +285,7 @@ pub fn escapeFns(e: *Evaluation, v: u32, words: []const u32, mode: FnRun.Mode, p
     var ls: std.ArrayList(u32) = .empty;
     defer ls.deinit(e.gpa());
     try FnRun.escapes(&e.ev, e.ctx, e.w.closures.items, v, words, mode, point, call, &ls);
-    for (ls.items) |lf| try addFn(e, lf, point, call);
+    for (ls.items) |lf| try addFn(e, lf, point, call, mode == .run_read);
 }
 
 /// A leaf a growing draft delivers to `escapeFns`' subscription `sub`: its function objects escape.
@@ -305,11 +293,11 @@ pub fn deliverFns(e: *Evaluation, sub: Relation.Sub, leaf: u32) Error!void {
     var ls: std.ArrayList(u32) = .empty;
     defer ls.deinit(e.gpa());
     try FnRun.delivered(&e.ev, e.ctx, e.w.closures.items, sub, leaf, &ls);
-    for (ls.items) |lf| try addFn(e, lf, sub.a, sub.c);
+    for (ls.items) |lf| try addFn(e, lf, sub.a, sub.c, sub.b == @backingInt(FnRun.Mode.run_read));
 }
 
-fn addFn(e: *Evaluation, lf: u32, point: u32, call: u32) Error!void {
-    if (e.fr().leafAt(lf).kind == .site) try e.fn_escapes.append(e.gpa(), .{ .leaf = lf, .point = point, .call = call }) else try addEscape(e, lf, point);
+fn addFn(e: *Evaluation, lf: u32, point: u32, call: u32, read: bool) Error!void {
+    if (e.fr().leafAt(lf).kind == .site) try e.fn_escapes.append(e.gpa(), .{ .leaf = lf, .point = point, .call = call, .read = read }) else try addEscape(e, lf, point);
 }
 
 /// Every entry of tree `root`, in the canonical order, in the round.s arena.
@@ -340,7 +328,7 @@ fn cellAnswer(e: *Evaluation, q: u32, li: u32, modify: bool, cs: Contract.Arriva
 fn callEffects(e: *Evaluation, q: u32) Error!void {
     const f = e.fr();
     const call = f.calls.items[q];
-    if (call.contract == none) return;
+    if (call.contract == none or @import("Mutate.zig").on(.call_effects_off)) return;
     if (e.solver) |sv| if (call.code != none) if (sv.member(sv.ctx, call.code)) |m| {
         try sv.watchEffects(sv.ctx, m.x, e.x, q);
         var i: usize = 0;
@@ -378,10 +366,10 @@ pub fn callEscape(e: *Evaluation, q: u32, x: Contract.Effect) Error!void {
     const f = e.fr();
     const gpa = e.gpa();
     const call = f.calls.items[q];
-    if (x.j >= call.args.len) return;
+    if (x.j >= call.args.len or @import("Mutate.zig").on(.call_escape_off)) return;
     var ps: std.ArrayList(Relation.Proj) = .empty;
     defer ps.deinit(gpa);
-    try e.ev.project(call.args[x.j], f.slots.relWords(x.slot), true, 0, 0, &ps);
+    try e.ev.project(call.args[x.j], f.slots.relWords(x.slot), !@import("Mutate.zig").on(.escape_shallow), 0, 0, &ps);
     for (ps.items) |p| try addEscapeAt(e, p.leaf, call.point, q);
 }
 
@@ -401,7 +389,7 @@ fn callWriteFrom(e: *Evaluation, q: u32, x: Contract.Effect, pre: ?[]const Relat
     const gpa = e.gpa();
     const call = f.calls.items[q];
     const site: ?CallSite = if (q < e.w.walk_calls) e.w.sites.items[q] else null;
-    if (x.j >= call.args.len) return;
+    if (x.j >= call.args.len or @import("Mutate.zig").on(.call_write_off)) return;
     const arg = call.args[x.j];
     const words = f.slots.relWords(x.slot);
     const t_start: u32 = @intCast(e.w.leaf_runs.items.len);
@@ -425,7 +413,8 @@ fn callWriteFrom(e: *Evaluation, q: u32, x: Contract.Effect, pre: ?[]const Relat
         try e.ev.project(arg, words, false, 0, 0, &ps);
         for (ps.items) |p| try e.w.leaf_runs.append(gpa, p.leaf);
     }
-    // A write of nothing (a crossing value consumed) is no demand.
+    // A write of nothing is no demand: a crossing value consumed, an arm that cannot run, a
+    // field a row excludes. A step no place answers is read inside it (`Replay.inside`, §2.14.3).
     if (e.w.leaf_runs.items.len == t_start) return;
     const base = Graft.argInst(call, x.j);
     // The path below the base, and the other routes a grouped demand covers,
@@ -484,7 +473,7 @@ fn callWriteFrom(e: *Evaluation, q: u32, x: Contract.Effect, pre: ?[]const Relat
             // Every label the write's supply comes through, outward: a
             // slot any of them keeps refuses (#1758).
             d.wslot = x.slot;
-            if (try LabelChain.keptOutward(e.chain(), q, x.j, words)) d.kept = true;
+            if (try LabelChain.keptOutward(e.chain(), q, x.j, words) and !@import("Mutate.zig").on(.kept_outward_off)) d.kept = true;
             // A virtual call's head is a code, never an instruction: the walked call names the demand.
             d.callee_inst = if (wq < e.w.walk_calls) f.calls.items[wq].head else none;
             const sa = (try supplyingArg(e, o[0], lab, x.j, words)) orelse Named{ .inst = oc.inst, .path = .none };
@@ -493,7 +482,7 @@ fn callWriteFrom(e: *Evaluation, q: u32, x: Contract.Effect, pre: ?[]const Relat
             // A capture written while the callees hold what they were handed (#1955).
             if (Across.capture(f, q, x.j)) {
                 const o_start: u32 = @intCast(e.w.value_runs.items.len);
-                try Across.operands(e.chain(), q, &e.w.value_runs);
+                try Across.operands(e.chain(), q, false, &e.w.value_runs);
                 d.operands = .{ .start = o_start, .len = @intCast(e.w.value_runs.items.len - o_start) };
             }
         }
@@ -511,7 +500,7 @@ pub fn addEscape(e: *Evaluation, leaf: u32, point: u32) Error!void {
 }
 
 pub fn addEscapeAt(e: *Evaluation, leaf: u32, point: u32, call: u32) Error!void {
-    if (e.quiet) return;
+    if (e.quiet or @import("Mutate.zig").on(.add_escape_drop)) return;
     try e.escapes.append(e.gpa(), .{ .leaf = leaf, .point = point, .call = call });
     if (e.facts_on) try e.hooks.escape(e, leaf);
 }
@@ -548,13 +537,26 @@ fn supplyingArg(e: *Evaluation, q: u32, lab: Contract.Label, k: u32, words: []co
     return null;
 }
 
+/// Whether no place below `p` (itself included) is on a cycle, kept per place in the sink.
+pub fn acyclicBelow(s: *Sink, p: PlaceId) Error!bool {
+    if (s.acyclic.get(.{p.int()})) |x| return x == 1;
+    const places = s.e.fr().places;
+    var ok = !places.cyclic(p);
+    if (ok) for (places.steps(p).children) |c| if (!try acyclicBelow(s, c)) {
+        ok = false;
+        break;
+    };
+    try s.acyclic.put(s.e.gpa(), .{p.int()}, if (ok) 1 else 2);
+    return ok;
+}
+
 /// The path `words` replays to below place `at`, for a demand's text.
 pub fn pathAt(e: *Evaluation, at: Place.PlaceId, words: []const u32) Error!PathId {
     if (words.len == 0) return .none;
     const f = e.fr();
     var ps: std.ArrayList(u32) = .empty;
     defer ps.deinit(e.gpa());
-    try Slots.replay(e.gpa(), f.account, f.places, try f.places.rootPath(e.gpa(), at), words, &ps);
+    try Replay.replay(e.gpa(), f.account, f.places, try f.places.rootPath(e.gpa(), at), words, &ps);
     return if (ps.items.len != 0) .from(ps.items[0]) else .none;
 }
 
@@ -578,10 +580,10 @@ pub const Sink = struct {
     arena: Allocator,
     /// Per frame label (`cbs`): its index in the draft's labels.
     label_at: std.ArrayList(u32) = .empty,
-    /// `(leaf, slot, list label, list k)`: a call's leaf already described
+    /// `(leaf, slot, list label, list k, list key)`: a call's leaf already described
     /// there. Describing it again adds nothing, and a fold's answer that
     /// feeds itself would describe it without end.
-    described: Ids.FixedDict(4) = .{},
+    described: Ids.FixedDict(5) = .{},
     /// `(leaf, deep, list)`: a leaf whose parameter effects are said already (effects only grow).
     effected: Ids.FixedDict(3) = .{},
     /// The subtrees described once per place (§2.10): arrivals go to the innermost, relative to it.

@@ -149,6 +149,20 @@ exported and still a root, because Â§5's export list has the entry declaration
 library at its export list; Â§9's "Roots" says why at length. It is not a second output mode; a
 library build emits the same `.mjs` per module as any other.
 
+**A generic entry runtime is selected by the platform's `entryKinds` row.**
+The top-level `program` names the nominal type; `main` may have an applied type
+such as `Start.Program String`, or an alias of it. The selected runtime is a
+beni module with a public, synchronous `run` taking that Program and returning
+unit. The entry imports it and calls `run(main)`; release output makes the same
+call in its hoisted scope. No markup lowering or legacy runtime file is required.
+A chain with an `entryKinds` row may omit `runtime`. Check and build report
+`invalid_entry_kind` for invalid metadata or runtime signatures, and
+`entry_runtime_suspends` when `run` itself may suspend. Initialization may suspend
+inside a root fiber started by `run`. A library validates rows but does not
+require a runtime for the top Program or write an entry. The contract is
+`boundary.md` §5.2 and
+[`workers-entry-implementation.md`](workers-entry-implementation.md).
+
 Development output is **one ESM file per source module**, mirroring the source tree, with readable
 names â but not with everything the source declared. Release output is **reachability chunks**. Both
 read one declaration graph (Â§9.1 of the design doc) and **both eliminate against it**: a dev build
@@ -302,9 +316,15 @@ a subdirectory, which only moves the collision. The reserved names are:
 | `_core/` | the `core` package's directory | `core/` |
 | `_platform/` | the platform package's directory, holding its modules, their siblings and its runtime | `platform/` |
 | `_manifest.txt` | the list of files the last build wrote (*The output directory holds what the last build wrote*) | â |
+| `_data/` | *specified 2026-10-29, not built:* each route's data file of a prerendered data site whose client fetches another route's value (`prerender.md` §8.12.1) | none |
 
 All three were reachable before: `Main.beni` lands on `Main.mjs`, a user module `Core.List` on
 `Core/List.mjs`, `Platform.Node` on `Platform/Node.mjs`. Only the first had been hit.
+
+*Specified 2026-10-29, not built (#1211; `prerender.md` §8.12.1, slice P4b):* a prerendered site
+with build-time data whose client fetches another route's value writes one more reserved name,
+`_data/`, the directory of each route's data file. No route can reach it, since a route's first
+segment cannot begin with `_` (`prerender.md` §7.4).
 
 Inside `_core/`, a `_` name is the emitter's own for the same reason: `_core/_derived.mjs` is the
 derived-comparison runtime (Â§4, *Derived comparisons do not grow the native stack*), which no core
@@ -734,6 +754,20 @@ same expression yields the same object every time it runs. A constant of a modul
 constructor (`<Module>$<Ctor>`), a multi-file build and a development build are as before. On
 S1 seed 1 this is one `{$:1,a:null}` in place of one per widget module: −2.6 B per widget from
 N = 64 to 256 (`emit/release/app/NullaryShared`).
+
+*Amended 2026-11-07 (#2177, first written for #1856): the kept literal covers every copy.* Release
+field pruning can leave two modules' copies of one constant with different fields: a copy used only
+for identity may be `{}`. "Every one is the same object literal" therefore does not hold, and
+dropping a later copy for an earlier, pruned one loses fields a later reader needs. The link step
+groups the copies by name and takes one of those with the most fields (on a tie, the
+lexicographically first module name, so the bytes do not depend on encounter order or on
+`--jobs`). It shares the group only when that literal covers every copy: each field of each copy
+is present in it with exactly the same literal value, the tag included. The first declaration in
+the file's order receives the covering literal, so no earlier use reads a later uninitialised
+constant. A group with no covering copy, or with conflicting values, stays separate. A safety
+build asserts that the kept literal covers every dropped copy. `run/NullaryCoverage` pins it: an
+early identity-only `Nothing` was pruned to `{}` and shared with two later host readers, which
+printed `{}` for `{"$":"Nothing","a":null}`.
 
 Fixtures: `emit/NullaryConstant` (local and imported constants, a top-level use, uses inside
 functions), `run/NullaryIdentity/` (`refEq` through a test platform, dev and `--release`, as Â§15.8's),
@@ -1729,6 +1763,19 @@ Two consequences worth stating, because they are what the emitted shape looks li
 
 ### Emitted JavaScript nests only as deep as the source
 
+*Compiler traversal, #1673:* saturated arithmetic subtrees are lowered with an explicit
+work stack. A written operator chain must not consume one native compiler stack frame
+per term. Each operand keeps its written evaluation order, statement hoists, representation
+key and expression-height accounting; the walk does not reassociate arithmetic.
+
+*Amended 2026-11-08 (#1780):* the work stack holds every call, not only arithmetic. `//` is a
+general call of `Basics.idiv`, and `x // x // … // x` recursed once per term. `callPlan` is the
+one prelude: every call, outer or inner, meets the same special cases in the same order, and
+gives a value, an `Operator`, or the general call. The last two become frames of `callExpr`'s
+walk, and a call operand is entered as `expr` enters it. The JavaScript is the recursion's, byte
+for byte. The effect walk `reachesProjected` keeps its waiting operands on a fixed list and
+recurses only when the list is full.
+
 *Added 2026-09-25.* Every JavaScript engine parses â and V8 and JavaScriptCore
 compile â a nested expression or block by recursion, and gives up with `RangeError` or
 `InternalError` past a depth that depends on the construct and the engine. Before this section a
@@ -2270,7 +2317,7 @@ computes**, written by `Lower` in both builds, with no call, no import, and no e
 | `Basics.pow a b` (`^`) | `a ** b` | the sibling's body. `**` is right-associative, like `^`, and its left operand may not be a unary expression, so the printer brackets it on its own rule (`JsIr.BinaryOp.leftPrecedence`) |
 | `Basics.lt`, `gt`, `le`, `ge` called by name | `a < b`, â¦ | the sibling's body. The comparison OPERATORS were already `<` on a number, through `compare`'s `primitive` answer |
 | `Basics.not b` | `!b` | a `Bool` is `true`/`false` (correction 1) |
-| `Basics.negate n` (prefix `-`) | `0 - n` | `negate`'s own body. Not `-n`: the two differ at zero, where `-0` is another number (`1 / -0` is `-Infinity`) |
+| `Basics.negate n` (prefix `-`) | `-n` | `negate`'s own body. *Amended 2026-11-09 (#2247):* it was `0 - n`, which is `+0` for `n = +0`, so `-0.0` and `negate 0.0` were `+0` and `1 / (-0.0)` was `Infinity`, a silent wrong answer. `-n` keeps the sign IEEE 754 gives it, as Elm's `negate` does. The backend reads no type, so an `Int`'s `negate 0` is `-0` too: a valid `Int` that `==`, printing, `Dict` keys and patterns do not see, and `toFloat` does (the owner's D3, #1998). The release optimiser folds no `-` of a zero (`Spec.zig`), so both builds agree |
 | `Int32.fromInt n` | `n \| 0` | the sibling's body, ToInt32 |
 | `Int32.toInt x` | `x` | the identity (the table's `Int32` row) |
 | `Int32.toUnsignedInt x` | `x >>> 0` | the sibling's body |
@@ -2656,6 +2703,38 @@ both of whose branches are kept. Fixtures: `run/JsDevelopment` (a platform modul
 JsDevelopment` and `emit/release/core/JsDevelopment` (the two shapes, each without the other
 build's declaration).
 
+
+### `Js.entryWindow` is the private entry realm (2026-11-06)
+
+Part of #2120. `boundary.md` §4.2's private selector is
+`pub foreign pure entryWindow : ⊤ → fresh bool`, used as `Js.entryWindow ⊤`.
+It has no data inputs or writes. A concrete Window entry lowers it to true;
+all other concrete entries lower it to false. Both reachability and lowering
+drop the unused arm of a direct test, as for `Js.development`. Ordinary global
+lookups are not compile-time facts and are unchanged.
+
+Workers already emit an independent `_workers/<id>/` module tree. A shared
+source module therefore gets a separate lowering for the page and worker,
+without a new output copy or loader. Http and WebSocket retain precisely the
+page's `document.baseURI` expression, and use the worker's `location.href`.
+There is no runtime selector, fallback or selector call in entry output.
+
+Frontend, interface and unknown-entry cache facts keep the reference symbolic.
+Modules referring to this intrinsic do not reuse unknown-realm packed edge or
+emit rows when emitting a concrete entry; other modules retain existing reuse.
+A library has no concrete realm and may retain an inline fallback,
+`typeof globalThis.document !== "undefined"`, exclusively in `--library` output. This is a compiler-only intrinsic: its foreign export is discharged by
+lowering, with no `Js.js` export or dependency, so even development library
+builds that copy the whole sibling remain unchanged. Branch elimination
+requires the literal unit argument; an effectful unit expression is evaluated
+normally before the constant answer. Tests
+compare all artifacts of one page-plus-worker build cold and warm, at jobs 1
+and 8, and check both modes for absence of the fallback and selector calls.
+
+A kept selector use in an entry whose realm is unknown is
+`worker_realm_violation`; it never defaults to false or uses the library
+fallback. The core pack leaves the entry fact unresolved, guarded by a debug
+assert; concrete entry emitters skip such unresolved rows as specified above.
 
 ### `Js.testHooks` is the build's test hooks
 
@@ -3782,6 +3861,12 @@ shared-branch block between the jump and this one. The label is the function's o
 `List$foldl`, `go$2` â input-derived, no counter, and it cannot collide because labels are a
 separate namespace from bindings. `$in$<i>` is positional for the same reason (CLAUDE.md rule 5),
 and two nested loops both using `$in$0` are safe precisely because neither ever reads the other's.
+*Amended 2026-11-15 (#2514):* that holds for a loop that is a function of its own. A loop written
+in its caller (§9, *A function called once is written where it is called*) shares the caller's
+scope with any other loop written there, beside it or inside its body, where one positional name
+would be declared twice or would shadow the outer loop's slot under the outer loop's jumps. Such
+a loop's carried slots take fresh names instead (`run/ReleaseTwoInlinedLoops`,
+`run/ReleaseInlinedLoopInLoop`).
 The parameter list keeps its count and order, so `.length` is unchanged and Â§6's eta-expansion of
 evidence still sees the beni arity it expects.
 
@@ -4867,14 +4952,12 @@ is reached, and not before.
   the build names, and of every type that such a type's constructors or an alias name,
   transitively; and every constructor at all in a `--library` build, whose callers are not in the
   build, or in a build with a `schema` declaration, whose parse will build values no instruction
-  spells. None of these is ever a guard. *Amended 2026-10-15 (`schema.md` Â§6, *A statically known
-  schema runs compiled*):* in an application build, the constructors of `core/Schema`'s private
-  `Engine` (`Interpreted`, `Compiled`) and `Made` are not exempt. Only `core/Schema`'s own code
-  spells them: `box` builds `Interpreted`, and the compiled makers build the rest. The compiler
-  writes none, and no sibling, `foreign` or schema endpoint can name either type. An arm on
-  `Interpreted` is the library interpreter behind every runner, and it survives only where a
-  builder that boxes a node does. An arm on a `Made` constructor is that maker's worker, and it
-  survives only where the maker does.
+  spells. None of these is ever a guard. *Amended 2026-10-15; retained on master
+  2026-11-06 (schema.md A.14):* in an application build the constructors of
+  `core/Schema`'s private `Engine` and `Made` are not exempt. Only core's makers
+  build them; the compiler writes none and no sibling, foreign signature or schema
+  endpoint names either type. Unused maker arms therefore retain no worker helper.
+  Removing the interpreter does not remove this existing private-constructor rule.
 - **Why that is sound.** A value is built by beni code that spells one of its constructors, by the
   compiler for a core type, or by hand-written JavaScript â a sibling, a runtime â which receives
   and returns values only through signatures: it can build a value of a type its signatures name,
@@ -5140,6 +5223,12 @@ declaration in the middle and compare a neighbour's bytes, tags included.
   index â and the join resolves each name in its own graph and replays the surviving units'
   entries in that order, which is also the order a release build's own head must keep: `Rename`
   numbers short names by first use.
+- **Its `Js.module` specifiers**, in ask order (`Lowerer.hostModule`; `boundary.md` §4.2): each
+  namespace its text reads, as the literal, repeats and all. The head writes one `import * as` per
+  specifier in first-use order (`importStatements`), so the join replays a taken unit's specifiers
+  where its `Needed` entries are replayed. *Added 2026-11-09* (#2019): rows of format 3 had no such
+  list, so a development build that took `cloudflare`'s `Rt.instanceClass` from its row wrote
+  `Rt$$cloudflare_workers` with no import, and the Worker did not start.
 - **Its runtime flags**: whether it reaches `_derived`'s `deep`, `listEq` or `listCompare`
   (`runtimeValue`; `uses_runtime` is the or of them). The runtime import's spec list comes from
   the flags rather than from `Needed`.
@@ -5672,6 +5761,9 @@ day, and it is decided by lowering, not guessed by this pass:
   case, and `run/ReleaseDeadDebug` no longer needs a `.release-expected`. *Amended 2026-11-05
   (#1988, specified, not built):* under `--release-safe`, an operation that carries a check is not
   droppable (§16.6, `language.md` §13.8). Under `--release` this bullet stands.
+  *Amended 2026-11-24 (#2642):* a pure call that writes a record in place is not droppable. The
+  checker accepted the write at the call, and the call is a store (`ownership-checker.md` §31.10,
+  *a call that writes is a store*). It is never dropped and moves past names and literals alone.
 - **One known gap, recorded rather than closed**: reading a top-level value with a `where` clause
   and no parameters runs its initialiser at the first use that needs it (`language.md` Â§6's table).
   A dropped binding whose right-hand side is only such a read moves that first run to the next
@@ -6055,6 +6147,29 @@ table: every `browser/` page smaller than before the step). Fixtures: `Rename.zi
 bodies, a used enclosing name stepped over), `run/NestingElseIf` (nested labelled blocks), every
 `browser/` page's release pass (`for(let a of a)` was found there), and every `emit/release/`
 golden.
+
+*Amended 2026-11-24 (#2663): every name is declared where it is read.* A scope only says which
+names a spelling must step around, so a local written OUTSIDE every scope that declares it is
+spelled too, and its spelling reads whatever else holds it there — the suspendable form's split
+did that to a closure naming a value below a suspension point (`undefined 1` printed, no
+diagnostic; `transparent-effects-proposal.md` §16.3). The safety build's self-check now also
+asks, once per scope and name, that each place a declared local is written has a declaration of
+it in that scope or one around it (`Rename.verifyBound`; a parameter, a `const`, a `let`, a
+function, an import, a label, a loop's or a `catch`'s binding). One that does not is an
+`internal` diagnostic naming it. Fixture: `run/ClosureNamesLocalAfterSuspension`'s release pass,
+which stops at build with the split put back as it was.
+
+*Amended 2026-11-24 (#2672): a local no place declares is refused in every build.* The check
+above asks only about a name the declaration declares somewhere. A local it writes and never
+declares at all was still given a spelling, and `browser-inline`'s named row path once emitted
+one (`w$18`, a `let` of the row function left unbound): the development build threw
+`ReferenceError` at load, the release build showed `[object Object]`. Now `Rename.enter` refuses
+such a name in every build, not only a safety one, since the test is one stamp per local: the
+build stops with the same `internal` diagnostic, so a release build never turns a
+`ReferenceError` into a wrong page. Proof: with the lowering's fix of #2673 reverted,
+`browser/inline/NamedRows` fails its development run and its `--release` build stops naming `w`;
+the unit test *a local the declaration reads and never declares is refused* pins the rule, since
+no beni program reaches it now.
 
 #### Item 3 â compact printing
 
@@ -7522,6 +7637,16 @@ file must defeat it (a DOM node's own `h`, an object passed to a sibling), and e
   left when a function written where it is called (*A function called once â¦*) ends in a value
   that folds to a literal â `return c ? f() : null` with `c` folded false â which `if (x) null;`
   printed; it does nothing. Fixture: `emit/release/app/SpecLiteralStatement`.
+- *Amended 2026-11-06 (#1153)*: **a `try` that has no `catch` and whose `finally` folded to
+  nothing is its guarded statements.** A `finally` that runs nothing changes nothing of how they
+  end: a `return`, a `throw` or a jump leaves as before. They join the list as a folded `if`'s arm
+  does, or stay a block. It is what is left of a `Js.finally` whose cleanup reads a cell that the
+  build never writes: `send` in `platforms/browser/Rt.beni`, in a build in which nothing sets a
+  slot (`boundary.md` §9.8.16 (b), amended 2026-11-06). It also removes two latches of a hosted
+  page whose `busy` nothing reads: the render's and the after-render phase's `finally` only clear
+  it, so they fold to nothing. Fixtures: `build_test`'s *a release page ships the hosted program's
+  loop only when it mounts one* (5 `finally` before, 3 now), and the release goldens of the pages
+  that set no slot (`emit/release/tea/`, `emit/release/dom/`).
 
 Measured: `emit/release/split/EmptyPage` **1 043 â 957** brotli (the hand-written runtime's page
 is 980) â `template`'s flags and html folded into `parse`, a slot's constant marker and context;
@@ -7967,8 +8092,11 @@ an object or array of those â or a read through objects the program made th
 throw nothing, `Pts.safeChain`); an argument that may do something keeps the parameter, so no
 evaluation is lost or moved. A read that stands in the initialiser of a **dead binding** counts as no
 read (`deadReads`): a `const` or `let` that nothing reads or assigns, that lowering does not keep
-for an effect, and whose initialiser does nothing â `Opt` drops it whole â whose initialiser is then
-written `undefined`, so no read of the parameter is left. The pass takes this in every round, but
+for an effect, and whose initialiser does nothing â `Opt` drops it whole â is then written as the
+statement `undefined`, so no read of the parameter is left. *Amended 2026-11-15 (#2512):* the
+initialiser node itself is left as it was. Lowering shares a node among the reads of one value (a
+`case`'s subject is its tests' and an `as` binding's), so writing `undefined` over it wrote it over
+the live reads too (`run/ReleaseUnreadAsList`). The pass takes this in every round, but
 such a drop asks for no round of its own â what it exposes the next round finds, whichever asks â
 since the extra rounds it asked for cost a `--schema-library` release build a third more analyses.
 The model binding of `mount` (`let e = a.init`) is dead only once its self-assignment is gone and
@@ -8596,6 +8724,12 @@ construction, as the note above asks:
   - a scalar-replaced object written to, called through or read two deep;
   - a call the scan no longer counts. `inlineSmallPass` lists a statement's calls before it
     writes any, and a copy of a call's root (`Copy.atom`) shares that call's callee.
+- **Shared expressions count at every occurrence** (#1782). A lowering may reuse a generated
+  expression node. Rewriting that node changes every occurrence of it: a call update retracts
+  and extends its subtree as many times as the scan lists the call. A pending list of calls
+  rewrites each node once, even when its replacement is another call; its old callee body no
+  longer describes the replacement. Sharing is not common-subexpression elimination: every
+  occurrence still evaluates the expression where it stands.
 - **Checked.** A safety build checks every scan it updates, and every one it keeps across a
   change, in a module of at most 3 000 nodes. It walks the statement again and compares the sum
   of each node's `contribution` (its operands and what it reads of its child), the first name of
@@ -9966,7 +10100,12 @@ them in the artifact's wild set (checker-v2.md Â§36), and the merge closes the
 record endpoint a written type names is canonicalised from its plan's term, as the checker expands
 it. Where the closure would have to go through a type this file cannot canonicalise as the checker
 does, every key is wild (`all_wild`), since a key no checker key equals would be a filter that drops
-a site of its own type. Three things the specification did not
+a site of its own type. **Amended 2026-11-08 (#1763):** a type that recurs with larger arguments,
+such as `Nest a = Done a | Deeper (Nest (List a))`, has no finite closure: each wild application
+makes the next one wild. The closure counts the applications of each named type that it closes
+through, and past 1024 of one type every key is wild (`all_wild`). A finite closure meets finitely
+many applications. An infinite one meets infinitely many of one type, because the closure adds only
+parts and constructor fields (`RepKeys.max_closed_applications`). Three things the specification did not
 foresee:
 
 - **A name is a `NameIndex`, not a local.** Lowering numbers a local's disambiguator within its
@@ -10781,7 +10920,7 @@ the whole `run/` and `browser/` corpus's release pass is their differential test
    no longer. Fixture: `emit/release/core/StatementShapes`.
 
    *Amended 2026-10-24 (the owner, #936).* `window` is bare only in a build for a chain that
-   says it always runs in a page (`"host": "page"`, `boundary.md` §5.2): it is
+   has a proven Window EntryHost (`"entryHost": "window"`, `boundary.md` §5.2): it is
    `Rename.page_globals`, apart from the list above. Where there is no window, a bare `window`
    throws `ReferenceError` and `globalThis.window` reads `undefined`, so a build for any other
    chain keeps `globalThis.window`; the rule writes a bare name only where both read the same
@@ -10792,6 +10931,14 @@ the whole `run/` and `browser/` corpus's release pass is their differential test
    where it may be missing (#941). Fixtures: `emit/release/inline/PushAndTimer`
    (`f=window`, on `browser-inline`), `emit/release/core/GlobalWindow` (`globalThis.window`, on
    `node`).
+
+   *Amended 2026-11-07 (#2207).* In a build for a browser worker realm, a name of
+   `bare_globals` is bare only when it is on that realm's global object
+   (`RealmCheck.onWorkerGlobal`, `workers.md` §4, *The worker global allow-list*). A bare
+   `document` throws `ReferenceError` in a worker where `globalThis.document` reads `undefined`,
+   so `Js.isUndefined (Js.global "document")` printed `document===undefined` and crashed the
+   worker it was written to probe. Every other build prints exactly as before. Fixtures:
+   `emit/release/dedicated/RealmProbe`, `browser/dedicated/RealmProbeSafe`.
 
 4. **A for-each is a `forâ¦of`.** `Js.each xs f` (`boundary.md` Â§4.2) is the statement
    `for (const x of xs) â¦` (JsIr's `for_of`): with a lambda of one parameter that cannot suspend,
@@ -11845,6 +11992,11 @@ patches are written as statements, because `JsIr` has no assignment expression (
 shape and their inputs (Â§15.5), `Show` (Â§15.5), the class and style lists (Â§15.3, Â§15.6) and decoded
 text (Â§15.3, Â§15.6) are compiled; and the differential oracle has a harness (Â§15.10).
 
+*Amended 2026-11-13* (the owner's decision): every runtime below reads a hole's value only while it
+renders the markup that holds it, and keeps no list from a hole to read after that render
+([`boundary.md`](boundary.md) §9.4.8, which says what a runtime may keep and how each platform is
+tested). The ownership checker trusts that rule where a `view` hands its markup to the runtime.
+
 ### 15.1 What the compiler emits around a lowering
 
 - **Where.** In `Emit`, per module, inside `Lower`: a surviving declaration is lowered as today, and
@@ -11878,7 +12030,9 @@ text (Â§15.3, Â§15.6) are compiled; and the differential oracle has a harnes
   is rewritten, as the file is copied, to import the declarations' emitted names from the module's
   file â `import { Rt$first as first } from "./Rt.mjs";`, the specifier relative to where the file
   is written, the names as the build spells them â listing only the names the kept part of the file
-  mentions (all of them in a development build, which keeps the whole file); in a scope-hoisted
+  mentions (all of them in a development build, which keeps the whole file; *amended 2026-11-09*,
+  issue #1877: a `--library` build has no entry file but keeps `run` and `start` all the same, so
+  the names those two mention are listed too); in a scope-hoisted
   build the statement goes, and every occurrence of a name it imports is spelled as the
   declaration's name in the one scope (Â§9, *One scope-hoisted file under `--release`*), which is
   the rule a hand-written binding an emitted module imports already follows, run the other way. In
@@ -12137,6 +12291,7 @@ runtime, `boundary.md` Â§9.2, Â§15.11) and the `html` primitives `text` (1) 
 | `delegate` | 1 | the same, idempotently, for a `--library` build's kinds |
 | `template` | 1 | `(html)`: a lazy cloner â the first call parses, later calls clone (`rt/client.js:140-158`); pure to create; a template with no flag (*amended 2026-10-15*, below the table) |
 | `templateOf` | 2 | `(html, flags)`: the same for a template with a flag (*amended 2026-10-15*) |
+| `built` | 2 | `(desc, flags)`: `templateOf` for a build whose project says `"trustedTypes": true`, the template built by DOM calls from `desc` (*amended 2026-11-07*, *Templates under Trusted Types*, below the table) |
 | `slot` | 3 | `(parent, marker, cx)`: makes a slot, remembering the mount context its content mounts with |
 | `childHtml` | 2 | `(slot, block)`: patches when the block's kind is the slot's, remounts otherwise (Â§15.4) |
 | `childMaybe` | 2 | `(slot, blockOrNull)`: likewise, `null` emptying the slot |
@@ -12171,6 +12326,52 @@ Sternhalma and the table app byte for byte. `browser-direct`'s `Direct` supplies
 is imported, not copied*). Fixtures: `emit/release/split/TemplateOneFlag` (a page whose one flag is
 a fragment's ships no `importNode`, `createDocumentFragment` or `gather`) and
 `browser/direct/TemplateShapes` (every flag in one page, on both platforms).
+
+**Templates under Trusted Types** (*amended 2026-11-07*, the owner's decision on #2208). A page
+served with `require-trusted-types-for 'script'` refuses a string assigned to `innerHTML`, so
+`template` and `templateOf` stop the page on its first render. A beni-owned `TrustedHTML` policy is
+not the fix: `Rt` is a module a program may import (`tests/corpus/run/ProgramModule`), so a
+`Rt.template` that minted `TrustedHTML` would mint it from any string, and Trusted Types would
+guarantee nothing. A build whose project says `"trustedTypes": true` (`frontend.md` §10.1;
+`Build.trusted_types`, `boundary.md` §9.4.7) instead writes no HTML-parsing sink:
+
+- **Each template is built, not parsed.** Where it would hand `template` or `templateOf` the
+  template's HTML, the lowering hands `built` the same template as data, `(desc, flags)`, with the
+  same flags. `desc` is the list of nodes the HTML parser makes of the HTML, which the lowering
+  reads back from the text it wrote (the HTML is the lowering's own, and §15.3's parser rules already
+  make the parser's tree the planned one): a string is a text node, `0` an empty comment (`<!>`),
+  and an array `[name, attributes, …children]` an element, its attributes `0` or a flat list
+  `[name, value, …]` in written order, character references decoded. `built` makes the nodes with
+  `createElement`, `createElementNS`, `setAttribute`, `createTextNode` and `createComment` into a
+  fragment, on its first call, and from then on is `templateOf`'s steps over that fragment — the
+  same flags, the same walk, the same `cloneNode` — so every walk path and patch is unchanged. The
+  namespace is the parser's: `svg` opens SVG's and `math` MathML's; a child of `foreignObject`,
+  `desc` or `title` in SVG, or of `mi`, `mo`, `mn`, `ms` or `mtext` in MathML, is HTML again; an
+  `xlink:`, `xml:` or `xmlns` attribute of a foreign element is set in its namespace, as the parser
+  sets it.
+- **What would still be a sink is refused when it is built** (the owner's decision): the `raw`
+  attribute (it writes `innerHTML`), `srcdoc` (a `TrustedHTML` sink) and a `<script>` element (its
+  content and `src` are sinks; `html` declares no `script` element, so a program meets
+  `unknown_element` there first) are each the error `trusted_types_sink` at the markup, from the
+  lowering (`boundary.md` §9.4.7). None takes a `TrustedHTML` value instead.
+- **No policy is created**, so the page's CSP may say `trusted-types 'none'`; a page that opens
+  workers names the one policy it gives `Browser.Worker` (`workers.md` §6).
+
+**Cost: a build without the key writes exactly what it wrote before** — the lowering's choice is
+made per template at compile time, `built` is never imported, and §9's reachability leaves it out;
+no `emit/` golden moved. A build with the key ships `built` (233 bytes of brotli for the same
+builder written by hand, measured with the probe of #2208) and a descriptor a little larger than
+the HTML it replaces (a js-framework-benchmark row: 108 bytes of brotli against 92). In Chrome the
+first build of a template is no slower than its parse: 4.9 µs against 12–16 µs for the row, about
+43 µs each for a 50-node card with an SVG; a clone costs the same (18.7 µs), since it is the same
+`cloneNode`. Every `browser/dom/` and `browser/tea/` page built with the key forced on gave its
+golden transcript, but for the three refusals and `SvgDrawing`, which gave its
+`.chrome-expected`: happy-dom's parser makes SVG elements inside a `<foreignObject>`, and the
+builder, as Chrome's parser, HTML ones. Pinned by `emit/dom/TrustedTypesTemplates` (the shapes,
+and no `innerHTML`), `browser/dom/TrustedTypesShapes` (a page that puts itself under
+`require-trusted-types-for 'script'; trusted-types 'none'` and then renders every shape; in Chrome
+an ordinary build of it throws `TypeError` at the click), `browser/managed/PolicyMarkupPage`, and
+`build/bad/TrustedTypesRaw`, `TrustedTypesSrcdoc` and `TrustedTypesScript`.
 
 **Controlled inputs** (*amended 2026-10-08*: the owner's decision on research 58 Â§5(c), approved
 for `plans/compile-away.md` slice R2; research 60 Â§3.3 built it by hand). **The promise is
@@ -12242,6 +12443,18 @@ no property â its content is markup the runtime owns, and an edit to it is 
 before; `open` on `<details>` and `<dialog>` is a plain attribute, compared with the value last
 written, not with the page. A vocabulary that declares `open` `stateful` must add `toggle` (which
 does not bubble, so only the capture listener sees it) to the names above.
+
+*Amended 2026-11-24 (#2020): a file input's `value`.* A script can give an `input` of type `file`
+one `value` only, the empty string, which removes the chosen files. An assignment of another value
+throws `InvalidStateError`. Thus a model's value that is not empty is a model no page can show,
+and for this one the browser sanitises nothing. The runtime does not make that write: `writeProp`,
+the step that each write of a control's property goes through (`control` and a reconcile), writes
+a `value` to an element whose `type` property is `file` only when the value is `""`. The test reads
+the live `type`, because a `type` can come from the model. The test comes after the comparison with
+the page, so a control that shows its value does not pay for it. The input keeps what it shows.
+When a write of `type` makes the control a different kind of input, that write marks the control
+(*The runtime's marks*, below), and the reconcile then writes the model's value.
+`browser/dom/FileInputValue` and `FileInputLiteral`.
 
 **Where the edited set stops**, each case with what it does (amended after review, 2026-10-08):
 

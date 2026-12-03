@@ -244,6 +244,17 @@ pub const Dispatch = @import("../check/Dispatch.zig");
 const Convention = @import("../check/Convention.zig");
 
 pub const Input = struct {
+    entry_window: ?bool = null,
+    encode_worker_private: bool = false,
+    worker_descriptors: []const @import("WorkerEntry.zig").Descriptor = &.{},
+    worker_definition: ?u32 = null,
+    worker_events: ?bool = null,
+    worker_event_constructors: []const u32 = &.{},
+    worker_host: bool = false,
+    worker_host_client: bool = false,
+    worker_kinds: []const @import("Emit.zig").EntryKind = &.{},
+    worker_wire: ?*const @import("../check/Wire.zig").Artifact = null,
+    worker_wire_direct_calls: []const Bir.Inst.Index = &.{},
     bir: *const Bir,
     /// The module's token start offsets, for `Node.pos`.
     token_starts: []const u32,
@@ -387,9 +398,6 @@ pub const Input = struct {
     /// The build's schema plans and what reads them (`schema.md` §6), when
     /// a module declares or uses a schema. Null: the module emits none.
     schemas: ?*const SchemaGraph = null,
-    /// `--schema-library`: every schema root runs through the library
-    /// interpreter (`schema.md` §10, the forced library path).
-    schema_library: bool = false,
     /// Whether this module's shape runs take their shapes: the program's
     /// choice (`Reach.Input.schema_shapes`), false for a module whose edges
     /// came from the embedded pack.
@@ -630,6 +638,7 @@ pub const Direct = struct {
     };
 
     pub const Program = struct {
+        update_context: bool = true,
         module: u32,
         inst: u32,
         keys: []const beni_markup.Program.Key,
@@ -660,6 +669,9 @@ pub const Direct = struct {
         /// group (`browser-direct.md` §5.4, `cx.programLet`).
         lets: []const Let = &.{},
         settles: []const bool = &.{},
+        /// Version 1.26: whether each key's writes conflict with what a
+        /// document's title reads (`cx.programRetitles`).
+        retitles: []const bool = &.{},
         sites: []const Site = &.{},
         view_capped: bool = false,
         root_group: u32 = std.math.maxInt(u32),
@@ -876,12 +888,12 @@ pub fn lower(
     // every unit that reads `valid_sites` asks it where it branches
     // (`referenceName`, `callExpr`, `jsonValidatorCall`), because these
     // prep asks are before the first unit and belong to none.
-    l.valid_sites = try SchemaValid.sites(l.scratch, l.in.graph, l.in.interfaces, if (l.in.schemas) |sg| sg.provenance else &.{}, l.interner.global, l.bir, l.in.dispatch, l.in.module, l.in.schemas, l.schemaLibrary(), l.in.schema_shapes);
+    l.valid_sites = try SchemaValid.sites(l.scratch, l.in.graph, l.in.interfaces, if (l.in.schemas) |sg| sg.provenance else &.{}, l.interner.global, l.bir, l.in.dispatch, l.in.module, l.in.schemas, l.in.schema_shapes);
     // Reachability found the module's validator runs from its own dispatch
     // table (`Reach.Result.dispatch`); the runs this lowering writes must be
     // the ones it kept, or a `Json` run would name a worker set it dropped.
     if (std.debug.runtime_safety) if (l.in.live) |r| if (l.in.module.int() < r.dispatch.len and r.dispatch[l.in.module.int()] != l.in.dispatch) {
-        const reached = try SchemaValid.sites(l.scratch, l.in.graph, l.in.interfaces, if (l.in.schemas) |sg| sg.provenance else &.{}, l.interner.global, l.bir, r.dispatch[l.in.module.int()], l.in.module, l.in.schemas, l.schemaLibrary(), l.in.schema_shapes);
+        const reached = try SchemaValid.sites(l.scratch, l.in.graph, l.in.interfaces, if (l.in.schemas) |sg| sg.provenance else &.{}, l.interner.global, l.bir, r.dispatch[l.in.module.int()], l.in.module, l.in.schemas, l.in.schema_shapes);
         if (!reached.sameRuns(l.valid_sites)) std.debug.panic("SchemaValid: reachability and lowering found different validator runs in module {d}", .{l.in.module.int()});
     };
     // Declarations first: the import list is what lowering DISCOVERS (the
@@ -1424,6 +1436,9 @@ pub const Lowerer = struct {
     wanted: []bool = &.{},
     /// The program call whose hook is running (`cx.programInit`).
     program_now: ?*ProgramCall = null,
+    /// The proved command half of an init, erased only in its prerender
+    /// evaluation. Arguments retain their ordinary eager effects.
+    staged_command_now: ?Inst.Index = null,
     /// Inside `cx.programViewEnter` (version 1.7): the `view` root whose
     /// inputs are bound, and the declaration context to return to.
     program_view: ?struct { root: ?beni_markup.Root.Index, saved: DeclCtx } = null,
@@ -1452,6 +1467,10 @@ pub const Lowerer = struct {
     /// The `let`s that lowering leaves out: an arm's statements, outside
     /// the mount of its markup.
     let_skip: []const Inst.Index = &.{},
+    /// The `let`s lowering binds although a markup root took them: the
+    /// statements of a branch's arms that `programBranchChooseAll` runs in
+    /// the choice (1.40), which no root value reads and so no root binds.
+    let_force: []const Inst.Index = &.{},
     /// §31.10, R6: the module's hoisted reads, indexed once its table is
     /// clean (`hoistsReady`). `hoist_at` lists the reads a placement binds,
     /// by `(instruction, phase)`; `hoist_prefix` the read each rewritten
@@ -1460,10 +1479,20 @@ pub const Lowerer = struct {
     hoist_ready: bool = false,
     hoist_at: std.AutoHashMapUnmanaged(u64, std.ArrayList(u32)) = .empty,
     hoist_prefix: std.AutoHashMapUnmanaged(u64, std.ArrayList(u32)) = .empty,
+    /// The reads placed after a `let` item (phase 2), by the local function
+    /// that takes them (their `capture`, an instruction): the first read's
+    /// row, and each row's next, a column per instruction and per row.
+    /// Empty when the module has none. Where `letBindings` lowers it.
+    hoist_late_head: []u32 = &.{},
+    hoist_late_next: []u32 = &.{},
     hoist_live: []HoistLive = &.{},
     /// Raised for each top-level lowering of a declaration: a temporary
     /// bound in another lowering is not this one's.
     hoist_gen: u32 = 0,
+    /// Temporaries a lambda's body named before the item that binds them
+    /// was lowered (`hoistedRead`, #2658), in this lowering: each must be
+    /// bound by its placement before the lowering ends.
+    hoist_pending: u32 = 0,
     /// Each read row's group: the row that stands for its source read.
     hoist_groups: []const u32 = &.{},
     /// The values of `let`s `directReachesDebug` found reach no `Debug`.
@@ -1683,6 +1712,9 @@ pub const Lowerer = struct {
         l.next_tag = 1;
         // A hoisted read's temporary is named in this numbering, and so
         // belongs to the lowering it was bound in (§31.14).
+        if (std.debug.runtime_safety and l.hoist_pending != 0)
+            std.debug.panic("ownership: a lambda reads a temporary that its block never binds ({d} left)", .{l.hoist_pending});
+        l.hoist_pending = 0;
         l.hoist_gen +%= 1;
     }
 
@@ -1858,11 +1890,25 @@ pub const Lowerer = struct {
         return l.add(.property, p, @backingInt(n), value.int());
     }
 
-    /// A beni record's field, as a key or a read: the name carries
-    /// `Name.field`, which is what `--release` renames and nothing else is
-    /// (`backend.md` §9, *Item 4, taken up*). A development build prints it
-    /// as its text, exactly as a plain name.
+    /// Literals in the closed, embedded worker protocol implementation.
+    /// Constructor tagLiteral and interpolation chunks bypass this path.
+    fn privateWorkerString(l: *Lowerer, bytes: []const u8, p: u32) !Node.Index {
+        if (l.in.encode_worker_private) {
+            const encoding = @import("WorkerEncoding.zig");
+            if (encoding.tag(bytes)) |tag| return l.intNode(tag, p);
+            return l.stringNode(encoding.field(bytes), p);
+        }
+        return l.stringNode(bytes, p);
+    }
+
+    /// A record field normally uses Name.field. Prescribed private worker
+    /// keys are plain names so each projection keeps the same encoding.
     fn fieldName(l: *Lowerer, field: Symbol) !JsIr.NameIndex {
+        if (l.in.encode_worker_private) {
+            const source = l.text(field);
+            const encoded = @import("WorkerEncoding.zig").field(source);
+            if (!std.mem.eql(u8, source, encoded)) return l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, encoded), .tag = JsIr.Name.no_tag });
+        }
         return l.name(.{ .module = .none, .base = field, .tag = JsIr.Name.field });
     }
 
@@ -2018,6 +2064,20 @@ pub const Lowerer = struct {
         return false;
     }
 
+    /// Whether a core schema helper is already reachable from source.
+    /// Cache the external declaration fact before using it to select a shape.
+    pub fn coreSchemaAlive(l: *Lowerer, text_of: []const u8) bool {
+        const m = l.in.graph.lookup(.core, InternPool.WellKnown.Schema.symbol()) orelse return false;
+        const symbol = l.interner.global.find(text_of) orelse return false;
+        const bir = l.in.birs[m.int()];
+        for (bir.decls, 0..) |d, i| {
+            if (!d.kind.isValue() or bir.symbol(d.name) != symbol) continue;
+            const answer = if (l.in.live) |r| r.decl(m, i) else true;
+            l.ask(.{ .question = .decl, .module = m.int(), .index = @intCast(i), .answer = answer });
+            return answer;
+        }
+        return false;
+    }
     /// One of `core/Schema`'s values by name: a `pub` builder or runner
     /// through its interface, or a core-private value of the specialised
     /// path by its printed name, as `corePrivate` names `List`'s.
@@ -2218,7 +2278,7 @@ pub const Lowerer = struct {
         // followed nothing out of it, with or without a survivor set.
         for (tags, 0..) |tag, i| {
             if (tag != .case) continue;
-            const branch = JsIntrinsic.droppedArm(l.in.graph, l.in.interfaces, l.bir, @fromBackingInt(@intCast(@as(u32, @intCast(i)))), l.interner, !l.in.development, l.in.test_hooks) orelse continue;
+            const branch = JsIntrinsic.droppedArm(l.in.graph, l.in.interfaces, l.bir, @fromBackingInt(@intCast(@as(u32, @intCast(i)))), l.interner, !l.in.development, l.in.test_hooks, l.in.entry_window) orelse continue;
             const body = l.bir.instData(branch).rhs;
             if (l.dead_arms.bit_length == 0) try l.dead_arms.resize(l.scratch, l.bir.insts.len, false);
             if (body < l.dead_arms.bit_length) l.dead_arms.set(body);
@@ -2308,7 +2368,7 @@ pub const Lowerer = struct {
     fn developmentArm(l: *Lowerer, inst: Inst.Index) ?Inst.Index {
         l.askSelf(.development, l.in.development, 0, 0);
         l.askSelf(.test_hooks, l.in.test_hooks, 0, 0);
-        const dropped = JsIntrinsic.droppedArm(l.in.graph, l.in.interfaces, l.bir, inst, l.interner, !l.in.development, l.in.test_hooks) orelse
+        const dropped = JsIntrinsic.droppedArm(l.in.graph, l.in.interfaces, l.bir, inst, l.interner, !l.in.development, l.in.test_hooks, l.in.entry_window) orelse
             l.probeDroppedArm(inst) orelse return null;
         const branches = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(inst).rhs))), Inst.Index);
         for (branches) |branch| {
@@ -2447,14 +2507,6 @@ pub const Lowerer = struct {
     fn entryDecl(l: *Lowerer) ?u32 {
         l.askSelf(.entry, l.in.entry_decl != null, 0, 0);
         return l.in.entry_decl;
-    }
-
-    /// `Input.schema_library`, `--schema-library`: every schema root runs
-    /// through the library interpreter (`schema.md` §10). A module-fixed
-    /// read of the build.
-    pub fn schemaLibrary(l: *Lowerer) bool {
-        l.askSelf(.schema_library, l.in.schema_library, 0, 0);
-        return l.in.schema_library;
     }
 
     /// Opens a unit's record; `Funnel.no_record` when nobody is recording.
@@ -3007,7 +3059,6 @@ pub const Lowerer = struct {
             // their answer is not build state.
             .nullary, .primitive, .steps => return fact.answer,
             .entry => l.in.entry_decl != null,
-            .schema_library => l.in.schema_library,
             .core_private => blk: {
                 if (fact.where >= l.in.core_private.len) return false;
                 break :blk l.in.core_private[fact.where];
@@ -3040,8 +3091,9 @@ pub const Lowerer = struct {
         return fact.index < l.in.interfaces[module.int()].ctors.len;
     }
 
-    /// Replays the row's import and nullary asks for a declaration taken
-    /// whole, in the row's order, where `declarationPart` would have asked.
+    /// Replays the row's import, namespace and nullary asks for a
+    /// declaration taken whole, in the row's order, where
+    /// `declarationPart` would have asked.
     fn replayReuse(l: *Lowerer, re: *const Reuse, decl: u32) !void {
         for (re.units[decl].items) |ui| {
             for (re.row.units[ui].needed) |needed| {
@@ -3056,6 +3108,9 @@ pub const Lowerer = struct {
                 }
                 try l.needName(entry);
             }
+            // The `Js.module` namespaces the unit's text reads: the head is
+            // rebuilt, so their imports come from the row (#2019).
+            for (re.row.units[ui].hosts) |host| try l.hostImport(re.row.strings[host]);
         }
     }
 
@@ -3477,6 +3532,14 @@ pub const Lowerer = struct {
             // The parser already reported it and there is no body.
             .annotation_only => return,
         }
+        if (l.in.worker_definition == null or l.in.worker_definition.? != index) {
+            for (l.in.worker_descriptors) |descriptor| {
+                if (descriptor.module != l.in.module or descriptor.decl != index) continue;
+                if (!l.liveDecl(index)) return;
+                try l.constDecl(out, try l.topName(index), try l.workerDescriptor(descriptor, Node.no_pos), Node.no_pos);
+                return;
+            }
+        }
         if (d.body == .none) return;
         // The direct record opens before the consumed check, so the unit
         // the check drops carries the answer: a build whose program hook
@@ -3554,6 +3617,7 @@ pub const Lowerer = struct {
             .params => {
                 const params = l.bir.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Inst.Index);
                 const record = try l.functionOrLoop(n, .{ .top = index }, evidence, .none, params, body, p, own_suspends);
+                if (l.in.worker_events) |enabled| if (std.mem.indexOfScalar(u32, l.in.worker_event_constructors, index) != null) try l.constructorEvents(record, enabled, p);
                 const arrow = try l.add(.arrow, p, @backingInt(record), Node.Data.unused);
                 // The declaration's own arrow takes what it returns as its key
                 // (checker-v2.md §36, the declarations), its return var's
@@ -3598,7 +3662,43 @@ pub const Lowerer = struct {
                     try out.append(l.scratch, try l.add(.let_decl, decl_p, @backingInt(n), @backingInt(value.toOptional())));
                     return;
                 }
-                const value = try l.expr(&stmts, body);
+                var value = try l.expr(&stmts, body);
+                if (l.in.worker_definition != null and l.in.worker_definition.? == index and l.in.worker_wire != null and for (l.in.worker_wire.?.roots) |root| {
+                    if (root.decl == index) break true;
+                } else false) {
+                    const global = try l.add(.global_this, p, 0, 0);
+                    const object_global = try l.member(global, try l.interner.getOrPut(l.gpa, "Object"), p);
+                    const assign = try l.member(object_global, try l.interner.getOrPut(l.gpa, "assign"), p);
+                    var properties: std.ArrayList(Node.Index) = .empty;
+                    const plan = try l.wirePlan(l.in.worker_wire, l.in.module, index, p);
+                    if (l.b.tagOf(plan) != .null_lit) try properties.append(l.scratch, try l.property(try l.interner.getOrPut(l.gpa, "$wire"), plan, p));
+                    if (l.in.worker_events) |enabled| try properties.append(l.scratch, try l.property(try l.interner.getOrPut(l.gpa, "$events"), try l.add(if (enabled) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused), p));
+                    if (properties.items.len != 0) {
+                        const metadata = try l.object(properties.items, p);
+                        if (l.in.development) {
+                            value = try l.call(assign, &.{ value, metadata }, p);
+                        } else {
+                            // Preserve the definition's identity. Direct stores expose
+                            // compiler-owned metadata to Spec; the original operation
+                            // still boxes a platform's primitive representation.
+                            const target = try l.fresh(l.well.temp);
+                            try l.constDecl(&stmts, target, value, p);
+                            const target_value = try l.ident(target, p);
+                            const is_object = try l.binary(.logical_and, try l.binary(.strict_eq, try l.unary(.worker_definition_type, target_value, p), try l.stringNode("object", p), p), try l.binary(.strict_ne, target_value, try l.nullNode(p), p), p);
+                            var stores: std.ArrayList(Node.Index) = .empty;
+                            for (properties.items) |prop| {
+                                const data = l.b.dataOf(prop);
+                                const field_target = try l.add(.member, p, target_value.int(), data.lhs);
+                                try stores.append(l.scratch, try l.add(.assign, p, field_target.int(), data.rhs));
+                            }
+                            try stores.append(l.scratch, target_value);
+                            const range = try l.b.addRange(stores.items);
+                            const direct = try l.add(.sequence, p, @backingInt(range.start), @backingInt(range.end));
+                            value = try l.condOf(is_object, direct, try l.call(assign, &.{ target_value, metadata }, p), p);
+                        }
+                    }
+                }
+
                 // A constant whose lowering needed statements cannot be a
                 // bare `const`: wrap it in a called arrow, which is the one
                 // place lowering emits an IIFE and the one place §9.2's
@@ -3838,8 +3938,16 @@ pub const Lowerer = struct {
     /// The calls are written by the emitter in OTHER modules, so no BIR of
     /// this one shows them: such a value is exported and its result read.
     fn emitterCalled(l: *Lowerer, index: u32) bool {
-        if (l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) != l.in.module) return false;
         const d = l.bir.decls[index];
+        if (l.in.direct) |direct| for (direct.programs) |program| for (program.starts) |start| {
+            if (start.kind == .top and start.module == l.in.module.int() and start.decl == index) return true;
+        };
+        if (l.in.worker_host_client and std.mem.eql(u8, l.text(l.bir.symbol(d.name)), "installHostStop")) return true;
+        if (l.in.worker_host) {
+            const spelling = l.text(l.bir.symbol(d.name));
+            if (std.mem.eql(u8, spelling, "stop") or std.mem.eql(u8, spelling, "stopped")) return true;
+        }
+        if (l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) != l.in.module) return false;
         if (!d.kind.isValue()) return false;
         return corePrivateSlot(l.bir.symbol(d.name)) != null;
     }
@@ -3882,6 +3990,10 @@ pub const Lowerer = struct {
             .{
                 .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "writer"), .tag = JsIr.Name.no_tag }),
                 .local = try l.sanitizerLocal("writer"),
+            },
+            .{
+                .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "len"), .tag = JsIr.Name.no_tag }),
+                .local = try l.sanitizerLocal("len"),
             },
         }));
         // The markup runtime: the lowering's exports and the markup
@@ -4133,7 +4245,46 @@ pub const Lowerer = struct {
     /// A call that may suspend, in a suspendable function: bound to a
     /// temporary behind a marker (§16.3), which `Suspend` turns into the
     /// continuation of everything lowered after it into `out`.
+    /// Whether the function call `inst` runs is not known where it is
+    /// written: a parameter, a pattern's variable, a field, an evidence
+    /// parameter. Whole-program specialisation writes a callee's body where
+    /// it is called, with the arguments in its parameters' places, and the
+    /// call may then run a function that writes a record in place: it is
+    /// marked a store wherever it is copied (`ownership-checker.md` §31.10,
+    /// amended 2026-11-24). Its own module need not write in place: a
+    /// callee of core may be written into a module that does.
+    fn calleeUnknown(l: *Lowerer, inst: Inst.Index) bool {
+        switch (l.bir.instTag(inst)) {
+            .call => {
+                const callee: Inst.Index = @fromBackingInt(@intCast(l.bir.instData(inst).lhs));
+                switch (l.bir.instTag(callee)) {
+                    .local => {
+                        const index = l.decl_index orelse return true;
+                        const local = l.bir.decls[index].locals_start + l.bir.instData(callee).lhs;
+                        if (local >= l.bir.locals.len) return true;
+                        return l.bir.locals[local].kind != .let;
+                    },
+                    .top, .ext_value, .ctor, .ext_ctor, .lambda => return false,
+                    else => return true,
+                }
+            },
+            .method_call, .type_dispatch => {
+                const site = l.in.dispatch.siteOf(inst) orelse return true;
+                const callee = site.callee.unwrap() orelse return true;
+                return switch (l.in.dispatch.term(callee)) {
+                    .param, .field => true,
+                    else => false,
+                };
+            },
+            else => return false,
+        }
+    }
+
     fn suspension(l: *Lowerer, out: *StmtList, inst: Inst.Index, value: Node.Index) !Node.Index {
+        // A call whose callee writes a record argument in place is a store
+        // (`ownership-checker.md` §31.10, amended 2026-11-24): every call
+        // lowering hands its call node through here.
+        if (l.b.tagOf(value) == .call and ((l.in.ownership.clean and l.in.ownership.writesAt(inst)) or l.calleeUnknown(inst))) l.b.markStores(value);
         if (!l.suspendable) return value;
         if (!l.suspendsHere(l.in.dispatch.effectAt(inst).own)) return value;
         const p = l.pos(inst);
@@ -4288,79 +4439,140 @@ pub const Lowerer = struct {
     // emitted by a branch override; empty exclusions preserve whole-expression
     // queries. Omitted arm bodies and skipped definitions evaluate nothing.
     fn branchesReachProjected(l: *Lowerer, inst: Inst.Index, comptime probe: Probe, omitted: []const Inst.Index, skipped: []const Inst.Index) bool {
-        for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(inst).rhs))), Inst.Index)) |branch| {
-            if (l.bir.instTag(branch) != .branch) continue;
-            if (l.reachesProjected(@fromBackingInt(@intCast(l.bir.instData(branch).rhs)), probe, omitted, skipped)) return true;
-        }
-        return false;
+        var w: ReachWalk(probe) = .{ .l = l, .omitted = omitted, .skipped = skipped };
+        return w.branches(inst) or w.run();
     }
 
     /// Whether evaluating `inst` reaches a call `probe` hits, outside any
     /// function it makes.
     fn reachesProjected(l: *Lowerer, inst: Inst.Index, comptime probe: Probe, omitted: []const Inst.Index, skipped: []const Inst.Index) bool {
-        if (std.mem.indexOfScalar(Inst.Index, omitted, inst) != null) return false;
-        const d = l.bir.instData(inst);
-        switch (l.bir.instTag(inst)) {
-            .call => {
-                if (l.callHits(inst, probe)) return true;
-                if (l.reachesProjected(@fromBackingInt(@intCast(d.lhs)), probe, omitted, skipped)) return true;
-                return l.anyReachesProjected(l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index), probe, omitted, skipped);
-            },
-            .method_call => {
-                if (l.callHits(inst, probe)) return true;
-                if (l.reachesProjected(@fromBackingInt(@intCast(d.lhs)), probe, omitted, skipped)) return true;
-                const m = l.bir.extraData(@fromBackingInt(@intCast(d.rhs)), Bir.MethodCall);
-                return l.anyReachesProjected(l.bir.extraSlice(.{ .start = m.args_start, .end = m.args_end }, Inst.Index), probe, omitted, skipped);
-            },
-            .type_dispatch => {
-                if (l.callHits(inst, probe)) return true;
-                const t = l.bir.extraData(@fromBackingInt(@intCast(d.rhs)), Bir.TypeDispatch);
-                return l.anyReachesProjected(l.bir.extraSlice(.{ .start = t.args_start, .end = t.args_end }, Inst.Index), probe, omitted, skipped);
-            },
-            .let => {
-                for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.lhs))), Inst.Index)) |def| {
-                    if (std.mem.indexOfScalar(Inst.Index, skipped, def) != null) continue;
-                    const dd = l.bir.instData(def);
-                    switch (l.bir.instTag(def)) {
-                        .let_def => {
-                            const payload = l.bir.extraData(@fromBackingInt(@intCast(dd.lhs)), Bir.LetDef);
-                            if (payload.params_end != payload.params_start) continue;
-                            if (l.reachesProjected(@fromBackingInt(@intCast(dd.rhs)), probe, omitted, skipped)) return true;
-                        },
-                        .let_pattern => if (l.reachesProjected(@fromBackingInt(@intCast(dd.rhs)), probe, omitted, skipped)) return true,
-                        .let_stmt => if (l.reachesProjected(@fromBackingInt(@intCast(dd.rhs)), probe, omitted, skipped)) return true,
-                        else => {},
-                    }
-                }
-                return l.reachesProjected(@fromBackingInt(@intCast(d.rhs)), probe, omitted, skipped);
-            },
-            .case => {
-                if (l.reachesProjected(@fromBackingInt(@intCast(d.lhs)), probe, omitted, skipped)) return true;
-                return l.branchesReachProjected(inst, probe, omitted, skipped);
-            },
-            .@"try", .field_access, .tuple_index => return l.reachesProjected(@fromBackingInt(@intCast(d.lhs)), probe, omitted, skipped),
-            .tuple, .list, .interp => return l.anyReachesProjected(l.bir.extraSlice(Bir.inlineRange(d), Inst.Index), probe, omitted, skipped),
-            .record => {
-                for (l.bir.extraSlice(Bir.inlineRange(d), Bir.Field)) |f| if (l.reachesProjected(f.value, probe, omitted, skipped)) return true;
-                return false;
-            },
-            .record_update => {
-                if (l.reachesProjected(@fromBackingInt(@intCast(d.lhs)), probe, omitted, skipped)) return true;
-                for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Bir.Field)) |f| if (l.reachesProjected(f.value, probe, omitted, skipped)) return true;
-                return false;
-            },
-            // Markup is not walked. For a suspension the answer stays no, as
-            // it always was: a hole whose lowering would nest a suspension
-            // point is refused (§16.3). For an effect it is yes, which costs
-            // a release build only the binding of a view nothing reads.
-            .markup => return probe == .effect,
-            else => return false,
-        }
+        var w: ReachWalk(probe) = .{ .l = l, .omitted = omitted, .skipped = skipped };
+        return w.push(inst) or w.run();
     }
 
     fn anyReachesProjected(l: *Lowerer, insts: []const Inst.Index, comptime probe: Probe, omitted: []const Inst.Index, skipped: []const Inst.Index) bool {
-        for (insts) |inst| if (l.reachesProjected(inst, probe, omitted, skipped)) return true;
-        return false;
+        var w: ReachWalk(probe) = .{ .l = l, .omitted = omitted, .skipped = skipped };
+        return w.pushAll(insts) or w.run();
+    }
+
+    /// `reachesProjected`'s walk. The answer is whether ANY instruction
+    /// under the root hits, and asking one changes nothing, so the order is
+    /// free: the instructions still to ask wait on a fixed list, and only
+    /// an instruction that finds the list full is asked by recursion
+    /// (#1780). A written operator chain nests `Parse.max_depth` calls
+    /// deep, and a walk that recursed once per call ran out of the
+    /// engine's stack of the WebAssembly compiler on `run/WideArithmetic`.
+    /// A call's first argument, where a left-nested chain goes on, waits
+    /// first and so is asked last, after its shallow siblings: the list
+    /// stays a few entries long on such a chain. A chain nested anywhere
+    /// else fills it, and recurses once per `pending.len` levels.
+    fn ReachWalk(comptime probe: Probe) type {
+        return struct {
+            l: *Lowerer,
+            omitted: []const Inst.Index,
+            skipped: []const Inst.Index,
+            pending: [64]Inst.Index = undefined,
+            len: usize = 0,
+
+            const W = @This();
+
+            /// Put `inst` on the list, or ask it now when the list is full.
+            /// True when that answer is yes.
+            fn push(w: *W, inst: Inst.Index) bool {
+                if (w.len == w.pending.len) return w.l.reachesProjected(inst, probe, w.omitted, w.skipped);
+                w.pending[w.len] = inst;
+                w.len += 1;
+                return false;
+            }
+
+            fn pushAll(w: *W, insts: []const Inst.Index) bool {
+                for (insts) |inst| if (w.push(inst)) return true;
+                return false;
+            }
+
+            fn branches(w: *W, inst: Inst.Index) bool {
+                const bir = w.l.bir;
+                for (bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(bir.instData(inst).rhs))), Inst.Index)) |branch| {
+                    if (bir.instTag(branch) != .branch) continue;
+                    if (w.push(@fromBackingInt(@intCast(bir.instData(branch).rhs)))) return true;
+                }
+                return false;
+            }
+
+            /// Ask every instruction on the list, and what each puts on it.
+            fn run(w: *W) bool {
+                while (w.len != 0) {
+                    w.len -= 1;
+                    if (w.one(w.pending[w.len])) return true;
+                }
+                return false;
+            }
+
+            /// Whether `inst` itself hits; its operands go on the list.
+            fn one(w: *W, inst: Inst.Index) bool {
+                const l = w.l;
+                if (std.mem.indexOfScalar(Inst.Index, w.omitted, inst) != null) return false;
+                const d = l.bir.instData(inst);
+                switch (l.bir.instTag(inst)) {
+                    .call => {
+                        if (l.callHits(inst, probe)) return true;
+                        const args = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+                        if (args.len != 0 and w.push(args[0])) return true;
+                        if (args.len > 1 and w.pushAll(args[1..])) return true;
+                        return w.push(@fromBackingInt(@intCast(d.lhs)));
+                    },
+                    .method_call => {
+                        if (l.callHits(inst, probe)) return true;
+                        if (w.push(@fromBackingInt(@intCast(d.lhs)))) return true;
+                        const m = l.bir.extraData(@fromBackingInt(@intCast(d.rhs)), Bir.MethodCall);
+                        return w.pushAll(l.bir.extraSlice(.{ .start = m.args_start, .end = m.args_end }, Inst.Index));
+                    },
+                    .type_dispatch => {
+                        if (l.callHits(inst, probe)) return true;
+                        const t = l.bir.extraData(@fromBackingInt(@intCast(d.rhs)), Bir.TypeDispatch);
+                        return w.pushAll(l.bir.extraSlice(.{ .start = t.args_start, .end = t.args_end }, Inst.Index));
+                    },
+                    .let => {
+                        if (w.push(@fromBackingInt(@intCast(d.rhs)))) return true;
+                        for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.lhs))), Inst.Index)) |def| {
+                            if (std.mem.indexOfScalar(Inst.Index, w.skipped, def) != null) continue;
+                            const dd = l.bir.instData(def);
+                            switch (l.bir.instTag(def)) {
+                                .let_def => {
+                                    const payload = l.bir.extraData(@fromBackingInt(@intCast(dd.lhs)), Bir.LetDef);
+                                    if (payload.params_end != payload.params_start) continue;
+                                    if (w.push(@fromBackingInt(@intCast(dd.rhs)))) return true;
+                                },
+                                .let_pattern, .let_stmt => if (w.push(@fromBackingInt(@intCast(dd.rhs)))) return true,
+                                else => {},
+                            }
+                        }
+                        return false;
+                    },
+                    .case => {
+                        if (w.branches(inst)) return true;
+                        return w.push(@fromBackingInt(@intCast(d.lhs)));
+                    },
+                    .@"try", .field_access, .tuple_index => return w.push(@fromBackingInt(@intCast(d.lhs))),
+                    .tuple, .list, .interp => return w.pushAll(l.bir.extraSlice(Bir.inlineRange(d), Inst.Index)),
+                    .record => {
+                        for (l.bir.extraSlice(Bir.inlineRange(d), Bir.Field)) |f| if (w.push(f.value)) return true;
+                        return false;
+                    },
+                    .record_update => {
+                        if (w.push(@fromBackingInt(@intCast(d.lhs)))) return true;
+                        for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Bir.Field)) |f| if (w.push(f.value)) return true;
+                        return false;
+                    },
+                    // Markup is not walked. For a suspension the answer stays no, as
+                    // it always was: a hole whose lowering would nest a suspension
+                    // point is refused (§16.3). For an effect it is yes, which costs
+                    // a release build only the binding of a view nothing reads.
+                    .markup => return probe == .effect,
+                    else => return false,
+                }
+            }
+        };
     }
 
     /// The names `Suspend` writes, each core value imported the first time a
@@ -4484,6 +4696,13 @@ pub const Lowerer = struct {
         /// (`mayGoInPlace`). Only a hint: `functionOrLoop` decides on the
         /// JavaScript, and a jump written ready is right either way.
         ready: bool = false,
+        /// Whether the loop is written in its caller (`inlineLoop`) rather
+        /// than as a function of its own: each carried slot then takes a
+        /// fresh name and not the positional `$in$<i>`. Two such loops in
+        /// one function are in one scope, or one inside the other's body,
+        /// where one positional name would be declared twice or would
+        /// shadow the outer loop's slot under its own jumps (#2514).
+        fresh_slots: bool = false,
         /// Where an exit's value goes: `return` for a function's loop, or
         /// — for a loop written where its value is bound or discarded (§9,
         /// *A function called once is written where it is called*) — the
@@ -4637,7 +4856,7 @@ pub const Lowerer = struct {
                 .none
             else
                 try l.fresh(l.well.param);
-            slot.param = if (slot.carried) try l.inSlotName(index) else slot.body;
+            slot.param = if (!slot.carried) slot.body else if (loop.fresh_slots) try l.fresh(l.well.param) else try l.inSlotName(index);
             try names.append(l.scratch, slot.param);
         }
 
@@ -5330,8 +5549,16 @@ pub const Lowerer = struct {
         return l.call(try l.ident(try l.sanitizerLocal("writer"), p), &.{ try l.stringNode(site, p), value }, p);
     }
 
-    /// `_sanitize$<export>`, one of the sanitiser's two exports (`list`,
-    /// `writer`) as this module names it.
+    /// `_sanitize$len(list)`: a read of a list's length under the
+    /// sanitiser. A plain array's `length` cannot throw, so the read goes
+    /// through a check that traps on a list an accepted write made stale.
+    fn sanitizedLength(l: *Lowerer, list: Node.Index, p: u32) !Node.Index {
+        l.needs.sanitize = true;
+        return l.call(try l.ident(try l.sanitizerLocal("len"), p), &.{list}, p);
+    }
+
+    /// `_sanitize$<export>`, one of the sanitiser's exports (`list`,
+    /// `writer`, `len`) as this module names it.
     fn sanitizerLocal(l: *Lowerer, comptime export_name: []const u8) !JsIr.NameIndex {
         return l.name(.{
             .module = (try l.interner.getOrPut(l.gpa, "_sanitize")).toOptional(),
@@ -6298,6 +6525,7 @@ pub const Lowerer = struct {
 
     /// `list.length`, which every form answers (§4's protocol).
     fn lengthOf(l: *Lowerer, list: Node.Index, p: u32) !Node.Index {
+        if (l.sanitizesLists()) return l.sanitizedLength(list, p);
         return l.member(list, l.well.length, p);
     }
 
@@ -6355,7 +6583,6 @@ pub const Lowerer = struct {
     fn orderedExprs(l: *Lowerer, out: *StmtList, insts: []const Inst.Index, reordered: bool) ![]Node.Index {
         const values = try l.scratch.alloc(Node.Index, insts.len);
         const held = try l.scratch.alloc([]const Node.Index, insts.len);
-        var movable: usize = 0;
         // Each element into a list of its own: whether it hoists is not
         // known until it is lowered, and what it hoists may not be written
         // out before the elements in front of it are pinned.
@@ -6363,8 +6590,18 @@ pub const Lowerer = struct {
             var stmts: StmtList = .empty;
             values[i] = try l.expr(&stmts, inst);
             held[i] = stmts.items;
-            if (!l.isAtom(values[i])) movable += 1;
         }
+        try l.orderValues(out, insts, reordered, values, held);
+        return values;
+    }
+
+    /// Merge operands already lowered into separate statement lists. The
+    /// iterative arithmetic walk shares exactly the ordinary call's order.
+    fn orderValues(l: *Lowerer, out: *StmtList, insts: []const Inst.Index, reordered: bool, values: []Node.Index, held: []const []const Node.Index) !void {
+        var movable: usize = 0;
+        for (values) |value| if (!l.isAtom(value)) {
+            movable += 1;
+        };
         var last_hoist: usize = 0;
         for (held, 0..) |stmts, i| {
             if (stmts.len != 0 and !l.onlyClosures(stmts)) last_hoist = i;
@@ -6387,7 +6624,6 @@ pub const Lowerer = struct {
             if (l.mayHaveEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
             values[i] = try l.ident(n, p);
         }
-        return values;
     }
 
     /// Whether every statement is `const $t = (…) => …`: a closure bound
@@ -6449,10 +6685,111 @@ pub const Lowerer = struct {
     /// machinery that makes `?` evaluate in written order makes this do so
     /// too. A branch of a short circuit or of a `case` has an `out` of its
     /// own, so nothing is ever evaluated that the source would not have.
+    fn wirePlan(l: *Lowerer, maybe: ?*const @import("../check/Wire.zig").Artifact, module: Graph.Index, decl: u32, p: u32) Allocator.Error!Node.Index {
+        const wire = maybe orelse return l.nullNode(p);
+        const root = for (wire.roots) |root| {
+            if (root.decl == decl) break root;
+        } else return l.nullNode(p);
+        const needs = try @import("../check/Wire.zig").normalization(l.scratch, wire);
+        const descriptor = for (l.in.worker_descriptors) |descriptor| {
+            if (descriptor.module == module and descriptor.decl == decl) break descriptor;
+        } else return l.nullNode(p);
+        if (descriptor.elide_stable_wire and for (wire.roles[root.roles.start..][0..root.roles.len]) |role| {
+            if (needs[role.node]) break false;
+        } else true) return l.nullNode(p);
+        var roles: std.ArrayList(Node.Index) = .empty;
+        // A descriptor may name a Program declared outside the opening module.
+        const parameters = l.in.worker_kinds[@backingInt(descriptor.kind)].definition.parameters;
+        for (wire.roles[root.roles.start..][0..root.roles.len]) |role| {
+            const parameter = parameters[role.index];
+            var path: std.ArrayList(Node.Index) = .empty;
+            var semantic_path: std.ArrayList(Node.Index) = .empty;
+            for (parameter.path) |field| {
+                try path.append(l.scratch, try l.fieldString(try l.interner.getOrPut(l.gpa, field), p));
+                try semantic_path.append(l.scratch, try l.stringNode(field, p));
+            }
+            // Record-role adapters use the encoded path; type-only protocol
+            // groups select a member by its declared name without sending it.
+            try roles.append(l.scratch, try l.arrayNode(&.{ try l.intNode(parameter.index, p), try l.intNode(role.node, p), try l.arrayNode(path.items, p), try l.arrayNode(semantic_path.items, p) }, p));
+        }
+        var nodes: std.ArrayList(Node.Index) = .empty;
+        for (wire.nodes, 0..) |node, ni| {
+            if (!needs[ni]) {
+                try nodes.append(l.scratch, try l.intNode(0, p));
+                continue;
+            }
+            var edges: std.ArrayList(Node.Index) = .empty;
+            for (wire.edges[node.edges.start..][0..node.edges.len], 0..) |edge, ei| {
+                const label = if (edge.label.unwrap()) |label|
+                    if (node.kind == .record or node.kind == .open_record) try l.fieldString(label, p) else try l.stringNode(l.interner.slice(label), p)
+                else
+                    try l.stringNode(l.interner.slice(try l.slotName(@intCast(ei))), p);
+                try edges.append(l.scratch, try l.arrayNode(&.{ label, try l.intNode(edge.child, p) }, p));
+            }
+            try nodes.append(l.scratch, try l.arrayNode(&.{ try l.intNode(@backingInt(node.kind), p), try l.arrayNode(edges.items, p) }, p));
+        }
+        return l.arrayNode(&.{ try l.arrayNode(roles.items, p), try l.arrayNode(nodes.items, p) }, p);
+    }
+
+    /// Put the fact in the allocation itself: a later write would also join
+    /// the initially absent field's undefined value in the may-analysis.
+    fn constructorEvents(l: *Lowerer, record: JsIr.ExtraIndex, enabled: bool, p: u32) Allocator.Error!void {
+        const f = l.b.record(@backingInt(record), JsIr.Func);
+        const statements = try l.scratch.dupe(u32, l.b.extra.items[@backingInt(f.body_start)..@backingInt(f.body_end)]);
+        for (statements) |raw| {
+            const stmt: Node.Index = @fromBackingInt(raw);
+            if (l.b.tagOf(stmt) != .return_stmt) continue;
+            const value = @as(Node.OptionalIndex, @fromBackingInt(l.b.dataOf(stmt).lhs)).unwrap() orelse continue;
+            if (l.b.tagOf(value) != .object) continue;
+            const data = l.b.dataOf(value);
+            var props: std.ArrayList(Node.Index) = .empty;
+            for (l.b.extra.items[data.lhs..data.rhs]) |prop| try props.append(l.scratch, @fromBackingInt(prop));
+            try props.append(l.scratch, try l.property(try l.interner.getOrPut(l.gpa, "$events"), try l.add(if (enabled) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused), p));
+            const range = try l.b.addRange(props.items);
+            l.b.nodes.items(.data)[value.int()] = .{ .lhs = @backingInt(range.start), .rhs = @backingInt(range.end) };
+        }
+    }
+
+    fn workerDescriptor(l: *Lowerer, descriptor: @import("WorkerEntry.zig").Descriptor, p: u32) Allocator.Error!Node.Index {
+        const global = try l.add(.global_this, p, 0, 0);
+        const ctor = try l.member(global, try l.interner.getOrPut(l.gpa, "URL"), p);
+        const path = if (l.in.development) try l.stringNode(descriptor.url, p) else blk: {
+            const target = try std.fmt.allocPrint(l.scratch, "_workers/{s}/_main.mjs", .{descriptor.id});
+            const offset, const len = try l.b.addString(target);
+            break :blk try l.add(.worker_path, p, offset, len);
+        };
+        const base = try l.add(.import_meta_url, p, 0, 0);
+        const url = try l.add(.new_call, p, ctor.int(), @backingInt(try l.b.addRecord(try l.b.addRange(&.{ path, base }))));
+        var properties: std.ArrayList(Node.Index) = .empty;
+        const plan = try l.wirePlan(descriptor.wire, descriptor.module, descriptor.decl, p);
+        if (l.b.tagOf(plan) != .null_lit)
+            try properties.append(l.scratch, try l.property(try l.interner.getOrPut(l.gpa, "$wire"), plan, p));
+        try properties.appendSlice(l.scratch, &.{
+            try l.property(try l.interner.getOrPut(l.gpa, "id"), try l.stringNode(descriptor.id, p), p),
+            try l.property(try l.interner.getOrPut(l.gpa, "fingerprint"), try l.stringNode(descriptor.fingerprint, p), p),
+            try l.property(try l.interner.getOrPut(l.gpa, "url"), try l.member(url, try l.interner.getOrPut(l.gpa, "href"), p), p),
+        });
+        return l.object(properties.items, p);
+    }
+
+    // Descriptor copies must not grow the stack of every recursive expression.
+    noinline fn workerReference(l: *Lowerer, inst: Inst.Index) Allocator.Error!?Node.Index {
+        if (l.declTarget(l.in.module.int(), inst)) |ref| {
+            for (l.in.worker_descriptors) |descriptor| {
+                if (descriptor.module.int() == ref[0] and descriptor.decl == ref[1])
+                    return try l.workerDescriptor(descriptor, l.pos(inst));
+            }
+        }
+        return null;
+    }
+
     fn expr(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!Node.Index {
+        if (l.in.worker_descriptors.len != 0)
+            if (try l.workerReference(inst)) |value| return value;
         const saved = l.evidence_out;
         l.evidence_out = out;
         defer l.evidence_out = saved;
+        if (l.staged_command_now) |command| if (command == inst) return l.eraseStagedCommand(out, inst);
         // `expr_height` is the running maximum of the expressions lowered
         // inside this one — each nested `expr` raises it on the way out — so
         // it is this expression's height without one frame per node.
@@ -6460,6 +6797,12 @@ pub const Lowerer = struct {
         l.expr_height = 0;
         const before = l.b.nodes.len;
         const value = try l.exprValue(out, inst);
+        return l.finishExpr(out, inst, value, before, outer);
+    }
+
+    /// Finish one expression, whether entered recursively or by arithmetic's
+    /// explicit work stack. Spills and allocation keys keep the same boundary.
+    fn finishExpr(l: *Lowerer, out: *StmtList, inst: Inst.Index, value: Node.Index, before: usize, outer: u32) !Node.Index {
         try l.keyNode(inst, value, before);
         var height = l.expr_height +| l.exprWeight(inst);
         if (l.isAtom(value)) {
@@ -6502,7 +6845,9 @@ pub const Lowerer = struct {
 
     /// What stands for one read in the lowering under way: the row that
     /// bound it, its temporary, and the lowering that bound it.
-    const HoistLive = struct { row: u32, name: JsIr.NameIndex, gen: u32 };
+    /// `pending`: named by a lambda's body (`hoistedRead`) and not bound
+    /// yet; its placement binds that name (#2658).
+    const HoistLive = struct { row: u32, name: JsIr.NameIndex, gen: u32, pending: bool = false };
 
     const hoist_binding_key: u64 = 1 << 63;
 
@@ -6522,9 +6867,18 @@ pub const Lowerer = struct {
             const g = try by_read.getOrPut(l.scratch, .{ r.inst, r.binding, r.capture });
             if (!g.found_existing) g.value_ptr.* = @intCast(i);
             groups[i] = g.value_ptr.*;
-            const at = try l.hoist_at.getOrPut(l.scratch, (@as(u64, r.placement) << 1) | r.phase);
+            const at = try l.hoist_at.getOrPut(l.scratch, (@as(u64, r.placement) << 2) | r.phase);
             if (!at.found_existing) at.value_ptr.* = .empty;
             try at.value_ptr.append(l.scratch, @intCast(i));
+            if (r.phase == 2 and r.capture < l.bir.insts.len) {
+                if (l.hoist_late_head.len == 0) {
+                    l.hoist_late_head = try l.scratch.alloc(u32, l.bir.insts.len);
+                    @memset(l.hoist_late_head, Hoists.none);
+                    l.hoist_late_next = try l.scratch.alloc(u32, t.reads.len);
+                }
+                l.hoist_late_next[i] = l.hoist_late_head[r.capture];
+                l.hoist_late_head[r.capture] = @intCast(i);
+            }
             const target = try l.hoist_prefix.getOrPut(l.scratch, l.hoistTarget(r));
             if (!target.found_existing) target.value_ptr.* = .empty;
             try target.value_ptr.append(l.scratch, @intCast(i));
@@ -6552,21 +6906,25 @@ pub const Lowerer = struct {
     }
 
     /// Bind the temporaries placed at `inst` (§31.14): before it (phase 0),
-    /// or after an update's values and before its stores (phase 1). Each is
-    /// the holder's path to the written field, read as the source writes it.
-    fn placeHoists(l: *Lowerer, out: *StmtList, inst: Inst.Index, phase: u1) Allocator.Error!void {
+    /// after an update's values and before its stores (phase 1), or after
+    /// it, a `let` item (phase 2, §31.6 as amended 2026-11-24). Each is the
+    /// holder's path to the written field, read as the source writes it.
+    fn placeHoists(l: *Lowerer, out: *StmtList, inst: Inst.Index, phase: u2) Allocator.Error!void {
         if (!try l.hoistsReady()) return;
-        const rows = l.hoist_at.get((@as(u64, inst.int()) << 1) | phase) orelse return;
+        const rows = l.hoist_at.get((@as(u64, inst.int()) << 2) | phase) orelse return;
         const t = l.in.ownership;
         const p = l.pos(inst);
         for (rows.items) |ri| {
             const r = t.reads[ri];
             const g = l.hoist_groups[ri];
             const was = l.hoist_live[g];
+            const pending = was.gen == l.hoist_gen and was.pending;
             if (was.gen == l.hoist_gen and was.row != ri) continue;
             if (std.debug.runtime_safety) std.debug.assert(l.decl_index == r.decl);
             const value = try l.hoistValue(r, p);
-            const n = try l.fresh(l.well.temp);
+            // A name the lambda's body already reads (#2658) is the one bound.
+            if (pending) l.hoist_pending -= 1;
+            const n = if (pending) was.name else try l.fresh(l.well.temp);
             try l.constDecl(out, n, value, p);
             l.hoist_live[g] = .{ .row = ri, .name = n, .gen = l.hoist_gen };
         }
@@ -6577,7 +6935,7 @@ pub const Lowerer = struct {
     /// (`dataCall`), which no path of the walk may have placed.
     fn placeHoistsOnce(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!void {
         if (!try l.hoistsReady()) return;
-        const rows = l.hoist_at.get(@as(u64, inst.int()) << 1) orelse return;
+        const rows = l.hoist_at.get(@as(u64, inst.int()) << 2) orelse return;
         for (rows.items) |ri| if (l.hoist_live[l.hoist_groups[ri]].gen == l.hoist_gen) return;
         try l.placeHoists(out, inst, 0);
     }
@@ -6594,7 +6952,21 @@ pub const Lowerer = struct {
             },
             else => break,
         };
-        var value = try l.ident(try l.localName(r.holder), p);
+        // A holder that is a part of a key's message a handler never binds
+        // (`MsgTrack.held`) is read as every read of it is, from the
+        // message (`trackedExpr`'s `.local`), never by its name.
+        var value = held: {
+            if (l.msg_track) |mt| for (mt.held.items) |h| if (h[0] == r.decl and h[1] == r.holder) {
+                break :held (try l.heldValue(mt, h[2], p)) orelse try l.trackFail(mt, @fromBackingInt(r.inst),
+                    \\A limit of the compiler: this program's `update` reads its message, or a part of it, whole,
+                    \\and the key's handler is handed only the fields of the message's innermost constructor:
+                    \\`browser-inline` builds the message from them only through constructors of one field
+                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). The program is valid: it
+                    \\builds with `--platform=browser-tea`.
+                , .{});
+            };
+            break :held try l.ident(try l.localName(r.holder), p);
+        };
         var k: u32 = 0;
         var i = chain.items.len;
         while (i > 0 and k < r.prefix_len) : (k += 1) {
@@ -6625,8 +6997,36 @@ pub const Lowerer = struct {
         if (!try l.hoistsReady()) return null;
         const rows = l.hoist_prefix.get(key) orelse return null;
         const t = l.in.ownership;
+        // One source read has one temporary: two groups bound for it are
+        // two placements of one read, and the later one may come after a
+        // store (§31.6, #2617).
+        if (std.debug.runtime_safety) for (rows.items, 0..) |ri, i| for (rows.items[i + 1 ..]) |rj| {
+            const gi = l.hoist_groups[ri];
+            const gj = l.hoist_groups[rj];
+            if (gi != gj and l.hoist_live[gi].gen == l.hoist_gen and l.hoist_live[gj].gen == l.hoist_gen and
+                t.reads[ri].prefix_len == t.reads[rj].prefix_len)
+                std.debug.panic("ownership: a hoisted record read is bound at two placements (read rows {d} and {d})", .{ ri, rj });
+        };
         for (rows.items) |ri| {
             const live = l.hoist_live[l.hoist_groups[ri]];
+            // A lambda made before the item that binds the record it reads
+            // reads the temporary bound just after that item (§31.6, amended
+            // 2026-11-24, #2658): its body names it first, and `placeHoists`
+            // binds that name there. Nothing runs the lambda before that
+            // item (`let_forward_reference`), so the name is never read in
+            // its dead zone. Any other read before its placement panics.
+            // The lambda's item is lowered before the record's, so a row
+            // already bound (not pending) was bound by an earlier copy of
+            // the block (an arm lowered twice, `browser-inline`): this copy
+            // names a temporary of its own, which its own placement binds.
+            if (!(live.gen == l.hoist_gen and live.pending) and t.reads[ri].phase == 2 and t.reads[ri].capture < l.bir.insts.len and
+                l.bir.instTag(@fromBackingInt(t.reads[ri].capture)) == .lambda)
+            {
+                const n = try l.fresh(l.well.temp);
+                l.hoist_live[l.hoist_groups[ri]] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .pending = true };
+                l.hoist_pending += 1;
+                return try l.ident(n, p);
+            }
             if (live.gen != l.hoist_gen) std.debug.panic("ownership: a hoisted record read is lowered before its placement (read row {d})", .{ri});
             if (live.row == ri) return try l.ident(live.name, p);
             if (t.reads[live.row].prefix_len >= t.reads[ri].prefix_len)
@@ -6652,7 +7052,7 @@ pub const Lowerer = struct {
         insts[0] = @fromBackingInt(@intCast(d.lhs));
         for (fields, insts[1..]) |f, *slot| slot.* = f.value;
         const values = try l.orderedExprs(out, insts, false);
-        const phased = l.hoist_at.contains((@as(u64, inst.int()) << 1) | 1);
+        const phased = l.hoist_at.contains((@as(u64, inst.int()) << 2) | 1);
         // The object written: a name, evaluated once.
         var base = values[0];
         if (l.b.tagOf(base) != .ident or l.isMutable(base)) {
@@ -6918,15 +7318,22 @@ pub const Lowerer = struct {
         return l.call(define, &.{ old, try l.stringNode(field_text, p), descriptor }, p);
     }
 
-    fn exprValue(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!Node.Index {
-        const d = l.bir.instData(inst);
+    /// Placements and replacements run before an expression's children,
+    /// including children entered by the iterative arithmetic walk.
+    fn exprOverride(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!?Node.Index {
         const p = l.pos(inst);
         l.region = inst;
         try l.placeHoists(out, inst, 0);
-        if (l.deadArm(inst)) return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
+        if (l.deadArm(inst)) return try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         if (l.arm_override) |ov| if (try l.overriddenArm(out, ov, inst)) |node_| return node_;
         if (l.msg_track) |mt| if (try l.trackedExpr(out, mt, inst)) |node_| return node_;
-        if (try l.routeSiteValue(out, inst)) |node_| return node_;
+        return l.routeSiteValue(out, inst);
+    }
+
+    fn exprValue(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!Node.Index {
+        const d = l.bir.instData(inst);
+        const p = l.pos(inst);
+        if (try l.exprOverride(out, inst)) |node_| return node_;
         switch (l.bir.instTag(inst)) {
             .int, .float => return l.numberNode(l.bir.bytes(inst), p),
             .char => {
@@ -6939,7 +7346,8 @@ pub const Lowerer = struct {
                     std.unicode.utf8Encode(0xFFFD, &buf) catch unreachable;
                 return l.stringNode(buf[0..len], p);
             },
-            .string, .chunk => return l.stringNode(l.bir.bytes(inst), p),
+            .string => return l.privateWorkerString(l.bir.bytes(inst), p),
+            .chunk => return l.stringNode(l.bir.bytes(inst), p),
             .interp => {
                 // Segment by segment, left to right (`language.md` §6); a
                 // literal chunk evaluates nothing, so only the expression
@@ -7209,7 +7617,11 @@ pub const Lowerer = struct {
     fn tryExpr(l: *Lowerer, out: *StmtList, inst: Inst.Index) !Node.Index {
         const d = l.bir.instData(inst);
         const p = l.pos(inst);
-        const subject = try l.bindSubject(out, try l.expr(out, @fromBackingInt(@intCast(d.lhs))), p);
+        // Kept for its effect: once specialisation knows which constructor
+        // the operand gives, the failure test folds and nothing reads the
+        // subject.
+        const operand: Inst.Index = @fromBackingInt(@intCast(d.lhs));
+        const subject = try l.bindSubjectOf(out, try l.expr(out, operand), operand, p);
         const shape = l.in.dispatch.tryShape(inst) orelse {
             try l.reportMissingTryShape(inst);
             return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
@@ -7324,6 +7736,7 @@ pub const Lowerer = struct {
                 l.askSelf(.development, l.in.development, 0, 0);
                 return l.add(if (l.in.development) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused);
             },
+            .entryWindow => return l.returnArrow(&.{}, try l.entryWindowValue(p), p),
             .testHooks => {
                 l.askSelf(.test_hooks, l.in.test_hooks, 0, 0);
                 return l.add(if (l.in.test_hooks) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused);
@@ -7369,12 +7782,6 @@ pub const Lowerer = struct {
         const d = l.bir.instData(inst);
         const p = l.pos(inst);
         if (l.valid_sites.callees.len != 0 and SchemaValid.has(l.valid_sites.callees, inst.int())) {
-            // A direct run's callee is its call's, which `callExpr` lowers
-            // whole (`directValidatorCall`). Reached here, the run is the
-            // library's — what a build answering `--schema-library` yes
-            // lowers every `S.schema ⊤` read as — so the unit carries the
-            // answer (`EmitPack.Question.schema_library`).
-            l.askSelf(.schema_library, l.in.schema_library, 0, 0);
             std.debug.assert(!SchemaValid.has(l.valid_sites.direct_callees, inst.int()));
             return l.coreSchemaValue("readValid", p);
         }
@@ -7385,14 +7792,16 @@ pub const Lowerer = struct {
         // issue #432).
         l.askSelf(.schema_shapes, l.in.schema_shapes, 0, 0);
         if (l.valid_sites.shape_callees.len != 0 and SchemaValid.has(l.valid_sites.shape_callees, inst.int())) {
-            // `shape_callees` is filled only outside the library
-            // (`SchemaValid.sites`), so the unit carries the answer
-            // (`EmitPack.Question.schema_library`).
-            l.askSelf(.schema_library, l.in.schema_library, 0, 0);
             return l.coreSchemaValue(l.valid_sites.shapeRunner(inst.int()), p);
         }
         return switch (l.bir.instTag(inst)) {
-            .local => try l.ident(try l.localName(d.lhs), p),
+            .local => if ((d.lhs < l.locals.len and l.locals[d.lhs].kind == .let and l.namedMarkupLet(l.locals[d.lhs].inst) != null) or l.markupParamRead(inst))
+                (if (try l.refuseMarkupValue(inst))
+                    try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused)
+                else
+                    unreachable)
+            else
+                try l.ident(try l.localName(d.lhs), p),
             // A markup primitive is the markup runtime's export of its name
             // (`boundary.md` §9.3), in its own module as in any other.
             .top => if (d.lhs < l.bir.decls.len and l.bir.decls[d.lhs].kind == .vocab_markup)
@@ -10058,6 +10467,9 @@ pub const Lowerer = struct {
             if (l.isRead(v.*)) continue;
             const n = try l.fresh(l.well.temp);
             try l.constDecl(out, n, v.*, l.pos(inst));
+            // Kept for its effect: specialisation may decide the test from
+            // what the operand is known to be, and then nothing reads it.
+            if (l.mayHaveEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
             v.* = try l.ident(n, p);
         }
         const subject = if (on_right) values[0] else values[values.len - 1];
@@ -10296,12 +10708,6 @@ pub const Lowerer = struct {
     /// validator worker where it stands (`validatorRun`); null for any other
     /// call. The reference itself has nothing to evaluate.
     noinline fn jsonValidatorCall(l: *Lowerer, out: *StmtList, inst: Inst.Index, callee_inst: Inst.Index, p: u32) !?Node.Index {
-        // Both runner sets are empty under `--schema-library` and the call
-        // lowers as an ordinary one, so the unit carries the answer
-        // (`EmitPack.Question.schema_library`). The shape choice changes
-        // which set has the call (`EmitPack.Question.schema_shapes`, issue
-        // #432), so it is asked here too.
-        l.askSelf(.schema_library, l.in.schema_library, 0, 0);
         l.askSelf(.schema_shapes, l.in.schema_shapes, 0, 0);
         const d = l.bir.instData(inst);
         const shape = l.valid_sites.shapeCodecOfCall(inst.int());
@@ -10429,7 +10835,176 @@ pub const Lowerer = struct {
         return .{ .c = c, .x = x };
     }
 
-    fn callExpr(l: *Lowerer, out: *StmtList, inst: Inst.Index) !Node.Index {
+    // Keep native recipe temporaries out of the recursive ordinary-call frame.
+    noinline fn nativeCallExpr(l: *Lowerer, out: *StmtList, callee_inst: Inst.Index, arg_insts: []const Inst.Index, p: u32) Allocator.Error!?Node.Index {
+        if (@import("NativeIntrinsic.zig").of(l.in.graph, l.in.interfaces, l.bir, l.in.module, callee_inst, l.interner)) |native| {
+            switch (native.recipe) {
+                .query_selector, .text_content, .timeout => {}, // Precise generated adapters.
+                else => {
+                    const ignores_unit = native.recipe == .document or native.recipe == .worker_self or native.recipe == .text_encoder;
+                    const values = if (ignores_unit) blk: {
+                        // Unit arguments can perform effects before the native call.
+                        for (arg_insts) |arg| try l.discard(out, arg, p);
+                        break :blk @as([]const Node.Index, &.{});
+                    } else try l.orderedExprs(out, arg_insts, false);
+                    const global = try l.add(.global_this, p, Node.Data.unused, Node.Data.unused);
+                    switch (native.recipe) {
+                        .document, .worker_self => return try l.member(global, try l.interner.getOrPut(l.gpa, if (native.recipe == .document) "document" else "self"), p),
+                        .identity => return values[0],
+                        .byte_length => return try l.member(values[0], try l.interner.getOrPut(l.gpa, "byteLength"), p),
+                        .encode => return try l.call(try l.member(values[0], try l.interner.getOrPut(l.gpa, "encode"), p), values[1..], p),
+                        .text_encoder => {
+                            const target = try l.member(global, try l.interner.getOrPut(l.gpa, "TextEncoder"), p);
+                            const range = try l.b.addRange(&.{});
+                            const record = try l.b.addRecord(range);
+                            return try l.add(.new_call, p, target.int(), @backingInt(record));
+                        },
+                        .set_text_content => {
+                            const target = try l.member(values[0], try l.interner.getOrPut(l.gpa, "textContent"), p);
+                            try out.append(l.scratch, try l.add(.assign_stmt, p, target.int(), values[1].int()));
+                            return try l.nullNode(p);
+                        },
+                        else => unreachable,
+                    }
+                },
+            }
+        }
+        return null;
+    }
+
+    /// What `callPlan` makes of a call: the value one of its special cases
+    /// lowered, the `Operator` the call computes (§4, *Arithmetic is an
+    /// operator*), or the general n-ary call (§6).
+    const CallPlan = union(enum) {
+        value: Node.Index,
+        operator: Operator.Which,
+        general,
+    };
+
+    /// A call `callExpr` has planned and whose operands it is lowering: an
+    /// operator's arguments, or a general call's callee and then its
+    /// arguments. Each operand has a statement list of its own, as
+    /// `orderedExprs` gives it.
+    const CallFrame = struct {
+        inst: Inst.Index,
+        plan: CallPlan,
+        operands: []const Inst.Index,
+        held: []StmtList,
+        values: []Node.Index,
+        next: usize = 0,
+        /// Where the expression that is this call writes its statements:
+        /// the caller's `out` for the first frame, its parent's `held`
+        /// slot for every other.
+        out: *StmtList,
+        /// The parent's operand this call is, and `expr`'s entry state for
+        /// it (`finishExpr`). Unused for the first frame, which `expr`
+        /// itself entered and finishes.
+        slot: usize = 0,
+        before: usize = 0,
+        outer: u32 = 0,
+    };
+
+    fn callFrame(l: *Lowerer, out: *StmtList, inst: Inst.Index, plan: CallPlan) Allocator.Error!CallFrame {
+        const d = l.bir.instData(inst);
+        const args = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+        const operands: []const Inst.Index = switch (plan) {
+            .operator => args,
+            .general => blk: {
+                const with_head = try l.scratch.alloc(Inst.Index, args.len + 1);
+                with_head[0] = @fromBackingInt(@intCast(d.lhs));
+                @memcpy(with_head[1..], args);
+                break :blk with_head;
+            },
+            .value => unreachable,
+        };
+        const held = try l.scratch.alloc(StmtList, operands.len);
+        @memset(held, .empty);
+        return .{
+            .inst = inst,
+            .plan = plan,
+            .operands = operands,
+            .held = held,
+            .values = try l.scratch.alloc(Node.Index, operands.len),
+            .out = out,
+        };
+    }
+
+    /// Lower a call, and every call among its operands, with no native
+    /// frame per nested call (#1673, #1780). A written operator chain
+    /// `x // x // … // x` nests one call per operator, `Parse.max_depth`
+    /// deep, and a general call such as `Basics.idiv` recursed `expr` →
+    /// `callExpr` → `expr` once per term; arithmetic had its own walk and
+    /// nothing else did.
+    ///
+    /// **Every call is planned by `callPlan`, the one prelude.** A call
+    /// operand is entered exactly as `expr` would enter it — its worker
+    /// reference, `exprOverride`, then `callPlan` — so a special case
+    /// applies to an inner call as it does to the outer one. A plan that
+    /// is a value is finished at once (`finishExpr`); an operator or a
+    /// general call becomes a frame, and its operands are lowered in
+    /// written order into lists of their own and merged by `orderValues`,
+    /// as `orderedExprs` does. The JavaScript is the recursion's, byte for
+    /// byte.
+    fn callExpr(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!Node.Index {
+        const plan = try l.callPlan(out, inst);
+        if (plan == .value) return plan.value;
+        var frames: std.ArrayList(CallFrame) = .empty;
+        try frames.append(l.scratch, try l.callFrame(out, inst, plan));
+        const saved = l.evidence_out;
+        defer l.evidence_out = saved;
+        while (true) {
+            const f = &frames.items[frames.items.len - 1];
+            l.evidence_out = f.out;
+            if (f.next < f.operands.len) {
+                const slot = f.next;
+                f.next += 1;
+                const operand = f.operands[slot];
+                const into = &f.held[slot];
+                if (l.bir.instTag(operand) != .call) {
+                    f.values[slot] = try l.expr(into, operand);
+                    continue;
+                }
+                // `expr`'s entry, then `exprValue`'s, for a call.
+                if (l.in.worker_descriptors.len != 0) if (try l.workerReference(operand)) |value| {
+                    f.values[slot] = value;
+                    continue;
+                };
+                l.evidence_out = into;
+                const outer = l.expr_height;
+                l.expr_height = 0;
+                const before = l.b.nodes.len;
+                const inner: CallPlan = if (try l.exprOverride(into, operand)) |value| .{ .value = value } else try l.callPlan(into, operand);
+                if (inner == .value) {
+                    f.values[slot] = try l.finishExpr(into, operand, inner.value, before, outer);
+                    continue;
+                }
+                var child = try l.callFrame(into, operand, inner);
+                child.slot = slot;
+                child.before = before;
+                child.outer = outer;
+                // `f` moves with the list; the loop reads the top again.
+                try frames.append(l.scratch, child);
+                continue;
+            }
+            const held = try l.scratch.alloc([]const Node.Index, f.held.len);
+            for (held, f.held) |*h, stmts| h.* = stmts.items;
+            try l.orderValues(f.out, f.operands, false, f.values, held);
+            const value = switch (f.plan) {
+                .operator => |which| try l.operatorValues(f.out, which, f.values, l.pos(f.inst)),
+                .general => try l.generalCall(f.out, f.inst, f.values),
+                .value => unreachable,
+            };
+            if (frames.items.len == 1) return value;
+            const finished = try l.finishExpr(f.out, f.inst, value, f.before, f.outer);
+            const slot = f.slot;
+            frames.items.len -= 1;
+            frames.items[frames.items.len - 1].values[slot] = finished;
+        }
+    }
+
+    /// `callExpr`'s special cases, in order: the value one of them lowers,
+    /// or what is left to do. Every call, outer or inner, is planned here.
+    noinline fn callPlan(l: *Lowerer, out: *StmtList, inst: Inst.Index) !CallPlan {
         // §7.2: a `call`'s callee is already in the Bir, so every site on
         // this instruction is an evidence ARGUMENT and they are numbered
         // from 0.
@@ -10441,9 +11016,12 @@ pub const Lowerer = struct {
         // the callee's record and not this call's; the two disagreeing is
         // the miscompile §7.2 says the table exists to catch.
         if (try l.refuseEvidence(inst, roots, l.in.dispatch.referenceCount(l.bir, l.in.interfaces, l.decl_index, callee_inst))) {
-            return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
+            return .{ .value = try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused) };
         }
         const arg_insts = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+        // These built-in calls only read compiler plan metadata before the payload.
+        if (std.mem.indexOfScalar(Inst.Index, l.in.worker_wire_direct_calls, inst) != null)
+            return .{ .value = try l.expr(out, arg_insts[3]) };
 
         // The build's markup state, which steers whether this call is a
         // program constructor's, the placements beside it, and every
@@ -10458,35 +11036,28 @@ pub const Lowerer = struct {
         // A program constructor's call is the program hook's (`boundary.md`
         // §9.4.6, version 1.6): the constructor applied to the mount the
         // lowering compiles, and the record never evaluated.
-        if (l.programCallAt(inst)) |pc| return l.programCall(out, inst, pc, callee_inst);
+        if (l.programCallAt(inst)) |pc| return .{ .value = try l.programCall(out, inst, pc, callee_inst) };
         // A direct validator run calls its worker where it stands, and a
         // `Result.withDefault` or `Result.toMaybe` of one is written
         // beside it.
         if (l.valid_sites.defaults.len != 0 or l.valid_sites.maybes.len != 0)
             if (SchemaValid.has(l.valid_sites.defaults, inst.int()) or SchemaValid.has(l.valid_sites.maybes, inst.int()))
-                return l.validatorConsumer(out, inst, arg_insts, p);
+                return .{ .value = try l.validatorConsumer(out, inst, arg_insts, p) };
         if (l.valid_sites.direct_callees.len != 0 and SchemaValid.has(l.valid_sites.direct_callees, callee_inst.int()))
-            return l.directValidatorCall(out, inst, callee_inst, arg_insts, p);
+            return .{ .value = try l.directValidatorCall(out, inst, callee_inst, arg_insts, p) };
         // `S.schema ⊤` a validator run calls directly: `S`'s validator
         // worker (`SchemaValid`).
         if (l.valid_sites.args.len != 0) if (l.valid_sites.refOfArg(inst.int())) |ref| {
-            // `args` is empty under `--schema-library` (`SchemaValid.sites`),
-            // so only a build that answers no takes this road: the unit
-            // carries the answer (`EmitPack.Question.schema_library`).
-            l.askSelf(.schema_library, l.in.schema_library, 0, 0);
-            return SchemaLower.validWorker(l, ref, p);
+            return .{ .value = try SchemaLower.validWorker(l, ref, p) };
         };
         // `S.schema ⊤` a shape run reads: `S`'s shape.
         if (l.valid_sites.shape_args.len != 0) if (l.valid_sites.shapeOfArg(inst.int())) |ref| {
-            // `shape_args` likewise holds only outside `--schema-library`
-            // (`SchemaValid.sites`), so the unit carries the answer.
-            l.askSelf(.schema_library, l.in.schema_library, 0, 0);
-            return SchemaLower.shapeName(l, ref, p);
+            return .{ .value = try SchemaLower.shapeName(l, ref, p) };
         };
         // Version 1.14: a placement the program's mount already made.
-        if (l.placed_calls.len != 0 and l.placedCallAt(inst)) return l.expr(out, arg_insts[0]);
+        if (l.placed_calls.len != 0 and l.placedCallAt(inst)) return .{ .value = try l.expr(out, arg_insts[0]) };
         // Version 1.22: `Browser.prerender` (`prerender.md` §7.2).
-        if (l.prerender_calls.len != 0) if (try l.prerenderCall(out, inst, arg_insts)) |n| return n;
+        if (l.prerender_calls.len != 0) if (try l.prerenderCall(out, inst, arg_insts)) |n| return .{ .value = n };
 
         // A re-cons of a list a loop holds as an offset (§7's re-consing
         // rule, §8's *Scalar views*): the offset it was matched at, or the
@@ -10495,14 +11066,14 @@ pub const Lowerer = struct {
         if (try l.reconsOf(inst)) |recons| if (l.scalarOf(recons.tail)) |k| {
             const tail = try l.ident(try l.localName(recons.tail), p);
             const offset = try l.binary(.sub, tail, try l.intNode(recons.back, p), p);
-            if (l.isScalarRaw(inst)) return offset;
+            if (l.isScalarRaw(inst)) return .{ .value = offset };
             // Built, it may be the list the call was entered with: the
             // parameter's entry answers for it.
             const s = l.scalars.items[k];
             for (l.scalars.items, 0..) |other, j| {
-                if (other.label == s.label and other.slot == s.slot and other.entry != .none) return l.materialise(j, offset, p);
+                if (other.label == s.label and other.slot == s.slot and other.entry != .none) return .{ .value = try l.materialise(j, offset, p) };
             }
-            return l.materialise(k, offset, p);
+            return .{ .value = try l.materialise(k, offset, p) };
         };
         // ownership pin end: listConsScalar
 
@@ -10516,7 +11087,7 @@ pub const Lowerer = struct {
         // it is the semantics.
         if (arg_insts.len == 2) {
             if (l.logicalOp(callee_inst)) |op| {
-                return l.logicalExpr(out, op, arg_insts[0], arg_insts[1], p);
+                return .{ .value = try l.logicalExpr(out, op, arg_insts[0], arg_insts[1], p) };
             }
         }
 
@@ -10529,8 +11100,8 @@ pub const Lowerer = struct {
             try l.markSanitizeChain(inst, arg_insts);
             const values = try l.exprList(out, l.bir.subRange(@fromBackingInt(@intCast(d.rhs))));
             const append = try l.coreValue(.List, .append, p);
-            if (l.sanitizesAt(inst) and !l.inSanitizeChain(inst)) return l.suspension(out, inst, try l.sanitizedWrite(append, "append", values, p, inst, null));
-            return l.suspension(out, inst, try l.call(append, values, p));
+            if (l.sanitizesAt(inst) and !l.inSanitizeChain(inst)) return .{ .value = try l.suspension(out, inst, try l.sanitizedWrite(append, "append", values, p, inst, null)) };
+            return .{ .value = try l.suspension(out, inst, try l.call(append, values, p)) };
         }
         // Under `--release`, a `++` one of whose operands is a string —
         // a literal, an interpolation, or another such `++` — is on
@@ -10543,9 +11114,10 @@ pub const Lowerer = struct {
             (l.stringy(arg_insts[0], 0) or l.stringy(arg_insts[1], 0)))
         {
             const v = try l.orderedExprs(out, arg_insts, false);
-            return l.binary(.add, v[0], v[1], p);
+            return .{ .value = try l.binary(.add, v[0], v[1], p) };
         }
 
+        if (try l.nativeCallExpr(out, callee_inst, arg_insts, p)) |native| return .{ .value = native };
         // A `Js` intrinsic is the JavaScript it names, written in place,
         // with no call and no import (research 47).
         if (l.jsIntrinsicOf(callee_inst)) |which| {
@@ -10555,7 +11127,7 @@ pub const Lowerer = struct {
             if (which == .maySuspend) {
                 for (arg_insts) |a| try l.discard(out, a, p);
                 const yes = l.suspendsHere(l.in.dispatch.effectAt(inst).body);
-                return l.add(if (yes) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused);
+                return .{ .value = try l.add(if (yes) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused) };
             }
             // `Js.fingerprint x` is the identity its site carries, the last
             // root (`backend.md` §4, *`Js.fingerprint` is its type's
@@ -10564,21 +11136,21 @@ pub const Lowerer = struct {
                 for (arg_insts) |a| try l.discard(out, a, p);
                 if (roots.len == 0 or l.in.dispatch.term(roots[roots.len - 1]) != .identity) {
                     try l.reportEvidenceShape(inst);
-                    return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
+                    return .{ .value = try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused) };
                 }
-                return l.identityValue(roots[roots.len - 1], p);
+                return .{ .value = try l.identityValue(roots[roots.len - 1], p) };
             }
             // `Js.suspending`'s body is a suspension point where it is not
             // in tail position (`backend.md` §4, *`Js.suspending` is its
             // body*); a tail returns it before this is reached.
-            if (which == .suspending) return l.suspension(out, inst, try l.jsIntrinsicCall(out, which, arg_insts, p));
-            return l.jsIntrinsicCall(out, which, arg_insts, p);
+            if (which == .suspending) return .{ .value = try l.suspension(out, inst, try l.jsIntrinsicCall(out, which, arg_insts, p)) };
+            return .{ .value = try l.jsIntrinsicCall(out, which, arg_insts, p) };
         }
 
         // Arithmetic, `not` and `Int32`'s bit operations are the JavaScript
         // operators they compute (§4, *Arithmetic is an operator*).
         if (l.operatorOf(callee_inst)) |which| {
-            if (which.arity() == arg_insts.len and roots.len == 0) return l.operatorCall(out, which, arg_insts, p);
+            if (which.arity() == arg_insts.len and roots.len == 0) return .{ .operator = which };
         }
 
         // A constructor is an object literal and never a call (§4); the
@@ -10594,7 +11166,7 @@ pub const Lowerer = struct {
                 else => false,
             };
             const args = try l.orderedExprs(out, l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index), reordered);
-            return l.ctorValue(rep, tag, args, p);
+            return .{ .value = try l.ctorValue(rep, tag, args, p) };
         }
 
         // A function called from this one place is written here (§9, *A
@@ -10602,7 +11174,7 @@ pub const Lowerer = struct {
         // Only a body that is an expression itself: one that needs
         // statements would need a temporary assigned in each arm, which
         // costs more than the call it replaces.
-        if (l.inlineTarget(inst)) |index| if (!l.inline_loops[index] and l.isExpressionBody(index) and l.atomArguments(inst)) return l.inlineExpr(out, inst, index);
+        if (l.inlineTarget(inst)) |index| if (!l.inline_loops[index] and l.isExpressionBody(index) and l.atomArguments(inst)) return .{ .value = try l.inlineExpr(out, inst, index) };
 
         // A `Debug.toString` or `Debug.log` whose type the checker knows
         // calls the typed printer, the descriptor first (§4, *`Debug.toString`
@@ -10613,13 +11185,13 @@ pub const Lowerer = struct {
             const args = try l.scratch.alloc(Node.Index, values.len + 1);
             args[0] = typed.descriptor;
             @memcpy(args[1..], values);
-            return l.suspension(out, inst, try l.call(typed.callee, args, p));
+            return .{ .value = try l.suspension(out, inst, try l.call(typed.callee, args, p)) };
         };
 
         // A `Json` validator or shape run (`schema.md` §6): one call of the
         // core runner. Out of line, so this recursive frame stays small.
         if (l.valid_sites.shape_json.len != 0 or l.valid_sites.json_calls.len != 0)
-            if (try l.jsonValidatorCall(out, inst, callee_inst, p)) |node| return node;
+            if (try l.jsonValidatorCall(out, inst, callee_inst, p)) |node| return .{ .value = node };
 
         // A `Json` call whose evidence is a derived codec of this module is
         // the codec's own `parse` or `print` (`schema.md` §12.10): what a
@@ -10634,7 +11206,7 @@ pub const Lowerer = struct {
             const values = try l.termValues(slots, null, p);
             for (values, args[0..slots.len]) |v, *a| a.* = try l.call(v, &.{try l.nullNode(p)}, p);
             @memcpy(args[slots.len..], written);
-            return l.suspension(out, inst, try l.call(try l.ident(member_name, p), args, p));
+            return .{ .value = try l.suspension(out, inst, try l.call(try l.ident(member_name, p), args, p)) };
         };
 
         // Everything else is one direct n-ary call (`backend.md` §6). The
@@ -10646,7 +11218,18 @@ pub const Lowerer = struct {
         // They are names and closures with no statements of their own, so
         // building them after the sequence changes no evaluation order.
         try l.markSanitizeChain(inst, arg_insts);
-        const values = try l.exprListWithHead(out, callee_inst, l.bir.subRange(@fromBackingInt(@intCast(d.rhs))));
+        return .general;
+    }
+
+    /// The general call's own JavaScript, once its callee and arguments are
+    /// lowered: `values` is the callee and then the written arguments, as
+    /// `exprListWithHead` returns them.
+    fn generalCall(l: *Lowerer, out: *StmtList, inst: Inst.Index, values: []Node.Index) Allocator.Error!Node.Index {
+        const roots = l.rootsOf(inst);
+        const d = l.bir.instData(inst);
+        const p = l.pos(inst);
+        const callee_inst: Inst.Index = @fromBackingInt(@intCast(d.lhs));
+        const arg_insts = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
         const callee = values[0];
         // A trailing `()` the callee does not take is not passed (§6, *A
         // parameter of type `()`*): `f ()` is `f()`.
@@ -10684,6 +11267,17 @@ pub const Lowerer = struct {
     /// lowered IS core's `Basics`. Keyed on the core package and on the
     /// well-known symbols, never on the spelling, so a user's own `and` is
     /// an ordinary function.
+    // ownership pin begin: entryWindow
+    /// Only library lowering lacks an entry and emits a runtime fallback.
+    fn entryWindowValue(l: *Lowerer, p: u32) !Node.Index {
+        if (l.in.entry_window) |present| return l.add(if (present) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused);
+        const global = try l.add(.global_this, p, Node.Data.unused, Node.Data.unused);
+        const document = try l.member(global, try l.interner.getOrPut(l.gpa, "document"), p);
+        return l.binary(.strict_ne, try l.unary(.type_of, document, p), try l.stringNode("undefined", p), p);
+    }
+
+    // ownership pin end: entryWindow
+
     /// The `Js` intrinsic `inst` names, or null (research 47).
     fn jsIntrinsicOf(l: *Lowerer, inst: Inst.Index) ?JsIntrinsic.Which {
         return JsIntrinsic.of(l.in.graph, l.in.interfaces, l.bir, inst, l.interner);
@@ -10936,10 +11530,19 @@ pub const Lowerer = struct {
             return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         }
         const specifier = l.bir.bytes(args[0]);
-        var known = false;
-        for (l.host_imports.items) |s| known = known or std.mem.eql(u8, s, specifier);
-        if (!known) try l.host_imports.append(l.scratch, specifier);
+        // At the call, not at the deduplicated list: a unit taken from the
+        // row brings the import with it (`replayReuse`, #2019).
+        if (l.in.record) |r| r.askHost(specifier);
+        try l.hostImport(specifier);
         return l.ident(try l.hostModuleName(specifier), p);
+    }
+
+    /// Adds `specifier` to `host_imports` on its first use.
+    fn hostImport(l: *Lowerer, specifier: []const u8) !void {
+        for (l.host_imports.items) |known| {
+            if (std.mem.eql(u8, known, specifier)) return;
+        }
+        try l.host_imports.append(l.scratch, specifier);
     }
 
     fn regExpLiteral(l: *Lowerer, args: []const Inst.Index, p: u32) !Node.Index {
@@ -11179,6 +11782,10 @@ pub const Lowerer = struct {
 
     fn jsIntrinsicCall(l: *Lowerer, out: *StmtList, which: JsIntrinsic.Which, args: []const Inst.Index, p: u32) !Node.Index {
         const W = JsIntrinsic.Which;
+        if (which == .entryWindow) {
+            for (args) |arg| if (l.bir.instTag(arg) != .unit) try l.discard(out, arg, p);
+            return l.entryWindowValue(p);
+        }
         // A `Js.Ref` written as a `let` (§4, *A `Js.Ref` that does not
         // escape is a `let`*): a read is its name, a write assigns it. The
         // name is not an atom, so whatever holds a read pins it before a
@@ -11225,7 +11832,7 @@ pub const Lowerer = struct {
         var list_len: usize = 0;
         for (args, 0..) |arg, i| {
             if (name_at != null and name_at.? == i and l.bir.instTag(arg) == .string and isIdentifier(l.bir.bytes(arg))) {
-                literal_name = l.bir.bytes(arg);
+                literal_name = if (l.in.encode_worker_private) @import("WorkerEncoding.zig").field(l.bir.bytes(arg)) else l.bir.bytes(arg);
                 continue;
             }
             if (list_at != null and list_at.? == i) {
@@ -11316,6 +11923,7 @@ pub const Lowerer = struct {
                 l.askSelf(.development, l.in.development, 0, 0);
                 break :blk l.add(if (l.in.development) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused);
             },
+            W.entryWindow => l.entryWindowValue(p),
             W.testHooks => blk: {
                 l.askSelf(.test_hooks, l.in.test_hooks, 0, 0);
                 break :blk l.add(if (l.in.test_hooks) .true_lit else .false_lit, p, Node.Data.unused, Node.Data.unused);
@@ -11439,11 +12047,7 @@ pub const Lowerer = struct {
         return scheme != .none and iface.schemes[@backingInt(scheme)].total;
     }
 
-    /// A saturated call of an `Operator` as the JavaScript it computes. The
-    /// operands are evaluated once each, in written order (`orderedExprs`),
-    /// which is the order the call evaluated them in.
-    fn operatorCall(l: *Lowerer, out: *StmtList, which: Operator.Which, args: []const Inst.Index, p: u32) !Node.Index {
-        const v = try l.orderedExprs(out, args, false);
+    fn operatorValues(l: *Lowerer, out: *StmtList, which: Operator.Which, v: []const Node.Index, p: u32) Allocator.Error!Node.Index {
         const zero = struct {
             fn node(lw: *Lowerer, at: u32) !Node.Index {
                 return lw.numberNode("0", at);
@@ -11463,7 +12067,7 @@ pub const Lowerer = struct {
             // `callExpr` wrote these as a short circuit before asking.
             .@"and" => l.binary(.logical_and, v[0], v[1], p),
             .@"or" => l.binary(.logical_or, v[0], v[1], p),
-            .negate => l.binary(.sub, try zero.node(l, p), v[0], p),
+            .negate => l.unary(.neg, v[0], p),
             .int32_fromInt => l.binary(.bit_or, v[0], try zero.node(l, p), p),
             .int32_toInt => v[0],
             .int32_toUnsignedInt => l.binary(.shr, v[0], try zero.node(l, p), p),
@@ -11479,7 +12083,10 @@ pub const Lowerer = struct {
             // the code List's `length`, `traverseAt` and `put` words describe)
             .list_at, .list_traverseAt => l.add(.index_get, p, v[0].int(), v[1].int()),
             .list_half => l.binary(.shr, v[0], try l.numberNode("1", p), p),
-            .list_length => l.member(v[0], try l.interner.getOrPut(l.gpa, "length"), p),
+            .list_length => if (l.sanitizesLists())
+                try l.sanitizedLength(v[0], p)
+            else
+                l.member(v[0], try l.interner.getOrPut(l.gpa, "length"), p),
             // `b[i] = x;` where the call was, then `b`: the builder is read
             // twice, so a builder that is not a name is bound first, and
             // the store runs where the call ran, after its operands.
@@ -11644,16 +12251,61 @@ pub const Lowerer = struct {
     /// scope in all bodies") and `const` would turn into a dead-zone throw.
     fn letBindings(l: *Lowerer, out: *StmtList, range: Bir.SubRange) !void {
         const defs = l.bir.extraSlice(range, Inst.Index);
-        for (defs) |def| {
+        // A local function whose read is placed after a later item, the one
+        // that binds what it reads (`ownership-checker.md` §31.6, amended
+        // 2026-11-24): lowered just after that item. A `function` is hoisted,
+        // so where it stands in the block changes no call.
+        var waiting: std.ArrayList([2]u32) = .empty;
+        for (defs, 0..) |def, at| {
+            if (at > 0) try l.afterLetItem(out, defs, at - 1, waiting.items);
+            try l.placeHoists(out, def, 0);
+            if (try l.lateFunction(defs, at)) |after| {
+                try waiting.append(l.scratch, .{ @intCast(at), @intCast(after) });
+                continue;
+            }
+            try l.letBinding(out, def);
+        }
+        if (defs.len > 0) try l.afterLetItem(out, defs, defs.len - 1, waiting.items);
+    }
+
+    /// The reads placed just after item `k` of a `let` (phase 2), then the
+    /// local functions waiting for them.
+    fn afterLetItem(l: *Lowerer, out: *StmtList, defs: []const Inst.Index, k: usize, waiting: []const [2]u32) !void {
+        try l.placeHoists(out, defs[k], 2);
+        for (waiting) |w| if (w[1] == k) try l.letBinding(out, defs[w[0]]);
+    }
+
+    /// For a local function, item `at` of `defs`: the last item at or after
+    /// it whose reads it takes are placed after (phase 2), or null.
+    fn lateFunction(l: *Lowerer, defs: []const Inst.Index, at: usize) !?usize {
+        if (!try l.hoistsReady()) return null;
+        if (defs[at].int() >= l.hoist_late_head.len) return null;
+        const t = l.in.ownership;
+        var last: ?usize = null;
+        var ri = l.hoist_late_head[defs[at].int()];
+        while (ri != Hoists.none) : (ri = l.hoist_late_next[ri]) {
+            for (defs[at..], at..) |item, k| {
+                if (item.int() == t.reads[ri].placement and (last == null or k > last.?)) last = k;
+            }
+        }
+        return last;
+    }
+
+    /// One binding of a `let` (`letBindings`), its placed reads bound.
+    fn letBinding(l: *Lowerer, out: *StmtList, def: Inst.Index) !void {
+        {
             const d = l.bir.instData(def);
             const p = l.pos(def);
-            try l.placeHoists(out, def, 0);
-            if (l.let_skip.len != 0 and std.mem.indexOfScalar(Inst.Index, l.let_skip, def) != null) continue;
+            if (l.let_skip.len != 0 and std.mem.indexOfScalar(Inst.Index, l.let_skip, def) != null) return;
             switch (l.bir.instTag(def)) {
                 .let_def => {
                     // A `let` only a grouped root reads is that root's to
                     // evaluate (`boundary.md` §9.4.6, 1.5, `Root.lets`).
-                    if (l.markupMovedLet(def)) continue;
+                    if (l.markupMovedLet(def) and std.mem.indexOfScalar(Inst.Index, l.let_force, def) == null) return;
+                    // A name for a markup root is evaluated nowhere: the
+                    // holes that read it enter the root (*A markup value*),
+                    // and any other read is refused where it is lowered.
+                    if (l.namedMarkupLet(def) != null) return;
                     const payload = l.bir.extraData(@fromBackingInt(@intCast(d.lhs)), Bir.LetDef);
                     const params = l.bir.extraSlice(
                         .{ .start = payload.params_start, .end = payload.params_end },
@@ -11689,7 +12341,7 @@ pub const Lowerer = struct {
                             const lambda = try l.add(.arrow, lambda_p, @backingInt(lambda_record), Node.Data.unused);
                             if (l.in.unit_results and !l.functionSuspends(value_inst) and l.unitValued(@fromBackingInt(@intCast(ld.rhs)))) try l.unobserved_arrows.append(l.scratch, lambda);
                             try l.constDecl(out, n, lambda, p);
-                            continue;
+                            return;
                         }
                         // A `Js.Ref` that does not escape is a `let` of
                         // its value (§4).
@@ -11700,7 +12352,7 @@ pub const Lowerer = struct {
                             const init = try l.expr(out, init_inst);
                             try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(n), @backingInt(init.toOptional())));
                             if (l.mayHaveEffect(init_inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
-                            continue;
+                            return;
                         }
                         // A loop called once, its value bound here: the
                         // loop, whose exits write the name (§9).
@@ -11716,9 +12368,9 @@ pub const Lowerer = struct {
                             if (!l.isIdentOf(value, into)) {
                                 try out.append(l.scratch, try l.add(.assign_stmt, p, (try l.ident(into, p)).int(), value.int()));
                             }
-                            continue;
+                            return;
                         }
-                        if (try l.boundLoop(out, value_inst, .{ .assign = n }, if (named_before) &.{} else &.{payload.local})) continue;
+                        if (try l.boundLoop(out, value_inst, .{ .assign = n }, if (named_before) &.{} else &.{payload.local})) return;
                         // `--release`: a `case` whose value is bound writes
                         // the binding itself, declared a `let`, rather than
                         // a temporary the binding then copies.
@@ -11727,7 +12379,7 @@ pub const Lowerer = struct {
                         // binding of its object (`settleStores`).
                         const value = try l.settleStores(out, try l.expr(out, value_inst), p);
                         l.case_into = .{};
-                        if (l.isIdentOf(value, n)) continue;
+                        if (l.isIdentOf(value, n)) return;
                         // `--release`: a binding of a name nothing
                         // reassigns — `y = Js.to x` — is that name, as a
                         // parameter passed one is (`enterInline`).
@@ -11735,13 +12387,13 @@ pub const Lowerer = struct {
                             !l.isMutable(value) and !named_before and payload.local < l.local_names.len)
                         {
                             l.local_names[payload.local] = @fromBackingInt(@intCast(l.b.dataOf(value).lhs));
-                            continue;
+                            return;
                         }
                         try l.constDecl(out, n, value, p);
                         // Read by nothing or not, a binding that may have an
                         // effect is evaluated: the release optimiser keeps it.
                         if (l.mayHaveEffect(value_inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
-                        continue;
+                        return;
                     }
                     // A `let_def` with parameters is already its own hoisted
                     // `function` (§8's cases table), so the loop is
@@ -11762,7 +12414,7 @@ pub const Lowerer = struct {
                     // value is a statement*).
                     if (l.bir.instTag(@fromBackingInt(@intCast(d.lhs))) == .pat_wild) {
                         try l.discard(out, @fromBackingInt(@intCast(d.rhs)), p);
-                        continue;
+                        return;
                     }
                     // `( a, b ) = <a loop called once>`: the loop, whose
                     // exits write each element into its name (§9).
@@ -11770,19 +12422,15 @@ pub const Lowerer = struct {
                         // Which names are new, asked before they are made.
                         const locals = try l.tupleLocals(@fromBackingInt(@intCast(d.lhs)));
                         if (try l.tupleNames(@fromBackingInt(@intCast(d.lhs)))) |names| {
-                            if (try l.boundLoop(out, @fromBackingInt(@intCast(d.rhs)), .{ .tuple = names }, locals)) continue;
+                            if (try l.boundLoop(out, @fromBackingInt(@intCast(d.rhs)), .{ .tuple = names }, locals)) return;
                         }
                     }
                     const value = try l.expr(out, @fromBackingInt(@intCast(d.rhs)));
-                    const before = out.items.len;
-                    const subject = try l.bindSubject(out, value, p);
                     // `let _ = <an impure call>` is written for its effect, and a
                     // pattern whose names nothing reads evaluates its right-hand
                     // side all the same: the release optimiser keeps the subject
                     // (transparent-effects-proposal.md §16.5).
-                    if (out.items.len == before + 1 and l.mayHaveEffect(@fromBackingInt(@intCast(d.rhs)))) {
-                        try l.effect_keep.append(l.scratch, out.items[before]);
-                    }
+                    const subject = try l.bindSubjectOf(out, value, @fromBackingInt(@intCast(d.rhs)), p);
                     try l.bindings(out, @fromBackingInt(@intCast(d.lhs)), subject);
                 },
                 else => {},
@@ -12321,7 +12969,7 @@ pub const Lowerer = struct {
         }
         const jumps = try l.scratch.create(Loop.Jumps);
         jumps.* = .{};
-        var loop: Loop = .{ .label = .none, .self = .{ .top = index }, .evidence = 0, .slots = slots, .jumps = jumps, .exit = exit };
+        var loop: Loop = .{ .label = .none, .self = .{ .top = index }, .evidence = 0, .slots = slots, .jumps = jumps, .exit = exit, .fresh_slots = true };
         if (!l.markTails(l.bodyOf(index), &loop) or loop.builds) return null;
         // Where the value is bound or discarded, the call is no shorter
         // than the copies: the loop is taken in whatever its arguments are.
@@ -12807,6 +13455,23 @@ pub const Lowerer = struct {
         return l.ident(n, p);
     }
 
+    /// `bindSubject` for `value`, lowered from `source`: the `const` it
+    /// writes is listed in `effect_keep` when `source` may be impure or
+    /// suspend. Any read of a bound subject is one a later pass may take
+    /// away — specialisation folds a tag test from what the callee is known
+    /// to return, and then nothing reads the name — and the release
+    /// optimiser drops an unread binding it was not told to keep, the call
+    /// and its effect with it (`backend.md` §9 item 1, `language.md` §6). A
+    /// subject is kept for what evaluating it does, never for whether
+    /// anything is left to read it.
+    fn bindSubjectOf(l: *Lowerer, out: *StmtList, value: Node.Index, source: Inst.Index, p: u32) !Node.Index {
+        const before = out.items.len;
+        const bound = try l.bindSubject(out, value, p);
+        if (out.items.len > before and l.mayHaveEffect(source))
+            try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
+        return bound;
+    }
+
     /// An atom, or a field read of one: evaluating it changes nothing and
     /// cannot throw, since every beni value is initialised before it is
     /// read and a field of a well-typed value exists.
@@ -12939,7 +13604,7 @@ pub const Lowerer = struct {
                 if (literalCondFan(c.tree)) |fan| {
                     if (fan.edgeCount() > 1 and !l.isRead(c.roots[0])) {
                         const roots = try l.scratch.dupe(Node.Index, c.roots);
-                        roots[0] = try l.bindSubject(out, roots[0], c.p);
+                        roots[0] = try l.bindSubjectOf(out, roots[0], @fromBackingInt(@intCast(l.bir.instData(inst).lhs)), c.p);
                         c.roots = roots;
                     }
                 }
@@ -13129,7 +13794,7 @@ pub const Lowerer = struct {
             } else if (reads == 1 and !spread)
                 value
             else
-                try l.bindSubject(out, value, p);
+                try l.bindSubjectOf(out, value, source, p);
         }
 
         var shared: std.ArrayList(u32) = .empty;
@@ -14767,9 +15432,9 @@ pub const Lowerer = struct {
             const root = st.built.rootAt(at.int()) orelse return .{ .function, null };
             return .{ if (lets) .function else .markup, root };
         };
-        if (l.bir.instTag(at) != .markup) return .{ .function, null };
-        const st = l.mk orelse return .{ .function, null };
-        const root = st.built.rootAt(at.int()) orelse return .{ .function, null };
+        // A body whose result is a `let` naming a root is that root (*A
+        // markup value*): its `let`s are bound as the `view` is entered.
+        const root = l.resultRoot(at) orelse return .{ .function, null };
         return .{ if (at == body) .markup else .function, root };
     }
 
@@ -14789,25 +15454,31 @@ pub const Lowerer = struct {
         return null;
     }
 
-    /// The first `let` of `view`'s body that its root does not take, its
-    /// markup reads, and may have an effect (version 1.10), or null.
+    /// The first `let` of `view`'s body that its root does not take, that
+    /// is no statement, and whose value may have an effect or throw, or null.
     fn effectfulViewLet(l: *Lowerer, pc: *const ProgramCall) Allocator.Error!?Inst.Index {
-        const st = l.mk orelse return null;
         const function = l.fieldFunction(pc, pc.view) orelse return null;
-        _, const root_index = l.programShape(pc.view);
-        const root = st.built.tree.root(root_index orelse return null);
         const saved = try l.enterDecl(function.decl);
         defer l.leaveDecl(saved);
+        // `browser-inline.md` §8.2, amended 2026-11-23: every binding function
+        // that enters the `view` evaluates such a `let` (`programViewEnter`),
+        // so only one whose value is pure and total is accepted — evaluated
+        // once or n times, it cannot be told apart. A `let` the root takes
+        // and a statement are the lowering's to place.
         var at = function.body;
         while (l.bir.instTag(at) == .let) : (at = @fromBackingInt(@intCast(l.bir.instData(at).rhs))) {
             for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(at).lhs))), Inst.Index)) |def| {
-                if (l.bir.instTag(def) != .let_def or l.markupMovedLet(def)) continue;
                 const rhs: Inst.Index = @fromBackingInt(@intCast(l.bir.instData(def).rhs));
-                if (!l.mayHaveEffect(rhs)) continue;
-                const local = l.bir.extraData(@fromBackingInt(@intCast(l.bir.instData(def).lhs)), Bir.LetDef).local;
-                for (0..root.inputs.len) |j| {
-                    if (st.built.values[root.inputs.start + j].capture == local) return def;
+                switch (l.bir.instTag(def)) {
+                    .let_def => {
+                        if (l.markupMovedLet(def)) continue;
+                        const payload = l.bir.extraData(@fromBackingInt(@intCast(l.bir.instData(def).lhs)), Bir.LetDef);
+                        if (payload.params_end != payload.params_start or l.bir.instTag(rhs) == .lambda) continue;
+                    },
+                    .let_pattern => if (l.bir.instTag(@fromBackingInt(@intCast(l.bir.instData(def).lhs))) == .pat_wild) continue,
+                    else => continue,
                 }
+                if (!l.instSafeMode(rhs, true)) return def;
             }
         }
         return null;
@@ -14832,6 +15503,7 @@ pub const Lowerer = struct {
         l.program_now = saved_shape;
         const update, _ = l.programShape(pc.update);
         const program: beni_markup.Program = .{
+            .update_context = if (pc.direct) |direct| direct.update_context else true,
             .constructor = pc.constructor,
             .record = pc.record,
             .view = if (pc.record) view else .computed,
@@ -14855,7 +15527,7 @@ pub const Lowerer = struct {
         // wherever the root's values are, so as many times as the lowering
         // evaluates them; refused rather than drawn again by each.
         if (program.view_lets) if (try l.effectfulViewLet(pc)) |def| {
-            try l.report(.not_implemented, def, "This `let` of `view` may have an effect, and its markup reads it: `{s}` evaluates such a `let` wherever the markup's values are evaluated, which is not once per message (`docs/design/browser-direct.md` §5.4, §8.4). Write the call where the markup reads it, or build this program with `--platform=browser-tea`.", .{st.lowering.name});
+            try l.report(.not_implemented, def, "A limit of the compiler: this `let` of `view` is a pattern, or a binding that something besides the markup's holes reads — a statement, a `For`'s row, another such `let` — and its value may have an effect or throw: `{s}` evaluates such a `let` in every binding function that enters the `view`, which is not once per pass (`docs/design/browser-inline.md` §8.2; §5, class 1). Bind the value with a plain `let` the markup reads, or write the call where the markup reads it, or build this program with `--platform=browser-tea`.", .{st.lowering.name});
             return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         };
         // Each lowering of the call evaluates `init` once: a declaration
@@ -14914,15 +15586,24 @@ pub const Lowerer = struct {
         defer l.case_depth = depth;
         const outer = l.enterFunction(false);
         defer l.leaveFunction(outer);
-        const saved = try l.enterDecl(pc.record_decl);
+        const staged_function = if (pc.staged_command != null) l.fieldFunction(pc, init) else null;
+        const saved = try l.enterDecl(if (staged_function) |function| function.decl else pc.record_decl);
         defer l.leaveDecl(saved);
         // A function of `⊤` takes no JavaScript argument (`backend.md` §6, *A
         // parameter of type `()`*).
         // A lambda evaluated as its body: what the ownership pass hoists at
         // the lambda — a read of a record it captures, a page's value
         // (`prerender.md` §8.4) — is bound first (§31.14).
+        const saved_command = l.staged_command_now;
+        l.staged_command_now = pc.staged_command;
+        defer l.staged_command_now = saved_command;
         if (body != null) try l.placeHoistsOnce(&stmts, init);
-        const value = if (body) |b| try l.expr(&stmts, b) else try l.call(try l.expr(&stmts, init), args, p);
+        const value = if (staged_function != null and l.bir.instTag(init) == .top) blk: {
+            const function = staged_function.?;
+            const record = try l.functionOf(0, .none, function.params, function.body, false);
+            const arrow = try l.add(.arrow, p, @backingInt(record), Node.Data.unused);
+            break :blk try l.call(arrow, args, p);
+        } else if (body) |b| try l.expr(&stmts, b) else try l.call(try l.expr(&stmts, init), args, p);
         // Bound to a name, which `--release` keeps though nothing reads it
         // when `init` may have an effect — a throw that stops the page, a
         // `Debug.log` — as it keeps any such binding (`backend.md` §9). A
@@ -15121,19 +15802,33 @@ pub const Lowerer = struct {
             else => return true,
         };
         var verdicts = try l.newVerdicts();
-        const at: At = .{ .m = l.in.module, .inst = field };
-        const found: Effect = switch (l.bir.instTag(field)) {
-            .lambda => try l.effectOf(l.ownFrame(), @fromBackingInt(@intCast(l.bir.instData(field).rhs)), &verdicts),
-            .top => try l.namedEffect(l.ownFrame(), l.bir.instData(field).lhs, at, &verdicts),
-            .ext_value => blk: {
-                const d = l.bir.instData(field);
-                const m: Graph.Index = @fromBackingInt(@intCast(d.lhs));
-                const f = l.followed(m) orelse break :blk .{ .unread = at };
-                const decl = l.in.provenance[m.int()].valueDecl(d.rhs) orelse break :blk .{ .unread = at };
-                break :blk try l.namedEffect(f, decl.int(), at, &verdicts);
-            },
-            else => .{ .unread = at },
-        };
+        var found = try l.fieldEffect(field, &verdicts);
+        if (part == .init and pc.constructor != 0 and found != .none and found != .debug) {
+            const proof = try l.stagedInitEffect(field, &verdicts);
+            if (proof != null and (proof.? == .none or proof.? == .debug)) {
+                found = proof.?;
+            } else {
+                // This second walk is diagnostic only: ignoring recognized
+                // construction never makes an unproved init acceptable.
+                var eager = try l.newVerdicts();
+                eager.command_diagnostic = true;
+                found = try l.fieldEffect(field, &eager);
+                if (found == .none or found == .debug) {
+                    if (try l.constantRead(l.ownFrame(), field, &eager)) |read| {
+                        found = .{ .site = read };
+                    } else {
+                        try l.report(.not_implemented, field,
+                            \\A limit of the compiler: this init constructs a command, but the build cannot
+                            \\prove that its client-only metadata is separate from the initial model.
+                            \\Write an inline init or a local named init returning a pair of a pure model
+                            \\and Cmd.none, Cmd.perform, or Cmd.batch of a literal list. Command metadata
+                            \\must not be inspected to choose the model (`docs/design/prerender.md` §3.1).
+                        , .{});
+                        return false;
+                    }
+                }
+            }
+        }
         switch (found) {
             .none, .debug => {
                 const read = try l.constantRead(l.ownFrame(), field, &verdicts) orelse return true;
@@ -15173,13 +15868,149 @@ pub const Lowerer = struct {
     /// value whose code the build cannot read.
     const Effect = union(enum) { none, debug, site: At, unread: At };
 
+    fn fieldEffect(l: *Lowerer, field: Inst.Index, verdicts: *Verdicts) Allocator.Error!Effect {
+        const at: At = .{ .m = l.in.module, .inst = field };
+        return switch (l.bir.instTag(field)) {
+            .lambda => l.effectOf(l.ownFrame(), @fromBackingInt(@intCast(l.bir.instData(field).rhs)), verdicts),
+            .top => l.namedEffect(l.ownFrame(), l.bir.instData(field).lhs, at, verdicts),
+            .ext_value => blk: {
+                const d = l.bir.instData(field);
+                const m: Graph.Index = @fromBackingInt(@intCast(d.lhs));
+                const frame = l.followed(m) orelse break :blk .{ .unread = at };
+                const decl = l.in.provenance[m.int()].valueDecl(d.rhs) orelse break :blk .{ .unread = at };
+                break :blk try l.namedEffect(frame, decl.int(), at, verdicts);
+            },
+            else => .{ .unread = at },
+        };
+    }
+
     /// A declaration's `Effect`, once walked: `visiting` while its body is,
     /// so a recursive call finds no effect the walk has not met already.
     const Purity = union(enum) { unknown, visiting, done: Effect };
 
     /// Per module, its declarations' `Purity`, each module's made the first
     /// time the walk enters it.
-    const Verdicts = struct { per: [][]Purity };
+    const Verdicts = struct { per: [][]Purity, command_diagnostic: bool = false };
+
+    const StagedConstructor = enum { none, perform, batch, after_render };
+
+    /// Resolve against the selected lowering's actual platform module and
+    /// declaration. An app module or alias merely spelled Cmd is no proof.
+    fn stagedConstructor(l: *Lowerer, inst: Inst.Index) Allocator.Error!?StagedConstructor {
+        return l.stagedConstructorIn(l.ownFrame(), inst);
+    }
+
+    fn stagedConstructorIn(l: *Lowerer, frame: CodeFrame, inst: Inst.Index) Allocator.Error!?StagedConstructor {
+        const effects = l.mk.?.lowering.effects orelse return null;
+        if (!effects.command_context) return null;
+        const module = l.in.graph.find(.platform, try l.interner.getOrPut(l.gpa, effects.cmd)) orelse return null;
+        const d = frame.b.instData(inst);
+        const decl = switch (frame.b.instTag(inst)) {
+            .top => if (module == frame.m) d.lhs else return null,
+            .ext_value => if (d.lhs == module.int())
+                (l.in.provenance[module.int()].valueDecl(d.rhs) orelse return null).int()
+            else
+                return null,
+            else => return null,
+        };
+        const bir = if (module == l.in.module) l.bir else l.in.birs[module.int()];
+        const value_name = l.text(bir.symbol(bir.decls[decl].name));
+        if (std.mem.eql(u8, value_name, "none")) return .none;
+        if (std.mem.eql(u8, value_name, "perform")) return .perform;
+        if (std.mem.eql(u8, value_name, "batch")) return .batch;
+        if (effects.after_render and std.mem.eql(u8, value_name, "afterRender")) return .after_render;
+        return null;
+    }
+
+    /// Only these construction shapes introduce client-only metadata.
+    /// Every eager argument is checked normally; a lambda's body stays
+    /// deferred, while its captured constants are checked by constantRead.
+    fn stagedCommandEffect(l: *Lowerer, root: Inst.Index, verdicts: *Verdicts, depth: u32) Allocator.Error!?Effect {
+        if (depth == 0) return null;
+        if (try l.stagedConstructor(root)) |kind| {
+            if (kind == .none) return @as(Effect, .none);
+            return null;
+        }
+        if (l.bir.instTag(root) != .call) return null;
+        const d = l.bir.instData(root);
+        const kind = (try l.stagedConstructor(@fromBackingInt(@intCast(d.lhs)))) orelse return null;
+        const args = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+        if (args.len != 1) return null;
+        switch (kind) {
+            .none => return null,
+            .perform, .after_render => return try l.effectOf(l.ownFrame(), args[0], verdicts),
+            .batch => {
+                if (l.bir.instTag(args[0]) != .list) return null;
+                var debug = false;
+                for (l.bir.extraSlice(Bir.inlineRange(l.bir.instData(args[0])), Inst.Index)) |command| {
+                    const effect = (try l.stagedCommandEffect(command, verdicts, depth - 1)) orelse return null;
+                    switch (effect) {
+                        .none => {},
+                        .debug => debug = true,
+                        else => return effect,
+                    }
+                }
+                return if (debug) .debug else .none;
+            },
+        }
+    }
+
+    /// A structural phase split: pure eager lets and model, followed by
+    /// a recognized command in the pair's second slot. Nothing can inspect
+    /// its metadata to select the model. Other shapes retain the ordinary
+    /// refusal; this never exempts an arbitrary function returning Cmd.
+    fn stagedInitEffect(l: *Lowerer, field: Inst.Index, verdicts: *Verdicts) Allocator.Error!?Effect {
+        const pc = l.program_now.?;
+        const function = l.fieldFunction(pc, field) orelse return null;
+        if (l.bir.instTag(field) == .top and Convention.ofDecl(l.in.dispatch, l.bir, function.decl).evidence != 0) return null;
+        var root = function.body;
+        while (l.bir.instTag(root) == .let) {
+            const d = l.bir.instData(root);
+            for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.lhs))), Inst.Index)) |def| {
+                const dd = l.bir.instData(def);
+                if (l.bir.instTag(def) == .let_def) {
+                    const ld = l.bir.extraData(@fromBackingInt(@intCast(dd.lhs)), Bir.LetDef);
+                    if (ld.params_start != ld.params_end) continue;
+                }
+                switch (l.bir.instTag(def)) {
+                    .let_def, .let_pattern, .let_stmt => switch (try l.effectOf(l.ownFrame(), @fromBackingInt(@intCast(dd.rhs)), verdicts)) {
+                        .none, .debug => {},
+                        else => |effect| return effect,
+                    },
+                    else => {},
+                }
+            }
+            root = @fromBackingInt(@intCast(d.rhs));
+        }
+        if (l.bir.instTag(root) != .tuple) return null;
+        const pair = l.bir.extraSlice(Bir.inlineRange(l.bir.instData(root)), Inst.Index);
+        if (pair.len != 2) return null;
+        switch (try l.effectOf(l.ownFrame(), pair[0], verdicts)) {
+            .none, .debug => {},
+            else => |effect| return effect,
+        }
+        const command = (try l.stagedCommandEffect(pair[1], verdicts, 64)) orelse return null;
+        if (command != .none and command != .debug) return command;
+        l.program_now.?.staged_command = pair[1];
+        return command;
+    }
+
+    /// Eliminate the proved metadata construction while preserving eager
+    /// argument evaluation (including Debug), in its written order.
+    fn eraseStagedCommand(l: *Lowerer, out: *StmtList, root: Inst.Index) Allocator.Error!Node.Index {
+        const p = l.pos(root);
+        if (l.bir.instTag(root) == .call) {
+            const d = l.bir.instData(root);
+            const kind = (try l.stagedConstructor(@fromBackingInt(@intCast(d.lhs)))).?;
+            const args = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+            if (kind == .perform or kind == .after_render) {
+                try l.discard(out, args[0], p);
+            } else if (kind == .batch) {
+                for (l.bir.extraSlice(Bir.inlineRange(l.bir.instData(args[0])), Inst.Index)) |command| _ = try l.eraseStagedCommand(out, command);
+            }
+        }
+        return l.nullNode(p);
+    }
 
     /// A module the walk reads code in: its `Bir` and the checker's table.
     const CodeFrame = struct { m: Graph.Index, b: *const Bir, dispatch: *const Dispatch };
@@ -15271,9 +16102,34 @@ pub const Lowerer = struct {
     fn calleeEffect(l: *Lowerer, f: CodeFrame, d: u32, at: At, verdicts: *Verdicts) Allocator.Error!Effect {
         if (d >= f.b.decls.len or f.b.decls[d].body.unwrap() == null or !callRunsBody(f, d)) return .{ .site = at };
         return switch (try l.declEffect(f, d, verdicts)) {
-            .none => .{ .site = at },
+            .none => if (verdicts.command_diagnostic) .none else .{ .site = at },
             .debug => .debug,
             else => |e| e,
+        };
+    }
+
+    /// `calleeEffect` of value `value` of module `m`, when the walk follows
+    /// `m`'s code (`followed`); else the call at `at` is the effect.
+    fn extCalleeEffect(l: *Lowerer, m: Graph.Index, value: u32, at: At, verdicts: *Verdicts) Allocator.Error!Effect {
+        const other = l.followed(m) orelse return .{ .site = at };
+        const decl = l.in.provenance[m.int()].valueDecl(value) orelse return .{ .site = at };
+        return l.calleeEffect(other, decl.int(), at, verdicts);
+    }
+
+    /// The `Effect` of the method call or operator at `at` that the checker
+    /// says may be impure (§3.1, amended for #1247): the function the
+    /// dispatch resolves to (`Dispatch.calleeOf`) answers it, as a call of
+    /// it does (`calleeEffect`), when that is a top-level function of the
+    /// module of `at` or of an app's or a platform's module. The evidence
+    /// the call passes is a parameter of that function, and a call of it
+    /// there is a `param` term, the effect at that call. Any other target —
+    /// evidence of the code `at` is in, a field, a derived function, a
+    /// codec, a function of core — is the effect at the call.
+    fn dispatchEffect(l: *Lowerer, f: CodeFrame, at: At, verdicts: *Verdicts) Allocator.Error!Effect {
+        return switch (f.dispatch.calleeOf(at.inst) orelse return .{ .site = at }) {
+            .top => |t| l.calleeEffect(f, t.decl.int(), at, verdicts),
+            .ext => |t| l.extCalleeEffect(t.module, @backingInt(t.value), at, verdicts),
+            else => .{ .site = at },
         };
     }
 
@@ -15292,8 +16148,9 @@ pub const Lowerer = struct {
     /// The `Effect` of evaluating `root`, of `f`'s module: the checker's
     /// answer at each call that may be impure, except that a call of
     /// `Debug`'s is `Debug`'s and a call of a function of the app's or a
-    /// platform's modules is answered by that function's body, in its own
-    /// module (`calleeEffect`). A top-level constant of those modules is
+    /// platform's modules, or a method call or an operator dispatched to
+    /// one (`dispatchEffect`), is answered by that function's body, in its
+    /// own module (`calleeEffect`). A top-level constant of those modules is
     /// evaluated where its module loads, in the build as in the browser:
     /// its body's effect is the read's. The body of a function a value
     /// makes is not evaluated where it is made — a lambda, a `let` of a
@@ -15310,7 +16167,12 @@ pub const Lowerer = struct {
             switch (b.instTag(at)) {
                 .lambda => continue,
                 .let => {
-                    for (b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.lhs))), Inst.Index)) |def| {
+                    try stack.append(l.scratch, @fromBackingInt(@intCast(d.rhs)));
+                    const definitions = b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.lhs))), Inst.Index);
+                    var next_definition = definitions.len;
+                    while (next_definition != 0) {
+                        next_definition -= 1;
+                        const def = definitions[next_definition];
                         const dd = b.instData(def);
                         switch (b.instTag(def)) {
                             .let_def => {
@@ -15322,23 +16184,20 @@ pub const Lowerer = struct {
                             else => {},
                         }
                     }
-                    try stack.append(l.scratch, @fromBackingInt(@intCast(d.rhs)));
                     continue;
                 },
                 .call => {
+                    const callee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
+                    const construction = if (verdicts.command_diagnostic) try l.stagedConstructorIn(f, callee) else null;
                     const site = f.dispatch.effectAt(at);
-                    if (site.impure or site.own != .no) {
+                    if (construction == null and (site.impure or site.own != .no)) {
                         if (site.own != .no) return .{ .site = here_at };
-                        const callee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
                         const cd = b.instData(callee);
                         const e: Effect = switch (b.instTag(callee)) {
-                            .ext_value => blk: {
-                                if (debug != null and cd.lhs == debug.?.int()) break :blk .debug;
-                                const m: Graph.Index = @fromBackingInt(@intCast(cd.lhs));
-                                const other = l.followed(m) orelse break :blk .{ .site = here_at };
-                                const decl = l.in.provenance[m.int()].valueDecl(cd.rhs) orelse break :blk .{ .site = here_at };
-                                break :blk try l.calleeEffect(other, decl.int(), here_at, verdicts);
-                            },
+                            .ext_value => if (debug != null and cd.lhs == debug.?.int())
+                                .debug
+                            else
+                                try l.extCalleeEffect(@fromBackingInt(@intCast(cd.lhs)), cd.rhs, here_at, verdicts),
                             .top => try l.calleeEffect(f, cd.lhs, here_at, verdicts),
                             else => .{ .site = here_at },
                         };
@@ -15349,9 +16208,19 @@ pub const Lowerer = struct {
                         }
                     }
                 },
+                // A method call or an operator: the function the dispatch
+                // resolves to answers it, as a call of it (§3.1, amended
+                // for #1247).
                 .method_call, .type_dispatch => {
                     const site = f.dispatch.effectAt(at);
-                    if (site.impure or site.own != .no) return .{ .site = here_at };
+                    if (site.impure or site.own != .no) {
+                        if (site.own != .no) return .{ .site = here_at };
+                        switch (try l.dispatchEffect(f, here_at, verdicts)) {
+                            .none => {},
+                            .debug => saw_debug = true,
+                            else => |e| return e,
+                        }
+                    }
                 },
                 // A constant read: evaluated where the module loads, in the
                 // build as in the browser, so its effect is this read's.
@@ -15563,11 +16432,23 @@ pub const Lowerer = struct {
         // A top-level function: this module's, by its name, or another
         // module's that its interface exports, imported as any reference to
         // it is.
-        if (start.kind == .top and (here or start.value != std.math.maxInt(u32))) {
+        if (start.kind == .top) {
             const f = if (here)
                 try l.ident(try l.topNameChoosing(start.decl, .no), p)
-            else
-                try l.ident(try l.externalNameChoosing(@fromBackingInt(@intCast(start.module)), start.value, .no), p);
+            else if (start.value != std.math.maxInt(u32))
+                try l.ident(try l.externalNameChoosing(@fromBackingInt(@intCast(start.module)), start.value, .no), p)
+            else blk: {
+                const module: Graph.Index = @fromBackingInt(@intCast(start.module));
+                const bir = l.in.birs[start.module];
+                const base = bir.symbol(bir.decls[start.decl].name);
+                if (l.in.live) |live| try l.requireLive(live.decl(module, start.decl), l.text(base));
+                break :blk try l.ident(try l.neededName(.{ .module = module, .base = base.toOptional() }), p);
+            };
+            if (!here and start.value == std.math.maxInt(u32)) {
+                const module: Graph.Index = @fromBackingInt(@intCast(start.module));
+                const bir = l.in.birs[start.module];
+                try l.needName(.{ .module = module, .base = bir.symbol(bir.decls[start.decl].name).toOptional() });
+            }
             return try l.call(f, &.{send}, p);
         }
         // A lambda of another module, which that module lifts
@@ -15910,7 +16791,7 @@ pub const Lowerer = struct {
                 const keys = l.directKeys();
                 if (key >= keys.len or m.field >= params.len) return null;
                 const s = l.directSteps(key);
-                if (!(s.len == 1 and s[0].named and keys[key].params == params.len)) return null;
+                if (!(s.len == 1 and s[0].named and !keys[key].message and keys[key].params == params.len)) return null;
                 subject = try l.ident(params[m.field], p);
                 steps = m.steps;
             },
@@ -16088,11 +16969,18 @@ pub const Lowerer = struct {
         // out unless code names it after all (`wanted`, then refused as a
         // markup value, as before).
         if (l.in.markup) |mk| if (mk.lowering.no_markup_values != null) for (l.bir.decls, 0..) |dc, i| {
-            if (dc.kind != .value or dc.params == 0) continue;
+            // A constant whose body is markup too (`browser-inline.md` §8.2,
+            // amended 2026-11-23, *A markup value*): a function of no
+            // parameter.
+            if (dc.kind != .value) continue;
             if (l.in.public_roots and dc.is_pub) continue;
             var body = dc.body.unwrap() orelse continue;
             while (l.bir.instTag(body) == .let) body = @fromBackingInt(@intCast(l.bir.instData(body).rhs));
-            if (l.bir.instTag(body) != .markup) continue;
+            // And one whose body is an `if` or a `case` with markup in an arm
+            // (§8.4, amended 2026-11-23, #2498): written where a hole calls
+            // it (`Callee.Refusal.branch`), or, named by code, lowered as
+            // before.
+            if (l.bir.instTag(body) != .markup and !(l.bir.instTag(body) == .local and l.resultRoot(body) != null) and !try l.caseOfMarkup(body)) continue;
             if (l.consumed.len == 0) {
                 l.consumed = try l.scratch.alloc(bool, l.bir.decls.len);
                 @memset(l.consumed, false);
@@ -16117,6 +17005,22 @@ pub const Lowerer = struct {
             }
             l.consumed[vp.decl] = true;
         }
+    }
+
+    /// Whether `body` is an `if` or a `case` some arm of which, past its
+    /// `let`s, is markup written there: a helper `chainOfRef` calls a
+    /// branch (`Callee.Refusal.branch`) whose markup only a hole's call
+    /// writes.
+    fn caseOfMarkup(l: *Lowerer, body: Inst.Index) Allocator.Error!bool {
+        if (l.bir.instTag(body) != .case) return false;
+        var bodies: std.ArrayList(Inst.Index) = .empty;
+        try l.flattenArms(body, &bodies);
+        for (bodies.items) |b| {
+            var at = b;
+            while (l.bir.instTag(at) == .let) at = @fromBackingInt(@intCast(l.bir.instData(at).rhs));
+            if (l.bir.instTag(at) == .markup) return true;
+        }
+        return false;
     }
 
     /// The root a view piece's declaration's body is, past its `let`s.
@@ -16525,7 +17429,7 @@ pub const Lowerer = struct {
             const v: Inst.Index = @fromBackingInt(c.value);
             const value = switch (fb.instTag(v)) {
                 .int, .float => try l.numberNode(fb.bytes(v), p),
-                .string => try l.stringNode(fb.bytes(v), p),
+                .string => if (r.fn_module == l.in.module.int()) try l.privateWorkerString(fb.bytes(v), p) else try l.stringNode(fb.bytes(v), p),
                 .ext_ctor => value: {
                     const d = fb.instData(v);
                     const module: Graph.Index = @fromBackingInt(@intCast(d.lhs));
@@ -16690,6 +17594,26 @@ pub const Lowerer = struct {
         return value;
     }
 
+    /// `cx.programPieceWrap`: `msg` under the constructor of each map around
+    /// hole `node`, the innermost first; null when a map is not a
+    /// constructor of one field.
+    fn programPieceWrap(l: *Lowerer, node: beni_markup.Node.Index, msg: Node.Index) Allocator.Error!?Node.Index {
+        const p = l.mk.?.pos;
+        const found = l.holePiece(node) orelse return null;
+        var value = msg;
+        var k = found.chain.maps.len;
+        while (k > 0) {
+            k -= 1;
+            // A constructor alone, which `ctorShaped` gives only for one of
+            // one field (`pieceLayers`' rule).
+            const shape = l.ctorShaped(found.chain.maps[k]) orelse return null;
+            if (shape.args.len != 0) return null;
+            const rt = l.ctorRepOf(shape.ctor) orelse return null;
+            value = try l.ctorValue(rt[0], rt[1], &.{value}, p);
+        }
+        return value;
+    }
+
     /// The interface row of this module's constructor `index`, by name.
     fn ownCtorRow(l: *Lowerer, index: u32) u32 {
         if (l.in.module.int() >= l.in.interfaces.len or index >= l.bir.ctors.len) return Direct.Ctor.none;
@@ -16719,6 +17643,9 @@ pub const Lowerer = struct {
         /// other step splits a prefix of it.
         leaf: Direct.Step,
         fields: []const Node.Index,
+        /// The message itself, for a key that takes it from its root
+        /// (`Program.Key.message`): a part read whole is read from it.
+        root: ?Node.Index = null,
         /// `(declaration, local, depth)`: the local of that declaration
         /// holds the message's part at the leaf path's first `depth`
         /// accesses — 0 the message, `leaf.access.len` the leaf's value.
@@ -16764,10 +17691,26 @@ pub const Lowerer = struct {
         defer l.case_depth = depth;
         const outer = l.enterFunction(false);
         defer l.leaveFunction(outer);
-        const nodes = try l.scratch.alloc(Node.Index, fields.len);
-        for (nodes, fields) |*n, f| n.* = try l.ident(f, p);
         const steps = l.directSteps(key);
         const leaf = steps[steps.len - 1];
+        // A key that takes the message from its root (`Program.Key.message`,
+        // version 1.35) reads its leaf's fields, and each part a branch reads
+        // whole, from the message (`browser-inline.md` §8.4, amended
+        // 2026-11-23).
+        const root: ?Node.Index = if (l.directKeys()[key].message) try l.ident(fields[0], p) else null;
+        const nodes = if (root) |msg| leaf: {
+            const subject = try l.dispatchSubject(msg, leaf.access);
+            if (!leaf.named) break :leaf try l.scratch.dupe(Node.Index, &.{subject});
+            const rt = l.directCtor(leaf.ctor) orelse break :leaf try l.scratch.dupe(Node.Index, &.{});
+            const n = l.directArity(leaf.ctor) orelse 0;
+            const out = try l.scratch.alloc(Node.Index, n);
+            for (out, 0..) |*o, i| o.* = try l.ctorField(subject, rt[0], @intCast(i), p);
+            break :leaf out;
+        } else nodes: {
+            const out = try l.scratch.alloc(Node.Index, fields.len);
+            for (out, fields) |*n, f| n.* = try l.ident(f, p);
+            break :nodes out;
+        };
         for (steps) |s| {
             const prefix = s.access.len <= leaf.access.len and for (s.access, leaf.access[0..s.access.len]) |a, b| {
                 if (!std.meta.eql(a, b)) break false;
@@ -16782,7 +17725,7 @@ pub const Lowerer = struct {
                 return null;
             }
         }
-        var mt: MsgTrack = .{ .steps = steps, .leaf = leaf, .fields = nodes };
+        var mt: MsgTrack = .{ .steps = steps, .leaf = leaf, .fields = nodes, .root = root };
         const saved = try l.enterDecl(function.decl);
         defer l.leaveDecl(saved);
         try l.bindParam(&stmts, function.params[1], model);
@@ -16837,6 +17780,8 @@ pub const Lowerer = struct {
     /// a branch that reads it whole is handed (D-e).
     fn heldValue(l: *Lowerer, mt: *MsgTrack, depth: u32, p: u32) Allocator.Error!?Node.Index {
         const path = mt.leaf.access;
+        // The message the handler was handed: the part is read from it.
+        if (mt.root) |msg| return try l.dispatchSubject(msg, path[0..depth]);
         if (depth == path.len) {
             if (!mt.leaf.named) return if (mt.fields.len == 1) mt.fields[0] else null;
             const rt = l.directCtor(mt.leaf.ctor) orelse return null;
@@ -16930,17 +17875,24 @@ pub const Lowerer = struct {
                             if (!l.sameCtor(@fromBackingInt(@intCast(pd.lhs)), ctor)) continue;
                             const subs = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(pd.rhs))), Inst.Index);
                             // Taken only when every field pattern is one this
-                            // binds: a variable, or nothing.
+                            // binds: a variable, or nothing. Off the leaf
+                            // path, a variable binds the field read from the
+                            // message, for a key handed the message
+                            // (`Program.Key.message`).
                             for (subs, 0..) |sub, i| switch (l.bir.instTag(sub)) {
                                 .pat_var => if (leaf) {
                                     if (i >= mt.fields.len) return null;
-                                } else if (i != next_field.?) return null,
+                                } else if (i != next_field.? and (mt.root == null or l.directCtor(ctor) == null)) return null,
                                 .pat_wild, .pat_unit => {},
                                 else => return null,
                             };
                             for (subs, 0..) |sub, i| if (l.bir.instTag(sub) == .pat_var) {
                                 if (leaf) {
                                     try l.bindParam(out, sub, mt.fields[i]);
+                                } else if (i != next_field.?) {
+                                    const rt = l.directCtor(ctor).?;
+                                    const part = (try l.heldValue(mt, depth, l.pos(sub))).?;
+                                    try l.bindParam(out, sub, try l.ctorField(part, rt[0], @intCast(i), l.pos(sub)));
                                 } else try mt.held.append(l.scratch, .{ l.decl_index.?, l.bir.instData(sub).lhs, depth + 1 });
                             };
                             return try l.expr(out, body);
@@ -17361,10 +18313,21 @@ pub const Lowerer = struct {
         /// The body has `let`s the markup does not read.
         statements: bool = false,
         refusal: beni_markup.Program.Callee.Refusal = .none,
+        /// `refusal` is `branch` (version 1.34): the `if` or `case` the
+        /// callee's body is past its `let`s, which `branchArms` reads under
+        /// the call's frame (`browser-inline.md` §8.4, amended 2026-11-23).
+        branch: ?Inst.Index = null,
         /// A component's callee, as the call names it (`Callee.debug`).
         callee: ?Inst.Index = null,
         /// Version 1.15: the callee of another module (`other_module`).
         ext: ?Inst.Index = null,
+        /// The root is the value of a `let` of the enclosing declaration
+        /// (`namedMarkupLet`): entered where it stands, its inputs read under
+        /// the names their locals have there, on the path it was walked on.
+        nested: bool = false,
+        /// A parameter's argument (`chainOfParam`): the context of the
+        /// caller, where the root's inputs are read.
+        outer: ?DeclCtx = null,
     };
 
     /// One call entered (`cx.programInlineEnter`): its chain, the context
@@ -17415,6 +18378,21 @@ pub const Lowerer = struct {
                 }
                 return chain;
             },
+            // A `For` or a `Show` whose row function is a function of the
+            // program's module, named (version 1.39, `browser-inline.md` §9,
+            // amended 2026-11-24): the call of that function with the item
+            // (and the position), entered as a view helper's call is. The
+            // write-set pass applies the row function on the path the `For`
+            // stands on, so the call adds no step to it.
+            .for_, .show => {
+                const row_index = if (tree.kind(node) == .for_) tree.for_(node).row else tree.show(node).body;
+                if (tree.row(row_index).kind != .function) return null;
+                const f = st.built.rows[@backingInt(row_index)].function;
+                if (l.bir.instTag(f) != .top and l.bir.instTag(f) != .ext_value) return null;
+                var chain = l.chainOfRef(f, &.{}, &.{}, true);
+                chain.nested = true;
+                return chain;
+            },
             else => return null,
         }
     }
@@ -17437,6 +18415,10 @@ pub const Lowerer = struct {
         bodies: []const Inst.Index,
         results: []const Inst.Index,
         document: bool = false,
+        /// The branch is the body of the function the hole calls (version
+        /// 1.34): its arms were walked, and are entered, on the call's own
+        /// path, which the call's frame already extends by the hole's token.
+        helper: bool = false,
     };
 
     /// What `exprValue` lowers an arm's body or result as.
@@ -17469,9 +18451,39 @@ pub const Lowerer = struct {
     fn branchArms(l: *Lowerer, node: beni_markup.Node.Index) Allocator.Error!?BranchArms {
         const st = l.mk orelse return null;
         const tree = &st.built.tree;
+        // A hole whose call's callee is the branch (version 1.34): read from
+        // the call's frame, which `programInlineEnter` pushed, since on that
+        // path the callee is being entered and `chainOfRef` would call it
+        // recursive.
+        if (node != .none) if (l.helperBranch(node)) |b| {
+            var bodies: std.ArrayList(Inst.Index) = .empty;
+            if (l.bir.instTag(b) == .case) try l.flattenArms(b, &bodies) else try bodies.append(l.scratch, b);
+            const results = try l.scratch.alloc(Inst.Index, bodies.items.len);
+            for (bodies.items, results) |x, *r| {
+                r.* = x;
+                while (l.bir.instTag(r.*) == .let) r.* = @fromBackingInt(@intCast(l.bir.instData(r.*).rhs));
+            }
+            return .{ .value = b, .bodies = bodies.items, .results = results, .helper = true };
+        };
         // `Node.Index.none`: the `view`'s body past its `let`s, a branch at
         // the page's root (`Program.view_branch`).
         const value = if (node == .none) l.viewBranchValue() orelse return null else blk: {
+            // A `For` whose row is a lambda whose body, past the `let`s the
+            // row's values bind, is an `if` or a `case` (version 1.38,
+            // `browser-inline.md` §9, amended 2026-11-24): the row's top is
+            // the branch, chosen with the row's parameters bound.
+            // A `Show` whose body is such a lambda (version 1.39): the body's
+            // top is the branch, chosen with `v` bound.
+            if (tree.kind(node) == .for_ or tree.kind(node) == .show) {
+                const row_index = if (tree.kind(node) == .for_) tree.for_(node).row else tree.show(node).body;
+                if (tree.row(row_index).kind != .lambda) return null;
+                const body = st.built.rows[@backingInt(row_index)].body.unwrap() orelse return null;
+                // Its own `let`s run as the branch is chosen, as a hole's do.
+                var past = body;
+                while (l.bir.instTag(past) == .let) past = @fromBackingInt(@intCast(l.bir.instData(past).rhs));
+                if (l.bir.instTag(past) != .case) return null;
+                break :blk body;
+            }
             if (tree.kind(node) != .hole) return null;
             const h = tree.hole(node);
             if (h.kind != .html) return null;
@@ -17492,6 +18504,18 @@ pub const Lowerer = struct {
             while (l.bir.instTag(r.*) == .let) r.* = @fromBackingInt(@intCast(l.bir.instData(r.*).rhs));
         }
         return .{ .value = value, .bodies = bodies.items, .results = results, .document = document };
+    }
+
+    /// The branch the callee of the call at hole `node` is, when that call
+    /// is entered (version 1.34): the innermost frame of the hole's call.
+    fn helperBranch(l: *Lowerer, node: beni_markup.Node.Index) ?Inst.Index {
+        var i = l.inline_frames.items.len;
+        while (i > 0) {
+            i -= 1;
+            const f = l.inline_frames.items[i];
+            if (f.node == node) if (f.chain.branch) |b| return b;
+        }
+        return null;
     }
 
     /// The program's `view`'s body past its `let`s, when it is a `case` —
@@ -17541,7 +18565,9 @@ pub const Lowerer = struct {
             const root = st.built.rootAt(r.int()) orelse return .value;
             return if (l.markupGrouped(root)) .{ .markup = root } else .value;
         }
-        if (l.bir.instTag(r) != .call) return .value;
+        // A constant whose body is markup is a call of no argument (*A markup
+        // value*).
+        if (l.bir.instTag(r) != .call and l.bir.instTag(r) != .top) return .value;
         const chain = l.chainOfExpr(r, &.{}, true) orelse return .value;
         const root = chain.root orelse return .value;
         if (chain.refusal != .none or chain.decl == null or chain.maps.len != 0 or chain.component != null) return .value;
@@ -17551,13 +18577,15 @@ pub const Lowerer = struct {
 
     /// A completed view walk proves this arm dead on this call path.
     /// Missing facts are unknown, never a dead-arm proof.
-    fn directArmDead(l: *Lowerer, node: beni_markup.Node.Index, body: Inst.Index) bool {
+    fn directArmDead(l: *Lowerer, node: beni_markup.Node.Index, body: Inst.Index, helper: bool) bool {
         const pc = l.program_now orelse return false;
         const d = pc.direct orelse return false;
         const st = l.mk orelse return false;
         const module = l.in.module.int();
         const path = l.inline_path.items;
-        const extra: usize = if (node == .none) 0 else 1;
+        // A helper's branch was walked on the call's path, which the frame
+        // entered for the call already extends by the hole's token.
+        const extra: usize = if (node == .none or helper) 0 else 1;
         const token: u64 = if (node == .none) 0 else (@as(u64, module) << 32) | st.built.node_tokens[@backingInt(node)];
         // Match the current branch's path without changing its caller state.
         const full = l.scratch.alloc(u64, path.len + extra) catch return false;
@@ -17589,9 +18617,58 @@ pub const Lowerer = struct {
             // A call's callee may have statements of its own, as one
             // written in place may (version 1.9's `Callee.statements`).
             const callee = what == .call and (l.chainOfExpr(r, &.{}, true) orelse Chain{}).statements;
-            o.* = .{ .what = what, .dead = l.deadArm(b) or l.directArmDead(node, b), .statements = callee or l.armStatements(b).len != 0, .eager = what == .markup and l.eagerArm(arms.value, what.markup) };
+            o.* = .{ .what = what, .dead = l.deadArm(b) or l.directArmDead(node, b, arms.helper), .statements = callee or l.armStatements(b).len != 0, .eager = what == .markup and l.eagerArm(arms.value, what.markup), .never = what == .value and l.armNever(r) };
         }
-        return .{ .arms = out, .debug = l.instReachesDebug(arms.value), .effect = l.mayHaveEffect(arms.value) };
+        return .{ .arms = out, .debug = l.instReachesDebug(arms.value), .effect = l.mayHaveEffect(arms.value), .selector_effect = l.selectorEffect(arms.value) };
+    }
+
+    /// Version 1.31: whether arm result `r` never returns — a call of core's
+    /// `Debug.todo` (`Program.Arm.never`).
+    fn armNever(l: *Lowerer, r: Inst.Index) bool {
+        if (l.bir.instTag(r) != .call) return false;
+        const callee: Inst.Index = @fromBackingInt(@intCast(l.bir.instData(r).lhs));
+        if (l.bir.instTag(callee) != .ext_value) return false;
+        const data = l.bir.instData(callee);
+        const module: Graph.Index = @fromBackingInt(@intCast(data.lhs));
+        if (module.int() >= l.in.interfaces.len) return false;
+        if (l.in.graph.modulePackage(module) != .core) return false;
+        if (!std.mem.eql(u8, l.text(l.in.graph.moduleName(module)), "Debug")) return false;
+        const iface = &l.in.interfaces[module.int()];
+        if (data.rhs >= iface.values.len) return false;
+        return std.mem.eql(u8, l.interner.slice(iface.symbols[@backingInt(iface.values[data.rhs].name)]), "todo");
+    }
+
+    /// Version 1.31: whether choosing an arm of branch `value` may have an
+    /// effect — its `let`s, a `case`'s scrutinee or an `else if`'s, or the
+    /// arguments of a call that is its one arm (`browser-inline.md` §8.2,
+    /// amended 2026-11-23).
+    fn selectorEffect(l: *Lowerer, value: Inst.Index) bool {
+        var i = value;
+        while (l.bir.instTag(i) == .let) {
+            for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(i).lhs))), Inst.Index)) |def| {
+                if (l.mayHaveEffect(def)) return true;
+            }
+            i = @fromBackingInt(@intCast(l.bir.instData(i).rhs));
+        }
+        switch (l.bir.instTag(i)) {
+            .case => {
+                if (l.mayHaveEffect(@fromBackingInt(@intCast(l.bir.instData(i).lhs)))) return true;
+                const branches = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(i).rhs))), Inst.Index);
+                for (branches) |br| {
+                    const body: Inst.Index = @fromBackingInt(@intCast(l.bir.instData(br).rhs));
+                    if (l.bir.instTag(body) == .case and l.selectorEffect(body)) return true;
+                }
+                return false;
+            },
+            .call => {
+                const d = l.bir.instData(i);
+                for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index)) |arg| {
+                    if (l.mayHaveEffect(arg)) return true;
+                }
+                return false;
+            },
+            else => return l.mayHaveEffect(i),
+        }
     }
 
     /// The `let`s of an arm's body its result does not need — a statement,
@@ -17621,6 +18698,21 @@ pub const Lowerer = struct {
             const needed = switch (l.bir.instTag(def)) {
                 .let_def => blk: {
                     const local = l.bir.extraData(@fromBackingInt(@intCast(d.lhs)), Bir.LetDef).local;
+                    // A `let` moved into the arm's root (`Root.lets`) is that
+                    // root's to evaluate when one of its values reads it: an
+                    // arm of a helper's branch, whose markup is a root of its
+                    // own (§8.4, amended 2026-11-23). One the root moved and
+                    // nothing reads is a statement, as in the `view`.
+                    if (result_root) |r| if (l.markupMovedLet(def)) {
+                        for (0..r.values.len) |j| {
+                            const vi: Inst.Index = switch (st.built.values[r.values.start + j]) {
+                                .inst => |x| x,
+                                .call => |c| c.inst,
+                                else => continue,
+                            };
+                            if (l.subtreeReadsLocal(vi, local)) break :blk true;
+                        }
+                    };
                     if (result_root) |r| for (0..r.inputs.len) |j| {
                         if (st.built.values[r.inputs.start + j].capture == local) break :blk true;
                     };
@@ -17691,7 +18783,7 @@ pub const Lowerer = struct {
                             try cells.append(l.scratch, try l.ident(try l.localName(local), p));
                         }
                     },
-                    .call => {
+                    .call => if (l.bir.instTag(inst) == .call) {
                         const d = l.bir.instData(inst);
                         for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index)) |arg| {
                             try cells.append(l.scratch, try l.expr(out, arg));
@@ -17709,7 +18801,7 @@ pub const Lowerer = struct {
                 var cells: std.ArrayList(Node.Index) = .empty;
                 if (l.bir.instTag(inst) == .markup) {
                     for (ov.inputs) |local| try cells.append(l.scratch, try l.ident(try l.localName(local), p));
-                } else {
+                } else if (l.bir.instTag(inst) == .call) {
                     const d = l.bir.instData(inst);
                     for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index)) |arg| {
                         try cells.append(l.scratch, try l.expr(out, arg));
@@ -17809,12 +18901,15 @@ pub const Lowerer = struct {
         const st = l.mk.?;
         const p = st.pos;
         // A `view`'s body (`Node.Index.none`): its arms were walked on the
-        // root's call path, which no token extends.
-        if (node != .none) try l.inline_path.append(l.scratch, (@as(u64, l.in.module.int()) << 32) | st.built.node_tokens[@backingInt(node)]);
-        var frame: InlineFrame = .{ .node = node, .chain = .{}, .caller = l.declCtx(), .token = node != .none };
+        // root's call path, which no token extends; nor does a helper's
+        // branch add one, its call's frame having extended the path.
+        const arms_known = try l.branchArms(node);
+        const token = node != .none and !(if (arms_known) |x| x.helper else false);
+        if (token) try l.inline_path.append(l.scratch, (@as(u64, l.in.module.int()) << 32) | st.built.node_tokens[@backingInt(node)]);
+        var frame: InlineFrame = .{ .node = node, .chain = .{}, .caller = l.declCtx(), .token = token };
         defer l.inline_frames.append(l.scratch, frame) catch {};
         const b = block orelse return null;
-        const arms = try l.branchArms(node) orelse return null;
+        const arms = arms_known orelse return null;
         if (k >= arms.bodies.len) return null;
         const what = l.armWhat(arms.results[k]);
         var inputs: []const u32 = &.{};
@@ -17879,12 +18974,19 @@ pub const Lowerer = struct {
     /// scrutinee, the decision and the taken arm's `let`s but those that are
     /// statements — as `[j, …]`: the arm taken and what binds its values
     /// (`ArmOverride.Mode.choose`).
-    fn directBranchChoose(l: *Lowerer, block: beni_markup.Block, node: beni_markup.Node.Index) Allocator.Error!Node.Index {
+    fn directBranchChoose(l: *Lowerer, block: beni_markup.Block, node: beni_markup.Node.Index, statements: bool) Allocator.Error!Node.Index {
         const p = l.mk.?.pos;
         const arms = try l.branchArms(node) orelse return l.nullNode(p);
         const ov: ArmOverride = .{ .arms = arms, .mode = .choose };
         var skip: std.ArrayList(Inst.Index) = .empty;
-        if (!arms.document) for (arms.bodies) |b| try skip.appendSlice(l.scratch, l.armStatements(b));
+        // A document's statements, and with `statements` (1.40) any arm's,
+        // run in the choice, among the arm's other `let`s.
+        if (!arms.document and !statements) for (arms.bodies) |b| try skip.appendSlice(l.scratch, l.armStatements(b));
+        var force: std.ArrayList(Inst.Index) = .empty;
+        if (statements) for (arms.bodies) |b| try force.appendSlice(l.scratch, l.armStatements(b));
+        const saved_force = l.let_force;
+        defer l.let_force = saved_force;
+        l.let_force = force.items;
         if (node != .none and l.parametricMarkup()) {
             try l.mk.?.blocks.append(l.scratch, .empty);
             const nested: beni_markup.Block = @fromBackingInt(@intCast(l.mk.?.blocks.items.len - 1));
@@ -17902,11 +19004,14 @@ pub const Lowerer = struct {
         const st = l.mk.?;
         const p = st.pos;
         // A `view`'s body (`Node.Index.none`): its arms were walked on the
-        // root's call path, which no token extends.
-        if (node != .none) try l.inline_path.append(l.scratch, (@as(u64, l.in.module.int()) << 32) | st.built.node_tokens[@backingInt(node)]);
-        var frame: InlineFrame = .{ .node = node, .chain = .{}, .caller = l.declCtx(), .token = node != .none };
+        // root's call path, which no token extends; nor does a helper's
+        // branch add one (`directBranchEnter`).
+        const arms_known = try l.branchArms(node);
+        const token = node != .none and !(if (arms_known) |x| x.helper else false);
+        if (token) try l.inline_path.append(l.scratch, (@as(u64, l.in.module.int()) << 32) | st.built.node_tokens[@backingInt(node)]);
+        var frame: InlineFrame = .{ .node = node, .chain = .{}, .caller = l.declCtx(), .token = token };
         defer l.inline_frames.append(l.scratch, frame) catch {};
-        const arms = try l.branchArms(node) orelse return;
+        const arms = arms_known orelse return;
         if (k >= arms.bodies.len) return;
         var stmts: StmtList = .empty;
         defer st.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items) catch {};
@@ -18029,7 +19134,7 @@ pub const Lowerer = struct {
     fn eagerArm(l: *Lowerer, value: Inst.Index, r: beni_markup.Root.Index) bool {
         const st = l.mk orelse return false;
         const root = st.built.tree.root(r);
-        if (root.inputs.len == 0) return true;
+        if (root.inputs.len == 0 and root.lets.len == 0) return true;
         const decl = for (l.bir.decls) |d| {
             if (value.int() >= d.inst_start.int() and value.int() < d.inst_end.int()) break d;
         } else return false;
@@ -18040,6 +19145,16 @@ pub const Lowerer = struct {
         const lo = Lift.low(l.bir, l.scratch, value.int()) catch return false;
         for (0..root.inputs.len) |j| {
             const local = st.built.values[root.inputs.start + j].capture;
+            if (local >= locals.len) return false;
+            const binder = locals[local].inst.int();
+            if (binder >= lo and binder <= value.int()) return false;
+        }
+        // A `let` the root evaluates (`Root.lets`) that an arm binds: an arm
+        // of a helper's branch, whose markup is a root of its own (§8.4,
+        // amended 2026-11-23), is a region's, as the same arm written at the
+        // hole is.
+        for (0..root.lets.len) |j| {
+            const local = st.built.values[root.lets.start + j].let_value.local;
             if (local >= locals.len) return false;
             const binder = locals[local].inst.int();
             if (binder >= lo and binder <= value.int()) return false;
@@ -18058,7 +19173,8 @@ pub const Lowerer = struct {
         if (k >= arms.bodies.len) return;
         const what = l.armWhat(arms.results[k]);
         if (what != .markup) return;
-        try l.inline_path.append(l.scratch, (@as(u64, l.in.module.int()) << 32) | st.built.node_tokens[@backingInt(node)]);
+        // A helper's branch adds no token (`directBranchEnter`).
+        if (!arms.helper) try l.inline_path.append(l.scratch, (@as(u64, l.in.module.int()) << 32) | st.built.node_tokens[@backingInt(node)]);
         const root = st.built.tree.root(what.markup);
         const names = try l.scratch.alloc(beni_markup.Name, root.inputs.len);
         for (names, 0..) |*n, j| {
@@ -18066,17 +19182,27 @@ pub const Lowerer = struct {
             n.* = @fromBackingInt(@intCast((try l.localName(local)).int()));
         }
         try l.markupBindInputs(what.markup, names);
-        try l.inline_frames.append(l.scratch, .{ .node = node, .chain = .{ .root = what.markup }, .caller = l.declCtx(), .bound = true, .token = true });
+        try l.inline_frames.append(l.scratch, .{ .node = node, .chain = .{ .root = what.markup }, .caller = l.declCtx(), .bound = true, .token = !arms.helper });
     }
 
-    /// `cx.programShowFallback`: the markup root a `Show`'s fallback is,
-    /// when it is markup written there and its values can be evaluated
-    /// apart.
+    /// The fallback of a `Show` or, since version 1.37, of a `For`
+    /// (`browser-inline.md` §9, amended 2026-11-24); null for any other
+    /// node, or one with none.
+    fn fallbackOf(tree: *const beni_markup.Tree, node: beni_markup.Node.Index) ?beni_markup.Value.Index {
+        return switch (tree.kind(node)) {
+            .show => tree.show(node).fallback,
+            .for_ => tree.for_(node).fallback,
+            else => null,
+        };
+    }
+
+    /// `cx.programShowFallback`: the markup root a `Show`'s or a `For`'s
+    /// fallback is, when it is markup written there and its values can be
+    /// evaluated apart.
     fn directShowFallback(l: *Lowerer, node: beni_markup.Node.Index) ?beni_markup.Root.Index {
         const st = l.mk orelse return null;
         const tree = &st.built.tree;
-        if (tree.kind(node) != .show) return null;
-        const fb = tree.show(node).fallback orelse return null;
+        const fb = fallbackOf(tree, node) orelse return null;
         const i = switch (st.built.values[@backingInt(fb)]) {
             .inst => |x| x,
             else => return null,
@@ -18084,6 +19210,63 @@ pub const Lowerer = struct {
         if (l.bir.instTag(i) != .markup) return null;
         const root = st.built.rootAt(i.int()) orelse return null;
         return if (l.markupGrouped(root)) root else null;
+    }
+
+    /// `cx.programShowFallbackIsText` (version 1.36): the argument of a
+    /// `Show`'s fallback when the fallback is `Html.text e` — a saturated
+    /// call of the markup primitive `text` — and null otherwise.
+    fn directShowFallbackTextArg(l: *Lowerer, node: beni_markup.Node.Index) ?Inst.Index {
+        const st = l.mk orelse return null;
+        const tree = &st.built.tree;
+        const fb = fallbackOf(tree, node) orelse return null;
+        const i = switch (st.built.values[@backingInt(fb)]) {
+            .inst => |x| x,
+            else => return null,
+        };
+        if (l.bir.instTag(i) != .call) return null;
+        const d = l.bir.instData(i);
+        const callee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
+        const args = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+        if (args.len != 1 or !l.isMarkupPrimitive(callee, "text")) return null;
+        return args[0];
+    }
+
+    /// `cx.programShowEffect` (version 1.36): whether evaluating a `Show`'s
+    /// `when`, or its key function, may have an effect — what
+    /// `Program.Branch.selector_effect` says of a branch's choice.
+    fn directShowEffect(l: *Lowerer, node: beni_markup.Node.Index) bool {
+        const st = l.mk orelse return true;
+        const tree = &st.built.tree;
+        if (tree.kind(node) != .show) return true;
+        const s = tree.show(node);
+        const when = switch (st.built.values[@backingInt(s.when)]) {
+            .inst => |i| i,
+            else => return true,
+        };
+        if (l.mayHaveEffect(when)) return true;
+        if (s.mode != .key) return false;
+        // The key function is called with `v`: what calling it may do. A
+        // lambda's body says; any other function value, what it reaches.
+        const key = switch (st.built.values[@backingInt(s.key orelse return true)]) {
+            .inst => |i| i,
+            else => return true,
+        };
+        if (l.mayHaveEffect(key)) return true;
+        if (l.bir.instTag(key) == .lambda) return l.mayHaveEffect(@fromBackingInt(@intCast(l.bir.instData(key).rhs)));
+        const d = l.in.direct orelse return true;
+        return d.debug_decls.len != 0 and l.instReachesDebug(key);
+    }
+
+    /// `cx.programShowFallbackText` (version 1.36): `e` of the fallback
+    /// `Html.text e`, evaluated into `block` with the locals as they are
+    /// named there; the call itself is never made.
+    fn directShowFallbackText(l: *Lowerer, block: beni_markup.Block, node: beni_markup.Node.Index) Allocator.Error!Node.Index {
+        const st = l.mk.?;
+        const arg = l.directShowFallbackTextArg(node).?;
+        var stmts: StmtList = .empty;
+        const value = try l.expr(&stmts, arg);
+        try st.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items);
+        return value;
     }
 
     /// The chain of expression `i`: markup written in place, a call of a
@@ -18110,15 +19293,214 @@ pub const Lowerer = struct {
                     else => null,
                 };
             },
+            // A constant of this module whose body is markup: a function
+            // of no parameter, called (`browser-inline.md` §8.2, amended
+            // 2026-11-23, *A markup value*).
+            .top => {
+                if (st.lowering.no_markup_values == null) return null;
+                const decl = l.bir.instData(i).lhs;
+                if (decl >= l.bir.decls.len or l.bir.decls[decl].kind != .value or l.bir.decls[decl].params != 0) return null;
+                const chain = l.chainOfRef(i, &.{}, maps, composed);
+                return if (chain.root != null) chain else null;
+            },
+            .local => {
+                if (maps.len != 0) return null;
+                if (l.letDefOf(i)) |def| {
+                    const root = l.namedMarkupLet(def) orelse return null;
+                    return .{ .root = root, .nested = true };
+                }
+                return l.chainOfParam(i);
+            },
             else => return null,
         }
+    }
+
+    /// The chain of an argument `arg` that names a markup root, entered
+    /// where the callee's hole reads its parameter: markup written in place
+    /// in the caller, or a constant of this module whose body is markup.
+    /// Either was walked as the call's argument, on the call's path, so it
+    /// is entered with no step of its own (*A markup value*).
+    fn markupArgChain(l: *Lowerer, arg: Inst.Index) ?Chain {
+        const st = l.mk orelse return null;
+        if (st.lowering.no_markup_values == null) return null;
+        switch (l.bir.instTag(arg)) {
+            .markup => {
+                const root = st.built.rootAt(arg.int()) orelse return null;
+                // The caller's `let`s are bound where the caller's own
+                // values are, not where the callee's hole enters this root:
+                // a root that reads one, or evaluates one of its own, is
+                // refused as a markup value.
+                const r = st.built.tree.root(root);
+                if (r.lets.len != 0) return null;
+                const decl = for (l.bir.decls) |d| {
+                    if (arg.int() >= d.inst_start.int() and arg.int() < d.inst_end.int()) break d;
+                } else return null;
+                const locals = l.bir.declLocals(decl);
+                for (0..r.inputs.len) |j| {
+                    const local = st.built.values[r.inputs.start + j].capture;
+                    if (local >= locals.len or locals[local].kind == .let) return null;
+                }
+                return .{ .root = root, .nested = true };
+            },
+            .top => {
+                const decl = l.bir.instData(arg).lhs;
+                if (decl >= l.bir.decls.len or l.bir.decls[decl].kind != .value or l.bir.decls[decl].params != 0) return null;
+                var chain = l.chainOfRef(arg, &.{}, &.{}, true);
+                if (chain.root == null or chain.refusal != .none or chain.statements) return null;
+                chain.nested = true;
+                return chain;
+            },
+            else => return null,
+        }
+    }
+
+    /// The chain of `inst`, a read of a parameter of the call entered last,
+    /// whose argument names a markup root (`markupArgChain`), its inputs
+    /// read in the caller.
+    fn chainOfParam(l: *Lowerer, inst: Inst.Index) ?Chain {
+        const frames = l.inline_frames.items;
+        if (frames.len == 0) return null;
+        const frame = frames[frames.len - 1];
+        const decl = frame.chain.decl orelse return null;
+        if (frame.chain.component != null or decl >= l.bir.decls.len) return null;
+        const dc = l.bir.decls[decl];
+        if (inst.int() < dc.inst_start.int() or inst.int() >= dc.inst_end.int()) return null;
+        const arg = (l.argumentOf(frame, inst) catch return null) orelse return null;
+        var chain = l.markupArgChain(arg) orelse return null;
+        chain.outer = frame.caller;
+        return chain;
+    }
+
+    /// Whether root value `v` is an argument of a hole's call that names a
+    /// markup root, to a parameter that only `html` holes of the callee
+    /// read: no code evaluates it, and each of those holes enters the root
+    /// (*A markup value*).
+    fn markupArgSlot(l: *Lowerer, v: usize) bool {
+        const st = l.mk orelse return false;
+        if (st.lowering.no_markup_values == null) return false;
+        const inst = switch (st.built.values[v]) {
+            .inst => |i| i,
+            else => return false,
+        };
+        if (l.bir.instTag(inst) != .markup and l.bir.instTag(inst) != .top) return false;
+        if (l.markupArgChain(inst) == null) return false;
+        for (st.built.tree.holes) |h| {
+            const hc = h.call orelse continue;
+            const start = hc.args.start;
+            if (v < start or v >= start + hc.args.len) continue;
+            const callee = switch (st.built.values[@backingInt(hc.callee)]) {
+                .callee => |c| c,
+                else => return false,
+            };
+            if (l.bir.instTag(callee) != .top) return false;
+            const decl = l.bir.instData(callee).lhs;
+            if (decl >= l.bir.decls.len) return false;
+            const params = l.paramsOf(decl);
+            const k = v - start;
+            if (k >= params.len or l.bir.instTag(params[k]) != .pat_var) return false;
+            return l.paramOnlyInHoles(decl, l.bir.instData(params[k]).lhs);
+        }
+        return false;
+    }
+
+    /// Whether every read of local `local` of declaration `decl` is the
+    /// whole value of an `html` hole.
+    fn paramOnlyInHoles(l: *Lowerer, decl: u32, local: u32) bool {
+        const st = l.mk orelse return false;
+        const dc = l.bir.decls[decl];
+        var reads: u32 = 0;
+        for (dc.inst_start.int()..dc.inst_end.int()) |i| {
+            const at: Inst.Index = @fromBackingInt(@intCast(i));
+            if (l.bir.instTag(at) != .local or l.bir.instData(at).lhs != local) continue;
+            reads += 1;
+            const in_hole = for (st.built.tree.holes) |h| {
+                if (h.kind != .html) continue;
+                switch (st.built.values[@backingInt(h.value)]) {
+                    .inst => |x| if (x == at) break true,
+                    else => {},
+                }
+            } else false;
+            if (!in_hole) return false;
+        }
+        return reads != 0;
+    }
+
+    /// Whether `inst`, a read of a local of the declaration being lowered,
+    /// reads a parameter some hole's call binds to a markup root
+    /// (`markupArgSlot`): such a parameter holds no value, so a read that
+    /// needs one is refused, and only the callee's holes read it.
+    fn markupParamRead(l: *Lowerer, inst: Inst.Index) bool {
+        const st = l.mk orelse return false;
+        if (st.lowering.no_markup_values == null) return false;
+        const local = l.bir.instData(inst).lhs;
+        if (local >= l.locals.len or l.locals[local].kind != .param) return false;
+        const decl = for (l.bir.decls, 0..) |d, di| {
+            if (inst.int() >= d.inst_start.int() and inst.int() < d.inst_end.int()) break di;
+        } else return false;
+        for (st.built.tree.holes) |h| {
+            const hc = h.call orelse continue;
+            const callee = switch (st.built.values[@backingInt(hc.callee)]) {
+                .callee => |c| c,
+                else => continue,
+            };
+            if (l.bir.instTag(callee) != .top or l.bir.instData(callee).lhs != decl) continue;
+            const params = l.paramsOf(@intCast(decl));
+            for (params, 0..) |param, k| {
+                if (k >= hc.args.len) break;
+                if (l.bir.instTag(param) != .pat_var or l.bir.instData(param).lhs != local) continue;
+                if (l.markupArgSlot(hc.args.start + k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// The markup root a function's result `body`, past its `let`s, is:
+    /// markup written in place, or a read of a `let` of the same body that
+    /// names a root (`namedMarkupLet`) — a helper returning its markup
+    /// value (*A markup value*).
+    fn resultRoot(l: *Lowerer, body: Inst.Index) ?beni_markup.Root.Index {
+        const st = l.mk orelse return null;
+        return switch (l.bir.instTag(body)) {
+            .markup => st.built.rootAt(body.int()),
+            .local => l.namedMarkupLet(l.letDefOf(body) orelse return null),
+            else => null,
+        };
+    }
+
+    /// The `let_def` that binds the local read `inst`, by the declaration
+    /// whose code holds it, or null.
+    fn letDefOf(l: *Lowerer, inst: Inst.Index) ?Inst.Index {
+        const local = l.bir.instData(inst).lhs;
+        for (l.bir.decls) |d| {
+            if (inst.int() < d.inst_start.int() or inst.int() >= d.inst_end.int()) continue;
+            const locals = l.bir.declLocals(d);
+            if (local >= locals.len or locals[local].kind != .let) return null;
+            return locals[local].inst;
+        }
+        return null;
+    }
+
+    /// Under a lowering that has no markup value, a `let` whose value is
+    /// markup written in place names that root: no code evaluates it, and
+    /// each hole that reads it enters the root where the hole stands
+    /// (`browser-inline.md` §8.2, amended 2026-11-23, *A markup value*).
+    fn namedMarkupLet(l: *Lowerer, def: Inst.Index) ?beni_markup.Root.Index {
+        const st = l.mk orelse return null;
+        if (st.lowering.no_markup_values == null) return null;
+        if (def.int() >= l.bir.insts.len or l.bir.instTag(def) != .let_def) return null;
+        const d = l.bir.instData(def);
+        const payload = l.bir.extraData(@fromBackingInt(@intCast(d.lhs)), Bir.LetDef);
+        if (payload.params_end != payload.params_start) return null;
+        const rhs: Inst.Index = @fromBackingInt(@intCast(d.rhs));
+        if (l.bir.instTag(rhs) != .markup) return null;
+        return st.built.rootAt(rhs.int());
     }
 
     /// The chain of a call of reference `callee` with `args`: a function of
     /// this module whose body after its `let`s is markup, not already on
     /// the path being entered.
     fn chainOfRef(l: *Lowerer, callee: Inst.Index, args: []const Inst.Index, maps: []const Inst.Index, composed: bool) Chain {
-        const st = l.mk.?;
+        std.debug.assert(l.mk != null);
         var chain: Chain = .{ .args = args, .maps = maps, .composed = composed };
         const d = l.bir.instData(callee);
         switch (l.bir.instTag(callee)) {
@@ -18145,12 +19527,25 @@ pub const Lowerer = struct {
         var body = l.bodyOf(decl);
         while (l.bir.instTag(body) == .let) {
             for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(body).lhs))), Inst.Index)) |def| {
-                if (l.bir.instTag(def) != .let_def or !l.markupMovedLet(def)) chain.statements = true;
+                if (l.bir.instTag(def) != .let_def or !(l.markupMovedLet(def) or l.namedMarkupLet(def) != null)) chain.statements = true;
             }
             body = @fromBackingInt(@intCast(l.bir.instData(body).rhs));
         }
-        const root = if (l.bir.instTag(body) == .markup) st.built.rootAt(body.int()) else null;
+        const root = l.resultRoot(body);
         if (root == null) {
+            // An `if` or a `case` past the `let`s (version 1.34): a branch
+            // the program lowering reads with `programBranch` on the hole,
+            // once the call is entered and its parameters bound.
+            // Every `let` before it is a statement here: the branch's value
+            // is lowered alone, with none of them bound.
+            if (l.bir.instTag(body) == .case) {
+                chain.refusal = .branch;
+                chain.branch = body;
+                chain.decl = decl;
+                chain.params = l.paramsOf(decl);
+                chain.statements = body != l.bodyOf(decl);
+                return chain;
+            }
             chain.refusal = .not_markup;
             return chain;
         }
@@ -18162,12 +19557,18 @@ pub const Lowerer = struct {
 
     /// Whether reference `callee` is `Html.map`, the markup primitive.
     fn isHtmlMap(l: *Lowerer, callee: Inst.Index) bool {
+        return l.isMarkupPrimitive(callee, "map");
+    }
+
+    /// Whether `callee` names the markup primitive `name` of a vocabulary
+    /// (`language.md` §11.13): `map` or `text`.
+    fn isMarkupPrimitive(l: *Lowerer, callee: Inst.Index, which: []const u8) bool {
         if (l.bir.instTag(callee) != .ext_value) return false;
         const d = l.bir.instData(callee);
         if (d.lhs >= l.in.interfaces.len) return false;
         const iface = &l.in.interfaces[d.lhs];
         if (d.rhs >= iface.values.len or !iface.values[d.rhs].is_markup_primitive) return false;
-        return std.mem.eql(u8, l.text(iface.symbols[@backingInt(iface.values[d.rhs].name)]), "map");
+        return std.mem.eql(u8, l.text(iface.symbols[@backingInt(iface.values[d.rhs].name)]), which);
     }
 
     /// An `Html.map` function of a constructor's shape (§9.1): the
@@ -18267,10 +19668,20 @@ pub const Lowerer = struct {
     fn directInlineEnter(l: *Lowerer, block: ?beni_markup.Block, node: beni_markup.Node.Index, args: ?[]const Node.Index, made: bool) Allocator.Error!void {
         const st = l.mk.?;
         const chain = l.directChain(node) orelse Chain{};
-        try l.inline_path.append(l.scratch, (@as(u64, l.in.module.int()) << 32) | st.built.node_tokens[@backingInt(node)]);
-        var frame: InlineFrame = .{ .node = node, .chain = chain, .caller = l.declCtx() };
-        if (args) |values| if (chain.root) |root_index| {
+        // A `let`'s root was walked where the `let` is bound, on the path of
+        // the declaration that binds it: the hole adds no step.
+        if (!chain.nested) try l.inline_path.append(l.scratch, (@as(u64, l.in.module.int()) << 32) | st.built.node_tokens[@backingInt(node)]);
+        var frame: InlineFrame = .{ .node = node, .chain = chain, .caller = l.declCtx(), .token = !chain.nested };
+        // A callee whose body is a branch (version 1.34) has its parameters
+        // bound here and no root: each arm's root is bound as the arm is
+        // entered.
+        if (args) |values| if (chain.root != null or chain.branch != null) {
             var stmts: StmtList = .empty;
+            // A parameter's argument: read in the caller, where it is written.
+            if (chain.outer) |outer| {
+                l.setDeclCtx(outer);
+                frame.entered = true;
+            }
             if (chain.decl) |decl| {
                 _ = try l.enterDecl(decl);
                 frame.entered = true;
@@ -18298,14 +19709,16 @@ pub const Lowerer = struct {
                     }
                 }
             }
-            const root = st.built.tree.root(root_index);
-            const names = try l.scratch.alloc(beni_markup.Name, root.inputs.len);
-            for (names, 0..) |*n, k| {
-                const local = st.built.values[root.inputs.start + k].capture;
-                n.* = @fromBackingInt(@intCast((try l.localName(local)).int()));
+            if (chain.root) |root_index| {
+                const root = st.built.tree.root(root_index);
+                const names = try l.scratch.alloc(beni_markup.Name, root.inputs.len);
+                for (names, 0..) |*n, k| {
+                    const local = st.built.values[root.inputs.start + k].capture;
+                    n.* = @fromBackingInt(@intCast((try l.localName(local)).int()));
+                }
+                try l.markupBindInputs(root_index, names);
+                frame.bound = true;
             }
-            try l.markupBindInputs(root_index, names);
-            frame.bound = true;
             if (block) |b| try st.blocks.items[@backingInt(b)].appendSlice(l.scratch, stmts.items);
         };
         try l.inline_frames.append(l.scratch, frame);
@@ -18373,6 +19786,9 @@ pub const Lowerer = struct {
                             if (l.isAtom(value.*)) continue;
                             const n = try l.fresh(l.well.temp);
                             try l.constDecl(stmts, n, value.*, l.pos(arg));
+                            // Kept for its effect: an `update` arm may read nothing of
+                            // the message's field, and then nothing reads this binding.
+                            if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
                             value.* = try l.ident(n, p);
                         }
                         const layers = try l.scratch.alloc(Layer, 1);
@@ -18474,6 +19890,9 @@ pub const Lowerer = struct {
                         if (l.isAtom(value.*)) continue;
                         const n = try l.fresh(l.well.temp);
                         try l.constDecl(stmts, n, value.*, l.pos(arg));
+                        // Kept for its effect: an `update` arm may read nothing of
+                        // the message's field, and then nothing reads this binding.
+                        if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
                         value.* = try l.ident(n, p);
                     }
                     const layers = try l.scratch.alloc(Layer, out.layers.len + 1);
@@ -18657,6 +20076,54 @@ pub const Lowerer = struct {
         return unknown;
     }
 
+    /// `cx.programViewStatementGroups` (1.30): the group of each statement
+    /// of `view`'s body, by its value's instruction, on the current call
+    /// path; null when one has none (`browser-inline.md` §8.2, amended
+    /// 2026-11-23).
+    fn directViewStatementGroups(l: *Lowerer) ?[]const u32 {
+        const pc = l.program_now orelse return null;
+        const d = pc.direct orelse return null;
+        const function = l.fieldFunction(pc, pc.view) orelse return null;
+        const lets = l.viewLets(function.body) catch return null;
+        const out = l.scratch.alloc(u32, lets.statements.len) catch return null;
+        const module = l.in.module.int();
+        const path = l.inline_path.items;
+        for (lets.statements, out) |def, *g| {
+            const value: u32 = l.bir.instData(def).rhs;
+            g.* = for (d.lets) |*x| {
+                if (x.module == module and x.inst == value and std.mem.eql(u64, x.path, path)) break x.group;
+            } else return null;
+        }
+        return out;
+    }
+
+    /// `cx.programBranchStatementGroups`: the group the write-set pass
+    /// recorded for each statement of each arm of branch `node`, on the
+    /// current call path, or null when one is missing.
+    fn directBranchStatementGroups(l: *Lowerer, node: beni_markup.Node.Index) ?[]const u32 {
+        const pc = l.program_now orelse return null;
+        const d = pc.direct orelse return null;
+        const arms = (l.branchArms(node) catch return null) orelse return null;
+        var out: std.ArrayList(u32) = .empty;
+        const module = l.in.module.int();
+        // A hole's value is walked on the path its token extends: a
+        // `view`'s body, a helper's branch and the row of a `For` or a
+        // `Show` (whose body the pass walks on the path it stands on) add
+        // none.
+        var path: std.ArrayList(u64) = .empty;
+        path.appendSlice(l.scratch, l.inline_path.items) catch return null;
+        const row = node != .none and (l.mk.?.built.tree.kind(node) == .for_ or l.mk.?.built.tree.kind(node) == .show);
+        if (node != .none and !arms.helper and !row) path.append(l.scratch, (@as(u64, module) << 32) | l.mk.?.built.node_tokens[@backingInt(node)]) catch return null;
+        for (arms.bodies) |body| for (l.armStatements(body)) |def| {
+            const value: u32 = l.bir.instData(def).rhs;
+            const g = for (d.lets) |*x| {
+                if (x.module == module and x.inst == value and std.mem.eql(u64, x.path, path.items)) break x.group;
+            } else return null;
+            out.append(l.scratch, g) catch return null;
+        };
+        return out.items;
+    }
+
     fn directViewLeave(l: *Lowerer) void {
         const v = l.program_view orelse return;
         if (v.root) |r| l.markupUnbindInputs(r);
@@ -18728,6 +20195,9 @@ pub const Lowerer = struct {
                             if (l.isAtom(value.*)) continue;
                             const n = try l.fresh(l.well.temp);
                             try l.constDecl(stmts, n, value.*, l.pos(arg));
+                            // Kept for its effect: an `update` arm may read nothing of
+                            // the message's field, and then nothing reads this binding.
+                            if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
                             value.* = try l.ident(n, p);
                         }
                         return .{ .key = .{ .key = found.key, .args = try l.messageArgs(found, callee, values, p) } };
@@ -18758,7 +20228,9 @@ pub const Lowerer = struct {
         switch (composed) {
             .layers => |layers| if (l.keyOfLayers(layers)) |found| {
                 const steps = l.directSteps(found.key);
-                const args: []const Node.Index = if (steps.len == 0)
+                // A key of no steps, or one that takes the message from its
+                // root (`Program.Key.message`), is handed the message whole.
+                const args: []const Node.Index = if (steps.len == 0 or l.directKeys()[found.key].message)
                     &.{try l.composedValue(composed, p)}
                 else blk: {
                     const leaf = steps[steps.len - 1].access.len;
@@ -18824,6 +20296,9 @@ pub const Lowerer = struct {
                         if (l.isAtom(f.*)) continue;
                         const n = try l.fresh(l.well.temp);
                         try l.constDecl(stmts, n, f.*, l.pos(arg));
+                        // Kept for its effect: an `update` arm may read nothing of
+                        // the message's field, and then nothing reads this binding.
+                        if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
                         f.* = try l.ident(n, l.pos(arg));
                     }
                     try layers.append(l.scratch, .{ .ctor = callee, .fields = fields, .at = if (inner) |x| @intCast(x) else null });
@@ -18932,7 +20407,7 @@ pub const Lowerer = struct {
         // last step names, however deep, or the value the last step tests
         // at a default one — the message itself for a key of no steps.
         const args = try l.scratch.alloc(Node.Index, key.fields);
-        if (steps.len == 0) {
+        if (steps.len == 0 or key.message) {
             for (args) |*a| a.* = msg;
         } else {
             const leaf = steps[steps.len - 1];
@@ -18984,6 +20459,7 @@ pub const Lowerer = struct {
             .comparison = .{ .ctx = l, .classify = classifyComparison },
             .debug_module = if (l.in.graph.lookup(.core, InternPool.WellKnown.Debug.symbol())) |d| d.int() else null,
             .parameterised_templates = mk.lowering.parameterised_templates,
+            .named_markup_lets = mk.lowering.no_markup_values != null,
         }) orelse blk: {
             // A module with no markup of its own may still call a program
             // constructor: the hook runs with an empty tree (§9.4.6, 1.6).
@@ -19223,6 +20699,12 @@ pub const Lowerer = struct {
     /// the lowering can name it.
     fn markupBind(l: *Lowerer, out: *StmtList, v: usize, inst: Inst.Index) Allocator.Error!void {
         const st = l.mk.?;
+        // An argument that names a markup root is no value: the callee's
+        // holes enter the root (`markupArgSlot`).
+        if (l.markupArgSlot(v)) {
+            st.bound[v] = .{ .node = try l.add(.undefined_lit, l.pos(inst), Node.Data.unused, Node.Data.unused) };
+            return;
+        }
         const value = if (l.templateValueToken(v)) |token| blk: {
             var body: StmtList = .empty;
             const result = try l.expr(&body, inst);
@@ -19681,6 +21163,7 @@ const ProgramCall = struct {
     refused: bool = false,
     /// `cx.programInit` has evaluated `init`.
     init_used: bool = false,
+    staged_command: ?Inst.Index = null,
     /// Version 1.14: the element a placement around the call mounts it at
     /// (`findPlaced`).
     placed: beni_markup.Program.Placed = .unknown,
@@ -19955,6 +21438,12 @@ const markup_vtable: beni_markup.VTable = struct {
         return error.Reported;
     }
 
+    fn trustedTypesSink(impl: *anyopaque, n: M.Node.Index, message: []const u8) error{ OutOfMemory, Reported } {
+        const l = lowerer(impl);
+        try l.reportAtNode(.trusted_types_sink, n, message);
+        return error.Reported;
+    }
+
     fn programInit(impl: *anyopaque, into: M.Block) E!M.Expr {
         return expr(try lowerer(impl).programInit(into, &.{}));
     }
@@ -19971,6 +21460,12 @@ const markup_vtable: beni_markup.VTable = struct {
         const pc = lowerer(impl).program_now orelse return true;
         const d = pc.direct orelse return true;
         return if (key < d.settles.len) d.settles[key] else true;
+    }
+
+    fn programRetitles(impl: *anyopaque, key: u32) bool {
+        const pc = lowerer(impl).program_now orelse return true;
+        const d = pc.direct orelse return true;
+        return if (key < d.retitles.len) d.retitles[key] else true;
     }
 
     fn programReport(impl: *anyopaque, at_: M.Program.Part, code: M.Program.Code, message: []const u8) error{ OutOfMemory, Reported } {
@@ -20097,6 +21592,15 @@ const markup_vtable: beni_markup.VTable = struct {
             // read anything.
             else => return true,
         };
+        // Markup written in place — a `Show`'s or a `For`'s fallback — reads
+        // what its own values read, which are no children of the
+        // instruction (`browser-inline.md` §9, amended 2026-11-24).
+        if (l.bir.instTag(i) == .markup) {
+            var values: std.ArrayList(Inst.Index) = .empty;
+            l.bir.markupValues(l.scratch, @fromBackingInt(@intCast(l.bir.instData(i).lhs)), &values) catch return true;
+            for (values.items) |x| if (l.subtreeReadsLocal(x, local)) return true;
+            return false;
+        }
         return l.subtreeReadsLocal(i, local);
     }
 
@@ -20162,6 +21666,11 @@ const markup_vtable: beni_markup.VTable = struct {
 
     fn programPieceMessage(impl: *anyopaque, n: M.Node.Index, ctor: M.Ctor, key: u32, fields: []const M.Expr) E!M.Expr {
         return expr(try lowerer(impl).programPieceMessage(n, ctor, key, @ptrCast(fields)));
+    }
+
+    fn programPieceWrap(impl: *anyopaque, n: M.Node.Index, msg: M.Expr) E!?M.Expr {
+        const wrapped = (try lowerer(impl).programPieceWrap(n, node(msg))) orelse return null;
+        return expr(wrapped);
     }
 
     fn programMessageFields(impl: *anyopaque, into: M.Block, v: M.Value.Index, payload: ?M.Expr) E!M.Program.Message {
@@ -20239,7 +21748,11 @@ const markup_vtable: beni_markup.VTable = struct {
     }
 
     fn programBranchChoose(impl: *anyopaque, into: M.Block, n: M.Node.Index) E!M.Expr {
-        return expr(try lowerer(impl).directBranchChoose(into, n));
+        return expr(try lowerer(impl).directBranchChoose(into, n, false));
+    }
+
+    fn programBranchChooseAll(impl: *anyopaque, into: M.Block, n: M.Node.Index) E!M.Expr {
+        return expr(try lowerer(impl).directBranchChoose(into, n, true));
     }
 
     fn programBranchBind(impl: *anyopaque, into: M.Block, n: M.Node.Index, k: u32, from: M.Expr, made: bool) E!void {
@@ -20252,6 +21765,18 @@ const markup_vtable: beni_markup.VTable = struct {
 
     fn programShowFallback(impl: *anyopaque, n: M.Node.Index) ?M.Root.Index {
         return lowerer(impl).directShowFallback(n);
+    }
+
+    fn programShowFallbackIsText(impl: *anyopaque, n: M.Node.Index) bool {
+        return lowerer(impl).directShowFallbackTextArg(n) != null;
+    }
+
+    fn programShowEffect(impl: *anyopaque, n: M.Node.Index) bool {
+        return lowerer(impl).directShowEffect(n);
+    }
+
+    fn programShowFallbackText(impl: *anyopaque, into: M.Block, n: M.Node.Index) E!M.Expr {
+        return expr(try lowerer(impl).directShowFallbackText(into, n));
     }
 
     fn programNestedEnter(impl: *anyopaque, r: M.Root.Index) E!void {
@@ -20268,6 +21793,14 @@ const markup_vtable: beni_markup.VTable = struct {
 
     fn programLet(impl: *anyopaque, r: M.Root.Index, k: u32) M.Program.HoleFacts {
         return lowerer(impl).directLet(r, k);
+    }
+
+    fn programViewStatementGroups(impl: *anyopaque) ?[]const u32 {
+        return lowerer(impl).directViewStatementGroups();
+    }
+
+    fn programBranchStatementGroups(impl: *anyopaque, n: M.Node.Index) ?[]const u32 {
+        return lowerer(impl).directBranchStatementGroups(n);
     }
 
     fn programSubscriptions(impl: *anyopaque) M.Program.Subscriptions {
@@ -20578,10 +22111,12 @@ const markup_vtable: beni_markup.VTable = struct {
         .start = start,
         .report = report,
         .not_implemented = notImplemented,
+        .trusted_types_sink = trustedTypesSink,
         .program_init = programInit,
         .program_start = programStart,
         .program_field = programField,
         .program_settles = programSettles,
+        .program_retitles = programRetitles,
         .program_report = programReport,
         .program_report_at = programReportAt,
         .program_keys = programKeys,
@@ -20614,6 +22149,7 @@ const markup_vtable: beni_markup.VTable = struct {
         .piece_view_enter = pieceViewEnter,
         .program_piece_key = programPieceKey,
         .program_piece_message = programPieceMessage,
+        .program_piece_wrap = programPieceWrap,
         .program_dispatch = programDispatch,
         .reaches_debug = reachesDebug,
         .program_list = programList,
@@ -20630,13 +22166,19 @@ const markup_vtable: beni_markup.VTable = struct {
         .program_branch_enter = programBranchEnter,
         .program_branch_value = programBranchValue,
         .program_branch_choose = programBranchChoose,
+        .program_branch_choose_all = programBranchChooseAll,
         .program_branch_bind = programBranchBind,
         .program_branch_statements = programBranchStatements,
         .program_show_fallback = programShowFallback,
+        .program_show_fallback_is_text = programShowFallbackIsText,
+        .program_show_effect = programShowEffect,
+        .program_show_fallback_text = programShowFallbackText,
         .program_nested_enter = programNestedEnter,
         .program_branch_eager = programBranchEager,
         .program_view_statements = programViewStatements,
         .program_let = programLet,
+        .program_view_statement_groups = programViewStatementGroups,
+        .program_branch_statement_groups = programBranchStatementGroups,
         .program_subscriptions = programSubscriptions,
         .program_subscription_start = programSubscriptionStart,
         .program_subscription_message = programSubscriptionMessage,

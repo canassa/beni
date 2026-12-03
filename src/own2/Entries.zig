@@ -30,7 +30,7 @@ const none: u32 = Ids.none_int;
 /// the route set it is reached under (§2.11.2; 0 for its leaf's tags alone).
 /// `one`: the given entry this one is a candidate for, when that entry's
 /// occurrence names one object (`singular`); `none` otherwise.
-pub const Ent = struct { leaf: u32, route: u32, occ: u64, block: u32, routes: u32 = 0, one: u32 = none };
+pub const Ent = struct { leaf: u32, route: u32, occ: u64, block: u32, routes: u32 = 0, one: u32 = none, read: bool = false, taken: bool = false };
 
 /// Whether two entries are candidates of one object: never two of its places.
 pub fn oneObject(a: Ent, b: Ent) bool {
@@ -92,6 +92,7 @@ pub fn allApart(ents: []const Ent, idx: []const u32) bool {
 
 /// Whether two entries `idx` of one atom may hold together (`Routes.Table.anyPair`).
 pub fn atomTwice(f: *Frame, ents: []const Ent, idx: []const u32) Error!bool {
+    if (@import("Mutate.zig").on(.atom_twice_off)) return false;
     var es: std.ArrayList(Coexist.Entry) = .empty;
     defer es.deinit(f.gpa);
     for (idx) |i| try es.append(f.gpa, .{ .tags = f.leafAt(ents[i].leaf).tags, .block = ents[i].block, .apart = Contract.isApart(ents[i].occ), .routes = ents[i].routes, .one = ents[i].one });
@@ -102,6 +103,9 @@ pub fn pairMay(f: *Frame, a: Ent, b: Ent, routed: bool) Error!bool {
     try f.charge(.cond, 1);
     if ((a.block != none and a.block == b.block) or oneObject(a, b)) return false;
     if (a.leaf == b.leaf and a.route == b.route and a.occ == b.occ and a.routes == b.routes) return false;
+    // A taken element is its container's family's, once by the index
+    // obligation: not compared with the family, whose separation asks it.
+    if (a.leaf == b.leaf and (a.taken or b.taken)) return false;
     // Apart occurrences need only be apart from the plain ones.
     if (Contract.isApart(a.occ) and Contract.isApart(b.occ)) return false;
     const la = f.leafAt(a.leaf);
@@ -139,6 +143,7 @@ pub const Within = struct {
 
     /// Whether a new member of `members` may name an earlier member's object.
     pub fn add(x: *Within, f: *Frame, ents: []const Ent, members: []const u32, routed: bool) Error!bool {
+        if (@import("Mutate.zig").on(.within_group_off)) return false;
         defer x.seen = @intCast(members.len);
         if (members.len <= 8) {
             for (members[x.seen..], x.seen..) |i, k| for (members[0..k]) |j| {
@@ -228,6 +233,8 @@ pub const Group = struct {
     dirty: bool = false,
     /// A parameter group's members whose occurrences are gathered.
     occ_done: u32 = 0,
+    /// All its call can hold is made run by run: compared, never expanded.
+    settled: bool = false,
     /// The group asks to be expanded first: 1 unvouched, 2 vouched.
     must: u8 = 0,
 };
@@ -378,6 +385,7 @@ pub const Rounds = struct {
 /// Whether, in a called code, `ents` hold an object its creation made and
 /// a part of its own parameter (`Relation.Eval.made`, §2.11.3).
 pub fn madeMeetsOwn(e: anytype, ents: []const Ent) bool {
+    if (@import("Mutate.zig").on(.made_meets_own_off)) return false;
     const m = e.made orelse return false;
     var seen: u2 = 0;
     for (ents) |en| seen |= m(e, e.f.leafAt(en.leaf));

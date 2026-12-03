@@ -97,7 +97,9 @@
 //! `BENI_BROWSER=chrome` (`zig build test-browser`) walks `browser/` alone
 //! and runs every page in one headless Chrome instead of happy-dom, against
 //! the same goldens — or a fixture's `.chrome-expected`, where the two DOMs
-//! are known to differ — never skipping a page and never recording.
+//! are known to differ — never skipping a page and never recording. It runs
+//! no page fuzz and no value-fuzz case: those run under happy-dom in the
+//! gates alone (the owner, 2026-11-09, #2340).
 
 const std = @import("std");
 const world = @import("world.zig");
@@ -227,8 +229,8 @@ const Kind = enum {
             .check_good, .check_bad, .check_args, .check_depth, .dispatch, .typekeys, .writes, .ownership => .check,
             .build_bad, .build_bad_release, .emit, .repkeys => .build,
             .run => switch (pass) {
-                .dev, .dev_library, .dev_fiber => .run_dev,
-                .release, .release_library => .run_release,
+                .dev, .dev_fiber => .run_dev,
+                .release => .run_release,
             },
             .browser => .browser,
             .workers => .workers,
@@ -238,11 +240,8 @@ const Kind = enum {
 
 /// `run/`'s two builds of one fixture. Every other kind has one pass,
 /// which `partOf` is asked about as `.dev`.
-/// A fixture that declares a `schema` gets two more: each build again with
-/// `--schema-library`, every schema root forced through the library
-/// interpreter, against the same golden (`schema.md` §10's differential
-/// corpus).
-const RunPass = enum { dev, release, dev_library, release_library, dev_fiber };
+/// Independent development, release and fiber-schedule runs.
+const RunPass = enum { dev, release, dev_fiber };
 
 test "corpus: parse/good" {
     try walk(.parse_good);
@@ -431,6 +430,11 @@ fn knownDifferences() !*const Known {
         while (lines.next()) |l| {
             const t = std.mem.trim(u8, l, " ");
             if (t.len == 0 or t[0] == '#') continue;
+            // A merge's leftovers key nothing, so no stale check can see them.
+            for ([_][]const u8{ "<<<<<<<", "|||||||", "=======", ">>>>>>>" }) |m| if (std.mem.startsWith(u8, t, m)) {
+                std.debug.print("ownership-v2-known.txt: a conflict marker: {s}\n", .{t});
+                return error.ConflictMarkerInKnownDifferences;
+            };
             const end = std.mem.indexOf(u8, t, "  ") orelse t.len;
             try keys.append(gpa, t[0..end]);
         }
@@ -538,7 +542,7 @@ fn walk(kind: Kind) !void {
     // `BENI_CORPUS_ONLY`: the fixtures whose path holds the text, and none
     // of this kind's when none does — but a filter that matches no fixture
     // of ANY kind fails, so a mistyped one cannot pass by running nothing.
-    const fixtures = if (cfg.only) |text| blk: {
+    var fixtures = if (cfg.only) |text| blk: {
         if (!try anyFixtureMatches(arena, &cfg, text)) {
             std.debug.print("BENI_CORPUS_ONLY (-Dcorpus) `{s}` matches no fixture under {s}\n", .{ text, cfg.root });
             return error.CorpusFilterMatchesNothing;
@@ -549,6 +553,18 @@ fn walk(kind: Kind) !void {
         }
         break :blk kept.items;
     } else all;
+    // `BENI_CORPUS_EXCEPT`: fixtures left out, and the net stays on (`only` turns it off).
+    if (cfg.except) |list| {
+        var kept: std.ArrayList(Fixture) = .empty;
+        for (fixtures) |fixture| {
+            var it = std.mem.splitScalar(u8, list, ',');
+            const out = while (it.next()) |text| {
+                if (try fixture.matches(arena, text)) break true;
+            } else false;
+            if (!out) try kept.append(arena, fixture);
+        }
+        fixtures = kept.items;
+    }
     if (fixtures.len == 0) return;
 
     // Pending mode never blesses: a golden there is the CORRECT output,
@@ -567,7 +583,8 @@ fn walk(kind: Kind) !void {
     // per fixture, read in order.
     const workers: usize = if (cfg.mode == .pending) 1 else @min(8, @max(1, std.Thread.getCpuCount() catch 1));
     // One Chrome for every page of the walk, each page a target of its own.
-    var chrome: ?browser.Chrome = if (cfg.chrome) |exe| try browser.Chrome.launch(gpa, io, exe) else null;
+    browser.webgpu = cfg.webgpu;
+    var chrome: ?browser.Chrome = if (cfg.chrome) |exe| try browser.Chrome.launch(gpa, io, exe, cfg.webgpu) else null;
     defer if (chrome) |*c| c.deinit(io);
     chrome_endpoint = if (chrome) |c| c.endpoint else null;
     defer chrome_endpoint = null;
@@ -579,6 +596,15 @@ fn walk(kind: Kind) !void {
         walker.work(io);
     }
     const failures = walker.failures.load(.monotonic);
+    if (cfg.webgpu) {
+        browser.reportWebGpu();
+        // A run that passed no page proved nothing about WebGPU: no adapter,
+        // or every page skipped, is a failure of the run.
+        if (failures == 0 and browser.webgpu_tally.passed.load(.monotonic) == 0) {
+            std.debug.print("test-webgpu: no page passed\n", .{});
+            return error.WebGpuNothingPassed;
+        }
+    }
     if (walker.fatal.load(.monotonic)) return error.CorpusWorkerFailed;
     // Only on failure: anything a passing test writes to stderr makes the
     // build runner print `failed command` next to a step that succeeded,
@@ -672,6 +698,56 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
     // not exist, and the one that wanted to be one carried an unrelated
     // `foreign_outside_platform` in its golden.
     try collect(arena, core_dir, true, false, &fixtures, kind.hasProjects());
+    // Dedicated module workers are exercised on a test-only platform.
+    if (kind == .build_bad or kind == .check_good) {
+        const worker_dir = try std.fs.path.join(arena, &.{ kind_dir, "dedicated" });
+        const start = fixtures.items.len;
+        try collect(arena, worker_dir, false, false, &fixtures, true);
+        const worker_platform = if (fixtures.items.len == start) "" else try Io.Dir.cwd().realPathFileAlloc(testing.io, "tests/platforms/worker", arena);
+        for (fixtures.items[start..]) |*fixture| {
+            fixture.platform = worker_platform;
+        }
+    }
+    if (kind == .browser) {
+        const worker_dir = try std.fs.path.join(arena, &.{ kind_dir, "dedicated" });
+        const start = fixtures.items.len;
+        try collect(arena, worker_dir, false, false, &fixtures, true);
+        const worker_platform = if (fixtures.items.len == start) "" else try Io.Dir.cwd().realPathFileAlloc(testing.io, "tests/platforms/worker", arena);
+        for (fixtures.items[start..]) |*fixture| {
+            fixture.platform = worker_platform;
+        }
+    }
+    // `browser/gpu/`: the WebGPU pages (docs/design/webgpu.md §10), built for
+    // the `gpu-test` platform (`tests/platforms/gpu`): a fake host in the
+    // gates and under `test-browser`, Chrome's own under `test-webgpu`.
+    if (kind == .browser) {
+        const gpu_dir = try std.fs.path.join(arena, &.{ kind_dir, "gpu" });
+        const start = fixtures.items.len;
+        try collect(arena, gpu_dir, false, false, &fixtures, true);
+        const gpu_platform = if (fixtures.items.len == start) "" else try Io.Dir.cwd().realPathFileAlloc(testing.io, browser.gpu_platform_path, arena);
+        for (fixtures.items[start..]) |*fixture| fixture.platform = gpu_platform;
+    }
+    if (kind == .browser or kind == .build_bad) {
+        const managed_dir = try std.fs.path.join(arena, &.{ kind_dir, "managed" });
+        const start = fixtures.items.len;
+        try collect(arena, managed_dir, false, false, &fixtures, true);
+        for (fixtures.items[start..]) |*fixture| {
+            fixture.platform = "browser";
+        }
+    }
+    if (kind == .emit) {
+        for ([_]bool{ false, true }) |release| {
+            const worker_dir = try std.fs.path.join(arena, &.{ kind_dir, if (release) "release/dedicated" else "dedicated" });
+            const start = fixtures.items.len;
+            try collect(arena, worker_dir, false, false, &fixtures, true);
+            const worker_platform = if (fixtures.items.len == start) "" else try Io.Dir.cwd().realPathFileAlloc(testing.io, "tests/platforms/worker", arena);
+            for (fixtures.items[start..]) |*fixture| {
+                fixture.platform = worker_platform;
+                fixture.app = true;
+                fixture.release = release;
+            }
+        }
+    }
     // `repkeys/inline/`: release applications built for `browser-inline`,
     // whose lifted pieces are where a lifted arm's parameter takes its
     // local's key.
@@ -763,9 +839,11 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         // build, both with `--fuzz`, messages as values. The page case
         // keeps its own fuzz of view events. `no-value-fuzz.txt` names the
         // pages that are not, each with its reason, and fails closed: a
-        // line that names no page is stale and fails the walk.
+        // line that names no page is stale and fails the walk. Chrome has
+        // no value-fuzz cases: the fuzz runs under happy-dom in the gates
+        // alone (the owner, 2026-11-09, #2340).
         const end = fixtures.items.len;
-        if (cfg.mode == .strict) {
+        if (cfg.mode == .strict and cfg.chrome == null) {
             var excluded = try noValueFuzz(arena, tea_dir);
             for (start..end) |i| {
                 const fixture = fixtures.items[i];
@@ -836,6 +914,14 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         const start = fixtures.items.len;
         try collect(arena, inline_dir, false, false, &fixtures, true);
         for (fixtures.items[start..]) |*fixture| fixture.platform = "browser-inline";
+    }
+    // `build/bad/tea/`: refusals of a program built for `browser-tea` itself,
+    // so that what its re-exports hide is what is tested.
+    if (kind == .build_bad) {
+        const tea_dir = try std.fs.path.join(arena, &.{ kind_dir, "tea" });
+        const start = fixtures.items.len;
+        try collect(arena, tea_dir, false, false, &fixtures, true);
+        for (fixtures.items[start..]) |*fixture| fixture.platform = "browser-tea";
     }
     // `prerender/`: projects built for `browser-inline` whose `main` says
     // `Browser.prerender` (`prerender.md` §7.2) — `browser/prerender/`
@@ -931,6 +1017,22 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         }
         return expanded.items;
     }
+    // `test-webgpu` runs the WebGPU pages alone: `browser/gpu/`, and each
+    // `browser/prerender/` project that holds `_expected.webgpu` (its
+    // reason), a `browser-inline` page whose GPU work needs a real adapter
+    // (`browser-capability-base.md` §6).
+    if (cfg.webgpu) {
+        var kept: std.ArrayList(Fixture) = .empty;
+        for (fixtures.items) |fixture| {
+            const prerendered = std.mem.endsWith(u8, fixture.dir, "/prerender") and blk: {
+                const marker = try fixtureGoldenPath(arena, fixture, "webgpu");
+                Io.Dir.cwd().access(testing.io, marker, .{}) catch break :blk false;
+                break :blk true;
+            };
+            if (std.mem.endsWith(u8, fixture.dir, "/gpu") or prerendered) try kept.append(arena, fixture);
+        }
+        return kept.items;
+    }
     return fixtures.items;
 }
 
@@ -1023,6 +1125,11 @@ const Config = struct {
     /// runs, or null for every part. `test-blackbox` runs each part in its
     /// own process, in parallel.
     part: ?Part,
+    /// `BENI_NO_V2_PARITY` (`zig build -Dno-v2-parity`): no v1/v2 parity net, so a
+    /// mutant is judged by what a fixture says and not by v1 (`test-own2-mutations`).
+    no_parity: bool = false,
+    /// `BENI_CORPUS_EXCEPT` (`zig build -Dcorpus-except=<a,b>`): fixtures left out.
+    except: ?[]const u8 = null,
     /// `BENI_CORPUS_ONLY` (`zig build -Dcorpus=<text>`): run only the
     /// fixtures whose repo-relative path contains the text, or every
     /// fixture when null. Strict and pending mode alike.
@@ -1036,6 +1143,10 @@ const Config = struct {
     /// `BENI_BROWSER=chrome`: the Chrome every `browser/` page runs in
     /// (`browser.findChrome`), or null for happy-dom.
     chrome: ?[]const u8,
+    /// `BENI_BROWSER=webgpu` (`zig build test-webgpu`): Chrome with a real
+    /// WebGPU adapter, running the `browser/gpu/` pages alone against the
+    /// native host (`browser.webgpu`).
+    webgpu: bool = false,
     /// `BENI_FUZZ_SEEDS` (`1,2,…`) and `BENI_FUZZ_STEPS`: a longer page
     /// fuzz than the gates' (`browser.gate_seeds`, `browser.gate_steps`),
     /// for `zig build fuzz`; such a run is never skipped for a record.
@@ -1052,7 +1163,7 @@ const Config = struct {
     /// `lists-v2` (`zig build test-lists-in-place-v2`) its v2 twin.
     in_place: InPlace = .none,
 
-    const InPlace = enum { none, records, lists, lists_v2 };
+    const InPlace = enum { none, records, lists, lists_v2, lists_v3 };
 
     const Mode = enum {
         /// Unset: every fixture must pass (today's behaviour).
@@ -1095,8 +1206,8 @@ const Config = struct {
             return error.BadCorpusPart;
         }
         const chrome: ?[]const u8 = if (envOr(arena, "BENI_BROWSER")) |text| chrome: {
-            if (!std.mem.eql(u8, text, "chrome")) {
-                std.debug.print("BENI_BROWSER must be `chrome` (or unset), not `{s}`\n", .{text});
+            if (!std.mem.eql(u8, text, "chrome") and !std.mem.eql(u8, text, "webgpu")) {
+                std.debug.print("BENI_BROWSER must be `chrome` or `webgpu` (or unset), not `{s}`\n", .{text});
                 return error.BadBrowser;
             }
             if (mode == .pending) {
@@ -1130,10 +1241,13 @@ const Config = struct {
             .in_place = in_place,
             .fuzz_steps = fuzz_steps,
             .chrome = chrome,
+            .webgpu = if (envOr(arena, "BENI_BROWSER")) |text| std.mem.eql(u8, text, "webgpu") else false,
             .report_dir = envOr(arena, "BENI_RUN_HASH_REPORT"),
             .root = std.mem.trimEnd(u8, root, "/"),
             .part = part,
             .only = envOr(arena, "BENI_CORPUS_ONLY"),
+            .no_parity = envOr(arena, "BENI_NO_V2_PARITY") != null,
+            .except = envOr(arena, "BENI_CORPUS_EXCEPT"),
             .is_default_root = std.mem.eql(u8, std.mem.trimEnd(u8, root, "/"), default_root),
             .mode = mode,
             .timeout_ms = timeout_ms,
@@ -1157,7 +1271,7 @@ const Config = struct {
     /// in pending mode. A harness test's corpus in a temporary root is about
     /// the harness, not about either checker.
     fn v2Net(cfg: *const Config) bool {
-        return cfg.mode != .pending and std.mem.eql(u8, cfg.root, default_root);
+        return cfg.mode != .pending and std.mem.eql(u8, cfg.root, default_root) and !cfg.no_parity;
     }
 
     /// Whether this process runs `part`.
@@ -1476,7 +1590,7 @@ fn collect(arena: std.mem.Allocator, dir_path: []const u8, core: bool, required:
     const start = out.items.len;
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
-        if (entry.kind == .directory and projects and !std.mem.eql(u8, entry.name, "core") and !std.mem.eql(u8, entry.name, "markup") and !std.mem.eql(u8, entry.name, "dom") and !std.mem.eql(u8, entry.name, "tea") and !std.mem.eql(u8, entry.name, "app") and !std.mem.eql(u8, entry.name, "split") and !std.mem.eql(u8, entry.name, "inline") and !std.mem.eql(u8, entry.name, "everywhere") and !std.mem.eql(u8, entry.name, "workers") and !std.mem.eql(u8, entry.name, "prerender")) {
+        if (entry.kind == .directory and projects and !std.mem.eql(u8, entry.name, "core") and !std.mem.eql(u8, entry.name, "gpu") and !std.mem.eql(u8, entry.name, "markup") and !std.mem.eql(u8, entry.name, "dom") and !std.mem.eql(u8, entry.name, "tea") and !std.mem.eql(u8, entry.name, "app") and !std.mem.eql(u8, entry.name, "split") and !std.mem.eql(u8, entry.name, "inline") and !std.mem.eql(u8, entry.name, "everywhere") and !std.mem.eql(u8, entry.name, "workers") and !std.mem.eql(u8, entry.name, "managed") and !std.mem.eql(u8, entry.name, "dedicated") and !std.mem.eql(u8, entry.name, "prerender")) {
             try refuseRecordsIn(try std.fs.path.join(arena, &.{ dir_path, entry.name }));
             try out.append(arena, .{ .dir = dir_path, .name = try arena.dupe(u8, entry.name), .core = core, .project = true });
             continue;
@@ -1790,13 +1904,9 @@ const Case = struct {
         }
     }
 
-    /// `schema.md` §6, *A statically known schema runs compiled*: a fixture
-    /// with a `.compiled-schemas` file (`_expected.compiled-schemas` in a
-    /// project) builds only schemas the program fixes at compile time, so
-    /// its development build `out_dir` must ship no library interpreter —
-    /// no `core/Schema` `run`, which every interpreting runner calls, and no
-    /// `box`, the one maker of an `Interpreted` schema. The file's text says
-    /// why the fixture qualifies; it is never blessed.
+    /// Every schema runs compiled (schema.md A.14). The marker also checks
+    /// runtime-composed builders: descriptions are metadata, never validators.
+    /// Its explanatory text is not a golden and is never blessed.
     fn checkCompiledSchemas(c: Case, out_dir: []const u8) !void {
         if (!c.goldenExists("compiled-schemas")) return;
         const path = try std.fmt.allocPrint(c.arena, "{s}/_core/Schema.mjs", .{out_dir});
@@ -1809,7 +1919,7 @@ const Case = struct {
         const banned = [_][]const u8{ "const Schema$run = ", "const Schema$box = " };
         for (banned) |b| {
             if (std.mem.indexOf(u8, text, b) == null) continue;
-            detail("{s} [{s}]: the program's schemas are all statically known, but its build ships the library interpreter: `{s}` is in _core/Schema.mjs\n", .{ c.fixture.name, out_dir, b });
+            detail("{s} [{s}]: the build must compile every schema, but ships the interpreter: `{s}` is in _core/Schema.mjs\n", .{ c.fixture.name, out_dir, b });
             because("[{s}] ships the schema interpreter ({s})", .{ out_dir, b });
             return error.ShipsSchemaInterpreter;
         }
@@ -1876,7 +1986,7 @@ const Case = struct {
         try list.appendSlice(c.arena, args);
         if (c.fixture.core) try list.append(c.arena, "--core");
         // Enforcement refusals use the same platform as their ownership dump.
-        if (c.kind == .check_bad and args.len != 0 and !std.mem.eql(u8, args[0], "fmt")) {
+        if ((c.kind == .check_bad or c.kind == .check_good) and args.len != 0 and !std.mem.eql(u8, args[0], "fmt")) {
             if (c.fixture.platform) |name| try list.append(c.arena, try std.fmt.allocPrint(c.arena, "--platform={s}", .{name}));
         }
         if (c.fixture.markup and args.len != 0 and !std.mem.eql(u8, args[0], "fmt")) try list.append(c.arena, "--platform=html");
@@ -2172,7 +2282,13 @@ const Case = struct {
             detail("{s}: a build/bad fixture without its _expected.diag is a failure, not a pass; set BENI_WRITE_EXPECTED=1 to create it\n", .{c.fixture.name});
             return error.MissingDiagGolden;
         }
-        try c.expectGolden("diag", built.stderr);
+        // A shared test platform is passed by its absolute path (`tests/platforms/worker`),
+        // so a diagnostic in one of its files names the checkout: the golden holds the
+        // path from the repository root, which does not depend on where it lives (rule 5).
+        const repo_root = try std.fmt.allocPrint(c.arena, "{s}/", .{try Io.Dir.cwd().realPathFileAlloc(testing.io, ".", c.arena)});
+        const shared = if (c.fixture.platform) |p| std.fs.path.isAbsolute(p) else false;
+        const diag = if (shared) try std.mem.replaceOwned(u8, c.arena, built.stderr, repo_root, "") else built.stderr;
+        try c.expectGolden("diag", diag);
 
         // `ownership-checker.md` §28.10: an enforcing fixture whose golden
         // holds only the ownership checker's codes fails because lists are
@@ -2250,6 +2366,7 @@ const Case = struct {
     const lists_passes = [_]ListsPass{
         .{ .golden = "sanitize-lists", .crash = "sanitize-lists-crash", .refuses = "sanitize-lists-refuses", .out = "out-lists", .flags = &.{"--ownership-everywhere"}, .mode = .lists, .slot = 7, .checker = "v1" },
         .{ .golden = "sanitize-lists-v2", .crash = "sanitize-lists-v2-crash", .refuses = "sanitize-lists-v2-refuses", .out = "out-lists-v2", .flags = &.{ "--ownership=v2", "--ownership-everywhere" }, .mode = .lists_v2, .slot = 8, .checker = "v2" },
+        .{ .golden = "sanitize-lists-v3", .crash = "sanitize-lists-v3-crash", .refuses = "sanitize-lists-v3-refuses", .out = "out-lists-v3", .flags = &.{ "--ownership=v3", "--ownership-everywhere" }, .mode = .lists_v3, .slot = 9, .checker = "v3" },
     };
 
     fn ownershipRefuses(c: Case, platform_arg: []const u8, flags: []const []const u8, sources: []const []const u8) !bool {
@@ -2597,10 +2714,6 @@ const Case = struct {
         // red fixture is red (`classify`); the corpus keeps the rendered form.
         if (c.cfg.mode == .pending) try dev.append(c.arena, "--diagnostics=json");
         try dev.appendSlice(c.arena, try buildPaths(c.arena, sources));
-        // A fixture that declares a schema is built again with every schema
-        // root forced through the library (`schema.md` §10): the two paths
-        // must print the one golden, which is written by hand.
-        const differential = try declaresSchema(c, sources);
 
         // Each pass runs in the process of its part (`corpus_parts.zig`):
         // the two build to different `--out` directories and compare with
@@ -2657,7 +2770,10 @@ const Case = struct {
             // Its v2 twin (`.sanitize-lists-v2`, `BENI_IN_PLACE=lists-v2`)
             // builds under `--ownership=v2`, whose channel names the writes
             // to wrap (`own2/Hoists.zig`, §3.7).
-            for (lists_passes) |lp| if (c.cfg.in_place == lp.mode or c.goldenExists(lp.golden)) lists: {
+            // A red twin has no marker, only its `-refuses` golden; that
+            // golden alone puts the fixture in the pass, so every refusals
+            // golden is read by the gates and a twin that stops refusing fails.
+            for (lists_passes) |lp| if (c.cfg.in_place == lp.mode or c.goldenExists(lp.golden) or c.goldenExists(lp.refuses)) lists: {
                 // A fixture whose `.sanitize-lists-v2-refuses` says the checker
                 // must refuse it: a fixed soundness defect, whose program the
                 // sanitiser catches when the checker accepts it again. Refused,
@@ -2695,13 +2811,7 @@ const Case = struct {
                 try c.checkSanitisedSites(platform_arg, lp.flags, sources, lp.out, lp.checker);
             };
         }
-        if (differential and c.cfg.runs(Kind.run.partOf(.dev_library))) {
-            var forced: std.ArrayList([]const u8) = .empty;
-            try forced.appendSlice(c.arena, &.{ "build", platform_arg, "--schema-library", "--out=out-library" });
-            if (c.cfg.mode == .pending) try forced.append(c.arena, "--diagnostics=json");
-            try forced.appendSlice(c.arena, try buildPaths(c.arena, sources));
-            try c.runOnce("out-library", .dev_library, forced.items, "expected", false);
-        }
+
         if (c.cfg.runs(Kind.run.partOf(.release))) {
             // The release pass never blesses `expected`: it is the DEV pass's
             // golden and a release build that disagrees with it is the finding
@@ -2720,37 +2830,6 @@ const Case = struct {
                 c.bless and separate,
             );
         }
-        if (differential and c.cfg.runs(Kind.run.partOf(.release_library))) {
-            const separate = c.goldenExists("release-expected");
-            var forced: std.ArrayList([]const u8) = .empty;
-            try forced.appendSlice(c.arena, &.{ "build", platform_arg, "--release", "--allow-debug", "--check-call-graph", "--schema-library", "--out=release-library" });
-            if (c.cfg.mode == .pending) try forced.append(c.arena, "--diagnostics=json");
-            try forced.appendSlice(c.arena, try buildPaths(c.arena, sources));
-            try c.runOnce(
-                "release-library",
-                .release_library,
-                forced.items,
-                if (separate) "release-expected" else "expected",
-                false,
-            );
-        }
-    }
-
-    /// Whether a fixture's sources declare a `schema`: a line that begins
-    /// one, at column 1 where every top-level declaration begins.
-    fn declaresSchema(c: Case, sources: []const []const u8) !bool {
-        for (sources) |name| {
-            const text = try c.w.read(name);
-            var lines = std.mem.splitScalar(u8, text, '\n');
-            while (lines.next()) |line| {
-                if (std.mem.startsWith(u8, line, "schema ") or std.mem.startsWith(u8, line, "pub schema ")) return true;
-                // A schema derived from a type (`schema.md` §12.8): its
-                // fixtures run both paths, as a declaration's do.
-                if (std.mem.startsWith(u8, line, "import Json")) return true;
-                if (std.mem.indexOf(u8, line, "Schema.derived") != null or std.mem.indexOf(u8, line, "Schema.structural") != null) return true;
-            }
-        }
-        return false;
     }
 
     fn hasPlatformDir(dir_path: []const u8) bool {
@@ -2885,7 +2964,9 @@ const Case = struct {
     /// A `workers/` fixture: a project with `wrangler.jsonc` and an
     /// `_expected.steps` script, built for `cloudflare` and run under
     /// Miniflare by `tests/workers/driver.mjs` (`workers.zig`); the
-    /// transcript is the golden. The case is one build — development, or
+    /// transcript is the golden. A fixture with a `host-faults.mjs` starts
+    /// from that wrapper entry, which makes a host call fail
+    /// (`worker_harness.host_faults`). The case is one build — development, or
     /// `--release --allow-debug` for `Fixture.release_case` — with a digest
     /// of its own.
     fn runWorker(case: Case) !void {
@@ -2921,8 +3002,11 @@ const Case = struct {
         const out_dir = if (release) "out-release" else "out";
         var args: std.ArrayList([]const u8) = .empty;
         // The corpus passes the hidden flag, so the fixtures can drive an
-        // object's tick and alarm (`boundary.md` §9.12 (k)).
-        try args.appendSlice(c.arena, &.{ "build", "--platform=cloudflare", "--test-hooks" });
+        // object's tick and alarm (`boundary.md` §9.12 (k)), except to a
+        // fixture whose script begins `{"hooks": false}`: that one is
+        // built as a user builds it (`worker_harness.withoutHooks`).
+        try args.appendSlice(c.arena, &.{ "build", "--platform=cloudflare" });
+        if (!worker_harness.withoutHooks(steps)) try args.append(c.arena, "--test-hooks");
         if (c.cfg.mode == .pending) try args.append(c.arena, "--diagnostics=json");
         if (release) try args.appendSlice(c.arena, &.{ "--release", "--allow-debug" });
         try args.append(c.arena, try std.fmt.allocPrint(c.arena, "--out={s}", .{out_dir}));
@@ -2938,6 +3022,17 @@ const Case = struct {
         if (!try c.warningsAccounted(built.stderr)) {
             detail("{s} [{s}]: a workers fixture must compile with no diagnostics but those of its .diag\n--- stderr ---\n{s}\n", .{ c.fixture.name, out_dir, built.stderr });
             return error.GoodFixtureHasDiagnostics;
+        }
+        // A fixture's host faults (`worker_harness.host_faults`): its
+        // wrapper entry goes into the output tree, where the driver finds
+        // it and the digest below covers it.
+        if (c.w.exists(worker_harness.host_faults)) {
+            const entry = try std.fs.path.join(c.arena, &.{ out_dir, worker_harness.host_faults_entry });
+            if (c.w.exists(entry)) {
+                detail("{s} [{s}]: the build wrote {s}, the name of a fixture's host faults\n", .{ c.fixture.name, out_dir, entry });
+                return error.HostFaultsEntryTaken;
+            }
+            try c.w.write(entry, try c.w.read(worker_harness.host_faults));
         }
         const golden = "expected";
         // Skip Miniflare when this exact output tree, golden, driver and
@@ -3033,6 +3128,10 @@ const Case = struct {
         // it, `.dev-prerender-steps`: a development build that warns, or
         // whose mount faults.
         var goldens: [builds.len][]const u8 = @splat("expected");
+        // Under `test-webgpu` every build of a page with a real adapter has
+        // one golden of its own, `_expected.webgpu-expected`, which a
+        // blessing run there writes from the first build.
+        const webgpu = c.cfg.webgpu and (c.bless or c.goldenExists("webgpu-expected"));
         var scripts: [builds.len]Script = @splat(script);
         for (builds, &goldens, &scripts) |b, *golden, *own_script| {
             // A data site's `--no-prerender` build may have its own golden
@@ -3055,6 +3154,7 @@ const Case = struct {
                 own_script.* = .{ .name = name, .bytes = bytes };
             } else |_| {}
         }
+        if (webgpu) goldens = @splat("webgpu-expected");
         var plans: [builds.len]PagePlan = undefined;
         for (builds, &plans, 0..) |b, *plan, i| {
             var args: std.ArrayList([]const u8) = .empty;
@@ -3133,7 +3233,7 @@ const Case = struct {
             plan.* = try c.checkedPlan(.{
                 .pass = b.pass,
                 .golden = goldens[i],
-                .bless = c.bless and (i == 0 or own_golden),
+                .bless = c.bless and (i == 0 or (own_golden and !webgpu)),
                 .out = b.out,
                 .entry = try std.fmt.allocPrint(c.arena, "{s}/_main.mjs", .{b.out}),
                 .skip = false,
@@ -3177,6 +3277,11 @@ const Case = struct {
 
     fn runPage(case: Case) !void {
         var c = case;
+        // A page `test-webgpu` cannot run in a real browser, with its reason.
+        if (c.cfg.webgpu and c.goldenExists("webgpu-skip")) {
+            _ = browser.webgpu_tally.skipped.fetchAdd(1, .monotonic);
+            return;
+        }
         if (c.fixture.prerender) return c.runPrerender();
         var own: ?World = null;
         defer if (own) |*w| w.deinit();
@@ -3242,6 +3347,10 @@ const Case = struct {
         // `BENI_IN_PLACE`'s pages, for a page of `browser-inline`.
         const in_browser_inline = !platform and c.fixture.platform != null and std.mem.eql(u8, c.fixture.platform.?, "browser-inline");
         const differential: [4]?PagePlan = if (pages[0] != null and in_browser_inline) try c.differentialPages(platform_arg, sources) else @splat(null);
+        // A page with a `.sanitize-lists-v3` file (its reason), on any
+        // platform: built under the ownership prototype and the list
+        // sanitiser (`v3Page`), against the same golden.
+        const v3_pages = [1]?PagePlan{if (pages[0] != null and c.goldenExists("sanitize-lists-v3")) try c.v3Page(platform_arg, sources) else null};
         if (pages[0] != null) try c.checkCompiledSchemas(pageOut(.dev));
         // The page fuzzer (browser-direct.md §8.3): the fixture's two builds
         // replayed against each other on random sequences, in the same Node
@@ -3250,6 +3359,7 @@ const Case = struct {
         var entries: std.ArrayList(browser.Entry) = .empty;
         for (pages) |plan| if (plan) |p| if (!p.skip) try entries.append(c.arena, .{ .path = p.entry, .fiber = p.pass == .dev_fiber });
         for (differential) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
+        for (v3_pages) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
         if (fuzz_plan) |f| if (!f.skip) try entries.append(c.arena, .{ .path = FuzzPlan.spec, .fuzz = true });
         var shown: browser.Pages = .{ .run = undefined, .pages = &.{} };
         if (entries.items.len != 0) {
@@ -3275,6 +3385,12 @@ const Case = struct {
             if (p.digest != null) try run_hash.record(testing.io, try run_hash.digestWith(c.arena, c.w, p.out, @tagName(p.pass), p.golden, (page orelse shown.run).stdout, try browser.page(c.arena, h, script.bytes)));
         }
         for (differential) |plan| {
+            const p = plan orelse continue;
+            const page = shown.pages[next];
+            next += 1;
+            try c.pageVerdict(p, shown.run, page);
+        }
+        for (v3_pages) |plan| {
             const p = plan orelse continue;
             const page = shown.pages[next];
             next += 1;
@@ -3346,7 +3462,9 @@ const Case = struct {
             return error.GoodFixtureHasDiagnostics;
         }
         const chrome = c.cfg.chrome != null;
-        const golden = if (chrome and c.goldenExists("chrome-expected"))
+        const golden = if (c.cfg.webgpu and c.goldenExists("webgpu-expected"))
+            "webgpu-expected"
+        else if (chrome and c.goldenExists("chrome-expected"))
             "chrome-expected"
         else if (pass == .release and c.goldenExists("release-expected"))
             "release-expected"
@@ -3355,7 +3473,7 @@ const Case = struct {
         // `expected` is the development build's golden: a release build
         // that disagrees with it is the finding, so only a build's own
         // golden is blessed by it.
-        const bless = c.bless and (std.mem.eql(u8, golden, "chrome-expected") or
+        const bless = c.bless and (std.mem.eql(u8, golden, "chrome-expected") or std.mem.eql(u8, golden, "webgpu-expected") or
             (!chrome and (pass == .dev or !std.mem.eql(u8, golden, "expected"))));
         return .{
             .pass = pass,
@@ -3365,6 +3483,29 @@ const Case = struct {
             .entry = try std.fmt.allocPrint(c.arena, "{s}/_main.mjs", .{out}),
             .skip = false,
         };
+    }
+
+    /// The page of a fixture with a `.sanitize-lists-v3` file (its reason):
+    /// the program built under the ownership prototype with its check
+    /// enforced (`--ownership=v3 --ownership-everywhere`) and under the list
+    /// stale-read sanitiser, against `.expected`. Every list write the
+    /// prototype accepts runs on a copy and poisons the list it wrote, so a
+    /// runtime that kept a list from a hole and reads it after `update`
+    /// wrote it traps (`boundary.md` §9.4.8). The build must wrap a list
+    /// write, or the page tests nothing. Never blessed, never cached.
+    fn v3Page(c: Case, platform_arg: []const u8, sources: []const []const u8) !?PagePlan {
+        const out = "out-lists-v3";
+        var args: std.ArrayList([]const u8) = .empty;
+        try args.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership=v3", "--ownership-everywhere", "--sanitize-lists", "--out=" ++ out });
+        try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
+        var plan = try c.builtPage(.dev, out, args.items);
+        plan.bless = false;
+        if (!c.w.exists(out ++ "/_core/_sanitize.mjs")) {
+            detail("{s}: its .sanitize-lists-v3 build writes no list in place, so its page tests nothing\n", .{c.fixture.name});
+            because("[" ++ out ++ "] no list written in place", .{});
+            return error.SanitisedNothing;
+        }
+        return plan;
     }
 
     /// The differential pages of `BENI_IN_PLACE` (`Config.in_place`) for a
@@ -3392,6 +3533,8 @@ const Case = struct {
             // makes it.
             .lists => &.{.{ .pass = .dev, .out = "out-lists", .flags = &.{"--sanitize-lists"} }},
             .lists_v2 => &.{.{ .pass = .dev, .out = "out-lists-v2", .flags = &.{ "--ownership=v2", "--sanitize-lists" } }},
+            // No sweep: a page asks for its v3 page with a file (`v3Page`).
+            .lists_v3 => return plans,
         };
         for (passes, 0..) |d, i| {
             var args: std.ArrayList([]const u8) = .empty;
@@ -3442,6 +3585,12 @@ const Case = struct {
     /// driver and script were verified together before. Chrome always
     /// runs; a blessing run and pending mode look nothing up.
     fn checkedPlan(c: Case, plan: PagePlan, h: browser.Harness, script: Script) !PagePlan {
+        // happy-dom has no Worker implementation; both builds still run.
+        if (c.cfg.chrome == null and c.goldenExists("chrome-only")) {
+            var skipped = plan;
+            skipped.skip = true;
+            return skipped;
+        }
         if (c.cfg.mode == .strict and !plan.bless and c.cfg.chrome == null) {
             if (Io.Dir.cwd().readFileAlloc(testing.io, try c.goldenPath(plan.golden), c.arena, .limited(world.max_stream_bytes))) |bytes| {
                 var checked = plan;
@@ -3468,7 +3617,12 @@ const Case = struct {
     /// the pair is two more builds made with it, and the message types are
     /// dumped; until then it is two development builds, and the fuzz is
     /// view and host events.
+    ///
+    /// Null under Chrome (`zig build test-browser`), which fuzzes nothing.
     fn fuzzPair(c: Case, pages: [3]?PagePlan, script: Script, sources: []const []const u8, platform_arg: []const u8) !?browser.Fuzz {
+        // Chrome runs a page case's pages and no fuzz: the fuzz runs under
+        // happy-dom in the gates alone (the owner, 2026-11-09, #2340).
+        if (c.cfg.chrome != null) return null;
         const platform = c.fixture.platform orelse return null;
         if (!std.mem.eql(u8, platform, "browser-tea")) return null;
         // A page case fuzzes the two pages it built; a value-fuzz case
@@ -3632,6 +3786,11 @@ const Case = struct {
         // arguments or the steps, or ran out of time — and says why as it
         // would have for this page alone.
         const shown = page orelse driver;
+        // `test-webgpu` on a host with no adapter: the driver ran no step.
+        if (c.cfg.webgpu and shown.exit_code == 0 and std.mem.startsWith(u8, shown.stdout, browser.webgpu_unsupported)) {
+            _ = browser.webgpu_tally.unsupported.fetchAdd(1, .monotonic);
+            return;
+        }
         // Exit 1 is the page failing (an uncaught exception, a step that
         // could not run), with the page until then on stdout; anything else
         // is the driver refusing its arguments or the steps.
@@ -3648,6 +3807,7 @@ const Case = struct {
             return error.PageFailed;
         }
         try c.expectGoldenMaybeBless(golden, shown.stdout, bless);
+        if (c.cfg.webgpu) _ = browser.webgpu_tally.passed.fetchAdd(1, .monotonic);
     }
 
     /// One build-and-run of a `run/` fixture, against `golden`. Node is not
@@ -3882,6 +4042,15 @@ const Case = struct {
             return err;
         };
         try c.expectGolden("js", js);
+        if (c.goldenExists("files")) {
+            const files = try c.w.listFiles("out");
+            try c.expectGolden("files", try std.fmt.allocPrint(c.arena, "{s}\n", .{try std.mem.join(c.arena, "\n", files)}));
+            for (files) |path| {
+                if (std.mem.startsWith(u8, path, "_workers/") and std.mem.endsWith(u8, path, "/_main.mjs")) {
+                    try c.expectGolden("worker-entry.js", try c.w.read(try std.fmt.allocPrint(c.arena, "out/{s}", .{path})));
+                }
+            }
+        }
         try c.expectAbsent();
     }
 
@@ -4114,6 +4283,24 @@ const Case = struct {
         if (!std.mem.eql(u8, want, got)) {
             detail("{s}: the checker v2's verdict lines differ from {s}\n--- expected ---\n{s}\n--- actual ---\n{s}\n", .{ c.fixture.name, golden, want, got });
             return error.OwnershipV2Differs;
+        }
+        // A `.v2-short` (its reason): every candidate short on purpose
+        // (`--ownership-short-candidates`: the groups validated from ⊥), so
+        // §2.12's validation round must find the defects, join them and
+        // validate again, and give the same verdict lines (`ownership-v2.md`
+        // §2.12 step 3, §8 S4).
+        if (c.goldenExists("v2-short")) {
+            const s = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "dump", "--stage=ownership", "--ownership=v2", "--ownership-short-candidates" }, flags, &.{path} }));
+            try expectExit(0, s);
+            const short = try verdictLines(c.arena, s.stdout);
+            if (!std.mem.eql(u8, want, short)) {
+                detail("{s}: with every candidate short on purpose, the checker v2's verdict lines differ from {s}\n--- expected ---\n{s}\n--- actual ---\n{s}\n", .{ c.fixture.name, golden, want, short });
+                return error.OwnershipV2ShortDiffers;
+            }
+            if (std.mem.indexOf(u8, s.stdout, ", inference defects ") == null) {
+                detail("{s}: with every candidate short on purpose, no validation round found a defect\n", .{c.fixture.name});
+                return error.OwnershipV2ShortUnseen;
+            }
         }
     }
 

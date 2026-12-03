@@ -11,10 +11,10 @@
 //! §2.1, so a recursive type folds at its head and another instantiation is
 //! another place. A nominal type's constructor payloads are its BIR
 //! constructor templates read under an environment of argument ids (never
-//! fresh store variables), expanded only when `Place` visits the node; a
-//! nominal type met again inside its own payload with other arguments (a
-//! non-regular type) folds onto its head with every argument a `var` place,
-//! which holds anything. `sequence` metadata makes a list (`[*]` its
+//! fresh store variables), expanded only when `Place` visits the node. A
+//! family's heads (`Family`, a non-regular type) have one place each, with
+//! every argument the family's one payload place, whose every step comes back
+//! to itself (§2.1, *A family*). `sequence` metadata makes a list (`[*]` its
 //! argument), `cell` a cell (`◆`); `Int`, `Float`, `Char`, `String` and a
 //! `crossing foreign type` cross; any other foreign type is opaque. A store
 //! variable met again while it is being read (a cyclic type with no name,
@@ -38,9 +38,11 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Facts = @import("Facts.zig");
+const Family = @import("Family.zig");
 const Place = @import("Place.zig");
 const Slots = @import("Slots.zig");
 const Contract = @import("Contract.zig");
+const VarOpen = @import("VarOpen.zig");
 const Rows = @import("Rows.zig");
 const Worded = @import("Worded.zig");
 const Prepass = @import("Prepass.zig");
@@ -56,12 +58,19 @@ const Deliver = @import("Deliver.zig");
 const Closures = @import("Closures.zig");
 const Once = @import("Once.zig");
 const Called = @import("Called.zig");
+const Callees = @import("Callees.zig");
 const CodeCaps = @import("CodeCaps.zig");
 const TypeVarParam = @import("TypeVarParam.zig");
 const CondsOff = @import("CondsOff.zig");
+const Answers = @import("Answers.zig");
 const Contents = @import("Contents.zig");
 const Within = @import("Within.zig");
+const Peel = @import("Peel.zig");
 const Outward = @import("Outward.zig");
+const Needs = @import("Needs.zig");
+const HandedWrites = @import("HandedWrites.zig");
+const NeedLeaves = @import("NeedLeaves.zig");
+const ComparisonWalks = @import("ComparisonWalks.zig");
 const EntryHeld = @import("EntryHeld.zig");
 const FnRun = @import("FnRun.zig");
 const Codes = @import("Codes.zig");
@@ -101,16 +110,19 @@ pub const Input = struct {
     interner: ?*const InternPool.Global = null,
     /// The imports' published contracts (§3.6), or none.
     imports: ?Imports = null,
+    /// Test-only (`dump --ownership-short-candidates`): every recursive group skips
+    /// its inference rounds and starts validating at ⊥, so each candidate is
+    /// short on purpose and the validation round must catch it (§2.12 step 3).
+    short_candidates: bool = false,
 
     pub fn isCore(in: *const Input, m: u32) bool {
         return m < in.core.len and in.core[m];
     }
 };
 
-/// How a module reads another's contracts (§3.6): module `m`'s block
-/// decoded into `mod`'s tables, per declaration of `m` its contract or
-/// `none`; null when `m` publishes no block, or one that does not decode
-/// (R-5.7.4: an unknown summary).
+/// How a module reads another's contracts (§3.6): module `m`'s block decoded into `mod`'s tables, per declaration of
+/// `m` its contract or `none`; null when `m` publishes no block, or one that does not decode (R-5.7.4: an unknown
+/// summary).
 pub const Imports = struct {
     ctx: *anyopaque,
     read: *const fn (ctx: *anyopaque, mod: *Module, m: u32) Error!?[]u32,
@@ -120,18 +132,16 @@ pub const Imports = struct {
 // The place source
 // ---------------------------------------------------------------------------
 
-const Kind = enum(u8) { structural, nominal, cyclic };
+const Kind = enum(u8) { structural, nominal, cyclic, payload };
 
 const Node = struct {
     kind: Kind,
     place_kind: Place.Kind,
     head: u32,
     /// `structural`, `cyclic`: a run of `kids`. `nominal`: the argument list.
+    /// `payload`: the family.
     a: u32,
     b: u32,
-    /// `nominal`: the nominal node whose payloads first named it, `none` for
-    /// one read off a store variable: the chain a non-regular type folds on.
-    origin: u32 = none,
 };
 
 const Kid = struct { step: Step, id: u32 };
@@ -153,8 +163,12 @@ pub const Adapter = struct {
     var_id: u32 = none,
     cross_id: u32 = none,
     closure_id: u32 = none,
+    families: Family.Table = .{},
+    /// While a payload's steps are read: where a family head's arguments go.
+    contexts: ?*std.ArrayList(u32) = null,
 
     pub fn deinit(a: *Adapter) void {
+        a.families.deinit(a.gpa);
         a.nodes.deinit(a.gpa);
         a.kids.deinit(a.gpa);
         a.keys.deinit(a.gpa);
@@ -223,11 +237,25 @@ pub const Adapter = struct {
         return got.value_ptr.*;
     }
 
-    fn nominal(a: *Adapter, t: Types.TypeId, args: []const u32, origin: u32) Ids.IndexError!u32 {
+    /// `t` applied to `args`: a family's head reads its one place, every argument the payload.
+    fn nominal(a: *Adapter, t: Types.TypeId, args: []const u32) Ids.IndexError!u32 {
+        if (args.len == 0 or t.int() >= a.in.types.entries.len) return a.instance(t, args);
+        const family = try a.families.of(a.gpa, a.in, t.int()) orelse return a.instance(t, args);
+        if (a.contexts) |c| try c.appendSlice(a.gpa, args);
+        const got = try a.keys.getOrPut(a.gpa, .{ 0x200, if (@import("Mutate.zig").on(.family_split_heads)) t.int() else family, 0 });
+        if (!got.found_existing) got.value_ptr.* = try a.add(.{ .kind = .payload, .place_kind = .@"var", .head = 0, .a = family, .b = 0 });
+        const x = got.value_ptr.*;
+        const xs = try a.gpa.alloc(u32, args.len);
+        defer a.gpa.free(xs);
+        @memset(xs, x);
+        return a.instance(t, xs);
+    }
+
+    fn instance(a: *Adapter, t: Types.TypeId, args: []const u32) Ids.IndexError!u32 {
         const list = try a.listOf(args);
         const got = try a.keys.getOrPut(a.gpa, .{ 0x100, t.int(), list });
         if (got.found_existing) return got.value_ptr.*;
-        got.value_ptr.* = try a.add(.{ .kind = .nominal, .place_kind = .ctor, .head = t.int(), .a = list, .b = @intCast(args.len), .origin = origin });
+        got.value_ptr.* = try a.add(.{ .kind = .nominal, .place_kind = .ctor, .head = t.int(), .a = list, .b = @intCast(args.len) });
         return got.value_ptr.*;
     }
 
@@ -334,15 +362,22 @@ pub const Adapter = struct {
                         }
                     }
                     sortKids(local.items);
+                    if (store.resolvedContent(at.ext) != .structure) try local.append(a.gpa, .{ .step = try a.places.rowOf(a.gpa, a.account, local.items), .id = try a.leaf(&a.var_id, .@"var") });
                     return a.structural(.record, 0, local.items);
                 },
                 .app => |ap| {
                     ids.clearRetainingCapacity();
                     for (store.vars(ap.args)) |arg| try ids.append(a.gpa, try a.childId(arg));
-                    return a.nominal(ap.type, ids.items, none);
+                    return a.nominal(ap.type, ids.items);
                 },
             },
         }
+    }
+
+    /// The kids of node `ext` when it is a record, a template's row argument; else null.
+    fn recordKids(a: *Adapter, ext: ?u32) ?[]const Kid {
+        const n = a.nodes.items[ext orelse return null];
+        return if (n.kind == .structural and n.place_kind == .record) a.kids.items[n.a..][0..n.b] else null;
     }
 
     fn sortKids(kids: []Kid) void {
@@ -356,9 +391,8 @@ pub const Adapter = struct {
     // ---- templates -------------------------------------------------------------
 
     /// The id of BIR type instruction `inst` of module `m` under `env` (an
-    /// argument list), read within nominal type `within`'s payloads: a
-    /// tree, post-order on an explicit stack.
-    fn ofTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32, within: u32) Error!u32 {
+    /// argument list): a tree, post-order on an explicit stack.
+    fn ofTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32) Error!u32 {
         const bir = a.in.birs[m];
         const Frame = struct { inst: Bir.Inst.Index, expanded: bool };
         var stack: std.ArrayList(Frame) = .empty;
@@ -377,12 +411,12 @@ pub const Adapter = struct {
                 for (ops.items) |o| try stack.append(a.gpa, .{ .inst = o, .expanded = false });
                 continue;
             }
-            try done.put(a.gpa, f.inst.int(), try a.closeTerm(m, f.inst, env, within, &done));
+            try done.put(a.gpa, f.inst.int(), try a.closeTerm(m, f.inst, env, &done));
         }
         return done.get(inst.int()).?;
     }
 
-    fn closeTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32, within: u32, done: *stamped.Column(u32, u32)) Error!u32 {
+    fn closeTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32, done: *stamped.Column(u32, u32)) Error!u32 {
         const bir = a.in.birs[m];
         const d = bir.instData(inst);
         const tag = bir.instTag(inst);
@@ -407,7 +441,10 @@ pub const Adapter = struct {
                 defer kids.deinit(a.gpa);
                 const r = if (tag == .type_record) Bir.inlineRange(d) else bir.subRange(@fromBackingInt(d.rhs));
                 for (bir.extraSlice(r, Bir.Field)) |fld| try kids.append(a.gpa, .{ .step = try Step.field(a.account, a.rank(bir.symbol(fld.name))), .id = done.get(fld.value.int()).? });
+                const ext = if (tag == .type_record_ext) a.recordKids(done.get(d.lhs)) else @as(?[]const Kid, &.{});
+                for (ext orelse &.{}) |ek| if (ek.step.kind == .field) try kids.append(a.gpa, ek);
                 sortKids(kids.items);
+                if (ext == null or (ext.?.len != 0 and ext.?[ext.?.len - 1].step.isRow())) try kids.append(a.gpa, .{ .step = try a.places.rowOf(a.gpa, a.account, kids.items), .id = try a.leaf(&a.var_id, .@"var") });
                 return a.structural(.record, 0, kids.items);
             },
             .type_app => {
@@ -415,41 +452,26 @@ pub const Adapter = struct {
                 defer args.deinit(a.gpa);
                 for (bir.extraSlice(bir.subRange(@fromBackingInt(d.rhs)), Bir.Inst.Index)) |e| try args.append(a.gpa, done.get(e.int()).?);
                 const head: Bir.Inst.Index = @fromBackingInt(d.lhs);
-                return a.applied(m, a.in.types.headId(@fromBackingInt(m), bir.instTag(head), bir.instData(head)), args.items, env, within);
+                return a.applied(a.in.types.headId(@fromBackingInt(m), bir.instTag(head), bir.instData(head)), args.items);
             },
             else => {
                 const t = a.in.types.headId(@fromBackingInt(m), tag, d);
                 if (t == .none) return a.leaf(&a.var_id, .@"var");
-                return a.applied(m, t, &.{}, env, within);
+                return a.applied(t, &.{});
             },
         }
     }
 
-    /// A nominal type applied in a template: an alias expanded under its
-    /// arguments, a non-regular recursion folded onto its head.
-    fn applied(a: *Adapter, m: u32, t: Types.TypeId, args: []const u32, env: u32, within: u32) Error!u32 {
-        _ = m;
+    /// A nominal type applied in a template: an alias expanded under its arguments.
+    fn applied(a: *Adapter, t: Types.TypeId, args: []const u32) Error!u32 {
         if (t == .none or t.int() >= a.in.types.entries.len) return a.leaf(&a.var_id, .@"var");
         const e = a.in.types.entries[t.int()];
         if (e.kind == .alias and !e.schema_endpoint) {
             const bir = a.in.birs[e.module.int()];
             const body = bir.decl(e.decl).annotation.unwrap() orelse return a.leaf(&a.var_id, .@"var");
-            return a.ofTerm(e.module.int(), body, try a.listOf(args), within);
+            return a.ofTerm(e.module.int(), body, try a.listOf(args));
         }
-        _ = env;
-        // The same head up the chain of payloads that named this one, with
-        // other arguments: a non-regular type (mutual ones too), folded.
-        const list = try a.listOf(args);
-        var x = within;
-        while (x != none) : (x = a.nodes.items[x].origin) {
-            const n = a.nodes.items[x];
-            if (n.kind != .nominal or n.head != t.int() or n.a == list) continue;
-            const vars = try a.gpa.alloc(u32, args.len);
-            defer a.gpa.free(vars);
-            @memset(vars, try a.leaf(&a.var_id, .@"var"));
-            return a.nominal(t, vars, within);
-        }
-        return a.nominal(t, args, within);
+        return a.nominal(t, args);
     }
 
     // ---- describing a node -------------------------------------------------------
@@ -484,6 +506,10 @@ pub const Adapter = struct {
                 for (a.kids.items[n.a..][0..n.b]) |k| try out.append(a.gpa, .{ .step = k.step, .@"var" = k.id });
                 return .{ .kind = n.place_kind, .head = n.head };
             },
+            .payload => {
+                try a.payloadSteps(n.a, id, out);
+                return .{ .kind = .@"var" };
+            },
             .nominal => {},
         }
         const t: Types.TypeId = @fromBackingInt(n.head);
@@ -514,12 +540,69 @@ pub const Adapter = struct {
                 for (bir.declCtors(decl), 0..) |c, ord| {
                     for (bir.extraSlice(.{ .start = c.args_start, .end = c.args_end }, Bir.Inst.Index), 0..) |arg, k| {
                         const step = try a.places.ctorStep(a.gpa, a.account, @intCast(ord), @intCast(k));
-                        try out.append(a.gpa, .{ .step = step, .@"var" = try a.ofTerm(e.module.int(), arg, n.a, id) });
+                        try out.append(a.gpa, .{ .step = step, .@"var" = try a.ofTerm(e.module.int(), arg, n.a) });
                     }
                 }
                 return .{ .kind = .ctor, .head = n.head };
             },
         }
+    }
+
+    /// Payload `x` of `family`: every step the structure its heads apply themselves
+    /// at can take, each back to `x`, since what stands below it may be
+    /// anything an instantiation chose (§2.1, *A family*). So no leaf of a
+    /// context is here to say that a step holds no object.
+    fn payloadSteps(a: *Adapter, family: u32, x: u32, out: *std.ArrayList(Place.Child)) Error!void {
+        if (@import("Mutate.zig").on(.payload_no_steps)) return;
+        var todo: std.ArrayList(u32) = .empty;
+        defer todo.deinit(a.gpa);
+        const saved = a.contexts;
+        a.contexts = &todo;
+        defer a.contexts = saved;
+        for (a.families.members(family)) |h| {
+            const e = a.in.types.entries[h];
+            const bir = a.in.birs[e.module.int()];
+            const xs = try a.gpa.alloc(u32, e.arity);
+            defer a.gpa.free(xs);
+            @memset(xs, x);
+            const env = try a.listOf(xs);
+            for (bir.declCtors(bir.decl(e.decl))) |c| {
+                for (bir.extraSlice(.{ .start = c.args_start, .end = c.args_end }, Bir.Inst.Index)) |arg| _ = try a.ofTerm(e.module.int(), arg, env);
+            }
+        }
+        var seen: Ids.FixedDict(1) = .{};
+        defer seen.deinit(a.gpa);
+        var words: Ids.FixedDict(1) = .{};
+        defer words.deinit(a.gpa);
+        var kids: std.ArrayList(Place.Child) = .empty;
+        defer kids.deinit(a.gpa);
+        var fields: std.ArrayList(Kid) = .empty;
+        defer fields.deinit(a.gpa);
+        var open_row = false;
+        while (todo.pop()) |id| {
+            if (id == x or (try seen.getOrPut(a.gpa, .{id})).found_existing) continue;
+            kids.clearRetainingCapacity();
+            _ = try a.describeOr(id, &kids);
+            for (kids.items) |k| {
+                try todo.append(a.gpa, k.@"var");
+                if (k.step.isRow()) {
+                    open_row = true;
+                } else if (!(try words.getOrPut(a.gpa, .{k.step.word()})).found_existing) {
+                    try out.append(a.gpa, .{ .step = k.step, .@"var" = if (@import("Mutate.zig").on(.payload_cross_child)) try a.crossOr(k.@"var", x) else x });
+                    if (k.step.kind == .field) try fields.append(a.gpa, .{ .step = k.step, .id = x });
+                }
+            }
+        }
+        if (open_row) {
+            sortKids(fields.items);
+            try out.append(a.gpa, .{ .step = try a.places.rowOf(a.gpa, a.account, fields.items), .@"var" = x });
+        }
+    }
+
+    fn crossOr(a: *Adapter, id: u32, x: u32) Error!u32 {
+        var kids: std.ArrayList(Place.Child) = .empty;
+        defer kids.deinit(a.gpa);
+        return if ((try a.describeOr(id, &kids)).kind == .cross) id else x;
     }
 
     pub fn source(a: *Adapter) Place.Source {
@@ -575,9 +658,9 @@ pub const Adapter = struct {
                     if (id == none or id == pending) break :blk none;
                     try kids.append(a.gpa, .{ .step = s, .id = id });
                 }
-                break :blk if (k == .record or k == .tuple) try a.structural(k, h, kids.items) else try a.nominal(@fromBackingInt(h), &.{kids.items[0].id}, none);
+                break :blk if (k == .record or k == .tuple) try a.structural(k, h, kids.items) else try a.nominal(@fromBackingInt(h), &.{kids.items[0].id});
             } else if (nominal_kind and h < a.in.types.entries.len and arity == 0)
-                try a.nominal(@fromBackingInt(h), &.{}, none)
+                try a.nominal(@fromBackingInt(h), &.{})
             else if (st.steps.len == 0) switch (k) {
                 .@"var" => try a.leaf(&a.var_id, .@"var"),
                 .cross => try a.leaf(&a.cross_id, .cross),
@@ -699,7 +782,7 @@ pub const Module = struct {
     }
 
     /// The contract declaration `di` of module `m` publishes, read from `m`'s block at the first need.
-    fn importedContract(mod: *Module, m: u32, di: u32) Error!?u32 {
+    pub fn importedContract(mod: *Module, m: u32, di: u32) Error!?u32 {
         const imports = mod.in.imports orelse return null;
         if (!mod.imported.contains(m)) {
             const a = mod.account;
@@ -775,13 +858,15 @@ pub const Module = struct {
         };
     }
 
-    /// A function value declared with no parameters (`f = λx → …`): its
-    /// lambda's code, which a call runs (never the declaration's own code,
-    /// whose answer is the closure).
-    fn lambdaBody(mod: *const Module, di: u32) ?u32 {
+    /// A function value declared with no parameters (`f = λx → …`, `f = Pt`):
+    /// the code of the lambda or the constructor its body is, which a call
+    /// runs (never the declaration's own code, whose answer is the closure).
+    pub fn lambdaBody(mod: *const Module, di: u32) ?u32 {
         const b = mod.in.bir.decls[di].body.unwrap() orelse return null;
-        if (mod.in.bir.instTag(b) != .lambda) return null;
-        return mod.code_of_inst.get(.{b.int()});
+        return switch (mod.in.bir.instTag(b)) {
+            .lambda, .ctor, .ext_ctor => mod.code_of_inst.get(.{b.int()}),
+            else => null,
+        };
     }
 
     pub fn aliasTarget(mod: *const Module, t: [2]u32) [2]u32 {
@@ -813,13 +898,23 @@ pub const Module = struct {
     }
 
     /// A constructor reference's `(ordinal, arity)`.
-    fn ctorOf(ctx: *anyopaque, ref: u32) ?[2]u32 {
+    pub fn ctorOf(ctx: *anyopaque, ref: u32) ?[2]u32 {
         const mod = self(ctx);
         const at = ctorIndexCtx(mod, ref) orelse return null;
         const owner = mod.in.birs[at[0]];
         const c = owner.ctors[at[1]];
         const decl = owner.decl(c.decl);
         return .{ at[1] - decl.ctors_start, @backingInt(c.args_end) - @backingInt(c.args_start) };
+    }
+
+    pub fn ctorField(ctx: *anyopaque, ref: u32, n: u32) ?u32 {
+        const mod = self(ctx);
+        const at = ctorIndexCtx(mod, ref) orelse return null;
+        const owner = mod.in.birs[at[0]];
+        const body = owner.decl(owner.ctors[at[1]].decl).annotation.unwrap() orelse return null;
+        if (owner.decl(owner.ctors[at[1]].decl).kind != .type_alias or owner.instTag(body) != .type_record) return null;
+        const fields = owner.extraSlice(Bir.inlineRange(owner.instData(body)), Bir.Field);
+        return if (n < fields.len) mod.adapter.rank(owner.symbol(fields[n].name)) else null;
     }
 
     fn sharedOf(ctx: *anyopaque, ref: u32) ?[2]u32 {
@@ -849,7 +944,7 @@ pub const Module = struct {
         return mod.places.kind(at) == .ref and mod.places.child(at, Step.contents) != null;
     }
 
-    fn pessimisticOf(mod: *Module, arity: u32, host: bool) Error!u32 {
+    pub fn pessimisticOf(mod: *Module, arity: u32, host: bool) Error!u32 {
         const at = 2 * arity + @intFromBool(host);
         while (mod.pessimistic_of.items.len <= at) try mod.pessimistic_of.append(mod.gpa, none);
         if (mod.pessimistic_of.items[at] == none) {
@@ -865,7 +960,7 @@ pub const Module = struct {
     }
 
     /// The places of a function type: its parameters' and its result's.
-    fn fnPlaces(mod: *Module, v: Var.Optional, params: *std.ArrayList(PlaceId)) Error!?PlaceId {
+    pub fn fnPlaces(mod: *Module, v: Var.Optional, params: *std.ArrayList(PlaceId)) Error!?PlaceId {
         const t = v.unwrap() orelse return null;
         switch (mod.in.store.resolvedContent(t)) {
             .structure => |s| switch (s) {
@@ -881,7 +976,7 @@ pub const Module = struct {
     }
 
     /// A worded declaration's contract over the given places.
-    fn wordedContract(mod: *Module, owner: u32, di: u32, params: []const PlaceId, result: PlaceId) Error!u32 {
+    pub fn wordedContract(mod: *Module, owner: u32, di: u32, params: []const PlaceId, result: PlaceId) Error!u32 {
         const k = try mod.worded.find(mod.gpa, mod.account, .{ owner, di, @backingInt(result) }, params);
         if (k.contract) |c| return c;
         const fill = mod.account.beginFill();
@@ -917,18 +1012,6 @@ pub const Module = struct {
         return Rows.fromWords(mod.rowsEnv(arena.allocator()), .{ .params = ps.items, .result = result, .result_words = result_words, .origin = .{ owner, di }, .foreign = decl.kind == .foreign_value });
     }
 
-    /// The contract of declaration `t` (another module's, or this one's when worded) over a use's places, or null.
-    fn declContract(mod: *Module, t: [2]u32, params: []const PlaceId, result: PlaceId) Error!?u32 {
-        const owner = mod.in.birs[t[0]];
-        const decl = owner.decls[t[1]];
-        if (owner.ownSlotsV2(decl).len != 0) return try mod.wordedContract(t[0], t[1], params, result);
-        // A `foreign` publishes nothing an importer applies: its words, or none (§2.10).
-        if (decl.kind == .foreign_value) return try mod.pessimisticOf(@intCast(params.len), true);
-        if (t[0] == mod.in.module) return null;
-        if (try mod.importedContract(t[0], t[1])) |c| return c;
-        return null;
-    }
-
     /// The arguments of a call or a method call (the receiver first).
     fn argsOf(mod: *const Module, inst: u32, out: *std.ArrayList(u32)) Allocator.Error!void {
         const bir = mod.in.bir;
@@ -942,170 +1025,22 @@ pub const Module = struct {
         for (bir.extraSlice(.{ .start = m.args_start, .end = m.args_end }, Bir.Inst.Index)) |x| try out.append(mod.gpa, x.int());
     }
 
-    /// The local function a `.local` reference names, as its code.
-    fn localFunction(mod: *Module, ref: u32) ?u32 {
-        const bir = mod.in.bir;
-        if (bir.instTag(@fromBackingInt(ref)) != .local) return null;
-        const l = bir.instData(@fromBackingInt(ref)).lhs;
-        const binding = bir.locals[mod.cur_locals + l].inst.int();
-        if (bir.instTag(@fromBackingInt(binding)) != .let_def) return null;
-        return mod.code_of_inst.get(.{binding});
-    }
-
     fn callee(ctx: *anyopaque, inst: u32, args: []const u32) Error!Walk.Callee {
-        const mod = self(ctx);
-        const bir = mod.in.bir;
-        var target: ?[2]u32 = null;
-        var composed = false;
-        if (bir.instTag(@fromBackingInt(inst)) == .call) {
-            const head = bir.instData(@fromBackingInt(inst)).lhs;
-            if (ctorOf(ctx, head)) |c| return .{ .ctor = c };
-            if (mod.localFunction(head)) |c| return .{ .code = c };
-            target = mod.declOf(head);
-        } else if (mod.in.dispatch) |dt| if (dt.siteOf(@fromBackingInt(inst))) |site| if (site.callee.unwrap()) |ti| {
-            switch (dt.term(ti)) {
-                .top => |u| target = .{ mod.in.module, u.decl.int() },
-                .ext => |u| if (mod.in.provenance.len > u.module.int()) if (mod.in.provenance[u.module.int()].valueDecl(@backingInt(u.value))) |d| {
-                    target = .{ u.module.int(), d.int() };
-                },
-                // A record field of function type: its value, called (§2.11.5).
-                .field => return .field,
-                .param, .codec => {},
-                else => composed = true,
-            }
-        };
-        // Every argument and the result cross: nothing to track.
-        var harmless = !Slots.holdsAny(&mod.places, try mod.places.rootPath(mod.gpa, try placeOfInst(ctx, inst)));
-        for (args) |x| harmless = harmless and !Slots.holdsAny(&mod.places, try mod.places.rootPath(mod.gpa, try placeOfInst(ctx, x)));
-        // A function value is never harmless: its code may write what its
-        // closure holds, a label of the frame (§2.11.3).
-        if (harmless and (target != null or composed)) return .harmless;
-        var ps: std.ArrayList(PlaceId) = .empty;
-        defer ps.deinit(mod.gpa);
-        for (args) |x| try ps.append(mod.gpa, try placeOfInst(ctx, x));
-        const result = try placeOfInst(ctx, inst);
-        if (target) |t0| {
-            const t = mod.aliasTarget(t0);
-            if (t[0] == mod.in.module and t[1] < mod.body_code.len and mod.body_code[t[1]] != none) {
-                if (mod.in.bir.decls[t[1]].params == 0 and args.len != 0) return if (mod.lambdaBody(t[1])) |c| .{ .code = c } else .{ .contract = try mod.pessimisticOf(@intCast(args.len), false) };
-                // A container's comparison in core is its components'.
-                if (!(mod.in.isCore(t[0]) and bir.instTag(@fromBackingInt(inst)) == .method_call and composedOrigin(bir, inst))) return .{ .code = mod.body_code[t[1]] };
-            }
-            if (try mod.declContract(t, ps.items, result)) |c| return .{ .contract = c };
-            // An imported alias: the contract a module publishes under a
-            // name of the chain (R-5.5.6).
-            var n = t0;
-            var hops: usize = 64;
-            while (hops > 0 and !std.mem.eql(u32, &n, &t)) : (hops -= 1) {
-                if (n[0] != mod.in.module) if (try mod.importedContract(n[0], n[1])) |c| return .{ .contract = c };
-                n = Prepass.aliasStep(mod.in.birs, mod.in.provenance, n) orelse break;
-            }
-            if (bir.instTag(@fromBackingInt(inst)) == .method_call and mod.in.isCore(t[0]) and composedOrigin(bir, inst)) composed = true;
-            if (!composed) return .{ .contract = try mod.pessimisticOf(@intCast(args.len), false) };
-        }
-        if (composed) {
-            var arena: std.heap.ArenaAllocator = .init(mod.gpa);
-            defer arena.deinit();
-            return .{ .contract = try Rows.comparison(mod.rowsEnv(arena.allocator()), @intCast(args.len)) };
-        }
-        if (bir.instTag(@fromBackingInt(inst)) == .method_call) return .{ .contract = try mod.pessimisticOf(@intCast(args.len), false) };
-        return .value;
+        return Callees.callee(self(ctx), inst, args);
     }
 
-    fn composedOrigin(bir: *const Bir, inst: u32) bool {
-        const m = bir.extraData(@fromBackingInt(@intCast(bir.instData(@fromBackingInt(inst)).rhs)), Bir.MethodCall);
-        return m.origin != .none;
-    }
-
-    /// A function reference used as a value: its code (§2.11.4).
     fn funcRef(ctx: *anyopaque, inst: u32) Error!?u32 {
-        const mod = self(ctx);
-        const bir = mod.in.bir;
-        if (mod.code_of_inst.get(.{inst})) |c| return c;
-        const tag = bir.instTag(@fromBackingInt(inst));
-        var ps: std.ArrayList(PlaceId) = .empty;
-        defer ps.deinit(mod.gpa);
-        const v: Var.Optional = if (inst < mod.in.inst_type.len) mod.in.inst_type[inst] else .none;
-        const result = (try mod.fnPlaces(v, &ps)) orelse return null;
-        var arena: std.heap.ArenaAllocator = .init(mod.gpa);
-        defer arena.deinit();
-        var contract: u32 = none;
-        switch (tag) {
-            .ctor, .ext_ctor => {
-                const c = ctorOf(ctx, inst) orelse return null;
-                var rp: std.ArrayList(Rows.Param) = .empty;
-                defer rp.deinit(mod.gpa);
-                for (ps.items) |p| try rp.append(mod.gpa, .{ .place = p });
-                contract = try Rows.ctor(mod.rowsEnv(arena.allocator()), .{ .params = rp.items, .result = result }, c[0]);
-            },
-            // A member answers what its `via` conversions answer (a top-level
-            // list, say), and a constructor holds its arguments: neither is
-            // fresh, so neither has a row here (§2.13.10).
-            .schema_member_top, .ext_schema_member, .schema_ctor_top, .ext_schema_ctor => contract = try mod.pessimisticOf(@intCast(ps.items.len), false),
-            .top, .ext_value => {
-                const t = mod.aliasTarget(mod.declOf(inst) orelse return null);
-                if (t[0] == mod.in.module and t[1] < mod.body_code.len and mod.body_code[t[1]] != none and (ps.items.len == 0 or mod.in.bir.decls[t[1]].params != 0)) {
-                    try mod.code_of_inst.put(mod.gpa, .{inst}, mod.body_code[t[1]]);
-                    return mod.body_code[t[1]];
-                }
-                if (t[0] == mod.in.module and t[1] < mod.body_code.len and mod.body_code[t[1]] != none) if (mod.lambdaBody(t[1])) |c| return c;
-                contract = (try mod.declContract(t, ps.items, result)) orelse try mod.pessimisticOf(@intCast(ps.items.len), false);
-            },
-            else => return null,
-        }
-        const id: u32 = @intCast(mod.codes.items.len);
-        const pstart: u32 = @intCast(mod.code_places.items.len);
-        try mod.code_places.appendSlice(mod.gpa, ps.items);
-        try mod.codes.append(mod.gpa, .{ .kind = .ref, .inst = inst, .params = .{ .start = pstart, .len = @intCast(ps.items.len) }, .own = @intCast(ps.items.len), .result = result, .contract = contract });
-        try mod.code_of_inst.put(mod.gpa, .{inst}, id);
-        return id;
+        return Callees.funcRef(self(ctx), inst);
     }
 
-    /// The codes of the declarations a dispatch site at `inst` passes as
-    /// evidence, every term however deep, each once (§2.11.4: a function
-    /// value handed to code the checker does not see).
     fn evidenceCodes(ctx: *anyopaque, inst: u32, out: *std.ArrayList(u32)) Error!void {
-        const mod = self(ctx);
-        const dt = mod.in.dispatch orelse return;
-        const site = dt.siteOf(@fromBackingInt(inst)) orelse return;
-        var todo: std.ArrayList(Dispatch.TermIndex) = .empty;
-        defer todo.deinit(mod.gpa);
-        try todo.appendSlice(mod.gpa, dt.argsAt(site.evidence));
-        var seen: std.ArrayList(Dispatch.TermIndex) = .empty;
-        defer seen.deinit(mod.gpa);
-        while (todo.pop()) |ti| {
-            if (std.mem.indexOfScalar(Dispatch.TermIndex, seen.items, ti) != null) continue;
-            try seen.append(mod.gpa, ti);
-            try todo.appendSlice(mod.gpa, dt.argsOfTerm(ti));
-            const t0: [2]u32 = switch (dt.term(ti)) {
-                .top => |u| .{ mod.in.module, u.decl.int() },
-                .ext => |u| if (mod.in.provenance.len > u.module.int()) if (mod.in.provenance[u.module.int()].valueDecl(@backingInt(u.value))) |d| .{ u.module.int(), d.int() } else continue else continue,
-                else => continue,
-            };
-            // A type's `eq` or `compare` writes nothing in place (R-5.13.1
-            // refuses its writes), and a comparison composes it (§2.13.13).
-            const name = mod.in.birs[t0[0]].symbol(mod.in.birs[t0[0]].decls[t0[1]].name);
-            if (name == InternPool.WellKnown.eq.symbol() or name == InternPool.WellKnown.compare.symbol()) continue;
-            const t = mod.aliasTarget(t0);
-            if (t[0] == mod.in.module) {
-                if (t[1] >= mod.body_code.len or mod.body_code[t[1]] == none) continue;
-                const c = if (mod.in.bir.decls[t[1]].params != 0) mod.body_code[t[1]] else mod.lambdaBody(t[1]) orelse continue;
-                if (std.mem.indexOfScalar(u32, out.items, c) == null) try out.append(mod.gpa, c);
-                continue;
-            }
-            // Another module's: its published contract (a worded row writes
-            // only where its own call site is authorised, never through a
-            // function value).
-            const owner = mod.in.birs[t[0]];
-            if (owner.ownSlotsV2(owner.decls[t[1]]).len != 0) continue;
-            const got = try mod.evidence_code.getOrPut(mod.gpa, .{ t[0], t[1] });
-            if (!got.found_existing) {
-                const contract = (try mod.importedContract(t[0], t[1])) orelse none;
-                got.value_ptr.* = @intCast(mod.codes.items.len);
-                try mod.codes.append(mod.gpa, .{ .kind = .ref, .inst = inst, .own = owner.decls[t[1]].params, .contract = contract });
-            }
-            if (std.mem.indexOfScalar(u32, out.items, got.value_ptr.*) == null) try out.append(mod.gpa, got.value_ptr.*);
-        }
+        return Callees.evidenceCodes(self(ctx), inst, out);
+    }
+
+    /// The parameters and the result of the function type `inst` has, or null.
+    pub fn instFnPlaces(mod: *Module, inst: u32, ps: *std.ArrayList(PlaceId)) Error!?PlaceId {
+        const v: Var.Optional = if (inst < mod.in.inst_type.len) mod.in.inst_type[inst] else .none;
+        return mod.fnPlaces(v, ps);
     }
 
     fn codeOf(ctx: *anyopaque, inst: u32) ?u32 {
@@ -1161,7 +1096,7 @@ pub const Module = struct {
         return siteSig(ctx, bir.instData(@fromBackingInt(i)).lhs, params);
     }
 
-    fn settledParam(ctx: *anyopaque, f: *Value.Frame, v: u32) Error!?[2]u32 {
+    fn settledFn(ctx: *anyopaque, f: *Value.Frame, v: u32) Error!?Walk.Followed {
         return FnRun.settled(f, &self(ctx).contracts, self(ctx).context(), v);
     }
 
@@ -1186,6 +1121,7 @@ pub const Module = struct {
             .placeOfLocal = placeOfLocal,
             .fieldRank = fieldRank,
             .ctorOf = ctorOf,
+            .ctorField = ctorField,
             .sharedOf = sharedOf,
             .isListAppend = isListAppend,
             .callee = callee,
@@ -1198,7 +1134,7 @@ pub const Module = struct {
             .codeSig = codeSig,
             .siteSig = siteSig,
             .originSig = originSig,
-            .settledParam = settledParam,
+            .settledFn = settledFn,
             .pessimistic = pessimistic,
             .tryShape = tryShape,
         };
@@ -1286,7 +1222,7 @@ fn initModule(in: *const Input, mod: *Module) Allocator.Error!void {
     @memset(mod.result_of, none);
     mod.body_code = try in.gpa.alloc(u32, in.bir.decls.len);
     @memset(mod.body_code, none);
-    mod.comparison = try comparisonWalks(in);
+    mod.comparison = try ComparisonWalks.of(in, isComparisonDecl);
 }
 
 /// `mod` charging `account` from here on.
@@ -1529,6 +1465,84 @@ fn solveGroup(mod: *Module, rs: []DeclResult) Error!void {
         bot.arity = c.params.len;
         c.contract = try mod.contracts.commit(gpa, &rs[0].account, &mod.slots, &bot);
     }
+    // A lambda or local function that reads no unsettled code is solved alone first: a non-recursive
+    // code is walked once (§2.12), so a code running it reads its settled contract, never a draft
+    // (§7.6 item 6). One that reads a code not settled is put back to ⊥ and solved with the rest.
+    var lines: std.ArrayList(std.ArrayList(Resolve.Line)) = .empty;
+    defer {
+        for (lines.items) |*l| l.deinit(gpa);
+        lines.deinit(gpa);
+    }
+    for (rs) |_| try lines.append(gpa, .empty);
+    var index_of: Ids.FixedDict(1) = .{};
+    defer index_of.deinit(gpa);
+    for (codes.items, 0..) |id, x| try index_of.put(gpa, .{id}, @intCast(x));
+    const settled = try gpa.alloc(bool, codes.items.len);
+    defer gpa.free(settled);
+    @memset(settled, false);
+    var rest: std.ArrayList(u32) = .empty;
+    defer rest.deinit(gpa);
+    try rest.appendSlice(gpa, order.items);
+    const tried = try gpa.alloc(bool, codes.items.len);
+    defer gpa.free(tried);
+    @memset(tried, false);
+    var more = true;
+    while (more) {
+        more = false;
+        var i: usize = 0;
+        while (i < rest.items.len) {
+            const x = rest.items[i];
+            charging(mod, &rs[owner.items[x]].account);
+            if (tried[x] or !try Peel.peelable(mod, codes.items, &index_of, settled, x)) {
+                i += 1;
+                continue;
+            }
+            tried[x] = true;
+            if (!try solveRounds(mod, rs, codes.items, owner.items, regions.items, &.{x}, lines.items, .{ .settled = settled, .index_of = &index_of })) continue;
+            settled[x] = true;
+            _ = rest.orderedRemove(i);
+            more = true;
+        }
+    }
+    if (rest.items.len != 0) _ = try solveRounds(mod, rs, codes.items, owner.items, regions.items, rest.items, lines.items, null);
+    for (codes.items) |id| if (mod.codes.items[id].kind == .called) {
+        const c = mod.codes.items[id];
+        try mod.contracts.putCalled(gpa, mod.codes.items[c.of].contract, c.slot, c.contract);
+    };
+    for (rs) |r| if (mod.in.bir.decls[r.decl].params == 0) if (mod.lambdaBody(r.decl)) |c| {
+        try mod.contracts.putCalled(gpa, mod.codes.items[mod.body_code[r.decl]].contract, Slots.root, mod.codes.items[c].contract);
+    };
+    for (rs) |*r| if (mod.in.bir.decls[r.decl].params == 0 and mod.lambdaBody(r.decl) == null) {
+        const b = mod.in.bir.decls[r.decl].body.unwrap() orelse continue;
+        var acc: u32 = none;
+        var n: u32 = 0;
+        var pa: std.heap.ArenaAllocator = .init(gpa);
+        defer pa.deinit();
+        if (!try Callees.armContracts(mod, mod.in.bir.decls[r.decl].locals_start, b.int(), &acc, &n, pa.allocator(), &r.account) or acc == none or n == 0) continue;
+        try mod.contracts.putCalled(gpa, mod.codes.items[mod.body_code[r.decl]].contract, Slots.root, acc);
+    };
+    for (rs, lines.items) |*r, *l| {
+        r.contract = mod.codes.items[mod.body_code[r.decl]].contract;
+        // The lines outlive the walks: the demands' texts read the BIR only.
+        r.lines = try arena.dupe(Resolve.Line, l.items);
+        std.mem.sort(Resolve.Line, r.lines, {}, struct {
+            fn lt(_: void, a: Resolve.Line, b: Resolve.Line) bool {
+                if (a.demand.point != b.demand.point) return a.demand.point < b.demand.point;
+                return a.demand.base_inst < b.demand.base_inst;
+            }
+        }.lt);
+    }
+}
+
+/// Rounds of evaluations of the codes `order` (indices into `codes`), until
+/// nothing moved after it was read (§2.12); their lines into `out`, by
+/// declaration. With `peel`, one code solved on its own: false, and the
+/// code back at ⊥, when it read a draft or a code not settled.
+fn solveRounds(mod: *Module, rs: []DeclResult, codes: []const u32, owner: []const u32, regions: []Regions.Tree, order: []const u32, out: []std.ArrayList(Resolve.Line), peel: ?Peel.Settled) Error!bool {
+    const gpa = mod.gpa;
+    const in = mod.in;
+    const arena = mod.walk_arena.allocator();
+    _ = arena;
     // Rounds of evaluations, until nothing moved after it was read.
     var round: u32 = 0;
     var lines: std.ArrayList(std.ArrayList(Resolve.Line)) = .empty;
@@ -1537,11 +1551,16 @@ fn solveGroup(mod: *Module, rs: []DeclResult) Error!void {
         lines.deinit(gpa);
     }
     for (rs) |_| try lines.append(gpa, .empty);
+    var sub_ids: std.ArrayList(u32) = .empty;
+    defer sub_ids.deinit(gpa);
+    for (order) |x| try sub_ids.append(gpa, codes[x]);
     // Inference rounds deliver facts between the members (§2.12 step 2), their judgements
     // kept across rounds; then a validation round evaluates each code once more, plainly,
     // under the candidates, and its verdicts are the lines (step 3).
-    var validating = false;
-    var kg = try Kept.Group.init(gpa, order.items.len);
+    // Short on purpose, the test's switch: the candidates stay ⊥ and the
+    // validation round alone must reach the fixed point (§8 S4).
+    var validating = peel == null and in.short_candidates and (mod.prepass.recursive[mod.prepass.group_of[rs[0].decl]] or try Peel.localCycle(mod, rs, sub_ids.items));
+    var kg = try Kept.Group.init(gpa, order.len);
     defer kg.deinit(gpa);
     while (true) : (round += 1) {
         for (lines.items) |*l| l.clearRetainingCapacity();
@@ -1552,11 +1571,11 @@ fn solveGroup(mod: *Module, rs: []DeclResult) Error!void {
         const ra = round_arena.allocator();
         // One evaluation per code, all open at once: a member's facts are
         // delivered to the codes that read them as they come (§2.12 step 2).
-        const n = order.items.len;
+        const n = order.len;
         const evals = try ra.alloc(Eval.Evaluation, n);
         const drafts = try ra.alloc(Contract.Draft, n);
         const ids = try ra.alloc(u32, n);
-        for (order.items, 0..) |x, i| ids[i] = codes.items[x];
+        for (order, 0..) |x, i| ids[i] = codes[x];
         for (drafts, ids) |*d, id| d.* = .{ .arity = mod.codes.items[id].params.len };
         var solver: Deliver.Solver = undefined;
         try solver.init(gpa, ids, evals, drafts);
@@ -1564,26 +1583,40 @@ fn solveGroup(mod: *Module, rs: []DeclResult) Error!void {
         const sv: ?*Deliver.Solver = if (validating) null else &solver;
         var opened: usize = 0;
         defer for (evals[0..opened]) |*e| e.deinit();
-        for (order.items, 0..) |x, i| {
-            const r = &rs[owner.items[x]];
+        for (order, 0..) |x, i| {
+            const r = &rs[owner[x]];
             charging(mod, &r.account);
             mod.cur_locals = in.bir.decls[r.decl].locals_start;
             try Eval.evaluate(mod.codes.items[ids[i]].walk.?, &mod.contracts, mod.context(), ra, if (sv) |v| &v.group else null, @intCast(i), &evals[i]);
             opened += 1;
             try Once.demands(&evals[i]);
         }
-        for (order.items, 0..) |x, i| {
-            const r = &rs[owner.items[x]];
+        for (order, 0..) |x, i| {
+            const r = &rs[owner[x]];
             charging(mod, &r.account);
             mod.cur_locals = in.bir.decls[r.decl].locals_start;
             try ReadOff.factsOff(&evals[i], ra, &drafts[i]);
             try Contents.check(&evals[i], ra, &drafts[i]);
             if (sv) |v| try v.pump();
         }
+        // A need read as the round's facts stand, until nothing is new (§2.11.3).
+        var needs: Needs.State = .{};
+        defer needs.deinit(gpa);
+        var more = true;
+        while (more) {
+            more = false;
+            for (order, 0..) |x, i| {
+                charging(mod, &rs[owner[x]].account);
+                mod.cur_locals = in.bir.decls[rs[owner[x]].decl].locals_start;
+                if (try HandedWrites.pass(&needs, &evals[i], @intCast(i), &regions[owner[x]])) more = true;
+                if (try Needs.pass(&needs, &evals[i], @intCast(i))) more = true;
+                if (sv) |v| try v.pump();
+            }
+        }
         if (!validating and solver.used) try kg.round(gpa, &rs[0].account, &mod.contracts, mod.codes.items, ids, drafts, evals);
-        for (order.items, 0..) |x, i| {
+        for (order, 0..) |x, i| {
             const id = ids[i];
-            const k = owner.items[x];
+            const k = owner[x];
             const r = &rs[k];
             charging(mod, &r.account);
             mod.cur_locals = in.bir.decls[r.decl].locals_start;
@@ -1591,23 +1624,29 @@ fn solveGroup(mod: *Module, rs: []DeclResult) Error!void {
             const called = mod.codes.items[id].kind == .called;
             if (!called) try EntryHeld.demands(e);
             try Outward.finishDemands(e);
+            try Needs.finish(e);
+            if (!called) try NeedLeaves.escaped(e);
+            try NeedLeaves.stored(e);
+            if (mod.comparison[r.decl]) try Needs.compared(e, &drafts[i]);
             if (!called) for ([_]bool{ false, true }) |w| if (w) try Closures.escapedWrites(e) else try @import("ClosureRuns.zig").labels(e);
-            const got = try Resolve.resolve(e, &regions.items[k], ra, if (validating or !solver.used) null else &kg.tables[i]);
-            // R-5.13.1: in a comparison's walk, a write of what arrived is `comparison_changes_value`;
-            // a write of a fresh value stays accepted, and the contract keeps its writes (§2.13.13 item 13).
-            if (mod.comparison[r.decl]) for (got.lines) |*l| {
-                if (l.outcome.verdict == .accepted and l.outcome.accepted == .param) {
+            const got = try Resolve.resolve(e, &regions[k], ra, if (validating or !solver.used) null else &kg.tables[i]);
+            // R-5.13.1: in a comparison's walk, a write of what arrived or of a function's answer is
+            // `comparison_changes_value`; a write of a fresh value stays accepted, and the contract
+            // keeps its writes (§2.13.13 item 13, §2.11.3).
+            if (mod.comparison[r.decl] and !@import("Mutate.zig").on(.comparison_gate_off)) for (got.lines) |*l| {
+                if (l.demand.need or (l.outcome.verdict == .accepted and l.outcome.accepted != .fresh and !l.demand.fresh_answer)) {
                     l.outcome.verdict = .refused;
                     l.outcome.cause = .comparison;
                 }
             };
-            try CondsOff.condsOff(e, ra, got.verdicts);
+            try CondsOff.condsOff(e, ra, got.verdicts, Answers.groupRecurses(evals, ids));
+            if (std.debug.runtime_safety) VarOpen.check(&drafts[i].res, &mod.slots, &mod.places, mod.codes.items[id].result);
             const c = try mod.contracts.commit(gpa, &r.account, &mod.slots, &drafts[i]);
             const code = &mod.codes.items[id];
             if (validating) {
                 // Not within its candidate: an inference defect, joined and
                 // validated again (§2.12 step 3), never silent.
-                if (try Within.within(&mod.contracts, ra, &mod.slots, c, code.contract)) {
+                if (@import("Mutate.zig").on(.within_always) or try Within.within(&mod.contracts, ra, &mod.slots, c, code.contract)) {
                     // Within: the code's own contract is what it does under the candidates, so it is
                     // what callers read (no reliance a round of the inference made and a later one dropped).
                     code.contract = c;
@@ -1625,13 +1664,29 @@ fn solveGroup(mod: *Module, rs: []DeclResult) Error!void {
                     moved = true;
                 }
             }
-            if (!called) for (got.lines) |l| try lines.items[k].append(gpa, l);
+            if (!called) for (got.lines) |l| if (!l.demand.quiet or l.outcome.verdict != .accepted) try lines.items[k].append(gpa, l);
         }
         // Settled when every read saw the version that stands now.
         var stale = false;
         for (mod.reads.items) |rd| if (mod.codes.items[rd[0]].version != rd[1]) {
             stale = true;
         };
+        // Solved on its own: a read of its own draft, or of a code of the
+        // group not settled yet, puts it back to ⊥ for the rest.
+        if (peel) |pl| {
+            const unsettled = for (mod.reads.items) |rd| {
+                if (pl.index_of.get(.{rd[0]})) |y| if (!pl.settled[y]) break true;
+            } else false;
+            if (solver.used or unsettled) {
+                for (order) |x| {
+                    const c = &mod.codes.items[codes[x]];
+                    var bot: Contract.Draft = .{ .arity = c.params.len };
+                    c.contract = try mod.contracts.commit(gpa, &rs[owner[x]].account, &mod.slots, &bot);
+                    c.version += 1;
+                }
+                return false;
+            }
+        }
         if (validating) {
             if (!moved) break;
         } else if (!stale or !moved) {
@@ -1642,22 +1697,11 @@ fn solveGroup(mod: *Module, rs: []DeclResult) Error!void {
         }
         if (round > 4096) return error.OwnershipLimit;
     }
-    for (codes.items) |id| if (mod.codes.items[id].kind == .called) {
-        const c = mod.codes.items[id];
-        try mod.contracts.putCalled(gpa, mod.codes.items[c.of].contract, c.slot, c.contract);
-    };
-    for (rs, lines.items) |*r, *l| {
-        r.rounds = round + 1;
-        r.contract = mod.codes.items[mod.body_code[r.decl]].contract;
-        // The lines outlive the walks: the demands' texts read the BIR only.
-        r.lines = try arena.dupe(Resolve.Line, l.items);
-        std.mem.sort(Resolve.Line, r.lines, {}, struct {
-            fn lt(_: void, a: Resolve.Line, b: Resolve.Line) bool {
-                if (a.demand.point != b.demand.point) return a.demand.point < b.demand.point;
-                return a.demand.base_inst < b.demand.base_inst;
-            }
-        }.lt);
+    for (rs, lines.items, out) |*r, l, *o| {
+        r.rounds = @max(r.rounds, round + 1);
+        try o.appendSlice(gpa, l.items);
     }
+    return true;
 }
 
 /// The contract a declaration of this module publishes (§3.6): its body's,
@@ -1798,23 +1842,6 @@ fn isComparisonDecl(in: *const Input, di: u32) bool {
         },
         .alias => false,
     };
-}
-
-/// Per declaration of the module, whether its walk is a comparison's: a
-/// type's `eq` or `compare`, or the declaration of this module a
-/// comparison names through aliases (`compare = helper`: `helper`'s
-/// writes are the comparison's, refused at the write). A comparison
-/// that names another module's function is walked itself, and stays
-/// unbuilt at the name (`isWalked`).
-fn comparisonWalks(in: *const Input) Allocator.Error![]bool {
-    const out = try in.gpa.alloc(bool, in.bir.decls.len);
-    @memset(out, false);
-    for (0..in.bir.decls.len) |di| {
-        if (!isComparisonDecl(in, @intCast(di))) continue;
-        const t = Prepass.aliasTarget(in.birs, in.provenance, .{ in.module, @intCast(di) });
-        if (t[0] == in.module) out[t[1]] = true;
-    }
-    return out;
 }
 
 /// A v2 word on a place without the kind it reads (#1056 item 4): lowering

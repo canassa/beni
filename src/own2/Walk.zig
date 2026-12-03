@@ -28,6 +28,7 @@ const Bir = @import("../bir/Bir.zig");
 const WalkContext = @import("WalkContext.zig");
 const Called = @import("Called.zig");
 const Construction = @import("Construction.zig");
+const FnSite = @import("FnSite.zig");
 
 pub const Error = Ids.ChargeError;
 pub const PathId = Ids.PathId;
@@ -41,6 +42,7 @@ pub const fixed_bit = Contract.fixed_bit;
 
 pub const Callee = WalkContext.Callee;
 pub const Context = WalkContext.Context;
+pub const Followed = WalkContext.Followed;
 
 /// What `Groups` hands a walk: the code and its frame of instructions.
 pub const Code = struct {
@@ -111,6 +113,16 @@ pub const Demand = struct {
     kept: bool = false,
     /// A `once` code's capture written where it may run again: refused `once`.
     many: bool = false,
+    /// A label's supply judged (§2.11.3): an answer in it is unknown code's, a need does not touch it.
+    supplied: bool = false,
+    /// A need no code discharges: refused `need` (§2.11.3).
+    need: bool = false,
+    /// A fresh answer's need: judged, with no line of its own.
+    quiet: bool = false,
+    /// A need met by a fresh answer: a comparison may write it (§2.11.3).
+    fresh_answer: bool = false,
+    /// A need below the root: the virtual call whose result separation it asks.
+    res_of: u32 = none,
     /// A cell operation on a `◆` slot (`Eval.cellWrite`): never `once`.
     cell: bool = false,
     /// A write grafted at the frame's parameter (`Graft`, §2.11.2): its
@@ -124,7 +136,8 @@ pub const Demand = struct {
 pub const Binding = struct { value: u32 = none, point: u32 = none, token: u32 = none };
 
 /// An escape (§2.4): a leaf at a point.
-pub const Escape = struct { leaf: u32, point: u32, call: u32 = none };
+/// `read`: the code that runs a function object only reads its answer (§2.11.3).
+pub const Escape = struct { leaf: u32, point: u32, call: u32 = none, read: bool = false };
 
 /// An operand on the stack (§2.4), its values a run of `pending_runs`: pending at clock `T` when `push <= T < gone`.
 pub const Entry = struct { inst: u32, vals: Ids.Range, push: u32, gone: u32 = none };
@@ -165,12 +178,10 @@ pub const Walk = struct {
     /// Per root: the local whose parameter pattern it is, for texts.
     regions: *const Regions.Tree,
     index: Liveness.Index = .{},
-    /// Interned across evaluations, so a label met again is one record:
-    /// `(call, callee label)` → its virtual call; a derived label's identity
-    /// `(j, slot, origin)` → its `cbs` record; `(call, label, k)` → a supply.
-    virt: Ids.FixedDict(2) = .{},
+    /// A derived label's identity `(j, slot, origin)` → its `cbs` record, a
+    /// name that holds across evaluations; which of them pass on is each
+    /// evaluation's. Virtual calls are too (§2.11.3).
     derived: Ids.FixedDict(5) = .{},
-    supply_of: Ids.FixedDict(3) = .{},
     /// The calls and labels the walk made, before any evaluation's.
     walk_calls: u32 = 0,
     /// A called code: where its last call begins (`Called.Last`).
@@ -181,7 +192,7 @@ pub const Walk = struct {
         w.f.deinit();
         gpa.free(w.bindings);
         inline for (.{ &w.uses, &w.foots, &w.foot_of, &w.demands, &w.escapes, &w.sites, &w.closures, &w.pending_runs, &w.entries, &w.runs }) |l| l.deinit(gpa);
-        inline for (.{ &w.value_runs, &w.leaf_runs, &w.index, &w.virt, &w.derived, &w.supply_of }) |l| l.deinit(gpa);
+        inline for (.{ &w.value_runs, &w.leaf_runs, &w.index, &w.derived }) |l| l.deinit(gpa);
     }
 
     pub fn leavesOfRun(w: *const Walk, r: Ids.Range) []const u32 {
@@ -277,6 +288,7 @@ const Walker = struct {
     fn use(k: *Walker, operand: u32, point: u32, kind: Facts.UseKind, foot: [2]u32, callee: [3]u32) Error!void {
         const r = k.res[k.rel(operand)];
         if (r.local == none or r.path == .none) return;
+        if (@import("Mutate.zig").on(.walker_no_call_use) and kind == .call) return;
         try k.charge(.use, 1);
         var node: Ids.NodeId = .none;
         if (kind == .call) {
@@ -323,8 +335,8 @@ const Walker = struct {
             if (c != none and k.bir.instTag(@fromBackingInt(c)) == .record_update and k.bir.instData(@fromBackingInt(c)).lhs == i) {
                 const fields = k.bir.extraSlice(k.bir.subRange(@fromBackingInt(k.bir.instData(@fromBackingInt(c)).rhs)), Bir.Field);
                 for (k.f().places.steps(try k.placeOf(c)).steps) |st| {
-                    if (st.kind != .field) continue;
-                    const updated = for (fields) |fl| {
+                    if (!st.inRow()) continue;
+                    const updated = st.kind == .field and for (fields) |fl| {
                         if (k.ctx.fieldRank(k.ctx.ctx, fl.name) == st.payload) break true;
                     } else false;
                     if (updated) continue;
@@ -369,7 +381,7 @@ const Walker = struct {
                 .pat_ctor => {
                     const c = k.ctx.ctorOf(k.ctx.ctx, d.lhs) orelse continue;
                     for (k.args(pat), 0..) |a, n| {
-                        const st = try k.f().places.ctorStep(k.gpa, k.f().account, c[0], @intCast(n));
+                        const st = if (k.ctx.ctorField(k.ctx.ctx, d.lhs, @intCast(n))) |r| try Step.field(k.f().account, r) else try k.f().places.ctorStep(k.gpa, k.f().account, c[0], @intCast(n));
                         try stack.append(k.gpa, .{ a.int(), try k.project(v, .plain, st.word(), 0) });
                     }
                 },
@@ -432,9 +444,10 @@ const Walker = struct {
                     const set = try fr.slots.sorted(k.gpa, fr.account, objs.items);
                     return fr.mk(.{ .kind = .ref, .root = x.root, .pos = x.pos, .family = set });
                 }
-                // A step a place cannot name: a fold's `var`, a record row a template
+                // A step a place cannot name: a family's payload, a record row a template
                 // dropped, a schema member. Unknown, not nothing (§2.1); `cross` holds no object.
-                const p = (try fr.child(x.pos, kind, a, b)) orelse return if (fr.places.kind(fr.places.pathPlace(fr.pos.items[x.pos].slot)) == .cross) fr.scalar() else fr.top();
+                if (@import("Mutate.zig").on(.walker_project_scalar)) if (try fr.child(x.pos, kind, a, b) == null) return fr.scalar();
+                const p = (try fr.child(x.pos, kind, a, b)) orelse return if (fr.places.kind(fr.places.pathPlace(fr.pos.items[x.pos].slot)) == .cross) fr.scalar() else fr.mk(.{ .kind = .top, .site = v });
                 return fr.mk(.{ .kind = .ref, .root = x.root, .pos = p, .place = fr.places.pathPlace(fr.pos.items[p].slot) });
             },
             .built => {
@@ -449,15 +462,14 @@ const Walker = struct {
                                 const ca = fr.places.ctorArgOf(st);
                                 if (x.form == .ctor and ca[0] == x.head and ca[1] < ks.len) return ks[ca[1]];
                             },
+                            .row => return if (@import("Mutate.zig").on(.walker_row_scalar)) fr.scalar() else fr.mk(.{ .kind = .top, .site = v }),
                             else => {},
                         }
                         return fr.scalar();
                     },
                     .record => {
                         if (kind != .plain) return fr.scalar();
-                        const st = Step.fromWord(a);
-                        for (fr.wordsOf(x.extra), 0..) |r, n| if (st.kind == .field and r == st.payload) return ks[n];
-                        return fr.scalar();
+                        return fr.recordKid(v, Step.fromWord(a));
                     },
                     .list => switch (kind) {
                         .front, .back => {
@@ -654,7 +666,10 @@ const Walker = struct {
                 const code = k.ctx.codeOf(k.ctx.ctx, i) orelse return .{ .v = try fr.top() };
                 return .{ .v = try k.closureOf(i, code, k.ctx.capturesOf(k.ctx.ctx, code)) };
             },
-            .let => return k.res[k.rel(d.rhs)],
+            .let => {
+                if (!@import("Mutate.zig").on(.block_result_pending)) k.pop(d.rhs); // The block takes its body's value (#2449).
+                return k.res[k.rel(d.rhs)];
+            },
             .let_def => {
                 const def = k.bir.extraData(@fromBackingInt(d.lhs), Bir.LetDef);
                 if (def.params_end != def.params_start) {
@@ -743,9 +758,9 @@ const Walker = struct {
             const at = try k.placeOf(i);
             const pr = fr.places.steps(at);
             for (pr.steps) |st| {
-                if (st.kind != .field) continue;
-                if (std.mem.indexOfScalar(u32, ranks.items, st.payload) != null) continue;
-                try ranks.append(k.gpa, st.payload);
+                if (!st.inRow()) continue;
+                if (std.mem.indexOfScalar(u32, ranks.items, st.kidWord()) != null) continue;
+                try ranks.append(k.gpa, st.kidWord());
                 try ks.append(k.gpa, try k.project(bv, .plain, st.word(), 0));
                 const r = k.res[k.rel(b)];
                 if (r.local != none) if (try fr.places.extend(k.gpa, fr.gc(), r.path, st)) |p| {
@@ -755,13 +770,18 @@ const Walker = struct {
             }
             k.pop(b);
         }
-        // Fields in rank order, as the place's steps.
-        const n = ranks.items.len;
+        return k.recordOf(i, ranks.items, ks.items);
+    }
+
+    /// The record `ranks` name, of values `ks`: fields in rank order, as the place's steps.
+    fn recordOf(k: *Walker, i: u32, ranks: []const u32, ks: []const u32) Error!u32 {
+        const fr = k.f();
+        const n = ranks.len;
         const order = try k.gpa.alloc(u32, n);
         defer k.gpa.free(order);
         for (order, 0..) |*o, x| o.* = @intCast(x);
-        std.mem.sort(u32, order, ranks.items, struct {
-            fn lt(r: []u32, x: u32, y: u32) bool {
+        std.mem.sort(u32, order, ranks, struct {
+            fn lt(r: []const u32, x: u32, y: u32) bool {
                 return r[x] < r[y];
             }
         }.lt);
@@ -770,8 +790,8 @@ const Walker = struct {
         var sk: std.ArrayList(u32) = .empty;
         defer sk.deinit(k.gpa);
         for (order) |o| {
-            try sr.append(k.gpa, ranks.items[o]);
-            try sk.append(k.gpa, ks.items[o]);
+            try sr.append(k.gpa, ranks[o]);
+            try sk.append(k.gpa, ks[o]);
         }
         return k.built(i, .record, 0, i, sk.items, try fr.mkWords(sr.items));
     }
@@ -839,6 +859,10 @@ const Walker = struct {
             },
             .ctor => |c| {
                 for (arg_insts) |a| try k.consume(a, i);
+                var ranks: std.ArrayList(u32) = .empty;
+                defer ranks.deinit(k.gpa);
+                for (0..vals.items.len) |n| if (k.ctx.ctorField(k.ctx.ctx, k.data(i).lhs, @intCast(n))) |r| try ranks.append(k.gpa, r);
+                if (ranks.items.len != 0) return k.recordOf(i, ranks.items, vals.items);
                 return k.built(i, .ctor, c[0], none, vals.items, &.{});
             },
             .code => |c| {
@@ -892,15 +916,19 @@ const Walker = struct {
             // A callback call (§2.11.3): a label of the frame, of a parameter's
             // function slot or of a value that is one by the contracts settled
             // now (`g = pick f 0`, #1773).
-            .ref => if (if (fr.roots.items[x.root].kind == .param and x.family == Slots.empty) .{ fr.roots.items[x.root].a, try fr.slots.relOf(k.gpa, fr.account, fr.places, fr.pos.items[x.pos].slot) } else try k.ctx.settledParam(k.ctx.ctx, fr, fv)) |js| {
-                const slot = js[1];
-                const at = try k.callPlace(i);
-                const cbi: u32 = @intCast(fr.cbs.items.len);
-                const root = try fr.addRoot(.cb, cbi, at);
-                for (arg_insts) |a| try k.consume(a, i);
-                const offset = i - k.w.code.decl.inst_start.int() | if (k.in_last) Called.last_origin else 0;
-                try fr.cbs.append(k.gpa, .{ .j = js[0], .slot = slot, .origin = .{ k.module, k.w.code.decl_index, offset }, .root = root, .inst = i, .point = i, .args = try fr.mkKids(vals), .calls = 1, .pending = try k.pendingRun() });
-                return fr.refRoot(root);
+            .ref => if (if (fr.roots.items[x.root].kind == .param and x.family == Slots.empty) Followed{ .param = .{ fr.roots.items[x.root].a, try fr.slots.relOf(k.gpa, fr.account, fr.places, fr.pos.items[x.pos].slot) } } else try k.ctx.settledFn(k.ctx.ctx, fr, fv)) |got| switch (got) {
+                // One closure of the frame by every arrival (`ident λa → …`, #2395): a call of it.
+                .site => |s| if (FnSite.closureAt(k.contracts, k.ctx, k.w.closures.items, s)) |cv| return k.valueCall(i, cv, arg_insts, vals, depth),
+                .param => |js| {
+                    const slot = js[1];
+                    const at = try k.callPlace(i);
+                    const cbi: u32 = @intCast(fr.cbs.items.len);
+                    const root = try fr.addRoot(.cb, cbi, at);
+                    for (arg_insts) |a| try k.consume(a, i);
+                    const offset = i - k.w.code.decl.inst_start.int() | if (k.in_last) Called.last_origin else 0;
+                    try fr.cbs.append(k.gpa, .{ .j = js[0], .slot = slot, .origin = .{ k.module, k.w.code.decl_index, offset }, .root = root, .inst = i, .point = i, .args = try fr.mkKids(vals), .calls = 1, .pending = try k.pendingRun() });
+                    return fr.refRoot(root);
+                },
             } else if (try Called.value(fr, k.ctx, k.contracts, fv)) |cv| return k.valueCall(i, cv, arg_insts, vals, depth),
             else => {},
         }
@@ -1012,8 +1040,9 @@ const Walker = struct {
         const flags = try k.f().arena.alloc(u32, ks.items.len);
         @memset(flags, 0);
         flags[flags.len - 1] = 1;
-        // Its storage is fresh, or `xs`'s base re-consed (§2.13.6, `prepended`).
-        return k.built(i, .list, xs + 1, i, ks.items, flags);
+        // Its storage is fresh, or `xs`'s base re-consed (§2.13.6, `prepended`); a front the prepend itself computes is `Recons.front`'s.
+        const last: ?u32 = if (fronts.len == 0) null else fronts[fronts.len - 1];
+        return k.built(i, .list, @import("Recons.zig").front(if (last) |l| k.tag(l) else .unit, last orelse 0, flags, xs + 1), i, ks.items, flags);
     }
 };
 

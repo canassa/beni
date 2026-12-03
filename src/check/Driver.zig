@@ -445,6 +445,7 @@ fn check(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid: u32
         if (!hit and !d.tainted[m.int()]) {
             if (d.options.ownership) |ctx| try @import("../own/Enforce.zig").checkModule(ctx, d, m, tid);
             if (d.options.ownership2) |ctx| try @import("../own2/Enforce.zig").checkModule(ctx, d, m, tid);
+            if (d.options.ownership3) |ctx| try @import("../own3/Enforce.zig").checkModule(ctx, d, m, tid);
         }
         try d.verifyReads(m, recorder);
     }
@@ -502,6 +503,8 @@ fn checkInner(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid
         .plan = &d.plans[m.int()],
         .roundtrip_interfaces = d.options.roundtrip_interfaces,
         .roundtrip_dispatch = d.options.roundtrip_dispatch,
+        .entry_constructors = d.options.entry_constructors,
+        .entry_kinds = d.options.entry_kinds,
         .crossing = d.options.crossing,
         .informational = d.options.informational,
         .explain = d.options.explain,

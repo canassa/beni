@@ -40,6 +40,8 @@ const Fields = @import("Fields.zig");
 const SourceMap = @import("SourceMap.zig");
 const small_stack = @import("../small_stack.zig");
 const Join = @import("Join.zig");
+const RealmCheck = @import("RealmCheck.zig");
+const Realm = @import("../entry/Plan.zig").Realm;
 
 const Node = JsIr.Node;
 const Index = Node.Index;
@@ -154,6 +156,12 @@ pub const Options = struct {
     /// §5.2): `Rename.page_globals` are written bare too (`backend.md` §9,
     /// item 8, amended 2026-10-24).
     page: bool = false,
+    /// The realm the build's entry runs in. In a browser worker a host
+    /// global is written bare only when it is on that realm's global object
+    /// (`RealmCheck.onWorkerGlobal`): a bare `document` there throws
+    /// `ReferenceError` where `globalThis.document` reads `undefined`
+    /// (`workers.md` §4, *The worker global allow-list*).
+    realm: Realm = .unknown,
     /// `--release`: a record field's short spelling, by the field's text
     /// (`backend.md` §9, *Item 4, taken up*; `Fields.Table`). A field name
     /// with no entry is pinned and printed as its text. Null prints every
@@ -165,6 +173,8 @@ pub const Options = struct {
     marks: ?*SourceMap.Marks = null,
     /// Bytes written after the module: its `//# sourceMappingURL=` line.
     footer: []const u8 = "",
+    // Output-root-relative path after relocation and scope hoisting.
+    artifact_path: []const u8 = "",
 };
 
 /// A set of whole-program ordinals (`Rename.Globals`): dense, from 0 to
@@ -183,6 +193,7 @@ pub fn print(gpa: Allocator, scratch: Allocator, ir: *const JsIr, names: Names, 
         .ir = ir,
         .names = names,
         .plan = options.plan,
+        .artifact_path = options.artifact_path,
         .rename = options.rename,
         .compact = options.compact,
         .imported = options.imported,
@@ -192,6 +203,7 @@ pub fn print(gpa: Allocator, scratch: Allocator, ir: *const JsIr, names: Names, 
         .bare_globals = options.bare_globals,
         .bare_blocked = options.bare_blocked,
         .page = options.page,
+        .realm = options.realm,
         .fields = options.fields,
         .marks = options.marks,
         .spelled = scratch,
@@ -486,6 +498,7 @@ const Spelling = struct {
 };
 
 const Printer = struct {
+    artifact_path: []const u8 = "",
     joiner: Joiner,
     ir: *const JsIr,
     names: Names,
@@ -545,6 +558,8 @@ const Printer = struct {
     bare_globals: bool = false,
     bare_blocked: []const []const u8 = &.{},
     page: bool = false,
+    /// `Options.realm`.
+    realm: Realm = .unknown,
     /// `Options.marks`.
     marks: ?*SourceMap.Marks = null,
     /// Each name's entry in the map's `names` (`mapName`), by `NameIndex`;
@@ -589,6 +604,16 @@ const Printer = struct {
         const at = p.ir.pos(node);
         if (at == Node.no_pos) return;
         try marks.add(p.joiner.length, at, try p.mapName(marks, index));
+    }
+
+    fn workerPath(p: *Printer, node: Index) Allocator.Error!void {
+        var path: std.ArrayList(u8) = .empty;
+        const depth = std.mem.count(u8, p.artifact_path, "/");
+        if (depth == 0) try path.appendSlice(p.spelled, "./") else {
+            for (0..depth) |_| try path.appendSlice(p.spelled, "../");
+        }
+        try path.appendSlice(p.spelled, p.ir.bytes(node));
+        try p.quoted(path.items);
     }
 
     /// `index`'s entry in the map's `names`, numbered the first time it is
@@ -666,6 +691,22 @@ const Printer = struct {
         if (text.len == 0) return;
         if (p.compact) p.last = text[text.len - 1];
         try p.joiner.pushOwned(text);
+    }
+
+    /// A development build has no adjacency guard (`push`), and `-` before
+    /// an operand that itself begins with `-` would close up to the
+    /// decrement `--`: `-(-0.0)` is `- -0.0`. Only a negation and a negative
+    /// literal begin with `-` at a unary operand's precedence; anything
+    /// looser is bracketed. `negate` is `-n` since #2247, which is what
+    /// first put one `-` before another in a development build.
+    fn devNegSpace(p: *Printer, op: JsIr.UnaryOp, operand: Index) Allocator.Error!void {
+        if (p.compact or op != .neg) return;
+        const leads = switch (p.ir.tag(operand)) {
+            .unary => @as(JsIr.UnaryOp, @fromBackingInt(@intCast(p.ir.data(operand).rhs))) == .neg,
+            .number => std.mem.startsWith(u8, p.ir.bytes(operand), "-"),
+            else => false,
+        };
+        if (leads) try p.push(" ");
     }
 
     /// `dev` in a development build, `release` under `--release`. Every
@@ -1456,7 +1497,11 @@ const Printer = struct {
                 if (!then_live and !else_live) {
                     // And under `--release` a test that only compares what
                     // it reads is nothing (§9, *Compact statements*, item 9).
-                    if (p.compact and p.testReadsOnly(test_expr)) return;
+                    // `skipped` says so too, so no arm is written as it.
+                    if (p.compact and p.testReadsOnly(test_expr)) {
+                        if (single) try p.push(";");
+                        return;
+                    }
                     try p.statementExpression(test_expr, level);
                     try p.terminate();
                     try p.endLine(level);
@@ -2013,7 +2058,7 @@ const Printer = struct {
         var budget: u32 = 64;
         while (budget > 0) : (budget -= 1) {
             switch (p.ir.tag(n)) {
-                .ident, .global_this, .this_lit => return true,
+                .ident, .global_this, .import_meta_url, .this_lit => return true,
                 .member => n = p.resolve(@fromBackingInt(@intCast(p.ir.data(n).lhs))),
                 else => return false,
             }
@@ -2061,6 +2106,7 @@ const Printer = struct {
     fn bareName(p: *Printer, text: []const u8) bool {
         if (!Rename.isBareGlobal(text)) return false;
         if (!p.page and Rename.isPageGlobal(text)) return false;
+        if (RealmCheck.isWorker(p.realm) and !RealmCheck.onWorkerGlobal(text, p.realm)) return false;
         for (p.bare_blocked) |b| {
             if (std.mem.eql(u8, b, text)) return false;
         }
@@ -2421,13 +2467,14 @@ const Printer = struct {
     fn later(p: *Printer, w: Work) Allocator.Error!void {
         try p.work.append(p.spelled, w);
     }
+
     /// Follow §9 item 1's substitutions to the node that is really printed.
     /// A chain of them — `const x = p.a; const y = x.b;` — collapses here, so
     /// the pass itself needs neither a fixpoint nor a backward walk.
     ///
     /// **One step, and total**: `Opt.compress` records every
-    /// substitution already resolved, so a target is never itself
-    /// substituted. This used to loop with a budget of 64 and, once a chain
+    /// name substitution already resolved, so its target is never itself
+    /// a substituted name. This used to loop with a budget of 64 and, once a chain
     /// of single-use aliases outran it, print the name it stopped at — whose
     /// binding the plan had dropped — and a `--release` build printed an
     /// unrelated top-level's value.
@@ -2436,10 +2483,10 @@ const Printer = struct {
     /// `ident`, itself resolved already; an `ident` whose binding was an
     /// arrow made once and used once resolves to that arrow, and then one
     /// step further if the arrow reduces. Two steps at most, each total.
-    /// A third step cannot exist: a substitution's target is never itself
-    /// substituted (`Opt.compress`), `Opt.eta` declines a callee whose
-    /// substitution is substituted, and an arrow's replacement is always an
-    /// `ident`.
+    /// An equal-arm conditional is checked after the first substitution:
+    /// its replacement is an already compressed atom. `Opt.eta` declines
+    /// a callee whose substitution is substituted. Neither rule creates a
+    /// chain that needs a fixpoint.
     fn resolve(p: *Printer, node: Index) Index {
         var n = node;
         if (p.ir.tag(n) == .ident) n = p.plan.replacement(n) orelse return n;
@@ -2553,6 +2600,8 @@ const Printer = struct {
             .null_lit => try p.push("null"),
             .undefined_lit => try p.push("undefined"),
             .global_this => try p.push("globalThis"),
+            .import_meta_url => try p.push("import.meta.url"),
+            .worker_path => try p.workerPath(node),
             .this_lit => try p.push("this"),
             .call, .new_call => {
                 if (p.ir.tag(node) == .new_call) {
@@ -2660,6 +2709,7 @@ const Printer = struct {
                 // the guard supplies one only where it is needed, so
                 // `typeof x` keeps it and `typeof(a)` would not.
                 try p.tok(op.text(), op.compactText());
+                try p.devNegSpace(op, @fromBackingInt(@intCast(d.lhs)));
                 try p.expression(@fromBackingInt(@intCast(d.lhs)), unaryOperand(op), level);
             },
             .assign => {
@@ -2725,6 +2775,8 @@ const Printer = struct {
             .null_lit => try p.push("null"),
             .undefined_lit => try p.push("undefined"),
             .global_this => try p.push("globalThis"),
+            .import_meta_url => try p.push("import.meta.url"),
+            .worker_path => try p.workerPath(node),
             .this_lit => try p.push("this"),
             .call => {
                 // callee, then `call_rest`
@@ -2842,6 +2894,7 @@ const Printer = struct {
                 // `typeof x` keeps it and `typeof(a)` would not.
                 const op: JsIr.UnaryOp = @fromBackingInt(@intCast(d.rhs));
                 try p.tok(op.text(), op.compactText());
+                try p.devNegSpace(op, @fromBackingInt(@intCast(d.lhs)));
                 return .expr(@fromBackingInt(@intCast(d.lhs)), unaryOperand(op));
             },
             .assign => {
@@ -2971,7 +3024,7 @@ const Printer = struct {
         var n = p.resolve(node);
         while (true) switch (p.ir.tag(n)) {
             .member => n = p.resolve(@fromBackingInt(@intCast(p.ir.data(n).lhs))),
-            .ident, .number, .string, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .this_lit => return true,
+            .ident, .number, .string, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .worker_path, .this_lit => return true,
             else => return false,
         };
     }
@@ -3334,7 +3387,8 @@ const Printer = struct {
     /// Whether `node` prints nothing: a binding §9 item 1 dropped, a
     /// `continue` that ends a loop body (`markLoopTail`), or, in a function
     /// whose result nothing reads, a tail `return` of a value that only
-    /// reads (§4, *A result nothing reads*).
+    /// reads (§4, *A result nothing reads*), or, under `--release`, an `if`
+    /// with nothing in it to print and a test that only reads.
     fn skipped(p: *Printer, node: Index) bool {
         if (p.plan.isDropped(node)) return true;
         if (p.skip_update) |u| if (u == node) return true;
@@ -3356,6 +3410,19 @@ const Printer = struct {
                 if (!p.discarding or !p.isTailReturn(node)) return false;
                 const value = @as(Node.OptionalIndex, @fromBackingInt(@intCast(p.ir.data(node).lhs))).unwrap() orelse return true;
                 return p.readsOnly(value);
+            },
+            // An `if` neither arm of which prints, whose test only reads:
+            // under `--release`, nothing (`statement`'s `if_stmt`, *Compact
+            // statements*, item 9). It must count as skipped here, because
+            // `onlyLive` picks the one statement an unbraced `if` body is
+            // written as, and a body that prints nothing makes the
+            // statement after the `if` its body.
+            .if_stmt => {
+                if (!p.compact) return false;
+                const d = p.ir.data(node);
+                const branches = p.ir.extraData(@fromBackingInt(@intCast(d.rhs)), JsIr.If);
+                return !p.anyLive(branches.thenBody()) and !p.anyLive(branches.elseBody()) and
+                    p.testReadsOnly(@fromBackingInt(@intCast(d.lhs)));
             },
             else => return false,
         }
@@ -4100,6 +4167,28 @@ test "compact: a mark goes past the guard's space, and with the `;` a block's en
     try testing.expectEqual(@as(u32, @intCast(std.mem.indexOf(u8, text, "t=").?)), marks.list.items[1].generated);
     try testing.expectEqual(@as(u32, 60), marks.list.items[1].source);
     try testing.expectEqual(SourceMap.Mapping{ .generated = @intCast(std.mem.indexOf(u8, text, "g()}").?), .source = 50 }, marks.list.items[2]);
+}
+
+test "dev: a negation of a negation or of a negative literal keeps a space, and `--` never forms" {
+    // `-(-0.0)` closing up to `--0.0` is a decrement of a literal, a
+    // SyntaxError at load (#2247). Compact mode has its guard; this is the
+    // development build's.
+    try expectPrinted(
+        \\const a = - -y;
+        \\const b = - -0.0;
+        \\const c = -y;
+        \\const d = -!y;
+        \\
+    , struct {
+        fn go(f: *Fixture, out: *std.ArrayList(Index)) !void {
+            const neg_y = try f.node(.unary, (try f.ident("y")).int(), @backingInt(JsIr.UnaryOp.neg));
+            try f.constDecl(out, "a", try f.node(.unary, neg_y.int(), @backingInt(JsIr.UnaryOp.neg)));
+            try f.constDecl(out, "b", try f.node(.unary, (try f.number("-0.0")).int(), @backingInt(JsIr.UnaryOp.neg)));
+            try f.constDecl(out, "c", try f.node(.unary, (try f.ident("y")).int(), @backingInt(JsIr.UnaryOp.neg)));
+            const not_y = try f.node(.unary, (try f.ident("y")).int(), @backingInt(JsIr.UnaryOp.not));
+            try f.constDecl(out, "d", try f.node(.unary, not_y.int(), @backingInt(JsIr.UnaryOp.neg)));
+        }
+    }.go);
 }
 
 test "compact: a binary minus before a negation keeps one space and nothing else does" {

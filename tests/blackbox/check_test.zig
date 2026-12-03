@@ -1080,7 +1080,12 @@ fn bodyOf(arena: std.mem.Allocator, source: []const u8, file: []const u8, name: 
         var in = false;
         while (lines.next()) |line| {
             if (!in) {
-                if (std.mem.startsWith(u8, line, sig_pub) or std.mem.startsWith(u8, line, sig)) in = true else continue;
+                // Compiler-only primitives pin their foreign signature here
+                // and their actual implementation separately in the generator.
+                const foreign_head = if (std.mem.startsWith(u8, line, "pub foreign ")) line["pub foreign ".len..] else if (std.mem.startsWith(u8, line, "foreign ")) line["foreign ".len..] else "";
+                const rung = std.mem.indexOfScalar(u8, foreign_head, ' ');
+                const foreign_sig = if (rung) |at| foreign_head[at + 1 ..] else "";
+                if (std.mem.startsWith(u8, line, sig_pub) or std.mem.startsWith(u8, line, sig) or std.mem.startsWith(u8, foreign_sig, sig)) in = true else continue;
             } else if (line.len != 0 and line[0] != ' ' and !std.mem.startsWith(u8, line, def)) break;
             try out.appendSlice(arena, line);
             try out.append(arena, '\n');
@@ -1562,7 +1567,7 @@ test "ownership words: a taken result is followed through every form that forwar
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const arena = w.arena.allocator();
-    try w.copyTreeInto("core", "core", "");
+    try w.copyTreeInto("core", "core", null);
     // Forwarders of `traverseAt` in each form, each with a caller that
     // reads its result twice; a caller across modules; a fold's caller.
     const list = try std.Io.Dir.cwd().readFileAlloc(testing.io, "core/List.beni", arena, .limited(1 << 22));
@@ -2031,6 +2036,125 @@ test "full-type casts keep distinct nested nonrecursive constructor places" {
     try testing.expect(std.mem.indexOf(u8, r.stdout, "accepted param") != null);
 }
 
+/// Appendix C.2–C.5 of `ownership-v2.md` (§8 S4): the checker v2's walker
+/// derives the contracts of core's loops, `mapHelp`, `List.map`,
+/// `foldlFrom`, `List.foldl`, `foldrFrom` and `List.foldr`, from their
+/// bodies (no ownership words, so no row a test supplies), and this golden
+/// pins each `summary` line whole, a label's origin written `@n`. A change is read against Appendix C
+/// before the golden is changed: a mismatch is a finding.
+const core_loops = "tests/corpus/ownership/core-loops-v2.txt";
+
+test "the checker v2 derives core's loops from their bodies, as Appendix C.2–C.5 says" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v2", "--core", "core/List.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    var got: std.ArrayList(u8) = .empty;
+    for ([_][]const u8{ "mapHelp", "map", "foldlFrom", "foldl", "foldrFrom", "foldr" }) |name| {
+        const head = try std.fmt.allocPrint(arena, "  summary {s}:", .{name});
+        var lines = std.mem.splitScalar(u8, r.stdout, '\n');
+        const line = while (lines.next()) |l| {
+            if (std.mem.startsWith(u8, l, head)) break l;
+        } else {
+            std.debug.print("{s}: no summary line in the dump\n", .{name});
+            return error.SummaryMissing;
+        };
+        // Words would make it an asserted row, not a derived one.
+        try testing.expect(!std.mem.endsWith(u8, line, " (words)"));
+        // A label's origin is an instruction's number, which any edit of
+        // `core/List.beni` above it moves: written `@n`.
+        var i: usize = 2;
+        while (i < line.len) : (i += 1) {
+            try got.append(arena, line[i]);
+            if (line[i] != '@' or i + 1 >= line.len or !std.ascii.isDigit(line[i + 1])) continue;
+            try got.append(arena, 'n');
+            while (i + 1 < line.len and std.ascii.isDigit(line[i + 1])) i += 1;
+        }
+        try got.append(arena, '\n');
+    }
+    const text = try std.Io.Dir.cwd().readFileAlloc(testing.io, core_loops, arena, .limited(1 << 20));
+    var want: std.ArrayList(u8) = .empty;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |l| if (l.len != 0 and l[0] != '#') {
+        try want.appendSlice(arena, l);
+        try want.append(arena, '\n');
+    };
+    try testing.expectEqualStrings(want.items, got.items);
+}
+
+/// Helpers that hand a list's elements to a callback, written into a copy of
+/// core only: a supply is read where it is handed on (§2.10 `reads`, §2.11.3
+/// *A supply is read*). A direct caller of `mapHelp` or `foldlFrom`, a
+/// callback handed `traverseAt`'s element directly, and one handed it through
+/// a callee that supplies its argument (#2297).
+const supply_probes =
+    \\
+    \\
+    \\pub probeMap : List a, (a → b) → List b
+    \\probeMap xs func = mapHelp xs 0 0 (length xs) func (builder (length xs))
+    \\
+    \\
+    \\pub probeFold : List a, b, (a, b → b) → b
+    \\probeFold xs acc func = foldlFrom xs 0 (length xs) acc func
+    \\
+    \\
+    \\applyTo : a, (a → b) → b
+    \\applyTo x func = func x
+    \\
+    \\
+    \\pub probePass : List a, (a → b) → b
+    \\probePass xs func = applyTo (traverseAt xs 0) func
+    \\
+    \\
+    \\pub probeHand : List a, (a → b) → b
+    \\probeHand xs func = func (traverseAt xs 0)
+    \\
+;
+
+test "the checker v2 reads what a helper supplies its callback, so an element written before the call is refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    try w.copyTreeInto("core", "tcore", "_");
+    const list = try std.Io.Dir.cwd().readFileAlloc(testing.io, "core/List.beni", arena, .limited(1 << 22));
+    try w.write("tcore/List.beni", try std.mem.concat(arena, u8, &.{ list, supply_probes }));
+    const dump = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v2", "--core-root=tcore", "--core", "tcore/List.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), dump.exit_code);
+    for ([_][]const u8{ "probeMap", "probeFold", "probePass", "probeHand" }) |name| {
+        const head = try std.fmt.allocPrint(arena, "  summary {s}:", .{name});
+        var lines = std.mem.splitScalar(u8, dump.stdout, '\n');
+        const line = while (lines.next()) |l| {
+            if (std.mem.startsWith(u8, l, head)) break l;
+        } else return error.SummaryMissing;
+        const reads = std.mem.indexOf(u8, line, "; reads ") orelse return error.NoReads;
+        const end = std.mem.indexOfPos(u8, line, reads + 1, ";") orelse line.len;
+        if (std.mem.indexOf(u8, line[reads..end], " π1[*]*") == null) {
+            std.debug.print("{s} does not read π1's elements:\n{s}\n", .{ name, line });
+            return error.SupplyNotRead;
+        }
+    }
+    // The issue's program, through the callee that supplies its argument:
+    // `List.map` writes `xs`'s elements in place unless `probePass` reads them.
+    try w.write("Main.beni",
+        \\import List
+        \\import Node exposing (Program)
+        \\import String
+        \\
+        \\
+        \\main : Program
+        \\main =
+        \\    xs = [ [ 1 ], [ 2 ] ]
+        \\    a = List.map xs λl → List.push l 9
+        \\    b = List.probePass xs λl → List.length l
+        \\    Node.print (String.fromInt (List.length a + b))
+        \\
+    );
+    const r = try w.runWith(&.{ "check", "--platform=node", "--core-root=tcore", "--ownership=v2", "--ownership-everywhere", "--no-cache", "Main.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 1), r.exit_code);
+    try testing.expect(std.mem.indexOf(u8, r.stderr, "later-use: xs is read again at 10:9") != null);
+}
+
 test "growing full cast types settle on the composed path" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -2275,4 +2399,2822 @@ test "P-sync: every platform's bodies are listed and pinned, and no listener is 
         try pSyncWalk(arena, try std.fmt.allocPrint(arena, "platforms/{s}", .{entry.name}), list, &ok);
     }
     try testing.expect(ok);
+}
+
+// ---- the step 0 prototype of research report 110 (`--ownership=v3`, research report 111) ----
+
+const own3_cases =
+    \\import List
+    \\
+    \\
+    \\type Tree
+    \\    = Leaf
+    \\    | Node (List Int) Tree Tree
+    \\
+    \\
+    \\pub one : List Int → List Int
+    \\one xs = List.push xs 1
+    \\
+    \\
+    \\pub two : List Int → Int
+    \\two xs =
+    \\    ys = List.push xs 1
+    \\    List.length xs + List.length ys
+    \\
+    \\
+    \\pub three : Int → List Int
+    \\three n = List.push [ n ] 2
+    \\
+    \\
+    \\pub keys : List Int → List Int
+    \\keys xs = List.foldl xs [] λx acc → List.push acc x
+    \\
+    \\
+    \\pub four : List Int → List Int
+    \\four xs = [ …xs, 4 ]
+    \\
+    \\
+    \\pub five : List Int, List Int → List Int
+    \\five xs ys = xs ++ ys
+    \\
+    \\
+    \\pub six : List Int → List Int × List Int
+    \\six xs = ( List.push xs 1, xs )
+    \\
+    \\
+    \\pub grow : Tree → Tree
+    \\grow t =
+    \\    case t of
+    \\        Leaf →
+    \\            Leaf
+    \\
+    \\        Node items l r →
+    \\            Node (List.push items 1) (grow l) r
+    \\
+    \\
+    \\pub twice : List Int → List Int
+    \\twice xs = five xs xs
+    \\
+    \\
+    \\pub branch : Bool, List Int → List Int
+    \\branch c xs = if c then List.push xs 1 else xs
+    \\
+;
+
+test "ownership v3 (the step 0 prototype): the write rule on one module" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Cases.beni", own3_cases);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    try testing.expectEqualStrings(
+        \\total 13: accepted 10 (fresh 2, call 0, param 7, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 3
+        \\cause disjoint 1
+        \\cause later-use 2
+        \\
+    , r.stdout);
+    const full = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), full.exit_code);
+    for ([_][]const u8{
+        // A parameter that the body writes: the contract asks the caller for it.
+        "  10:10 List.push xs: accepted param\n",
+        // The old list is read after the write.
+        "  15:10 List.push xs: rejected later-use: it is read again at 16:5 (<call List.length>)\n",
+        "  20:11 List.push <literal>: accepted fresh\n",
+        // A lambda writes the accumulator that `List.foldl` hands it; the first value is the caller's own.
+        "  24:11 call List.foldl <literal>: accepted fresh\n",
+        "  24:37 List.push acc: accepted callback-param\n",
+        "  28:13 construction xs: accepted param\n",
+        "  32:17 ++ xs: accepted param\n",
+        // The pair answers the old list beside the new one.
+        "  36:12 List.push xs: rejected later-use: it is read again at 36:10 (<tuple>)\n",
+        // The root's list and the lists of the deeper nodes are two locations.
+        "  46:19 List.push items: accepted param\n",
+        "  46:39 call Cases.grow l#Node.0: accepted param\n",
+        // One list as the written operand and as the other operand.
+        "  50:12 call Cases.five xs: rejected disjoint: another operand of the same operation reaches it\n",
+        // The other arm of the `if` answers the old list, and does not run with the write.
+        "  54:25 List.push xs: accepted param\n",
+        "  summary grow: π1#Node.0 W π1#Node.0 W; res [#Node.0 π1@0] [#Node.0 π1@1]\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, full.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, full.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+test "ownership v3 (the step 0 prototype): a refusal is an error under enforcement, and the entry hands `update` its model" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Cases.beni", own3_cases);
+    const refused = try w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 1), refused.exit_code);
+    try testing.expect(std.mem.indexOf(u8, refused.stderr, "List.push xs is refused: later-use") != null);
+    try testing.expect(std.mem.indexOf(u8, refused.stderr, "call Cases.five xs is refused: disjoint") != null);
+    // Without the hidden flag the same module is v1's to judge.
+    try w.write("Main.beni",
+        \\import Page
+        \\
+        \\
+        \\update : ⊤, List Int → List Int
+        \\update _ xs = List.push xs 1
+        \\
+        \\
+        \\main : Page.Program
+        \\main = Page.sandbox { init = λ⊤ → [], update = update, view = λxs → Page.text (String.fromInt (List.length xs)) }
+        \\
+    );
+    const main = try std.fs.path.join(w.arena.allocator(), &.{ try w.projectPath(), "Main.beni" });
+    const page = "--platform=tests/platforms/page";
+    const checked = try w.runWith(&.{ "check", page, "--ownership=v3", "--ownership-everywhere", "--no-cache", main }, .{ .cwd = .inherit });
+    try testing.expectEqual(@as(u8, 0), checked.exit_code);
+    const report = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", page, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
+    try testing.expect(std.mem.indexOf(u8, report.stdout, "entry Main.update model: accepted entry") != null);
+}
+
+// The first full run of the sanitiser corpus under the prototype accepted 19
+// programs that it must refuse (research report 111 §4.2). Each has a write
+// that changes a list in place while another holder reads it: a plain build
+// and a sanitised build print different text, or the sanitised run traps.
+// The causes: the answer of a function parameter (what it can hold, and where
+// it goes), a function that keeps what it is handed, two parts of one handed
+// value, a prepend that answers the spread's array, evidence, and an `entry`
+// record of an unknown shape.
+test "ownership v3 (the step 0 prototype): the sanitiser fixtures that the first full run accepted are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const dir = "tests/corpus/run/";
+    // Each fixture: where its first refusal is, the cause, and how many refusals it has.
+    const Want = struct { name: []const u8, at: []const u8, cause: []const u8, count: usize };
+    const single = [_]Want{
+        .{ .name = "SanitiserAnswerLeft", .at = "36:9", .cause = "escaped", .count = 2 },
+        .{ .name = "SanitiserCellStaleLength", .at = "27:11", .cause = "supply", .count = 1 },
+        .{ .name = "SanitiserCellStoredCapture", .at = "28:22", .cause = "escaped", .count = 4 },
+        .{ .name = "SanitiserFoldAlternativesShared", .at = "51:16", .cause = "disjoint", .count = 8 },
+        .{ .name = "SanitiserFoldAnswerFedKept", .at = "30:11", .cause = "supply", .count = 3 },
+        .{ .name = "SanitiserFoldHandsLabelKeeps", .at = "32:29", .cause = "supply", .count = 1 },
+        .{ .name = "SanitiserFoldKeepsAnswer", .at = "28:10", .cause = "supply", .count = 6 },
+        .{ .name = "SanitiserLabelRounds", .at = "26:9", .cause = "later-use", .count = 1 },
+        .{ .name = "SanitiserLabelRoundsOrder", .at = "22:9", .cause = "later-use", .count = 1 },
+        .{ .name = "SanitiserPairCrossEdgeFold", .at = "24:9", .cause = "later-use", .count = 1 },
+        .{ .name = "SanitiserPairCrossEdgeFoldr", .at = "24:9", .cause = "later-use", .count = 1 },
+        .{ .name = "SanitiserPairCrossEdgeLoop", .at = "47:9", .cause = "later-use", .count = 1 },
+        .{ .name = "SanitiserPairCycleFold", .at = "22:9", .cause = "later-use", .count = 1 },
+        .{ .name = "SanitiserPairCycleLoop", .at = "28:9", .cause = "later-use", .count = 1 },
+        .{ .name = "SanitiserPairCycleParam", .at = "27:9", .cause = "later-use", .count = 1 },
+        .{ .name = "SanitiserPrependFrontHeld", .at = "39:22", .cause = "later-use", .count = 3 },
+        .{ .name = "SanitiserRecordCallbackShared", .at = "47:9", .cause = "disjoint", .count = 4 },
+    };
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.appendSlice(a, &.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node" });
+    for (single) |want| try argv.append(a, try std.fmt.allocPrint(a, dir ++ "{s}.beni", .{want.name}));
+    const r = try w.runWith(argv.items, .{ .raw_diagnostics = true, .cwd = .inherit });
+    try testing.expectEqual(@as(u8, 1), r.exit_code);
+    for (single) |want| {
+        // The header of a refusal names the file and the position; its text has the cause.
+        const file = try std.fmt.allocPrint(a, " " ++ dir ++ "{s}.beni:", .{want.name});
+        const header = try std.fmt.allocPrint(a, "{s}{s}\n", .{ file, want.at });
+        var ok = false;
+        if (std.mem.indexOf(u8, r.stderr, header)) |i| {
+            if (std.mem.indexOfPos(u8, r.stderr, i, "refused:")) |j| {
+                ok = std.mem.startsWith(u8, std.mem.trimStart(u8, r.stderr[j + "refused:".len ..], " \n"), want.cause);
+            }
+        }
+        if (!ok or std.mem.count(u8, r.stderr, file) != want.count) {
+            std.debug.print("{s}: wanted {d} refusals, the first at {s} with the cause {s}; in:\n{s}\n", .{ want.name, want.count, want.at, want.cause, r.stderr });
+            return error.TestExpectedRefusal;
+        }
+    }
+    // A method that writes its parameter, handed as `where` evidence at a call.
+    const ev = dir ++ "SanitiserEvidenceWriter";
+    const evidence = try w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "--root=" ++ ev, ev ++ "/Main.beni", ev ++ "/Stack.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit });
+    try testing.expectEqual(@as(u8, 1), evidence.exit_code);
+    try testing.expect(std.mem.indexOf(u8, evidence.stderr, "handed as evidence") != null);
+    // An `entry` record that fails the shape test of the state protocol.
+    const en = dir ++ "SanitiserEntryUnsupported";
+    const entry = try w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=" ++ en ++ "/platform", "--root=" ++ en, en ++ "/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit });
+    try testing.expectEqual(@as(u8, 1), entry.exit_code);
+    try testing.expect(std.mem.indexOf(u8, entry.stderr, "goes where") != null);
+}
+
+// A function that writes its parameter, captured by a lambda that goes to
+// `List.foldl`. The lambda's contract says what it hands the captured
+// function, and the fold's contract says what it hands the lambda: the two
+// compose (research report 112 §2.4). So the write is a demand on `q` at the
+// call of the fold. It is refused while `q` is read later, and accepted when
+// it is not. Report 111's prototype made no demand at first (a trap), and
+// then refused both.
+test "ownership v3: a function that a lambda captured is judged where the lambda goes" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Captured.beni",
+        \\import List
+        \\
+        \\
+        \\pub run : List Int → Int
+        \\run q =
+        \\    h = λa x → List.push a x
+        \\    r = List.foldl [ 1, 2 ] q λx acc → h acc x
+        \\    List.length q + List.length r
+        \\
+        \\
+        \\pub runDead : List Int → Int
+        \\runDead q =
+        \\    h = λa x → List.push a x
+        \\    r = List.foldl [ 1, 2 ] q λx acc → h acc x
+        \\    List.length r
+        \\
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Captured.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  7:9 call List.foldl q: rejected later-use: it is read again at 8:5 (<call List.length>)\n",
+        "  14:9 call List.foldl q: accepted param\n",
+        "total 4: accepted 3 (fresh 0, call 0, param 1, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 1\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The faults of round 2 (research report 112 §3). Each function has a write
+// that changes a list in place while another holder reads it, and report
+// 111's prototype accepted each one. In each, a known function reached a
+// consumer by a way on which the walk dropped its code, and nothing judged
+// it. The rule of report 112 has one answer: a function value leaves the
+// known state only through `flow`, and a consumer that no contract describes
+// is the `top` use.
+//
+// - `nest`: a nested fold whose callback is a composition (129 programs of
+//   `bench/ownership-sweeps/folds-callbacks.mjs`). `cb` is captured by the
+//   outer lambda and goes to `comp`, whose contract had no fact for it.
+// - `twice`: a closure handed back without a run, then run two times (24
+//   programs of `handed-back.mjs`). The closure hands a captured list to a
+//   captured function that writes.
+// - `joinArg`, `joinCallee`: a function in an arm of a `case`, at a function
+//   parameter and as a callee.
+// - `later`: a local function that an earlier local function calls.
+// - `selfPass`: a local function that hands itself to `List.map`.
+// - `capEsc`, `capEsc2`: a closure that puts a captured list into a cell,
+//   handed to `List.map` as it is, and answered by a function first.
+// - `ansTwice`: one answer of a function parameter at two elements of a list.
+//
+// The last seven are not in a sweep: the rule predicted them.
+test "ownership v3: the faults of round 2 are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Round2.beni",
+        \\import List
+        \\import Ref exposing (Ref)
+        \\
+        \\
+        \\type Tree
+        \\    = Node (List Int) (List Tree)
+        \\
+        \\
+        \\comp : (x, a → b), (x, b → c) → (x, a → c)
+        \\comp f g =
+        \\    λx a → g x (f x a)
+        \\
+        \\
+        \\pub nest : List Int → Int
+        \\nest s =
+        \\    cb = λx a → List.push a x
+        \\    res =
+        \\        List.foldl [ 1, 2 ] s λy a0 →
+        \\            List.foldl [ y ] a0 (comp cb λ_ v → v)
+        \\    List.length res + List.length s
+        \\
+        \\
+        \\back : (⊤ → List Int) → Maybe (⊤ → List Int)
+        \\back f =
+        \\    Just f
+        \\
+        \\
+        \\pub twice : Int → Int
+        \\twice n =
+        \\    k = [ n ]
+        \\    p = λl → List.push l 1
+        \\    case back (λ⊤ → p k) of
+        \\        Just g →
+        \\            _ = g ⊤
+        \\            List.length (g ⊤)
+        \\
+        \\        Nothing →
+        \\            0
+        \\
+        \\
+        \\pub joinArg : Int → Int
+        \\joinArg c =
+        \\    xs = [ [ 1 ], [ 2 ] ]
+        \\    ys =
+        \\        List.map xs
+        \\            (case c of
+        \\                0 →
+        \\                    λl → List.push l 1
+        \\
+        \\                _ →
+        \\                    λl → l
+        \\            )
+        \\    List.length ys + List.length xs
+        \\
+        \\
+        \\pub joinCallee : Int → Int
+        \\joinCallee c =
+        \\    q = [ c ]
+        \\    r =
+        \\        (case c of
+        \\            0 →
+        \\                λl → List.push l 1
+        \\
+        \\            _ →
+        \\                λl → l
+        \\        )
+        \\            q
+        \\    List.length r + List.length q
+        \\
+        \\
+        \\pub later : Int → Int
+        \\later c =
+        \\    q = [ c ]
+        \\    a n acc = if n == 0 then acc else b (n - 1) acc
+        \\    b n acc = a n (List.push acc n)
+        \\    r = a 2 q
+        \\    List.length r + List.length q
+        \\
+        \\
+        \\sum : Tree → Int
+        \\sum t =
+        \\    case t of
+        \\        Node items kids →
+        \\            List.length items + List.foldl kids 0 λk n → n + sum k
+        \\
+        \\
+        \\pub selfPass : Int → Int
+        \\selfPass c =
+        \\    kid = Node [ 1 ] []
+        \\    t = Node [ c ] [ kid ]
+        \\    walk u =
+        \\        case u of
+        \\            Node items kids →
+        \\                Node (List.push items 9) (List.map kids walk)
+        \\    r = walk t
+        \\    sum r + sum kid
+        \\
+        \\
+        \\pub capEsc : Int → Int
+        \\capEsc c =
+        \\    k = [ c ]
+        \\    r = Ref.make []
+        \\    _ =
+        \\        List.map [ 1 ] λx →
+        \\            Ref.set r k
+        \\            x
+        \\    k2 = List.push k 9
+        \\    List.length k2 + List.length (Ref.get r)
+        \\
+        \\
+        \\keepIn : Ref (List Int), List Int → (Int → Int)
+        \\keepIn r k =
+        \\    λx →
+        \\        Ref.set r k
+        \\        x
+        \\
+        \\
+        \\pub capEsc2 : Int → Int
+        \\capEsc2 c =
+        \\    k = [ c ]
+        \\    r = Ref.make []
+        \\    _ = List.map [ 1 ] (keepIn r k)
+        \\    k2 = List.push k 9
+        \\    List.length k2 + List.length (Ref.get r)
+        \\
+        \\
+        \\dupTwice : (List Int → List Int), List Int → List (List Int)
+        \\dupTwice f xs =
+        \\    r = f xs
+        \\    [ r, r ]
+        \\
+        \\
+        \\pub ansTwice : Int → Int
+        \\ansTwice c =
+        \\    v = dupTwice (λl → List.push l 1) [ c ]
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Round2.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        // `nest`: `comp` runs its first function with a value that has no claim.
+        "  18:9 value <call List.foldl>: rejected supply: the callee hands the function a value that it does not own\n",
+        // `twice`: `back` loses the closure, so each function that it captured is in the default.
+        "  32:10 value <call Round2.back>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
+        // `joinArg`: each arm flows to the parameter of `List.map`, so the write is a demand on `xs`.
+        "  45:9 call List.map xs[*]: rejected later-use: it is read again at 53:22 (<call List.length>)\n",
+        "  60:9 value <call>: rejected call: a function that writes its parameter goes where the checker does not follow it\n",
+        // `later`: `b` was called before it was bound. `a` and `b` call each
+        // other, so they are walked as one group: `a` hands `q` to `b`, which
+        // writes it, and `q` is read again.
+        "  76:9 call a q: rejected later-use: it is read again at 77:21 (<call List.length>)\n",
+        // `selfPass`: the lists of the deeper nodes are a demand on `t` too.
+        "  95:9 call walk t⟨List⟩: rejected later-use: it is read again at 96:13 (<call Round2.sum>)\n",
+        "  107:10 List.push k: rejected escaped: it escaped before the write\n",
+        // `capEsc2`: the function that answers the closure lets its parameter escape.
+        "  123:10 List.push k: rejected escaped: it escaped before the write\n",
+        // `ansTwice`: the two elements are one answer of `f`.
+        "  136:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        // Report 111's prototype accepted each of the 14 demands that it made here.
+        // The two more are the writes of `later`'s group in its own frames.
+        "total 26: accepted 16 (fresh 2, call 1, param 0, callback-param 13, once 0, entry 0; assumed 0), pending 0, rejected 10\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The faults of a blind test of the prototype (research report 113 §4, §6).
+// Code can name a binding of its `let` that is written below it: a later
+// local function (a local function is hoisted), or a value that the code
+// reads only when it runs. Where the closure was made, that binding had no
+// value, and the prototype gave it the value with no claim, which holds no
+// cell. So a later run of the closure read a list that nothing counted as
+// read, and an edit of that list in place was accepted. Each program below
+// traps under `--sanitize-lists` with that prototype.
+//
+// - `call`: `h` calls `g`, which is bound after it and reads `xs`.
+// - `mutual`: `h` and `g` call each other.
+// - `argument`: one list at two places of one call, `bumpThen xs h`.
+// - `push`: as `call`, with `List.push` and a read of the length.
+// - `laterValue`: a local function reads a value that is bound below it.
+// - `lambda`: a lambda bound to a local names a later local function.
+// - `answer`: a value binding calls a later local function, which answers
+//   the list that it captured.
+// - `chain`: `h` calls `g`, which calls `k`; both are bound after `h`.
+// - `held`, `answered`: a closure goes into a list before the function that
+//   it names is bound, in the frame itself and in a local function that
+//   answers the list.
+//
+// Each `…Dead` function is the safe twin: nothing reads the list after the
+// edit, and it stays accepted.
+test "ownership v3: code that names a later binding holds what it reads" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Early.beni",
+        \\import List
+        \\import String
+        \\
+        \\
+        \\ints : List Int → String
+        \\ints xs = String.join (List.map xs String.fromInt) ","
+        \\
+        \\
+        \\pub call : Int → String
+        \\call c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    g n = ints xs
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${h 1}"
+        \\
+        \\
+        \\pub callDead : Int → String
+        \\callDead c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    g n = ints xs
+        \\    ys = List.set xs 0 9
+        \\    ints ys
+        \\
+        \\
+        \\pub mutual : Int → String
+        \\mutual c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = if n == 0 then "" else g (n - 1)
+        \\    g n = if n == 0 then ints xs else h n
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${h 1}"
+        \\
+        \\
+        \\pub mutualDead : Int → String
+        \\mutualDead c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = if n == 0 then "" else g (n - 1)
+        \\    g n = if n == 0 then ints xs else h n
+        \\    s = h 1
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${s}"
+        \\
+        \\
+        \\bumpThen : List Int, (Int → String) → String
+        \\bumpThen l k =
+        \\    l2 = List.set l 0 9
+        \\    "${ints l2} ${k 1}"
+        \\
+        \\
+        \\pub argument : Int → String
+        \\argument c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    g n = ints xs
+        \\    bumpThen xs h
+        \\
+        \\
+        \\pub argumentDead : Int → String
+        \\argumentDead c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    g n = ints xs
+        \\    bumpThen [ c, 2, 3 ] h
+        \\
+        \\
+        \\pub push : Int → String
+        \\push c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    g n = List.length xs + n
+        \\    ys = List.push xs 9
+        \\    "${ints ys} ${String.fromInt (h 1)}"
+        \\
+        \\
+        \\pub pushDead : Int → String
+        \\pushDead c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    g n = List.length xs + n
+        \\    s = h 1
+        \\    ys = List.push xs 9
+        \\    "${ints ys} ${String.fromInt s}"
+        \\
+        \\
+        \\pub laterValue : Int → String
+        \\laterValue c =
+        \\    g n = ints zs
+        \\    zs = [ c, 2, 3 ]
+        \\    ys = List.set zs 0 9
+        \\    "${ints ys} ${g 1}"
+        \\
+        \\
+        \\pub laterValueDead : Int → String
+        \\laterValueDead c =
+        \\    g n = ints zs
+        \\    zs = [ c, 2, 3 ]
+        \\    s = g 1
+        \\    ys = List.set zs 0 9
+        \\    "${ints ys} ${s}"
+        \\
+        \\
+        \\pub lambda : Int → String
+        \\lambda c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h = λn → g n
+        \\    g n = ints xs
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${h 1}"
+        \\
+        \\
+        \\pub lambdaDead : Int → String
+        \\lambdaDead c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h = λn → g n
+        \\    g n = ints xs
+        \\    s = h 1
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${s}"
+        \\
+        \\
+        \\pub answer : Int → String
+        \\answer c =
+        \\    xs = [ c, 2, 3 ]
+        \\    a = g 1
+        \\    g n = xs
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${ints a}"
+        \\
+        \\
+        \\pub answerDead : Int → String
+        \\answerDead c =
+        \\    xs = [ c, 2, 3 ]
+        \\    a = g 1
+        \\    g n = xs
+        \\    s = ints a
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${s}"
+        \\
+        \\
+        \\pub chain : Int → String
+        \\chain c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    g n = k n
+        \\    k n = ints xs
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${h 1}"
+        \\
+        \\
+        \\pub chainDead : Int → String
+        \\chainDead c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    g n = k n
+        \\    k n = ints xs
+        \\    s = h 1
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${s}"
+        \\
+        \\
+        \\first : List (Int → String) → String
+        \\first fs =
+        \\    case fs of
+        \\        [ q, …_ ] →
+        \\            q 1
+        \\
+        \\        _ →
+        \\            ""
+        \\
+        \\
+        \\pub held : Int → String
+        \\held c =
+        \\    xs = [ c, 2, 3 ]
+        \\    h n = g n
+        \\    fs = [ h ]
+        \\    g n = ints xs
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${first fs}"
+        \\
+        \\
+        \\pub answered : Int → String
+        \\answered c =
+        \\    xs = [ c, 2, 3 ]
+        \\    mk u =
+        \\        h n = g n
+        \\        fs = [ h ]
+        \\        g n = ints xs
+        \\        fs
+        \\    fs2 = mk 0
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${first fs2}"
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Early.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        // `call` and its twin: `h 1` runs `g`, which reads `xs`.
+        "  14:10 List.set xs: rejected later-use: it is read again at 15:19 (<call>)\n",
+        "  23:10 List.set xs: accepted fresh\n",
+        // `mutual`.
+        "  32:10 List.set xs: rejected later-use: it is read again at 33:19 (<call>)\n",
+        "  42:10 List.set xs: accepted fresh\n",
+        // `argument`: `h` holds `xs` through `g`, so the two operands are one list.
+        "  48:10 List.set l: accepted param\n",
+        "  57:5 call Early.bumpThen xs: rejected disjoint: another operand of the same operation reaches it\n",
+        "  65:5 call Early.bumpThen <literal>: accepted fresh\n",
+        // `push`.
+        "  73:10 List.push xs: rejected later-use: it is read again at 74:35 (<call>)\n",
+        "  83:10 List.push xs: accepted fresh\n",
+        // `laterValue`: `g` holds `zs` from where `zs` is bound.
+        "  91:10 List.set zs: rejected later-use: it is read again at 92:19 (<call>)\n",
+        "  100:10 List.set zs: accepted fresh\n",
+        // `lambda`.
+        "  109:10 List.set xs: rejected later-use: it is read again at 110:19 (<call>)\n",
+        "  119:10 List.set xs: accepted fresh\n",
+        // `answer`: `g` is made where `a` names it, and its answer is `xs`.
+        "  128:10 List.set xs: rejected later-use: it is read again at 129:19 (<call Early.ints>)\n",
+        "  138:10 List.set xs: accepted fresh\n",
+        // `chain`.
+        "  148:10 List.set xs: rejected later-use: it is read again at 149:19 (<call>)\n",
+        "  159:10 List.set xs: accepted fresh\n",
+        // `held`, `answered`: the list of closures holds `xs`. Their twins with the
+        // functions in written order are refused too: the list loses its closure.
+        "  179:10 List.set xs: rejected later-use: it is read again at 180:19 (<call Early.first>)\n",
+        "  192:10 List.set xs: rejected later-use: it is read again at 193:19 (<call Early.first>)\n",
+        "total 19: accepted 9 (fresh 8, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 10\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The first fault of a second blind test of the prototype (research report
+// 114 §4.1, §7). In `x ▷ e` lowering numbers the instructions of `x` before
+// those of `e`, but JavaScript evaluates `e` first when it is not a name:
+// a field of a call, an `if`, a `case`, an item of a tuple, the receiver
+// of a method. The write rule compared instruction numbers, so a read in
+// `x` looked earlier than a write in `e`, and the write was accepted. Now
+// the times of the walk order the reads and the writes, and the walk goes
+// in the order of the emitted JavaScript.
+//
+// - `field`, `ifCallee`, `caseCallee`, `tupleCallee`, `receiver`: the
+//   callee or the receiver writes `q`, and the operand reads it after.
+//   Each `…Dead` twin reads another list, and is accepted.
+// - `fieldBefore`, `receiverBefore`: the callee or the receiver reads `q`,
+//   and the operand writes it after. Safe, and accepted.
+// - `rows`: a `For` reads its list where the page renders, after each
+//   hole, so a hole that writes the list runs first. `rowsDead` is the twin,
+//   whose `For` reads a literal; it is refused too, since a lowering may
+//   evaluate the hole itself where it renders, from the lists the hole reads
+//   (`dom`'s inputs, #2505): the markup holds `q`, and the render reads it
+//   after the push (research report 120).
+test "ownership v3: the walk reads and writes in the order of the program" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Order.beni",
+        \\import Html exposing (Html)
+        \\import List
+        \\import Maybe
+        \\import Ssr
+        \\import String
+        \\
+        \\
+        \\show : List Int → String
+        \\show l = String.join (List.map l String.fromInt) ","
+        \\
+        \\
+        \\mk : List Int → { f : String → String }
+        \\mk w = { f = λs → s ++ "/" ++ show w }
+        \\
+        \\
+        \\mkf : List Int → (String → String)
+        \\mkf w = λs → s ++ "/" ++ show w
+        \\
+        \\
+        \\mkT : List Int → (String → String) × Int
+        \\mkT w = ( λs → s ++ "/" ++ show w, 1 )
+        \\
+        \\
+        \\pub field : Int → String
+        \\field n =
+        \\    q = [ n, 2 ]
+        \\    show q ▷ (mk (List.push q 9)).f
+        \\
+        \\
+        \\pub fieldDead : Int → String
+        \\fieldDead n =
+        \\    q = [ n, 2 ]
+        \\    show [ 4 ] ▷ (mk (List.push q 9)).f
+        \\
+        \\
+        \\pub fieldBefore : Int → String
+        \\fieldBefore n =
+        \\    q = [ n, 2 ]
+        \\    show (List.push q 9) ▷ (mk2 (show q)).f
+        \\
+        \\
+        \\mk2 : String → { f : String → String }
+        \\mk2 s = { f = λt → s ++ "/" ++ t }
+        \\
+        \\
+        \\pub ifCallee : Int → String
+        \\ifCallee n =
+        \\    q = [ n, 2 ]
+        \\    show q ▷ (if n == 0 then mkf (List.push q 9) else mkf [])
+        \\
+        \\
+        \\pub ifCalleeDead : Int → String
+        \\ifCalleeDead n =
+        \\    q = [ n, 2 ]
+        \\    show [ 4 ] ▷ (if n == 0 then mkf (List.push q 9) else mkf [])
+        \\
+        \\
+        \\pub caseCallee : Int → String
+        \\caseCallee n =
+        \\    q = [ n, 2 ]
+        \\    show q
+        \\        ▷ (case n of
+        \\            0 →
+        \\                mkf (List.push q 9)
+        \\
+        \\            _ →
+        \\                mkf []
+        \\          )
+        \\
+        \\
+        \\pub caseCalleeDead : Int → String
+        \\caseCalleeDead n =
+        \\    q = [ n, 2 ]
+        \\    show [ 4 ]
+        \\        ▷ (case n of
+        \\            0 →
+        \\                mkf (List.push q 9)
+        \\
+        \\            _ →
+        \\                mkf []
+        \\          )
+        \\
+        \\
+        \\pub tupleCallee : Int → String
+        \\tupleCallee n =
+        \\    q = [ n, 2 ]
+        \\    show q ▷ (mkT (List.push q 9)).0
+        \\
+        \\
+        \\pub tupleCalleeDead : Int → String
+        \\tupleCalleeDead n =
+        \\    q = [ n, 2 ]
+        \\    show [ 4 ] ▷ (mkT (List.push q 9)).0
+        \\
+        \\
+        \\pub receiver : Int → String
+        \\receiver n =
+        \\    q = [ n, 2 ]
+        \\    show ([ List.length q ] ▷ (List.push q 9).append)
+        \\
+        \\
+        \\pub receiverDead : Int → String
+        \\receiverDead n =
+        \\    q = [ n, 2 ]
+        \\    show ([ List.length [ 4 ] ] ▷ (List.push q 9).append)
+        \\
+        \\
+        \\pub receiverBefore : Int → String
+        \\receiverBefore n =
+        \\    q = [ n, 2 ]
+        \\    show (List.push q 9 ▷ [ List.length q ].append)
+        \\
+        \\
+        \\pub rows : Int → String
+        \\rows n =
+        \\    q = [ n, 2 ]
+        \\    Ssr.render (<div><ul><For each={q}>{λi → <li>{String.fromInt i}</li>}</For></ul>{show (List.push q 9)}</div>)
+        \\
+        \\
+        \\pub rowsDead : Int → String
+        \\rowsDead n =
+        \\    q = [ n, 2 ]
+        \\    Ssr.render (<div><ul><For each={[ 4 ]}>{λi → <li>{String.fromInt i}</li>}</For></ul>{show (List.push q 9)}</div>)
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Order.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  27:19 List.push q: rejected later-use: it is read again at 27:5 (<call Order.show>)\n",
+        "  33:23 List.push q: accepted fresh\n",
+        "  39:11 List.push q: accepted fresh\n",
+        "  49:35 List.push q: rejected later-use: it is read again at 49:5 (<call Order.show>)\n",
+        "  55:39 List.push q: accepted fresh\n",
+        "  64:22 List.push q: rejected later-use: it is read again at 61:5 (<call Order.show>)\n",
+        "  77:22 List.push q: accepted fresh\n",
+        "  87:20 List.push q: rejected later-use: it is read again at 87:5 (<call Order.show>)\n",
+        "  93:24 List.push q: accepted fresh\n",
+        "  99:32 List.push q: rejected later-use: it is read again at 99:13 (<call List.length>)\n",
+        "  99:46 List.append <call List.push>: accepted call\n",
+        "  105:36 List.push q: accepted fresh\n",
+        "  105:50 List.append <call List.push>: accepted call\n",
+        "  111:11 List.push q: accepted fresh\n",
+        "  111:44 List.append <literal>: accepted fresh\n",
+        "  117:92 List.push q: rejected later-use: it is read again at 117:17 (<expression>)\n",
+        "  123:96 List.push q: rejected later-use: it is read again at 123:5 (<call Ssr.render>)\n",
+        "total 17: accepted 10 (fresh 8, call 2, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The second fault of report 114 (§4.2, §7). The deep level of a recursive
+// type is one summary location. One argument of a constructor can put a
+// list at two places of it: its own entry level and its own deep level both
+// fold into the deep level of the constructor's value. The test for one
+// cell at two places ran only between two arguments, so `f` was called
+// with `q` twice in that location, wrote one place and read the other.
+//
+// - `direct`: the value is built at the call.
+// - `built`: a callee builds it. `repeated`: a recursive callee puts its
+//   parameter in each node.
+// - `wrapped`: a callee puts the value one level down.
+// - `tree`: the same through a list of children.
+//
+// Each `…Apart` twin has two lists, and is accepted. A twin with one list
+// at two places that writes one and does not read the other is refused:
+// the callee's contract does not say which cells of the location it reads.
+test "ownership v3: one list twice in a deep level makes the location shared" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Deep.beni",
+        \\import List
+        \\import String
+        \\
+        \\
+        \\type Lst
+        \\    = Cons (List Int) Lst
+        \\    | Nil
+        \\
+        \\
+        \\type Tree
+        \\    = Tree (List Int) (List Tree)
+        \\
+        \\
+        \\show : List Int → String
+        \\show l = String.join (List.map l String.fromInt) ","
+        \\
+        \\
+        \\f : Lst → String
+        \\f t =
+        \\    case t of
+        \\        Cons _ (Cons a (Cons b _)) →
+        \\            w = List.set a 0 9
+        \\            show w ++ "/" ++ show b
+        \\
+        \\        _ →
+        \\            "-"
+        \\
+        \\
+        \\pub direct : Int → String
+        \\direct n =
+        \\    q = [ n, 2 ]
+        \\    f (Cons [ 0 ] (Cons q (Cons q Nil)))
+        \\
+        \\
+        \\pub directApart : Int → String
+        \\directApart n =
+        \\    q = [ n, 2 ]
+        \\    f (Cons [ 0 ] (Cons q (Cons [ 5 ] Nil)))
+        \\
+        \\
+        \\lit : List Int → Lst
+        \\lit q = Cons [ 0 ] (Cons q (Cons q Nil))
+        \\
+        \\
+        \\pub built : Int → String
+        \\built n = f (lit [ n, 2 ])
+        \\
+        \\
+        \\rep : Int, List Int → Lst
+        \\rep k x = if k == 0 then Nil else Cons x (rep (k - 1) x)
+        \\
+        \\
+        \\pub repeated : Int → String
+        \\repeated n = f (rep 3 [ n, 2 ])
+        \\
+        \\
+        \\wrap : Lst → Lst
+        \\wrap t = Cons [ 0 ] t
+        \\
+        \\
+        \\pub wrapped : Int → String
+        \\wrapped n =
+        \\    q = [ n, 2 ]
+        \\    f (wrap (Cons q (Cons q Nil)))
+        \\
+        \\
+        \\pub wrappedApart : Int → String
+        \\wrappedApart n =
+        \\    q = [ n, 2 ]
+        \\    f (wrap (Cons q (Cons [ 5 ] Nil)))
+        \\
+        \\
+        \\g : Tree → String
+        \\g t =
+        \\    case t of
+        \\        Tree _ [ Tree a [ Tree b _ ] ] →
+        \\            w = List.set a 0 9
+        \\            show w ++ "/" ++ show b
+        \\
+        \\        _ →
+        \\            "-"
+        \\
+        \\
+        \\pub tree : Int → String
+        \\tree n =
+        \\    q = [ n, 2 ]
+        \\    g (Tree [ 0 ] [ Tree q [ Tree q [] ] ])
+        \\
+        \\
+        \\pub treeApart : Int → String
+        \\treeApart n =
+        \\    q = [ n, 2 ]
+        \\    g (Tree [ 0 ] [ Tree q [ Tree [ 5 ] [] ] ])
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Deep.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  22:17 List.set a: accepted param\n",
+        "  32:5 call Deep.f <constructor …>#Cons.0: rejected element: one cell can be at two positions of it\n",
+        "  38:5 call Deep.f <constructor …>#Cons.0: accepted fresh\n",
+        "  46:11 call Deep.f <call Deep.lit>#Cons.0: rejected element: one cell can be at two positions of it\n",
+        "  54:14 call Deep.f <call Deep.rep>#Cons.0: rejected element: one cell can be at two positions of it\n",
+        "  64:5 call Deep.f <call Deep.wrap>#Cons.0: rejected element: one cell can be at two positions of it\n",
+        "  70:5 call Deep.f <call Deep.wrap>#Cons.0: accepted call\n",
+        "  77:17 List.set a: accepted param\n",
+        "  87:5 call Deep.g <constructor …>#Tree.0: rejected element: one cell can be at two positions of it\n",
+        "  93:5 call Deep.g <constructor …>#Tree.0: accepted fresh\n",
+        "total 10: accepted 5 (fresh 2, call 1, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// One list at two places of a value keeps its claim (research report 114
+// §8). The location of such a list was `shared`, which refuses each write,
+// also when nothing reads the other place. Two facts say it now:
+//
+// - `also`: a callee answers a list that it made at two locations
+//   (`make`, and `further` one call away). The caller gives both
+//   locations one atom, so a write of one and a read of the other overlap.
+// - `twice`: a summary location holds one list at two places (`[ q, q ]`,
+//   `makeDeep`). It keeps what it holds, and a part of it is all of it.
+//
+// Each `…Dead` twin writes one place and does not read the other, and is
+// accepted. `deepCallee` hands such a value to a callee that writes one
+// place of the location: it is refused, because the callee's contract does
+// not say which cells of the location it reads.
+test "ownership v3: one list at two places keeps its claim" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Two.beni",
+        \\import List
+        \\import Maybe
+        \\import String
+        \\
+        \\
+        \\type Lst
+        \\    = Cons (List Int) Lst
+        \\    | Nil
+        \\
+        \\
+        \\show : List Int → String
+        \\show l = String.join (List.map l String.fromInt) ","
+        \\
+        \\
+        \\make : Int → List Int × List Int
+        \\make n =
+        \\    q = [ n, 2 ]
+        \\    ( q, q )
+        \\
+        \\
+        \\pub pair : Int → String
+        \\pair n =
+        \\    r = make n
+        \\    w = List.set r.0 0 9
+        \\    show w ++ "/" ++ show r.1
+        \\
+        \\
+        \\pub pairDead : Int → String
+        \\pairDead n =
+        \\    r = make n
+        \\    w = List.set r.0 0 9
+        \\    show w
+        \\
+        \\
+        \\further : Int → List Int × List Int
+        \\further n = make n
+        \\
+        \\
+        \\pub pairFurther : Int → String
+        \\pairFurther n =
+        \\    r = further n
+        \\    w = List.set r.1 0 9
+        \\    show w ++ "/" ++ show r.0
+        \\
+        \\
+        \\pub pairFurtherDead : Int → String
+        \\pairFurtherDead n =
+        \\    r = further n
+        \\    w = List.set r.1 0 9
+        \\    show w
+        \\
+        \\
+        \\pub elems : Int → String
+        \\elems n =
+        \\    q = [ n, 2 ]
+        \\    case [ q, q ] of
+        \\        [ a, b ] →
+        \\            w = List.set a 0 9
+        \\            show w ++ "/" ++ show b
+        \\
+        \\        _ →
+        \\            "-"
+        \\
+        \\
+        \\pub elemsDead : Int → String
+        \\elemsDead n =
+        \\    q = [ n, 2 ]
+        \\    case [ q, q ] of
+        \\        [ a, _ ] →
+        \\            w = List.set a 0 9
+        \\            show w
+        \\
+        \\        _ →
+        \\            "-"
+        \\
+        \\
+        \\makeDeep : Int → Lst
+        \\makeDeep n =
+        \\    q = [ n, 2 ]
+        \\    Cons [ 0 ] (Cons q (Cons q Nil))
+        \\
+        \\
+        \\pub deep : Int → String
+        \\deep n =
+        \\    case makeDeep n of
+        \\        Cons _ (Cons a (Cons b _)) →
+        \\            w = List.set a 0 9
+        \\            show w ++ "/" ++ show b
+        \\
+        \\        _ →
+        \\            "-"
+        \\
+        \\
+        \\pub deepDead : Int → String
+        \\deepDead n =
+        \\    case makeDeep n of
+        \\        Cons _ (Cons a (Cons _ _)) →
+        \\            w = List.set a 0 9
+        \\            show w
+        \\
+        \\        _ →
+        \\            "-"
+        \\
+        \\
+        \\touch : Lst → String
+        \\touch t =
+        \\    case t of
+        \\        Cons _ (Cons a _) →
+        \\            show (List.set a 0 9)
+        \\
+        \\        _ →
+        \\            "-"
+        \\
+        \\
+        \\pub deepCallee : Int → String
+        \\deepCallee n = touch (makeDeep n)
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Two.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  24:9 List.set r.0: rejected later-use: it is read again at 25:22 (<call Two.show>)\n",
+        "  31:9 List.set r.0: accepted call\n",
+        "  42:9 List.set r.1: rejected later-use: it is read again at 43:22 (<call Two.show>)\n",
+        "  49:9 List.set r.1: accepted call\n",
+        "  58:17 List.set a: rejected later-use: it is read again at 59:30 (<call Two.show>)\n",
+        "  70:17 List.set a: accepted fresh\n",
+        "  87:17 List.set a: rejected later-use: it is read again at 88:30 (<call Two.show>)\n",
+        "  98:17 List.set a: accepted call\n",
+        "  109:19 List.set a: accepted param\n",
+        "  116:16 call Two.touch <call Two.makeDeep>#Cons.0: rejected element: one cell can be at two positions of it\n",
+        "total 10: accepted 5 (fresh 1, call 3, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The faults that the review of the fixes of report 114 found (§9).
+//
+// - `levels`: `mk3` answers a value whose deep level holds one list
+//   twice (`twice`). A part of it goes to `h`, which writes its own top
+//   level and reads its deep level. Both are that one location of the
+//   caller, so the two operands are one list. `levelsApart` is the twin.
+// - `helper`: a hole that calls a function of the top level is a helper:
+//   the platform calls it where it renders, after the other holes. So it
+//   reads `q` after the push of the next hole. `helperDead` and
+//   `helperAfter` are the twins, and `attribute` is no helper; the three
+//   are refused now, since a lowering may evaluate any hole where it
+//   renders, from the lists the hole reads (`dom`'s inputs, #2505), so
+//   the markup holds `q`, which the hole that pushes reads (research
+//   report 120).
+// - `Page.view`: the browser platform keeps the values of a page's holes
+//   in the markup's value, and reads them where it renders, after the
+//   frame. So `q` is read again at the frame's end, and the push after
+//   the markup is refused.
+test "ownership v3: the faults of the review of report 114 are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Review.beni",
+        \\import Html exposing (Html)
+        \\import List
+        \\import Ssr
+        \\import String
+        \\
+        \\
+        \\type Lst
+        \\    = Cons (List Int) Lst
+        \\    | Nil
+        \\
+        \\
+        \\show : List Int → String
+        \\show l = String.join (List.map l String.fromInt) ","
+        \\
+        \\
+        \\h : Lst → String
+        \\h t =
+        \\    case t of
+        \\        Cons a (Cons b _) →
+        \\            show (List.push a 1) ++ "/" ++ show b
+        \\
+        \\        _ →
+        \\            "-"
+        \\
+        \\
+        \\mk3 : Int → Lst
+        \\mk3 n =
+        \\    q = [ n, 2 ]
+        \\    Cons [ 0 ] (Cons q (Cons q Nil))
+        \\
+        \\
+        \\mkApart : Int → Lst
+        \\mkApart n =
+        \\    q = [ n, 2 ]
+        \\    Cons [ 0 ] (Cons q (Cons [ 5 ] Nil))
+        \\
+        \\
+        \\pub levels : Int → String
+        \\levels n =
+        \\    case mk3 n of
+        \\        Cons _ r →
+        \\            h r
+        \\
+        \\        Nil →
+        \\            "-"
+        \\
+        \\
+        \\pub levelsApart : Int → String
+        \\levelsApart n =
+        \\    case mkApart n of
+        \\        Cons _ r →
+        \\            h r
+        \\
+        \\        Nil →
+        \\            "-"
+        \\
+        \\
+        \\item : List Int → Html msg
+        \\item l = <span>{show l}</span>
+        \\
+        \\
+        \\pub helper : Int → String
+        \\helper n =
+        \\    q = [ n, 2 ]
+        \\    Ssr.render (<div>{item q}{show (List.push q 9)}</div>)
+        \\
+        \\
+        \\pub helperDead : Int → String
+        \\helperDead n =
+        \\    q = [ n, 2 ]
+        \\    Ssr.render (<div>{item [ 4 ]}{show (List.push q 9)}</div>)
+        \\
+        \\
+        \\pub helperAfter : Int → String
+        \\helperAfter n =
+        \\    q = [ n, 2 ]
+        \\    Ssr.render (<div>{show (List.push q 9)}{item [ 4 ]}</div>)
+        \\
+        \\
+        \\pub attribute : Int → String
+        \\attribute n =
+        \\    q = [ n, 2 ]
+        \\    Ssr.render (<div title={show q}>{show (List.push q 9)}</div>)
+    );
+    {
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Review.beni" }, .{ .raw_diagnostics = true });
+        try testing.expectEqual(@as(u8, 0), r.exit_code);
+        for ([_][]const u8{
+            "  20:19 List.push a: accepted param\n",
+            "  42:13 call Review.h r#Cons.0: rejected disjoint: another operand of the same operation reaches it\n",
+            "  52:13 call Review.h r#Cons.0: accepted call\n",
+            "  65:37 List.push q: rejected later-use: it is read again at 65:17 (<expression>)\n",
+            "  71:41 List.push q: rejected later-use: it is read again at 71:5 (<call Ssr.render>)\n",
+            "  77:29 List.push q: rejected later-use: it is read again at 77:5 (<call Ssr.render>)\n",
+            "  83:44 List.push q: rejected later-use: it is read again at 83:5 (<call Ssr.render>)\n",
+            "total 7: accepted 2 (fresh 0, call 1, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5\n",
+        }) |line| {
+            if (std.mem.indexOf(u8, r.stdout, line) == null) {
+                std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+                return error.TestExpectedLine;
+            }
+        }
+    }
+    try w.write("Page.beni",
+        \\import Browser
+        \\import Html exposing (Html)
+        \\import List
+        \\import String
+        \\
+        \\
+        \\type Msg
+        \\    = Next
+        \\
+        \\
+        \\type alias Model =
+        \\    step : Int
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model = { model | step = model.step + 1 }
+        \\
+        \\
+        \\show : List Int → String
+        \\show l = String.join (List.map l String.fromInt) ","
+        \\
+        \\
+        \\pub view : Model → Html Msg
+        \\view model =
+        \\    q = [ model.step, 2 ]
+        \\    v = <ul><For each={q}>{λi → <li>{String.fromInt i}</li>}</For></ul>
+        \\    w = List.push q 9
+        \\    <div>{v}<p>{show w}</p></div>
+        \\
+        \\
+        \\main : Browser.Program
+        \\main = Browser.program { init = λ⊤ → { step = 0 }, update = update, view = view }
+    );
+    {
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=browser", "Page.beni" }, .{ .raw_diagnostics = true });
+        try testing.expectEqual(@as(u8, 0), r.exit_code);
+        for ([_][]const u8{
+            "  27:9 List.push q: rejected later-use: it is read again at 28:5 (<expression>)\n",
+            "total 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1\n",
+        }) |line| {
+            if (std.mem.indexOf(u8, r.stdout, line) == null) {
+                std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+                return error.TestExpectedLine;
+            }
+        }
+    }
+}
+
+// The faults that the review of the fix of report 113 found (§6). A value
+// that the walk cannot follow was read as holding nothing, or as holding its
+// cells with a claim and no word that one cell is at two of its locations.
+//
+// - `aliasFunction`: a record alias's constructor as a function value. The
+//   walk had no row for it and gave no function, so the answer of `List.map`
+//   held nothing. `aliasFunctionDead` is the safe twin.
+// - `aliasTwice`: a record alias's constructor applied to one list two
+//   times. Its value was every cell at every location (`smear`), which says
+//   nothing of one cell at two places. `aliasTwiceApart` is the safe twin.
+// - `tryTwice`: the same through `?`, whose success was a `smear` of the
+//   scrutinee. `tryApart` is the safe twin.
+test "ownership v3: a value that the walk cannot follow holds its cells" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Unfollowed.beni",
+        \\import List
+        \\import String
+        \\
+        \\
+        \\ints : List Int → String
+        \\ints xs = String.join (List.map xs String.fromInt) ","
+        \\
+        \\
+        \\type alias R =
+        \\    zs : List Int
+        \\
+        \\
+        \\type alias P =
+        \\    a : List Int
+        \\    b : List Int
+        \\
+        \\
+        \\bump : P → P
+        \\bump p = { a = List.push p.a 1, b = List.push p.b 2 }
+        \\
+        \\
+        \\pub aliasFunction : Int → String
+        \\aliasFunction c =
+        \\    xs = [ c, 2, 3 ]
+        \\    bs = List.map [ xs ] R
+        \\    ys = List.set xs 0 9
+        \\    "${ints ys} ${ints (List.concatMap bs .zs)}"
+        \\
+        \\
+        \\pub aliasFunctionDead : Int → String
+        \\aliasFunctionDead c =
+        \\    xs = [ c, 2, 3 ]
+        \\    bs = List.map [ xs ] R
+        \\    ys = List.set xs 0 9
+        \\    ints ys
+        \\
+        \\
+        \\pub aliasTwice : Int → String
+        \\aliasTwice c =
+        \\    xs = [ c, 2, 3 ]
+        \\    q = bump (P xs xs)
+        \\    "${ints q.a} ${ints q.b}"
+        \\
+        \\
+        \\pub aliasTwiceApart : Int → String
+        \\aliasTwiceApart c =
+        \\    xs = [ c, 2, 3 ]
+        \\    q = bump (P xs [ 4 ])
+        \\    "${ints q.a} ${ints q.b}"
+        \\
+        \\
+        \\twiceThrough : List Int → Result String String
+        \\twiceThrough xs =
+        \\    r = Ok { a = xs, b = xs }
+        \\    p = r?
+        \\    q = bump p
+        \\    Ok "${ints q.a} ${ints q.b}"
+        \\
+        \\
+        \\pub tryTwice : Int → String
+        \\tryTwice c = Result.withDefault (twiceThrough [ c, 2, 3 ]) ""
+        \\
+        \\
+        \\apartThrough : List Int → Result String String
+        \\apartThrough xs =
+        \\    r = Ok { a = xs, b = [ 5 ] }
+        \\    p = r?
+        \\    q = bump p
+        \\    Ok "${ints q.a} ${ints q.b}"
+        \\
+        \\
+        \\pub tryApart : Int → String
+        \\tryApart c = Result.withDefault (apartThrough [ c, 2, 3 ]) ""
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Unfollowed.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        // `aliasFunction` and its twin: the elements of `bs` hold `xs`.
+        "  26:10 List.set xs: rejected later-use: it is read again at 27:25 (<call List.concatMap>)\n",
+        "  34:10 List.set xs: accepted fresh\n",
+        // `aliasTwice` and its twin.
+        "  41:9 call Unfollowed.bump <constructor …>.a: rejected disjoint: another operand of the same operation reaches it\n",
+        "  41:9 call Unfollowed.bump <constructor …>.b: rejected disjoint: another operand of the same operation reaches it\n",
+        "  48:9 call Unfollowed.bump <constructor …>.a: accepted fresh\n",
+        "  48:9 call Unfollowed.bump <constructor …>.b: accepted fresh\n",
+        // `tryTwice` and its twin.
+        "  56:9 call Unfollowed.bump p.a: rejected disjoint: another operand of the same operation reaches it\n",
+        "  56:9 call Unfollowed.bump p.b: rejected disjoint: another operand of the same operation reaches it\n",
+        "  68:9 call Unfollowed.bump p.a: accepted param\n",
+        "  68:9 call Unfollowed.bump p.b: accepted fresh\n",
+        "total 14: accepted 9 (fresh 6, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The faults that a search by hand found after the convergence test of
+// research report 112 (§6.3). The test's family has flat lists only, and no
+// result in it has two parts. These are about the match between two readings
+// of one type, and about a claim of a contract that the callee cannot know.
+//
+// - `wider`: `idp : a → a` goes to a parameter of the type `List (List Int)
+//   → List (List Int)`. Its one location, the type variable, stands for the
+//   outer list and for each inner list. The prototype matched the two types
+//   in one direction: the inner lists of the answer had no holder.
+//   `widerDead` is the safe twin, and it stays accepted.
+// - `below`: the holder's type is the wider one (`a → a`), and the function
+//   (`List b → List b`) has a variable one level down. The part of the
+//   argument that the variable stands for is each list below that place.
+//
+// A contract says that two sources of a result are two cells: two locations
+// are apart, and one summary location holds each cell once. The caller
+// trusted that. It rests on what only the caller knows:
+//
+// - `answerAndArgument`, `answerTwice`: the function that the callee was
+//   handed. It answers its parameter, so the two parts are one list.
+// - `nestedAnswer`: the same, one function deeper. The handed function
+//   answers the answer of a function that it captured.
+// - `argumentTwice`: the arguments. No function value: the callee only
+//   rearranges what it takes, and the argument has one list at two places.
+// - `oneLocation`, `answerOfTwo`: the same two for one summary location:
+//   the elements of the result are two parts of one argument, or two parts
+//   of one answer of a function that answers one list two times.
+// - `oneAnswerTwoArguments`: both. The elements are two answers of one
+//   function, which is handed one list as two arguments. `oneAnswerApart`
+//   is the safe twin, and it stays accepted.
+// - `oneOfSeveral`: the argument with one list at two places is one of
+//   several values (an `if`). A review of the pull request found that the
+//   check of the arguments did not look into such a value.
+//   `oneOfSeveralApart` is the safe twin, and it stays accepted.
+//
+// The prototype that passed the first gate accepted each of these demands.
+test "ownership v3: the faults that a search by hand found are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Hand.beni",
+        \\import List
+        \\
+        \\
+        \\idp : a → a
+        \\idp v =
+        \\    v
+        \\
+        \\
+        \\run2 : (List (List Int) → List (List Int)), List (List Int) → List (List Int)
+        \\run2 f v =
+        \\    f v
+        \\
+        \\
+        \\pub wider : Int → Int
+        \\wider c =
+        \\    inner = [ c ]
+        \\    qq = [ inner ]
+        \\    r = run2 idp qq
+        \\    w = List.update r 0 λm → List.push m 9
+        \\    List.length w + List.length inner
+        \\
+        \\
+        \\pub widerDead : Int → Int
+        \\widerDead c =
+        \\    inner = [ c ]
+        \\    qq = [ inner ]
+        \\    r = run2 idp qq
+        \\    w = List.update r 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\app : (a → a), a → a
+        \\app f v =
+        \\    f v
+        \\
+        \\
+        \\keepL : List b → List b
+        \\keepL ys =
+        \\    List.take ys 99
+        \\
+        \\
+        \\pub below : Int → Int
+        \\below c =
+        \\    inner = [ c ]
+        \\    r = app keepL [ [ inner ] ]
+        \\    w =
+        \\        case r of
+        \\            [ [ m, …_ ], …_ ] →
+        \\                List.push m 9
+        \\
+        \\            _ →
+        \\                []
+        \\    List.length w + List.length inner
+        \\
+        \\
+        \\withBoth : (List Int → List Int), List Int → List Int × List Int
+        \\withBoth f xs =
+        \\    ( f xs, xs )
+        \\
+        \\
+        \\pub answerAndArgument : Int → Int
+        \\answerAndArgument c =
+        \\    r = withBoth (λl → l) [ c ]
+        \\    v = [ r.0, r.1 ]
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\twoCalls : (List Int → List Int), List Int → List Int × List Int
+        \\twoCalls f xs =
+        \\    a = f xs
+        \\    b = f xs
+        \\    ( a, b )
+        \\
+        \\
+        \\pub answerTwice : Int → Int
+        \\answerTwice c =
+        \\    r = twoCalls (λl → l) [ c ]
+        \\    v = [ r.0, r.1 ]
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\mkv : (x → a), x → a
+        \\mkv build q =
+        \\    build q
+        \\
+        \\
+        \\pub nestedAnswer : Int → Int
+        \\nestedAnswer c =
+        \\    g = λl → l
+        \\    r = mkv (λq → ( q, g q )) [ c ]
+        \\    v = [ r.0, r.1 ]
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\keep2 : List Int × List Int → List Int × List Int
+        \\keep2 p =
+        \\    ( p.0, p.1 )
+        \\
+        \\
+        \\pub argumentTwice : Int → Int
+        \\argumentTwice c =
+        \\    q = [ c ]
+        \\    r = keep2 ( q, q )
+        \\    v = [ r.0, r.1 ]
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\pack : List Int × List Int → List (List Int)
+        \\pack p =
+        \\    [ p.0, p.1 ]
+        \\
+        \\
+        \\pub oneLocation : Int → Int
+        \\oneLocation c =
+        \\    q = [ c ]
+        \\    v = pack ( q, q )
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\gather : (List Int → List Int × List Int), List Int → List (List Int)
+        \\gather f x =
+        \\    r = f x
+        \\    [ r.0, r.1 ]
+        \\
+        \\
+        \\pub answerOfTwo : Int → Int
+        \\answerOfTwo c =
+        \\    v = gather (λl → ( l, l )) [ c ]
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\each : (List Int → List Int), List Int, List Int → List (List Int)
+        \\each f x y =
+        \\    [ f x, f y ]
+        \\
+        \\
+        \\pub oneAnswerTwoArguments : Int → Int
+        \\oneAnswerTwoArguments c =
+        \\    q = [ c ]
+        \\    v = each (λl → l) q q
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\pub oneAnswerApart : Int → Int
+        \\oneAnswerApart c =
+        \\    v = each (λl → l) [ c ] [ c ]
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\parts : (List Int → List Int), List Int × List Int → List (List Int)
+        \\parts f p =
+        \\    [ f p.0, f p.1 ]
+        \\
+        \\
+        \\pub oneOfSeveral : Int → Int
+        \\oneOfSeveral c =
+        \\    q = [ c ]
+        \\    x = if c ≥ 0 then ( q, q ) else ( [ 1 ], [ 2 ] )
+        \\    v = parts (λl → l) x
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+        \\
+        \\pub oneOfSeveralApart : Int → Int
+        \\oneOfSeveralApart c =
+        \\    x = if c ≥ 0 then ( [ c ], [ c ] ) else ( [ 1 ], [ 2 ] )
+        \\    v = parts (λl → l) x
+        \\    w = List.update v 0 λm → List.push m 9
+        \\    List.length w
+        \\
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Hand.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  19:9 call List.update r: accepted call\n",
+        "  19:9 call List.update r[*]: rejected later-use: it is read again at 20:21 (<call List.length>)\n",
+        "  28:9 call List.update r[*]: accepted call\n",
+        "  49:17 List.push m: rejected later-use: it is read again at 53:21 (<call List.length>)\n",
+        "  65:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        "  80:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        "  94:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        "  108:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        "  121:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        "  134:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        "  147:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        "  154:9 call List.update v[*]: accepted call\n",
+        "  168:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
+        "  176:9 call List.update v[*]: accepted call\n",
+        "total 37: accepted 27 (fresh 4, call 11, param 0, callback-param 12, once 0, entry 0; assumed 0), pending 0, rejected 10\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The accepted twins of the same fixtures stay accepted: the rules that
+// refuse the 19 programs do not refuse the programs beside them, where each
+// write is safe.
+test "ownership v3 (the step 0 prototype): the accepted twins of the refused fixtures stay accepted" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const twins = [_][]const u8{
+        "SanitiserPairCycleFoldApart", "SanitiserPairCycleLoopApart", "SanitiserPairCycleParamApart", "SanitiserPairCrossEdgeFoldApart",
+        "SanitiserFoldHandsLabel",     "SanitiserFoldAlternatives",   "SanitiserRecordCallback",      "SanitiserPrependFront",
+        "SanitiserFoldAnswerFed",      "SanitiserFoldAccumulator",    "SanitiserCellCapture",
+    };
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.appendSlice(a, &.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node" });
+    for (twins) |name| try argv.append(a, try std.fmt.allocPrint(a, "tests/corpus/run/{s}.beni", .{name}));
+    const r = try w.runWith(argv.items, .{ .raw_diagnostics = true, .cwd = .inherit });
+    if (r.exit_code != 0) std.debug.print("{s}\n", .{r.stderr});
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+}
+
+// The two faults that the generator of research report 111 found.
+//
+// `sameList` (seed 144 of the second family): `callBoth` hands `q` to a
+// function that could write it, so the result has a new name for the cells
+// of `q`. `ident` does not write, so `q` stays in use; a later write of `q`
+// must see the result as a holder (report 111 §3.10).
+//
+// `twice` (the first family's first run): a list at two positions of a
+// literal gives a location with no claim. The location still holds the
+// list, so a write of the list while the literal is read is refused
+// (report 111 §3.5).
+test "ownership v3 (the step 0 prototype): the two faults that the generator found are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Gen.beni",
+        \\import List
+        \\
+        \\
+        \\ident : List Int → List Int
+        \\ident xs = xs
+        \\
+        \\
+        \\callBoth : (List Int → List Int), (List Int → List Int), List Int → List Int × List Int
+        \\callBoth f g xs =
+        \\    a = f xs
+        \\    ( a, g a )
+        \\
+        \\
+        \\pub sameList : List Int, List Int → Int
+        \\sameList p q =
+        \\    v0 = { a = q, b = p }
+        \\    v1 = (callBoth ident ident q).1
+        \\    v2 = { v0 | a = List.push v0.a 1 }
+        \\    List.length v1 + List.length v2.a
+        \\
+        \\
+        \\pub twice : List Int → Int
+        \\twice q =
+        \\    v0 = [ q, q ]
+        \\    v3 = [ …q, 8 ]
+        \\    List.length v3 + List.length v0
+        \\
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Gen.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  18:21 List.push v0.a: rejected later-use: it is read again at 19:5 (<call List.length>)\n",
+        "  25:12 construction q: rejected later-use: it is read again at 26:22 (<call List.length>)\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The three classes of research report 115, each a state of the holder model
+// that meant "unknown" and read as "empty" (report 116 §2), closed by the
+// kernel of `docs/design/ownership-v3-kernel.md`:
+//
+// - `twoOf`, `withG`, `both`: a cell a callee made had no name (`fresh` was a
+//   flag), so one answer at two places was two cells, a cell handed to a
+//   function and answered was apart from the list, and a cell that escaped
+//   into a `Ref` escaped nowhere. Now a fresh cell is named by its allocation
+//   site (kernel §4.2): `twoOf`'s and `withG`'s writes are refused where the
+//   other place is read, and `both`'s cell is escaped at the call. The safe
+//   twins of the first two are accepted; `bothDead` stays refused, because an
+//   escaped cell is never written (§5, test 3).
+// - `eq` with no annotation: `==` dispatches to it, and the method was read
+//   by its name as "only reads". Now a method call is a call of the code the
+//   dispatch table names (kernel §6.11): `eq`'s write of its operand is a
+//   demand at `==`, refused where `q` is read again, accepted where not.
+// - `List.sortWith`'s comparator: the worded row handed it `shared`, which
+//   escaped nothing. Now a function parameter the words do not describe is
+//   handed every cell of every parameter, not `free` (kernel §6.10): the
+//   elements escape, and the later writes are refused.
+test "ownership v3: the faults of the third blind test are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Third.beni",
+        \\import List
+        \\import Ref
+        \\
+        \\
+        \\type Bag
+        \\    = Bag (List Int)
+        \\
+        \\
+        \\eq a b =
+        \\    case a of
+        \\        Bag xs →
+        \\            List.length (List.set xs 0 9) == 0
+        \\
+        \\
+        \\twoOf : (⊤ → a) → a × a
+        \\twoOf g =
+        \\    x = g ⊤
+        \\    ( x, x )
+        \\
+        \\
+        \\withG : (List Int → a) → a × List Int
+        \\withG g =
+        \\    x = [ 1 ]
+        \\    ( g x, x )
+        \\
+        \\
+        \\both : (List Int → ⊤) → List Int
+        \\both h =
+        \\    x = [ 1 ]
+        \\    h x
+        \\    x
+        \\
+        \\
+        \\pub twoOfLive : Int → Int
+        \\twoOfLive n =
+        \\    p = twoOf λ_ → [ n ]
+        \\    w = List.set p.0 0 9
+        \\    List.sum w + List.sum p.1
+        \\
+        \\
+        \\pub twoOfDead : Int → Int
+        \\twoOfDead n =
+        \\    p = twoOf λ_ → [ n ]
+        \\    w = List.set p.0 0 9
+        \\    List.sum w
+        \\
+        \\
+        \\pub withGLive : Int → Int
+        \\withGLive n =
+        \\    p = withG λl → l
+        \\    w = List.set p.0 0 n
+        \\    List.sum w + List.sum p.1
+        \\
+        \\
+        \\pub withGDead : Int → Int
+        \\withGDead n =
+        \\    p = withG λl → l
+        \\    w = List.set p.0 0 n
+        \\    List.sum w
+        \\
+        \\
+        \\pub bothLive : Int → Int
+        \\bothLive n =
+        \\    cell = Ref.make [ 0 ]
+        \\    y = both λl → Ref.set cell l
+        \\    w = List.set y 0 n
+        \\    List.sum w + List.sum (Ref.get cell)
+        \\
+        \\
+        \\pub bothDead : Int → Int
+        \\bothDead n =
+        \\    cell = Ref.make [ 0 ]
+        \\    y = both λl → Ref.set cell l
+        \\    w = List.set y 0 n
+        \\    List.sum w
+        \\
+        \\
+        \\pub eqLive : Int → Int
+        \\eqLive n =
+        \\    q = [ n ]
+        \\    t = Bag q == Bag []
+        \\    if t then 1 else List.sum q
+        \\
+        \\
+        \\pub eqDead : Int → Int
+        \\eqDead n =
+        \\    q = [ n ]
+        \\    t = Bag q == Bag []
+        \\    if t then 1 else 2
+        \\
+        \\
+        \\pub sortKeep : Int → Int
+        \\sortKeep n =
+        \\    cell = Ref.make [ 0 ]
+        \\    xss = [ [ n ], [ 2 ] ]
+        \\    s = List.sortWith xss λa _ →
+        \\        Ref.set cell a
+        \\        EQ
+        \\    w = List.update xss 0 λm → List.set m 0 9
+        \\    List.length s + List.length w + List.sum (Ref.get cell)
+        \\
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Third.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  37:9 List.set p.0: rejected later-use: it is read again at 38:18 (<call List.sum>)\n",
+        "  44:9 List.set p.0: accepted call\n",
+        "  51:9 List.set p.0: rejected later-use: it is read again at 52:18 (<call List.sum>)\n",
+        "  58:9 List.set p.0: accepted call\n",
+        "  66:9 List.set y: rejected escaped: it escaped before the write\n",
+        "  74:9 List.set y: rejected escaped: it escaped before the write\n",
+        "  81:15 call Third.eq <constructor …>#Bag.0: rejected later-use: it is read again at 82:22 (<call List.sum>)\n",
+        "  88:15 call Third.eq <constructor …>#Bag.0: accepted fresh\n",
+        "  99:9 call List.update xss[*]: rejected escaped: it escaped before the write\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The two traps the adversarial review of the kernel proved (research report
+// 117 §7), and the fact each needed:
+//
+// - `twiceRead`: `a` is read out of a list the frame made and put at two
+//   places of `ys`. The atom of `a` is "the elements of `r`", read through
+//   `r` both times, and `r` holds each cell once; so the two reads were taken
+//   for two cells. An atom now records the part it was read through, and two
+//   reads of one part are one cell (kernel §4.4, `viaApart`).
+// - `answerKept`: `keep` hands `x` to `g`, keeps `g`'s answer in a cell, and
+//   writes `x`. The answer of a function parameter can hold what the function
+//   was handed, so its escape is an escape of `x` (kernel §5, test 3); and the
+//   caller judges its writes after every escape of the call (§6.2). Both the
+//   callee's write and the caller's are refused.
+test "ownership v3: the faults that the review of the kernel proved are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Fourth.beni",
+        \\import List
+        \\import Ref exposing (Ref)
+        \\
+        \\
+        \\all : List (List Int) → Int
+        \\all xss = List.sum (List.map xss List.sum)
+        \\
+        \\
+        \\keep : Ref (List Int), (List Int → List Int), List Int → List Int
+        \\keep cell g x =
+        \\    y = g x
+        \\    Ref.set cell y
+        \\    List.set x 0 9
+        \\
+        \\
+        \\pub twiceRead : Int → Int
+        \\twiceRead n =
+        \\    r = [ [ n ] ]
+        \\    ys =
+        \\        case r of
+        \\            [ a ] →
+        \\                [ a, a ]
+        \\
+        \\            _ →
+        \\                []
+        \\    w = List.update ys 0 λm → List.set m 0 9
+        \\    all w
+        \\
+        \\
+        \\pub answerKept : Int → Int
+        \\answerKept n =
+        \\    cell = Ref.make [ 0 ]
+        \\    w = keep cell (λl → l) [ n, 2 ]
+        \\    List.sum w + List.sum (Ref.get cell)
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Fourth.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  13:5 List.set x: rejected escaped: it escaped before the write\n",
+        "  26:9 call List.update ys[*]: rejected element: one cell can be at two positions of it\n",
+        "  33:9 call Fourth.keep <literal>: rejected escaped: it escaped before the write\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// A list literal typed by a callee's type variable (an argument list of
+// `Js.call`, the fields of `Js.object`) has no element location. The walk
+// put its elements nowhere, so a list handed to JavaScript inside one did
+// not escape, and an object that held it did not hold it: `handed` and
+// `held` wrote it in place while JavaScript could read it. It is `unknown`
+// over its elements now (kernel §3.2, §6.4). `bound` names the literal
+// first, which gave it a list type, and was refused before.
+test "ownership v3: a list literal with no element location holds its elements" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("beni.json",
+        \\{ "platform": true, "name": "probe" }
+    );
+    try w.write("Probe.beni",
+        \\import Js
+        \\import List
+        \\
+        \\
+        \\pub handed : Js.Value, List Int → List Int
+        \\handed store xs =
+        \\    _ = Js.call store "push" [ Js.from xs ]
+        \\    List.set xs 0 9
+        \\
+        \\
+        \\pub held : List Int → Js.Value
+        \\held xs =
+        \\    o = Js.object [ ( "v", Js.from xs ) ]
+        \\    _ = List.set xs 0 9
+        \\    o
+        \\
+        \\
+        \\pub bound : Js.Value, List Int → List Int
+        \\bound store xs =
+        \\    args = [ Js.from xs ]
+        \\    _ = Js.call store "push" args
+        \\    List.set xs 0 9
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=.", "Probe.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  8:5 List.set xs: rejected escaped: it escaped before the write\n",
+        "  14:9 List.set xs: rejected later-use: it is read again at 15:5 (o)\n",
+        "  22:5 List.set xs: rejected escaped: it escaped before the write\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// `Js.lt` and its kin ran no code by their rows (`unused a, unused a`), but
+// JavaScript's `<` runs an object operand's `valueOf`, which can keep it.
+// So a list handed to a comparison and then written in place could be read
+// by what kept it. The operands carry no word now, and escape (kernel
+// §6.10). `same` coerces nothing and keeps its row: `identical` is accepted.
+test "ownership v3: a JavaScript comparison can keep its operands" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("beni.json",
+        \\{ "platform": true, "name": "probe" }
+    );
+    try w.write("Probe.beni",
+        \\import Js
+        \\import List
+        \\
+        \\
+        \\pub compared : Js.Value, List Int → List Int
+        \\compared n xs =
+        \\    _ = Js.lt (Js.from xs) n
+        \\    List.set xs 0 9
+        \\
+        \\
+        \\pub identical : Js.Value, List Int → List Int
+        \\identical n xs =
+        \\    _ = Js.same (Js.from xs) n
+        \\    List.set xs 0 9
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=.", "Probe.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        "  8:5 List.set xs: rejected escaped: it escaped before the write\n",
+        "  14:5 List.set xs: accepted param\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// Research report 118, the fourth blind test (reader A): six programs that v3
+// accepted and that then read a list after an in-place write, each with a
+// twin that is safe at run time. Every live program is refused. Of the twins,
+// `derived-method.dead` is accepted: the derived `eq` of a tuple calls the
+// writing `Tm.eq` on its parts, and the call is a demand on each operand
+// (kernel §6.11), which nothing reads later. The other twins are the same
+// programs with the reader removed from a place the checker does not see
+// into, and stay refused (research report 120 §3): a `Ref`'s reads (the
+// kernel judges cells at a later stage, §0), a model location that no
+// function reads (`entry-fresh-twice`), and the number of clicks
+// (`entry-message.dead` is the live program with one click fewer).
+test "ownership v3: the faults of the fourth blind test, reader A, are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const dir = "bench/ownership-sweeps/blind4a-faults/";
+    const Case = struct { name: []const u8, platform: []const u8, files: []const []const u8 = &.{"Main.beni"}, accepted: bool, why: []const u8 = "" };
+    const page = "tests/platforms/page";
+    const cases = [_]Case{
+        .{ .name = "derived-method.live", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = false, .why = "later-use" },
+        .{ .name = "derived-method.dead", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = true },
+        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "entry" },
+        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "entry" },
+        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "entry" },
+        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "entry" },
+        .{ .name = "entry-fresh-twice.live", .platform = page, .accepted = false, .why = "entry" },
+        .{ .name = "entry-fresh-twice.dead", .platform = page, .accepted = false, .why = "entry" },
+        .{ .name = "entry-message.live", .platform = page, .accepted = false, .why = "msg" },
+        .{ .name = "entry-message.dead", .platform = page, .accepted = false, .why = "msg" },
+        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "supply" },
+        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "supply" },
+    };
+    for (cases) |c| {
+        var argv: std.ArrayList([]const u8) = .empty;
+        try argv.appendSlice(a, &.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache" });
+        try argv.append(a, try std.fmt.allocPrint(a, "--platform={s}", .{c.platform}));
+        try argv.append(a, try std.fmt.allocPrint(a, "--root=" ++ dir ++ "{s}", .{c.name}));
+        for (c.files) |file| try argv.append(a, try std.fmt.allocPrint(a, dir ++ "{s}/{s}", .{ c.name, file }));
+        const r = try w.runWith(argv.items, .{ .raw_diagnostics = true, .cwd = .inherit });
+        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, c.why) != null;
+        if (!ok) {
+            std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ c.name, if (c.accepted) "accepted" else "refused", c.why, r.exit_code, r.stderr });
+            return error.TestUnexpectedVerdict;
+        }
+    }
+}
+
+// The siblings of report 118's faults that the sibling audit of research
+// report 120 found, each a negative fact that a rule read without deriving:
+//
+// - `foldHandsOn`: a fold callback hands a cell it made to a function that
+//   keeps it, and answers it (kernel §6.8: the cell is in a supply);
+// - `nominal`: `==` on a type of the program whose part's type declares a
+//   writing `eq` (the derived row's body, through `Edges.termsEdges`);
+// - `sortNominal`: the same derived `compare` handed as evidence.
+test "ownership v3: the siblings of the fourth blind test are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Tm.beni",
+        \\import List
+        \\
+        \\
+        \\pub type T
+        \\    = T (List Int)
+        \\
+        \\
+        \\pub eq : T, T → Bool
+        \\eq x y =
+        \\    case ( x, y ) of
+        \\        ( T a, T b ) →
+        \\            List.length (List.push a 0) == List.length b
+        \\
+        \\
+        \\pub compare : T, T → Order
+        \\compare x y =
+        \\    case ( x, y ) of
+        \\        ( T a, T b ) →
+        \\            Basics.compare (List.length (List.push a 0)) (List.length b)
+        \\
+    );
+    try w.write("Sib.beni",
+        \\import List
+        \\import Tm exposing (T)
+        \\
+        \\
+        \\type W
+        \\    = W T Int
+        \\
+        \\
+        \\pub foldHandsOn : (List Int → ⊤), Int → Int
+        \\foldHandsOn g n =
+        \\    out = List.foldl [ 1, 2 ] [ n ] λx acc →
+        \\        _ = List.push acc x
+        \\        k = [ x ]
+        \\        g k
+        \\        k
+        \\    List.sum out
+        \\
+        \\
+        \\pub nominal : Int → Int
+        \\nominal n =
+        \\    xs = [ n ]
+        \\    b = W (T xs) 1 == W (T [ 5 ]) 1
+        \\    if b then List.sum xs else 0
+        \\
+        \\
+        \\pub sortNominal : Int → Int
+        \\sortNominal n =
+        \\    xs = [ n ]
+        \\    s = List.sort [ W (T xs) 1, W (T [ 5 ]) 1 ]
+        \\    List.length s + List.sum xs
+        \\
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "--root=.", "." }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    for ([_][]const u8{
+        " value <call List.foldl>: rejected supply: the function answers a cell that it made and let go, and the callee hands it back\n",
+        " call <derived method> <constructor …>: rejected later-use: it is read again at ",
+        " value <call List.sort>: rejected call: a function that writes its parameter is handed as evidence\n",
+    }) |line| {
+        if (std.mem.indexOf(u8, r.stdout, line) == null) {
+            std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// Research report 119, the fourth blind test (reader B): two compiles that
+// never ended. A chain of writes, each on the version the last one answered,
+// cost time that doubled with each write; each entry of a version's run is
+// now visited once (`Frame.markAtom`, `groundOf`, `atomSrcs`). A type whose
+// halves repeat at each level has a location for each of its 2³² paths; past
+// `Loc.max_layout_entries` the module is refused with a loud limit (kernel §8).
+// `EvidenceDagBuildDepth32` is that type, with `==` on it.
+test "ownership v3: a chain of writes and a type of repeated halves finish" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const quick: i64 = 10_000;
+    const chain = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "bench/ownership-sweeps/blind4b-faults/version-chain.hang/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
+    try testing.expectEqual(@as(u8, 0), chain.exit_code);
+    try testing.expect(std.mem.indexOf(u8, chain.stdout, "List.push v39: accepted call") != null);
+    const dag = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "bench/ownership-sweeps/blind4b-faults/dag-type.hang/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
+    try testing.expectEqual(@as(u8, 0), dag.exit_code);
+    try testing.expect(std.mem.indexOf(u8, dag.stdout, "a type has more than 4096 locations") != null);
+    const corpus = try w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "tests/corpus/run/EvidenceDagBuildDepth32.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
+    try testing.expectEqual(@as(u8, 1), corpus.exit_code);
+    try testing.expect(std.mem.indexOf(u8, corpus.stderr, "a type has more than 4096 locations") != null);
+}
+
+// The siblings of report 118's entry faults that the sibling audit of research
+// report 120 found, and two issues of the markup audit (report 117 §9.6). Each
+// is accepted by the old entry rule and traps under `--sanitize-lists`:
+//
+// - `Message`: `update` answers a list of its message into the model and
+//   later pushes onto it; the message holds a top-level list (kernel §6.13:
+//   the message is never `own`, so neither is a location answered from it);
+// - `Handed`: `view` hands a model list to a function it captured, which
+//   keeps it in a `Ref` (a hand-on is a holder, `handsOn`);
+// - `Cached`: markup stored in the model holds a model list (#2506: the
+//   location of the markup is another place of the answer that holds it);
+// - `Inputs`: markup holds the lists its holes read, not only the holes'
+//   values: the `dom` lowering evaluates the hole where it renders (#2505).
+test "ownership v3: the entry's siblings and markup's inputs are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const page = "--platform=tests/platforms/page";
+    const Case = struct { name: []const u8, platform: []const u8, text: []const u8, line: []const u8 };
+    const cases = [_]Case{
+        .{ .name = "Message", .platform = page, .line = "entry Main.update model.items: rejected", .text =
+        \\import List
+        \\import Page exposing (Node)
+        \\
+        \\
+        \\type Msg
+        \\    = Load (List Int)
+        \\    | Add Int
+        \\
+        \\
+        \\type alias Model =
+        \\    items : List Int
+        \\
+        \\
+        \\base : List Int
+        \\base = [ 5 ]
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Load l →
+        \\            { model | items = l }
+        \\
+        \\        Add n →
+        \\            { model | items = List.push model.items n }
+        \\
+        \\
+        \\view : Model → Node Msg
+        \\view model =
+        \\    Page.element "main" []
+        \\        [ Page.element "button" [ Page.attribute "id" "load", Page.onClick (Load base) ] [ Page.text (String.fromInt (List.length base)) ]
+        \\        , Page.element "button" [ Page.attribute "id" "add", Page.onClick (Add 7) ] [ Page.text (String.fromInt (List.length model.items)) ]
+        \\        ]
+        \\
+        \\
+        \\main : Page.Program
+        \\main = Page.sandbox { init = λ⊤ → { items = [ 1 ] }, update = update, view = view }
+        },
+        .{ .name = "Handed", .platform = page, .line = "entry Main.update model.items: rejected", .text =
+        \\import List
+        \\import Page exposing (Node)
+        \\import Ref exposing (Ref)
+        \\
+        \\
+        \\type alias Model =
+        \\    items : List Int
+        \\
+        \\
+        \\cell : Ref (List Int)
+        \\cell = Ref.make []
+        \\
+        \\
+        \\update : Int, Model → Model
+        \\update n model = { model | items = List.push model.items n }
+        \\
+        \\
+        \\mk : (List Int → ⊤) → Page.Program
+        \\mk g =
+        \\    Page.sandbox
+        \\        { init = λ⊤ → { items = [ 1 ] }
+        \\        , update = update
+        \\        , view =
+        \\            λmodel →
+        \\                t = String.fromInt (List.length (Ref.get cell))
+        \\                g model.items
+        \\                Page.element "button" [ Page.attribute "id" "add", Page.onClick 7 ] [ Page.text t ]
+        \\        }
+        \\
+        \\
+        \\main : Page.Program
+        \\main = mk λl → Ref.set cell l
+        },
+        .{ .name = "Cached", .platform = "--platform=browser", .line = "entry Main.update model.items: rejected", .text =
+        \\import Browser
+        \\import Html exposing (Html)
+        \\import List
+        \\
+        \\
+        \\type Msg
+        \\    = Add
+        \\    | Snap
+        \\
+        \\
+        \\type alias Model =
+        \\    items : List Int
+        \\    cached : Html Msg
+        \\    n : Int
+        \\
+        \\
+        \\shown : List Int → Html Msg
+        \\shown xs = <p id="c">{List.sum xs}</p>
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Add →
+        \\            { model | items = List.push model.items model.n, n = model.n + 1 }
+        \\
+        \\        Snap →
+        \\            { model | cached = shown model.items }
+        \\
+        \\
+        \\view : Model → Html Msg
+        \\view model =
+        \\    <main>
+        \\        <button id="add" onClick={Add}>add</button>
+        \\        <button id="snap" onClick={Snap}>snap</button>
+        \\        {model.cached}
+        \\        <p id="n">{List.sum model.items}</p>
+        \\    </main>
+        \\
+        \\
+        \\main : Browser.Program
+        \\main = Browser.program { init = λ⊤ → { items = [ 1, 2 ], cached = <p>none</p>, n = 3 }, update = update, view = view }
+        },
+        .{ .name = "Inputs", .platform = "--platform=browser", .line = "List.push xs: rejected later-use", .text =
+        \\import Browser
+        \\import Html exposing (Html)
+        \\import List
+        \\
+        \\
+        \\helper : Int → Html Int
+        \\helper n =
+        \\    xs = List.repeat n 1
+        \\    m = <p id="a">{List.sum xs}</p>
+        \\    ys = List.push xs 9
+        \\    <div><button id="add" onClick={1}>add</button>{m}<p id="b">{List.length ys}</p></div>
+        \\
+        \\
+        \\main : Browser.Program
+        \\main = Browser.program { init = λ⊤ → 3, update = λd n → n + d, view = helper }
+        },
+    };
+    for (cases) |c| {
+        const file = try std.fmt.allocPrint(a, "{s}/Main.beni", .{c.name});
+        try w.write(file, c.text);
+        const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", c.platform, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
+        if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.line) == null) {
+            std.debug.print("{s}: missing line {s}; exit {d}:\n{s}{s}\n", .{ c.name, c.line, r.exit_code, r.stdout, r.stderr });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// The two faults that the adversarial review of research report 120 proved
+// (§5), each accepted and a trap under `--sanitize-lists` before:
+//
+// - `Burst`: a handler closure in a markup hole captures the model and is
+//   called after `update` ran (three clicks in one task). Every value at an
+//   item that no row names as an attribute is kept by the runtime past the
+//   render, so it escapes (kernel §6.12).
+// - `Listen`: `Hosted.tap` builds `Js.array [ … ]`, a literal whose place
+//   is a type variable with no element step, so the subscription body's
+//   captures were dropped. A literal whose place names no part for its
+//   items is `unknown` over them (kernel §3.2, §6.4).
+test "ownership v3: the faults of the review of report 120 are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const Case = struct { name: []const u8, platform: []const u8, text: []const u8, line: []const u8 };
+    const cases = [_]Case{
+        .{ .name = "Burst", .platform = "--platform=browser", .line = "entry Main.update model: rejected", .text =
+        \\import Browser
+        \\import Html exposing (Html)
+        \\import List
+        \\
+        \\
+        \\type Msg
+        \\    = Push
+        \\    | Nop
+        \\
+        \\
+        \\update : Msg, List Int → List Int
+        \\update msg items =
+        \\    case msg of
+        \\        Push →
+        \\            List.push items 1
+        \\
+        \\        Nop →
+        \\            items
+        \\
+        \\
+        \\view : List Int → Html Msg
+        \\view items =
+        \\    <main>
+        \\        <button id="b" onClick={λ_ → if List.length items < 3 then Push else Nop}>b</button>
+        \\        <p id="out">{String.fromInt (List.length items)}</p>
+        \\    </main>
+        \\
+        \\
+        \\main : Browser.Program
+        \\main = Browser.program { init = λ⊤ → [ 5 ], update = update, view = view }
+        },
+        .{ .name = "Listen", .platform = "--platform=browser-tea", .line = "entry Main.update model.items: rejected", .text =
+        \\import Browser
+        \\import Cmd exposing (Cmd)
+        \\import Html exposing (Html)
+        \\import List
+        \\import Sub exposing (Sub)
+        \\import Tea
+        \\import Time
+        \\
+        \\
+        \\type Msg
+        \\    = Push
+        \\    | Seen Int
+        \\
+        \\
+        \\type alias Model =
+        \\    items : List Int
+        \\    seen : Int
+        \\
+        \\
+        \\update : Msg, Model → Model × Cmd Msg
+        \\update msg m =
+        \\    case msg of
+        \\        Push →
+        \\            ( { m | items = List.push m.items 1 }, Cmd.none )
+        \\
+        \\        Seen n →
+        \\            ( { m | seen = n }, Cmd.none )
+        \\
+        \\
+        \\subscriptions : Model → Sub Msg
+        \\subscriptions m =
+        \\    Sub.listen "k" (λsend → body send m.items) Seen
+        \\
+        \\
+        \\body : Browser.Send Int, List Int → ⊤
+        \\body send xs =
+        \\    Time.sleep (Time.millis 10)
+        \\    send (List.length xs)
+        \\
+        \\
+        \\view : Model → Html Msg
+        \\view m =
+        \\    <main>
+        \\        <p id="out">{String.fromInt m.seen}</p>
+        \\        <button id="push" onClick={Push}>push</button>
+        \\    </main>
+        \\
+        \\
+        \\main : Tea.Program
+        \\main =
+        \\    Tea.element
+        \\        { init = λ⊤ → ( { items = [ 5 ], seen = 0 }, Cmd.none )
+        \\        , update = update
+        \\        , view = view
+        \\        , subscriptions = subscriptions
+        \\        }
+        },
+    };
+    for (cases) |c| {
+        const file = try std.fmt.allocPrint(a, "{s}/Main.beni", .{c.name});
+        try w.write(file, c.text);
+        const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", c.platform, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
+        if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.line) == null) {
+            std.debug.print("{s}: missing line {s}; exit {d}:\n{s}{s}\n", .{ c.name, c.line, r.exit_code, r.stdout, r.stderr });
+            return error.TestExpectedLine;
+        }
+    }
+}
+
+// Research reports 121 and 122, the fifth blind test (readers C and D): ten
+// programs that v3 accepted and that then read a list after an in-place
+// write, each with a safe twin. Every live program is refused, and every twin
+// is accepted:
+//
+// - `entry-unknown-view`, `entry-unknown-settle`, `view-no-code`,
+//   `settle-no-code`: a function of the entry's record is one of two
+//   functions (`if … then a else b`). Each value it can be is applied as a
+//   function of the record (kernel §6.13); one with no known code is the
+//   default, and then no model location is `own`.
+// - `entry-tuple-pair`, `pair-model`: the model is a tuple and `update`
+//   answers `model × Cmd msg`. Where an answer has the model is read off the
+//   entry's declared type (`Mod.entryShape`), not guessed from locations.
+// - `hole-closure`: a closure made in a hole holds what it captured, and the
+//   markup holds the closure (kernel §6.12).
+// - `row-parameter`, `for-row-message`, `for-row-keeps`: the runtime calls a
+//   `For` row with each item of `each`; the row is applied to them as at a
+//   call site, so what it keeps of its item escapes (kernel §6.12).
+test "ownership v3: the faults of the fifth blind test are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const Case = struct { name: []const u8, platform: []const u8, accepted: bool, why: []const u8 = "" };
+    const tea = "platforms/browser-tea";
+    const page = "platforms/browser";
+    const cases = [_]Case{
+        .{ .name = "blind5c-faults/entry-tuple-pair.live", .platform = tea, .accepted = false, .why = "entry Main.update model.0" },
+        .{ .name = "blind5c-faults/entry-tuple-pair.dead", .platform = tea, .accepted = true },
+        .{ .name = "blind5c-faults/entry-unknown-settle.live", .platform = page, .accepted = false, .why = "entry Main.update model.items" },
+        .{ .name = "blind5c-faults/entry-unknown-settle.dead", .platform = page, .accepted = true },
+        .{ .name = "blind5c-faults/entry-unknown-view.live", .platform = page, .accepted = false, .why = "entry Main.update model.items" },
+        .{ .name = "blind5c-faults/entry-unknown-view.dead", .platform = page, .accepted = true },
+        .{ .name = "blind5c-faults/hole-closure.live", .platform = page, .accepted = false, .why = "later-use" },
+        .{ .name = "blind5c-faults/hole-closure.dead", .platform = page, .accepted = true },
+        .{ .name = "blind5c-faults/row-parameter.live", .platform = page, .accepted = false, .why = "entry Main.update model.rows[*]" },
+        .{ .name = "blind5c-faults/row-parameter.dead", .platform = page, .accepted = true },
+        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "escaped" },
+        .{ .name = "blind5d-faults/for-row-keeps.dead", .platform = "node", .accepted = true },
+        .{ .name = "blind5d-faults/for-row-message.live", .platform = page, .accepted = false, .why = "entry Main.update model.rows[*]" },
+        .{ .name = "blind5d-faults/for-row-message.dead", .platform = page, .accepted = true },
+        .{ .name = "blind5d-faults/pair-model.live", .platform = tea, .accepted = false, .why = "entry Main.update model.0" },
+        .{ .name = "blind5d-faults/pair-model.dead", .platform = tea, .accepted = true },
+        .{ .name = "blind5d-faults/settle-no-code.live", .platform = page, .accepted = false, .why = "entry Main.update model.items" },
+        .{ .name = "blind5d-faults/settle-no-code.dead", .platform = page, .accepted = true },
+        .{ .name = "blind5d-faults/view-no-code.live", .platform = page, .accepted = false, .why = "entry Main.update model.items" },
+        .{ .name = "blind5d-faults/view-no-code.dead", .platform = page, .accepted = true },
+    };
+    for (cases) |c| {
+        const r = try w.runWith(&.{
+            "check",
+            "--ownership=v3",
+            "--ownership-everywhere",
+            "--no-cache",
+            try std.fmt.allocPrint(a, "--platform={s}", .{c.platform}),
+            try std.fmt.allocPrint(a, "--root=bench/ownership-sweeps/{s}", .{c.name}),
+            try std.fmt.allocPrint(a, "bench/ownership-sweeps/{s}/Main.beni", .{c.name}),
+        }, .{ .raw_diagnostics = true, .cwd = .inherit });
+        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, c.why) != null;
+        if (!ok) {
+            std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ c.name, if (c.accepted) "accepted" else "refused", c.why, r.exit_code, r.stderr });
+            return error.TestUnexpectedVerdict;
+        }
+    }
+}
+
+// The siblings of the fifth blind test's faults that the audit of research
+// report 123 found. Each is accepted before and is refused now:
+//
+// - `ShowBody`: a `Show`'s body keeps the value in `when` in an event's
+//   message; the runtime calls the body with it (kernel §6.12).
+// - `ForKey`: a `For`'s key function keeps its item in a `Ref`; the runtime
+//   calls the key function with each item.
+// - `TopField`: `view` is a field of a top-level record, a value with no
+//   known code: the default, so no model location is `own` (kernel §6.13).
+// - `Children`: a component's children are a value that its code is handed
+//   whole, markup that holds what its holes read: the component keeps them
+//   in a message here, and `update` keeps that in the model.
+test "ownership v3: the siblings of the fifth blind test are refused" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const Case = struct { name: []const u8, text: []const u8, line: []const u8, card: bool = false };
+    const cases = [_]Case{
+        .{ .name = "ShowBody", .line = "entry Main.update model.pick#Just.0: rejected", .text =
+        \\import Browser
+        \\import Html exposing (Html)
+        \\import List
+        \\
+        \\
+        \\type Msg
+        \\    = Add
+        \\    | Report (List Int)
+        \\
+        \\
+        \\type alias Model =
+        \\    pick : Maybe (List Int)
+        \\    seen : Int
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Add →
+        \\            { model | pick = Maybe.map model.pick λl → List.push l 9 }
+        \\
+        \\        Report l →
+        \\            { model | seen = List.length l }
+        \\
+        \\
+        \\view : Model → Html Msg
+        \\view model =
+        \\    <main>
+        \\        <Show when={model.pick} keyed={λl → List.length l}>
+        \\            {λl →
+        \\                <div class="outer" onClick={Report l}>
+        \\                    <button class="add" onClick={Add}>add</button>
+        \\                </div>
+        \\            }
+        \\        </Show>
+        \\        <p id="seen">{model.seen}</p>
+        \\    </main>
+        \\
+        \\
+        \\main : Browser.Program
+        \\main =
+        \\    Browser.program
+        \\        { init = λ⊤ → { pick = Just (List.copy [ 1, 2 ]), seen = 0 }
+        \\        , update = update
+        \\        , view = view
+        \\        }
+        },
+        .{ .name = "ForKey", .line = "entry Main.update model.rows[*]: rejected", .text =
+        \\import Browser
+        \\import Html exposing (Html)
+        \\import List
+        \\import Ref exposing (Ref)
+        \\
+        \\
+        \\type Msg
+        \\    = Add
+        \\
+        \\
+        \\type alias Model =
+        \\    rows : List (List Int)
+        \\    cell : Ref (List Int)
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Add →
+        \\            { model | rows = List.update model.rows 0 λr → List.push r 9 }
+        \\
+        \\
+        \\key : Ref (List Int), List Int → Int
+        \\key cell r =
+        \\    Ref.set cell r
+        \\    List.length r
+        \\
+        \\
+        \\view : Model → Html Msg
+        \\view model =
+        \\    <main>
+        \\        <p id="kept">{List.length (Ref.get model.cell)}</p>
+        \\        <button class="add" onClick={Add}>add</button>
+        \\        <For each={model.rows} keyed={key model.cell _}>{λr → <p>{List.length r}</p>}</For>
+        \\    </main>
+        \\
+        \\
+        \\main : Browser.Program
+        \\main =
+        \\    Browser.program
+        \\        { init = λ⊤ → { rows = [ List.copy [ 1, 2 ] ], cell = Ref.make [] }
+        \\        , update = update
+        \\        , view = view
+        \\        }
+        },
+        .{ .name = "TopField", .line = "entry Main.update model.items: rejected", .text =
+        \\import Browser
+        \\import Html exposing (Html)
+        \\import List
+        \\
+        \\
+        \\type Msg
+        \\    = Add
+        \\    | Snap (List Int)
+        \\
+        \\
+        \\type alias Model =
+        \\    items : List Int
+        \\    saved : List Int
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Add →
+        \\            { model | items = List.push model.items 3 }
+        \\
+        \\        Snap xs →
+        \\            { model | saved = xs }
+        \\
+        \\
+        \\view : Model → Html Msg
+        \\view model =
+        \\    <main>
+        \\        <button id="add" onClick={Add}>add</button>
+        \\        <p>{List.length model.saved}</p>
+        \\    </main>
+        \\
+        \\
+        \\views : { main : Model → Html Msg }
+        \\views =
+        \\    { main = view }
+        \\
+        \\
+        \\main : Browser.Program
+        \\main =
+        \\    Browser.program
+        \\        { init = λ⊤ → { items = List.copy [ 1, 2 ], saved = [] }
+        \\        , update = update
+        \\        , view = views.main
+        \\        }
+        },
+        .{ .name = "Children", .card = true, .line = "entry Main.update model.items: rejected", .text =
+        \\import Browser
+        \\import Card
+        \\import Html exposing (Html)
+        \\import List
+        \\
+        \\
+        \\type Msg
+        \\    = Add
+        \\    | Keep (Html Msg)
+        \\
+        \\
+        \\type alias Model =
+        \\    items : List Int
+        \\    saved : Maybe (Html Msg)
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Add →
+        \\            { model | items = List.push model.items 3 }
+        \\
+        \\        Keep h →
+        \\            { model | saved = Just h }
+        \\
+        \\
+        \\view : Model → Html Msg
+        \\view model =
+        \\    <main>
+        \\        <button id="add" onClick={Add}>add</button>
+        \\        <Card.wrap keep={Keep}><p>{List.length model.items}</p></Card.wrap>
+        \\        {Maybe.withDefault model.saved (<p>none</p>)}
+        \\    </main>
+        \\
+        \\
+        \\main : Browser.Program
+        \\main =
+        \\    Browser.program
+        \\        { init = λ⊤ → { items = List.copy [ 1, 2 ], saved = Nothing }
+        \\        , update = update
+        \\        , view = view
+        \\        }
+        },
+    };
+    for (cases) |c| {
+        const file = try std.fmt.allocPrint(a, "{s}/Main.beni", .{c.name});
+        try w.write(file, c.text);
+        const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
+        var argv: std.ArrayList([]const u8) = .empty;
+        try argv.appendSlice(a, &.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=browser", main });
+        if (c.card) {
+            const card = try std.fmt.allocPrint(a, "{s}/Card.beni", .{c.name});
+            try w.write(card,
+                \\import Html exposing (Html)
+                \\
+                \\
+                \\pub wrap : { children : Html msg, keep : Html msg → msg } → Html msg
+                \\wrap { children, keep } =
+                \\    <div id="w" onClick={keep children}>{children}</div>
+                \\
+            );
+            const dir = try std.fs.path.join(a, &.{ try w.projectPath(), c.name });
+            argv.items[argv.items.len - 1] = dir;
+            try argv.append(a, try std.fmt.allocPrint(a, "--root={s}", .{dir}));
+        }
+        const r = try w.runWith(argv.items, .{ .raw_diagnostics = true, .cwd = .inherit });
+        if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.line) == null) {
+            std.debug.print("{s}: missing line {s}; exit {d}:\n{s}{s}\n", .{ c.name, c.line, r.exit_code, r.stdout, r.stderr });
+            return error.TestExpectedLine;
+        }
+    }
 }
