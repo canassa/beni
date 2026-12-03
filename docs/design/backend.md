@@ -13782,7 +13782,7 @@ does not depend on what the comparison answers.
 | Source | `--release` | Checked |
 |---|---|---|
 | `a + b`, `a - b`, `a * b` at `Int` | the operator | `r` is the operator's result. Crash unless `r >= -M && r <= M`. That form fails for `NaN`, so one test covers overflow, `NaN` and `±Infinity`. The reverse form, crash if `r < -M \|\| r > M`, passes `NaN` and is wrong |
-| `a + b`, `a - b`, `a * b` at `Float` | the operator | if `r` is finite, `r`. Otherwise crash if `a` or `b` is not finite, else `r`. A non-finite operand of `+`, `-` or `*` always gives a non-finite result (`research/111` §7.2), so the fast path is one test |
+| `a + b`, `a - b`, `a * b` at `Float` | the operator | if `r` is finite, `r`. Otherwise crash if `a` or `b` is not finite, else `r`. A non-finite operand of `+`, `-` or `*` always gives a non-finite result (`research/126` §7.2), so the fast path is one test |
 | `a / b` | the operator | crash if `a` or `b` is not finite, else the operator. Input tests are needed: `1 / Infinity` is `0` |
 | `a ^ b` | `a ** b` | the same as `/`: `NaN ** 0` is `1`. Its type is #1985's |
 | `negate`, prefix `-`, `abs` | as today | crash if the operand is not finite (`NaN` **or** `±Infinity`), else as today. A `NaN` test alone is not enough here. The test is right at either type, since a true `Int` passes it, so it needs no discriminator |
@@ -13793,7 +13793,7 @@ does not depend on what the comparison answers.
 | `compare`, a derived `eq` or `compare` over a `Float`, `List.eq`, `List.compare` | as today | the same operand test at every place a number is compared. Each is a separate lowering path and each needs its test and its fixture: `primitiveOperator` (`src/js/Lower.zig:10131`, `==` and `≠` written in place), `eqPrimDecl` (`$x === $y`, `(==)` as a value and as evidence), `orderOf` (`:9555`, used by `comparePrimDecl` at `:9507` and `compareKeyDecl` at `:9536`), `orderTest` (`:10181`, `≤` and `≥` over an `Order`), the derived comparisons the lowering generates, and `listCompare` in `src/js/derived_runtime.mjs` |
 | an operator passed as a value: `(<)`, `(==)`, `(≠)`, `(+)` | as today | the same check as the operator, in the function value; under a type variable through §16.3's evidence |
 | an `int` literal pattern at `Float` or at a `number` variable (there is no float pattern, `language.md` §3) | `===` | the scrutinee is tested with `x !== x` before the literal arms. That test is right at either type, so no evidence is needed |
-| `a // b`, `Int.mod`, `Int.rem`, `Int32.div`, `Int32.rem`, `Int32.mod` | `0` on a zero divisor | crash on a zero divisor. `//` is `Math.trunc(a / b)`, exact for safe operands (`research/111` §7.3) |
+| `a // b`, `Int.mod`, `Int.rem`, `Int32.div`, `Int32.rem`, `Int32.mod` | `0` on a zero divisor | crash on a zero divisor. `//` is `Math.trunc(a / b)`, exact for safe operands (`research/126` §7.3) |
 | an indexed read: `Js.at`, `unsafeGet`, `List.at`, `traverseAt` (`Lower.zig:11467`, an `index_get`), and every other `index_get` the lowering writes for a list | a read | crash unless the index `i` is whole and `0 ≤ i < n`, where `n` is the **logical** length of what is read; for a view, `i` is tested against the view's length before its offset is added. The rule is by meaning: a new lowering of an indexed read owes the same test. It holds for a receiver that is an array or a list view, a view by its logical length. Any other receiver is unchanged. `Js.peek` (`boundary.md` §4.2) is the past-the-end read, and is never tested |
 | `Js.to` at a scalar type, a `case` | an unchecked cast; no default arm | `boundary.md` §4.3 (h) |
 
@@ -13806,7 +13806,7 @@ well-known `eq` or `compare` stays `sync` (§4): a crash is not a suspension.
 
 ### 16.3 Arithmetic under a `number` type variable: compiler-owned numeric evidence
 
-*Decided by the owner, 2026-11-05 (D1, #1996; refined the same day on `research/112`, `language.md`
+*Decided by the owner, 2026-11-05 (D1, #1996; refined the same day on `research/127`, `language.md`
 §13.10). Specified, not built (#2080).* **D1 itself was not prototyped.** The value hold of `language.md`
 §13.11 was built and run; this ABI was not, so what this section says of `--release` is reasoned, and
 step 3 of §16.8 must prove it. `List.sum`, `List.product` and a program's `twice : number → number`
@@ -13885,7 +13885,7 @@ body does.
   *This is reasoned, not run: step 3 must prove it, with `--release` goldens.* What was run is the
   hold alone: 634 `run/` programs, development and `--release`, 1 268 builds, 1 262 byte-identical,
   and the other 6 differ only in that `Debug$log` became `Debug$logAs`, a path `--release` refuses
-  (`research/112`).
+  (`research/127`).
 
 **Later, and only on proof.** A specialiser may clone a body for a constant evidence value and drop
 the branch it cannot take, under the rule of §16.6: never as a size-capped fallback to unchecked
@@ -13925,9 +13925,9 @@ before step 4 of §16.8:
 **The rule.** `--release` computes what the unchecked operators compute. **No pass may assume a
 check would have passed**: not that an `Int` is finite, whole, in range or not `NaN`. Dart's
 sdk#43389 is the failure: a compiler folded `n is int` to true over a false invariant
-(`research/110` §2.11). A pass that wants an `Int` fact proves it from the code, under every build.
+(`research/125` §2.11). A pass that wants an `Int` fact proves it from the code, under every build.
 
-An audit of 2026-11-05 (read, and in part run in both modes by the review; `research/111` §4) found
+An audit of 2026-11-05 (read, and in part run in both modes by the review; `research/126` §4) found
 that no pass assumes it. `Spec.Lat` has only bot, lit, top, nonnull and truthiness, with no range and
 no type state. Search-only inspection of the other passes is not proof of absence.
 

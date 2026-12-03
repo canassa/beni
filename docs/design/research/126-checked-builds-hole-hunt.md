@@ -1,11 +1,11 @@
-# Research 111: what can still go wrong at run time, the hole hunt for #1988
+# Research 126: what can still go wrong at run time, the hole hunt for #1988
 
 Research report for beni, 2026-11-05. The question: **what else can go wrong at run time in a beni
 program, in the checked builds, that #1988 does not catch yet?** The owner's goal is that a checked
 build "should never let an infinity/nan/whatever slip and let the program go into undefined
 behaviour." [`language.md`](../language.md) §13, [`backend.md`](../backend.md) §16 and
 [`boundary.md`](../boundary.md) §4.3 are the contract this report feeds. This report is evidence,
-not contract. [`110`](110-int-soundness-survey.md) is the survey of other languages.
+not contract. [`125`](125-int-soundness-survey.md) is the survey of other languages.
 
 | Label | Meaning |
 |---|---|
@@ -352,7 +352,7 @@ amendment where it said WRONG:
 - **Pointers and overstatements**: `negate` and `abs` need an infinity test as well as a `NaN` test;
   `orderOf`, `orderTest` and `primitiveOperator` are in `src/js/Lower.zig`, `listCompare` in
   `src/js/derived_runtime.mjs`; `history.go` is modulo `2³²`, so `2³² + 1` is `1`; the "only ways to
-  `-Infinity`" (§5, D6) was wrong; report 110's claims on Rust RFC 560, on performance and on V8
+  `-Infinity`" (§5, D6) was wrong; report 125's claims on Rust RFC 560, on performance and on V8
   boxing are corrected there, its missing summary table is no longer referred to, and its GHC
   revision is pinned.
 - **Smaller replay differences**: H2's later failure was "undefined is not iterable" in the review's
@@ -361,7 +361,7 @@ amendment where it said WRONG:
   `invalid table size` text; `Pcg.list` on `NaN` exhausted the heap rather than only waiting. The
   review notes that seven seconds without output does not prove non-termination.
 
-What the review confirmed is not restated here: its table "Replayed PR and report 111 claims" has a
+What the review confirmed is not restated here: its table "Replayed PR and report 126 claims" has a
 row per hole.
 
 ## 9. What the third review changed
@@ -373,7 +373,7 @@ decisions faithfully recorded. Its findings, all applied:
 
 - **A value generic over `number` has nowhere to take evidence.** Run: `big = 9007199254740991 + 2`
   served `Int` and `Float` at once, in a `let` too, and `ops = { double = λx → x + x }` did the same.
-  [Report 112](112-number-evidence.md) tested the ways out, and the owner decided on it: such a value
+  [Report 127](127-number-evidence.md) tested the ways out, and the owner decided on it: such a value
   is held, a top-level one defaults to `Int` in its own group, and numeric evidence goes on the
   existing wanted path, read from the scheme and narrowed to `+`, `-` and `*` (`language.md` §13.10,
   §13.11, `backend.md` §16.3, #2077, #2080). The hold was prototyped; D1 was not.
@@ -383,7 +383,7 @@ decisions faithfully recorded. Its findings, all applied:
   end and 3 365 `undefined` `Bool` reads, in `Rt.beni` and `Inline.beni`. The first draft of
   `language.md` §13.6 said such reads did not exist. The rules stand (rule 10), and a sweep is a step
   of the order of work (#2078).
-- **The compiler has no type at the site** (#2079; report 112 narrowed what needs one to `+`, `-` and
+- **The compiler has no type at the site** (#2079; report 127 narrowed what needs one to `+`, `-` and
   `*`, and `Js.to`), **the evidence ABI depended on a body** (#2080), and **`Js.cast` must be `Js.to`
   to every pass** (#2079).
 - **`language.md` §6's unspecified order is observable by a crash**, which is why the order is now

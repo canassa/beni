@@ -135,7 +135,7 @@ checks, and `--release-safe` refuses `Debug` too. **No public `--release-safe`
 until the whole guarantee is built** (`backend.md` §16.8; #1985 is a
 prerequisite). Contract: `language.md` §13 (what the guarantee is, and what it
 does not catch), `backend.md` §16, `boundary.md` §4.3; runs:
-[`research/111`](docs/design/research/111-checked-builds-hole-hunt.md).
+[`research/126`](docs/design/research/126-checked-builds-hole-hunt.md).
 **Item 4 has
 landed** (2026-10-02, §9 *Item 4, taken up*): under `--release` record fields get
 short names and constructor tags are integers, except where JavaScript can see them

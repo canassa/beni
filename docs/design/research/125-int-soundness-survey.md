@@ -1,14 +1,14 @@
-# Research 110: how statically typed compile-to-JS languages keep their integer type sound
+# Research 125: how statically typed compile-to-JS languages keep their integer type sound
 
 *Added to the repository 2026-11-05, for issue #1988, as the earlier research behind the owner's
 decisions of that day. The text below is the report as written, kept whole, so its caveats stand:
 **no language compiler was run** (§3.7), and **some [doc] quotes came through a page-extraction
 model, not the raw page**, so re-check the wording of a [doc] quote before citing it verbatim. Its
 §3.5 and §3.6 argue positions the owner has since settled: [`language.md`](../language.md) §13 is
-what was decided, and this report is evidence, not contract. Report 111 is the run-time hole hunt
+what was decided, and this report is evidence, not contract. Report 126 is the run-time hole hunt
 that followed.*
 
-*Corrected 2026-11-05, after an independent review of #1999 (`research/111` §7):* the summary
+*Corrected 2026-11-05, after an independent review of #1999 (`research/126` §7):* the summary
 table §1 pointed to was in the message that carried the report and was not kept, so §1 no longer
 points to it, and §3.1 is the summary. Statements the review found stronger than their evidence
 are marked *Corrected* where they stand. The GHC revision is now pinned. Everything else is as

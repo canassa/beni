@@ -1,4 +1,4 @@
-# Research 112: what `number` should do in a checked build
+# Research 127: what `number` should do in a checked build
 
 *Added to the repository 2026-11-05, for issue #1988, as the research behind the owner's decisions of
 that day on values and numeric evidence. The text below the rule is the report as written, kept whole,

@@ -2,7 +2,7 @@
 
 **What I did**
 - Wrote the contract for #1988: `language.md` §13 (the three builds, the guarantee, `Int`, each `Float` row, division, a crash, `--release`), `boundary.md` §4.3, `backend.md` §16, with amendments in place wherever a statement changed (`language.md` §0, §2.5, §6, `checker.md`, `backend.md` §2, §4, §9, §12, `boundary.md` §4.2, §9.8.10, §9.8.14) and in `CLAUDE.md`. No section was renumbered, and no code changed.
-- Added research 110 (the survey of other languages, whole, with its caveats) and 111 (the hole hunt).
+- Added research 125 (the survey of other languages, whole, with its caveats) and 126 (the hole hunt).
 - Ran about 130 small beni programs on master `89acc97412` on dagon, under Node and happy-dom, in development and `--release --allow-debug`, and had two read-only audits done: the optimiser's assumptions, and every host call and cast in core and the platforms.
 - Opened #1992–#1998, commented on #1282 and #1985.
 

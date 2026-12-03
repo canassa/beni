@@ -3608,7 +3608,7 @@ always type-safe: the two branches were unified, so the `then` branch is already
 same day after an independent review of #1999, with every open decision taken by the owner (§13.10).
 Today every build behaves as §13.7 says `--release` does. [`backend.md`](backend.md) §16 says what
 each build emits and in which order the work lands, [`boundary.md`](boundary.md) §4.3 what crosses
-the wall, and [`research/111`](research/111-checked-builds-hole-hunt.md) holds the runs behind each
+the wall, and [`research/126`](research/126-checked-builds-hole-hunt.md) holds the runs behind each
 row and the review's corrections.*
 
 The owner's goal: "safe mode is able to catch all runtime errors and generate a proper error
@@ -3707,7 +3707,7 @@ and in core (§13.9).
 `a + b`, `a - b` or `a * b`, `-M ≤ r ≤ M` holds exactly when the true result is in range. If the true
 result `z` has `|z| ≤ M`, it is a double, so `r = z`. If `z ≥ 2⁵³`, rounding is monotonic and `2⁵³`
 is a double, so `r ≥ 2⁵³`; the negative side is the same. `-0` has magnitude zero and passes
-(`research/111` §7.1 has the proof and the random test that corroborates it). The predicate is
+(`research/126` §7.1 has the proof and the random test that corroborates it). The predicate is
 written so that `NaN` fails it: **`r >= -M && r <= M`**, and the program crashes when it is false.
 The reverse form, crashing when `r < -M || r > M`, is wrong: both comparisons are false for `NaN`, so
 it lets a `NaN` through.
@@ -3794,7 +3794,7 @@ zero` crash in a checked build and are `0` under `--release`. Division by zero i
 must test the divisor first.
 
 `//` is `Math.trunc(a / b)`, which is the exact integer quotient for safe operands and a non-zero
-divisor (`research/111` §7.3 has the proof). `Float` `/` by zero is not included: it produces
+divisor (`research/126` §7.3 has the proof). `Float` `/` by zero is not included: it produces
 `Infinity` or `NaN`, which stays legal. `Int32` overflow is not included: it wraps in every build,
 and `Int32.div minValue (fromInt (-1))` is `minValue`. An `Int32` shift count stays modulo 32, as
 `core/Int32.beni` documents.
@@ -3993,7 +3993,7 @@ recommended. They are normative where the sections above use them.
   promises it (`Duration`).
 - **`Html.targetValue : Event → Maybe String`** (#1993): `Nothing` on an element with no string
   `value`.
-- **D7. `number` and values** (#2077; the owner, 2026-11-05, on `research/112`; §13.11 is the rule):
+- **D7. `number` and values** (#2077; the owner, 2026-11-05, on `research/127`; §13.11 is the rule):
   1. `+` stays `Basics.add`, closed over `number`. It is not a public method. `+` on user types
      would be a separate feature.
   2. A value binding whose right side computes at a `number` variable is never generalised over
@@ -4015,13 +4015,13 @@ recommended. They are normative where the sections above use them.
 
 ### 13.11 A value is not generic over what it computes
 
-*Decided by the owner, 2026-11-05 (D7), on [`research/112`](research/112-number-evidence.md).
+*Decided by the owner, 2026-11-05 (D7), on [`research/127`](research/127-number-evidence.md).
 Specified, not built (#2077). The hold was prototyped; numeric evidence (§13.10 D1) was not.* Numeric
 evidence goes in a parameter, and a value has none. Today `big = 9007199254740991 + 2` serves `asInt
 : Int` and `asFloat : Float` at once, though it is one evaluation that must crash at `Int` and must
 not at `Float`. Running it once per type does not help: `Int` and `Float` share `Basics.add`, so a
 memo cannot tell them apart, and with distinct evidence the value re-runs at each change of type,
-effects included, where `--release` runs it once (`research/112`). So the value is held.
+effects included, where `--release` runs it once (`research/127`). So the value is held.
 
 **The rule.** A **value binding**, at top level or in a block, is a binding with no parameters whose
 right side is not a lambda. It is never generalised over a `number` variable that **carries the
@@ -4055,7 +4055,7 @@ it is true of `Int` and of `Float`, and one evaluation is right for both. The on
 whose `a` has no kind: that is trusted code (§13.2), and core and the platforms have no such site.
 
 **What it costs.** Across 3 904 programs and fixtures, the prototype changed no program between
-accepted and refused, and no annotated value computes at `number` (`research/112`, with its limits:
+accepted and refused, and no annotated value computes at `number` (`research/127`, with its limits:
 476 of the cases gave no data, and neither the full gates, Chrome nor Miniflare were run on it).
 A value used at two types would be refused. None exists in this tree.
 
