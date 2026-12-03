@@ -1859,6 +1859,46 @@ fn callsInOneStatement(arena: std.mem.Allocator, n: usize) ![]const u8 {
     return out.items;
 }
 
+// `--release` writes a function called once where it is called, and `Lower`
+// lowers every declaration where it stands, so a candidate's body is lowered
+// again in each caller (`backend.md` §9, *A function called once is written
+// where it is called*). In a chain of n functions, each calling the one
+// before it, the own part of link i then held the i links under it: n²/2
+// bodies, every part dropped but the last, and the specialiser sized its
+// tables by the dead nodes (issue #2744; 4 000 links took 28 s and 9 GiB).
+// The own part of a candidate that is dropped now leaves a call standing
+// where it would write again a body written before (*A chain of functions
+// called once*). Three chains of n links: values, declared callee first and
+// caller first, and tail calls after a `let`. The whole `--release` build of
+// the application. Calibration (ReleaseFast, instructions): before, 456M /
+// 1 675M / 6 545M at 200 / 400 / 800 links, a ratio of 3.7 and 3.9; after,
+// 109M / 197M at 200 / 400, a ratio of 1.8; the development build 74M /
+// 128M / 243M. n = 200.
+test "chains of functions called once build under --release in time linear in their length" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Chain.beni", try callChains(s.arena(), 200));
+    try s.w.write("Chain2.beni", try callChains(s.arena(), 400));
+    const build = [_][]const u8{ "build", "--release", "--no-cache", "--jobs=1", "--platform=node", "--out=out", "--diagnostics=json" };
+    try s.finish("chains of functions called once", try s.ratioOf(&build, "Chain.beni", "Chain2.beni", 200, &.{}));
+}
+
+/// Three chains of `count` functions, each called once by the next, and a
+/// `main` that prints the sum of their ends: `u{i} x = u{i-1} x + 1`
+/// declared from `u0` up, `d{i} x = d{i-1} x + 1` declared from the top
+/// down, and `l{i} a b = c = a + i; l{i-1} c b`.
+fn callChains(arena: std.mem.Allocator, count: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Node exposing (Program)\n\n\nu0 : Int → Int\nu0 x =\n    x + 1\n\n\n");
+    for (1..count) |i| try out.print(arena, "u{d} : Int → Int\nu{d} x =\n    u{d} x + 1\n\n\n", .{ i, i, i - 1 });
+    var i = count - 1;
+    while (i >= 1) : (i -= 1) try out.print(arena, "d{d} : Int → Int\nd{d} x =\n    d{d} x + 1\n\n\n", .{ i, i, i - 1 });
+    try out.appendSlice(arena, "d0 : Int → Int\nd0 x =\n    x + 1\n\n\nl0 : Int, Int → Int\nl0 a b =\n    a - b\n\n\n");
+    for (1..count) |k| try out.print(arena, "l{d} : Int, Int → Int\nl{d} a b =\n    c = a + {d}\n    l{d} c b\n\n\n", .{ k, k, k, k - 1 });
+    try out.print(arena, "main : Program\nmain =\n    Node.print (String.fromInt (u{d} 0 + d{d} 0 + l{d} 0 0))\n", .{ count - 1, count - 1, count - 1 });
+    return out.items;
+}
+
 /// Optional performance instrumentation, used only by test-perf.
 const InstructionCounter = struct {
     fd: i32,
