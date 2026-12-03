@@ -1079,7 +1079,8 @@ side table:
 
 **A constant** is `language.md` §11.5's: a quoted value without interpolation, stored as its text
 after character references are decoded; a bare name, stored as `True`; or a hole holding only a
-number literal (its spelling, with a leading `-` when negated), a string literal without
+number literal (its spelling, with a leading `-` when negated; *amended 2026-12-03, #2747:* the
+spelling lowering stores, without the zeros in front of a decimal literal, `language.md` §8), a string literal without
 interpolation (its text, not decoded — a hole's string never is), or the prelude's `True` or `False`,
 known as such because the name resolved to `import_ctor(Basics, …)`. A hole holding a constant still
 lowers its instruction, which the checker types like any other; the node records that the value is

@@ -257,10 +257,13 @@ pub const Node = struct {
 
         /// A name. `lhs` is a `NameIndex`.
         ident,
-        /// A numeric literal, spelled exactly as the source spelled it
-        /// (`lhs` offset, `rhs` length into `string_bytes`). beni's integer
-        /// and float syntax is a subset of JavaScript's, so nothing
-        /// re-formats a number and no rounding happens in the compiler.
+        /// A numeric literal, spelled exactly as `Bir` stores it (`lhs`
+        /// offset, `rhs` length into `string_bytes`): the source's
+        /// spelling without the zeros in front of a decimal literal, which
+        /// BIR lowering drops because strict JavaScript refuses `01`
+        /// (`language.md` §2.5, §8). That text is a JavaScript numeric
+        /// literal, so nothing here re-formats a number and no rounding
+        /// happens in the compiler.
         number,
         /// A string literal: raw decoded bytes (`lhs` offset, `rhs`
         /// length). The printer escapes; the IR holds the value.
