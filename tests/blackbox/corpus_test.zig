@@ -2432,6 +2432,23 @@ const Case = struct {
         try c.w.tmp.dir.deleteTree(c.w.io, dir);
         for (sources) |source| if (std.mem.endsWith(u8, source, ".beni"))
             try c.w.write(try std.fs.path.join(c.arena, &.{ dir, source }), try c.w.read(source));
+        // A module's text imports (`language.md` §5.5) are read by the dump
+        // too: the files `writeSources` put beside the modules, at their
+        // paths, except a platform of the fixture's own.
+        if (c.fixture.project) {
+            const roots = if (c.goldenExists("sources")) try c.sourceDirs() else &.{try c.fixturePath()};
+            for (roots) |root| {
+                var asset_dir = try Io.Dir.cwd().openDir(testing.io, root, .{ .iterate = true });
+                defer asset_dir.close(testing.io);
+                var assets = try asset_dir.walk(c.arena);
+                defer assets.deinit();
+                while (try assets.next(testing.io)) |entry| {
+                    if (entry.kind != .file or std.mem.endsWith(u8, entry.basename, ".beni") or std.mem.startsWith(u8, entry.basename, "_expected.")) continue;
+                    if (std.mem.startsWith(u8, entry.path, "platform" ++ std.fs.path.sep_str)) continue;
+                    try c.w.write(try std.fs.path.join(c.arena, &.{ dir, entry.path }), try c.w.read(entry.path));
+                }
+            }
+        }
         var dump: std.ArrayList([]const u8) = .empty;
         try dump.appendSlice(c.arena, &.{ "dump", "--stage=ownership", platform_arg });
         try dump.appendSlice(c.arena, flags);

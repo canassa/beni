@@ -13218,3 +13218,4 @@ tests/corpus/run/CellTwoCellsOneListLive Main 67:13 #0 :: Ref.update r2◆ :: ab
 tests/corpus/run/CellTwoCellsOneListLive Main 67:13 #1 :: Ref.update r2◆ :: absent :: accepted  v1 checks no cell operation; v2 accepts the cell operation, and a cell callback's edit with no loan live (§2.13.7, #1729)
 tests/corpus/run/CellTwoCellsOneListLive Main 69:5 #0 :: Task.race <lambda> :: absent :: rejected  v1 checks no cell operation; v2 refuses the edit of a cell's contents, §2.13.7's rules
 tests/corpus/run/CellTwoCellsOneListLive Main 69:5 #1 :: Task.race <lambda> :: absent :: rejected  v1 checks no cell operation; v2 refuses the edit of a cell's contents, §2.13.7's rules
+tests/corpus/browser/inline/TextImportModel Main 33:5 #0 :: entry Main.update model.lines :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
