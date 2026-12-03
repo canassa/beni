@@ -7651,6 +7651,110 @@ test "ownership v3: a group that does not settle is a limit of the group, not of
     };
 }
 
+/// A record of `n` lists and a function `go` that pushes onto each field
+/// of its parameter, each push bound to a local; `tail` is the last line of
+/// `go` (#2534).
+fn pushesOntoParameter(a: std.mem.Allocator, n: u32, tail: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype alias R =\n");
+    for (0..n) |i| try out.print(a, "    f{d} : List Int\n", .{i});
+    try out.print(a, "\n\ntotal : R → Int\ntotal r = List.length r.f0 + List.length r.f{d}\n\n\ngo : R → Int\ngo r =\n", .{n - 1});
+    for (0..n) |i| try out.print(a, "    a{d} = List.push r.f{d} {d}\n", .{ i, i, i });
+    try out.print(a, "    {s}\n\n\nmain : Node.Program\nmain = Node.print \"t\"\n", .{tail});
+    return out.items;
+}
+
+test "ownership v3: a function that writes 1 000 parts of a parameter is judged" {
+    // `go` pushes onto each of the 1 000 list fields of its parameter. Each
+    // push is tested against the later reads of the other fields: 999 000
+    // pairs of a write and a later read, two steps and more for each, 68.6
+    // million units where one declaration may do 33.5 million (#2534). A
+    // later read of a part of a parameter is settled by the test of the
+    // write's atoms of that parameter, with no walk (kernel §8): 8 units
+    // and that test. The walk needs 12.7 million units.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try pushesOntoParameter(w.arena.allocator(), 1000, "List.length a0"));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1000: accepted 1000 (fresh 0, call 0, param 1000,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 1000: accepted 1000 (fresh 0, call 0, param 1000,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a later read of a part of a parameter that reaches a write refuses it" {
+    // The pairs that the rule above settles have two answers. `go` reads
+    // `r.f5` again after its push, and hands `r` to `total`, which reads
+    // `r.f0` and `r.f63`: those three pushes are refused for the later
+    // read, and the 61 others are accepted.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try pushesOntoParameter(w.arena.allocator(), 64, "List.length a0 + List.length r.f5 + total r"));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const want = [_][]const u8{
+        "77:10 List.push r.f0: rejected later-use: it is read again at 141:41 (<call Main.total>)",
+        "78:10 List.push r.f1: accepted param",
+        "82:10 List.push r.f5: rejected later-use: it is read again at 141:22 (<call List.length>)",
+        "139:11 List.push r.f62: accepted param",
+        "140:11 List.push r.f63: rejected later-use: it is read again at 141:41 (<call Main.total>)",
+        "total 64: accepted 61 (fresh 0, call 0, param 61,",
+    };
+    for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
+        std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout[0..@min(r.stdout.len, 4000)], r.stderr });
+        return error.TestUnexpectedVerdict;
+    };
+}
+
+test "ownership v3: 80 records of 30 fields, each written by a helper, are judged" {
+    // The second shape of #2534: `upd` updates each of the 80 records of
+    // its parameter with `bump`, which writes each of their 30 fields. Each
+    // of the 4 800 writes of those calls is tested against the later reads
+    // of the other records, parts of the parameter. The walk of `upd`
+    // needed 35.1 million units and needs 24.5 million.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const n = 80;
+    var src: std.ArrayList(u8) = .empty;
+    try src.appendSlice(a, "import Node\n\n\ntype alias In =\n");
+    for (0..30) |j| try src.print(a, "    g{d} : Int\n", .{j});
+    try src.appendSlice(a, "\n\ntype alias Out =\n");
+    for (0..n) |i| try src.print(a, "    r{d} : In\n", .{i});
+    try src.appendSlice(a, "\n\nmk : Int → In\nmk k =\n");
+    for (0..30) |j| try src.print(a, "    {s} g{d} = k\n", .{ if (j == 0) "{" else ",", j });
+    try src.appendSlice(a, "    }\n\n\nbump : In → In\nbump i =\n    { i\n");
+    for (0..30) |j| try src.print(a, "        {s} g{d} = i.g{d} + 1\n", .{ if (j == 0) "|" else ",", j, j });
+    try src.appendSlice(a, "    }\n\n\nstart : Int → Out\nstart k =\n");
+    for (0..n) |i| try src.print(a, "    {s} r{d} = mk k\n", .{ if (i == 0) "{" else ",", i });
+    try src.appendSlice(a, "    }\n\n\nupd : Out → Out\nupd o =\n    { o\n");
+    for (0..n) |i| try src.print(a, "        {s} r{d} = bump o.r{d}\n", .{ if (i == 0) "|" else ",", i, i });
+    try src.appendSlice(a, "    }\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (upd (start 1)).r0.g0)\n");
+    try w.write("Main.beni", src.items);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 4882: accepted 4882 (fresh 0, call 2480, param 2402,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 4882: accepted 4882 (fresh 0, call 2480, param 2402,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a record of 800 lists, each pushed by one update, is judged" {
+    // The first shape of #2534. The function that pushes reads each field
+    // of its parameter after the pushes of the fields before it (the rule
+    // of the settled pair), and its caller reads one field of the result
+    // after each of the 1 599 writes of the call: each such read tested
+    // the runs of that field by a scan of the list of the 1 600 runs of
+    // the record, 2.56 of the 3.64 million units of the caller's walk. A
+    // part reads the runs of its own entries by its map now (kernel §8).
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try recordOfLists(w.arena.allocator(), 800));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 2401: accepted 2401 (fresh 0, call 1600, param 801,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 2401: accepted 2401 (fresh 0, call 1600, param 801,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
 // Research reports 136 and 138: a module's budget was pooled, so what one
 // declaration earned another could spend. Each declaration spends only what
 // its own instructions earn now (kernel §8), and a function that holds a
