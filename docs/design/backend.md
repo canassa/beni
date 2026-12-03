@@ -7362,10 +7362,11 @@ nodes, the dead ones too. **So the own part of a candidate that is dropped stops
 before, it leaves the call standing (`Lower.leavesCall`).
 
 - **Which part.** The own part of a candidate that is no loop, whose one call passes atoms and
-  stands in a function where the rule above takes it in: its body is an expression, or its call is
-  in tail position of a caller whose body is statements (`Lower.inline_sure`). Such a part is not
-  written, so what it holds reaches no output. Every other part holds every body, as before: a
-  declaration that is no candidate, a loop, a candidate whose call is not taken in.
+  stands in a declaration defined with parameters or as a lambda (not in a constant's own
+  expression), where the rule above takes it in: its body is an expression, or its call is in tail
+  position of a caller whose body is statements (`Lower.inline_sure`). Such a part is not written,
+  so what it holds reaches no output. Every other part holds every body, as before: a declaration
+  that is no candidate, a loop, a candidate whose call is not taken in.
 - **Which body.** One that was written in place before by the same entry: where a value is read,
   in tail position of a function that is no loop or of one that is, or where its value is
   discarded; and in a caller that may suspend or in one that cannot. The first writing of a body is
