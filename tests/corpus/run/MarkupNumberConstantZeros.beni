@@ -1,0 +1,25 @@
+-- A markup hole that holds only a number literal is a constant, and a
+-- lowering writes the constant's text into the page (`language.md` §11.5,
+-- `frontend.md` §9.7). That text is the one lowering stores, without the
+-- zeros in front of a decimal literal (`language.md` §2.5, §8):
+-- `tabindex={010}` is `tabindex="10"`, as it is for a 10 that is not a
+-- constant, and the negated literal `{-01}` is `-1`.
+import Html exposing (Html)
+import Node exposing (Program)
+import Ssr
+
+
+fixed : Html msg
+fixed = <p tabindex={010}>{007} {-007} {00.50}</p>
+
+
+negative : Html msg
+negative = <p tabindex={-01}>x</p>
+
+
+dynamic : Int, Int → Html msg
+dynamic a b = <p tabindex={a}>{b}</p>
+
+
+main : Program
+main = Node.printLines [ Ssr.render fixed, Ssr.render negative, Ssr.render (dynamic 010 007) ]
