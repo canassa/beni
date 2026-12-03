@@ -714,8 +714,10 @@ missing paths), updates them after each build, and rebuilds for edits/deletions 
 creation without treating unrelated files with arbitrary extensions as inputs.
 
 **Text in embedded packages (§5.5).** A relative text import in a module
-embedded in the compiler reads the package bytes shipped with that compiler
-(including its source files), never a same-named app file. A missing packaged
+embedded in the compiler reads the bytes shipped with that compiler (including
+source files), never a same-named app file. The resolved path is looked up in
+every package the compiler ships, core and each platform layer, as a directory
+package's `..` may reach a neighbour. A missing packaged
 asset is a text-import diagnostic. Directory packages and directory overrides
 read their files normally. Absolute imports explicitly name host files. Text
 and the other strings in one module must fit the BIR 32-bit storage limit.

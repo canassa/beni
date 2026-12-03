@@ -1,0 +1,9 @@
+(module
+  (import as shader
+    (string
+      (chunk "./shader.wgsl"))
+    (type_con String))
+  (annotation x
+    (type_con String))
+  (definition x
+    (ident shader)))

@@ -1332,7 +1332,9 @@ directory; one read from a package embedded in the compiler is in the binary and
 The set is the last build's, so a text import a build adds is watched from the next poll. **The
 state a build answers is the state before it**: the trees are polled before the build starts, and
 each text import is stat'ed by the session before it reads the bytes. An edit made while a build
-runs therefore triggers one more build, and a text import that a build adds or drops triggers none.
+runs therefore triggers one more build, within the limit every watched file has: the state is
+size and modification time, so a rewrite of the same size inside one tick of the file system's
+clock is not seen. A text import that a build adds or drops triggers none.
 
 **What it prints.** Every build prints exactly what a one-shot build prints — diagnostics on stderr
 in the chosen `--diagnostics` form, one render per build — followed by **one status line on stdout**:

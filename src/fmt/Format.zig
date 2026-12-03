@@ -2671,7 +2671,10 @@ const Printer = struct {
             try p.tok(t);
         }
         if (i.type_expr) |te| {
-            try p.raw(" : ");
+            // The colon through `tok`, so a comment before it is kept.
+            try p.space();
+            try p.tok(i.alias.? + 1);
+            try p.space();
             try p.typ(te, 0);
         }
         if (i.exposing_token) |t| {

@@ -1,0 +1,7 @@
+-- A comment between the alias of a text import and its colon is kept.
+import "./a.txt" as a
+    -- why the name is short
+    : String
+
+
+x = a
