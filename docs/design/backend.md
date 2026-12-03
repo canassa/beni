@@ -3264,6 +3264,24 @@ one place, as it was before.
 literal node is always a `===` fan-out with a default and never a range test or a side condition.
 A `Char` is a one-scalar string (Â§4), so its test and a `String` literal's are the same `===`.
 
+**Integer literals are compared by value.** *Added 2026-12-03 (#2752).* Two integer patterns are
+one alternative of a literal node when they write one JavaScript number, whatever their spelling:
+`1` and `0x1`, `0x0A` and `0xa`, `0` and `-0`. The number is the one that the emitted `===` compares
+at run time: the nearest double to the spelling. Thus `9007199254740992` and `9007199254740993` are
+one alternative too. `language.md` §13's `int_literal_out_of_range` will refuse the second one at
+type `Int`. On a `Float` scrutinee the rule stays necessary. The edge carries the pattern of the
+first row, and the emitter prints that spelling as the `case` label. `check/Exhaustive.zig` compares
+an integer by its value as an `i128`. Below 2^53 that is the same relation; past it, #2763.
+
+Before, `Decision.zig` grouped integer patterns by their spelling. The argument was that the first
+of two equal labels wins at run time, and that the first label is the first row of the source. That
+is true only for a `case` of one column, and there the checker refuses the second spelling as
+`redundant_pattern`. With a second column, both rows are useful. Take `( 1, True )` and then
+`( 0x1, _ )`. The value 1 took the first label. The rows under the second label were never tried.
+Thus `( 1, False )` fell to the default: a wrong answer at exit 0, with no diagnostic. A `String`
+pattern is compared by its decoded bytes and a `Char` pattern by its scalar, so they did not have
+the defect. Fixture: `tests/corpus/run/CaseIntSpellings.beni`.
+
 **The checker leaves nothing behind to reuse.** `check/Exhaustive.zig` is a usefulness analysis over
 `Bir` patterns returning diagnostics and no artifact, and it reads no solved type. So the backend
 builds its own matrix from `Bir`.

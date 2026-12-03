@@ -1819,6 +1819,32 @@ pub fn bytes(bir: *const Bir, inst: Inst.Index) []const u8 {
     return bir.string_bytes[d.lhs..][0..d.rhs];
 }
 
+/// The integer an `int` or `pat_int` spelling (`bytes`) writes, or null when
+/// it does not fit. The spelling is what lowering kept: decimal or `0x`,
+/// optionally negated, and never with a separator the lexer rejected.
+///
+/// Two patterns are compared by their value and never by their text: `1`
+/// and `0x1` are one pattern. The checker (`check/Exhaustive.zig`) compares
+/// this integer. The decision tree (`js/Decision.zig`, `IntKey`) compares
+/// the double JavaScript makes of the same digits, and a test there holds
+/// its reader to this one.
+pub fn intValue(text: []const u8) ?i128 {
+    if (text.len == 0) return null;
+    var body = text;
+    var negative = false;
+    if (body[0] == '-') {
+        negative = true;
+        body = body[1..];
+    }
+    const value: i128 = blk: {
+        if (body.len > 2 and body[0] == '0' and (body[1] == 'x' or body[1] == 'X')) {
+            break :blk std.fmt.parseInt(i128, body[2..], 16) catch return null;
+        }
+        break :blk std.fmt.parseInt(i128, body, 10) catch return null;
+    };
+    return if (negative) -value else value;
+}
+
 pub inline fn decl(bir: *const Bir, index: DeclIndex) Decl {
     return bir.decls[index.int()];
 }
@@ -1885,6 +1911,24 @@ pub fn importExposed(bir: *const Bir, imp: Import) []const Exposed {
 // ---------------------------------------------------------------------------
 
 const testing = std.testing;
+
+test "integer spellings compare by value, not by text" {
+    try testing.expectEqual(@as(?i128, 1), intValue("1"));
+    try testing.expectEqual(@as(?i128, 1), intValue("0x1"));
+    try testing.expectEqual(@as(?i128, 255), intValue("0xFF"));
+    try testing.expectEqual(@as(?i128, 255), intValue("0x0ff"));
+    try testing.expectEqual(@as(?i128, -7), intValue("-7"));
+    try testing.expectEqual(@as(?i128, -7), intValue("-0x7"));
+    try testing.expectEqual(@as(?i128, 0), intValue("0"));
+    try testing.expectEqual(@as(?i128, 0), intValue("-0"));
+    // Past an `i128`: no value, and the caller decides what that means.
+    try testing.expectEqual(@as(?i128, null), intValue("340282366920938463463374607431768211456"));
+    // Nothing the lexer accepts looks like this, but a poisoned spelling
+    // must fall back rather than trap.
+    try testing.expectEqual(@as(?i128, null), intValue(""));
+    try testing.expectEqual(@as(?i128, null), intValue("-"));
+    try testing.expectEqual(@as(?i128, null), intValue("nope"));
+}
 
 test "extraData reads records positionally and extraLen agrees" {
     try testing.expectEqual(@as(u32, 2), extraLen(SubRange));
