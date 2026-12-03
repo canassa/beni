@@ -44,6 +44,7 @@ pub const parse = struct {
 pub const js = struct {
     pub const JsIr = @import("js/JsIr.zig");
     pub const Lower = @import("js/Lower.zig");
+    pub const Decision = @import("js/Decision.zig");
     pub const Print = @import("js/Print.zig");
     pub const SourceMap = @import("js/SourceMap.zig");
     pub const Emit = @import("js/Emit.zig");
