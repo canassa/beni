@@ -632,7 +632,7 @@ pub fn payloadParams(cx: *const Context, decl: Bir.DeclIndex, kind: Interface.Ty
             try stack.append(scratch, try b.read(arg));
         }
     }
-    if (b.too_deep) return all(words.items, arity);
+    if (try cx.noteDeepReading(&b, decl)) return all(words.items, arity);
     const seen = store.nextMark();
     while (stack.pop()) |raw| {
         const root = store.find(raw);

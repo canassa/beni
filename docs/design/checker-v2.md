@@ -1225,8 +1225,8 @@ must have its message (*amended 2026-12-03*, below):
   refuses. That is the safe side. Master read one such type in full: a message type with a
   private constructor that nothing calls, over a diamond that does not forward its argument
   (`K0 a = String`), a few levels above 255 (measured at 256 and 260). It read that diamond as
-  `String` (above), and it accepted the message type. The type has its depth message now
-  (below).
+  `String` (above), and it accepted the message type. The type has its depth message now, and
+  `Wire` adds no message of its own to it (below).
 
 A shallow reader (`canonical`, the key-kind preparation) expands no alias in the first place,
 so the rule changes nothing there.
@@ -1274,10 +1274,21 @@ that runs out of depth is `nesting_too_deep` at the declaration of the type**
 visibility, or on the readers that come later.
 
 - The reader is one `Builder` for each constructor, as `Instantiate.ownCtor` and `Publish` have.
-  A reader of a whole type (`Contexts`, `Marker`, `Publish.payloadParams`, `Wire`) has the memo
-  entries of the constructors before, so it expands no alias that this reader does not expand,
-  and it runs out of depth only where this reader does. So each later reading with a hole has
-  this message.
+  It has no memo entry of an earlier constructor to stop it short. It shares an expansion as the
+  other readers do: it has a list for key-kind issues, which it discards, because `Builder.apply`
+  does not share an expansion that met such an issue.
+- The readers do not all share the same expansions (the memo entries of the constructors
+  before, a key-kind issue, a schema endpoint that one reader copies). So the rule does not rest
+  on "a later reader runs out of depth only where P2 did". Each later reader of a type of the
+  module that drops its reading or answers the safe side from it (`Contexts.readPayloads`,
+  `Marker`'s gate, `Publish.payloadParams`) notes its own reading at the same place
+  (`Context.noteDeepReading`). The notes at one place are one message.
+- `Wire` reads the constructors of types of other modules too, and it cannot put a message in
+  another module. It meets a hole as `err`. When a dependency of the module reported an error,
+  `Wire` says nothing about an `err`: the message is there, and nothing is built. When no
+  dependency reported one, it refuses the `err` as "an unresolved type", as before: that is
+  the backstop for a hole with no message. (`Wire` does not run in a module that reported an
+  error itself.)
 - The message is where `Publish` puts the message of a visible constructor, so the two are one
   message. `Instantiate.ownCtor` keeps its message at each use.
 - The constructor of a record alias is one of them. A public record alias too deep to read had
@@ -1300,8 +1311,9 @@ where master did not end:
   message at each use stays.
 - A `not_equatable` against a type with such a constructor does not show. The depth message is
   in its place. A worker message type of this kind gets the depth message and not
-  `worker_message_not_serializable` (measured on the `worker` test platform at 256 and 260
-  levels; at 250 levels, under the bound, nothing changes).
+  `worker_message_not_serializable`, in its module and in an importer (measured on the `worker`
+  test platform at 256 and 260 levels; at 250 levels, under the bound, nothing changes). Master
+  gave the importer `worker_message_not_serializable` and no depth message.
 
 Measured on the 28 forms and the 8 depths of the amendment of 2026-11-27 (master `a46fc93170`
 against the two amendments together): 143 of the 224 runs are equal byte for byte, each run at
@@ -1319,7 +1331,8 @@ No run loses a `nesting_too_deep`, and no run gains a message of another kind. A
 `check/bad/TooDeepCtorNoFollowOn` (256 deep) and `check/bad/AliasDiamondTooDeepUnused` (300
 deep) hold the rule. `blackbox_test.zig`'s "a constructor too deep to read has one message, at
 its type, and nothing follows from the hole" holds it across two modules, with the record and
-the build.
+the build. `platform_test.zig`'s "worker Wire says nothing about a type that its module
+reported as too deep to read" holds the worker message type in an importer.
 
 ### 7.5 Speculation (I14)
 
@@ -3634,7 +3647,7 @@ downstream of a message already written:
 | Producer | Why its `err` has a message |
 |---|---|
 | `TypeStore.resolved`'s guard | **removed** (it was the silent one) |
-| `Builder.read` past `max_depth`, and `Builder.apply` on an alias after it (§7.4, *amended 2026-11-27*: the read expands no more aliases) | sets `too_deep`; `readAnnotation` reports `nesting_too_deep`; P2 reports each constructor at the declaration of its type (`Module.noteDeepCtors`, §7.4 *amended 2026-12-03*), `Publish`'s reading of a visible constructor reports at the same place, and `Instantiate.ownCtor` reports at a use; `Contexts` (`null` → `poisoned`), `Marker`, `Publish.payloadParams` and `Wire` read the same arguments again, and P2's message is their cover |
+| `Builder.read` past `max_depth`, and `Builder.apply` on an alias after it (§7.4, *amended 2026-11-27*: the read expands no more aliases) | sets `too_deep`; `readAnnotation` reports `nesting_too_deep`; P2 reports each constructor at the declaration of its type (`Module.noteDeepCtors`, §7.4 *amended 2026-12-03*), `Publish`'s reading of a visible constructor reports at the same place, and `Instantiate.ownCtor` reports at a use; `Contexts` (`null` → `poisoned`), `Marker` and `Publish.payloadParams` read the same arguments again, and each notes its own reading at the same place (`Context.noteDeepReading`); `Wire` says nothing about an `err` when a dependency reported an error, and refuses it when none did |
 | `Builder.read`'s other tags, `named` with no type, `apply` at a wrong arity or inside its own expansion, `aliasBody` with no body | an earlier phase reported (unresolved name, parser placeholder, `wrong_type_arity`, `recursive_alias`, `import_cycle`, a parse error): the module is quiet, or the alias's module is a dependency with an error |
 | `Builder.named`, a private record schema's endpoint through another module's alias | the endpoint is read from the declaring module's plan (§11.5, *amended 2026-09-28*); `err` only when that module has no plan, which is when it had an error |
 | `Builder.schemaMember`, `InterfaceTerms`/`Schemes` readers (`.err` term, a scheme `none`, a depth past the writer's bound) | the dependency's message: its publisher reported the `<error>` (§14.1, *amended 2026-09-28*) or the depth (`nesting_too_deep` at the same bound); an index out of range is a malformed record, which no compiler-written interface is |

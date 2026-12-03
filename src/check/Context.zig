@@ -43,6 +43,10 @@ schemas: *Schema.State,
 /// reported once at the end of P8 (`Module.reportTooDeep`).
 too_deep: *std.ArrayList(TooDeep),
 key_errors: ?*std.ArrayList(KeyKinds.Issue) = null,
+/// A dependency of this module, at any distance, reported an error
+/// (`Module.Input.dependency_errors`): an `err` that this module meets with
+/// no message of its own has its message there (checker-v2.md §12.2).
+dependency_errors: bool = false,
 /// The run keeps the module's tables for `dump --stage=types`: each
 /// annotated declaration gets a reading of its annotation that nothing
 /// unifies, which the dump prints (`constrain/Decl.zig`'s `Member.display`).
@@ -124,6 +128,16 @@ pub fn noteTooDeep(cx: *const Context, region: Bir.Inst.Index, decl: ?u32) Error
 
 pub fn noteTooDeepAs(cx: *const Context, region: Bir.Inst.Index, decl: ?u32, what: TooDeep.What) Error!void {
     try cx.too_deep.append(cx.scratch, .{ .region = region, .decl = decl, .what = what });
+}
+
+/// For a reader of the constructors of declaration `decl` that drops what
+/// it read, or answers the safe side from it: whether `b` ran out of depth,
+/// noted at the declaration. `Module.noteDeepCtors` notes every constructor
+/// in P2, but the readers do not all share the same expansions, so each one
+/// notes its own reading too (checker-v2.md §7.4, *amended 2026-12-03*).
+pub fn noteDeepReading(cx: *const Context, b: *const Types.Builder, decl: Bir.DeclIndex) Error!bool {
+    if (b.too_deep) try cx.noteDeepDecl(decl);
+    return b.too_deep;
 }
 
 /// The instruction a `nesting_too_deep` about declaration `decl` points at:

@@ -207,8 +207,9 @@ fn importedGate(cx: *const Context, id: Types.TypeId) bool {
 /// Local type `t`'s payloads onto `stack`: a tagged endpoint's from its
 /// schema (`Schema.State`), a `type`'s constructor arguments read at
 /// generalised rank with fresh parameters (as `Publish.payloadParams`).
-/// False when the reader ran out of depth (`Types.Builder.too_deep`): the
-/// payloads then hold holes, and the caller must not conclude from them.
+/// False when the reader ran out of depth (`Types.Builder.too_deep`, noted
+/// at the declaration): the payloads then hold holes, and the caller must
+/// not conclude from them.
 fn pushPayloads(cx: *const Context, contexts: *Contexts, t: u32, stack: *std.ArrayList(Var)) Error!bool {
     const id = contexts.typeId(t);
     const entry = cx.types.entry(id);
@@ -227,7 +228,7 @@ fn pushPayloads(cx: *const Context, contexts: *Contexts, t: u32, stack: *std.Arr
             try stack.append(cx.gpa, try b.read(arg));
         }
     }
-    return !b.too_deep;
+    return !try cx.noteDeepReading(&b, entry.decl);
 }
 /// §11.4's walk over `v`, for an obligation raised at `region` whose
 /// question is `origin`'s. On `yes`, every flex it met gets the flag and a

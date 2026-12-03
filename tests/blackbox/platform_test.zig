@@ -1946,6 +1946,62 @@ test "worker Wire rejects function fields and native values" {
     }
 }
 
+// A worker message type that holds a type of another module, and that type
+// has a private constructor too deep to read: the diamond of aliases passes
+// the reader's bound at 256 levels (checker-v2.md §7.4). The module of the
+// type reports the depth at the declaration. The Wire check of the importer
+// reads the same constructor and meets the hole, and it adds no message: a
+// hole has one message, where it was made (§12.2). Before, the importer got
+// WORKER MESSAGE NOT SERIALIZABLE ("an unresolved type"), and no module had
+// the depth message.
+test "worker Wire says nothing about a type that its module reported as too deep to read" {
+    // PREPARE
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try writeWorkerPlatform(&w);
+    const arena = w.arena.allocator();
+    var source: std.ArrayList(u8) = .empty;
+    try source.appendSlice(arena, "type alias A0 a =\n    a\n\n\n");
+    for (1..257) |i| try source.print(arena, "type alias A{d} a =\n    A{d} (A{d} a)\n\n\n", .{ i, i - 1, i - 1 });
+    try source.appendSlice(arena, "type Hidden\n    = H (A256 Int)\n    | I Int\n\n\npub type T\n    = T Hidden\n    | B Int\n");
+    try w.write("Chain.beni", source.items);
+    try w.write("Main.beni",
+        \\import Page
+        \\import Worker
+        \\import Chain
+        \\
+        \\
+        \\worker : Worker.Program { t : Chain.T } String ⊤
+        \\worker = Worker.program { init = λ_ _ → ⊤, start = λ_ _ → ⊤, handle = λ_ _ _ → "ok" }
+        \\
+        \\
+        \\main : Page.Program
+        \\main = Page.program (λ_ →
+        \\    _ = Worker.open worker
+        \\    ⊤)
+        \\
+    );
+    // EXECUTE
+    const r = try w.run(&.{ "check", "--root=.", "--platform=platform", "Main.beni", "Chain.beni" });
+    const built = try w.run(&.{ "build", "--root=.", "--platform=platform", "--out=out", "Main.beni", "Chain.beni" });
+    // VERIFY OUTPUT AND SIDE EFFECTS
+    try testing.expectEqual(@as(u8, 1), r.exit_code);
+    try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{.{
+        .code = .nesting_too_deep,
+        .severity = .@"error",
+        .span = .{ .file = "Chain.beni", .start = .{ .line = 1030, .col = 10 }, .end = .{ .line = 1030, .col = 14 } },
+        .title = "NESTING TOO DEEP",
+        .message = "This type is nested more than 512 levels deep, which is more than I can\n" ++
+            "read.\n" ++
+            "\n" ++
+            "I gave up part way down, so I cannot check this declaration or anything\n" ++
+            "that uses it. Give the inner part a `type alias` of its own and write\n" ++
+            "that name here instead.\n",
+    }}), r.diagnostics);
+    try testing.expectEqual(@as(u8, 1), built.exit_code);
+    try testing.expect(!w.exists("out"));
+}
+
 test "worker Wire obligations survive generic helpers and warm interfaces" {
     for ([_]bool{ false, true }) |field_role| {
         // PREPARE
