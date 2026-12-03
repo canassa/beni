@@ -1,0 +1,13 @@
+-- The hint of `unkeyed_for` names a key the item has: over records with no
+-- `id` but a `String` field `slug` it is `keyed={.slug}` (13:14), the
+-- first such field by name.
+import Html exposing (Html)
+
+
+type alias Tag =
+    uses : List Int
+    slug : String
+
+
+pub view : List Tag → Html msg
+view tags = <For each={tags}>{λt → <p>{t.slug}</p>}</For>

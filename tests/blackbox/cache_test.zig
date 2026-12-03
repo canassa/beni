@@ -5189,8 +5189,8 @@ test "a view module re-checked against the cached vocabulary module reads it as 
 
 /// A two-module markup project for the cache scenarios: `Card` is a
 /// component, and `View` writes markup that calls it, with a `For` over
-/// records that says nothing about its keying — the `unkeyed_for` warning a
-/// cached entry must replay.
+/// records keyed by `id` and a raw `innerHTML` attribute — the
+/// `raw_markup_attribute` warning a cached entry must replay.
 fn writeMarkupProject(w: *World, card_class: []const u8) !void {
     var buffer: [512]u8 = undefined;
     try w.write("Card.beni", try std.fmt.bufPrint(&buffer,
@@ -5215,7 +5215,8 @@ fn writeMarkupProject(w: *World, card_class: []const u8) !void {
         \\view rows =
         \\    <ul>
         \\        <Card title="Rows" />
-        \\        <For each={rows}>{λr → <li onClick={Picked r.id}>{r.label}</li>}</For>
+        \\        <For each={rows} keyed={.id}>{λr → <li onClick={Picked r.id}>{r.label}</li>}</For>
+        \\        <p innerHTML={"<b>rows</b>"} />
         \\    </ul>
         \\
     );
@@ -5225,7 +5226,7 @@ test "a markup module installed from the cache replays its warning, and an edit 
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // `View`'s entry carries its `unkeyed_for` warning and its dispatch
+    // `View`'s entry carries its `raw_markup_attribute` warning and its dispatch
     // table, markup section included (checker-v2.md §25.7). Editing only
     // `Card`'s markup moves no interface hash (§25.8), so the warm run checks
     // `Card` alone, installs `View` from the cache, and must print what a run
@@ -5252,7 +5253,7 @@ test "a markup module installed from the cache replays its warning, and an edit 
     try testing.expectEqual(@as(u8, 0), warm.result.exit_code);
     try testing.expectEqualStrings(oracle.stderr, warm.result.stderr);
     try testing.expectEqualStrings(oracle.stdout, warm.result.stdout);
-    try testing.expect(std.mem.indexOf(u8, warm.result.stderr, "UNKEYED FOR") != null);
+    try testing.expect(std.mem.indexOf(u8, warm.result.stderr, "RAW MARKUP ATTRIBUTE") != null);
     // Every interface hash is the cold run's: the edit changed no type.
     try testing.expectEqualStrings(cold.result.stdout, warm.result.stdout);
     try testing.expectEqual(@as(u64, 1), warm.counters.checked);

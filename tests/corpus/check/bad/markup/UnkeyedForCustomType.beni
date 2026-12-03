@@ -1,0 +1,16 @@
+-- `unkeyed_for`: a custom type is not a simple value, even one whose
+-- constructors hold nothing (14:10), and neither is a `Maybe Int` (15:10).
+import Html exposing (Html)
+
+
+type Colour
+    = Red
+    | Green
+
+
+pub view : List Colour, List (Maybe Int) → Html msg
+view colours maybes =
+    <div>
+        <For each={colours}>{λc → <p>x</p>}</For>
+        <For each={maybes}>{λm → <p>x</p>}</For>
+    </div>

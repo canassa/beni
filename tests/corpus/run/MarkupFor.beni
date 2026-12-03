@@ -1,6 +1,7 @@
 -- `For` (language.md §11.9) through `ssr` (backend.md §15.6): a list is a
 -- map and a join, the fallback when it is empty, whatever the keying mode —
--- by key, by position and by reference render the same string. Every row
+-- by key, by position and by reference (over the `String` names,
+-- the only items by reference is left to) render the same string. Every row
 -- shape: a lambda whose body is markup, after a `let` it opens and with its
 -- item destructured; a lambda of two parameters, whose second is the
 -- position; a lambda whose body is not markup; a function; a placeholder
@@ -43,7 +44,7 @@ view prefix rows names =
             <For each={names} keyed={False}>{λname position → <li>{position} {name}</li>}</For>
         </ol>
         <ol>
-            <For each={rows} keyed>
+            <For each={rows} keyed={.id}>
                 {λrow → if row.id > 1 then <b>{row.label}</b> else <i>{row.label}</i>}
             </For>
         </ol>

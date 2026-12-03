@@ -1184,7 +1184,7 @@ choice, lowering takes the smallest reading, and these are they:
   between them is not a child, so the hole may sit on a line of its own.
 - **A form's `each`, `when` and `fallback`** are ordinary values whatever their spelling: a bare
   name is the prelude's `True`, a quoted value its decoded string. `keyed` is read by shape as the
-  paragraph above says; bare `keyed` is `True`.
+  paragraph above says; bare `keyed` is `True`. Whether `True` or no `keyed` is allowed is the checker's, from the item's type (`language.md` §11.9, amended 2026-12-03).
 - **A component's callee**: `<Card>` and `<Ui.Card>` resolve to that module's `view`, `<Card.header>`
   to the member; a module name that is no import is `unknown_module_alias`, worded for a component.
 - **`dump --stage=bir`** prints text and constants in double quotes with `"`, `\`, `\n`, `\r`, `\t`,

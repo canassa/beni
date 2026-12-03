@@ -1,0 +1,14 @@
+-- `unkeyed_for` (language.md §11.9, an error since 2026-12-03): a `For`
+-- over records with no `keyed` is refused at its tag (14:15). The message
+-- names the two modes left, by key and by position, and hints a key the
+-- record has, `keyed={.id}`.
+import Html exposing (Html)
+
+
+type alias Todo =
+    id : Int
+    label : String
+
+
+pub view : List Todo → Html msg
+view todos = <For each={todos}>{λt → <p>{t.label}</p>}</For>

@@ -199,7 +199,7 @@ decl_scheme: []const Var.Optional = &.{},
 own_values: []const OwnValue = &.{},
 /// The root package's informational warnings are emitted in this module:
 /// `ambiguous_method_receiver` (static-dispatch-spike.md §10.9), and
-/// `unkeyed_for` and `raw_markup_attribute` (checker-v2.md §25), "on by
+/// `raw_markup_attribute` (checker-v2.md §25), "on by
 /// default for the root package only" (language.md §10). False in a core
 /// or a platform module, whose cache key does not carry the switch.
 informational: bool = false,

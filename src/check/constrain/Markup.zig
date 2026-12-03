@@ -416,10 +416,10 @@ const Walker = struct {
         };
         if (f.row != Bir.none_extra) try w.rowFunction(@fromBackingInt(@intCast(f.row)), a, is_for);
         // Whether the item is a primitive-`eq` type, which the record says,
-        // and which a `For` that does not say how it is keyed is warned
-        // about in a module of the root package.
-        const warn = is_for and f.mode == .absent and g.cx.graph.modulePackage(g.cx.module) == .app;
-        try w.obligation(.item, w.inst, &.{a}, @backingInt(at) | if (warn) Obligations.markup_flag else 0);
+        // and which a `For` keyed by reference, written or by default, is
+        // refused over when it is not (language.md §11.9), in every package.
+        const refuse = is_for and (f.mode == .absent or f.mode == .literal_true);
+        try w.obligation(.item, w.inst, &.{a}, @backingInt(at) | if (refuse) Obligations.markup_flag else 0);
     }
 
     /// A row function: a lambda meets `a -> H m`, or `a, Int -> H m` in a

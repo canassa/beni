@@ -1,0 +1,6 @@
+-- `unkeyed_for`: a tuple is not a simple value, even of numbers (6:16).
+import Html exposing (Html)
+
+
+pub view : List (Int × Int) → Html msg
+view points = <For each={points}>{λp → <p>x</p>}</For>

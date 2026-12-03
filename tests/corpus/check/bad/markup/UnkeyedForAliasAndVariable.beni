@@ -1,0 +1,25 @@
+-- `unkeyed_for` reads an alias through to what it names: `Name` is a
+-- `String`, so its `For` is accepted, and `Entry` is a record, so its
+-- `For` is refused (20:10). A variable that is not `number` is refused
+-- too (25:23), because at a use it may be a record.
+import Html exposing (Html)
+
+
+type alias Name =
+    String
+
+
+type alias Entry =
+    id : Int
+
+
+pub view : List Name, List Entry → Html msg
+view names entries =
+    <div>
+        <For each={names}>{λn → <p>{n}</p>}</For>
+        <For each={entries}>{λx → <p>x</p>}</For>
+    </div>
+
+
+pub list : List a, (a → Html msg) → Html msg
+list items row = <ul><For each={items}>{row}</For></ul>

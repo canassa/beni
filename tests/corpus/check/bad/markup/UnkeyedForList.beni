@@ -1,0 +1,8 @@
+-- `unkeyed_for`: a list is not a simple value, so a `For` over lists with
+-- no `keyed` is refused (8:14). It has no field to key by, so the hint is
+-- a key function.
+import Html exposing (Html)
+
+
+pub view : List (List Int) → Html msg
+view rows = <For each={rows}>{λr → <p>x</p>}</For>

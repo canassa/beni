@@ -6,8 +6,8 @@
 -- moves the first and last rows' own nodes, and a new label patches the
 -- row's text in place. By position, row `k`
 -- keeps its nodes whatever item is there, so the typed text stays where
--- it was and shows beside another item — what the `unkeyed_for` warning
--- is about. Items that share a key are all rendered, matched by their rank
+-- it was and shows beside another item — the mode left over records.
+-- Items that share a key are all rendered, matched by their rank
 -- among the ones with that key.
 import Browser
 import Html exposing (Html)
