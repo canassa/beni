@@ -4,15 +4,18 @@
 //!
 //! ```
 //! "BENIKEY\x00"           8       magic
-//! key_version: u32                6 — core_surface over the implicit core
-//!                                 modules (5: no checker id; 4: `v2` checks core;
+//! key_version: u32                7 — text imports in source_hash (6:
+//!                                 core_surface over the implicit core
+//!                                 modules; 5: no checker id; 4: `v2` checks core;
 //!                                 3: the checker id; 2: the cutoff)
 //! build_id: [16]u8                the compiler build id (`src/build_id.zig`),
 //!                                 the compiler-identity component
 //! package: u8                     SourceStore.Package — app, core or platform
 //! name_len: u32, name             the DOTTED module name ("Json.Decode"), UTF-8
 //! options_len: u32, options       the canonical option string, below
-//! source_hash: [16]u8             over the module's source bytes
+//! source_hash: [16]u8             over the module's source bytes, and over
+//!                                 its text imports' paths and bytes when
+//!                                 it has any (`textSourceHash`)
 //! sibling_hash: [16]u8            over its sibling .js, or 16 zero bytes when
 //!                                 it declares no `foreign`
 //! core_surface: [16]u8            over the implicit core modules' sorted
@@ -112,7 +115,10 @@ pub const magic = "BENIKEY\x00";
 /// **6** (`fast-compiler.md` §8, amended 2026-10-01): `core_surface` is over
 /// the implicit core modules (`Graph.implicit_core`) rather than all of core,
 /// because a build checks only the core modules it reaches.
-pub const key_version: u32 = 6;
+/// **7** (`fast-compiler.md` §8, amended 2026-12-03): a module with a
+/// compile-time text import (`language.md` §5.5) hashes its text files into
+/// `source_hash` (`textSourceHash`).
+pub const key_version: u32 = 7;
 
 /// The first recipe: an import contributes its own KEY, and the
 /// core term is `core_epoch` over core's keys. **Nothing is stored under it.**
@@ -610,7 +616,7 @@ fn ownTermsOf(
         .package = module.package,
         .name = interner.slice(module.name),
         .options = option_text,
-        .source_hash = iface_bytes.hash(store.bytes(file)),
+        .source_hash = try textSourceHash(scratch, store.bytes(file), artifacts.bir(file)),
         .sibling_hash = try siblingHash(scratch, store, artifacts, options, file),
     });
     return bytes.toOwnedSlice(gpa);
@@ -972,4 +978,21 @@ test "a sibling that grows or shrinks while it is read hashes as its whole conte
         fs_read.StaleStat.reported = size;
         try testing.expectEqual(want, try siblingFileHash(testing.allocator, io, &.{}, sibling_path));
     }
+}
+
+/// Syntax-only frontend cache entries can survive asset edits; checked entries
+/// cannot. Hash fixed-width content hashes in declaration order, without cwd paths.
+fn textSourceHash(scratch: Allocator, source: []const u8, bir: *const Bir) Allocator.Error!iface_bytes.Hash {
+    const source_hash = iface_bytes.hash(source);
+    var parts: std.ArrayList(u8) = .empty;
+    defer parts.deinit(scratch);
+    for (bir.decls) |decl| {
+        const path = decl.text_import.unwrap() orelse continue;
+        if (parts.items.len == 0) try parts.appendSlice(scratch, &source_hash);
+        const p = bir.instData(path);
+        const b = bir.instData(decl.body.unwrap().?);
+        try parts.appendSlice(scratch, &iface_bytes.hash(bir.string_bytes[p.lhs..][0..p.rhs]));
+        try parts.appendSlice(scratch, &iface_bytes.hash(bir.string_bytes[b.lhs..][0..b.rhs]));
+    }
+    return if (parts.items.len == 0) source_hash else iface_bytes.hash(parts.items);
 }

@@ -1280,6 +1280,13 @@ all land in it, except `Schema`'s well-known types, which only a construct that 
 as any import's is. `reads.zig`'s covered-read self-check now covers exactly that set, so a read
 outside it fails the safe build that every test runs, rather than being argued.
 
+*Amended 2026-12-03 (`language.md` §5.5): `key_version` 7.* A module with a compile-time text
+import has one more input than its source bytes, the bytes of each file it imports as text, so its
+`source_hash` term is a hash of the source hash followed by, per text import in declaration order,
+the hash of the path as written and the hash of the file's bytes. A module with no text import keeps
+the old term. The bump keeps a key from either recipe from ever equalling one from the other, under a
+pinned `--cache-build-id` as well.
+
 **The dependency digest is a SECOND hash per module, and it is deliberately not part of the
 interface hash.** Its bytes are `checker.md` §7. It carries what a dependent reads about a module
 that the record does not say, and it is separate for the reason §8.1's purity rule gives: adding a
@@ -2012,3 +2019,11 @@ that the wrong order costs a 30,000-line refactor (01 §7).
    function of that plus the package privilege bits and the module name.*
 5. **Mutual-recursion stack safety** (§9.4). Trampolining costs the common case; leaving it unfixed
    is a real cliff for idiomatic ML code. Defer, but don't forget.
+
+**Compile-time text imports (2026-10-30).** Compile-time text imports (language.md §5.5): the frontend cache is syntax-only
+and records paths with unresolved bodies (artifact version 31). Each run reads
+assets again before checking. A module with text imports replaces its source-hash
+term with a hash of the source hash followed by fixed-width path and content
+hashes in declaration order. Paths in this recipe are source literals, never
+cwd-dependent absolute names. Other modules retain their existing source-hash
+recipe. Asset errors make a module uncacheable like other reported errors.

@@ -1325,6 +1325,17 @@ restart.
 a `"build"."data"` also watches its data program's `"paths"`, by the endings above, and every file
 under its `"inputs"`, whatever the ending.
 
+*Added 2026-12-03* (`language.md` §5.5): a build also watches the file of every compile-time
+text import its sessions read from the file system, whatever its ending, including one that was
+missing — its creation is a change. A text import names one file and is never walked as a
+directory; one read from a package embedded in the compiler is in the binary and is not watched.
+The set is the last build's, so a text import a build adds is watched from the next poll. **The
+state a build answers is the state before it**: the trees are polled before the build starts, and
+each text import is stat'ed by the session before it reads the bytes. An edit made while a build
+runs therefore triggers one more build, within the limit every watched file has: the state is
+size and modification time, so a rewrite of the same size inside one tick of the file system's
+clock is not seen. A text import that a build adds or drops triggers none.
+
 **What it prints.** Every build prints exactly what a one-shot build prints — diagnostics on stderr
 in the chosen `--diagnostics` form, one render per build — followed by **one status line on stdout**:
 `beni: built in <n> ms` or `beni: build failed; waiting for changes`. The one-shot build's "a
@@ -2298,3 +2309,12 @@ Each test now has the same 120-second hang guard; performance is checked outside
 `.agents/skills/beni/` is a later decision. There is no `beni skill uninstall`: the installed
 copy is one directory, and `rm -r <dir>/beni` removes it. The command writes nothing under a
 home directory on its own.
+
+**Compile-time text imports (2026-10-30).** Compile-time text imports (language.md §5.5) retain their literal path and type in
+the import AST. Lowering declares a private value and stores a separate path
+instruction in `Bir.Decl.text_import`. Frontend artifact version 31 serializes
+that metadata and an empty string body. After frontend cache load/store, Session
+loads each text file before graph checking, reports input failures at the literal,
+and fills the ordinary string body. `build --watch` receives explicit paths, each with the
+`stat` taken before its read, from all source sessions, including data programs and failed reads
+(§10.3).

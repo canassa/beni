@@ -1,0 +1,1 @@
+[{"code":"text_import_failed","severity":"error","span":{"file":"tests/corpus/check/bad/TextImportMissing.beni","start":{"line":3,"col":8},"end":{"line":3,"col":29}},"title":"CANNOT IMPORT TEXT","message":"I cannot find the file './no-such-file.wgsl'. The path is relative to the folder\nof this file."}]

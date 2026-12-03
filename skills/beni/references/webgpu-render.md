@@ -196,6 +196,9 @@ draw device target =
     Ok encoded.commands
 ```
 
+A longer shader can stay in its own file: `import "./triangle.wgsl" as wgsl : String` reads it when
+the program is compiled (`project.md`, *Text files*). The compiler does not check the WGSL.
+
 ## Images, videos and canvases
 
 1. **Copy a source into a texture with `Gpu.Queue.copyExternalImageToTexture`.** The source is a
@@ -250,5 +253,5 @@ copy device bitmap width height =
     Ok texture
 ```
 
-Sources: `docs/design/webgpu.md` §4, §6.1–§6.3, §8 (*As built — S5*);
+Sources: `docs/design/webgpu.md` §4, §6.1–§6.3, §8 (*As built — S5*); `docs/design/language.md` §5.5;
 `docs/design/research/webgpu-errors.md` §3, §5, §6; the modules' doc comments.

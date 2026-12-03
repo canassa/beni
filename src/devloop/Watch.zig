@@ -73,24 +73,34 @@ pub fn run(
     var watched: Watched = .init(gpa, io, build);
     defer watched.deinit();
 
-    var digest = watched.digest();
-    const first = buildOnce(gpa, io, stdout, stderr, options, build, hook);
+    var watch_options = options;
+    watch_options.text_dependencies = .{ .allocator = gpa, .list = &watched.text_assets };
+    // The digest a build answers is the one taken BEFORE it: the trees
+    // here, the text imports as the build stat'ed them before reading
+    // them. An edit during a build therefore triggers another one, and
+    // the text imports a build adds or drops trigger none.
+    var trees = watched.treeDigest();
+    const first = buildOnce(gpa, io, stdout, stderr, watch_options, build, hook);
+    var digest = trees.with(watched.recordedAssets()).final();
     if (first == 2) return 2;
     // A first build may have created `--out`: nothing changes for the
     // digest, which never looks inside it.
     while (true) {
         if (sleepOrStop(io, build.poll_interval_ms)) return 0;
-        var next = watched.digest();
+        trees = watched.treeDigest();
+        var next = trees.with(watched.currentAssets()).final();
         if (next == digest) continue;
         // The debounce: one more interval in which nothing moved.
         while (true) {
             if (sleepOrStop(io, build.poll_interval_ms)) return 0;
-            const again = watched.digest();
+            trees = watched.treeDigest();
+            const again = trees.with(watched.currentAssets()).final();
             if (again == next) break;
             next = again;
         }
-        digest = next;
-        _ = buildOnce(gpa, io, stdout, stderr, options, build, hook);
+        watched.clearTextAssets();
+        _ = buildOnce(gpa, io, stdout, stderr, watch_options, build, hook);
+        digest = trees.with(watched.recordedAssets()).final();
     }
 }
 
@@ -145,6 +155,8 @@ const Watched = struct {
     arena: std.heap.ArenaAllocator,
     /// Recursive roots.
     trees: []const []const u8,
+    /// The last build's text imports (`language.md` §5.5).
+    text_assets: std.ArrayList(Session.TextDependency) = .empty,
     /// A data program's `"inputs"` (`prerender.md` §8.8): every file below
     /// each, whatever its ending.
     inputs: []const []const u8 = &.{},
@@ -181,19 +193,57 @@ const Watched = struct {
         return w;
     }
 
+    fn clearTextAssets(w: *Watched) void {
+        for (w.text_assets.items) |dep| w.gpa.free(dep.path);
+        w.text_assets.clearRetainingCapacity();
+    }
+
     fn deinit(w: *Watched) void {
+        w.clearTextAssets();
+        w.text_assets.deinit(w.gpa);
         w.arena.deinit();
     }
 
-    fn digest(w: *Watched) u64 {
+    /// The build's paths, the data program's inputs and the project root.
+    fn treeDigest(w: *Watched) Accumulator {
         var acc: Accumulator = .{};
         for (w.trees) |tree| w.walk(&acc, tree, true, false);
         for (w.inputs) |input| w.walk(&acc, input, true, true);
         w.walk(&acc, w.root, false, false);
-        return acc.sum +% acc.count *% 0x9e3779b97f4a7c15;
+        return acc;
     }
 
-    const Accumulator = struct { sum: u64 = 0, count: u64 = 0 };
+    /// The last build's text imports as it stat'ed them before reading.
+    /// A text import names a file, never a directory to walk; one that
+    /// could not be stat'ed counts as absent, so its creation is a change.
+    fn recordedAssets(w: *const Watched) Accumulator {
+        var acc: Accumulator = .{};
+        for (w.text_assets.items) |dep| if (dep.stat) |stat| add(&acc, dep.path, stat);
+        return acc;
+    }
+
+    /// The same files as they are now.
+    fn currentAssets(w: *const Watched) Accumulator {
+        var acc: Accumulator = .{};
+        for (w.text_assets.items) |dep| {
+            const stat = Io.Dir.cwd().statFile(w.io, dep.path, .{}) catch continue;
+            add(&acc, dep.path, stat);
+        }
+        return acc;
+    }
+
+    const Accumulator = struct {
+        sum: u64 = 0,
+        count: u64 = 0,
+
+        fn with(a: Accumulator, b: Accumulator) Accumulator {
+            return .{ .sum = a.sum +% b.sum, .count = a.count + b.count };
+        }
+
+        fn final(a: Accumulator) u64 {
+            return a.sum +% a.count *% 0x9e3779b97f4a7c15;
+        }
+    };
 
     /// Add `path` — a file, or a directory read `recursive`ly or one level
     /// deep — to `acc`. Anything that cannot be read counts as absent: a

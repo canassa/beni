@@ -139,7 +139,9 @@ pub const magic = "BENIFE\x00\x00";
 /// 29 (2026-11-04): remove the unreachable star_in_type parse construct.
 /// 30 (2026-11-05): `^^` (language.md §6.5) — `Token.Tag` gained
 /// `op_caret_caret` and `Ast.Node.Tag` `int_pow`, which shifted later tags.
-pub const format_version: u32 = 30;
+/// 31 (2026-12-03): a declaration row retains its compile-time text import
+/// path (`language.md` §5.5), one more word.
+pub const format_version: u32 = 31;
 
 /// The sections, in this order and no other (`fast-compiler.md` §8).
 ///
@@ -896,7 +898,8 @@ test "the row encoder's widths are the structures', with the padding gone" {
     // 110 since it carries the v2 column, two words, and the type word.
     // 118 since it carries its spread chains' range, two words.
     // 122 since it carries its raised ownership summary size, one word.
-    try testing.expectEqual(@as(u32, 122), rowBytes(Bir.Decl));
+    // 126 since it carries its text import path, one word.
+    try testing.expectEqual(@as(u32, 126), rowBytes(Bir.Decl));
     // 21 since a constructor carries its `failure` mark.
     try testing.expectEqual(@as(u32, 21), rowBytes(Bir.Ctor));
     try testing.expectEqual(@as(u32, 9), rowBytes(Bir.Ref));

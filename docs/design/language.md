@@ -310,6 +310,7 @@ alternatives. Layout constraints from §4 are implicit in every rule.
 Module      := ModuleDoc? Import* Decl*
 
 Import      := 'import' qualified_upper_or_upper ('as' upper_ident)? Exposing?
+             | 'import' StringLiteral 'as' lower_ident ':' TypeExpr
 Exposing    := 'exposing' '(' Exposed (',' Exposed)* ')'
 Exposed     := lower_ident | upper_ident
 
@@ -677,6 +678,49 @@ normative delta is [`schema.md`](schema.md) §2–§4: the schema is the defined
 thing, its types are `User.Type` and `User.Encoded`, and explicit exposure brings
 only `User`. Its open choices are listed first; no schema syntax has landed.
 The diagnostic additions at the end of §10's catalogue are specified there in §8.
+
+### 5.5 Compile-time text imports (2026-10-30)
+
+`import "./shaders/triangle.wgsl" as triangleSource : String` binds a private,
+ordinary String value. The path is a non-interpolated, single-line string literal
+with the normal string escapes. The alias is a lower identifier; both `as` and
+the annotation are required. No `exposing` clause is accepted. This is a text
+loader, with no WGSL parsing, validation or minification.
+
+The compiler resolves the path relative to the importing source file's directory,
+including sources in dependency packages. Absolute paths are accepted under the
+same host filesystem rules as other compiler inputs. Empty paths and paths with a
+NUL byte are errors. The file must be strictly valid UTF-8: malformed sequences,
+overlong encodings, surrogate encodings and code points above U+10FFFF are rejected.
+The entire decoded text is preserved: a UTF-8 BOM is U+FEFF in the value; CRLF,
+trailing newlines, NUL, tabs and non-BMP characters are unchanged. There is no runtime
+filesystem access or fetch. The annotation uses ordinary type resolution and must
+check against the String value, just as an ordinary annotated string definition
+does. The binding follows normal value collision and shadowing rules; it grants no
+JavaScript privilege. It cannot be made public directly; a public ordinary binding
+may refer to it.
+
+All imports are checked and read even when the binding is unreachable. Missing,
+unreadable and invalid UTF-8 files produce diagnostics at the import, exit 1, and
+no output. Allocation failure remains an ordinary compiler failure. The frontend
+artifact retains the decoded path and source token, with an unresolved empty
+string body. Every build/check reloads the asset before checking: the checked
+module key includes its contents, while the syntax-only frontend cache remains
+reusable after asset edits. Dependency interfaces change only when their public
+surface changes. Text values use the ordinary JavaScript string emitter and DCE;
+an unused binding contributes no emitted text. Source maps point at the import,
+not into the asset. The project watcher tracks the explicit asset paths (including
+missing paths), updates them after each build, and rebuilds for edits/deletions or
+creation without treating unrelated files with arbitrary extensions as inputs.
+
+**Text in embedded packages (§5.5).** A relative text import in a module
+embedded in the compiler reads the bytes shipped with that compiler (including
+source files), never a same-named app file. The resolved path is looked up in
+every package the compiler ships, core and each platform layer, as a directory
+package's `..` may reach a neighbour. A missing packaged
+asset is a text-import diagnostic. Directory packages and directory overrides
+read their files normally. Absolute imports explicitly name host files. Text
+and the other strings in one module must fit the BIR 32-bit storage limit.
 
 ## 6. Expression details
 
@@ -1745,6 +1789,7 @@ prerender_needs_origin  invalid_route
 prerender_needs_data  prerender_data_failed  prerender_data_invalid  prerender_data_ignored
 comparison_changes_value
 srcdoc_without_sandbox
+text_import_failed
 ```
 
 **Two of these codes have two sources.** `refutable_let_pattern` and `refutable_parameter_pattern`
@@ -1797,6 +1842,7 @@ name the constructors that are missing. `nesting_too_deep` is shared the same wa
 | `prerender_needs_data`, `prerender_data_failed`, `prerender_data_invalid`, `prerender_data_ignored` | build-time data of prerendered pages | the line before the last, appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §8 and §9 (slice P4). `build`'s: a program that says `Browser.prerenderData` in a project whose `beni.json` names no `"build"."data"`, against that file at `1:1`; a data program whose body gave `Err`, threw, gave a value its schema cannot encode, or ended without its records, at its `main`; a page's text the site's schema cannot decode, at the `Browser.prerenderData` call; and, the one warning, a `"build"."data"` a `main` that does not say `Browser.prerenderData` leaves unused, against `beni.json` |
 | `comparison_changes_value` | the ownership checker, for comparisons | the last line, appended on 2026-10-31, never inserted, with [`ownership-requirements.md`](ownership-requirements.md) R-5.13.1 and [`ownership-v2.md`](ownership-v2.md) §2.13.13 item 13. The checker's, an `error`, where the ownership codes are, and today only under the hidden `--ownership=v2`: a type's `eq` or `compare`, `pub` or not, that changes a value it is handed, at the write, or calls a function that does, at the call. `==`, `<` and everything that sorts or looks up call a comparison and expect it to change nothing, so this is a rule of the language, never a limit of the checker |
 | `srcdoc_without_sandbox` | markup again | the last line, appended on 2026-11-05, never inserted, with the owner's decision (Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2) that the `html` vocabulary declares `srcdoc` on `iframe` (§11.5). The checker's, an `error`, at the name of a typed `srcdoc`: the same element writes no `sandbox`, a `sandbox` whose value is not a constant, or a constant `sandbox` with the token `allow-same-origin`. The frame's document would then run with the page's origin, and its scripts could read and change the page. The message says which of the three it is and writes a constant `sandbox` as the fix |
+| `text_import_failed` | compile-time text imports | the last line, appended on 2026-12-03, never inserted, with §5.5. The session's, an `error`, at the import's path literal: the path is empty or holds a NUL byte, the file cannot be read, it is not valid UTF-8, or an embedded package does not ship it. The message says which, and names the path as written |
 
 > **Checker v2 (2026-09-24).** `method_needs_annotation` is retired as an ordering refusal by the owner's
 > decision that an own untyped method is checked at its use. A use of a module's own untyped method checks that method's group nested at the moment

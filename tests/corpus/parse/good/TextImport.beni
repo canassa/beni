@@ -1,0 +1,7 @@
+-- A text import dumps its path and its type as children of the import,
+-- each on its own line (language.md §5.5).
+import "./shader.wgsl" as shader : String
+
+
+x : String
+x = shader

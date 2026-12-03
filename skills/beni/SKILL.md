@@ -113,12 +113,12 @@ Open the file your task needs.
   `"build"."origin"`, `{{view}}` and `{{title}}`, what must be pure.
 - `references/routing.md` — `Tea.document`, `Tea.application`, `Browser.Navigation` and their limits on
   `browser-inline`.
-- `references/websocket.md` — the `WebSocket` module: the shared operations, a server on `node` with
+- `references/websocket.md` — `WebSocket`: the shared operations, a server on `node` with
   `listenWith`, `accept` and `refuse`, and a page on `browser-tea` with `listen` and `send`.
 - `references/webgpu.md`, `references/webgpu-render.md` — WebGPU in a page.
 - `references/child-process.md` — `ChildProcess.run` on `node`: no shell; output, status, `cwd`,
   `env`, `stdin`, errors, cancellation.
-- `references/project.md` — `beni.json`, `beni new`, the output tree, `beni serve`.
+- `references/project.md` — `beni.json`, `beni new`, text files, the output tree, `beni serve`.
 - `references/ownership-words.md` — the ownership words core and platform packages write,
   `misplaced_ownership_word`, and `@ownership_summary_size`.
 - `references/cli.md` — every command and flag of `beni help`, the exit codes, `--diagnostics=json`.
