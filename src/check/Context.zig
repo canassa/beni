@@ -44,8 +44,8 @@ schemas: *Schema.State,
 too_deep: *std.ArrayList(TooDeep),
 key_errors: ?*std.ArrayList(KeyKinds.Issue) = null,
 /// A dependency of this module, at any distance, reported an error
-/// (`Module.Input.dependency_errors`): an `err` that this module meets with
-/// no message of its own has its message there (checker-v2.md §12.2).
+/// (`Module.Input.dependency_errors`), so nothing is built: an `err` that
+/// this module meets needs no message of its own (checker-v2.md §12.2).
 dependency_errors: bool = false,
 /// The run keeps the module's tables for `dump --stage=types`: each
 /// annotated declaration gets a reading of its annotation that nothing

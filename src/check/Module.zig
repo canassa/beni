@@ -581,6 +581,9 @@ pub fn check(in: Input) Error!Check.Counters {
     } else .empty;
     try reportKeyErrors(&report, key_errors.items, &reported_keys);
     if (in.roundtrip_dispatch) try roundtripPlan(in, &report);
+    // A depth that a reader notes after P8's report gets no message. P2
+    // notes every constructor first (§7.4), so such a note repeats one.
+    if (std.debug.runtime_safety) assertDeepNotesReported(too_deep.items, reported_deep.items);
     if (in.profile) |p| p.end(in.tid, p9_token.?, .finish, file.int(), 0);
 
     // A declaration with no body shows its scheme.
@@ -959,6 +962,7 @@ fn noteDeepCtors(cx: *const Context) Error!void {
     // does not share one that met a key-kind issue).
     var issues: std.ArrayList(KeyKinds.Issue) = .empty;
     defer issues.deinit(cx.scratch);
+    // `noted` only saves readings: two notes at one place are one message.
     var noted: ?Bir.DeclIndex = null;
     for (bir.ctors) |c| {
         if (c.args_start == c.args_end or noted == c.decl) continue;
@@ -991,6 +995,16 @@ fn reportTooDeep(report: *Report, notes: []Context.TooDeep, reported: *std.Array
     }
     report.at(null);
     std.mem.sort(Bir.Inst.Index, reported.items, {}, regionLessThan);
+}
+
+/// Every note of a type too deep to read has its message: a reader that
+/// runs after the last `reportTooDeep` may note a place again, never a new
+/// one. Safety builds only, as `assertErrorsReported` is.
+fn assertDeepNotesReported(notes: []const Context.TooDeep, reported: []const Bir.Inst.Index) void {
+    for (notes) |note| {
+        if (std.sort.binarySearch(Bir.Inst.Index, reported, note.region, regionOrder) != null) continue;
+        std.debug.panic("a type too deep to read was noted after the last report, so it has no message (checker-v2.md §7.4)", .{});
+    }
 }
 
 fn noteLessThan(_: void, a: Context.TooDeep, b: Context.TooDeep) bool {

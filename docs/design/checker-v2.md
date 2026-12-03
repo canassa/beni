@@ -1285,10 +1285,14 @@ visibility, or on the readers that come later.
   (`Context.noteDeepReading`). The notes at one place are one message.
 - `Wire` reads the constructors of types of other modules too, and it cannot put a message in
   another module. It meets a hole as `err`. When a dependency of the module reported an error,
-  `Wire` says nothing about an `err`: the message is there, and nothing is built. When no
-  dependency reported one, it refuses the `err` as "an unresolved type", as before: that is
-  the backstop for a hole with no message. (`Wire` does not run in a module that reported an
-  error itself.)
+  `Wire` says nothing about an `err`: an error is there, and nothing is built. For a type too
+  deep to read, that error is the depth message of the module of the type. When no dependency
+  reported one, `Wire` refuses the `err` as "an unresolved type", as before: that is the
+  backstop for a hole with no message. (`Wire` does not run in a module that reported an error
+  itself. A module with an error is checked again in each run, and not read from the cache, so
+  its importer always knows the error.)
+- No reader notes a new place after the last report of P8: a safety build asserts it
+  (`Module.assertDeepNotesReported`).
 - The message is where `Publish` puts the message of a visible constructor, so the two are one
   message. `Instantiate.ownCtor` keeps its message at each use.
 - The constructor of a record alias is one of them. A public record alias too deep to read had
