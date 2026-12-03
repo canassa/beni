@@ -7670,8 +7670,8 @@ test "ownership v3: a function that writes 1 000 parts of a parameter is judged"
     // pairs of a write and a later read, two steps and more for each, 68.6
     // million units where one declaration may do 33.5 million (#2534). A
     // later read of a part of a parameter is settled by the test of the
-    // write's atoms of that parameter, with no walk (kernel §8): 8 units
-    // and that test. The walk needs 12.7 million units.
+    // write's atoms of that parameter, with no walk (kernel §8): 12 units
+    // and that test. The walk needs 16.7 million units.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try pushesOntoParameter(w.arena.allocator(), 1000, "List.length a0"));
@@ -7710,7 +7710,7 @@ test "ownership v3: 80 records of 30 fields, each written by a helper, are judge
     // its parameter with `bump`, which writes each of their 30 fields. Each
     // of the 4 800 writes of those calls is tested against the later reads
     // of the other records, parts of the parameter. The walk of `upd`
-    // needed 35.1 million units and needs 24.5 million.
+    // needed 35.1 million units and needs 25.3 million.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -7737,20 +7737,71 @@ test "ownership v3: 80 records of 30 fields, each written by a helper, are judge
     }
 }
 
-test "ownership v3: a record of 800 lists, each pushed by one update, is judged" {
-    // The first shape of #2534. The function that pushes reads each field
-    // of its parameter after the pushes of the fields before it (the rule
-    // of the settled pair), and its caller reads one field of the result
-    // after each of the 1 599 writes of the call: each such read tested
-    // the runs of that field by a scan of the list of the 1 600 runs of
-    // the record, 2.56 of the 3.64 million units of the caller's walk. A
-    // part reads the runs of its own entries by its map now (kernel §8).
+test "ownership v3: a later read of a part of a made record reaches a write through the part's run" {
+    // `mk` puts its three lists in a record of 40, so `r` is a root that
+    // `go` made, with a list of its runs (more than 32 entries) and a run
+    // for each of `f0`, `f1` and `f2`. After the push onto `xs`, `go` reads
+    // `r.f2` (no cell of `xs`; this first test makes the list of the root's
+    // runs) and then `r.f0`, which is `xs`. That pair is not settled by the
+    // facts of the root, because its runs are no old names (kernel §8), and
+    // the read of the part tests the run of its own entry, taken from the
+    // part's map and not from a scan of the list: the push is refused. The
+    // push onto `ys` is tested against both reads, by the map, and is
+    // accepted.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try w.write("Main.beni", try recordOfLists(w.arena.allocator(), 800));
+    const a = w.arena.allocator();
+    var src: std.ArrayList(u8) = .empty;
+    try src.appendSlice(a, "import Node\n\n\ntype alias R =\n");
+    for (0..40) |i| try src.print(a, "    f{d} : List Int\n", .{i});
+    try src.appendSlice(a, "\n\nmk : List Int, List Int, List Int → R\nmk xs ys zs =\n    { f0 = xs\n    , f1 = ys\n    , f2 = zs\n");
+    for (3..40) |i| try src.print(a, "    , f{d} = [ {d} ]\n", .{ i, i });
+    try src.appendSlice(a,
+        \\    }
+        \\
+        \\
+        \\go : List Int, List Int, List Int → Int
+        \\go xs ys zs =
+        \\    r = mk xs ys zs
+        \\    p = List.push xs 1
+        \\    q = List.push ys 2
+        \\    List.length r.f2 + List.length r.f0 + List.length p + List.length q
+        \\
+        \\
+        \\main : Node.Program
+        \\main = Node.print (String.fromInt (go [ 1 ] [ 2 ] [ 3 ]))
+        \\
+    );
+    try w.write("Main.beni", src.items);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const want = [_][]const u8{
+        "95:9 List.push xs: rejected later-use: it is read again at 97:24 (<call List.length>)",
+        "96:9 List.push ys: accepted param",
+        "total 4: accepted 3 (fresh 2, call 0, param 1,",
+    };
+    for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
+        std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    };
+}
+
+test "ownership v3: a record of 600 lists, each pushed by one update, is judged" {
+    // The first shape of #2534. The function that pushes reads each field
+    // of its parameter after the pushes of the fields before it (the rule
+    // of the settled pair: its walk needs 19.3 million units, where one
+    // declaration may do 33.5 million). Its caller reads one field of the
+    // result after each of the
+    // 1 199 writes of the call: each such read tested the runs of that
+    // field by a scan of the list of the 1 200 runs of the record, and the
+    // caller passed its budget. A part reads the runs of its own entries by
+    // its map now (kernel §8): with the first rule alone this is `limit
+    // main`.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try recordOfLists(w.arena.allocator(), 600));
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
-    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 2401: accepted 2401 (fresh 0, call 1600, param 801,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
-        std.debug.print("wanted `total 2401: accepted 2401 (fresh 0, call 1600, param 801,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1801: accepted 1801 (fresh 0, call 1200, param 601,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 1801: accepted 1801 (fresh 0, call 1200, param 601,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
 }

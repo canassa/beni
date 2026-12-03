@@ -9,13 +9,14 @@
 //   shape   push    `go` pushes onto each of the `n` list fields of its parameter: sizes 4, 64, 1000
 //           helper  `upd` updates each of the `n` records of its parameter with a helper that writes
 //                   each of their 30 fields: sizes 4, 40, 80
-//           page    the `helper` shape in a page of `platforms/browser-inline`, which chooses the
-//                   checker v3: sizes 4 and 40. `run.mjs` builds it also as a user does
+//           page    both shapes in a page of `platforms/browser-inline`, which chooses the checker
+//                   v3: `push` at 4 and 1000, `helper` at 4, 40 and 80. `run.mjs` builds it also as
+//                   a user does
 //   read    none    the function reads nothing of its parameter after its writes
 //           other   it reads a part that it does not write
 //           same    it reads a part again that it wrote: that write is refused
 //           whole   it hands the whole parameter to a function that reads each part: each write is refused
-//           (shapes `helper` and `page`: `none` only)
+//           (shape `helper` and each page: `none` only)
 //   twin    dead    the caller reads nothing of what it handed after the call
 //           live    the caller reads after the call a cell that the call writes
 // A program that is accepted and written in place where a read comes after the write prints another
@@ -33,7 +34,7 @@ if (!out) {
 const INTS = `ints : List Int → String
 ints xs = String.join (List.map xs String.fromInt) ","`;
 
-function push(n, read, live) {
+function pushDecls(n, read, live) {
   const after = {
     none: '',
     other: ' ++ " + " ++ ints r.keep',
@@ -45,10 +46,7 @@ function push(n, read, live) {
 
 total : R → Int
 total r = ${Array.from({ length: Math.min(n, 4) }, (_, i) => `List.length r.f${i}`).join(' + ')} + List.length r.f${n - 1}` : '';
-  return `import Node
-
-
-type alias R =
+  return `type alias R =
 ${Array.from({ length: n }, (_, i) => `    f${i} : List Int`).join('\n')}
     keep : List Int
 
@@ -56,27 +54,38 @@ ${Array.from({ length: n }, (_, i) => `    f${i} : List Int`).join('\n')}
 ${INTS}${total}
 
 
-go : R → String
-go r =
+push : R → String
+push r =
 ${Array.from({ length: n }, (_, i) => `    a${i} = List.push r.f${i} ${i}`).join('\n')}
     ints a0 ++ " ; " ++ ints a${n - 1}${after}
 
 
-main : Node.Program
-main =
-    xs = [ 7, 8 ]
+go : Int → String
+go k =
+    xs = [ k, 8 ]
     ys = [ 9 ]
     r =
         { f0 = xs
         , ${Array.from({ length: n - 1 }, (_, i) => `f${i + 1} = [ ${i + 1} ]`).join('\n        , ')}
         , keep = ys
         }
-    s = go r
-    Node.print (s${live ? ' ++ " / " ++ ints xs' : ''})
+    s = push r
+    s${live ? ' ++ " / " ++ ints xs' : ''}`;
+}
+
+function push(n, read, live) {
+  return `import Node
+
+
+${pushDecls(n, read, live)}
+
+
+main : Node.Program
+main = Node.print (go 7 ++ " ; " ++ go 5)
 `;
 }
 
-function helperDecls(n) {
+function helperDecls(n, live) {
   return `type alias In =
 ${Array.from({ length: 30 }, (_, j) => `    g${j} : Int`).join('\n')}
 
@@ -115,14 +124,14 @@ go : Int → String
 go k =
     o = start k
     p = upd o
-    String.fromInt p.r0.g0 ++ "," ++ String.fromInt p.r${n - 1}.g29`;
+    String.fromInt p.r0.g0 ++ "," ++ String.fromInt p.r${n - 1}.g29${live ? ` ++ " / " ++ String.fromInt o.r0.g0 ++ "," ++ String.fromInt o.r${n - 1}.g29` : ''}`;
 }
 
 function helper(n, live) {
   return `import Node
 
 
-${helperDecls(n)}${live ? ` ++ " / " ++ String.fromInt o.r0.g0 ++ "," ++ String.fromInt o.r${n - 1}.g29` : ''}
+${helperDecls(n, live)}
 
 
 main : Node.Program
@@ -130,7 +139,8 @@ main = Node.print (go 1 ++ " ; " ++ go 5)
 `;
 }
 
-function page(n, live) {
+// A page whose `update` calls `go : Int → String` of `decls`.
+function page(decls) {
   return `import Browser
 import Html exposing (Html)
 import Tea
@@ -145,7 +155,7 @@ type alias Model =
     n : Int
 
 
-${helperDecls(n)}${live ? ` ++ " / " ++ String.fromInt o.r0.g0 ++ "," ++ String.fromInt o.r${n - 1}.g29` : ''}
+${decls}
 
 
 update : Msg, Model → Model
@@ -181,8 +191,12 @@ for (const n of [4, 64, 1000]) for (const read of ['none', 'other', 'same', 'who
 for (const n of [4, 40, 80]) for (const live of [false, true]) {
   progs.push({ name: `helper.n${n}.none.${live ? 'live' : 'dead'}`, src: helper(n, live) });
 }
-for (const n of [4, 40]) for (const live of [false, true]) {
-  progs.push({ name: `page.n${n}.none.${live ? 'live' : 'dead'}`, src: page(n, live), platform: 'platforms/browser-inline', steps: 'element "root"\nclick #add\nclick #add\n' });
+const steps = 'element "root"\nclick #add\nclick #add\n';
+for (const n of [4, 1000]) for (const live of [false, true]) {
+  progs.push({ name: `page-push.n${n}.none.${live ? 'live' : 'dead'}`, src: page(pushDecls(n, 'none', live)), platform: 'platforms/browser-inline', steps });
+}
+for (const n of [4, 40, 80]) for (const live of [false, true]) {
+  progs.push({ name: `page-helper.n${n}.none.${live ? 'live' : 'dead'}`, src: page(helperDecls(n, live)), platform: 'platforms/browser-inline', steps });
 }
 
 fs.mkdirSync(out, { recursive: true });
