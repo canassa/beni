@@ -5929,6 +5929,125 @@ test "a type nested past the checker's reading limit is reported, never silently
     try testing.expect(std.mem.indexOf(u8, raw.stdout, "term 0 err 0 0") != null);
 }
 
+// A `type` with a constructor argument too deep to read, where the
+// constructor is private and nothing calls it. The reader leaves holes in
+// the type, and after it gave up it expands no more aliases (checker-v2.md
+// §7.4, amended 2026-11-27). The owner's rule (§7.4, amended 2026-12-03): a
+// hole is `err`, it has its NESTING TOO DEEP at the declaration of the
+// type, and no other message and no fact comes from it.
+//
+// Before, no reader reported the depth of such a constructor. The module
+// checked clean and was built. `==` on the type was NOT EQUATABLE, in the
+// module and in an importer, and that message is false. And §11.4's gate
+// answered from the holes: a function 512 levels down published
+// `no_function` (`deep`, #2723), and so did a function behind an alias in a
+// later constructor (`later`) or after the deep part of the same argument
+// (`same`), once a read that ran out of depth expanded no more aliases
+// (#2124). `under` is the control, one diamond that the reader reads whole:
+// it checks clean, it is built, and its rows say `present` and
+// `no_function`.
+test "a constructor too deep to read has one message, at its type, and nothing follows from the hole" {
+    const Case = struct { depth: usize, payloads: []const u8 };
+    const cases = [_]Case{
+        // later
+        .{ .depth = 256, .payloads = "    = A (A256 Int)\n    | B Fn\n" },
+        // deep
+        .{ .depth = 256, .payloads = "    = A (A256 Fn)\n    | B Int\n" },
+        // same
+        .{ .depth = 256, .payloads = "    = A (A256 Int × Fn)\n    | B Int\n" },
+        // under
+        .{ .depth = 250, .payloads = "    = A (A250 Int)\n    | B Int\n" },
+    };
+    for (cases) |case| {
+        // ┌─────────────────────────────────────────┐
+        // │ PREPARE                                 │
+        // └─────────────────────────────────────────┘
+        var w = try World.init(testing.allocator, testing.io);
+        defer w.deinit();
+        const arena = w.arena.allocator();
+        var source: std.ArrayList(u8) = .empty;
+        try source.appendSlice(arena, "type alias A0 a =\n    a\n\n\n");
+        for (1..case.depth + 1) |i| try source.print(arena, "type alias A{d} a =\n    A{d} (A{d} a)\n\n\n", .{ i, i - 1, i - 1 });
+        try source.appendSlice(arena, "type alias Fn =\n    Int → Int\n\n\ntype T\n");
+        try source.appendSlice(arena, case.payloads);
+        try source.appendSlice(arena, "\n\npub type U\n    = U T\n\n\npub same : U, U → Bool\nsame a b =\n    a == b\n");
+        try w.write("src/Chain.beni", source.items);
+        try w.write("src/Main.beni",
+            \\import Chain
+            \\
+            \\
+            \\pub same : Chain.U, Chain.U → Bool
+            \\same a b =
+            \\    a == b
+            \\
+            \\
+            \\pub same2 : Chain.U, Chain.U → Bool
+            \\same2 a b =
+            \\    Basics.eq a b
+            \\
+        );
+
+        // ┌─────────────────────────────────────────┐
+        // │ EXECUTE                                 │
+        // └─────────────────────────────────────────┘
+        const r = try w.run(&.{ "check", "src" });
+        const raw = try w.runWith(&.{ "dump", "--stage=raw", "src/Chain.beni" }, .{ .raw_diagnostics = true });
+        const built = try w.run(&.{ "build", "--library", "--platform=node", "--out=out", "src" });
+
+        // ┌─────────────────────────────────────────┐
+        // │ VERIFY OUTPUT                           │
+        // └─────────────────────────────────────────┘
+        // Each row whole, to its end of line: a `no_function` would follow.
+        const row_u = try rawLine(raw.stdout, "type 0 U ");
+        const row_t = try rawLine(raw.stdout, "hidden 0 T ");
+        if (case.depth < 256) {
+            try testing.expectEqual(@as(u8, 0), r.exit_code);
+            try testing.expectEqual(@as(usize, 0), r.diagnostics.len);
+            try testing.expectEqualStrings("type 0 U arity=0 kind=adt opaque=false equatable=false ctors=0..1 eq=present compare=present payload={} no_function", row_u);
+            try testing.expectEqualStrings("hidden 0 T arity=0 kind=adt equatable=false eq=present compare=present no_function", row_t);
+            try testing.expectEqual(@as(u8, 0), built.exit_code);
+            try testing.expect(w.exists("out/Chain.mjs"));
+            continue;
+        }
+        // One message, in the module of the type, at the first instruction
+        // of its declaration. The importer has none.
+        try testing.expectEqual(@as(u8, 1), r.exit_code);
+        try testing.expectEqual(@as(usize, 1), r.diagnostics.len);
+        try testing.expectEqualDeep(diagnostic.Diagnostic{
+            .code = .nesting_too_deep,
+            .severity = .@"error",
+            .span = .{ .file = "src/Chain.beni", .start = .{ .line = 1034, .col = 10 }, .end = .{ .line = 1034, .col = 14 } },
+            .title = "NESTING TOO DEEP",
+            .message = "This type is nested more than 512 levels deep, which is more than I can\n" ++
+                "read.\n" ++
+                "\n" ++
+                "I gave up part way down, so I cannot check this declaration or anything\n" ++
+                "that uses it. Give the inner part a `type alias` of its own and write\n" ++
+                "that name here instead.\n",
+        }, r.diagnostics[0]);
+        // The record: no answer for `==` and `<` (an importer poisons in
+        // silence), and no `no_function`.
+        try testing.expectEqualStrings("type 0 U arity=0 kind=adt opaque=false equatable=false ctors=0..1 eq=unchecked compare=unchecked payload={}", row_u);
+        try testing.expectEqualStrings("hidden 0 T arity=0 kind=adt equatable=false eq=unchecked compare=unchecked", row_t);
+
+        // ┌─────────────────────────────────────────┐
+        // │ VERIFY SIDE EFFECTS                     │
+        // └─────────────────────────────────────────┘
+        // No JavaScript for a type with a hole.
+        try testing.expectEqual(@as(u8, 1), built.exit_code);
+        try testing.expect(!w.exists("out"));
+    }
+}
+
+/// The line of a `dump --stage=raw` that starts with `prefix`, whole.
+fn rawLine(dump: []const u8, prefix: []const u8) ![]const u8 {
+    var lines = std.mem.splitScalar(u8, dump, '\n');
+    while (lines.next()) |line| {
+        if (std.mem.startsWith(u8, line, prefix)) return line;
+    }
+    return error.LineNotInDump;
+}
+
 test "one level under the reading limit checks clean and publishes a real scheme" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │

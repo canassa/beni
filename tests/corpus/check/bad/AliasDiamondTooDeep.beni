@@ -6,14 +6,14 @@
 -- depth now expands no more aliases (checker-v2.md §7.4, amended
 -- 2026-11-27).
 --
--- The messages are the ones that a diamond 260 deep gave before, except
--- for `g`. The depth is reported at the public constructor (`Shown`), at
--- the annotations (`f`, `g`) and at the used constructor (`Used 1 2`). The
--- part of each type that the reader did read stays in use: `"s"` is not
--- `Int`, and `2` is not `String`. `g`'s result is the alias `Name`, after
--- the too-deep part. The reader does not expand it now, so `g`'s body lost
--- its mismatch against `Name`. `Unused`, a private constructor that nothing
--- calls, gets no message (`check/good/AliasDiamondTooDeepUnused`).
+-- The depth is reported at the annotations (`f`, `g`), at the used
+-- constructor (`Used 1 2`), and at each type that has a constructor too
+-- deep to read: `Shown`, `Used`, and `Unused`, whose constructor nothing
+-- calls (amended 2026-12-03: a diamond 260 deep gave the two private types
+-- no message there before). The part of each type that the reader did read
+-- stays in use: `"s"` is not `Int`, and `2` is not `String`. `g`'s result
+-- is the alias `Name`, after the too-deep part. The reader does not expand
+-- it now, so `g`'s body lost its mismatch against `Name`.
 type alias A0 a =
     a
 

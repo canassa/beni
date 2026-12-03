@@ -6,6 +6,7 @@
 //! |-------|-----------------------------------------------------------------------------------------|
 //! | P1    | the store, the tables, `Schema.State`, the report                                       |
 //! | P2    | every annotated value's published scheme, read at rank `generalized`, with its `where` |
+//! |       | and every constructor's arguments, read once for their depth (`noteDeepCtors`)          |
 //! | P3    | the own-name index: every value by name, for the module rule                            |
 //! | P4    | per top-level group in SCC order, or nested at demand: generate, solve, boundary (`Groups`) |
 //! | P5    | every derived context settled (`Contexts`, §11.2), and the eager rows it gives (`Eager`) |
@@ -265,6 +266,10 @@ pub fn check(in: Input) Error!Check.Counters {
             decl_scheme[i] = (try cx.store.freshErr(TypeStore.generalized)).toOptional();
         }
     }
+
+    // P2, the types: every constructor's arguments, read once for their
+    // depth, whether or not anything calls the constructor or sees it.
+    try noteDeepCtors(&cx);
 
     // The vocabulary declarations (§25.2), before any value group: they
     // depend on no value but a `via` extractor, whose P2 scheme is all they
@@ -932,6 +937,37 @@ fn reportKeyErrors(report: *Report, issues: []const KeyKinds.Issue, seen: *std.D
         } else if (issue.required != .dict_key and KeyKinds.allows(report.env.store, report.env.types, .dict_key, issue.actual)) {
             try report.keyScalarMismatch(issue.region, issue.required, issue.actual);
         } else try report.invalidDictKey(issue.region, issue.actual);
+    }
+}
+
+/// Every constructor of this module whose arguments are too deep to read:
+/// `nesting_too_deep` at its type's declaration (checker-v2.md §7.4,
+/// *amended 2026-12-03*). The readers after this one drop such a reading
+/// (`Contexts`, `Publish.payloadParams`) or keep its holes (`Marker`,
+/// `Wire`), and none of them has a message of its own: a private
+/// constructor that nothing calls had none, and its type checked clean
+/// with a hole in it.
+///
+/// One reader for each constructor, as `Instantiate.ownCtor` and
+/// `Publish`'s constructor reading have. A reader of a whole type has the
+/// memo entries of the constructors before, so it expands no alias that
+/// this one does not, and it runs out of depth only where this one does.
+fn noteDeepCtors(cx: *const Context) Error!void {
+    const bir = cx.bir;
+    var noted: ?Bir.DeclIndex = null;
+    for (bir.ctors) |c| {
+        if (c.args_start == c.args_end or noted == c.decl) continue;
+        var b = cx.builder(.flex, TypeStore.generalized);
+        defer b.deinit();
+        // The key-kind messages are the other readers'.
+        b.key_errors = null;
+        for (bir.declTypeParams(bir.decl(c.decl))) |param| {
+            try b.bind(param, try cx.store.fresh(.{ .flex = .{ .name = param.toOptional() } }, TypeStore.generalized));
+        }
+        for (bir.extraSlice(.{ .start = c.args_start, .end = c.args_end }, Bir.Inst.Index)) |arg| _ = try b.read(arg);
+        if (!b.too_deep) continue;
+        try cx.noteDeepDecl(c.decl);
+        noted = c.decl;
     }
 }
 

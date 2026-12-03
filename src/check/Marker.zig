@@ -150,7 +150,13 @@ pub fn functionFree(cx: *const Context, contexts: *Contexts, solve: ?*Solve, id:
     contexts.gate_walk += 1;
     const walk_stamp = contexts.gate_walk;
     contexts.gate_seen[own] = walk_stamp;
-    try pushPayloads(cx, contexts, own, &stack);
+    // Payloads too deep to read prove nothing: a function can be in the
+    // part the reader left as a hole (checker-v2.md §11.4, amended
+    // 2026-11-27).
+    if (!try pushPayloads(cx, contexts, own, &stack)) {
+        contexts.setGate(own, false);
+        return false;
+    }
     const seen = store.nextMark();
     // A mark of its own, taken inside the marker walk's epoch: a node that
     // walk re-marks may be visited twice, which is harmless.
@@ -170,7 +176,7 @@ pub fn functionFree(cx: *const Context, contexts: *Contexts, solve: ?*Solve, id:
                             } else {
                                 contexts.gate_seen[t] = walk_stamp;
                                 try met.append(gpa, t);
-                                try pushPayloads(cx, contexts, t, &stack);
+                                if (!try pushPayloads(cx, contexts, t, &stack)) break false;
                             }
                         } else if (e.kind == .foreign and !cx.types.isEquatable(a.type)) break false;
                     } else if (!((try functionFree(cx, contexts, null, a.type)) orelse true)) break false;
@@ -201,12 +207,15 @@ fn importedGate(cx: *const Context, id: Types.TypeId) bool {
 /// Local type `t`'s payloads onto `stack`: a tagged endpoint's from its
 /// schema (`Schema.State`), a `type`'s constructor arguments read at
 /// generalised rank with fresh parameters (as `Publish.payloadParams`).
-fn pushPayloads(cx: *const Context, contexts: *Contexts, t: u32, stack: *std.ArrayList(Var)) Error!void {
+/// False when the reader ran out of depth (`Types.Builder.too_deep`): the
+/// payloads then hold holes, and the caller must not conclude from them.
+fn pushPayloads(cx: *const Context, contexts: *Contexts, t: u32, stack: *std.ArrayList(Var)) Error!bool {
     const id = contexts.typeId(t);
     const entry = cx.types.entry(id);
     if (entry.schema_endpoint) {
         const ep: Interface.SchemaCtor.Endpoint = if (cx.types.ofSchemaDecl(cx.module, entry.decl, .type) == id) .type else .encoded;
-        return cx.schemas.payloads(entry.decl.int(), ep, stack, cx.gpa);
+        try cx.schemas.payloads(entry.decl.int(), ep, stack, cx.gpa);
+        return true;
     }
     const bir = cx.bir;
     const d = bir.decls[entry.decl.int()];
@@ -218,6 +227,7 @@ fn pushPayloads(cx: *const Context, contexts: *Contexts, t: u32, stack: *std.Arr
             try stack.append(cx.gpa, try b.read(arg));
         }
     }
+    return !b.too_deep;
 }
 /// §11.4's walk over `v`, for an obligation raised at `region` whose
 /// question is `origin`'s. On `yes`, every flex it met gets the flag and a
