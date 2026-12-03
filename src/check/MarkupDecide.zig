@@ -282,8 +282,8 @@ fn item(s: *Solve, id: Id, row: Row, default: bool) Error!void {
 }
 
 /// The field of a record item that the hints of `unkeyed_for` and
-/// `for_keyed_by_reference` suggest keying by: `id` when it is a primitive-`eq` field, else the first such field
-/// by name text. Null for an item that is not a record, or has none.
+/// `for_keyed_by_reference` suggest keying by: `id` when it is a primitive-`eq`
+/// field, else the first such field by name text. Null for an item that is not a record, or has none.
 fn keyField(s: *Solve, a: Var) ?[]const u8 {
     const rec = switch (s.store().resolvedContent(a)) {
         .structure => |st| switch (st) {

@@ -312,8 +312,9 @@ pub fn keyNotPrimitive(r: *Report, region: Bir.Inst.Index, v: ?Var) Error!void {
     try emit(r, .key_not_primitive, .@"error", region, null, &out);
 }
 
-/// The two modes a `For` over items that are not simple values has left
-/// (language.md §11.9), in plain words, and the hint toward a key.
+/// Writes the two modes a `For` over items that are not simple values has left
+/// (language.md §11.9), in plain words, then the hint toward a key.
+///
 /// `field` is a primitive-`eq` field of a record item to suggest keying by;
 /// without one, the hint suggests a key function.
 fn forModes(w: *std.Io.Writer, field: ?[]const u8) Error!void {
