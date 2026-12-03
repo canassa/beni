@@ -1269,8 +1269,12 @@ const RowBuild = struct {
         // 2026-11-27 and 2026-12-03; `boundary.md` §9.4.8). The checker
         // refuses a `For` keyed by reference over any item that is not
         // primitive-`eq` (`unkeyed_for`, `for_keyed_by_reference`;
-        // `language.md` §11.9), so it never reaches a lowering.
-        std.debug.assert(f.mode != .reference or f.item_is_primitive);
+        // `language.md` §11.9), so it never reaches a lowering. A `For` the
+        // checker left no decision for is `reference` with no primitive item
+        // (`MarkupTree`): it stops the compiler in every build mode, since
+        // lowering it would match rows by identity.
+        if (f.mode == .reference and !f.item_is_primitive)
+            @panic("browser-inline: a `For` keyed by reference over items that are not primitive-`eq` reached the lowering");
         const row = tree.row(f.row);
         if (row.kind == .lambda) if (cx.programBranch(n)) |br| return branchRow(pg, n, br, scope);
         if (row.kind == .function) return namedRow(pg, n, scope, "a `For`", true);
