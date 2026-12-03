@@ -18,7 +18,7 @@
   and needs 16.7 million (the cap for one declaration is 33.5 million). 80 records of 30 fields,
   each written by a helper: 35.1 to 25.3 million. A record of lists, each pushed by one update, is
   judged up to 700 fields (500 before).
-- Six tests, one sweep (`bench/ownership-sweeps/later-reads-of-parameters.mjs`, with pages of
+- Five tests, one sweep (`bench/ownership-sweeps/later-reads-of-parameters.mjs`, with pages of
   `browser-inline` at the sizes that are judged now), and seven deliberate faults, each with the
   checks of a safe build on and off.
 
