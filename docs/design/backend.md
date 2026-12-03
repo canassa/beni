@@ -6240,8 +6240,10 @@ errors. A build with such a literal exited 0, and its output did not load. The r
 with one change to its source: a `number` node is the **`Bir` text** verbatim. BIR lowering stores
 a number literal without the zeros in front of a decimal literal (`language.md` §2.5, §8). That
 text is a JavaScript numeric literal in every case. Thus the backend still re-formats no number, in
-each build mode. `tests/corpus/run/NumberLeadingZeros` runs the forms, and
-`tests/corpus/bir/NumberLeadingZeros` pins the text.
+each build mode. `tests/corpus/run/NumberLeadingZeros` runs the forms,
+`tests/corpus/bir/NumberLeadingZeros` pins the text, and
+`tests/corpus/run/MarkupNumberConstantZeros` runs the markup constants (§15.6), which a lowering
+writes into the page as that text.
 
 **Parenthesisation is already minimal and must stay that way.** The printer computes brackets from a
 precedence table and carries no `paren` node (`src/js/Print.zig:368-385`, the header at `:20-24`),
