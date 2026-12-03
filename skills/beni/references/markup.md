@@ -137,7 +137,8 @@ done />` is `TodoItem.view { todo = t, done = True }`. `<Card.header title="x" /
   a custom type) write a key or `keyed={False}`: no `keyed` is `unkeyed_for`, and `keyed={True}` is
   `for_keyed_by_reference`. `fallback` shows when the list is empty.
 - `Show` renders a `Maybe`. `when : Maybe a`; the child is `a → Html msg`; `keyed` remounts when
-  the identity (or the key `keyed={f}`) changes; `fallback` shows on `Nothing`. A `fallback` runs only while it shows.
+  the identity (or the key `keyed={f}`) changes: a record or a list that `update` changed is a new
+  value, also where the build changed it in place. `fallback` shows on `Nothing`. A `fallback` runs only while it shows.
 - A row function whose body is markup is compiled in place; any other function is called per row.
 
 - Items that are not simple values need a key or a position:
@@ -247,7 +248,7 @@ A `Show` among the children of an element compiles: a body as a `For`'s row func
 ## `For` on `browser-inline`
 
 On `browser-inline`, a `For` over a `List` compiles, keyed by a key function, by position
-(`keyed={False}`) or, over simple items, by reference. After each write of a value that the `For` reads, its rows are
+(`keyed={False}`) or, over a `String`, a number, a `Char`, a `Bool` or an `Order`, by reference. After each write of a value that the `For` reads, its rows are
 made to agree with the list by key: a row keeps its node while its key stays. The `set` of every
 row runs again. A row's `Debug.log` thus logs one time for each row.
 
