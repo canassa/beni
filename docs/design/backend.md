@@ -6234,16 +6234,13 @@ not to, for a family report 12 measured at noise. Strings keep `Print.quoted`'s 
 and templates `templateChunk` (`:561-577`): picking a quote character by content is worth a byte per
 apostrophe and costs a scan.
 
-*Amended 2026-12-03 (#2747).* "A subset of JavaScript's" was false in one place. `language.md`
-§2.5's `[0-9]+` accepts `01`. An ES module is strict code, where `01`, `00.5` and `01e3` are syntax
-errors. A build with such a literal exited 0, and its output did not load. The rule above stays,
-with one change to its source: a `number` node is the **`Bir` text** verbatim. BIR lowering stores
-a number literal without the zeros in front of a decimal literal (`language.md` §2.5, §8). That
-text is a JavaScript numeric literal in every case. Thus the backend still re-formats no number, in
-each build mode. `tests/corpus/run/NumberLeadingZeros` runs the forms,
-`tests/corpus/bir/NumberLeadingZeros` pins the text, and
-`tests/corpus/run/MarkupNumberConstantZeros` runs the markup constants (§15.6), which a lowering
-writes into the page as that text.
+*Amended 2026-12-03 (the owner, #2747).* "A subset of JavaScript's" was false for one form: the
+lexer accepted `01`, and an ES module is strict code, where `01`, `00.5` and `01e3` are syntax
+errors. A build with such a literal exited 0, and its output did not load. The lexer now refuses a
+`0` in front of a digit (`language.md` §2.5, `invalid_number`), so the claim holds and the rule
+above stays as written: the backend does not check or change a number's text, in each build mode.
+`tests/corpus/parse/bad/NumberZeroInFront` pins the refusal, and `tests/corpus/run/NumberZeroForms`
+runs the forms with a zero that stay valid.
 
 **Parenthesisation is already minimal and must stay that way.** The printer computes brackets from a
 precedence table and carries no `paren` node (`src/js/Print.zig:368-385`, the header at `:20-24`),
