@@ -1,0 +1,1 @@
+{ "platform": true, "name": "numbers", "platforms": ["node"], "reexports": ["Node", "Html", "Ssr"], "markup": { "vocabulary": "Numbers", "type": "Html.Html" } }

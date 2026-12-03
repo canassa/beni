@@ -12252,6 +12252,13 @@ written in source order, attributes and events interleaved (`language.md` Â§11
 | `html` whose value is a helper call, `Hole.call` (*amended 2026-09-29*, Â§15.4) | the arguments kept in the instance; the call, then a slot | skipped when every argument `===` its last value (`language.md` Â§11.6); otherwise the call, then `childHtml` |
 | `For`, `Show` | Â§15.5 | Â§15.5 |
 
+*Amended 2026-12-03 (#2753).* **A number constant is baked as the text of its value**, not as its
+spelling: `numberText` of the spelling (`boundary.md` §9.4.6, version 1.42), which is the text the
+`int`/`float` row above writes, `"" + v`. `tabindex={0x10}` is `tabindex=16` in the template, and
+`{1e21}` is `1e+21` (`language.md` §11.5). A constant that the lowering writes with code, because
+the attribute is a `property`, is a JavaScript literal, and there the spelling stays.
+`browser/dom/NumberConstants` shows each constant beside the same value from the model.
+
 A constant attribute on an element costs nothing at run time; Solid's instrumented mount of 1 000
 rows shows `setAttribute: 0` (research 27 Â§6.2). **One export per hole kind** â `childHtml`,
 `childMaybe`, `childList`, never one `child` that inspects its argument â because the kind is known
@@ -13026,6 +13033,10 @@ DOM (research 36 Â§2.12, Â§5.5): the same tree, and the same template split,
   omitted on `Nothing`. **Text arrives decoded** (`frontend.md` Â§9.7) and is escaped into the static
   strings exactly as `dom` escapes its template (Â§15.3), raw-text elements included, so both
   lowerings produce the same characters.
+- *Amended 2026-12-03 (#2753).* **A number constant in an attribute is written as the text of its
+  value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.42): the text that
+  `"${n}"` gives for a dynamic `Int` or `Float` attribute. `tabindex={0x10}` is `tabindex="16"`
+  (`language.md` §11.5; `run/MarkupNumberConstants`).
 - **Class and style lists** are written as the attribute's text, in entry order: the runtime's
   `classes(list)` joins the names whose flag is `True`, each once, in first-occurrence order;
   `styles(list)` writes `name:value;` for each property's last non-empty value, in first-occurrence

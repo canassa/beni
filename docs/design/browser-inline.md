@@ -464,7 +464,10 @@ Scalar String `class` bindings use the attribute rules in §5 in this page lower
 **One HTML string per unit** — the program's `view`, or a piece's root (§8.4) — written into the
 mount once, with `insertAdjacentHTML`. It holds every element of the unit, the elements of an eager
 `when`'s arm included, every constant attribute and every text that never changes: a constant, or
-a hole `init` bakes (`write-sets.md` §9.1). Attribute values are left unquoted where HTML reads them
+a hole `init` bakes (`write-sets.md` §9.1). A number constant is there as the text of its value,
+`numberText` of its spelling, which is the text a binding writes for a number that changes:
+`tabindex={0x10}` is `tabindex=16` (*amended 2026-12-03*, #2753; `language.md` §11.5;
+`browser/inline/NumberConstants`). Attribute values are left unquoted where HTML reads them
 back unquoted (no space, quote, `=`, `<`, `>` or backtick), and an empty value is the attribute's
 bare name. An end tag HTML makes optional is left out only where the standard's tree builder
 (§13.2.6) closes the element there exactly as the end tag would (*corrected 2026-10-17, the review

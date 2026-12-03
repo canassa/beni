@@ -1975,9 +1975,11 @@ pub const ItemValue = struct {
 };
 pub const Constant = struct {
     kind: enum(u8) { string, number, bool, _ },
-    text: Strings.Index,          // string: its text; number: its JavaScript spelling
+    text: Strings.Index,          // string: its text; number: its JavaScript spelling, for code
     bool: bool,
 };
+// 1.42: the text of a number constant's value, for markup: `"" + n` of what `spelling` names
+pub fn numberText(a: Allocator, spelling: []const u8) Allocator.Error![]const u8;
 pub const Entry = struct { name: Strings.Index, value: ItemValue }; // value: constant or dynamic
 pub const Prop  = struct { field: Strings.Index, value: Value.Index };
 
@@ -2841,6 +2843,22 @@ handler the bare value, which is the defect 1.25 corrects; `inline` targets 1.25
 `programRetitles(key)` reports whether the key's writes conflict with what a document's `title`
 reads, conservatively true for unknown reads and for a program that is not a document. A lowering
 that targets 1.31 sees what it saw; `inline` targets 1.32.
+
+**Version 1.42** (*added 2026-12-03*, additive, gated on nothing; `language.md` §11.5, #2753):
+**`numberText(arena, spelling)`**, the text of a `number` constant's value. It is what `"" + n`
+gives in JavaScript for the number that `Constant.text` spells (ECMAScript's `Number::toString`),
+and so the text a dynamic `Int` or `Float` attribute with that value shows (`backend.md` §15.3). The
+value is the double nearest to the literal, ties to even, for a decimal or hexadecimal literal of
+any length, as JavaScript reads the same spelling. (ECMAScript lets an engine round a decimal
+literal of more than 20 significant digits at the 20th; V8, JavaScriptCore and SpiderMonkey read the
+whole literal. The three fixtures hold `9007199254740993.00000000001`, which is `9007199254740994`,
+and which a cut at the 20th digit makes `9007199254740992`.) `Constant.text` does not change: it is
+the JavaScript spelling, which is for a literal in code, and the two differ (`-0` is the literal,
+`0` the text). A lowering that writes a number constant into markup writes `numberText` of it. The
+three lowerings wrote the spelling before, so `tabindex={0x10}` was `tabindex="0x10"`, and `{1.50}`,
+`{1e3}`, `{1e21}`, `{-0}` and `{1e999}` showed their spellings also: that is the defect 1.42
+corrects. A lowering that targets 1.41 compiles unchanged and keeps the defect until it calls
+`numberText`; `ssr`, `dom` and `inline` target 1.42.
 
 #### 9.4.7 Diagnostics
 

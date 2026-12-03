@@ -2084,6 +2084,15 @@ time: a quoted value without interpolation, a bare name, or a hole holding only 
 Everything else is dynamic. Which it is changes nothing about typing; it is what `frontend.md` §9.7
 records and a lowering uses.
 
+*Amended 2026-12-03 (#2753).* **Which it is changes nothing about what the page shows either. A
+number constant is written as the text of its value, never as its spelling**: the text the same
+value shows when the attribute is dynamic, which is JavaScript's `"" + v` (`backend.md` §15.3). So
+`tabindex={0x10}` is `tabindex="16"`, `{1.50}` is `1.5`, `{1e3}` is `1000`, `{1e21}` is `1e+21`,
+`{-0}` is `0` and `{1e999}` is `Infinity`. A whole `Float` has no `.0` in an attribute, constant or
+dynamic, as in a string interpolation (`"${1e3}"` is `1000`), where `String.fromFloat` writes
+`1000.0` (Cesar's decision, 2026-12-03: a `Float` attribute keeps `"" + v`). The lowering interface
+gives the text (`numberText`, `boundary.md` §9.4.6, version 1.42).
+
 **A quoted attribute value is a beni string whose literal text also decodes character references**,
 by §11.4's step 2 — Solid 2's rule, which decodes every JSX attribute string
 (`shared/attr_plan.rs:374`) and every string prop (`shared/component.rs:87`) with the same function
