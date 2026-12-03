@@ -626,6 +626,8 @@ runs_old_checked: u32 = 0,
 /// settled pairs of the write in judgement.
 settled_checked: u32 = 0,
 settled_seen: u32 = 0,
+/// Safe builds: the tests of a part's runs that `checkPartRuns` found again.
+part_runs_checked: u32 = 0,
 /// A walk of values met a function value or a value of no claim since this
 /// was last set false (`leaves`): what such a value holds can grow while
 /// the frame is walked, so `otherLeaves` keeps no read that met one.
@@ -2671,6 +2673,35 @@ fn runsReach(f: *Frame, root: u32, p: Loc.Path, re: RunEntries, w: []const Atom,
         f.checkRunsOld(root, re);
         return f.charge(1);
     }
+    // A part with fewer locations than the root has runs (kernel §8, *A
+    // read of a part of a root tests the runs of the part's own entries*):
+    // the entries that the part names are tested by its map, in the order
+    // of the root's layout, and the list of the root's runs is not scanned.
+    // They are the entries of the list that are below the part, in the same
+    // order, so the first that reaches is the one that the scan finds. The
+    // map and its order are 2 units for each location of the part: fewer
+    // than the scan of the list and the marks of the part cost.
+    if (!made and p.depth != 0 and p.to_root.len < re.ents.len) part: {
+        for (p.to_root) |x| if (x == none) break :part;
+        if (f.charge(2 * p.to_root.len)) return true;
+        const own = try f.gpa.dupe(u32, p.to_root);
+        defer f.gpa.free(own);
+        std.mem.sort(u32, own, {}, std.sort.asc(u32));
+        try f.checkPartRuns(root, p, re, own);
+        var last: u32 = none;
+        for (own) |i| {
+            if (i == last) continue;
+            last = i;
+            const ent = f.rents.items[r.ent + i];
+            switch (ent.kind) {
+                .own, .taken => continue,
+                .alias, .derived, .version => {},
+            }
+            if (ent.len == 0) continue;
+            if (try f.runReaches(root, i, ent, w)) return true;
+        }
+        return false;
+    }
     // The list costs what the scan of every entry cost, where it was made
     // (`runEntries`), and its own entries after.
     if (!made and f.charge(@min(1 + re.ents.len, len))) return true;
@@ -3488,6 +3519,49 @@ fn noteRunOld(f: *Frame, root: u32, old: u32) void {
         re.known += 1;
         re.low = if (old == 1 or re.low == 1) 1 else if (re.low == 0) old else @min(re.low, old);
     }
+}
+
+/// The tests of a part's runs whose entries a safe build finds again by
+/// the scan of the root's list (`checkPartRuns`).
+const part_runs_checks_max = 64;
+
+/// In safe builds: the entries of `own` (the part's map, in order) that
+/// bear a run are the entries of the root's list of runs `re` that are
+/// below the part at path `p`, in the same order (kernel §9), for the first
+/// `part_runs_checks_max` such tests of a frame. The check reads the
+/// layout and the list, tests no run and counts no work.
+fn checkPartRuns(f: *Frame, root: u32, p: Loc.Path, re: RunEntries, own: []const u32) Error!void {
+    if (!safety or f.part_runs_checked >= part_runs_checks_max) return;
+    f.part_runs_checked += 1;
+    const r = f.roots.items[root];
+    var below = try std.DynamicBitSetUnmanaged.initEmpty(f.gpa, f.m.loc.layouts.items[r.layout].len);
+    defer below.deinit(f.gpa);
+    for (p.to_root) |x| below.set(x);
+    var at: usize = 0;
+    var last: u32 = none;
+    var same = true;
+    for (re.ents) |i| {
+        if (!below.isSet(i)) continue;
+        // The next entry of `own` that bears a run.
+        const found = while (at < own.len) {
+            const x = own[at];
+            at += 1;
+            if (x == last) continue;
+            last = x;
+            const ent = f.rents.items[r.ent + x];
+            const bears = ent.len != 0 and (ent.kind == .alias or ent.kind == .derived or ent.kind == .version);
+            if (bears) break x;
+        } else none;
+        if (found != i) same = false;
+    }
+    while (at < own.len) : (at += 1) {
+        const x = own[at];
+        if (x == last) continue;
+        last = x;
+        const ent = f.rents.items[r.ent + x];
+        if (ent.len != 0 and (ent.kind == .alias or ent.kind == .derived or ent.kind == .version)) same = false;
+    }
+    if (!same) std.debug.panic("own3: the runs of a part by its map are not the runs below it in the root's list (kernel §8)", .{});
 }
 
 /// The tests of a root's runs that a safe build makes again one by one
