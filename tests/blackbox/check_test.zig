@@ -7671,7 +7671,8 @@ test "ownership v3: a function that writes 1 000 parts of a parameter is judged"
     // million units where one declaration may do 33.5 million (#2534). A
     // later read of a part of a parameter is settled by the test of the
     // write's atoms of that parameter, with no walk (kernel §8): 12 units
-    // and that test. The walk needs 16.7 million units.
+    // and that test, and 6 more for the entry of a masked read. The walk
+    // needs 19.7 million units.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try pushesOntoParameter(w.arena.allocator(), 1000, "List.length a0"));
@@ -7710,7 +7711,7 @@ test "ownership v3: 80 records of 30 fields, each written by a helper, are judge
     // its parameter with `bump`, which writes each of their 30 fields. Each
     // of the 4 800 writes of those calls is tested against the later reads
     // of the other records, parts of the parameter. The walk of `upd`
-    // needed 35.1 million units and needs 25.3 million.
+    // needed 35.1 million units and needs 25.8 million.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -7733,6 +7734,37 @@ test "ownership v3: 80 records of 30 fields, each written by a helper, are judge
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 4882: accepted 4882 (fresh 0, call 2480, param 2402,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 4882: accepted 4882 (fresh 0, call 2480, param 2402,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: each entry of a masked later read counts against the budget" {
+    // `h` pushes onto 120 list fields of its parameter and then hands the
+    // parameter 25 times to `g`, which reads 1 000 other fields: each of
+    // the 3 000 pairs of a push and such a call is a masked later read of
+    // 2 000 entries, 6 million tests. The pair is settled with no walk
+    // (kernel §8), and each entry that it tests is 6 units and the test:
+    // 58.7 million units, where one declaration may do 33.5 million. With
+    // no price for an entry the walk counted 22 million, and a module of such
+    // functions spent its cap in 3 times the time that the cap is sized for
+    // (the review of PR #2754).
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    var src: std.ArrayList(u8) = .empty;
+    try src.appendSlice(a, "import Node\n\n\ntype alias R =\n");
+    for (0..1000) |i| try src.print(a, "    f{d} : List Int\n", .{i});
+    for (0..120) |j| try src.print(a, "    z{d} : List Int\n", .{j});
+    try src.appendSlice(a, "\n\ng : R → Int\ng r =\n    List.length r.f0");
+    for (1..1000) |i| try src.print(a, "\n        + List.length r.f{d}", .{i});
+    try src.appendSlice(a, "\n\n\nh : R → Int\nh r =\n");
+    for (0..120) |j| try src.print(a, "    a{d} = List.push r.z{d} {d}\n", .{ j, j, j });
+    for (0..25) |j| try src.print(a, "    s{d} = g r\n", .{j});
+    try src.appendSlice(a, "    List.length a0 + s0 + s24\n\n\nmain : Node.Program\nmain = Node.print \"m\"\n");
+    try w.write("Main.beni", src.items);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (std.mem.indexOf(u8, r.stdout, "limits 1") == null or std.mem.indexOf(u8, r.stdout, "cause limit") == null) {
+        std.debug.print("wanted `limits 1` (the walk of `h` passes its budget); exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
 }
@@ -7788,7 +7820,7 @@ test "ownership v3: a later read of a part of a made record reaches a write thro
 test "ownership v3: a record of 600 lists, each pushed by one update, is judged" {
     // The first shape of #2534. The function that pushes reads each field
     // of its parameter after the pushes of the fields before it (the rule
-    // of the settled pair: its walk needs 19.3 million units, where one
+    // of the settled pair: its walk needs 20.4 million units, where one
     // declaration may do 33.5 million). Its caller reads one field of the
     // result after each of the
     // 1 199 writes of the call: each such read tested the runs of that
