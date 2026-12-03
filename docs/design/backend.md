@@ -6234,6 +6234,15 @@ not to, for a family report 12 measured at noise. Strings keep `Print.quoted`'s 
 and templates `templateChunk` (`:561-577`): picking a quote character by content is worth a byte per
 apostrophe and costs a scan.
 
+*Amended 2026-12-03 (#2747).* "A subset of JavaScript's" was false in one place. `language.md`
+§2.5's `[0-9]+` accepts `01`. An ES module is strict code, where `01`, `00.5` and `01e3` are syntax
+errors. A build with such a literal exited 0, and its output did not load. The rule above stays,
+with one change to its source: a `number` node is the **`Bir` text** verbatim. BIR lowering stores
+a number literal without the zeros in front of a decimal literal (`language.md` §2.5, §8). That
+text is a JavaScript numeric literal in every case. Thus the backend still re-formats no number, in
+each build mode. `tests/corpus/run/NumberLeadingZeros` runs the forms, and
+`tests/corpus/bir/NumberLeadingZeros` pins the text.
+
 **Parenthesisation is already minimal and must stay that way.** The printer computes brackets from a
 precedence table and carries no `paren` node (`src/js/Print.zig:368-385`, the header at `:20-24`),
 bracketing a child strictly below its parent and a left-associative operator's right operand at

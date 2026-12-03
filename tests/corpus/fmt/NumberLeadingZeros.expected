@@ -1,0 +1,20 @@
+-- fmt: a number literal is printed as written (`language.md` §9, §2.5). The
+-- zeros in front of `007` and `00.50` stay, in an expression and in a
+-- pattern: only lowering drops them.
+ints : List Int
+ints = [ 01, 007, 0, 00, 0x0A ]
+
+
+floats : List Float
+floats = [ 01.5, 00.50, 01e3 ]
+
+
+name : Int → String
+name n =
+    case n of
+        007 →
+            "seven"
+        -01 →
+            "minus one"
+        _ →
+            "other"

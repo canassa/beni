@@ -562,6 +562,22 @@ fn addBytes(l: *Lower, bytes: []const u8) Allocator.Error!struct { u32, u32 } {
     return .{ offset, @intCast(bytes.len) };
 }
 
+/// The text a number literal is stored as (`language.md` §2.5, §8): the
+/// token's text without the zeros in front of a decimal literal. `007` is
+/// `7`, `00` is `0`, `00.50` is `0.50` and `01e3` is `1e3`; a lone `0`,
+/// `0.5`, `0e1` and a hex literal (`0x0A`) are the token's text.
+///
+/// Every later phase reads this text, and the emitter prints it: an ES
+/// module is strict code, where `01` is a syntax error, so the source text
+/// of `01` is a program that does not load (#2747). Only bytes are dropped
+/// and no value is computed: a literal may have more digits than any
+/// integer type holds, and a hex literal must stay hex.
+fn numberText(text: []const u8) []const u8 {
+    var start: usize = 0;
+    while (start + 1 < text.len and text[start] == '0' and std.ascii.isDigit(text[start + 1])) start += 1;
+    return text[start..];
+}
+
 fn scratchMark(l: *const Lower) usize {
     return l.list_scratch.items.len;
 }
@@ -2774,7 +2790,7 @@ fn lowerExpr(l: *Lower, node: NodeIndex) Allocator.Error!Index {
     l.cur_token = main_token;
     switch (tag) {
         .int, .float => {
-            const text = try l.addBytes(l.tokenText(main_token));
+            const text = try l.addBytes(numberText(l.tokenText(main_token)));
             return l.addInst(if (tag == .int) .int else .float, text[0], text[1]);
         },
         .char => return l.addInst(.char, decodeChar(l.tokenText(main_token)), Inst.Data.unused),
@@ -4165,8 +4181,9 @@ fn decodeMarkupChunk(text: []const u8, gpa: Allocator, out: *std.ArrayList(u8)) 
 const ConstantOf = struct { constant: Bir.Constant, offset: u32 = 0, len: u32 = 0 };
 
 /// A hole holding only a constant (language.md §11.5): a number literal,
-/// negated or not, as spelled; a string literal without interpolation, as
-/// its text, undecoded; or the prelude's `True` or `False`.
+/// negated or not, as stored (`numberText`); a string literal without
+/// interpolation, as its text, undecoded; or the prelude's `True` or
+/// `False`.
 fn constantOf(l: *Lower, node: NodeIndex, inst: Index) ConstantOf {
     const tags = l.insts.items(.tag);
     const datas = l.insts.items(.data);
@@ -4183,7 +4200,7 @@ fn constantOf(l: *Lower, node: NodeIndex, inst: Index) ConstantOf {
             }
             const offset: u32 = @intCast(l.string_bytes.items.len);
             l.string_bytes.append(l.gpa, '-') catch return .{ .constant = .none };
-            l.string_bytes.appendSlice(l.gpa, l.tokenText(l.tree.nodeMainToken(operand))) catch return .{ .constant = .none };
+            l.string_bytes.appendSlice(l.gpa, numberText(l.tokenText(l.tree.nodeMainToken(operand)))) catch return .{ .constant = .none };
             return .{ .constant = .number, .offset = offset, .len = @as(u32, @intCast(l.string_bytes.items.len)) - offset };
         },
         .string => {
@@ -5018,14 +5035,14 @@ fn lowerPattern(l: *Lower, node: NodeIndex, set_start: usize, kind: Bir.Local.Ki
             return l.addInstAt(pc.name, .pat_ctor, ref.int(), @backingInt(args));
         },
         .pat_int => {
-            const text = try l.addBytes(l.tokenText(main_token));
+            const text = try l.addBytes(numberText(l.tokenText(main_token)));
             return l.addInst(.pat_int, text[0], text[1]);
         },
         .pat_neg_int => {
             const offset: u32 = @intCast(l.string_bytes.items.len);
             try l.string_bytes.append(l.gpa, '-');
             if (main_token + 1 < l.tags.len and l.tags[main_token + 1] == .int) {
-                try l.string_bytes.appendSlice(l.gpa, l.tokenText(main_token + 1));
+                try l.string_bytes.appendSlice(l.gpa, numberText(l.tokenText(main_token + 1)));
             }
             return l.addInst(.pat_int, offset, @as(u32, @intCast(l.string_bytes.items.len)) - offset);
         },
@@ -5889,6 +5906,54 @@ test "multiline strings join their lines; chars decode; numbers keep their spell
         \\  %6 = tuple [%0, %1, %2, %3, %4, %5]
         \\  params []
         \\  body %6
+        \\
+    , &.{});
+}
+
+test "a number is stored without the zeros in front of a decimal literal" {
+    const cases = [_][2][]const u8{
+        .{ "01", "1" },       .{ "007", "7" },       .{ "010", "10" },
+        .{ "0", "0" },        .{ "00", "0" },        .{ "000", "0" },
+        .{ "00.50", "0.50" }, .{ "0.5", "0.5" },     .{ "01.5", "1.5" },
+        .{ "01e3", "1e3" },   .{ "0e1", "0e1" },     .{ "00e1", "0e1" },
+        .{ "0x0A", "0x0A" },  .{ "0x00", "0x00" },   .{ "1200", "1200" },
+        .{ "1e05", "1e05" },  .{ "10.01", "10.01" },
+    };
+    for (cases) |c| try testing.expectEqualStrings(c[1], numberText(c[0]));
+    // A literal longer than any integer type: bytes are dropped, no value
+    // is computed.
+    try testing.expectEqualStrings("123456789012345678901234567890123456789012", numberText("00123456789012345678901234567890123456789012"));
+
+    try expectDecls(
+        \\f n =
+        \\    case n of
+        \\        007 → [ 01, 00, 0x0A ]
+        \\        -01 → [ 00.50, 01e3 ]
+        \\        _ → []
+        \\
+    ,
+        \\decl 0: value f
+        \\  %0 = pat_var local 0 (n)
+        \\  %1 = local 0 (n)
+        \\  %2 = pat_int 7
+        \\  %3 = int 1
+        \\  %4 = int 0
+        \\  %5 = int 0x0A
+        \\  %6 = list [%3, %4, %5]
+        \\  %7 = branch %2 -> %6
+        \\  %8 = pat_int -1
+        \\  %9 = float 0.50
+        \\  %10 = float 1e3
+        \\  %11 = list [%9, %10]
+        \\  %12 = branch %8 -> %11
+        \\  %13 = pat_wild
+        \\  %14 = list []
+        \\  %15 = branch %13 -> %14
+        \\  %16 = case %1 [%7, %12, %15]
+        \\  params [%0]
+        \\  body %16
+        \\  locals
+        \\    0 n param %0
         \\
     , &.{});
 }
