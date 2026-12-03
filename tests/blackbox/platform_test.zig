@@ -1981,23 +1981,30 @@ test "worker Wire says nothing about a type that its module reported as too deep
         \\    ⊤)
         \\
     );
-    // EXECUTE
-    const r = try w.run(&.{ "check", "--root=.", "--platform=platform", "Main.beni", "Chain.beni" });
-    const built = try w.run(&.{ "build", "--root=.", "--platform=platform", "--out=out", "Main.beni", "Chain.beni" });
-    // VERIFY OUTPUT AND SIDE EFFECTS
-    try testing.expectEqual(@as(u8, 1), r.exit_code);
-    try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{.{
-        .code = .nesting_too_deep,
-        .severity = .@"error",
-        .span = .{ .file = "Chain.beni", .start = .{ .line = 1030, .col = 10 }, .end = .{ .line = 1030, .col = 14 } },
-        .title = "NESTING TOO DEEP",
-        .message = "This type is nested more than 512 levels deep, which is more than I can\n" ++
-            "read.\n" ++
-            "\n" ++
-            "I gave up part way down, so I cannot check this declaration or anything\n" ++
-            "that uses it. Give the inner part a `type alias` of its own and write\n" ++
-            "that name here instead.\n",
-    }}), r.diagnostics);
+    // Three checks with one cache: a cold one, a warm one, and one after an
+    // edit of the importer only. The importer must know the error of its
+    // dependency in each of them.
+    for (0..3) |run| {
+        if (run == 2) try w.write("Main.beni", try std.mem.concat(arena, u8, &.{ try w.read("Main.beni"), "\n\n-- An edit, so that this module is checked again.\n" }));
+        // EXECUTE
+        const r = try w.run(&.{ "check", "--root=.", "--platform=platform", "--cache-dir=cache", "Main.beni", "Chain.beni" });
+        // VERIFY OUTPUT
+        try testing.expectEqual(@as(u8, 1), r.exit_code);
+        try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{.{
+            .code = .nesting_too_deep,
+            .severity = .@"error",
+            .span = .{ .file = "Chain.beni", .start = .{ .line = 1030, .col = 10 }, .end = .{ .line = 1030, .col = 14 } },
+            .title = "NESTING TOO DEEP",
+            .message = "This type is nested more than 512 levels deep, which is more than I can\n" ++
+                "read.\n" ++
+                "\n" ++
+                "I gave up part way down, so I cannot check this declaration or anything\n" ++
+                "that uses it. Give the inner part a `type alias` of its own and write\n" ++
+                "that name here instead.\n",
+        }}), r.diagnostics);
+    }
+    // VERIFY SIDE EFFECTS
+    const built = try w.run(&.{ "build", "--root=.", "--platform=platform", "--cache-dir=cache", "--out=out", "Main.beni", "Chain.beni" });
     try testing.expectEqual(@as(u8, 1), built.exit_code);
     try testing.expect(!w.exists("out"));
 }
