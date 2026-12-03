@@ -351,7 +351,7 @@ pub fn forKeyedByReference(r: *Report, region: Bir.Inst.Index, token: u32, item:
     var out: std.Io.Writer.Allocating = .init(r.gpa);
     defer out.deinit();
     const w = &out.writer;
-    w.writeAll("This `<For>` keeps its rows by reference, `keyed={True}`, and its items are:\n\n    ") catch return error.OutOfMemory;
+    w.writeAll("This `<For>` keeps its rows by reference, as `keyed` and `keyed={True}` say, and its items are:\n\n    ") catch return error.OutOfMemory;
     try writeType(r, w, item);
     w.writeAll("\n\nWhether an edited item is the same value or a new one is not something the\nprogram says, so which rows are kept could not be told from the code. Only a\n`For` over " ++ primitives ++ " may be keyed by reference.\n\n") catch return error.OutOfMemory;
     try forModes(w, field);

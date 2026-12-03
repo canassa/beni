@@ -2377,7 +2377,8 @@ words, and hints the key — `keyed={.id}` for a record item with a simple `id` 
 simple field by name, else a key function. Lowering reads `keyed` by shape only, so the decision is
 the checker's: it needs the item's type (`checker-v2.md` §25.4's `item` obligation). `Show` is
 unaffected: it always says its `keyed` (`missing_form_attribute`), and its by-identity mode is its
-own (§11.18).
+own (§11.18). A `For` over a `Dict` (below) has no `keyed`: its rows are keyed by the
+dictionary's keys, so this rule does not apply to it.
 
 **A key must be a type whose `==` is identity on the JavaScript value**: `String`, `Int`, `Float`,
 `Char`, `Bool`, `Order` — the types whose `eq` is `strict_eq` in `static-dispatch-spike.md` §3.2's
