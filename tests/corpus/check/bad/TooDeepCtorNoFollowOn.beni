@@ -1,8 +1,12 @@
--- See `check/bad/AliasDiamondTooDeep`. The same diamond, 300 deep, read
--- only by a private constructor that nothing calls. No reader reports that
--- read: the derived-context pass drops a read that ran out of depth, and
--- the constructor has no use that needs its type. The module checked clean
--- 260 deep before the change, and it did not end 300 deep (#2124).
+-- A private constructor that nothing calls, with an argument too deep to
+-- read: the diamond `A{i} a = A{i-1} (A{i-1} a)` passes the reader's bound,
+-- 512, at 256 levels under a constructor. The reader leaves a hole in `T`.
+-- The hole has one message, at the declaration of the type, and no other
+-- message comes from it: `==` on `T` is silent (checker-v2.md §7.4, amended
+-- 2026-12-03). Before, no reader reported the depth. The one message of this
+-- module was NOT EQUATABLE at `same`, and it was false: 250 levels deep, `T`
+-- supports `==`. Without `same`, the module checked clean and `build` wrote
+-- JavaScript for a type with a hole.
 type alias A0 a =
     a
 
@@ -1031,185 +1035,14 @@ type alias A256 a =
     A255 (A255 a)
 
 
-type alias A257 a =
-    A256 (A256 a)
+type T
+    = A (A256 Int)
+    | B Int
 
 
-type alias A258 a =
-    A257 (A257 a)
+pub one : T
+one = B 1
 
 
-type alias A259 a =
-    A258 (A258 a)
-
-
-type alias A260 a =
-    A259 (A259 a)
-
-
-type alias A261 a =
-    A260 (A260 a)
-
-
-type alias A262 a =
-    A261 (A261 a)
-
-
-type alias A263 a =
-    A262 (A262 a)
-
-
-type alias A264 a =
-    A263 (A263 a)
-
-
-type alias A265 a =
-    A264 (A264 a)
-
-
-type alias A266 a =
-    A265 (A265 a)
-
-
-type alias A267 a =
-    A266 (A266 a)
-
-
-type alias A268 a =
-    A267 (A267 a)
-
-
-type alias A269 a =
-    A268 (A268 a)
-
-
-type alias A270 a =
-    A269 (A269 a)
-
-
-type alias A271 a =
-    A270 (A270 a)
-
-
-type alias A272 a =
-    A271 (A271 a)
-
-
-type alias A273 a =
-    A272 (A272 a)
-
-
-type alias A274 a =
-    A273 (A273 a)
-
-
-type alias A275 a =
-    A274 (A274 a)
-
-
-type alias A276 a =
-    A275 (A275 a)
-
-
-type alias A277 a =
-    A276 (A276 a)
-
-
-type alias A278 a =
-    A277 (A277 a)
-
-
-type alias A279 a =
-    A278 (A278 a)
-
-
-type alias A280 a =
-    A279 (A279 a)
-
-
-type alias A281 a =
-    A280 (A280 a)
-
-
-type alias A282 a =
-    A281 (A281 a)
-
-
-type alias A283 a =
-    A282 (A282 a)
-
-
-type alias A284 a =
-    A283 (A283 a)
-
-
-type alias A285 a =
-    A284 (A284 a)
-
-
-type alias A286 a =
-    A285 (A285 a)
-
-
-type alias A287 a =
-    A286 (A286 a)
-
-
-type alias A288 a =
-    A287 (A287 a)
-
-
-type alias A289 a =
-    A288 (A288 a)
-
-
-type alias A290 a =
-    A289 (A289 a)
-
-
-type alias A291 a =
-    A290 (A290 a)
-
-
-type alias A292 a =
-    A291 (A291 a)
-
-
-type alias A293 a =
-    A292 (A292 a)
-
-
-type alias A294 a =
-    A293 (A293 a)
-
-
-type alias A295 a =
-    A294 (A294 a)
-
-
-type alias A296 a =
-    A295 (A295 a)
-
-
-type alias A297 a =
-    A296 (A296 a)
-
-
-type alias A298 a =
-    A297 (A297 a)
-
-
-type alias A299 a =
-    A298 (A298 a)
-
-
-type alias A300 a =
-    A299 (A299 a)
-
-
-type Unused
-    = Unused (A300 Int)
-
-
-pub one : Int
-one = 1
+pub same : T, T → Bool
+same a b = a == b

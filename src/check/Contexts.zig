@@ -1009,7 +1009,7 @@ fn same(c: *const Contexts, a: Answer, b: Answer) bool {
 /// parameters bound to fresh flex MARKERS: every argument, constructors in
 /// declaration order and arguments left to right (§9's parts contract).
 /// Null when a payload is too deep to read (its `nesting_too_deep` is
-/// P4's). Shared with P5 (`Eager`), whose body positions these are.
+/// P2's). Shared with P5 (`Eager`), whose body positions these are.
 pub const Payloads = struct { markers: []const Var, args: []const Var, origin: Bir.Inst.Index };
 
 pub fn readPayloads(s: *Solve, t: u32) Error!?Payloads {
@@ -1160,7 +1160,7 @@ fn pass(s: *Solve, ri: u32, t: u32, kind: Kind, slot: u32) Error!Answer {
     }
     if (kind == .compare and (c.id(t) == cx.types.well_known.dict or c.id(t) == cx.types.well_known.set))
         return .{ .status = .absent_other };
-    const p = (try readPayloads(s, t)) orelse return .{ .status = .absent_other };
+    const p = (try readPayloads(s, t)) orelse return .{ .status = .poisoned }; // too deep: a hole with P2's message
     c.runs.items[ri].markers = p.markers;
     const ids = try resolvePayloads(s, p, kind);
     try Decide.drain(s, s.frame().queue, true);
