@@ -622,8 +622,10 @@ other_slot: u32 = none,
 apart_checked: u32 = 0,
 /// Safe builds: the steps of `runsReach` that `checkRunsOld` made again.
 runs_old_checked: u32 = 0,
-/// Safe builds: the pairs that `checkUseSettled` tested again.
+/// Safe builds: the pairs that `checkUseSettled` tested again, and the
+/// settled pairs of the write in judgement.
 settled_checked: u32 = 0,
+settled_seen: u32 = 0,
 /// A walk of values met a function value or a value of no claim since this
 /// was last set false (`leaves`): what such a value holds can grow while
 /// the frame is walked, so `otherLeaves` keeps no read that met one.
@@ -2539,21 +2541,7 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
 fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
     const r = f.roots.items[root];
     const p = f.m.loc.paths.items[path];
-    // Each target compared is work (kernel §8), and so is each climb of a
-    // path and each entry of the part scanned; past the budget it reaches.
-    // The write in judgement, indexed: only its atoms of this root (`w_ix`).
-    const indexed = f.wIndexed(w);
-    const targets = if (indexed) f.w_ix.ofRoot(root) else w;
-    if (f.charge(if (indexed) @min(Loc.lookup_units + targets.len, w.len) else w.len)) return true;
-    for (targets) |x| {
-        if (x.root != root) continue;
-        if (f.pathPrefix(path, x.path)) return true;
-        if (f.pathPrefix(x.path, path)) {
-            // The target's location must be at or below this part.
-            if (f.charge(p.to_root.len)) return true;
-            for (p.to_root) |re| if (re == x.e) return true;
-        }
-    }
+    if (f.rootDirect(root, path, w)) return true;
     switch (r.kind) {
         .local => {
             const len = f.m.loc.layouts.items[r.layout].len;
@@ -2581,6 +2569,30 @@ fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
             if (root != f.skip_answer and f.atomsReach(f.answers.items[r.ent].base.items, w)) return true;
         },
         .outside, .param, .capture, .fresh => {},
+    }
+    return false;
+}
+
+/// The first test of `rootReach`: whether a written atom of root `root` is
+/// at the part at `path`, above it or below it. What is left of `rootReach`
+/// after it is the runs of a root that the frame made and the base of an
+/// answer; for each other root it is the whole test (`useSettled`).
+fn rootDirect(f: *Frame, root: u32, path: u32, w: []const Atom) bool {
+    const p = f.m.loc.paths.items[path];
+    // Each target compared is work (kernel §8), and so is each climb of a
+    // path and each entry of the part scanned; past the budget it reaches.
+    // The write in judgement, indexed: only its atoms of this root (`w_ix`).
+    const indexed = f.wIndexed(w);
+    const targets = if (indexed) f.w_ix.ofRoot(root) else w;
+    if (f.charge(if (indexed) @min(Loc.lookup_units + targets.len, w.len) else w.len)) return true;
+    for (targets) |x| {
+        if (x.root != root) continue;
+        if (f.pathPrefix(path, x.path)) return true;
+        if (f.pathPrefix(x.path, path)) {
+            // The target's location must be at or below this part.
+            if (f.charge(p.to_root.len)) return true;
+            for (p.to_root) |re| if (re == x.e) return true;
+        }
     }
     return false;
 }
@@ -3293,57 +3305,97 @@ fn readBy(f: *Frame, v: Val, point: u32, sig: u32, flags: []const u8) Error!void
     try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = try f.cellsNowIn(v), .ctx = f.cur_ctx, .mask = start, .nmask = nmask, .all = all });
 }
 
-/// Whether what is known of the root that the later read `u` reads says
-/// that it reaches no cell of the write `ws` in judgement, with no walk
-/// (kernel §8, *A later read that its root's facts settle*): null where it
-/// does not say, true past the budget. `u` reads the whole of a part of one
-/// root (`rootReach`); the write has no atom of that root; and the root has
-/// no runs to test: it is not one that the frame made, or its list of runs
-/// is made and each of them is an old name for the write (`RunEntries.low`,
-/// as in `runsReach`). Then `useReaches` says no. The pair costs the scan of
-/// the write that `rootReach` counts and one unit, in place of two steps,
-/// that scan and a unit.
-fn useSettled(f: *Frame, u: Read, ws: []const Atom) ?bool {
-    if (!u.all) return null;
+/// What `useSettled` says of a pair of a write and a later read.
+const Settled = enum {
+    /// Nothing: the pair is a step, and `useReaches` walks.
+    no,
+    /// The read reaches no cell of the write.
+    apart,
+    /// The read reaches a cell of the write.
+    reaches,
+    /// Past the budget.
+    over,
+};
+
+/// The units of a pair of a write and a later read that `useSettled`
+/// settles by a test of the write's atoms of the read's root, beside what
+/// that test counts (kernel §8). A measure: on the gates' compiler such a
+/// pair takes about 150 ns, and a unit of the walks is sized at about 12 ns
+/// (`Check.module_cap`). With 1 unit a walk at its declaration's cap took
+/// 1.1 s on that compiler; with 8 it takes 0.5 to 0.7 s, and it took 0.2 to
+/// 0.4 s before such a pair was settled (64 units and more).
+const settled_pair_units = 8;
+
+/// Whether the later read `u` reaches a cell of the write `ws` in
+/// judgement, where that is known with no walk (kernel §8, *A later read
+/// that its root's facts settle*). `u` reads a part of one root, and the
+/// root has no run to test: it is not one that the frame made (and no
+/// answer, which holds its base too), or, for a read of the whole part, its
+/// list of runs is made and each of them is an old name for the write
+/// (`RunEntries.low`, as in `runsReach`). Then the first test of
+/// `rootReach` (`rootDirect`), or the test of each entry of a masked read
+/// (`entryReaches`), is the whole answer of `useReaches`. The pair costs
+/// those tests, as `useReaches` counts them, and `settled_pair_units`, in
+/// place of a step for the pair and one for each walk or entry. A read of
+/// the whole part against a write with no atom of its root costs the scan
+/// of the write and one unit, as it did before a write with such an atom
+/// was settled too. So no pair costs more than it did.
+fn useSettled(f: *Frame, u: Read, ws: []const Atom) Error!Settled {
     const n = f.nodes.items[u.val];
-    if (n.tag != .ref or n.pos != none) return null;
+    if (n.tag != .ref or n.pos != none) return .no;
     const root = n.a;
     switch (f.roots.items[root].kind) {
         // What the function was handed can be in its answer (`rootReach`).
-        .answer => return null,
+        .answer => return .no,
         .outside, .param, .capture, .fresh => {},
         .local => {
-            if (root >= f.run_ents.items.len) return null;
-            const re = f.run_ents.items[root] orelse return null;
+            // The entries of a masked read of such a root have runs of their own.
+            if (!u.all) return .no;
+            if (root >= f.run_ents.items.len) return .no;
+            const re = f.run_ents.items[root] orelse return .no;
             const old = re.known == re.ents.len and re.low > 1 and !f.judge_probe and (f.judge_at == none or f.judge_at <= re.low - 2);
-            if (re.ents.len != 0 and !old) return null;
+            if (re.ents.len != 0 and !old) return .no;
         },
     }
-    const indexed = f.wIndexed(ws);
-    if (indexed) {
-        if (f.w_ix.ofRoot(root).len != 0) return null;
-    } else for (ws) |x| {
-        if (x.root == root) return null;
+    if (u.all) {
+        // A write with no atom of the root: the scan of the write says so,
+        // and the pair is that scan and one unit, as before #2534.
+        const indexed = f.wIndexed(ws);
+        const has = if (indexed) f.w_ix.ofRoot(root).len != 0 else for (ws) |x| {
+            if (x.root == root) break true;
+        } else false;
+        if (!has) return if (f.charge(1 + if (indexed) @min(Loc.lookup_units, ws.len) else ws.len)) .over else .apart;
+        if (f.charge(settled_pair_units)) return .over;
+        if (f.rootDirect(root, n.b, ws)) return if (f.m.steps_over) .over else .reaches;
+        return .apart;
     }
-    return f.charge(1 + if (indexed) @min(Loc.lookup_units, ws.len) else ws.len);
+    if (f.charge(settled_pair_units)) return .over;
+    for (0..u.nmask) |i| {
+        if (try f.entryReaches(root, n.b, f.lists.items[u.mask + i], ws)) return if (f.m.steps_over) .over else .reaches;
+    }
+    return .apart;
 }
 
-/// The pairs of one frame that a safe build tests again after `useSettled`
+/// The pairs of one frame that a safe build walks again after `useSettled`
 /// settled them (`checkUseSettled`).
-const settled_checks_max = 64;
+const settled_checks_max = 1024;
 
-/// In safe builds: a later read that `useSettled` settled reaches no cell
-/// of the write by the walk that it was spared (kernel §9), for the first
-/// `settled_checks_max` such pairs of a frame. The check counts no work; one
-/// that passed the budget tested nothing.
-fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom) Error!void {
-    if (!safety or f.m.steps_over or f.settled_checked >= settled_checks_max) return;
+/// In safe builds: `useSettled` said of a later read what the walk that the
+/// pair was spared says (`useReaches`; kernel §9): the first 2 settled
+/// pairs of each write and each 64th after them, up to
+/// `settled_checks_max` for a frame. The check counts no work; one that
+/// passed the budget tested nothing.
+fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom, said: bool) Error!void {
+    if (!safety or f.m.steps_over) return;
+    f.settled_seen += 1;
+    if (f.settled_seen > 2 and f.settled_seen % 64 != 0) return;
+    if (f.settled_checked >= settled_checks_max) return;
     f.settled_checked += 1;
     const q = f.quiet();
     defer f.loud(q);
     const reaches = try f.useReaches(u, ws);
     if (f.m.steps_over) return;
-    if (reaches) std.debug.panic("own3: a later read that its root's facts settled reaches the write (kernel §8)", .{});
+    if (reaches != said) std.debug.panic("own3: a later read that its root's facts settled ({}) is not what the walk says ({}) (kernel §8)", .{ said, reaches });
 }
 
 fn useReaches(f: *Frame, u: Read, ws: []const Atom) Error!bool {
@@ -3370,8 +3422,14 @@ fn useReaches(f: *Frame, u: Read, ws: []const Atom) Error!bool {
 /// `leavesOwnWalk` of a `ref` and `rootLeaves` make, tested where they are.
 /// The `via` that a copy sets is not read by `atomsReach`.
 fn refReaches(f: *Frame, root: u32, path: u32, k: u32, w: []const Atom) Error!bool {
-    // The step that `leaves` counts, and the entry it maps (kernel §8).
-    if (f.tick() or f.charge(1)) return true;
+    // The step that `leaves` counts (kernel §8).
+    if (f.tick()) return true;
+    return f.entryReaches(root, path, k, w);
+}
+
+/// `refReaches` with no step: the entry that the part maps, and its test.
+fn entryReaches(f: *Frame, root: u32, path: u32, k: u32, w: []const Atom) Error!bool {
+    if (f.charge(1)) return true;
     const re = f.m.loc.paths.items[path].to_root[k];
     // A location the root's layout does not name: it can hold any cell of
     // the root, so it reaches (research report 148).
@@ -4839,6 +4897,7 @@ fn finishDemands(f: *Frame) Error!void {
             f.judge_at = d.at;
             try f.indexWrite(ws);
             defer f.w_ix.on = false;
+            f.settled_seen = 0;
             // Each read the test passes over is work too (kernel §8).
             if (f.charge(f.uses.items.len)) {
                 d.refused = .limit;
@@ -4855,23 +4914,32 @@ fn finishDemands(f: *Frame) Error!void {
                 if (u.at <= d.at) continue;
                 if (!f.compatible(u.ctx, d.ctx)) continue;
                 // A pair that the facts of the read's root settle is no step
-                // (`useSettled`): the scan of the write, and one unit.
-                if (f.useSettled(u, ws)) |over| {
-                    if (over) {
+                // (`useSettled`): the tests that it makes, and one unit.
+                const reaches = switch (try f.useSettled(u, ws)) {
+                    .over => {
                         d.refused = .limit;
                         d.detail = "the walk of this declaration gave up";
                         break;
-                    }
-                    try f.checkUseSettled(u, ws);
-                    continue;
-                }
-                // Each other pair of a write and a later read is a step (kernel §8).
-                if (f.tick()) {
-                    d.refused = .limit;
-                    d.detail = "the walk of this declaration gave up";
-                    break;
-                }
-                if (try f.useReaches(u, ws)) {
+                    },
+                    .apart => {
+                        try f.checkUseSettled(u, ws, false);
+                        continue;
+                    },
+                    .reaches => blk: {
+                        try f.checkUseSettled(u, ws, true);
+                        break :blk true;
+                    },
+                    // Each other pair of a write and a later read is a step (kernel §8).
+                    .no => blk: {
+                        if (f.tick()) {
+                            d.refused = .limit;
+                            d.detail = "the walk of this declaration gave up";
+                            break;
+                        }
+                        break :blk try f.useReaches(u, ws);
+                    },
+                };
+                if (reaches) {
                     if ((d.op == .update or d.op == .call) and try f.hoistRow(d.*, u, &hoists)) {
                         continue;
                     }
