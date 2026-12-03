@@ -568,7 +568,7 @@ phase reads and writes only what its row says.
 | Phase | Name | Reads | Writes |
 |---|---|---|---|
 | P1 | `setup` | Bir, interfaces of imports | store, the tables of §4, schema state (`Schema.State.buildAll`) |
-| P2 | `annotations` | every annotated value and its `where` | each annotated declaration's **published scheme**, read at rank `generalized` (§6.6); `DeclInfo.requirements` for bodiless `foreign … where`. No rigid of P2 is ever unified |
+| P2 | `annotations` | every annotated value and its `where` | each annotated declaration's **published scheme**, read at rank `generalized` (§6.6); `DeclInfo.requirements` for bodiless `foreign … where`. No rigid of P2 is ever unified. *Amended 2026-12-03:* P2 also reads the arguments of each constructor one time, for the depth message (§7.4) |
 | P3 | `index` | the declaration table | own-name index `Symbol → DeclIndex` (all values; `pub` bit), own nominal types; replaces the linear `ownDeclNamed` scans |
 | P4 | `groups` | everything above | per group in SCC order, **skipping groups whose effective status is already `done`** because a nesting checked them, through `checkGroup` (§10.2): constrain, solve, resolve (nesting other groups at demand), occurs, generalise, check generality, promote |
 | P5 | `derived` | the fixpoint of §11 (already memoised during P4) | the eager derived rows for every own nominal type (A.23) |
@@ -1181,12 +1181,13 @@ A type that was too deep to read changes in one way:
   variable with its name and its arguments, and it resolves to `err`. Before, the reader
   expanded it as far as the bound let it.
 
-The messages for the depth do not change. The flag is set at the same node as before, and each
-caller reports the read or drops it as before (§12.2's table of `err` producers):
-`nesting_too_deep` at an annotation, at a constructor that is published or used, and nothing for
-a private constructor that nothing uses. A message that comes from the readable part of the type
-stays: `f : A260 Int → Int` with the body `"s"` is `nesting_too_deep` and a type mismatch, and
-`f 1 2 3` is too many arguments.
+This rule does not change the messages for the depth. The flag is set at the same node as
+before, and each caller reports the read or drops it as before (§12.2's table of `err`
+producers): `nesting_too_deep` at an annotation, and at a constructor that is published or used.
+(*Amended 2026-12-03, below:* a private constructor that nothing uses had no message, and it
+gets one now, at the declaration of its type.) A message that comes from the readable part of
+the type stays: `f : A260 Int → Int` with the body `"s"` is `nesting_too_deep` and a type
+mismatch, and `f 1 2 3` is too many arguments.
 
 One kind of message does not stay: a mismatch against an alias that the reader did not expand.
 Such an alias is `err`, and `err` unifies with every type, so no message can come from it:
@@ -1208,12 +1209,27 @@ them. The other 45 lose one mismatch of this kind and nothing else, and no run h
 The flag stays set for the life of a builder, as it did. A builder that serves more than one
 read expands no alias in the later reads either: a declaration's annotation and then its `where`
 clause, the arguments of one constructor, or all the constructors of one type (`Contexts`,
-`Publish`, `Marker`, `Wire`). Each of these is one declaration, and a reading that has a hole
-after the change had a hole before it. `readAnnotation`, `Instantiate.ownCtor`, `Contexts` and
-`Publish` report the depth or drop the whole reading, as before. `Marker` and `Wire` keep their
-reading with its holes, as before: the other readers of the same arguments are their cover
-(§12.2's table). A shallow reader (`canonical`, the key-kind preparation) expands no alias in
-the first place, so the rule changes nothing there.
+`Publish`, `Marker`, `Wire`). Each of these is one declaration. A builder that holds a hole
+after the change held one before it, in the too-deep read. But a later read of that builder can
+hold a hole that it did not hold before: a later argument, or a later constructor, that names
+an alias. So a reader that keeps such a reading must not conclude from it, and the reading
+must have its message (*amended 2026-12-03*, below):
+
+- `readAnnotation` and `Instantiate.ownCtor` report the depth, as before. `Publish` reports it
+  for a visible constructor, as before.
+- `Contexts` drops the whole reading, as before. Its answer was `absent_other`, and it is
+  `poisoned` now (below).
+- `Marker.functionFree` kept its reading and concluded "no function" from it. It now answers no
+  when the reading ran out of depth (§11.4, *amended 2026-11-27*).
+- `Wire` keeps its reading, as before, and a hole in it is "an unresolved type", which `Wire`
+  refuses. That is the safe side. Master read one such type in full: a message type with a
+  private constructor that nothing calls, over a diamond that does not forward its argument
+  (`K0 a = String`), a few levels above 255 (measured at 256 and 260). It read that diamond as
+  `String` (above), and it accepted the message type. The type has its depth message now
+  (below).
+
+A shallow reader (`canonical`, the key-kind preparation) expands no alias in the first place,
+so the rule changes nothing there.
 
 After the bound, the reader finishes the bodies that are open, each one time, and expands
 nothing. So a read costs at most its clean expansions, the 512 levels, and the written types on
@@ -1228,8 +1244,82 @@ Two things do not change:
 - **The interface reader.** `InterfaceTerms.Reader` has no flag. It enters each expansion, and
   its bound is never met on a record that the writer wrote (§14.2).
 
-`check/bad/AliasDiamondTooDeep` and `check/good/AliasDiamondTooDeepUnused` hold the three forms
+`check/bad/AliasDiamondTooDeep` and `check/bad/AliasDiamondTooDeepUnused` hold the three forms
 300 deep. `perf_test.zig` holds the scenario.
+
+*Amended 2026-12-03: a hole is never without its message (the owner, 2026-11-27; #2124,
+#2723).* The question to the owner was: must the checker keep the part of a too-deep type that
+it read, or make the whole type an error? The decision: **keep the readable part**, with two
+conditions. The hole is `err`, so that no message comes from it. And a type with a hole never
+reaches an interface or emitted code without its `nesting_too_deep`.
+
+The reader met the first condition: the node past the bound is `err`, and an alias after it
+resolves to `err` (above). But the two conditions failed for a constructor that nothing calls
+and that no other module sees, before the amendment of 2026-11-27 and after it. No reader
+reported the depth of such a constructor: `Publish` reports a visible constructor,
+`Instantiate.ownCtor` a used one, and `Contexts`, `Marker` and `Wire` report nothing. Measured
+on master `a46fc93170` with `type T = A (A256 Int) | B Int`, where nothing calls `A`:
+
+- With `pub one : T` and the body `B 1`, `check` gave no message, and `build --library` wrote
+  `Main.mjs`.
+- `a == b` on `T` gave `not_equatable` ("That type does not support `==`") and no other
+  message, in the module and in an importer of a type that holds a `T`. That message comes from
+  the hole, and it is false: 250 levels deep, the same type supports `==`.
+- The record had rows for `T` and no depth message. Its `no_function` came from the holes
+  (§11.4, *amended 2026-11-27*, #2723). It is the same defect.
+
+The rule: **P2 reads the arguments of each constructor of the module one time, and a reading
+that runs out of depth is `nesting_too_deep` at the declaration of the type**
+(`Module.noteDeepCtors`). The message does not depend on a use of the constructor, on its
+visibility, or on the readers that come later.
+
+- The reader is one `Builder` for each constructor, as `Instantiate.ownCtor` and `Publish` have.
+  A reader of a whole type (`Contexts`, `Marker`, `Publish.payloadParams`, `Wire`) has the memo
+  entries of the constructors before, so it expands no alias that this reader does not expand,
+  and it runs out of depth only where this reader does. So each later reading with a hole has
+  this message.
+- The message is where `Publish` puts the message of a visible constructor, so the two are one
+  message. `Instantiate.ownCtor` keeps its message at each use.
+- The constructor of a record alias is one of them. A public record alias too deep to read had
+  this message at its declaration, and a private one has it now.
+- `Contexts` answers `poisoned` for a type whose payloads are too deep to read, and not
+  `absent_other` (§12.2, *amended a third time 2026-09-28*: the payload is `err`, with its
+  message). So `==`, `≠`, `<` and `Basics.eq` on such a type, or on a type that holds it, give
+  no message. The rows of the record are `unchecked`, and an importer poisons in silence.
+- §11.4's gate answers no for such a type, so the record has no `no_function` for it.
+- P2 costs one more reading of each constructor's arguments. Measured on `bench/corpus`, which
+  checks all of `core/` too (Debug, `check --jobs=1`, instructions): 1 496.0 M before and
+  1 495.7 M after. That is no difference above the noise.
+
+The messages change in three ways against master, for a type between 256 levels and the depth
+where master did not end:
+
+- A private constructor that nothing calls: `nesting_too_deep` at the declaration of its type.
+  Master gave no message and built the program.
+- A private constructor that is used: one more `nesting_too_deep`, at the declaration. The
+  message at each use stays.
+- A `not_equatable` against a type with such a constructor does not show. The depth message is
+  in its place. A worker message type of this kind gets the depth message and not
+  `worker_message_not_serializable` (measured on the `worker` test platform at 256 and 260
+  levels; at 250 levels, under the bound, nothing changes).
+
+Measured on the 28 forms and the 8 depths of the amendment of 2026-11-27 (master `a46fc93170`
+against the two amendments together): 143 of the 224 runs are equal byte for byte, each run at
+254 levels or less among them. Of the other 81:
+
+- 45 lose the one mismatch of the amendment of 2026-11-27, and 15 of them also gain the depth
+  message at a declaration;
+- 26 lose their `not_equatable` (one or two) and gain the depth message at the declaration;
+- 10 gain the depth message at the declaration and nothing else, and for 5 of them master gave
+  no message at all.
+
+No run loses a `nesting_too_deep`, and no run gains a message of another kind. At 300 and at
+600 levels, each of the 28 forms ends.
+
+`check/bad/TooDeepCtorNoFollowOn` (256 deep) and `check/bad/AliasDiamondTooDeepUnused` (300
+deep) hold the rule. `blackbox_test.zig`'s "a constructor too deep to read has one message, at
+its type, and nothing follows from the hole" holds it across two modules, with the record and
+the build.
 
 ### 7.5 Speculation (I14)
 
@@ -3269,6 +3359,35 @@ the type in P5, when every group is done (`Contexts.deferred_gates`, `checkDefer
 then is `not_equatable` at the obligation's region, once per question. After P4 (publication)
 every group is done and the graph complete, so the gate is always known there.
 
+*Amended 2026-11-27 (#2723).* **Payloads too deep to read prove nothing.** `functionFree` reads
+a type's constructor arguments with `Types.Builder`. When that reader runs out of depth
+(`Builder.too_deep`, §7.4), the arguments hold holes, and a function can be in a part that the
+reader did not read. The gate did not test the flag: it walked around the holes and answered "no
+function". So `type T = A (A256 Fn) | B Int`, with `Fn = Int → Int` under a diamond of aliases
+256 deep and a constructor `A` that nothing calls, published `no_function` for `T` and for each
+type that holds a `T`. Now the gate answers **no** for a type whose payloads' reading ran out of
+depth, and for each type whose walk reaches such a type. The answer is memoised as any other.
+
+- The record changes: no such type has `no_function`. That is also true where no function is in
+  the type at all (`A (A256 Int) | B Int`): the gate cannot know it.
+- The amendment of §7.4 of the same day needs this rule. After a read runs out of depth, it
+  expands no more aliases, so a function behind an alias in a later constructor (`A (A256 Int) |
+  B Fn`), or after the deep part of the same argument (`A (A256 Int × Fn)`), is a hole too.
+  Without the rule, those types published `no_function`, and before that amendment they did not.
+- The gate gives no message of its own for such a type. The type has its `nesting_too_deep` at
+  its declaration, and its derived contexts are `poisoned` (§7.4, *amended 2026-12-03*). So
+  `==`, `≠` and `Basics.eq` on it are silent, in its module and in an importer. Before that
+  amendment they were `not_equatable`, and the type had no depth message.
+
+Measured on 5 forms of `T`, each in its module and through an importer, at 250, 256 and 260
+levels (master `a46fc93170` against the change). The 10 runs at 250 levels are equal byte for
+byte. In each of the 20 runs at 256 and 260 levels, the one message is `nesting_too_deep` at
+the declaration, where master gave 3 or 4 `not_equatable`, and no row has `no_function`. Master
+had `no_function` in 8 of those runs: wrong in 4 (`A (A256 Fn) | B Int`), and with no proof in
+4 (`A (A256 Int) | B Int`). `blackbox_test.zig`'s "a constructor too deep to read has one
+message, at its type, and nothing follows from the hole" holds three forms and a control under
+the bound.
+
 ### 11.5 Schema endpoints
 
 A schema endpoint type is a nominal type whose payloads come from the plan. Its derived context is
@@ -3526,7 +3645,7 @@ downstream of a message already written:
 | Producer | Why its `err` has a message |
 |---|---|
 | `TypeStore.resolved`'s guard | **removed** (it was the silent one) |
-| `Builder.read` past `max_depth`, and `Builder.apply` on an alias after it (§7.4, *amended 2026-11-27*: the read expands no more aliases) | sets `too_deep`; `readAnnotation` reports `nesting_too_deep`, and so do `Publish`'s constructor reading, `Contexts` (`null` → at the use) and `Instantiate.ownCtor`; `Marker`'s and `Publish`'s second reading of the same constructor arguments are covered by the first |
+| `Builder.read` past `max_depth`, and `Builder.apply` on an alias after it (§7.4, *amended 2026-11-27*: the read expands no more aliases) | sets `too_deep`; `readAnnotation` reports `nesting_too_deep`; P2 reports each constructor at the declaration of its type (`Module.noteDeepCtors`, §7.4 *amended 2026-12-03*), `Publish`'s reading of a visible constructor reports at the same place, and `Instantiate.ownCtor` reports at a use; `Contexts` (`null` → `poisoned`), `Marker`, `Publish.payloadParams` and `Wire` read the same arguments again, and P2's message is their cover |
 | `Builder.read`'s other tags, `named` with no type, `apply` at a wrong arity or inside its own expansion, `aliasBody` with no body | an earlier phase reported (unresolved name, parser placeholder, `wrong_type_arity`, `recursive_alias`, `import_cycle`, a parse error): the module is quiet, or the alias's module is a dependency with an error |
 | `Builder.named`, a private record schema's endpoint through another module's alias | the endpoint is read from the declaring module's plan (§11.5, *amended 2026-09-28*); `err` only when that module has no plan, which is when it had an error |
 | `Builder.schemaMember`, `InterfaceTerms`/`Schemes` readers (`.err` term, a scheme `none`, a depth past the writer's bound) | the dependency's message: its publisher reported the `<error>` (§14.1, *amended 2026-09-28*) or the depth (`nesting_too_deep` at the same bound); an index out of range is a malformed record, which no compiler-written interface is |
