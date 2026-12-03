@@ -154,7 +154,13 @@ pub fn message(item: Item, source: []const u8, w: *std.Io.Writer) std.Io.Writer.
                 , .{text});
             }
         },
-        .invalid_number => try w.print(
+        .invalid_number => if (withoutZerosInFront(text)) |number| try w.print(
+            \\I found `{s}`, a number with leading zeros.
+            \\
+            \\A decimal number starts with `0` only when it is `0` itself or a float such as
+            \\`0.5`. Some languages read `010` as 8 and some read it as 10, so I accept
+            \\neither. Remove the zeros: write `{s}`.
+        , .{ text, number }) else try w.print(
             \\I ran into `{s}` while reading a number.
             \\
             \\A number is decimal digits (`42`), a hex literal (`0x1F`), or a float with a
@@ -292,6 +298,36 @@ pub fn message(item: Item, source: []const u8, w: *std.Io.Writer) std.Io.Writer.
     }
 }
 
+/// A refused number without its zeros in front, when those zeros are its
+/// only defect (`language.md` §2.5): `007` gives `7`, `00` gives `0`, `00.5`
+/// gives `0.5` and `01e3` gives `1e3`. Null for every other refused number
+/// (`12abc`, `0x1G`, and `01abc` or `01e`, which have a second defect), so a
+/// message never tells the reader to write a number that is refused too.
+fn withoutZerosInFront(text: []const u8) ?[]const u8 {
+    var start: usize = 0;
+    while (start + 1 < text.len and text[start] == '0' and std.ascii.isDigit(text[start + 1])) start += 1;
+    if (start == 0) return null;
+    const number = text[start..];
+    // The rest must be one whole decimal literal: digits, then a fraction
+    // and an exponent, each with a digit, if there is one.
+    var i: usize = 0;
+    while (i < number.len and std.ascii.isDigit(number[i])) i += 1;
+    if (i < number.len and number[i] == '.') {
+        i += 1;
+        const digits = i;
+        while (i < number.len and std.ascii.isDigit(number[i])) i += 1;
+        if (i == digits) return null;
+    }
+    if (i < number.len and (number[i] == 'e' or number[i] == 'E')) {
+        i += 1;
+        if (i < number.len and (number[i] == '+' or number[i] == '-')) i += 1;
+        const digits = i;
+        while (i < number.len and std.ascii.isDigit(number[i])) i += 1;
+        if (i == digits) return null;
+    }
+    return if (i == number.len) number else null;
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -326,6 +362,13 @@ test "message: every lexical code renders Elm-style prose from the bytes" {
         "x = 12abc\n",
         4,
         9,
+    );
+    try expectMessage(
+        "I found `007`, a number with leading zeros.\n\nA decimal number starts with `0` only when it is `0` itself or a float such as\n`0.5`. Some languages read `010` as 8 and some read it as 10, so I accept\nneither. Remove the zeros: write `7`.",
+        .invalid_number,
+        "x = 007\n",
+        4,
+        7,
     );
     try expectMessage(
         "I found the escape `\\q`, which is not valid.\n\nThe escapes are \\n \\r \\t \\\\ \\\" \\$ \\' and \\u{…}. To write a backslash,\nuse `\\\\`.",
@@ -493,4 +536,39 @@ test "message: strings and interpolation" {
         4,
         6,
     );
+}
+
+test "withoutZerosInFront: the number to write, only when the zeros are the one defect" {
+    const cases = [_]struct { []const u8, ?[]const u8 }{
+        .{ "01", "1" },
+        .{ "007", "7" },
+        .{ "00", "0" },
+        .{ "000", "0" },
+        .{ "010", "10" },
+        .{ "00.5", "0.5" },
+        .{ "00.50", "0.50" },
+        .{ "01e3", "1e3" },
+        .{ "01E-3", "1E-3" },
+        .{ "001.5e+10", "1.5e+10" },
+        // No zero in front: the other message.
+        .{ "12abc", null },
+        .{ "0x1G", null },
+        .{ "0x", null },
+        .{ "1e", null },
+        .{ "1_000", null },
+        // A zero in front and a second defect: the other message.
+        .{ "01abc", null },
+        .{ "01e", null },
+        .{ "01e+", null },
+        .{ "00_1", null },
+        .{ "01.5x", null },
+    };
+    for (cases) |case| {
+        const got = withoutZerosInFront(case[0]);
+        if (case[1]) |want| {
+            try testing.expectEqualStrings(want, got orelse return error.TestExpectedEqual);
+        } else {
+            try testing.expectEqual(@as(?[]const u8, null), got);
+        }
+    }
 }

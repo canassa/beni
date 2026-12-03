@@ -1,0 +1,40 @@
+-- invalid_number for a `0` in front of a digit (`language.md` §2.5): `01`
+-- 8:5, `007` 12:5, `00` 16:5, `00.5` 20:5 and `01e3` 24:5, then in a pattern
+-- `007` 29:9 and `-01` 32:10 (the number, not the `-`). Each literal is one
+-- diagnostic that says which number to write, and the parser adds none: a
+-- float is one token, not `00` and `.5`. `valid` on line 39 has the forms
+-- with a zero that are not refused, and it must not be reported.
+a =
+    01
+
+
+b =
+    007
+
+
+c =
+    00
+
+
+d =
+    00.5
+
+
+e =
+    01e3
+
+
+name n =
+    case n of
+        007 →
+            "seven"
+
+        -01 →
+            "minus one"
+
+        _ →
+            "other"
+
+
+valid =
+    [ 0, 10, 100, 0x0A, 0x00 ] ++ [ 0.5, 0.05, 0e1, 1.05, 1e05 ]

@@ -67,9 +67,9 @@ There is no block comment.
 - `'c'` is a `Char`: one Unicode scalar value.
 - `Int` and `Float` are JavaScript doubles. `Int.mod n 2` and `Int.rem n 3` replace `modBy` and
   `remainderBy`. `import Int32` gives exact 32-bit arithmetic that wraps.
-- A number literal is decimal (`12`, `1.5`, `1e3`) or hex (`0x1F`). Zeros in front of a decimal
-  literal do not change its value: `007` is 7 and `010` is 10. No literal is octal. Elm refuses
-  `007`; beni accepts it, also in a pattern.
+- A number literal is decimal (`12`, `1.5`, `1e3`) or hex (`0x1F`). A decimal literal has no `0` in
+  front of a digit: `007` and `00.5` are the error `invalid_number`, as in Elm. Write `7` and `0.5`.
+  `0`, `0.5` and `0x0A` are valid.
 - `^` always gives a `Float`, for `Int` and `Float` operands in any mix: `2 ^ 3` is the `Float` 8,
   and `2 ^ -1` is `0.5`. `^^` is the integer power, `Int, Int → Int`: `2 ^^ 3` is `8`.
   A negative exponent is an integer division: `2 ^^ -1` is `0`, because it is `1 // (2 ^^ 1)`.
