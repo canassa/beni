@@ -36,5 +36,4 @@ show r =
 
 
 main : Program
-main = Io.run λ⊤ →
-    Node.printLines [ show (go "x" 2), show (go "x" 0) ]
+main = Io.run λ⊤ → Node.printLines [ show (go "x" 2), show (go "x" 0) ]
