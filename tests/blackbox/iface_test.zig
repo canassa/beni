@@ -123,7 +123,7 @@ test "a markup module's dispatch table and diagnostics are the same at one job a
     // of it may depend on thread timing (CLAUDE.md rule 5), and all of it
     // must survive `dispatch_bytes` (`--roundtrip-dispatch`). A component
     // from another module, both handler forms, a class list, a hole of every
-    // kind, a `For` that is warned about, a keyed `Show` and a URL escape.
+    // kind, a `For` keyed by a key function, a keyed `Show` and a URL escape.
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -152,7 +152,7 @@ test "a markup module's dispatch table and diagnostics are the same at one job a
         \\view rows title =
         \\    <Card title="Rows">
         \\        <input onInput={Typed} class={[ ( "wide", True ) ]} "formaction"="/rows" />
-        \\        <For each={rows}>{λr → <li onClick={Picked r.id}>{r.label}{r.id}</li>}</For>
+        \\        <For each={rows} keyed={.id}>{λr → <li onClick={Picked r.id}>{r.label}{r.id}</li>}</For>
         \\        <Show when={title} keyed>{λt → <p>{t}</p>}</Show>
         \\        {List.map rows λr → <p>{r.label}</p>}
         \\    </Card>
@@ -171,11 +171,10 @@ test "a markup module's dispatch table and diagnostics are the same at one job a
     // └─────────────────────────────────────────┘
     try testing.expectEqual(@as(u8, 0), dumped.exit_code);
     try testing.expectEqualStrings(dumped.stdout, tripped.stdout);
-    try testing.expect(std.mem.indexOf(u8, dumped.stdout, "markup 47 for reference arity=1 primitive=false\n") != null);
-    try testing.expect(std.mem.indexOf(u8, dumped.stdout, "markup 47 event Html.onInput payload\n") != null);
-    try testing.expect(std.mem.indexOf(u8, dumped.stdout, "markup 47 escape \"formaction\" string url\n") != null);
+    try testing.expect(std.mem.indexOf(u8, dumped.stdout, "markup 51 for key arity=1 primitive=false\n") != null);
+    try testing.expect(std.mem.indexOf(u8, dumped.stdout, "markup 51 event Html.onInput payload\n") != null);
+    try testing.expect(std.mem.indexOf(u8, dumped.stdout, "markup 51 escape \"formaction\" string url\n") != null);
     try testing.expectEqual(@as(u8, 0), checked.exit_code);
-    try testing.expect(std.mem.indexOf(u8, checked.stderr, "UNKEYED FOR") != null);
 }
 
 test "a round-tripped record's raw dump is byte-identical, quantifiers and where clauses included" {

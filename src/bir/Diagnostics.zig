@@ -698,7 +698,7 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
             other,
             if (std.mem.eql(u8, other, "For")) @as([]const u8, "each item") else "the value",
             if (std.mem.eql(u8, other, "For"))
-                @as([]const u8, "<For each={items}>{λitem → <li>{item.label}</li>}</For>")
+                @as([]const u8, "<For each={items} keyed={.id}>{λitem → <li>{item.label}</li>}</For>")
             else
                 "<Show when={model.user} keyed>{λuser → <UserEditor user={user} />}</Show>",
         }),
@@ -746,8 +746,9 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
                 \\`{s}` is not a keying mode of `<{s}>`.
                 \\
                 \\`keyed` takes a key function, `keyed={{.id}}`, or a mode: bare `keyed` or
-                \\`keyed={{True}}` keeps a row by its item's identity, and `keyed={{False}}` (on `<For>`)
-                \\by its position.
+                \\`keyed={{True}}` keeps a row by its item's identity (a `<For>` allows that over a
+                \\`String`, `Int`, `Float`, `Char`, `Bool` or `Order` only), and `keyed={{False}}`
+                \\(on `<For>`) by its position.
             , .{ text, other });
         },
         .invalid_attribute_name => {

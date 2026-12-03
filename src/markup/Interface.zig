@@ -1186,6 +1186,10 @@ pub const For = struct {
     item_is_primitive: bool,
     row: Row.Index,
 
+    /// `reference` is only ever over an item type that is primitive-`eq`
+    /// (`item_is_primitive`): the checker refuses it over any other item
+    /// (`unkeyed_for`, `for_keyed_by_reference`; language.md §11.9), so a
+    /// lowering never keeps a record or a list by identity.
     pub const Mode = enum(u8) { key, position, reference, _ };
 };
 

@@ -2140,6 +2140,12 @@ the reason a loop is the runtime's is unchanged.)*
   then. A lowering's runtime keeps no list from one render to the next, and compares none by
   identity (`backend.md` §15.5, amended the same day). This binds every platform's lowering
   (`dom`, `ssr`, `direct`, a third party's) and every runtime module.
+- **Match rows by an item's identity** (*added 2026-12-03*, the owner's decision on #2504). A `For`
+  keyed by reference is matched by `===` on the item, which is allowed only because the checker
+  admits that mode over simple values alone (`language.md` §11.9: `unkeyed_for`,
+  `for_keyed_by_reference`). A lowering's by-reference path may assume a primitive item and never
+  needs one that is a list or a record. A row of any other item is matched by a key the key function
+  made of simple values, or by position.
 - **Skip on a record's identity** (*added 2026-10-17*, the owner's decision that a record update
   consumes its base on every platform, `ownership-checker.md` §31). The rule above holds for every
   value whose type may hold a record: a record, and a tuple, constructor or closure that may hold
@@ -3016,7 +3022,8 @@ build users get (records written in place where v3 accepts them) printed another
 copies (`browser/inline/ShowAndBranches`). Now the `Show` keeps such a value only when it holds no record
 and no list, and otherwise remounts at a key whose write set may make it another object (§9.4.6 version
 1.45; `browser-inline.md` §8.2, amended 2026-11-27); the `For` is refused over items that are not
-primitive-`eq` (`browser-inline.md` §9, amended 2026-11-27). The tests are
+primitive-`eq` (`browser-inline.md` §9, amended 2026-11-27), and since 2026-12-03 the checker refuses it
+first (`language.md` §11.9, `for_keyed_by_reference`). The tests are
 `browser/inline/ShowIdentityWrites` and `ShowAndBranches` (one page in every build) and
 `build/bad/inline/ForByReferenceRecord/`.
 
@@ -3112,8 +3119,10 @@ weaken the rule:
 - the `dom` lowering keeps a helper's `let` value, which can be a list, from one render to the next
   (#2503); *since 2026-11-14 the lowering says so and the checker refuses every write of a kept
   `let` (above, *What a lowering keeps*), so this is no longer a hole of the checker*;
-- a `For` keyed by reference over list or record items compares the kept old item by identity
-  (#2504);
+- a `For` keyed by reference over list or record items compared the kept old item by identity
+  (#2504; *closed 2026-12-03*: the checker refuses a `For` keyed by reference, written or by default,
+  over any item type that is not a simple value, `language.md` §11.9, so a runtime's by-reference
+  mode is only ever reached over a `String`, `Int`, `Float`, `Char`, `Bool` or `Order`);
 - on the checker side, a markup value holds a hole's result where the `dom` lowering reads the
   hole's inputs at render time (#2505), and markup kept in the model is not seen at the entry
   (#2506), so two of the refusals promised above are not yet made.

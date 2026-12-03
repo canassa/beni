@@ -1,0 +1,39 @@
+-- run: a `?` inside a discarded `if` (#2748). `Lower.discard` lists the
+-- `if` as pure, its only effect being the early return of the `Err`, and the
+-- release optimiser dropped the whole statement, `return` and all: the
+-- function answered `Ok` where a development build answers the `Err`.
+import Io
+import Node exposing (Program)
+import String
+
+
+parseOne : String → Result String Int
+parseOne s =
+    case String.toInt s of
+        Just value →
+            Ok value
+
+        Nothing →
+            Err "bad ${s}"
+
+
+go : String, Int → Result String Int
+go s k =
+    if k > 1 then
+        _ = parseOne s?
+        ⊤
+    Ok k
+
+
+show : Result String Int → String
+show r =
+    case r of
+        Ok n →
+            "ok ${String.fromInt n}"
+
+        Err msg →
+            "err ${msg}"
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ show (go "x" 2), show (go "x" 0) ]

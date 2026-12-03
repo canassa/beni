@@ -12878,9 +12878,11 @@ compiler gives every node one owning slot, so the ownership tags have no job.
   whose item-only value comes first, and one with a toggle) and `browser/dom/RowMountOrder`, whose
   `Debug.log`s show each row's values in source order at mount, recorded before this change.
 - **By position** (`forPosition`): slot *i* is patched with item *i*.
-- **By reference**: `forKeyed` with the item as its own key. Where the checker recorded the item type
-  as primitive-`eq`, that is value keying and correct; otherwise it is Solid's default and `unkeyed_for`
-  has already said so.
+- **By reference**: `forKeyed` with the item as its own key. The checker admits this mode over a
+  primitive-`eq` item type alone (*amended 2026-12-03*, the owner, #2504; `language.md` §11.9:
+  `unkeyed_for` and `for_keyed_by_reference` are errors over any other), so it is value keying and
+  correct. A lowering never receives it over a record, a list or another item that may be written in
+  place.
 - **`fallback`** is a slot shown while the list is empty.
 
 **`Show`** (`language.md` Â§11.18) is a slot plus the last key. On `Nothing` (tested with `cx.maybe`)

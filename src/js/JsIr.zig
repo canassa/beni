@@ -979,7 +979,8 @@ pub const VerifyError = error{
 
 /// Whether evaluating `root` — a statement or an expression — runs a store
 /// of a record update written in place (`assign`), outside any function it
-/// makes. Such a statement is never dropped as an unused pure one
+/// makes, or leaves the function (`return`, `throw`: a `?` inside a discarded
+/// value). Such a statement is never dropped as an unused pure one
 /// (`ownership-checker.md` §31.10, *The optimiser barrier*): the store is
 /// the update. Iterative, over `stack`, which it leaves as it found it.
 pub fn holdsStore(ir: *const JsIr, gpa: Allocator, stack: *std.ArrayList(Node.Index), root: Node.Index) Allocator.Error!bool {
@@ -1006,9 +1007,11 @@ pub fn holdsStore(ir: *const JsIr, gpa: Allocator, stack: *std.ArrayList(Node.In
             .arrow, .func_decl, .gen_decl, .import_stmt, .export_stmt, .break_stmt, .continue_stmt => {},
             .const_decl => try pushOperand(gpa, stack, at(d.rhs)),
             .let_decl => if (@as(Node.OptionalIndex, @fromBackingInt(@intCast(d.rhs))).unwrap()) |v| try pushOperand(gpa, stack, v),
-            .return_stmt => if (@as(Node.OptionalIndex, @fromBackingInt(@intCast(d.lhs))).unwrap()) |v| try pushOperand(gpa, stack, v),
+            // A `?` inside a discarded value is a `return` of the function:
+            // control flow no statement around it may drop.
+            .return_stmt, .throw_stmt => return true,
             .assign_stmt => try pushOperandSlice(gpa, stack, &.{ at(d.lhs), at(d.rhs) }),
-            .expr_stmt, .throw_stmt => try pushOperand(gpa, stack, at(d.lhs)),
+            .expr_stmt => try pushOperand(gpa, stack, at(d.lhs)),
             .if_stmt => {
                 const b = ir.extraData(@fromBackingInt(@intCast(d.rhs)), If);
                 try pushOperand(gpa, stack, at(d.lhs));
