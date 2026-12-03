@@ -3357,6 +3357,24 @@ const Settled = enum {
 /// more before it was settled.
 const settled_pair_units = 12;
 
+/// The units of each entry of a masked read that `useSettled` tests,
+/// beside what the test counts (kernel §8): a measure, as
+/// `settled_pair_units` is. A module of functions that each hand a record
+/// of 1 000 read fields to a reader 25 times after 80 pushes took 1.8 s on
+/// the gates' compiler with 4 units for an entry. The walk counted a step
+/// for each entry.
+const settled_entry_units = 6;
+
+/// What a settled pair that reaches counts more, so that it counts what the
+/// walk of it did (kernel §8): a step for the pair, and a step for the walk
+/// of a read whole or for each of the `entries` of a masked read that were
+/// tested. The read is then read first or the write is refused (`hoistRow`),
+/// and nothing counts that work but the steps of the pair (#2762).
+fn settledReachUnits(entries: usize) u64 {
+    if (entries == 0) return 2 * Check.call_units - settled_pair_units;
+    return (Check.call_units - settled_pair_units) + entries * (Check.call_units - settled_entry_units);
+}
+
 /// Whether the later read `u` reaches a cell of the write `ws` in
 /// judgement, where that is known with no walk (kernel §8, *A later read
 /// that its root's facts settle*). `u` reads a part of one root, and the
@@ -3397,12 +3415,13 @@ fn useSettled(f: *Frame, u: Read, ws: []const Atom) Error!Settled {
         } else false;
         if (!has) return if (f.charge(1 + if (indexed) @min(Loc.lookup_units, ws.len) else ws.len)) .over else .apart;
         if (f.charge(settled_pair_units)) return .over;
-        if (f.rootDirect(root, n.b, ws)) return if (f.m.steps_over) .over else .reaches;
+        if (f.rootDirect(root, n.b, ws)) return if (f.charge(settledReachUnits(0))) .over else .reaches;
         return .apart;
     }
     if (f.charge(settled_pair_units)) return .over;
     for (0..u.nmask) |i| {
-        if (try f.entryReaches(root, n.b, f.lists.items[u.mask + i], ws)) return if (f.m.steps_over) .over else .reaches;
+        if (f.charge(settled_entry_units)) return .over;
+        if (try f.entryReaches(root, n.b, f.lists.items[u.mask + i], ws)) return if (f.charge(settledReachUnits(i + 1))) .over else .reaches;
     }
     return .apart;
 }
@@ -3414,9 +3433,12 @@ const settled_checks_max = 1024;
 /// In safe builds: `useSettled` said of a later read what the walk that the
 /// pair was spared says (`useReaches`; kernel §9): each pair that it said
 /// reaches, and of the others the first 2 settled pairs of each write and
-/// each 64th after them, up to `settled_checks_max` for a frame. The check
-/// counts no work; one that passed the budget tested nothing.
-fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom, said: bool) Error!void {
+/// each 64th after them, up to `settled_checks_max` for a frame. And the
+/// pair counted no more units (`spent`) than a step and that walk count,
+/// and the same where it reaches: no pair costs more than it did, and one
+/// that reaches costs what it did. The check counts no work; one that
+/// passed the budget tested nothing.
+fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom, said: bool, spent: u64) Error!void {
     if (!safety or f.m.steps_over) return;
     f.settled_seen += 1;
     if (!said and f.settled_seen > 2 and f.settled_seen % 64 != 0) return;
@@ -3424,9 +3446,14 @@ fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom, said: bool) Error!void 
     f.settled_checked += 1;
     const q = f.quiet();
     defer f.loud(q);
+    const before = f.m.steps;
     const reaches = try f.useReaches(u, ws);
     if (f.m.steps_over) return;
     if (reaches != said) std.debug.panic("own3: a later read that its root's facts settled ({}) is not what the walk says ({}) (kernel §8)", .{ said, reaches });
+    // The step of the pair, and what its walk counted: no settled pair
+    // counts more, and one that reaches counts the same.
+    const walked = Check.call_units + (f.m.steps - before);
+    if (spent > walked or (said and spent != walked)) std.debug.panic("own3: a settled pair of a write and a later read counted {d} units, and its walk counts {d} (reaches: {}; kernel §8)", .{ spent, walked, said });
 }
 
 fn useReaches(f: *Frame, u: Read, ws: []const Atom) Error!bool {
@@ -4992,18 +5019,21 @@ fn finishDemands(f: *Frame) Error!void {
                 if (!f.compatible(u.ctx, d.ctx)) continue;
                 // A pair that the facts of the read's root settle is no step
                 // (`useSettled`): the tests that it makes, and one unit.
+                const units_before = f.m.steps;
                 const reaches = switch (try f.useSettled(u, ws)) {
                     .over => {
+                        // The frame gave up, as at a step past the budget (`tick`).
+                        f.failed = true;
                         d.refused = .limit;
                         d.detail = "the walk of this declaration gave up";
                         break;
                     },
                     .apart => {
-                        try f.checkUseSettled(u, ws, false);
+                        try f.checkUseSettled(u, ws, false, f.m.steps - units_before);
                         continue;
                     },
                     .reaches => blk: {
-                        try f.checkUseSettled(u, ws, true);
+                        try f.checkUseSettled(u, ws, true, f.m.steps - units_before);
                         break :blk true;
                     },
                     // Each other pair of a write and a later read is a step (kernel §8).
