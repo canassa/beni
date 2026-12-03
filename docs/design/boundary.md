@@ -880,7 +880,8 @@ does not promise is the defect §4.1 describes, and `Html.targetValue` on an ele
 was one (#1993): `undefined` typed `String` reached a `String` operation, and the page stopped far
 from the cause. *Decided by the owner, 2026-11-05:* **`Html.targetValue : Event → Maybe String`**,
 `Nothing` when the target has no string `value`. A program that knows its target writes the default
-it wants.
+it wants. *Built 2026-11-15:* §9.3's amendment of that date is the as-built text (`onInput` and
+`onChange` keep a `String` payload through `controlValue`).
 
 **(b) An `Int` read from a host.** A host number read at `Int` is whole and in range by the host's
 specification, or the wrapper tests it with `Number.isSafeInteger`, or the wrapper reads it at
@@ -902,7 +903,9 @@ argument that reaches a throw with no typed error is a defect in the wrapper, ev
 does take the defect path. The **reproduced** ones, with their host: a `trailer` response header on
 Node 24.19 (#1995); a non-Latin-1 MIME type in Node 24.19's `Headers`, reached by the browser's
 `Http` (#1995); a file input's non-empty `value` in happy-dom and Chrome 153, from `browser` and
-`browser-inline`, including the property writes the markup lowering generates (#2020). Hosts differ:
+`browser-inline`, including the property writes the markup lowering generates (#2020; fixed
+2026-11-24: the runtimes do not write a non-empty `value` to a file input, `backend.md` §15.3 and
+`browser-inline.md` §8.3, the amendments of that date). Hosts differ:
 workerd (Miniflare, compatibility date 2026-05-18) accepts a Japanese header value that Node rejects,
 and returns 204 for `Worker.text 204 ""`; it accepted `alarmAt` of `M`, of `-1` and `alarmIn` of
 the longest duration. Those predictions of the first draft are withdrawn. A claim about a host names
@@ -3906,23 +3909,25 @@ the branch the build takes, in reachability and in lowering.
 - *Amended 2026-11-05 (#1988, `language.md` §13.6; specified, not built):* **a checked build's
   crash takes this path.** It is an `Error` that no catch names, thrown at the operation, and this
   section's "development" and "release" read: the screen is in the development build alone, and
-  `--release-safe`, like `--release`, adds nothing. Two paths miss the guards below today, and
-  each is a defect to fix, not a limit of the rule (#1994): a fiber's throw under a plain
+  `--release-safe`, like `--release`, adds nothing. When this was written two paths missed the
+  guards below, and each was a defect to fix, not a limit of the rule (#1994; both fixed, as the
+  amendments of 2026-11-15 and 2026-11-17 after this list say): a fiber's throw under a plain
   `Browser.program`, where no mount gave `Task.onDefect` its hook, leaves the page running; and a
   throw while a module loads, such as a top-level value, runs before `run` and shows no screen, in
   `browser-tea` and in `browser-inline` (happy-dom and Chrome 153). *Amended again the same day,
   after the review of #1999:* the path covers **every** platform that runs a page, `browser-inline`
   included, and every place a program's code or the code the markup lowering generates runs: module
   load, `init`, `update`, `view`, a handler, a render's patch and its generated property writes (a
-  file input's `value` throws `InvalidStateError` there today, #2020), after-render work and a fiber.
-  A fiber under a program-made `Task.scheduler` is a third path that misses them today (#1994): it
-  stops that scheduler and leaves the page running. *Decided by the owner, 2026-11-05:* such a
-  scheduler contains nothing, and a defect under it stops the page (`language.md` §13.6).
+  file input's `value` threw `InvalidStateError` there, #2020, fixed 2026-11-24), after-render
+  work and a fiber. A fiber under a program-made `Task.scheduler` was a third path that missed them
+  (#1994): it stopped that scheduler and left the page running. *Decided by the owner, 2026-11-05:*
+  such a scheduler contains nothing, and a defect under it stops the page (`language.md` §13.6);
+  built 2026-11-15 (`transparent-effects-proposal.md` §17.5).
   `platforms/browser-inline/Inline.beni`'s `prop` (around `:451–482`) and the Zig lowering's property
   writes are audited with `Rt.beni`'s host wrappers. The Cloudflare development build of a Worker
-  with a Durable Object does not start today (`ReferenceError: Rt$$cloudflare_workers is not
-  defined`, Miniflare, compatibility date 2026-05-18; #2019): startup and host-import emission are
-  part of this inventory.
+  with a Durable Object did not start (`ReferenceError: Rt$$cloudflare_workers is not defined`,
+  Miniflare, compatibility date 2026-05-18; #2019, fixed by #2352, `workers/ObjectDevImport`):
+  startup and host-import emission are part of this inventory.
 - **Where it is caught.** Four guards, each a `Js.finally` whose body ends by noting that it
   completed and whose cleanup stops the page when it did not: the delegated and own listeners'
   `fire` (a handler and the dispatch it starts), the hosted dispatcher (a send from a fiber), the

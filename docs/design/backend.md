@@ -13909,10 +13909,13 @@ before step 4 of §16.8:
 - **A conversion that owns a check** (`round`, `floor`, `ceiling`, `truncate`) uses `Js.cast` on the
   `Math` result, so its own check reports it and not the `Js.to` test.
 - **Stable implementations**: `Int.mod` (#1992), `degrees`, `toPolar` and the rest of `Basics`'
-  `Float` functions (#2021), `Duration` (#1992).
-- **Clocks and deadlines** (#2022): `core/Task.beni:2777` and `:2815`, `Task.timeout`, `Schedule`'s
-  `fixedFrom`, `Worker/Object.beni:1076`. Each public API states its answer before it is checked.
-- **`Random.int`** on a range wider than `2³²` (#1992).
+  `Float` functions (#2021), `Duration` (#1992). *Built 2026-11-09 (#2021) and 2026-11-15 (#1992).*
+- **Clocks and deadlines** (#2022): `Task`'s virtual sleeps, `Clock.adjust`, `Task.timeout`,
+  `Schedule`'s `fixed`, `retry`'s and `repeat`'s `elapsed`, a log span's time, and `Worker/Object`'s
+  `alarmIn`. Each public API states its answer before it is checked. *Built 2026-11-24 and
+  2026-11-27:* the answers are `transparent-effects-proposal.md` §17.6, §17.7, §17.8, §17.11 and
+  `boundary.md` §9.12 (e.5).
+- **`Random.int`** on a range wider than `2³²` (#1992). *Built 2026-11-15.*
 - **A division that relies on `x // 0`**, tested first. The audit found none in `core/` or
   `platforms/`.
 - **Network input is not trusted at `Int`.** `platforms/node/WebSocket.beni:679` multiplies a
@@ -14033,7 +14036,9 @@ guarantee is not. #1985 is a dependency of step 4.
 2. **Independent repairs of today's behaviour**, each with its own black-box fixture and its
    reviewed baseline change: `Int.mod`, wide `Random.int`, `Duration` (#1992); stable core math
    (#2021); clocks and deadlines (#2022); host reads and arguments (#1993, #1995, #2020); the
-   Cloudflare development import (#2019); the browser startup and fiber stop paths (#1994). The literal
+   Cloudflare development import (#2019); the browser startup and fiber stop paths (#1994).
+   *Landed on master by 2026-11-27:* #1992, #1993, #1994, #2019, #2020, #2021 and #2022; #1995 is
+   open. The literal
    refusal and the value hold can land here, as deliberate source-compatibility changes (the hold
    needs the numeric wanted of step 3, or a syntactic stand-in until then, `language.md` §13.11,
    #2077). **Run the exact predicates in logging form across the whole corpus

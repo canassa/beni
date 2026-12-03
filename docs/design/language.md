@@ -3745,15 +3745,15 @@ valid `Int`, and no build normalises it.** `toFloat` keeps its sign, so `1 / toF
 |---|---|
 | `int` literal | refused at compile time, above |
 | `+`, `-`, `*`, `round`, `floor`, `ceiling`, `truncate` | the crash above. `round 1e300` is finite and crashes, because `1e300` is not an `Int` |
-| `//`, `Int.mod`, `Int.rem`, `abs`, `negate`, `min`, `max`, `clamp` | cannot leave the range on true operands, so no overflow test. A zero divisor is §13.5. Their bodies may not overflow on the way to a result that fits (§13.9): `Int.mod` adds its modulus today, and must not (#1992) |
-| `^^` | owned by #1985: exponentiation by squaring with checked `*`, squaring **only while exponent bits remain**, so `1 ^^ M` ends in 53 steps and `3 ^^ 33`, which fits, does not crash on an extra `3⁶⁴`. A negative exponent is `1 // (x ^^ n)`, so `0 ^^ (-1)` crashes, and so does `2 ^^ (-1024)`, whose `x ^^ n` overflows, though `0` would be defined |
+| `//`, `Int.mod`, `Int.rem`, `abs`, `negate`, `min`, `max`, `clamp` | cannot leave the range on true operands, so no overflow test. A zero divisor is §13.5. Their bodies may not overflow on the way to a result that fits (§13.9): `Int.mod` adds its modulus only to a remainder of the other sign, as built for #1992 (2026-11-15) |
+| `^^` | §6.5 specifies `^^` (#1985, built); in a checked build it is exponentiation by squaring with checked `*`, squaring **only while exponent bits remain**, so `1 ^^ M` ends in 53 steps and `3 ^^ 33`, which fits, does not crash on an extra `3⁶⁴`. A negative exponent is `1 // (x ^^ n)`, so `0 ^^ (-1)` crashes, and so does `2 ^^ (-1024)`, whose `x ^^ n` overflows, though `0` would be defined. `core/Basics.beni`'s `powFrom` as built squares `x` once more after the last exponent bit, so it is in §13.9's audit |
 | `String.toInt` | answers `Nothing` past the range. Already so |
 | `Schema.int`, `Json.decode`, a compiled `schema` | refuse with `InvalidValue`, in both directions. Already so |
 | `Char.toCode`, `String.length`, `List.length`, `Dict.size` | a host count or code point, whole and in range |
 | `Int32.toInt`, `Int32.toUnsignedInt` | in range by the type |
-| `Duration` | saturates, as it promises (§13.9, #1992) |
+| `Duration` | saturates, as it promises (§13.9; built for #1992, `transparent-effects-proposal.md` §17.6) |
 | `Clock.now` on the real clock, a platform's time | a host time, whole and in range |
-| a virtual clock, a deadline, `Clock.adjust`, `alarmIn` | **not sealed today.** Each is `now + d` with no bound (#2022). Each public API states its answer (§13.10, *Clocks and deadlines*) |
+| a virtual clock, a deadline, `Clock.adjust`, `alarmIn` | each public API states its answer (§13.10, *Clocks and deadlines*), built for #2022 (2026-11-24 and 2026-11-27): `transparent-effects-proposal.md` §17.6 (`Clock.adjust` answers `Err (TooFar left)`; a sleep whose wake time is past the last reading never wakes), §17.7 (`timeout`), §17.8 (`Schedule`, `elapsed`), §17.11 (a span's time) and `boundary.md` §9.12 (e.5) (`alarmIn` answers `Err TooFar`). Those sections are normative for them |
 | a host value read through `Js.to` | `boundary.md` §4.3 |
 
 ### 13.4 `Float`
@@ -3806,8 +3806,10 @@ leaves the operation and reaches the guards of `boundary.md` §9.8.10 (c), which
 **Every way a program's code runs reaches those guards**, in every platform, `browser-inline`
 included: a module being loaded (a top-level value), `init`, `update`, `view`, a handler, a render's
 patch and the property writes the markup lowering generates, after-render work, and a fiber, under
-`Tea` and under a plain `Browser.program` alike. Today two of those paths miss the guards (#1994),
-and that is a defect, not a limit of the rule.
+`Tea` and under a plain `Browser.program` alike. When this section was written two of those paths
+missed the guards (#1994), and that was a defect, not a limit of the rule. Both are fixed: a plain
+program's fiber since 2026-11-15 and a throw while a module loads since 2026-11-17
+(`boundary.md` §9.8.10 (c), the amendments of those dates).
 
 **What a crash stops.** *Decided by the owner, 2026-11-05 (D8).* "Stops" means one thing per
 platform:
@@ -3947,9 +3949,10 @@ There is no blanket exemption for core, and a `Float` carries no record of where
 non-finite value core makes on purpose is an answer, not an intermediate: `Float.log 0 10` answers
 `-Infinity`, which the next use by the program checks. The audit owed with this section covers at
 least `Basics` (`degrees`, `turns`, `toPolar`, `fromPolar`, `Float.log`), `Int.mod`, `Duration`,
-`Schedule`, `Random.Pcg` (#1992), `Clock`, `Task`'s virtual sleeps and `Clock.adjust`
-(`core/Task.beni:2777`, `:2815`), `Task.timeout`, `platforms/cloudflare/Worker/Object.beni:1076`'s
-`alarmIn` (#2022), every `Js.to (Js.from x)` between two types (`backend.md` §16.4), and the runtime
+`Schedule`, `Random.Pcg` (#1992), `Clock`, `Task`'s virtual sleeps and `Clock.adjust`,
+`Task.timeout`, `platforms/cloudflare/Worker/Object.beni`'s `alarmIn` (#2022; their answers are
+built and specified in `transparent-effects-proposal.md` §17.6–§17.8, §17.11 and `boundary.md`
+§9.12 (e.5)), every `Js.to (Js.from x)` between two types (`backend.md` §16.4), and the runtime
 sites a logging prototype found: in `platforms/browser/Rt.beni`, `reconcile`, `held`, `startPass`,
 `childrenFrom`, `restate` and `bubble` (a host read: `disabled` is `undefined` on a `<div>`, so as
 written every click on a non-control would crash); in `platforms/browser-inline/Inline.beni`, `entry`,
@@ -3990,9 +3993,10 @@ recommended. They are normative where the sections above use them.
 - **The release baseline**: the named repairs of §13.7 are approved changes.
 - **Clocks and deadlines** (#2022): each public API states its answer. A deadline supplied from
   outside that no `Int` can hold is a typed failure; saturation only where a function already
-  promises it (`Duration`).
+  promises it (`Duration`). *Built 2026-11-24 and 2026-11-27:* each API's answer is in
+  `transparent-effects-proposal.md` §17.6, §17.7, §17.8, §17.11 and `boundary.md` §9.12 (e.5).
 - **`Html.targetValue : Event → Maybe String`** (#1993): `Nothing` on an element with no string
-  `value`.
+  `value`. *Built 2026-11-15* (`boundary.md` §9.3, the amendment of that date).
 - **D7. `number` and values** (#2077; the owner, 2026-11-05, on `research/127`; §13.11 is the rule):
   1. `+` stays `Basics.add`, closed over `number`. It is not a public method. `+` on user types
      would be a separate feature.
@@ -4009,7 +4013,8 @@ recommended. They are normative where the sections above use them.
 - **D8. What a crash stops** (#1994): a scheduler a program makes does not contain a defect; only
   a platform's per-request or per-object scheduler does. §13.6 defines "stops" per platform:
   a page, every program of it; Node, the process; a Worker, that request or object. This overrides
-  `core/Task.beni`'s doc comment and `transparent-effects-proposal.md` §17.5.
+  `core/Task.beni`'s doc comment and `transparent-effects-proposal.md` §17.5. *Built 2026-11-15*
+  (`transparent-effects-proposal.md` §17.5, the amendment "built 2026-11-15").
 - **`Duration.times`** keeps its promised answers on a non-finite factor, as a named row of §13.4.
   The first draft kept them without saying so. This does not reopen D6.
 
