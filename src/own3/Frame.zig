@@ -3350,12 +3350,12 @@ const Settled = enum {
 
 /// The units of a pair of a write and a later read that `useSettled`
 /// settles by a test of the write's atoms of the read's root, beside what
-/// that test counts (kernel §8). A measure: on the gates' compiler such a
-/// pair takes about 150 ns, and a unit of the walks is sized at about 12 ns
-/// (`Check.module_cap`). With 1 unit a walk at its declaration's cap took
-/// 1.1 s on that compiler; with 8 it takes 0.5 to 0.7 s, and it took 0.2 to
-/// 0.4 s before such a pair was settled (64 units and more).
-const settled_pair_units = 8;
+/// that test counts (kernel §8). A measure against `Check.module_cap`,
+/// which is sized for about 1.6 s of work on the gates' compiler: a module
+/// that spends the cap on such pairs took 1.8 to 1.9 s there with 8 units
+/// for a pair, and takes 1.4 to 1.5 s with 12. Such a pair was 64 units and
+/// more before it was settled.
+const settled_pair_units = 12;
 
 /// Whether the later read `u` reaches a cell of the write `ws` in
 /// judgement, where that is known with no walk (kernel §8, *A later read
@@ -3412,14 +3412,14 @@ fn useSettled(f: *Frame, u: Read, ws: []const Atom) Error!Settled {
 const settled_checks_max = 1024;
 
 /// In safe builds: `useSettled` said of a later read what the walk that the
-/// pair was spared says (`useReaches`; kernel §9): the first 2 settled
-/// pairs of each write and each 64th after them, up to
-/// `settled_checks_max` for a frame. The check counts no work; one that
-/// passed the budget tested nothing.
+/// pair was spared says (`useReaches`; kernel §9): each pair that it said
+/// reaches, and of the others the first 2 settled pairs of each write and
+/// each 64th after them, up to `settled_checks_max` for a frame. The check
+/// counts no work; one that passed the budget tested nothing.
 fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom, said: bool) Error!void {
     if (!safety or f.m.steps_over) return;
     f.settled_seen += 1;
-    if (f.settled_seen > 2 and f.settled_seen % 64 != 0) return;
+    if (!said and f.settled_seen > 2 and f.settled_seen % 64 != 0) return;
     if (f.settled_checked >= settled_checks_max) return;
     f.settled_checked += 1;
     const q = f.quiet();
@@ -3526,22 +3526,25 @@ fn noteRunOld(f: *Frame, root: u32, old: u32) void {
 const part_runs_checks_max = 64;
 
 /// In safe builds: the entries of `own` (the part's map, in order) that
-/// bear a run are the entries of the root's list of runs `re` that are
-/// below the part at path `p`, in the same order (kernel §9), for the first
-/// `part_runs_checks_max` such tests of a frame. The check reads the
-/// layout and the list, tests no run and counts no work.
+/// bear a run are the entries of the root's list of runs `re` that the scan
+/// of the list tests for the part at path `p` (`entriesBelow`, the marks
+/// that the rule replaces; no marks reads every entry), in the same order
+/// (kernel §9), for the first `part_runs_checks_max` such tests of a frame.
+/// The check tests no run and counts no work.
 fn checkPartRuns(f: *Frame, root: u32, p: Loc.Path, re: RunEntries, own: []const u32) Error!void {
-    if (!safety or f.part_runs_checked >= part_runs_checks_max) return;
+    if (!safety or f.m.steps_over or f.part_runs_checked >= part_runs_checks_max) return;
     f.part_runs_checked += 1;
     const r = f.roots.items[root];
-    var below = try std.DynamicBitSetUnmanaged.initEmpty(f.gpa, f.m.loc.layouts.items[r.layout].len);
+    const q = f.quiet();
+    defer f.loud(q);
+    var below: std.DynamicBitSetUnmanaged = .{};
     defer below.deinit(f.gpa);
-    for (p.to_root) |x| below.set(x);
+    if (try f.entriesBelow(p, f.m.loc.layouts.items[r.layout].len, &below)) return;
     var at: usize = 0;
     var last: u32 = none;
     var same = true;
     for (re.ents) |i| {
-        if (!below.isSet(i)) continue;
+        if (below.bit_length != 0 and !below.isSet(i)) continue;
         // The next entry of `own` that bears a run.
         const found = while (at < own.len) {
             const x = own[at];
