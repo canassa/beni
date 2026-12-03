@@ -196,6 +196,7 @@ pub fn check(in: Input) Error!Check.Counters {
         .schemas = &schemas,
         .too_deep = &too_deep,
         .key_errors = &key_errors,
+        .dependency_errors = in.dependency_errors,
         .keep_display = in.keep != null,
         .inst_type = inst_type,
     };
@@ -942,32 +943,33 @@ fn reportKeyErrors(report: *Report, issues: []const KeyKinds.Issue, seen: *std.D
 
 /// Every constructor of this module whose arguments are too deep to read:
 /// `nesting_too_deep` at its type's declaration (checker-v2.md §7.4,
-/// *amended 2026-12-03*). The readers after this one drop such a reading
-/// (`Contexts`, `Publish.payloadParams`) or keep its holes (`Marker`,
-/// `Wire`), and none of them has a message of its own: a private
-/// constructor that nothing calls had none, and its type checked clean
-/// with a hole in it.
+/// *amended 2026-12-03*). The message must not depend on a use of the
+/// constructor, on its visibility or on the readers that come later: a
+/// private constructor that nothing calls had none, and its type checked
+/// clean with a hole in it.
 ///
 /// One reader for each constructor, as `Instantiate.ownCtor` and
-/// `Publish`'s constructor reading have. A reader of a whole type has the
-/// memo entries of the constructors before, so it expands no alias that
-/// this one does not, and it runs out of depth only where this one does.
+/// `Publish`'s constructor reading have: it has no memo entry of an earlier
+/// constructor to stop it short. The readers after this one that drop such
+/// a reading or keep its holes note their own (`Context.noteDeepReading`).
 fn noteDeepCtors(cx: *const Context) Error!void {
     const bir = cx.bir;
+    // The key-kind messages are the other readers'. The list is here so that
+    // this reader shares an expansion exactly as they do (`Builder.apply`
+    // does not share one that met a key-kind issue).
+    var issues: std.ArrayList(KeyKinds.Issue) = .empty;
+    defer issues.deinit(cx.scratch);
     var noted: ?Bir.DeclIndex = null;
     for (bir.ctors) |c| {
         if (c.args_start == c.args_end or noted == c.decl) continue;
         var b = cx.builder(.flex, TypeStore.generalized);
         defer b.deinit();
-        // The key-kind messages are the other readers'.
-        b.key_errors = null;
+        b.key_errors = &issues;
         for (bir.declTypeParams(bir.decl(c.decl))) |param| {
             try b.bind(param, try cx.store.fresh(.{ .flex = .{ .name = param.toOptional() } }, TypeStore.generalized));
         }
         for (bir.extraSlice(.{ .start = c.args_start, .end = c.args_end }, Bir.Inst.Index)) |arg| _ = try b.read(arg);
-        if (!b.too_deep) continue;
-        try cx.noteDeepDecl(c.decl);
-        noted = c.decl;
+        if (try cx.noteDeepReading(&b, c.decl)) noted = c.decl;
     }
 }
 

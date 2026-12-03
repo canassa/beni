@@ -57,7 +57,7 @@ pub const Row = struct {
     /// evidence's `args`.
     body: Evidence.Range = .{},
     /// A parameter's type could not be read (its `nesting_too_deep` is
-    /// P2's, at the declaration): no body, no row.
+    /// noted at the declaration): no body, no row.
     unreadable: bool = false,
 };
 

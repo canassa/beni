@@ -588,8 +588,8 @@ test "checking a diamond of aliases deeper than the reader's bound is linear in 
 /// `type alias A0 a = a`, `type alias A{i} a = A{i-1} (A{i-1} a)` up to
 /// `depth`, and three readers of `A{depth} Int`: a private constructor
 /// nothing calls, a public constructor and an annotation. Calibration
-/// (ReleaseFast, instructions): 31.0 M / 35.7 M at depth 300 / 600, a ratio
-/// of 1.15. Before the change the private constructor alone took 20.1 M /
+/// (ReleaseFast, instructions): 33.4 M / 38.0 M at depth 300 / 600, a ratio
+/// of 1.13. Before the change the private constructor alone took 20.1 M /
 /// 44.2 M at depth 250 / 260, and depth 300 did not end in 15 s (#2124).
 fn deepDiamond(arena: std.mem.Allocator, depth: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
