@@ -2858,7 +2858,10 @@ the JavaScript spelling, which is for a literal in code, and the two differ (`-0
 three lowerings wrote the spelling before, so `tabindex={0x10}` was `tabindex="0x10"`, and `{1.50}`,
 `{1e3}`, `{1e21}`, `{-0}` and `{1e999}` showed their spellings also: that is the defect 1.42
 corrects. A lowering that targets 1.41 compiles unchanged and keeps the defect until it calls
-`numberText`; `ssr`, `dom` and `inline` target 1.42.
+`numberText`; `ssr`, `dom` and `inline` target 1.42. For `ssr` (1.0 before) and `dom` (1.24 before),
+that says only that each is written against an interface that has `numberText`: each minor version
+between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
+what those versions add.
 
 #### 9.4.7 Diagnostics
 
