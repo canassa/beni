@@ -521,8 +521,9 @@ parents: []u32 = &.{},
 parents_made: bool = false,
 /// The first place of each instruction of the body among the operands of
 /// its parent, made with `parents` (`ensureParents`): a column of the
-/// program's own instructions, as `parents` is, and no item that the walk
-/// holds (`quiet_parts`).
+/// declaration's own instructions, from `d.inst_start` (`placeSlot`), and
+/// no item that the walk holds (`quiet_parts`). Each frame that asks for
+/// the parents makes one, so it is not as long as the module.
 places: []u32 = &.{},
 /// Safe builds: the answers of `runsBefore` that were found again by the
 /// scan of the operands that the column replaces.
@@ -4768,7 +4769,7 @@ fn ensureParents(f: *Frame) Error!bool {
     f.parents_made = true;
     f.parents = try f.gpa.alloc(u32, bir.insts.len);
     @memset(f.parents, none);
-    f.places = try f.gpa.alloc(u32, bir.insts.len);
+    f.places = try f.gpa.alloc(u32, f.d.inst_end.int() - f.d.inst_start.int());
     @memset(f.places, none);
     var stack: std.ArrayList(u32) = .empty;
     defer stack.deinit(f.gpa);
@@ -4787,7 +4788,9 @@ fn ensureParents(f: *Frame) Error!bool {
             if (k.int() < f.parents.len) {
                 // The first place of `k` among the operands of its parent:
                 // a second place below the same parent keeps the first.
-                if (f.parents[k.int()] != n) f.places[k.int()] = @intCast(i);
+                if (f.parents[k.int()] != n) if (f.placeSlot(k.int())) |slot| {
+                    slot.* = @intCast(i);
+                };
                 f.parents[k.int()] = n;
             }
             try stack.append(f.gpa, k.int());
@@ -4930,27 +4933,42 @@ fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
     // place among `lca`'s operands (`ensureParents`). A copy of the
     // operands of a block of `n` items for each of `n` pairs of a write and
     // a later read made that n², with nothing counted (#2762).
-    const wi = f.places[w_part];
-    const ri = f.places[r_part];
-    const before = wi != none and ri != none and wi < ri;
+    const w_slot = f.placeSlot(w_part) orelse return f.placedBefore(lca, w_part, r_part);
+    const r_slot = f.placeSlot(r_part) orelse return f.placedBefore(lca, w_part, r_part);
+    const before = w_slot.* != none and r_slot.* != none and w_slot.* < r_slot.*;
     // Safe builds: the column answers what a scan of the operands
     // answers, for the first `hoist_checks_max` answers of a frame
     // (kernel §9). A wrong place is a read placed where it does not hold
     // what the copying program reads.
     if (safety and f.runs_before_checked < hoist_checks_max) {
         f.runs_before_checked += 1;
-        var kids: std.ArrayList(Inst.Index) = .empty;
-        defer kids.deinit(f.gpa);
-        try bir.operands(f.gpa, @fromBackingInt(lca), &kids);
-        var swi: usize = none;
-        var sri: usize = none;
-        for (kids.items, 0..) |k, i| {
-            if (k.int() == w_part and swi == none) swi = i;
-            if (k.int() == r_part and sri == none) sri = i;
-        }
-        if (before != (swi != none and sri != none and swi < sri)) std.debug.panic("own3: the column of the places of a block's operands is not their places (kernel §11)", .{});
+        if (before != try f.placedBefore(lca, w_part, r_part)) std.debug.panic("own3: the column of the places of a block's operands is not their places (kernel §11)", .{});
     }
     return before;
+}
+
+/// The entry of `places` for instruction `k`: null for an instruction that
+/// is not one of the declaration's own, whose place `runsBefore` finds by
+/// a scan.
+fn placeSlot(f: *Frame, k: u32) ?*u32 {
+    const lo = f.d.inst_start.int();
+    if (k < lo or k - lo >= f.places.len) return null;
+    return &f.places[k - lo];
+}
+
+/// Whether `w_part` comes before `r_part` among the operands of `parent`,
+/// by a scan of a copy of them: what `places` answers with no copy.
+fn placedBefore(f: *Frame, parent: u32, w_part: u32, r_part: u32) Error!bool {
+    var kids: std.ArrayList(Inst.Index) = .empty;
+    defer kids.deinit(f.gpa);
+    try f.m.bir.operands(f.gpa, @fromBackingInt(parent), &kids);
+    var wi: usize = none;
+    var ri: usize = none;
+    for (kids.items, 0..) |k, i| {
+        if (k.int() == w_part and wi == none) wi = i;
+        if (k.int() == r_part and ri == none) ri = i;
+    }
+    return wi != none and ri != none and wi < ri;
 }
 
 /// Whether the part `child` of `parent` is evaluated whenever `parent` is.
