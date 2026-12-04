@@ -2169,7 +2169,8 @@ paths:
   reads, 200 000 rows, were judged in 2.7 s on ReleaseFast and 109 s on the gates' compiler. The
   first is a mark in a column of the instructions from the lowest read of the rows to the highest,
   and the second reads the first place of an instruction among its parent's operands from a column
-  that is made with the parents of the body's instructions. No unit moved, and no row: the walk of that program
+  of the declaration's own instructions, made with the parents of the body's instructions. No unit
+  moved, and no row: the walk of that program
   takes 79 ms (before: 3.1 s under the same load), and 100 000 rows 48 ms (0.7 s).
 - **A limit in the dump.** `dump --stage=ownership` counts each `limit` line of a module as one pending
   demand, in the module's `demands` line and in the `total` line, and keeps the `limits` line
