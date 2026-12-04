@@ -1477,6 +1477,39 @@ test "the v3 ownership check of an update of every field of a wide record is lin
     try s.finish("v3 on an update of 3 000 fields", try s.eventBound(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json", "--ownership=v3", "--ownership-everywhere", "W2.beni" }, "W2.beni", "ownership3_module", 200));
 }
 
+// #2762: a later read of a written field that the lowering reads first
+// makes a row for each pair of an update and such a read. For each field
+// read of each row, `hoistsApart` scanned the list of all rows, and
+// `runsBefore` copied the operands of the block for each row, so `n` rows
+// cost n² with 64 units counted for each. Each is a lookup now
+// (ownership-v3-kernel.md §11). Calibration (ReleaseFast, the
+// `ownership3_module` event of the file, 100 updates): before, 199.9 /
+// 717.3 / 3 119.5 ms at 500 / 1 000 / 2 000 reads, ratios of 3.6 and 4.3;
+// after, 22.8 / 47.8 / 78.9 ms, 2.1 and 1.7. n = 1 000 reads.
+test "the v3 ownership check of reads that are read first is linear in their number" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("H.beni", try rowsOfReads(s.arena(), 100, 1_000));
+    try s.w.write("H2.beni", try rowsOfReads(s.arena(), 100, 2_000));
+    const own: []const []const u8 = &.{ "--ownership=v3", "--ownership-everywhere" };
+    try s.finish("v3 on reads that are read first", try s.eventRatio("H.beni", "H2.beni", 1_000, "ownership3_module", own));
+}
+
+/// One function with a chain of `updates` record updates of `p.a`, and then
+/// `reads` reads of `p.a.g0`: each read reaches each update and is read
+/// first, a row for each pair.
+fn rowsOfReads(arena: std.mem.Allocator, updates: usize, reads: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "type alias In =\n    g0 : Int\n    g1 : Int\n\n\ntype alias R =\n    f0 : Int\n    a : In\n\n\nh : R → Int\nh p =\n");
+    for (0..updates) |i| {
+        if (i == 0) try out.appendSlice(arena, "    q0 =\n        { (p.a)\n") else try out.print(arena, "    q{d} =\n        {{ q{d}\n", .{ i, i - 1 });
+        try out.print(arena, "            | g0 = {d}\n        }}\n", .{i});
+    }
+    for (0..reads) |j| try out.print(arena, "    v{d} = p.a.g0\n", .{j});
+    try out.print(arena, "    q{d}.g0 + v0 + v{d}\n", .{ updates - 1, reads - 1 });
+    return out.toOwnedSlice(arena);
+}
+
 /// A literal of `count` number fields and one update that writes each
 /// field with the next one's value (the blind round's fault).
 fn wholeUpdate(arena: std.mem.Allocator, count: usize) ![]const u8 {
