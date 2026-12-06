@@ -418,14 +418,19 @@ const Handed = struct {
 };
 
 /// The parameter locations whose supply is in work, and the answers that
-/// must be `own`: `(holder, location, parameter or none, entry)`.
+/// must be `own`: `(holder, location, held use, code and captures,
+/// parameter or none, entry, part)`. The key is every fact the test it
+/// guards reads of its question (kernel §6 rule 8, *A question in work is
+/// one part of the answer*): the code is one of them, since two functions
+/// at one location (the arms of a join, `fnsAnswerOwn`) have two contracts,
+/// and each answers its own or not (#2771).
 const Seen = struct {
     n: u32 = 0,
-    keys: [32][5]u32 = undefined,
+    keys: [32][8]u64 = undefined,
     /// `part`: the part of entry `e` that is asked about (`answerOwn`), or `none`.
-    fn visit(s: *Seen, use: *const Use, k: u32, e: u32, part: u32) enum { new, old, full } {
-        const key: [5]u32 = .{ use.id, use.j, k, e, part };
-        for (s.keys[0..s.n]) |x| if (std.mem.eql(u32, &x, &key)) return .old;
+    fn visit(s: *Seen, use: *const Use, code: Code, k: u32, e: u32, part: u32) enum { new, old, full } {
+        const key: [8]u64 = .{ use.id, use.j, use.held, code.id(), @as(u64, code.caps) << 32 | code.ncaps, k, e, part };
+        for (s.keys[0..s.n]) |x| if (std.mem.eql(u64, &x, &key)) return .old;
         if (s.n == s.keys.len) return .full;
         s.keys[s.n] = key;
         s.n += 1;
@@ -668,11 +673,11 @@ built_index: std.AutoHashMapUnmanaged(Val, BuiltIndex) = .empty,
 /// construction and its step (`project`), and the constructions so indexed.
 built_parts: std.AutoHashMapUnmanaged([2]u32, Val) = .empty,
 built_parted: std.AutoHashMapUnmanaged(Val, bool) = .empty,
-/// Per own cell `(root, path, entry)` that `freshSrc` asked about: how many
+/// Per own cell `(root, path, entry, position)` that `freshSrc` asked about: how many
 /// escapes it has tested, whether one of them holds the cell, and the atoms
 /// of those escapes. Escapes only grow, so the answer for the escapes tested
 /// stands (kernel §8).
-fresh_esc: std.AutoHashMapUnmanaged([3]u32, [3]u32) = .empty,
+fresh_esc: std.AutoHashMapUnmanaged([4]u32, [3]u32) = .empty,
 /// The matches of the positions of a `get` and a `set` (`posKey`, kernel §6
 /// rule 10, *A position*): by the list (its root, path and position) and the
 /// index local, and each match with its key, in the order made (`posSrc`
@@ -8202,7 +8207,12 @@ fn freshSrc(f: *Frame, a: Atom) Error!Src {
     // not tested again: one result location of a wide layout can hold the
     // same cells as each of the others, and each asks. A known answer costs
     // a lookup, and never more than the scan it replaces (kernel §8).
-    const got = try f.fresh_esc.getOrPut(f.gpa, .{ a.root, a.path, a.e });
+    // The key is every field of the atom that `overlap` reads: its position
+    // in a match too, since two positions of one match are two cells
+    // (`posApart`). Keyed without it, the first question, of the other
+    // position, read an escape as none and moved past it, and a second
+    // position never saw it (`run/FreshEscapePositionLive`, #2771).
+    const got = try f.fresh_esc.getOrPut(f.gpa, .{ a.root, a.path, a.e, a.pos });
     if (!got.found_existing) got.value_ptr.* = .{ 0, 0, 0 };
     const memo = got.value_ptr;
     if (memo[0] != 0) _ = f.charge(@min(Loc.lookup_units, memo[2]));
@@ -8868,6 +8878,12 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 defer ranges.deinit(f.gpa);
                 for (c.paths, 0..) |p, pk| {
                     const ps = f.atoms.items.len;
+                    // Each path asks its questions anew: its atoms are read
+                    // in its own context (`tagPaths`), and a question another
+                    // path asked holds its cells in that path's range only
+                    // (`SrcState.visit`; kernel §6 rule 8, *A question in work
+                    // is one part of the answer*; `run/RenewPathsAnswerLive`).
+                    st.nseen = 0;
                     // A path that leaves here what an earlier one does: its
                     // atoms, copied, not expanded again (each expansion is
                     // work, kernel §8).
@@ -9756,7 +9772,13 @@ fn runEnd(f: *Frame, inst: u32, r: Run, ops: []const Val, c: ?*const Contract) E
     // On the version after the call: each writer made in it, each other one
     // whose cell code run within the call renewed, and each one again where
     // a run here changed its cell, to the fixed point (#2701).
-    for (first, 0..) |*x, i| x.* = i >= r.writers or (within and changedIn(before, after, f.writers.items[i].o));
+    // A run reads every cell its code captured, another writer's among
+    // them: each one runs where the call renewed any writer's cell, not
+    // only its own (#2771).
+    const any_changed = within and for (f.writers.items) |w| {
+        if (changedIn(before, after, w.o)) break true;
+    } else false;
+    for (first, 0..) |*x, i| x.* = i >= r.writers or any_changed;
     try f.runWritersFix(inst, ops, followed, first);
     // A tracked parameter's or capture's cell that code run within the call
     // renewed holds what that code stored while the callee can park after
@@ -9834,11 +9856,17 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
 fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool, first: ?[]const bool) Error!void {
     const nw = f.writers.items.len;
     if (nw == 0) return;
-    // The state of each writer's cell when it last ran (null: it runs
-    // whatever its cell holds). The states are read once for each root
-    // between two runs (`memo`, which owns them): no run, no change.
-    const seen = try f.gpa.alloc(?[]const Atom, nw);
-    defer f.gpa.free(seen);
+    // The state of every writer's cell when each writer last ran (null: it
+    // runs whatever the cells hold). A run reads each cell its code
+    // captured, another writer's among them (`runWriter`), so it runs again
+    // where any writer's cell changed, not only its own (#2771). The states
+    // are read once for each root between two runs (`memo`, which owns
+    // them): no run, no change.
+    const seen = try f.gpa.alloc(?[]const []const Atom, nw);
+    defer {
+        for (seen) |s| if (s) |x| f.gpa.free(x);
+        f.gpa.free(seen);
+    }
     var memo: std.ArrayList(struct { o: u32, epoch: u32, atoms: []Atom }) = .empty;
     defer {
         for (memo.items) |x| f.gpa.free(x.atoms);
@@ -9862,7 +9890,18 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
             return xs;
         }
     };
-    for (seen, 0..) |*s, i| s.* = if (first) |fs| (if (fs[i]) null else try State.of(f, &memo, f.writers.items[i].o, epoch)) else null;
+    const Snapshot = struct {
+        fn of(fr: *Frame, m: anytype, n: usize, ep: u32) Error![]const []const Atom {
+            const xs = try fr.gpa.alloc([]const Atom, n);
+            for (xs, 0..) |*x, j| x.* = try State.of(fr, m, fr.writers.items[j].o, ep);
+            return xs;
+        }
+        fn eql(a: []const []const Atom, b: []const []const Atom) bool {
+            for (a, b) |x, y| if (!std.mem.eql(u8, std.mem.sliceAsBytes(x), std.mem.sliceAsBytes(y))) return false;
+            return true;
+        }
+    };
+    for (seen, 0..) |*s, i| s.* = if (first) |fs| (if (fs[i]) null else try Snapshot.of(f, &memo, nw, epoch)) else null;
     while (true) {
         if (f.tick()) return;
         var any = false;
@@ -9870,8 +9909,12 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
             const w = f.writers.items[i];
             // What it runs on: where its own run renewed the cell, it runs
             // again on the version it made, a step of its renewal a round.
-            const now = try State.of(f, &memo, w.o, epoch);
-            if (seen[i]) |s| if (std.mem.eql(u8, std.mem.sliceAsBytes(s), std.mem.sliceAsBytes(now))) continue;
+            const now = try Snapshot.of(f, &memo, nw, epoch);
+            if (seen[i]) |s| if (Snapshot.eql(s, now)) {
+                f.gpa.free(now);
+                continue;
+            };
+            if (seen[i]) |s| f.gpa.free(s);
             try f.runWriter(w, inst, ops, followed);
             try f.flushShare();
             epoch += 1;
@@ -11616,6 +11659,9 @@ fn argEntries(f: *Frame, v: Val, sig: u32, se: u32, suffix: []const u64, deep: b
             if (found.slice().len != 0) {
                 // A wide entry above that part holds its cells too (kernel §3.4).
                 for (hit.items) |k| if ((oes[k].kind == .@"var" or oes[k].kind == .@"opaque") and oes[k].loc != wl and m.loc.isPrefix(oes[k].loc, wl)) try found.add(f.gpa, k);
+                // So does a location the call map cannot place (`Loc.all`),
+                // which can be at any (kernel §4.1).
+                for (hit.items) |k| if (cov[k] == Loc.all) try found.add(f.gpa, k);
                 for (found.slice()) |k| try ks.add(f.gpa, k);
                 return true;
             }
@@ -12986,12 +13032,26 @@ const SrcState = struct {
     inst: u32 = none,
     /// The labels of the caller's result entry below the callee's result entry in work.
     suffix: []const u64 = &.{},
-    /// The answers in work: `(holder, location, result entry of the function there,
-    /// the function's code and captures)`. An answer that comes back to itself adds no cell (the
-    /// least fixed point). Two functions at one location (the arms of a join) are two
-    /// answers: an arm that is not the first one there adds its own cells.
-    seen: [24][4]u64 = undefined,
+    /// The answers asked: `(holder, location, result entry of the function
+    /// there, the function's code and captures, the part of the holder's
+    /// answer asked below that entry, the held use and `held_level`)`. An
+    /// answer that comes back to itself adds no cell (the least fixed
+    /// point), and one asked again beside it is in the part that asked it
+    /// first (`on`, `beside`). Two
+    /// functions at one location (the arms of a join) are two answers: an
+    /// arm that is not the first one there adds its own cells. The key is
+    /// every fact `answerSrcs` reads of the question (kernel §6 rule 8, *A
+    /// question in work is one part of the answer*): a result entry asked
+    /// for two parts of the holder's answer below it reads two parts of
+    /// what the holder hands (`answerSrcs`' `rel`), and is two questions.
+    seen: [24][6]u64 = undefined,
     nseen: u32 = 0,
+    /// Which questions of `seen` are still in work (the ones the question
+    /// in work is nested in); the others were asked and finished.
+    on: [24]bool = undefined,
+    /// A question met one that was asked and finished beside it, whose
+    /// cells are in another part (`answerSrcs`' test of two parts).
+    beside: bool = false,
     /// Each part of the answer is asked for, not the one at `suffix`.
     whole: bool = false,
     /// With `whole`: only the parts at and below `suffix`, where the holder
@@ -13023,14 +13083,21 @@ const SrcState = struct {
     /// `builtPart`), so a check that counts no work cannot repeat it: such
     /// an expansion is not kept for the next location either.
     held_walk: bool = false,
-    fn visit(st: *SrcState, use: *const Use, k: u32, code: Code) enum { new, old, full } {
+    /// `part`: the holder's answer location below result entry `k` whose
+    /// part of a parameter `answerSrcs` reads (`answerPart`), or `none`.
+    fn keyOf(st: *const SrcState, use: *const Use, k: u32, code: Code, part: u32) [6]u64 {
         // The code and its captures: two closures of one lambda are two functions.
         const id = std.hash.Wyhash.hash(code.id(), std.mem.asBytes(&[2]u32{ code.caps, code.ncaps }));
-        for (st.seen[0..st.nseen]) |x| if (x[0] == use.id and x[1] == use.j and x[2] == k and x[3] == id) return .old;
+        return .{ use.id, use.j, k, id, part, @as(u64, use.held) << 1 | @intFromBool(st.held_level) };
+    }
+    /// `old`: asked already, at place `at` of `seen`.
+    fn visit(st: *SrcState, key: [6]u64) union(enum) { new: u32, old: u32, full } {
+        for (st.seen[0..st.nseen], 0..) |x, i| if (std.mem.eql(u64, &x, &key)) return .{ .old = @intCast(i) };
         if (st.nseen == st.seen.len) return .full;
-        st.seen[st.nseen] = .{ use.id, use.j, k, id };
+        st.seen[st.nseen] = key;
+        st.on[st.nseen] = true;
         st.nseen += 1;
-        return .new;
+        return .{ .new = st.nseen - 1 };
     }
 };
 
@@ -13086,9 +13153,16 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
     var parts: std.ArrayList(Part) = .empty;
     defer parts.deinit(f.gpa);
     var group_param: u32 = none;
+    // `beside`: the part met a question that another part asked and
+    // finished, whose cells are in that part (`SrcState.beside`): it is not
+    // apart from the others.
+    const outer_beside = st.beside;
+    defer st.beside = outer_beside;
+    var besides: u32 = 0;
     for (srcs) |s| {
         const before: u32 = @intCast(f.atoms.items.len);
         f.hit_all = false;
+        st.beside = false;
         switch (s.kind) {
             // A cell the callee made: one root for its name at this call (kernel §4.2).
             .fresh => try f.freshAtom(base.key, base.holder, f.m.isDraft(c), s.a, s.e != 0, st.inst, &f.atoms),
@@ -13133,6 +13207,7 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
             },
         }
         const end: u32 = @intCast(f.atoms.items.len);
+        if (st.beside) besides += 1;
         if (end == before) continue;
         if (s.kind == .param and s.a == group_param and !f.hit_all and parts.items.len != 0) {
             parts.items[parts.items.len - 1].end = end;
@@ -13140,6 +13215,9 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
         group_param = if (s.kind == .param and !f.hit_all) s.a else none;
     }
     _ = first;
+    // A source that met a question another source asked and finished has
+    // its cells in that part, not its own: the two parts are not apart.
+    if (besides != 0 and parts.items.len + besides >= 2) st.twice = true;
     // One cell in two parts of one location is one cell at two places,
     // unless the two parts are alternatives (`alternatives`). Only a part
     // that is an answer has an alternative: the other parts of a large run
@@ -16190,7 +16268,7 @@ const DraftSink = struct {
             };
             for (acov, 0..) |cv, ae| {
                 if (!Loc.hits(cv, src.e)) continue;
-                if (exact and m.loc.layoutEntries(dr.layouts[dr.arity])[ae].loc != want.?) continue;
+                if (exact and m.loc.layoutEntries(dr.layouts[dr.arity])[ae].loc != want.? and cv < Loc.all) continue;
                 try s.add(f, .{ .kind = .answer, .a = index, .e = @intCast(ae) });
             }
             return;
@@ -16216,7 +16294,7 @@ fn ownSupply(f: *Frame, level: *const Use, code: Code, k: u32, le: u32, seen: *S
     if (!try f.slotsOf(level, k, lc.layouts[k], le, null, &slots)) return f.refuse(level, .supply, not_own);
     for (slots.items) |slot| if (!slot.free) return f.refuse(level, .supply, not_own);
     if (slots.items.len == 0) return;
-    switch (seen.visit(level, k, le, none)) {
+    switch (seen.visit(level, code, k, le, none)) {
         .new => {},
         .old => return,
         .full => return f.refuse(level, .supply, "the supply of a function parameter is too deep to follow"),
@@ -16355,7 +16433,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
     // `.0[*]` read as in work once `.1` was, and a captured cell that came
     // back at `.0[*]` was never asked about (`run/FoldCaptureComesBackLive`).
     const part: u32 = if (deep) none - 1 else if (exact) want.? else none;
-    switch (seen.visit(level, none, e, part)) {
+    switch (seen.visit(level, code, none, e, part)) {
         .new => {},
         // In work already: it is `own` if the rest is (the largest solution).
         .old => return,
@@ -16374,7 +16452,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
         defer if (dups) |ds| f.gpa.free(ds);
         for (rcov, 0..) |cv, re| {
             if (!try meets.check(f, fnc.layouts[fnc.arity], lc.layouts[lc.arity], re, cv)) continue;
-            if (exact and lay[re].loc != want.?) continue;
+            if (exact and lay[re].loc != want.? and cv < Loc.all) continue;
             if (cv >= Loc.all and !try f.anyMeets(fnc.layouts[fnc.arity], lc.layouts[lc.arity], @intCast(re))) continue;
             for (lay, 0..) |d, de| {
                 if (dups) |ds| if (!ds[de]) continue;
@@ -16385,7 +16463,10 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
     }
     for (rcov, 0..) |cv, re| {
         if (!try meets.check(f, fnc.layouts[fnc.arity], lc.layouts[lc.arity], re, cv)) continue;
-        if (exact and m.loc.layoutEntries(lc.layouts[lc.arity])[re].loc != want.?) continue;
+        // The part asked, and a location the call map cannot place
+        // (`Loc.all`), which can be at any (kernel §4.1): as `answerOfCode`
+        // reads it (#2771).
+        if (exact and m.loc.layoutEntries(lc.layouts[lc.arity])[re].loc != want.? and cv < Loc.all) continue;
         if (cv >= Loc.all and !try f.anyMeets(fnc.layouts[fnc.arity], lc.layouts[lc.arity], @intCast(re))) continue;
         for (lc.res[re]) |ls| switch (ls.kind) {
             // A cell the function made is its own only where the contract
@@ -16939,21 +17020,50 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
         if (!try meets.check(f, fnc.layouts[fnc.arity], lc.layouts[lc.arity], k, cv)) continue;
         if (exact) {
             const kl = m.loc.layoutEntries(lc.layouts[lc.arity])[k].loc;
-            // `below`: each part at and below the place, and a location the
-            // call map cannot place (`Loc.all`), which can be at any.
-            if (!st.whole and kl != want.?) continue;
+            // The part asked, or with `below` each part at and below it;
+            // and in either case a location the call map cannot place
+            // (`Loc.all`), which can be at any (kernel §4.1; #2771).
+            if (!st.whole and kl != want.? and cv < Loc.all) continue;
             if (st.whole and kl != want.? and !m.loc.isPrefix(want.?, kl) and cv < Loc.all) continue;
         }
         // The function's type is wider here than the holder's: no cell is there.
         if (cv >= Loc.all and !try f.anyMeets(fnc.layouts[fnc.arity], lc.layouts[lc.arity], @intCast(k))) continue;
-        switch (st.visit(use, @intCast(k), code)) {
-            .new => {},
-            // In work already: it adds no cell.
-            .old => continue,
+        // The question is the entry with the part of the holder's answer
+        // below it that `answerSrcs` reads (kernel §6 rule 8, *A question in
+        // work is one part of the answer*): keyed by the entry alone, a
+        // second part of one entry read as in work, and what the holder
+        // hands at that part was never asked (`run/AnswerPartAskedLive`).
+        // A question asked and finished beside this one is not asked again
+        // (kernel §8): its cells are in the part that asked it. So a part
+        // that met one is not apart from the others (`beside`: `expandSrcs`,
+        // `answerSrcs`), and each path of a callee, whose atoms are read in
+        // its own context, asks its questions anew (`renewHandleOf`;
+        // `run/RenewPathsAnswerLive`).
+        const key = st.keyOf(use, @intCast(k), code, answerPart(f, code, use, k, cv, ae));
+        const at = switch (st.visit(key)) {
+            .new => |i| i,
+            // In work already: it adds no cell (the least fixed point).
+            .old => |i| {
+                if (!st.on[i]) st.beside = true;
+                continue;
+            },
             .full => return f.lostAnswer(use, st),
-        }
+        };
         try f.answerSrcs(code, use, k, cv, ae, st, depth, &psuffix);
+        st.on[at] = false;
     }
+}
+
+/// The location of the holder's answer entry `ae` where it is below result
+/// entry `k` of the known function `code` (`cv` its entry of the call map):
+/// `answerSrcs` then reads the part of each parameter source at the same
+/// place below it, so the part is part of the question (`SrcState.visit`).
+/// `none` where it reads all of the parameter's location.
+fn answerPart(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: u32) u32 {
+    const m = f.m;
+    const kloc = m.loc.layoutEntries(code.contract.layouts[code.contract.arity])[k].loc;
+    const aloc = m.loc.layoutEntries(use.fnc.layouts[use.fnc.arity])[ae].loc;
+    return if (cv < Loc.all and m.loc.isPrefix(kloc, aloc)) aloc else none;
 }
 
 /// What the result entry `k` of the known function `code`, in the location
@@ -16971,14 +17081,21 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
     // what the holder hands a parameter), which the function's own walk,
     // reading each capture as a parameter apart from the others, does not
     // see (kernel §12 item 8).
-    var parts: std.ArrayList(struct { start: usize, end: usize, single: bool }) = .empty;
+    // `beside`: the part met a question asked and finished beside it, whose
+    // cells are in another part (`SrcState.beside`): it is not apart from
+    // the others.
+    var parts: std.ArrayList(struct { start: usize, end: usize, single: bool, beside: bool }) = .empty;
     defer parts.deinit(f.gpa);
     var part_start: usize = f.atoms.items.len;
     var part_single = false;
+    const outer_beside = st.beside;
+    defer st.beside = outer_beside or st.beside;
+    st.beside = false;
     for (lc.res[k], 0..) |ls, li| {
-        if (li != 0) try parts.append(f.gpa, .{ .start = part_start, .end = f.atoms.items.len, .single = part_single });
+        if (li != 0) try parts.append(f.gpa, .{ .start = part_start, .end = f.atoms.items.len, .single = part_single, .beside = st.beside });
         part_start = f.atoms.items.len;
         part_single = false;
+        st.beside = false;
         switch (ls.kind) {
             // A cell the function made: one root at this holder for its name (kernel §4.2).
             .fresh => if (st.held_level and !freshOwn(f.m, lc, @intCast(k), ls)) {
@@ -16999,13 +17116,19 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                         try f.lostAnswer(use, st);
                         continue;
                     };
+                    // A question of its own, as a captured function's
+                    // below: the part asked and `below` are this
+                    // question's, not the one in work (`SrcState.visit`).
                     const outer = st.suffix;
                     const outer_whole = st.whole;
+                    const outer_below = st.below;
                     st.suffix = &.{};
                     st.whole = true;
+                    st.below = false;
                     try f.handedAnswer(use, code, ls.a, lf, ls.e, st, depth + 1);
                     st.suffix = outer;
                     st.whole = outer_whole;
+                    st.below = outer_below;
                     continue;
                 }
                 // The answer of a function that the known function captured:
@@ -17066,11 +17189,10 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // The answer entry is at the result entry's location, or
                 // below it: the parameter's cells at the same place.
                 var rel: ?[]const u64 = null;
-                const kloc = m.loc.layoutEntries(lc.layouts[lc.arity])[k].loc;
                 if (ae) |ae_| {
-                    const aloc = m.loc.layoutEntries(fnc.layouts[fnc.arity])[ae_].loc;
-                    if (cv < Loc.all and m.loc.isPrefix(kloc, aloc)) {
-                        try f.suffixOf(aloc, kloc, psuffix);
+                    const aloc = answerPart(f, code, use, k, cv, ae_);
+                    if (aloc != none) {
+                        try f.suffixOf(aloc, m.loc.layoutEntries(lc.layouts[lc.arity])[k].loc, psuffix);
                         rel = try f.gpa.dupe(u64, psuffix.items);
                     }
                 }
@@ -17103,12 +17225,16 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
             },
         }
     }
-    if (lc.res[k].len != 0) try parts.append(f.gpa, .{ .start = part_start, .end = f.atoms.items.len, .single = part_single });
+    if (lc.res[k].len != 0) try parts.append(f.gpa, .{ .start = part_start, .end = f.atoms.items.len, .single = part_single, .beside = st.beside });
     const n = f.atoms.items.len;
     for (parts.items, 0..) |x, i| {
         if (!x.single) continue;
         for (parts.items, 0..) |y, j| {
             if (i == j) continue;
+            if (y.beside) {
+                st.twice = true;
+                return;
+            }
             // Each pair is work (kernel §8); past the budget the two share a cell.
             if (f.charge(1)) {
                 st.twice = true;
