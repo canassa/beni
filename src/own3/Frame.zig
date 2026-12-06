@@ -421,9 +421,10 @@ const Handed = struct {
 /// must be `own`: `(holder, location, parameter or none, entry)`.
 const Seen = struct {
     n: u32 = 0,
-    keys: [32][4]u32 = undefined,
-    fn visit(s: *Seen, use: *const Use, k: u32, e: u32) enum { new, old, full } {
-        const key: [4]u32 = .{ use.id, use.j, k, e };
+    keys: [32][5]u32 = undefined,
+    /// `part`: the part of entry `e` that is asked about (`answerOwn`), or `none`.
+    fn visit(s: *Seen, use: *const Use, k: u32, e: u32, part: u32) enum { new, old, full } {
+        const key: [5]u32 = .{ use.id, use.j, k, e, part };
         for (s.keys[0..s.n]) |x| if (std.mem.eql(u32, &x, &key)) return .old;
         if (s.n == s.keys.len) return .full;
         s.keys[s.n] = key;
@@ -16215,7 +16216,7 @@ fn ownSupply(f: *Frame, level: *const Use, code: Code, k: u32, le: u32, seen: *S
     if (!try f.slotsOf(level, k, lc.layouts[k], le, null, &slots)) return f.refuse(level, .supply, not_own);
     for (slots.items) |slot| if (!slot.free) return f.refuse(level, .supply, not_own);
     if (slots.items.len == 0) return;
-    switch (seen.visit(level, k, le)) {
+    switch (seen.visit(level, k, le, none)) {
         .new => {},
         .old => return,
         .full => return f.refuse(level, .supply, "the supply of a function parameter is too deep to follow"),
@@ -16334,12 +16335,6 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
     const code = level.code orelse return f.refuse(level, .supply, not_own);
     const lc = code.contract;
     const fnc = level.fnc;
-    switch (seen.visit(level, none, e)) {
-        .new => {},
-        // In work already: it is `own` if the rest is (the largest solution).
-        .old => return,
-        .full => return f.refuse(level, .supply, "the supply of a function parameter is too deep to follow"),
-    }
     const rcov = try m.loc.cover(fnc.layouts[fnc.arity], lc.layouts[lc.arity]);
     var want: ?u32 = m.loc.layoutEntries(fnc.layouts[fnc.arity])[e].loc;
     for (suffix) |l| {
@@ -16352,6 +16347,20 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
     if (!deep) if (want) |wl| for (m.loc.layoutEntries(lc.layouts[lc.arity]), 0..) |re_e, re| if (re_e.loc == wl and Loc.hits(rcov[re], e)) {
         exact = true;
     };
+    // The question is the entry with the part below it that it names (one
+    // result location, or every location the entry meets) and whether the
+    // write is deep: a wide entry (a fold's type variable) names every part
+    // of the answer, and each part is its own question (kernel §6 rule 8,
+    // *A question in work is one part of the answer*). Keyed by the entry alone, the question for
+    // `.0[*]` read as in work once `.1` was, and a captured cell that came
+    // back at `.0[*]` was never asked about (`run/FoldCaptureComesBackLive`).
+    const part: u32 = if (deep) none - 1 else if (exact) want.? else none;
+    switch (seen.visit(level, none, e, part)) {
+        .new => {},
+        // In work already: it is `own` if the rest is (the largest solution).
+        .old => return,
+        .full => return f.refuse(level, .supply, "the supply of a function parameter is too deep to follow"),
+    }
     const meets = try AnswersAt.init(f, fnc.layouts[fnc.arity], e, lc.layouts[lc.arity]);
     // The answer comes back as the function's parameter, whose locations are
     // apart: a cell at two places of it is refused where the write reaches

@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measures this text's implementation. The
@@ -723,7 +723,9 @@ the scrutinee is a part of one root N that is
 - a **parameter**, by the apart-arguments rule: a callee's contract is written for arguments of which no
   cell is at two places; a caller reads its claims about the answer only where that holds (`argsApart`),
   and a callee that writes a summary location of an argument that holds a cell at two of its places is
-  refused at the call (§5, test 1); or
+  refused at the call (§5, test 1). A parameter that a holder hands the function's own answer (a
+  fold's accumulator) holds each cell once by §6 rule 8 (*One cell at two places of the answer*, *A
+  question in work is one part of the answer*); or
 - a root the frame made that is `linear` and has no `twice` entry.
 
 Then each part is a value that carries the match and its position (`Node.pos`, `Frame.listParts`), every
@@ -1130,6 +1132,37 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    twice below a list the callback writes (Sternhalma's `setupBoard`), were refused `supply`
    (`run/FoldDupBelowWrite`; its live twin `run/FoldDupAtWriteLive`; the claims: `run/FeedbackPrevTwice`'s
    element write is refused `element` now that its fold is accepted).*
+
+   **A question in work is one part of the answer** (*amended 2026-12-06, #2770*; `answerOwn`,
+   `ownSupply`, `Seen`). The test that the answer is the function's own follows each source back
+   through the runs: a parameter source asks what the holder hands at that location (`ownSupply`),
+   and where that is the function's answer again, it asks the answer at that part (`answerOwn`). The
+   test is the largest solution, so a question already in work is taken as `own`: a cell that only goes
+   round in the answer is tested where it entered it, in the run that put it there. A question is
+   all that is asked, and nothing less: the entry of the holder's layout, the part below it that is
+   asked (one result location, or every location the entry meets), and whether the write is deep. A
+   fold's accumulator is a type variable of the fold, one wide entry of the holder's layout that
+   names every part of the answer, and each part (`.0`, `.1`, `.0[*]`) is its own question.
+
+   This is what keeps §4.4's claim for a parameter that the holder feeds back. In each run after the
+   first, the parameter is the answer of the run before, and the run reads its parts as apart (the
+   parts of a list pattern, a constructor pattern, two locations of the parameter). A cell can be at two
+   places of it only by one run's answer, which `dup_at` names (above), or by two runs that each put
+   it there; and each cell a run writes, or moves to a location a later run writes, is followed back
+   through each run to where it entered, where it must be a cell that run made or one the holder
+   handed `free` in that run: each is new in its run (a cell handed at two places is refused at the
+   holder, §5 test 1). A capture, a top-level value and the answer of another function are not, and
+   are refused there. *#2770: keyed by the entry alone, the question of `.0[*]` — asked because a run
+   moved an item of `.0` to `.1` with a list pattern, and a later run wrote `.1` — read as in work
+   once the question of `.1` was, and was never asked. A captured list that each run pushed into `.0`
+   then came back twice, the pattern's parts read as apart, and the write changed both. So did a
+   captured list in `List.foldr`, one list at two items of the input list (`[ c, c, … ]`, a
+   parameter handed it, `List.repeat`, the values of a `Dict.foldl`), and, with no pattern at all,
+   the one captured list moved to `.1` and written there; also in a fold the program writes, and
+   with the parts held in a constructor (`run/FoldCaptureComesBackLive`; its dead twin, a list each
+   run makes, `run/FoldCaptureComesBack`). So did a record split the same way whose field the later
+   run wrote, which `browser-inline`'s build writes in place, and there printed a wrong answer
+   (`browser/inline/RecordFoldCaptureLive`; its dead twin `RecordFoldCapture`).*
 
    **A function parameter whose answer the function lets escape** (`Fn.ans_escapes`) can answer what the
    holder hands it, at any depth: so what the holder hands at that parameter escapes where the
