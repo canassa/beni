@@ -396,7 +396,7 @@ pages v3 refuses nothing of today). E3, in order:
 
 | Item | Programs (lines) | Issue |
 |---|---|---|
-| a fold whose answer holds one cell at two places | `bench/corpus` `DictExtra` 2, `core` `Markdown` 1 (and Sternhalma 1, on `browser-tea`) | #2570, the first lane |
+| a fold whose answer holds one cell at two places | `bench/corpus` `DictExtra` 2, `core` `Markdown` 1 (and Sternhalma 1, on `browser-tea`) | #2570, the first lane: **won 2026-12-06** (kernel §6 rule 8, *One cell at two places of the answer, where the write reaches it*); also `Tea.tableFoldl` 505:12, 506:5 |
 | a fold inside a fold's callback, whose answer is not the callback's own | `NotesApp` 261:11 | #2570 |
 | an answer of a function parameter updated | `NotesApp` 199:58 | #2550 |
 | `Dict.update` on an unknown value (`headersFrom`) | `browser-base` `Http` 1082:23, in scope since `Http` moved there | #2569 |

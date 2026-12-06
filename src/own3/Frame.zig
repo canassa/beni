@@ -7599,6 +7599,31 @@ fn atTwoLocations(f: *Frame, v: Val, place: PlaceId, rn: usize, depth: u32) Erro
     return f.runsTwice(all.items, runs.items);
 }
 
+/// Mark each of `runs` (ranges of `all`, the runs of the result's entries)
+/// that holds an atom with the root and the entry of an atom of another run:
+/// two atoms can be one cell only then (`atomsShare`), so a run not marked
+/// shares no cell with another (`Contract.dup_at`). One pass over atoms
+/// the walk built and counted already: a constant factor of that work (kernel §8).
+fn markShared(f: *Frame, all: []const Atom, runs: []const [2]u32, marks: []bool) Error!void {
+    var first: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+    defer first.deinit(f.gpa);
+    const many = std.math.maxInt(u32);
+    for (runs, 0..) |r, ri| for (all[r[0]..r[1]]) |a| {
+        if (a.root == 0) continue;
+        const got = try first.getOrPut(f.gpa, @as(u64, a.root) << 32 | a.e);
+        if (!got.found_existing) {
+            got.value_ptr.* = @intCast(ri);
+        } else if (got.value_ptr.* != ri) got.value_ptr.* = many;
+    };
+    for (runs, 0..) |r, ri| for (all[r[0]..r[1]]) |a| {
+        if (a.root == 0) continue;
+        if (first.get(@as(u64, a.root) << 32 | a.e).? == many) {
+            marks[ri] = true;
+            break;
+        }
+    };
+}
+
 /// `atTwoLocations` of a tracked parameter's value at a return point: a
 /// version the frame made of it whole, which holds each cell of another root
 /// once (`linear`, derived where it was made, by its atoms or by a callee's
@@ -7811,6 +7836,18 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     // one place of each.
     var nonlinear = try f.runsTwice(all.items, runs.items);
     if (nonlinear and result != v_none and f.nodes.items[result].tag == .join) nonlinear = try f.atTwoLocations(result, result_place, rn, 0);
+    // The entries at which a cell can be at two places (`Contract.dup_at`,
+    // kernel §6 rule 8, *One cell at two places of the answer, where the
+    // write reaches it*): each that is `twice`, and, where a cell can be at
+    // two entries, each whose atoms can be one cell with an atom of another
+    // entry (`markShared`, over the merged runs: a superset of each value's).
+    var dup_at: []const bool = &.{};
+    if (nonlinear or std.mem.indexOfScalar(bool, dups.items, true) != null) {
+        const marks = try m.arena.alloc(bool, rn);
+        @memcpy(marks, dups.items);
+        if (nonlinear) try f.markShared(all.items, runs.items, marks);
+        dup_at = marks;
+    }
     for (dups.items) |d| if (d) {
         nonlinear = true;
     };
@@ -7827,7 +7864,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     const fn_known = try f.fnKnown(result, result_place, layouts[arity]);
     try f.publishBefore(fns, flags, off, renew);
     const c = try m.arena.create(Contract);
-    c.* = .{ .arity = arity, .layouts = layouts, .off = off, .flags = flags, .res = res, .fns = fns, .held = held, .nonlinear = nonlinear, .old_result = f.tail_old, .casts = f.casts, .exact = f.answersParam0(), .switches = f.switched, .runs_on = f.runs_on or f.runsOnParams() != 0 or f.runsOnBody(), .hosts = f.hosts, .hosts_forked = f.hosts_forked, .renew = renew, .renew_shared = renew_shared, .paths = paths, .answers = answers, .fn_known = fn_known };
+    c.* = .{ .arity = arity, .layouts = layouts, .off = off, .flags = flags, .res = res, .fns = fns, .held = held, .nonlinear = nonlinear, .dup_at = dup_at, .old_result = f.tail_old, .casts = f.casts, .exact = f.answersParam0(), .switches = f.switched, .runs_on = f.runs_on or f.runsOnParams() != 0 or f.runsOnBody(), .hosts = f.hosts, .hosts_forked = f.hosts_forked, .renew = renew, .renew_shared = renew_shared, .paths = paths, .answers = answers, .fn_known = fn_known };
     return c;
 }
 
@@ -10815,8 +10852,10 @@ fn decodedContract(f: *Frame, c: *const Contract, inst: u32) Error!*const Contra
     out.casts = false;
     out.exact = false;
     out.old_result = false;
-    // Two `Value`s of the answer can be one object of the input.
+    // Two `Value`s of the answer can be one object of the input, at any
+    // entry of the new layout.
     out.nonlinear = true;
+    out.dup_at = &.{};
     return out;
 }
 
@@ -16209,6 +16248,64 @@ fn ownSupply(f: *Frame, level: *const Use, code: Code, k: u32, le: u32, seen: *S
     }
 }
 
+/// The entries of `lc`'s result at which a cell can be at two places in
+/// any run where the holder of `level` hands the function its own answer
+/// back (kernel §6 rule 8, *One cell at two places of the answer, where the
+/// write reaches it*): `dup_at`, and then, to a fixed point, each entry
+/// that the function fills from a parameter location the answer is handed
+/// at, at or below a named entry (a run moves the cells it is handed, and its
+/// claims that two parts of that parameter are apart do not hold there:
+/// `[ u, v, …_ ]` of a list that holds one cell twice), or from the answer of
+/// a function, which can hold what it was handed. Null: every entry (no
+/// list, a held function, or a parameter handed the answer at another
+/// layout than the result's). The caller frees the slice.
+fn fedDups(f: *Frame, level: *const Use, lc: *const Contract) Error!?[]bool {
+    const m = f.m;
+    if (lc.dup_at.len == 0 or level.held != none) return null;
+    const fnc = level.fnc;
+    const lay = m.loc.layoutEntries(lc.layouts[lc.arity]);
+    if (lc.dup_at.len != lay.len) return null;
+    // The parameters at which the holder hands the function its answer.
+    const fed = try f.gpa.alloc(bool, lc.arity);
+    defer f.gpa.free(fed);
+    @memset(fed, false);
+    var any_fed = false;
+    for (0..@min(fnc.arity, lc.arity)) |a| for (fnc.off[a]..fnc.off[a + 1]) |i| for (fnc.supply[i]) |x| if (x.kind == .answer and x.a == level.j) {
+        fed[a] = true;
+        any_fed = true;
+    };
+    if (!any_fed) return null;
+    for (fed, 0..) |x, a| if (x and lc.layouts[a] != lc.layouts[lc.arity]) return null;
+    const d = try f.gpa.alloc(bool, lay.len);
+    errdefer f.gpa.free(d);
+    @memcpy(d, lc.dup_at);
+    if (std.mem.indexOfScalar(bool, d, true) == null) return d;
+    var changed = true;
+    while (changed) {
+        changed = false;
+        // Each round is a scan of the result's sources (kernel §8).
+        _ = f.charge(Loc.scanUnits(lay.len));
+        for (lc.res, 0..) |srcs, e| {
+            if (d[e]) continue;
+            for (srcs) |x| {
+                const hit = switch (x.kind) {
+                    .param => x.a < lc.arity and fed[x.a] and x.e < lay.len and for (lay, 0..) |de, k| {
+                        if (d[k] and m.loc.isPrefix(de.loc, lay[x.e].loc)) break true;
+                    } else false,
+                    .answer, .held => true,
+                    else => false,
+                };
+                if (hit) {
+                    d[e] = true;
+                    changed = true;
+                    break;
+                }
+            }
+        }
+    }
+    return d;
+}
+
 /// The labels of entry `le` of the function's layout `fl` below entry `fe`
 /// of the use's layout `ul`, then `suffix`. Empty when the use's entry is
 /// below the function's: all of it is a part of the function's entry. The
@@ -16243,11 +16340,6 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
         .old => return,
         .full => return f.refuse(level, .supply, "the supply of a function parameter is too deep to follow"),
     }
-    // The answer comes back as the function's parameter, whose locations are
-    // apart. So the answer must hold each cell once.
-    if (lc.nonlinear) {
-        return f.refuse(level, .supply, "the function can answer one cell at two places, and the callee hands the answer back");
-    }
     const rcov = try m.loc.cover(fnc.layouts[fnc.arity], lc.layouts[lc.arity]);
     var want: ?u32 = m.loc.layoutEntries(fnc.layouts[fnc.arity])[e].loc;
     for (suffix) |l| {
@@ -16261,6 +16353,27 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
         exact = true;
     };
     const meets = try AnswersAt.init(f, fnc.layouts[fnc.arity], e, lc.layouts[lc.arity]);
+    // The answer comes back as the function's parameter, whose locations are
+    // apart: a cell at two places of it is refused where the write reaches
+    // it, at the written location or above it, or below it where the write
+    // is deep (kernel §6 rule 8, *One cell at two places of the answer,
+    // where the write reaches it*; `Contract.dup_at`).
+    if (lc.nonlinear) {
+        const lay = m.loc.layoutEntries(lc.layouts[lc.arity]);
+        _ = f.charge(Loc.scanUnits(lay.len));
+        const dups = try f.fedDups(level, lc);
+        defer if (dups) |ds| f.gpa.free(ds);
+        for (rcov, 0..) |cv, re| {
+            if (!try meets.check(f, fnc.layouts[fnc.arity], lc.layouts[lc.arity], re, cv)) continue;
+            if (exact and lay[re].loc != want.?) continue;
+            if (cv >= Loc.all and !try f.anyMeets(fnc.layouts[fnc.arity], lc.layouts[lc.arity], @intCast(re))) continue;
+            for (lay, 0..) |d, de| {
+                if (dups) |ds| if (!ds[de]) continue;
+                if (m.loc.isPrefix(d.loc, lay[re].loc) or (deep and m.loc.isPrefix(lay[re].loc, d.loc)))
+                    return f.refuse(level, .supply, "the function can answer one cell at two places, and the callee hands the answer back");
+            }
+        }
+    }
     for (rcov, 0..) |cv, re| {
         if (!try meets.check(f, fnc.layouts[fnc.arity], lc.layouts[lc.arity], re, cv)) continue;
         if (exact and m.loc.layoutEntries(lc.layouts[lc.arity])[re].loc != want.?) continue;
@@ -16677,6 +16790,13 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
     return f.lostAnswer(use, st);
 }
 
+/// Whether `use` hands its function the answer of a function: in a fold,
+/// the function's own answer of the run before.
+fn handsAnswer(use: *const Use) bool {
+    for (use.fnc.supply) |srcs| for (srcs) |x| if (x.kind == .answer) return true;
+    return false;
+}
+
 /// Whether `use` hands its function a source that can be a cell: any but
 /// `outside`.
 fn handsCells(use: *const Use) bool {
@@ -16782,6 +16902,14 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
     // *A cast function in a holder*). Research report 158's second review:
     // `(λy → k y) n` with `k = Pun.conv` answered a list nobody held.
     if (lc.casts and !m.loc.layoutEntries(fnc.layouts[fnc.arity])[ae].kind.wide()) return f.lostAnswer(use, st);
+    // A holder that hands the function an answer of a function (its own, in
+    // a fold) can hand it an answer with one cell at two places: the
+    // function's claims about its result were made for parameters that are
+    // apart, so they do not hold, and a cell can be at two places of each
+    // location of the answer (kernel §4.4, *The claims of a call whose
+    // arguments are not apart*; §6 rule 8, *One cell at two places of the
+    // answer, where the write reaches it*).
+    if (lc.nonlinear and handsAnswer(use)) st.twice = true;
     const cov = try m.loc.cover(fnc.layouts[fnc.arity], lc.layouts[lc.arity]);
     // The known function's result entry at the same part below the answer, when it has one.
     var want: ?u32 = m.loc.layoutEntries(fnc.layouts[fnc.arity])[ae].loc;

@@ -1088,6 +1088,49 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    function put in a `Ref` and answered came back as `own`. A cell the function made is one source
    among the others, and the same three facts are read for it.*
 
+   **One cell at two places of the answer, where the write reaches it** (*amended 2026-12-06, #2570*;
+   `Contract.dup_at`, `Frame.markShared`, `fedDups`, `answerOwn`, `answerOfCode`). The answer comes back as the
+   function's parameter, whose locations its walk read as apart, so a cell at two places of the answer
+   is one cell at two places of that parameter. Two things follow, and each is a rule:
+
+   - **The write.** A write of the parameter at a location W changes the cell at W, and so it is seen at
+     another place where that cell is at one: where W is `twice` or holds a cell that another location
+     holds, or where a location above W is (the cell above holds the written one, so the written one is
+     reached through each place of it). A cell at two places strictly below W is no cell that the write
+     changes, unless the write is deep (a wide location: every cell below it); a write of that cell is a
+     write of its own location, tested in its turn. So `finish` names the locations of the result at
+     which a cell can be at two places (`dup_at`): each that is `twice`, and, where a cell can be at two
+     locations, each that holds an atom of the root and the entry of an atom of another location
+     (`markShared`; two atoms can be one cell only then, so the list is a superset, read over the merged
+     runs of the result's join, a superset of each value's). `answerOwn` refuses the answer at a written
+     location only where a named location meets it, is above it, or, for a deep write, is below it. A
+     contract with no such list (a worded row, a pessimistic contract, the copy of a decoded answer)
+     names every location, as `nonlinear` did. The list is then closed under the runs that follow
+     (`fedDups`): a run moves the cells it is handed, and its claim that two parts of the handed
+     parameter are apart (the parts of a list pattern, §4.4) does not hold at a named location. So each
+     result location that the function fills from a location of a parameter the answer is handed at, at
+     or below a named one, or from the answer of a function (which can hold what it was handed), is
+     named too, to a fixed point; where the answer is handed at another layout than the result's, every
+     location is. *Review of 2026-12-06: `[ x, x ]` at one location, split by the next run with
+     `[ u, v, …_ ]` into two locations, and one of them written by the run after (`run/FoldDupAtWriteLive`'s
+     `moved`).*
+   - **The claims.** The function's claims about its result (`twice`, `linear`) were made for
+     parameters that are apart, and in each run after the first the parameter is the answer of the run
+     before. A cell at two locations of one run's answer can then be put at one summary location twice
+     by the next run (`( x, List.push (List.push s prev) x )`: `x` at `.0` and in `.1`, then `prev`
+     is `x` and goes into `.1` again), which no atom of the holder shows: one atom names both. So
+     where a holder hands a function the answer of a function and the function's contract is
+     `nonlinear`, its answer read in the holder is `twice` at each location (`answerOfCode`, the rule
+     of *The claims of a call whose arguments are not apart*, §4.4).
+
+   *Before, any cell at two places of the answer refused the answer where the function wrote it, and
+   that refusal also kept the claims of the second item true: a dictionary of lists whose callback
+   writes the dictionary alone, read through `Dict`'s type variable `v` at both of its levels
+   (`bench/corpus`'s `DictExtra.groupBy`, `invert`), and a board whose cells' fields `Record.copy` put
+   twice below a list the callback writes (Sternhalma's `setupBoard`), were refused `supply`
+   (`run/FoldDupBelowWrite`; its live twin `run/FoldDupAtWriteLive`; the claims: `run/FeedbackPrevTwice`'s
+   element write is refused `element` now that its fold is accepted).*
+
    **A function parameter whose answer the function lets escape** (`Fn.ans_escapes`) can answer what the
    holder hands it, at any depth: so what the holder hands at that parameter escapes where the
    function meets the holder, as where the function lets the parameter itself escape (`flowCode`).
