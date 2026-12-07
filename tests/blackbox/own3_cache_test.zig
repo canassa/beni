@@ -17,7 +17,9 @@
 //! - a block is damaged;
 //! - a module has a long chain of nested types (the block's size);
 //! - a record is written in place with a read that is read first (the
-//!   lowering channel and the hoisted reads of an installed module);
+//!   lowering channel and the hoisted reads of an installed module), and a
+//!   read first at a call of another module's writer, in an importer
+//!   checked again against the installed writer;
 //! - a module that importers read is installed in a session with other
 //!   symbols and other types than the one that stored it;
 //! - a module whose contract answers one of its own declarations is installed
@@ -522,6 +524,68 @@ test "a record written in place, with a read that is read first: an installed mo
     const plain = try run(&w, arena, &.{"build"}, &.{ "--no-cache", "--out=out-plain" });
     try testing.expectEqual(@as(u8, 0), plain.result.exit_code);
     try testing.expect(std.mem.indexOf(u8, try w.read("out-plain/Points.mjs"), "...p") != null);
+}
+
+test "a read first at a call of another module's writer: an importer checked against an installed writer binds it before the call" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("beni.json", manifest);
+    // `bump` writes the record it is handed in place. `Main` updates no
+    // record of its own: its only write is the call, and the read of `q0.k`
+    // in a closure made after it is read first, before the call (kernel §11
+    // item 10, *a call that writes a record it was handed*). The channel
+    // published that row only where the module wrote something itself, so
+    // the read was bound after the call (#2827).
+    try w.write("src/Q.beni",
+        \\pub type alias Q =
+        \\    xs : List Int
+        \\    k : Int
+        \\
+        \\
+        \\pub bump : Q → Q
+        \\bump q = { q | k = q.k + 1 }
+        \\
+    );
+    const main_text =
+        \\import Node
+        \\import Q
+        \\
+        \\
+        \\main : Node.Program
+        \\main =
+        \\    q0 = { xs = [ 1 ], k = 3 }
+        \\    q1 = Q.bump q0
+        \\    f = λ⊤ → q0.k
+        \\    Node.print (String.fromInt (f ⊤) ++ " " ++ String.fromInt q1.k)
+        \\
+    ;
+    try w.write("src/Main.beni", main_text);
+    const in_place = [_][]const u8{ "build", "--ownership=v3", "--ownership-everywhere", "--lists-in-place" };
+    const oracle = try run(&w, arena, &in_place, &.{ "--no-cache", "--out=out-oracle" });
+    const cold = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-cold" });
+    try testing.expectEqual(@as(u8, 0), oracle.result.exit_code);
+    try expectSame(&w, arena, oracle, "out-oracle", cold, "out-cold");
+    // `Main` edited, `Q` installed: `Main` is checked again against `Q`'s
+    // block, and lowered with its own rows.
+    try w.write("src/Main.beni", try std.mem.concat(arena, u8, &.{ "-- edited\n", main_text }));
+    const edited_oracle = try run(&w, arena, &in_place, &.{ "--no-cache", "--out=out-edited-oracle" });
+    const edited = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-edited" });
+    try expectSame(&w, arena, edited_oracle, "out-edited-oracle", edited, "out-edited");
+    try testing.expect(edited.counters.hits > 0);
+    try testing.expectEqual(@as(u64, 1), edited.counters.checked);
+    // Then every module installed, `Main`'s rows from its block.
+    const warm = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-warm" });
+    try expectSame(&w, arena, edited_oracle, "out-edited-oracle", warm, "out-warm");
+    try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+    for ([_][]const u8{ "out-oracle/Main.mjs", "out-edited/Main.mjs", "out-warm/Main.mjs" }) |path| {
+        const js = try w.read(path);
+        const read = std.mem.indexOf(u8, js, ".k;") orelse return error.ReadNotFound;
+        const call = std.mem.indexOf(u8, js, "Q$bump(") orelse return error.CallNotFound;
+        try testing.expect(read < call);
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,35 @@
+-- `update` hands the model to an imported function that writes its field
+-- in place, then a closure reads that field of the old model: the read is
+-- read first, before the call (`ownership-v3-kernel.md` §11 item 10). This
+-- module updates no record of its own, and its channel published none of
+-- its rows, so the shipped build read the written field (#2827).
+import H exposing (M)
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+update : Msg, M → M
+update msg m =
+    case msg of
+        Go →
+            m1 = H.bump m
+            f = λ⊤ → m.k
+            H.keep m1 (f ⊤)
+
+
+view : M → Html Msg
+view m =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+        <p id="k">{String.fromInt m.k}</p>
+        <p id="old">{String.fromInt m.old}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { k = 1, old = 0 }, update = update, view = view }

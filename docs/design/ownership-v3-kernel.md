@@ -3029,6 +3029,15 @@ cells, and an update is a write of some of them.
      The update must run before the place where the chain is read (`runsBefore` against that
      place), and the chain must be in the closure's own text (`lex`). `RecordReadNestedClosure`'s
      arm `#InList` is one: `{ it | n = it.n + 1 }` and then `λs → … it.n` in the same arm.
+
+   *Amended 2026-12-07 (#2827).* An accepted line rests on its rows, so every row of every accepted
+   line of a module of the application reaches that module's lowering, whatever the module writes
+   itself. A call's row guards a write that the callee makes, and the callee can be in another module:
+   a module that updates no record and calls `H.bump q0` (`bump q = { q | k = q.k + 1 }`) still binds
+   the read of `q0.k` before the call. Before, a module published the rows of its lines only where its
+   own channel listed a write, so that module published none: the read of a closure made after the
+   call was bound where the closure is made, after the call, and read the written field
+   (`run/HoistReadBeforeImportedWriter`).
 11. **A closure writes a field of a record it captured** (*added 2026-11-27, #2657*;
    `Frame.captureSlot`, `captureSlots`, `writesCapturedSlot`). A capture is a parameter of the
    closure's contract (§6.3), so in the closure's own frame a write of a captured record's field slot

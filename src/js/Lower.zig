@@ -7162,9 +7162,15 @@ pub const Lowerer = struct {
     /// oracle's (`ownership-v3-kernel.md` §11, *A read of a written field,
     /// read first*), whose updates `recordWrittenV3` writes. Null: none.
     fn hoistReads(l: *Lowerer) Allocator.Error!?[]const Hoists.Read {
+        const v3 = l.in.records_v3 and (l.sanitizesLists() or l.in.records_v3_plain) and l.in.list_writes != null;
+        // A row v3 published is one its acceptance of a write rests on
+        // (`ownership-v3-kernel.md` §11 item 10): a build that writes the
+        // records v3 accepted in place reads every one, never v1's table
+        // for it and never none (#2827).
+        if (std.debug.runtime_safety and l.in.records_v3 and l.in.v3_reads.len != 0 and (l.in.ownership.clean or !v3))
+            std.debug.panic("ownership: a build that writes records in place drops the {d} reads v3 reads first", .{l.in.v3_reads.len});
         if (l.in.ownership.clean) return l.in.ownership.reads;
-        if (!l.in.records_v3 or !(l.sanitizesLists() or l.in.records_v3_plain)) return null;
-        if (l.in.list_writes == null) return null;
+        if (!v3) return null;
         // v3's rows, as v1's: a chain of field reads from a local, read
         // whole, and a closure's read where it is made (`capture`).
         const rows = try l.scratch.alloc(Hoists.Read, l.in.v3_reads.len);
