@@ -46,7 +46,7 @@ corpus/browser/dom/HelperSkip | refused (G1 markup values) | blocked A1
 corpus/browser/dom/Holes | refused (G1 markup values) | blocked A1
 corpus/browser/dom/HolesInPlace | refused (G6 controls and class lists) | blocked A6
 corpus/browser/dom/HostedRootReleases | refused (Browser.hosted or flush) | blocked C3
-corpus/browser/dom/IframeSrcdoc | passes; copied unchanged | moved corpus/browser/inline/IframeSrcdoc
+corpus/browser/dom/IframeSrcdoc | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/IframeSrcdoc
 corpus/browser/dom/InPlaceAttributes | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/InPlaceControl | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/InPlaceIdentity | own platform, not run (layered on browser-tea or browser) | blocked C3
@@ -63,12 +63,12 @@ corpus/browser/dom/LiveRowsOnce | refused (G5 For shapes) | blocked A5
 corpus/browser/dom/MarkupPrimitives | refused (G1 markup values) | blocked A1
 corpus/browser/dom/MultiNodeKeyedSequence | refused (G5 For shapes) | blocked A5
 corpus/browser/dom/MultiNodeKeyedSwap | refused (G5 For shapes) | blocked A5
-corpus/browser/dom/NameMeetsLocal | passes; copied unchanged | moved corpus/browser/inline/NameMeetsLocal
-corpus/browser/dom/NameMeetsLocalAfterHelper | passes; copied unchanged | moved corpus/browser/inline/NameMeetsLocalAfterHelper
+corpus/browser/dom/NameMeetsLocal | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/NameMeetsLocal
+corpus/browser/dom/NameMeetsLocalAfterHelper | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/NameMeetsLocalAfterHelper
 corpus/browser/dom/NullaryHelperSkip | form-only difference; merged into inline/NullaryHelperSkip, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/NullaryHelperSkip
 corpus/browser/dom/NumberConstants | own platform, not run (layered on browser-tea or browser) | blocked A8
 corpus/browser/dom/PointerButtons | differs (judged one by one) | blocked C2
-corpus/browser/dom/PointerEvents | passes; copied unchanged | moved corpus/browser/inline/PointerEvents
+corpus/browser/dom/PointerEvents | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/PointerEvents
 corpus/browser/dom/PointerNested | differs (judged one by one) | blocked C2
 corpus/browser/dom/PressMovesFocus | form-only difference; copied; golden blessed after reading its diff against the old one: form only | moved corpus/browser/inline/PressMovesFocus
 corpus/browser/dom/PrivateVia | own platform, not run (layered on browser-tea or browser) | blocked C3
@@ -93,7 +93,7 @@ corpus/browser/dom/TargetValueNoValue | refused (G6 controls and class lists) | 
 corpus/browser/dom/TrustedMounts | refused (G4 several programs) | blocked C3
 corpus/browser/dom/TrustedTurn | differs (judged one by one) | blocked C2
 corpus/browser/dom/TrustedTypesShapes | own platform, not run (layered on browser-tea or browser) | blocked A8
-corpus/browser/dom/UnitReadMount | passes; copied unchanged | moved corpus/browser/inline/UnitReadMount
+corpus/browser/dom/UnitReadMount | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/UnitReadMount
 corpus/browser/gpu/AdapterAndDevice | 134 of 135 fail on browser-inline with the platform re-based (plan §2.3, measured as a group; the one that passes is not recorded) | blocked A10
 corpus/browser/gpu/AdapterRejected | 134 of 135 fail on browser-inline with the platform re-based (plan §2.3, measured as a group; the one that passes is not recorded) | blocked A10
 corpus/browser/gpu/Availability | 134 of 135 fail on browser-inline with the platform re-based (plan §2.3, measured as a group; the one that passes is not recorded) | blocked A10
@@ -402,7 +402,7 @@ corpus/browser/tea/InitializationTransfer | passes; merged into inline/Initializ
 corpus/browser/tea/InitThrows | passes; merged into inline/InitThrows, which holds this page's source | moved corpus/browser/inline/InitThrows
 corpus/browser/tea/InlineHandlerFunction | form-only difference; merged into inline/InlineHandlerFunction, which holds this page's source | moved corpus/browser/inline/InlineHandlerFunction
 corpus/browser/tea/InlineNavigateCommands | form-only difference; merged into inline/InlineNavigateCommands, which holds this page's source | moved corpus/browser/inline/InlineNavigateCommands
-corpus/browser/tea/InlineRouter | form-only difference; copied; golden blessed after reading its diff against the old one: form only | moved corpus/browser/inline/InlineRouter
+corpus/browser/tea/InlineRouter | form-only difference; merged into inline/Router (a project), which holds this page's source, steps and golden | moved corpus/browser/inline/Router
 corpus/browser/tea/Keyed | differs (judged one by one) | blocked C2
 corpus/browser/tea/KeyedEnds | refused (ownership: v1, records in place) | blocked C3
 corpus/browser/tea/KeyedInPlace | form-only difference; merged into inline/KeyedInPlace, which holds this page's source | moved corpus/browser/inline/KeyedInPlace
@@ -491,7 +491,7 @@ corpus/browser/tea/RespondSettlesEachChunk | passes; merged into inline/RespondS
 corpus/browser/tea/RetryRequest | passes; merged into inline/RetryRequest, which holds this page's source | moved corpus/browser/inline/RetryRequest
 corpus/browser/tea/RootSelector | passes; merged into inline/RootSelector, which holds this page's source | moved corpus/browser/inline/RootSelector
 corpus/browser/tea/RootSelectorDerived | passes; merged into inline/RootSelectorDerived, which holds this page's source | moved corpus/browser/inline/RootSelectorDerived
-corpus/browser/tea/Router | passes; copied unchanged | moved corpus/browser/inline/Router
+corpus/browser/tea/Router | passes; copied as RouterTea: the same-named inline page is a project, the copy of tea/InlineRouter | moved corpus/browser/inline/RouterTea
 corpus/browser/tea/Routes | form-only difference; merged into inline/Routes, which holds this page's source | moved corpus/browser/inline/Routes
 corpus/browser/tea/RowBlur | form-only difference; merged into inline/RowBlur, which holds this page's source | moved corpus/browser/inline/RowBlur
 corpus/browser/tea/RowBranch | passes; merged into inline/RowBranch, which holds this page's source | moved corpus/browser/inline/RowBranch
