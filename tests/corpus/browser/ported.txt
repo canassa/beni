@@ -547,7 +547,7 @@ corpus/browser/tea/TextFieldSelection | passes; merged into inline/TextFieldSele
 corpus/browser/tea/TimeoutAroundRequest | passes; merged into inline/TimeoutAroundRequest, which holds this page's source | moved corpus/browser/inline/TimeoutAroundRequest
 corpus/browser/tea/TimerTurn | passes; merged into inline/TimerTurn, which holds this page's source | moved corpus/browser/inline/TimerTurn
 corpus/browser/tea/TodoMVC | form-only difference (transcript only; parity net off) | blocked B7
-corpus/browser/tea/TodoPage | form-only difference (transcript only; parity net off) | blocked B3
+corpus/browser/tea/TodoPage | form-only difference (transcript only; parity net off) | moved corpus/browser/inline/TodoPage
 corpus/browser/tea/TodoRouting | passes; merged into inline/TodoRouting, which holds this page's source | moved corpus/browser/inline/TodoRouting
 corpus/browser/tea/TrustedTurn | differs (judged one by one) | blocked C2
 corpus/browser/tea/TupleKeyRestart | passes; merged into inline/TupleKeyRestart, which holds this page's source | moved corpus/browser/inline/TupleKeyRestart

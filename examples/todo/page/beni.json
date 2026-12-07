@@ -1,5 +1,5 @@
 {
   "name": "todo-page",
-  "build": { "platform": "browser-tea", "paths": ["src", "../shared"], "out": "out" },
+  "build": { "platform": "browser-inline", "paths": ["src", "../shared"], "out": "out" },
   "html": "index.html"
 }
