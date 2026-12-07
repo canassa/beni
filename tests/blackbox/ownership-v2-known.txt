@@ -9479,5 +9479,5 @@ tests/corpus/browser/inline/LinkGuardTea.beni LinkGuardTea 79:5 #0 :: entry Link
 tests/corpus/browser/inline/NavigateCommandsTea.beni NavigateCommandsTea 89:5 #0 :: entry NavigateCommandsTea.update model.lines :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/PointerEvents.beni PointerEvents 100:5 #0 :: entry PointerEvents.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/PointerEvents.beni PointerEvents 100:5 #0 :: entry PointerEvents.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
-tests/corpus/browser/inline/Router.beni Router 116:5 #0 :: entry Router.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/RouterTea.beni RouterTea 116:5 #0 :: entry RouterTea.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/RowMountOrderDom.beni RowMountOrderDom 82:5 #0 :: entry RowMountOrderDom.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
