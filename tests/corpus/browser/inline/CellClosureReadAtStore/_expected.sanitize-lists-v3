@@ -1,0 +1,1 @@
+Each update writes a copy of the record in the cell, accepted under v3 and written in place; the closure run within a call before a later store reads the cell as the copying page does (ownership-v3-kernel.md §13 item 5, amended 2026-12-07; #2779). Its live twin is CellClosureReadAtStoreLive.
