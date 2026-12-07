@@ -9147,21 +9147,15 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
         // read through such a value. The cell's own old contents, another
         // capture and a cell the code made are named to the holder by the
         // renewal, and read where the code answers (item 7); a cell it made
-        // that it answers too is no answer of its own (`freshOwn`).
+        // that it answers too is no answer of its own (`freshOwn`). A new
+        // name of such cells alone is named too (`storeNamed`).
         if (f.roots.items[t.o].kind == .capture) {
             var kept: std.ArrayList(Atom) = .empty;
             defer kept.deinit(f.gpa);
             for (xks.items) |k| {
                 const ent = f.rents.items[ent0 + k];
                 for (f.atoms.items[ent.start..][0..ent.len]) |a| {
-                    if (f.originOf(a.root) == t.o) continue;
-                    const ar = f.roots.items[a.root];
-                    const named = switch (ar.kind) {
-                        .capture, .fresh => true,
-                        .local => f.rents.items[ar.ent + a.e].kind == .own,
-                        .outside, .param, .answer => false,
-                    };
-                    if (!named) try kept.append(f.gpa, a);
+                    if (!f.storeNamed(t.o, a, 0)) try kept.append(f.gpa, a);
                 }
             }
             const es: u32 = @intCast(f.atoms.items.len);
@@ -9192,6 +9186,37 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
     _ = try f.argLeaves(v, sig, h, &.{}, false, &f.atoms);
     try f.shareAtoms(hs, f.atoms.items.len, inst);
     try f.flushShare();
+}
+
+/// Whether the atom `a`, which a call stores into the cell that the
+/// capture root `o` holds, names cells the code's holder names through the
+/// renewal (kernel §13 item 11): the capture's own cells, another
+/// capture's, a cell the code made, or a name of a root the frame made
+/// whose location holds only such cells: a new name (`version`, §5.1) of
+/// the capture's own contents that a callee wrote in place and answered
+/// (`Ref.set r (List.push (Ref.get r) x)`), or an alias of them. A
+/// location that holds another cell, one the frame can name only through
+/// what it was handed, or that the walk follows no further
+/// (`caps_depth_max`, the budget) is not named: it escapes.
+fn storeNamed(f: *const Frame, o: u32, a: Atom, depth: u32) bool {
+    if (f.originOf(a.root) == o) return true;
+    const ar = f.roots.items[a.root];
+    switch (ar.kind) {
+        .capture, .fresh => return true,
+        .outside, .param, .answer => return false,
+        .local => {},
+    }
+    const ent = f.rents.items[ar.ent + a.e];
+    switch (ent.kind) {
+        .own => return true,
+        // A derived or taken storage is the frame's own beside its base's:
+        // not followed (the pessimistic side).
+        .derived, .taken => return false,
+        .version, .alias => {},
+    }
+    if (ent.len == 0 or depth >= caps_depth_max or f.charge(ent.len)) return false;
+    for (f.atoms.items[ent.start..][0..ent.len]) |b| if (!f.storeNamed(o, b, depth + 1)) return false;
+    return true;
 }
 
 /// A call that renews the contents with the answer of a function it runs

@@ -2473,6 +2473,28 @@ fn recordOwnWords3(l: *Lower, t: Index) Allocator.Error!void {
             try l.pushScratch(Ast.OwnWord3.hollow.bit());
             continue;
         }
+        // `iterates` (kernel §6 rule 10, *What a function is handed*): on
+        // a function parameter after the first, once, where the first
+        // parameter is a value and not a function.
+        if (@as(Ast.OwnWord3, @fromBackingInt(@intCast(s[1]))) == .iterates) {
+            const ok = blk: {
+                if (!is_fn_type or slot == Bir.own_result or slot == 0 or slot >= arity) break :blk false;
+                const at_ = l.insts.items(.data)[t.int()].lhs;
+                const param_type = l.extra.items[l.extra.items[at_] + slot];
+                if (l.insts.items(.tag)[param_type] != .type_fn) break :blk false;
+                const first_type = l.extra.items[l.extra.items[at_]];
+                if (l.insts.items(.tag)[first_type] == .type_fn) break :blk false;
+                for (seen[0..si]) |o| if (o[0] == slot and o[1] == s[1]) break :blk false;
+                break :blk true;
+            };
+            if (!ok) {
+                try l.reportOwn(s[2], .own_iterates_word);
+                continue;
+            }
+            try l.pushScratch(slot);
+            try l.pushScratch(Ast.OwnWord3.iterates.bit());
+            continue;
+        }
         // `shallow` (kernel §12): on a parameter, a value, that the words
         // read, once.
         if (@as(Ast.OwnWord3, @fromBackingInt(@intCast(s[1]))) == .shallow) {

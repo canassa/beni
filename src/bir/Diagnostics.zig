@@ -122,6 +122,9 @@ pub const Item = struct {
         /// v3's `hollow` (`ownership-v3-kernel.md` §12 item 8): not on a
         /// result that is `fresh`.
         own_hollow_word,
+        /// v3's `iterates` (`ownership-v3-kernel.md` §6 rule 10): not on
+        /// one function parameter after the first parameter.
+        own_iterates_word,
         /// `invalid_ownership_summary_size` (ownership-v2.md §4.4): why.
         attr_unknown,
         attr_module_late,
@@ -358,6 +361,14 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
                 \\
                 \\It stands in front of the result, once, beside `fresh`: `empty : ⊤ → fresh
                 \\exclusive hollow Dict k v`.
+            , .{text}),
+            .own_iterates_word => try w.print(
+                \\`{s}` says that a function is handed what the first parameter holds and
+                \\nothing else, and it cannot stand here.
+                \\
+                \\It stands in front of a function parameter after the first parameter, which
+                \\is a value and not a function, once in front of it: `each : escaped Value,
+                \\many iterates (Value → ⊤) → ⊤`.
             , .{text}),
             .own_position_word => try w.print(
                 \\`{s}` says that a parameter names one position of the first parameter, and

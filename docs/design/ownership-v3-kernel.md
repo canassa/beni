@@ -1638,6 +1638,22 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     accepted and its caller trapped under the sanitiser (`run/WordedBodyFalse`; its true twin is
     `run/WordedBodyTrue`).* No row of `core/` or of a shipped platform is refused, and no verdict of
     the ownership roots changes (research report 162).
+
+    **What a function is handed** (*added 2026-12-07, #2569*). A function parameter the words do not
+    describe is handed every cell of every parameter, the function itself among them, so where the
+    function lets its argument escape, every cell it captured escapes with it, and a cell it captured
+    is shared (§13 item 8) at the call that runs it. The v3 word **`iterates`** in front of a function
+    parameter says that the row hands the function what parameter 0 holds, or a value from outside
+    the program, and nothing of another parameter (`Check.wordedFn`, `iteratesParam`): `each :
+    escaped Value, many iterates (Value → ⊤) → ⊤`, whose JavaScript is `for (const x of xs) f(x)`
+    (`core/Js.js`, `each`): `f` gets each value that iterating `xs` yields, which `xs` holds or the
+    host made, and never itself. Lowering takes it in front of a function parameter after the first,
+    where the first parameter is a value and not a function, once (`own_iterates_word`,
+    `check/bad/core/MisplacedIteratesWord`), and keeps it in v3's column, so v1 and v2 read `each` as
+    before. Before, a function that `Js.each` ran and that read its argument with `Js.to` (which lets it
+    escape) shared every cell it captured, and a program's function that a platform's `forEach` ran
+    through it, writing a captured `Ref`'s contents, was refused (`run/EachHandsElements`; its live
+    twin iterates the cell's own contents while the function pushes onto them).
 11. **No fact by a name** (`methodCall`, `evidence`, `derivedEffect`, `Check.edgeEffect`, `Check.isSender`):
     a method call or an operator runs the code the dispatch table names: a declaration is a call of its
     contract; a function the compiler derives (`eq`, `compare` of a type that declares none, a codec)
@@ -3559,6 +3575,20 @@ contents of a cell are locations, and that a call can change what a location of 
     follow it. `run/CellClosureWrites` and its live twin `run/CellClosureWritesLive`;
     `run/SanitiserCellReentryApart`, `SanitiserScopeHost` and `SanitiserNestedCallbackWrite` are
     accepted and run in place.
+    *Amended 2026-12-07 (#2569).* **A store of a new name.** What a store into a captured cell names
+    to the holder is also a name of a root the frame made whose location holds only such cells
+    (`Frame.storeNamed`): a new name (`version`, §5.1) of the capture's own contents, which a callee
+    wrote in place and answered, or an alias of them. `Ref.set r (List.push (Ref.get r) x)` stores
+    the contents it wrote, the same cell, and the renewal names it as the capture's own (`π◆ :=
+    π@1`), as a parameter's renewal does (`push1 r = Ref.set r (List.push (Ref.get r) 1)` publishes
+    `π1◆ W π1◆ := π1@1`). Before, only the capture, another capture, a fresh root and a cell the
+    code made in its own storage (`own`) were named, so the version escaped at the store and the code
+    was refused wherever it ran (`handsContents` at a call that runs it within, `escaped` at a direct
+    call), though `Ref.update r λl → List.push l x` was accepted. A location that also holds a cell
+    the code was handed, a derived or taken storage, or a run the walk follows no further
+    (`caps_depth_max`, the budget) is not named, and escapes as before. `run/CellStoreWritten` and its
+    live twin `run/CellStoreWrittenLive` (a loan read after the runs, a stored list the function also
+    answers, a list stored in a second cell).
 
 12. **A cell two fibers hold: the loan rule** (the owner's decision on #981: a loan may not stay alive
     across a suspension point or escape; `Ref.update` and `Ref.modify` edit in place when no loan of the
