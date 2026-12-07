@@ -10895,7 +10895,9 @@ the final facts, and every step below reads the program as the patch leaves it:
   qualified name, and have an initialiser that does nothing (`effectFree`). A dead binding goes
   from its list. Lowering keeps only bindings it knew might go unread, so a `?` temporary whose
   reads the patch folded keeps its effect: `run/QuestionOrder` pins that.
-- **Parameters.** A parameter literal by the solve goes by the counts the patch starts from. One
+- **Parameters.** A parameter literal by the solve goes by the counts the patch starts from, unless
+  the patch left a read of it (`keepReadParams`): the solve never walks a local function nothing
+  calls, so a read in one stays a name (`run/ReleaseUnusedLocalCapture`). One
   that nothing live reads goes when no argument for it does anything, as the patch left the
   arguments (`argEffects`). Drops iterate inside the rewrite: a function that lost a parameter is
   numbered anew, and the statements the drops changed are counted again (`applyDrops`,
