@@ -376,8 +376,8 @@ jobs:
               run=false
             fi
             # The site check also reads the examples and their site build,
-            # the platform that Conduit is written for, and the check itself.
-            site=$(git diff --name-only HEAD^1 HEAD -- "${runtime[@]}" examples platforms/browser-tea tests/browser/pages.mjs)
+            # the platforms its examples are written for, and the check itself.
+            site=$(git diff --name-only HEAD^1 HEAD -- "${runtime[@]}" examples platforms/browser-tea platforms/browser-inline tests/browser/pages.mjs)
             if [ -z "$site" ]; then
               echo "::notice::No example, browser runtime or site check changed; skip the site check."
               pages=false
