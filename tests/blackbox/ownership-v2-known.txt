@@ -2942,7 +2942,7 @@ tests/corpus/browser/tea/TemplatePrimitiveRows.beni TemplatePrimitiveRows 39:8 #
 tests/corpus/browser/tea/TemplateRowChoices Main 55:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TemplateRows Main 60:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TodoMVC.beni TodoMVC 365:5 #0 :: entry TodoMVC.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
-tests/corpus/browser/tea/TodoPage Main 454:5 #0 :: entry Main.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TodoPage Main 454:5 #0 :: entry Main.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TodoRouting.beni TodoRouting 252:5 #0 :: entry TodoRouting.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/TodoMVC.beni TodoMVC 370:5 #0 :: entry TodoMVC.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/TodoRouting.beni TodoRouting 255:5 #0 :: entry TodoRouting.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
