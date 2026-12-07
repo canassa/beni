@@ -282,7 +282,8 @@ const FnDraft = struct {
     /// capture (kernel §6 rule 2, *A function held in a value*): the entry
     /// of the root's layout. `none`: the root's own function.
     held: u32 = none,
-    /// What it answers is handed to a function that writes it (`Fn.ans_own`).
+    /// What it answers is handed to a function that writes it, or the
+    /// frame writes it (`Fn.ans_own`, `asksOwnAnswer`).
     ans_own: bool = false,
     /// It is called as a method of the parameter's record (`Fn.receiver`).
     receiver: bool = false,
@@ -4470,8 +4471,14 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
             .capture => if (!try f.captureContents(a) and !try f.captureSlot(a)) {
                 d.refused = .captured;
             },
+            // The answer of the frame's own function parameter, of a
+            // capture, or of a function held below one: the caller that
+            // knows the function judges that what it answers is its own, as
+            // a fold's callback's answer is (`Fn.ans_own`; kernel §6 rule 8,
+            // *A write of what a function parameter answers*). The tests
+            // below judge the frame's other holders of it.
             .answer => if (in.op != .supply) {
-                d.refused = .call;
+                if (!f.asksOwnAnswer(a)) d.refused = .call;
             },
             .param, .local, .fresh => {},
         }
@@ -4866,7 +4873,8 @@ fn ownGround(f: *const Frame, a: Atom) Ground {
         .param, .capture => .param,
         .fresh => .call,
         .local => if (r.call) .call else via,
-        // Refused before a ground is asked for.
+        // Refused before a ground is asked for (a write of an answer that
+        // the caller judges is given its ground in `finishDemands`).
         .outside, .answer => via,
     };
 }
@@ -5013,6 +5021,9 @@ fn finishDemands(f: *Frame) Error!void {
         for (ws) |a| {
             const x = try f.groundOf(a);
             if (@backingInt(x) > @backingInt(g)) g = x;
+            // A write of the answer of the frame's own function value rests
+            // on the caller's hand (`asksOwnAnswer`, kernel §5.2).
+            if (d.op != .supply and f.roots.items[a.root].kind == .answer) g = .param;
         }
         const ground: Facts.Verdict.Accepted = switch (g) {
             .fresh => .fresh,
@@ -16830,6 +16841,23 @@ fn fnsAnswerOwn(f: *Frame, v: Val, use: *const Use, seen: *Seen) Error!void {
         return;
     }
     try f.refuse(use, .supply, not_own);
+}
+
+/// The frame writes atom `a` of the answer of one of its function values: a
+/// parameter's or a capture's own function, or the functions held below one
+/// (kernel §6 rule 8, *A write of what a function parameter answers*). The
+/// caller that knows the function judges that what it answers is its own
+/// (`Fn.ans_own`), so the write is the frame's to make where the tests of
+/// kernel §5 that read its own holders pass. False where the answer's draft
+/// is none of those (the pessimistic side).
+fn asksOwnAnswer(f: *Frame, a: Atom) bool {
+    const r = f.roots.items[a.root];
+    if (r.kind != .answer or r.index >= f.drafts.items.len) return false;
+    const dr = &f.drafts.items[r.index];
+    if (dr.held == none and !f.isFnRoot(dr.root)) return false;
+    dr.ans_own = true;
+    f.ctx_floor = 0;
+    return true;
 }
 
 /// Whether two locations of one layout can hold one cell (kernel §11): a

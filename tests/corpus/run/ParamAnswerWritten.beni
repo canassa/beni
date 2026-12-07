@@ -1,0 +1,46 @@
+-- A function writes what its function parameter answers: `edit` hands `f`
+-- a copy of its list and pushes onto what `f` answers. The caller that
+-- knows `f` judges that what it answers is its own, as a fold's callback's
+-- answer is: here `f` answers the list it is handed, which `edit` reads no
+-- more, or a list it makes. So each push edits in place
+-- (ownership-v3-kernel.md §6 rule 8, *A write of what a function parameter
+-- answers*; #2550). `editTwice` hands its own `f` on to `edit`, as
+-- `bench/corpus`'s `NotesApp.editSelected` hands it to `editNote`. Each
+-- call is the answer of the function that makes it: a call whose answer the
+-- caller reads after it in the same body is refused today, a write in the
+-- call of a cell the callee made (#2820).
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+edit : List Int, (List Int → List Int) → List Int
+edit xs f =
+    ys = f (List.copy xs)
+    List.push ys 9
+
+
+editTwice : List Int, (List Int → List Int) → List Int
+editTwice xs f = edit (edit xs f) f
+
+
+same : List Int → List Int
+same xs = edit xs λl → l
+
+
+made : List Int → List Int
+made xs = edit xs λ_ → [ 7 ]
+
+
+twice : List Int → List Int
+twice xs = editTwice xs λl → l
+
+
+main : Program
+main =
+    xs = [ 1, 2 ]
+    Node.print "${ints xs} ${ints (same xs)} ${ints (made xs)} ${ints (twice xs)}"

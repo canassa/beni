@@ -208,9 +208,11 @@ pub const Fn = struct {
     /// §13 item 12, *A defect*, (d), *After such a call*; #2622).
     after_call: bool = false,
     /// The owner hands what the function answers to a function that writes
-    /// it in place (kernel §6 rule 2, *A function held in a value*): each
-    /// answer must be the function's own, as a fold's callback's is (kernel
-    /// §6 rule 8, `answerOwn`). The caller that knows the function judges it.
+    /// it in place (kernel §6 rule 2, *A function held in a value*), or
+    /// writes it itself (kernel §6 rule 8, *A write of what a function
+    /// parameter answers*): each answer must be the function's own, as a
+    /// fold's callback's is (kernel §6 rule 8, `answerOwn`). The caller that
+    /// knows the function judges it.
     ans_own: bool = false,
     /// The owner calls a function held here as a method of the parameter's
     /// record (`r.f a`, which JavaScript runs with `r` as `this`): a host
