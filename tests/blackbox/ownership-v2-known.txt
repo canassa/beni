@@ -13558,3 +13558,23 @@ tests/corpus/browser/inline/CellClosureReadAtStoreLive Main 54:5 #0 :: Main.rese
 tests/corpus/browser/inline/CellClosureReadAtStoreLive Main 61:5 #0 :: Main.reset c◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
 tests/corpus/browser/inline/CellClosureReadAtStoreLive Main 67:9 #0 :: Ref.make <record> :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
 tests/corpus/browser/inline/CellClosureReadAtStoreLive Main 70:9 #0 :: Main.readThenReset r◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 29:22 #0 :: List.push acc :: rejected :: accepted  v1 refuses the write in the callback; v2 accepts it there and judges the fold's call that hands the answer back (#2570)
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 57:36 #0 :: List.push acc :: rejected :: accepted  v1 refuses the write in the callback; v2 accepts it there and judges the fold's call that hands the answer back (#2570)
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 21:5 #0 :: cell cell◆ :: absent :: rejected  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 21:5 #1 :: cell cell◆ :: absent :: rejected  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 21:12 #0 :: Ref.make <literal> :: absent :: rejected  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 25:13 #0 :: Ref.set cell◆ :: absent :: accepted  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 25:13 #0 :: Ref.set acc :: absent :: accepted  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 29:13 #0 :: tally <call> :: absent :: accepted  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 29:13 #1 :: tally <call> :: absent :: accepted  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 30:13 #0 :: tally a :: absent :: rejected  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 30:13 #0 :: tally <call> :: absent :: accepted  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 32:11 #0 :: List.foldl <call> :: absent :: rejected  the same refusal under each checker's text: v1 refuses the write in the callback, v2 the fold's call that hands the answer back (#2570)
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 50:5 #0 :: cell cell◆ :: absent :: rejected  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 50:12 #0 :: Ref.make <literal> :: absent :: rejected  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 54:13 #0 :: Ref.set cell◆ :: absent :: accepted  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 54:13 #0 :: Ref.set acc :: absent :: accepted  v2 words `Ref.set` as a writer (#1079); v1 has no row
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 58:11 #0 :: List.foldl <call> :: absent :: rejected  the same refusal under each checker's text: v1 refuses the write in the callback, v2 the fold's call that hands the answer back (#2570)
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 58:11 #1 :: List.foldl <call> :: absent :: rejected  the same refusal under each checker's text: v1 refuses the write in the callback, v2 the fold's call that hands the answer back (#2570)
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 58:11 #2 :: List.foldl <call> :: absent :: rejected  the same refusal under each checker's text: v1 refuses the write in the callback, v2 the fold's call that hands the answer back (#2570)
+tests/corpus/run/FoldInsideCallbackLive.beni FoldInsideCallbackLive 58:11 #3 :: List.foldl <call> :: absent :: rejected  the same refusal under each checker's text: v1 refuses the write in the callback, v2 the fold's call that hands the answer back (#2570)

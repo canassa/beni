@@ -16682,7 +16682,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
                         try f.refuse(level, .supply, not_own);
                         continue;
                     };
-                    if (lf.ans_escapes or lf.lost or !f.passesOn(code, @intCast(re), ls, lf)) {
+                    if (lf.ans_escapes or lf.lost or !f.passesOn(code, @intCast(re), ls, lf, null)) {
                         try f.refuse(level, .supply, not_own);
                         continue;
                     }
@@ -16708,7 +16708,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
                 // The function must answer that answer as it is, and one time:
                 // at the same location, at no other place of its result, and
                 // handed to no function. (`[ r, r ]` has one cell at two places.)
-                if (!f.passesOn(code, @intCast(re), ls, lf)) {
+                if (!f.passesOn(code, @intCast(re), ls, lf, if (cco) |cc| cc.contract else null)) {
                     try f.refuse(level, .supply, not_own);
                     continue;
                 }
@@ -16913,8 +16913,12 @@ fn handsOn(lc: *const Contract, a: u32, e: u32) bool {
 /// Whether the known function `code` answers the answer `ls` of a function
 /// that it captured as it is: at result entry `re`, which is the same
 /// location as the answer's entry; at no other entry of the result; and it
-/// hands that answer to no function.
-fn passesOn(f: *Frame, code: Code, re: u32, ls: Src, lf: *const CMod.Fn) bool {
+/// hands that answer to no function but the one that answered it, and to
+/// that one only at a parameter that it keeps nowhere (`back`, that
+/// function's own contract, where the walk knows its code): a fold inside
+/// the function, which hands each run's answer to the next run (kernel §6
+/// rule 8, *A fold inside the function*).
+fn passesOn(f: *Frame, code: Code, re: u32, ls: Src, lf: *const CMod.Fn, back: ?*const Contract) bool {
     const m = f.m;
     const lc = code.contract;
     if (m.loc.layoutEntries(lc.layouts[lc.arity])[re].loc != m.loc.layoutEntries(lf.layouts[lf.arity])[ls.e].loc) return false;
@@ -16922,15 +16926,37 @@ fn passesOn(f: *Frame, code: Code, re: u32, ls: Src, lf: *const CMod.Fn) bool {
         if (k == re) continue;
         for (srcs) |x| if (x.kind == .answer and x.a == ls.a and x.e == ls.e) return false;
     }
-    for (lc.fns) |lfo| {
+    for (lc.fns, 0..) |lfo, jj| {
         const g = lfo orelse continue;
-        for (g.supply) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == ls.a and x.e == ls.e) return false;
+        for (0..g.arity) |k| for (g.off[k]..g.off[k + 1]) |i| for (g.supply[i]) |x| if (x.kind == .answer and x.a == ls.a and x.e == ls.e) {
+            // The run that is handed it reads it, writes it or answers it,
+            // and what that run answers is asked in its turn (`answerOwn`
+            // of the inner use).
+            if (jj == ls.a) if (back) |bc| if (!keepsParam(f, bc, @intCast(k))) continue;
+            return false;
+        };
     }
     for (lc.held) |lfo| {
         const g = lfo orelse continue;
         for (g.supply) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == ls.a and x.e == ls.e) return false;
     }
     return true;
+}
+
+/// Whether contract `c` can keep a cell of its parameter `k` past a run: it
+/// lets a location of it escape, leaves it in a cell, or hands it to a
+/// function, which can keep it. A parameter it has no list for is kept (the
+/// pessimistic side).
+fn keepsParam(f: *const Frame, c: *const Contract, k: u32) bool {
+    if (k >= c.arity) return true;
+    // The scan of the flags is work (kernel §8).
+    _ = f.charge(Loc.scanUnits(c.off[k + 1] - c.off[k]));
+    for (c.off[k]..c.off[k + 1]) |i| {
+        if (c.flags[i] & flag_e != 0) return true;
+        if (handsOn(c, k, @intCast(i - c.off[k]))) return true;
+    }
+    for (c.renew) |ro| if (ro) |srcs| for (srcs) |x| if (x.kind == .param and x.a == k) return true;
+    return false;
 }
 
 /// The known function `code` answers its parameter `(a, e)`, the holder
