@@ -39,3 +39,6 @@ items; an unreadable platform manifest fails the walk instead of counting as "no
 platform is also named by its manifest's `name`; `.platform` is split as the walker splits it;
 the build pins `BENI_PORT_PLAN`. The plan counts the three `TrustedTypes` refusals in A8 and the
 four `dedicated/` ones in A9 (§3) and in C4 (§2.3): the ledger takes §3.
+
+`@claude`'s pass added one more: a `moved` target under a directory of an old platform that is
+named `inline` is refused, and §4's count for C3 reads 45, as the ledger has it.
