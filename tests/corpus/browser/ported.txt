@@ -10,8 +10,9 @@
 # v1/v2 parity net turned off, and the ledger did not measure them again: C1
 # measures groups A and B with the net on, C2 judges group C. The status is
 # `moved <target>` (a browser-inline fixture that exists), `blocked <slice>`
-# (the one slice of the plan that moves it) or `retired <decision or section>`.
-# Slice F2 is refused while a line is `blocked`.
+# (the one slice of the plan that moves it) or `retired <document> §<section>`.
+# An item that a slice deletes first becomes `moved` or `retired`; the check
+# fails on a `blocked` line whose item is gone.
 
 blackbox/ownership-v2-known.txt | registry: 204 lines keyed by page path, for browser-tea pages (plan §2.3) | blocked C4
 corpus/browser/dedicated/RealmHostedHostSafe | its own platform layers on browser (plan §2.3; not run on browser-inline) | blocked A9
@@ -573,10 +574,10 @@ corpus/browser/tea/WebSocketFailures | passes (transcript only; parity net off) 
 corpus/browser/tea/WebSocketLifetime | passes (transcript only; parity net off) | blocked C1
 corpus/browser/tea/WholeFor | form-only difference (transcript only; parity net off) | blocked C1
 corpus/browser/tea/WindowEvents | form-only difference (transcript only; parity net off) | blocked C1
-corpus/build/bad/dedicated/PrivateRunMethod | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
-corpus/build/bad/dedicated/PrivateRunName | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
-corpus/build/bad/dedicated/RealmHostedHost | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
-corpus/build/bad/dedicated/StreamDeferred | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
+corpus/build/bad/dedicated/PrivateRunMethod | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A9
+corpus/build/bad/dedicated/PrivateRunName | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A9
+corpus/build/bad/dedicated/RealmHostedHost | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A9
+corpus/build/bad/dedicated/StreamDeferred | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A9
 corpus/build/bad/DictCommandKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DictSubscriptionKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DomMarkupRestructured | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
@@ -671,9 +672,9 @@ corpus/build/bad/SetCommandKey | its own platform layers on browser or browser-t
 corpus/build/bad/SetSubscriptionKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/SyncPageBoundaries | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/tea/GpuEngineHidden | a refusal of a program built for browser-tea (plan §2.3) | blocked C4
-corpus/build/bad/TrustedTypesRaw | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
-corpus/build/bad/TrustedTypesScript | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
-corpus/build/bad/TrustedTypesSrcdoc | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
+corpus/build/bad/TrustedTypesRaw | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A8
+corpus/build/bad/TrustedTypesScript | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A8
+corpus/build/bad/TrustedTypesSrcdoc | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A8
 corpus/build/bad/VocabRefusedRow | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/WorkerDefectPrivate | its diagnostic names Browser.Worker (plan §2.3) | blocked A9
 corpus/emit/dom/DomAttributes | shape golden of a lowering that goes (plan §2.3; no browser-inline run) | blocked C4
@@ -841,5 +842,6 @@ oracle/dom/simpleElements | dom-expressions client fixture on tests/platforms/or
 oracle/dom/SVG | dom-expressions client fixture on tests/platforms/oracle (layered on browser); browser-inline also clones templates (plan §2.3, Q5) | blocked C5
 oracle/dom/SVGComponentPartial | dom-expressions client fixture on tests/platforms/oracle (layered on browser); browser-inline also clones templates (plan §2.3, Q5) | blocked C5
 oracle/dom/textInterpolation | dom-expressions client fixture on tests/platforms/oracle (layered on browser); browser-inline also clones templates (plan §2.3, Q5) | blocked C5
+pending/build/bad/inline/ResearchListWidget | a red fixture whose diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 pending/ownership/ConduitEntryRecords | ownership fixture read on a red fixture of an open finding (plan §2.3; no browser-inline run) | blocked C4
 pending/ownership/SendRecordObjects | ownership fixture read on a red fixture of an open finding (plan §2.3; no browser-inline run) | blocked C4

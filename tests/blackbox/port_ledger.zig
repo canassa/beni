@@ -14,13 +14,19 @@
 //!   - a line that names nothing (a deleted or misspelled path);
 //!   - a line with no state, no status or no reference, or a status other
 //!     than `moved`, `blocked` or `retired`;
-//!   - `moved` with a target that does not exist, or is not a `browser-inline`
-//!     fixture (a path with an `inline` directory in it);
-//!   - `blocked` with a slice the plan does not have (a slice id in the first
-//!     column of one of its tables);
-//!   - `retired` with a reference that names no decision (`Q<n>` of the plan)
-//!     and no section (a `§`);
+//!   - `moved` with a target that is not a fixture of `browser-inline` that
+//!     exists: a `.beni` or a project in an `inline` directory of the item's
+//!     own kind (a page's, in `browser/inline/` or `browser/prerender/`, with its
+//!     `.expected` too), no `..` in the path;
+//!   - `blocked` with a slice that does not move fixtures: one the plan does
+//!     not have, or `C0`, `D1`–`D3`, `E-inline`, `F1`–`F3`;
+//!   - `retired` with a reference that is not `<document> §<section>` of a
+//!     file under `docs/design/` or `plans/`;
 //!   - a key twice.
+//!
+//! An item that is gone keeps its line when the line says where it went
+//! (`moved`, `retired`). A `blocked` line whose item is gone fails: a slice
+//! that deletes an item has to resolve it first.
 //!
 //! Every problem is printed with its line, then the check fails.
 
@@ -34,6 +40,8 @@ pub const Input = struct {
     plan: []const u8,
     /// The directory a key's path is relative to (`tests/`).
     parent: []const u8,
+    /// The repository root, where `docs/design/` and `plans/` are.
+    repo: []const u8,
     /// The keys of the items that need a line: paths relative to `parent`
     /// with the `.beni` of a single-file fixture left off.
     items: []const []const u8,
@@ -80,13 +88,81 @@ fn isId(text: []const u8) bool {
     return true;
 }
 
-/// Whether the plan has a decision `Q<n>` (a bold `**Q<n>` heading).
-fn hasDecision(plan: []const u8, ref: []const u8) bool {
-    if (ref.len < 2 or ref[0] != 'Q') return false;
-    for (ref[1..]) |ch| if (!std.ascii.isDigit(ch)) return false;
-    var buf: [16]u8 = undefined;
-    const needle = std.fmt.bufPrint(&buf, "**{s} ", .{ref}) catch return false;
-    return std.mem.indexOf(u8, plan, needle) != null;
+/// Whether slice `id` moves fixtures: the gaps, the examples, the ledger's
+/// own sweeps C1–C5 and F0. The slices that only build a tool (D1–D3), the
+/// deletion and the rename (F1–F3) and C0 resolve no fixture.
+fn movesFixtures(id: []const u8) bool {
+    if (std.mem.eql(u8, id, "C0")) return false;
+    return id[0] == 'A' or id[0] == 'B' or id[0] == 'C' or std.mem.eql(u8, id, "F0");
+}
+
+/// `key`'s family: `corpus/<kind>` for a fixture of the corpus, the first
+/// directory otherwise.
+fn family(key: []const u8) []const u8 {
+    var end: usize = 0;
+    var seen: usize = 0;
+    const want: usize = if (std.mem.startsWith(u8, key, "corpus/")) 2 else 1;
+    for (key, 0..) |ch, i| {
+        if (ch == '/') {
+            seen += 1;
+            if (seen == want) {
+                end = i;
+                break;
+            }
+        }
+    }
+    return if (end == 0) key else key[0..end];
+}
+
+fn isDir(io: Io, arena: std.mem.Allocator, parent: []const u8, key: []const u8) bool {
+    const path = std.fs.path.join(arena, &.{ parent, key }) catch return false;
+    var dir = Io.Dir.cwd().openDir(io, path, .{}) catch return false;
+    dir.close(io);
+    return true;
+}
+
+/// Whether `key` is a fixture: a directory (a project) or a `.beni` stem.
+fn isFixture(io: Io, arena: std.mem.Allocator, parent: []const u8, key: []const u8) bool {
+    if (isDir(io, arena, parent, key)) return true;
+    const file = std.fmt.allocPrint(arena, "{s}.beni", .{key}) catch return false;
+    return fileExists(io, arena, parent, file);
+}
+
+fn fileExists(io: Io, arena: std.mem.Allocator, parent: []const u8, key: []const u8) bool {
+    const path = std.fs.path.join(arena, &.{ parent, key }) catch return false;
+    if (Io.Dir.cwd().statFile(io, path, .{})) |_| return true else |_| return false;
+}
+
+/// Why `target` is not a browser-inline fixture that covers `key`, or null.
+fn movedProblem(io: Io, arena: std.mem.Allocator, parent: []const u8, key: []const u8, target: []const u8) !?[]const u8 {
+    if (std.mem.indexOf(u8, target, "..") != null) return "has a `..` in it";
+    if (!isFixture(io, arena, parent, target)) return "is not a fixture (a `.beni` stem or a project directory) that exists";
+    const fam = family(key);
+    if (!std.mem.startsWith(u8, target, fam) or target.len <= fam.len or target[fam.len] != '/') return "is not in the item's own kind of fixture";
+    const page = std.mem.eql(u8, fam, "corpus/browser");
+    const inline_dir = std.mem.indexOf(u8, target, "/inline/") != null;
+    const prerender = page and std.mem.indexOf(u8, target, "/prerender/") != null;
+    if (!inline_dir and !prerender) return "is not under an `inline` directory";
+    if (page) {
+        // A page is a transcript: the target needs its golden.
+        const golden = if (isDir(io, arena, parent, target)) try std.fmt.allocPrint(arena, "{s}/_expected.expected", .{target}) else try std.fmt.allocPrint(arena, "{s}.expected", .{target});
+        if (!fileExists(io, arena, parent, golden)) return "has no `.expected` golden";
+    }
+    return null;
+}
+
+/// Whether `ref` is `<document> §<section>` of a file under `docs/design/`
+/// or `plans/`.
+fn isSection(io: Io, arena: std.mem.Allocator, repo: []const u8, ref: []const u8) bool {
+    const at = std.mem.indexOf(u8, ref, " §") orelse return false;
+    const doc = std.mem.trim(u8, ref[0..at], " ");
+    const section = std.mem.trim(u8, ref[at + " §".len ..], " ");
+    if (doc.len == 0 or section.len == 0 or std.mem.indexOf(u8, doc, "..") != null) return false;
+    for ([_][]const u8{ "docs/design", "plans" }) |dir| {
+        const path = std.fs.path.join(arena, &.{ repo, dir, doc }) catch return false;
+        if (Io.Dir.cwd().statFile(io, path, .{})) |_| return true else |_| {}
+    }
+    return false;
 }
 
 fn exists(io: Io, arena: std.mem.Allocator, parent: []const u8, key: []const u8) bool {
@@ -122,10 +198,6 @@ pub fn verify(arena: std.mem.Allocator, io: Io, in: Input) !usize {
             continue;
         }
         try seen.put(arena, key, number);
-        if (!exists(io, arena, in.parent, key)) {
-            problems += report(in, number, "`{s}` names nothing under {s}: delete the line, or fix the path", .{ key, in.parent });
-            continue;
-        }
         const space = std.mem.indexOfScalar(u8, rest, ' ');
         const word = if (space) |s| rest[0..s] else rest;
         const ref = if (space) |s| std.mem.trim(u8, rest[s..], " ") else "";
@@ -133,6 +205,11 @@ pub fn verify(arena: std.mem.Allocator, io: Io, in: Input) !usize {
             problems += report(in, number, "`{s}`: the status is `moved`, `blocked` or `retired`, not `{s}`", .{ key, word });
             continue;
         };
+        const gone = !exists(io, arena, in.parent, key);
+        if (gone and status == .blocked) {
+            problems += report(in, number, "`{s}` names nothing under {s}: a `blocked` item cannot be gone. A slice that deletes it first says where it went (`moved` or `retired`); otherwise fix the path", .{ key, in.parent });
+            continue;
+        }
         if (ref.len == 0) {
             problems += report(in, number, "`{s}`: `{s}` names nothing: give the {s}", .{ key, word, switch (status) {
                 .moved => "browser-inline target",
@@ -142,19 +219,16 @@ pub fn verify(arena: std.mem.Allocator, io: Io, in: Input) !usize {
             continue;
         }
         switch (status) {
-            .moved => {
-                const inline_dir = std.mem.indexOf(u8, ref, "/inline/") != null;
-                if (!exists(io, arena, in.parent, ref)) {
-                    problems += report(in, number, "`{s}`: the `moved` target `{s}` does not exist", .{ key, ref });
-                } else if (!inline_dir) {
-                    problems += report(in, number, "`{s}`: the `moved` target `{s}` is not a browser-inline fixture (no `inline` directory in its path)", .{ key, ref });
-                }
+            .moved => if (try movedProblem(io, arena, in.parent, key, ref)) |why| {
+                problems += report(in, number, "`{s}`: the `moved` target `{s}` {s}", .{ key, ref, why });
             },
             .blocked => if (!ids.contains(ref)) {
                 problems += report(in, number, "`{s}`: `{s}` is not a slice of plans/966-port.md", .{ key, ref });
+            } else if (!movesFixtures(ref)) {
+                problems += report(in, number, "`{s}`: slice `{s}` moves no fixture: name the slice that moves it (A1–A10, B1–B7, C1–C5, F0)", .{ key, ref });
             },
-            .retired => if (!hasDecision(in.plan, ref) and std.mem.indexOf(u8, ref, "§") == null) {
-                problems += report(in, number, "`{s}`: `{s}` is neither a decision of plans/966-port.md (`Q<n>`) nor a section (`<document> §<n>`)", .{ key, ref });
+            .retired => if (!isSection(io, arena, in.repo, ref)) {
+                problems += report(in, number, "`{s}`: `{s}` is not `<document> §<section>` of a file under docs/design/ or plans/", .{ key, ref });
             },
         }
     }
