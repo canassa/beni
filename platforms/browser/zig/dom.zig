@@ -46,7 +46,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "dom",
-    .targets = .{ .major = 1, .minor = 24 },
+    .targets = .{ .major = 1, .minor = 42 },
     // A project under Trusted Types gets built templates and its sinks
     // refused (`backend.md` §15.3, *Templates under Trusted Types*).
     .trusted_types = true,
@@ -1870,7 +1870,11 @@ pub const Gen = struct {
                     return raw;
                 }
                 switch (c.kind) {
-                    .string, .number => try bakeAttribute(g.a(), &b.html, name, if (script.?) "" else g.tree.string(c.text)),
+                    .string => try bakeAttribute(g.a(), &b.html, name, if (script.?) "" else g.tree.string(c.text)),
+                    // The text of its value, which is what `setAttribute(name,
+                    // "" + v)` writes for a dynamic one: `tabindex={0x10}` is
+                    // `tabindex="16"` (`language.md` §11.5).
+                    .number => try bakeAttribute(g.a(), &b.html, name, try m.numberText(g.a(), g.tree.string(c.text))),
                     .bool => if (c.bool) try bakeAttribute(g.a(), &b.html, name, ""),
                     else => {},
                 }

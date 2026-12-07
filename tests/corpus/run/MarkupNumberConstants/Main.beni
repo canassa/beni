@@ -1,0 +1,90 @@
+-- A number constant in an attribute is written as the text of its value,
+-- never as its spelling (language.md §11.5; backend.md §15.6; #2753), by the
+-- `ssr` lowering. A hole that holds only a number literal is a constant, and
+-- the lowering writes it into the markup text at compile time. That text
+-- must be what the same value gives when the attribute is written at run
+-- time, `"" + v`: `0x10` is `16`, `-0` is `0`, `1.50` is `1.5`, `1e3` and
+-- `1E3` are `1000`, `1e21` is `1e+21`, `1e999` is `Infinity`. An `Int`
+-- literal in a `Float` attribute is a constant too, in either base. The last
+-- two literals are longer than a double holds: the constant is the nearest
+-- double, as JavaScript reads the same spelling. In the decimal one, the
+-- 27th digit decides: `9007199254740993.00000000001` is `9007199254740994`,
+-- and without that digit it is `9007199254740992`. A `raw` attribute writes
+-- its value as the element's content, and a number constant is the text of
+-- its value there too (`Raw`, the last element).
+--
+-- The first line is the constants. The second line is the same values
+-- through parameters, so Node makes each text at run time. The third line
+-- compares the two.
+import Html exposing (Html)
+import Node exposing (Program)
+import Raw
+import Ssr
+
+
+fixed : Html msg
+fixed =
+    <p>
+        <i tabindex={0x10}>{0x10}</i>
+        <i tabindex={-0x10}>{-0x10}</i>
+        <i tabindex={-0}>{-0}</i>
+        <i tabindex={0xdeadbeef}>{0xdeadbeef}</i>
+        <b step={1.50}>{1.50}</b>
+        <b step={1e3}>{1e3}</b>
+        <b step={1E3}>{1E3}</b>
+        <b step={1e21}>{1e21}</b>
+        <b step={1e-7}>{1e-7}</b>
+        <b step={0.000001}>{0.000001}</b>
+        <b step={3}>{3}</b>
+        <b step={0xFF}>{0xFF}</b>
+        <b step={-0.0}>{-0.0}</b>
+        <b step={1e999}>{1e999}</b>
+        <b step={-1e999}>{-1e999}</b>
+        <b step={9007199254740993.00000000001}>{9007199254740993.00000000001}</b>
+        <b step={0x200000000000010000000000000000000001}>
+            {0x200000000000010000000000000000000001}
+        </b>
+        {Raw.constant}
+    </p>
+
+
+dynamic : List Int, List Float, Int → Html msg
+dynamic ints floats raw =
+    <p>
+        <For each={ints}>
+            {λn → <i tabindex={n}>{n}</i>}
+        </For>
+        <For each={floats}>
+            {λf → <b step={f}>{f}</b>}
+        </For>
+        {Raw.value raw}
+    </p>
+
+
+main : Program
+main =
+    constants = Ssr.render fixed
+    values =
+        Ssr.render
+            (dynamic [ 0x10, -0x10, -0, 0xdeadbeef ]
+                [ 1.50
+                , 1e3
+                , 1E3
+                , 1e21
+                , 1e-7
+                , 0.000001
+                , 3
+                , 0xFF
+                , -0.0
+                , 1e999
+                , -1e999
+                , 9007199254740993.00000000001
+                , 0x200000000000010000000000000000000001
+                ]
+                0x10
+            )
+    Node.printLines
+        [ constants
+        , values
+        , if constants == values then "the same text" else "DIFFERENT"
+        ]

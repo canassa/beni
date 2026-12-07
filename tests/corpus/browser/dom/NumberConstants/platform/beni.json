@@ -1,0 +1,1 @@
+{ "platform": true, "name": "numbers", "platforms": ["browser"], "reexports": ["Html", "Browser"], "markup": { "vocabulary": "Numbers", "type": "Html.Html" } }

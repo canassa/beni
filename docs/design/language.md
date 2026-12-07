@@ -229,14 +229,19 @@ upper_ident := [A-Z] [A-Za-z0-9_]*
 ### 2.5 Numbers
 
 ```
-int   := [0-9]+  |  0x [0-9A-Fa-f]+
-float := [0-9]+ '.' [0-9]+ exponent?  |  [0-9]+ exponent
+int   := decimal  |  0x [0-9A-Fa-f]+
+float := decimal '.' [0-9]+ exponent?  |  decimal exponent
+decimal  := 0  |  [1-9] [0-9]*
 exponent := [eE] [+-]? [0-9]+
 ```
+
+*Amended 2026-12-03 (the owner, #2747):* `decimal` was `[0-9]+` in the three places, which
+accepted `01`. The row *no zero in front of a digit* has the rule.
 
 | Rule | Detail |
 |---|---|
 | a float only before a digit | numeric lexing continues past `.` **only if the next byte is a digit**: `1.e5` lexes as `int` `dot_lower` (a field access on a literal, rejected by the checker), not as a float. (`fast-compiler.md` §3.2 mentions `e`/`E` after the dot as well; the grammar above has no such form, so the lexer does not take it.) `x.0` never starts a float because it starts with a lower identifier (§2.4). |
+| no zero in front of a digit | *Added 2026-12-03 (the owner, #2747).* The whole part of a decimal literal is `0` alone, or it starts with `1`–`9`. **A `0` in front of a digit is `invalid_number`**, as in Elm (`NumberNoLeadingZero`): `01`, `007`, `00`, `00.5` and `01e3` are refused, and the message says to remove the zeros and shows the number without them. One `invalid` token covers the whole literal (`00.5` is one token, not `00` and `.5`), so the parser reports nothing more. The rule reads only the first two bytes of a decimal literal. Thus `0`, `0.5`, `0e1`, `10`, `1.05` and `1e05` are valid, and so is a hex literal (`0x0A`). A pattern follows the same rule (§3's `int` and `'-' int`): `007 →` and `-01 →` are refused. Two reasons. First, `010` is 8 in C and in JavaScript outside strict code, and 10 to most readers, so each value surprises some reader. Second, an ES module is strict code, where `01` is a syntax error: the emitter prints a number's text verbatim (`backend.md` §9), and before this rule a build with `01` exited 0 and wrote a program that did not load. The tuple index has the same rule under its own code (§6.4). |
 | not accepted | underscores, a leading `+`, octal/binary, a trailing `.`; a `-` is never part of a literal (§6.5, negation). An identifier character immediately after a number (`12abc`, `0x1G`) is `invalid_number`. |
 
 **Three numeric types, two of them written as literals.** An `int` literal is `number`-kinded and
@@ -2091,6 +2096,15 @@ time: a quoted value without interpolation, a bare name, or a hole holding only 
 (negated or not), a string literal without interpolation, or `True` or `False` (the prelude's).
 Everything else is dynamic. Which it is changes nothing about typing; it is what `frontend.md` §9.7
 records and a lowering uses.
+
+*Amended 2026-12-03 (#2753).* **Which it is changes nothing about what the page shows either. A
+number constant is written as the text of its value, never as its spelling**: the text the same
+value shows when the attribute is dynamic, which is JavaScript's `"" + v` (`backend.md` §15.3). So
+`tabindex={0x10}` is `tabindex="16"`, `{1.50}` is `1.5`, `{1e3}` is `1000`, `{1e21}` is `1e+21`,
+`{-0}` is `0` and `{1e999}` is `Infinity`. A whole `Float` has no `.0` in an attribute, constant or
+dynamic, as in a string interpolation (`"${1e3}"` is `1000`), where `String.fromFloat` writes
+`1000.0` (Cesar's decision, 2026-12-03: a `Float` attribute keeps `"" + v`). The lowering interface
+gives the text (`numberText`, `boundary.md` §9.4.6, version 1.42).
 
 **A quoted attribute value is a beni string whose literal text also decodes character references**,
 by §11.4's step 2 — Solid 2's rule, which decodes every JSX attribute string

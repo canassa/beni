@@ -1,0 +1,29 @@
+--! A test vocabulary with an `Int` attribute and a `Float` attribute. The
+--! `html` vocabulary declares no `Float` attribute, and a number constant
+--! reaches an attribute only through a typed one (`language.md` §11.5).
+--! Neither attribute is a `property`, so each is written as an attribute.
+--! `inner` is `raw`: its value is the element's content.
+
+import Html exposing (Html)
+
+
+--| The event object a handler is handed.
+pub foreign type Event
+
+
+pub element "*"
+
+
+pub attribute "*" : String
+
+
+pub attribute "tabindex" : Int
+
+
+pub attribute "step" : Float
+
+
+pub attribute "inner" raw : Int
+
+
+pub event "onClick" delegated : Event

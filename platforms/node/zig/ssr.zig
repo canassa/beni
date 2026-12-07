@@ -21,7 +21,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "ssr",
-    .targets = .{ .major = 1, .minor = 0 },
+    .targets = .{ .major = 1, .minor = 42 },
     .runtime = &.{
         .{ .name = "escape", .arity = 1 },
         .{ .name = "escapeAttr", .arity = 1 },
@@ -370,7 +370,12 @@ const Render = struct {
         }
         if (it.kind == .attribute and r.tree.attributeFacts(it.attribute).raw) {
             content.* = switch (it.value.kind) {
-                .constant => try r.js().string(r.tree.string(it.value.constant.text)),
+                // A number is the text of its value here too, as the
+                // dynamic one is when it is written.
+                .constant => try r.js().string(switch (it.value.constant.kind) {
+                    .number => try m.numberText(r.arena(), r.tree.string(it.value.constant.text)),
+                    else => r.tree.string(it.value.constant.text),
+                }),
                 else => try r.cx.value(it.value.dynamic.?),
             };
             return;
@@ -395,7 +400,9 @@ const Render = struct {
                 if (it.url) return r.dynamicAttribute(name, it, try r.js().string(r.tree.string(c.text)));
                 try r.writeAttribute(name, r.tree.string(c.text));
             },
-            .number => try r.writeAttribute(name, r.tree.string(c.text)),
+            // The text of its value, as `dynamicAttribute` writes a number:
+            // `tabindex={0x10}` is `tabindex="16"` (`language.md` §11.5).
+            .number => try r.writeAttribute(name, try m.numberText(r.arena(), r.tree.string(c.text))),
             .bool => if (c.bool) {
                 try r.write(" ");
                 try r.write(name);

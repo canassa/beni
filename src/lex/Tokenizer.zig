@@ -1173,9 +1173,11 @@ fn scanText(src: [:0]const u8, start: u32) u32 {
 const Number = struct { end: u32, tag: Tag };
 
 /// A numeric literal starting at a digit (§2.5): `int`, `float`, or
-/// `invalid` when an identifier character follows the number directly or an
-/// exponent has no digits. The invalid token extends over the trailing
-/// identifier characters so scanning resumes at a clean boundary.
+/// `invalid` when an identifier character follows the number directly, an
+/// exponent has no digits, or a decimal literal has a `0` in front of a
+/// digit (`01`, `00.5`). The invalid token extends over the whole literal
+/// and the trailing identifier characters so scanning resumes at a clean
+/// boundary.
 fn scanNumber(src: [:0]const u8, start: u32) Number {
     var i = start;
     var tag: Tag = .int;
@@ -1184,6 +1186,12 @@ fn scanNumber(src: [:0]const u8, start: u32) Number {
         if (!isHexDigit(src[i])) tag = .invalid;
         while (isHexDigit(src[i])) i += 1;
     } else {
+        // `01`, `007`, `00.5`, `01e3`: refused, as in Elm (#2747). The
+        // emitter prints a number's text verbatim, and strict JavaScript
+        // does not accept these. Read here and applied after the scan,
+        // because the fraction and the exponent set the tag again and the
+        // token must cover the whole literal.
+        const zero_in_front = src[i] == '0' and std.ascii.isDigit(src[i + 1]);
         while (std.ascii.isDigit(src[i])) i += 1;
         // Into a float only if a digit follows the dot: `1.e5` is `1` `.e5`.
         if (src[i] == '.' and std.ascii.isDigit(src[i + 1])) {
@@ -1203,6 +1211,7 @@ fn scanNumber(src: [:0]const u8, start: u32) Number {
                 tag = .invalid;
             }
         }
+        if (zero_in_front) tag = .invalid;
     }
     if (isIdentChar(src[i])) {
         tag = .invalid;
@@ -1735,6 +1744,52 @@ test "invalid_number: identifier characters after a number, bad hex, bare expone
             .{ .code = .invalid_number, .start = 21, .end = 26 },
             .{ .code = .invalid_number, .start = 27, .end = 31 },
         },
+    });
+}
+
+test "invalid_number: a zero in front of a digit, and the forms with a zero that stay valid" {
+    try expectLex("01 007 00 00.5 01e3 010", .{
+        .tokens = &.{
+            .{ .tag = .invalid, .start = 0, .text = "01" },
+            .{ .tag = .invalid, .start = 3, .text = "007" },
+            .{ .tag = .invalid, .start = 7, .text = "00" },
+            // One token for the whole literal, never `00` and `.5`.
+            .{ .tag = .invalid, .start = 10, .text = "00.5" },
+            .{ .tag = .invalid, .start = 15, .text = "01e3" },
+            .{ .tag = .invalid, .start = 20, .text = "010" },
+            .{ .tag = .eof, .start = 23, .text = "" },
+        },
+        .diagnostics = &.{
+            .{ .code = .invalid_number, .start = 0, .end = 2 },
+            .{ .code = .invalid_number, .start = 3, .end = 6 },
+            .{ .code = .invalid_number, .start = 7, .end = 9 },
+            .{ .code = .invalid_number, .start = 10, .end = 14 },
+            .{ .code = .invalid_number, .start = 15, .end = 19 },
+            .{ .code = .invalid_number, .start = 20, .end = 23 },
+        },
+    });
+    // The rule reads the first two bytes of a decimal literal only.
+    try expectLex("0 0.5 0.05 0e1 10 100 1.05 1e05 0x0A 0x00", .{ .tokens = &.{
+        .{ .tag = .int, .start = 0, .text = "0" },
+        .{ .tag = .float, .start = 2, .text = "0.5" },
+        .{ .tag = .float, .start = 6, .text = "0.05" },
+        .{ .tag = .float, .start = 11, .text = "0e1" },
+        .{ .tag = .int, .start = 15, .text = "10" },
+        .{ .tag = .int, .start = 18, .text = "100" },
+        .{ .tag = .float, .start = 22, .text = "1.05" },
+        .{ .tag = .float, .start = 27, .text = "1e05" },
+        .{ .tag = .int, .start = 32, .text = "0x0A" },
+        .{ .tag = .int, .start = 37, .text = "0x00" },
+        .{ .tag = .eof, .start = 41, .text = "" },
+    } });
+    // A negative literal is `-` and the number: the number is refused alone.
+    try expectLex("-01", .{
+        .tokens = &.{
+            .{ .tag = .op_minus, .start = 0, .text = "-" },
+            .{ .tag = .invalid, .start = 1, .text = "01" },
+            .{ .tag = .eof, .start = 3, .text = "" },
+        },
+        .diagnostics = &.{.{ .code = .invalid_number, .start = 1, .end = 3 }},
     });
 }
 

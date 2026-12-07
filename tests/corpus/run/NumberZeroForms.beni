@@ -1,0 +1,46 @@
+-- run: the number forms with a zero that stay valid print their value, in a
+-- development build and in `--release` (`language.md` §2.5, #2747). A `0` in
+-- front of a digit is refused (`parse/bad/NumberZeroInFront`); these are its
+-- neighbours. The emitter prints each text verbatim (`backend.md` §9), and
+-- each is a number in strict JavaScript: `0`, `10`, `100`, a hex literal with
+-- zeros, a `0` before the `.`, zeros after the `.`, `0e1` and an exponent
+-- with a zero. A pattern takes `0`, `10` and `-10`.
+import Node exposing (Program)
+
+
+name : Int → String
+name n =
+    case n of
+        0 →
+            "zero"
+
+        10 →
+            "ten"
+
+        -10 →
+            "minus ten"
+
+        _ →
+            "other"
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt 0
+        , String.fromInt 10
+        , String.fromInt 100
+        , String.fromInt 0x0A
+        , String.fromInt 0x00
+        , String.fromInt (-0x010)
+        , String.fromFloat 0.5
+        , String.fromFloat 0.05
+        , String.fromFloat 0e1
+        , String.fromFloat 1.05
+        , String.fromFloat 1e05
+        , String.fromFloat 10.010e-01
+        , name 0
+        , name 0x0A
+        , name (-10)
+        , name 100
+        ]
