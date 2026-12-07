@@ -9479,7 +9479,9 @@ fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32) Error!v
     const lc = code.contract;
     switch (s.kind) {
         .outside, .twice => {},
-        // A cell the function made: no holder of the frame has it.
+        // A cell the function made: no holder of the frame has it but
+        // through the function's answer, which reads it as escaped
+        // (`answerSrcs`, `storedInParam`; kernel §13 item 9).
         .fresh => {},
         .param => {
             if (s.a >= code.own_params) {
@@ -16926,6 +16928,22 @@ fn freshOwn(m: *Mod, lc: *const Contract, re: u32, ls: Src) bool {
     return true;
 }
 
+/// Whether contract `lc` leaves what its answer source `ls` names (a cell
+/// it made, `fresh`, or the answer of a function it is handed or captured,
+/// `answer`) in the contents of a cell one of its own `own` parameters
+/// hands it (kernel §13 items 3 and 9): a holder runs it on a cell the
+/// holder shares, so a caller that reads its answer through the holder reads
+/// cells the shared cell holds as well. A capture's renewal is not counted:
+/// the frame that runs the function follows it (`captureCells`, kernel §13
+/// item 11). A `param` source escapes where it is stored (`flowStored`).
+fn storedInParam(lc: *const Contract, own: u32, ls: Src) bool {
+    if (lc.renew.len == 0) return false;
+    for (0..@min(own, lc.arity)) |j| for (lc.off[j]..lc.off[j + 1]) |i| if (lc.renew[i]) |srcs| {
+        for (srcs) |x| if (x.kind == ls.kind and x.a == ls.a and (ls.kind == .fresh or x.e == ls.e)) return true;
+    };
+    return false;
+}
+
 /// Whether the parameter location `ls` that contract `lc` answers at
 /// result entry `re` has no other holder that the contract names: the body
 /// did not let it escape, answers it at no other entry, and handed it to no
@@ -17379,17 +17397,26 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
         st.beside = false;
         switch (ls.kind) {
             // A cell the function made: one root at this holder for its name (kernel §4.2).
+            // One it also stores in a cell its holder hands it is held by
+            // that cell, which the holder shares (`flowRenews`): it
+            // escaped (kernel §13 item 9; #2829).
             .fresh => if (st.held_level and !freshOwn(f.m, lc, @intCast(k), ls)) {
                 // A function held in a value that also keeps the cell it
                 // answers (a store into a cell, a function it hands it to):
                 // no claim (`SrcState.held_level`).
                 st.twice = true;
                 try f.atoms.append(f.gpa, outside_atom);
-            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), ls.a, ls.e != 0, use.site.inst, &f.atoms),
+            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), ls.a, ls.e != 0 or storedInParam(lc, code.own_params, ls), use.site.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
             .twice => st.twice = true,
             .held => try f.lostAnswer(use, st),
             .answer => {
+                // What the function also leaves in a cell its holder hands
+                // it escaped there, as a cell it made does (`storedInParam`,
+                // kernel §13 item 9): the answer of a function it is handed
+                // or captured, stored and answered.
+                const ans_start: u32 = @intCast(f.atoms.items.len);
+                const stored = storedInParam(lc, code.own_params, ls);
                 // The answer of a function that the holder hands it (kernel
                 // §6 rule 2, *A function held in a value*).
                 if (ls.a < code.own_params and ls.a < lc.arity) {
@@ -17410,6 +17437,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                     st.suffix = outer;
                     st.whole = outer_whole;
                     st.below = outer_below;
+                    if (stored) try f.noteEscape(ans_start, use.site.inst);
                     continue;
                 }
                 // The answer of a function that the known function captured:
@@ -17433,6 +17461,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 st.suffix = outer;
                 st.whole = outer_whole;
                 st.below = outer_below;
+                if (stored) try f.noteEscape(ans_start, use.site.inst);
             },
             .param => {
                 if (ls.a >= code.own_params) {

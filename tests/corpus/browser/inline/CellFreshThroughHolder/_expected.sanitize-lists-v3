@@ -1,0 +1,1 @@
+Each update writes a copy of the record the function stored in the cell and answered, accepted under v3 and written in place; the cell keeps the record, as the copying page shows (ownership-v3-kernel.md §13 item 9, amended 2026-12-07; #2829). Its live twin is CellFreshThroughHolderLive.
