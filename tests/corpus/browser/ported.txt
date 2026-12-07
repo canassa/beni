@@ -470,7 +470,7 @@ corpus/browser/tea/PlatformRecord | own platform, not run (layered on browser-te
 corpus/browser/tea/PlatformTwoLevels | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/tea/PointerButtons | passes; merged into inline/PointerButtons, which holds this page's source | moved corpus/browser/inline/PointerButtons
 corpus/browser/tea/PointerInput | form-only difference; merged into inline/PointerInput, which holds this page's source | moved corpus/browser/inline/PointerInput
-corpus/browser/tea/PointerSteer | passes (transcript only; parity net off) | blocked B1
+corpus/browser/tea/PointerSteer | passes (transcript only; parity net off) | moved corpus/browser/inline/PointerSteer
 corpus/browser/tea/Policies | passes; merged into inline/Policies, which holds this page's source | moved corpus/browser/inline/Policies
 corpus/browser/tea/PositionRows | form-only difference; merged into inline/PositionRows, which holds this page's source | moved corpus/browser/inline/PositionRows
 corpus/browser/tea/PrerenderedBlog | refused (a language rule) | blocked C3
