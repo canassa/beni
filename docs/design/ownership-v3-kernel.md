@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measures this text's implementation. The
@@ -1176,13 +1176,16 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    least fixed point of what a function answers (rule 2, `answerOfCode`, `SrcState.visit`): a result
    entry is asked for one part of the holder's answer below it, and reads the part of what the holder
    hands at the same place (`answerSrcs`, `answerPart`), so that part is part of the question. Every
-   other fact the expansion of an entry reads is in its key (the use, the held use, `held_level`), or
-   is set before a question nested in it (the part asked above the entry, `suffix`, `whole` and
-   `below`, which choose the entries asked), or falls only to the lost answer (`depth`, more than 24
+   other fact the expansion of an entry reads is in its key (the use, the held use, `held_level`, and
+   `whole` and `below`, which choose the entries asked and which a question nested where its source is
+   not deep inherits: asked first for one part and met again for every part below it, it is another
+   question, *#2772*), or is set before a question nested in it (the part asked above the entry,
+   `suffix`), or falls only to the lost answer (`depth`, more than 24
    answers in work), which holds every cell the question can. A question asked and finished is not asked
    again beside it (§8: a DAG of answers is read in its size), so its cells are in the part that asked
    it first: a part that meets one is not apart from the others (`SrcState.beside`, the tests of two
-   parts in `expandSrcs` and `answerSrcs`), and each path of a callee, whose atoms are read in that
+   parts in `expandSrcs` and `answerSrcs`; each part's mark is passed up to the expansion that asked,
+   not the last part's alone, *#2772*), and each path of a callee, whose atoms are read in that
    path's context alone (`tagPaths`, §13 item 13), asks its questions anew (`renewHandleOf`).
    *#2771: keyed by the entry alone, a
    holder that hands `.1` of the items of its function's first answer at `.0` of its second call's
@@ -2198,9 +2201,14 @@ paths:
   `flow` sets today among them (a use of held functions, `Use.held`; the frame's own held draft,
   `Use.di`; an entry's default, `Use.entry`; *amended 2026-11-27*, #2712): a key that left one out would
   hand one use another's judgment the day a use with it reached `flow`, and that must not rest on
-  where `flow` is called from. A judgment that read nothing else above its own use is kept for the rest of the
+  where `flow` is called from. So are the call's site (`Use.site`: its instruction, callee, arguments'
+  instructions and other operands, by value), which `captureCells` reads, and whether each holder on
+  the way runs the function once (`runsOnce`, reading `Fn.once` above the use): every use made in one
+  memo's lifetime copies its parent's site, and only core's cell rows set `Fn.once`, but the key does
+  not rest on either (*amended 2026-12-07*, #2749). A judgment that read nothing else above its own use is kept for the rest of the
   walk, and an equal use reaches it again for free. A judgment that read more is judged again on each
-  path: one that read the use above it (`upOf`), a key (`freshAtom`: a key names the whole path of
+  path: one that read the use above it (`upOf`; also where it reads the other captures of each
+  closure on the way, `captureCells`, *#2772*), a key (`freshAtom`: a key names the whole path of
   holders), a draft of the frame's own function, or what an answer was handed (both grow while the walk
   runs). A judgment that meets itself in work gives up (§3.3): its function reaches itself through what
   it captured.
@@ -2813,7 +2821,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | every dispatch site that carries evidence, in a declaration whose walk did not give up, of a module within the layout limit (one past it authorises no write), had its evidence judged (`Frame.evidenceAt`), whatever its instruction's form; a site whose only term is its callee is judged by `methodCall` and `type_dispatch` | `Check.checkCovered` | §6.11 |
 | the `dom` root keeps a `let` from one render to the next exactly when its `keeps_let` says so | `platforms/browser/zig/dom.zig`, `hoistGroupedKind` | §6.14 |
 | the index of a pair's meets says what `locsMeet` says, for layouts of at most 64 entries | `Frame.meetsOf` | §4.1, §6.13 |
-| the index of a call map read the other way says what a scan of it says, for maps of at most 64 entries | `Frame.coverHits` | §6.2, §8 |
+| the index of a call map read the other way says what a scan of it says, for maps of at most 64 entries; and the map it is handed is the table's map of the index's key, its pair of layouts (`Loc.cover(sig, own)`, kept once and never changed), since the index is keyed by the pair alone (#2772) | `Frame.coverHits` | §6.2, §8 |
 | the scan of an answer's map, the other map read once, says what `answersAt` says, for layouts of at most 64 entries | `Frame.AnswersAt.check` | §8 |
 | a run that a read skips as old holds only old names, for runs of at most 64 atoms | `Frame.runReaches` | §5.1, §8 |
 | an entry that a write gave a new name (`.version`) keeps its old names beside it, with `dead` set: every atom of the storage of a push or an update is old, and a location a callee wrote and answers keeps at least one old name where it had any (code reader CR14's U1). The check counts no work | `Frame.checkOldNames`, where each such entry is made | §5.1, §13 item 12 (e) |
@@ -3997,7 +4005,11 @@ contents of a cell are locations, and that a call can change what a location of 
         frame is parked masked leaves its write in place for the frame's code after the call, and
         the frame's own throw under the other scheduler, in a write in place, leaves it for a reader
         outside (`revokeAt`, `Writer.revoked`, refused in `revokeWriters`). Evidence a call is
-        handed (a `where` method) counts by its contract, as a callee does (`evidenceAt`).
+        handed (a `where` method) counts by its contract, as a callee does (`evidenceAt`). So
+        does a run the runtime makes where markup renders, of a row's function or an event's
+        handler (`runtimeCall`, `eventCall`): it notes what its contract says (`knownRuns`) and
+        revokes as a call does (*amended 2026-12-07*, #2749; both runs are synchronous today, so
+        no program reaches it).
       - **After such a call** (`runs_on_window`). The fiber does not leave the mask or the other
         scheduler where the call returns: an interrupt latched in a mask is delivered at the next
         suspension point after it, and a fiber that parked inside `withScheduler`'s work resumes on

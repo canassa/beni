@@ -6048,11 +6048,17 @@ fn runtimeCall(f: *Frame, inst: u32, fn_inst: u32, fv: Val, item: Val) Error!voi
     // The item, and for a row of two parameters its position, an `Int`.
     const args = [2]Val{ item, v_none };
     if (arity == 1 or arity == 2) {
+        // A run that can park the fiber masked or lent revokes the writers
+        // and readers registered by then and opens the window, as a call
+        // does (`revokeAt`; kernel §13 item 12 (d), *After such a call*;
+        // #2749): `wrote`, a demand was made in the run.
+        const demands_before = f.demands.items.len;
         if (try f.codeOf(fv)) |code| if (code.own_params == arity) {
             _ = try f.applyAt(inst, fn_inst, code, args[0..arity], &.{}, try m.placeOfInst(inst));
             // As at a call of known code (`knownRuns`): the run hosts what
             // its contract says, where the markup renders.
             try f.knownRuns(inst, code.contract);
+            f.revokeAt(inst, false, f.demands.items.len > demands_before);
             return;
         };
         const root = f.ownFnRoot(fv);
@@ -6060,6 +6066,7 @@ fn runtimeCall(f: *Frame, inst: u32, fn_inst: u32, fv: Val, item: Val) Error!voi
             _ = try f.callParam(inst, fn_inst, root, args[0..arity], &.{});
             // As at a call of the frame's own function parameter (`call`).
             try f.noteRunsOn(inst, false);
+            f.revokeAt(inst, false, f.demands.items.len > demands_before);
             return;
         }
     }
@@ -6091,11 +6098,15 @@ fn eventCall(f: *Frame, inst: u32, fn_inst: u32, fv: Val) Error!void {
     const code = (try f.codeOf(fv)) orelse return f.escape(fv, inst);
     if (code.own_params != 1) return f.escape(fv, inst);
     const args = [1]Val{v_outside};
+    const demands_before = f.demands.items.len;
     const answer = try f.applyAt(inst, fn_inst, code, &args, &.{}, try m.placeOf(ft.result.toOptional()));
     // A run of known code: what its contract says it does to the fiber it
     // runs on is noted as at a call (`knownRuns`, kernel §13 item 12, *A
-    // defect*, (d), *The ways in*; code reader CR15's U1).
+    // defect*, (d), *The ways in*; code reader CR15's U1), and a run that can
+    // park it masked or lent revokes the writers and readers registered by
+    // then and opens the window (`revokeAt`, *After such a call*; #2749).
     try f.knownRuns(inst, code.contract);
+    f.revokeAt(inst, false, f.demands.items.len > demands_before);
     try f.escape(answer, inst);
 }
 
@@ -11741,6 +11752,14 @@ const CoverIndex = struct { start: []u32, items: []u32, alls: []u32 };
 
 /// The entries `k` of `own` with `Loc.hits(cov[k], se)`, ascending, in `out`.
 fn coverHits(f: *Frame, sig: u32, own: u32, cov: []const u32, se: u32, out: *std.ArrayList(u32)) Error!void {
+    // The index is keyed by the pair of layouts, not by `cov`: it holds only
+    // where `cov` is the map of that pair, `Loc.cover(sig, own)`, which the
+    // table keeps once for the pair and never changes (#2772). A lookup of
+    // the table's memo builds and counts nothing (kernel §9).
+    if (safety) {
+        const kept = f.m.loc.covers.get(.{ .sig = sig, .of = own }) orelse @panic("own3: coverHits was handed a map that is not the table's map of its pair of layouts (kernel §8)");
+        if (kept.ptr != cov.ptr or kept.len != cov.len) @panic("own3: coverHits was handed a map that is not the table's map of its pair of layouts (kernel §8)");
+    }
     const ci = blk: {
         if (f.cover_index.get(.{ sig, own })) |x| break :blk x;
         const ns = f.m.loc.layoutEntries(sig).len;
@@ -13078,7 +13097,8 @@ const SrcState = struct {
     suffix: []const u64 = &.{},
     /// The answers asked: `(holder, location, result entry of the function
     /// there, the function's code and captures, the part of the holder's
-    /// answer asked below that entry, the held use and `held_level`)`. An
+    /// answer asked below that entry, the held use, `held_level`, `whole`
+    /// and `below`)`. An
     /// answer that comes back to itself adds no cell (the least fixed
     /// point), and one asked again beside it is in the part that asked it
     /// first (`on`, `beside`). Two
@@ -13132,7 +13152,13 @@ const SrcState = struct {
     fn keyOf(st: *const SrcState, use: *const Use, k: u32, code: Code, part: u32) [6]u64 {
         // The code and its captures: two closures of one lambda are two functions.
         const id = std.hash.Wyhash.hash(code.id(), std.mem.asBytes(&[2]u32{ code.caps, code.ncaps }));
-        return .{ use.id, use.j, k, id, part, @as(u64, use.held) << 1 | @intFromBool(st.held_level) };
+        // `whole` and `below` choose the entries asked (`answerOfCode`), and a
+        // question nested where the source is not deep inherits them
+        // (`FlatSink.answer`): asked first with fewer parts and met again
+        // with more, it is another question (kernel §6 rule 8, *A question in
+        // work is one part of the answer*; #2772).
+        const bits: u64 = @as(u64, @intFromBool(st.whole)) << 2 | @as(u64, @intFromBool(st.below)) << 1 | @intFromBool(st.held_level);
+        return .{ use.id, use.j, k, id, part, @as(u64, use.held) << 3 | bits };
     }
     /// `old`: asked already, at place `at` of `seen`.
     fn visit(st: *SrcState, key: [6]u64) union(enum) { new: u32, old: u32, full } {
@@ -14471,12 +14497,35 @@ const FlowKey = struct {
     held: u32,
     di: u32,
     entry: bool,
+    /// The site of the call the use is at (`Use.site`), which
+    /// `captureCells` reads (its instruction, its callee, its arguments'
+    /// instructions and its other operands, by value), and whether every holder on the way runs the
+    /// function once in the call (`runsOnce`, which reads `Fn.once` of each
+    /// use above): a judgment reads both, so two uses that differ in one are
+    /// two judgments. Every use made in one memo's lifetime copies its
+    /// parent's site, and only core's cell rows set `Fn.once`; the key does
+    /// not rest on either (#2749).
+    site_inst: u32,
+    site_callee: u32,
+    site_others: u64,
+    once: bool,
 };
 
 fn flowKey(f: *const Frame, v: Val, use: *const Use) FlowKey {
     _ = f;
     const known = use.kind != .top;
+    var h = std.hash.Wyhash.init(0);
+    for (use.site.others) |o| {
+        h.update(std.mem.asBytes(&[3]u32{ o.v, o.sig, @intFromBool(o.self_only) }));
+        h.update(std.mem.asBytes(&o.flags.len));
+        h.update(o.flags);
+    }
+    h.update(std.mem.sliceAsBytes(use.site.arg_insts));
     return .{
+        .site_inst = use.site.inst,
+        .site_callee = use.site.callee,
+        .site_others = h.final(),
+        .once = runsOnce(use),
         .v = v,
         .kind = @backingInt(use.kind),
         .j = use.j,
@@ -14951,9 +15000,13 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
     var others: std.ArrayList(Other) = .empty;
     defer others.deinit(f.gpa);
     for (site.others, 0..) |o, i| try others.append(f.gpa, if (top != null and i == top.?.j) .{ .v = v_none } else o);
+    // The chain above the use is read through `upOf`: the judgment then
+    // read above its use, and `flow` keeps no memo of it (`ctx_floor`). Two
+    // uses of one key whose chains part above it hold other captures on the
+    // way (kernel §8, *Each judgment once*; §13 item 11; #2772).
     var u = use;
     while (u.kind == .inner) {
-        const up = u.up.?;
+        const up = f.upOf(u).?;
         const uc = up.code orelse break;
         for (0..uc.ncaps) |k| {
             const j = uc.own_params + k;
@@ -17132,10 +17185,16 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
     defer parts.deinit(f.gpa);
     var part_start: usize = f.atoms.items.len;
     var part_single = false;
+    // Each part's flag is passed up, not the last part's alone: the flag is
+    // reset for each part, so an earlier part that met a finished question
+    // would be lost, and `expandSrcs` would count no `besides` (kernel §6
+    // rule 8, *A question in work is one part of the answer*; #2772).
     const outer_beside = st.beside;
-    defer st.beside = outer_beside or st.beside;
+    var any_beside = false;
+    defer st.beside = outer_beside or any_beside or st.beside;
     st.beside = false;
     for (lc.res[k], 0..) |ls, li| {
+        any_beside = any_beside or st.beside;
         if (li != 0) try parts.append(f.gpa, .{ .start = part_start, .end = f.atoms.items.len, .single = part_single, .beside = st.beside });
         part_start = f.atoms.items.len;
         part_single = false;
