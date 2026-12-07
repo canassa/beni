@@ -319,7 +319,7 @@ ledger lines (C0). "Moves a page" means: the page is under `browser/inline/` wit
 
 | Slice | What | Depends on | Done when | Issue |
 |---|---|---|---|---|
-| **C0** | the ledger `tests/corpus/browser/ported.txt` and the walker's check: one line for every `tea/` and `dom/` page and for every fixture and registry of §2.3 that names an old platform; every target exists | — | the ledger holds §2.2's and §2.3's state | #2780 |
+| **C0** | the ledger `tests/corpus/browser/ported.txt` and the walker's check: one line for every `tea/` and `dom/` page and for every fixture and registry of §2.3 that names an old platform, with a status: `moved` (names the target, which must exist), `blocked` (names the slice that moves it) or `retired` (names the decision or section that retires it); the walker fails on a page or fixture with no line | — | the ledger holds §2.2's and §2.3's state | #2780 |
 | **F0** | refusal texts stop naming `--platform=browser-tea` | — | no diagnostic names it | #2806 |
 | **C1** | move groups A and B, less the 4 example pages B1–B3 own (PointerSteer, WebSocketChat, TodoPage, TodoMVC): 189 pages; one page per behaviour where a same-named inline page exists; measured with the parity net on, adding the `ownership-v2-known.txt` lines they need | C0 | 189 ledger lines | #2781 |
 | **D1** | `--fuzz` on `browser-inline`; page and value fuzz on `browser/inline/` pages; `page_fuzz_test.zig` ported | — | every inline page is a fuzz case unless listed with a reason | #2803 |
@@ -333,13 +333,24 @@ ledger lines (C0). "Moves a page" means: the page is under `browser/inline/` wit
 | **C2** | judge the 42 pages that differ | C0 | 42 ledger lines | #2782 |
 | **C3** | own-platform pages, `flush` steps, language-rule pages, `hosted` and several-programs pages, the 4 ownership pages that are not examples | C0, Q1, Q2, Q3 | 50 ledger lines | #2783 |
 | **A9, A10** | workers; WebGPU. A10 edits the lowering (a program built in a platform helper) and `browser-base`'s `Gpu.Types`, which the `browser-tea` GPU pages still use: it keeps them green in the same pull request | Q3 for A9 | `browser/managed/` and `browser/gpu/` pass on `browser-inline` | #2794, #2795 |
-| **C4** | the other fixtures of §2.3 | D3 for the ownership roles | no fixture outside `tea/` and `dom/` names the old platforms | #2784 |
+| **C4** | the other fixtures of §2.3 | D3, whose amendment of `ownership-checker.md` §28.10 lands before C4 touches the clean-build check | no fixture outside `tea/` and `dom/` names the old platforms | #2784 |
 | **C5** | the dom-expressions oracle | Q5 | ported or retired | #2785 |
-| **D2** | the independent oracle | Q4 | it runs in the gates on every inline page | #2804 |
+| **D2** | the independent oracle: the largest slice with an open scope. Its design is written first (a section of `browser-inline.md` or its own document) and it may split into the platform, the lowering and the differential run | Q4 | it runs in the gates on every inline page | #2804 |
 | **D3** | ownership checks and scripts off `browser-tea` | — | none needs it | #2805 |
 | **F1** | the bench instruments | B1–B7 | no live bench script builds for the old platforms | #2807 |
 | **F2** | delete `browser-tea`, the `dom` lowering, `Rt` and the old pages and tests | everything above; the ledger resolved | gates green without them | #2808 |
 | **F3** | `browser-inline` takes the name `browser` | F2, Q6 | only dated history names `browser-inline` | #2809 |
+
+**Which slice moves a page.** Exactly one, and the ledger names it. An example's page belongs to its
+B-slice even when a gap blocks it (Sternhalma, BikeWars, the `Conduit*` pages and Ball Machine are
+in G1's 34 and in the ownership group, but B4–B7 move them). A page that needs two gaps belongs to
+the later one (`MarkdownBodySkip` and `MarkdownSafety` are in G1's 34; A2 moves them). A page of
+group P whose subject is a gap moves with that gap, its platform re-based there (A8: `RawHtml`,
+`ConstantWriteOnce`, `NumberConstants`, `TrustedTypesShapes`; A10: `WebGpuInputs`); the other P
+pages are C3's.
+
+**If Q1 goes the other way.** Then Conduit, Ball Machine and the 4 other ownership pages wait for
+E5: B6, B7 and that part of C3 depend on E5, and so does F2.
 
 **What runs in parallel.** C0 and F0 start now and are small. After C0: C1, B1–B3, D1, D3 and C2
 are independent of each other. A1–A8 are independent in design but all edit
