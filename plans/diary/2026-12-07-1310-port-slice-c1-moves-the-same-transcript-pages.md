@@ -5,9 +5,9 @@
 - Moved the 189 pages of the plan's §2.2 groups A and B (less the four example
   pages) to `browser/inline/`, each ledger line changed from `blocked C1` to
   `moved <target>` with the way it moved in its state cell.
-- 164 pages needed no new file. 55 `inline/` pages had the same source as the
-  old page; 99 more had it but for the leading comment (or `Browser.program`
-  written `Tea.sandbox`); 5 were project directories. Their sources, steps
+- 169 pages needed no new file. 55 `inline/` pages had the same source as the
+  old page; 99 more had it but for the leading comment (and some of those `dom/` pages differ also in `Browser.program`
+  written `Tea.sandbox`), 5 were project directories. Their sources, steps
   and goldens were compared by a script (comments stripped, then the exact
   golden for group A and a form-normalised golden for group B). A `dom/` page
   and a `tea/` page of one name were both merged where they have one source.

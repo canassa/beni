@@ -376,7 +376,7 @@ pull request with its ledger line; it never leaves it red.
 `inline/`, and from D1 its inline copy is also a fuzz case. D1 measures the gate time before and
 after and reports it against the test budget.
 
-**C1, as built** (2026-12-07). All 189 pages are `moved`. 164 are covered by an existing `browser/inline/` page of the same source (a `dom/` page and its `tea/` twin share one); 9 were copied as they were and 11 whose same-named inline page is another page (a different source, or steps with cases it lacks) were copied as `<Name>Dom` or `<Name>Tea`. With the v1/v2 parity net on, no page failed for another reason than a missing `ownership-v2-known.txt` line. The four group B goldens that C1 blessed differ from the old ones in form only. No page stayed blocked.
+**C1, as built** (2026-12-07). All 189 pages are `moved`. 169 are covered by an existing `browser/inline/` page of the same source (a `dom/` page and its `tea/` twin share one); 9 were copied as they were and 11 whose same-named inline page is another page (a different source, or steps with cases it lacks) were copied as `<Name>Dom` or `<Name>Tea`. With the v1/v2 parity net on, no page failed for another reason than a missing `ownership-v2-known.txt` line. The four group B goldens that C1 blessed differ from the old ones in form only. No page stayed blocked.
 
 ## 5. Decisions that are the owner's
 
