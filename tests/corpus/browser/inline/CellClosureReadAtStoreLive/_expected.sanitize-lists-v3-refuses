@@ -1,0 +1,4 @@
+# The record form: update writes a field of a record taken out of a cell, a closure that a helper or List.map runs reads the cell, and a later store replaces the record, also inside a helper that then stores: the read is of the record at the call, so each update is refused (ownership-v3-kernel.md §13 item 5, amended 2026-12-07; #2779).
+42:10 record_still_used update
+52:10 record_still_used update
+69:10 record_still_used update

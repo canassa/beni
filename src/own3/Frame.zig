@@ -3226,7 +3226,94 @@ fn compatible(f: *const Frame, a0: u32, b0: u32) bool {
 fn readAll(f: *Frame, v: Val, point: u32) Error!void {
     if (v == v_none or v == v_outside) return;
     if (f.nodes.items[v].tag == .fnref) return;
-    try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = try f.cellsNowIn(v), .ctx = f.cur_ctx });
+    const now = try f.cellsNowIn(v);
+    try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = now, .ctx = f.cur_ctx });
+    try f.readCapsNow(now, point);
+}
+
+/// The captures of each closure that `v`, read at `point`, holds, read
+/// there too (kernel §13 item 5, amended 2026-12-07): a read is judged once
+/// the walk is over, and a closure's captures are read through it at their
+/// latest version (`capVal`), which a later store can renew; so each capture
+/// that holds a part of a tracked root is read at the read, whole, as the
+/// judgment reads a closure's (`reach`). A capture not bound yet (`later`)
+/// is read at the judgment only.
+/// How deep `readCapsIn` walks a value read: past it, the walk gives up.
+const caps_depth_max = 64;
+
+fn readCapsNow(f: *Frame, v: Val, point: u32) Error!void {
+    if (!f.cells_any) return;
+    var seen: std.ArrayList(Val) = .empty;
+    defer seen.deinit(f.gpa);
+    try f.readCapsIn(v, point, &seen, 0);
+}
+
+fn readCapsIn(f: *Frame, v: Val, point: u32, seen: *std.ArrayList(Val), depth: u32) Error!void {
+    if (v == v_none or v == v_outside) return;
+    // Past the depth, the walk gives up (kernel §3.3): no read is dropped.
+    if (depth > caps_depth_max) {
+        f.failed = true;
+        return;
+    }
+    const n = f.nodes.items[v];
+    // Each value walked is work (kernel §8).
+    if (f.charge(1)) return;
+    switch (n.tag) {
+        .none, .outside, .fnref, .ref => {},
+        .built => for (0..n.b) |ki| try f.readCapsIn(f.kids.items[n.a + ki].val, point, seen, depth + 1),
+        .join => for (0..n.b) |ki| try f.readCapsIn(f.lists.items[n.a + 2 * ki], point, seen, depth + 1),
+        .unknown => for (0..n.b) |ki| try f.readCapsIn(f.lists.items[n.a + ki], point, seen, depth + 1),
+        .closure => {
+            if (std.mem.indexOfScalar(Val, seen.items, v) != null) return;
+            try seen.append(f.gpa, v);
+            const c = f.codes.items[n.a];
+            for (0..c.ncaps) |k| {
+                if (!f.capBound(c, k)) continue;
+                const cv = try f.capVal(c, k);
+                if (cv == v_none or cv == v_outside) continue;
+                if (try f.holdsTracked(cv, 0)) try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = cv, .ctx = f.cur_ctx });
+                try f.readCapsIn(cv, point, seen, depth + 1);
+            }
+        },
+        .later => unreachable, // read through `capVal` only
+    }
+}
+
+/// Whether capture `k` of `code` is bound now: `capVal` reads it with no
+/// work of its own.
+fn capBound(f: *const Frame, code: Code, k: usize) bool {
+    const n = f.nodes.items[f.lists.items[code.caps + k]];
+    if (n.tag != .later) return true;
+    if (n.b != 0) return false;
+    const l = f.d.locals_start + n.a;
+    return f.m.lframe[l] == f.id and f.m.lv[l] != v_unbound;
+}
+
+/// Whether `v` holds a part of a tracked root, which a later version can
+/// change: a closure's captures through it (`readCapsIn` reads them).
+fn holdsTracked(f: *Frame, v: Val, depth: u32) Error!bool {
+    if (v == v_none or v == v_outside) return false;
+    // Past the depth, it may hold one: read (the pessimistic side).
+    if (depth > caps_depth_max) return true;
+    const n = f.nodes.items[v];
+    if (f.charge(1)) return true;
+    switch (n.tag) {
+        .none, .outside, .fnref, .closure => return false,
+        .ref => return f.roots.items[n.a].tracked,
+        .built => {
+            for (0..n.b) |ki| if (try f.holdsTracked(f.kids.items[n.a + ki].val, depth + 1)) return true;
+            return false;
+        },
+        .join => {
+            for (0..n.b) |ki| if (try f.holdsTracked(f.lists.items[n.a + 2 * ki], depth + 1)) return true;
+            return false;
+        },
+        .unknown => {
+            for (0..n.b) |ki| if (try f.holdsTracked(f.lists.items[n.a + ki], depth + 1)) return true;
+            return false;
+        },
+        .later => unreachable, // read through `capVal` only
+    }
 }
 
 /// All of `v` is read at `point` but its records' field slots (a list
@@ -3255,7 +3342,9 @@ fn readNoSlots(f: *Frame, v: Val, point: u32) Error!void {
     }
     const nmask: u32 = @intCast(f.lists.items.len - start);
     if (nmask == 0) return;
-    try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = try f.cellsNowIn(v), .ctx = f.cur_ctx, .mask = start, .nmask = nmask, .all = false });
+    const now = try f.cellsNowIn(v);
+    try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = now, .ctx = f.cur_ctx, .mask = start, .nmask = nmask, .all = false });
+    try f.readCapsNow(now, point);
 }
 
 /// `v` is read at `point` by a callee whose contract flags are `flags` over the signature layout `sig`.
@@ -3296,7 +3385,9 @@ fn readBy(f: *Frame, v: Val, point: u32, sig: u32, flags: []const u8) Error!void
     }
     const nmask: u32 = @intCast(f.lists.items.len - start);
     if (nmask == 0) return;
-    try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = try f.cellsNowIn(v), .ctx = f.cur_ctx, .mask = start, .nmask = nmask, .all = all });
+    const now = try f.cellsNowIn(v);
+    try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = now, .ctx = f.cur_ctx, .mask = start, .nmask = nmask, .all = all });
+    try f.readCapsNow(now, point);
 }
 
 /// Whether what is known of the root that the later read `u` reads says
