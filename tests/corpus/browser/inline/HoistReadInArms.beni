@@ -1,0 +1,55 @@
+-- Two arms of `update` each hand a writer an update of the model and drop
+-- its answer, then update the model reading its fields: each read is read
+-- first at the call and at the update (`ownership-v3-kernel.md` §11 item
+-- 10), in its own arm, and `browser-inline` lowers each arm on its own.
+-- The second arm's last update reads `m.n`, a field no write names. The
+-- shipped build panicked where it looked the reads up (#2810).
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type alias R =
+    a : List Int
+    b : List Int
+    n : Int
+
+
+type Msg
+    = Go
+    | Other Int
+
+
+g : R → R
+g q = { q | a = [] }
+
+
+gn : R → R
+gn q = { q | n = 0 }
+
+
+update : Msg, R → R
+update msg m =
+    case msg of
+        Go →
+            _ = g { m | a = [] }
+            { m | a = List.push m.a 1 }
+
+        Other k →
+            _ = g { m | b = [ k ] }
+            { m | a = List.push m.a m.n, b = List.push m.b k }
+
+
+view : R → Html Msg
+view m =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+        <button id="other" onClick={Other 4}>other</button>
+        <p id="o">{String.join (List.map m.a String.fromInt) ","}</p>
+        <p id="p">{String.join (List.map m.b String.fromInt) ","}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = [ 1 ], b = [], n = 3 }, update = update, view = view }

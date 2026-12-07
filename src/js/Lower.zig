@@ -1525,6 +1525,10 @@ pub const Lowerer = struct {
     hoist_late_head: []u32 = &.{},
     hoist_late_next: []u32 = &.{},
     hoist_live: []HoistLive = &.{},
+    /// The generation in which `placeHoists` last reached each row's
+    /// placement, whether it bound the read there or another placement
+    /// had bound it first (`hoistedRead`); 0: never.
+    hoist_seen: []u32 = &.{},
     /// Raised for each top-level lowering of a declaration: a temporary
     /// bound in another lowering is not this one's.
     hoist_gen: u32 = 0,
@@ -7199,6 +7203,8 @@ pub const Lowerer = struct {
         l.hoist_groups = groups;
         l.hoist_live = try l.scratch.alloc(HoistLive, t.reads.len);
         @memset(l.hoist_live, .{ .row = Hoists.none, .name = .none, .gen = 0 });
+        l.hoist_seen = try l.scratch.alloc(u32, t.reads.len);
+        @memset(l.hoist_seen, 0);
         // Generation 0 marks a read no lowering bound.
         if (l.hoist_gen == 0) l.hoist_gen = 1;
         return true;
@@ -7223,6 +7229,12 @@ pub const Lowerer = struct {
     /// it, a `let` item (phase 2, §31.6 as amended 2026-11-24). Each is the
     /// holder's path to the written field, read as the source writes it.
     fn placeHoists(l: *Lowerer, out: *StmtList, inst: Inst.Index, phase: u2) Allocator.Error!void {
+        return l.placeRows(out, inst, phase, false);
+    }
+
+    /// `placeHoists`, and with `once` a read this lowering bound already
+    /// is left as it is, wherever it was bound.
+    fn placeRows(l: *Lowerer, out: *StmtList, inst: Inst.Index, phase: u2, once: bool) Allocator.Error!void {
         if (!try l.hoistsReady()) return;
         const rows = l.hoist_at.get((@as(u64, inst.int()) << 2) | phase) orelse return;
         const t = .{ .reads = l.hoist_reads.? };
@@ -7232,7 +7244,10 @@ pub const Lowerer = struct {
             const g = l.hoist_groups[ri];
             const was = l.hoist_live[g];
             const pending = was.gen == l.hoist_gen and was.pending;
-            if (was.gen == l.hoist_gen and was.row != ri) continue;
+            // Reached: another placement of the read may have bound it
+            // first, and this one binds nothing (`hoistedRead` asks).
+            l.hoist_seen[ri] = l.hoist_gen;
+            if (was.gen == l.hoist_gen and (was.row != ri or (once and !pending))) continue;
             if (std.debug.runtime_safety) std.debug.assert(l.decl_index == r.decl);
             const value = try l.hoistValue(r, p);
             // A name the lambda's body already reads (#2658) is the one bound.
@@ -7243,14 +7258,13 @@ pub const Lowerer = struct {
         }
     }
 
-    /// `placeHoists` before `inst`, unless this lowering bound its rows
+    /// `placeHoists` before `inst`, but for the reads this lowering bound
     /// already: for a call compiled in place of the code it stands for
-    /// (`dataCall`), which no path of the walk may have placed.
+    /// (`dataCall`), which no path of the walk may have placed, or a path
+    /// may have placed before. A read another row bound first is bound
+    /// there, and one no row bound yet is bound here.
     fn placeHoistsOnce(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!void {
-        if (!try l.hoistsReady()) return;
-        const rows = l.hoist_at.get(@as(u64, inst.int()) << 2) orelse return;
-        for (rows.items) |ri| if (l.hoist_live[l.hoist_groups[ri]].gen == l.hoist_gen) return;
-        try l.placeHoists(out, inst, 0);
+        return l.placeRows(out, inst, 0, true);
     }
 
     /// `holder.f₁.….fₖ`, `k` the read's prefix: the BIR's own access chain
@@ -7300,8 +7314,10 @@ pub const Lowerer = struct {
         return value;
     }
 
-    /// The temporary that stands for the read `key` names, or null when
-    /// another row of the same read was bound first at a shorter prefix: its
+    /// The temporary that stands for the read `key` names — bound by this
+    /// row or by another of the same read at the same node, whichever
+    /// placement the lowering reached first — or null when another row of
+    /// the same read was bound first at a shorter prefix: its
     /// target is inside this one, and lowering this node's operand reaches
     /// it. Anything else — a read whose temporary was never placed, or one
     /// bound at a target this node's lowering would not reach — is a
@@ -7341,8 +7357,21 @@ pub const Lowerer = struct {
                 return try l.ident(n, p);
             }
             if (live.gen != l.hoist_gen) std.debug.panic("ownership: a hoisted record read is lowered before its placement (read row {d})", .{ri});
-            if (live.row == ri) return try l.ident(live.name, p);
-            if (t.reads[live.row].prefix_len >= t.reads[ri].prefix_len)
+            // The read's rows at this node are its placements, one at each
+            // write it reaches (`ownership-v3-kernel.md` §11 item 10): the
+            // first the lowering reaches binds the temporary, the first to
+            // run, and the others bind nothing. Whichever of them binds it,
+            // every one runs before the read, so each was reached by now: a
+            // placement left behind is a write before the read the
+            // temporary may not have seen, a miscompile.
+            if (live.row == ri or t.reads[live.row].prefix_len == t.reads[ri].prefix_len) {
+                if (std.debug.runtime_safety and !live.pending) for (rows.items) |rj| {
+                    if (l.hoist_groups[rj] == l.hoist_groups[ri] and l.hoist_seen[rj] != l.hoist_gen)
+                        std.debug.panic("ownership: a hoisted record read is lowered before one of its placements (read rows {d} and {d})", .{ rj, live.row });
+                };
+                return try l.ident(live.name, p);
+            }
+            if (t.reads[live.row].prefix_len > t.reads[ri].prefix_len)
                 std.debug.panic("ownership: a hoisted record read was bound at a target its lowering does not reach (read rows {d} and {d})", .{ ri, live.row });
         }
         return null;
@@ -13650,6 +13679,10 @@ pub const Lowerer = struct {
 
     fn inlineLoop(l: *Lowerer, out: *StmtList, site: Inst.Index, index: u32, exit: Loop.Exit, locals: []const u32) Allocator.Error!bool {
         var loop = try l.inlineLoopPlan(site, index, exit) orelse return false;
+        // The reads placed before the call (`ownership-v3-kernel.md` §11
+        // item 10): `tailStmts` placed a returned call's; a bound or
+        // discarded one is written here with no `expr` of the call.
+        if (exit != .@"return") try l.placeHoists(out, site, 0);
         const slots = loop.slots;
         const params = l.paramsOf(index);
         const body = l.bodyOf(index);
@@ -13960,6 +13993,10 @@ pub const Lowerer = struct {
         if (l.bir.instTag(at) == .call) if (l.inlineTarget(at)) |index| {
             if (l.inline_loops[index] and try l.boundLoop(out, at, .discard, &.{})) return;
             if (!l.inline_loops[index] and l.atomArguments(at) and !l.leavesCall(index, .discard)) {
+                // The reads placed before the call (`ownership-v3-kernel.md`
+                // §11 item 10, *a call that writes a record it was handed*):
+                // no `expr` of the call places them here.
+                try l.placeHoists(out, at, 0);
                 const bit = l.inlineBit(.discard);
                 const outer = l.inlineBegin();
                 const saved = try l.enterInline(out, at, index);

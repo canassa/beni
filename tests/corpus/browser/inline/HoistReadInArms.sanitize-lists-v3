@@ -1,0 +1,1 @@
+Each arm's model fields are read first at two placements, a call of a writer and the update that makes its argument, and the page is built with its writes in place (ownership-v3-kernel.md §11 item 10, #2810).

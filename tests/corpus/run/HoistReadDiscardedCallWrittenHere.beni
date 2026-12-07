@@ -1,0 +1,33 @@
+-- `g` is called once, so `--release` writes its body where its answer is
+-- dropped (`backend.md` §9, *A function called once is written where it
+-- is called*). `g` writes the record it is handed, `rq` itself, so `rq.a`
+-- is read before the call (`ownership-v3-kernel.md` §11 item 10), and the
+-- last line reads that temporary. The body written in place skipped the
+-- call's placement, and the release build panicked (#2810).
+import List
+import Node exposing (Program)
+import String
+
+
+type alias R =
+    a : List Int
+    b : List Int
+    n : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+g : R → R
+g q = { q | a = [] }
+
+
+h : R → R
+h rq =
+    _ = g rq
+    { rq | a = List.push rq.a 1 }
+
+
+main : Program
+main = Node.print (ints (h { a = [ 7 ], b = [ 8 ], n = 9 }).a)
