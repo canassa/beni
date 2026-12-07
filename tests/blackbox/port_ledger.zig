@@ -140,6 +140,10 @@ fn movedProblem(io: Io, arena: std.mem.Allocator, parent: []const u8, key: []con
     const fam = family(key);
     if (!std.mem.startsWith(u8, target, fam) or target.len <= fam.len or target[fam.len] != '/') return "is not in the item's own kind of fixture";
     const page = std.mem.eql(u8, fam, "corpus/browser");
+    // A directory of an old platform that is named `inline` is not browser-inline.
+    for ([_][]const u8{ "/tea/", "/dom/", "/managed/", "/gpu/", "/everywhere/", "/split/" }) |old| {
+        if (std.mem.indexOf(u8, target, old) != null) return "is under a directory of an old platform";
+    }
     const inline_dir = std.mem.indexOf(u8, target, "/inline/") != null;
     const prerender = page and std.mem.indexOf(u8, target, "/prerender/") != null;
     if (!inline_dir and !prerender) return "is not under an `inline` directory";

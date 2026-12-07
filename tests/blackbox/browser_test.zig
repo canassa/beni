@@ -421,6 +421,7 @@ test "the port ledger fails the walk on every line and every item that breaks it
     // A page's target is a transcript: this one has no golden.
     try w.write("corpus/browser/inline/Hello.beni", "");
     try w.write("corpus/emit/Plain.beni", "");
+    try w.write("corpus/browser/tea/inline/Probe.beni", "");
     try w.write("corpus/browser/ported.txt",
         \\# every way a line is wrong
         \\corpus/emit/inline/One | passes | blocked Z9
@@ -439,6 +440,7 @@ test "the port ledger fails the walk on every line and every item that breaks it
         \\corpus/emit/inline/Ten | passes | blocked D1
         \\corpus/emit/inline/Eleven | passes | retired nothing.md §1
         \\corpus/browser/tea/Hello | passes | moved corpus/browser/inline/Hello
+        \\corpus/browser/Twelve | passes | moved corpus/browser/tea/inline/Probe
         \\
     );
 
@@ -466,6 +468,7 @@ test "the port ledger fails the walk on every line and every item that breaks it
     try expectReported(broken, "corpus/browser/ported.txt:15: `corpus/emit/inline/Ten`: slice `D1` moves no fixture");
     try expectReported(broken, "corpus/browser/ported.txt:16: `corpus/emit/inline/Eleven`: `nothing.md §1` is not `<document> §<section>`");
     try expectReported(broken, "corpus/browser/ported.txt:17: `corpus/browser/tea/Hello`: the `moved` target `corpus/browser/inline/Hello` has no `.expected` golden");
+    try expectReported(broken, "corpus/browser/ported.txt:18: `corpus/browser/Twelve`: the `moved` target `corpus/browser/tea/inline/Probe` is under a directory of an old platform");
 
     // A ledger that is right: a slice that moves fixtures, a section of a
     // document that exists, a target that is an inline fixture of its own

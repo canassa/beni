@@ -331,7 +331,7 @@ ledger lines (C0). "Moves a page" means: the page is under `browser/inline/` wit
 | **E-inline** | *only if the owner takes Q1's recommendation:* v3 enforces on `browser-inline`; its ownership tokens and goldens follow; the examples' v3 refusals go to E3 lanes | Q1 | `browser-inline` builds are judged by v3 | #2813 |
 | **B7** | the playground: samples, the page's own beni on `browser-base`, the selector; `build.zig` installs Ball Machine from its moved copy | Q1 for Ball Machine | nothing of the playground names `browser-tea` | #2802 |
 | **C2** | judge the 42 pages that differ | C0 | 42 ledger lines | #2782 |
-| **C3** | own-platform pages, `flush` steps, language-rule pages, `hosted` and several-programs pages, the 4 ownership pages that are not examples | C0, Q1, Q2, Q3 | 50 ledger lines | #2783 |
+| **C3** | own-platform pages, `flush` steps, language-rule pages, `hosted` and several-programs pages, the 4 ownership pages that are not examples | C0, Q1, Q2, Q3 | 45 ledger lines | #2783 |
 | **A9, A10** | workers; WebGPU. A10 edits the lowering (a program built in a platform helper) and `browser-base`'s `Gpu.Types`, which the `browser-tea` GPU pages still use: it keeps them green in the same pull request | Q3 for A9 | `browser/managed/` and `browser/gpu/` pass on `browser-inline` | #2794, #2795 |
 | **C4** | the other fixtures of §2.3 | D3, whose amendment of `ownership-checker.md` §28.10 lands before C4 touches the clean-build check | no fixture outside `tea/` and `dom/` names the old platforms | #2784 |
 | **C5** | the dom-expressions oracle | Q5 | ported or retired | #2785 |
