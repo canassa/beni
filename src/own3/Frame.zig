@@ -13097,8 +13097,8 @@ const SrcState = struct {
     suffix: []const u64 = &.{},
     /// The answers asked: `(holder, location, result entry of the function
     /// there, the function's code and captures, the part of the holder's
-    /// answer asked below that entry, the held use, `held_level`, `whole`
-    /// and `below`)`. An
+    /// answer asked below that entry, the held use, `held_level`, and the
+    /// scope, `whole` and `below`: `scopeOf`)`. An
     /// answer that comes back to itself adds no cell (the least fixed
     /// point), and one asked again beside it is in the part that asked it
     /// first (`on`, `beside`). Two
@@ -13108,7 +13108,7 @@ const SrcState = struct {
     /// question in work is one part of the answer*): a result entry asked
     /// for two parts of the holder's answer below it reads two parts of
     /// what the holder hands (`answerSrcs`' `rel`), and is two questions.
-    seen: [24][6]u64 = undefined,
+    seen: [24][7]u64 = undefined,
     nseen: u32 = 0,
     /// Which questions of `seen` are still in work (the ones the question
     /// in work is nested in); the others were asked and finished.
@@ -13149,20 +13149,28 @@ const SrcState = struct {
     held_walk: bool = false,
     /// `part`: the holder's answer location below result entry `k` whose
     /// part of a parameter `answerSrcs` reads (`answerPart`), or `none`.
-    fn keyOf(st: *const SrcState, use: *const Use, k: u32, code: Code, part: u32) [6]u64 {
+    fn keyOf(st: *const SrcState, use: *const Use, k: u32, code: Code, part: u32) [7]u64 {
         // The code and its captures: two closures of one lambda are two functions.
         const id = std.hash.Wyhash.hash(code.id(), std.mem.asBytes(&[2]u32{ code.caps, code.ncaps }));
         // `whole` and `below` choose the entries asked (`answerOfCode`), and a
-        // question nested where the source is not deep inherits them
-        // (`FlatSink.answer`): asked first with fewer parts and met again
-        // with more, it is another question (kernel §6 rule 8, *A question in
-        // work is one part of the answer*; #2772).
-        const bits: u64 = @as(u64, @intFromBool(st.whole)) << 2 | @as(u64, @intFromBool(st.below)) << 1 | @intFromBool(st.held_level);
-        return .{ use.id, use.j, k, id, part, @as(u64, use.held) << 3 | bits };
+        // question nested where the source is not deep inherits `whole`
+        // (`FlatSink.answer`): its scope, the last word (`scopeOf`). A
+        // question asked with a scope is asked with every smaller one; met
+        // again with a larger one, it is another question (kernel §6 rule 8,
+        // *A question in work is one part of the answer*; #2772).
+        return .{ use.id, use.j, k, id, part, @as(u64, use.held) << 1 | @intFromBool(st.held_level), scopeOf(st.whole, st.below) };
     }
-    /// `old`: asked already, at place `at` of `seen`.
-    fn visit(st: *SrcState, key: [6]u64) union(enum) { new: u32, old: u32, full } {
-        for (st.seen[0..st.nseen], 0..) |x, i| if (std.mem.eql(u64, &x, &key)) return .{ .old = @intCast(i) };
+    /// The parts a question asks below its entry, ordered by inclusion: the
+    /// part asked alone (not `whole`), the parts at and below it (`whole`
+    /// and `below`), every part that meets the answer entry (`whole`). A
+    /// nested question inherits `whole` and asks no less under a larger one.
+    fn scopeOf(whole_: bool, below_: bool) u64 {
+        return if (!whole_) 0 else if (below_) 1 else 2;
+    }
+    /// `old`: asked already with a scope at least as large, at place `at`
+    /// of `seen`.
+    fn visit(st: *SrcState, key: [7]u64) union(enum) { new: u32, old: u32, full } {
+        for (st.seen[0..st.nseen], 0..) |x, i| if (std.mem.eql(u64, x[0..6], key[0..6]) and x[6] >= key[6]) return .{ .old = @intCast(i) };
         if (st.nseen == st.seen.len) return .full;
         st.seen[st.nseen] = key;
         st.on[st.nseen] = true;

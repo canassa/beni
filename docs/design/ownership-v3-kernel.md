@@ -1177,9 +1177,11 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    entry is asked for one part of the holder's answer below it, and reads the part of what the holder
    hands at the same place (`answerSrcs`, `answerPart`), so that part is part of the question. Every
    other fact the expansion of an entry reads is in its key (the use, the held use, `held_level`, and
-   `whole` and `below`, which choose the entries asked and which a question nested where its source is
-   not deep inherits: asked first for one part and met again for every part below it, it is another
-   question, *#2772*), or is set before a question nested in it (the part asked above the entry,
+   its scope, `whole` and `below`, which choose the entries asked and whose `whole` a question nested
+   where its source is not deep inherits: a question asked with a scope is asked with each smaller
+   one, and met again with a larger one it is another question, *#2772*; bench/corpus's
+   `DictExtra.filterMap` meets its callback's answer in work with a larger scope, where before it
+   read as in work and its parts below were not asked), or is set before a question nested in it (the part asked above the entry,
    `suffix`), or falls only to the lost answer (`depth`, more than 24
    answers in work), which holds every cell the question can. A question asked and finished is not asked
    again beside it (§8: a DAG of answers is read in its size), so its cells are in the part that asked
