@@ -567,7 +567,7 @@ corpus/browser/tea/VerifyQuiet | refused (G6 controls and class lists) | blocked
 corpus/browser/tea/VerifyQuietComponent | refused (G2 components and Html.map) | blocked A3
 corpus/browser/tea/ViewBranch | form-only difference; merged into inline/ViewBranch, which holds this page's source | moved corpus/browser/inline/ViewBranch
 corpus/browser/tea/WebGpuInputs | own platform, not run (layered on browser-tea or browser) | blocked A10
-corpus/browser/tea/WebSocketChat | passes (transcript only; parity net off) | blocked B2
+corpus/browser/tea/WebSocketChat | passes (transcript only; parity net off) | moved corpus/browser/inline/WebSocketChat
 corpus/browser/tea/WebSocketDirect | passes; merged into inline/WebSocketDirect, which holds this page's source | moved corpus/browser/inline/WebSocketDirect
 corpus/browser/tea/WebSocketEquality | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/tea/WebSocketFailures | passes; merged into inline/WebSocketFailures, which holds this page's source | moved corpus/browser/inline/WebSocketFailures

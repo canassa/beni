@@ -1,4 +1,4 @@
---! A chat page in beni, on the `browser-tea` platform (`boundary.md`
+--! A chat page in beni, on the `browser-inline` platform (`boundary.md`
 --! §9.11 (b)): one WebSocket to the server that served the page, held by
 --! a subscription. The page shows what the room says, and says what is
 --! typed. When the connection ends it waits, then connects again; after
