@@ -2104,7 +2104,7 @@ value shows when the attribute is dynamic, which is JavaScript's `"" + v` (`back
 `{-0}` is `0` and `{1e999}` is `Infinity`. A whole `Float` has no `.0` in an attribute, constant or
 dynamic, as in a string interpolation (`"${1e3}"` is `1000`), where `String.fromFloat` writes
 `1000.0` (Cesar's decision, 2026-12-03: a `Float` attribute keeps `"" + v`). The lowering interface
-gives the text (`numberText`, `boundary.md` §9.4.6, version 1.42).
+gives the text (`numberText`, `boundary.md` §9.4.6, version 1.46).
 
 **A quoted attribute value is a beni string whose literal text also decodes character references**,
 by §11.4's step 2 — Solid 2's rule, which decodes every JSX attribute string

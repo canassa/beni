@@ -12362,7 +12362,7 @@ written in source order, attributes and events interleaved (`language.md` Â§11
 | `For`, `Show` | Â§15.5 | Â§15.5 |
 
 *Amended 2026-12-03 (#2753).* **A number constant is baked as the text of its value**, not as its
-spelling: `numberText` of the spelling (`boundary.md` §9.4.6, version 1.42), which is the text the
+spelling: `numberText` of the spelling (`boundary.md` §9.4.6, version 1.46), which is the text the
 `int`/`float` row above writes, `"" + v`. `tabindex={0x10}` is `tabindex=16` in the template, and
 `{1e21}` is `1e+21` (`language.md` §11.5). A constant that the lowering writes with code, because
 the attribute is a `property`, is a JavaScript literal, and there the spelling stays.
@@ -13149,7 +13149,7 @@ DOM (research 36 Â§2.12, Â§5.5): the same tree, and the same template split,
   strings exactly as `dom` escapes its template (Â§15.3), raw-text elements included, so both
   lowerings produce the same characters.
 - *Amended 2026-12-03 (#2753).* **A number constant in an attribute is written as the text of its
-  value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.42): the text that
+  value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.46): the text that
   `"${n}"` gives for a dynamic `Int` or `Float` attribute. `tabindex={0x10}` is `tabindex="16"`
   (`language.md` §11.5; `run/MarkupNumberConstants`).
 - **Class and style lists** are written as the attribute's text, in entry order: the runtime's

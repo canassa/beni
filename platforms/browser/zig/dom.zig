@@ -46,7 +46,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "dom",
-    .targets = .{ .major = 1, .minor = 42 },
+    .targets = .{ .major = 1, .minor = 46 },
     // A project under Trusted Types gets built templates and its sinks
     // refused (`backend.md` §15.3, *Templates under Trusted Types*).
     .trusted_types = true,
