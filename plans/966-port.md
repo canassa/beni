@@ -33,6 +33,14 @@ request; the pages that differ, judged one by one; an independent oracle in plac
   ownership checker v3 enforce. E1–E4 run meanwhile. The examples are judged by v3 after their
   port (research 166 §5.1).
 
+Research 166 (`docs/design/research/166-ownership-v3-enforcement.md`) is not on master yet: it is
+on the branch `ownership-v2-design-review`. What this plan takes from it: §7 item 1, the order
+above; §5.1, that the examples' ownership refusals on `browser-tea` (Conduit's entry lines,
+`Tea.tableFoldl`, #2504) leave E3 and are measured again after the port; §2.10, that v3 refuses
+nothing in `browser-inline` or its 459 pages; §4.3, that after E5 the reference for ownership
+differential runs is a `--sanitize-lists` development build, with the default and `--release`
+builds compared against it.
+
 ## 2. The inventory, measured
 
 Measured on `origin/master` at `5ba76060da` (2026-12-07), Debug and ReleaseSafe `beni`, happy-dom.
@@ -81,6 +89,12 @@ mechanical change (both take `{ init, update, view }`). A transcript that differ
 again after removing empty-text and `<!---->` markers, joining a node's adjacent text children and
 sorting attributes: equal after that is *form only*. The 25 projects with a platform of their own
 were not run (group P).
+
+**What the method left out.** The run turned off the v1/v2 parity net (`-Dno-v2-parity`), which
+the gates run on every browser page and refuse to turn off. A first run with the net on flagged
+111 `tea/` copies; part of that is the copies' new paths, since `ownership-v2-known.txt` is keyed
+by path. So "passes" below means the page's transcript, not the whole gate: C1 measures again
+with the net on and adds the `ownership-v2-known.txt` lines its pages need.
 
 | Group | `tea/` | `dom/` | All | What it means |
 |---|---:|---:|---:|---|
@@ -190,15 +204,17 @@ moves loses both until D1 lands.
 |---|---:|---|---|---|
 | `browser/managed/` (`Browser.Worker` through `Browser.hosted`) | 54 | `browser` | not buildable: no `Browser.Worker`, no `hosted` | A9 (Q3) |
 | `browser/gpu/` (`tests/platforms/gpu`, which layers on `browser-tea`) | 135 | `gpu-test` | 134 of 135 fail with the platform re-based: 108 an internal error (`GpuPage.program` builds the program in a helper), 19 an in-place write of a top-level `Gpu.Types` descriptor, 6 list refusals, 1 limit | A10 |
-| `browser/prerender/`, `browser/inline/`, `browser/dedicated/` (test platform `worker`), `browser/*.beni` (`page`) | 56, 420, 44, 3 | not the old ones | — | — |
-| `emit/dom/`, `emit/release/dom/`, `emit/release/tea/` | 17, 1, 4 | `browser`, `browser-tea` | shape goldens of the lowerings that go | C4 |
+| `browser/dedicated/RealmHostedHostSafe` (its own platform layers on `browser`) | 1 | `browser` | — | A9 |
+| `browser/prerender/`, `browser/inline/`, the rest of `browser/dedicated/` (test platform `worker`), `browser/*.beni` (`page`) | 56, 419, 43, 3 | not the old ones | — | — |
+| `emit/dom/`, `emit/release/dom/`, `emit/release/tea/`, `emit/release/split/` (built for `browser`, each calls `Browser.program`) | 17, 1, 4, 3 | `browser`, `browser-tea` | shape goldens of the lowerings that go | C4 |
 | `tests/oracle/dom/` (dom-expressions' 16 client fixtures; `tests/platforms/oracle` layers on `browser`) | 16 | `browser` | `browser-inline` clones templates too (32 `cloneNode` in `emit/release/inline/`) | C5 (Q5) |
 | `writes/` (the write-set dump, "every fixture is built for `browser-tea`") | 72 files | `browser-tea` | — | C4 |
 | `build/bad/everywhere/` (`--ownership-everywhere`) | 24 | `browser-tea` | — | C4, D3 |
-| `build/bad/tea/`, `build/bad/managed/` | 1, 1 | `browser-tea`, `browser` | — | C4 |
+| `build/bad/tea/`, `build/bad/managed/`, `build/bad/WorkerDefectPrivate` (its diagnostic names `Browser.Worker`) | 1, 1, 1 | `browser-tea`, `browser` | — | C4; A9 for the last |
 | `build/bad/` projects whose platform layers on `browser-tea` (DictCommandKey, DictSubscriptionKey, SetCommandKey, SetSubscriptionKey) or `browser` (DomMarkupRestructured, DomSvgMisplaced, ExportsWithRuntimeModule, SyncPageBoundaries, TrustedTypesRaw, TrustedTypesScript, TrustedTypesSrcdoc, VocabRefusedRow), and 4 under `dedicated/` | 12 + 4 | both | — | C4 |
 | `ownership/` fixtures whose `.platform` names `browser` or `browser-tea`; `tests/pending/ownership/` | 49; 2 | both | — | C4 |
 | `tests/blackbox/ownership-v2-known.txt` | 204 lines | `browser-tea` | — | C4 |
+| the ownership registries `check_test.zig` reads: `ownership/trusted-surface.txt` (`Tea.*` rows; one pins `browser/tea/DocumentTitle.beni`), `p-sync.txt` (`Rt.*`, `Browser.Worker.listen`), `word-bodies.txt` (hashes of `Browser.program`, `hosted`, `host`, `Tea.*`) | 3 files | both | — | A9 for the worker rows; C4 for the rest, before F2 |
 | `build/bad/inline/`, `build/bad/prerender/` `.diag` goldens whose message says "build this program with `--platform=browser-tea`" | 60 | — | the text is in `inline.zig` (18 places), `Lower.zig`, `Emit.zig` | F0 |
 
 ### 2.4 Tests, scripts, the site and the skill
@@ -220,7 +236,8 @@ moves loses both until D1 lands.
   `bench/ui`, `bench/conduit`, `bench/ball-machine`, `bench/websocket/page.mjs`,
   `bench/minify/empty-page`, `bench/output-size`, `bench/runtime-coverage`, `bench/writesets`,
   `bench/s8`, `bench/playground/chrome.mjs`, `bench/ownership-everywhere.mjs`,
-  `bench/ownership-roots.mjs`, `bench/ownership-sweeps/` (the blind tests). Dated result files
+  `bench/ownership-roots.mjs`, `bench/ownership-sweeps/` (the blind tests), `bench/app-code-size`,
+  `bench/conduit-floor`, `bench/fiber`, `bench/schema-libraries`. Dated result files
   stay as they are.
 - **The site**: `examples/build-pages.mjs` builds Sternhalma, Bike Wars, Steer and Conduit with
   each `beni.json`'s platform; `zig build test-pages` loads it; `.github/workflows/ci.yml:380`
@@ -229,13 +246,24 @@ moves loses both until D1 lands.
 - **The skill** (`skills/beni/`): 9 code blocks are `platform=browser-tea` and 6
   `platform=browser`, in `SKILL.md`, `cli.md`, `lists.md`, `markdown.md`, `project.md`,
   `markup.md`, `routing.md`, `websocket.md`, `webgpu.md`, `webgpu-render.md`, `platforms.md`,
-  `prerender.md`, `workers.md`, `worker-messages.md`; `api-browser.md` and `api-browser-tea.md`
+  `prerender.md`, `workers.md`, `worker-messages.md`, and in prose `effects.md` and `pointer.md`;
+  `api-browser.md` and `api-browser-tea.md`
   are generated.
 - **The compiler**: `src/Cli.zig` (`beni new --platform=browser-tea|node`), `src/devloop/New.zig`,
   `src/js/Emit.zig`, `src/js/Lower.zig`, `src/js/Manifest.zig`, `src/writes/Writes.zig`,
   `platforms/browser/zig/dom.zig` (3 068 lines) and `Rt.beni` (2 511), `platforms/browser-tea`
   (748), `build.zig` (the playground's `browser-tea` build of `playground/src`, its sample
-  install).
+  install of `tests/corpus/browser/tea/BallMachine`), `src/resolve/CorePrivate.zig` (the
+  privilege of `Browser.Worker` and `Browser.WorkerRuntime`), and the worker modules
+  `Browser/Worker.beni`, `WorkerStream.beni`, `WorkerRuntime.beni`, `WorkerWire.beni`.
+- **CI and the README**: `ci.yml:354` (the runtime file list names `platforms/browser`), `:380`
+  (the site trigger), `:442` (`-Dcorpus=browser/managed`); `README.md:214`, `:292` (`beni new
+  --platform=browser-tea`).
+- **The normative contracts** that describe what goes: `backend.md` §15 (the `dom` lowering),
+  `boundary.md` §9 (`Browser.hosted`, several programs), `ownership-checker.md` §28.10 and §30.7
+  (the clean `browser-tea` build, records as spreads there), `playground.md`, `workers.md`, and
+  `CLAUDE.md`. Each gets a dated amendment in the slice that changes its subject (D3 amends
+  §28.10 before it moves the check; F2 and F3 amend the rest), never a renumbering.
 - **Not this plan's**: `proofs/ownership/scripts/bridge.mjs` and the bridge reports build on
   `browser-tea`. The Lean work is Jayson's; F2 names the dependency in its issue and does not edit
   it.
@@ -291,19 +319,20 @@ ledger lines (C0). "Moves a page" means: the page is under `browser/inline/` wit
 
 | Slice | What | Depends on | Done when | Issue |
 |---|---|---|---|---|
-| **C0** | the ledger `tests/corpus/browser/ported.txt` and the walker's check: every `tea/` and `dom/` page has one line, every target exists | — | the ledger holds §2.2's state | #2780 |
+| **C0** | the ledger `tests/corpus/browser/ported.txt` and the walker's check: one line for every `tea/` and `dom/` page and for every fixture and registry of §2.3 that names an old platform; every target exists | — | the ledger holds §2.2's and §2.3's state | #2780 |
 | **F0** | refusal texts stop naming `--platform=browser-tea` | — | no diagnostic names it | #2806 |
-| **C1** | move groups A and B (193 pages); one page per behaviour where a same-named inline page exists | C0 | 193 ledger lines | #2781 |
+| **C1** | move groups A and B, less the 4 example pages B1–B3 own (PointerSteer, WebSocketChat, TodoPage, TodoMVC): 189 pages; one page per behaviour where a same-named inline page exists; measured with the parity net on, adding the `ownership-v2-known.txt` lines they need | C0 | 189 ledger lines | #2781 |
 | **D1** | `--fuzz` on `browser-inline`; page and value fuzz on `browser/inline/` pages; `page_fuzz_test.zig` ported | — | every inline page is a fuzz case unless listed with a reason | #2803 |
-| **B1, B2, B3** | Steer, the chat page, the todo page | C0 | each example builds for `browser-inline`, its page moved, its test green | #2796, #2797, #2798 |
+| **B1, B2, B3** | Steer, the chat page, the todo page (and TodoMVC, the playground's copy, in B7) | C0 | each example builds for `browser-inline`, its page moved, its test green | #2796, #2797, #2798 |
 | **A1–A8** | the gaps of §3 | spec first | each gap's pages moved | §3 |
 | **B4** | Sternhalma | A1 | builds; page passes | #2799 |
 | **B5** | Bike Wars | A1, A4 | builds; page passes | #2800 |
-| **A2, B6** | `Html.Markdown`, then Conduit | A1 (A3 if Conduit needs it), Q1 | Conduit builds; `Conduit*` pages pass | #2787, #2801 |
-| **B7** | the playground: samples, the page's own beni on `browser-base`, the selector | Q1 for Ball Machine | nothing of the playground names `browser-tea` | #2802 |
+| **A2, B6** | `Html.Markdown`, then Conduit | A1 (A3 if Conduit needs it), Q1 (and E-inline if Q1 is taken as recommended) | Conduit builds; `Conduit*` pages pass | #2787, #2801 |
+| **E-inline** | *only if the owner takes Q1's recommendation:* v3 enforces on `browser-inline`; its ownership tokens and goldens follow; the examples' v3 refusals go to E3 lanes | Q1 | `browser-inline` builds are judged by v3 | #2813 |
+| **B7** | the playground: samples, the page's own beni on `browser-base`, the selector; `build.zig` installs Ball Machine from its moved copy | Q1 for Ball Machine | nothing of the playground names `browser-tea` | #2802 |
 | **C2** | judge the 42 pages that differ | C0 | 42 ledger lines | #2782 |
 | **C3** | own-platform pages, `flush` steps, language-rule pages, `hosted` and several-programs pages, the 4 ownership pages that are not examples | C0, Q1, Q2, Q3 | 50 ledger lines | #2783 |
-| **A9, A10** | workers; WebGPU | Q3 for A9 | `browser/managed/` and `browser/gpu/` pass on `browser-inline` | #2794, #2795 |
+| **A9, A10** | workers; WebGPU. A10 edits the lowering (a program built in a platform helper) and `browser-base`'s `Gpu.Types`, which the `browser-tea` GPU pages still use: it keeps them green in the same pull request | Q3 for A9 | `browser/managed/` and `browser/gpu/` pass on `browser-inline` | #2794, #2795 |
 | **C4** | the other fixtures of §2.3 | D3 for the ownership roles | no fixture outside `tea/` and `dom/` names the old platforms | #2784 |
 | **C5** | the dom-expressions oracle | Q5 | ported or retired | #2785 |
 | **D2** | the independent oracle | Q4 | it runs in the gates on every inline page | #2804 |
@@ -315,14 +344,26 @@ ledger lines (C0). "Moves a page" means: the page is under `browser/inline/` wit
 **What runs in parallel.** C0 and F0 start now and are small. After C0: C1, B1–B3, D1, D3 and C2
 are independent of each other. A1–A8 are independent in design but all edit
 `platforms/browser-inline/zig/inline.zig`: run at most two at once, and rebase often. A1 is on the
-critical path (B4, B5, A2, B6, and 34 pages). A9 and A10 touch the base and the test platforms, not
-the lowering, and run beside the A-slices. D2 starts once Q4 is decided. F1–F3 are last and in
+critical path (B4, B5, A2, B6, and 34 pages). A10 also edits `inline.zig` and counts in that
+limit; A9 touches the base and the worker modules and runs beside them. D2 starts once Q4 is
+decided. F1–F3 are last and in
 that order.
 
 **What keeps master green.** No slice deletes a `tea/` or `dom/` page or test before F2; a slice
 only adds inline coverage and ledger lines, so a failure can only be in what it adds. F2 is
-refused by C0's check while any ledger line is unresolved. An example changes its `beni.json` in
-the same pull request that moves its page and keeps `test-pages` green.
+refused by C0's check while any ledger line is unresolved, for pages and for the fixtures of §2.3
+alike. An example changes its `beni.json` in the same pull request that moves its page and keeps
+`test-pages` green.
+
+One exception to "the original stays": 7 `tea/` pages build an example's own sources through
+`_expected.sources` (BikeWars, ConduitEditor, ConduitReader, ConduitTour, PointerSteer,
+Sternhalma, TodoPage). When a B-slice changes the example so that it builds on `browser-inline`,
+that slice keeps the example building on `browser-tea` too, or retires the `tea/` page in the same
+pull request with its ledger line; it never leaves it red.
+
+**The cost.** From C1 to F2 a moved page runs twice in the gates, under `tea/` and under
+`inline/`, and from D1 its inline copy is also a fuzz case. D1 measures the gate time before and
+after and reports it against the test budget.
 
 ## 5. Decisions that are the owner's
 
@@ -334,7 +375,7 @@ E5, which makes v3 the judge, comes after #966. Under v3 Conduit has 4 refusals 
 model's lists), the todo page 1 and Ball Machine 12: research 166 §5.1 already plans "a lane per
 cause found" for these after the port. *Recommendation:* make v3 the enforcing checker on
 `browser-inline` alone, now: research 166 §2.10 measured no refusal in that platform and none of
-its 459 pages. Clear the examples' v3 refusals in E3 lanes before B6 and B7. The other way is to
+its 459 pages. That is slice E-inline (#2813); clear the examples' v3 refusals in E3 lanes before B6 and B7. The other way is to
 keep Conduit and Ball Machine on `browser-tea` until E5, which moves F2 after E5 and reverses
 part of the 2026-12-06 order.
 
