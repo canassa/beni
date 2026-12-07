@@ -84,6 +84,7 @@ fn walkerWith(w: *World, root: std.process.Child.Cwd, bless: bool) !world.Result
     try env.put("BENI_EXE", w.exe);
     try env.put("BENI_CORPUS_ROOT", try std.fmt.allocPrint(arena, "{s}/corpus", .{project}));
     try env.put("BENI_CORPUS_PART", "browser");
+    try env.put("BENI_PORT_PLAN", try std.fmt.allocPrint(arena, "{s}/plans/966-port.md", .{project}));
     try env.put("BENI_RUN_HASH_DIR", try std.fmt.allocPrint(arena, "{s}/cache", .{project}));
     try env.put("BENI_RUN_HASH_REPORT", try std.fmt.allocPrint(arena, "{s}/counts", .{project}));
     if (bless) try env.put("BENI_WRITE_EXPECTED", "1");
@@ -386,6 +387,97 @@ test "a no-value-fuzz.txt line that names no page, or gives no reason, fails the
     // └─────────────────────────────────────────┘
     // Both walks stopped before any page ran.
     try testing.expect(!w.exists("cache"));
+}
+
+/// The part of `plans/966-port.md` the port ledger reads: the first column of
+/// its slice tables, and the owner's decisions as bold headings.
+const port_plan =
+    \\| Slice | Gap |
+    \\|---|---|
+    \\| A1 | markup values |
+    \\| **C1** | move groups A and B |
+    \\| **B1, B2, B3** | the examples |
+    \\| **A1–A8** | the gaps |
+    \\
+    \\**Q2 — Several programs on one page.** Recommendation: retire it.
+    \\
+;
+
+test "the port ledger fails the walk on every line and every item that breaks its rules" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `Hello` is built for `browser-tea`, so it needs a line. The other
+    // keys name files that exist, so each bad line fails for its own reason.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try writeHello(&w);
+    try w.write("plans/966-port.md", port_plan);
+    for ([_][]const u8{ "One", "Two", "Three", "Four", "Five", "Six", "Seven" }) |name| {
+        try w.write(try std.fmt.allocPrint(w.arena.allocator(), "corpus/emit/inline/{s}.beni", .{name}), "");
+    }
+    try w.write("corpus/browser/ported.txt",
+        \\# every way a line is wrong
+        \\corpus/emit/inline/One | passes | blocked Z9
+        \\corpus/emit/inline/Two | passes | blocked C1
+        \\corpus/emit/inline/Two | passes | blocked C1
+        \\corpus/emit/inline/Three | passes | moved corpus/emit/inline/Gone
+        \\corpus/emit/inline/Four | passes | moved
+        \\corpus/emit/inline/Five | passes | moved corpus/browser/tea/Hello
+        \\corpus/emit/inline/Six | passes | retired because
+        \\corpus/emit/inline/Seven |  | blocked C1
+        \\corpus/emit/inline/Seven | passes | done C1
+        \\corpus/browser/Gone | passes | blocked C1
+        \\corpus/emit/inline/One | passes | blocked
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const broken = try walker(&w);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectExit(1, broken);
+    try expectReported(broken, "corpus/browser/ported.txt:2: `corpus/emit/inline/One`: `Z9` is not a slice of plans/966-port.md");
+    try expectReported(broken, "corpus/browser/ported.txt:4: `corpus/emit/inline/Two` is already on line 3");
+    try expectReported(broken, "corpus/browser/ported.txt:5: `corpus/emit/inline/Three`: the `moved` target `corpus/emit/inline/Gone` does not exist");
+    try expectReported(broken, "corpus/browser/ported.txt:6: `corpus/emit/inline/Four`: `moved` names nothing");
+    try expectReported(broken, "corpus/browser/ported.txt:7: `corpus/emit/inline/Five`: the `moved` target `corpus/browser/tea/Hello` is not a browser-inline fixture");
+    try expectReported(broken, "corpus/browser/ported.txt:8: `corpus/emit/inline/Six`: `because` is neither a decision");
+    try expectReported(broken, "corpus/browser/ported.txt:9: `corpus/emit/inline/Seven`: a line is `<key> | <state> | <status> <reference>`");
+    try expectReported(broken, "corpus/browser/ported.txt:10: `corpus/emit/inline/Seven`: the status is `moved`, `blocked` or `retired`, not `done`");
+    try expectReported(broken, "corpus/browser/ported.txt:11: `corpus/browser/Gone` names nothing");
+    try expectReported(broken, "corpus/browser/ported.txt:12: `corpus/emit/inline/One` is already on line 2");
+    try expectReported(broken, "corpus/browser/ported.txt: `corpus/browser/tea/Hello` has no line");
+
+    // A line that is right: a slice of the plan, a decision, a section, a
+    // target that exists and is inline. A page with no line is the only
+    // problem left, and then the page runs.
+    try w.write("corpus/browser/ported.txt",
+        \\corpus/browser/tea/Hello | passes | blocked C1
+        \\corpus/emit/inline/One | passes | blocked B2
+        \\corpus/emit/inline/Two | passes | blocked A5
+        \\corpus/emit/inline/Three | passes | retired Q2
+        \\corpus/emit/inline/Four | passes | retired browser-inline.md §1
+        \\corpus/emit/inline/Five | passes | moved corpus/emit/inline/Six
+        \\
+    );
+    const kept = try walker(&w);
+    try expectExit(0, kept);
+    try w.write("corpus/browser/ported.txt", "corpus/emit/inline/One | passes | blocked B2\n");
+    const missing = try walker(&w);
+    try expectExit(1, missing);
+    try expectReported(missing, "corpus/browser/ported.txt: `corpus/browser/tea/Hello` has no line");
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    // Only the walk whose ledger held up ran the page: its three digests
+    // and its value fuzz's.
+    try testing.expectEqual(4, (try digests(&w)).len);
 }
 
 test "a malformed step fails the case before the page loads" {

@@ -319,7 +319,7 @@ ledger lines (C0). "Moves a page" means: the page is under `browser/inline/` wit
 
 | Slice | What | Depends on | Done when | Issue |
 |---|---|---|---|---|
-| **C0** | the ledger `tests/corpus/browser/ported.txt` and the walker's check: one line for every `tea/` and `dom/` page and for every fixture and registry of §2.3 that names an old platform, with a status: `moved` (names the target, which must exist), `blocked` (names the slice that moves it) or `retired` (names the decision or section that retires it); the walker fails on a page or fixture with no line | — | the ledger holds §2.2's and §2.3's state | #2780 |
+| **C0** | the ledger `tests/corpus/browser/ported.txt` and the walker's check: one line for every `tea/` and `dom/` page and for every fixture and registry of §2.3 that names an old platform, with a status: `moved` (names the target, which must exist), `blocked` (names the slice that moves it) or `retired` (names the decision or section that retires it); the walker fails on a page or fixture with no line (the format and the check: `tests/corpus/README.md`, *The port ledger*) | — | the ledger holds §2.2's and §2.3's state | #2780 |
 | **F0** | refusal texts stop naming `--platform=browser-tea` | — | no diagnostic names it | #2806 |
 | **C1** | move groups A and B, less the 4 example pages B1–B3 own (PointerSteer, WebSocketChat, TodoPage, TodoMVC): 189 pages; one page per behaviour where a same-named inline page exists; measured with the parity net on, adding the `ownership-v2-known.txt` lines they need | C0 | 189 ledger lines | #2781 |
 | **D1** | `--fuzz` on `browser-inline`; page and value fuzz on `browser/inline/` pages; `page_fuzz_test.zig` ported | — | every inline page is a fuzz case unless listed with a reason | #2803 |
