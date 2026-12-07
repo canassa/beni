@@ -8113,7 +8113,51 @@ fn checkEmpty(f: *Frame, v: Val, place: PlaceId, e: u32) Error!void {
         defer f.loud(q);
         _ = try f.leavesOwn(v, &.{k}, &tmp);
     }
-    if (tmp.items.len != 0) std.debug.panic("own3: result location {d} of a contract has no source, and the wide entry {d} above it holds {d} cells (kernel §3.4)", .{ e, k, tmp.items.len });
+    // The atoms are names; a cell is what a name stands for, as `finish` reads
+    // it (`atomSrcsIn`). A new name of no old cell (a `version` whose run is
+    // empty: a fold's accumulator that started empty and stayed so, read
+    // through a generalised local) names none, and its location is empty by
+    // the same fact as the result's (#2773).
+    const cells = try f.atomCells(tmp.items);
+    if (cells != 0) std.debug.panic("own3: result location {d} of a contract has no source, and the wide entry {d} above it holds {d} cells (kernel §3.4)", .{ e, k, cells });
+}
+
+/// How many of `atoms` stand for a cell, by `atomSrcsIn`'s reading: an atom
+/// of a root outside, of a parameter, a capture or an answer, a fresh one,
+/// and a local's own or derived entry each name one; a `version`'s or a
+/// `taken` entry's own name stands for the cells of its run, and an `alias`
+/// for none of its own (its run is in the list beside it, `rootLeaves`). It
+/// builds and counts nothing (kernel §9): a check's reading.
+fn atomCells(f: *Frame, atoms: []const Atom) Error!usize {
+    var stack: std.ArrayList(Atom) = .empty;
+    defer stack.deinit(f.gpa);
+    var seen: std.AutoHashMapUnmanaged([2]u32, void) = .empty;
+    defer seen.deinit(f.gpa);
+    var n: usize = 0;
+    for (atoms) |a0| {
+        stack.clearRetainingCapacity();
+        seen.clearRetainingCapacity();
+        try stack.append(f.gpa, a0);
+        const named = while (stack.pop()) |x| {
+            const r = f.roots.items[x.root];
+            switch (r.kind) {
+                .outside, .param, .capture, .answer, .fresh => break true,
+                .local => {
+                    const ent = f.rents.items[r.ent + x.e];
+                    switch (ent.kind) {
+                        .own, .derived => break true,
+                        .alias => {},
+                        .taken, .version => {
+                            if ((try seen.getOrPut(f.gpa, .{ x.root, x.e })).found_existing) continue;
+                            try stack.appendSlice(f.gpa, f.atoms.items[ent.start..][0..ent.len]);
+                        },
+                    }
+                },
+            }
+        } else false;
+        if (named) n += 1;
+    }
+    return n;
 }
 
 /// What atom `a` is for a contract: a parameter location, a named fresh

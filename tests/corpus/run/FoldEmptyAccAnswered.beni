@@ -1,0 +1,71 @@
+-- A function answers, through a name, a fold's (or `Ref.modify`'s) result
+-- whose accumulator starts empty and stays empty, at a type with a level
+-- below the list. The name's type is generalised (`∀a. List a`), so the
+-- function's answer is read at a type with more locations than the name's
+-- own; the level below holds no cell, and safe builds of v3 panicked in
+-- `checkEmpty`, counting the new name of the accumulator's empty level as a
+-- cell (ownership-v3-kernel.md §3.4, §9; #2773). Each bare list answered is
+-- then written in place, which v3 accepts: the answer is the function's own.
+import Dict
+import List
+import Node exposing (Program)
+import Ref
+import String
+
+
+type alias R =
+    xs : List Int
+
+
+nested : Int → List (List Int)
+nested n =
+    v = List.foldl [ 1, n ] [] λx s → s
+    v
+
+
+records : Int → List R
+records n =
+    v = List.foldr [ n ] [] λx s → if x > 9 then [] else s
+    v
+
+
+paired : Int → List (List Int) × Int
+paired n =
+    ( v, k ) = ( List.foldl [ n ] [] λx s → s, 1 )
+    ( v, k )
+
+
+held : Int → { ys : List (List Int) }
+held n =
+    v = List.foldl [ n ] [] λx s → s
+    { ys = v }
+
+
+keyed : Int → List (List Int)
+keyed n =
+    v = Dict.foldl (Dict.fromList [ ( n, n ) ]) [] λk x s → s
+    v
+
+
+modified : Int → List (List Int)
+modified n =
+    v = Ref.modify (Ref.make []) λo → ( o, o )
+    v
+
+
+main : Program
+main =
+    a = List.push (nested 1) [ 1 ]
+    b = List.push (records 2) { xs = [ 2 ] }
+    ( c, k ) = paired 3
+    d = held 4
+    g = List.push (keyed 5) [ 5 ]
+    f = List.push (modified 6) [ 6 ]
+    Node.printLines
+        [ String.fromInt (List.length a)
+        , String.fromInt (List.length b)
+        , String.fromInt (List.length c + k)
+        , String.fromInt (List.length d.ys)
+        , String.fromInt (List.length g)
+        , String.fromInt (List.length f)
+        ]

@@ -13449,3 +13449,5 @@ tests/corpus/run/RenewPathsAnswer Main 29:5 #2 :: value <lambda> :: absent :: re
 tests/corpus/run/RenewPathsAnswer Main 30:24 #0 :: List.push c :: rejected :: accepted  v1 refuses the write of a cell's contents; v2 follows the cell (§2.11, cells; #2771)
 tests/corpus/run/RenewPathsAnswer Main 30:5 #0 :: Ref.update r2◆ :: absent :: accepted  v1 makes no demand of a cell's contents or of a function a callee stores in one; v2 judges it (§2.11, cells; #2771)
 tests/corpus/run/RenewPathsAnswer Main 30:5 #1 :: Ref.update r2◆ :: absent :: accepted  v1 makes no demand of a cell's contents or of a function a callee stores in one; v2 judges it (§2.11, cells; #2771)
+tests/corpus/run/FoldEmptyAccAnswered.beni FoldEmptyAccAnswered 52:9 #0 :: Ref.modify <call>◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
+tests/corpus/run/FoldEmptyAccAnswered.beni FoldEmptyAccAnswered 52:21 #0 :: Ref.make <literal> :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
