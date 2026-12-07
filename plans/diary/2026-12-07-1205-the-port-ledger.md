@@ -13,7 +13,7 @@ and §2.3's measurement. The corpus walker checks the ledger first in its `brows
 (`portLedger` in `corpus_test.zig`, the rules in `port_ledger.zig`): an item with no line, a
 line that names no path, a missing state or reference, a `moved` target that does not exist or
 is not an inline fixture, a `blocked` slice that is not in the plan's tables, a `retired` line
-with no `Q<n>` or section, a key twice. A world test in `browser_test.zig` shows each failure;
+with no section of a document, a key twice. A world test in `browser_test.zig` shows each failure;
 the real ledger was also broken on purpose six ways and the walk failed each time.
 `tests/corpus/README.md` documents the format.
 
@@ -28,3 +28,14 @@ the real ledger was also broken on purpose six ways and the walk failed each tim
   four language-rule pages, 3 flush steps, 20 other own-platform pages); §4 says 50.
 - `-Dtest-filter` also filters the walker binary the black-box harness spawns, so a filtered
   `test-blackbox-browser` fails a world test that spawns it with "found 0": run those unfiltered.
+
+**After the review.** An adversarial reviewer found that the first version did not do what its
+header said. Fixed: a `blocked` line whose item is gone fails (before, F2 could delete the page
+and the line together and pass); `moved` needs a fixture of the item's own kind under `inline`
+(a page's also with its `.expected`), no `..`; `blocked` refuses the slices that move nothing;
+`retired` names a section of a file that exists, and `Q<n>` is out because the plan's Q1-Q6 are
+open questions, not decisions; project fixtures and `build/` diagnostics of `tests/pending/` are
+items; an unreadable platform manifest fails the walk instead of counting as "not old"; a
+platform is also named by its manifest's `name`; `.platform` is split as the walker splits it;
+the build pins `BENI_PORT_PLAN`. The plan counts the three `TrustedTypes` refusals in A8 and the
+four `dedicated/` ones in A9 (§3) and in C4 (§2.3): the ledger takes §3.

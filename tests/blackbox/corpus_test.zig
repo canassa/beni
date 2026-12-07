@@ -665,23 +665,31 @@ fn chainLists(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8,
 /// Whether the platform chain `spelling` names `browser` or `browser-tea`
 /// anywhere, as `chainLists` walks it: the two platforms #966 retires, and
 /// every test platform layered on either (`tests/platforms/gpu`, `oracle`).
-/// A manifest that cannot be read names neither.
-fn chainNamesOld(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8, depth: u32) bool {
-    if (depth > 32) return false;
+/// A platform is named by its spelling or by the `name` of its manifest, so
+/// a chain written as a path to `platforms/browser` is found too. A manifest
+/// that cannot be read is an error, never a platform that names neither.
+fn chainNamesOld(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8, depth: u32) !bool {
+    if (depth > 32) return error.PlatformChainTooDeep;
     if (std.mem.eql(u8, spelling, "browser") or std.mem.eql(u8, spelling, "browser-tea")) return true;
-    const shipped = std.fs.path.join(arena, &.{ "platforms", spelling }) catch return false;
-    const embedded = std.mem.indexOfScalar(u8, spelling, '/') == null and blk: {
-        const manifest = std.fs.path.join(arena, &.{ shipped, "beni.json" }) catch return false;
-        break :blk if (Io.Dir.cwd().statFile(testing.io, manifest, .{})) |_| true else |_| false;
+    const shipped = try std.fs.path.join(arena, &.{ "platforms", spelling });
+    const embedded = std.mem.indexOfScalar(u8, spelling, '/') == null and
+        if (Io.Dir.cwd().statFile(testing.io, try std.fs.path.join(arena, &.{ shipped, "beni.json" }), .{})) |_| true else |_| false;
+    const root = if (embedded) shipped else if (from) |f| try std.fs.path.join(arena, &.{ f, spelling }) else spelling;
+    const path = try std.fs.path.join(arena, &.{ root, "beni.json" });
+    const bytes = Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(64 * 1024)) catch |err| {
+        std.debug.print("the port ledger cannot read the platform manifest {s}: {t}\n", .{ path, err });
+        return err;
     };
-    const root = if (embedded) shipped else if (from) |f| std.fs.path.join(arena, &.{ f, spelling }) catch return false else spelling;
-    const path = std.fs.path.join(arena, &.{ root, "beni.json" }) catch return false;
-    const bytes = Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(64 * 1024)) catch return false;
     const manifest = std.json.parseFromSliceLeaky(struct {
+        name: []const u8 = "",
         platforms: []const []const u8 = &.{},
-    }, arena, bytes, .{ .ignore_unknown_fields = true }) catch return false;
+    }, arena, bytes, .{ .ignore_unknown_fields = true }) catch |err| {
+        std.debug.print("the port ledger cannot parse the platform manifest {s}: {t}\n", .{ path, err });
+        return err;
+    };
+    if (std.mem.eql(u8, manifest.name, "browser") or std.mem.eql(u8, manifest.name, "browser-tea")) return true;
     for (manifest.platforms) |dep| {
-        if (chainNamesOld(arena, dep, root, depth + 1)) return true;
+        if (try chainNamesOld(arena, dep, root, depth + 1)) return true;
     }
     return false;
 }
@@ -704,6 +712,18 @@ fn portKey(arena: std.mem.Allocator, cfg: *const Config, fixture: Fixture) ![]co
     return stem[@min(stem.len, parent.len + 1)..];
 }
 
+/// Whether the `.platform` file text of an ownership fixture has a token
+/// whose platform names an old one: tokens are split as the walker splits
+/// them, and a token's `+everywhere` is not part of the platform.
+fn platformFileNamesOld(arena: std.mem.Allocator, text: []const u8) !bool {
+    var tokens = std.mem.tokenizeAny(u8, text, " \t\r\n");
+    while (tokens.next()) |token| {
+        const spelling = token[0 .. std.mem.indexOfScalar(u8, token, '+') orelse token.len];
+        if (spelling.len != 0 and try chainNamesOld(arena, spelling, null, 0)) return true;
+    }
+    return false;
+}
+
 /// Whether `fixture` is built for, or layered on, `browser` or `browser-tea`:
 /// the platform its directory names, its own `platform/`, an ownership
 /// fixture's `.platform` file, or any `writes/` fixture (the write-set dump
@@ -711,21 +731,65 @@ fn portKey(arena: std.mem.Allocator, cfg: *const Config, fixture: Fixture) ![]co
 fn namesOldPlatform(arena: std.mem.Allocator, kind: Kind, fixture: Fixture) !bool {
     if (kind == .writes) return true;
     if (fixture.platform) |p| {
-        if (p.len != 0 and chainNamesOld(arena, p, null, 0)) return true;
+        if (p.len != 0 and try chainNamesOld(arena, p, null, 0)) return true;
     }
     if (fixture.project) {
         const own = try std.fs.path.join(arena, &.{ fixture.dir, fixture.name, "platform" });
-        if (chainNamesOld(arena, own, null, 0)) return true;
+        // A project with no `platform/` is built for the kind's own.
+        if (Io.Dir.cwd().statFile(testing.io, own, .{})) |_| {
+            if (try chainNamesOld(arena, own, null, 0)) return true;
+        } else |_| {}
     }
     if (kind == .ownership) {
-        const text = Io.Dir.cwd().readFileAlloc(testing.io, try fixtureGoldenPath(arena, fixture, "platform"), arena, .limited(4096)) catch return false;
-        var lines = std.mem.tokenizeAny(u8, text, "\r\n");
-        while (lines.next()) |line| {
-            const spelling = std.mem.trim(u8, line[0 .. std.mem.indexOfScalar(u8, line, '+') orelse line.len], " ");
-            if (spelling.len != 0 and chainNamesOld(arena, spelling, null, 0)) return true;
-        }
+        const text = Io.Dir.cwd().readFileAlloc(testing.io, try fixtureGoldenPath(arena, fixture, "platform"), arena, .limited(4096)) catch |err| switch (err) {
+            error.FileNotFound => return false,
+            else => return err,
+        };
+        if (try platformFileNamesOld(arena, text)) return true;
     }
     return false;
+}
+
+/// Whether a build diagnostic golden names an old platform in its text: it
+/// tells a developer to build for `browser-tea` (F0 changes it), or names
+/// `Browser.Worker`, a module of `browser` (A9).
+fn diagNamesOld(text: []const u8) bool {
+    return std.mem.indexOf(u8, text, "browser-tea") != null or std.mem.indexOf(u8, text, "Browser.Worker") != null;
+}
+
+/// `tests/pending/`'s fixtures that name an old platform, appended by key:
+/// every ownership fixture, file or project, read on one, and every
+/// `build/` diagnostic golden that names one in its text.
+fn pendingPortItems(arena: std.mem.Allocator, parent: []const u8, items: *std.ArrayList([]const u8)) !void {
+    const ownership_path = try std.fs.path.join(arena, &.{ parent, "pending", "ownership" });
+    if (Io.Dir.cwd().openDir(testing.io, ownership_path, .{ .iterate = true })) |opened| {
+        var dir = opened;
+        defer dir.close(testing.io);
+        var it = dir.iterate();
+        while (try it.next(testing.io)) |entry| {
+            const project = entry.kind == .directory;
+            if (!project and !(entry.kind == .file and std.mem.endsWith(u8, entry.name, ".beni"))) continue;
+            const fixture: Fixture = .{ .dir = ownership_path, .name = try arena.dupe(u8, entry.name), .core = false, .project = project };
+            if (!try namesOldPlatform(arena, .ownership, fixture)) continue;
+            const stem = if (project) entry.name else entry.name[0 .. entry.name.len - ".beni".len];
+            try items.append(arena, try std.fmt.allocPrint(arena, "pending/ownership/{s}", .{stem}));
+        }
+    } else |_| {}
+    const build_path = try std.fs.path.join(arena, &.{ parent, "pending", "build" });
+    if (Io.Dir.cwd().openDir(testing.io, build_path, .{ .iterate = true })) |opened| {
+        var dir = opened;
+        defer dir.close(testing.io);
+        var walk_it = try dir.walk(arena);
+        while (try walk_it.next(testing.io)) |entry| {
+            if (entry.kind != .file or !std.mem.endsWith(u8, entry.path, ".diag")) continue;
+            const text = try dir.readFileAlloc(testing.io, entry.path, arena, .limited(world.max_stream_bytes));
+            if (!diagNamesOld(text)) continue;
+            // `<fixture>/_expected.diag` (a project) or `<fixture>.diag`.
+            const without = entry.path[0 .. entry.path.len - ".diag".len];
+            const stem = if (std.mem.endsWith(u8, without, "/_expected")) without[0 .. without.len - "/_expected".len] else without;
+            try items.append(arena, try std.fmt.allocPrint(arena, "pending/build/{s}", .{stem}));
+        }
+    } else |_| {}
 }
 
 /// The port ledger (`plans/966-port.md` §4, C0; `port_ledger.zig`): every
@@ -757,12 +821,10 @@ fn portLedger(arena: std.mem.Allocator, cfg: *const Config) !void {
             // A page's value-fuzz case is the same page.
             if (fixture.values or fixture.release_case) continue;
             var old = try namesOldPlatform(arena, kind, fixture);
-            // `build/bad/` goldens that tell a developer to build for
-            // `browser-tea` (F0), or that name `Browser.Worker`, a module
-            // of `browser` (A9).
+            // `build/bad/` goldens that name an old platform in their text.
             if (!old and kind == .build_bad) {
                 const diag = Io.Dir.cwd().readFileAlloc(testing.io, try fixtureGoldenPath(arena, fixture, "diag"), arena, .limited(world.max_stream_bytes)) catch "";
-                old = std.mem.indexOf(u8, diag, "browser-tea") != null or std.mem.indexOf(u8, diag, "Browser.Worker") != null;
+                old = diagNamesOld(diag);
             }
             if (old) try items.append(arena, try portKey(arena, cfg, fixture));
         }
@@ -771,21 +833,8 @@ fn portLedger(arena: std.mem.Allocator, cfg: *const Config) !void {
         const path = try std.fs.path.join(arena, &.{ parent, key });
         if (Io.Dir.cwd().statFile(testing.io, path, .{})) |_| try items.append(arena, key) else |_| {}
     }
-    // `tests/pending/ownership/` and `tests/oracle/dom/`, beside the root.
-    const pending_path = try std.fs.path.join(arena, &.{ parent, "pending", "ownership" });
-    if (Io.Dir.cwd().openDir(testing.io, pending_path, .{ .iterate = true })) |opened| {
-        var dir = opened;
-        defer dir.close(testing.io);
-        var it = dir.iterate();
-        while (try it.next(testing.io)) |entry| {
-            if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".beni")) continue;
-            const stem = entry.name[0 .. entry.name.len - ".beni".len];
-            const fixture: Fixture = .{ .dir = pending_path, .name = entry.name, .core = false };
-            if (try namesOldPlatform(arena, .ownership, fixture)) {
-                try items.append(arena, try std.fmt.allocPrint(arena, "pending/ownership/{s}", .{stem}));
-            }
-        }
-    } else |_| {}
+    // `tests/pending/` and `tests/oracle/dom/`, beside the root.
+    try pendingPortItems(arena, parent, &items);
     const oracle_path = try std.fs.path.join(arena, &.{ parent, "oracle", "dom" });
     if (Io.Dir.cwd().openDir(testing.io, oracle_path, .{ .iterate = true })) |opened| {
         var dir = opened;
@@ -801,6 +850,7 @@ fn portLedger(arena: std.mem.Allocator, cfg: *const Config) !void {
         .ledger = ledger,
         .plan = plan,
         .parent = parent,
+        .repo = std.fs.path.dirname(std.fs.path.dirname(plan_path) orelse ".") orelse ".",
         .items = items.items,
     });
     if (problems != 0) {
