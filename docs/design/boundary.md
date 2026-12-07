@@ -7671,7 +7671,7 @@ session per accepted upgrade in the order the upgrades arrive, as it starts requ
 #571). A page and a server that are both beni talk through a real WebSocket in one test:
 
 - **The example.** `examples/chat/` holds three directories, as `examples/todo/` does: `shared/`,
-  `server/` (`node`) and `page/` (`browser-tea`). `shared/Chat.beni` is the protocol: the events and
+  `server/` (`node`) and `page/` (`browser-inline`). `shared/Chat.beni` is the protocol: the events and
   their lines, and `tell`, which writes an event with `WebSocket.write`. It names only the handle
   operations that every platform shares (the amendment's item 1), so the page's build and the
   server's build check it, each on its own platform. The server serves the page's build and
