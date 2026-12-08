@@ -7671,7 +7671,7 @@ test "ownership v3: a function that writes 1 000 parts of a parameter is judged"
     // million units where one declaration may do 33.5 million (#2534). A
     // later read of a part of a parameter is settled by the test of the
     // write's atoms of that parameter, with no walk (kernel §8): 12 units
-    // and that test, and 6 more for the entry of a masked read. The walk
+    // and that test, and 8 more for the entry of a masked read. The walk
     // needs 19.7 million units.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -7743,7 +7743,7 @@ test "ownership v3: each entry of a masked later read counts against the budget"
     // parameter 25 times to `g`, which reads 1 000 other fields: each of
     // the 3 000 pairs of a push and such a call is a masked later read of
     // 2 000 entries, 6 million tests. The pair is settled with no walk
-    // (kernel §8), and each entry that it tests is 6 units and the test:
+    // (kernel §8), and each entry that it tests is 8 units and the test:
     // 58.7 million units, where one declaration may do 33.5 million. With
     // no price for an entry the walk counted 22 million, and a module of such
     // functions spent its cap in 3 times the time that the cap is sized for

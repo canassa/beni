@@ -2174,9 +2174,9 @@ paths:
     calls made 13 500 such pairs, 0.86 million units at two steps each, and with the three rules of
     #2535 the walk of its caller needs 1.4 million units and earns 2.19 million.
   - **12 units** where the write has an atom of the read's root, and for a masked read, which counts
-    **6 units more for each entry** of its mask that is tested (#2534, the owner's decision of
+    **8 units more for each entry** of its mask that is tested (#2534, the owner's decision of
     2026-11-28: *make the pair cheaper, and keep the units proportional to the work*). The 12 and the
-    6 are measures against the module's cap, which is sized for about 1.6 s of work on the gates'
+    8 are measures against the module's cap, which is sized for about 1.6 s of work on the gates'
     compiler (12 ns for a unit). A module of functions that each push onto 1 000 list fields of a
     parameter spends that cap on such pairs: with 8 units for a pair it took 1.8 to 1.9 s on that
     compiler, and with 12 it takes 1.3 to 1.5 s (ReleaseFast: 0.19 to 0.22 s). A walk at the cap of
@@ -2184,8 +2184,9 @@ paths:
     when such a pair was two steps and more. With no price for an entry, a masked read of 2 000
     entries cost 3 units for each where the walk counted 35, and a module of five functions that
     hand a record of 1 000 read fields to a reader 25 times after 180 pushes spent the cap in 0.7 s
-    on ReleaseFast (the review of PR #2754); with 4 units for an entry a module of such functions
-    took 1.8 s on the gates' compiler.
+    on ReleaseFast (the review of PR #2754). A module of such functions took 1.8 s on the gates'
+    compiler with 4 units for an entry and 1.6 s with 6; with 8 it takes what the pairs of a read
+    whole take.
   - **what the walk counted** where the read reaches a cell of the write: a step for the pair, and a
     step for the walk of a read whole or for each entry of a masked read that was tested. Nothing
     but those steps counts the work that follows such a pair, where the read is read first (§11;

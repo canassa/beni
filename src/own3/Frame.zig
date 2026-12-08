@@ -3360,10 +3360,11 @@ const settled_pair_units = 12;
 /// The units of each entry of a masked read that `useSettled` tests,
 /// beside what the test counts (kernel §8): a measure, as
 /// `settled_pair_units` is. A module of functions that each hand a record
-/// of 1 000 read fields to a reader 25 times after 80 pushes took 1.8 s on
-/// the gates' compiler with 4 units for an entry. The walk counted a step
-/// for each entry.
-const settled_entry_units = 6;
+/// of 1 000 read fields to a reader 25 times after some pushes spends the
+/// module's cap on such entries: 1.8 s on the gates' compiler with 4 units
+/// for an entry, 1.6 s with 6. With 8 it is the time that the cap takes
+/// for the pairs of a read whole. The walk counted a step for each entry.
+const settled_entry_units = 8;
 
 /// What a settled pair that reaches counts more, so that it counts what the
 /// walk of it did (kernel §8): a step for the pair, and a step for the walk
