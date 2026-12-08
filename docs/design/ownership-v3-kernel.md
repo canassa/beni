@@ -2696,8 +2696,9 @@ paths:
   `Frame.shareEach`; #2567). In a group that is tested in pairs, an atom cost one unit for each atom of
   its group, also where no pair of them could be one cell. Two sets of such pairs are known with no
   comparison. First: with a selection of runs (`deriveLinear` with a callee's claim tests only a pair
-  with an answer of a function parameter), a pair counts only when one of its runs is selected. Where
-  no run is selected, the test answers no and counts no unit, not the lookup of each atom either.
+  with an answer of a function parameter, or with an entry that is one of two at one wide entry of
+  the callee's result, §3.4), a pair counts only when one of its runs is selected. Where no run is
+  selected, the test answers no and counts no unit, not the lookup of each atom either.
   Second: two atoms that were read last through two entries of one root that holds each cell once are
   two cells (`via2Apart`, §4.4, *Two readings through a later root*). A group keeps the atoms of the
   first such root among its atoms (its *part atoms*) apart from its other atoms, with the set of the
@@ -2708,7 +2709,12 @@ paths:
   still compared are compared in the same order, and a group of more than 32 atoms has its tables, as
   before. No pair that is left out is one cell, so each answer is the answer as before, and no test
   counts more units than before: a declaration that was judged is judged, and a limit can become the
-  verdict that the checker reaches with more room. A safe build runs the test of each atom against
+  verdict that the checker reaches with more room. One bound gets smaller with the units, so this
+  has one exception in principle: a walk holds no more items than its units and 2^20 (*What a walk
+  holds grows no faster than the work it counts*, below, #2599). The duplicate test makes no item,
+  so the change takes units only from work that holds nothing; a walk whose items were covered only
+  by the units of those comparisons would pass that bound now. Over the ownership roots the most a
+  walk holds is 0.21 of what it may, and no root's dump changed. A safe build runs the test of each atom against
   each atom of its group again, for the first 16 sets of a module that have more than 64 atoms and
   each 16th after them, and stops where the answer is another or the units are more
   (`checkShareCuts`, §9); a set of at most 64 atoms is tested by every pair of runs, with the pairs
