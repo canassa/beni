@@ -516,18 +516,23 @@ is_lambda: bool,
 code_inst: u32,
 /// The body the frame walks (`walkBody`), for the hoist test (`hoistRow`).
 body_root: u32 = none,
-/// The parent of each instruction of the body, made when a hoist is first asked for.
+/// The parent of each instruction of the body, made when a hoist is first
+/// asked for: a column of the declaration's own instructions, from `col_lo`
+/// (`parentOf`). Each frame that asks makes one, so it is not as long as
+/// the module (#2769).
 parents: []u32 = &.{},
 parents_made: bool = false,
+/// The instruction of the first entry of `parents` and of `places`.
+col_lo: u32 = 0,
 /// The first place of each instruction of the body among the operands of
-/// its parent, made with `parents` (`ensureParents`): a column of the
-/// declaration's own instructions, from `d.inst_start` (`placeSlot`), and
-/// no item that the walk holds (`quiet_parts`). Each frame that asks for
-/// the parents makes one, so it is not as long as the module.
+/// its parent, made with `parents` (`ensureParents`) and as long as it, and
+/// no item that the walk holds (`quiet_parts`).
 places: []u32 = &.{},
 /// Safe builds: the answers of `runsBefore` that were found again by the
 /// scan of the operands that the column replaces.
 runs_before_checked: u32 = 0,
+/// Safe builds: the same for the answers of `boundBefore`.
+bound_before_checked: u32 = 0,
 own_params: u32 = 0,
 depth: u32 = 0,
 failed: bool = false,
@@ -4930,9 +4935,13 @@ fn ensureParents(f: *Frame) Error!bool {
     if (f.body_root == none) return false;
     if (f.parents_made) return true;
     f.parents_made = true;
-    f.parents = try f.gpa.alloc(u32, bir.insts.len);
+    // The two columns are as long as the declaration's own instructions. A
+    // column of the module's instructions for each frame that asks cost
+    // frames × module, with nothing counted (#2769).
+    f.col_lo = f.d.inst_start.int();
+    f.parents = try f.gpa.alloc(u32, f.d.inst_end.int() - f.d.inst_start.int());
     @memset(f.parents, none);
-    f.places = try f.gpa.alloc(u32, f.d.inst_end.int() - f.d.inst_start.int());
+    f.places = try f.gpa.alloc(u32, f.parents.len);
     @memset(f.places, none);
     var stack: std.ArrayList(u32) = .empty;
     defer stack.deinit(f.gpa);
@@ -4948,18 +4957,49 @@ fn ensureParents(f: *Frame) Error!bool {
         kids.clearRetainingCapacity();
         try bir.operands(f.gpa, @fromBackingInt(n), &kids);
         for (kids.items, 0..) |k, i| {
-            if (k.int() < f.parents.len) {
+            if (k.int() < bir.insts.len) {
+                // An operand outside the declaration's own instructions
+                // gets its entry too: the columns grow to hold it.
+                const at = f.colSlot(k.int()) orelse try f.colGrow(k.int());
                 // The first place of `k` among the operands of its parent:
                 // a second place below the same parent keeps the first.
-                if (f.parents[k.int()] != n) if (f.placeSlot(k.int())) |slot| {
-                    slot.* = @intCast(i);
-                };
-                f.parents[k.int()] = n;
+                if (f.parents[at] != n) f.places[at] = @intCast(i);
+                f.parents[at] = n;
             }
             try stack.append(f.gpa, k.int());
         }
     }
     return true;
+}
+
+/// The entry of `parents` and of `places` for instruction `k`, or null for
+/// an instruction outside the columns.
+fn colSlot(f: *const Frame, k: u32) ?usize {
+    if (k < f.col_lo or k - f.col_lo >= f.parents.len) return null;
+    return k - f.col_lo;
+}
+
+/// The parent of instruction `k` of the body, or `none` (`ensureParents`).
+fn parentOf(f: *const Frame, k: u32) u32 {
+    return f.parents[f.colSlot(k) orelse return none];
+}
+
+/// Make the two columns hold instruction `k`, which is outside them, and
+/// answer its entry. Counts nothing, as the fill of the columns counts
+/// nothing.
+fn colGrow(f: *Frame, k: u32) Error!usize {
+    const lo = @min(f.col_lo, k);
+    const hi = @max(f.col_lo + @as(u32, @intCast(f.parents.len)), k + 1);
+    const parents = try f.gpa.alloc(u32, hi - lo);
+    @memset(parents, none);
+    const places = try f.gpa.alloc(u32, hi - lo);
+    @memset(places, none);
+    @memcpy(parents[f.col_lo - lo ..][0..f.parents.len], f.parents);
+    @memcpy(places[f.col_lo - lo ..][0..f.places.len], f.places);
+    f.parents = parents;
+    f.places = places;
+    f.col_lo = lo;
+    return k - lo;
 }
 
 /// Whether instruction `inst` is evaluated at most once in each run of the
@@ -4971,8 +5011,8 @@ fn onceInBody(f: *Frame, inst: u32) Error!bool {
     if (!try f.ensureParents()) return false;
     var x = inst;
     while (x != f.body_root) {
-        if (x >= f.parents.len or f.parents[x] == none) return false;
-        x = f.parents[x];
+        x = f.parentOf(x);
+        if (x == none) return false;
         switch (f.m.tags[x]) {
             .markup => return false,
             // A local function's body runs where it is called.
@@ -5019,8 +5059,8 @@ fn boundBefore(f: *Frame, local: u32, w: u32) Error!bool {
     // The instruction that binds it: the `let` item, or the arm.
     var b = loc.inst.int();
     if (loc.kind == .pattern) while (true) {
-        if (b >= f.parents.len or f.parents[b] == none) return false;
-        const p = f.parents[b];
+        const p = f.parentOf(b);
+        if (p == none) return false;
         // Each step is work (kernel §8).
         if (f.charge(1)) return false;
         switch (m.tags[p]) {
@@ -5031,29 +5071,36 @@ fn boundBefore(f: *Frame, local: u32, w: u32) Error!bool {
             else => b = p,
         }
     };
-    if (b >= f.parents.len or f.parents[b] == none) return false;
-    const binder = if (m.tags[b] == .branch) b else f.parents[b];
+    const b_parent = f.parentOf(b);
+    if (b_parent == none) return false;
+    const binder = if (m.tags[b] == .branch) b else b_parent;
     if (m.tags[binder] != .branch and m.tags[binder] != .let) return false;
     // `w`'s way up to the binder, and the part of it that holds `w`.
     var x = w;
-    while (x < f.parents.len and f.parents[x] != none and f.parents[x] != binder) {
+    while (true) {
+        const p = f.parentOf(x);
+        if (p == none or p == binder) break;
         if (f.charge(1)) return false;
-        x = f.parents[x];
+        x = p;
     }
-    if (x >= f.parents.len or f.parents[x] != binder) return false;
+    if (f.parentOf(x) != binder) return false;
     // In an arm: its body, not its pattern.
     if (m.tags[binder] == .branch) return x == m.datas[binder].rhs;
-    // In a `let`: an item after the one that binds it, or the body.
-    var kids: std.ArrayList(Inst.Index) = .empty;
-    defer kids.deinit(f.gpa);
-    try bir.operands(f.gpa, @fromBackingInt(binder), &kids);
-    var bi: usize = none;
-    var wi: usize = none;
-    for (kids.items, 0..) |k, i| {
-        if (k.int() == b and bi == none) bi = i;
-        if (k.int() == x and wi == none) wi = i;
+    // In a `let`: an item after the one that binds it, or the body. Each
+    // of the two is an operand of `binder` by `parents`, so its place is
+    // its first place among the binder's operands (`ensureParents`). A
+    // copy of the operands of the block for each captured path that is
+    // read first made `n` such paths cost n² (#2769).
+    const bi = f.places[f.colSlot(b) orelse return f.placedBefore(binder, b, x)];
+    const wi = f.places[f.colSlot(x) orelse return f.placedBefore(binder, b, x)];
+    const before = bi != none and wi != none and bi < wi;
+    // Safe builds: the column answers what a scan of the operands answers,
+    // for the first `hoist_checks_max` answers of a frame (kernel §9).
+    if (safety and f.bound_before_checked < hoist_checks_max) {
+        f.bound_before_checked += 1;
+        if (before != try f.placedBefore(binder, b, x)) std.debug.panic("own3: the column of the places of a block's operands is not their places for a captured path (kernel §11)", .{});
     }
-    return bi != none and wi != none and bi < wi;
+    return before;
 }
 
 fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
@@ -5067,8 +5114,8 @@ fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
     while (true) {
         try up.append(f.gpa, x);
         if (x == f.body_root) break;
-        if (x >= f.parents.len or f.parents[x] == none) return false;
-        x = f.parents[x];
+        x = f.parentOf(x);
+        if (x == none) return false;
     }
     // The nearest ancestor of `r` that is one of them, and the part of it that holds `r`.
     var r_part: u32 = none;
@@ -5076,8 +5123,8 @@ fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
     const lca = while (true) {
         if (std.mem.indexOfScalar(u32, up.items, x) != null) break x;
         if (x == f.body_root) return false;
-        if (x >= f.parents.len or f.parents[x] == none) return false;
-        const p = f.parents[x];
+        const p = f.parentOf(x);
+        if (p == none) return false;
         // A hole of markup can be evaluated where the markup renders.
         if (bir.instTag(@fromBackingInt(p)) == .markup) return false;
         r_part = x;
@@ -5096,9 +5143,9 @@ fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
     // place among `lca`'s operands (`ensureParents`). A copy of the
     // operands of a block of `n` items for each of `n` pairs of a write and
     // a later read made that n², with nothing counted (#2762).
-    const w_slot = f.placeSlot(w_part) orelse return f.placedBefore(lca, w_part, r_part);
-    const r_slot = f.placeSlot(r_part) orelse return f.placedBefore(lca, w_part, r_part);
-    const before = w_slot.* != none and r_slot.* != none and w_slot.* < r_slot.*;
+    const wi = f.places[f.colSlot(w_part) orelse return f.placedBefore(lca, w_part, r_part)];
+    const ri = f.places[f.colSlot(r_part) orelse return f.placedBefore(lca, w_part, r_part)];
+    const before = wi != none and ri != none and wi < ri;
     // Safe builds: the column answers what a scan of the operands
     // answers, for the first `hoist_checks_max` answers of a frame
     // (kernel §9). A wrong place is a read placed where it does not hold
@@ -5108,15 +5155,6 @@ fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
         if (before != try f.placedBefore(lca, w_part, r_part)) std.debug.panic("own3: the column of the places of a block's operands is not their places (kernel §11)", .{});
     }
     return before;
-}
-
-/// The entry of `places` for instruction `k`: null for an instruction that
-/// is not one of the declaration's own, whose place `runsBefore` finds by
-/// a scan.
-fn placeSlot(f: *Frame, k: u32) ?*u32 {
-    const lo = f.d.inst_start.int();
-    if (k < lo or k - lo >= f.places.len) return null;
-    return &f.places[k - lo];
 }
 
 /// Whether `w_part` comes before `r_part` among the operands of `parent`,
@@ -8869,8 +8907,8 @@ fn holeOnceMarkup(f: *Frame, inst: u32) Error!bool {
     var arms: u32 = 0;
     while (true) {
         if (f.charge(1)) return false;
-        if (x >= f.parents.len or f.parents[x] == none) return false;
-        const p = f.parents[x];
+        const p = f.parentOf(x);
+        if (p == none) return false;
         const d = bir.instData(@fromBackingInt(p));
         switch (bir.instTag(@fromBackingInt(p))) {
             .branch => {
