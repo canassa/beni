@@ -2342,7 +2342,12 @@ it is the same as a new walk makes.** Four rules keep that true.
    is a constructor's argument, an opaque type's slot, or a member that is a list, an opaque value or a
    cell; it is 0 for each other label. The reader gives each name the id of its own session. A name that
    the reader's session does not have, or a block that does not decode, is a miss: the module is checked
-   and walked.
+   and walked. The facts of the derived methods are kept in the order of their types' ids, because an
+   importer finds one by a binary search (`Contract.derivedFact`): the reader puts them in the order
+   of its own ids again (`Block.read`, #2743). Before, it kept the writer's order, and a block
+   whose facts were then out of order was a miss (`Block.valid`), never a wrong search. A module has
+   such facts for its own types only, and the ids of one module's types rise in the order of its
+   declarations in each session, so no program has shown the other order: the sort is a guard.
 
    **A block has a digest of its bytes, and the reader checks it first.** A flag of a contract is one
    bit: a block with one changed bit can decode as another contract, and the structure checks cannot see
@@ -4676,7 +4681,9 @@ contents of a cell are locations, and that a call can change what a location of 
         table does not name; a derived method with no published fact; a row past the budget) is
         code that can host: every fallback of `Mod.edgeEffect` says `hosts`, so `evidenceAt` refuses
         it as hosting evidence by its own rule (CR14's U3;
-        `check/bad/inline/HostingEvidenceBoundToValue`).
+        `check/bad/inline/HostingEvidenceBoundToValue`). Code with no fact can also park its fiber
+        masked or lent, so every fallback says `runs_on` too. The fallback of a derived method with
+        no published fact said `hosts` and not `runs_on` (code reader CR17, #2743).
       - **The ways in, from the code** (*added 2026-11-24, #2653*). The table lists the ways a
         function value enters a frame; this list is every place in `core/` and the platforms'
         runtimes where the runtime parks the calling fiber masked or lends it, or runs a function
