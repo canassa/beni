@@ -4597,6 +4597,10 @@ tests/corpus/ownership/SiblingSubtreesMutual.beni [node] SiblingSubtreesMutual 7
 #
 # A known limit (#1774): v2 stops at its summary-size limit; the default is not raised.
 tests/corpus/ownership/WideModelArms.beni WideModelArms limit update  #1774: 256 record-update arms in one declaration; master's v2 does not check it
+tests/corpus/run/RecursiveTypeOfCellsWalked.beni RecursiveTypeOfCellsWalked limit resolve  #2832: a recursive type that holds core `Ref` cells in a record; v2's summary of it passes its size, and the fixture is about v3's work (ownership-v3-kernel.md §8)
+tests/corpus/run/RecursiveTypeOfCellsWalked.beni RecursiveTypeOfCellsWalked limit shapeOf  #2832: a recursive type that holds core `Ref` cells in a record; v2's summary of it passes its size, and the fixture is about v3's work (ownership-v3-kernel.md §8)
+tests/corpus/run/RecursiveTypeOfCellsWalked.beni RecursiveTypeOfCellsWalked limit shapesOf  #2832: a recursive type that holds core `Ref` cells in a record; v2's summary of it passes its size, and the fixture is about v3's work (ownership-v3-kernel.md §8)
+tests/corpus/run/RecursiveTypeOfCellsWalked.beni RecursiveTypeOfCellsWalked limit main  #2832: a recursive type that holds core `Ref` cells in a record; v2's summary of it passes its size, and the fixture is about v3's work (ownership-v3-kernel.md §8)
 #
 # SubscriptionTapFold, refused at 15:18 as before #1772 (the fold accumulator's other slots; #1713).
 #
