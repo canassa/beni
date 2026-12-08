@@ -605,6 +605,12 @@ uses: std.ArrayList(Read) = .empty,
 escapes: std.ArrayList(Escape) = .empty,
 /// The atoms of each escape, a run per `Escape`: a copy, so a run of `atoms` under construction can be compacted after it noted one.
 esc_atoms: std.ArrayList(Atom) = .empty,
+/// The index of `esc_atoms` that `freshSrc` reads (`escIndex`, kernel
+/// §8): by root and entry, the last escape atom there, and per escape atom
+/// the one before it at the same root and entry, or `none`. Escape atoms
+/// only grow, so the index of those it covers stands.
+esc_heads: std.AutoHashMapUnmanaged([2]u32, u32) = .empty,
+esc_next: std.ArrayList(u32) = .empty,
 demands: std.ArrayList(Demand) = .empty,
 ctxs: std.ArrayList(Ctx) = .empty,
 cur_ctx: u32 = 0,
@@ -675,9 +681,9 @@ built_index: std.AutoHashMapUnmanaged(Val, BuiltIndex) = .empty,
 built_parts: std.AutoHashMapUnmanaged([2]u32, Val) = .empty,
 built_parted: std.AutoHashMapUnmanaged(Val, bool) = .empty,
 /// Per own cell `(root, path, entry, position)` that `freshSrc` asked about: how many
-/// escapes it has tested, whether one of them holds the cell, and the atoms
-/// of those escapes. Escapes only grow, so the answer for the escapes tested
-/// stands (kernel §8).
+/// escape atoms it has tested (`esc_atoms`), whether one of them holds the
+/// cell, and how many those were. Escapes only grow, so the answer for the
+/// escape atoms tested stands (kernel §8).
 fresh_esc: std.AutoHashMapUnmanaged([4]u32, [3]u32) = .empty,
 /// The matches of the positions of a `get` and a `set` (`posKey`, kernel §6
 /// rule 10, *A position*): by the list (its root, path and position) and the
@@ -1642,7 +1648,7 @@ fn atomsShare(f: *const Frame, x: Atom, y: Atom, comptime charged: bool) bool {
 /// which runs no check, counts for building it.
 const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize };
 
-const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
+const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -8363,6 +8369,26 @@ fn posSrc(f: *Frame, x: Atom) Error!u8 {
     return 0;
 }
 
+/// Index the escape atoms that `esc_next` does not cover yet (kernel §8): a
+/// lookup each. An atom of no root (`outside`) is no cell of the frame,
+/// and is linked to none.
+fn escIndex(f: *Frame) Error!void {
+    const from = f.esc_next.items.len;
+    const n = f.esc_atoms.items.len;
+    if (from == n) return;
+    _ = f.charge(Loc.lookup_units * (n - from));
+    try f.esc_next.ensureUnusedCapacity(f.gpa, n - from);
+    for (f.esc_atoms.items[from..n], from..) |x, i| {
+        if (x.root == 0) {
+            f.esc_next.appendAssumeCapacity(none);
+            continue;
+        }
+        const got = try f.esc_heads.getOrPut(f.gpa, .{ x.root, x.e });
+        f.esc_next.appendAssumeCapacity(if (got.found_existing) got.value_ptr.* else none);
+        got.value_ptr.* = @intCast(i);
+    }
+}
+
 /// The source of the own cell that atom `a` names: its allocation site in
 /// this frame's contract, and whether the frame let it escape.
 fn freshSrc(f: *Frame, a: Atom) Error!Src {
@@ -8381,14 +8407,32 @@ fn freshSrc(f: *Frame, a: Atom) Error!Src {
     const memo = got.value_ptr;
     if (memo[0] != 0) _ = f.charge(@min(Loc.lookup_units, memo[2]));
     var escaped = memo[1] != 0;
-    for (f.escapes.items[memo[0]..]) |esc| {
-        if (escaped) {
-            // The answer is known; the rest of the scan only counts.
-            _ = f.charge(esc.len);
-        } else if (f.overlapAny(&.{a}, f.esc_atoms.items[esc.start..][0..esc.len])) escaped = true;
-        memo[2] += esc.len;
+    // The escape atoms past those tested, by the atom's root and entry
+    // (`escIndex`): an escape atom of another root or entry is no cell of
+    // the atom (`overlap`), and is not read. Before, each question read
+    // every escape atom: the walk of a recursive type that holds cells
+    // asked of thousands of own cells, each against thousands of escape
+    // atoms (`Schema.shapeOf` with `Js.Ref` a cell, #2832).
+    const n: u32 = @intCast(f.esc_atoms.items.len);
+    if (!escaped and memo[0] < n) {
+        try f.escIndex();
+        if (f.charge(Loc.lookup_units)) escaped = true;
+        var at = f.esc_heads.get(.{ a.root, a.e }) orelse none;
+        while (!escaped and at != none and at >= memo[0]) : (at = f.esc_next.items[at]) {
+            if (f.charge(1)) escaped = true;
+            if (f.overlap(a, f.esc_atoms.items[at])) escaped = true;
+        }
+        // In safe builds: the index answers what the scan of every escape
+        // atom past those tested answers (kernel §9), counting no work.
+        if (safety and !f.m.steps_over and n - memo[0] <= 256) {
+            const scan = for (f.esc_atoms.items[memo[0]..n]) |y| {
+                if (a.root == y.root and a.root != 0 and a.e == y.e and !posApart(a, y) and f.m.loc.comparable(a.path, y.path)) break true;
+            } else false;
+            if (scan != escaped) std.debug.panic("own3: the escape index of root {d} entry {d} answered {} where the scan answers {} (kernel §8)", .{ a.root, a.e, escaped, scan });
+        }
     }
-    memo[0] = @intCast(f.escapes.items.len);
+    memo[2] += n - memo[0];
+    memo[0] = n;
     memo[1] = @intFromBool(escaped);
     return Src.fresh(k, escaped);
 }
