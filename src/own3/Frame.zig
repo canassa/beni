@@ -17960,8 +17960,16 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
         var starts: std.ArrayList(usize) = .empty;
         defer starts.deinit(f.gpa);
         var twice = false;
+        // A record's field slots are one object: one slot of each record
+        // location stands for it (a record written in place, kernel §11).
+        var records: std.ArrayList(u32) = .empty;
+        defer records.deinit(f.gpa);
         for (es, 0..) |ee, e| {
-            if (ee.kind != .list and ee.kind != .@"var") continue;
+            if (ee.kind == .field) {
+                const rec = m.loc.loc_parent.items[ee.loc];
+                if (std.mem.indexOfScalar(u32, records.items, rec) != null) continue;
+                try records.append(f.gpa, rec);
+            } else if (ee.kind != .list and ee.kind != .@"var") continue;
             try starts.append(f.gpa, f.atoms.items.len);
             if (try f.leavesAs(v, f.drafts.items[di].places[k], @intCast(e), &f.atoms) and !ee.single) twice = true;
         }
@@ -18608,7 +18616,9 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
     var ls: std.ArrayList(u64) = .empty;
     defer ls.deinit(f.gpa);
     for (pes, 0..) |pe, e| {
-        if (pe.kind != .list) continue;
+        // A list, or a record's field slot, which a record update writes in
+        // place (kernel §11): each a cell the command made.
+        if (pe.kind != .list and pe.kind != .field) continue;
         ls.clearRetainingCapacity();
         try m.loc.labels(pe.loc, &ls, f.gpa);
         if (ls.items.len == 0) continue;

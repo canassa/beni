@@ -1,0 +1,62 @@
+-- A command sends one record at two places of its message: the two model
+-- fields it is stored in are one object, so a write of one in place would
+-- change the other, and the record is not update's own (ownership-v3-kernel.md
+-- §6 rule 13, *A message a command builds*, fact 2: no cell at two places).
+import Cmd
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type alias Box =
+    { n : Int }
+
+
+type alias Model =
+    { a : Box, b : Box }
+
+
+type Msg
+    = Load
+    | Pair Box Box
+    | Bump
+
+
+bump : Box → Box
+bump box = { box | n = box.n + 1 }
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Load →
+            ( model
+            , Cmd.perform λsend →
+                box = { n = 1 }
+                send (Pair box box)
+            )
+
+        Pair x y →
+            ( { model | a = x, b = y }, Cmd.none )
+
+        Bump →
+            ( { model | a = bump model.a }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="load" onClick={Load}>load</button>
+        <button id="bump" onClick={Bump}>bump</button>
+        <p>{model.a.n} {model.b.n}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { a = { n = 0 }, b = { n = 0 } }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
