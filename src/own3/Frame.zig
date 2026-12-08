@@ -719,11 +719,12 @@ ctx_floor: u32 = std.math.maxInt(u32),
 fresh_roots: std.AutoHashMapUnmanaged(FreshKey, u32) = .empty,
 /// The captures whose renewal the frame followed where a use ran the code
 /// (`captureCells`), by the use's key, the code (`Code.id`) and the capture's
-/// parameter: true where every judgment of that name followed it, false
-/// where one shared it instead (kernel §13 item 9, amended again
+/// parameter, with the closure's run of captures (`Code.caps`): followed
+/// where every judgment of that name followed it, for one closure, and not
+/// where one shared it instead or another closure of the lambda met it (kernel §13 item 9, amended again
 /// 2026-12-07; #2831). A capture with no true entry counts in
 /// `storedInParam`: its renewal is no version of the frame's.
-followed_caps: std.AutoHashMapUnmanaged(FreshKey, bool) = .empty,
+followed_caps: std.AutoHashMapUnmanaged(FreshKey, FollowedCap) = .empty,
 /// The last call whose arguments `call` evaluated, and their values.
 call_inst: u32 = none,
 call_vals: []const Val = &.{},
@@ -897,6 +898,9 @@ const safety = std.debug.runtime_safety;
 const path_case: u32 = 1 << 30;
 
 const FreshKey = struct { key: u64, holder: u64, k: u32 };
+/// A judgment of `followed_caps`: whether the renewal was followed, and the
+/// run of captures (`Code.caps`) of the closure it was followed for.
+const FollowedCap = struct { followed: bool, caps: u32 };
 /// A probe (kernel §13 item 12): the contents `atoms[w..][0..wn]` of the
 /// handle at entry `h` of tracked parameter or capture `root` at the switch
 /// point at time `at`; refused where a value taken out of them before is
@@ -14817,7 +14821,7 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
         // No capture is followed here: what the code stores in one and
         // answers is read as escaped (`storedInParam`; kernel §13 item 9,
         // amended again 2026-12-07; #2831).
-        for (0..code.ncaps) |k| if (code.own_params + k < lc.arity) try f.noteCapture(use.key, code.id(), @intCast(code.own_params + k), false);
+        for (0..code.ncaps) |k| if (code.own_params + k < lc.arity) try f.noteCapture(use.key, code, @intCast(code.own_params + k), false);
         try f.flowRenews(code, &top, false);
         return f.flowCaptures(code, &top);
     }
@@ -15234,7 +15238,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
         // A writer runs at the frame's switch points: its renewal is no
         // version this use makes (`followed_caps`).
         if (reg[k]) {
-            if (rk) try f.noteCapture(use.key, code.id(), j, false);
+            if (rk) try f.noteCapture(use.key, code, j, false);
             continue;
         }
         // The code reads what it writes and renews where it runs, at the
@@ -15260,7 +15264,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
         // judged once, so such a write is refused.
         if (wk and top != null and try f.handsContents(lc, code.own_params, j, inner)) {
             try f.refuse(use, .disjoint, "a function writes the contents of a cell it captured and hands them, or what it stores there, to the code that runs it, which can run it again");
-            if (rk) try f.noteCapture(use.key, code.id(), j, false);
+            if (rk) try f.noteCapture(use.key, code, j, false);
             continue;
         }
         if (wk and top != null) for (0..n) |e| {
@@ -15321,7 +15325,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
             // The version names a cell the code made as its answer names it
             // at this use: the two are one root (kernel §13 item 9, amended
             // again 2026-12-07).
-            try f.noteCapture(use.key, code.id(), j, true);
+            try f.noteCapture(use.key, code, j, true);
             var done: ?[]bool = null;
             defer if (done) |d| f.gpa.free(d);
             for (ses, 0..) |he, h| {
@@ -15348,7 +15352,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
         // holder. What it also answers is read as escaped where the answer
         // is read (`storedInParam`; kernel §13 item 9, amended again
         // 2026-12-07; #2831).
-        try f.noteCapture(use.key, code.id(), j, false);
+        try f.noteCapture(use.key, code, j, false);
         for (0..n) |e| if (lc.renewAt(lc.off[j] + e)) |srcs| {
             for (srcs) |s| try f.flowStored(code, use, s, site.inst);
         };
@@ -16888,6 +16892,13 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
                     try f.refuse(level, .supply, "the function lets a value escape and answers it, and the callee hands it back");
                     continue;
                 }
+                // A parameter it leaves in a cell, at its location or at one
+                // above it, is held there too (kernel §6 rule 8,
+                // *Every holder the contract names*; #2833).
+                if (renewNames(m, lc, ls)) {
+                    try f.refuse(level, .supply, "the function leaves a value in a cell and answers it, and the callee hands it back");
+                    continue;
+                }
                 try f.handedBack(level, code, ls.a, ls.e);
                 try f.ownSupply(level, code, ls.a, ls.e, seen);
             },
@@ -17030,20 +17041,52 @@ fn freshOwn(m: *Mod, lc: *const Contract, re: u32, ls: Src) bool {
         if (x.e != 0) return false;
         if (k != re and canShare(m, res[k], res[re])) return false;
     };
-    for (lc.fns) |lfo| {
-        const g = lfo orelse continue;
-        for (g.supply) |srcs| for (srcs) |x| if (x.kind == .fresh and x.a == ls.a) return false;
-    }
-    // One handed to a function held in a value (kernel §6 rule 2, *A
-    // function held in a value*).
-    for (lc.held) |lfo| {
-        const g = lfo orelse continue;
-        for (g.supply) |srcs| for (srcs) |x| if (x.kind == .fresh and x.a == ls.a) return false;
-    }
-    // A cell the call leaves in a cell it was handed or captured is held
-    // there too (kernel §13 items 3 and 11).
-    for (lc.renew) |ro| if (ro) |srcs| for (srcs) |x| if (x.kind == .fresh and x.a == ls.a) return false;
-    return true;
+    // One handed to a function, or to one held in a value (kernel §6 rule
+    // 2, *A function held in a value*), or left in a cell the call was
+    // handed or captured (kernel §13 items 3 and 11): held there too.
+    return !handsSrcOn(m, lc, ls) and !renewNames(m, lc, ls);
+}
+
+/// Whether the source `x` of contract `lc` names a cell that the source
+/// `ls` names: of the same kind and the same parameter, function or site,
+/// at its location or at one above it, which holds it (kernel §6 rule 8,
+/// *Every holder the contract names*). A location the contract cannot
+/// place meets every other.
+fn srcMeets(m: *Mod, lc: *const Contract, x: Src, ls: Src) bool {
+    if (x.kind != ls.kind or x.a != ls.a) return false;
+    if (x.e == ls.e) return true;
+    const layout = switch (ls.kind) {
+        .param => if (ls.a < lc.arity) lc.layouts[ls.a] else return true,
+        .answer => blk: {
+            const g = (if (ls.a < lc.arity) lc.fns[ls.a] else null) orelse return true;
+            break :blk g.layouts[g.arity];
+        },
+        // One site of a cell the function made names it at every place.
+        else => return true,
+    };
+    const es = m.loc.layoutEntries(layout);
+    if (x.e >= es.len or ls.e >= es.len) return true;
+    // A holder of a location above holds the cell below it too; one of a
+    // location below holds a part of it, which is its own source at its own
+    // entry, and is asked as such (`answerOwn` reads each entry the write
+    // reaches, `answerSrcs` each entry it reads).
+    return m.loc.isPrefix(es[x.e].loc, es[ls.e].loc);
+}
+
+/// Whether the sources `srcs` name a cell that `ls` names (`srcMeets`).
+fn namesSrc(m: *Mod, lc: *const Contract, srcs: []const Src, ls: Src) bool {
+    for (srcs) |x| if (srcMeets(m, lc, x, ls)) return true;
+    return false;
+}
+
+/// Whether a renewal of contract `lc` leaves a cell that its source `ls`
+/// names in the contents of a cell the call is handed or captured (kernel
+/// §13 item 3): that cell holds it too, at any later time, so it is no
+/// answer of the function's own (kernel §6 rule 8, *Every holder the
+/// contract names*).
+fn renewNames(m: *Mod, lc: *const Contract, ls: Src) bool {
+    for (lc.renew) |ro| if (ro) |srcs| if (namesSrc(m, lc, srcs, ls)) return true;
+    return false;
 }
 
 /// Whether the known function `code`, read at `use`, leaves what its answer
@@ -17061,10 +17104,8 @@ fn storedInParam(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
     const lc = code.contract;
     if (lc.renew.len == 0) return false;
     for (0..lc.arity) |j| {
-        if (j >= code.own_params and f.followed_caps.get(.{ .key = use.key, .holder = code.id(), .k = @intCast(j) }) orelse false) continue;
-        for (lc.off[j]..lc.off[j + 1]) |i| if (lc.renew[i]) |srcs| {
-            for (srcs) |x| if (x.kind == ls.kind and x.a == ls.a and (ls.kind == .fresh or x.e == ls.e)) return true;
-        };
+        if (j >= code.own_params and f.followedCap(use.key, code, @intCast(j))) continue;
+        for (lc.off[j]..lc.off[j + 1]) |i| if (lc.renew[i]) |srcs| if (namesSrc(f.m, lc, srcs, ls)) return true;
     }
     return false;
 }
@@ -17078,34 +17119,50 @@ fn storedInParam(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
 /// the cell escapes there by its own name (`flowStored`, `flowCode`); where
 /// a holder runs the code, the functions it hands are judged at another
 /// use, or not at all, and the answer must read the cell as escaped.
-fn handsSrcOn(lc: *const Contract, ls: Src) bool {
+fn handsSrcOn(m: *Mod, lc: *const Contract, ls: Src) bool {
     for (lc.fns) |lfo| {
         const g = lfo orelse continue;
-        for (g.supply) |srcs| for (srcs) |x| if (x.kind == ls.kind and x.a == ls.a and (ls.kind == .fresh or x.e == ls.e)) return true;
+        for (g.supply) |srcs| if (namesSrc(m, lc, srcs, ls)) return true;
     }
     for (lc.held) |lfo| {
         const g = lfo orelse continue;
-        for (g.supply) |srcs| for (srcs) |x| if (x.kind == ls.kind and x.a == ls.a and (ls.kind == .fresh or x.e == ls.e)) return true;
+        for (g.supply) |srcs| if (namesSrc(m, lc, srcs, ls)) return true;
     }
     return false;
 }
 
 /// `captureCells` followed (`followed`) or shared the renewal of capture
-/// parameter `j` of the code `holder` at the use `key`: one that any
-/// judgment of the name shared stays shared (`followed_caps`).
-fn noteCapture(f: *Frame, key: u64, holder: u64, j: u32, followed: bool) Error!void {
-    const got = try f.followed_caps.getOrPut(f.gpa, .{ .key = key, .holder = holder, .k = j });
-    if (!got.found_existing) got.value_ptr.* = followed else if (!followed) got.value_ptr.* = false;
+/// parameter `j` of `code` at the use `key`: one that any judgment of the
+/// name shared stays shared (`followed_caps`). Two closures of one lambda
+/// (`Code.id`, its instruction) have one name and two runs of captures
+/// (`Code.caps`): where a second closure meets the name, it is shared, so
+/// that no closure reads another's follow as its own (#2833).
+fn noteCapture(f: *Frame, key: u64, code: Code, j: u32, followed: bool) Error!void {
+    const got = try f.followed_caps.getOrPut(f.gpa, .{ .key = key, .holder = code.id(), .k = j });
+    if (!got.found_existing) {
+        got.value_ptr.* = .{ .followed = followed, .caps = code.caps };
+    } else if (!followed or got.value_ptr.caps != code.caps) got.value_ptr.followed = false;
+}
+
+/// Whether `captureCells` followed the renewal of capture parameter `j` of
+/// `code` at the use `key`, at every judgment of the name, for this closure
+/// (its run of captures): the other closures of the lambda are no follow of
+/// it. No entry: not followed.
+fn followedCap(f: *const Frame, key: u64, code: Code, j: u32) bool {
+    const fc = f.followed_caps.get(.{ .key = key, .holder = code.id(), .k = j }) orelse return false;
+    return fc.followed and fc.caps == code.caps;
 }
 
 /// Whether the parameter location `ls` that contract `lc` answers at
 /// result entry `re` has no other holder that the contract names: the body
 /// did not let it escape, answers it at no other entry, and handed it to no
 /// function (kernel §6.13).
-fn paramOwn(lc: *const Contract, re: u32, ls: Src) bool {
+fn paramOwn(m: *Mod, lc: *const Contract, re: u32, ls: Src) bool {
     if (ls.a >= lc.arity or lc.flags[lc.off[ls.a] + ls.e] & flag_e != 0) return false;
-    // A location the call leaves in a cell is held there too (kernel §13).
-    for (lc.renew) |ro| if (ro) |srcs| for (srcs) |x| if (x.kind == .param and x.a == ls.a and x.e == ls.e) return false;
+    // A location the call leaves in a cell, or one above it, is
+    // held there too (kernel §13; §6 rule 8, *Every holder the contract
+    // names*).
+    if (renewNames(m, lc, ls)) return false;
     // A contract that says no cell of a parameter is at two locations of
     // its result answers the location at one of them in each run, though
     // its arms answer it at two (`{ m | w = m.w2, w2 = m.w }` in one arm,
@@ -17116,11 +17173,13 @@ fn paramOwn(lc: *const Contract, re: u32, ls: Src) bool {
         if (k == re) continue;
         for (srcs) |x| if (x.kind == .param and x.a == ls.a and x.e == ls.e) return false;
     };
-    return !handsOn(lc, ls.a, ls.e);
+    return !handsSrcOn(m, lc, ls);
 }
 
-/// Whether contract `lc` hands parameter location `(a, e)` to one of its
-/// function parameters or captured functions, which can keep it.
+/// Whether contract `lc` hands parameter location `(a, e)` itself to one of
+/// its function parameters or captured functions, which can keep it. A
+/// reader that asks whether a cell has another holder asks `handsSrcOn`,
+/// which also counts a location above it.
 fn handsOn(lc: *const Contract, a: u32, e: u32) bool {
     for (lc.fns) |lfo| {
         const g = lfo orelse continue;
@@ -17153,7 +17212,7 @@ fn passesOn(f: *Frame, code: Code, re: u32, ls: Src, lf: *const CMod.Fn, back: ?
     }
     for (lc.fns, 0..) |lfo, jj| {
         const g = lfo orelse continue;
-        for (0..g.arity) |k| for (g.off[k]..g.off[k + 1]) |i| for (g.supply[i]) |x| if (x.kind == .answer and x.a == ls.a and x.e == ls.e) {
+        for (0..g.arity) |k| for (g.off[k]..g.off[k + 1]) |i| if (namesSrc(m, lc, g.supply[i], ls)) {
             // The run that is handed it reads it, writes it or answers it,
             // and what that run answers is asked in its turn (`answerOwn`
             // of the inner use).
@@ -17163,9 +17222,12 @@ fn passesOn(f: *Frame, code: Code, re: u32, ls: Src, lf: *const CMod.Fn, back: ?
     }
     for (lc.held) |lfo| {
         const g = lfo orelse continue;
-        for (g.supply) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == ls.a and x.e == ls.e) return false;
+        for (g.supply) |srcs| if (namesSrc(m, lc, srcs, ls)) return false;
     }
-    return true;
+    // A cell the call leaves it in holds it too, at any later time: a
+    // second holder, and the answer is passed on twice (kernel §6 rule 8,
+    // *Every holder the contract names*; #2833).
+    return !renewNames(m, lc, ls);
 }
 
 /// Whether contract `c` can keep a cell of its parameter `k` past a run: it
@@ -17178,7 +17240,7 @@ fn keepsParam(f: *const Frame, c: *const Contract, k: u32) bool {
     _ = f.charge(Loc.scanUnits(c.off[k + 1] - c.off[k]));
     for (c.off[k]..c.off[k + 1]) |i| {
         if (c.flags[i] & flag_e != 0) return true;
-        if (handsOn(c, k, @intCast(i - c.off[k]))) return true;
+        if (handsSrcOn(f.m, c, .{ .kind = .param, .a = @intCast(k), .e = @intCast(i - c.off[k]) })) return true;
     }
     for (c.renew) |ro| if (ro) |srcs| for (srcs) |x| if (x.kind == .param and x.a == k) return true;
     return false;
@@ -17563,7 +17625,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // no claim (`SrcState.held_level`).
                 st.twice = true;
                 try f.atoms.append(f.gpa, outside_atom);
-            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), ls.a, ls.e != 0 or f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(lc, ls)), use.site.inst, &f.atoms),
+            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), ls.a, ls.e != 0 or f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
             .twice => st.twice = true,
             .held => try f.lostAnswer(use, st),
@@ -17573,7 +17635,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // kernel §13 item 9): the answer of a function it is handed
                 // or captured, stored and answered.
                 const ans_start: u32 = @intCast(f.atoms.items.len);
-                const stored = f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(lc, ls));
+                const stored = f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(f.m, lc, ls));
                 // The answer of a function that the holder hands it (kernel
                 // §6 rule 2, *A function held in a value*).
                 if (ls.a < code.own_params and ls.a < lc.arity) {
@@ -18494,7 +18556,7 @@ fn entryCall(f: *Frame, inst: u32, entry: [2]u32, arg: u32) Error!Val {
                                 if (!x.own[s.e]) bad[k] = true;
                                 continue;
                             };
-                            if (s.a != model_param or !paramOwn(c, ri, s)) {
+                            if (s.a != model_param or !paramOwn(m, c, ri, s)) {
                                 bad[k] = true;
                                 continue;
                             }
@@ -18739,7 +18801,7 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
                 const l0: ?Loc.Label = if (ls.items.len != 0) @bitCast(ls.items[0]) else null;
                 if (l0 == null or l0.?.kind != .index or l0.?.payload != ix) kept = true;
             }
-            if (!paramOwn(c, @intCast(ri), x)) kept = true;
+            if (!paramOwn(m, c, @intCast(ri), x)) kept = true;
         };
         if (kept) continue;
         if (!try m.cmdBuilt(te.decl.int(), first.payload >> 12)) continue;

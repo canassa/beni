@@ -1,0 +1,4 @@
+# The record form: a function stores the record it answers in the cell it is handed, and a holder writes a field of the answer in place (editAns, which writes what its function parameter answers; a fold over a list of cells, of a captured function's answer or of its written accumulator) while the cell still holds it: each is refused (ownership-v3-kernel.md §6 rule 8, *Every holder the contract names*; #2833).
+45:13 list_still_used value
+53:9 list_still_used value
+65:9 list_still_used value
