@@ -1550,7 +1550,11 @@ pub const Mod = struct {
             } else continue;
             const ft = m.fnType(m.typeOfInst(@intCast(i))) orelse return true;
             const pvars = m.in.store.vars(ft.params);
-            if (pvars.len != c.arity) return true;
+            // A lambda's contract counts its captures after its parameters
+            // (a local function's arity, `Contract.join`): what it captured
+            // is a value of the function that made it, judged there, and
+            // not one a platform hands it. Its parameters come first.
+            if (if (t == .lambda) pvars.len > c.arity else pvars.len != c.arity) return true;
             for (pvars, 0..) |pv, k| {
                 const pl = try m.loc.layoutOf(try m.placeOf(pv.toOptional()));
                 const pes = m.loc.layoutEntries(pl);
