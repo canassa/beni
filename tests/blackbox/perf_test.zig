@@ -1483,9 +1483,9 @@ test "the v3 ownership check of an update of every field of a wide record is lin
 // `runsBefore` copied the operands of the block for each row, so `n` rows
 // cost n² with 64 units counted for each. Each is a lookup now
 // (ownership-v3-kernel.md §11). Calibration (ReleaseFast, the
-// `ownership3_module` event of the file, 100 updates): before, 199.9 /
-// 717.3 / 3 119.5 ms at 500 / 1 000 / 2 000 reads, ratios of 3.6 and 4.3;
-// after, 22.8 / 47.8 / 78.9 ms, 2.1 and 1.7. n = 1 000 reads.
+// `ownership3_module` event of the file, 100 updates): before, 656.2 /
+// 2 629.1 ms at 1 000 / 2 000 reads, a ratio of 4.0; after, 31.4 /
+// 51.4 ms, 1.6. n = 1 000 reads.
 test "the v3 ownership check of reads that are read first is linear in their number" {
     var s = try Perf.init(.alone);
     defer s.deinit();

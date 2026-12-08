@@ -2425,8 +2425,8 @@ paths:
   first is a mark in a column of the instructions from the lowest read of the rows to the highest,
   and the second reads the first place of an instruction among its parent's operands from a column
   of the declaration's own instructions, made with the parents of the body's instructions. No unit
-  moved, and no row: the walk of that program
-  takes 79 ms (before: 3.1 s under the same load), and 100 000 rows 48 ms (0.7 s).
+  moved, and no row: the walk of that program takes 51 ms on ReleaseFast (before: 2.6 s), and
+  100 000 rows 31 ms (0.66 s).
 - **A limit in the dump.** `dump --stage=ownership` counts each `limit` line of a module as one pending
   demand, in the module's `demands` line and in the `total` line, and keeps the `limits` line
   (`Enforce.writeReport`; #2567). The walk that passed the limit judged no write, and a build of the
