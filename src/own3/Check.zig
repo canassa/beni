@@ -2030,7 +2030,7 @@ pub const Mod = struct {
                     const p = m.shared.published[mi] orelse continue;
                     if (Contract.derivedFact(p, @backingInt(u.type), @backingInt(u.kind))) |x| return x;
                 }
-                return .{ .writes = true, .keeps = true, .no_contract = true, .hosts = true };
+                return .{ .writes = true, .keeps = true, .no_contract = true, .runs_on = true, .hosts = true };
             },
             // The compiler's own comparisons and codecs: they read their
             // operands; what they call is an edge of its own.
