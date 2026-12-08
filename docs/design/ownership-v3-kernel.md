@@ -2455,17 +2455,65 @@ paths:
   is not later than it, no run of the root reaches, and the test of them all costs one unit. Before,
   it cost one unit for each run and one more for each entry of the list: the record of 250 fields
   through 10 calls made 13 490 such tests of 250 runs, 6.7 million units.
-- **A later read that its root's facts settle is no step** (`Frame.useSettled`; #2535). Each pair of
-  a write and a later read is a step, and the test of a read of a part of one root is one more
-  (`reach`). Where the read is of the whole of a part of one root, the write has no atom of that
-  root, and the root has no run to test (it is not a root that the frame made, or its list of runs
-  is made and each of them is an old name for the write, as in the rule above), the read reaches no
-  cell of the write, and that is known with no walk. Such a pair costs the scan of the write for an
-  atom of the root, which `rootReach` counts too, and one unit. Before, it cost two steps more (64
-  units): the record of 250 fields through 10 calls made 13 500 such pairs, 0.86 million units. With
-  this rule and the two above, the walk of its caller needs 1.4 million units and earns 2.19 million:
-  the record is judged, and so is one of 400 fields through 10 calls. One of 500 fields through 10
-  calls, and one of 250 fields through 20, still pass their budget.
+- **A read of a part of a root tests the runs of the part's own entries by its map**
+  (`Frame.runsReach`; #2534). A read of a part of a root that the frame made tests the runs of the
+  entries below the part (§4.1). The scan of the root's list of runs for those entries cost one unit
+  for each run of the root, and one more for each location of the part. Where the part has fewer
+  locations than the root has runs, the entries that the part names come from its map, in the order
+  of the root's layout, so the first that reaches is the one that the scan finds: 2 units for each
+  location of the part, and the list is not scanned. A record of 500 lists, each pushed by one
+  update: its caller reads one field of the result after each of 999 writes, 1.0 of the 1.64 million
+  units of its walk; it needs 0.64 million now. At 600 fields the caller passed its budget, and it
+  needs 0.78 million.
+- **A later read that its root's facts settle is no step** (`Frame.useSettled`; #2535, #2534). Each
+  pair of a write and a later read is a step, and so is the walk of the read (`reach`) and each entry
+  of a masked read (`refReaches`). A read of a part of one root needs no walk where the root has no run
+  to test. That is a root that the frame did not make (a parameter, a capture, a new cell; not an
+  answer, which holds its base too). For a read of the whole part it is also a root that the frame
+  made whose list of runs is made and each of them is an old name for the write, as in the rule
+  above. Then the first test of `rootReach` (the write's atoms of that root against the part's path,
+  `rootDirect`), or the test of each entry of a masked read (`entryReaches`), is the whole answer of
+  the walk: the read reaches a cell of the write, or it does not. A pair that reaches goes on as a
+  pair that the walk found (the read is read first, or the write is refused). The cost of a settled
+  pair is those tests, as the walk counts them, with no step, and:
+  - **1 unit** where the read is of the whole part and the write has no atom of the read's root (the
+    scan of the write says so). This is the rule as #2535 made it: the record of 250 fields through 10
+    calls made 13 500 such pairs, 0.86 million units at two steps each, and with the three rules of
+    #2535 the walk of its caller needs 1.4 million units and earns 2.19 million.
+  - **12 units** where the write has an atom of the read's root, and for a masked read, which counts
+    **8 units more for each entry** of its mask that is tested (#2534, the owner's decision of
+    2026-11-28: *make the pair cheaper, and keep the units proportional to the work*). The 12 and the
+    8 are measures against the module's cap, which is sized for about 1.6 s of work on the gates'
+    compiler (12 ns for a unit). A module of functions that each push onto 1 000 list fields of a
+    parameter spends that cap on such pairs: with 8 units for a pair it took 1.8 to 1.9 s on that
+    compiler, and with 12 it takes 1.4 to 1.5 s (ReleaseFast: 0.21 to 0.22 s). A walk at the cap of
+    one declaration takes 0.4 to 0.6 s (ReleaseFast: 55 to 86 ms); it took 0.2 to 0.5 s (30 to 57 ms)
+    when such a pair was two steps and more. With no price for an entry, a masked read of 2 000
+    entries cost 3 units for each where the walk counted 35, and a module of five functions that
+    hand a record of 1 000 read fields to a reader 25 times after 180 pushes spent the cap in 0.7 s
+    on ReleaseFast (the review of PR #2754). A module of such functions took 1.8 s on the gates'
+    compiler with 4 units for an entry and 1.6 s with 6; with 8 it takes 1.3 s (ReleaseFast:
+    0.28 s), about what the pairs of a read whole take.
+  - **what the walk counted** where the read reaches a cell of the write: a step for the pair, and a
+    step for the walk of a read whole or for each entry of a masked read that was tested. Nothing
+    but those steps counts the work that follows such a pair, where the read is read first (§11;
+    #2762). With 12 units for it, about 5 times more of that work fitted a budget: one function with
+    100 record updates and 1 000 later reads of the written field was a limit in 0.2 s and became
+    judged in 3.4 s on ReleaseFast (the review of PR #2754). That work was square in the rows then;
+    it is linear since #2762, and the pairs of that program that do not reach are cheaper, so it is
+    judged in 0.14 s.
+
+  So no pair costs more than it did, and a safe build holds that for each pair that it walks again
+  (§9). A function that pushes onto each of 1 000 list fields of a parameter makes 999 000 such
+  pairs: its walk needed 68.6 million units and needs 20.7 million, under the cap of 33.5 million for
+  one declaration. A function that updates each of 80 records of a parameter with a helper that
+  writes their 30 fields needed 35.1 million and needs 26.0 million.
+  *What stays:* a record update tests each slot that it writes against each new field value (§5,
+  test 2), a step for each: a function that pushes onto each of `n` list fields in one update is
+  judged at 700 fields and passes the cap of its declaration at 800 (before: judged at 500, a limit
+  at 600). A chain of `n` writes in a straight line, each read by the next, is a pair for each two of
+  them, with a walk of the runs of a name that the frame made: no rule here changes it (a limit at
+  1 000 pushes).
 - **The rows of the reads that are read first are placed by lookups** (`Frame.hoistsApart`,
   `Frame.runsBefore`; #2762). A later read of a written field that the lowering reads first is a row
   for each pair of a write and such a read (§11 item 10). The test that the rows of one chain stand
@@ -3074,7 +3122,8 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the run that a location of a call's result took from an earlier location of the same entry of the callee is the run that the expansion at its own location makes, as sets of atoms without contexts, with the same `twice` and `handed`, and that expansion reads nothing of the location and walks to no held function, for the first 16 locations that take each run; the check counts no work | `Frame.checkSharedRun`, in `applyAt` | §8 |
 | each kept read of an operand that a write did not mark (no atom at a root and entry of the written atoms) reaches none of them by the test that the write is spared (`atomsReach`, or each pair by `overlap` for a part of the written root), for the first 4 writes of a call that pass few locations and each 64th after them, up to 64 for a call; the check counts no work | `Frame.checkApartWrite` | §5, §8 |
 | each run of a root whose runs `runsReach` took in one step is an old name for the write in judgement by the test of one run (`runReaches`), for the first 64 such steps of a frame; the check reads the facts of the runs and counts no work | `Frame.checkRunsOld` | §5, §8 |
-| a later read that `useSettled` settled reaches no cell of the write by the walk that the pair is spared (`useReaches`), for the first 64 such pairs of a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
+| the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |
+| what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
