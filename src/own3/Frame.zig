@@ -16403,7 +16403,6 @@ fn flowHeldIn(f: *Frame, v: Val, use: *const Use) Error!void {
 /// (`flowDraft`), whose answer is then their answer at the use
 /// (`answerOf`), as the frame's own function parameter's is.
 fn flowHeld(f: *Frame, h: HeldLoc, use_in: *const Use) Error!void {
-
     if (use_in.kind == .top) return;
     try f.escapeSupplies(use_in);
     const di = try f.heldDraftOf(h);
@@ -17764,7 +17763,6 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
 /// there, what its contract answers handed what the contract's `held` use
 /// says; of a value the walk cannot name there, the lost answer.
 fn answerOfHeld(f: *Frame, level: *const Use, src: Src, st: *SrcState, depth: u32) Error!void {
-
     st.held_walk = true;
     const c = level.c;
     const fnc = c.heldAt(src.a) orelse return f.lostAnswer(level, st);
@@ -18673,9 +18671,8 @@ fn noteCmdWork(f: *Frame, inst: u32, w: CmdWork) Error!void {
                 else => unreachable,
             }
             m.cmd_sites[inst] = 3;
-            const got = try m.cmd_bad.getOrPut(m.gpa, inst);
-            if (!got.found_existing) got.value_ptr.* = .empty;
-            try got.value_ptr.appendSlice(m.gpa, paths);
+            // Every walk's paths: the location must be apart from each.
+            m.cmd_bad[inst] = try std.mem.concat(m.arena, []const u64, &.{ m.cmd_bad[inst], paths });
         },
     }
 }

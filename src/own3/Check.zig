@@ -352,7 +352,8 @@ pub const Mod = struct {
     /// Per construction with `cmd_sites` 3: the label paths, from the
     /// constructor's argument, where a command's work answers a cell that
     /// is not its own to give up (`Frame.noteCmdWork`).
-    cmd_bad: std.AutoHashMapUnmanaged(u32, std.ArrayListUnmanaged([]const u64)) = .empty,
+    /// Per instruction, as `cmd_sites`.
+    cmd_bad: [][]const []const u64 = &.{},
     /// Per declaration of the module, the one instruction that names it
     /// (`.top`), or `none` where none or more than one does
     /// (`soleReference`); made when first asked for.
@@ -1597,8 +1598,7 @@ pub const Mod = struct {
                     const r = rest orelse return false;
                     const ct = m.bir.ctors[want];
                     if (m.bir.extraSlice(.{ .start = ct.args_start, .end = ct.args_end }, Inst.Index).len != 1) return false;
-                    const bad = m.cmd_bad.get(@intCast(i)) orelse return false;
-                    for (bad.items) |b| {
+                    for (m.cmd_bad[i]) |b| {
                         const n = @min(b.len, r.len);
                         if (std.mem.eql(u64, b[0..n], r[0..n])) return false;
                     }
@@ -4770,11 +4770,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.walk_arena.deinit();
     m.cmd_sites = try gpa.alloc(u8, bir.insts.len);
     defer gpa.free(m.cmd_sites);
-    defer {
-        var it = m.cmd_bad.valueIterator();
-        while (it.next()) |v| v.deinit(gpa);
-        m.cmd_bad.deinit(gpa);
-    }
+    m.cmd_bad = try gpa.alloc([]const []const u64, bir.insts.len);
+    defer gpa.free(m.cmd_bad);
+    @memset(m.cmd_bad, &.{});
     @memset(m.cmd_sites, 0);
     defer m.builds_fresh.deinit(gpa);
     defer m.typed_at.deinit(gpa);
