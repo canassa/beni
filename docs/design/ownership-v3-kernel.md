@@ -2715,8 +2715,8 @@ paths:
   so the change takes units only from work that holds nothing; a walk whose items were covered only
   by the units of those comparisons would pass that bound now. Over the ownership roots the most a
   walk holds is 0.21 of what it may, and no root's dump changed. A safe build runs the test of each atom against
-  each atom of its group again, for the first 16 sets of a module that have more than 64 atoms and
-  each 16th after them, and stops where the answer is another or the units are more
+  each atom of its group again, for the first 16 sets of a module that have more than 64 atoms in
+  two runs or more and each 16th after them, and stops where the answer is another or the units are more
   (`checkShareCuts`, §9); a set of at most 64 atoms is tested by every pair of runs, with the pairs
   left out and without, and by tables (`checkShare`). The loop over a chain of states of #2567
   (`loop t k = if k ≤ 0 then t else loop (step t) (k - 1)`, where `step` sends each constructor to
@@ -3146,7 +3146,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | each kept read of an operand that a write did not mark (no atom at a root and entry of the written atoms) reaches none of them by the test that the write is spared (`atomsReach`, or each pair by `overlap` for a part of the written root), for the first 4 writes of a call that pass few locations and each 64th after them, up to 64 for a call; the check counts no work | `Frame.checkApartWrite` | §5, §8 |
 | each run of a root whose runs `runsReach` took in one step is an old name for the write in judgement by the test of one run (`runReaches`), for the first 64 such steps of a frame; the check reads the facts of the runs and counts no work | `Frame.checkRunsOld` | §5, §8 |
 | the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |
-| the duplicate test with the pairs that are apart left out (a selection with no selected run; an atom and the part atoms of its group at other entries of its root) answers what the test of each atom against each atom of its group answers, and counts no more units, for the first 16 sets of more than 64 atoms of a module and each 16th after them; the check counts no work | `Frame.checkShareCuts` | §4.4, §8 |
+| the duplicate test with the pairs that are apart left out (a selection with no selected run; an atom and the part atoms of its group at other entries of its root) answers what the test of each atom against each atom of its group answers, and counts no more units, for the first 16 sets of more than 64 atoms in two runs or more of a module and each 16th after them; the check counts no work | `Frame.checkShareCuts` | §4.4, §8 |
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |

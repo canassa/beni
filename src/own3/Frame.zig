@@ -1830,7 +1830,7 @@ fn checkShare(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?
     std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, 0, true));
 }
 
-/// The first tests of a module that `checkShareCuts` runs again, and then each one of this many.
+/// The first sets of a module that `checkShareCuts` tests again, and then each one of this many.
 const share_checks_first = 16;
 const share_checks_each = 16;
 
@@ -1838,10 +1838,12 @@ const share_checks_each = 16;
 /// set of more than 64 atoms, which `checkShare` does not test. The test that
 /// compares each atom with each atom of its group (as before the pairs that
 /// are apart were left out, kernel §8) answers the same and counts no fewer
-/// units, for the first tests of a module and each 16th after them. The
+/// units, for the first sets of a module with two runs or more and each
+/// 16th after them: a set of one run has no pair, and is not counted. The
 /// check counts no work. Where the test of each pair passes the budget, it
 /// was a limit that the pairs left out lift, and nothing is compared.
 fn checkShareCuts(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool, said: bool, spent: u64) Error!void {
+    if (runs.len < 2) return;
     const m = f.m;
     if (m.steps_over) return;
     m.share.checked += 1;
