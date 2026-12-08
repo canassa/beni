@@ -920,7 +920,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
 
    **A function a body answers** (`Contract.answers`, `Frame.answersOf`, `madeVal`, `neverVal`).
    Where a body's result is of a function type and each function it answers is a known code of its
-   module whose every capture is a whole parameter or capture of the body, or holds no cell, the
+   module whose every capture is a whole parameter or capture of the body (or a version of one, whose
+   cells' contents a store renewed: §13 item 8, amended 2026-12-08), or holds no cell, the
    contract names those codes, each with its contract and the parameter each capture is. A caller
    makes the closure the call answers out of them, over its own arguments, as if it made it there: it
    is one more holder of those arguments, whose escapes the contract lists, since the answer met `top`
@@ -3487,6 +3488,32 @@ contents of a cell are locations, and that a call can change what a location of 
    callee's walk read as apart (`cellsApart`, the apart-arguments rule of §4.4). A share makes a version,
    whose runs are atoms of the frame, so it is noted where it is found and made at the next reading of
    a cell (`flushShare`). A handle whose contents have no location (`Fiber ⊤`) has nothing to share.
+   *Amended 2026-12-08 (#2835).* **A handle held below a location of no handle.** A closure reads the
+   handle it captured where it runs, not the contents the handle held where the closure was made. So a
+   root that holds a handle at a location that is no handle of its own (a closure's location, a type
+   variable's) holds the cell, whatever a later store puts in it: a call's answer whose closure
+   captured an argument's handle (a helper `mkReader c = λ⊤ → ints (Ref.get c)`, a lambda applied at
+   once, a local function, a closure in a pair, a `Maybe`, a record, a list or a `Dict`, one of two
+   arms, `Log.span`, `Log.annotate`, `Log.withSink`, an `Err` through `?`), and the renewed contents
+   of another cell that such a closure was stored in (by a callee, by the frame's own `Ref.update`, in
+   a new cell a callee answers). Each such handle is shared where the root is made (`shareHeld`,
+   beside `shareCopies`, in `cellResult` and `renewHandle`). Before, `shareCopies` read only the handle's own locations: the closure's location
+   held the handle and the contents at the call, a write of those contents was refused while it lived,
+   but the version after the next store named the new contents as the frame's alone, and a write of
+   them in place was accepted while the answered closure still read them (`rd = mkReader r`, `Ref.set
+   r l`, `List.push l 7`, `rd ⊤`: in place `9,9,7`, copying `9,9`). A function the callee answers that
+   a fact names (§6 rule 2, *A function a body answers*) makes no such root: the caller makes the
+   closure and follows it as its own (item 11), so a capture is read at its latest version where the
+   closure runs (`capVal`), and a write before that run is judged against that read. A capture that
+   is a version of a whole parameter or capture, or a join of versions of one (the arms of a `case`),
+   is that parameter there (`answersOf`, `wholeOrigin`):
+   the callee's answer shares the handle in the callee's own frame, which makes a version, so before
+   no closure over a cell was named, and every such answer was the root above. A closure in a
+   container, what a callee answers from two arms of which one is no closure a fact names (a partial
+   application), what `Log.span` answers (core's own code), an `Err` and a closure
+   stored in another cell are shared: a write of the contents the cell holds from then on is refused,
+   even where nothing runs the closure again (the pessimistic side). `run/CellAnsweredClosure` and its
+   live twin, `browser/inline/CellAnsweredClosure` and its live twin.
 9. **A function value that renews a cell it is handed** (`Frame.flowRenews`), which a holder runs at
    times the frame does not see: each handle the holder hands it there is shared, and what it stores
    escapes (`flowStored`).

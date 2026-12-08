@@ -8076,15 +8076,46 @@ fn answersOf(f: *Frame, v: Val, place: PlaceId) Error!?[]const CMod.Made {
                 cp.* = none;
                 continue;
             }
-            const n = f.nodes.items[cv];
-            if (n.tag != .ref or n.pos != none) return null;
-            const r = f.roots.items[n.a];
-            if ((r.kind != .param and r.kind != .capture) or n.b != r.path) return null;
+            // A version of a whole parameter or capture is that value with
+            // its cells' contents renewed, and a join of versions of one
+            // (the arms of a `case` that each renewed or shared it) is too:
+            // the capture is its handle, which the closure reads where it
+            // runs, and the caller reads the renewal off the contract
+            // (kernel §13 items 5 and 8; #2835). Answering the closure
+            // shares the handle in this frame, which makes a version, so
+            // without this no closure over a cell would be named.
+            const o = f.wholeOrigin(cv, 0) orelse return null;
+            const r = f.roots.items[o];
+            if (r.kind != .param and r.kind != .capture) return null;
             cp.* = r.index;
         }
         try out.append(m.arena, .{ .contract = code.contract, .inst = code.inst, .decl = code.decl, .own_params = code.own_params, .caps = caps });
     }
     return out.items;
+}
+
+/// The root that `v` is whole, at its own path (`answersOf`): a `ref` of
+/// the root or of a version of it, or a join whose every arm is one of the
+/// same root. Null for any other value; a join nested deeper than 8 is
+/// none (the pessimistic side: no fact).
+fn wholeOrigin(f: *Frame, v: Val, depth: u32) ?u32 {
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .ref => {
+            if (n.pos != none) return null;
+            const o = f.originOf(n.a);
+            if (n.b != f.roots.items[o].path) return null;
+            return o;
+        },
+        .join => {
+            // Each arm read is work (kernel §8); past the budget, no fact.
+            if (depth >= 8 or n.b == 0 or f.charge(n.b)) return null;
+            const o = f.wholeOrigin(f.lists.items[n.a], depth + 1) orelse return null;
+            for (1..n.b) |ki| if (f.wholeOrigin(f.lists.items[n.a + 2 * ki], depth + 1) != o) return null;
+            return o;
+        },
+        else => return null,
+    }
 }
 
 /// The function a callee whose contract is `c` answers (`Contract.answers`),
@@ -8802,6 +8833,23 @@ fn shareCopies(f: *Frame, root: u32, only: ?[]const u32, point: u32) Error!void 
     }
 }
 
+/// Each handle that a location of root `root` of no handle of its own holds
+/// (a closure that captured it, a value of a type variable) has another
+/// holder: the root, which reads the handle where it runs, so it holds
+/// whatever a later store puts in the cell (kernel §13 item 8, #2835).
+/// `shareCopies` covers the handle's own locations; `only` as there.
+fn shareHeld(f: *Frame, root: u32, only: ?[]const u32, point: u32) Error!void {
+    if (!f.cells_any) return;
+    const r = f.roots.items[root];
+    const es = f.m.loc.layoutEntries(r.layout);
+    for (es, 0..) |e, k| {
+        if (e.kind == .cell) continue;
+        if (only) |ks| if (std.mem.indexOfScalar(u32, ks, @intCast(k)) == null) continue;
+        const ent = f.rents.items[r.ent + k];
+        try f.shareAtoms(ent.start, ent.start + ent.len, point);
+    }
+}
+
 /// The handle at entry `e` of tracked root `o` has another holder (kernel
 /// §13): what its contents hold now escapes, since the other holder can read
 /// them at any later time, and from now on they hold `outside` too, since it
@@ -8840,8 +8888,16 @@ fn shareCell(f: *Frame, o: u32, e: u32, point: u32) Error!void {
 /// contents hold `outside` too (`rootLeaves`).
 fn cellResult(f: *Frame, root: u32, roots_before: usize, point: u32) Error!void {
     const r = f.roots.items[root];
-    if (!r.cells) return;
     const es = f.m.loc.layoutEntries(r.layout);
+    // A handle the answer holds at a location of no handle of its own (a
+    // closure that captured it, a value of a type variable) is held by the
+    // answer too: the closure reads the handle each time it runs, so the
+    // cell's later contents have that holder as well (kernel §13 item 8,
+    // #2835). A function the callee answers that a fact names is made in
+    // the frame instead (`madeVal`), and followed as the frame's own.
+    try f.shareHeld(root, null, point);
+    try f.flushShare();
+    if (!r.cells) return;
     var ok = true;
     for (es, 0..) |e, k| {
         if (e.kind != .cell) continue;
@@ -9173,6 +9229,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
         // A handle the call stored in the contents is held there as well as
         // where it was (`shareCopies`).
         try f.shareCopies(ver, xks.items, inst);
+        try f.shareHeld(ver, xks.items, inst);
         if (by_claim or ans_claim) {
             try f.deriveLinearSplit(ver, true, tested, split);
             try f.setLatest(t.o, try f.rootVal(ver));
