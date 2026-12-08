@@ -11,7 +11,9 @@ import Tea
 
 
 type alias Model =
-    { base : Int, items : List Int, kept : Int }
+    base : Int
+    items : List Int
+    kept : Int
 
 
 type Msg
