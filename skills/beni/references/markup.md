@@ -131,12 +131,63 @@ done />` is `TodoItem.view { todo = t, done = True }`. `<Card.header title="x" /
 
 - `For` renders a list. `each` is the `List a`; the child is one hole holding the row function,
   `a → Html msg` or `a, Int → Html msg`. `keyed={f}` keeps a row's DOM by key (`f` returns a `String`,
-  `Int`, `Float`, `Char` or `Bool`); `keyed={False}` by position; a bare `keyed`, or no `keyed`, by the
-  item's identity, which a record update changes. `fallback` shows when the list is empty.
+  `Int`, `Float`, `Char` or `Bool`); `keyed={False}` by position. A bare `keyed`, `keyed={True}`, or no
+  `keyed`, keeps the row of an item by the item itself, and that is allowed only when the items are a
+  `String`, `Int`, `Float`, `Char`, `Bool` or `Order`. For any other item (a record, a list, a tuple,
+  a custom type) write a key or `keyed={False}`: no `keyed` is `unkeyed_for`, and `keyed={True}` is
+  `for_keyed_by_reference`. `fallback` shows when the list is empty.
 - `Show` renders a `Maybe`. `when : Maybe a`; the child is `a → Html msg`; `keyed` remounts when
   the identity (or the key `keyed={f}`) changes: a record or a list that `update` changed is a new
   value, also where the build changed it in place. `fallback` shows on `Nothing`. A `fallback` runs only while it shows.
 - A row function whose body is markup is compiled in place; any other function is called per row.
+
+- Items that are not simple values need a key or a position:
+
+```beni platform=html refused=unkeyed_for
+import Html exposing (Html)
+
+
+pub type alias Row =
+    id : Int
+    label : String
+
+
+pub view : List Row → Html msg
+view rows =
+    <ul>
+        <For each={rows}>{λrow → <li>{row.label}</li>}</For>
+    </ul>
+```
+
+```beni platform=html refused=for_keyed_by_reference
+import Html exposing (Html)
+
+
+pub type alias Row =
+    id : Int
+    label : String
+
+
+pub view : List Row → Html msg
+view rows =
+    <ul>
+        <For each={rows} keyed={True}>{λrow → <li>{row.label}</li>}</For>
+    </ul>
+```
+
+- Over a `List String` the same `For` needs no `keyed`:
+
+```beni platform=html
+import Html exposing (Html)
+
+
+pub view : List String → Html msg
+view names =
+    <ul>
+        <For each={names}>{λname → <li>{name}</li>}</For>
+    </ul>
+```
+
 
 ## `Html.map` and the plain-call form
 
@@ -197,8 +248,7 @@ A `Show` among the children of an element compiles: a body as a `For`'s row func
 ## `For` on `browser-inline`
 
 On `browser-inline`, a `For` over a `List` compiles, keyed by a key function, by position
-(`keyed={False}`) or by reference, which needs items that are a `String`, a number, a `Char`, a
-`Bool` or an `Order`. After each write of a value that the `For` reads, its rows are
+(`keyed={False}`) or, over a `String`, a number, a `Char`, a `Bool` or an `Order`, by reference. After each write of a value that the `For` reads, its rows are
 made to agree with the list by key: a row keeps its node while its key stays. The `set` of every
 row runs again. A row's `Debug.log` thus logs one time for each row.
 
@@ -209,8 +259,7 @@ row runs again. A row's `Debug.log` thus logs one time for each row.
 These are still compiler limitations: another module's function as a row function; a `For`
 beside other children of a control whose value changes; a markup hole that is no branch, a
 component or a `Show` in a row; a `For` in another module's markup; a `For` in a prerendered page;
-a `For` over a `Dict`; a `For` keyed by reference over records or other items (write
-`keyed={.id}` or `keyed={False}`).
+a `For` over a `Dict`.
 
 ```beni platform=browser-inline
 import Browser
@@ -247,4 +296,4 @@ main : Browser.Program
 main = Tea.sandbox { init = λ⊤ → [ { id = 1, label = "one" } ], update = update, view = view }
 ```
 
-Sources: `docs/design/language.md` §11; `docs/design/boundary.md` §9.4.7, §9.8.20; `docs/design/frontend.md` §10.1; `docs/design/browser-inline.md` §5, §8.2, §8.3, §8.4, §9; `docs/design/backend.md` §15.3, §15.11; `platforms/html/Html.beni`.
+Sources: `docs/design/language.md` §11, §11.9; `docs/design/boundary.md` §9.4.7, §9.8.20; `docs/design/frontend.md` §10.1; `docs/design/browser-inline.md` §5, §8.2, §8.3, §8.4, §9; `docs/design/backend.md` §15.3, §15.11; `platforms/html/Html.beni`.

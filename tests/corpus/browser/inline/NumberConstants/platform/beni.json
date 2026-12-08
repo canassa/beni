@@ -1,0 +1,1 @@
+{ "platform": true, "name": "numbers", "platforms": ["browser-inline"], "reexports": ["Browser", "Cmd", "Html", "Sub", "Tea"], "markup": { "vocabulary": "Numbers", "type": "Html.Html" } }

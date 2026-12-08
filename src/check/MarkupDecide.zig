@@ -263,20 +263,27 @@ fn key(s: *Solve, id: Id, row: Row, default: bool) Error!void {
 }
 
 /// Whether a `For`'s item or a `Show`'s value is primitive-`eq`, recorded;
-/// no is the `unkeyed_for` warning for a `For` that says nothing about its
-/// keying.
+/// no is an error for a `For` keyed by reference (language.md §11.9): no
+/// `keyed` is `unkeyed_for`, bare `keyed` or `keyed={True}` is
+/// `for_keyed_by_reference`. A type variable is no: it may be a record at
+/// a use.
 fn item(s: *Solve, id: Id, row: Row, default: bool) Error!void {
     const a = row.vars[0];
     const yes = primitiveEq(s, a) orelse if (default) false else return Decide.reopen(s, id);
     try record(s, row, @intFromBool(yes));
-    if (yes or row.index & Obligations.markup_flag == 0 or !s.informational) return;
+    if (yes or row.index & Obligations.markup_flag == 0) return;
     const form = s.cx.bir.extraData(@fromBackingInt(@intCast(row.index & ~Obligations.markup_flag)), Bir.MarkupForm);
-    try MarkupTexts.unkeyedFor(s.report, row.region, form.token, a, keyField(s, a));
+    const field = keyField(s, a);
+    if (form.mode == .absent) {
+        try MarkupTexts.unkeyedFor(s.report, row.region, form.token, a, field);
+    } else {
+        try MarkupTexts.forKeyedByReference(s.report, row.region, form.token, a, field);
+    }
 }
 
-/// The field of a record item that `unkeyed_for`'s hint suggests keying
-/// by: `id` when it is a primitive-`eq` field, else the first such field
-/// by name text. Null for an item that is not a record, or has none.
+/// The field of a record item that the hints of `unkeyed_for` and
+/// `for_keyed_by_reference` suggest keying by: `id` when it is a primitive-`eq`
+/// field, else the first such field by name text. Null for an item that is not a record, or has none.
 fn keyField(s: *Solve, a: Var) ?[]const u8 {
     const rec = switch (s.store().resolvedContent(a)) {
         .structure => |st| switch (st) {

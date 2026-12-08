@@ -568,7 +568,7 @@ phase reads and writes only what its row says.
 | Phase | Name | Reads | Writes |
 |---|---|---|---|
 | P1 | `setup` | Bir, interfaces of imports | store, the tables of §4, schema state (`Schema.State.buildAll`) |
-| P2 | `annotations` | every annotated value and its `where` | each annotated declaration's **published scheme**, read at rank `generalized` (§6.6); `DeclInfo.requirements` for bodiless `foreign … where`. No rigid of P2 is ever unified |
+| P2 | `annotations` | every annotated value and its `where` | each annotated declaration's **published scheme**, read at rank `generalized` (§6.6); `DeclInfo.requirements` for bodiless `foreign … where`. No rigid of P2 is ever unified. *Amended 2026-12-03:* P2 also reads the arguments of each constructor one time, for the depth message (§7.4) |
 | P3 | `index` | the declaration table | own-name index `Symbol → DeclIndex` (all values; `pub` bit), own nominal types; replaces the linear `ownDeclNamed` scans |
 | P4 | `groups` | everything above | per group in SCC order, **skipping groups whose effective status is already `done`** because a nesting checked them, through `checkGroup` (§10.2): constrain, solve, resolve (nesting other groups at demand), occurs, generalise, check generality, promote |
 | P5 | `derived` | the fixpoint of §11 (already memoised during P4) | the eager derived rows for every own nominal type (A.23) |
@@ -1097,7 +1097,8 @@ Three things keep the old key, so that nothing changes there:
 
 - **An expansion that is not clean** — one that ran out of depth (`Builder.too_deep`) or met a
   key-kind issue (§37) — is not entered. Each later application is read again and gets what it
-  got before.
+  got before. (*Amended 2026-11-27, below:* after a read runs out of depth, it reads no
+  application again. It expands no more aliases.)
 - **A shape that is not known** keys by every argument: an alias with more than 64 parameters, a
   recursive one, and one whose expansion names a schema endpoint, a variable that is not a
   parameter, a type that did not resolve, or a type with the wrong number of arguments (an `err`
@@ -1145,6 +1146,202 @@ linear. This cost is accepted, and it is not a defect:
 
 A change to this rule is a new amendment: it specifies the shared ground types for every place
 above, before any of them is built.
+
+*Amended 2026-11-27: a read that ran out of depth expands no more aliases (#2124).* The amendment
+of 2026-11-06 does not enter an expansion that ran out of depth under its shown arguments, and it
+reads each later application again. In a diamond deeper than the reader's bound, that work does
+not end. In `A{i} a = A{i-1} (A{i-1} a)`, the body of an inner application is two levels of the
+reader below its alias, and the body of an outer one is one level below. So `A{n} Int` in a
+constructor's argument passes `Builder.max_depth` (512) when `n` is more than 255 (254 under an
+annotation's arrow), and a path of the diamond fits only after `2n − 510` outer steps. No
+expansion above that point is clean, so none is shared, and each expands its body two times:
+about `2^(2n − 510)` expansions. On master `a46fc93170` (Debug), `n = 260` checked in 0.1 s,
+and `n = 300` did not end in 20 s. That was true for a private constructor that nothing calls,
+for a public constructor and for an annotation.
+
+The rule: **after a read runs out of depth, it expands no alias.**
+
+- `Builder.too_deep` is the state. The builder that `aliasBody` makes for a body starts with the
+  flag of its caller and gives its own flag back. So the flag is the read's, and not one
+  builder's.
+- In `Builder.apply`, the steps before the expansion do not change: the arity test, the key-kind
+  checks, the exact entry, a nominal type's application, the test for an alias inside its own
+  expansion, and the entry by shown arguments.
+- Where the reader then read the alias's body, it now makes the `alias` variable with an `err`
+  for its expansion. That is the variable a shallow read makes (§14.2). It gets the exact entry
+  and no entry by shown arguments.
+
+A type that was too deep to read changes in one way:
+
+- All that the reader built before it ran out of depth is the same.
+- The node past the bound is `err`, as before.
+- Structure that the reader meets later is read as before: a function, a tuple, a record, a
+  nominal type, a type variable. An alias that has an entry in the memo gets that entry.
+- An alias that the reader meets later and that has no entry is not expanded. It is an `alias`
+  variable with its name and its arguments, and it resolves to `err`. Before, the reader
+  expanded it as far as the bound let it.
+
+This rule does not change the messages for the depth. The flag is set at the same node as
+before, and each caller reports the read or drops it as before (§12.2's table of `err`
+producers): `nesting_too_deep` at an annotation, and at a constructor that is published or used.
+(*Amended 2026-12-03, below:* a private constructor that nothing uses had no message, and it
+gets one now, at the declaration of its type.) A message that comes from the readable part of
+the type stays: `f : A260 Int → Int` with the body `"s"` is `nesting_too_deep` and a type
+mismatch, and `f 1 2 3` is too many arguments.
+
+One kind of message does not stay: a mismatch against an alias that the reader did not expand.
+Such an alias is `err`, and `err` unifies with every type, so no message can come from it:
+
+- An alias written after the too-deep part. In `f : A260 Int → Name`, with `type alias Name =
+  String`, a body `1` got a mismatch against `Name`, and gets none now. It is the same for a
+  later argument of the same constructor, and for a later field of a record alias.
+- The outer applications of the diamond. `K260 Bool`, over `K0 a = String`, was `String` behind
+  its `nesting_too_deep`, because the path through the outer applications did fit. It is a hole
+  now.
+
+The message for the depth is there in each case, and the mismatch shows after the user makes
+the type less deep. Measured on 28 forms at 8 depths from 250 to 262 (master `a46fc93170`
+against the change: the exit code, the JSON diagnostics, `dump --stage=interface` and `dump
+--stage=types`): 179 of the 224 runs are equal byte for byte, each run at 254 or less among
+them. The other 45 lose one mismatch of this kind and nothing else, and no run has a different
+`nesting_too_deep`. At 300 and at 600 levels, each of the 28 forms ends.
+
+The flag stays set for the life of a builder, as it did. A builder that serves more than one
+read expands no alias in the later reads either: a declaration's annotation and then its `where`
+clause, the arguments of one constructor, or all the constructors of one type (`Contexts`,
+`Publish`, `Marker`, `Wire`). Each of these is one declaration. A builder that holds a hole
+after the change held one before it, in the too-deep read. But a later read of that builder can
+hold a hole that it did not hold before: a later argument, or a later constructor, that names
+an alias. So a reader that keeps such a reading must not conclude from it, and the reading
+must have its message (*amended 2026-12-03*, below):
+
+- `readAnnotation` and `Instantiate.ownCtor` report the depth, as before. `Publish` reports it
+  for a visible constructor, as before.
+- `Contexts` drops the whole reading, as before. Its answer was `absent_other`, and it is
+  `poisoned` now (below).
+- `Marker.functionFree` kept its reading and concluded "no function" from it. It now answers no
+  when the reading ran out of depth (§11.4, *amended 2026-11-27*).
+- `Wire` keeps its reading, as before, and a hole in it is "an unresolved type", which `Wire`
+  refuses. That is the safe side. Master read one such type in full: a message type with a
+  private constructor that nothing calls, over a diamond that does not forward its argument
+  (`K0 a = String`), a few levels above 255 (measured at 256 and 260). It read that diamond as
+  `String` (above), and it accepted the message type. The type has its depth message now, and
+  `Wire` adds no message of its own to it (below).
+
+A shallow reader (`canonical`, the key-kind preparation) expands no alias in the first place,
+so the rule changes nothing there.
+
+After the bound, the reader finishes the bodies that are open, each one time, and expands
+nothing. So a read costs at most its clean expansions, the 512 levels, and the written types on
+its path. `A{n} Int` costs the same for each `n` above 255. Measured (ReleaseFast, instructions,
+the three forms in one module): 31.0 M at `n = 300` and 35.7 M at `n = 600`.
+
+Two things do not change:
+
+- **The key-kind half of the first bullet above.** An expansion that met a key-kind issue is
+  still read again at each application, and a diamond over such an alias is still exponential
+  (#2716).
+- **The interface reader.** `InterfaceTerms.Reader` has no flag. It enters each expansion, and
+  its bound is never met on a record that the writer wrote (§14.2).
+
+`check/bad/AliasDiamondTooDeep` and `check/bad/AliasDiamondTooDeepUnused` hold the three forms
+300 deep. `perf_test.zig` holds the scenario.
+
+*Amended 2026-12-03: a hole is never without its message (the owner, 2026-11-27; #2124,
+#2723).* The question to the owner was: must the checker keep the part of a too-deep type that
+it read, or make the whole type an error? The decision: **keep the readable part**, with two
+conditions. The hole is `err`, so that no message comes from it. And a type with a hole never
+reaches an interface or emitted code without its `nesting_too_deep`.
+
+The reader met the first condition: the node past the bound is `err`, and an alias after it
+resolves to `err` (above). But the two conditions failed for a constructor that nothing calls
+and that no other module sees, before the amendment of 2026-11-27 and after it. No reader
+reported the depth of such a constructor: `Publish` reports a visible constructor,
+`Instantiate.ownCtor` a used one, and `Contexts`, `Marker` and `Wire` report nothing. Measured
+on master `a46fc93170` with `type T = A (A256 Int) | B Int`, where nothing calls `A`:
+
+- With `pub one : T` and the body `B 1`, `check` gave no message, and `build --library` wrote
+  `Main.mjs`.
+- `a == b` on `T` gave `not_equatable` ("That type does not support `==`") and no other
+  message, in the module and in an importer of a type that holds a `T`. That message comes from
+  the hole, and it is false: 250 levels deep, the same type supports `==`.
+- The record had rows for `T` and no depth message. Its `no_function` came from the holes
+  (§11.4, *amended 2026-11-27*, #2723). It is the same defect.
+
+The rule: **P2 reads the arguments of each constructor of the module one time, and a reading
+that runs out of depth is `nesting_too_deep` at the declaration of the type**
+(`Module.noteDeepCtors`). The message does not depend on a use of the constructor, on its
+visibility, or on the readers that come later.
+
+- The reader is one `Builder` for each constructor, as `Instantiate.ownCtor` and `Publish` have.
+  It has no memo entry of an earlier constructor to stop it short. It shares an expansion as the
+  other readers do: it has a list for key-kind issues, which it discards, because `Builder.apply`
+  does not share an expansion that met such an issue.
+- The readers do not all share the same expansions (the memo entries of the constructors
+  before, a key-kind issue, a schema endpoint that one reader copies). So the rule does not rest
+  on "a later reader runs out of depth only where P2 did". Each later reader of a type of the
+  module that drops its reading or answers the safe side from it (`Contexts.readPayloads`,
+  `Marker`'s gate, `Publish.payloadParams`) notes its own reading at the same place
+  (`Context.noteDeepReading`). The notes at one place are one message.
+- `Wire` reads the constructors of types of other modules too, and it cannot put a message in
+  another module. It meets a hole as `err`. When a dependency of the module, at any distance,
+  has an error (or is quiet or poisoned because of one: `Driver.dependencyErrors`), `Wire` says
+  nothing about an `err`: an error is there, and nothing is built. For a type too deep to read,
+  that error is the depth message of the module of the type. When no dependency has one, `Wire`
+  refuses the `err` as "an unresolved type", as before: that is the backstop for a hole with no
+  message. (`Wire` does not run in a module that reported an error itself.)
+- The importer has no error of its own, so the cache keeps it. `platform_test.zig` holds two
+  facts about that, with one cache: the module with the error is checked again in each run, so
+  the importer knows the error; and when the type is fixed, the importer is checked again. A
+  type that holds a function is then refused (`worker_message_not_serializable`), also where
+  the record of its module is the same before and after the fix (measured with a module that
+  declares `eq` and `compare`).
+- No reader notes a new place after the last report of P8: a safety build asserts it
+  (`Module.assertDeepNotesReported`).
+- The message is where `Publish` puts the message of a visible constructor, so the two are one
+  message. `Instantiate.ownCtor` keeps its message at each use.
+- The constructor of a record alias is one of them. A public record alias too deep to read had
+  this message at its declaration, and a private one has it now.
+- `Contexts` answers `poisoned` for a type whose payloads are too deep to read, and not
+  `absent_other` (§12.2, *amended a third time 2026-09-28*: the payload is `err`, with its
+  message). So `==`, `≠`, `<` and `Basics.eq` on such a type, or on a type that holds it, give
+  no message. The rows of the record are `unchecked`, and an importer poisons in silence.
+- §11.4's gate answers no for such a type, so the record has no `no_function` for it.
+- P2 costs one more reading of each constructor's arguments. Measured on `bench/corpus`, which
+  checks all of `core/` too (Debug, `check --jobs=1`, instructions): 1 496.0 M before and
+  1 495.7 M after. That is no difference above the noise.
+
+The messages change in three ways against master, for a type between 256 levels and the depth
+where master did not end:
+
+- A private constructor that nothing calls: `nesting_too_deep` at the declaration of its type.
+  Master gave no message and built the program.
+- A private constructor that is used: one more `nesting_too_deep`, at the declaration. The
+  message at each use stays.
+- A `not_equatable` against a type with such a constructor does not show. The depth message is
+  in its place. A worker message type of this kind gets the depth message and not
+  `worker_message_not_serializable`, in its module and in an importer (measured on the `worker`
+  test platform at 256 and 260 levels; at 250 levels, under the bound, nothing changes). Master
+  gave the importer `worker_message_not_serializable` and no depth message.
+
+Measured on the 28 forms and the 8 depths of the amendment of 2026-11-27 (master `a46fc93170`
+against the two amendments together): 143 of the 224 runs are equal byte for byte, each run at
+254 levels or less among them. Of the other 81:
+
+- 45 lose the one mismatch of the amendment of 2026-11-27, and 15 of them also gain the depth
+  message at a declaration;
+- 26 lose their `not_equatable` (one or two) and gain the depth message at the declaration;
+- 10 gain the depth message at the declaration and nothing else, and for 5 of them master gave
+  no message at all.
+
+No run loses a `nesting_too_deep`, and no run gains a message of another kind. At 300 and at
+600 levels, each of the 28 forms ends.
+
+`check/bad/TooDeepCtorNoFollowOn` (256 deep) and `check/bad/AliasDiamondTooDeepUnused` (300
+deep) hold the rule. `blackbox_test.zig`'s "a constructor too deep to read has one message, at
+its type, and nothing follows from the hole" holds it across two modules, with the record and
+the build. `platform_test.zig`'s "worker Wire says nothing about a type that its module
+reported as too deep to read" holds the worker message type in an importer.
 
 ### 7.5 Speculation (I14)
 
@@ -3184,6 +3381,35 @@ the type in P5, when every group is done (`Contexts.deferred_gates`, `checkDefer
 then is `not_equatable` at the obligation's region, once per question. After P4 (publication)
 every group is done and the graph complete, so the gate is always known there.
 
+*Amended 2026-11-27 (#2723).* **Payloads too deep to read prove nothing.** `functionFree` reads
+a type's constructor arguments with `Types.Builder`. When that reader runs out of depth
+(`Builder.too_deep`, §7.4), the arguments hold holes, and a function can be in a part that the
+reader did not read. The gate did not test the flag: it walked around the holes and answered "no
+function". So `type T = A (A256 Fn) | B Int`, with `Fn = Int → Int` under a diamond of aliases
+256 deep and a constructor `A` that nothing calls, published `no_function` for `T` and for each
+type that holds a `T`. Now the gate answers **no** for a type whose payloads' reading ran out of
+depth, and for each type whose walk reaches such a type. The answer is memoised as any other.
+
+- The record changes: no such type has `no_function`. That is also true where no function is in
+  the type at all (`A (A256 Int) | B Int`): the gate cannot know it.
+- The amendment of §7.4 of the same day needs this rule. After a read runs out of depth, it
+  expands no more aliases, so a function behind an alias in a later constructor (`A (A256 Int) |
+  B Fn`), or after the deep part of the same argument (`A (A256 Int × Fn)`), is a hole too.
+  Without the rule, those types published `no_function`, and before that amendment they did not.
+- The gate gives no message of its own for such a type. The type has its `nesting_too_deep` at
+  its declaration, and its derived contexts are `poisoned` (§7.4, *amended 2026-12-03*). So
+  `==`, `≠` and `Basics.eq` on it are silent, in its module and in an importer. Before that
+  amendment they were `not_equatable`, and the type had no depth message.
+
+Measured on 5 forms of `T`, each in its module and through an importer, at 250, 256 and 260
+levels (master `a46fc93170` against the change). The 10 runs at 250 levels are equal byte for
+byte. In each of the 20 runs at 256 and 260 levels, the one message is `nesting_too_deep` at
+the declaration, where master gave 3 or 4 `not_equatable`, and no row has `no_function`. Master
+had `no_function` in 8 of those runs: wrong in 4 (`A (A256 Fn) | B Int`), and with no proof in
+4 (`A (A256 Int) | B Int`). `blackbox_test.zig`'s "a constructor too deep to read has one
+message, at its type, and nothing follows from the hole" holds three forms and a control under
+the bound.
+
 ### 11.5 Schema endpoints
 
 A schema endpoint type is a nominal type whose payloads come from the plan. Its derived context is
@@ -3441,7 +3667,7 @@ downstream of a message already written:
 | Producer | Why its `err` has a message |
 |---|---|
 | `TypeStore.resolved`'s guard | **removed** (it was the silent one) |
-| `Builder.read` past `max_depth` | sets `too_deep`; `readAnnotation` reports `nesting_too_deep`, and so do `Publish`'s constructor reading, `Contexts` (`null` → at the use) and `Instantiate.ownCtor`; `Marker`'s and `Publish`'s second reading of the same constructor arguments are covered by the first |
+| `Builder.read` past `max_depth`, and `Builder.apply` on an alias after it (§7.4, *amended 2026-11-27*: the read expands no more aliases) | sets `too_deep`; `readAnnotation` reports `nesting_too_deep`; P2 reports each constructor at the declaration of its type (`Module.noteDeepCtors`, §7.4 *amended 2026-12-03*), `Publish`'s reading of a visible constructor reports at the same place, and `Instantiate.ownCtor` reports at a use; `Contexts` (`null` → `poisoned`), `Marker` and `Publish.payloadParams` read the same arguments again, and each notes its own reading at the same place (`Context.noteDeepReading`); `Wire` says nothing about an `err` when a dependency reported an error, and refuses it when none did |
 | `Builder.read`'s other tags, `named` with no type, `apply` at a wrong arity or inside its own expansion, `aliasBody` with no body | an earlier phase reported (unresolved name, parser placeholder, `wrong_type_arity`, `recursive_alias`, `import_cycle`, a parse error): the module is quiet, or the alias's module is a dependency with an error |
 | `Builder.named`, a private record schema's endpoint through another module's alias | the endpoint is read from the declaring module's plan (§11.5, *amended 2026-09-28*); `err` only when that module has no plan, which is when it had an error |
 | `Builder.schemaMember`, `InterfaceTerms`/`Schemes` readers (`.err` term, a scheme `none`, a depth past the writer's bound) | the dependency's message: its publisher reported the `<error>` (§14.1, *amended 2026-09-28*) or the depth (`nesting_too_deep` at the same bound); an index out of range is a malformed record, which no compiler-written interface is |
@@ -5430,12 +5656,18 @@ hold the programs, and `ordering_test.zig` the second with its two `let` binding
   function (`frontend.md` §9.7) that is not a function is the unification's `type_mismatch`, naming
   `keyed` and its three forms. `keyed={True}`, bare `keyed` and `keyed={False}` are modes and are
   not typed.
-- **`unkeyed_for`**, a `warning`, for a `For` with no `keyed` in a module of the root package: at the
-  declaration's boundary, if `a` is not a primitive-`eq` type — a record, a custom type, a variable —
-  the warning is reported at the `For`, naming `keyed={…}` and `keyed={True}`. *Amended 2026-09-29:* the
-  `keyed={…}` it names is one the item has — `keyed={.id}`, else the first primitive-`eq` field of
-  a record item by name text — and, for an item that is not a record or has no such field, a key
-  function, `keyed={λitem -> …}`.
+- **`unkeyed_for`** and **`for_keyed_by_reference`**, both `error`s, for a `For` keyed by reference,
+  in a module of any package (*amended 2026-12-03, the owner, #2504; they were the one warning
+  `unkeyed_for`, for the root package only*): at the declaration's boundary, if `a` is not a
+  primitive-`eq` type — a record, a list, a tuple, a custom type, an opaque type, a variable that is
+  not `number`-kinded — the error is reported at the `For` tag. The form's mode picks the code: no
+  `keyed` is `unkeyed_for`, bare `keyed` and `keyed={True}` are `for_keyed_by_reference`; a key
+  function and `keyed={False}` are never refused. The message prints the item type, names the two
+  modes left — by key and by position — and hints the key one the item has: `keyed={.id}`, else the
+  first primitive-`eq` field of a record item by name text, and, for an item that is not a record or
+  has no such field, a key function, `keyed={λitem -> …}` (*amended 2026-09-29*). The `item`
+  obligation's flag says the mode is by reference; the `informational` switch no longer gates it.
+  A still-unknown item at the boundary counts as not primitive-`eq`, as `key(k)` does.
 
 **`Show`**, likewise: `when : Maybe a`; `fallback : H m`; the body a row as `For`'s, arity 1 only;
 `keyed={f}` as `For`'s, with the same `key(k)` obligation. Bare `keyed` and `keyed={True}` are the
@@ -5474,7 +5706,7 @@ node in instruction order:
 | event | the event row; the form (`message` or `payload`); the extractor, as an `ext` term when the row has one |
 | hole | the kind (`text`, `html`, `maybe_html`, `list_html`) and, for `text`, the stringification (`string`, `number`, `char`, `bool`) |
 | component | nothing new: its site is an ordinary §13 site |
-| `For` | the mode (`key`, `position`, `reference`); whether the item type is primitive-`eq` (`true` makes reference keying value keying, which a lowering may exploit); the row's arity |
+| `For` | the mode (`key`, `position`, `reference`); whether the item type is primitive-`eq` (always `true` in the `reference` mode since 2026-12-03, which is value keying, and a lowering may exploit it; any other item type has `key` or `position`); the row's arity |
 | `Show` | the mode (`key`, `identity`); whether the value's type is primitive-`eq` |
 
 The row facts themselves — `void`, the namespace, `property`, `stateful`, `url`, `raw`, `classes`,
@@ -5579,14 +5811,15 @@ region named:
 | `untyped_event_attribute` | the quoted name | that a page runs an `on…` attribute as script, and the typed event attributes (the owner's refusal, `language.md` §11.5) |
 | `untyped_srcdoc_attribute` (*added 2026-09-29*) | the quoted name | that a page runs a `srcdoc` document, scripts included, and that a frame's document is loaded from a URL (the owner's decision, `language.md` §11.5). *Amended 2026-11-05:* and the typed `srcdoc` with a constant `sandbox` without `allow-same-origin` as the first fix |
 | `srcdoc_without_sandbox` (*added 2026-11-05*) | the typed `srcdoc` name | which of the three it is — no `sandbox`, a `sandbox` from a value, a `sandbox` with `allow-same-origin` — that the frame's scripts would then run with the page's origin, and a constant `sandbox` as the fix (the owner's decision, Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2; `language.md` §11.5) |
-| `unkeyed_for` (warning) | the `For` tag | the item type and the two ways to silence it |
+| `unkeyed_for` (*warning until 2026-12-03, an error since*) | the `For` tag | the item type and the two modes left, by key and by position |
+| `for_keyed_by_reference` (*added 2026-12-03*) | the `For` tag | the item type and the two modes left, by key and by position |
 | `raw_markup_attribute` (warning) | the attribute | that the value is written as markup, unescaped |
 
 *Renamed the same day, before anything was built:* `for_key_not_primitive` is `key_not_primitive`,
 because `Show` shares it; `invalid_for_keyed` is `invalid_keyed` and is lowering's, read from the
 value's shape (`frontend.md` §9.7), with a non-function the unification's `type_mismatch` (§25.4).
 
-Warnings are reported only for modules of the root package, as `ambiguous_method_receiver` is, and
+Warnings are reported only for modules of the root package, as `ambiguous_method_receiver` is (`unkeyed_for` was one until 2026-12-03 and is an error now), and
 are cached and replayed with the entry like every warning (`fast-compiler.md` §8).
 
 *Amended 2026-11-05 (Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2; #2016):* `srcdoc_without_sandbox` is decided from the syntax alone, like a quoted `on…` name (§25.9's *As built*, below). After an element's items, the generator looks for a typed attribute named `srcdoc` that resolved in the vocabulary. When there is one, it reads every item named `sandbox`, typed or quoted, ASCII case folded: an item whose value is not a constant (`frontend.md` §9.7) is a fault, and so is a string constant whose tokens, split on ASCII whitespace, hold `allow-same-origin`, ASCII case folded. No item named `sandbox` is a fault too. Each fault is a `markup_fault` node at the `srcdoc` name, reported when the solver reaches it, one per element. A bare `sandbox` and a number are constants that hold no token: their own fault or `type_mismatch` is the one message. An element the vocabulary does not know, or a `srcdoc` it does not declare there, is that error and nothing more. The rule needs no type, so it adds no obligation.
@@ -5611,7 +5844,7 @@ superseded. Where the text left a choice, the smallest reading, and these are th
 - **The four obligations, and two more.** `renderable`, `handler`, `attr_form` and `row` are
   §25.4's; `key` is `For`'s and `Show`'s `key(k)`; and **`item`**, decided like `key`, records
   whether a `For`'s item or a `Show`'s value is primitive-`eq` (§25.7's flag) and, for a `For`
-  with no `keyed` in a module of the root package, is the `unkeyed_for` warning when it is not.
+  that is keyed by reference in a module of any package, is `unkeyed_for` or `for_keyed_by_reference` when it is not (*amended 2026-12-03*).
   A `number`-kinded variable or rigid counts as primitive-`eq`, since `Int` and `Float` both are.
   Each obligation's boundary rule is taken at §8.1's step 3 with `try`'s defaults, on the list of
   the frame at its owner's rank, because three of them unify; none reaches step 7.
@@ -6325,7 +6558,7 @@ its callback, so it happens at every step" — and for `foldr` the last paragrap
 hints print an argument (§29.4); one that cannot be printed is `(…)`, and a construction of more
 than eight elements prints its first eight and `…`.
 
-The escape is the binding (rule 7: a warning names how to silence it, as `unkeyed_for` and
+The escape is the binding (rule 7: a warning names how to silence it, as `raw_markup_attribute` and
 `suspicious_argument_order` do). A deliberate prepend onto a list that stays short — a path of a
 few keys, a queue of pending commands — names its new list, and the line reads as the one-off it
 is.

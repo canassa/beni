@@ -1,0 +1,231 @@
+-- run: two spellings of one integer in a `case` are ONE alternative (#2752,
+-- `docs/design/backend.md` §7, *Integer literals are compared by value*).
+--
+-- `1` and `0x1` are one number. The decision tree grouped integer patterns by
+-- their SPELLING, so the two became two labels of one `switch`. The value 1
+-- took the first label, and the rows under the second label were never tried:
+-- `pick 1 False` gave `C`, at exit 0, with no diagnostic. A `case` of one
+-- column cannot show it, because the checker calls the second spelling
+-- `redundant_pattern` there; each function below keeps the second spelling
+-- useful with another column.
+--
+-- The spellings: decimal and hex, hex with leading zeros and in both letter
+-- cases, a negative, the three zeros (`0`, `-0`, `0x0`), a literal in a nested
+-- column (in a tuple below a constructor, and at the head of a list), an
+-- `Int` pattern on a `Float`, two integers past 2^53 that are one double, and
+-- two spellings too long for the fast reader. `text`, `letter` and `known` pin
+-- what was right already: a `String` and a `Char` pattern compare decoded, and
+-- a `case` on a literal the compiler can see takes the branch of its value.
+import Node exposing (Program)
+import String
+
+
+type Tri
+    = X
+    | Y
+    | Z
+
+
+pick : Int, Bool → String
+pick a b =
+    case ( a, b ) of
+        ( 1, True ) →
+            "A"
+        ( 0x1, _ ) →
+            "B"
+        _ →
+            "C"
+
+
+hex : Int, Tri → String
+hex a t =
+    case ( a, t ) of
+        ( 0x0A, X ) →
+            "A"
+        ( 0xa, Y ) →
+            "B"
+        ( 0x00A, _ ) →
+            "C"
+        _ →
+            "D"
+
+
+mixed : Int, Bool → String
+mixed a b =
+    case ( a, b ) of
+        ( 255, True ) →
+            "A"
+        ( 7, _ ) →
+            "B"
+        ( 8, _ ) →
+            "C"
+        ( 0xff, False ) →
+            "D"
+        ( 9, _ ) →
+            "E"
+        _ →
+            "F"
+
+
+nested : Maybe (Int × Bool) → String
+nested m =
+    case m of
+        Just ( 16, True ) →
+            "A"
+        Just ( 0x10, _ ) →
+            "B"
+        Just _ →
+            "C"
+        Nothing →
+            "D"
+
+
+inList : List Int, Bool → String
+inList xs b =
+    case ( xs, b ) of
+        ( [ 1, …_ ], True ) →
+            "A"
+        ( [ 0x1, 2 ], _ ) →
+            "B"
+        ( [ 0x01, …_ ], _ ) →
+            "C"
+        _ →
+            "D"
+
+
+negative : Int, Bool → String
+negative a b =
+    case ( a, b ) of
+        ( -1, True ) →
+            "A"
+        ( -0x1, _ ) →
+            "B"
+        _ →
+            "C"
+
+
+zero : Int, Tri → String
+zero a t =
+    case ( a, t ) of
+        ( 0, X ) →
+            "A"
+        ( -0, Y ) →
+            "B"
+        ( 0x0, _ ) →
+            "C"
+        _ →
+            "D"
+
+
+float : Float, Bool → String
+float x b =
+    case ( x, b ) of
+        ( 2, True ) →
+            "A"
+        ( 0x2, _ ) →
+            "B"
+        _ →
+            "C"
+
+
+past : Float, Bool → String
+past x b =
+    case ( x, b ) of
+        ( 9007199254740992, True ) →
+            "A"
+        ( 9007199254740993, _ ) →
+            "B"
+        _ →
+            "C"
+
+
+long : Float, Bool → String
+long x b =
+    case ( x, b ) of
+        ( 0x100000000000000000000000000000000, True ) →
+            "A"
+        ( 340282366920938463463374607431768211456, _ ) →
+            "B"
+        _ →
+            "C"
+
+
+text : String, Bool → String
+text s b =
+    case ( s, b ) of
+        ( "A", True ) →
+            "A"
+        ( "\u{41}", _ ) →
+            "B"
+        _ →
+            "C"
+
+
+letter : Char, Bool → String
+letter c b =
+    case ( c, b ) of
+        ( 'A', True ) →
+            "A"
+        ( '\u{41}', _ ) →
+            "B"
+        _ →
+            "C"
+
+
+sixteen : Int
+sixteen = 0x10
+
+
+known : Int → String
+known n =
+    case n of
+        16 →
+            "sixteen"
+        _ →
+            "other"
+
+
+line : List String → String
+line parts = String.join parts " "
+
+
+main : Program
+main =
+    Node.printLines
+        [ line [ pick 1 True, pick 1 False, pick 2 False ]
+        , line [ hex 10 X, hex 10 Y, hex 10 Z, hex 11 X ]
+        , line
+            [ mixed 255 True
+            , mixed 255 False
+            , mixed 7 False
+            , mixed 8 True
+            , mixed 9 True
+            , mixed 10 True
+            ]
+        , line
+            [ nested (Just ( 16, True ))
+            , nested (Just ( 16, False ))
+            , nested (Just ( 17, True ))
+            , nested Nothing
+            ]
+        , line
+            [ inList [ 1, 2 ] True
+            , inList [ 1, 2 ] False
+            , inList [ 1, 3 ] False
+            , inList [ 2 ] True
+            , inList [] False
+            ]
+        , line [ negative (-1) True, negative (-1) False, negative 1 False ]
+        , line [ zero 0 X, zero 0 Y, zero 0 Z, zero (-0) Y, zero 1 X ]
+        , line [ float 2 True, float 2.0 False, float 2.5 False ]
+        , line
+            [ past 9007199254740992 True, past 9007199254740992 False, past 9007199254740994 False ]
+        , line
+            [ long 340282366920938463463374607431768211456 True
+            , long 340282366920938463463374607431768211456 False
+            , long 1 False
+            ]
+        , line [ text "A" True, text "A" False, text "B" False ]
+        , line [ letter 'A' True, letter 'A' False, letter 'B' False ]
+        , line [ known 0x10, known sixteen, known 17 ]
+        ]

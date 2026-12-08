@@ -1,0 +1,170 @@
+-- A closure run within a call (a helper, `List.map`, `List.foldl`,
+-- `Task.scope`, `Log.span`, `Task.onExit` through another closure, a
+-- chain of 21 closures, a helper or a local function that then stores) reads
+-- a cell's contents, and a later store replaces them. Each other name of the
+-- contents (a loan, the list the cell was made with, a list stored in it,
+-- another cell's contents, a `Ref.modify` take-out) is a copy, so its write
+-- in place is accepted (`ownership-v3-kernel.md` §13 item 5, amended
+-- 2026-12-07; #2779). Its live twin is `CellClosureReadAtStoreLive`.
+import Io
+import List
+import Log
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+lenS : List Int → String
+lenS xs = String.fromInt (List.length xs)
+
+
+callS : (⊤ → String) → String
+callS f = f ⊤
+
+
+reset : Ref (List Int) → ⊤
+reset c = Ref.set c [ 66 ]
+
+
+loanCall : ⊤ → String
+loanCall ⊤ =
+    r = Ref.make [ 1 ]
+    g = List.copy (Ref.get r)
+    g2 = List.push g 24
+    n = callS λ⊤ → lenS (Ref.get r)
+    Ref.set r [ 55 ]
+    n ++ " " ++ ints g2
+
+
+madeMap : ⊤ → String
+madeMap ⊤ =
+    l = [ 1 ]
+    r = Ref.make (List.copy l)
+    g2 = List.push l 24
+    n = String.concat (List.map [ 1 ] λ_ → lenS (Ref.get r))
+    Ref.set r [ 55 ]
+    n ++ " " ++ ints g2
+
+
+storedFold : ⊤ → String
+storedFold ⊤ =
+    r = Ref.make [ 1 ]
+    l = [ 1 ]
+    Ref.set r (List.copy l)
+    g2 = List.push l 24
+    n = List.foldl [ 1 ] "" λ_ acc → acc ++ lenS (Ref.get r)
+    reset r
+    n ++ " " ++ ints g2
+
+
+otherCellScope : ⊤ → String
+otherCellScope ⊤ =
+    r1 = Ref.make [ 1 ]
+    r = Ref.make [ 2 ]
+    Ref.set r (List.copy (Ref.get r1))
+    Ref.update r1 λx → List.push x 24
+    n = Task.scope λ_ → lenS (Ref.get r)
+    Ref.set r [ 55 ]
+    n ++ " " ++ ints (Ref.get r1)
+
+
+takenSpan : ⊤ → String
+takenSpan ⊤ =
+    r = Ref.make [ 1 ]
+    g = Ref.modify r λx → ( List.copy x, x )
+    g2 = List.push g 24
+    n = Log.span "s" λ⊤ → lenS (Ref.get r)
+    Ref.set r [ 55 ]
+    n ++ " " ++ ints g2
+
+
+nestedExit : ⊤ → String
+nestedExit ⊤ =
+    r = Ref.make [ 1 ]
+    g = List.copy (Ref.get r)
+    g2 = List.push g 24
+    k = λ⊤ → lenS (Ref.get r)
+    n = Task.onExit (λ⊤ → k ⊤) λ_ → ⊤
+    Ref.set r [ 55 ]
+    n ++ " " ++ ints g2
+
+
+readThenStore : Ref (List Int) → String
+readThenStore c =
+    n = callS λ⊤ → lenS (Ref.get c)
+    Ref.set c [ 55 ]
+    n
+
+
+viaHelper : ⊤ → String
+viaHelper ⊤ =
+    r = Ref.make [ 1 ]
+    g = List.copy (Ref.get r)
+    g2 = List.push g 24
+    n = readThenStore r
+    n ++ " " ++ ints g2
+
+
+viaLocal : ⊤ → String
+viaLocal ⊤ =
+    r = Ref.make [ 1 ]
+    h : ⊤ → String
+    h ⊤ =
+        m = callS λ⊤ → lenS (Ref.get r)
+        Ref.set r [ 55 ]
+        m
+    g = List.copy (Ref.get r)
+    g2 = List.push g 24
+    n = h ⊤
+    n ++ " " ++ ints g2
+
+
+deepChain : ⊤ → String
+deepChain ⊤ =
+    r = Ref.make [ 1 ]
+    g = List.copy (Ref.get r)
+    g2 = List.push g 24
+    k0 = λ⊤ → lenS (Ref.get r)
+    k1 = λ⊤ → k0 ⊤
+    k2 = λ⊤ → k1 ⊤
+    k3 = λ⊤ → k2 ⊤
+    k4 = λ⊤ → k3 ⊤
+    k5 = λ⊤ → k4 ⊤
+    k6 = λ⊤ → k5 ⊤
+    k7 = λ⊤ → k6 ⊤
+    k8 = λ⊤ → k7 ⊤
+    k9 = λ⊤ → k8 ⊤
+    k10 = λ⊤ → k9 ⊤
+    k11 = λ⊤ → k10 ⊤
+    k12 = λ⊤ → k11 ⊤
+    k13 = λ⊤ → k12 ⊤
+    k14 = λ⊤ → k13 ⊤
+    k15 = λ⊤ → k14 ⊤
+    k16 = λ⊤ → k15 ⊤
+    k17 = λ⊤ → k16 ⊤
+    k18 = λ⊤ → k17 ⊤
+    k19 = λ⊤ → k18 ⊤
+    k20 = λ⊤ → k19 ⊤
+    n = callS k20
+    Ref.set r [ 55 ]
+    n ++ " " ++ ints g2
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ loanCall ⊤
+        , madeMap ⊤
+        , storedFold ⊤
+        , otherCellScope ⊤
+        , takenSpan ⊤
+        , nestedExit ⊤
+        , viaHelper ⊤
+        , viaLocal ⊤
+        , deepChain ⊤
+        ]

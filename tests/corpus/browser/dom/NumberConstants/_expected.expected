@@ -1,0 +1,82 @@
+-- load
+<body>
+  <main>
+    <button id="negate">"negate"</button>
+    <p id="constants">
+      <i tabindex="16"></i>
+      <i tabindex="-16"></i>
+      <i tabindex="0"></i>
+      <b step="1.5"></b>
+      <b step="1000"></b>
+      <b step="1e+21"></b>
+      <b step="1e-7"></b>
+      <b step="Infinity"></b>
+      <b step="3"></b>
+      <b step="9007199254740994"></b>
+      <b step="2.7875931498163285e+42"></b>
+    </p>
+    <p id="values">
+      <i tabindex="16"></i>
+      <i tabindex="-16"></i>
+      <i tabindex="0"></i>
+      <b step="1.5"></b>
+      <b step="1000"></b>
+      <b step="1e+21"></b>
+      <b step="1e-7"></b>
+      <b step="Infinity"></b>
+      <b step="3"></b>
+      <b step="9007199254740994"></b>
+      <b step="2.7875931498163285e+42"></b>
+    </p>
+    <p id="kept">
+      <i tabindex="16"></i>
+    </p>
+    <p id="raw">
+      <u>"16"</u>
+      <!---->
+      <u>"16"</u>
+      <!---->
+    </p>
+  </main>
+</body>
+-- click #negate
+<body>
+  <main>
+    <button id="negate">"negate"</button>
+    <p id="constants">
+      <i tabindex="16"></i>
+      <i tabindex="-16"></i>
+      <i tabindex="0"></i>
+      <b step="1.5"></b>
+      <b step="1000"></b>
+      <b step="1e+21"></b>
+      <b step="1e-7"></b>
+      <b step="Infinity"></b>
+      <b step="3"></b>
+      <b step="9007199254740994"></b>
+      <b step="2.7875931498163285e+42"></b>
+    </p>
+    <p id="values">
+      <i tabindex="-16"></i>
+      <i tabindex="16"></i>
+      <i tabindex="0"></i>
+      <b step="-1.5"></b>
+      <b step="-1000"></b>
+      <b step="-1e+21"></b>
+      <b step="-1e-7"></b>
+      <b step="-Infinity"></b>
+      <b step="-3"></b>
+      <b step="-9007199254740994"></b>
+      <b step="-2.7875931498163285e+42"></b>
+    </p>
+    <p id="kept">
+      <i tabindex="16"></i>
+    </p>
+    <p id="raw">
+      <u>"16"</u>
+      <!---->
+      <u>"-16"</u>
+      <!---->
+    </p>
+  </main>
+</body>

@@ -1,0 +1,33 @@
+-- The live twin of `RecordParamAnswerWritten`: the caller's function answers
+-- a record it captured, which the caller reads after the call. A write of
+-- `updatedAt` in place would show through `keep` in the build users get, so
+-- the call is refused (ownership-v3-kernel.md §6 rule 8, *A write of what a
+-- function parameter answers*; #2550).
+import Record
+import Tea
+
+
+type alias Note =
+    title : String
+    updatedAt : Int
+
+
+editNote : Note, (Note → Note) → Note
+editNote note f =
+    edited = f (Record.copy note)
+    { edited | updatedAt = 5 }
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                keep = { title = "k", updatedAt = 0 }
+                ed = editNote { title = "a", updatedAt = 0 } λ_ → keep
+                ( "${keep.title} ${String.fromInt keep.updatedAt}"
+                , "${ed.title} ${String.fromInt ed.updatedAt}"
+                )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

@@ -28,10 +28,11 @@ node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --
 - `corpus.mjs <outdir>` writes the corpus's programs as a sweep: `run/`, the `browser/` pages,
   `browser/inline/`, `browser/prerender/` (compared by the pages the build writes) and, to list their
   faults, `browser/dom/`, `browser/managed/` and `browser/tea/`.
-- A program with a `PLATFORM` file is built for the platform it names (a directory below the repository root), and one with a `steps` file is run as a page: `tests/browser/driver.mjs` drives it under happy-dom, and its transcript is the output.
+- A program with a `PLATFORM` file is built for the platform it names (a directory below the repository root; a relative path may leave it), and one with a `steps` file is run as a page: `tests/browser/driver.mjs` drives it under happy-dom, and its transcript is the output.
 - A generator takes an optional second argument, a filter: only the programs whose name contains it.
 - Use a ReleaseSafe or ReleaseFast beni. A Debug one is several times slower. Point `--tmp` at a disk, not a
   RAM file system: each program writes two builds.
+- **The fifth leg (`--mode=both`) builds on the real `platforms/<name>`.** A blind round that judges pages on a copy of `browser-inline` (its `"lists"` key removed, so the plain build copies) needs no script of its own: the leg replaces the copy by the real platform whose name the copy's `beni.json` carries. `corpus.mjs` names the sweep directory of a project directory `X/` that sits beside `X.beni` `X-dir`.
 
 ## Verdicts
 
@@ -44,6 +45,7 @@ node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --
 | **`DIFF`** | the checker accepts, and the output differs. **A soundness hole** |
 | **`IPTRAP`**, **`IPDIFF`** | (`--mode=both`) the sanitised run is `SAME`, and the in-place run throws or prints another output. **A soundness hole** |
 | **`RIPTRAP`**, **`RIPDIFF`** | (`--mode=both`) every other leg is `SAME`, and the in-place release run throws or prints another output than the plain release run. **A soundness hole** |
+| **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain names v3) every other leg is `SAME`, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the copying plain build of its mode. `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed. **A soundness hole** |
 | `TIMEOUT` | the checked build's run passed its 20 s |
 | `CRASH` | the compiler fails |
 | `PLAINFAIL` | the generated program does not build: a fault of the generator, not of the checker |

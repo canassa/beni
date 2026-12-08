@@ -550,6 +550,11 @@ pub const Code = enum {
     /// checker's, at the declaration's name, in the package that declares
     /// it. Appended 2026-11-19 (#2573).
     false_ownership_word,
+    /// Appended 2026-12-03 (#2504): a `For` whose items are not simple
+    /// values and that is keyed by reference, `keyed` or `keyed={True}`
+    /// (`language.md` §11.9). Its sibling `unkeyed_for`, a warning until
+    /// then, is the same refusal for a `For` with no `keyed`.
+    for_keyed_by_reference,
 };
 
 /// Every code has exactly one title (frontend.md §1.1). Titles are SHOUTING
@@ -557,6 +562,7 @@ pub const Code = enum {
 pub fn title(code: Code) []const u8 {
     return switch (code) {
         .text_import_failed => "CANNOT IMPORT TEXT",
+        .for_keyed_by_reference => "FOR KEYED BY REFERENCE",
         .invalid_utf8 => "INVALID UTF-8",
         .invalid_module_path => "INVALID MODULE PATH",
         .bare_carriage_return => "BARE CARRIAGE RETURN",

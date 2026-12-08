@@ -735,7 +735,7 @@ pub const Analysis = struct {
             an.pats.string_bytes[data.lhs..][0..data.rhs]
         else
             "";
-        const value = parseInt(text);
+        const value = Bir.intValue(text);
         return an.newLiteral(.{
             .kind = .int,
             .value = value orelse 0,
@@ -1112,26 +1112,6 @@ pub const Analysis = struct {
     }
 };
 
-/// The value of an integer pattern's spelling, or null when it does not fit.
-/// The spelling is what lowering kept (`Bir`'s `pat_int`): decimal or `0x`,
-/// optionally negated, and never with a separator the lexer rejected.
-fn parseInt(text: []const u8) ?i128 {
-    if (text.len == 0) return null;
-    var body = text;
-    var negative = false;
-    if (body[0] == '-') {
-        negative = true;
-        body = body[1..];
-    }
-    const value: i128 = blk: {
-        if (body.len > 2 and body[0] == '0' and (body[1] == 'x' or body[1] == 'X')) {
-            break :blk std.fmt.parseInt(i128, body[2..], 16) catch return null;
-        }
-        break :blk std.fmt.parseInt(i128, body, 10) catch return null;
-    };
-    return if (negative) -value else value;
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 //
@@ -1141,19 +1121,6 @@ fn parseInt(text: []const u8) ?i128 {
 // ---------------------------------------------------------------------------
 
 const testing = std.testing;
-
-test "integer pattern spellings compare by value, not by text" {
-    try testing.expectEqual(@as(?i128, 1), parseInt("1"));
-    try testing.expectEqual(@as(?i128, 1), parseInt("0x1"));
-    try testing.expectEqual(@as(?i128, 255), parseInt("0xFF"));
-    try testing.expectEqual(@as(?i128, -7), parseInt("-7"));
-    try testing.expectEqual(@as(?i128, 0), parseInt("0"));
-    // Nothing the lexer accepts looks like this, but a poisoned spelling
-    // must fall back rather than trap.
-    try testing.expectEqual(@as(?i128, null), parseInt(""));
-    try testing.expectEqual(@as(?i128, null), parseInt("-"));
-    try testing.expectEqual(@as(?i128, null), parseInt("nope"));
-}
 
 test "a literal compares by value where it parsed and by spelling where it did not" {
     const pats: Patterns = .{ .string_bytes = "1  0x1nope" };

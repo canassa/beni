@@ -1,0 +1,7 @@
+-- `for_keyed_by_reference` over lists (7:14), with a key function as the
+-- hint.
+import Html exposing (Html)
+
+
+pub view : List (List Int) → Html msg
+view rows = <For each={rows} keyed={True}>{λr → <p>x</p>}</For>

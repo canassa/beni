@@ -1,0 +1,42 @@
+-- The live twin of `RenewPathsAnswer`: `fill` stores the answer of `f` in
+-- `r1` on each of its two paths, and on the second also in `r2`. `go` hands
+-- it `λ⊤ → xs`, reads `r1`, and pushes onto what `r2` holds: on the second
+-- path that is `xs`, which `a` holds too. Each path's renewal is expanded
+-- into its own part, read in that path's context; keyed as one question in
+-- work, the second path's expansion of `f`'s answer read as done and its
+-- part held nothing, so `a` held `xs` only on the first path and the push
+-- was accepted. A question is in work only while the questions it is
+-- nested in are, so the push is refused (ownership-v3-kernel.md §6 rule 8,
+-- *A question in work is one part of the answer*; #2771).
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+fill : Bool, Ref (List Int), Ref (List Int), (⊤ → List Int) → ⊤
+fill b r1 r2 f =
+    if b then
+        Ref.set r1 (f ⊤)
+    else
+        Ref.set r1 (if b then [ 9 ] else f ⊤)
+        Ref.set r2 (f ⊤)
+
+
+go : Bool → String
+go b =
+    xs = List.push [ 1 ] 2
+    r1 = Ref.make [ 0 ]
+    r2 = Ref.make [ 0 ]
+    fill b r1 r2 λ⊤ → xs
+    a = Ref.get r1
+    Ref.update r2 λc → List.push c 3
+    ints a
+
+
+main : Program
+main = Node.printLines [ go False, go True ]

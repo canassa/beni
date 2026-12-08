@@ -3280,6 +3280,24 @@ one place, as it was before.
 literal node is always a `===` fan-out with a default and never a range test or a side condition.
 A `Char` is a one-scalar string (Â§4), so its test and a `String` literal's are the same `===`.
 
+**Integer literals are compared by value.** *Added 2026-12-03 (#2752).* Two integer patterns are
+one alternative of a literal node when they write one JavaScript number, whatever their spelling:
+`1` and `0x1`, `0x0A` and `0xa`, `0` and `-0`. The number is the one that the emitted `===` compares
+at run time: the nearest double to the spelling. Thus `9007199254740992` and `9007199254740993` are
+one alternative too. `language.md` §13's `int_literal_out_of_range` will refuse the second one at
+type `Int`. On a `Float` scrutinee the rule stays necessary. The edge carries the pattern of the
+first row, and the emitter prints that spelling as the `case` label. `check/Exhaustive.zig` compares
+an integer by its value as an `i128`. Below 2^53 that is the same relation; past it, #2763.
+
+Before, `Decision.zig` grouped integer patterns by their spelling. The argument was that the first
+of two equal labels wins at run time, and that the first label is the first row of the source. That
+is true only for a `case` of one column, and there the checker refuses the second spelling as
+`redundant_pattern`. With a second column, both rows are useful. Take `( 1, True )` and then
+`( 0x1, _ )`. The value 1 took the first label. The rows under the second label were never tried.
+Thus `( 1, False )` fell to the default: a wrong answer at exit 0, with no diagnostic. A `String`
+pattern is compared by its decoded bytes and a `Char` pattern by its scalar, so they did not have
+the defect. Fixture: `tests/corpus/run/CaseIntSpellings.beni`.
+
 **The checker leaves nothing behind to reuse.** `check/Exhaustive.zig` is a usefulness analysis over
 `Bir` patterns returning diagnostics and no artifact, and it reads no solved type. So the backend
 builds its own matrix from `Bir`.
@@ -6250,6 +6268,14 @@ not to, for a family report 12 measured at noise. Strings keep `Print.quoted`'s 
 and templates `templateChunk` (`:561-577`): picking a quote character by content is worth a byte per
 apostrophe and costs a scan.
 
+*Amended 2026-12-03 (the owner, #2747).* "A subset of JavaScript's" was false for one form: the
+lexer accepted `01`, and an ES module is strict code, where `01`, `00.5` and `01e3` are syntax
+errors. A build with such a literal exited 0, and its output did not load. The lexer now refuses a
+`0` in front of a digit (`language.md` §2.5, `invalid_number`), so the claim holds and the rule
+above stays as written: the backend does not check or change a number's text, in each build mode.
+`tests/corpus/parse/bad/NumberZeroInFront` pins the refusal, and `tests/corpus/run/NumberZeroForms`
+runs the forms with a zero that stay valid.
+
 **Parenthesisation is already minimal and must stay that way.** The printer computes brackets from a
 precedence table and carries no `paren` node (`src/js/Print.zig:368-385`, the header at `:20-24`),
 bracketing a child strictly below its parent and a left-associative operator's right operand at
@@ -7341,6 +7367,69 @@ function of its own (its call passes expressions). Speed was not measured again:
 app's bytes did not move. Fixtures: `emit/release/core/InlineOnce` (a loop, an expression, a tail
 call, and the four that are not taken in), `emit/release/split/EmptyPage`, `run/InlineOnceOrder`
 (red before the argument rule above: an argument whose parameter nothing read lost its effect).
+
+**A chain of functions called once** (*added 2026-12-03*, #2744). Every declaration is lowered
+where it stands, and a candidate's body is lowered again in each caller. In a chain of n functions,
+each called once by the next, the own part of link i therefore held the i links under it. The module
+held n²/2 bodies, and every part but the last was dropped. A chain of 4 000 links took 26 s and
+9 GiB, where the development build takes 0.05 s: the specialiser sizes its tables by the module's
+nodes, the dead ones too. **So the own part of a candidate that is dropped stops 8 bodies deep**
+(`Lower.inline_keep_depth`). Deeper, where it would write again a body that was written in place
+before, it leaves the call standing (`Lower.leavesCall`).
+
+- **Which part.** The own part of a candidate that is no loop, whose one call passes atoms and
+  stands in a declaration defined with parameters or as a lambda (not in a constant's own
+  expression), where the rule above takes it in: its body is an expression, or its call is in tail
+  position of a caller whose body is statements (`Lower.inline_sure`). Such a part is not written,
+  so what it holds reaches no output. Every other part holds every body, as before: a declaration
+  that is no candidate, a loop, a candidate whose call is not taken in.
+- **Which body.** One that was written in place before by the same entry: where a value is read,
+  in tail position of a function that is no loop or of one that is, or where its value is
+  discarded; and in a caller that may suspend or in one that cannot. The first writing of a body is
+  never left out, so every order that lowering discovers is the order it was. A body entered the
+  same way takes in and names the same functions. A safety build checks that at every body written
+  in place (`Lower.inlineEnd`), so the parts that are dropped are the parts that were dropped.
+- **How deep.** 8 bodies. No program of the corpus nests candidates more than 4 deep (7 720
+  lowered modules of the release builds of `emit/`, `run/` and `browser/`: 3 337 at depth 1, 2 087
+  at 2, 1 525 at 3, 771 at 4; `workers/` and `bench/corpus` reach 3), so each of them is lowered
+  node for node as before, and no byte of their output moves.
+
+A call left standing counts as taken in. It names its callee only when its part is written after
+all, which happens when a caller is lowered in a way the first condition does not read: a body
+written in place where its value is discarded, whose `if` is then a conditional expression and
+whose tail call a call. The callee is then written too (`Lower.keepLeftCalls`), and the chain
+comes out as functions of 8 links that call each other: the same values, cut where the one
+function was. This is the one program shape whose bytes move, and only for a chain deeper than 8
+(`run/InlineOnceChainKept`). `Lower.inlineTarget` also asks a flag where it scanned the list of
+open bodies at every call.
+
+**What changes for a chain deeper than 8, and nothing else does.** A dropped part reports no
+`nesting_too_deep` of its own; the part that is written holds the same nesting and reports it
+(#2757). The specialiser's copy limit, which counts the module's nodes, no longer counts the dead
+ones. Local names are numbered in another order, which no output reads.
+
+**What it does not bound.** The part that is written still holds every body, written by
+recursion: a chain of 32 000 links overflows the native stack (#2758). A chain that this rule does
+not take in — a link called with an expression, or a statement body called where its value is
+read — is written by specialisation, whose growth is #352's.
+
+**Measured** on 2026-12-03, ReleaseFast, `--jobs=1`, a chain `f{i} x = f{i-1} x + 1` and a `main`
+that prints its end; time, peak memory, user instructions:
+
+| links | development build | `--release` before | `--release` after |
+|---|---|---|---|
+| 300 | 0.03 s, 18 MiB | 0.08 s, 91 MiB, 287 M | 0.02 s, 40 MiB, 58 M |
+| 1 500 | 0.02 s, 26 MiB | 0.91 s, 1 212 MiB, 6 589 M | 0.04 s, 74 MiB, 203 M |
+| 4 000 | 0.05 s, 38 MiB | 26.29 s, 9 323 MiB, 50 955 M | 0.09 s, 118 MiB, 506 M |
+| 16 000 | 0.18 s, 120 MiB | | 0.30 s, 374 MiB |
+
+The bytes written are the same at each size. Every `build` the corpus walker makes (`emit/`, both
+passes of `run/`, `browser/`: 6 324 builds) and the `--release` build of each project under
+`examples/` and `workers/` and of `bench/corpus`, run with the compiler before the change and
+after: the same exit code, diagnostics and output tree each time. Fixtures: `emit/release/InlineOnceChain` (nine chains of twenty links,
+recorded before the change), `run/InlineOnceChain`, `run/InlineOnceChainKept` (a part that left a
+call standing and is written), and `test-perf`'s *chains of functions called once* (a ratio of
+3.66 before, 1.81 after).
 
 **Once the whole program is in view** (*added 2026-10-02*; the empty page's study, ledger step
 18, which priced every runtime function called once at 112 brotli bytes). The rule above runs in
@@ -12272,6 +12361,13 @@ written in source order, attributes and events interleaved (`language.md` Â§11
 | `html` whose value is a helper call, `Hole.call` (*amended 2026-09-29*, Â§15.4) | the arguments kept in the instance; the call, then a slot | skipped when every argument `===` its last value (`language.md` Â§11.6); otherwise the call, then `childHtml` |
 | `For`, `Show` | Â§15.5 | Â§15.5 |
 
+*Amended 2026-12-03 (#2753).* **A number constant is baked as the text of its value**, not as its
+spelling: `numberText` of the spelling (`boundary.md` §9.4.6, version 1.46), which is the text the
+`int`/`float` row above writes, `"" + v`. `tabindex={0x10}` is `tabindex=16` in the template, and
+`{1e21}` is `1e+21` (`language.md` §11.5). A constant that the lowering writes with code, because
+the attribute is a `property`, is a JavaScript literal, and there the spelling stays.
+`browser/dom/NumberConstants` shows each constant beside the same value from the model.
+
 A constant attribute on an element costs nothing at run time; Solid's instrumented mount of 1 000
 rows shows `setAttribute: 0` (research 27 Â§6.2). **One export per hole kind** â `childHtml`,
 `childMaybe`, `childList`, never one `child` that inspects its argument â because the kind is known
@@ -12878,9 +12974,11 @@ compiler gives every node one owning slot, so the ownership tags have no job.
   whose item-only value comes first, and one with a toggle) and `browser/dom/RowMountOrder`, whose
   `Debug.log`s show each row's values in source order at mount, recorded before this change.
 - **By position** (`forPosition`): slot *i* is patched with item *i*.
-- **By reference**: `forKeyed` with the item as its own key. Where the checker recorded the item type
-  as primitive-`eq`, that is value keying and correct; otherwise it is Solid's default and `unkeyed_for`
-  has already said so.
+- **By reference**: `forKeyed` with the item as its own key. The checker admits this mode over a
+  primitive-`eq` item type alone (*amended 2026-12-03*, the owner, #2504; `language.md` §11.9:
+  `unkeyed_for` and `for_keyed_by_reference` are errors over any other), so it is value keying and
+  correct. A lowering never receives it over a record, a list or another item that may be written in
+  place.
 - **`fallback`** is a slot shown while the list is empty.
 
 **`Show`** (`language.md` Â§11.18) is a slot plus the last key. On `Nothing` (tested with `cx.maybe`)
@@ -13050,6 +13148,10 @@ DOM (research 36 Â§2.12, Â§5.5): the same tree, and the same template split,
   omitted on `Nothing`. **Text arrives decoded** (`frontend.md` Â§9.7) and is escaped into the static
   strings exactly as `dom` escapes its template (Â§15.3), raw-text elements included, so both
   lowerings produce the same characters.
+- *Amended 2026-12-03 (#2753).* **A number constant in an attribute is written as the text of its
+  value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.46): the text that
+  `"${n}"` gives for a dynamic `Int` or `Float` attribute. `tabindex={0x10}` is `tabindex="16"`
+  (`language.md` §11.5; `run/MarkupNumberConstants`).
 - **Class and style lists** are written as the attribute's text, in entry order: the runtime's
   `classes(list)` joins the names whose flag is `True`, each once, in first-occurrence order;
   `styles(list)` writes `name:value;` for each property's last non-empty value, in first-occurrence

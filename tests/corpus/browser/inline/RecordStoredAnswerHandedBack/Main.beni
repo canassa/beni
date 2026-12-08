@@ -1,0 +1,82 @@
+-- The dead twin of `RecordStoredAnswerHandedBackLive`: each function
+-- stores a copy of the record it answers (`Record.copy`), so the cell is
+-- no holder of the answer, and each update is accepted and runs in place
+-- while the cell keeps the record (`ownership-v3-kernel.md` §6 rule 8,
+-- *Every holder the contract names*; #2833).
+import Html exposing (Html)
+import List
+import Record
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+editAns : (Ref R → R), Ref R → R
+editAns f c =
+    o = f c
+    { o | a = 7 }
+
+
+show : Ref R, R → String
+show r w = String.fromInt (Ref.get r).a ++ " " ++ String.fromInt w.a
+
+
+captured : ⊤ → String
+captured ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    k = λ⊤ → { a = 9, b = 9 }
+    g =
+        λc →
+            p = k ⊤
+            Ref.set c (Record.copy p)
+            p
+    show r (editAns g r)
+
+
+foldAnswer : ⊤ → String
+foldAnswer ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    r2 = Ref.make { a = 3, b = 4 }
+    k = λ⊤ → { a = 9, b = 9 }
+    w = List.foldl [ r, r2 ] { a = 0, b = 0 } λc acc →
+        a2 = { acc | a = 7 }
+        p = k ⊤
+        Ref.set c (Record.copy p)
+        if a2.b > 100 then a2 else p
+    show r w
+
+
+foldAcc : ⊤ → String
+foldAcc ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    r2 = Ref.make { a = 3, b = 4 }
+    w = List.foldl [ r, r2 ] { a = 0, b = 0 } λc acc →
+        a2 = { acc | a = acc.a + 1 }
+        Ref.set c (Record.copy a2)
+        a2
+    show r w
+
+
+update : Msg, List String → List String
+update _ model = List.push model (captured ⊤ ++ "/" ++ foldAnswer ⊤ ++ "/" ++ foldAcc ⊤)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

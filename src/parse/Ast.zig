@@ -723,6 +723,11 @@ pub const OwnWord3 = enum(u5) {
     /// a builder's holes, the answer of a call that never answers
     /// (`ownership-v3-kernel.md` §12 item 8). Beside `fresh`.
     hollow,
+    /// The function parameter is handed what parameter 0 holds, or a value
+    /// from outside the program, and nothing else: `each`'s
+    /// `for (const x of xs) f(x)` (`ownership-v3-kernel.md` §6 rule 10,
+    /// *What a function is handed*).
+    iterates,
 
     pub fn inSignature(text: []const u8) ?OwnWord3 {
         return std.meta.stringToEnum(OwnWord3, text);

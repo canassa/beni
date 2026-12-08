@@ -1,0 +1,63 @@
+-- The live twin of `FoldInsideCallback`: the inner function keeps what it is
+-- handed in a cell (`Ref.set`), and the callback answers the inner
+-- function's first answer after it handed that answer to the function
+-- again, so the cell holds the callback's first answer. The next run of the
+-- outer fold pushes onto that answer: in place, the cell would read the push. So
+-- each fold is refused (ownership-v3-kernel.md §6 rule 8, *A fold inside the
+-- function*; #2570). `kept` keeps it by a direct call, `keptByFold` by a
+-- fold the program writes, which answers the first answer it gets.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+kept : List Int → String
+kept xs =
+    cell = Ref.make []
+
+    tally x acc =
+        if x == 0 && List.isEmpty (Ref.get cell) then
+            Ref.set cell acc
+        [ x ]
+
+    step x acc =
+        a = tally x (List.push acc x)
+        _ = tally 0 a
+        a
+    out = List.foldl xs [] step
+    "${ints out} ${ints (Ref.get cell)}"
+
+
+firstOf : List Int, List Int, (Int, List Int → List Int) → List Int
+firstOf items seed g =
+    case items of
+        [ x, …rest ] →
+            a = g x seed
+            _ = List.foldl rest a g
+            a
+
+        [] →
+            seed
+
+
+keptByFold : List Int → String
+keptByFold xs =
+    cell = Ref.make []
+
+    tally x acc =
+        if x == 0 && List.isEmpty (Ref.get cell) then
+            Ref.set cell acc
+        [ x ]
+
+    step x acc = firstOf [ x, 0 ] (List.push acc x) tally
+    out = List.foldl xs [] step
+    "${ints out} ${ints (Ref.get cell)}"
+
+
+main : Program
+main = Node.printLines [ kept [ 1, 2, 3 ], keptByFold [ 1, 2, 3 ] ]

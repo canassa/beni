@@ -229,14 +229,19 @@ upper_ident := [A-Z] [A-Za-z0-9_]*
 ### 2.5 Numbers
 
 ```
-int   := [0-9]+  |  0x [0-9A-Fa-f]+
-float := [0-9]+ '.' [0-9]+ exponent?  |  [0-9]+ exponent
+int   := decimal  |  0x [0-9A-Fa-f]+
+float := decimal '.' [0-9]+ exponent?  |  decimal exponent
+decimal  := 0  |  [1-9] [0-9]*
 exponent := [eE] [+-]? [0-9]+
 ```
+
+*Amended 2026-12-03 (the owner, #2747):* `decimal` was `[0-9]+` in the three places, which
+accepted `01`. The row *no zero in front of a digit* has the rule.
 
 | Rule | Detail |
 |---|---|
 | a float only before a digit | numeric lexing continues past `.` **only if the next byte is a digit**: `1.e5` lexes as `int` `dot_lower` (a field access on a literal, rejected by the checker), not as a float. (`fast-compiler.md` §3.2 mentions `e`/`E` after the dot as well; the grammar above has no such form, so the lexer does not take it.) `x.0` never starts a float because it starts with a lower identifier (§2.4). |
+| no zero in front of a digit | *Added 2026-12-03 (the owner, #2747).* The whole part of a decimal literal is `0` alone, or it starts with `1`–`9`. **A `0` in front of a digit is `invalid_number`**, as in Elm (`NumberNoLeadingZero`): `01`, `007`, `00`, `00.5` and `01e3` are refused, and the message says to remove the zeros and shows the number without them. One `invalid` token covers the whole literal (`00.5` is one token, not `00` and `.5`), so the parser reports nothing more. The rule reads only the first two bytes of a decimal literal. Thus `0`, `0.5`, `0e1`, `10`, `1.05` and `1e05` are valid, and so is a hex literal (`0x0A`). A pattern follows the same rule (§3's `int` and `'-' int`): `007 →` and `-01 →` are refused. Two reasons. First, `010` is 8 in C and in JavaScript outside strict code, and 10 to most readers, so each value surprises some reader. Second, an ES module is strict code, where `01` is a syntax error: the emitter prints a number's text verbatim (`backend.md` §9), and before this rule a build with `01` exited 0 and wrote a program that did not load. The tuple index has the same rule under its own code (§6.4). |
 | not accepted | underscores, a leading `+`, octal/binary, a trailing `.`; a `-` is never part of a literal (§6.5, negation). An identifier character immediately after a number (`12abc`, `0x1G`) is `invalid_number`. |
 
 **Three numeric types, two of them written as literals.** An `int` literal is `number`-kinded and
@@ -1797,6 +1802,7 @@ comparison_changes_value
 srcdoc_without_sandbox
 text_import_failed
 false_ownership_word
+for_keyed_by_reference
 ```
 
 **Two of these codes have two sources.** `refutable_let_pattern` and `refutable_parameter_pattern`
@@ -1823,7 +1829,7 @@ name the constructors that are missing. `nesting_too_deep` is shared the same wa
 | `method_needs_annotation` | static dispatch again | `method_needs_annotation`, appended on 2026-09-23 after the schema codes, again never inserted. Under checker v1 (the default until the cut-over, 2026-09-27): a comparison — or any method use — on a module's own type needs that module's method, the method has no annotation, and its binding group is checked after the use, so it has no type there yet. It was a silent wrong answer: the site compiled to `undefined`, or a derived comparison's part to a structural walk that ignored the method. The message says which method to annotate → `static-dispatch-spike.md` §10.12. **Amended 2026-09-26: checker v2 never emits it for that ordering case** — the use checks the method's group nested at the use ([`checker-v2.md`](checker-v2.md) §10.2) — **and emits it only for [`checker-v2.md`](checker-v2.md) §11.2's case**, a derived context entry indexed by a type parameter that depends on an in-flight inferred method (`checker-v2.md` §21.1). The code stays in this catalogue |
 | `too_many_type_parameters` | the checker rewrite | `too_many_type_parameters`, appended on 2026-09-25, again never inserted. It is lowering's, at the 65 536th parameter of a `type`, `type alias`, `foreign type` or `schema` (whose parameters go through the same lowering): an arity is a 16-bit count in the interface record ([`checker-v2.md`](checker-v2.md) §14.2), and a count that saturated there imported the type at the wrong width — an 8-bit count was exactly that at 255, and it built a program that threw a `TypeError` once run. A refusal and not a clamp, because the clamp is the defect. The declaration keeps its first 65 535 parameters, so a body naming a later one is also an `unbound_type_variable` |
 | `unknown_output_record` | the backend again | `unknown_output_record`, appended on 2026-09-28, again never inserted. `--out` holds a `_manifest.txt` that is not beni's record — its first line is not `beni-manifest 1`, or a line is not `<16 hex digits> <path>` — and the build would otherwise overwrite it ([`backend.md`](backend.md) §2, *The output directory holds what the last build wrote*). Reported against that file, before the first byte is written, and nothing is written. *Amended 2026-09-29:* the same code refuses a symbolic link on the way to any path the build writes in `--out` — the manifest, an output, or a directory it writes into — which beni never makes and would otherwise write through, named the same way |
-| the seven before the last | markup | twenty codes appended on 2026-09-29 with the markup specification, again never inserted, on the first six of these lines; §11.17 says which phase reports each. *Revised the same day by the specification review, before anything was built:* three were renamed because `Show` shares them with `For` (`invalid_for_children` → `invalid_form_children`, `invalid_for_keyed` → `invalid_keyed`, `for_key_not_primitive` → `key_not_primitive`); the warning `html_entity_in_text` was withdrawn with the rule it enforced, because text now decodes character references (§11.4); and the seventh line was appended — `unknown_form_attribute` and `missing_form_attribute` for a built-in form's own attributes (§11.9, §11.18), and `markup_type_in_foreign` for a `foreign` that would build or read one lowering's representation of markup under another (`boundary.md` §9.3). Two are `warning`s, on by default for the root package only — `unkeyed_for` and `raw_markup_attribute` — and each names the escape that silences it. `markup_restructured` is the one code a platform's markup lowering reports rather than the compiler (`boundary.md` §9.4.7), and `unknown_markup_lowering` is a manifest's (`boundary.md` §9.2) |
+| the seven before the last | markup | twenty codes appended on 2026-09-29 with the markup specification, again never inserted, on the first six of these lines; §11.17 says which phase reports each. *Revised the same day by the specification review, before anything was built:* three were renamed because `Show` shares them with `For` (`invalid_for_children` → `invalid_form_children`, `invalid_for_keyed` → `invalid_keyed`, `for_key_not_primitive` → `key_not_primitive`); the warning `html_entity_in_text` was withdrawn with the rule it enforced, because text now decodes character references (§11.4); and the seventh line was appended — `unknown_form_attribute` and `missing_form_attribute` for a built-in form's own attributes (§11.9, §11.18), and `markup_type_in_foreign` for a `foreign` that would build or read one lowering's representation of markup under another (`boundary.md` §9.3). One is a `warning`, on by default for the root package only — `raw_markup_attribute` — and names the escape that silences it. *Amended 2026-12-03:* `unkeyed_for` was the second and is an `error` now (§11.9). `markup_restructured` is the one code a platform's markup lowering reports rather than the compiler (`boundary.md` §9.4.7), and `unknown_markup_lowering` is a manifest's (`boundary.md` §9.2) |
 | `untyped_event_attribute` | markup again | appended on 2026-09-29, when markup was typed, again never inserted: the owner's refusal of a quoted attribute name beginning with `on`, in any case (§11.5). `"onclick"={text}` would write an event handler the page runs as script, the one route besides `raw` by which a `view` could inject one, so it is an error rather than a warning — a guarantee (rule 7), with the typed event attribute as the escape. Reported at the quoted name, and its hint names the events the element accepts whose name is the quoted one in another case |
 | the last line | markup again | appended on 2026-09-29, again never inserted, with the owner's decision to close the escape's other script sinks (§11.5). `invalid_attribute_name` is lowering's: a quoted name holding whitespace, a quote, `=`, `/`, `>` or a control character, or empty, which a page would end early and follow with an attribute the vocabulary never sees (`"x onclick"`); `untyped_srcdoc_attribute` is the checker's, beside `untyped_event_attribute`: a quoted `srcdoc`, in any case, a whole document the page runs, scripts included |
 | `foreign_effect_missing`, `unknown_foreign_effect` | effects | appended on 2026-09-30, again never inserted, with the first slice of effects ([`transparent-effects-proposal.md`](transparent-effects-proposal.md) §14.1). Both are the parser's: every `foreign` value states its rung — `pure`, `impure` or `suspends` — between `foreign` and its name, because a `foreign` has no body to infer from and a default of `pure` would let a clock read claim it may be duplicated. `foreign_effect_missing` is at a name that follows `foreign` directly; `unknown_foreign_effect` at a word that is not one of the three. The declaration is otherwise read as written |
@@ -1848,9 +1854,10 @@ name the constructors that are missing. `nesting_too_deep` is shared the same wa
 | `prerender_needs_origin`, `invalid_route` | routes of prerendered pages | appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §7 and §9 (slice P3). `build`'s, both errors: a prerendered `Tea.application` in a project whose `beni.json` names no `"build"."origin"`, against that file at `1:1`; and a route that breaks §7.4's rules, at `main`, naming the route and the rule. A route list that may be impure is `prerender_impure`, and two routes that write one file are `output_path_collision` |
 | `prerender_needs_data`, `prerender_data_failed`, `prerender_data_invalid`, `prerender_data_ignored` | build-time data of prerendered pages | the line before the last, appended on 2026-10-29, never inserted, with [`prerender.md`](prerender.md) §8 and §9 (slice P4). `build`'s: a program that says `Browser.prerenderData` in a project whose `beni.json` names no `"build"."data"`, against that file at `1:1`; a data program whose body gave `Err`, threw, gave a value its schema cannot encode, or ended without its records, at its `main`; a page's text the site's schema cannot decode, at the `Browser.prerenderData` call; and, the one warning, a `"build"."data"` a `main` that does not say `Browser.prerenderData` leaves unused, against `beni.json` |
 | `comparison_changes_value` | the ownership checker, for comparisons | the last line, appended on 2026-10-31, never inserted, with [`ownership-requirements.md`](ownership-requirements.md) R-5.13.1 and [`ownership-v2.md`](ownership-v2.md) §2.13.13 item 13. The checker's, an `error`, where the ownership codes are, and today only under the hidden `--ownership=v2`: a type's `eq` or `compare`, `pub` or not, that changes a value it is handed, at the write, or calls a function that does, at the call. `==`, `<` and everything that sorts or looks up call a comparison and expect it to change nothing, so this is a rule of the language, never a limit of the checker |
-| `srcdoc_without_sandbox` | markup again | the third line from the last, appended on 2026-11-05, never inserted, with the owner's decision (Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2) that the `html` vocabulary declares `srcdoc` on `iframe` (§11.5). The checker's, an `error`, at the name of a typed `srcdoc`: the same element writes no `sandbox`, a `sandbox` whose value is not a constant, or a constant `sandbox` with the token `allow-same-origin`. The frame's document would then run with the page's origin, and its scripts could read and change the page. The message says which of the three it is and writes a constant `sandbox` as the fix |
-| `text_import_failed` | compile-time text imports | the line before the last, appended on 2026-12-03, never inserted, with §5.5. The session's, an `error`, at the import's path literal: the path is empty or holds a NUL byte, the file cannot be read, it is not valid UTF-8, or an embedded package does not ship it. The message says which, and names the path as written |
-| `false_ownership_word` | the ownership checker v3 | the last line, appended on 2026-11-19, never inserted, with [`ownership-v3-kernel.md`](ownership-v3-kernel.md) §6 rule 10, *A worded body is checked against its walk* (#2573). The ownership checker v3's, an error at a declaration's name, under `--ownership=v3` where its lines are enforced: a declaration of core or a platform with ownership words (§5.4) and a beni body that reaches no JavaScript, whose words claim less than the checker finds in that body — `shallow` on a parameter whose values it reads, `borrowed` on one it writes or keeps, `fresh` on a result that is a parameter or a top-level value, and the like. The build of every program that loads the package stops on it. |
+| `srcdoc_without_sandbox` | markup again | the fourth line from the last, appended on 2026-11-05, never inserted, with the owner's decision (Cesar, 2026-11-05, html-iframe-srcdoc-q1/q2) that the `html` vocabulary declares `srcdoc` on `iframe` (§11.5). The checker's, an `error`, at the name of a typed `srcdoc`: the same element writes no `sandbox`, a `sandbox` whose value is not a constant, or a constant `sandbox` with the token `allow-same-origin`. The frame's document would then run with the page's origin, and its scripts could read and change the page. The message says which of the three it is and writes a constant `sandbox` as the fix |
+| `text_import_failed` | compile-time text imports | the third line from the last, appended on 2026-12-03, never inserted, with §5.5. The session's, an `error`, at the import's path literal: the path is empty or holds a NUL byte, the file cannot be read, it is not valid UTF-8, or an embedded package does not ship it. The message says which, and names the path as written |
+| `false_ownership_word` | the ownership checker v3 | the line before the last, appended on 2026-11-19, never inserted, with [`ownership-v3-kernel.md`](ownership-v3-kernel.md) §6 rule 10, *A worded body is checked against its walk* (#2573). The ownership checker v3's, an error at a declaration's name, under `--ownership=v3` where its lines are enforced: a declaration of core or a platform with ownership words (§5.4) and a beni body that reaches no JavaScript, whose words claim less than the checker finds in that body — `shallow` on a parameter whose values it reads, `borrowed` on one it writes or keeps, `fresh` on a result that is a parameter or a top-level value, and the like. The build of every program that loads the package stops on it. |
+| `for_keyed_by_reference` | markup again | the last line, appended on 2026-12-03, never inserted, with the owner's decision that `keyed` is mandatory over items that are not simple values (#2504, §11.9). The checker's, an `error`, at the `For` tag, for bare `keyed` or `keyed={True}` over such items. Its sibling for a `For` with no `keyed` is the existing **`unkeyed_for`**, **promoted from `warning` to `error`** rather than replaced by a new code: its name says exactly that case, and a tool that already routes on it keeps working. The by-reference case is a new code because its message is another one: it says that which rows are kept would depend on whether an edit wrote the item in place, where the other says the choice was not made. Both name the two modes left, by key and by position, and neither is a warning any more, so neither is limited to the root package |
 
 > **Checker v2 (2026-09-24).** `method_needs_annotation` is retired as an ordering refusal by the owner's
 > decision that an own untyped method is checked at its use. A use of a module's own untyped method checks that method's group nested at the moment
@@ -2089,6 +2096,15 @@ time: a quoted value without interpolation, a bare name, or a hole holding only 
 (negated or not), a string literal without interpolation, or `True` or `False` (the prelude's).
 Everything else is dynamic. Which it is changes nothing about typing; it is what `frontend.md` §9.7
 records and a lowering uses.
+
+*Amended 2026-12-03 (#2753).* **Which it is changes nothing about what the page shows either. A
+number constant is written as the text of its value, never as its spelling**: the text the same
+value shows when the attribute is dynamic, which is JavaScript's `"" + v` (`backend.md` §15.3). So
+`tabindex={0x10}` is `tabindex="16"`, `{1.50}` is `1.5`, `{1e3}` is `1000`, `{1e21}` is `1e+21`,
+`{-0}` is `0` and `{1e999}` is `Infinity`. A whole `Float` has no `.0` in an attribute, constant or
+dynamic, as in a string interpolation (`"${1e3}"` is `1000`), where `String.fromFloat` writes
+`1000.0` (Cesar's decision, 2026-12-03: a `Float` attribute keeps `"" + v`). The lowering interface
+gives the text (`numberText`, `boundary.md` §9.4.6, version 1.46).
 
 **A quoted attribute value is a beni string whose literal text also decodes character references**,
 by §11.4's step 2 — Solid 2's rule, which decodes every JSX attribute string
@@ -2365,8 +2381,26 @@ called per row and its result placed like any markup value (§11.6).
 |---|---|---|
 | `keyed={f}`, `f : a -> k` | by key | its key is in both lists, wherever it moved |
 | `keyed={False}` | by position | it is at the same position; the item there may be different |
-| `keyed={True}`, or bare `keyed` | by reference | the very same item value is in both lists |
-| *(absent)* | by reference | as the row above |
+| `keyed={True}`, or bare `keyed` | by reference | the very same item value is in both lists; **only over simple values** |
+| *(absent)* | by reference | as the row above; **only over simple values** |
+
+*Amended 2026-12-03 (the owner, #2504): **`keyed` is mandatory over items that are not simple
+values.*** The **simple values** are the types whose `eq` is `strict_eq` (`static-dispatch-spike.md`
+§3.2's table): `String`, `Int`, `Float`, `Char`, `Bool` and `Order`, and a numeric type variable
+(`number`), which is one of the first two. Over a simple item type the two by-reference rows are
+unchanged and `keyed` stays optional. Over **any other item type** — a record, a list, a tuple, a
+custom type, an opaque type, a type from another module, a `Maybe Int`, a type variable that is not
+`number`, or a function — only the first two rows are left: **by key** and **by position**. An alias
+is read through to the type it names. A `For` over such items with no `keyed` is
+**`unkeyed_for`**, and one keyed by reference, bare `keyed` or `keyed={True}`, is
+**`for_keyed_by_reference`**; both are errors, in every package and on every platform, because the
+rule is the language's. The message prints the item type, names the two modes that are left in plain
+words, and hints the key — `keyed={.id}` for a record item with a simple `id` field, else its first
+simple field by name, else a key function. Lowering reads `keyed` by shape only, so the decision is
+the checker's: it needs the item's type (`checker-v2.md` §25.4's `item` obligation). `Show` is
+unaffected: it always says its `keyed` (`missing_form_attribute`), and its by-identity mode is its
+own (§11.18). A `For` over a `Dict` (below) has no `keyed`: its rows are keyed by the
+dictionary's keys, so this rule does not apply to it.
 
 **A key must be a type whose `==` is identity on the JavaScript value**: `String`, `Int`, `Float`,
 `Char`, `Bool`, `Order` — the types whose `eq` is `strict_eq` in `static-dispatch-spike.md` §3.2's
@@ -2378,16 +2412,19 @@ the record is the way through. `keyed` given as anything other than a key functi
 matched by the key and the item's rank among the items sharing it, so a duplicate is never dropped
 and never shares a row.
 
-**By reference is Solid's default, and it misbehaves in an immutable language.** A row whose record
-was updated is a new object, so under reference keying it is a new row: the old one is destroyed and
-a new one built, and focus and input state inside it are lost. Solid does not see this because its
-stores keep a proxy's identity across edits (research 36 §0 item 5, §4.4). So **a `For` whose item
-type is not a primitive-`eq` type and that does not say how it is keyed is the warning
-`unkeyed_for`** (research 36 question 4, accepted), which names `keyed={…}` and `keyed={True}` as
-the two ways to silence it. An explicit `keyed={True}` is a statement and is never warned about.
-**Over a primitive-`eq` item type the absent mode is not a silent default**: identity on a `String`
-or an `Int` *is* equality, so by reference is by value there — the same rows survive as under
-`keyed={λx -> x}` — and there is no second mode for the silence to hide.
+**Why by reference is refused over anything but simple values.** *Amended 2026-12-03 (#2504);
+replaces the paragraph that made it a warning.* An item that is a record or a list is edited in
+place when the ownership checker can prove nothing else holds it (§6.8, `backend.md` §4), and
+copied when it cannot. Keyed by reference, a row would survive the first and be rebuilt on the
+second, so which rows keep their focus and input would depend on a proof the program never states:
+the identity check on a value a program can write that CLAUDE.md's rule 8 forbids. Over a `String`
+or an `Int`, identity *is* equality, so by reference is by value there — the same rows survive as
+under `keyed={λx -> x}` — and there is no second behaviour to hide. Solid keeps a proxy's identity
+across edits (research 36 §0 item 5, §4.4), which beni's values do not have. Angular 17's `@for`
+made `track` mandatory for the same reason; React, Vue, Svelte and Elm default to position and push
+keys to a warning or a lint. Matching by value was considered and dropped: a record written in
+place is the same object as its old self, so a comparison by value would need a deep snapshot of
+every row on every render.
 
 **A row may be skipped**: when its item, its position (if the function reads it) and its **inputs**
 are all identical (`===`) to the previous render's, the platform keeps the row as it is without
@@ -2415,7 +2452,7 @@ row that is not recognised is exactly as correct, and runs as the table above sa
 selector when all of this holds:
 
 - the `For` is keyed by a key function that is a field path — `keyed={.id}`, `keyed={λr -> r.id}`,
-  `keyed={λr -> r.a.b}` — or by reference, whose key is the item;
+  `keyed={λr -> r.a.b}` — or by reference over simple values, whose key is the item;
 - every read of the input in the row — directly, or through a same-module function it is passed
   to, as the table above follows reads — is one operand of an `==` or a `/=`, in either order;
 - the other operand of every such comparison is the row's key written as the same field path
@@ -2769,9 +2806,9 @@ text safe to format (research 36 §6). *Whitespace* below is §11.4's.
 | a `foreign` building or reading markup in a platform that does not select the build's lowering | the value would be another lowering's representation (§11.13) | a markup primitive |
 
 **Forced, not chosen**: children are evaluated eagerly (§11.8), because beni is strict. **Warned
-about, not refused**: `unkeyed_for` (§11.9), and `raw_markup_attribute` at every use of the escape
-hatch that bypasses escaping (§11.14). Both are `warning` severity, on by default, for the root
-package only, in the shape `ambiguous_method_receiver` has. **Not refused, and never to be**: markup
+about, not refused**: `raw_markup_attribute` at every use of the escape
+hatch that bypasses escaping (§11.14), a `warning`, on by default, for the root
+package only, in the shape `ambiguous_method_receiver` has. *Amended 2026-12-03:* `unkeyed_for` was warned about too, and is refused now, with `for_keyed_by_reference` (§11.9). **Not refused, and never to be**: markup
 in a `let`, a `case` branch, a list or a record field; a helper returning markup; recursion (a tree
 view) — each of those takes the platform's general path (`backend.md` §15.4), and the fast path is a
 property of the lowering, never a rule of the language. **Not in this specification**: portals
@@ -2794,7 +2831,7 @@ Appended to §10's catalogue, never inserted (§10). Syntax: `unclosed_element`,
 `unknown_form_attribute`, `missing_form_attribute`, `invalid_keyed` and `vocabulary_outside_platform`.
 The checker's ([`checker-v2.md`](checker-v2.md) §25.9): `no_markup_vocabulary`, `unknown_element`,
 `unknown_attribute`, `child_not_renderable`, `void_element_with_children`, `key_not_primitive`,
-`markup_type_in_foreign`, `untyped_event_attribute`, `untyped_srcdoc_attribute`, `srcdoc_without_sandbox` (*amended 2026-11-05*, §11.5), and the warnings `unkeyed_for` and `raw_markup_attribute`. A lowering's
+`markup_type_in_foreign`, `untyped_event_attribute`, `untyped_srcdoc_attribute`, `srcdoc_without_sandbox` (*amended 2026-11-05*, §11.5), `unkeyed_for` and `for_keyed_by_reference` (*amended 2026-12-03*, §11.9), and the warning `raw_markup_attribute`. A lowering's
 own, reported during `build` against a markup node (`boundary.md` §9.4.7): `markup_restructured`.
 The manifest's (`boundary.md` §9.2): `unknown_markup_lowering`. Reused, not duplicated:
 `unexpected_token`, `expected_token`, `unclosed_delimiter`, `missing_field`, `unknown_field`,
@@ -2841,7 +2878,8 @@ JavaScript object's: a record or a list that `update` changed is another value, 
 wrote it in place (`backend.md` §4), so the body remounts there as it does in a build that copies. A
 platform whose runtime keeps no such value decides it with the write set, `browser-inline` by
 `browser-inline.md` §8.2 (amended 2026-11-27); the same holds for a `For` keyed by reference (§11.9),
-which `browser-inline` does not compile over an item type that is not primitive-`eq`.
+which `browser-inline` does not compile over an item type that is not primitive-`eq` (since
+2026-12-03 the checker refuses that `For` first, §11.9).
 
 **Non-keyed `Show` is not provided** (the owner's answer): `<Show when={x}>` without `keyed` is
 `missing_form_attribute`, and `keyed={False}` is `invalid_keyed`; each message shows the `case` that

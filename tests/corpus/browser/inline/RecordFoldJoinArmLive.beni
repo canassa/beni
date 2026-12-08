@@ -1,0 +1,33 @@
+-- The live twin of `RecordFoldJoinArm`, the record form: a fold's callback
+-- updates its accumulator and answers what a captured function `h` answers
+-- of it, and `h` is one of two functions. The second answers the captured
+-- record `c`, so in the build users get the next run would update `c` in
+-- place. The check that the callback's answer is its own asks each
+-- function `h` can be, so the fold is refused (ownership-v3-kernel.md §6
+-- rule 8, *A question in work is one part of the answer*; #2771).
+import List
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+fold : Bool → R × R
+fold flag =
+    c = { n = 0 }
+    h = if flag then λa → a else λa → c
+    r = List.foldl [ 1, 2, 3 ] { n = 0 } λx acc → h { acc | n = acc.n + x }
+    ( r, c )
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                ( r, c ) = fold False
+                ( r.n, c.n )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

@@ -1,0 +1,15 @@
+--! Elements whose content is a number written as markup. They are here
+--! because a `raw` attribute in the root package is the warning
+--! `raw_markup_attribute`, and a fixture must build clean.
+
+import Html exposing (Html)
+
+
+--| The content is a constant: a hole that holds only a number literal.
+pub constant : Html msg
+constant = <u inner={0x10} />
+
+
+--| The content is the argument.
+pub value : Int → Html msg
+value n = <u inner={n} />

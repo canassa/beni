@@ -1,0 +1,141 @@
+-- `CellCaptureFreshThroughHolderLive` with each answer copied before
+-- `update` writes a field of it: the record form, as a page, of a closure
+-- that captures a cell, stores a record it made there and answers it, run
+-- where the frame shares the capture (a holder that also reads the cell, a
+-- fold over closures, a partial application, a holder that also answers
+-- it), and of a function that hands a record it made to a function it is
+-- handed, which stores it, run by `Maybe.map`. Each update is accepted
+-- under v3 and written in place, and the cell keeps the record
+-- (`ownership-v3-kernel.md` §13 item 9, amended again 2026-12-07; #2831).
+import Html exposing (Html)
+import List
+import Maybe
+import Record
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+hold : (⊤ → R), Ref R → R
+hold f c =
+    _ = Ref.get c
+    f ⊤
+
+
+runAns : (⊤ → R) → R × (⊤ → R)
+runAns f = ( f ⊤, f )
+
+
+handTo : (R → ⊤) → R
+handTo s =
+    x = { a = 9, b = 9 }
+    s x
+    x
+
+
+ffC : Ref R, ⊤ → R
+ffC c _ =
+    x = { a = 9, b = 9 }
+    Ref.set c x
+    x
+
+
+show : Ref R, R → String
+show r w = String.fromInt (Ref.get r).a ++ " " ++ String.fromInt w.a
+
+
+heldByHolder : ⊤ → String
+heldByHolder ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    g =
+        λ⊤ →
+            x = { a = 9, b = 9 }
+            Ref.set r x
+            x
+    out = hold g r
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+foldClosures : ⊤ → String
+foldClosures ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    g =
+        λ⊤ →
+            x = { a = 9, b = 9 }
+            Ref.set r x
+            x
+    out = List.foldl [ g ] { a = 0, b = 0 } λh _ → h ⊤
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+partial : ⊤ → String
+partial ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    out = hold (ffC r _) r
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+answeredToo : ⊤ → String
+answeredToo ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    g =
+        λ⊤ →
+            x = { a = 9, b = 9 }
+            Ref.set r x
+            x
+    ( out, _ ) = runAns g
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+handedStorer : ⊤ → String
+handedStorer ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    out = Maybe.withDefault (Maybe.map (Just handTo) λh → h (Ref.set r _)) { a = 0, b = 0 }
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+update : Msg, List String → List String
+update _ model =
+    List.push
+        model
+        (heldByHolder ⊤
+            ++ "/"
+            ++ foldClosures ⊤
+            ++ "/"
+            ++ partial ⊤
+            ++ "/"
+            ++ answeredToo ⊤
+            ++ "/"
+            ++ handedStorer ⊤
+        )
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

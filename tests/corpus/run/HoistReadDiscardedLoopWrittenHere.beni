@@ -1,0 +1,36 @@
+-- As `HoistReadDiscardedCallWrittenHere`, the callee a loop: `--release`
+-- writes the loop where its answer is dropped, and the loop writes the
+-- record it is handed, `rq` itself. `rq.a` is read before the call
+-- (`ownership-v3-kernel.md` §11 item 10); the loop written in place
+-- skipped the call's placement, and the release build panicked (#2810).
+import List
+import Node exposing (Program)
+import String
+
+
+type alias R =
+    a : List Int
+    b : List Int
+    n : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+wl : Int, R → R
+wl k q =
+    if k == 0 then
+        q
+    else
+        wl (k - 1) { q | a = [ k ] }
+
+
+h : R → R
+h rq =
+    _ = wl 3 rq
+    { rq | a = List.push rq.a 1 }
+
+
+main : Program
+main = Node.print (ints (h { a = [ 7 ], b = [ 8 ], n = 9 }).a)

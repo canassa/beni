@@ -2719,6 +2719,41 @@ fn recordOfLists(a: std.mem.Allocator, n: u32) ![]const u8 {
     return out.items;
 }
 
+/// One function with a chain of `updates` record updates of `p.a`, and then
+/// `reads` reads of `p.a.g0`: each read reaches each update and is read
+/// first (kernel §11), a row for each pair (#2762).
+fn rowsOfReads(a: std.mem.Allocator, updates: u32, reads: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype alias In =\n    g0 : Int\n    g1 : Int\n\n\ntype alias R =\n    f0 : Int\n    a : In\n\n\nh : R → Int\nh p =\n");
+    for (0..updates) |i| {
+        if (i == 0) try out.appendSlice(a, "    q0 =\n        { (p.a)\n") else try out.print(a, "    q{d} =\n        {{ q{d}\n", .{ i, i - 1 });
+        try out.print(a, "            | g0 = {d}\n        }}\n", .{i});
+    }
+    for (0..reads) |j| try out.print(a, "    v{d} = p.a.g0\n", .{j});
+    try out.print(a, "    q{d}.g0 + v0 + v{d}\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h {{ f0 = 7, a = {{ g0 = 1, g1 = 2 }} }}))\n", .{ updates - 1, reads - 1 });
+    return out.items;
+}
+
+test "ownership v3: the reads that are read first are placed in time linear in their number" {
+    // 100 record updates of `p.a`, then 800 reads of `p.a.g0`: 80 000 rows
+    // of a read that the lowering reads first. `hoistsApart` asked for each
+    // field read of each row whether it is among the rows by a scan of all
+    // of them, and `runsBefore` copied the operands of the block for each
+    // row: 19.8 s on the gates' compiler, with 64 units counted for a row
+    // (#2762). Each is a lookup now: 0.8 s. The verdicts are the same.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try rowsOfReads(w.arena.allocator(), 100, 800));
+    const r = w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+        std.debug.print("80 000 rows: did not end in 10 s ({s})\n", .{@errorName(err)});
+        return error.TestUnexpectedTime;
+    };
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 101: accepted 101 (fresh 1, call 0, param 100,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 101: accepted 101 (fresh 1, call 0, param 100,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
 test "ownership v3: a call that writes 464 locations of a new record is judged" {
     // `grow` writes the slot and the list of each of 232 fields, and `main`
     // hands it a new record. Each of the 464 writes of the call is tested
@@ -2973,7 +3008,10 @@ test "ownership v3: a write is compared with a kept read that holds a function p
     // `f`, which can be `xs`: the answer's atom has its own root, and the
     // cells of `xs` are in its base. Such a read has no place in the index
     // and is compared with each write, so the write of `r.a` (the cells of
-    // `xs`) is refused: `b` reaches it.
+    // `xs`) is refused: `b` reaches it. The write of `r.b`, the answer
+    // itself, asks `main` that the function answer its own (kernel §6 rule
+    // 8, *A write of what a function parameter answers*), and `main`'s
+    // `λxs → xs` answers the `xs` that `run` reads again: refused there.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni",
@@ -3019,7 +3057,8 @@ test "ownership v3: a write is compared with a kept read that holds a function p
         "30:9 call Main.grow r.a: rejected disjoint: another operand of the same operation reaches it",
         "30:9 call Main.grow r.c: accepted fresh",
         "30:9 call Main.grow r.d: accepted fresh",
-        "total 14: accepted 12 (fresh 7, call 0, param 5,",
+        "35:36 value <call Main.run>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own",
+        "total 15: accepted 13 (fresh 7, call 0, param 6,",
     };
     for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
         std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout, r.stderr });

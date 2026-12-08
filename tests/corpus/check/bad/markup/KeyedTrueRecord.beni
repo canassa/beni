@@ -1,0 +1,18 @@
+-- `for_keyed_by_reference` (language.md §11.9, 2026-12-03): `keyed={True}`
+-- and bare `keyed` over records are refused, so which rows an edit keeps
+-- never depends on whether the record was written in place (16:10, 17:10).
+-- By key and by position are left.
+import Html exposing (Html)
+
+
+type alias Todo =
+    id : Int
+    label : String
+
+
+pub view : List Todo → Html msg
+view todos =
+    <div>
+        <For each={todos} keyed={True}>{λt → <p>{t.label}</p>}</For>
+        <For each={todos} keyed>{λt → <p>{t.label}</p>}</For>
+    </div>

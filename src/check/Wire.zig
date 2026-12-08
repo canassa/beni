@@ -361,7 +361,12 @@ const Builder = struct {
                 return w.add(.stable, &.{});
             },
 
-            .err => return w.bad(path, "an unresolved type"),
+            // An `err` has its message where it was made (checker-v2.md
+            // §12.2): for a type too deep to read, in the module of the type
+            // (§7.4). When a dependency reported an error, nothing is built,
+            // so no second message here. With no error in a dependency, the
+            // `err` is refused: the backstop.
+            .err => return if (cx.dependency_errors) w.add(.stable, &.{}) else w.bad(path, "an unresolved type"),
             .alias => return w.node(Walk.follow(cx.store, cx.store.find(original), .expansion, 0).?, path, depth + 1),
             .structure => |s| switch (s) {
                 .unit, .empty_record => return w.add(.stable, &.{}),

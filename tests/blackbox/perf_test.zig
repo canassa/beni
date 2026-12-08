@@ -563,6 +563,55 @@ fn diamondMain(arena: std.mem.Allocator, depth: usize) ![]const u8 {
     );
 }
 
+// The diamond `A{i} a = A{i-1} (A{i-1} a)` again, deeper than the type
+// reader's bound (#2124). The body of an inner application is two of the
+// reader's levels below its alias and the body of an outer one is one, so
+// a read of `A{depth} Int` passes `Types.Builder.max_depth`, 512, when
+// `depth` is more than 255, and a path of the diamond fits only after
+// `2 × depth − 510` outer steps. An expansion that ran out of depth is not
+// shared (checker-v2.md §7.4, amended 2026-11-06), so each level above
+// that point was expanded again: about 2^(2 × depth − 510) expansions. A
+// read that ran out of depth now expands no more aliases (§7.4, amended
+// 2026-11-27): a read costs the bound whatever the depth, and the check
+// costs its declarations. The module reads the diamond in a private
+// constructor nothing calls (no message), in a public constructor and in an
+// annotation (`nesting_too_deep` each). Calibration: see `deepDiamond`.
+test "checking a diamond of aliases deeper than the reader's bound is linear in its depth" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    s.refusable = .nesting_too_deep;
+    try s.w.write("D300.beni", try deepDiamond(s.arena(), 300));
+    try s.w.write("D600.beni", try deepDiamond(s.arena(), 600));
+    try s.finish("a diamond of aliases past the reader's bound", try s.ratio("D300.beni", "D600.beni", 300));
+}
+
+/// `type alias A0 a = a`, `type alias A{i} a = A{i-1} (A{i-1} a)` up to
+/// `depth`, and three readers of `A{depth} Int`: a private constructor
+/// nothing calls, a public constructor and an annotation. Calibration
+/// (ReleaseFast, instructions): 33.4 M / 38.0 M at depth 300 / 600, a ratio
+/// of 1.13. Before the change the private constructor alone took 20.1 M /
+/// 44.2 M at depth 250 / 260, and depth 300 did not end in 15 s (#2124).
+fn deepDiamond(arena: std.mem.Allocator, depth: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "type alias A0 a =\n    a\n\n\n");
+    for (1..depth + 1) |i| try out.print(arena, "type alias A{d} a =\n    A{d} (A{d} a)\n\n\n", .{ i, i - 1, i - 1 });
+    try out.print(arena,
+        \\type Unused
+        \\    = Unused (A{d} Int)
+        \\
+        \\
+        \\pub type Shown
+        \\    = Shown (A{d} Int)
+        \\
+        \\
+        \\pub f : A{d} Int → Int
+        \\f _ =
+        \\    1
+        \\
+    , .{ depth, depth, depth });
+    return out.items;
+}
+
 /// `type alias A0 a = Maybe a`, `type alias A{i} a = A{i-1} a × A{i-1}
 /// (List a)` up to `depth`, and `f : A{depth} Int → Int`.
 fn argumentDag(arena: std.mem.Allocator, depth: usize) ![]const u8 {
@@ -1428,6 +1477,39 @@ test "the v3 ownership check of an update of every field of a wide record is lin
     try s.finish("v3 on an update of 3 000 fields", try s.eventBound(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json", "--ownership=v3", "--ownership-everywhere", "W2.beni" }, "W2.beni", "ownership3_module", 200));
 }
 
+// #2762: a later read of a written field that the lowering reads first
+// makes a row for each pair of an update and such a read. For each field
+// read of each row, `hoistsApart` scanned the list of all rows, and
+// `runsBefore` copied the operands of the block for each row, so `n` rows
+// cost n² with 64 units counted for each. Each is a lookup now
+// (ownership-v3-kernel.md §11). Calibration (ReleaseFast, the
+// `ownership3_module` event of the file, 100 updates): before, 199.9 /
+// 717.3 / 3 119.5 ms at 500 / 1 000 / 2 000 reads, ratios of 3.6 and 4.3;
+// after, 22.8 / 47.8 / 78.9 ms, 2.1 and 1.7. n = 1 000 reads.
+test "the v3 ownership check of reads that are read first is linear in their number" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("H.beni", try rowsOfReads(s.arena(), 100, 1_000));
+    try s.w.write("H2.beni", try rowsOfReads(s.arena(), 100, 2_000));
+    const own: []const []const u8 = &.{ "--ownership=v3", "--ownership-everywhere" };
+    try s.finish("v3 on reads that are read first", try s.eventRatio("H.beni", "H2.beni", 1_000, "ownership3_module", own));
+}
+
+/// One function with a chain of `updates` record updates of `p.a`, and then
+/// `reads` reads of `p.a.g0`: each read reaches each update and is read
+/// first, a row for each pair.
+fn rowsOfReads(arena: std.mem.Allocator, updates: usize, reads: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "type alias In =\n    g0 : Int\n    g1 : Int\n\n\ntype alias R =\n    f0 : Int\n    a : In\n\n\nh : R → Int\nh p =\n");
+    for (0..updates) |i| {
+        if (i == 0) try out.appendSlice(arena, "    q0 =\n        { (p.a)\n") else try out.print(arena, "    q{d} =\n        {{ q{d}\n", .{ i, i - 1 });
+        try out.print(arena, "            | g0 = {d}\n        }}\n", .{i});
+    }
+    for (0..reads) |j| try out.print(arena, "    v{d} = p.a.g0\n", .{j});
+    try out.print(arena, "    q{d}.g0 + v0 + v{d}\n", .{ updates - 1, reads - 1 });
+    return out.toOwnedSlice(arena);
+}
+
 /// A literal of `count` number fields and one update that writes each
 /// field with the next one's value (the blind round's fault).
 fn wholeUpdate(arena: std.mem.Allocator, count: usize) ![]const u8 {
@@ -1839,6 +1921,46 @@ fn callsInOneStatement(arena: std.mem.Allocator, n: usize) ![]const u8 {
     for (1..n + 1) |i| try out.print(arena, "h{d} : Int → R\nh{d} x =\n    {{ a = x + {d}, b = x * {d}, c = x - {d}, d = x + {d}, e = x * {d}, f = x - {d}, g = x + {d}, h = x * {d} }}\n\n\n", .{ i, i, i, i, i, i + 1, i + 2, i + 3, i + 4, i + 5 });
     try out.appendSlice(arena, "pub run : Msg, Int → Int\nrun msg x =\n    case msg of\n");
     for (1..n + 1) |i| try out.print(arena, "        M{d} →\n            r = h{d} x\n            r.a + r.b + r.c + r.d + r.e + r.f + r.g + r.h\n\n", .{ i, i });
+    return out.items;
+}
+
+// `--release` writes a function called once where it is called, and `Lower`
+// lowers every declaration where it stands, so a candidate's body is lowered
+// again in each caller (`backend.md` §9, *A function called once is written
+// where it is called*). In a chain of n functions, each calling the one
+// before it, the own part of link i then held the i links under it: n²/2
+// bodies, every part dropped but the last, and the specialiser sized its
+// tables by the dead nodes (issue #2744; 4 000 links took 28 s and 9 GiB).
+// The own part of a candidate that is dropped now leaves a call standing
+// where it would write again a body written before (*A chain of functions
+// called once*). Three chains of n links: values, declared callee first and
+// caller first, and tail calls after a `let`. The whole `--release` build of
+// the application. Calibration (ReleaseFast, instructions): before, 456M /
+// 1 675M / 6 545M at 200 / 400 / 800 links, a ratio of 3.7 and 3.9; after,
+// 109M / 197M at 200 / 400, a ratio of 1.8; the development build 74M /
+// 128M / 243M. n = 200.
+test "chains of functions called once build under --release in time linear in their length" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Chain.beni", try callChains(s.arena(), 200));
+    try s.w.write("Chain2.beni", try callChains(s.arena(), 400));
+    const build = [_][]const u8{ "build", "--release", "--no-cache", "--jobs=1", "--platform=node", "--out=out", "--diagnostics=json" };
+    try s.finish("chains of functions called once", try s.ratioOf(&build, "Chain.beni", "Chain2.beni", 200, &.{}));
+}
+
+/// Three chains of `count` functions, each called once by the next, and a
+/// `main` that prints the sum of their ends: `u{i} x = u{i-1} x + 1`
+/// declared from `u0` up, `d{i} x = d{i-1} x + 1` declared from the top
+/// down, and `l{i} a b = c = a + i; l{i-1} c b`.
+fn callChains(arena: std.mem.Allocator, count: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Node exposing (Program)\n\n\nu0 : Int → Int\nu0 x =\n    x + 1\n\n\n");
+    for (1..count) |i| try out.print(arena, "u{d} : Int → Int\nu{d} x =\n    u{d} x + 1\n\n\n", .{ i, i, i - 1 });
+    var i = count - 1;
+    while (i >= 1) : (i -= 1) try out.print(arena, "d{d} : Int → Int\nd{d} x =\n    d{d} x + 1\n\n\n", .{ i, i, i - 1 });
+    try out.appendSlice(arena, "d0 : Int → Int\nd0 x =\n    x + 1\n\n\nl0 : Int, Int → Int\nl0 a b =\n    a - b\n\n\n");
+    for (1..count) |k| try out.print(arena, "l{d} : Int, Int → Int\nl{d} a b =\n    c = a + {d}\n    l{d} c b\n\n\n", .{ k, k, k, k - 1 });
+    try out.print(arena, "main : Program\nmain =\n    Node.print (String.fromInt (u{d} 0 + d{d} 0 + l{d} 0 0))\n", .{ count - 1, count - 1, count - 1 });
     return out.items;
 }
 

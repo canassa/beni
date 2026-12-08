@@ -6,6 +6,7 @@
 //! |-------|-----------------------------------------------------------------------------------------|
 //! | P1    | the store, the tables, `Schema.State`, the report                                       |
 //! | P2    | every annotated value's published scheme, read at rank `generalized`, with its `where` |
+//! |       | and every constructor's arguments, read once for their depth (`noteDeepCtors`)          |
 //! | P3    | the own-name index: every value by name, for the module rule                            |
 //! | P4    | per top-level group in SCC order, or nested at demand: generate, solve, boundary (`Groups`) |
 //! | P5    | every derived context settled (`Contexts`, §11.2), and the eager rows it gives (`Eager`) |
@@ -195,6 +196,7 @@ pub fn check(in: Input) Error!Check.Counters {
         .schemas = &schemas,
         .too_deep = &too_deep,
         .key_errors = &key_errors,
+        .dependency_errors = in.dependency_errors,
         .keep_display = in.keep != null,
         .inst_type = inst_type,
     };
@@ -265,6 +267,10 @@ pub fn check(in: Input) Error!Check.Counters {
             decl_scheme[i] = (try cx.store.freshErr(TypeStore.generalized)).toOptional();
         }
     }
+
+    // P2, the types: every constructor's arguments, read once for their
+    // depth, whether or not anything calls the constructor or sees it.
+    try noteDeepCtors(&cx);
 
     // The vocabulary declarations (§25.2), before any value group: they
     // depend on no value but a `via` extractor, whose P2 scheme is all they
@@ -575,6 +581,9 @@ pub fn check(in: Input) Error!Check.Counters {
     } else .empty;
     try reportKeyErrors(&report, key_errors.items, &reported_keys);
     if (in.roundtrip_dispatch) try roundtripPlan(in, &report);
+    // A depth that a reader notes after P8's report gets no message. P2
+    // notes every constructor first (§7.4), so such a note repeats one.
+    if (std.debug.runtime_safety) assertDeepNotesReported(too_deep.items, reported_deep.items);
     if (in.profile) |p| p.end(in.tid, p9_token.?, .finish, file.int(), 0);
 
     // A declaration with no body shows its scheme.
@@ -935,6 +944,39 @@ fn reportKeyErrors(report: *Report, issues: []const KeyKinds.Issue, seen: *std.D
     }
 }
 
+/// Every constructor of this module whose arguments are too deep to read:
+/// `nesting_too_deep` at its type's declaration (checker-v2.md §7.4,
+/// *amended 2026-12-03*). The message must not depend on a use of the
+/// constructor, on its visibility or on the readers that come later: a
+/// private constructor that nothing calls had none, and its type checked
+/// clean with a hole in it.
+///
+/// One reader for each constructor, as `Instantiate.ownCtor` and
+/// `Publish`'s constructor reading have: it has no memo entry of an earlier
+/// constructor to stop it short. The readers after this one that drop such
+/// a reading or keep its holes note their own (`Context.noteDeepReading`).
+fn noteDeepCtors(cx: *const Context) Error!void {
+    const bir = cx.bir;
+    // The key-kind messages are the other readers'. The list is here so that
+    // this reader shares an expansion exactly as they do (`Builder.apply`
+    // does not share one that met a key-kind issue).
+    var issues: std.ArrayList(KeyKinds.Issue) = .empty;
+    defer issues.deinit(cx.scratch);
+    // `noted` only saves readings: two notes at one place are one message.
+    var noted: ?Bir.DeclIndex = null;
+    for (bir.ctors) |c| {
+        if (c.args_start == c.args_end or noted == c.decl) continue;
+        var b = cx.builder(.flex, TypeStore.generalized);
+        defer b.deinit();
+        b.key_errors = &issues;
+        for (bir.declTypeParams(bir.decl(c.decl))) |param| {
+            try b.bind(param, try cx.store.fresh(.{ .flex = .{ .name = param.toOptional() } }, TypeStore.generalized));
+        }
+        for (bir.extraSlice(.{ .start = c.args_start, .end = c.args_end }, Bir.Inst.Index)) |arg| _ = try b.read(arg);
+        if (try cx.noteDeepReading(&b, c.decl)) noted = c.decl;
+    }
+}
+
 fn reportTooDeep(report: *Report, notes: []Context.TooDeep, reported: *std.ArrayList(Bir.Inst.Index), scratch: Allocator) Error!void {
     if (notes.len == 0) return;
     std.mem.sort(Context.TooDeep, notes, {}, noteLessThan);
@@ -953,6 +995,16 @@ fn reportTooDeep(report: *Report, notes: []Context.TooDeep, reported: *std.Array
     }
     report.at(null);
     std.mem.sort(Bir.Inst.Index, reported.items, {}, regionLessThan);
+}
+
+/// Every note of a type too deep to read has its message: a reader that
+/// runs after the last `reportTooDeep` may note a place again, never a new
+/// one. Safety builds only, as `assertErrorsReported` is.
+fn assertDeepNotesReported(notes: []const Context.TooDeep, reported: []const Bir.Inst.Index) void {
+    for (notes) |note| {
+        if (std.sort.binarySearch(Bir.Inst.Index, reported, note.region, regionOrder) != null) continue;
+        std.debug.panic("a type too deep to read was noted after the last report, so it has no message (checker-v2.md §7.4)", .{});
+    }
 }
 
 fn noteLessThan(_: void, a: Context.TooDeep, b: Context.TooDeep) bool {

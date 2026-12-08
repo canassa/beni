@@ -1,0 +1,38 @@
+-- The record form of `run/ParamAnswerWritten`, the shape of `bench/corpus`'s
+-- `NotesApp.editNote`: a function hands its function parameter a copy of a
+-- record and updates a field of what it answers. The caller's function
+-- answers the record it is handed, which `editNote` reads no more, so the
+-- build users get writes `updatedAt` in place (ownership-v3-kernel.md §6
+-- rule 8, *A write of what a function parameter answers*; #2550).
+import Record
+import Tea
+
+
+type alias Note =
+    title : String
+    updatedAt : Int
+
+
+editNote : Note, (Note → Note) → Note
+editNote note f =
+    edited = f (Record.copy note)
+    { edited | updatedAt = 5 }
+
+
+retitle : Note → Note
+retitle n = editNote n λx → { x | title = "b" }
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                n = { title = "a", updatedAt = 0 }
+                ed = retitle n
+                ( "${n.title} ${String.fromInt n.updatedAt}"
+                , "${ed.title} ${String.fromInt ed.updatedAt}"
+                )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

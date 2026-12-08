@@ -157,6 +157,11 @@ pub const Fn = struct {
     /// each cell that the answer can hold escapes at the call that gives the
     /// function.
     ans_escapes: bool = false,
+    /// The entries of the answer that escape, one for each entry of
+    /// `layouts[arity]`, where the owner knows which (a walked body's
+    /// escapes of a function held in a value, kernel §6 rule 2, *Handed to
+    /// a callee that runs it*). Empty: every entry, where `ans_escapes`.
+    ans_escapes_at: []const bool = &.{},
     /// The owner writes a cell after it handed that cell to the function. So
     /// a function that keeps what it is handed cannot go here.
     rewrites: bool = false,
@@ -208,9 +213,11 @@ pub const Fn = struct {
     /// §13 item 12, *A defect*, (d), *After such a call*; #2622).
     after_call: bool = false,
     /// The owner hands what the function answers to a function that writes
-    /// it in place (kernel §6 rule 2, *A function held in a value*): each
-    /// answer must be the function's own, as a fold's callback's is (kernel
-    /// §6 rule 8, `answerOwn`). The caller that knows the function judges it.
+    /// it in place (kernel §6 rule 2, *A function held in a value*), or
+    /// writes it itself (kernel §6 rule 8, *A write of what a function
+    /// parameter answers*): each answer must be the function's own, as a
+    /// fold's callback's is (kernel §6 rule 8, `answerOwn`). The caller that
+    /// knows the function judges it.
     ans_own: bool = false,
     /// The owner calls a function held here as a method of the parameter's
     /// record (`r.f a`, which JavaScript runs with `r` as `this`): a host
@@ -256,6 +263,14 @@ pub const Contract = struct {
     /// at one. When false, the result only rearranges what it takes: two
     /// parts of it are apart.
     nonlinear: bool = false,
+    /// Where `nonlinear`, the entries of the result's layout at which a
+    /// cell can be at two places: an entry that is `twice`, or that holds a
+    /// cell another entry holds, in some value of the result's join
+    /// (`Frame.markShared`). Empty: every entry (a worded row, a pessimistic
+    /// contract). A fold's answer is refused only where its write reaches
+    /// such an entry (kernel §6 rule 8, *One cell at two places of the
+    /// answer, where the write reaches it*).
+    dup_at: []const bool = &.{},
     /// The result can be an object that was there before the call. When
     /// false, each answer is a record, a tuple or a list that the body made
     /// where it answers it, so it is no element of an array that exists.
@@ -544,14 +559,32 @@ fn union2(arena: Allocator, a: []const Src, b: []const Src) Allocator.Error![]co
 fn fnEql(a: ?*const Fn, b: ?*const Fn) bool {
     const x = a orelse return b == null;
     const y = b orelse return false;
-    if (x.arity != y.arity or x.called != y.called or x.lost != y.lost or x.ans_escapes != y.ans_escapes or x.rewrites != y.rewrites or x.once != y.once or x.single != y.single or x.defect != y.defect or x.runs_on != y.runs_on or x.forks != y.forks or x.starts != y.starts or x.kept_out != y.kept_out or x.after_call != y.after_call or x.ans_own != y.ans_own or x.receiver != y.receiver or x.before != y.before) return false;
+    if (x.arity != y.arity or x.called != y.called or x.lost != y.lost or x.ans_escapes != y.ans_escapes or !std.mem.eql(bool, x.ans_escapes_at, y.ans_escapes_at) or x.rewrites != y.rewrites or x.once != y.once or x.single != y.single or x.defect != y.defect or x.runs_on != y.runs_on or x.forks != y.forks or x.starts != y.starts or x.kept_out != y.kept_out or x.after_call != y.after_call or x.ans_own != y.ans_own or x.receiver != y.receiver or x.before != y.before) return false;
     if (!std.mem.eql(u32, x.layouts, y.layouts) or !std.mem.eql(bool, x.free, y.free)) return false;
     for (x.supply, y.supply) |s, t| if (!srcsEql(s, t)) return false;
     return true;
 }
 
+/// Whether a cell can be at two places of the result at entry `e` of its
+/// layout (`dup_at`; every entry where the contract names none).
+pub fn dupAt(c: *const Contract, e: usize) bool {
+    if (!c.nonlinear) return false;
+    return c.dup_at.len == 0 or c.dup_at[e];
+}
+
+/// The join of two contracts' `dup_at`: an entry either names, and every
+/// entry where either names none.
+fn joinDup(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.Error![]const bool {
+    if (!a.nonlinear) return if (b.nonlinear) b.dup_at else &.{};
+    if (!b.nonlinear) return a.dup_at;
+    if (a.dup_at.len == 0 or b.dup_at.len == 0 or a.dup_at.len != b.dup_at.len) return &.{};
+    const out = try arena.alloc(bool, a.dup_at.len);
+    for (out, a.dup_at, b.dup_at) |*o, x, y| o.* = x or y;
+    return out;
+}
+
 pub fn eql(a: *const Contract, b: *const Contract) bool {
-    if (a.arity != b.arity or a.entry != b.entry or a.taken != b.taken or a.nonlinear != b.nonlinear or a.old_result != b.old_result or a.record_copy != b.record_copy or a.casts != b.casts or a.exact != b.exact or a.switches != b.switches or a.runs_on != b.runs_on or a.hosts != b.hosts or a.hosts_forked != b.hosts_forked or a.cell_row != b.cell_row or a.renew_shared != b.renew_shared) return false;
+    if (a.arity != b.arity or a.entry != b.entry or a.taken != b.taken or a.nonlinear != b.nonlinear or !std.mem.eql(bool, a.dup_at, b.dup_at) or a.old_result != b.old_result or a.record_copy != b.record_copy or a.casts != b.casts or a.exact != b.exact or a.switches != b.switches or a.runs_on != b.runs_on or a.hosts != b.hosts or a.hosts_forked != b.hosts_forked or a.cell_row != b.cell_row or a.renew_shared != b.renew_shared) return false;
     if (!std.mem.eql(u32, a.layouts, b.layouts) or !std.mem.eql(u8, a.flags, b.flags)) return false;
     if (a.res.len != b.res.len) return false;
     for (a.res, b.res) |s, t| if (!srcsEql(s, t)) return false;
@@ -591,6 +624,7 @@ fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*cons
         out.called = true;
         out.lost = true;
         out.ans_escapes = true;
+        out.ans_escapes_at = &.{};
         out.rewrites = true;
         out.once = false;
         out.single = false;
@@ -609,8 +643,15 @@ fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*cons
     const free = try arena.alloc(bool, x.free.len);
     for (supply, x.supply, y.supply) |*s, p, q| s.* = try union2(arena, p, q);
     for (free, x.free, y.free) |*f, p, q| f.* = p and q;
+    // The entries that escape in either; every entry where either says
+    // so without naming them.
+    const esc_at: []const bool = if ((x.ans_escapes and x.ans_escapes_at.len == 0) or (y.ans_escapes and y.ans_escapes_at.len == 0)) &.{} else if (x.ans_escapes_at.len == 0) y.ans_escapes_at else if (y.ans_escapes_at.len == 0 or x.ans_escapes_at.len != y.ans_escapes_at.len) (if (y.ans_escapes_at.len == 0) x.ans_escapes_at else &.{}) else blk: {
+        const both = try arena.alloc(bool, x.ans_escapes_at.len);
+        for (both, x.ans_escapes_at, y.ans_escapes_at) |*o, p, q| o.* = p or q;
+        break :blk both;
+    };
     const out = try arena.create(Fn);
-    out.* = .{ .arity = x.arity, .layouts = x.layouts, .off = x.off, .supply = supply, .free = free, .called = x.called or y.called, .lost = x.lost or y.lost, .ans_escapes = x.ans_escapes or y.ans_escapes, .rewrites = x.rewrites or y.rewrites, .once = x.once and y.once, .single = x.single and y.single, .defect = x.defect or y.defect, .runs_on = x.runs_on or y.runs_on, .forks = x.forks and y.forks, .starts = x.starts and y.starts, .kept_out = x.kept_out or y.kept_out, .after_call = x.after_call or y.after_call, .ans_own = x.ans_own or y.ans_own, .receiver = x.receiver or y.receiver, .before = x.before & y.before };
+    out.* = .{ .arity = x.arity, .layouts = x.layouts, .off = x.off, .supply = supply, .free = free, .called = x.called or y.called, .lost = x.lost or y.lost, .ans_escapes = x.ans_escapes or y.ans_escapes, .ans_escapes_at = esc_at, .rewrites = x.rewrites or y.rewrites, .once = x.once and y.once, .single = x.single and y.single, .defect = x.defect or y.defect, .runs_on = x.runs_on or y.runs_on, .forks = x.forks and y.forks, .starts = x.starts and y.starts, .kept_out = x.kept_out or y.kept_out, .after_call = x.after_call or y.after_call, .ans_own = x.ans_own or y.ans_own, .receiver = x.receiver or y.receiver, .before = x.before & y.before };
     return out;
 }
 
@@ -657,7 +698,7 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
         renew = rn;
     }
     const out = try arena.create(Contract);
-    out.* = .{ .arity = a.arity, .layouts = a.layouts, .off = a.off, .flags = flags, .res = res, .fns = fns, .held = held, .entry = a.entry or b.entry, .taken = a.taken or b.taken, .nonlinear = a.nonlinear or b.nonlinear, .old_result = a.old_result or b.old_result, .record_copy = a.record_copy and b.record_copy, .casts = a.casts or b.casts, .exact = a.exact and b.exact, .switches = a.switches or b.switches, .runs_on = a.runs_on or b.runs_on, .hosts = a.hosts or b.hosts, .hosts_forked = a.hosts_forked or b.hosts_forked, .cell_row = a.cell_row and b.cell_row, .renew = renew, .renew_shared = a.renew_shared or b.renew_shared, .paths = try joinPaths(arena, a, b), .answers = try joinMade(arena, a.answers, b.answers), .fn_known = try joinKnown(arena, a.fn_known, b.fn_known) };
+    out.* = .{ .arity = a.arity, .layouts = a.layouts, .off = a.off, .flags = flags, .res = res, .fns = fns, .held = held, .entry = a.entry or b.entry, .taken = a.taken or b.taken, .nonlinear = a.nonlinear or b.nonlinear, .dup_at = try joinDup(arena, a, b), .old_result = a.old_result or b.old_result, .record_copy = a.record_copy and b.record_copy, .casts = a.casts or b.casts, .exact = a.exact and b.exact, .switches = a.switches or b.switches, .runs_on = a.runs_on or b.runs_on, .hosts = a.hosts or b.hosts, .hosts_forked = a.hosts_forked or b.hosts_forked, .cell_row = a.cell_row and b.cell_row, .renew = renew, .renew_shared = a.renew_shared or b.renew_shared, .paths = try joinPaths(arena, a, b), .answers = try joinMade(arena, a.answers, b.answers), .fn_known = try joinKnown(arena, a.fn_known, b.fn_known) };
     return out;
 }
 
@@ -717,7 +758,7 @@ fn dupFn(a: Allocator, f: *const Fn) Allocator.Error!*const Fn {
     const supply = try a.alloc([]const Src, f.supply.len);
     for (supply, f.supply) |*s, x| s.* = try a.dupe(Src, x);
     const out = try a.create(Fn);
-    out.* = .{ .arity = f.arity, .layouts = try a.dupe(u32, f.layouts), .off = try a.dupe(u32, f.off), .supply = supply, .free = try a.dupe(bool, f.free), .called = f.called, .lost = f.lost, .ans_escapes = f.ans_escapes, .rewrites = f.rewrites, .once = f.once, .single = f.single, .defect = f.defect, .runs_on = f.runs_on, .forks = f.forks, .starts = f.starts, .kept_out = f.kept_out, .after_call = f.after_call, .ans_own = f.ans_own, .receiver = f.receiver, .before = f.before };
+    out.* = .{ .arity = f.arity, .layouts = try a.dupe(u32, f.layouts), .off = try a.dupe(u32, f.off), .supply = supply, .free = try a.dupe(bool, f.free), .called = f.called, .lost = f.lost, .ans_escapes = f.ans_escapes, .ans_escapes_at = try a.dupe(bool, f.ans_escapes_at), .rewrites = f.rewrites, .once = f.once, .single = f.single, .defect = f.defect, .runs_on = f.runs_on, .forks = f.forks, .starts = f.starts, .kept_out = f.kept_out, .after_call = f.after_call, .ans_own = f.ans_own, .receiver = f.receiver, .before = f.before };
     return out;
 }
 
@@ -737,7 +778,7 @@ fn dupContract(a: Allocator, c: *const Contract) Allocator.Error!*Contract {
         answers = ys;
     }
     const out = try a.create(Contract);
-    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(u8, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known) };
+    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(u8, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known) };
     return out;
 }
 

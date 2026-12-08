@@ -141,7 +141,11 @@ const std = @import("std");
 /// Version 1.45: `Program.HoleFacts.selector_group` of a `Show` keyed by
 /// identity, the read set of its payload's identity alone (`boundary.md`
 /// §9.4.6, `write-sets.md` *a `Show` keyed by identity*).
-pub const version: Version = .{ .major = 1, .minor = 45 };
+/// Version 1.46 adds `numberText`: the text of a `number` constant's value,
+/// which a lowering writes where it writes the constant into markup
+/// (`boundary.md` §9.4.6, amended 2026-12-03, #2753; master's 1.42,
+/// numbered 1.46 when it merged in after this branch's 1.42–1.45).
+pub const version: Version = .{ .major = 1, .minor = 46 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -1186,6 +1190,10 @@ pub const For = struct {
     item_is_primitive: bool,
     row: Row.Index,
 
+    /// `reference` is only ever over an item type that is primitive-`eq`
+    /// (`item_is_primitive`): the checker refuses it over any other item
+    /// (`unkeyed_for`, `for_keyed_by_reference`; language.md §11.9), so a
+    /// lowering never keeps a record or a list by identity.
     pub const Mode = enum(u8) { key, position, reference, _ };
 };
 
@@ -1240,12 +1248,102 @@ pub const ItemValue = struct {
 
 pub const Constant = struct {
     kind: Kind,
-    /// `string`: its text; `number`: its JavaScript spelling.
+    /// `string`: its text; `number`: its JavaScript spelling, which is for a
+    /// literal in code. A lowering that writes the number into markup writes
+    /// `numberText` of it, never the spelling.
     text: Strings.Index,
     bool: bool,
 
     pub const Kind = enum(u8) { none, string, number, bool, _ };
 };
+
+/// 1.46: the text of a `number` constant's value, from its spelling
+/// (`Constant.text`), allocated in `a`. It is what `"" + n` gives in
+/// JavaScript for the number the spelling names (ECMAScript's
+/// `Number::toString`), and so the text a dynamic `Int` or `Float` attribute
+/// with that value shows (`backend.md` §15.3). A lowering writes it where it
+/// writes a number constant into markup: `tabindex={0x10}` is
+/// `tabindex="16"`, `{1.50}` is `1.5`, `{1e21}` is `1e+21` and `{-0}` is `0`
+/// (`language.md` §11.5).
+///
+/// `spelling` is a beni number literal (`language.md` §2.5), with a `-` in
+/// front when the hole negates it: decimal digits with an optional fraction
+/// and exponent, or `0x` and hexadecimal digits. The value is the double
+/// nearest to the literal, ties to even, for a literal of any length — what
+/// JavaScript reads from the same spelling. (ECMAScript lets an engine round
+/// a decimal literal of more than 20 significant digits at the 20th. V8,
+/// JavaScriptCore and SpiderMonkey read the whole literal, as this does:
+/// `9007199254740993.00000000001` is `9007199254740994`, and a cut at the
+/// 20th digit gives `9007199254740992`.)
+pub fn numberText(a: std.mem.Allocator, spelling: []const u8) std.mem.Allocator.Error![]const u8 {
+    const negative = spelling.len != 0 and spelling[0] == '-';
+    const x = literalValue(spelling[@intFromBool(negative)..]);
+    // Zero has no sign in text: `"" + -0` is `0`.
+    if (x == 0) return a.dupe(u8, "0");
+    if (std.math.isInf(x)) return a.dupe(u8, if (negative) "-Infinity" else "Infinity");
+    // The shortest digits that read back as `x`, as `d[.ddd]e[-]N`.
+    var buf: [std.fmt.float.min_buffer_size]u8 = undefined;
+    const shortest = std.fmt.float.render(&buf, x, .{ .mode = .scientific }) catch unreachable;
+    const e = std.mem.indexOfScalar(u8, shortest, 'e').?;
+    var digits_buf: [std.fmt.float.min_buffer_size]u8 = undefined;
+    digits_buf[0] = shortest[0];
+    const fraction = if (e > 1) shortest[2..e] else "";
+    @memcpy(digits_buf[1..][0..fraction.len], fraction);
+    const digits = digits_buf[0 .. 1 + fraction.len];
+    // `x` is `0.digits` × 10^`n`: `Number::toString`'s `n`, and its `k` is
+    // `digits.len`.
+    const n = (std.fmt.parseInt(i32, shortest[e + 1 ..], 10) catch unreachable) + 1;
+    const k: i32 = @intCast(digits.len);
+    var out: std.ArrayList(u8) = .empty;
+    if (negative) try out.append(a, '-');
+    if (k <= n and n <= 21) {
+        try out.appendSlice(a, digits);
+        for (0..@intCast(n - k)) |_| try out.append(a, '0');
+    } else if (0 < n and n <= 21) {
+        try out.appendSlice(a, digits[0..@intCast(n)]);
+        try out.append(a, '.');
+        try out.appendSlice(a, digits[@intCast(n)..]);
+    } else if (-6 < n and n <= 0) {
+        try out.appendSlice(a, "0.");
+        for (0..@intCast(-n)) |_| try out.append(a, '0');
+        try out.appendSlice(a, digits);
+    } else {
+        try out.append(a, digits[0]);
+        if (k > 1) {
+            try out.append(a, '.');
+            try out.appendSlice(a, digits[1..]);
+        }
+        try out.print(a, "e{c}{d}", .{ @as(u8, if (n < 1) '-' else '+'), @abs(n - 1) });
+    }
+    return out.items;
+}
+
+/// The double a beni number literal names, with no sign.
+fn literalValue(literal: []const u8) f64 {
+    if (literal.len > 2 and literal[0] == '0' and literal[1] == 'x') return hexValue(literal[2..]);
+    return std.fmt.parseFloat(f64, literal) catch unreachable;
+}
+
+/// The double nearest to a hexadecimal integer of any length, ties to even.
+/// The first 128 bits are exact, and every later digit counts only as
+/// "there is more": one low bit, which is far below the 53 bits a double
+/// keeps, so it decides a tie and nothing else.
+fn hexValue(digits: []const u8) f64 {
+    var top: u128 = 0;
+    var later: i32 = 0;
+    var more = false;
+    for (digits) |c| {
+        const d = std.fmt.charToDigit(c, 16) catch unreachable;
+        if (top >> 124 == 0) {
+            top = top << 4 | d;
+        } else {
+            later +|= 1;
+            more = more or d != 0;
+        }
+    }
+    if (more) top |= 1;
+    return std.math.ldexp(@as(f64, @floatFromInt(top)), 4 *| later);
+}
 
 /// One entry of a class or style list written in place; its value is a
 /// constant or dynamic.
@@ -2417,6 +2515,93 @@ pub const VTable = struct {
     block: *const fn (impl: *anyopaque) Error!Block,
     statement: *const fn (impl: *anyopaque, into: Block, s: Statement) Error!void,
 };
+
+test "a number constant's text is what JavaScript's `\"\" + n` gives for its value" {
+    const t = std.testing;
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Each right side is what `"" + <the left side>` prints in Node 24,
+    // with `-0x…` read as the negation of the literal.
+    const cases = [_][2][]const u8{
+        // An `Int`, decimal and hexadecimal, negated or not.
+        .{ "0", "0" },
+        .{ "-0", "0" },
+        .{ "7", "7" },
+        .{ "0x10", "16" },
+        .{ "-0x10", "-16" },
+        .{ "0xff", "255" },
+        .{ "0xFF", "255" },
+        .{ "0x0", "0" },
+        .{ "-0x0", "0" },
+        .{ "0xdeadbeef", "3735928559" },
+        .{ "9007199254740991", "9007199254740991" },
+        .{ "0x1fffffffffffff", "9007199254740991" },
+        // A `Float`: zeros at the end, an exponent in either case, a sign
+        // on the exponent.
+        .{ "1.50", "1.5" },
+        .{ "1.0", "1" },
+        .{ "-0.0", "0" },
+        .{ "0.5", "0.5" },
+        .{ "1e3", "1000" },
+        .{ "1E3", "1000" },
+        .{ "1e+3", "1000" },
+        .{ "-1.5e3", "-1500" },
+        .{ "12.5e-1", "1.25" },
+        .{ "0.1", "0.1" },
+        .{ "123.456", "123.456" },
+        // Where the digits end and the exponent starts: 21 digits before
+        // the point, 6 zeros after it.
+        .{ "1e20", "100000000000000000000" },
+        .{ "1e21", "1e+21" },
+        .{ "1e22", "1e+22" },
+        .{ "123456789012345680000.0", "123456789012345680000" },
+        .{ "1234567890123456800000.0", "1.2345678901234568e+21" },
+        .{ "123456789012345678901234567890", "1.2345678901234568e+29" },
+        .{ "0.000001", "0.000001" },
+        .{ "1e-6", "0.000001" },
+        .{ "0.0000015", "0.0000015" },
+        .{ "1e-7", "1e-7" },
+        .{ "0.00000015", "1.5e-7" },
+        .{ "-1e-7", "-1e-7" },
+        // The ends of the range.
+        .{ "5e-324", "5e-324" },
+        .{ "1e-400", "0" },
+        .{ "1.7976931348623157e308", "1.7976931348623157e+308" },
+        .{ "1e999", "Infinity" },
+        .{ "-1e999", "-Infinity" },
+        // A literal no double holds exactly is the nearest one, ties to
+        // even: 2^53 + 1 is a tie and goes down, 2^53 + 3 goes up.
+        .{ "9007199254740993", "9007199254740992" },
+        .{ "9007199254740995", "9007199254740996" },
+        .{ "0x20000000000001", "9007199254740992" },
+        .{ "0x20000000000003", "9007199254740996" },
+        .{ "0.1234567890123456789012345", "0.12345678901234568" },
+        // A decimal digit past the 20th decides: 2^53 + 1 and a little is
+        // not a tie, and 1 + 2^-53 is one until a digit follows it.
+        .{ "9007199254740993.0000", "9007199254740992" },
+        .{ "9007199254740993.00000000001", "9007199254740994" },
+        .{ "90071992547409930000000000001e-13", "9007199254740994" },
+        .{ "1.00000000000000011102230246251565404236316680908203125", "1" },
+        .{ "1.000000000000000111022302462515654042363166809082031250001", "1.0000000000000002" },
+        .{ "1.00000000000000011102230246251565404236316680908203124999", "1" },
+        // Hexadecimal past 128 bits: a tie that goes down, and that a late
+        // digit takes up.
+        .{ "0x200000000000010000000000000000000000", "2.787593149816328e+42" },
+        .{ "0x200000000000010000000000000000000001", "2.7875931498163285e+42" },
+    };
+    for (cases) |case| try t.expectEqualStrings(case[1], try numberText(a, case[0]));
+    // The digit that decides is the 917th.
+    const zeros = try a.alloc(u8, 900);
+    @memset(zeros, '0');
+    try t.expectEqualStrings("9007199254740994", try numberText(a, try std.mem.concat(a, u8, &.{ "9007199254740993.", zeros, "1" })));
+    // 1024 bits: the largest double, and past it.
+    const fs = try a.alloc(u8, 256);
+    @memset(fs, 'f');
+    try t.expectEqualStrings("1.7976931348623157e+308", try numberText(a, try std.mem.concat(a, u8, &.{ "0xfffffffffffff8", zeros[0..242] })));
+    try t.expectEqualStrings("Infinity", try numberText(a, try std.mem.concat(a, u8, &.{ "0x", fs })));
+    try t.expectEqualStrings("Infinity", try numberText(a, try std.mem.concat(a, u8, &.{ "0x1", zeros[0..256] })));
+}
 
 test "a lowering covers the trees of its own major version up to its minor" {
     const t = std.testing;

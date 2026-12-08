@@ -1963,6 +1963,103 @@ test "worker Wire rejects function fields and native values" {
     }
 }
 
+// A worker message type that holds a type of another module, and that type
+// has a private constructor too deep to read: the diamond of aliases passes
+// the reader's bound at 256 levels (checker-v2.md §7.4). The module of the
+// type reports the depth at the declaration. The Wire check of the importer
+// reads the same constructor and meets the hole, and it adds no message: a
+// hole has one message, where it was made (§12.2). Before, the importer got
+// WORKER MESSAGE NOT SERIALIZABLE ("an unresolved type"), and no module had
+// the depth message.
+//
+// The importer has no error of its own, so the cache keeps it. Two things
+// must hold with one cache. The module with the error is checked again in
+// each run, so the importer knows the error. And when the type is fixed, the
+// importer is checked again: its quiet answer was about the hole, and the
+// type holds a function, which Wire refuses.
+test "worker Wire says nothing about a type that its module reported as too deep to read" {
+    // PREPARE
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try writeWorkerPlatform(&w);
+    const arena = w.arena.allocator();
+    var chain: std.ArrayList(u8) = .empty;
+    try chain.appendSlice(arena, "type alias A0 a =\n    a\n\n\n");
+    for (1..257) |i| try chain.print(arena, "type alias A{d} a =\n    A{d} (A{d} a)\n\n\n", .{ i, i - 1, i - 1 });
+    try chain.appendSlice(arena, "type alias Fn =\n    Int → Int\n\n\ntype Hidden\n");
+    const types = "    | I Int\n\n\npub type T\n    = T Hidden\n    | B Int\n";
+    try w.write("Chain.beni", try std.mem.concat(arena, u8, &.{ chain.items, "    = H (A256 Fn)\n", types }));
+    const main =
+        \\import Page
+        \\import Worker
+        \\import Chain
+        \\
+        \\
+        \\worker : Worker.Program { t : Chain.T } String ⊤
+        \\worker = Worker.program { init = λ_ _ → ⊤, start = λ_ _ → ⊤, handle = λ_ _ _ → "ok" }
+        \\
+        \\
+        \\main : Page.Program
+        \\main = Page.program (λ_ →
+        \\    _ = Worker.open worker
+        \\    ⊤)
+        \\
+    ;
+    try w.write("Main.beni", main);
+    const too_deep: diagnostic.Diagnostic = .{
+        .code = .nesting_too_deep,
+        .severity = .@"error",
+        .span = .{ .file = "Chain.beni", .start = .{ .line = 1034, .col = 10 }, .end = .{ .line = 1034, .col = 14 } },
+        .title = "NESTING TOO DEEP",
+        .message = "This type is nested more than 512 levels deep, which is more than I can\n" ++
+            "read.\n" ++
+            "\n" ++
+            "I gave up part way down, so I cannot check this declaration or anything\n" ++
+            "that uses it. Give the inner part a `type alias` of its own and write\n" ++
+            "that name here instead.\n",
+    };
+    const a_function: diagnostic.Diagnostic = .{
+        .code = .worker_message_not_serializable,
+        .severity = .@"error",
+        .span = .{ .file = "Main.beni", .start = .{ .line = 12, .col = 9 }, .end = .{ .line = 12, .col = 20 } },
+        .title = "WORKER MESSAGE NOT SERIALIZABLE",
+        .message = "Message field `message.t.T[0].H[0]` cannot cross a worker boundary:\n\nIt contains a function.\n\nConvert it to a concrete Wire value before sending it.",
+    };
+    // Four checks with one cache. `checked` is how many modules the run must
+    // check again, null for the cold run (the platform and core too).
+    const Run = struct { checked: ?u64, expected: diagnostic.Diagnostic };
+    const runs = [_]Run{
+        // Cold.
+        .{ .checked = null, .expected = too_deep },
+        // Warm: the module with the error again, the importer from the cache.
+        .{ .checked = 1, .expected = too_deep },
+        // After an edit of the importer only.
+        .{ .checked = 2, .expected = too_deep },
+        // After the type is fixed, 250 levels deep: the importer again.
+        .{ .checked = 2, .expected = a_function },
+    };
+    const Trace = struct { traceEvents: []const struct { args: struct { modules_checked: ?u64 = null } = .{} } };
+    for (runs, 0..) |run, i| {
+        if (i == 2) try w.write("Main.beni", main ++ "\n\n-- An edit, so that this module is checked again.\n");
+        if (i == 3) try w.write("Chain.beni", try std.mem.concat(arena, u8, &.{ chain.items, "    = H (A250 Fn)\n", types }));
+        // EXECUTE
+        const r = try w.run(&.{ "check", "--self-profile=profile.json", "--root=.", "--platform=platform", "--cache-dir=cache", "Main.beni", "Chain.beni" });
+        // VERIFY OUTPUT
+        try testing.expectEqual(@as(u8, 1), r.exit_code);
+        try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{run.expected}), r.diagnostics);
+        const trace = try std.json.parseFromSlice(Trace, arena, try w.read("profile.json"), .{ .ignore_unknown_fields = true });
+        var checked: ?u64 = null;
+        for (trace.value.traceEvents) |event| if (event.args.modules_checked) |count| {
+            checked = count;
+        };
+        if (run.checked) |count| try testing.expectEqual(@as(?u64, count), checked) else try testing.expect(checked.? > 2);
+    }
+    // VERIFY SIDE EFFECTS
+    const built = try w.run(&.{ "build", "--root=.", "--platform=platform", "--cache-dir=cache", "--out=out", "Main.beni", "Chain.beni" });
+    try testing.expectEqual(@as(u8, 1), built.exit_code);
+    try testing.expect(!w.exists("out"));
+}
+
 test "worker Wire obligations survive generic helpers and warm interfaces" {
     for ([_]bool{ false, true }) |field_role| {
         // PREPARE

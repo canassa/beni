@@ -1990,9 +1990,11 @@ pub const ItemValue = struct {
 };
 pub const Constant = struct {
     kind: enum(u8) { string, number, bool, _ },
-    text: Strings.Index,          // string: its text; number: its JavaScript spelling
+    text: Strings.Index,          // string: its text; number: its JavaScript spelling, for code
     bool: bool,
 };
+// 1.46: the text of a number constant's value, for markup: `"" + n` of what `spelling` names
+pub fn numberText(a: Allocator, spelling: []const u8) Allocator.Error![]const u8;
 pub const Entry = struct { name: Strings.Index, value: ItemValue }; // value: constant or dynamic
 pub const Prop  = struct { field: Strings.Index, value: Value.Index };
 
@@ -2140,6 +2142,12 @@ the reason a loop is the runtime's is unchanged.)*
   then. A lowering's runtime keeps no list from one render to the next, and compares none by
   identity (`backend.md` §15.5, amended the same day). This binds every platform's lowering
   (`dom`, `ssr`, `direct`, a third party's) and every runtime module.
+- **Match rows by an item's identity** (*added 2026-12-03*, the owner's decision on #2504). A `For`
+  keyed by reference is matched by `===` on the item, which is allowed only because the checker
+  admits that mode over simple values alone (`language.md` §11.9: `unkeyed_for`,
+  `for_keyed_by_reference`). A lowering's by-reference path may assume a primitive item and never
+  needs one that is a list or a record. A row of any other item is matched by a key the key function
+  made of simple values, or by position.
 - **Skip on a record's identity** (*added 2026-10-17*, the owner's decision that a record update
   consumes its base on every platform, `ownership-checker.md` §31). The rule above holds for every
   value whose type may hold a record: a record, and a tuple, constructor or closure that may hold
@@ -2872,6 +2880,25 @@ make the shown value another object, so a lowering that keeps no such value (§9
 that key's pass. The field is handed to every lowering; one that targets 1.44 reads no selector of a `Show`, so it sees what it saw. `inline` targets 1.45 (`browser-inline.md`
 §8.2, amended 2026-11-27).
 
+**Version 1.46** (*added 2026-12-03*, numbered 1.46 when master's 1.42 merged in after 1.42–1.45; additive, gated on nothing; `language.md` §11.5, #2753):
+**`numberText(arena, spelling)`**, the text of a `number` constant's value. It is what `"" + n`
+gives in JavaScript for the number that `Constant.text` spells (ECMAScript's `Number::toString`),
+and so the text a dynamic `Int` or `Float` attribute with that value shows (`backend.md` §15.3). The
+value is the double nearest to the literal, ties to even, for a decimal or hexadecimal literal of
+any length, as JavaScript reads the same spelling. (ECMAScript lets an engine round a decimal
+literal of more than 20 significant digits at the 20th; V8, JavaScriptCore and SpiderMonkey read the
+whole literal. The three fixtures hold `9007199254740993.00000000001`, which is `9007199254740994`,
+and which a cut at the 20th digit makes `9007199254740992`.) `Constant.text` does not change: it is
+the JavaScript spelling, which is for a literal in code, and the two differ (`-0` is the literal,
+`0` the text). A lowering that writes a number constant into markup writes `numberText` of it. The
+three lowerings wrote the spelling before, so `tabindex={0x10}` was `tabindex="0x10"`, and `{1.50}`,
+`{1e3}`, `{1e21}`, `{-0}` and `{1e999}` showed their spellings also: that is the defect 1.46
+corrects. A lowering that targets 1.45 compiles unchanged and keeps the defect until it calls
+`numberText`; `ssr`, `dom` and `inline` target 1.46. For `ssr` (1.0 before) and `dom` (1.24 before),
+that says only that each is written against an interface that has `numberText`: each minor version
+between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
+what those versions add.
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source
@@ -3016,7 +3043,8 @@ build users get (records written in place where v3 accepts them) printed another
 copies (`browser/inline/ShowAndBranches`). Now the `Show` keeps such a value only when it holds no record
 and no list, and otherwise remounts at a key whose write set may make it another object (§9.4.6 version
 1.45; `browser-inline.md` §8.2, amended 2026-11-27); the `For` is refused over items that are not
-primitive-`eq` (`browser-inline.md` §9, amended 2026-11-27). The tests are
+primitive-`eq` (`browser-inline.md` §9, amended 2026-11-27), and since 2026-12-03 the checker refuses it
+first (`language.md` §11.9, `for_keyed_by_reference`). The tests are
 `browser/inline/ShowIdentityWrites` and `ShowAndBranches` (one page in every build) and
 `build/bad/inline/ForByReferenceRecord/`.
 
@@ -3112,8 +3140,10 @@ weaken the rule:
 - the `dom` lowering keeps a helper's `let` value, which can be a list, from one render to the next
   (#2503); *since 2026-11-14 the lowering says so and the checker refuses every write of a kept
   `let` (above, *What a lowering keeps*), so this is no longer a hole of the checker*;
-- a `For` keyed by reference over list or record items compares the kept old item by identity
-  (#2504);
+- a `For` keyed by reference over list or record items compared the kept old item by identity
+  (#2504; *closed 2026-12-03*: the checker refuses a `For` keyed by reference, written or by default,
+  over any item type that is not a simple value, `language.md` §11.9, so a runtime's by-reference
+  mode is only ever reached over a `String`, `Int`, `Float`, `Char`, `Bool` or `Order`);
 - on the checker side, a markup value holds a hole's result where the `dom` lowering reads the
   hole's inputs at render time (#2505), and markup kept in the model is not seen at the entry
   (#2506), so two of the refusals promised above are not yet made.

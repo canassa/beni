@@ -91,7 +91,8 @@ pub const Kind = enum(u8) {
     key,
     /// Whether a `For`'s item or a `Show`'s value is a primitive-`eq` type:
     /// `vars` = the item. `index` is the form's record, with `markup_flag`
-    /// set when an answer of no is the `unkeyed_for` warning.
+    /// set when an answer of no is an error: a `For` keyed by reference, by
+    /// default or by `keyed={True}` (`unkeyed_for`, `for_keyed_by_reference`).
     item,
 
     /// The kinds markup adds (§25.4). Each has a decision at its owner's

@@ -122,6 +122,9 @@ pub const Item = struct {
         /// v3's `hollow` (`ownership-v3-kernel.md` §12 item 8): not on a
         /// result that is `fresh`.
         own_hollow_word,
+        /// v3's `iterates` (`ownership-v3-kernel.md` §6 rule 10): not on
+        /// one function parameter after the first parameter.
+        own_iterates_word,
         /// `invalid_ownership_summary_size` (ownership-v2.md §4.4): why.
         attr_unknown,
         attr_module_late,
@@ -358,6 +361,14 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
                 \\
                 \\It stands in front of the result, once, beside `fresh`: `empty : ⊤ → fresh
                 \\exclusive hollow Dict k v`.
+            , .{text}),
+            .own_iterates_word => try w.print(
+                \\`{s}` says that a function is handed what the first parameter holds and
+                \\nothing else, and it cannot stand here.
+                \\
+                \\It stands in front of a function parameter after the first parameter, which
+                \\is a value and not a function, once in front of it: `each : escaped Value,
+                \\many iterates (Value → ⊤) → ⊤`.
             , .{text}),
             .own_position_word => try w.print(
                 \\`{s}` says that a parameter names one position of the first parameter, and
@@ -698,7 +709,7 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
             other,
             if (std.mem.eql(u8, other, "For")) @as([]const u8, "each item") else "the value",
             if (std.mem.eql(u8, other, "For"))
-                @as([]const u8, "<For each={items}>{λitem → <li>{item.label}</li>}</For>")
+                @as([]const u8, "<For each={items} keyed={.id}>{λitem → <li>{item.label}</li>}</For>")
             else
                 "<Show when={model.user} keyed>{λuser → <UserEditor user={user} />}</Show>",
         }),
@@ -746,8 +757,9 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
                 \\`{s}` is not a keying mode of `<{s}>`.
                 \\
                 \\`keyed` takes a key function, `keyed={{.id}}`, or a mode: bare `keyed` or
-                \\`keyed={{True}}` keeps a row by its item's identity, and `keyed={{False}}` (on `<For>`)
-                \\by its position.
+                \\`keyed={{True}}` keeps a row by its item's identity (a `<For>` allows that over a
+                \\`String`, `Int`, `Float`, `Char`, `Bool` or `Order` only), and `keyed={{False}}`
+                \\(on `<For>`) by its position.
             , .{ text, other });
         },
         .invalid_attribute_name => {

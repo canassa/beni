@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 45 },
+    .targets = .{ .major = 1, .minor = 46 },
     .runtime = &.{
         // `(f, x, read)`: the dispatch guard, which every entry into program
         // code goes through; `read`, an event's `via` extractor, is called
@@ -1263,18 +1263,18 @@ const RowBuild = struct {
         const tree = pg.tree;
         const cx = pg.cx;
         const f = tree.for_(n);
-        // By reference over items that are not primitive-`eq`, the rows are
-        // matched by the items' identity, which would keep each item from
-        // one pass to the next, and an item written in place keeps its
-        // identity where a copy makes another (§9, amended 2026-11-27;
-        // `boundary.md` §9.4.8).
-        if (f.mode == .reference and !f.item_is_primitive) return cx.notImplemented(n,
-            \\A limit of the compiler: `browser-inline` does not compile a `For` keyed by reference yet
-            \\when its items are not a `String`, a number, a `Char`, a `Bool` or an `Order`: it would
-            \\match the rows by keeping each item and comparing its identity, which a write in place
-            \\keeps (`docs/design/browser-inline.md` §9; §5, class 1). Key the rows by a key function,
-            \\`keyed={.id}`, or by position, `keyed={False}`.
-        );
+        // By reference, the rows are matched by the items' identity, which
+        // keeps each item from one pass to the next; an item written in
+        // place keeps its identity where a copy makes another (§9, amended
+        // 2026-11-27 and 2026-12-03; `boundary.md` §9.4.8). The checker
+        // refuses a `For` keyed by reference over any item that is not
+        // primitive-`eq` (`unkeyed_for`, `for_keyed_by_reference`;
+        // `language.md` §11.9), so it never reaches a lowering. A `For` the
+        // checker left no decision for is `reference` with no primitive item
+        // (`MarkupTree`): it stops the compiler in every build mode, since
+        // lowering it would match rows by identity.
+        if (f.mode == .reference and !f.item_is_primitive)
+            @panic("browser-inline: a `For` keyed by reference over items that are not primitive-`eq` reached the lowering");
         const row = tree.row(f.row);
         if (row.kind == .lambda) if (cx.programBranch(n)) |br| return branchRow(pg, n, br, scope);
         if (row.kind == .function) return namedRow(pg, n, scope, "a `For`", true);
@@ -6379,7 +6379,11 @@ fn handlerHint(key: []const u8) []const u8 {
 /// A constant attribute, written into `out`.
 fn writeAttribute(a: std.mem.Allocator, out: *std.ArrayList(u8), name: []const u8, c: m.Constant, tree: *const m.Tree) !void {
     switch (c.kind) {
-        .string, .number => try writeValue(a, out, name, tree.string(c.text)),
+        .string => try writeValue(a, out, name, tree.string(c.text)),
+        // The text of its value, which is what a binding of a number that
+        // changes writes: `tabindex={0x10}` is `tabindex="16"`
+        // (`language.md` §11.5).
+        .number => try writeValue(a, out, name, try m.numberText(a, tree.string(c.text))),
         .bool => if (c.bool) {
             try out.append(a, ' ');
             try out.appendSlice(a, name);
