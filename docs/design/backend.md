@@ -10423,6 +10423,66 @@ children) 4 750M â 3 852M, `SpreadCopies` 4 108M â 3 355M, `MemberRead
 `shareField` follows; with this change a handler's spread reads the model's summary itself, so
 the chain is the summary's own var unless a copy has split.
 
+**Amended 2026-12-04 — a var records the sites it took by no linking edge** (issue #2317). The
+rule of *Field summaries* does not change: the summaries of the vars that copy into a var feed
+its summary, and the summary folds the sites that no linking edge brought. `Pts` did not apply
+the rule to the sites a var held before its summary was made. `feedSummary` took a site as
+brought by an edge when the source of a linking edge held it. `aliasSummary` shared the
+source's summary when the source held every site of the var. Each test read what the vars hold
+now, and not how a site arrived. In a cycle of linking edges, each var holds what the others
+hold. A site can enter such a cycle along an edge that does not link (*Summaries across a
+filter*) while no var of the cycle has a summary. One walk of `summaryOf` then makes the
+summaries of the cycle. Each var took another var of the cycle for the one that folds the
+site, and no summary folded it. A read through one of those summaries did not get the
+properties of the site. Fact 3 was then below its least fixpoint, and the release build could
+drop a field that a read reaches. The moment at which the summaries were made decided it, thus
+the order of the walk did. The safety build's order check found it: three functions pass one
+tuple to each other through parameters of the tuple's closed type, the shuffled order lost the
+read of the tuple's field, and the program order kept it (`run/SpecializeSummaryCycle`,
+`run/SpecializeSummaryCycleThree`).
+
+- **The record** (`VSet.own`). While a var has no summary of its own, `joinNow` adds to `own`
+  each site that joins the var and that no linking edge brought: the part of the batch that
+  `q_fold` holds, after the var's filter. A var that shares its source's summary then gets its
+  own, as before (#568), and that summary folds what was recorded. A var that has a summary
+  folds such a site at the end of the sweep, as before, and records nothing. A var that goes
+  `top` holds no site, and its record is empty.
+- **`feedSummary` folds `own`**, and nothing else. A site that is not in `own` came along a
+  linking edge from a var that held it first. The summary of that var holds the site by this
+  same rule, and the edge links the two summaries. This is an induction on the moment at which
+  a site first joins a var, and a cycle of edges cannot break it. One case is outside the
+  induction: a source that goes `top` after it passed a site on. Its summary is dead and holds
+  nothing. That site escaped when the source went `top` (`makeTop`), and the var that took the
+  site is `top` too. A read through that var is anything, and an escaped site is ⊤, so no
+  fact is lost. Before, `feedSummary` folded such a site, because no source held it.
+- **`aliasSummary` also asks that `own` is empty**: the var took every site it holds along
+  its one edge. "Every site it holds is one its source holds" is true for each var of a cycle,
+  so it does not show that the source's summary folds the site.
+
+`VSet` stays 64 bytes. A summary still costs one edge per property along a linking edge.
+**Checked** (`Pts.checkSummaries`): where a safety build compares two orders (a program of at
+most 1 500 nodes), it also checks the summaries after each of the two solves. The summary a
+var reads through must hold every site the var holds: the summary folds the site, or a summary
+that feeds it does. A dead summary is not checked, and an escaped site is not: these are the
+case outside the induction. The order check alone sees a lost site only when the two orders
+do not lose the same one.
+
+**Cost.** Measured 2026-12-08 on master `c6b5b67f67`, ReleaseFast, `--release --no-cache
+--jobs=1`, instructions in user mode, every output byte-identical, before → after. Conduit:
+1 155M → 1 155M instructions, `spec_pts_edges` 79 028 → 79 029, `spec_pts_joins` 95 676 either
+way, `spec_pts_set_words` 72 589 → 74 403 (the sets that `own` adds to the table), peak RSS
+99 MiB either way. `bench/corpus`: 462M → 461M instructions, 12 490 edges and 15 497 joins either
+way, set words 8 934 → 9 458. The six `emit/release/inline/` programs with the widest sets
+(`SpreadCopiesWide`, `SpreadCopies`, `MemberReadsWide`, `SpreadArms`, `SpreadWide`,
+`MergedChildren`): each counter is unchanged, and each instruction count is the same to the
+rounding (231M, 213M, 175M, 152M, 128M, 131M; `MemberReadsWide` 175.46M → 175.44M). The gates'
+safety build: Conduit 7 084M → 7 086M instructions, `bench/corpus` 2 830M → 2 831M. Inside the
+1 500-node window, where the safety build also runs the new check: `run/SanitiserEtaWideTuple`
+281.40M → 281.64M, `run/SanitiserEtaWideTupleApart` 270.52M → 270.70M. The peak RSS of the small
+programs moves by up to 7 MiB between two runs with equal counters (`SpreadWide` 42 and 35 MiB),
+and `bench/corpus` (52 and 59 MiB) is inside that. No wall time is given: the machine had a load
+of 7 to 10, and each difference was smaller than the difference between two runs.
+
 **As built 2026-10-21 â the worklist batches per var, and a value carries its set's id** (issue
 #563, part of #464; the profile behind it is `plans/pts-per-run-profile.md`, causes 2 and 3).
 *The worklist* specified a queue of cells with their difference, first in, first out; `Pts` kept a
