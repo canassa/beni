@@ -292,6 +292,11 @@ const FnDraft = struct {
     layouts: []const u32,
     off: []const u32,
     supply: []std.ArrayList(Src),
+    /// Every atom the frame hands the function, by its slot. A `fresh`
+    /// source of the supply is named from them at `finish`, with every
+    /// escape of the whole body (`supplyOf`, kernel §4.2): `supply` keeps
+    /// the other sources, and its `fresh` ones only as the walk first saw them.
+    given: std.ArrayList(Given) = .empty,
     free: []bool,
     called: bool = false,
     lost: bool = false,
@@ -320,6 +325,11 @@ const FnDraft = struct {
     /// holder (`flowOwn`), whatever that holder does with it.
     handed: bool = false,
 };
+
+/// An atom the frame hands a function parameter at slot `slot` of its draft.
+const Given = struct { slot: u32, atom: Atom };
+/// An atom a send hands the runtime, and the construction `base` it gives up.
+const Sent = struct { base: u32, atom: Atom };
 
 /// The call or the mention at which a function value flows: where a demand
 /// and a refusal are, and the operands that a demand is judged against.
@@ -575,6 +585,11 @@ binding_now: u32 = none,
 whole_locals: ?[]const u32 = null,
 codes: std.ArrayList(Code) = .empty,
 drafts: std.ArrayList(FnDraft) = .empty,
+/// Each atom a send hands the runtime, with the construction it gives up
+/// (`supplyAtomsSend`): `finish` asks again, with every escape of the
+/// body, whether each is a cell this function made and let go nowhere
+/// (`sendsBuilt`, kernel §4.2, §6.13 *A message a command builds*).
+sent: std.ArrayList(Sent) = .empty,
 answers: std.ArrayList(Answer) = .empty,
 /// While a supply is judged: the answer root that does not count as a holder.
 skip_answer: u32 = none,
@@ -7935,6 +7950,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     try f.finishDemands();
     try f.finishProbes();
     try f.readersHeld();
+    try f.sendsBuilt();
     f.finished = true;
     // What the body reads of each parameter.
     var tmp: std.ArrayList(Atom) = .empty;
@@ -8040,10 +8056,9 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     };
     for (f.drafts.items) |*dr| {
         const idx = f.roots.items[dr.root].index;
-        const supply = try m.arena.alloc([]const Src, dr.supply.len);
-        for (supply, dr.supply) |*s, l| {
-            s.* = try CMod.normal(m.arena, l.items);
-            for (s.*) |x| if (x.kind == .param) {
+        const supply = try f.supplyOf(dr);
+        for (supply) |s| {
+            for (s) |x| if (x.kind == .param) {
                 flags[off[x.a] + x.e] |= flag_r;
             };
         }
@@ -16322,7 +16337,14 @@ fn flowHeldIn(f: *Frame, v: Val, use: *const Use) Error!void {
         for (0..n.b) |ki| try f.flowHeldIn(f.lists.items[n.a + 2 * ki], use);
         return;
     }
-    if (try f.heldOf(v)) |h| try f.flowHeld(h, use);
+    if (try f.heldOf(v)) |h| return f.flowHeld(h, use);
+    // The frame's own function parameter or capture in the value (`{ run =
+    // cb }`): it met the `top` use where it went in, as a held one did, and
+    // the callee runs it here. What the use hands it, the frame hands it:
+    // into its draft, whose answer is its answer at the use (`answerOf`;
+    // kernel §6 rule 2, *Handed to a callee that runs it*).
+    const root = f.ownFnRoot(v);
+    if (f.isFnRoot(root)) try f.flowHeldDraft(try f.draftOf(root, null), use, false);
 }
 
 /// The functions held at `h`, below one of the frame's own parameters or
@@ -16336,14 +16358,24 @@ fn flowHeldIn(f: *Frame, v: Val, use: *const Use) Error!void {
 /// (`flowDraft`), whose answer is then their answer at the use
 /// (`answerOf`), as the frame's own function parameter's is.
 fn flowHeld(f: *Frame, h: HeldLoc, use_in: *const Use) Error!void {
+    return f.flowHeldDraft(try f.heldDraftOf(h), use_in, true);
+}
+
+/// `flowHeld` of the draft `di`: of the functions held at a location below
+/// a parameter or a capture, or of the frame's own function parameter or
+/// capture where a value holds it. `unknown` is `flowDraft`'s: the held
+/// functions are not the frame's to name; its own parameter or capture is,
+/// and a callee that hands its answer back to a writer asks the caller to
+/// judge it (`Fn.ans_own`), as at a direct use (`flowOwn`).
+fn flowHeldDraft(f: *Frame, di: u32, use_in: *const Use, unknown: bool) Error!void {
     if (use_in.kind == .top) return;
     try f.escapeSupplies(use_in);
-    const di = try f.heldDraftOf(h);
     var use = use_in.*;
     use.di = di;
-    try f.flowDraft(di, &use, true);
-    const dr = f.drafts.items[di];
-    if (dr.lost or lostAt(&use) or dr.arity != use.fnc.arity) return;
+    try f.flowDraft(di, &use, unknown);
+    // A lost draft, or a use the callee loses, still holds what the use
+    // hands (`flowDraft`): only another arity hands it nothing.
+    if (f.drafts.items[di].arity != use.fnc.arity) return;
     const key: HeldFlow = .{ .inst = use.site.inst, .c = @intFromPtr(use.c), .i = use.held, .di = di };
     for (f.held_flows.items) |x| if (std.meta.eql(x, key)) return;
     try f.held_flows.append(f.gpa, key);
@@ -16352,10 +16384,15 @@ fn flowHeld(f: *Frame, h: HeldLoc, use_in: *const Use) Error!void {
 /// Whether `flowHeld` recorded the held use `use` of the functions held at
 /// `h`. It makes no draft: a draft that does not exist was flowed nowhere.
 fn heldFlowed(f: *Frame, use: *const Use, h: HeldLoc) bool {
-    if (use.kind != .call or use.held == none) return false;
     const di: u32 = for (f.drafts.items, 0..) |dr, i| {
         if (dr.root == h.root and dr.held == h.e) break @intCast(i);
     } else return false;
+    return f.draftFlowed(use, di);
+}
+
+/// Whether `flowHeldDraft` recorded the held use `use` of the draft `di`.
+fn draftFlowed(f: *Frame, use: *const Use, di: u32) bool {
+    if (use.kind != .call or use.held == none) return false;
     const key: HeldFlow = .{ .inst = use.site.inst, .c = @intFromPtr(use.c), .i = use.held, .di = di };
     _ = f.charge(f.held_flows.items.len);
     for (f.held_flows.items) |x| if (std.meta.eql(x, key)) return true;
@@ -16366,7 +16403,6 @@ fn heldFlowed(f: *Frame, use: *const Use, h: HeldLoc) bool {
 /// functions held at a location below one (`unknown`), meets `use`: what
 /// the use hands it goes into the draft.
 fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
-    const m = f.m;
     const use = use_p.*;
     // The draft of the frame's own function changes as the walk goes on
     // (`lost`, `called`, what it is handed): a judgment that read it is not
@@ -16411,11 +16447,29 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         f.drafts.items[di].lost = true;
         if (use.kind != .top) try f.escapeSupplies(&use);
         if (use.kind != .top and use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
+        // What a use of the same arity hands the function goes into the
+        // draft all the same: the frame reads the function's answer at the
+        // use through the draft (`answerOf`, `answerOfParam`), and a
+        // caller reads it off the function's contract handed what the
+        // draft says. A draft that dropped it gave a caller an answer that
+        // holds nothing the use handed: a fresh cell where the function
+        // answers what it is handed (kernel §6 rule 2, *What a lost draft
+        // is handed*; `run/HeldRootInRecordLive`).
+        if (use.kind != .top and f.drafts.items[di].arity == use.fnc.arity) try f.draftSupply(di, &use);
         return;
     }
     if (use.fnc.called) f.drafts.items[di].called = true;
     if (use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
     if (f.rewritesOf(&use)) f.drafts.items[di].rewrites = true;
+    return f.draftSupply(di, &use);
+}
+
+/// What `use` hands the draft `di`'s function, at each slot of its
+/// parameters, goes into the draft's supply (`flowDraft`).
+fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
+    const m = f.m;
+    const use = use_p.*;
+    const inst = use.site.inst;
     var labels: std.ArrayList(u64) = .empty;
     defer labels.deinit(f.gpa);
     for (0..use.fnc.arity) |k| {
@@ -16423,6 +16477,12 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         for (cov, 0..) |fe, me| {
             const slot = f.drafts.items[di].off[k] + @as(u32, @intCast(me));
             if (fe >= Loc.all) {
+                // No entry of the use's type is there, and none can name a
+                // cell of this entry: a type with no object at the location
+                // (the function over `a`, the use over `Int`) hands no cell,
+                // as `slotsOf` reads it (kernel §3.4: what a cast put in a
+                // value of no location escaped where it was cast).
+                if (!try f.anyMeets(use.fnc.layouts[k], f.drafts.items[di].layouts[k], @intCast(me))) continue;
                 try f.supplyLost(di, slot, inst, &use);
                 continue;
             }
@@ -17546,8 +17606,15 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
     if (itself) {
         // The function in the location itself.
         if (level.code) |code| return f.answerOfCode(code, level, src.e, st, depth);
-        if (level.di != none) return f.ownAnswerDi(level.di, level.fnc.layouts[level.fnc.arity], src.e, st);
-        if (level.root != none) return f.ownAnswer(level.root, level.fnc.layouts[level.fnc.arity], src.e, st);
+        // A draft of another arity holds nothing the use hands (`flowDraft`).
+        if (level.di != none) {
+            if (f.drafts.items[level.di].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            return f.ownAnswerDi(level.di, level.fnc.layouts[level.fnc.arity], src.e, st);
+        }
+        if (level.root != none) {
+            if (f.drafts.items[try f.draftOf(level.root, null)].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            return f.ownAnswer(level.root, level.fnc.layouts[level.fnc.arity], src.e, st);
+        }
         return f.lostAnswer(level, st);
     }
     if (src.kind == .held) return f.answerOfHeld(level, src, st, depth);
@@ -17581,7 +17648,20 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
     }
     const root = f.ownFnRoot(v);
     // The frame's own function parameter answers through its own contract; anything else has no claim.
-    if (f.isFnRoot(root) and use.kind != .top) return f.ownAnswer(root, use.fnc.layouts[use.fnc.arity], ae, st);
+    if (f.isFnRoot(root) and use.kind != .top) {
+        // Reached through a value at a callee's `held` use (`{ run = cb }`):
+        // its draft holds what the use hands it only where the frame flowed
+        // it there (`flowHeldIn`); else the answer is the lost one, which
+        // holds what the use hands it (kernel §6 rule 2, *Handed to a callee
+        // that runs it*). Before, the draft's answer was read with none of
+        // it, a fresh cell where the function answers what it is handed
+        // (`run/HeldRootInRecordLive`).
+        const di = try f.draftOf(root, null);
+        if (use.held != none and handsCells(use) and !f.draftFlowed(use, di)) return f.heldLost(v, use, st, depth);
+        // A draft of another arity holds nothing the use hands (`flowDraft`).
+        if (f.drafts.items[di].arity != use.fnc.arity) return f.lostAnswer(use, st);
+        return f.ownAnswerDi(di, use.fnc.layouts[use.fnc.arity], ae, st);
+    }
     // So do the functions held below one of its parameters or captures
     // (kernel §6 rule 2, *A function held in a value*), where the use hands
     // them no cell. The draft of such a function holds what the frame's own
@@ -18137,6 +18217,7 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
     f.newVisit();
     for (w..end) |i| try f.atomSrcsIn(f.atoms.items[i], &srcs);
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
+    try f.giveAtoms(di, slot, w, end);
     // A construction a send gives up holds only cells this function made
     // (kernel §6.13, *A message a command builds*, fact 2): an answer of a
     // function parameter, a parameter's, a capture's or an outside cell is
@@ -18145,6 +18226,12 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
         try f.noteCmdSite(send_base, false);
         break;
     };
+    // Asked again where the contract is published (`sendsBuilt`).
+    if (send_callee != none and send_base != none) {
+        _ = f.charge(end - w);
+        try f.sent.ensureUnusedCapacity(f.gpa, end - w);
+        for (f.atoms.items[w..end]) |a| f.sent.appendAssumeCapacity(.{ .base = send_base, .atom = a });
+    }
     const ai = try f.answerRoot(di, point);
     for (w..end) |i| try f.answers.items[ai].base.append(f.gpa, f.atoms.items[i]);
     if (dup) f.drafts.items[di].free[slot] = false;
@@ -18169,9 +18256,87 @@ fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!
     defer srcs.deinit(f.gpa);
     for (w..end) |i| try f.atomSrcs(f.atoms.items[i], &srcs);
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
+    try f.giveAtoms(di, slot, w, end);
     const ai = try f.answerRoot(di, point);
     try f.answers.items[ai].base.appendSlice(f.gpa, f.atoms.items[w..end]);
     f.atoms.shrinkRetainingCapacity(w);
+}
+
+/// A construction a send gives up holds only cells this function made and
+/// let go nowhere (kernel §6.13, *A message a command builds*, fact 2), a
+/// fact about cells the body made: asked here, with every escape of the
+/// whole body, not where the walk met the send (§4.2, *A fact about a cell
+/// is decided at publication*). The walk asked it there too, which can only
+/// have refused more. Each atom is a step (kernel §8).
+fn sendsBuilt(f: *Frame) Error!void {
+    var srcs: std.ArrayList(Src) = .empty;
+    defer srcs.deinit(f.gpa);
+    _ = f.charge(f.sent.items.len);
+    for (f.sent.items) |s| {
+        srcs.clearRetainingCapacity();
+        f.newVisit();
+        try f.atomSrcsIn(s.atom, &srcs);
+        for (srcs.items) |x| if (x.kind != .fresh or x.e != 0) {
+            try f.noteCmdSite(s.base, false);
+            break;
+        };
+    }
+}
+
+/// Keep the atoms `f.atoms[w..end]` that the frame hands the function at
+/// draft `di`, slot `slot`: `finish` names the cells among them that the
+/// frame made (`supplyOf`). Each atom is a step (kernel §8).
+fn giveAtoms(f: *Frame, di: u32, slot: u32, w: usize, end: usize) Error!void {
+    _ = f.charge(end - w);
+    const given = &f.drafts.items[di].given;
+    try given.ensureUnusedCapacity(f.gpa, end - w);
+    for (f.atoms.items[w..end]) |a| given.appendAssumeCapacity(.{ .slot = slot, .atom = a });
+}
+
+/// What the function at draft `dr` is handed at each slot, as `finish`
+/// publishes it (kernel §4.2; §6 rule 8, *Every holder the contract
+/// names*). A `fresh` source says whether the body let the cell escape
+/// anywhere in it, so it is named here, from the atoms the frame handed
+/// (`given`), with every escape the walk noted, as the result's and the
+/// renewals' are; the other sources are the walk's. Before, the bit was
+/// the one the walk saw where it handed the cell: a list handed to `g`
+/// and offered to a `Queue` after was `fresh` with no escape, and a
+/// caller that hands `λx → x` wrote the answer in place while the queue
+/// held it (`run/SupplyEscapesLaterLive`, #2841).
+fn supplyOf(f: *Frame, dr: *const FnDraft) Error![][]const Src {
+    const m = f.m;
+    const out = try m.arena.alloc([]const Src, dr.supply.len);
+    var srcs: std.ArrayList(Src) = .empty;
+    defer srcs.deinit(f.gpa);
+    // The atoms by slot; each is a step (kernel §8).
+    _ = f.charge(dr.given.items.len);
+    const given = try f.gpa.dupe(Given, dr.given.items);
+    defer f.gpa.free(given);
+    std.mem.sort(Given, given, {}, struct {
+        fn less(_: void, x: Given, y: Given) bool {
+            return x.slot < y.slot;
+        }
+    }.less);
+    var at: usize = 0;
+    for (out, dr.supply, 0..) |*o, l, slot| {
+        srcs.clearRetainingCapacity();
+        for (l.items) |x| if (x.kind != .fresh) try srcs.append(f.gpa, x);
+        const walked = srcs.items.len;
+        f.newVisit();
+        while (at < given.len and given[at].slot == slot) : (at += 1) try f.atomSrcsIn(given[at].atom, &srcs);
+        if (safety and !m.steps_over) {
+            // Every cell the walk named here is named again, escaped where
+            // the walk saw it escaped: the escapes only grow.
+            for (l.items) |x| if (x.kind == .fresh) {
+                const again = for (srcs.items[walked..]) |y| {
+                    if (y.kind == .fresh and y.a == x.a and (x.e == 0 or y.e != 0)) break true;
+                } else false;
+                if (!again) std.debug.panic("own3: a fresh source of a supply, site {d} escaped {d}, is not named at finish (kernel §4.2)", .{ x.a, x.e });
+            };
+        }
+        o.* = try CMod.normal(m.arena, srcs.items);
+    }
+    return out;
 }
 
 /// A message's entries split by its own type (kernel §11): its field slots

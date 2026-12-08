@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measures this text's implementation. The
@@ -571,6 +571,22 @@ use of that function, and is keyed by the known function's own use, as its answe
 names, and a function that handed a new list to a captured function that stored it in a cell, and
 answered it, said they were two (`run/FreshHandedAndAnswered`).* A `fresh` root has no value and no layout: it exists as atoms.
 
+**A fact about a cell is decided at publication** (*amended 2026-12-08, #2841*; `Frame.finish`,
+`supplyOf`, `FnDraft.given`). `escaped` says the body let the cell escape anywhere in it, not before some
+point of the walk. So every fact a contract publishes about a cell the body made — that it is `fresh`,
+that it escaped, that a cell keeps it — is decided at publication, from the whole body, never where the
+walk first noted the cell: the result's sources (`finish`), the renewals (`publishRenew`), each path's
+renewals (`publishPaths`), what the body hands a function (`Fn.supply`), and whether a construction a send
+gives up holds only cells the body made and let go nowhere (§6 rule 13, *A message a command builds*,
+`sendsBuilt`). The walk keeps the atoms it hands a function at each slot, and those a send hands the
+runtime, and `finish` names them there, after the last escape the walk notes (`readersHeld`); the other
+sources of a supply (a parameter, an answer, `outside`) are no fact about a cell the body made, and are
+the walk's. *Before, a supply's `fresh` source kept the bit the walk saw where it handed the cell: a
+body that made a list, handed it to `g`, offered it to a `Queue` after and answered `g`'s answer
+published the list as not escaped, and a caller that handed `λx → x` wrote the answer in place while the
+queue held it; `browser-inline`'s build printed a stale record (`run/SupplyEscapesLaterLive`,
+`browser/inline/RecordSupplyEscapesLaterLive`; their dead twins, which let a copy escape).*
+
 The site `k` is canonical, so the rounds of a recursive group settle (`freshId`, `Mod.siteId`): a cell the
 frame made is named by the instruction that made it and the entry; a cell a callee made is named by the
 call and the callee's site; a cell of a callee whose contract is a **draft** (a member of the group in its
@@ -922,7 +938,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    draft says: what the frame's own calls hand them and what the callee hands them, an answer of
    theirs among it (`held(i, e)` in a supply, read as the same answer). The judgment of an answer
    the callee hands back to a writer is unchanged (`fnsAnswerOwn`, `Fn.ans_own`); a use the callee
-   loses, or of another arity, makes the draft lost (`flowDraft`), and the answer stays the lost one.
+   loses makes the draft lost (`flowDraft`) and still hands it what it hands (*What a lost draft is
+   handed*, below); a use of another arity makes it lost and hands it nothing, and the answer there
+   stays the lost one.
    Any other function at the use (one the frame made, a known one in a list literal) is read off
    its contract as before. Before, the answer at such a use was lost wherever the use handed the
    functions a cell (`handsCells`), so a generic validator list run by a recursion through the
@@ -942,6 +960,38 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    sent to a `Deferred` and answered gave the caller a fresh list, written in place while the
    `Deferred` held it (this rule's adversarial review; the direct call trapped before the rule, the
    call through `rest` after it; `run/HeldAnswerSentLive`, its dead twin `HeldAnswerSent`).*
+
+   **What a lost draft is handed** (*added 2026-12-08, #2837*; `Frame.flowDraft`, `draftSupply`,
+   `flowHeldIn`, `flowHeldDraft`, `draftFlowed`). A draft holds what every use the frame follows
+   hands its function, lost or not: a use that loses the function, and a use of a draft that is lost
+   already (the function went into a value, `mention`), hand it their supply all the same, as the
+   frame's own call of a lost draft does (`callDraft`). Only a use of another arity hands it
+   nothing, and the function's answer there is the lost one. The frame reads the function's answer
+   at a use through its draft (`answerOf`, `answerOfParam`), and a caller reads that answer off the
+   known function's contract, handed what the draft says: a draft that dropped what a use handed gave
+   the caller an answer that held none of it. A slot of the draft at which the use's type has no
+   location that can name a cell of it (the function, generalised, over `a`; the use over `Int`) is
+   handed nothing, as `slotsOf` reads it (§3.4: what a cast put in a value of no location escaped
+   where it was cast), where before it was the lost supply, and every cell in sight was in the
+   function's answer.
+   **The frame's own function in a value.** The frame's own function parameter or capture that a
+   value holds where a callee runs it (`useRec { run = cb } x a`, `runMay (Just cb) x a`, a tuple, a
+   list literal) meets that `held` use as the functions held below a parameter do (`flowHeldIn`): it
+   met the `top` use where it went into the value, so what the use hands it escapes there, and it
+   goes into its draft, whose answer is its answer at the use; a callee that hands that answer back
+   to a writer asks the caller to judge it (`Fn.ans_own`), as at a direct use (`flowOwn`), since the
+   function is the frame's own and its caller knows it. Where no flow recorded the use, its answer at
+   the use is the lost one (`heldLost`), as a held location's is.
+   *Before, `g = λx a → useRec { run = cb } x a` with `cb = λx a → a` answered a fresh cell: the
+   capture's draft was lost where the record was made, no rule handed it what `useRec` hands it, and
+   the caller's `List.push` of the answer wrote in place the list it handed `g`, read after
+   (`run/HeldRootInRecordLive`, `browser/inline/HeldRootInRuleLive`, the `function-values` sweep's
+   `recarg` family; their dead twins `HeldRootInRecord`, `HeldRootInRule`, whose functions answer
+   new lists). So did a function parameter kept in a value and called, read through a closure (`g =
+   λx a → useG cb x a` with `useG cb x a = (k = Just cb; cb x a)`): `g`'s draft of `cb` was lost at
+   `useG`'s lost use and held none of what `useG` hands it (`HeldRootInRecordLive`'s `keptCall`). The dead twins of the `recarg` family, accepted before, are
+   refused now: `useRec` lets the list it hands the function in the record escape (a function in a
+   value keeps what it is handed), and only the empty answer hid it.*
 
    **What the holder hands back** (`Fn.ans_own`, `handedAnswersOwn`, `fnsAnswerOwn`). Where a known
    function at a use writes what the holder hands it, and that is an answer of a function the holder
@@ -1149,7 +1199,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    holder of the answer itself. Every reader of a contract's sources that decides
    "own", "fresh", "stored" or "handed on" reads this one relation (`namesSrc`: `freshOwn`,
    `paramOwn`, `passesOn`, `answerOwn`, `storedInParam`, `handsSrcOn`, `keepsParam`); a location
-   the contract cannot place meets every other (the pessimistic side). Two result locations are
+   the contract cannot place meets every other (the pessimistic side). Each of these holders, and the
+   escape bit of a `fresh` source in each, is the whole body's, decided where the contract is published
+   (§4.2, *A fact about a cell is decided at publication*, #2841). Two result locations are
    compared by location, as before: the answer's root at `.0` and its items at `.0[*]` are one value
    answered once. *Before, `passesOn` read no renewal, `answerOwn` read none for a parameter source,
    and the others compared the entry alone. `g = λc → (p = k ⊤; Ref.set c p; p)`, whose answer the
@@ -2980,6 +3032,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | `linear` is never read `undecided` | `isLinear` | §4.4 |
 | a `later` slot is read through `capVal` only | every `switch` on `Tag` (`unreachable`) | §6.3 |
 | `twice` never reaches a supply | `resolve` | §4.4 |
+| each `fresh` source the walk put in a supply is named again at publication, escaped where the walk saw it escaped | `supplyOf` | §4.2 |
 | root 0 is made once, by `init` | `newRoot` | §3.1 |
 | every `switch` is exhaustive | the compiler, every file of `src/own3/` | §3.3 |
 | every instruction that names code, in a declaration whose code the backend emits, was walked | `Check.checkCovered` | §6.14 |
