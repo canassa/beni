@@ -2946,7 +2946,7 @@ tests/corpus/browser/tea/TemplatePrimitiveRows.beni TemplatePrimitiveRows 39:8 #
 tests/corpus/browser/tea/TemplateRowChoices Main 55:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TemplateRows Main 60:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TodoMVC.beni TodoMVC 365:5 #0 :: entry TodoMVC.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
-tests/corpus/browser/tea/TodoPage Main 454:5 #0 :: entry Main.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TodoPage Main 454:5 #0 :: entry Main.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TodoRouting.beni TodoRouting 252:5 #0 :: entry TodoRouting.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/TodoMVC.beni TodoMVC 370:5 #0 :: entry TodoMVC.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/TodoRouting.beni TodoRouting 255:5 #0 :: entry TodoRouting.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
@@ -14088,3 +14088,13 @@ tests/corpus/run/CellCaptureFreshThroughHolderLive.beni CellCaptureFreshThroughH
 tests/corpus/run/CellCaptureFreshThroughHolderLive.beni CellCaptureFreshThroughHolderLive 96:13 #0 :: Ref.set l :: absent :: rejected  v1 checks no cell operation; v2 refuses the store of a list the body answers after it, read again (§2.13.7, #2831)
 tests/corpus/run/CellCaptureFreshThroughHolderLive.beni CellCaptureFreshThroughHolderLive 96:13 #0 :: Ref.set r◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
 tests/corpus/run/CellCaptureFreshThroughHolderLive.beni CellCaptureFreshThroughHolderLive 98:11 #0 :: CellCaptureFreshThroughHolderLive.hold <call> :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
+tests/corpus/browser/inline/ControlledOptionsDom.beni ControlledOptionsDom 55:5 #0 :: entry ControlledOptionsDom.update model.options :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/HttpFailuresTea.beni HttpFailuresTea 173:5 #0 :: entry HttpFailuresTea.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/KeyedDom.beni KeyedDom 86:5 #0 :: entry KeyedDom.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/KeyedInPlaceDom.beni KeyedInPlaceDom 112:8 #0 :: entry KeyedInPlaceDom.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/LinkGuardTea.beni LinkGuardTea 79:5 #0 :: entry LinkGuardTea.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/NavigateCommandsTea.beni NavigateCommandsTea 89:5 #0 :: entry NavigateCommandsTea.update model.lines :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/PointerEvents.beni PointerEvents 100:5 #0 :: entry PointerEvents.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/PointerEvents.beni PointerEvents 100:5 #0 :: entry PointerEvents.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/RouterTea.beni RouterTea 116:5 #0 :: entry RouterTea.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/RowMountOrderDom.beni RowMountOrderDom 82:5 #0 :: entry RowMountOrderDom.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none

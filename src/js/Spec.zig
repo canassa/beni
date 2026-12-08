@@ -3813,6 +3813,7 @@ const Spec = struct {
                     if (m.epoch == before or !s.refused_local or turn == max_patch_turns) break;
                 }
                 _ = try s.unreadParams(m, unread);
+                s.keepReadParams(m, drop);
             }
         }
         // A parameter nothing live reads goes whatever it is passed, when
@@ -3900,6 +3901,26 @@ const Spec = struct {
             any = true;
         }
         return any;
+    }
+
+    /// Takes back, from `drop`, a parameter of the function the statement
+    /// just counted declares (`top_func`) that the patch left a read of.
+    /// `drop` was decided before the patch, on the promise that the patch
+    /// writes every read of a constant parameter as its literal. The solve
+    /// never walks a local function nothing calls, so a read there has no
+    /// fact and stays a name: the parameter has to stay with it, or the
+    /// read names a binding that no longer exists (`h lq = lq + n` in a
+    /// function that never calls `h`).
+    fn keepReadParams(s: *Spec, m: *Mod, drop: []bool) void {
+        const d = s.top_func orelse return;
+        if (s.escaped[s.globalOfDecl(d)]) return;
+        const f = m.ir.extraData(d.func.?, JsIr.Func);
+        for (m.ir.extraSlice(f.params(), NameIndex), 0..) |n, i| {
+            if (i >= d.arity) break;
+            const at = n.unwrap() orelse continue;
+            if (m.decls[at] != 1 or m.assigned[at] or m.uses[at] == 0) continue;
+            drop[d.params + i] = false;
+        }
     }
 
     /// The parameters `drop` marks gone from their functions, and their
