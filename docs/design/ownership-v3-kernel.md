@@ -2489,7 +2489,10 @@ paths:
   the declaration's own instructions; an operand outside them makes them grow. And the test that a
   local is bound where an update runs, for a field path that a closure captures (§6 rule 3), copied
   the operands of the block for each such path; it reads the two places from the column. No unit
-  moved, and no row.
+  moved, and no row. What stays: the frame of a closure makes its own two columns, as long as its
+  declaration's instructions, so one declaration with many closures that each ask pays for each of
+  them, and no unit counts the fill (#2843): 4 000 such closures in one function take 0.78 s and
+  1.6 GB, before this change and after it.
 - **A limit in the dump.** `dump --stage=ownership` counts each `limit` line of a module as one pending
   demand, in the module's `demands` line and in the `total` line, and keeps the `limits` line
   (`Enforce.writeReport`; #2567). The walk that passed the limit judged no write, and a build of the
