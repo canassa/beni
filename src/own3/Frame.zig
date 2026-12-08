@@ -1382,10 +1382,11 @@ pub const ShareScratch = struct {
     paths: std.AutoHashMapUnmanaged([2]u32, PathSums) = .empty,
     parts: std.AutoHashMapUnmanaged([3]u32, u32) = .empty,
     tables: u32 = 0,
-    /// Per group, for the test in pairs (kernel §8, *The pairs that are apart
-    /// before a look at them*): the root that its *part atoms* were read last
-    /// through (`Atom.via2`), one that holds each cell once, or `none`; how
-    /// many they are; and the low bits of their entries (`via2_e`).
+    /// Per group, for the test in pairs (kernel §8, *The duplicate test
+    /// leaves out the pairs that are apart before a look at them*): the root
+    /// that its *part atoms* were read last through (`Atom.via2`), one that
+    /// holds each cell once, or `none`; how many they are; and the low bits
+    /// of their entries (`via2_e`).
     part_via: std.ArrayList(u32) = .empty,
     part_n: std.ArrayList(u32) = .empty,
     part_set: std.ArrayList(EntrySet) = .empty,
@@ -1495,7 +1496,8 @@ const share_small = 64;
 /// each pair compared is a unit; past the budget the runs share a cell.
 ///
 /// Two sets of pairs are apart before a look at them, and are not compared
-/// (kernel §8, *The pairs that are apart before a look at them*):
+/// (kernel §8, *The duplicate test leaves out the pairs that are apart
+/// before a look at them*):
 ///
 /// - With a selection in which no run is selected, no pair counts: the
 ///   answer is no, with no unit.
@@ -1632,6 +1634,7 @@ fn shareEach(f: *const Frame, g: u32, i: u32, sel: ?[]const bool, same_part: boo
     const rest_only = cuts and x.via2 != none and x.via2 == s.part_via.items[g] and
         s.part_set.items[g][entryWord(x.via2_e)] & entryBit(x.via2_e) == 0;
     // The group has a part atom here, so the other atoms and one are at most the group.
+    if (safety and rest_only) std.debug.assert(s.part_n.items[g] != 0 and s.rest_n.items[g] + s.part_n.items[g] == s.size.items[g]);
     if (charged and f.charge(if (rest_only) s.rest_n.items[g] + 1 else s.size.items[g])) return true;
     const mine_sel = if (sel) |sl| sl[s.run_of.items[i]] else true;
     var j = if (rest_only) s.rest_last.items[g] else s.last.items[g];
