@@ -1,0 +1,76 @@
+-- Validators held in a record, `{ first, others }`, are run by the closure
+-- `runRules` answers, which builds a new record of the rest and hands the
+-- next validator what the one before answered. Each answers a list of its
+-- own, so the push of the errors writes in place (ownership-v3-kernel.md §6
+-- rule 2, *A function held in a value*, *Handed to a callee that runs it*).
+-- Its live twin is HeldRecordRunByCalleeLive.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Check a
+    = Fine a
+    | Wrong (List Int)
+
+
+type alias Rules a =
+    first : a → Check a
+    others : List (a → Check a)
+
+
+runRules : Rules a → (a → Check a)
+runRules rules =
+    λvalue →
+        case rules.first value of
+            Fine next →
+                case rules.others of
+                    [] →
+                        Fine next
+
+                    [ check, …rest ] →
+                        (runRules { first = check, others = rest }) next
+
+            wrong →
+                wrong
+
+
+pass : List Int → Check (List Int)
+pass xs = Fine xs
+
+
+blame : List Int → Check (List Int)
+blame xs = Wrong [ List.length xs ]
+
+
+pub run : ⊤ → Int
+run ⊤ =
+    kept = [ 1 ]
+    result =
+        case (runRules { first = pass, others = [ blame ] }) kept of
+            Wrong errors →
+                List.push errors 2
+
+            Fine _ →
+                []
+    List.length result * 10 + List.length kept
+
+
+type Msg
+    = Stay
+
+
+view : Int → Html Msg
+view n = <p>{n}</p>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox
+            { init = λ⊤ → run ⊤
+            , update = λ_ n → n
+            , view = view
+            }
+        )
+        "root"
