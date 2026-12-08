@@ -41,3 +41,8 @@
 - Interfaces of the module being walked are not filled yet, so constructor types must come from
   the BIR, not from `Interface.ctors`.
 - The gates lock was busy most of the session: each build waited 10 to 20 minutes.
+- `zig build gates` on the pushed head: `test-blackbox`, `beni-fmt-check` and `fmt-check` pass;
+  `test` fails in two `own2/rules_test` checks (`src/own2/Groups.zig` is over §5's line target
+  and has a `mem.indexOfScalar` on `u32`), both from f5891efe68, the schema-record lane's change
+  to v2's place adapter. `build/bad/inline/StarRecord` is now refused at its entry, not at the
+  record: v3 reads `f model` as the function the message holds.
