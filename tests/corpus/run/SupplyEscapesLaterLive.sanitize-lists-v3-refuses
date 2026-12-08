@@ -1,0 +1,6 @@
+# Each function hands a new list to its function parameter and lets the list escape after (a Queue, a Deferred, a helper that offers it, a top-level identity function, a list of a type variable's items): the caller's push of the answer is refused, since the escape is decided from the whole body (ownership-v3-kernel.md §4.2, §6 rule 8, *Every holder the contract names*; #2841).
+71:10 list_still_used List.push
+73:10 list_still_used List.push
+75:10 list_still_used List.push
+77:10 list_still_used List.push
+79:10 list_still_used List.push
