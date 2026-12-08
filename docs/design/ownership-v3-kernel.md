@@ -1096,6 +1096,37 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    function put in a `Ref` and answered came back as `own`. A cell the function made is one source
    among the others, and the same three facts are read for it.*
 
+   **Every holder the contract names** (*amended 2026-12-08, #2833*; `srcMeets`, `namesSrc`,
+   `renewNames`). A source of the answer is own only where no other holder of the same contract
+   names it, and the holders a contract names are its escapes, its other result locations, what it
+   hands a function (`Fn.supply`) and what it leaves in a cell it is handed or captured (its
+   renewal, §13 item 3). This holds for each kind of source alike: a cell the function made
+   (`freshOwn`), a parameter (`answerOwn`'s parameter source, `paramOwn`), and the answer of a
+   function it is handed or captured (`passesOn`: "passes that answer on once" — a cell that holds
+   it is a second holder). A holder names a source where it names the same cell (the same site,
+   parameter or function) at the source's location, or at a location above it, which holds it: a
+   write of the answer, or of a part of it, is seen through a cell that holds the written one or a
+   cell above it. A holder of a location below holds a part, which is a source of its own at its own
+   entry and is asked as such (`answerOwn` reads each entry the write reaches, `answerSrcs` each
+   entry it reads), so a cell that keeps a copy of the answer, whose items are the answer's, is no
+   holder of the answer itself. Every reader of a contract's sources that decides
+   "own", "fresh", "stored" or "handed on" reads this one relation (`namesSrc`: `freshOwn`,
+   `paramOwn`, `passesOn`, `answerOwn`, `storedInParam`, `handsSrcOn`, `keepsParam`); a location
+   the contract cannot place meets every other (the pessimistic side). Two result locations are
+   compared by location, as before: the answer's root at `.0` and its items at `.0[*]` are one value
+   answered once. *Before, `passesOn` read no renewal, `answerOwn` read none for a parameter source,
+   and the others compared the entry alone. `g = λc → (p = k ⊤; Ref.set c p; p)`, whose answer the
+   holder `editAns2 f c = List.push (f c) 7` writes since the amendment *A write of what a function
+   parameter answers* below, wrote the list the cell still held, as did `Ref.modify`, `Ref.update c
+   λ_ → p`, a captured closure that runs another and a function the holder hands it; with no helper,
+   a `List.foldl` over cells whose callback stores the answer of a captured function, or its own
+   written accumulator, in the cell it is handed and answers it, and one that stores the first item
+   of a list it answers, which the next run writes (`run/StoredAnswerHandedBackLive` and its forms,
+   `browser/inline/RecordStoredAnswerHandedBackLive`; their dead twins, which keep a copy in the
+   cell).* What it does not cover yet: the renewal refuses the answer even where nothing reads the
+   cell after the write, since the holder writes in its own frame, where the caller's later reads
+   are not seen (#2836), the cost `freshOwn` pays already.
+
    **One cell at two places of the answer, where the write reaches it** (*amended 2026-12-06, #2570*;
    `Contract.dup_at`, `Frame.markShared`, `fedDups`, `answerOwn`, `answerOfCode`). The answer comes back as the
    function's parameter, whose locations its walk read as apart, so a cell at two places of the answer
@@ -3545,7 +3576,13 @@ contents of a cell are locations, and that a call can change what a location of 
    contents as escaped, as for a cell it is handed, unless the walk followed that capture at the very
    use the answer is read at, and at no judgment of that use shared it (`Frame.followed_caps`, by the
    use's key, the code and the capture; `storedInParam`). A use whose judgment the walk never made
-   counts the capture: the default is the escape. Before, the amendment above counted no capture, and
+   counts the capture: the default is the escape. The follow is one closure's: two closures of one
+   lambda have one code and two runs of captures, so a judgment names the run it was made for
+   (`Code.caps`), and where the other closure meets the same name it is shared (`noteCapture`,
+   `followedCap`; *amended 2026-12-08, #2833*: keyed by the code alone, the answer of one closure read
+   at the use of another of the same lambda — the holder's other function parameter, `answerOfParam`
+   — could take that closure's follow as its own; code reader CR25 found no program that reaches it,
+   and the name now rules it out). Before, the amendment above counted no capture, and
    `g = λ⊤ → (l = [ 9, 9 ]; Ref.set r l; l)` run by `hold g r` with `hold f c = (_ = Ref.get c; f
    ⊤)`, by `runAns g`, by `Task.timeout` or by `List.foldl [ g ] [] λh _ → h ⊤`, then `List.push out 7`,
    wrote the list `r` still held — for a list read back with `Ref.get` after `Ref.set`, `Ref.update`
