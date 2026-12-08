@@ -2719,8 +2719,9 @@ paths:
   once. At 24 constructors of two lists each, the walks of `loop` need 2.04 million units where they
   needed 2.57 million, and at 40, 7.96 million where they needed 11.78 million. A chain of 26
   constructors of one list each is judged: its walks need 1.39 million units of the 1.66 million that
-  `loop` may do, where they needed 1.75 million. The rounds of such a loop are still as many as its
-  constructors, and each walks the body from nothing (#2567).
+  `loop` may do, where they needed 1.75 million. With two lists each, the loop is judged at 13 and at
+  22 constructors too (before: at each even number from 12 to 20). The rounds of such a loop are still
+  as many as its constructors, and each walks the body from nothing (#2567).
 
   **A question of an own cell's escape reads only the escape atoms at its root and entry** (`Frame.escIndex`,
   #2832). Where a frame publishes its contract (`finish`, `atomSrcsIn`), each own cell it names asks whether
