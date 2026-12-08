@@ -2434,26 +2434,28 @@ paths:
     8 are measures against the module's cap, which is sized for about 1.6 s of work on the gates'
     compiler (12 ns for a unit). A module of functions that each push onto 1 000 list fields of a
     parameter spends that cap on such pairs: with 8 units for a pair it took 1.8 to 1.9 s on that
-    compiler, and with 12 it takes 1.3 to 1.5 s (ReleaseFast: 0.19 to 0.22 s). A walk at the cap of
-    one declaration takes 0.4 to 0.6 s (ReleaseFast: 53 to 82 ms); it took 0.2 to 0.4 s (26 to 51 ms)
+    compiler, and with 12 it takes 1.4 to 1.5 s (ReleaseFast: 0.21 to 0.22 s). A walk at the cap of
+    one declaration takes 0.4 to 0.6 s (ReleaseFast: 55 to 86 ms); it took 0.2 to 0.5 s (30 to 57 ms)
     when such a pair was two steps and more. With no price for an entry, a masked read of 2 000
     entries cost 3 units for each where the walk counted 35, and a module of five functions that
     hand a record of 1 000 read fields to a reader 25 times after 180 pushes spent the cap in 0.7 s
     on ReleaseFast (the review of PR #2754). A module of such functions took 1.8 s on the gates'
-    compiler with 4 units for an entry and 1.6 s with 6; with 8 it takes what the pairs of a read
-    whole take.
+    compiler with 4 units for an entry and 1.6 s with 6; with 8 it takes 1.3 s (ReleaseFast:
+    0.28 s), about what the pairs of a read whole take.
   - **what the walk counted** where the read reaches a cell of the write: a step for the pair, and a
     step for the walk of a read whole or for each entry of a masked read that was tested. Nothing
     but those steps counts the work that follows such a pair, where the read is read first (§11;
     #2762). With 12 units for it, about 5 times more of that work fitted a budget: one function with
     100 record updates and 1 000 later reads of the written field was a limit in 0.2 s and became
-    judged in 3.4 s on ReleaseFast (the review of PR #2754).
+    judged in 3.4 s on ReleaseFast (the review of PR #2754). That work was square in the rows then;
+    it is linear since #2762, and the pairs of that program that do not reach are cheaper, so it is
+    judged in 0.14 s.
 
   So no pair costs more than it did, and a safe build holds that for each pair that it walks again
   (§9). A function that pushes onto each of 1 000 list fields of a parameter makes 999 000 such
-  pairs: its walk needed 68.6 million units and needs 19.7 million, under the cap of 33.5 million for
+  pairs: its walk needed 68.6 million units and needs 20.7 million, under the cap of 33.5 million for
   one declaration. A function that updates each of 80 records of a parameter with a helper that
-  writes their 30 fields needed 35.1 million and needs 25.8 million.
+  writes their 30 fields needed 35.1 million and needs 26.0 million.
   *What stays:* a record update tests each slot that it writes against each new field value (§5,
   test 2), a step for each: a function that pushes onto each of `n` list fields in one update is
   judged at 700 fields and passes the cap of its declaration at 800 (before: judged at 500, a limit

@@ -3496,7 +3496,7 @@ const settled_pair_units = 12;
 /// `settled_pair_units` is. A module of functions that each hand a record
 /// of 1 000 read fields to a reader 25 times after some pushes spends the
 /// module's cap on such entries: 1.8 s on the gates' compiler with 4 units
-/// for an entry, 1.6 s with 6. With 8 it is the time that the cap takes
+/// for an entry, 1.6 s with 6, and 1.3 s with 8, about what the cap takes
 /// for the pairs of a read whole. The walk counted a step for each entry.
 const settled_entry_units = 8;
 
