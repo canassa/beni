@@ -47,6 +47,11 @@ pub const none = Loc.none;
 ///   parameter, a list's elements, a field, a closure's capture) answer at
 ///   entry `e` of their result layout (kernel §6 rule 2, *A function held
 ///   in a value*). `Contract.held[a]` is what the body does with them.
+/// - `decoded`: the cell that a decoding run of the schema at parameter
+///   `a` answers at this location (kernel §6 rule 14, *A decoding run of a
+///   parameter's schema*): a new cell of site `e` where the caller's
+///   argument there decodes to new cells (`Frame.freshSchema`), else
+///   `outside`. `p` is 1 when the body let the cell escape, as `fresh`'s `e`.
 pub const Src = struct {
     kind: Kind,
     a: u16 = 0,
@@ -69,7 +74,7 @@ pub const Src = struct {
     /// below the variable. False reads every cell below: the pessimistic side.
     same_place: bool = false,
 
-    pub const Kind = enum(u8) { outside, fresh, param, answer, twice, held };
+    pub const Kind = enum(u8) { outside, fresh, param, answer, twice, held, decoded };
     pub const outside: Src = .{ .kind = .outside };
     pub const twice: Src = .{ .kind = .twice };
 
@@ -352,6 +357,22 @@ pub const Contract = struct {
     /// source there names (kernel §6 rule 2, *A field called as a method*).
     /// No host function is there unless an argument holds one.
     fn_known: []const bool = &.{},
+    /// Per result entry, or empty for none: the functions the body answers
+    /// at that entry, a location of a function type below the whole result
+    /// that names one value, each a known code as `answers` names them
+    /// (kernel §6 rule 2, *A function held in a value a callee answers*).
+    /// Null at an entry: no fact.
+    answers_at: []const ?[]const Made = &.{},
+    /// The body is a schema value whose decoding runs answer new cells
+    /// (kernel §6 rule 14, *A schema value that decodes to new cells*): a
+    /// top-level value's, read where it is named (`Frame.freshSchema`).
+    fresh_schema: bool = false,
+
+    /// The functions the body answers at result entry `e` (`answers_at`), or null.
+    pub fn answersAtEntry(c: *const Contract, e: usize) ?[]const Made {
+        if (c.answers_at.len == 0) return null;
+        return c.answers_at[e];
+    }
 
     /// The renewal of location `i` of `flags`, or null.
     pub fn renewAt(c: *const Contract, i: usize) ?[]const Src {
@@ -375,6 +396,17 @@ pub const Contract = struct {
         return false;
     }
 
+    /// The body writes what a function it is handed, or one held in a value
+    /// it is handed, answers, and asks its caller to hand it functions that
+    /// answer their own (`Fn.ans_own`; kernel §6 rule 2, *What the holder
+    /// hands back*). Code that calls it and follows no such function cannot
+    /// say so: for that code the body writes what it is handed.
+    pub fn asksOwn(c: *const Contract) bool {
+        for (c.fns) |fo| if (fo) |x| if (x.ans_own) return true;
+        for (c.held) |fo| if (fo) |x| if (x.ans_own) return true;
+        return false;
+    }
+
     pub fn writes(c: *const Contract) bool {
         for (c.flags) |f| if (f & flag_w != 0) return true;
         return false;
@@ -387,10 +419,17 @@ pub const Contract = struct {
 };
 
 /// A function a body answers (`Contract.answers`): a lambda or a local
-/// function `inst` of the module that owns the contract, with its contract,
-/// or the named declaration `decl` (`inst` is `none`). `caps[k]`: the
+/// function `inst` of the module that owns the contract, or of module
+/// `decl[0]` where that is not `none` (a lambda a callee of another module
+/// answered, `decl[1]` `none`), with its contract, or the named declaration
+/// `decl` (`inst` is `none`). `caps[k]`: the
 /// parameter of the answering body that capture `k` is, whole, or `none`
 /// for a capture of no cell.
+/// `Made.caps`: a capture that is a schema whose decoding runs answer new
+/// cells and that holds no cell of the frame (kernel §6 rule 14): a caller
+/// makes such a value there (`Frame.madeOf`).
+pub const cap_fresh_schema: u32 = none - 1;
+
 pub const Made = struct {
     contract: *const Contract,
     inst: u32,
@@ -429,6 +468,16 @@ fn joinMade(arena: Allocator, ao: ?[]const Made, bo: ?[]const Made) Allocator.Er
         } else try out.append(arena, y);
     }
     return out.items;
+}
+
+/// `answers_at` of a join: per entry, as `joinMade`; none where either
+/// names none (a bottom contract names none: a group's rounds then keep no
+/// fact below the result until two rounds agree).
+fn joinMadeAt(arena: Allocator, a: []const ?[]const Made, b: []const ?[]const Made) Allocator.Error![]const ?[]const Made {
+    if (a.len == 0 or b.len == 0 or a.len != b.len) return &.{};
+    const out = try arena.alloc(?[]const Made, a.len);
+    for (out, a, b) |*o, x, y| o.* = try joinMade(arena, x, y);
+    return out;
 }
 
 /// `fn_known` of a join: where both say so. A bottom contract (a group's
@@ -600,6 +649,9 @@ pub fn eql(a: *const Contract, b: *const Contract) bool {
     for (a.paths, b.paths) |p, q| if (!pathEql(p, q)) return false;
     if (!madeEql(a.answers, b.answers)) return false;
     if (!std.mem.eql(bool, a.fn_known, b.fn_known)) return false;
+    if (a.fresh_schema != b.fresh_schema) return false;
+    if (a.answers_at.len != b.answers_at.len) return false;
+    for (a.answers_at, b.answers_at) |x, y| if (!madeEql(x, y)) return false;
     return true;
 }
 
@@ -698,7 +750,7 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
         renew = rn;
     }
     const out = try arena.create(Contract);
-    out.* = .{ .arity = a.arity, .layouts = a.layouts, .off = a.off, .flags = flags, .res = res, .fns = fns, .held = held, .entry = a.entry or b.entry, .taken = a.taken or b.taken, .nonlinear = a.nonlinear or b.nonlinear, .dup_at = try joinDup(arena, a, b), .old_result = a.old_result or b.old_result, .record_copy = a.record_copy and b.record_copy, .casts = a.casts or b.casts, .exact = a.exact and b.exact, .switches = a.switches or b.switches, .runs_on = a.runs_on or b.runs_on, .hosts = a.hosts or b.hosts, .hosts_forked = a.hosts_forked or b.hosts_forked, .cell_row = a.cell_row and b.cell_row, .renew = renew, .renew_shared = a.renew_shared or b.renew_shared, .paths = try joinPaths(arena, a, b), .answers = try joinMade(arena, a.answers, b.answers), .fn_known = try joinKnown(arena, a.fn_known, b.fn_known) };
+    out.* = .{ .arity = a.arity, .layouts = a.layouts, .off = a.off, .flags = flags, .res = res, .fns = fns, .held = held, .entry = a.entry or b.entry, .taken = a.taken or b.taken, .nonlinear = a.nonlinear or b.nonlinear, .dup_at = try joinDup(arena, a, b), .old_result = a.old_result or b.old_result, .record_copy = a.record_copy and b.record_copy, .casts = a.casts or b.casts, .exact = a.exact and b.exact, .switches = a.switches or b.switches, .runs_on = a.runs_on or b.runs_on, .hosts = a.hosts or b.hosts, .hosts_forked = a.hosts_forked or b.hosts_forked, .cell_row = a.cell_row and b.cell_row, .renew = renew, .renew_shared = a.renew_shared or b.renew_shared, .paths = try joinPaths(arena, a, b), .answers = try joinMade(arena, a.answers, b.answers), .fn_known = try joinKnown(arena, a.fn_known, b.fn_known), .answers_at = try joinMadeAt(arena, a.answers_at, b.answers_at), .fresh_schema = a.fresh_schema and b.fresh_schema };
     return out;
 }
 
@@ -777,8 +829,18 @@ fn dupContract(a: Allocator, c: *const Contract) Allocator.Error!*Contract {
         for (ys, xs) |*o, x| o.* = .{ .contract = try dupContract(a, x.contract), .inst = x.inst, .decl = x.decl, .own_params = x.own_params, .caps = try a.dupe(u32, x.caps) };
         answers = ys;
     }
+    const answers_at = try a.alloc(?[]const Made, c.answers_at.len);
+    for (answers_at, c.answers_at) |*o, xo| {
+        const xs = xo orelse {
+            o.* = null;
+            continue;
+        };
+        const ys = try a.alloc(Made, xs.len);
+        for (ys, xs) |*y, x| y.* = .{ .contract = try dupContract(a, x.contract), .inst = x.inst, .decl = x.decl, .own_params = x.own_params, .caps = try a.dupe(u32, x.caps) };
+        o.* = ys;
+    }
     const out = try a.create(Contract);
-    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(u8, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known) };
+    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(u8, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema };
     return out;
 }
 
@@ -788,6 +850,7 @@ fn exportLayouts(p: *Published, loc: *const Loc.Table, gpa: Allocator, c: *const
     for (c.fns) |f| if (f) |g| for (g.layouts) |l| try exportLayout(p, loc, gpa, l);
     for (c.held) |f| if (f) |g| for (g.layouts) |l| try exportLayout(p, loc, gpa, l);
     if (c.answers) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
+    for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
 }
 
 /// What code that a walk does not follow can do with what it is handed: a
@@ -944,5 +1007,6 @@ pub const Reader = struct {
             for (gl) |*l| l.* = try r.layout(gpa, loc, l.*);
         };
         if (c.answers) |xs| for (xs) |x| try r.importLayouts(gpa, loc, x.contract);
+        for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| try r.importLayouts(gpa, loc, x.contract);
     }
 };

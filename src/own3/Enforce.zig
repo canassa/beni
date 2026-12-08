@@ -381,10 +381,22 @@ fn inDecl(bir: *const Bir, decl: u32, inst: u32) bool {
 /// the build (`Contract.Made`; `Frame.madeVal` makes a code of each).
 fn madeFits(birs: []const *const Bir, mi: u32, c: *const Contract.Contract, depth: u32) bool {
     if (depth > 64) return false;
-    for (c.answers orelse return true) |x| {
-        if (x.inst != Contract.none and x.inst >= birs[mi].insts.len) return false;
-        if (x.decl[0] != Contract.none and (x.decl[0] >= birs.len or x.decl[1] >= birs[x.decl[0]].decls.len)) return false;
-        if (!madeFits(birs, mi, x.contract, depth + 1)) return false;
+    if (c.answers) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
+    for (c.answers_at) |xo| if (xo) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
+    return true;
+}
+
+fn madesFit(birs: []const *const Bir, mi: u32, xs: []const Contract.Made, depth: u32) bool {
+    for (xs) |x| {
+        // A lambda of another module names it in `decl`, with no declaration
+        // (`Contract.Made`); a named declaration names its module and index.
+        if (x.decl[0] != Contract.none and x.decl[0] >= birs.len) return false;
+        const owner = if (x.decl[0] != Contract.none) x.decl[0] else mi;
+        if (x.inst != Contract.none and x.inst >= birs[owner].insts.len) return false;
+        if (x.inst == Contract.none and x.decl[0] != Contract.none and x.decl[1] >= birs[x.decl[0]].decls.len) return false;
+        // The contract of a declaration or a lambda of another module is that
+        // module's: the functions it answers are of that module.
+        if (!madeFits(birs, owner, x.contract, depth + 1)) return false;
     }
     return true;
 }

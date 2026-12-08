@@ -1,0 +1,1 @@
+v3 reads a decoding run of a schema that is a parameter as answering new cells where the caller's schema, `Schema.list Schema.string`, decodes to new cells, and `List.push decoded` writes in place (ownership-v3-kernel.md §6 rule 14, *A schema value that decodes to new cells*, *A decoding run of a parameter's schema*). Its live twin is DecodedParamSchemaLive.
