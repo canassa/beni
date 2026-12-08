@@ -292,6 +292,11 @@ const FnDraft = struct {
     layouts: []const u32,
     off: []const u32,
     supply: []std.ArrayList(Src),
+    /// Every atom the frame hands the function, by its slot. A `fresh`
+    /// source of the supply is named from them at `finish`, with every
+    /// escape of the whole body (`supplyOf`, kernel §4.2): `supply` keeps
+    /// the other sources, and its `fresh` ones only as the walk first saw them.
+    given: std.ArrayList(Given) = .empty,
     free: []bool,
     called: bool = false,
     lost: bool = false,
@@ -320,6 +325,11 @@ const FnDraft = struct {
     /// holder (`flowOwn`), whatever that holder does with it.
     handed: bool = false,
 };
+
+/// An atom the frame hands a function parameter at slot `slot` of its draft.
+const Given = struct { slot: u32, atom: Atom };
+/// An atom a send hands the runtime, and the construction `base` it gives up.
+const Sent = struct { base: u32, atom: Atom };
 
 /// The call or the mention at which a function value flows: where a demand
 /// and a refusal are, and the operands that a demand is judged against.
@@ -566,6 +576,11 @@ binding_now: u32 = none,
 whole_locals: ?[]const u32 = null,
 codes: std.ArrayList(Code) = .empty,
 drafts: std.ArrayList(FnDraft) = .empty,
+/// Each atom a send hands the runtime, with the construction it gives up
+/// (`supplyAtomsSend`): `finish` asks again, with every escape of the
+/// body, whether each is a cell this function made and let go nowhere
+/// (`sendsBuilt`, kernel §4.2, §6.13 *A message a command builds*).
+sent: std.ArrayList(Sent) = .empty,
 answers: std.ArrayList(Answer) = .empty,
 /// While a supply is judged: the answer root that does not count as a holder.
 skip_answer: u32 = none,
@@ -7829,6 +7844,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     try f.finishDemands();
     try f.finishProbes();
     try f.readersHeld();
+    try f.sendsBuilt();
     f.finished = true;
     // What the body reads of each parameter.
     var tmp: std.ArrayList(Atom) = .empty;
@@ -7934,10 +7950,9 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     };
     for (f.drafts.items) |*dr| {
         const idx = f.roots.items[dr.root].index;
-        const supply = try m.arena.alloc([]const Src, dr.supply.len);
-        for (supply, dr.supply) |*s, l| {
-            s.* = try CMod.normal(m.arena, l.items);
-            for (s.*) |x| if (x.kind == .param) {
+        const supply = try f.supplyOf(dr);
+        for (supply) |s| {
+            for (s) |x| if (x.kind == .param) {
                 flags[off[x.a] + x.e] |= flag_r;
             };
         }
@@ -18031,6 +18046,7 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
     f.newVisit();
     for (w..end) |i| try f.atomSrcsIn(f.atoms.items[i], &srcs);
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
+    try f.giveAtoms(di, slot, w, end);
     // A construction a send gives up holds only cells this function made
     // (kernel §6.13, *A message a command builds*, fact 2): an answer of a
     // function parameter, a parameter's, a capture's or an outside cell is
@@ -18039,6 +18055,12 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
         try f.noteCmdSite(send_base, false);
         break;
     };
+    // Asked again where the contract is published (`sendsBuilt`).
+    if (send_callee != none and send_base != none) {
+        _ = f.charge(end - w);
+        try f.sent.ensureUnusedCapacity(f.gpa, end - w);
+        for (f.atoms.items[w..end]) |a| f.sent.appendAssumeCapacity(.{ .base = send_base, .atom = a });
+    }
     const ai = try f.answerRoot(di, point);
     for (w..end) |i| try f.answers.items[ai].base.append(f.gpa, f.atoms.items[i]);
     if (dup) f.drafts.items[di].free[slot] = false;
@@ -18063,9 +18085,87 @@ fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!
     defer srcs.deinit(f.gpa);
     for (w..end) |i| try f.atomSrcs(f.atoms.items[i], &srcs);
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
+    try f.giveAtoms(di, slot, w, end);
     const ai = try f.answerRoot(di, point);
     try f.answers.items[ai].base.appendSlice(f.gpa, f.atoms.items[w..end]);
     f.atoms.shrinkRetainingCapacity(w);
+}
+
+/// A construction a send gives up holds only cells this function made and
+/// let go nowhere (kernel §6.13, *A message a command builds*, fact 2), a
+/// fact about cells the body made: asked here, with every escape of the
+/// whole body, not where the walk met the send (§4.2, *A fact about a cell
+/// is decided at publication*). The walk asked it there too, which can only
+/// have refused more. Each atom is a step (kernel §8).
+fn sendsBuilt(f: *Frame) Error!void {
+    var srcs: std.ArrayList(Src) = .empty;
+    defer srcs.deinit(f.gpa);
+    _ = f.charge(f.sent.items.len);
+    for (f.sent.items) |s| {
+        srcs.clearRetainingCapacity();
+        f.newVisit();
+        try f.atomSrcsIn(s.atom, &srcs);
+        for (srcs.items) |x| if (x.kind != .fresh or x.e != 0) {
+            try f.noteCmdSite(s.base, false);
+            break;
+        };
+    }
+}
+
+/// Keep the atoms `f.atoms[w..end]` that the frame hands the function at
+/// draft `di`, slot `slot`: `finish` names the cells among them that the
+/// frame made (`supplyOf`). Each atom is a step (kernel §8).
+fn giveAtoms(f: *Frame, di: u32, slot: u32, w: usize, end: usize) Error!void {
+    _ = f.charge(end - w);
+    const given = &f.drafts.items[di].given;
+    try given.ensureUnusedCapacity(f.gpa, end - w);
+    for (f.atoms.items[w..end]) |a| given.appendAssumeCapacity(.{ .slot = slot, .atom = a });
+}
+
+/// What the function at draft `dr` is handed at each slot, as `finish`
+/// publishes it (kernel §4.2; §6 rule 8, *Every holder the contract
+/// names*). A `fresh` source says whether the body let the cell escape
+/// anywhere in it, so it is named here, from the atoms the frame handed
+/// (`given`), with every escape the walk noted, as the result's and the
+/// renewals' are; the other sources are the walk's. Before, the bit was
+/// the one the walk saw where it handed the cell: a list handed to `g`
+/// and offered to a `Queue` after was `fresh` with no escape, and a
+/// caller that hands `λx → x` wrote the answer in place while the queue
+/// held it (`run/SupplyEscapesLaterLive`, #2841).
+fn supplyOf(f: *Frame, dr: *const FnDraft) Error![][]const Src {
+    const m = f.m;
+    const out = try m.arena.alloc([]const Src, dr.supply.len);
+    var srcs: std.ArrayList(Src) = .empty;
+    defer srcs.deinit(f.gpa);
+    // The atoms by slot; each is a step (kernel §8).
+    _ = f.charge(dr.given.items.len);
+    const given = try f.gpa.dupe(Given, dr.given.items);
+    defer f.gpa.free(given);
+    std.mem.sort(Given, given, {}, struct {
+        fn less(_: void, x: Given, y: Given) bool {
+            return x.slot < y.slot;
+        }
+    }.less);
+    var at: usize = 0;
+    for (out, dr.supply, 0..) |*o, l, slot| {
+        srcs.clearRetainingCapacity();
+        for (l.items) |x| if (x.kind != .fresh) try srcs.append(f.gpa, x);
+        const walked = srcs.items.len;
+        f.newVisit();
+        while (at < given.len and given[at].slot == slot) : (at += 1) try f.atomSrcsIn(given[at].atom, &srcs);
+        if (safety and !m.steps_over) {
+            // Every cell the walk named here is named again, escaped where
+            // the walk saw it escaped: the escapes only grow.
+            for (l.items) |x| if (x.kind == .fresh) {
+                const again = for (srcs.items[walked..]) |y| {
+                    if (y.kind == .fresh and y.a == x.a and (x.e == 0 or y.e != 0)) break true;
+                } else false;
+                if (!again) std.debug.panic("own3: a fresh source of a supply, site {d} escaped {d}, is not named at finish (kernel §4.2)", .{ x.a, x.e });
+            };
+        }
+        o.* = try CMod.normal(m.arena, srcs.items);
+    }
+    return out;
 }
 
 /// A message's entries split by its own type (kernel §11): its field slots
