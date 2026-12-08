@@ -1,0 +1,125 @@
+-- A chain of functions called once whose top link is written after all
+-- (`backend.md` §9, *A chain of functions called once*). `g0 … g11` are
+-- links that `--release` writes into each other, and the own part of `g11`
+-- leaves the call of `g2` standing, eight bodies deep. `run` discards the
+-- value of `top`, so `top`'s `if` is written as a conditional expression
+-- there and its call of `g11` stays a call: `g11` is written with the
+-- links `g10 … g3` in it, and so is `g2`, which it calls. Both builds log
+-- and print the same.
+import Node exposing (Program)
+
+
+g0 : Int → Int
+g0 x = Debug.log "g0" x + 1
+
+
+g1 : Int → Int
+g1 x =
+    if x > 10 then
+        Debug.log "g1 stops" x
+    else
+        g0 x
+
+
+g2 : Int → Int
+g2 x =
+    if x > 20 then
+        Debug.log "g2 stops" x
+    else
+        g1 x
+
+
+g3 : Int → Int
+g3 x =
+    if x > 30 then
+        Debug.log "g3 stops" x
+    else
+        g2 x
+
+
+g4 : Int → Int
+g4 x =
+    if x > 40 then
+        Debug.log "g4 stops" x
+    else
+        g3 x
+
+
+g5 : Int → Int
+g5 x =
+    if x > 50 then
+        Debug.log "g5 stops" x
+    else
+        g4 x
+
+
+g6 : Int → Int
+g6 x =
+    if x > 60 then
+        Debug.log "g6 stops" x
+    else
+        g5 x
+
+
+g7 : Int → Int
+g7 x =
+    if x > 70 then
+        Debug.log "g7 stops" x
+    else
+        g6 x
+
+
+g8 : Int → Int
+g8 x =
+    if x > 80 then
+        Debug.log "g8 stops" x
+    else
+        g7 x
+
+
+g9 : Int → Int
+g9 x =
+    if x > 90 then
+        Debug.log "g9 stops" x
+    else
+        g8 x
+
+
+g10 : Int → Int
+g10 x =
+    if x > 100 then
+        Debug.log "g10 stops" x
+    else
+        g9 x
+
+
+g11 : Int → Int
+g11 x =
+    if x > 110 then
+        Debug.log "g11 stops" x
+    else
+        g10 x
+
+
+top : Int → Int
+top x =
+    if x < 0 then
+        Debug.log "negative" x
+    else
+        g11 x
+
+
+run : Int → Int
+run x =
+    _ = top x
+    x + 1
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt (run 5)
+        , String.fromInt (run 35)
+        , String.fromInt (run 115)
+        , String.fromInt (run (0 - 1))
+        ]

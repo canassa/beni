@@ -1,0 +1,912 @@
+-- Chains of functions called once, twenty links each (`backend.md` §9, *A
+-- function called once is written where it is called*): `--release` writes
+-- every link into the next, and both builds compute the same values.
+-- `emit/release/InlineOnceChain` holds the shapes; this is what they
+-- compute: expressions callee first and caller first, tail calls under an
+-- `if`, a local of one name in every link, two parameters that change
+-- places, a top link that stays a function, a constant that calls a chain,
+-- a loop at the chain's end, and links that stay calls in the middle.
+import Node exposing (Program)
+
+
+u0 : Int → Int
+u0 x = x + 1
+
+
+u1 : Int → Int
+u1 x = u0 x * 3 + 1
+
+
+u2 : Int → Int
+u2 x = u1 x * 3 + 2
+
+
+u3 : Int → Int
+u3 x = u2 x * 3 + 3
+
+
+u4 : Int → Int
+u4 x = u3 x * 3 + 4
+
+
+u5 : Int → Int
+u5 x = u4 x * 3 + 5
+
+
+u6 : Int → Int
+u6 x = u5 x * 3 + 6
+
+
+u7 : Int → Int
+u7 x = u6 x * 3 + 7
+
+
+u8 : Int → Int
+u8 x = u7 x * 3 + 8
+
+
+u9 : Int → Int
+u9 x = u8 x * 3 + 9
+
+
+u10 : Int → Int
+u10 x = u9 x * 3 + 10
+
+
+u11 : Int → Int
+u11 x = u10 x * 3 + 11
+
+
+u12 : Int → Int
+u12 x = u11 x * 3 + 12
+
+
+u13 : Int → Int
+u13 x = u12 x * 3 + 13
+
+
+u14 : Int → Int
+u14 x = u13 x * 3 + 14
+
+
+u15 : Int → Int
+u15 x = u14 x * 3 + 15
+
+
+u16 : Int → Int
+u16 x = u15 x * 3 + 16
+
+
+u17 : Int → Int
+u17 x = u16 x * 3 + 17
+
+
+u18 : Int → Int
+u18 x = u17 x * 3 + 18
+
+
+u19 : Int → Int
+u19 x = u18 x * 3 + 19
+
+
+up : Int → Int
+up x = u19 x
+
+
+down : Int → Int
+down x = d19 x
+
+
+d19 : Int → Int
+d19 x = d18 x * 3 + 19
+
+
+d18 : Int → Int
+d18 x = d17 x * 3 + 18
+
+
+d17 : Int → Int
+d17 x = d16 x * 3 + 17
+
+
+d16 : Int → Int
+d16 x = d15 x * 3 + 16
+
+
+d15 : Int → Int
+d15 x = d14 x * 3 + 15
+
+
+d14 : Int → Int
+d14 x = d13 x * 3 + 14
+
+
+d13 : Int → Int
+d13 x = d12 x * 3 + 13
+
+
+d12 : Int → Int
+d12 x = d11 x * 3 + 12
+
+
+d11 : Int → Int
+d11 x = d10 x * 3 + 11
+
+
+d10 : Int → Int
+d10 x = d9 x * 3 + 10
+
+
+d9 : Int → Int
+d9 x = d8 x * 3 + 9
+
+
+d8 : Int → Int
+d8 x = d7 x * 3 + 8
+
+
+d7 : Int → Int
+d7 x = d6 x * 3 + 7
+
+
+d6 : Int → Int
+d6 x = d5 x * 3 + 6
+
+
+d5 : Int → Int
+d5 x = d4 x * 3 + 5
+
+
+d4 : Int → Int
+d4 x = d3 x * 3 + 4
+
+
+d3 : Int → Int
+d3 x = d2 x * 3 + 3
+
+
+d2 : Int → Int
+d2 x = d1 x * 3 + 2
+
+
+d1 : Int → Int
+d1 x = d0 x * 3 + 1
+
+
+d0 : Int → Int
+d0 x = x + 1
+
+
+w0 : Int → Int
+w0 x = x
+
+
+w1 : Int → Int
+w1 x =
+    if x > 10 then
+        x - 1
+    else
+        w0 x
+
+
+w2 : Int → Int
+w2 x =
+    if x > 20 then
+        x - 2
+    else
+        w1 x
+
+
+w3 : Int → Int
+w3 x =
+    if x > 30 then
+        x - 3
+    else
+        w2 x
+
+
+w4 : Int → Int
+w4 x =
+    if x > 40 then
+        x - 4
+    else
+        w3 x
+
+
+w5 : Int → Int
+w5 x =
+    if x > 50 then
+        x - 5
+    else
+        w4 x
+
+
+w6 : Int → Int
+w6 x =
+    if x > 60 then
+        x - 6
+    else
+        w5 x
+
+
+w7 : Int → Int
+w7 x =
+    if x > 70 then
+        x - 7
+    else
+        w6 x
+
+
+w8 : Int → Int
+w8 x =
+    if x > 80 then
+        x - 8
+    else
+        w7 x
+
+
+w9 : Int → Int
+w9 x =
+    if x > 90 then
+        x - 9
+    else
+        w8 x
+
+
+w10 : Int → Int
+w10 x =
+    if x > 100 then
+        x - 10
+    else
+        w9 x
+
+
+w11 : Int → Int
+w11 x =
+    if x > 110 then
+        x - 11
+    else
+        w10 x
+
+
+w12 : Int → Int
+w12 x =
+    if x > 120 then
+        x - 12
+    else
+        w11 x
+
+
+w13 : Int → Int
+w13 x =
+    if x > 130 then
+        x - 13
+    else
+        w12 x
+
+
+w14 : Int → Int
+w14 x =
+    if x > 140 then
+        x - 14
+    else
+        w13 x
+
+
+w15 : Int → Int
+w15 x =
+    if x > 150 then
+        x - 15
+    else
+        w14 x
+
+
+w16 : Int → Int
+w16 x =
+    if x > 160 then
+        x - 16
+    else
+        w15 x
+
+
+w17 : Int → Int
+w17 x =
+    if x > 170 then
+        x - 17
+    else
+        w16 x
+
+
+w18 : Int → Int
+w18 x =
+    if x > 180 then
+        x - 18
+    else
+        w17 x
+
+
+w19 : Int → Int
+w19 x =
+    if x > 190 then
+        x - 19
+    else
+        w18 x
+
+
+walk : Int → Int
+walk x = w19 x
+
+
+l0 : Int, Int → Int
+l0 a b = a - b
+
+
+l1 : Int, Int → Int
+l1 a b =
+    c = a * 2 + 1
+    l0 c b
+
+
+l2 : Int, Int → Int
+l2 a b =
+    c = a * 2 + 2
+    l1 c b
+
+
+l3 : Int, Int → Int
+l3 a b =
+    c = a * 2 + 3
+    l2 c b
+
+
+l4 : Int, Int → Int
+l4 a b =
+    c = a * 2 + 4
+    l3 c b
+
+
+l5 : Int, Int → Int
+l5 a b =
+    c = a * 2 + 5
+    l4 c b
+
+
+l6 : Int, Int → Int
+l6 a b =
+    c = a * 2 + 6
+    l5 c b
+
+
+l7 : Int, Int → Int
+l7 a b =
+    c = a * 2 + 7
+    l6 c b
+
+
+l8 : Int, Int → Int
+l8 a b =
+    c = a * 2 + 8
+    l7 c b
+
+
+l9 : Int, Int → Int
+l9 a b =
+    c = a * 2 + 9
+    l8 c b
+
+
+l10 : Int, Int → Int
+l10 a b =
+    c = a * 2 + 10
+    l9 c b
+
+
+l11 : Int, Int → Int
+l11 a b =
+    c = a * 2 + 11
+    l10 c b
+
+
+l12 : Int, Int → Int
+l12 a b =
+    c = a * 2 + 12
+    l11 c b
+
+
+l13 : Int, Int → Int
+l13 a b =
+    c = a * 2 + 13
+    l12 c b
+
+
+l14 : Int, Int → Int
+l14 a b =
+    c = a * 2 + 14
+    l13 c b
+
+
+l15 : Int, Int → Int
+l15 a b =
+    c = a * 2 + 15
+    l14 c b
+
+
+l16 : Int, Int → Int
+l16 a b =
+    c = a * 2 + 16
+    l15 c b
+
+
+l17 : Int, Int → Int
+l17 a b =
+    c = a * 2 + 17
+    l16 c b
+
+
+l18 : Int, Int → Int
+l18 a b =
+    c = a * 2 + 18
+    l17 c b
+
+
+l19 : Int, Int → Int
+l19 a b =
+    c = a * 2 + 19
+    l18 c b
+
+
+lets : Int, Int → Int
+lets a b = l19 a b
+
+
+s0 : Int, Int → Int
+s0 a b = a - b
+
+
+s1 : Int, Int → Int
+s1 a b = s0 b a + 1
+
+
+s2 : Int, Int → Int
+s2 a b = s1 b a + 2
+
+
+s3 : Int, Int → Int
+s3 a b = s2 b a + 3
+
+
+s4 : Int, Int → Int
+s4 a b = s3 b a + 4
+
+
+s5 : Int, Int → Int
+s5 a b = s4 b a + 5
+
+
+s6 : Int, Int → Int
+s6 a b = s5 b a + 6
+
+
+s7 : Int, Int → Int
+s7 a b = s6 b a + 7
+
+
+s8 : Int, Int → Int
+s8 a b = s7 b a + 8
+
+
+s9 : Int, Int → Int
+s9 a b = s8 b a + 9
+
+
+s10 : Int, Int → Int
+s10 a b = s9 b a + 10
+
+
+s11 : Int, Int → Int
+s11 a b = s10 b a + 11
+
+
+s12 : Int, Int → Int
+s12 a b = s11 b a + 12
+
+
+s13 : Int, Int → Int
+s13 a b = s12 b a + 13
+
+
+s14 : Int, Int → Int
+s14 a b = s13 b a + 14
+
+
+s15 : Int, Int → Int
+s15 a b = s14 b a + 15
+
+
+s16 : Int, Int → Int
+s16 a b = s15 b a + 16
+
+
+s17 : Int, Int → Int
+s17 a b = s16 b a + 17
+
+
+s18 : Int, Int → Int
+s18 a b = s17 b a + 18
+
+
+s19 : Int, Int → Int
+s19 a b = s18 b a + 19
+
+
+swap : Int, Int → Int
+swap a b = s19 a b
+
+
+k0 : Int → Int
+k0 x = x + 2
+
+
+k1 : Int → Int
+k1 x = k0 x * 2 + 1
+
+
+k2 : Int → Int
+k2 x = k1 x * 2 + 2
+
+
+k3 : Int → Int
+k3 x = k2 x * 2 + 3
+
+
+k4 : Int → Int
+k4 x = k3 x * 2 + 4
+
+
+k5 : Int → Int
+k5 x = k4 x * 2 + 5
+
+
+k6 : Int → Int
+k6 x = k5 x * 2 + 6
+
+
+k7 : Int → Int
+k7 x = k6 x * 2 + 7
+
+
+k8 : Int → Int
+k8 x = k7 x * 2 + 8
+
+
+k9 : Int → Int
+k9 x = k8 x * 2 + 9
+
+
+k10 : Int → Int
+k10 x = k9 x * 2 + 10
+
+
+k11 : Int → Int
+k11 x = k10 x * 2 + 11
+
+
+k12 : Int → Int
+k12 x = k11 x * 2 + 12
+
+
+k13 : Int → Int
+k13 x = k12 x * 2 + 13
+
+
+k14 : Int → Int
+k14 x = k13 x * 2 + 14
+
+
+k15 : Int → Int
+k15 x = k14 x * 2 + 15
+
+
+k16 : Int → Int
+k16 x = k15 x * 2 + 16
+
+
+k17 : Int → Int
+k17 x = k16 x * 2 + 17
+
+
+k18 : Int → Int
+k18 x = k17 x * 2 + 18
+
+
+k19 : Int → Int
+k19 x = k18 x * 2 + 19
+
+
+kept : Int → Int
+kept x = k19 (x + 1) + k19 (x + 2)
+
+
+c0 : Int → Int
+c0 x = x + 3
+
+
+c1 : Int → Int
+c1 x = c0 x * 2 + 1
+
+
+c2 : Int → Int
+c2 x = c1 x * 2 + 2
+
+
+c3 : Int → Int
+c3 x = c2 x * 2 + 3
+
+
+c4 : Int → Int
+c4 x = c3 x * 2 + 4
+
+
+c5 : Int → Int
+c5 x = c4 x * 2 + 5
+
+
+c6 : Int → Int
+c6 x = c5 x * 2 + 6
+
+
+c7 : Int → Int
+c7 x = c6 x * 2 + 7
+
+
+c8 : Int → Int
+c8 x = c7 x * 2 + 8
+
+
+c9 : Int → Int
+c9 x = c8 x * 2 + 9
+
+
+c10 : Int → Int
+c10 x = c9 x * 2 + 10
+
+
+c11 : Int → Int
+c11 x = c10 x * 2 + 11
+
+
+c12 : Int → Int
+c12 x = c11 x * 2 + 12
+
+
+c13 : Int → Int
+c13 x = c12 x * 2 + 13
+
+
+c14 : Int → Int
+c14 x = c13 x * 2 + 14
+
+
+c15 : Int → Int
+c15 x = c14 x * 2 + 15
+
+
+c16 : Int → Int
+c16 x = c15 x * 2 + 16
+
+
+c17 : Int → Int
+c17 x = c16 x * 2 + 17
+
+
+c18 : Int → Int
+c18 x = c17 x * 2 + 18
+
+
+c19 : Int → Int
+c19 x = c18 x * 2 + 19
+
+
+answer : Int
+answer = c19 1
+
+
+count : Int, Int → Int
+count n acc =
+    if n == 0 then
+        acc
+    else
+        count (n - 1) (acc + n)
+
+
+t0 : Int → Int
+t0 x = count x 0
+
+
+t1 : Int → Int
+t1 x = t0 x
+
+
+t2 : Int → Int
+t2 x = t1 x
+
+
+t3 : Int → Int
+t3 x = t2 x
+
+
+t4 : Int → Int
+t4 x = t3 x
+
+
+t5 : Int → Int
+t5 x = t4 x
+
+
+t6 : Int → Int
+t6 x = t5 x
+
+
+t7 : Int → Int
+t7 x = t6 x
+
+
+t8 : Int → Int
+t8 x = t7 x
+
+
+t9 : Int → Int
+t9 x = t8 x
+
+
+t10 : Int → Int
+t10 x = t9 x
+
+
+t11 : Int → Int
+t11 x = t10 x
+
+
+t12 : Int → Int
+t12 x = t11 x
+
+
+t13 : Int → Int
+t13 x = t12 x
+
+
+t14 : Int → Int
+t14 x = t13 x
+
+
+t15 : Int → Int
+t15 x = t14 x
+
+
+t16 : Int → Int
+t16 x = t15 x
+
+
+t17 : Int → Int
+t17 x = t16 x
+
+
+t18 : Int → Int
+t18 x = t17 x
+
+
+t19 : Int → Int
+t19 x = t18 x
+
+
+loop : Int → Int
+loop x = t19 x
+
+
+m0 : Int → Int
+m0 x = x + 4
+
+
+m1 : Int → Int
+m1 x = m0 x + 1
+
+
+m2 : Int → Int
+m2 x = m1 x + 2
+
+
+m3 : Int → Int
+m3 x = m2 x + 3
+
+
+m4 : Int → Int
+m4 x =
+    y = m3 x
+    y * 2 - x
+
+
+m5 : Int → Int
+m5 x = m4 x + 5
+
+
+m6 : Int → Int
+m6 x = m5 x + 6
+
+
+m7 : Int → Int
+m7 x = m6 x + 7
+
+
+m8 : Int → Int
+m8 x =
+    y = m7 x
+    y * 2 - x
+
+
+m9 : Int → Int
+m9 x = m8 x + 9
+
+
+m10 : Int → Int
+m10 x = m9 x + 10
+
+
+m11 : Int → Int
+m11 x = m10 x + 11
+
+
+m12 : Int → Int
+m12 x =
+    y = m11 x
+    y * 2 - x
+
+
+m13 : Int → Int
+m13 x = m12 x + 13
+
+
+m14 : Int → Int
+m14 x = m13 x + 14
+
+
+m15 : Int → Int
+m15 x = m14 x + 15
+
+
+m16 : Int → Int
+m16 x =
+    y = m15 x
+    y * 2 - x
+
+
+m17 : Int → Int
+m17 x = m16 x + 17
+
+
+m18 : Int → Int
+m18 x = m17 x + 18
+
+
+m19 : Int → Int
+m19 x = m18 x + 19
+
+
+mixed : Int → Int
+mixed x = m19 x
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt (up 1)
+        , String.fromInt (down 1)
+        , String.fromInt (walk 5)
+        , String.fromInt (walk 150)
+        , String.fromInt (walk 1000)
+        , String.fromInt (lets 3 4)
+        , String.fromInt (swap 9 2)
+        , String.fromInt (kept 1)
+        , String.fromInt (answer)
+        , String.fromInt (loop 10)
+        , String.fromInt (mixed 1)
+        ]

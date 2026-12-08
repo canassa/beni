@@ -201,7 +201,7 @@ pub foreign pure method : sync (Value → a) → Value
 --| `for (const x of xs) f(x)`: `f` for each element of an iterable, in
 --| order. Written with a lambda, `Js.each xs λx → …`, the lambda's body
 --| is the loop's body.
-pub foreign impure each : escaped Value, many (Value → ⊤) → ⊤
+pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
 
 
 --| `o[k]`: an element of an array, or of anything indexed by number.

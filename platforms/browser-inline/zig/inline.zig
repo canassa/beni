@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 45 },
+    .targets = .{ .major = 1, .minor = 46 },
     .runtime = &.{
         // `(f, x, read)`: the dispatch guard, which every entry into program
         // code goes through; `read`, an event's `via` extractor, is called
@@ -6379,7 +6379,11 @@ fn handlerHint(key: []const u8) []const u8 {
 /// A constant attribute, written into `out`.
 fn writeAttribute(a: std.mem.Allocator, out: *std.ArrayList(u8), name: []const u8, c: m.Constant, tree: *const m.Tree) !void {
     switch (c.kind) {
-        .string, .number => try writeValue(a, out, name, tree.string(c.text)),
+        .string => try writeValue(a, out, name, tree.string(c.text)),
+        // The text of its value, which is what a binding of a number that
+        // changes writes: `tabindex={0x10}` is `tabindex="16"`
+        // (`language.md` §11.5).
+        .number => try writeValue(a, out, name, try m.numberText(a, tree.string(c.text))),
         .bool => if (c.bool) {
             try out.append(a, ' ');
             try out.appendSlice(a, name);

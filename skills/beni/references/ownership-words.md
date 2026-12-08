@@ -79,6 +79,16 @@ causes `misplaced_ownership_word`.
 pub foreign pure empty : ⊤ → fresh exclusive hollow Dict k v
 ```
 
+The ownership checker v3 also reads `iterates`. It goes in front of a
+function parameter after the first parameter, once, and says that the
+function gets only what the first parameter holds, or a value from outside
+the program. The first parameter is a value, not a function. At another
+place it causes `misplaced_ownership_word`.
+
+```text
+pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
+```
+
 The ownership checker v3 checks a declaration that has words and a beni
 body that calls no JavaScript. It compares the words with what it finds in
 the body. A word that says less than the body does causes

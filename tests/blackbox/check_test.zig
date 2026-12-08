@@ -3008,7 +3008,10 @@ test "ownership v3: a write is compared with a kept read that holds a function p
     // `f`, which can be `xs`: the answer's atom has its own root, and the
     // cells of `xs` are in its base. Such a read has no place in the index
     // and is compared with each write, so the write of `r.a` (the cells of
-    // `xs`) is refused: `b` reaches it.
+    // `xs`) is refused: `b` reaches it. The write of `r.b`, the answer
+    // itself, asks `main` that the function answer its own (kernel §6 rule
+    // 8, *A write of what a function parameter answers*), and `main`'s
+    // `λxs → xs` answers the `xs` that `run` reads again: refused there.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni",
@@ -3054,7 +3057,8 @@ test "ownership v3: a write is compared with a kept read that holds a function p
         "30:9 call Main.grow r.a: rejected disjoint: another operand of the same operation reaches it",
         "30:9 call Main.grow r.c: accepted fresh",
         "30:9 call Main.grow r.d: accepted fresh",
-        "total 14: accepted 12 (fresh 7, call 0, param 5,",
+        "35:36 value <call Main.run>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own",
+        "total 15: accepted 13 (fresh 7, call 0, param 6,",
     };
     for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
         std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout, r.stderr });

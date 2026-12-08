@@ -80,8 +80,8 @@ pub const magic = "OWN3BLK\x00";
 /// every key, so a block is only ever read by the compiler that wrote it;
 /// the version is for a reader of the bytes. 2: the digest, and an entry's
 /// labels after those it shares with the entry before. 3: `Published.views`,
-/// and the calls that write a record argument.
-pub const version: u32 = 3;
+/// and the calls that write a record argument. 4: `Contract.dup_at`.
+pub const version: u32 = 4;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -718,6 +718,7 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
     if (c.fns.len != c.arity) return false;
     if (c.held.len != 0 and c.held.len != c.flags.len) return false;
     if (c.fn_known.len != 0 and c.fn_known.len != c.res.len) return false;
+    if (c.dup_at.len != 0 and c.dup_at.len != c.res.len) return false;
     // The function contracts first: a source of the kind `answer` or `held` reads one.
     for ([_][]const ?*const Contract.Fn{ c.fns, c.held }) |fs| for (fs) |fo| {
         const g = fo orelse continue;

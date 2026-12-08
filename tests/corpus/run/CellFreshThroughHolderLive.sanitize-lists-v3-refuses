@@ -1,0 +1,19 @@
+# A function stores a value it made in the cell it is handed and answers it, and a holder runs it on the cell (two holders, a function held in a list, Maybe.map, List.map, a fold, Log.span, a lambda, a local function, a pair, a record, Ref.update, a list a function it is handed or captured made, a second cell, a record and a Dict in the cell); the caller writes the answer in place while the cell still holds it: refused (ownership-v3-kernel.md §13 item 9, amended 2026-12-07; #2829). Its dead twin is CellFreshThroughHolder.
+131:9 list_still_used List.push
+139:9 list_still_used List.push
+147:9 list_still_used List.push
+155:9 list_still_used List.push
+163:9 list_still_used List.push
+171:9 list_still_used List.push
+179:9 list_still_used List.push
+187:9 list_still_used List.push
+195:9 list_still_used List.push
+207:9 list_still_used List.push
+215:9 list_still_used List.push
+223:9 list_still_used List.push
+231:9 list_still_used List.push
+239:9 list_still_used List.push
+247:9 list_still_used List.push
+256:9 list_still_used List.push
+264:9 record_still_used update
+272:9 list_still_used Dict.insert

@@ -63,7 +63,10 @@ function collect(group, rel, platform, { page = false, prerender = false } = {})
         files.steps = path.join(full, '_expected.steps');
       }
       const own = names.includes('platform') ? path.relative(root, path.join(full, 'platform')) : platform;
-      add(group, entry.name, files, own, prerender ? { PRERENDER: '' } : {});
+      // A fixture `X.beni` beside a project directory `X/` would share one sweep directory (both modules in it,
+      // a build that fails): the directory's is `X-dir`.
+      const clash = fs.existsSync(path.join(at, `${entry.name}.beni`));
+      add(group, clash ? `${entry.name}-dir` : entry.name, files, own, prerender ? { PRERENDER: '' } : {});
     }
   }
 }

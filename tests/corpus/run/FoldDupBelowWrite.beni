@@ -1,0 +1,119 @@
+-- A fold whose callback's answer holds one cell at two places below the
+-- location the callback writes: the write changes the cell at its own
+-- location, which is at one place, so the answer comes back as the
+-- callback's own (ownership-v3-kernel.md §6 rule 8, *One cell at two places
+-- of the answer, where the write reaches it*; #2570). Each write edits in
+-- place: the outer list (`pairs`), a dictionary of lists read through `Dict`'s
+-- type variable at both of its levels (`groupBy`, `invert`), and a board
+-- whose cells' fields are twice below the list of cells it writes (`place`).
+import Dict exposing (Dict)
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pairs : List Int → String
+pairs xs =
+    out = List.foldl xs [] λi acc →
+        x = [ i ]
+        List.push (List.push acc x) x
+    String.join (List.map out ints) " "
+
+
+groupBy : List a, (a → String) → Dict String (List a)
+groupBy items key =
+    step item groups = Dict.update groups (key item) λexisting →
+        case existing of
+            Just group →
+                Just [ item, …group ]
+
+            Nothing →
+                Just [ item ]
+    List.foldl items (Dict.empty ⊤) step
+
+
+lengthKey : List Int → String
+lengthKey l = if List.length l > 1 then "long" else "short"
+
+
+grouped : ⊤ → String
+grouped _ =
+    g = groupBy [ [ 1 ], [ 2, 3 ], [ 4 ] ] lengthKey
+    String.join
+        (List.map (Dict.toList g) λ( k, ls ) → k ++ ":" ++ String.join (List.map ls ints) "/")
+        " "
+
+
+insertWith : Dict String v, String, v, (v, v → v) → Dict String v
+insertWith dict key value combine = Dict.update dict key λexisting →
+    case existing of
+        Just old →
+            Just (combine value old)
+
+        Nothing →
+            Just value
+
+
+invert : Dict String String → Dict String (List String)
+invert dict = Dict.foldl dict (Dict.empty ⊤) λk v acc → insertWith acc v [ k ] (++)
+
+
+inverted : ⊤ → String
+inverted _ =
+    d = invert (Dict.fromList [ ( "a", "x" ), ( "b", "y" ), ( "c", "x" ) ])
+    String.join (List.map (Dict.toList d) λ( k, ks ) → k ++ ":" ++ String.join ks ",") " "
+
+
+type alias Coord =
+    x : Int
+    z : Int
+
+
+type alias Cell =
+    coord : Coord
+    index : Int
+    occupant : Maybe Int
+
+
+type alias Board =
+    cells : List Cell
+
+
+setOccupant : Int, Maybe Int, Board → Board
+setOccupant index occupant b =
+    case List.get b.cells index of
+        Just c →
+            { b | cells = List.set b.cells index { Record.copy c | occupant = occupant } }
+
+        Nothing →
+            b
+
+
+place : Int, Board → Board
+place player start =
+    mine = List.filter start.cells λc → c.coord.x == player
+    List.foldl mine start λc b → setOccupant c.index (Just player) b
+
+
+occupantText : Cell → String
+occupantText c =
+    String.fromInt c.index ++ "=" ++ Maybe.withDefault (Maybe.map c.occupant String.fromInt) "-"
+
+
+boardText : ⊤ → String
+boardText _ =
+    start =
+        { cells =
+            List.map [ 0, 1, 2, 3 ] λi →
+                { coord = { x = Int.mod i 2, z = i }, index = i, occupant = Nothing }
+        }
+    done = List.foldl [ 0, 1 ] start place
+    String.join (List.map done.cells occupantText) " "
+
+
+main : Program
+main = Node.printLines [ pairs [ 1, 2 ], grouped ⊤, inverted ⊤, boardText ⊤ ]

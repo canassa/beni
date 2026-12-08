@@ -1525,6 +1525,10 @@ pub const Lowerer = struct {
     hoist_late_head: []u32 = &.{},
     hoist_late_next: []u32 = &.{},
     hoist_live: []HoistLive = &.{},
+    /// The generation in which `placeHoists` last reached each row's
+    /// placement, whether it bound the read there or another placement
+    /// had bound it first (`hoistedRead`); 0: never.
+    hoist_seen: []u32 = &.{},
     /// Raised for each top-level lowering of a declaration: a temporary
     /// bound in another lowering is not this one's.
     hoist_gen: u32 = 0,
@@ -1600,6 +1604,32 @@ pub const Lowerer = struct {
     /// The declarations whose bodies are being written in place, innermost
     /// last: none is written inside itself.
     inline_stack: std.ArrayList(u32) = .empty,
+    /// Per declaration: it is on `inline_stack`.
+    inline_open: []bool = &.{},
+    /// `backend.md` §9, *A chain of functions called once*. Per candidate:
+    /// its body has been written in place before, one bit per way it was
+    /// entered (`inlineBit`).
+    inline_seen: []u8 = &.{},
+    /// Per candidate: it is no loop, and its one call stands where every
+    /// lowering of its caller takes it in (`findInlines`), so its own part
+    /// is dropped.
+    inline_sure: []bool = &.{},
+    /// The candidate whose own part is being lowered and may leave a call
+    /// standing where a body was written before (`leavesCall`), or null.
+    inline_part: ?u32 = null,
+    /// Per declaration: `inline_part + 1` of the part that last left a call
+    /// of it standing, or 0, and the entry's bit then.
+    inline_left: []u32 = &.{},
+    inline_left_bit: []u8 = &.{},
+    /// Every call left standing: the part it is in and the candidate it
+    /// calls. The candidate is written when the part is (`keepLeftCalls`).
+    inline_calls: std.ArrayList(LeftCall) = .empty,
+    /// In a safety build, what the body being written in place decided so
+    /// far — each candidate taken in, each named — as one hash, and the
+    /// hash of each candidate's body by the way it was entered: a body
+    /// entered the same way decides the same (`inlineEnd`).
+    inline_trace: u64 = 0,
+    inline_traces: std.AutoHashMapUnmanaged(u64, u64) = .empty,
     /// Added to a local's disambiguator (`localName`): 0 for the
     /// declaration's own, past every local already named for a body
     /// written in place, so two declarations' `x$1` never meet in one
@@ -2685,6 +2715,12 @@ pub const Lowerer = struct {
                     continue;
                 }
             }
+            // The own part of a candidate that is dropped leaves a call
+            // standing where it would write again a body written before
+            // (`leavesCall`); one already named is written, and holds every
+            // body.
+            if (index < l.inline_sure.len and l.inline_sure[index] and !l.name_used[index]) l.inline_part = index;
+            defer l.inline_part = null;
             part.* = try l.declarationPart(index);
         }
         // A declaration the program hook consumed that its code names after
@@ -2714,6 +2750,7 @@ pub const Lowerer = struct {
                 again = true;
             }
         }
+        try l.keepLeftCalls();
         for (order, parts) |index, part| {
             if (index < l.inlined.len and l.inlined[index] and !l.name_used[index]) continue;
             if (l.reuse) |*re| {
@@ -6327,13 +6364,32 @@ pub const Lowerer = struct {
     fn topName(l: *Lowerer, decl: u32) !JsIr.NameIndex {
         const base = l.bir.symbol(l.bir.decls[decl].name);
         try l.requireLive(l.liveDecl(decl), l.text(base));
-        // A declaration the program hook consumed, named after all — markup
-        // on the value path calls it — is emitted (`declarations`).
-        if (decl < l.wanted.len) l.wanted[decl] = true;
-        // A declaration written in place at its one call is still emitted
-        // when code names it: the same call lowered again — an arm of
-        // `update` a handler writes in place — that did not take it in.
-        if (decl < l.name_used.len) l.name_used[decl] = true;
+        // A call left standing where its body was written before
+        // (`leavesCall`): it names the declaration only if the part it is
+        // in is written (`keepLeftCalls`).
+        const left = if (l.inline_part) |part| decl < l.inline_left.len and l.inline_left[decl] == part + 1 else false;
+        if (left) {
+            try l.inline_calls.append(l.scratch, .{ .part = l.inline_part.?, .callee = decl });
+            if (std.debug.runtime_safety) {
+                // What the body would have decided here, as `inlineEnd`
+                // adds it: a set bit has its hash.
+                const key = traceKey(decl, l.inline_left_bit[decl]);
+                l.inline_trace = traceStep(l.inline_trace, key, l.inline_traces.get(key).?);
+            }
+        } else {
+            // A declaration the program hook consumed, named after all —
+            // markup on the value path calls it — is emitted
+            // (`declarations`).
+            if (decl < l.wanted.len) l.wanted[decl] = true;
+            // A declaration written in place at its one call is still
+            // emitted when code names it: the same call lowered again — an
+            // arm of `update` a handler writes in place — that did not take
+            // it in.
+            if (decl < l.name_used.len) l.name_used[decl] = true;
+            if (std.debug.runtime_safety and decl < l.inline_candidate.len and l.inline_candidate[decl]) {
+                l.inline_trace = traceStep(l.inline_trace, traceKey(decl, 0), 2);
+            }
+        }
         return l.name(.{
             .module = l.module_name.toOptional(),
             .base = base,
@@ -7106,9 +7162,15 @@ pub const Lowerer = struct {
     /// oracle's (`ownership-v3-kernel.md` §11, *A read of a written field,
     /// read first*), whose updates `recordWrittenV3` writes. Null: none.
     fn hoistReads(l: *Lowerer) Allocator.Error!?[]const Hoists.Read {
+        const v3 = l.in.records_v3 and (l.sanitizesLists() or l.in.records_v3_plain) and l.in.list_writes != null;
+        // A row v3 published is one its acceptance of a write rests on
+        // (`ownership-v3-kernel.md` §11 item 10): a build that writes the
+        // records v3 accepted in place reads every one, never v1's table
+        // for it and never none (#2827).
+        if (std.debug.runtime_safety and l.in.records_v3 and l.in.v3_reads.len != 0 and (l.in.ownership.clean or !v3))
+            std.debug.panic("ownership: a build that writes records in place drops the {d} reads v3 reads first", .{l.in.v3_reads.len});
         if (l.in.ownership.clean) return l.in.ownership.reads;
-        if (!l.in.records_v3 or !(l.sanitizesLists() or l.in.records_v3_plain)) return null;
-        if (l.in.list_writes == null) return null;
+        if (!v3) return null;
         // v3's rows, as v1's: a chain of field reads from a local, read
         // whole, and a closure's read where it is made (`capture`).
         const rows = try l.scratch.alloc(Hoists.Read, l.in.v3_reads.len);
@@ -7147,6 +7209,8 @@ pub const Lowerer = struct {
         l.hoist_groups = groups;
         l.hoist_live = try l.scratch.alloc(HoistLive, t.reads.len);
         @memset(l.hoist_live, .{ .row = Hoists.none, .name = .none, .gen = 0 });
+        l.hoist_seen = try l.scratch.alloc(u32, t.reads.len);
+        @memset(l.hoist_seen, 0);
         // Generation 0 marks a read no lowering bound.
         if (l.hoist_gen == 0) l.hoist_gen = 1;
         return true;
@@ -7171,6 +7235,12 @@ pub const Lowerer = struct {
     /// it, a `let` item (phase 2, §31.6 as amended 2026-11-24). Each is the
     /// holder's path to the written field, read as the source writes it.
     fn placeHoists(l: *Lowerer, out: *StmtList, inst: Inst.Index, phase: u2) Allocator.Error!void {
+        return l.placeRows(out, inst, phase, false);
+    }
+
+    /// `placeHoists`, and with `once` a read this lowering bound already
+    /// is left as it is, wherever it was bound.
+    fn placeRows(l: *Lowerer, out: *StmtList, inst: Inst.Index, phase: u2, once: bool) Allocator.Error!void {
         if (!try l.hoistsReady()) return;
         const rows = l.hoist_at.get((@as(u64, inst.int()) << 2) | phase) orelse return;
         const t = .{ .reads = l.hoist_reads.? };
@@ -7180,7 +7250,10 @@ pub const Lowerer = struct {
             const g = l.hoist_groups[ri];
             const was = l.hoist_live[g];
             const pending = was.gen == l.hoist_gen and was.pending;
-            if (was.gen == l.hoist_gen and was.row != ri) continue;
+            // Reached: another placement of the read may have bound it
+            // first, and this one binds nothing (`hoistedRead` asks).
+            l.hoist_seen[ri] = l.hoist_gen;
+            if (was.gen == l.hoist_gen and (was.row != ri or (once and !pending))) continue;
             if (std.debug.runtime_safety) std.debug.assert(l.decl_index == r.decl);
             const value = try l.hoistValue(r, p);
             // A name the lambda's body already reads (#2658) is the one bound.
@@ -7191,14 +7264,13 @@ pub const Lowerer = struct {
         }
     }
 
-    /// `placeHoists` before `inst`, unless this lowering bound its rows
+    /// `placeHoists` before `inst`, but for the reads this lowering bound
     /// already: for a call compiled in place of the code it stands for
-    /// (`dataCall`), which no path of the walk may have placed.
+    /// (`dataCall`), which no path of the walk may have placed, or a path
+    /// may have placed before. A read another row bound first is bound
+    /// there, and one no row bound yet is bound here.
     fn placeHoistsOnce(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!void {
-        if (!try l.hoistsReady()) return;
-        const rows = l.hoist_at.get(@as(u64, inst.int()) << 2) orelse return;
-        for (rows.items) |ri| if (l.hoist_live[l.hoist_groups[ri]].gen == l.hoist_gen) return;
-        try l.placeHoists(out, inst, 0);
+        return l.placeRows(out, inst, 0, true);
     }
 
     /// `holder.f₁.….fₖ`, `k` the read's prefix: the BIR's own access chain
@@ -7248,8 +7320,10 @@ pub const Lowerer = struct {
         return value;
     }
 
-    /// The temporary that stands for the read `key` names, or null when
-    /// another row of the same read was bound first at a shorter prefix: its
+    /// The temporary that stands for the read `key` names — bound by this
+    /// row or by another of the same read at the same node, whichever
+    /// placement the lowering reached first — or null when another row of
+    /// the same read was bound first at a shorter prefix: its
     /// target is inside this one, and lowering this node's operand reaches
     /// it. Anything else — a read whose temporary was never placed, or one
     /// bound at a target this node's lowering would not reach — is a
@@ -7289,8 +7363,21 @@ pub const Lowerer = struct {
                 return try l.ident(n, p);
             }
             if (live.gen != l.hoist_gen) std.debug.panic("ownership: a hoisted record read is lowered before its placement (read row {d})", .{ri});
-            if (live.row == ri) return try l.ident(live.name, p);
-            if (t.reads[live.row].prefix_len >= t.reads[ri].prefix_len)
+            // The read's rows at this node are its placements, one at each
+            // write it reaches (`ownership-v3-kernel.md` §11 item 10): the
+            // first the lowering reaches binds the temporary, the first to
+            // run, and the others bind nothing. Whichever of them binds it,
+            // every one runs before the read, so each was reached by now: a
+            // placement left behind is a write before the read the
+            // temporary may not have seen, a miscompile.
+            if (live.row == ri or t.reads[live.row].prefix_len == t.reads[ri].prefix_len) {
+                if (std.debug.runtime_safety and !live.pending) for (rows.items) |rj| {
+                    if (l.hoist_groups[rj] == l.hoist_groups[ri] and l.hoist_seen[rj] != l.hoist_gen)
+                        std.debug.panic("ownership: a hoisted record read is lowered before one of its placements (read rows {d} and {d})", .{ rj, live.row });
+                };
+                return try l.ident(live.name, p);
+            }
+            if (t.reads[live.row].prefix_len > t.reads[ri].prefix_len)
                 std.debug.panic("ownership: a hoisted record read was bound at a target its lowering does not reach (read rows {d} and {d})", .{ ri, live.row });
         }
         return null;
@@ -11510,7 +11597,9 @@ pub const Lowerer = struct {
         // Only a body that is an expression itself: one that needs
         // statements would need a temporary assigned in each arm, which
         // costs more than the call it replaces.
-        if (l.inlineTarget(inst)) |index| if (!l.inline_loops[index] and l.isExpressionBody(index) and l.atomArguments(inst)) return .{ .value = try l.inlineExpr(out, inst, index) };
+        if (l.inlineTarget(inst)) |index| if (!l.inline_loops[index] and l.isExpressionBody(index) and l.atomArguments(inst)) {
+            if (!l.leavesCall(index, .expr)) return .{ .value = try l.inlineExpr(out, inst, index) };
+        };
 
         // A `Debug.toString` or `Debug.log` whose type the checker knows
         // calls the typed printer, the descriptor first (§4, *`Debug.toString`
@@ -13017,7 +13106,17 @@ pub const Lowerer = struct {
         @memset(l.inlined, false);
         l.name_used = try l.scratch.alloc(bool, decls.len);
         @memset(l.name_used, false);
+        l.inline_open = try l.scratch.alloc(bool, decls.len);
+        @memset(l.inline_open, false);
         if (!l.in.inline_once) return;
+        l.inline_seen = try l.scratch.alloc(u8, decls.len);
+        @memset(l.inline_seen, 0);
+        l.inline_sure = try l.scratch.alloc(bool, decls.len);
+        @memset(l.inline_sure, false);
+        l.inline_left = try l.scratch.alloc(u32, decls.len);
+        @memset(l.inline_left, 0);
+        l.inline_left_bit = try l.scratch.alloc(u8, decls.len);
+        @memset(l.inline_left_bit, 0);
         const tags = l.bir.insts.items(.tag);
         const data = l.bir.insts.items(.data);
         // The call each callee instruction is the callee of.
@@ -13067,6 +13166,10 @@ pub const Lowerer = struct {
         @memset(pub_caller, false);
         const good = try l.scratch.alloc(bool, decls.len);
         @memset(good, false);
+        // The call counted last and the declaration it stands in: a
+        // candidate's one call (`inline_sure`).
+        const call_site = try l.scratch.alloc(Inst.Index, decls.len);
+        const call_in = try l.scratch.alloc(u32, decls.len);
         l.inline_loops = try l.scratch.alloc(bool, decls.len);
         @memset(l.inline_loops, false);
         for (decls, 0..) |caller, c| {
@@ -13099,6 +13202,8 @@ pub const Lowerer = struct {
                 if (l.rootsOf(site).len != 0) continue;
                 if (l.in.dispatch.effectAt(site).own != .no) continue;
                 good[callee] = true;
+                call_site[callee] = site;
+                call_in[callee] = @intCast(c);
             }
         }
         for (decls, 0..) |d, i| {
@@ -13138,6 +13243,66 @@ pub const Lowerer = struct {
                 l.inline_loops[i] = true;
             }
             l.inline_candidate[i] = true;
+        }
+        // Whose own part is dropped (`backend.md` §9, *A chain of functions
+        // called once*): a candidate that is no loop, called with atoms
+        // from a function, whose call is taken in where it is lowered —
+        // its body is an expression, which every position takes; or its
+        // call is in tail position of a caller whose body is statements,
+        // which a tail position takes. A caller lowered some other way —
+        // written in place where its value is discarded, its `if` then a
+        // conditional expression — may leave it a call; `keepLeftCalls`
+        // writes it then.
+        for (decls, 0..) |_, i| {
+            const index: u32 = @intCast(i);
+            if (!l.inline_candidate[i] or l.inline_loops[i]) continue;
+            const caller = call_in[i];
+            switch (Convention.definitionOf(l.in.dispatch, l.bir, caller)) {
+                .params, .lambda => {},
+                else => continue,
+            }
+            if (!l.atomArguments(call_site[i])) continue;
+            l.inline_sure[i] = l.isExpressionBody(index) or
+                (!l.isExpressionBody(caller) and l.tailSelfCalls(index, l.bodyOf(caller)) == 1);
+        }
+    }
+
+    /// `backend.md` §9, *A chain of functions called once*: a part that
+    /// left a call standing (`leavesCall`) and is written after all — its
+    /// own call was not taken in, or something names it — calls a function
+    /// that is then written too, and so on down the chain. The output is
+    /// then the chain cut into functions of `inline_keep_depth` links,
+    /// where the part held every body before: the same values in more
+    /// bytes. `inline_sure` lets a part leave a call only where it expects
+    /// the part to be dropped, so this marks nothing for most programs;
+    /// `run/InlineOnceChainKept` is one it does.
+    fn keepLeftCalls(l: *Lowerer) !void {
+        const calls = l.inline_calls.items;
+        if (calls.len == 0) return;
+        // The calls by part, in the order they were left.
+        const first = try l.scratch.alloc(u32, l.bir.decls.len);
+        @memset(first, std.math.maxInt(u32));
+        const next = try l.scratch.alloc(u32, calls.len);
+        var i = calls.len;
+        while (i > 0) {
+            i -= 1;
+            next[i] = first[calls[i].part];
+            first[calls[i].part] = @intCast(i);
+        }
+        var work: std.ArrayList(u32) = .empty;
+        for (calls, 0..) |c, at| {
+            if (first[c.part] != at) continue;
+            if (!l.inlined[c.part] or l.name_used[c.part]) try work.append(l.scratch, c.part);
+        }
+        while (work.pop()) |part| {
+            var at = first[part];
+            while (at != std.math.maxInt(u32)) : (at = next[at]) {
+                const callee = calls[at].callee;
+                if (l.name_used[callee]) continue;
+                l.name_used[callee] = true;
+                // Written now: the calls it left standing count too.
+                if (first[callee] != std.math.maxInt(u32)) try work.append(l.scratch, callee);
+            }
         }
     }
 
@@ -13214,9 +13379,98 @@ pub const Lowerer = struct {
         if (l.bir.instTag(callee) != .top or l.callsOperator(site)) return null;
         const index = l.bir.instData(callee).lhs;
         if (index >= l.inline_candidate.len or !l.inline_candidate[index]) return null;
-        if (std.mem.indexOfScalar(u32, l.inline_stack.items, index) != null) return null;
+        if (l.inline_open[index]) return null;
         if (l.decl_index == null or l.function_depth == 0) return null;
         return index;
+    }
+
+    /// How a body is written in place: where a value is read, in tail
+    /// position of a function that is no loop or of one that is, or where
+    /// its value is discarded.
+    const InlineEntry = enum(u3) { expr, tail, tail_loop, discard };
+
+    /// A call left standing in a candidate's own part (`leavesCall`).
+    const LeftCall = struct { part: u32, callee: u32 };
+
+    /// How many bodies deep a candidate's own part writes bodies in place
+    /// before it leaves a call standing where a body was written before
+    /// (`backend.md` §9, *A chain of functions called once*). No program
+    /// of the corpus nests them more than 4 deep, so each is lowered node
+    /// for node as it was.
+    const inline_keep_depth = 8;
+
+    /// `entry`'s bit in `inline_seen`. A caller that may suspend writes a
+    /// loop in place otherwise (`inlineLoopPlan`), so it has bits of its
+    /// own.
+    fn inlineBit(l: *const Lowerer, entry: InlineEntry) u8 {
+        return @as(u8, 1) << (@as(u3, @backingInt(entry)) + @as(u3, if (l.suspendable) 4 else 0));
+    }
+
+    /// `backend.md` §9, *A chain of functions called once*: whether the
+    /// call of candidate `index`, which `entry` would write in place, is
+    /// left standing instead. Every declaration is lowered where it stands
+    /// and a candidate's body again in each caller, so the own part of
+    /// link n of a chain holds the n links under it, and a chain's parts
+    /// hold n²/2 bodies, every part dropped but the last. So the own part
+    /// of a candidate that is dropped (`inline_sure`), `inline_keep_depth`
+    /// bodies deep, leaves a call where it would write a body that was
+    /// written before by the same entry: the body decides what it decided
+    /// then (`inlineEnd`), so nothing the dropped part would have found is
+    /// new. The call counts as taken in, as `enterInline` marks it, and
+    /// names its callee only if the part is written after all
+    /// (`topName`, `keepLeftCalls`).
+    fn leavesCall(l: *Lowerer, index: u32, entry: InlineEntry) bool {
+        const part = l.inline_part orelse return false;
+        // Left once in this part, it is left wherever the part asks again:
+        // the question (`condChainPossible`) and the lowering agree.
+        if (l.inline_left[index] == part + 1) return true;
+        if (l.inline_stack.items.len < inline_keep_depth) return false;
+        const bit = l.inlineBit(entry);
+        if (l.inline_seen[index] & bit == 0) return false;
+        // The program hook's: lowered only when something names it.
+        if (index < l.consumed.len and l.consumed[index]) return false;
+        l.inlined[index] = true;
+        l.inline_left[index] = part + 1;
+        l.inline_left_bit[index] = bit;
+        return true;
+    }
+
+    fn traceKey(index: u32, bit: u8) u64 {
+        return @as(u64, index) << 8 | bit;
+    }
+
+    /// `trace` after one more decision: `key`, and for a body taken in
+    /// what the body decided.
+    fn traceStep(trace: u64, key: u64, inner: u64) u64 {
+        var h = (trace ^ key) *% 0x9E3779B97F4A7C15;
+        h ^= h >> 29;
+        h = (h ^ inner) *% 0xFF51AFD7ED558CCD;
+        return h ^ (h >> 32);
+    }
+
+    /// Before a candidate's body is written in place: the trace of the
+    /// body around it, to hand to `inlineEnd`, and a new one for this body.
+    fn inlineBegin(l: *Lowerer) u64 {
+        const outer = l.inline_trace;
+        l.inline_trace = 0;
+        return outer;
+    }
+
+    /// After candidate `index`'s body was written in place by the entry of
+    /// `bit`: it has been seen. A safety build checks what `leavesCall`
+    /// rests on — the body decided what it decided each time it was
+    /// entered this way, which candidates it took in and which it named.
+    fn inlineEnd(l: *Lowerer, index: u32, bit: u8, outer: u64) Allocator.Error!void {
+        l.inline_seen[index] |= bit;
+        if (!std.debug.runtime_safety) return;
+        const key = traceKey(index, bit);
+        const gop = try l.inline_traces.getOrPut(l.scratch, key);
+        if (!gop.found_existing) {
+            gop.value_ptr.* = l.inline_trace;
+        } else if (gop.value_ptr.* != l.inline_trace) {
+            std.debug.panic("Lower: `{s}`, written in place again by the same entry ({d}), took in or named other functions than before", .{ l.text(l.bir.symbol(l.bir.decls[index].name)), bit });
+        }
+        l.inline_trace = traceStep(outer, key, l.inline_trace);
     }
 
     /// What a body written in place saves of the declaration around it.
@@ -13259,6 +13513,7 @@ pub const Lowerer = struct {
         l.local_tag_base = l.local_tag_next;
         l.local_tag_next += @intCast(l.locals.len);
         try l.inline_stack.append(l.scratch, index);
+        l.inline_open[index] = true;
         l.inlined[index] = true;
         const p = l.pos(site);
         for (l.paramsOf(index), values) |param, value| {
@@ -13285,15 +13540,19 @@ pub const Lowerer = struct {
         l.local_names = saved.local_names;
         l.decl_index = saved.decl_index;
         l.local_tag_base = saved.tag_base;
-        _ = l.inline_stack.pop();
+        if (l.inline_stack.pop()) |index| l.inline_open[index] = false;
     }
 
     /// A call of a function written in place, in expression position: its
     /// body's value.
     fn inlineExpr(l: *Lowerer, out: *StmtList, site: Inst.Index, index: u32) Allocator.Error!Node.Index {
+        const bit = l.inlineBit(.expr);
+        const outer = l.inlineBegin();
         const saved = try l.enterInline(out, site, index);
         defer l.leaveInline(saved);
-        return l.expr(out, l.bodyOf(index));
+        const value = try l.expr(out, l.bodyOf(index));
+        try l.inlineEnd(index, bit, outer);
+        return value;
     }
 
     /// A call, in tail position of a function that is no loop, of a
@@ -13342,7 +13601,12 @@ pub const Lowerer = struct {
     /// bound either way, and only in a function that is no loop itself.
     fn tailInline(l: *Lowerer, site: Inst.Index, loop: ?*const Loop) Allocator.Error!?u32 {
         const index = l.inlineTarget(site) orelse return null;
-        if (!l.inline_loops[index]) return if (l.atomArguments(site)) index else null;
+        if (!l.inline_loops[index]) {
+            if (!l.atomArguments(site)) return null;
+            // Asked again for the same call, it answers the same: the depth
+            // and what was seen are the call's.
+            return if (l.leavesCall(index, if (loop != null) .tail_loop else .tail)) null else index;
+        }
         if (loop != null) return null;
         return if (try l.inlineLoopPlan(site, index, .@"return") != null) index else null;
     }
@@ -13421,6 +13685,10 @@ pub const Lowerer = struct {
 
     fn inlineLoop(l: *Lowerer, out: *StmtList, site: Inst.Index, index: u32, exit: Loop.Exit, locals: []const u32) Allocator.Error!bool {
         var loop = try l.inlineLoopPlan(site, index, exit) orelse return false;
+        // The reads placed before the call (`ownership-v3-kernel.md` §11
+        // item 10): `tailStmts` placed a returned call's; a bound or
+        // discarded one is written here with no `expr` of the call.
+        if (exit != .@"return") try l.placeHoists(out, site, 0);
         const slots = loop.slots;
         const params = l.paramsOf(index);
         const body = l.bodyOf(index);
@@ -13458,7 +13726,9 @@ pub const Lowerer = struct {
         l.local_tag_base = l.local_tag_next;
         l.local_tag_next += @intCast(l.locals.len);
         try l.inline_stack.append(l.scratch, index);
+        l.inline_open[index] = true;
         l.inlined[index] = true;
+        if (std.debug.runtime_safety) l.inline_trace = traceStep(l.inline_trace, traceKey(index, 0), 1);
         defer l.leaveInline(saved);
         const p = l.pos(site);
         // A parameter no jump reassigns, passed a name of the caller that is
@@ -13551,9 +13821,12 @@ pub const Lowerer = struct {
     /// A call of a function written in place, in tail position: its body in
     /// tail position, returning — or jumping — for the caller.
     fn inlineTail(l: *Lowerer, out: *StmtList, site: Inst.Index, index: u32, loop: ?*const Loop) Allocator.Error!void {
+        const bit = l.inlineBit(if (loop != null) .tail_loop else .tail);
+        const outer = l.inlineBegin();
         const saved = try l.enterInline(out, site, index);
         defer l.leaveInline(saved);
-        return l.tailStmts(out, l.bodyOf(index), loop);
+        try l.tailStmts(out, l.bodyOf(index), loop);
+        try l.inlineEnd(index, bit, outer);
     }
 
     /// Whether `inst` is a saturated `Js.ref e`.
@@ -13725,10 +13998,17 @@ pub const Lowerer = struct {
         if (l.pureBody(at)) |body| return l.discard(out, body, p);
         if (l.bir.instTag(at) == .call) if (l.inlineTarget(at)) |index| {
             if (l.inline_loops[index] and try l.boundLoop(out, at, .discard, &.{})) return;
-            if (!l.inline_loops[index] and l.atomArguments(at)) {
+            if (!l.inline_loops[index] and l.atomArguments(at) and !l.leavesCall(index, .discard)) {
+                // The reads placed before the call (`ownership-v3-kernel.md`
+                // §11 item 10, *a call that writes a record it was handed*):
+                // no `expr` of the call places them here.
+                try l.placeHoists(out, at, 0);
+                const bit = l.inlineBit(.discard);
+                const outer = l.inlineBegin();
                 const saved = try l.enterInline(out, at, index);
                 defer l.leaveInline(saved);
-                return l.discard(out, l.bodyOf(index), p);
+                try l.discard(out, l.bodyOf(index), p);
+                return l.inlineEnd(index, bit, outer);
             }
         };
         const value = try l.expr(out, at);

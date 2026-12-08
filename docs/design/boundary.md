@@ -1990,9 +1990,11 @@ pub const ItemValue = struct {
 };
 pub const Constant = struct {
     kind: enum(u8) { string, number, bool, _ },
-    text: Strings.Index,          // string: its text; number: its JavaScript spelling
+    text: Strings.Index,          // string: its text; number: its JavaScript spelling, for code
     bool: bool,
 };
+// 1.46: the text of a number constant's value, for markup: `"" + n` of what `spelling` names
+pub fn numberText(a: Allocator, spelling: []const u8) Allocator.Error![]const u8;
 pub const Entry = struct { name: Strings.Index, value: ItemValue }; // value: constant or dynamic
 pub const Prop  = struct { field: Strings.Index, value: Value.Index };
 
@@ -2877,6 +2879,25 @@ keyed by identity*) — where 1.19 gave it only for a branch hole. A key whose w
 make the shown value another object, so a lowering that keeps no such value (§9.4.8) remounts the body at
 that key's pass. The field is handed to every lowering; one that targets 1.44 reads no selector of a `Show`, so it sees what it saw. `inline` targets 1.45 (`browser-inline.md`
 §8.2, amended 2026-11-27).
+
+**Version 1.46** (*added 2026-12-03*, numbered 1.46 when master's 1.42 merged in after 1.42–1.45; additive, gated on nothing; `language.md` §11.5, #2753):
+**`numberText(arena, spelling)`**, the text of a `number` constant's value. It is what `"" + n`
+gives in JavaScript for the number that `Constant.text` spells (ECMAScript's `Number::toString`),
+and so the text a dynamic `Int` or `Float` attribute with that value shows (`backend.md` §15.3). The
+value is the double nearest to the literal, ties to even, for a decimal or hexadecimal literal of
+any length, as JavaScript reads the same spelling. (ECMAScript lets an engine round a decimal
+literal of more than 20 significant digits at the 20th; V8, JavaScriptCore and SpiderMonkey read the
+whole literal. The three fixtures hold `9007199254740993.00000000001`, which is `9007199254740994`,
+and which a cut at the 20th digit makes `9007199254740992`.) `Constant.text` does not change: it is
+the JavaScript spelling, which is for a literal in code, and the two differ (`-0` is the literal,
+`0` the text). A lowering that writes a number constant into markup writes `numberText` of it. The
+three lowerings wrote the spelling before, so `tabindex={0x10}` was `tabindex="0x10"`, and `{1.50}`,
+`{1e3}`, `{1e21}`, `{-0}` and `{1e999}` showed their spellings also: that is the defect 1.46
+corrects. A lowering that targets 1.45 compiles unchanged and keeps the defect until it calls
+`numberText`; `ssr`, `dom` and `inline` target 1.46. For `ssr` (1.0 before) and `dom` (1.24 before),
+that says only that each is written against an interface that has `numberText`: each minor version
+between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
+what those versions add.
 
 #### 9.4.7 Diagnostics
 

@@ -653,21 +653,24 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         gpa.free(table.writes);
         table.writes = &.{};
     }
-    // The reads the lowering reads first (kernel §11, item 10): of a module
-    // whose updates it writes, that is one whose channel lists its writes.
+    // The reads the lowering reads first (kernel §11, item 10), of every
+    // module of the application, whatever it writes itself: each accepted
+    // line's, before an update's stores or before a call whose callee writes
+    // a record it was handed, and that callee may be another module's, whose
+    // update is written in place where this module writes none (#2827); and
+    // the field paths its closures captured, read where each is made (kernel
+    // §6 rule 3, *A field path a closure captures*): a record that one
+    // module's closure holds can be written in place by another's update.
+    // Core and the platforms write no record in place.
     if (mi_u < d.hoist_reads.len) {
         gpa.free(d.hoist_reads[mi_u]);
         d.hoist_reads[mi_u] = &.{};
-    }
-    // And the field paths its closures captured, read where each is made
-    // (kernel §6 rule 3, *A field path a closure captures*), in every module
-    // of the application, whatever it writes: a record that one module's
-    // closure holds can be written in place by another's update.
-    if ((table.writes.len != 0 or r.eager.len != 0) and mi_u < d.hoist_reads.len) {
-        var reads: std.ArrayList(Reads.Read) = .empty;
-        if (table.writes.len != 0) for (r.lines) |l| if (!l.refused) try reads.appendSlice(arena, l.hoists);
-        if (session.graph.modulePackage(m) == .app) try reads.appendSlice(arena, r.eager);
-        d.hoist_reads[mi_u] = try gpa.dupe(Reads.Read, reads.items);
+        if (session.graph.modulePackage(m) == .app) {
+            var reads: std.ArrayList(Reads.Read) = .empty;
+            for (r.lines) |l| if (!l.refused) try reads.appendSlice(arena, l.hoists);
+            try reads.appendSlice(arena, r.eager);
+            if (reads.items.len != 0) d.hoist_reads[mi_u] = try gpa.dupe(Reads.Read, reads.items);
+        }
     }
     // Whether every record update of the module is one v3 accepted, so the
     // lowering writes each in place (`Lower.recordWrittenV3`): what v1's

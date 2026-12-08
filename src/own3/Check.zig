@@ -2375,7 +2375,7 @@ pub const Mod = struct {
             const is_fn = m.fnType(sig.vars[j].toOptional()) != null;
             if (is_fn) {
                 for (flags[c.off[j]..c.off[j + 1]]) |*x| x.* |= Contract.flag_r;
-                fns[j] = try m.wordedFn(sig, c, @intCast(j), w, res);
+                fns[j] = try m.wordedFn(sig, c, @intCast(j), w, iteratesParam(m.bir.ownSlotsV3(d), @intCast(j)), res);
                 if (fns[j]) |x| if (m.forksParam(di, @intCast(j))) {
                     @constCast(x).forks = true;
                 };
@@ -2723,6 +2723,13 @@ pub const Mod = struct {
     /// kernel §12 item 8).
     fn hollowResult(slots: []const [2]u32) bool {
         for (slots) |s| if (s[0] == Bir.own_result and s[1] & Ast.OwnWord3.hollow.bit() != 0) return true;
+        return false;
+    }
+
+    /// Whether the word `iterates` stands on parameter `j` (`Bir.ownSlotsV3`,
+    /// kernel §6 rule 10, *What a function is handed*).
+    fn iteratesParam(slots: []const [2]u32, j: u32) bool {
+        for (slots) |s| if (s[0] == j and s[1] & Ast.OwnWord3.iterates.bit() != 0) return true;
         return false;
     }
 
@@ -3692,7 +3699,7 @@ pub const Mod = struct {
         return false;
     }
 
-    fn wordedFn(m: *Mod, sig: Sig, c: *const Contract.Contract, j: u32, w: u32, res: []std.ArrayList(Src)) Allocator.Error!?*const Contract.Fn {
+    fn wordedFn(m: *Mod, sig: Sig, c: *const Contract.Contract, j: u32, w: u32, iterates: bool, res: []std.ArrayList(Src)) Allocator.Error!?*const Contract.Fn {
         const ft = m.fnType(sig.vars[j].toOptional()) orelse return null;
         const pvars = m.in.store.vars(ft.params);
         const arity: u32 = @intCast(pvars.len);
@@ -3714,9 +3721,16 @@ pub const Mod = struct {
         // What the words do not say the row hands the function, the
         // pessimistic row does: every cell of every parameter, not `free`
         // (kernel §6.10). `taken` names the elements below.
+        // `iterates` (kernel §6 rule 10, *What a function is handed*): what
+        // parameter 0 holds, and `outside`, and nothing of another
+        // parameter, the function itself among them.
         var every: std.ArrayList(Src) = .empty;
         defer every.deinit(m.gpa);
-        for (0..c.arity) |pj| for (0..m.loc.layoutEntries(c.layouts[pj]).len) |pe| try every.append(m.gpa, .{ .kind = .param, .a = @intCast(pj), .e = @intCast(pe) });
+        for (0..c.arity) |pj| {
+            if (iterates and pj != 0) continue;
+            for (0..m.loc.layoutEntries(c.layouts[pj]).len) |pe| try every.append(m.gpa, .{ .kind = .param, .a = @intCast(pj), .e = @intCast(pe) });
+        }
+        if (iterates) try every.append(m.gpa, Src.outside);
         @memset(supply, try Contract.normal(m.arena, every.items));
         if (taken and arity > 0 and sig.params.len > 0) {
             // The function is handed one element of parameter 0, taken out of the list.

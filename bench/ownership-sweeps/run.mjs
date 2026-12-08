@@ -11,14 +11,22 @@
 // (the line then ends with `ip=<verdict>`). `--mode=both` also builds the program under `--release` two times, plain
 // and in place, so the release optimiser is inside the oracle (research report 141): a release in-place fault is
 // RIPTRAP or RIPDIFF when every other leg passes (else the line ends with `rip=<verdict>`: PLAINRUNFAIL, a plain
-// release run that fails, is a defect of the release build). The fifth leg, the build users get: with `--checker=v3`
-// and `--mode=both`, a program on a platform of its own (`PLATFORM`) whose chain names the checker v3
-// (`"ownership": "v3"`, its first `"ownership"` down the chain, `boundary.md` §5.2: `browser-inline`'s pages) is
-// built twice more with no ownership flag, as `beni build` builds it for a user (records written in place where
-// v3 accepted, lists copied: `src/js/Emit.zig`'s `records_v3_plain`), in development and under `--release`, and
-// each run is judged against the plain run of its own mode. A fault there is SHTRAP or SHDIFF (development) or
-// RSHTRAP or RSHDIFF (release) when every other leg passes, and SHFAIL or RSHFAIL when that build fails where the
-// checked builds passed (code reader CR15's U3: no leg built that mode before). Each program gets one verdict: SAME (accepted, same output), REFUSED (with its
+// release run that fails, is a defect of the release build).
+// The fifth leg, the build users get: with `--checker=v3` and `--mode=both`, a program on a platform of its
+// own (`PLATFORM`) whose chain names the checker v3 (`"ownership": "v3"`, its first `"ownership"` down the chain,
+// `boundary.md` §5.2: `browser-inline`'s pages) is built four more times with no ownership flag, as `beni build`
+// builds it for a user (records written in place where v3 accepted, `src/js/Emit.zig`'s `records_v3_plain`):
+// in development cold and warm (two builds on one `--cache-dir`), and under `--release` with the cache and
+// with `--no-cache`. The platform of this leg is the REAL `platforms/<name>`. A copy of a platform outside
+// `platforms/` (the blind rounds' `browser-inline` copy, whose `"lists"` key is removed so that the other legs'
+// plain build copies) is not what a user runs: with no flags it neither enforces nor writes in place, and the
+// leg would compare two copying builds. So a page judged on a copy is built here on the real platform whose name
+// its manifest `name` carries (`shippedPlatform`), and each run is judged against the copying plain run of its
+// own mode. A blind round that judges pages on a copy gets this leg from `--mode=both` and needs no script of
+// its own. A fault there is SHTRAP or SHDIFF (development, cold), SHWTRAP or SHWDIFF (warm) or RSHTRAP or
+// RSHDIFF (release) when every other leg passes, and SHFAIL, SHWFAIL or RSHFAIL when that build fails where the
+// checked builds passed (code reader CR15's U3: no leg built that mode before).
+// Each program gets one verdict: SAME (accepted, same output), REFUSED (with its
 // first code and position), LIMIT, TRAP (the checked build throws: a stale read), DIFF (another output),
 // CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL (both runs fail, and
 // what they printed agrees once the stack frames and the output directories are set aside; it differs:
@@ -72,6 +80,18 @@ function chainNamesV3(dir) {
     return undefined;
   };
   return first(dir, new Set()) === 'v3';
+}
+
+// The platform the fifth leg builds on. A platform directory outside `platforms/` that is a copy of one (its
+// manifest `name` is the name of a directory of `platforms/`) is replaced by that real platform; any other
+// platform is its own.
+function shippedPlatform(dir) {
+  const real = path.join(root, 'platforms');
+  if (path.dirname(path.resolve(dir)) === real) return dir;
+  const file = path.join(dir, 'beni.json');
+  const name = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).name : undefined;
+  const at = name ? path.join(real, name) : undefined;
+  return at && fs.existsSync(path.join(at, 'beni.json')) ? at : dir;
 }
 
 function run(cmd, args, cwd, timeoutMs) {
@@ -201,10 +221,23 @@ async function judge(prog) {
     if (third === 'TIMEOUT') return `${pass} ip=${second} rip=TIMEOUT`;
     if (!ok(third)) return `RIP${third}`;
     const all = pass === 'SAME' && third === 'SAME' ? 'SAME' : 'BOTHFAIL';
-    // The fifth leg: the build users get, where the chain names v3 (the header).
+    // The fifth leg: the build users get, where the chain names v3 (the header). A page judged on a copy of
+    // `browser-inline` (the blind rounds' copy has no `"lists"` key, so a build with no flags copies) is built on
+    // the real platform, `shippedPlatform`: its build is the one a user runs. Cold and warm are two builds on one
+    // cache directory, and `--release` is built with the cache and without it.
     if (!plainFlags.length || !chainNamesV3(platform)) return all;
-    for (const [tag, extra, oracleRun, letters] of [['sh', [], plainRun, 'SH'], ['rsh', rel, plainRelRun, 'RSH']]) {
-      const shipped = await build(extra, tag, 120_000);
+    const shipPlatform = shippedPlatform(platform);
+    const cache = path.join(tmp, 'cache');
+    const ship = (extra, out, ms) =>
+      run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);
+    const cached = [`--cache-dir=${cache}`];
+    for (const [tag, extra, oracleRun, letters] of [
+      ['sh', cached, plainRun, 'SH'],
+      ['shw', cached, plainRun, 'SHW'],
+      ['rsh', [...cached, ...rel], plainRelRun, 'RSH'],
+      ['rshc', ['--no-cache', ...rel], plainRelRun, 'RSH'],
+    ]) {
+      const shipped = await ship(extra, tag, 120_000);
       if (shipped.code !== 0) return `${letters}FAIL ${shipped.code}`;
       const v = await verdict(tag, oracleRun);
       if (v === 'TIMEOUT') return `${all} ${letters.toLowerCase()}=TIMEOUT`;

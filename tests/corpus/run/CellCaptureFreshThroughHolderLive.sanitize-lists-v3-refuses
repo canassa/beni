@@ -1,0 +1,24 @@
+# A closure stores a value it made in a cell it captured and answers it, and runs where the frame shares the capture instead of following it (a holder that holds the cell too, a renewal naming the closure's own parameter, a captured maker, a partial application, folds over cells and over closures, a Dict in the cell, Ref.get after Ref.set, Ref.update or Ref.modify, a closure run by another closure, by a fold and by Maybe.map, one closure handed twice, Log.span, a holder that also answers the closure, Task.timeout; a function that hands the list it made to a function it is handed or captured, which stores it, run by Maybe.map or a fold); the caller writes the answer in place while the cell still holds it: refused (ownership-v3-kernel.md §13 item 9, amended again 2026-12-07; #2831). Its dead twin is CellCaptureFreshThroughHolder.
+99:9 list_still_used List.push
+112:9 list_still_used List.push
+125:9 list_still_used List.push
+138:9 list_still_used List.push
+152:9 list_still_used List.push
+167:9 list_still_used List.push
+175:9 list_still_used List.push
+188:9 list_still_used List.push
+201:9 list_still_used List.push
+214:9 list_still_used Dict.insert
+226:9 list_still_used List.push
+238:9 list_still_used List.push
+251:9 list_still_used List.push
+265:9 list_still_used List.push
+279:9 list_still_used List.push
+292:9 list_still_used List.push
+305:9 list_still_used List.push
+318:9 list_still_used List.push
+331:9 list_still_used List.push
+344:9 list_still_used List.push
+352:9 list_still_used List.push
+366:9 list_still_used List.push
+380:9 list_still_used List.push
