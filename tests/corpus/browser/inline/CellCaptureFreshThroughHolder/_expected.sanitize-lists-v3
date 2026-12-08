@@ -1,0 +1,1 @@
+Each update writes a copy of the record the closure stored in the cell it captured and answered, accepted under v3 and written in place; the cell keeps the record, as the copying page shows (ownership-v3-kernel.md §13 item 9, amended again 2026-12-07; #2831). Its live twin is CellCaptureFreshThroughHolderLive.

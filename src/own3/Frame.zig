@@ -714,6 +714,13 @@ ctx_floor: u32 = std.math.maxInt(u32),
 /// The `fresh` roots of this frame, by the holder's key, the contract the
 /// source was read from and its allocation site (`freshAtom`).
 fresh_roots: std.AutoHashMapUnmanaged(FreshKey, u32) = .empty,
+/// The captures whose renewal the frame followed where a use ran the code
+/// (`captureCells`), by the use's key, the code (`Code.id`) and the capture's
+/// parameter: true where every judgment of that name followed it, false
+/// where one shared it instead (kernel §13 item 9, amended again
+/// 2026-12-07; #2831). A capture with no true entry counts in
+/// `storedInParam`: its renewal is no version of the frame's.
+followed_caps: std.AutoHashMapUnmanaged(FreshKey, bool) = .empty,
 /// The last call whose arguments `call` evaluated, and their values.
 call_inst: u32 = none,
 call_vals: []const Val = &.{},
@@ -1635,7 +1642,7 @@ fn atomsShare(f: *const Frame, x: Atom, y: Atom, comptime charged: bool) bool {
 /// which runs no check, counts for building it.
 const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize };
 
-const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
+const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -14774,6 +14781,10 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
         // Lost by code a defect can run, it is run there too (#2609).
         const top: Use = .{ .kind = .top, .id = f.useId(), .key = use.key, .site = use.site, .depth = use.depth, .code = code, .defect_above = defectAt(&use), .runs_on_above = runsOnAt(&use), .started_above = forkedAt(&use) or startsAt(&use) };
         try f.defaultParams(code, &top);
+        // No capture is followed here: what the code stores in one and
+        // answers is read as escaped (`storedInParam`; kernel §13 item 9,
+        // amended again 2026-12-07; #2831).
+        for (0..code.ncaps) |k| if (code.own_params + k < lc.arity) try f.noteCapture(use.key, code.id(), @intCast(code.own_params + k), false);
         try f.flowRenews(code, &top, false);
         return f.flowCaptures(code, &top);
     }
@@ -15187,7 +15198,12 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
             if (lc.renewAt(lc.off[j] + e) != null) rk = true;
         };
         if (!wk and !rk) continue;
-        if (reg[k]) continue;
+        // A writer runs at the frame's switch points: its renewal is no
+        // version this use makes (`followed_caps`).
+        if (reg[k]) {
+            if (rk) try f.noteCapture(use.key, code.id(), j, false);
+            continue;
+        }
         // The code reads what it writes and renews where it runs, at the
         // cell's version before its renewal: a write of the contents made
         // before the call is judged against that read, as against a direct
@@ -15211,6 +15227,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
         // judged once, so such a write is refused.
         if (wk and top != null and try f.handsContents(lc, code.own_params, j, inner)) {
             try f.refuse(use, .disjoint, "a function writes the contents of a cell it captured and hands them, or what it stores there, to the code that runs it, which can run it again");
+            if (rk) try f.noteCapture(use.key, code.id(), j, false);
             continue;
         }
         if (wk and top != null) for (0..n) |e| {
@@ -15268,6 +15285,10 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
         };
         if (!rk) continue;
         if (top != null and !held and capturedSrcs(lc, j, code.own_params, inner)) {
+            // The version names a cell the code made as its answer names it
+            // at this use: the two are one root (kernel §13 item 9, amended
+            // again 2026-12-07).
+            try f.noteCapture(use.key, code.id(), j, true);
             var done: ?[]bool = null;
             defer if (done) |d| f.gpa.free(d);
             for (ses, 0..) |he, h| {
@@ -15290,7 +15311,11 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
             }
             continue;
         }
-        // Not followed: what it stores escapes, and the handle has another holder.
+        // Not followed: what it stores escapes, and the handle has another
+        // holder. What it also answers is read as escaped where the answer
+        // is read (`storedInParam`; kernel §13 item 9, amended again
+        // 2026-12-07; #2831).
+        try f.noteCapture(use.key, code.id(), j, false);
         for (0..n) |e| if (lc.renewAt(lc.off[j] + e)) |srcs| {
             for (srcs) |s| try f.flowStored(code, use, s, site.inst);
         };
@@ -16928,20 +16953,56 @@ fn freshOwn(m: *Mod, lc: *const Contract, re: u32, ls: Src) bool {
     return true;
 }
 
-/// Whether contract `lc` leaves what its answer source `ls` names (a cell
-/// it made, `fresh`, or the answer of a function it is handed or captured,
-/// `answer`) in the contents of a cell one of its own `own` parameters
-/// hands it (kernel §13 items 3 and 9): a holder runs it on a cell the
-/// holder shares, so a caller that reads its answer through the holder reads
-/// cells the shared cell holds as well. A capture's renewal is not counted:
-/// the frame that runs the function follows it (`captureCells`, kernel §13
-/// item 11). A `param` source escapes where it is stored (`flowStored`).
-fn storedInParam(lc: *const Contract, own: u32, ls: Src) bool {
+/// Whether the known function `code`, read at `use`, leaves what its answer
+/// source `ls` names (a cell it made, `fresh`, or the answer of a function
+/// it is handed or captured, `answer`) in the contents of a cell the frame
+/// does not follow there (kernel §13 items 3 and 9): one of its own
+/// parameters, which a holder hands it from a cell the holder shares, or a
+/// capture whose renewal the frame shared at this use instead of following
+/// it (`followed_caps`). A caller that reads its answer then reads cells the
+/// shared cell holds as well. A capture the frame followed at this use is
+/// not counted: its version names the cell as the answer does
+/// (`captureCells`, kernel §13 item 11). A `param` source escapes where it
+/// is stored (`flowStored`).
+fn storedInParam(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
+    const lc = code.contract;
     if (lc.renew.len == 0) return false;
-    for (0..@min(own, lc.arity)) |j| for (lc.off[j]..lc.off[j + 1]) |i| if (lc.renew[i]) |srcs| {
-        for (srcs) |x| if (x.kind == ls.kind and x.a == ls.a and (ls.kind == .fresh or x.e == ls.e)) return true;
-    };
+    for (0..lc.arity) |j| {
+        if (j >= code.own_params and f.followed_caps.get(.{ .key = use.key, .holder = code.id(), .k = @intCast(j) }) orelse false) continue;
+        for (lc.off[j]..lc.off[j + 1]) |i| if (lc.renew[i]) |srcs| {
+            for (srcs) |x| if (x.kind == ls.kind and x.a == ls.a and (ls.kind == .fresh or x.e == ls.e)) return true;
+        };
+    }
     return false;
+}
+
+/// Whether contract `lc` hands what its answer source `ls` names (a cell it
+/// made, or the answer of a function it is handed or captured) to a
+/// function it is handed or captured, or to one held in a value it is handed
+/// (`Fn.supply`; kernel §13 item 9, amended again 2026-12-07): that
+/// function can store it in a cell. Where the caller calls the code itself,
+/// it hands those functions and judges what they keep at the same use, so
+/// the cell escapes there by its own name (`flowStored`, `flowCode`); where
+/// a holder runs the code, the functions it hands are judged at another
+/// use, or not at all, and the answer must read the cell as escaped.
+fn handsSrcOn(lc: *const Contract, ls: Src) bool {
+    for (lc.fns) |lfo| {
+        const g = lfo orelse continue;
+        for (g.supply) |srcs| for (srcs) |x| if (x.kind == ls.kind and x.a == ls.a and (ls.kind == .fresh or x.e == ls.e)) return true;
+    }
+    for (lc.held) |lfo| {
+        const g = lfo orelse continue;
+        for (g.supply) |srcs| for (srcs) |x| if (x.kind == ls.kind and x.a == ls.a and (ls.kind == .fresh or x.e == ls.e)) return true;
+    }
+    return false;
+}
+
+/// `captureCells` followed (`followed`) or shared the renewal of capture
+/// parameter `j` of the code `holder` at the use `key`: one that any
+/// judgment of the name shared stays shared (`followed_caps`).
+fn noteCapture(f: *Frame, key: u64, holder: u64, j: u32, followed: bool) Error!void {
+    const got = try f.followed_caps.getOrPut(f.gpa, .{ .key = key, .holder = holder, .k = j });
+    if (!got.found_existing) got.value_ptr.* = followed else if (!followed) got.value_ptr.* = false;
 }
 
 /// Whether the parameter location `ls` that contract `lc` answers at
@@ -17397,16 +17458,17 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
         st.beside = false;
         switch (ls.kind) {
             // A cell the function made: one root at this holder for its name (kernel §4.2).
-            // One it also stores in a cell its holder hands it is held by
-            // that cell, which the holder shares (`flowRenews`): it
-            // escaped (kernel §13 item 9; #2829).
+            // One it also stores in a cell its holder hands it, or in a
+            // captured cell the frame shared at this use, is held by that
+            // cell, which another holder can read (`flowRenews`,
+            // `captureCells`): it escaped (kernel §13 item 9; #2829, #2831).
             .fresh => if (st.held_level and !freshOwn(f.m, lc, @intCast(k), ls)) {
                 // A function held in a value that also keeps the cell it
                 // answers (a store into a cell, a function it hands it to):
                 // no claim (`SrcState.held_level`).
                 st.twice = true;
                 try f.atoms.append(f.gpa, outside_atom);
-            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), ls.a, ls.e != 0 or storedInParam(lc, code.own_params, ls), use.site.inst, &f.atoms),
+            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), ls.a, ls.e != 0 or f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(lc, ls)), use.site.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
             .twice => st.twice = true,
             .held => try f.lostAnswer(use, st),
@@ -17416,7 +17478,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // kernel §13 item 9): the answer of a function it is handed
                 // or captured, stored and answered.
                 const ans_start: u32 = @intCast(f.atoms.items.len);
-                const stored = storedInParam(lc, code.own_params, ls);
+                const stored = f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(lc, ls));
                 // The answer of a function that the holder hands it (kernel
                 // §6 rule 2, *A function held in a value*).
                 if (ls.a < code.own_params and ls.a < lc.arity) {
