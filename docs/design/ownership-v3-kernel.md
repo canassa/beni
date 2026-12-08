@@ -2692,6 +2692,36 @@ paths:
   The answers are the ones the tests in pairs gave: every dump of the 2 314 ownership roots is the same,
   but where a group now settles and where a budget moved (research report 138 §3).
 
+  **The duplicate test leaves out the pairs that are apart before a look at them** (`Frame.shareWith`,
+  `Frame.shareEach`; #2567). In a group that is tested in pairs, an atom cost one unit for each atom of
+  its group, also where no pair of them could be one cell. Two sets of such pairs are known with no
+  comparison. First: with a selection of runs (`deriveLinear` with a callee's claim tests only a pair
+  with an answer of a function parameter), a pair counts only when one of its runs is selected. Where
+  no run is selected, the test answers no and counts no unit, not the lookup of each atom either.
+  Second: two atoms that were read last through two entries of one root that holds each cell once are
+  two cells (`via2Apart`, §4.4, *Two readings through a later root*). A group keeps the atoms of the
+  first such root among its atoms (its *part atoms*) apart from its other atoms, with the set of the
+  part atoms' entries (256 bits, by the low 8 bits of an entry). An atom of that root whose entry is
+  not in the set is compared with the other atoms only: one unit for each of them and one for the
+  set, which is at most the group. An atom whose entry is in the set, by its own entry or by another
+  with the same low bits, is compared with each atom of the group, as before. The atoms that are
+  still compared are compared in the same order, and a group of more than 32 atoms has its tables, as
+  before. No pair that is left out is one cell, so each answer is the answer as before, and no test
+  counts more units than before: a declaration that was judged is judged, and a limit can become the
+  verdict that the checker reaches with more room. A safe build runs the test of each atom against
+  each atom of its group again, for the first 16 sets of a module that have more than 64 atoms and
+  each 16th after them, and stops where the answer is another or the units are more
+  (`checkShareCuts`, §9); a set of at most 64 atoms is tested by every pair of runs, with the pairs
+  left out and without, and by tables (`checkShare`). The loop over a chain of states of #2567
+  (`loop t k = if k ≤ 0 then t else loop (step t) (k - 1)`, where `step` sends each constructor to
+  the next one) tests the answer of each round two times: once with a selection in which no run is
+  selected, and once where each run is an entry of the recursive call's result, which holds each cell
+  once. At 24 constructors of two lists each, the walks of `loop` need 2.04 million units where they
+  needed 2.57 million, and at 40, 7.96 million where they needed 11.78 million. A chain of 26
+  constructors of one list each is judged: its walks need 1.39 million units of the 1.66 million that
+  `loop` may do, where they needed 1.75 million. The rounds of such a loop are still as many as its
+  constructors, and each walks the body from nothing (#2567).
+
   **A question of an own cell's escape reads only the escape atoms at its root and entry** (`Frame.escIndex`,
   #2832). Where a frame publishes its contract (`finish`, `atomSrcsIn`), each own cell it names asks whether
   an escape of the frame holds it (`freshSrc`), and the answer is kept, by the cell's root, path, entry
@@ -3109,6 +3139,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | each kept read of an operand that a write did not mark (no atom at a root and entry of the written atoms) reaches none of them by the test that the write is spared (`atomsReach`, or each pair by `overlap` for a part of the written root), for the first 4 writes of a call that pass few locations and each 64th after them, up to 64 for a call; the check counts no work | `Frame.checkApartWrite` | §5, §8 |
 | each run of a root whose runs `runsReach` took in one step is an old name for the write in judgement by the test of one run (`runReaches`), for the first 64 such steps of a frame; the check reads the facts of the runs and counts no work | `Frame.checkRunsOld` | §5, §8 |
 | the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |
+| the duplicate test with the pairs that are apart left out (a selection with no selected run; an atom and the part atoms of its group at other entries of its root) answers what the test of each atom against each atom of its group answers, and counts no more units, for the first 16 sets of more than 64 atoms of a module and each 16th after them; the check counts no work | `Frame.checkShareCuts` | §4.4, §8 |
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
