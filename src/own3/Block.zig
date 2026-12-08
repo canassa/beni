@@ -80,8 +80,9 @@ pub const magic = "OWN3BLK\x00";
 /// every key, so a block is only ever read by the compiler that wrote it;
 /// the version is for a reader of the bytes. 2: the digest, and an entry's
 /// labels after those it shares with the entry before. 3: `Published.views`,
-/// and the calls that write a record argument. 4: `Contract.dup_at`.
-pub const version: u32 = 4;
+/// and the calls that write a record argument. 4: `Contract.dup_at`. 5:
+/// `Fn.ans_escapes_at`.
+pub const version: u32 = 5;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -724,6 +725,7 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         const g = fo orelse continue;
         const gn = offsets(p, g.arity, g.layouts, g.off) orelse return false;
         if (g.supply.len != gn or g.free.len != gn) return false;
+        if (g.ans_escapes_at.len != 0 and g.ans_escapes_at.len != (entriesOf(p, g.layouts[g.arity]) orelse return false)) return false;
     };
     for (c.res) |srcs| if (!srcsValid(p, c, srcs)) return false;
     for ([_][]const ?*const Contract.Fn{ c.fns, c.held }) |fs| for (fs) |fo| {

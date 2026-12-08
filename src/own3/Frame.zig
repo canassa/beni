@@ -296,6 +296,9 @@ const FnDraft = struct {
     called: bool = false,
     lost: bool = false,
     ans_escapes: bool = false,
+    /// The entries of its answer that escaped (`Fn.ans_escapes_at`), one
+    /// for each entry of `layouts[arity]`; empty until one does.
+    ans_escapes_at: []bool = &.{},
     rewrites: bool = false,
     /// A defect can run it (`Fn.defect`).
     defect: bool = false,
@@ -889,6 +892,13 @@ within_hosts_calls: std.ArrayList(u32) = .empty,
 /// opens (kernel §13 item 12, *A defect*, (d), *The ways in*; #2633).
 within_known_calls: std.ArrayList(u32) = .empty,
 within_own: std.ArrayList([2]u32) = .empty,
+/// The functions held below the frame's own parameters or captures that a
+/// call hands to a callee which runs them (`flowHeld`): the call, the
+/// callee's contract, its held location and the frame's draft. At such a
+/// use the function's answer is the draft's, since the draft holds what
+/// the callee hands it there (kernel §6 rule 2, *A function held in a
+/// value*, *Handed to a callee that runs it*).
+held_flows: std.ArrayList(HeldFlow) = .empty,
 /// Each point at which the walk runs one of the frame's own function
 /// parameters or hands it to a holder: the draft, the instruction, the time,
 /// and whether a call runs it within itself there (`runsWithin`). What
@@ -3733,7 +3743,15 @@ fn markAtoms(f: *Frame, atoms: []const Atom, flag: u8) Error!void {
             // The answer of a function parameter escapes: the contract says so,
             // and the caller that knows the function lets what it answers escape.
             .answer => if (flag & flag_e != 0) {
-                f.drafts.items[r.index].ans_escapes = true;
+                const dr = &f.drafts.items[r.index];
+                dr.ans_escapes = true;
+                // Which entry of the answer (`Fn.ans_escapes_at`).
+                const n = f.m.loc.layouts.items[dr.layouts[dr.arity]].len;
+                if (dr.ans_escapes_at.len != n) {
+                    dr.ans_escapes_at = try f.m.arena.alloc(bool, n);
+                    @memset(dr.ans_escapes_at, false);
+                }
+                if (x.e < n) dr.ans_escapes_at[x.e] = true else @memset(dr.ans_escapes_at, true);
             },
             .outside, .fresh => {},
         }
@@ -8048,7 +8066,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             }
         }
         const fnc = try m.arena.create(CMod.Fn);
-        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
+        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
         fnc.ans_own = dr.ans_own;
         fnc.receiver = dr.receiver;
         if (dr.held != none) {
@@ -8192,15 +8210,46 @@ fn answersOf(f: *Frame, v: Val, place: PlaceId) Error!?[]const CMod.Made {
                 cp.* = none;
                 continue;
             }
-            const n = f.nodes.items[cv];
-            if (n.tag != .ref or n.pos != none) return null;
-            const r = f.roots.items[n.a];
-            if ((r.kind != .param and r.kind != .capture) or n.b != r.path) return null;
+            // A version of a whole parameter or capture is that value with
+            // its cells' contents renewed, and a join of versions of one
+            // (the arms of a `case` that each renewed or shared it) is too:
+            // the capture is its handle, which the closure reads where it
+            // runs, and the caller reads the renewal off the contract
+            // (kernel §13 items 5 and 8; #2835). Answering the closure
+            // shares the handle in this frame, which makes a version, so
+            // without this no closure over a cell would be named.
+            const o = f.wholeOrigin(cv, 0) orelse return null;
+            const r = f.roots.items[o];
+            if (r.kind != .param and r.kind != .capture) return null;
             cp.* = r.index;
         }
         try out.append(m.arena, .{ .contract = code.contract, .inst = code.inst, .decl = code.decl, .own_params = code.own_params, .caps = caps });
     }
     return out.items;
+}
+
+/// The root that `v` is whole, at its own path (`answersOf`): a `ref` of
+/// the root or of a version of it, or a join whose every arm is one of the
+/// same root. Null for any other value; a join nested deeper than 8 is
+/// none (the pessimistic side: no fact).
+fn wholeOrigin(f: *Frame, v: Val, depth: u32) ?u32 {
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .ref => {
+            if (n.pos != none) return null;
+            const o = f.originOf(n.a);
+            if (n.b != f.roots.items[o].path) return null;
+            return o;
+        },
+        .join => {
+            // Each arm read is work (kernel §8); past the budget, no fact.
+            if (depth >= 8 or n.b == 0 or f.charge(n.b)) return null;
+            const o = f.wholeOrigin(f.lists.items[n.a], depth + 1) orelse return null;
+            for (1..n.b) |ki| if (f.wholeOrigin(f.lists.items[n.a + 2 * ki], depth + 1) != o) return null;
+            return o;
+        },
+        else => return null,
+    }
 }
 
 /// The function a callee whose contract is `c` answers (`Contract.answers`),
@@ -8956,6 +9005,23 @@ fn shareCopies(f: *Frame, root: u32, only: ?[]const u32, point: u32) Error!void 
     }
 }
 
+/// Each handle that a location of root `root` of no handle of its own holds
+/// (a closure that captured it, a value of a type variable) has another
+/// holder: the root, which reads the handle where it runs, so it holds
+/// whatever a later store puts in the cell (kernel §13 item 8, #2835).
+/// `shareCopies` covers the handle's own locations; `only` as there.
+fn shareHeld(f: *Frame, root: u32, only: ?[]const u32, point: u32) Error!void {
+    if (!f.cells_any) return;
+    const r = f.roots.items[root];
+    const es = f.m.loc.layoutEntries(r.layout);
+    for (es, 0..) |e, k| {
+        if (e.kind == .cell) continue;
+        if (only) |ks| if (std.mem.indexOfScalar(u32, ks, @intCast(k)) == null) continue;
+        const ent = f.rents.items[r.ent + k];
+        try f.shareAtoms(ent.start, ent.start + ent.len, point);
+    }
+}
+
 /// The handle at entry `e` of tracked root `o` has another holder (kernel
 /// §13): what its contents hold now escapes, since the other holder can read
 /// them at any later time, and from now on they hold `outside` too, since it
@@ -8994,8 +9060,16 @@ fn shareCell(f: *Frame, o: u32, e: u32, point: u32) Error!void {
 /// contents hold `outside` too (`rootLeaves`).
 fn cellResult(f: *Frame, root: u32, roots_before: usize, point: u32) Error!void {
     const r = f.roots.items[root];
-    if (!r.cells) return;
     const es = f.m.loc.layoutEntries(r.layout);
+    // A handle the answer holds at a location of no handle of its own (a
+    // closure that captured it, a value of a type variable) is held by the
+    // answer too: the closure reads the handle each time it runs, so the
+    // cell's later contents have that holder as well (kernel §13 item 8,
+    // #2835). A function the callee answers that a fact names is made in
+    // the frame instead (`madeVal`), and followed as the frame's own.
+    try f.shareHeld(root, null, point);
+    try f.flushShare();
+    if (!r.cells) return;
     var ok = true;
     for (es, 0..) |e, k| {
         if (e.kind != .cell) continue;
@@ -9327,6 +9401,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
         // A handle the call stored in the contents is held there as well as
         // where it was (`shareCopies`).
         try f.shareCopies(ver, xks.items, inst);
+        try f.shareHeld(ver, xks.items, inst);
         if (by_claim or ans_claim) {
             try f.deriveLinearSplit(ver, true, tested, split);
             try f.setLatest(t.o, try f.rootVal(ver));
@@ -12229,6 +12304,21 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const use: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .fnc = fnc, .j = @intCast(j), .args = args, .site = &site };
         try f.flow(args[j], &use);
     }
+    // The functions held below the frame's own parameters or captures that
+    // the callee runs where it holds them (kernel §6 rule 2, *A function
+    // held in a value*, *Handed to a callee that runs it*): what the callee
+    // hands them, this frame hands them.
+    for (0..c.flags.len) |i| if (c.heldAt(i)) |hf| {
+        const j = paramOfLoc(c, @intCast(i)) orelse continue;
+        if (j >= args.len) continue;
+        const use: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .fnc = hf, .j = j, .held = @intCast(i), .args = args, .site = &site };
+        const hv = try f.heldVal(args[j], c.layouts[j], @intCast(i - c.off[j]));
+        try f.flowHeldIn(hv, &use);
+        // The callee lets their answer escape (it sends it to a
+        // `Deferred`, a `Queue`, a function that keeps it): so does each
+        // answer of each function the argument holds there (`Fn.ans_escapes`).
+        if (hf.ans_escapes) try f.escapeAnswerAt(hv, &use, hf.ans_escapes_at);
+    };
     // The functions held below the arguments whose answers the callee hands
     // back to a writer (kernel §6 rule 2, *A function held in a value*).
     for (0..c.flags.len) |i| if (c.heldAt(i)) |hf| if (hf.ans_own) {
@@ -16214,14 +16304,74 @@ fn innerUse(f: *Frame, code: Code, j: u32, lf: *const CMod.Fn, up: *const Use) E
 /// this frame hands it. The contract of the frame says so, and the caller
 /// that knows the function judges it.
 fn flowOwn(f: *Frame, root: u32, use_in: *const Use) Error!void {
-    const m = f.m;
     var use = use_in.*;
     use.root = root;
+    return f.flowDraft(try f.draftOf(root, null), &use, false);
+}
+
+/// Each function held below the frame's own parameters or captures that
+/// `v` can be meets `use`, a callee's `held` use (`flowHeld`). Any
+/// other value met the `top` use where it went into the value, and its
+/// answer at the use is read off its contract or is the lost one
+/// (`answerOfHeld`).
+fn flowHeldIn(f: *Frame, v: Val, use: *const Use) Error!void {
+    if (v == v_none or v == v_outside) return;
+    if (f.tick()) return;
+    const n = f.nodes.items[v];
+    if (n.tag == .join) {
+        for (0..n.b) |ki| try f.flowHeldIn(f.lists.items[n.a + 2 * ki], use);
+        return;
+    }
+    if (try f.heldOf(v)) |h| try f.flowHeld(h, use);
+}
+
+/// The functions held at `h`, below one of the frame's own parameters or
+/// captures, meet the `held` use of a callee that runs them (kernel §6
+/// rule 2, *A function held in a value*, *Handed to a callee that runs
+/// it*). They are unknown code in all but their answer, as at a call of the
+/// frame's own (`callHeld`): what the use hands them escapes, as at
+/// unknown code (`flowUnknown`); a callee that hands their answer back to
+/// a writer is judged as before (`fnsAnswerOwn`, in `applyAt`). And what
+/// the use hands them, the frame hands them: it goes into their draft
+/// (`flowDraft`), whose answer is then their answer at the use
+/// (`answerOf`), as the frame's own function parameter's is.
+fn flowHeld(f: *Frame, h: HeldLoc, use_in: *const Use) Error!void {
+    if (use_in.kind == .top) return;
+    try f.escapeSupplies(use_in);
+    const di = try f.heldDraftOf(h);
+    var use = use_in.*;
+    use.di = di;
+    try f.flowDraft(di, &use, true);
+    const dr = f.drafts.items[di];
+    if (dr.lost or lostAt(&use) or dr.arity != use.fnc.arity) return;
+    const key: HeldFlow = .{ .inst = use.site.inst, .c = @intFromPtr(use.c), .i = use.held, .di = di };
+    for (f.held_flows.items) |x| if (std.meta.eql(x, key)) return;
+    try f.held_flows.append(f.gpa, key);
+}
+
+/// Whether `flowHeld` recorded the held use `use` of the functions held at
+/// `h`. It makes no draft: a draft that does not exist was flowed nowhere.
+fn heldFlowed(f: *Frame, use: *const Use, h: HeldLoc) bool {
+    if (use.kind != .call or use.held == none) return false;
+    const di: u32 = for (f.drafts.items, 0..) |dr, i| {
+        if (dr.root == h.root and dr.held == h.e) break @intCast(i);
+    } else return false;
+    const key: HeldFlow = .{ .inst = use.site.inst, .c = @intFromPtr(use.c), .i = use.held, .di = di };
+    _ = f.charge(f.held_flows.items.len);
+    for (f.held_flows.items) |x| if (std.meta.eql(x, key)) return true;
+    return false;
+}
+
+/// The draft `di` of the frame's own function, a parameter's or the
+/// functions held at a location below one (`unknown`), meets `use`: what
+/// the use hands it goes into the draft.
+fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
+    const m = f.m;
+    const use = use_p.*;
     // The draft of the frame's own function changes as the walk goes on
     // (`lost`, `called`, what it is handed): a judgment that read it is not
     // one that an equal use repeats (`flow`).
     f.ctx_floor = 0;
-    const di = try f.draftOf(root, null);
     const inst = use.site.inst;
     f.drafts.items[di].used = true;
     f.drafts.items[di].handed = true;
@@ -16237,7 +16387,7 @@ fn flowOwn(f: *Frame, root: u32, use_in: *const Use) Error!void {
     // §13 item 12, *A defect*, (d), *After such a call*; #2622).
     if (f.runs_on_window_known and runsWithin(&use) != null) f.drafts.items[di].runs_on = true;
     if (runsWithin(&use)) |cu| {
-        try f.noteRunsOnWithin(cu.site.inst, false);
+        try f.noteRunsOnWithin(cu.site.inst, unknown);
         // The call runs within it, in either order, this one and a
         // function the walk knows, or one it does not know, that can park
         // this fiber masked or lent (`within_known_calls`): the callee can
@@ -16260,11 +16410,11 @@ fn flowOwn(f: *Frame, root: u32, use_in: *const Use) Error!void {
         if (!forkedAt(&use)) f.drafts.items[di].not_forks = true;
         f.drafts.items[di].lost = true;
         if (use.kind != .top) try f.escapeSupplies(&use);
-        if (use.kind != .top and use.fnc.ans_own) f.drafts.items[di].ans_own = true;
+        if (use.kind != .top and use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
         return;
     }
     if (use.fnc.called) f.drafts.items[di].called = true;
-    if (use.fnc.ans_own) f.drafts.items[di].ans_own = true;
+    if (use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
     if (f.rewritesOf(&use)) f.drafts.items[di].rewrites = true;
     var labels: std.ArrayList(u64) = .empty;
     defer labels.deinit(f.gpa);
@@ -17438,8 +17588,10 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
     // calls of it hand it (`callHeld`), not what a use that is no call of
     // the frame hands it (a callback's parameter it reaches through a row):
     // there its answer is the lost one, which holds what the use hands it.
+    // A callee's `held` use that the frame flowed them to (`flowHeld`)
+    // put what it hands them in the draft too.
     if (use.kind != .top) if (try f.heldOf(v)) |h| {
-        if (!handsCells(use)) return f.ownAnswerDi(try f.heldDraftOf(h), use.fnc.layouts[use.fnc.arity], ae, st);
+        if (!handsCells(use) or f.heldFlowed(use, h)) return f.ownAnswerDi(try f.heldDraftOf(h), use.fnc.layouts[use.fnc.arity], ae, st);
         return f.heldLost(v, use, st, depth);
     };
     if (use.kind != .top and use.held != none) return f.heldLost(v, use, st, depth);
@@ -17847,6 +17999,19 @@ fn escapeAnswer(f: *Frame, v: Val, use: *const Use) Error!void {
     try f.noteEscape(start, use.site.inst);
 }
 
+/// `escapeAnswer` of the entries of the answer that `at` names
+/// (`Fn.ans_escapes_at`; empty: every entry).
+fn escapeAnswerAt(f: *Frame, v: Val, use: *const Use, at: []const bool) Error!void {
+    const n = f.m.loc.layouts.items[use.fnc.layouts[use.fnc.arity]].len;
+    if (at.len != n) return f.escapeAnswer(v, use);
+    const start: u32 = @intCast(f.atoms.items.len);
+    for (0..n) |ae| if (at[ae]) {
+        var st: SrcState = .{ .inst = use.site.inst, .whole = true };
+        try f.answerOf(v, use, @intCast(ae), &st, 0);
+    };
+    try f.noteEscape(start, use.site.inst);
+}
+
 /// Each value that `use` hands the function escapes: the function can keep it.
 fn escapeSupplies(f: *Frame, use: *const Use) Error!void {
     if (use.kind == .top) return;
@@ -17870,6 +18035,9 @@ fn draftOf(f: *Frame, root: u32, callee_inst: ?u32) Error!u32 {
 /// frame (kernel §6 rule 2, *A function held in a value*): the root and the
 /// entry of its layout.
 const HeldLoc = struct { root: u32, e: u32 };
+
+/// A use of a draft of held functions that `flowHeld` recorded (`held_flows`).
+const HeldFlow = struct { inst: u32, c: usize, i: u32, di: u32 };
 
 /// The location below a parameter or a capture that `v` reads, where it is
 /// one of a function type: a list's elements, a field, a constructor's
