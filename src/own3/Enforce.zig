@@ -563,6 +563,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .ranks = ctx.ins.ranks,
         .core = ctx.ins.core,
         .interner = &session.interner,
+        .graph = &session.graph,
     };
     const token = session.profile.begin();
     defer session.profile.end(tid, token, .ownership3_module, @backingInt(session.graph.moduleFile(m)), 0);
