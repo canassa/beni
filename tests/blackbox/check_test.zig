@@ -2734,6 +2734,60 @@ fn rowsOfReads(a: std.mem.Allocator, updates: u32, reads: u32) ![]const u8 {
     return out.items;
 }
 
+test "ownership v3: a field path that closures capture after an update of a local is read first" {
+    // `w` is a local of a `let`; `q` updates it, and two closures made after
+    // the update capture `w.f1`. The captured path is read where the update
+    // is, before its stores (kernel §6 rule 3, §11 item 10), so the update
+    // is accepted. The test that `w` is bound where the update runs
+    // (`boundBefore`) reads the place of two items of the block; no other
+    // test of the gates reached that branch before (#2769).
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Node
+        \\
+        \\
+        \\type alias R =
+        \\    f0 : Int
+        \\    f1 : Int
+        \\
+        \\
+        \\bump : R → R
+        \\bump r =
+        \\    { r
+        \\        | f0 = r.f0 + 1
+        \\    }
+        \\
+        \\
+        \\h : R, Int → Int
+        \\h p c =
+        \\    w = bump p
+        \\    q =
+        \\        { w
+        \\            | f1 = 7
+        \\        }
+        \\    g0 = λx → x + w.f1
+        \\    g1 = λx → x + w.f1
+        \\    q.f1 * 100 + g0 c + g1 c
+        \\
+        \\
+        \\main : Node.Program
+        \\main = Node.print (String.fromInt (h { f0 = 1, f1 = 2 } 3))
+        \\
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const want = [_][]const u8{
+        "11:5 update r: accepted param",
+        "18:9 call Main.bump p.f0=: accepted param",
+        "20:9 update w: accepted param",
+        "total 5: accepted 5 (fresh 2, call 0, param 3,",
+    };
+    for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
+        std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    };
+}
+
 test "ownership v3: the reads that are read first are placed in time linear in their number" {
     // 100 record updates of `p.a`, then 800 reads of `p.a.g0`: 80 000 rows
     // of a read that the lowering reads first. `hoistsApart` asked for each
