@@ -16216,7 +16216,14 @@ fn flowHeldIn(f: *Frame, v: Val, use: *const Use) Error!void {
         for (0..n.b) |ki| try f.flowHeldIn(f.lists.items[n.a + 2 * ki], use);
         return;
     }
-    if (try f.heldOf(v)) |h| try f.flowHeld(h, use);
+    if (try f.heldOf(v)) |h| return f.flowHeld(h, use);
+    // The frame's own function parameter or capture in the value (`{ run =
+    // cb }`): it met the `top` use where it went in, as a held one did, and
+    // the callee runs it here. What the use hands it, the frame hands it:
+    // into its draft, whose answer is its answer at the use (`answerOf`;
+    // kernel §6 rule 2, *Handed to a callee that runs it*).
+    const root = f.ownFnRoot(v);
+    if (f.isFnRoot(root)) try f.flowHeldDraft(try f.draftOf(root, null), use, false);
 }
 
 /// The functions held at `h`, below one of the frame's own parameters or
@@ -16230,14 +16237,24 @@ fn flowHeldIn(f: *Frame, v: Val, use: *const Use) Error!void {
 /// (`flowDraft`), whose answer is then their answer at the use
 /// (`answerOf`), as the frame's own function parameter's is.
 fn flowHeld(f: *Frame, h: HeldLoc, use_in: *const Use) Error!void {
+    return f.flowHeldDraft(try f.heldDraftOf(h), use_in, true);
+}
+
+/// `flowHeld` of the draft `di`: of the functions held at a location below
+/// a parameter or a capture, or of the frame's own function parameter or
+/// capture where a value holds it. `unknown` is `flowDraft`'s: the held
+/// functions are not the frame's to name; its own parameter or capture is,
+/// and a callee that hands its answer back to a writer asks the caller to
+/// judge it (`Fn.ans_own`), as at a direct use (`flowOwn`).
+fn flowHeldDraft(f: *Frame, di: u32, use_in: *const Use, unknown: bool) Error!void {
     if (use_in.kind == .top) return;
     try f.escapeSupplies(use_in);
-    const di = try f.heldDraftOf(h);
     var use = use_in.*;
     use.di = di;
-    try f.flowDraft(di, &use, true);
-    const dr = f.drafts.items[di];
-    if (dr.lost or lostAt(&use) or dr.arity != use.fnc.arity) return;
+    try f.flowDraft(di, &use, unknown);
+    // A lost draft, or a use the callee loses, still holds what the use
+    // hands (`flowDraft`): only another arity hands it nothing.
+    if (f.drafts.items[di].arity != use.fnc.arity) return;
     const key: HeldFlow = .{ .inst = use.site.inst, .c = @intFromPtr(use.c), .i = use.held, .di = di };
     for (f.held_flows.items) |x| if (std.meta.eql(x, key)) return;
     try f.held_flows.append(f.gpa, key);
@@ -16246,10 +16263,15 @@ fn flowHeld(f: *Frame, h: HeldLoc, use_in: *const Use) Error!void {
 /// Whether `flowHeld` recorded the held use `use` of the functions held at
 /// `h`. It makes no draft: a draft that does not exist was flowed nowhere.
 fn heldFlowed(f: *Frame, use: *const Use, h: HeldLoc) bool {
-    if (use.kind != .call or use.held == none) return false;
     const di: u32 = for (f.drafts.items, 0..) |dr, i| {
         if (dr.root == h.root and dr.held == h.e) break @intCast(i);
     } else return false;
+    return f.draftFlowed(use, di);
+}
+
+/// Whether `flowHeldDraft` recorded the held use `use` of the draft `di`.
+fn draftFlowed(f: *Frame, use: *const Use, di: u32) bool {
+    if (use.kind != .call or use.held == none) return false;
     const key: HeldFlow = .{ .inst = use.site.inst, .c = @intFromPtr(use.c), .i = use.held, .di = di };
     _ = f.charge(f.held_flows.items.len);
     for (f.held_flows.items) |x| if (std.meta.eql(x, key)) return true;
@@ -16260,7 +16282,6 @@ fn heldFlowed(f: *Frame, use: *const Use, h: HeldLoc) bool {
 /// functions held at a location below one (`unknown`), meets `use`: what
 /// the use hands it goes into the draft.
 fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
-    const m = f.m;
     const use = use_p.*;
     // The draft of the frame's own function changes as the walk goes on
     // (`lost`, `called`, what it is handed): a judgment that read it is not
@@ -16305,11 +16326,29 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         f.drafts.items[di].lost = true;
         if (use.kind != .top) try f.escapeSupplies(&use);
         if (use.kind != .top and use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
+        // What a use of the same arity hands the function goes into the
+        // draft all the same: the frame reads the function's answer at the
+        // use through the draft (`answerOf`, `answerOfParam`), and a
+        // caller reads it off the function's contract handed what the
+        // draft says. A draft that dropped it gave a caller an answer that
+        // holds nothing the use handed: a fresh cell where the function
+        // answers what it is handed (kernel §6 rule 2, *What a lost draft
+        // is handed*; `run/HeldRootInRecordLive`).
+        if (use.kind != .top and f.drafts.items[di].arity == use.fnc.arity) try f.draftSupply(di, &use);
         return;
     }
     if (use.fnc.called) f.drafts.items[di].called = true;
     if (use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
     if (f.rewritesOf(&use)) f.drafts.items[di].rewrites = true;
+    return f.draftSupply(di, &use);
+}
+
+/// What `use` hands the draft `di`'s function, at each slot of its
+/// parameters, goes into the draft's supply (`flowDraft`).
+fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
+    const m = f.m;
+    const use = use_p.*;
+    const inst = use.site.inst;
     var labels: std.ArrayList(u64) = .empty;
     defer labels.deinit(f.gpa);
     for (0..use.fnc.arity) |k| {
@@ -16317,6 +16356,12 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         for (cov, 0..) |fe, me| {
             const slot = f.drafts.items[di].off[k] + @as(u32, @intCast(me));
             if (fe >= Loc.all) {
+                // No entry of the use's type is there, and none can name a
+                // cell of this entry: a type with no object at the location
+                // (the function over `a`, the use over `Int`) hands no cell,
+                // as `slotsOf` reads it (kernel §3.4: what a cast put in a
+                // value of no location escaped where it was cast).
+                if (!try f.anyMeets(use.fnc.layouts[k], f.drafts.items[di].layouts[k], @intCast(me))) continue;
                 try f.supplyLost(di, slot, inst, &use);
                 continue;
             }
@@ -17440,8 +17485,15 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
     if (itself) {
         // The function in the location itself.
         if (level.code) |code| return f.answerOfCode(code, level, src.e, st, depth);
-        if (level.di != none) return f.ownAnswerDi(level.di, level.fnc.layouts[level.fnc.arity], src.e, st);
-        if (level.root != none) return f.ownAnswer(level.root, level.fnc.layouts[level.fnc.arity], src.e, st);
+        // A draft of another arity holds nothing the use hands (`flowDraft`).
+        if (level.di != none) {
+            if (f.drafts.items[level.di].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            return f.ownAnswerDi(level.di, level.fnc.layouts[level.fnc.arity], src.e, st);
+        }
+        if (level.root != none) {
+            if (f.drafts.items[try f.draftOf(level.root, null)].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            return f.ownAnswer(level.root, level.fnc.layouts[level.fnc.arity], src.e, st);
+        }
         return f.lostAnswer(level, st);
     }
     if (src.kind == .held) return f.answerOfHeld(level, src, st, depth);
@@ -17475,7 +17527,20 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
     }
     const root = f.ownFnRoot(v);
     // The frame's own function parameter answers through its own contract; anything else has no claim.
-    if (f.isFnRoot(root) and use.kind != .top) return f.ownAnswer(root, use.fnc.layouts[use.fnc.arity], ae, st);
+    if (f.isFnRoot(root) and use.kind != .top) {
+        // Reached through a value at a callee's `held` use (`{ run = cb }`):
+        // its draft holds what the use hands it only where the frame flowed
+        // it there (`flowHeldIn`); else the answer is the lost one, which
+        // holds what the use hands it (kernel §6 rule 2, *Handed to a callee
+        // that runs it*). Before, the draft's answer was read with none of
+        // it, a fresh cell where the function answers what it is handed
+        // (`run/HeldRootInRecordLive`).
+        const di = try f.draftOf(root, null);
+        if (use.held != none and handsCells(use) and !f.draftFlowed(use, di)) return f.heldLost(v, use, st, depth);
+        // A draft of another arity holds nothing the use hands (`flowDraft`).
+        if (f.drafts.items[di].arity != use.fnc.arity) return f.lostAnswer(use, st);
+        return f.ownAnswerDi(di, use.fnc.layouts[use.fnc.arity], ae, st);
+    }
     // So do the functions held below one of its parameters or captures
     // (kernel §6 rule 2, *A function held in a value*), where the use hands
     // them no cell. The draft of such a function holds what the frame's own

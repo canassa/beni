@@ -1,0 +1,8 @@
+# A function the frame holds as a capture or a parameter, put into a record, a nested record, a tuple, a join with a held function, a generic record or a value it keeps, and run by a callee, answers the list it is handed: each push of the answer writes the scenario's list, which it reads after, and is refused (ownership-v3-kernel.md §6 rule 2, *What a lost draft is handed*).
+66:12 list_still_used List.push
+76:12 list_still_used List.push
+86:10 list_still_used List.push
+96:10 list_still_used List.push
+106:12 list_still_used List.push
+114:12 list_still_used List.push
+128:12 list_still_used List.push
