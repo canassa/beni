@@ -10452,9 +10452,12 @@ read of the tuple's field, and the program order kept it (`run/SpecializeSummary
   same rule, and the edge links the two summaries. This is an induction on the moment at which
   a site first joins a var, and a cycle of edges cannot break it. One case is outside the
   induction: a source that goes `top` after it passed a site on. Its summary is dead and holds
-  nothing. That site escaped when the source went `top` (`makeTop`), and the var that took the
-  site is `top` too. A read through that var is anything, and an escaped site is ⊤, so no
-  fact is lost. Before, `feedSummary` folded such a site, because no source held it.
+  nothing. Two facts cover such a site, and the argument needs the two. The var that took the
+  site is `top` too, because `makeTop` sends `top` along every edge, whatever the filter. A read
+  through a `top` var is anything. The escape of the site does not give this: a summary has the
+  escape mark only of a site that it folds or that a link brings. And the site escaped when the
+  source went `top` (`makeTop`), so each fact kept for the site is ⊤. Thus no fact is lost.
+  Before, `feedSummary` folded such a site, because no source held it.
 - **`aliasSummary` also asks that `own` is empty**: the var took every site it holds along
   its one edge. "Every site it holds is one its source holds" is true for each var of a cycle,
   so it does not show that the source's summary folds the site.
@@ -10465,7 +10468,9 @@ most 1 500 nodes), it also checks the summaries after each of the two solves. Th
 var reads through must hold every site the var holds: the summary folds the site, or a summary
 that feeds it does. A dead summary is not checked, and an escaped site is not: these are the
 case outside the induction. The order check alone sees a lost site only when the two orders
-do not lose the same one.
+do not lose the same one. For each var, the check walks the summaries that feed the var's
+summary. Its cost is at most the number of vars times the number of summaries, and that is one
+more reason for the window.
 
 **Cost.** Measured 2026-12-08 on master `c6b5b67f67`, ReleaseFast, `--release --no-cache
 --jobs=1`, instructions in user mode, every output byte-identical, before → after. Conduit:
