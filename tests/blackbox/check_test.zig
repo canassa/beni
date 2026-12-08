@@ -2705,6 +2705,20 @@ test "ownership v3: the check of a shared run stops on no correct program" {
     }
 }
 
+/// A loop over a chain of `n` states (#2567): `step` sends each constructor
+/// to the next one, with a push onto its list, and `loop` takes `k` steps.
+fn chainOfStates(a: std.mem.Allocator, n: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype T\n");
+    for (0..n) |i| try out.print(a, "    {s} C{d} (List Int)\n", .{ if (i == 0) "=" else "|", i });
+    try out.appendSlice(a, "\n\nstep : T → T\nstep t =\n    case t of\n");
+    for (0..n) |i| try out.print(a, "        C{d} a →\n            C{d} (List.push a {d})\n\n", .{ i, (i + 1) % n, i });
+    try out.appendSlice(a, "\nloop : T, Int → T\nloop t k = if k ≤ 0 then t else loop (step t) (k - 1)\n\n\nsize : T → Int\nsize t =\n    case t of\n");
+    for (0..n) |i| try out.print(a, "        C{d} a →\n            List.length a\n\n", .{i});
+    try out.appendSlice(a, "\nmain : Node.Program\nmain = Node.print (String.fromInt (size (loop (C0 []) 5)))\n");
+    return out.items;
+}
+
 /// A record of `n` lists, `grow` that pushes onto each field in one update,
 /// and `main` that hands it a new record.
 fn recordOfLists(a: std.mem.Allocator, n: u32) ![]const u8 {
@@ -7873,6 +7887,27 @@ test "ownership v3: a record of 600 lists, each pushed by one update, is judged"
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1801: accepted 1801 (fresh 0, call 1200, param 601,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 1801: accepted 1801 (fresh 0, call 1200, param 601,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a loop over a chain of 26 states is judged" {
+    // #2567. The answer of `loop` can be its input after 0, 1, 2, … steps, so
+    // each round of its group learns one more constructor: 27 rounds, each
+    // with a larger draft contract. Each round tests the answer for one cell
+    // in two of its 26 runs two times, and each test cost a unit for each
+    // pair of atoms of one root and entry, though none could be one cell:
+    // one test has a selection in which no run is selected, and in the
+    // other each run is an entry of the recursive call's result, which
+    // holds each cell once. Those pairs are left out now (kernel §8): the
+    // walks of `loop` need 1.39 million units of the 1.66 million that it
+    // may do. Before, they needed 1.75 million, and the module was a limit.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 26));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 104: accepted 104 (fresh 26, call 0, param 78,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 104: accepted 104 (fresh 26, call 0, param 78,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
 }
