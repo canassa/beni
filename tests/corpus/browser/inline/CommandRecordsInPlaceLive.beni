@@ -9,11 +9,12 @@ import Tea
 
 
 type alias Box =
-    { n : Int }
+    n : Int
 
 
 type alias Model =
-    { a : Box, b : Box }
+    a : Box
+    b : Box
 
 
 type Msg

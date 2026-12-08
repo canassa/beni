@@ -9,11 +9,12 @@ import Tea
 
 
 type alias Row =
-    { id : Int, done : Bool }
+    id : Int
+    done : Bool
 
 
 type alias Model =
-    { rows : List Row }
+    rows : List Row
 
 
 type Msg
@@ -44,7 +45,9 @@ update msg model =
             ( model, Cmd.none )
 
         Add →
-            ( { model | rows = [ …model.rows, { id = List.length model.rows + 1, done = False } ] }, Cmd.none )
+            ( { model | rows = [ …model.rows, { id = List.length model.rows + 1, done = False } ] }
+            , Cmd.none
+            )
 
         Flip →
             ( { model | rows = List.map model.rows flip }, Cmd.none )

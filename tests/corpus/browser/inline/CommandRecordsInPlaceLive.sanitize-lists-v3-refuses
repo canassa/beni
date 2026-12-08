@@ -1,2 +1,2 @@
 # A command sends one record at two places of its message: the record is not update's own, so the write of its field in place is refused (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, fact 2).
-57:5 list_still_used entry
+58:5 list_still_used entry
