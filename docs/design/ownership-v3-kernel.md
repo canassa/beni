@@ -2929,11 +2929,11 @@ paths:
     in judgement). The loop's read counts what it counted; the result's first read of that entry
     counts a copy (1 unit and its atoms), and each later one as before. A copy counts less than the
     read that it stands for: a read of a part counts a call, a unit for each entry asked, a unit
-    for each entry found and a unit for each atom of a run, and gives at most 2 atoms for an entry
-    and the atoms of its run. A part with a location that its root's layout does not name is not
-    kept, and the result reads it as before: that read gives the atoms of each entry of the root
-    for one unit an entry. A safe build reads again at the first such copies of a frame and
-    compares the atoms and the count.
+    for each entry found and a unit for each atom of a run, and gives at most one atom for a slot
+    that the argument's own place does not have, 2 atoms for an entry, and the atoms of its run. A
+    part with a location that its root's layout does not name is not kept, and the result reads it
+    as before: that read gives the atoms of each entry of the root for one unit an entry. A safe
+    build reads again at the first such copies of a frame and compares the atoms and the count.
   - **Whether a layout holds a record's object is looked up** (`slotHeld`): the slots of each layout
     are indexed once in a frame (`SlotIndex`), and a question costs the depth of its label path, not a
     scan of the layout; safe builds compare the answer with the scan's for layouts of at most 256 entries.
