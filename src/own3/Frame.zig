@@ -633,6 +633,9 @@ slot_lost: bool = false,
 /// length of each store of `held_emptied` (`heldEmptied`).
 atoms_mark: u32 = 0,
 held_peak: [held_emptied.len]u32 = @splat(0),
+/// Safe builds: the length that each store counted at the test before
+/// (`heldGrew`).
+held_last: if (safety) [quiet_parts.len]u32 else void = if (safety) @splat(0) else {},
 uses: std.ArrayList(Read) = .empty,
 escapes: std.ArrayList(Escape) = .empty,
 /// The atoms of each escape, a run per `Escape`: a copy, so a run of `atoms` under construction can be compacted after it noted one.
@@ -968,7 +971,6 @@ pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32
     if (parent == null) {
         m.held_done = 0;
         m.held_new = 0;
-        m.held_seen = 0;
     }
     f.depth = if (parent) |p| p.depth + 1 else 0;
     f.no_eager = if (parent) |p| p.no_eager or p.markup_reads != null else !m.eager_ok or decl >= m.has_markup.len or m.has_markup[decl];
@@ -1043,10 +1045,11 @@ const held_every = 1 << 16;
 /// units, and at each `held_every` of them for each frame of the chain the
 /// walk's bytes are tested against their bound. The number is for the
 /// moment of the test only: the test reads the stores. A check that counts
-/// no work makes nothing that is kept (`loud`).
+/// no work makes nothing that is kept (`loud`): inside one, in any frame,
+/// nothing is counted and nothing is tested (`Loc.Table.no_fill`).
 fn heldNew(f: *Frame, bytes: usize) void {
     const m = f.m;
-    if (f.quiet_n != 0) return;
+    if (m.loc.no_fill != 0) return;
     // The list of atoms holds the atoms of a step too: it counts at the
     // largest length it has where the frame makes something, which is the
     // same moment in each build and at each count of units.
@@ -1060,7 +1063,7 @@ fn heldNew(f: *Frame, bytes: usize) void {
 /// them counts at its largest length from here on. A check that counts no
 /// work empties none that holds something (`loud`).
 fn heldEmptied(f: *Frame) void {
-    if (f.quiet_n != 0) return;
+    if (f.m.loc.no_fill != 0) return;
     inline for (held_emptied, 0..) |name, i| {
         const x = @field(f, name);
         const len: usize = if (@hasField(@TypeOf(x), "items")) x.items.len else x.count();
@@ -1080,15 +1083,32 @@ fn heldTest(f: *Frame) void {
     const m = f.m;
     m.held_new = 0;
     if (m.steps_over or m.held_over != 0) return;
-    const h = f.heldBytes();
     if (safety) {
-        if (h < m.held_seen) @panic("own3: the bytes that a walk holds got smaller (kernel §8)");
-        m.held_seen = h;
+        var at: ?*Frame = f;
+        while (at) |x| : (at = x.parent) x.heldGrew();
     }
+    const h = f.heldBytes();
     if (h <= Check.held_limit) return;
     m.held_over = h;
     m.steps_over = true;
     f.failed = true;
+}
+
+/// In safe builds: no store of the frame counts fewer elements than at the
+/// test before (kernel §9). So the bytes of a walk never get smaller, and
+/// the test at the end of the walk decides what each test decides. A store
+/// that a step empties is in `held_emptied`, and the step calls
+/// `heldEmptied` first.
+fn heldGrew(f: *Frame) void {
+    const parts = f.quietParts();
+    inline for (quiet_parts, 0..) |name, i| {
+        var len: usize = parts[i];
+        inline for (held_emptied, 0..) |e, k| {
+            if (comptime std.mem.eql(u8, name, e)) len = @max(len, f.held_peak[k]);
+        }
+        if (len < f.held_last[i]) std.debug.panic("own3: the store `{s}` of a frame counts fewer elements than at the test before (kernel §8)", .{name});
+        f.held_last[i] = @intCast(len);
+    }
 }
 
 /// The walk of the declaration ends: the last test of its bytes.
@@ -1126,21 +1146,23 @@ fn heldOwn(f: *const Frame) u64 {
 /// The bytes of this frame where it ends: its list of atoms counts at its
 /// last length too.
 fn heldOwnEnd(f: *Frame) u64 {
-    if (f.quiet_n == 0) f.atoms_mark = @max(f.atoms_mark, @as(u32, @intCast(f.atoms.items.len)));
+    if (f.m.loc.no_fill == 0) f.atoms_mark = @max(f.atoms_mark, @as(u32, @intCast(f.atoms.items.len)));
     return f.heldOwn();
 }
 
 test "the table of sizes of the bound of what a walk holds is the sizes of a 64-bit build" {
-    // A safe build adds a tag of at most 8 bytes to a bare union, so an
-    // element is at most that much larger than in the table. On a target
-    // of 4-byte pointers the elements are smaller, and the table stands.
+    // A safe build adds a tag of 8 bytes to the bare union in an element
+    // of `drafts` and of `answers`. On a target of 4-byte pointers some
+    // elements are smaller, and the table stands.
     if (@sizeOf(usize) != 8) return error.SkipZigTest;
     try std.testing.expectEqual(@as(usize, atom_bytes), @sizeOf(Atom));
     inline for (quiet_parts, 0..) |name, i| {
         const T = @FieldType(Frame, name);
         const size: usize = if (@hasField(T, "items")) @sizeOf(std.meta.Child(@FieldType(T, "items"))) else @sizeOf(T.KV);
-        if (size < held_sizes[i] or size > @as(usize, held_sizes[i]) + 8) {
-            std.debug.print("{s}: the table says {d} bytes, the build {d}\n", .{ name, held_sizes[i], size });
+        const tagged = comptime (std.mem.eql(u8, name, "drafts") or std.mem.eql(u8, name, "answers"));
+        const want: usize = @as(usize, held_sizes[i]) + (if (safety and tagged) @as(usize, 8) else 0);
+        if (size != want) {
+            std.debug.print("{s}: the table says {d} bytes, the build {d}\n", .{ name, want, size });
             return error.TestUnexpectedResult;
         }
     }

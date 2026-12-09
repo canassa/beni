@@ -302,8 +302,6 @@ pub const Mod = struct {
     /// test runs at each `Frame.held_every` of them, not at a count of units
     /// (kernel §8, *What a walk holds has a bound of its own*).
     held_new: u64 = 0,
-    /// Safe builds: the bytes at the test before. They never get smaller.
-    held_seen: u64 = 0,
     /// The set of atoms that `Frame.uniqueTail` keeps while it removes the
     /// repeats of a run: one table for the module, cleared for each run.
     uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
@@ -516,11 +514,11 @@ pub const Mod = struct {
     /// table itself, which the check may read and may not build
     /// (`Loc.Table.no_fill`). So a safe build reaches a release build's
     /// verdicts, its limits and budgets included.
-    pub const Quiet = struct { steps: u64, module_units: u64, loc_units: u64, over: bool, held_over: u64, held_new: u64, held_done: u64, held_seen: u64 };
+    pub const Quiet = struct { steps: u64, module_units: u64, loc_units: u64, over: bool, held_over: u64, held_new: u64, held_done: u64 };
 
     pub fn quiet(m: *Mod) Quiet {
         m.loc.no_fill += 1;
-        return .{ .steps = m.steps, .module_units = m.module_units, .loc_units = m.loc.units, .over = m.steps_over, .held_over = m.held_over, .held_new = m.held_new, .held_done = m.held_done, .held_seen = m.held_seen };
+        return .{ .steps = m.steps, .module_units = m.module_units, .loc_units = m.loc.units, .over = m.steps_over, .held_over = m.held_over, .held_new = m.held_new, .held_done = m.held_done };
     }
 
     pub fn loud(m: *Mod, q: Quiet) void {
@@ -531,7 +529,6 @@ pub const Mod = struct {
         m.held_over = q.held_over;
         m.held_new = q.held_new;
         m.held_done = q.held_done;
-        m.held_seen = q.held_seen;
         m.loc.no_fill -= 1;
     }
 
