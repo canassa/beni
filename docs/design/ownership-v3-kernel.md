@@ -2532,14 +2532,11 @@ paths:
   the read to `leavesOwn`. Each of the two counted a call, so each such read cost 64 units. Now `leaves`
   counts a call only where it does the read itself (a closure, a value of no claim). No answer
   changes, and each walk counts at most the units that it counted. **The bound of what a walk holds
-  still counts the call that the budget lost** (`Frame.heldTick`, `Mod.held_extra`): that bound is
-  the units of the walk and 2^20 (*What a walk holds grows no faster than the work it counts*,
-  below), and an item is not always a unit today: a root has an entry for each location of its
-  type, and a new list of a type of 2 000 locations is one call. So a walk that counts fewer units
-  has less room there, and its test, at each 512th call, runs at other moments. The adversarial
-  review of this change made both into programs that were judged and became a limit (600 empty
-  lists of a wide type after the chain). With the count kept, the test of held items runs at the
-  same calls against the same count as before, so each walk that was judged is judged. A record of 250 list fields that
+  does not read the units** (*What a walk holds has a bound of its own*, below; #2847), so a walk
+  that counts fewer units has the same room. Before #2847 that bound was the units that the walk
+  had counted and 2^20, and its test ran at each 512th call: the adversarial review of this change
+  made programs that were judged and became a limit with one call less for each read (600 empty
+  lists of a wide type after the chain). They are a test. A record of 250 list fields that
   goes through ten calls of a function that pushes onto each field (`init n ▷ step ▷ … ▷ step`) made
   15 500 such reads in the walk of the caller, 496 000 of its 2.90 million units, and passed its
   budget of 2.54 million; it needs 2.40 million now and is judged. The same chain with a name for
@@ -2791,20 +2788,32 @@ paths:
   110 MB each. The limits it meets are the pairs of a write and a later read (above), which are
   counted: depth 10 has 2 046 writes, each paired with the reads after it.
 
-  **What a walk holds grows no faster than the work it counts** (`Frame.heldItems`, #2599). Each
+  **What a walk holds has a bound of its own** (`Frame.heldItems`, `Frame.heldTest`; #2599, #2847). Each
   element of each list and map of the frame (`quiet_parts`: values, the arms and parts of joins and
   constructions, roots and their entries, atoms, reads, escapes, demands, contexts, memo entries), of
-  the frames it is in and of the frames of the walk that ended, is an **item**. At every 512th call
-  unit of the walk (`Frame.tick`, `held_every`: the test reads each store of each frame of the chain,
-  and at every unit it made a walk of lambdas nested 199 deep ten times slower) the walk holds at most as many items as the units its declaration has counted, and
-  `decl_floor`: an item is at least a unit. Past it the declaration is past its budget, and its limit
-  line says so ("the walk held `N` items …, more than the units of work it counted and 1048576"). A
+  the frames it is in and of the frames of the walk that ended, is an **item**. The walk of a
+  declaration holds at most as many items as the declaration's budget of units and `decl_floor`: a
+  number that is fixed when the walk begins. It is not the units that the walk has counted, so a
+  change of what a step counts changes no test of this bound, and the budget of work does not read
+  the items. *Before #2847 the bound was the units counted so far and `decl_floor`, with the reason
+  "an item is at least a unit". That is not so: a root has an entry for each location of its type,
+  and its run facts as many, with no unit for either, so an empty list of a type of 2 000 locations
+  is 4 000 items for one call. Each change that lowered the units of a walk took room from it, and
+  each change that removed a call moved the test, which ran at each 512th call.* The items are
+  counted where they are made, in a counter of their own (`Mod.held_new`): a new value is one, a new
+  root is one and one for each of its entries. At each 512 of them (`held_every`: the test reads
+  each store of each frame of the chain, and at every call it made a walk of lambdas nested 199
+  deep ten times slower), and when the walk of the declaration ends, the test compares the items
+  with the bound. Past it the declaration is past its budget, and its limit line says so ("the walk
+  held `N` items …, more than its bound of `B`"). A
   count of lengths, not of bytes, so it is the same on every target and at any `--jobs`. Over the 2 510
   ownership roots the most a walk holds is 0.21 of what it may (`platforms/browser`'s and
-  `tests/platforms/gpu`'s modules of `Gpu`); depth 8 of the shape above held 100 million items for 11
-  million units. It bounds what a walk holds to within what 512 call units make; a loop that makes items
-  with no call unit between them is bounded only by its own count. A mutation that adds 65 536
-  uncounted items to each join `reroot` makes ends in this limit in 0.4 s at 86 MB. So each builder of a structure that grows
+  `tests/platforms/gpu`'s modules of `Gpu`; measured with the bound of before #2847, which was
+  smaller); depth 8 of the shape above held 100 million items for 11
+  million units. The test bounds what a walk holds to within what 512 new values and root entries
+  make; a loop that makes other items with no new value between them is bounded by the test at the
+  end of the walk and by its own count. A mutation that adds 65 536
+  uncounted items to each join `reroot` makes ends in this limit. So each builder of a structure that grows
   with arms, joins, runs or renewals counts what it makes:
   - `joinCells`: each root and arm it joins, and each root it looks up among the keys;
   - `joinVal`: its callers count the arms (a `case`'s arms are evaluated, `projectJoin` is a call and
@@ -3003,8 +3012,8 @@ lists in its literals, **a module at most the sum over its declarations and its 
 than 2²⁷, and a build at most the sum over its modules**: linear in the size of the program and of the
 layouts its instructions walk, and at most 2²⁷ for any one module, whatever the shape of its types or the
 number of its declarations, and the same at any `--jobs` (a module's budget and its count depend on its own source
-and the contracts of its imports only). **What a walk holds is bounded the same way** (#2599): at
-most the units its declaration counted and 2²⁰ items, so at most 2²⁵ + 2²⁰ items for one walk.
+and the contracts of its imports only). **What a walk holds has a bound of its own** (#2599, #2847): at
+most the declaration's budget of units and 2²⁰ items, so at most 2²⁵ + 2²⁰ items for one walk.
 **A unit tracks time** (research report 135): over the 101
 programs of 307 measured (the shapes of research reports 130, 131, 134 and 135, the corpus programs
 nearest their budgets, and every fault folder of the sweeps) that do more than 5 million units, a unit
