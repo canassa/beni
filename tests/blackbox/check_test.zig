@@ -2791,8 +2791,11 @@ fn listsThroughCalls(a: std.mem.Allocator, n: u32, calls: u32) ![]const u8 {
 /// pipe, then binds `pad` numbers, `lists` empty lists of a type of 2 000
 /// locations, and `more` numbers (the adversarial review of #2746). Each
 /// empty list is a root with an entry for each location of its type, made in
-/// one call: a walk that holds many items for few units.
-fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists: u32, more: u32) ![]const u8 {
+/// one call: a walk that holds many items for few units. With `touches`,
+/// `h` also hands a new record to `touch` that many times: `touch` pushes
+/// onto each field and answers a number, so its result reads no location of
+/// its argument (the adversarial review of #2850).
+fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists: u32, more: u32, touches: u32) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(a, "import Node\n\n\ntype alias W =\n");
     for (0..nw) |i| try out.print(a, "    f{d} : List Int\n", .{i});
@@ -2802,12 +2805,23 @@ fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists
     for (0..nw) |i| try out.print(a, "    {s} f{d} = [ k ]\n", .{ if (i == 0) "{" else ",", i });
     try out.appendSlice(a, "    }\n\n\nstep : W → W\nstep w =\n    { w\n");
     for (0..nw) |i| try out.print(a, "        {s} f{d} = List.push w.f{d} 1\n", .{ if (i == 0) "|" else ",", i, i });
-    try out.appendSlice(a, "    }\n\n\nh : Int → Int\nh k =\n    w =\n        init k\n");
+    try out.appendSlice(a, "    }\n");
+    if (touches != 0) {
+        try out.appendSlice(a, "\n\ntouch : W → Int\ntouch w =\n");
+        for (0..nw) |i| try out.print(a, "    n{d} = List.length (List.push w.f{d} 2)\n", .{ i, i });
+        try out.appendSlice(a, "    ");
+        for (0..nw) |i| try out.print(a, "{s}n{d}", .{ if (i == 0) "" else " + ", i });
+        try out.appendSlice(a, "\n");
+    }
+    try out.appendSlice(a, "\n\nh : Int → Int\nh k =\n    w =\n        init k\n");
     for (0..calls) |_| try out.appendSlice(a, "            ▷ step\n");
+    for (0..touches) |i| try out.print(a, "    s{d} = touch (init k)\n", .{i});
     for (0..pad) |i| try out.print(a, "    t{d} = k\n", .{i});
     for (0..lists) |i| try out.print(a, "    a{d} : List Big\n    a{d} = []\n", .{ i, i });
     for (0..more) |i| try out.print(a, "    u{d} = k + {d}\n", .{ i, i });
-    try out.appendSlice(a, "    List.length w.f0 + k\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h 1))\n");
+    try out.appendSlice(a, "    List.length w.f0 + k");
+    for (0..touches) |i| try out.print(a, " + s{d}", .{i});
+    try out.appendSlice(a, "\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h 1))\n");
     return out.items;
 }
 
@@ -8004,6 +8018,27 @@ test "ownership v3: a loop over a chain of 26 states is judged" {
     }
 }
 
+test "ownership v3: a walk that holds many items is judged as before where the result of a call copies the write loop's read" {
+    // The adversarial review of #2850. `h` hands 20 new records of 60 lists
+    // to `touch`, which pushes onto each field and answers a number: the
+    // write loop of each call keeps what it read of each field for the
+    // call's result, and that result reads none of it. Each kept read is
+    // its atoms and one entry of the memo, held with no unit. Then `h`
+    // binds 381 empty lists of a type of 2 000 locations, which is the most
+    // that the bound of held items takes on this program (a walk holds no
+    // more items than its units and 2^20 while #2847 is open): with room
+    // for the atoms and not for the entry, the 1 200 entries made the walk
+    // a limit. It is judged, as before #2850.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try wideListsAfterPipe(w.arena.allocator(), 60, 0, 0, 381, 600, 20));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1321: accepted 1321 (fresh 0, call 1200, param 121,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 1321: accepted 1321 (fresh 0, call 1200, param 121,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
 test "ownership v3: a loop over a chain of 24 states of two lists is judged" {
     // #2850. Each round of the group of `loop` walks its body again, and the
     // part of a round that is the same in each round is the reads of the
@@ -8198,7 +8233,7 @@ test "ownership v3: a walk that holds many items is judged as before where a rea
     for (cases) |c| {
         var w = try World.init(testing.allocator, testing.io);
         defer w.deinit();
-        try w.write("Main.beni", try wideListsAfterPipe(w.arena.allocator(), c.nw, c.calls, c.pad, c.lists, c.more));
+        try w.write("Main.beni", try wideListsAfterPipe(w.arena.allocator(), c.nw, c.calls, c.pad, c.lists, c.more, 0));
         const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
         if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.want) == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
             std.debug.print("{d} lists through {d} calls: wanted `{s}` and no limit; exit {d}:\n{s}{s}\n", .{ c.nw, c.calls, c.want, r.exit_code, r.stdout, r.stderr });
