@@ -1927,15 +1927,22 @@ fn rootLeaves(f: *Frame, root: u32, path_in: u32, re: u32, out: *std.ArrayList(A
 /// The atoms of `v` at entry `e` of its own place's layout. True when one
 /// cell can be there twice (`leavesOwn`).
 fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
-    if (f.tick()) return false;
     const n = f.nodes.items[v];
+    // The read of a value of the walk is `leavesOwn`'s, and `leavesOwn`
+    // counts the call: the read of one location is one call (kernel §8),
+    // not one here and one there.
+    switch (n.tag) {
+        .ref, .built, .join => return f.leavesOwn(v, &.{e}, out),
+        .none, .fnref, .outside, .closure, .unknown, .later => {},
+    }
+    if (f.tick()) return false;
     switch (n.tag) {
         .none, .fnref => return false,
         .outside => {
             try out.append(f.gpa, outside_atom);
             return false;
         },
-        .ref, .built, .join => return f.leavesOwn(v, &.{e}, out),
+        .ref, .built, .join => unreachable,
         .closure, .unknown => {
             f.leaf_wide = true;
             if (try f.leafHit(v, &.{}, true, out)) |dup| return dup;
