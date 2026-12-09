@@ -2806,14 +2806,16 @@ paths:
   deep ten times slower), and when the walk of the declaration ends, the test compares the items
   with the bound. Past it the declaration is past its budget, and its limit line says so ("the walk
   held `N` items …, more than its bound of `B`"). A
-  count of lengths, not of bytes, so it is the same on every target and at any `--jobs`. Over the 2 510
-  ownership roots the most a walk holds is 0.21 of what it may (`platforms/browser`'s and
-  `tests/platforms/gpu`'s modules of `Gpu`; measured with the bound of before #2847, which was
-  smaller); depth 8 of the shape above held 100 million items for 11
+  count of lengths, not of bytes, so it is the same on every target and at any `--jobs`. Over the 3 046
+  ownership roots the most a walk holds is 0.26 of its bound (`platforms/browser`'s module
+  `Gpu.Engine`; 0.39 of the bound of before #2847); depth 8 of the shape above held 100 million items for 11
   million units. The test bounds what a walk holds to within 512 of these items; a loop that makes
   other items (a read, an escape, a memo entry) with no new value between them is bounded by its
-  own count of units and by the test at the end of the walk. A mutation that adds 65 536
-  uncounted items to each join `reroot` makes ends in this limit. So each builder of a structure that grows
+  own count of units and by the test at the end of the walk. A hand-made fault that adds 65 536
+  uncounted items to each join that `reroot` makes ends in this limit for nested arms of depth 10,
+  at 34.8 million items for a bound of 34.6 million and at 613 MB; at depth 9 the walk stays under
+  its bound, with 33 million items and 593 MB (the bound of before #2847 stopped it at 2 million
+  and 108 MB: the cost of a bound that does not read the units). So each builder of a structure that grows
   with arms, joins, runs or renewals counts what it makes:
   - `joinCells`: each root and arm it joins, and each root it looks up among the keys;
   - `joinVal`: its callers count the arms (a `case`'s arms are evaluated, `projectJoin` is a call and
