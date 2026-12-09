@@ -1495,6 +1495,34 @@ test "the v3 ownership check of reads that are read first is linear in their num
     try s.finish("v3 on reads that are read first", try s.eventRatio("H.beni", "H2.beni", 1_000, "ownership3_module", own));
 }
 
+// #2711: the writers of a cell run to a fixed point at each switch point
+// (`runWritersFix`), and between two runs the state of each cell is made
+// again (`cellAtoms`): the atoms of its latest version, each once, in one
+// order. A version that many runs made names each cell many times, and all
+// the atoms were sorted before the repeats went: 2 700 atoms for 60 that
+// differ at 20 fibers, three quarters of the instructions of the walk. The
+// repeats go first now. The walk spends its whole budget and ends as a
+// limit, so the time is that of one budget. Calibration (ReleaseFast, the
+// `ownership3_module` event of the file): before, 481 ms; after, 162 ms.
+// The bound is 300 ms.
+test "the v3 ownership check of fibers that write one cell does not sort the repeats of an atom" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("F.beni", try fibersOfOneCell(s.arena(), 20));
+    try s.finish("v3 on 20 fibers that turn the lists of one cell", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "F.beni" }, "F.beni", "ownership3_module", 300));
+}
+
+/// `n` fibers that each turn the two lists of one cell and push onto one
+/// of them (#2711).
+fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    r = Ref.make ( [ 0 ], [ 1 ] )\n");
+    for (0..n) |i| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.update r λ( a, b ) → ( b, List.push a {d} )\n", .{ i, i });
+    for (0..n) |i| try out.print(arena, "    Task.join f{d}\n", .{i});
+    try out.appendSlice(arena, "    case Ref.get r of\n        ( a, b ) →\n            List.length a + List.length b\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    return out.items;
+}
+
 /// One function with a chain of `updates` record updates of `p.a`, and then
 /// `reads` reads of `p.a.g0`: each read reaches each update and is read
 /// first, a row for each pair.
