@@ -2847,7 +2847,9 @@ paths:
     run is not turned: the sort's first step puts each group of 4 to 8 atoms in order
     (`std.sort.block`), so such a run costs it little, and a list of such runs (a falling
     sequence mixed with the atoms of a few keys) was slower with the turns; a turn of a run of 8
-    or 9 atoms is near to no gain. A safe build checks
+    or 9 atoms is near to no gain. Where the sort still runs (such a list of short runs, or a list
+    in reverse but for an atom, which is two rising runs after the turn) it is not linear, and no
+    unit counts it: 324 instructions an atom were measured on the second. A safe build checks
     the order of each list, and a unit test compares `orderByKey` with the sort alone.
   - **A projection of a construction of more than 16 parts is a lookup** (`Frame.builtPart`): its
     parts are indexed by step once in the frame, the first at each step, as the scan finds. The first
