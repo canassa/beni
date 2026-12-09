@@ -2791,7 +2791,9 @@ paths:
   **What a walk holds has a bound of its own** (`Frame.heldItems`, `Frame.heldTest`; #2599, #2847). Each
   element of each list and map of the frame (`quiet_parts`: values, the arms and parts of joins and
   constructions, roots and their entries, atoms, reads, escapes, demands, contexts, memo entries), of
-  the frames it is in and of the frames of the walk that ended, is an **item**. The walk of a
+  the frames it is in and of the frames of the walk that ended, is an **item**; the run facts of a
+  root are not (they are as many as its entries at most, and a walk makes most of them when it is
+  over, where the test of before #2847 never saw them). The walk of a
   declaration holds at most as many items as the declaration's budget of units and `decl_floor`: a
   number that is fixed when the walk begins. It is not the units that the walk has counted, so a
   change of what a step counts changes no test of this bound, and the budget of work does not read
@@ -2801,15 +2803,16 @@ paths:
   is 4 000 items for one call. Each change that lowered the units of a walk took room from it, and
   each change that removed a call moved the test, which ran at each 512th call.* The items are
   counted where they are made, in a counter of their own (`Mod.held_new`): a new value is one and
-  one for each of its arms or parts, a new root is one and one for each of its entries. At each 512 of them (`held_every`: the test reads
-  each store of each frame of the chain, and at every call it made a walk of lambdas nested 199
-  deep ten times slower), and when the walk of the declaration ends, the test compares the items
-  with the bound. Past it the declaration is past its budget, and its limit line says so ("the walk
+  one for each of its arms or parts, a new root is one and one for each of its entries. At each 512 of them for each frame of the
+  chain (`held_every`: the test reads each store of each frame of the chain; at every call it made
+  a walk of lambdas nested 199 deep ten times slower, and at each 512 items whatever the depth it
+  cost 3 % of a walk of 190 nested local functions that make 20 000 roots), and when the walk of
+  the declaration ends, the test compares the items with the bound. Past it the declaration is past its budget, and its limit line says so ("the walk
   held `N` items …, more than its bound of `B`"). A
   count of lengths, not of bytes, so it is the same on every target and at any `--jobs`. Over the 3 046
   ownership roots the most a walk holds is 0.26 of its bound (`platforms/browser`'s module
   `Gpu.Engine`; 0.39 of the bound of before #2847); depth 8 of the shape above held 100 million items for 11
-  million units. The test bounds what a walk holds to within 512 of these items; a loop that makes
+  million units. The test bounds what a walk holds to within 512 of these items for each frame of the chain; a loop that makes
   other items (a read, an escape, a memo entry) with no new value between them is bounded by its
   own count of units and by the test at the end of the walk. A hand-made fault that adds 65 536
   uncounted items to each join that `reroot` makes ends in this limit for nested arms of depth 10,

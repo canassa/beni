@@ -1022,7 +1022,10 @@ fn heldNew(f: *Frame, n: usize) void {
     const m = f.m;
     if (f.quiet_n != 0) return;
     m.held_new +|= @intCast(@min(n, std.math.maxInt(u32)));
-    if (m.held_new < held_every) return;
+    // The test reads each store of each frame of the chain: `held_every`
+    // new items for each of them, so that a test costs a new item about
+    // the same in a deep nest of lambdas.
+    if (m.held_new / held_every <= f.depth) return;
     f.heldTest();
 }
 
@@ -1048,8 +1051,18 @@ pub fn heldTest(f: *Frame) void {
 fn heldItems(f: *const Frame) u64 {
     var n: u64 = f.m.held_done;
     var at: ?*const Frame = f;
-    while (at) |x| : (at = x.parent) {
-        for (x.quietParts()) |k| n += k;
+    while (at) |x| : (at = x.parent) n += x.heldOwn();
+    return n;
+}
+
+/// The items of this frame alone. The run facts of its roots are not in
+/// the count: they are as many as the entries of the roots at most, which
+/// are counted, and a walk makes most of them at its end (`runFact`).
+fn heldOwn(f: *const Frame) u64 {
+    var n: u64 = 0;
+    const parts = f.quietParts();
+    inline for (quiet_parts, 0..) |name, i| {
+        if (!comptime std.mem.eql(u8, name, "run_facts")) n += parts[i];
     }
     return n;
 }
@@ -7791,9 +7804,7 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             }
             var child = try Frame.init(m, f, f.decl, true, mb.inst);
             // What the frame held stays in the walk's arena (`heldItems`).
-            defer for (child.quietParts()) |k| {
-                m.held_done += k;
-            };
+            defer m.held_done += child.heldOwn();
             child.own_params = @intCast(mb.params.len);
             if (child.depth > 200) {
                 f.failed = true;
