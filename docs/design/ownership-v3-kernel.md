@@ -2534,10 +2534,12 @@ paths:
   version that many runs made names each cell many times, and the state sorted every atom and
   then dropped the repeats: 60 fibers that each turn the two lists of one cell gave 4 600 atoms at
   a time, 75 of them different, and the sort was three quarters of the instructions of the walk,
-  where a unit counts each atom once. The repeats go first now, in one pass, and the sort is of
-  the atoms that stay. The state is the same list, and no unit moves. That walk spends its whole
-  budget and is a limit: it took 1.2 s on ReleaseFast and 7.3 s on the gates' compiler, and takes
-  0.46 s and 4.4 s.
+  where a unit counts each atom once. The repeats go first now, in one pass (a hash table of the
+  module, whose lookups are not counted: the atom's one unit stays), and the sort, the same stable
+  sort, is of the atoms that stay. The state is the same list, and no unit moves. That walk spends
+  its whole budget and is a limit: it took 1.2 s on ReleaseFast and 7.3 s on the gates' compiler,
+  and takes 0.46 s and 4.4 s. The state of a cell that fibers only read has no repeat; it comes
+  almost in order, which the stable sort merges cheaply, and it costs what it cost and the pass.
 - **A limit in the dump.** `dump --stage=ownership` counts each `limit` line of a module as one pending
   demand, in the module's `demands` line and in the `total` line, and keeps the `limits` line
   (`Enforce.writeReport`; #2567). The walk that passed the limit judged no write, and a build of the
