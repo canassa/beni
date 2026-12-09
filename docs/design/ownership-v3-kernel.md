@@ -2835,7 +2835,18 @@ paths:
     looked up costs a lookup and its group, and never more than the scan of the write it replaces; the
     index is not counted apart (it is linear in the write's atoms, each counted where it was made). The write of every slot of a record of n fields,
     against the n later reads of its fields, was n² pairs of atoms; so was a chain of writes, whose
-    write names every older name (§5.1).
+    write names every older name (§5.1). The groups are runs of the atoms in the order of root and
+    entry, and a sort that keeps the order of equal atoms makes them. **Before the sort, each run
+    of 8 atoms or more that come in the exact reverse of that order is turned where it is, and a
+    list that is in order by then is not sorted** (`Frame.orderByKey`, `turn_min`; #2711). Such a
+    run has no two atoms of one root and entry, so no two of them change places and the sort gives
+    the same list after the turns. The sort was not linear before: the writes of fibers that push
+    onto one list of a cell name their atoms newest first, whole or but for an atom or two, 1 400
+    atoms a write at 100 fibers, and the sort was three tenths of the instructions of that walk.
+    After the turns such a list is in order, or a few rising runs that the sort joins. A shorter
+    run is not turned: the sort's first step puts it in order, and a list of such runs (a falling
+    sequence mixed with the atoms of a few keys) was slower with the turns. A safe build checks
+    the order of each list, and a unit test compares `orderByKey` with the sort alone.
   - **A projection of a construction of more than 16 parts is a lookup** (`Frame.builtPart`): its
     parts are indexed by step once in the frame, the first at each step, as the scan finds. The first
     projection scans, as before (most constructions are projected once); the second costs the scan and
