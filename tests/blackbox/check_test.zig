@@ -2825,6 +2825,24 @@ fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists
     return out.items;
 }
 
+/// `make` answers a record of a value of a type that is recursive at
+/// another type (`Nest (a × a)` in `Nest a`) and of `n` cells. `run` takes
+/// two lists out of that value, below the level where the layout of the
+/// record stops, and hands each to `grow`, which writes its argument and
+/// answers it. So the argument is a part of a root with a location that the
+/// root's layout does not name, and a read of it gives each entry of the
+/// root: for each cell its own name and what any holder stores there, 2
+/// atoms for one unit (the adversarial review of #2850).
+fn wideRootWithUnnamedPart(a: std.mem.Allocator, n: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\n\n\ntype Nest a\n    = Flat a\n    | Deeper (Nest (a × a))\n\n\ntype alias Big =\n    n : Nest (List Int)\n");
+    for (0..n) |i| try out.print(a, "    c{d} : Ref (List Int)\n", .{i});
+    try out.appendSlice(a, "\n\nbuild : Int, a → Nest a\nbuild k x =\n    if k == 0 then\n        Flat x\n    else\n        Deeper (build (k - 1) ( x, x ))\n\n\nmake : Int → Big\nmake k =\n    { n = build 2 [ k ]\n");
+    for (0..n) |i| try out.print(a, "    , c{d} = Ref.make [ k ]\n", .{i});
+    try out.appendSlice(a, "    }\n\n\ngrow : List Int → List Int\ngrow xs = List.push xs 1\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    b = make 1\n    case b.n of\n        Deeper (Deeper (Flat ( ( a, _ ), ( _, d ) ))) →\n            List.length (grow a) + List.length (grow d) + List.length (Ref.get b.c0)\n\n        _ →\n            0\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    return out.items;
+}
+
 /// A record of `n` lists, `grow` that pushes onto each field in one update,
 /// and `main` that hands it a new record.
 fn recordOfLists(a: std.mem.Allocator, n: u32) ![]const u8 {
@@ -8035,6 +8053,32 @@ test "ownership v3: a walk that holds many items is judged as before where the r
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1321: accepted 1321 (fresh 0, call 1200, param 121,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 1321: accepted 1321 (fresh 0, call 1200, param 121,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a part that its root does not name is read again for the result of a call that writes it" {
+    // The adversarial review of #2850. The write loop of a call keeps what
+    // it read of an argument for the call's result, where the argument is a
+    // part of a root, and the result's first read counts a copy: 1 unit and
+    // its atoms. A copy counts less than a read, but for one read: a part
+    // with a location that its root's layout does not name gives each entry
+    // of the root for one unit an entry. Here the root is a record of 40
+    // cells and of a value whose type is recursive at another type; the two
+    // lists that `run` hands to `grow` are below the level where the
+    // record's layout stops. The read of each gives 245 atoms and more for
+    // a root of 123 entries, and counts about 160 units. That read is not
+    // kept: the result reads again, as before #2850, and the walk counts
+    // what it counted. The compiler of the gates checks the count of each
+    // first copy against a new read (`Frame.checkSeeded`), so it stops on
+    // this program if such a read is kept. The verdicts are the ones
+    // before #2850.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try wideRootWithUnnamedPart(w.arena.allocator(), 40));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2\ncause unknown 2\n") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 3: accepted 1 (…), pending 0, rejected 2`, `cause unknown 2` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
 }
