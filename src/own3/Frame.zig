@@ -14206,13 +14206,17 @@ fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
         // The first copy of a read that the write loop kept stands for the
         // read that the result made here before: it counts a copy, and
         // never more than that read counted. Each later copy is a copy of
-        // the result's own kept read, as before.
-        const counted: u64 = if (hit.seeded) @min(1 + @as(u64, hit.len), hit.read_units) else 1 + @as(u64, hit.len);
-        kept.seeded = false;
+        // the result's own kept read, as before. A check that counts no
+        // work makes no first copy: it changes nothing that a later step
+        // reads (kernel §9), so a safe build and a release build count the
+        // same (the second review pass of #2850).
+        const first = hit.seeded and f.quiet_n == 0;
+        const counted: u64 = if (first) @min(1 + @as(u64, hit.len), hit.read_units) else 1 + @as(u64, hit.len);
+        if (first) kept.seeded = false;
         _ = f.charge(counted);
         try f.atoms.appendSlice(f.gpa, f.paired_buf.items[hit.start..][0..hit.len]);
         if (hit.hit_all) f.hit_all = true;
-        if (hit.seeded) {
+        if (first) {
             // The read that this copy stands for counted `units` for the
             // bound of held items, at `ticks` calls.
             f.heldKept(hit.units -| counted, hit.ticks);
