@@ -1013,9 +1013,9 @@ fn charge(f: *const Frame, n: u64) bool {
 /// the walk that ended (`Check.Mod.held_done`).
 const held_every = 512;
 
-/// `n` items that the walk made where no unit counts each of them: a
-/// value, a root and its entries (kernel §8, *What a walk holds has a bound
-/// of its own*). They are counted here, apart from the units, and at each
+/// `n` items that the walk made: a value with its arms or parts, a root
+/// with its entries (kernel §8, *What a walk holds has a bound of its
+/// own*). They are counted here, apart from the units, and at each
 /// `held_every` of them the walk's items are tested against their bound.
 /// A check that counts no work makes none (`loud`).
 fn heldNew(f: *Frame, n: usize) void {
@@ -1128,7 +1128,13 @@ fn layoutLen(f: *Frame, place: PlaceId) Error!usize {
 
 fn node(f: *Frame, n: Node) Error!Val {
     try f.nodes.append(f.gpa, n);
-    f.heldNew(1);
+    // The value, and the arms or the parts that its maker appended for it
+    // (a join has a value and a context for each arm).
+    f.heldNew(1 + @as(usize, switch (n.tag) {
+        .join => 2 * n.b,
+        .built, .unknown => n.b,
+        .none, .outside, .fnref, .ref, .closure, .later => 0,
+    }));
     return @intCast(f.nodes.items.len - 1);
 }
 

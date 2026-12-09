@@ -2800,8 +2800,8 @@ paths:
   and its run facts as many, with no unit for either, so an empty list of a type of 2 000 locations
   is 4 000 items for one call. Each change that lowered the units of a walk took room from it, and
   each change that removed a call moved the test, which ran at each 512th call.* The items are
-  counted where they are made, in a counter of their own (`Mod.held_new`): a new value is one, a new
-  root is one and one for each of its entries. At each 512 of them (`held_every`: the test reads
+  counted where they are made, in a counter of their own (`Mod.held_new`): a new value is one and
+  one for each of its arms or parts, a new root is one and one for each of its entries. At each 512 of them (`held_every`: the test reads
   each store of each frame of the chain, and at every call it made a walk of lambdas nested 199
   deep ten times slower), and when the walk of the declaration ends, the test compares the items
   with the bound. Past it the declaration is past its budget, and its limit line says so ("the walk
@@ -2810,9 +2810,9 @@ paths:
   ownership roots the most a walk holds is 0.21 of what it may (`platforms/browser`'s and
   `tests/platforms/gpu`'s modules of `Gpu`; measured with the bound of before #2847, which was
   smaller); depth 8 of the shape above held 100 million items for 11
-  million units. The test bounds what a walk holds to within what 512 new values and root entries
-  make; a loop that makes other items with no new value between them is bounded by the test at the
-  end of the walk and by its own count. A mutation that adds 65 536
+  million units. The test bounds what a walk holds to within 512 of these items; a loop that makes
+  other items (a read, an escape, a memo entry) with no new value between them is bounded by its
+  own count of units and by the test at the end of the walk. A mutation that adds 65 536
   uncounted items to each join `reroot` makes ends in this limit. So each builder of a structure that grows
   with arms, joins, runs or renewals counts what it makes:
   - `joinCells`: each root and arm it joins, and each root it looks up among the keys;
