@@ -2705,6 +2705,22 @@ test "ownership v3: the check of a shared run stops on no correct program" {
     }
 }
 
+/// A record of `n` lists, `step` that pushes onto each field, and `go` that
+/// hands a new record through `calls` calls of `step` in a pipe (#2746).
+fn listsThroughCalls(a: std.mem.Allocator, n: u32, calls: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype alias W =\n");
+    for (0..n) |i| try out.print(a, "    f{d} : List Int\n", .{i});
+    try out.appendSlice(a, "\n\ninit : Int → W\ninit k =\n");
+    for (0..n) |i| try out.print(a, "    {s} f{d} = [ k ]\n", .{ if (i == 0) "{" else ",", i });
+    try out.appendSlice(a, "    }\n\n\nstep : W → W\nstep w =\n    { w\n");
+    for (0..n) |i| try out.print(a, "        {s} f{d} = List.push w.f{d} 1\n", .{ if (i == 0) "|" else ",", i, i });
+    try out.appendSlice(a, "    }\n\n\ngo : Int → W\ngo n =\n    init n\n");
+    for (0..calls) |_| try out.appendSlice(a, "        ▷ step\n");
+    try out.appendSlice(a, "\n\nmain : Node.Program\nmain = Node.print (String.fromInt (List.length (go 1).f0))\n");
+    return out.items;
+}
+
 /// A record of `n` lists, `grow` that pushes onto each field in one update,
 /// and `main` that hands it a new record.
 fn recordOfLists(a: std.mem.Allocator, n: u32) ![]const u8 {
@@ -7873,6 +7889,26 @@ test "ownership v3: a record of 600 lists, each pushed by one update, is judged"
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1801: accepted 1801 (fresh 0, call 1200, param 601,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 1801: accepted 1801 (fresh 0, call 1200, param 601,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a record of 230 lists through 10 calls in a pipe is judged" {
+    // #2746. `go` hands a new record through ten calls of `step`, which
+    // pushes onto each field, with no name for a version. Its walk reads the
+    // leaves of each location of the record many times, and each read of a
+    // location counted two calls: `leaves` counted one and handed the read
+    // to `leavesOwn`, which counted one more. The walk passed the 2.48
+    // million units that the pipe earns, and the module was a limit; the
+    // same chain with a name for each version earns more and was judged. A
+    // read of one location is one call now (kernel §8): the walk needs 2.20
+    // million units.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try listsThroughCalls(w.arena.allocator(), 230, 10));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 4831: accepted 4831 (fresh 0, call 4600, param 231,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 4831: accepted 4831 (fresh 0, call 4600, param 231,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
 }
