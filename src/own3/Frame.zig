@@ -3084,12 +3084,9 @@ fn indexWrite(f: *Frame, ws: []const Atom) Error!void {
     // most what the scan it replaces cost, so no budget moves toward a
     // limit (research report 145's review).
     try ix.sorted.appendSlice(f.gpa, ws);
-    std.mem.sort(Atom, ix.sorted.items, {}, struct {
-        fn lt(_: void, a: Atom, b: Atom) bool {
-            return a.root < b.root or (a.root == b.root and a.e < b.e);
-        }
-    }.lt);
     const xs = ix.sorted.items;
+    orderByKey(xs);
+    if (safety) for (xs[1..], xs[0 .. xs.len - 1]) |y, x| std.debug.assert(!keyLess({}, y, x));
     var i: usize = 0;
     while (i < xs.len) {
         var j = i;
@@ -3099,6 +3096,104 @@ fn indexWrite(f: *Frame, ws: []const Atom) Error!void {
     }
     ix.of = ws;
     ix.on = true;
+}
+
+/// The order of the index of a write: by root, then by entry.
+fn keyLess(_: void, a: Atom, b: Atom) bool {
+    return a.root < b.root or (a.root == b.root and a.e < b.e);
+}
+
+/// The fewest atoms of a run in reverse that `orderByKey` turns: a shorter
+/// run is what the first step of the sort puts in order by itself.
+const turn_min = 8;
+
+/// Put `xs`, the atoms of a write, in the order of its index (`keyLess`),
+/// the atoms of one root and entry in the order they came: the list that a
+/// sort which keeps the order of equal atoms gives. First each run of
+/// `turn_min` atoms or more that come in the exact reverse (each before
+/// the one in front of it, so no two of one root and entry) is turned
+/// where it is. No two atoms of one root and entry change places by that,
+/// so the sort gives the same list after it, and it is left out where the
+/// list is in order by then. The writes of fibers that push onto one list
+/// of a cell come in reverse, newest first, whole or but for an atom or
+/// two, and the sort of them was three tenths of the instructions of such
+/// a walk (#2711): after the turns the list is in order, or a few rising
+/// runs that the sort joins. A list of short runs (a falling sequence
+/// mixed with the atoms of a few keys) is sorted as it came: turns of two
+/// or three atoms only add work to it.
+fn orderByKey(xs: []Atom) void {
+    var in_order = true;
+    var i: usize = 0;
+    while (i < xs.len) {
+        var j = i + 1;
+        while (j < xs.len and keyLess({}, xs[j], xs[j - 1])) j += 1;
+        if (j - i >= turn_min) {
+            std.mem.reverse(Atom, xs[i..j]);
+        } else if (j - i > 1) in_order = false;
+        // The least atom of a turned run, or a run's one atom, against the
+        // atom in front of it.
+        if (i != 0 and keyLess({}, xs[i], xs[i - 1])) in_order = false;
+        i = j;
+    }
+    if (!in_order) std.mem.sort(Atom, xs, {}, keyLess);
+}
+
+test "the atoms of a write are put in the order of its index as a stable sort puts them" {
+    // Each list gives the root and entry of its atoms. `path` numbers the
+    // atoms, so two atoms of one root and entry differ and their order
+    // shows.
+    const K = [2]u32;
+    const rev = struct {
+        /// `n` keys of root `r` in reverse: entries `n - 1` to 0.
+        fn keys(comptime n: u32, comptime r: u32) [n]K {
+            var out: [n]K = undefined;
+            for (&out, 0..) |*k, i| k.* = .{ r, n - 1 - @as(u32, @intCast(i)) };
+            return out;
+        }
+    }.keys;
+    const lists = comptime [_][]const []const K{
+        // Short lists: no run is turned.
+        &.{&.{ .{ 1, 0 }, .{ 1, 1 }, .{ 1, 1 }, .{ 2, 0 }, .{ 2, 5 } }}, // in order, two atoms of one key
+        &.{&.{ .{ 3, 2 }, .{ 3, 1 }, .{ 2, 9 }, .{ 2, 0 }, .{ 1, 4 } }}, // in reverse
+        &.{&.{ .{ 3, 2 }, .{ 3, 1 }, .{ 3, 1 }, .{ 2, 0 }, .{ 1, 4 } }}, // in reverse, but two atoms of one key
+        &.{&.{ .{ 2, 0 }, .{ 1, 0 }, .{ 3, 0 }, .{ 1, 0 }, .{ 2, 0 } }}, // no order
+        &.{&.{ .{ 1, 0 }, .{ 1, 0 } }},
+        &.{&.{.{ 1, 0 }}},
+        &.{&.{}},
+        // One run in reverse: of `turn_min` atoms, of one fewer, of more.
+        &.{&rev(8, 1)},
+        &.{&rev(7, 1)},
+        &.{&rev(12, 1)},
+        // In reverse but for one atom: at the end, at the start, with the
+        // key of an atom of the run.
+        &.{ &rev(9, 1), &.{.{ 1, 20 }} },
+        &.{ &rev(9, 1), &.{.{ 1, 4 }} },
+        &.{ &.{.{ 1, 4 }}, &rev(9, 1) },
+        &.{ &.{.{ 0, 0 }}, &rev(9, 1) },
+        // Two runs in reverse: in order when both are turned, and not; the
+        // second begins with the key that the first ends with; a long run
+        // and a short one.
+        &.{ &rev(8, 1), &rev(8, 2) },
+        &.{ &rev(8, 2), &rev(8, 1) },
+        &.{ &rev(9, 1), &rev(9, 1) },
+        &.{ &rev(8, 1), &.{ .{ 1, 0 }, .{ 0, 5 }, .{ 0, 4 } } },
+        &.{ &.{ .{ 3, 1 }, .{ 3, 0 } }, &rev(10, 2), &.{ .{ 2, 3 }, .{ 2, 3 } } },
+        // A falling sequence mixed with the atoms of two keys.
+        &.{&.{ .{ 9, 1 }, .{ 3, 0 }, .{ 8, 1 }, .{ 2, 0 }, .{ 7, 1 }, .{ 3, 0 }, .{ 6, 1 }, .{ 2, 0 }, .{ 5, 1 }, .{ 3, 0 } }},
+    };
+    for (lists) |parts| {
+        var got: [24]Atom = undefined;
+        var want: [24]Atom = undefined;
+        var n: usize = 0;
+        for (parts) |keys| for (keys) |k| {
+            got[n] = .{ .root = k[0], .path = @intCast(n), .e = k[1] };
+            want[n] = got[n];
+            n += 1;
+        };
+        std.mem.sort(Atom, want[0..n], {}, keyLess);
+        orderByKey(got[0..n]);
+        try std.testing.expectEqualSlices(Atom, want[0..n], got[0..n]);
+    }
 }
 
 /// Whether `w` is the write that `w_ix` indexes.
