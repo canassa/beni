@@ -3103,8 +3103,10 @@ fn keyLess(_: void, a: Atom, b: Atom) bool {
     return a.root < b.root or (a.root == b.root and a.e < b.e);
 }
 
-/// The fewest atoms of a run in reverse that `orderByKey` turns: a shorter
-/// run is what the first step of the sort puts in order by itself.
+/// The fewest atoms of a run in reverse that `orderByKey` turns. The first
+/// step of the sort (`std.sort.block`) puts each group of 4 to 8 atoms in
+/// order, so a shorter run costs it little; a turn of a run of 8 or 9 atoms
+/// is near to no gain (the review of #2851).
 const turn_min = 8;
 
 /// Put `xs`, the atoms of a write, in the order of its index (`keyLess`),
