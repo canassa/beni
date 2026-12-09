@@ -2531,7 +2531,15 @@ paths:
   location of a value, and for a value of the walk (a part of a root, a construction, a join) it hands
   the read to `leavesOwn`. Each of the two counted a call, so each such read cost 64 units. Now `leaves`
   counts a call only where it does the read itself (a closure, a value of no claim). No answer
-  changes, and each walk counts at most the units that it counted. A record of 250 list fields that
+  changes, and each walk counts at most the units that it counted. **The bound of what a walk holds
+  still counts the call that the budget lost** (`Frame.heldTick`, `Mod.held_extra`): that bound is
+  the units of the walk and 2^20 (*What a walk holds grows no faster than the work it counts*,
+  below), and an item is not always a unit today: a root has an entry for each location of its
+  type, and a new list of a type of 2 000 locations is one call. So a walk that counts fewer units
+  has less room there, and its test, at each 512th call, runs at other moments. The adversarial
+  review of this change made both into programs that were judged and became a limit (600 empty
+  lists of a wide type after the chain). With the count kept, the test of held items runs at the
+  same calls against the same count as before, so each walk that was judged is judged. A record of 250 list fields that
   goes through ten calls of a function that pushes onto each field (`init n ▷ step ▷ … ▷ step`) made
   15 500 such reads in the walk of the caller, 496 000 of its 2.90 million units, and passed its
   budget of 2.54 million; it needs 2.40 million now and is judged. The same chain with a name for
