@@ -628,6 +628,11 @@ coarse_hit: bool = false,
 /// Set by `argEntries` when the location asked for is a record's field slot
 /// that the argument's own layout has no slot for (`slotsLost`).
 slot_lost: bool = false,
+/// The largest length of `atoms` at a moment when the frame made something
+/// that the bound of what a walk holds counts (`heldNew`), and the largest
+/// length of each store of `held_emptied` (`heldEmptied`).
+atoms_mark: u32 = 0,
+held_peak: [held_emptied.len]u32 = @splat(0),
 uses: std.ArrayList(Read) = .empty,
 escapes: std.ArrayList(Escape) = .empty,
 /// The atoms of each escape, a run per `Escape`: a copy, so a run of `atoms` under construction can be compacted after it noted one.
@@ -963,6 +968,7 @@ pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32
     if (parent == null) {
         m.held_done = 0;
         m.held_new = 0;
+        m.held_seen = 0;
     }
     f.depth = if (parent) |p| p.depth + 1 else 0;
     f.no_eager = if (parent) |p| p.no_eager or p.markup_reads != null else !m.eager_ok or decl >= m.has_markup.len or m.has_markup[decl];
@@ -1007,64 +1013,137 @@ fn charge(f: *const Frame, n: u64) bool {
     return m.steps_over;
 }
 
-/// The items the walk holds (kernel §8): each element of each list and
-/// map of `quiet_parts` (values, their arms and parts, atoms, memo
-/// entries), of this frame, of the frames it is in, and of the frames of
-/// the walk that ended (`Check.Mod.held_done`).
-const held_every = 512;
+/// The bytes of one element of each store of `quiet_parts`, in its order
+/// (kernel §8, *What a walk holds has a bound of its own*): the size in a
+/// 64-bit release build, written out. They are not `@sizeOf`: a pointer is
+/// 4 bytes in the playground's build, and a safe build adds a tag to the
+/// elements of `drafts` and `answers`, so the count would differ between
+/// two builds of one compiler. A test below pins the table.
+pub const held_sizes = [quiet_parts.len]u8{
+    20, 8,   4,  64, 12, 1,  40, 152, 40, 32, 16, 48, 12,
+    4,  104, 24, 88, 4,  40, 48, 4,   12, 12, 12, 12, 12,
+    56, 12,  8,  28, 20, 20, 8,  28,  48, 8,  48, 32, 32,
+    32, 12,  16, 16, 4,  8,  16, 8,   28, 24, 24, 48, 8,
+};
 
-/// `n` items that the walk made: a value with its arms or parts, a root
-/// with its entries (kernel §8, *What a walk holds has a bound of its
-/// own*). They are counted here, apart from the units, and at each
-/// `held_every` of them the walk's items are tested against their bound.
-/// A check that counts no work makes none (`loud`).
-fn heldNew(f: *Frame, n: usize) void {
+/// The bytes of one atom of the frame's list of atoms (`atoms`).
+const atom_bytes = 48;
+
+/// The stores of `quiet_parts` that a step of the walk empties again. Their
+/// memory stays, so each counts at its largest length (`heldEmptied`).
+const held_emptied = .{ "lists", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "cell_roots" };
+
+/// The new bytes between two tests of the bound, for each frame of the
+/// chain: the test reads each store of each frame of the chain.
+const held_every = 1 << 16;
+
+/// `bytes` that the walk made and keeps: a value with its arms or parts, a
+/// root with its entries, run facts, kept atoms (kernel §8, *What a walk
+/// holds has a bound of its own*). They are counted here, apart from the
+/// units, and at each `held_every` of them for each frame of the chain the
+/// walk's bytes are tested against their bound. The number is for the
+/// moment of the test only: the test reads the stores. A check that counts
+/// no work makes nothing that is kept (`loud`).
+fn heldNew(f: *Frame, bytes: usize) void {
     const m = f.m;
     if (f.quiet_n != 0) return;
-    m.held_new +|= @intCast(@min(n, std.math.maxInt(u32)));
-    // The test reads each store of each frame of the chain: `held_every`
-    // new items for each of them, so that a test costs a new item about
-    // the same in a deep nest of lambdas.
+    // The list of atoms holds the atoms of a step too: it counts at the
+    // largest length it has where the frame makes something, which is the
+    // same moment in each build and at each count of units.
+    f.atoms_mark = @max(f.atoms_mark, @as(u32, @intCast(f.atoms.items.len)));
+    m.held_new +|= bytes;
     if (m.held_new / held_every <= f.depth) return;
     f.heldTest();
 }
 
-/// The test of what the walk holds against its bound: the budget of the
-/// declaration and `decl_floor`, fixed when the walk began. It does not
-/// read the units that the walk has counted, so a change of what a step
-/// counts changes no answer of it (#2847). Past the bound the walk is past
-/// its budget, with a limit line of its own (`Check.budgetLine`). The test
-/// reads every store of every frame of the chain, so it runs at each
-/// `held_every` new items of `heldNew`, and once when the walk of the
-/// declaration ends.
-pub fn heldTest(f: *Frame) void {
+/// A step is about to empty one of the stores of `held_emptied`: each of
+/// them counts at its largest length from here on. A check that counts no
+/// work empties none that holds something (`loud`).
+fn heldEmptied(f: *Frame) void {
+    if (f.quiet_n != 0) return;
+    inline for (held_emptied, 0..) |name, i| {
+        const x = @field(f, name);
+        const len: usize = if (@hasField(@TypeOf(x), "items")) x.items.len else x.count();
+        f.held_peak[i] = @max(f.held_peak[i], @as(u32, @intCast(len)));
+    }
+}
+
+/// The test of what the walk holds against its bound, `Check.held_limit`
+/// bytes: one number for each walk. It does not read the units that the
+/// walk has counted nor its budget, so a change of what a step counts
+/// changes no answer of it (#2847). Past the bound the walk is past its
+/// budget, with a limit line of its own (`Check.budgetLine`). The bytes
+/// never get smaller in a walk, and `heldEnd` tests them when the walk
+/// ends: the tests at each `held_every` new bytes only stop a walk near
+/// its bound.
+fn heldTest(f: *Frame) void {
     const m = f.m;
     m.held_new = 0;
     if (m.steps_over or m.held_over != 0) return;
-    const h = f.heldItems();
-    if (h <= m.decl_limit +| Check.decl_floor) return;
+    const h = f.heldBytes();
+    if (safety) {
+        if (h < m.held_seen) @panic("own3: the bytes that a walk holds got smaller (kernel §8)");
+        m.held_seen = h;
+    }
+    if (h <= Check.held_limit) return;
     m.held_over = h;
     m.steps_over = true;
     f.failed = true;
 }
 
-fn heldItems(f: *const Frame) u64 {
+/// The walk of the declaration ends: the last test of its bytes.
+pub fn heldEnd(f: *Frame) void {
+    _ = f.heldOwnEnd();
+    f.heldTest();
+}
+
+/// The bytes that the walk holds (kernel §8): of this frame, of the frames
+/// it is in, and of the frames of the walk that ended
+/// (`Check.Mod.held_done`).
+fn heldBytes(f: *const Frame) u64 {
     var n: u64 = f.m.held_done;
     var at: ?*const Frame = f;
     while (at) |x| : (at = x.parent) n += x.heldOwn();
     return n;
 }
 
-/// The items of this frame alone. The run facts of its roots are not in
-/// the count: they are as many as the entries of the roots at most, which
-/// are counted, and a walk makes most of them at its end (`runFact`).
+/// The bytes of this frame alone: each element of each store of
+/// `quiet_parts` at its size of `held_sizes`, and its list of atoms at the
+/// mark of `heldNew`.
 fn heldOwn(f: *const Frame) u64 {
-    var n: u64 = 0;
+    var n: u64 = @as(u64, f.atoms_mark) * atom_bytes;
     const parts = f.quietParts();
     inline for (quiet_parts, 0..) |name, i| {
-        if (!comptime std.mem.eql(u8, name, "run_facts")) n += parts[i];
+        var len: u64 = parts[i];
+        inline for (held_emptied, 0..) |e, k| {
+            if (comptime std.mem.eql(u8, name, e)) len = @max(len, f.held_peak[k]);
+        }
+        n += len * held_sizes[i];
     }
     return n;
+}
+
+/// The bytes of this frame where it ends: its list of atoms counts at its
+/// last length too.
+fn heldOwnEnd(f: *Frame) u64 {
+    if (f.quiet_n == 0) f.atoms_mark = @max(f.atoms_mark, @as(u32, @intCast(f.atoms.items.len)));
+    return f.heldOwn();
+}
+
+test "the table of sizes of the bound of what a walk holds is the sizes of a 64-bit build" {
+    // A safe build adds a tag of at most 8 bytes to a bare union, so an
+    // element is at most that much larger than in the table. On a target
+    // of 4-byte pointers the elements are smaller, and the table stands.
+    if (@sizeOf(usize) != 8) return error.SkipZigTest;
+    try std.testing.expectEqual(@as(usize, atom_bytes), @sizeOf(Atom));
+    inline for (quiet_parts, 0..) |name, i| {
+        const T = @FieldType(Frame, name);
+        const size: usize = if (@hasField(T, "items")) @sizeOf(std.meta.Child(@FieldType(T, "items"))) else @sizeOf(T.KV);
+        if (size < held_sizes[i] or size > @as(usize, held_sizes[i]) + 8) {
+            std.debug.print("{s}: the table says {d} bytes, the build {d}\n", .{ name, held_sizes[i], size });
+            return error.TestUnexpectedResult;
+        }
+    }
 }
 
 fn giveUp(f: *Frame, inst: u32) Error!Val {
@@ -1142,8 +1221,8 @@ fn layoutLen(f: *Frame, place: PlaceId) Error!usize {
 fn node(f: *Frame, n: Node) Error!Val {
     try f.nodes.append(f.gpa, n);
     // The value, and the arms or the parts that its maker appended for it
-    // (a join has a value and a context for each arm).
-    f.heldNew(1 + @as(usize, switch (n.tag) {
+    // (a join has a value and a context for each arm): at most 8 bytes each.
+    f.heldNew(20 + 8 * @as(usize, switch (n.tag) {
         .join => 2 * n.b,
         .built, .unknown => n.b,
         .none, .outside, .fnref, .ref, .closure, .later => 0,
@@ -1217,7 +1296,7 @@ fn newRoot(f: *Frame, kind: RootKind, place: PlaceId, inst: u32) Error!u32 {
     }
     try f.roots.append(f.gpa, r);
     // A root has an entry for each location of its type, with no unit for it.
-    f.heldNew(1 + @as(usize, n));
+    f.heldNew(64 + 12 * @as(usize, n));
     return @intCast(f.roots.items.len - 1);
 }
 
@@ -1255,6 +1334,7 @@ fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: boo
         const at: u32 = @intCast(f.esc_atoms.items.len);
         try f.esc_atoms.append(f.gpa, a);
         try f.escapes.append(f.gpa, .{ .start = at, .len = 1, .point = point, .ctx = f.cur_ctx });
+        f.heldNew(atom_bytes);
     }
 }
 
@@ -2024,6 +2104,7 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
             if (f.finished and !f.m.steps_over and f.quiet_n == 0) {
                 const at: u32 = @intCast(f.whole_buf.items.len);
                 try f.whole_buf.appendSlice(f.gpa, out.items[start..]);
+                f.heldNew(atom_bytes * (out.items.len - start));
                 if (v >= f.whole_at.items.len) try f.whole_at.appendNTimes(f.gpa, .{ none, 0 }, f.nodes.items.len - f.whole_at.items.len);
                 f.whole_at.items[v] = .{ at, @intCast(out.items.len - start) };
             }
@@ -2063,6 +2144,7 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
     if (f.leaf_nest == 1) {
         // The value that the walk started at: no walk reaches it again.
         f.leaf_nest = 0;
+        f.heldEmptied();
         f.leaf_memo.clearRetainingCapacity();
         f.leaf_buf.clearRetainingCapacity();
         f.leaf_ks.clearRetainingCapacity();
@@ -2081,8 +2163,10 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
     try f.leaf_buf.appendSlice(f.gpa, out.items[start..]);
     try f.leaf_ks.appendSlice(f.gpa, ks);
     try f.leaf_memo.put(f.gpa, leafKeyOf(v, ks, all), hit);
+    f.heldNew(atom_bytes * @as(usize, hit.len));
     f.leaf_nest -= 1;
     if (f.leaf_nest == 0) {
+        f.heldEmptied();
         f.leaf_memo.clearRetainingCapacity();
         f.leaf_buf.clearRetainingCapacity();
         f.leaf_ks.clearRetainingCapacity();
@@ -3484,6 +3568,7 @@ fn readNoSlots(f: *Frame, v: Val, point: u32) Error!void {
         try f.lists.append(f.gpa, @intCast(k));
     }
     if (all) {
+        f.heldEmptied();
         f.lists.shrinkRetainingCapacity(start);
         return f.readAll(v, point);
     }
@@ -3935,6 +4020,7 @@ fn escapeOnly(f: *Frame, start: u32, point: u32) Error!void {
     }
     const len: u32 = @intCast(f.esc_atoms.items.len - at);
     try f.escapes.append(f.gpa, .{ .start = at, .len = len, .point = point, .ctx = f.cur_ctx });
+    f.heldNew(atom_bytes * @as(usize, len));
 }
 
 /// Set `flag` on the parameter location that atom `a` is, or was taken
@@ -4000,7 +4086,11 @@ const RunFact = struct { marked: u8 = 0, ground: u8 = 0, seen: u32 = 0, old: u32
 /// of the walk. The pointer holds until the next call.
 fn runFact(f: *Frame, a: Atom) Error!*RunFact {
     const i = f.roots.items[a.root].ent + a.e;
-    if (i >= f.run_facts.items.len) try f.run_facts.appendNTimes(f.gpa, .{}, f.rents.items.len - f.run_facts.items.len);
+    if (i >= f.run_facts.items.len) {
+        const more = f.rents.items.len - f.run_facts.items.len;
+        try f.run_facts.appendNTimes(f.gpa, .{}, more);
+        f.heldNew(12 * more);
+    }
     return &f.run_facts.items[i];
 }
 
@@ -4677,6 +4767,8 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         f.atoms.shrinkRetainingCapacity(k);
     }
     const wn: u32 = @intCast(f.atoms.items.len - w);
+    // The atoms of a demand stay in the list of atoms.
+    f.heldNew(atom_bytes * @as(usize, wn));
     var token_inst = in.point;
     if (in.op == .call and in.callee_inst != none) token_inst = in.callee_inst;
     if (f.chain_root != none and in.op != .supply) token_inst = f.chain_root;
@@ -7104,6 +7196,7 @@ fn listOf(f: *Frame, place: PlaceId, inst: u32, elems: []const Val, spreads: []c
                 try f.uniqueTail(&f.atoms, start);
                 // One cell at two places of the storage: its parts are not apart (`leavesOwn`).
                 f.rents.items[r.ent + e] = .{ .kind = .derived, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+                f.heldNew(atom_bytes * (f.atoms.items.len - start));
                 continue;
             }
             const start: u32 = @intCast(f.atoms.items.len);
@@ -7112,6 +7205,7 @@ fn listOf(f: *Frame, place: PlaceId, inst: u32, elems: []const Val, spreads: []c
             for (f.atoms.items[start..]) |*a| a.dead = f.timeOf(inst);
             try f.uniqueTail(&f.atoms, start);
             f.rents.items[r.ent + e] = .{ .kind = .version, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+            f.heldNew(atom_bytes * (f.atoms.items.len - start));
             f.checkOldNames(start, true, true);
             continue;
         }
@@ -7139,6 +7233,7 @@ fn listOf(f: *Frame, place: PlaceId, inst: u32, elems: []const Val, spreads: []c
         // One cell at two places of the location: it keeps what it holds,
         // and its parts are not apart (kernel §4.4).
         f.rents.items[r.ent + e] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+        f.heldNew(atom_bytes * (f.atoms.items.len - start));
     }
     try f.deriveLinear(root, null, &.{});
     // A handle among the elements is held by the list too (kernel §13).
@@ -7393,6 +7488,7 @@ fn recordOf(f: *Frame, place: PlaceId, kids: []const Kid, inst: u32, base: Val) 
         for (f.atoms.items[start..]) |*a| a.dead = f.timeOf(inst);
         try f.uniqueTail(&f.atoms, start);
         f.rents.items[r.ent + e] = .{ .kind = .version, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+        f.heldNew(atom_bytes * (f.atoms.items.len - start));
         f.checkOldNames(start, true, true);
     }
     try f.deriveLinear(root, null, &.{});
@@ -7803,8 +7899,8 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
                 return vals;
             }
             var child = try Frame.init(m, f, f.decl, true, mb.inst);
-            // What the frame held stays in the walk's arena (`heldItems`).
-            defer m.held_done += child.heldOwn();
+            // What the frame held stays in the walk's arena (`heldBytes`).
+            defer m.held_done += child.heldOwnEnd();
             child.own_params = @intCast(mb.params.len);
             if (child.depth > 200) {
                 f.failed = true;
@@ -9146,6 +9242,7 @@ fn versionOf(f: *Frame, o: u32, cur: Val, inst: u32) Error!u32 {
         const dup = try f.leavesAs(cur, place, @intCast(k), &f.atoms);
         try f.uniqueTail(&f.atoms, start);
         f.rents.items[ent0 + k] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !e.single and (dup or f.curTwice(cur, @intCast(k))) };
+        f.heldNew(atom_bytes * (f.atoms.items.len - start));
     }
     return v;
 }
@@ -9290,6 +9387,7 @@ fn shareCell(f: *Frame, o: u32, e: u32, point: u32) Error!void {
         try f.atoms.appendSlice(f.gpa, olds);
         try f.atoms.append(f.gpa, outside_atom);
         f.rents.items[ent0 + k] = .{ .kind = .alias, .start = at, .len = @intCast(f.atoms.items.len - at), .twice = old.twice };
+        f.heldNew(atom_bytes * (f.atoms.items.len - at));
     }
     try f.finishVersion(o, v);
 }
@@ -9594,6 +9692,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
             if (!strong or (maybe and !selfRenew(c, j, cr))) _ = try f.leavesAs(v, r.place, k, &f.atoms);
             try f.uniqueTail(&f.atoms, start);
             f.rents.items[ent0 + k] = .{ .kind = if (st.written) .version else .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xes[k].single and (st.twice or !strong or f.curTwice(v, k)) };
+            f.heldNew(atom_bytes * (f.atoms.items.len - start));
             if (st.written) f.checkOldNames(start, st.olds, false);
         }
         // Two entries of the version at one wide location of the callee (a
@@ -10285,6 +10384,7 @@ fn saveCells(f: *Frame) Error!?[]const [2]u32 {
 /// The latest versions `saveCells` saved, again.
 fn restoreCells(f: *Frame, saved: []const [2]u32) Error!void {
     for (f.cell_roots.items) |o| f.roots.items[o].latest = none;
+    f.heldEmptied();
     f.cell_roots.clearRetainingCapacity();
     for (saved) |x| {
         f.roots.items[x[0]].latest = x[1];
@@ -12745,6 +12845,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             try f.lostAnswer(&base, &st);
             try f.uniqueTail(&f.atoms, start);
             f.rents.items[ent0 + e] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !es[e].single };
+            f.heldNew(atom_bytes * (f.atoms.items.len - start));
             has_answer[e] = true;
             continue;
         }
@@ -12802,6 +12903,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const tainted = !args_apart and (!dups_known or f.holdsDuplicated(f.atoms.items[start..], dups.items));
         const twice = !single and (st.twice or (tainted and (sources > 1 or (answers and st.handed))));
         f.rents.items[ent0 + e] = .{ .kind = kind, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = twice };
+        f.heldNew(atom_bytes * (f.atoms.items.len - start));
         if (kind == .version) f.checkOldNames(start, st.olds, false);
         // An entry that can hold such a cell is tested by its atoms, as an
         // answer's is: the callee's claim does not cover it.
@@ -14596,6 +14698,7 @@ fn flow(f: *Frame, v: Val, use: *const Use) Error!void {
         try f.flow_memo.put(f.gpa, key, .{ at, @intCast(use.args.len) });
     }
     if (f.flow_active.items.len == 0) {
+        f.heldEmptied();
         f.flow_memo.clearRetainingCapacity();
         f.flow_args.clearRetainingCapacity();
     }
