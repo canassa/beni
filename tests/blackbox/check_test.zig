@@ -2760,6 +2760,46 @@ fn expectVerdicts(w: *World, src: []const u8, want: []const []const u8) !void {
     };
 }
 
+/// A record of `n` lists, `step` that pushes onto each field, and `go` that
+/// hands a new record through `calls` calls of `step` in a pipe (#2746).
+fn listsThroughCalls(a: std.mem.Allocator, n: u32, calls: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype alias W =\n");
+    for (0..n) |i| try out.print(a, "    f{d} : List Int\n", .{i});
+    try out.appendSlice(a, "\n\ninit : Int → W\ninit k =\n");
+    for (0..n) |i| try out.print(a, "    {s} f{d} = [ k ]\n", .{ if (i == 0) "{" else ",", i });
+    try out.appendSlice(a, "    }\n\n\nstep : W → W\nstep w =\n    { w\n");
+    for (0..n) |i| try out.print(a, "        {s} f{d} = List.push w.f{d} 1\n", .{ if (i == 0) "|" else ",", i, i });
+    try out.appendSlice(a, "    }\n\n\ngo : Int → W\ngo n =\n    init n\n");
+    for (0..calls) |_| try out.appendSlice(a, "        ▷ step\n");
+    try out.appendSlice(a, "\n\nmain : Node.Program\nmain = Node.print (String.fromInt (List.length (go 1).f0))\n");
+    return out.items;
+}
+
+/// `h` hands a record of `nw` lists through `calls` calls of `step` in a
+/// pipe, then binds `pad` numbers, `lists` empty lists of a type of 2 000
+/// locations, and `more` numbers (the adversarial review of #2746). Each
+/// empty list is a root with an entry for each location of its type, made in
+/// one call: a walk that holds many items for few units.
+fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists: u32, more: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype alias W =\n");
+    for (0..nw) |i| try out.print(a, "    f{d} : List Int\n", .{i});
+    try out.appendSlice(a, "\n\ntype alias BigR =\n");
+    for (0..1000) |i| try out.print(a, "    b{d} : List Int\n", .{i});
+    try out.appendSlice(a, "\n\ntype Big\n    = Big BigR\n\n\ninit : Int → W\ninit k =\n");
+    for (0..nw) |i| try out.print(a, "    {s} f{d} = [ k ]\n", .{ if (i == 0) "{" else ",", i });
+    try out.appendSlice(a, "    }\n\n\nstep : W → W\nstep w =\n    { w\n");
+    for (0..nw) |i| try out.print(a, "        {s} f{d} = List.push w.f{d} 1\n", .{ if (i == 0) "|" else ",", i, i });
+    try out.appendSlice(a, "    }\n\n\nh : Int → Int\nh k =\n    w =\n        init k\n");
+    for (0..calls) |_| try out.appendSlice(a, "            ▷ step\n");
+    for (0..pad) |i| try out.print(a, "    t{d} = k\n", .{i});
+    for (0..lists) |i| try out.print(a, "    a{d} : List Big\n    a{d} = []\n", .{ i, i });
+    for (0..more) |i| try out.print(a, "    u{d} = k + {d}\n", .{ i, i });
+    try out.appendSlice(a, "    List.length w.f0 + k\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h 1))\n");
+    return out.items;
+}
+
 /// A record of `n` lists, `grow` that pushes onto each field in one update,
 /// and `main` that hands it a new record.
 fn recordOfLists(a: std.mem.Allocator, n: u32) ![]const u8 {
@@ -8086,6 +8126,54 @@ test "ownership v3: one cell in two fields is found where two atoms were read th
         "call Main.growPat r1.f0: rejected disjoint: another operand of the same operation reaches it",
         "call Main.growPat r1.f6: rejected disjoint: another operand of the same operation reaches it",
     });
+}
+
+test "ownership v3: a record of 230 lists through 10 calls in a pipe is judged" {
+    // #2746. `go` hands a new record through ten calls of `step`, which
+    // pushes onto each field, with no name for a version. Its walk reads the
+    // leaves of each location of the record many times, and each read of a
+    // location counted two calls: `leaves` counted one and handed the read
+    // to `leavesOwn`, which counted one more. The walk passed the 2.48
+    // million units that the pipe earns, and the module was a limit; the
+    // same chain with a name for each version earns more and was judged. A
+    // read of one location is one call now (kernel §8): the walk needs 2.20
+    // million units.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try listsThroughCalls(w.arena.allocator(), 230, 10));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 4831: accepted 4831 (fresh 0, call 4600, param 231,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 4831: accepted 4831 (fresh 0, call 4600, param 231,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a walk that holds many items is judged as before where a read of a location counts one call" {
+    // The adversarial review of #2746. A walk may hold no more items than
+    // its units and 2^20 (kernel §8), tested at each 512th call. Each of the
+    // 600 empty lists of `h` is a root with an entry for each of the 2 000
+    // locations of its type, for one call: 2.4 million items in all. The
+    // read of one location's leaves counts one call for the budget now, not
+    // two, so `h` counts fewer units. The bound of held items still counts
+    // the call that the budget lost (`Frame.heldTick`); else the walk has
+    // less room there, and its test runs at other calls. Both programs are
+    // judged, as before #2746. In the first, the chain is large (230 lists,
+    // 8 calls) and the walk lost half of its units. In the second, the
+    // chain is small and only the calls at which the test runs moved.
+    const cases = [_]struct { nw: u32, calls: u32, pad: u32, lists: u32, more: u32, want: []const u8 }{
+        .{ .nw = 230, .calls = 8, .pad = 0, .lists = 600, .more = 600, .want = "total 3911: accepted 3911 (fresh 0, call 3680, param 231," },
+        .{ .nw = 6, .calls = 3, .pad = 224, .lists = 600, .more = 0, .want = "total 43: accepted 43 (fresh 0, call 36, param 7," },
+    };
+    for (cases) |c| {
+        var w = try World.init(testing.allocator, testing.io);
+        defer w.deinit();
+        try w.write("Main.beni", try wideListsAfterPipe(w.arena.allocator(), c.nw, c.calls, c.pad, c.lists, c.more));
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+        if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.want) == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+            std.debug.print("{d} lists through {d} calls: wanted `{s}` and no limit; exit {d}:\n{s}{s}\n", .{ c.nw, c.calls, c.want, r.exit_code, r.stdout, r.stderr });
+            return error.TestUnexpectedVerdict;
+        }
+    }
 }
 
 // Research reports 136 and 138: a module's budget was pooled, so what one

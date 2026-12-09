@@ -995,13 +995,35 @@ fn tick(f: *Frame) bool {
     m.held_ticks +%= 1;
     if (m.held_over == 0 and m.held_ticks % held_every == 0) {
         const h = f.heldItems();
-        if (h > m.steps + Check.decl_floor) m.held_over = h;
+        if (h > m.steps + m.held_extra + Check.decl_floor) m.held_over = h;
     }
     if (m.overBudget()) {
         m.steps_over = true;
         f.failed = true;
     }
     return m.steps_over;
+}
+
+/// A call that the bound of held items counts and the budget does not
+/// (kernel §8, *The read of one location's leaves is one call*). An item is
+/// not always a unit (a root has an entry for each location of its type, and
+/// a new list of a wide type counts one call), so a walk that counts fewer
+/// units has less room for what it holds. The read that `leaves` hands on
+/// counted a call here before, and for that bound it still does: the test of
+/// held items runs at the same calls, against the same count, as before.
+fn heldTick(f: *Frame) void {
+    const m = f.m;
+    if (m.steps_over) return;
+    m.held_extra += Check.call_units;
+    m.held_ticks +%= 1;
+    if (m.held_over == 0 and m.held_ticks % held_every == 0) {
+        const h = f.heldItems();
+        if (h > m.steps + m.held_extra + Check.decl_floor) m.held_over = h;
+    }
+    if (m.overBudget()) {
+        m.steps_over = true;
+        f.failed = true;
+    }
 }
 
 /// `n` units of work of a loop over atoms, counted against the
@@ -2052,15 +2074,26 @@ fn rootLeaves(f: *Frame, root: u32, path_in: u32, re: u32, out: *std.ArrayList(A
 /// The atoms of `v` at entry `e` of its own place's layout. True when one
 /// cell can be there twice (`leavesOwn`).
 fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
-    if (f.tick()) return false;
     const n = f.nodes.items[v];
+    // The read of a value of the walk is `leavesOwn`'s, and `leavesOwn`
+    // counts the call: the read of one location is one call (kernel §8),
+    // not one here and one there. The bound of held items still counts
+    // this one (`heldTick`).
+    switch (n.tag) {
+        .ref, .built, .join => {
+            f.heldTick();
+            return f.leavesOwn(v, &.{e}, out);
+        },
+        .none, .fnref, .outside, .closure, .unknown, .later => {},
+    }
+    if (f.tick()) return false;
     switch (n.tag) {
         .none, .fnref => return false,
         .outside => {
             try out.append(f.gpa, outside_atom);
             return false;
         },
-        .ref, .built, .join => return f.leavesOwn(v, &.{e}, out),
+        .ref, .built, .join => unreachable,
         .closure, .unknown => {
             f.leaf_wide = true;
             if (try f.leafHit(v, &.{}, true, out)) |dup| return dup;
