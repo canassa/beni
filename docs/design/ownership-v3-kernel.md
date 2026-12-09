@@ -2918,7 +2918,15 @@ paths:
   - **An argument's atoms at an entry of its parameter are read once for a call's result**
     (`argLeavesKept`, `paired_gen`): with no suffix (§3.4's wide pairs excepted) they are the same at
     each location of the reading that the source is at; they are kept for that call, with the duplicate
-    and `hit_all` the read found, and a second read copies them.
+    and `hit_all` the read found, and a second read copies them. **Where the argument is a part of a
+    root, the read that the call's write loop makes of the same entry is that first read** (#2850):
+    the loop reads each written entry of each argument before it asks for the write, and the result
+    of the same call read the same entry again. A part of a root gives the same atoms at any two
+    moments of a walk: its value, the entries of its root and the atoms of an entry are written where
+    they are made and never after. A construction, a join and a function value are not kept so (a
+    closure's captures can be bound later, and an arm of a join is read by the write in judgement).
+    The loop's read counts what it counted; the result's read counts a copy (1 unit and its atoms).
+    A safe build reads again at the first such copies of a frame and compares.
   - **Whether a layout holds a record's object is looked up** (`slotHeld`): the slots of each layout
     are indexed once in a frame (`SlotIndex`), and a question costs the depth of its label path, not a
     scan of the layout; safe builds compare the answer with the scan's for layouts of at most 256 entries.
