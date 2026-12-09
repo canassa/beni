@@ -10568,10 +10568,23 @@ fn cellAtoms(f: *Frame, o: u32) Error![]Atom {
     }
     const xs = f.atoms.items[start..];
     _ = f.charge(xs.len);
-    std.mem.sort(Atom, xs, {}, atomLess);
+    // The leaves of a version that many runs made name each cell many
+    // times: 60 writers of one cell give 4 600 atoms at a time, 75 of them
+    // different. The repeats go first, in one pass (`uniq_seen`, as in
+    // `uniqueTail`), and the sort is of the atoms that stay. Before, the
+    // sort of all of them was three quarters of the time of such a walk
+    // (#2711). The result is the same list.
+    const seen = &f.m.uniq_seen;
+    if (seen.capacity() > 64 * @max(xs.len, 1)) seen.clearAndFree(f.m.gpa) else seen.clearRetainingCapacity();
+    try seen.ensureTotalCapacity(f.m.gpa, @intCast(xs.len));
     var out: std.ArrayList(Atom) = .empty;
     errdefer out.deinit(f.gpa);
-    for (xs, 0..) |a, i| if (i == 0 or !std.mem.eql(u8, std.mem.asBytes(&a), std.mem.asBytes(&xs[i - 1]))) try out.append(f.gpa, a);
+    for (xs) |a| {
+        if (seen.getOrPutAssumeCapacity(a).found_existing) continue;
+        try out.append(f.gpa, a);
+    }
+    // No two of them are equal, so an unstable sort gives the one order.
+    std.mem.sortUnstable(Atom, out.items, {}, atomLess);
     return out.toOwnedSlice(f.gpa);
 }
 
