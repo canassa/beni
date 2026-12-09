@@ -2788,38 +2788,53 @@ paths:
   110 MB each. The limits it meets are the pairs of a write and a later read (above), which are
   counted: depth 10 has 2 046 writes, each paired with the reads after it.
 
-  **What a walk holds has a bound of its own** (`Frame.heldItems`, `Frame.heldTest`; #2599, #2847). Each
-  element of each list and map of the frame (`quiet_parts`: values, the arms and parts of joins and
-  constructions, roots and their entries, atoms, reads, escapes, demands, contexts, memo entries), of
-  the frames it is in and of the frames of the walk that ended, is an **item**; the run facts of a
-  root are not (they are as many as its entries at most, and a walk makes most of them when it is
-  over, where the test of before #2847 never saw them). The walk of a
-  declaration holds at most as many items as the declaration's budget of units and `decl_floor`: a
-  number that is fixed when the walk begins. It is not the units that the walk has counted, so a
-  change of what a step counts changes no test of this bound, and the budget of work does not read
-  the items. *Before #2847 the bound was the units counted so far and `decl_floor`, with the reason
+  **What a walk holds has a bound of its own** (`Frame.heldBytes`, `Frame.heldTest`; #2599, #2847). The
+  walk of one declaration holds at most **2²⁸ bytes** (`Check.held_limit`, 256 MB): one number for
+  each walk, whatever the declaration earns. It is not the units that the walk has counted and not
+  its budget, so a change of what a step counts changes no test of this bound, and the budget of
+  work does not read the bytes. Past it the declaration is past its budget, and its limit line says
+  so ("the walk holds more than 268435456 bytes …"). The line names no measured number: that number
+  is the count at the test that found it.
+
+  *What is counted.* Each element of each store that a frame keeps (`quiet_parts`: values, the arms
+  and parts of joins and constructions, roots, their entries and their run facts, kept atoms, reads,
+  escapes, demands, contexts, memo entries), of the frame, of the frames it is in and of the frames
+  of the walk that ended, **at a fixed size for each store** (`Frame.held_sizes`: the bytes of one
+  element in a 64-bit release build, written out). And the frame's list of atoms (48 bytes an atom),
+  at the largest length that it had at a moment when the frame made something that is counted: that
+  list holds the runs of the entries of roots and the atoms of demands, and the atoms of a step
+  while the step runs. A store that a step empties again (the memo of one walk of values and its
+  two buffers, the memo of flows and its arguments, the list scratch, the roots of cells) counts
+  at its largest length, because its memory stays. The sizes are written out, and are not what the
+  build of the compiler gives: a pointer is 4 bytes in the playground's build, and a safe build
+  adds a tag to two of the element types, so the count would differ between two builds of one
+  compiler, and a safe build reaches a release build's limits (§9).
+
+  *When it is tested.* The count never gets smaller in a walk, and it is tested when the walk of
+  the declaration ends. So whether a walk is a limit does not depend on the moments of the other
+  tests; they only stop a walk near the bound and not at its end. The bytes are counted where they
+  are made, in a counter of their own (`Mod.held_new`, `Frame.heldNew`): a value with its arms or
+  parts, a root with its entries, the run facts, the atoms of an escape, of a kept read, of the run
+  of a root's entry and of a demand. At each 2¹⁶ of them for each frame of the chain
+  (`held_every`), the test reads each store of each frame of the chain. A safe build also checks
+  that the count is not smaller than at the test before (§9).
+
+  *What it is not.* It is not the memory of the process. The frames of a walk allocate in the
+  walk's arena, which frees nothing before the walk ends: each time a list grows, its old buffer
+  stays. And a loop that makes other items than the ones above (a read, a memo entry) with nothing
+  counted between them is bounded by its own count of units and by the test at the end of the
+  walk.
+
+  *History.* Before #2847 the bound was the units counted so far and `decl_floor`, with the reason
   "an item is at least a unit". That is not so: a root has an entry for each location of its type,
-  and its run facts as many, with no unit for either, so an empty list of a type of 2 000 locations
-  is 4 000 items for one call. Each change that lowered the units of a walk took room from it, and
-  each change that removed a call moved the test, which ran at each 512th call.* The items are
-  counted where they are made, in a counter of their own (`Mod.held_new`): a new value is one and
-  one for each of its arms or parts, a new root is one and one for each of its entries. At each 512 of them for each frame of the
-  chain (`held_every`: the test reads each store of each frame of the chain; at every call it made
-  a walk of lambdas nested 199 deep ten times slower, and at each 512 items whatever the depth it
-  cost 3 % of a walk of 190 nested local functions that make 20 000 roots), and when the walk of
-  the declaration ends, the test compares the items with the bound. Past it the declaration is past its budget, and its limit line says so ("the walk
-  held `N` items …, more than its bound of `B`"). A
-  count of lengths, not of bytes, so it is the same on every target and at any `--jobs`. Over the 3 046
-  ownership roots the most a walk holds is 0.26 of its bound (`platforms/browser`'s module
-  `Gpu.Engine`; 0.39 of the bound of before #2847); depth 8 of the shape above held 100 million items for 11
-  million units. The test bounds what a walk holds to within 512 of these items for each frame of the chain; a loop that makes
-  other items (a read, an escape, a memo entry) with no new value between them is bounded by its
-  own count of units and by the test at the end of the walk. A hand-made fault that adds 65 536
-  uncounted items to each join that `reroot` makes ends in this limit for nested arms of depth 10,
-  at 34.8 million items for a bound of 34.6 million and at 613 MB; at depth 9 the walk stays under
-  its bound, with 33 million items and 593 MB (the bound of before #2847 stopped it at 2 million
-  and 108 MB: the cost of a bound that does not read the units). So each builder of a structure that grows
-  with arms, joins, runs or renewals counts what it makes:
+  and its run facts as many, with no unit for either. Each change that lowered the units of a walk
+  took room from it, and each change that removed a call moved the test, which ran at each 512th
+  call. The first form of #2847 bounded the count of items by the declaration's budget and
+  `decl_floor`: a walk of little work and many wide roots then held 34 million items in 1.8 GB.
+  The owner's decision of 2026-12-09: the bytes, and one fixed limit.
+
+  *The units of what grows.* Each builder of a structure that grows with arms, joins, runs or
+  renewals counts what it makes:
   - `joinCells`: each root and arm it joins, and each root it looks up among the keys;
   - `joinVal`: its callers count the arms (a `case`'s arms are evaluated, `projectJoin` is a call and
     its arms, `joinCells` above, the returns of `finish`);
@@ -3018,7 +3033,7 @@ than 2²⁷, and a build at most the sum over its modules**: linear in the size 
 layouts its instructions walk, and at most 2²⁷ for any one module, whatever the shape of its types or the
 number of its declarations, and the same at any `--jobs` (a module's budget and its count depend on its own source
 and the contracts of its imports only). **What a walk holds has a bound of its own** (#2599, #2847): at
-most the declaration's budget of units and 2²⁰ items, so at most 2²⁵ + 2²⁰ items for one walk.
+most 2²⁸ bytes of kept values, roots and atoms for the walk of one declaration, whatever it earns.
 **A unit tracks time** (research report 135): over the 101
 programs of 307 measured (the shapes of research reports 130, 131, 134 and 135, the corpus programs
 nearest their budgets, and every fault folder of the sweeps) that do more than 5 million units, a unit
