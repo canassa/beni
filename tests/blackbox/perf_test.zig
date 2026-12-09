@@ -1512,6 +1512,41 @@ test "the v3 ownership check of fibers that write one cell does not sort the rep
     try s.finish("v3 on 20 fibers that turn the lists of one cell", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "F.beni" }, "F.beni", "ownership3_module", 300));
 }
 
+// The other side of #2711's change (its adversarial review): a cell that
+// fibers only read has a state with no repeat, so the pass that drops them
+// is extra work, and the sort must stay the stable one. The atoms come
+// almost in order, a few rising runs, which a merge sort joins cheaply; an
+// unstable sort moved these 48-byte atoms nine times as much. 60 cells of 40
+// lists, a fiber that reads each, and one switch point: the walk ends as a
+// limit. Calibration (ReleaseFast, the `ownership3_module` event of the
+// file): before the change, 114 ms; with an unstable sort after the pass,
+// 453 ms; with the stable sort after the pass, 123 ms. The bound is 300 ms.
+test "the v3 ownership check of cells that fibers only read sorts their states as before" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("G.beni", try cellsOnlyRead(s.arena(), 60, 40));
+    try s.finish("v3 on 60 cells that fibers only read", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "G.beni" }, "G.beni", "ownership3_module", 300));
+}
+
+/// `cells` cells that each hold a record of `fields` lists, a fiber for
+/// each cell that reads one list of it, and one switch point.
+fn cellsOnlyRead(arena: std.mem.Allocator, cells: usize, fields: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\ntype alias W =\n");
+    for (0..fields) |i| try out.print(arena, "    g{d} : List Int\n", .{i});
+    try out.appendSlice(arena, "\n\nrun : ⊤ → Int\nrun ⊤ =\n");
+    for (0..cells) |c| {
+        try out.print(arena, "    r{d} = Ref.make", .{c});
+        for (0..fields) |i| try out.print(arena, "{s} g{d} = [ {d} ]", .{ if (i == 0) " {" else ",", i, i });
+        try out.appendSlice(arena, " }\n");
+    }
+    for (0..cells) |c| try out.print(arena, "    f{d} = Task.spawn λ⊤ → List.length (Ref.get r{d}).g{d}\n", .{ c, c, c % fields });
+    try out.appendSlice(arena, "    Task.yieldNow ⊤\n    ");
+    for (0..cells) |c| try out.print(arena, "{s}Task.join f{d}", .{ if (c == 0) "" else " + ", c });
+    try out.appendSlice(arena, "\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    return out.items;
+}
+
 /// `n` fibers that each turn the two lists of one cell and push onto one
 /// of them (#2711).
 fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
