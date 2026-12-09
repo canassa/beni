@@ -2922,10 +2922,12 @@ paths:
     root, the read that the call's write loop makes of the same entry is that first read** (#2850):
     the loop reads each written entry of each argument before it asks for the write, and the result
     of the same call read the same entry again. A part of a root gives the same atoms at any two
-    moments of a walk: its value, the entries of its root and the atoms of an entry are written where
-    they are made and never after. A construction, a join and a function value are not kept so (a
+    moments of a walk: its value is never written again, and the entries of a root and the atoms of
+    an entry are written before a value names the root, and never after (a version's entries are
+    finished by the step that makes the version). A construction, a join and a function value are not kept so (a
     closure's captures can be bound later, and an arm of a join is read by the write in judgement).
-    The loop's read counts what it counted; the result's read counts a copy (1 unit and its atoms).
+    The loop's read counts what it counted; the result's first read of that entry counts a copy (1
+    unit and its atoms, and never more than the loop's read counted), and each later one as before.
     A safe build reads again at the first such copies of a frame and compares.
   - **Whether a layout holds a record's object is looked up** (`slotHeld`): the slots of each layout
     are indexed once in a frame (`SlotIndex`), and a question costs the depth of its label path, not a

@@ -962,9 +962,12 @@ const PairedHit = struct {
     len: u32,
     dup: bool,
     hit_all: bool,
-    /// The write loop of the call kept it (`applyAt`): with what its read
-    /// added to the count of the bound of held items, and the calls of it.
+    /// The write loop of the call kept it (`applyAt`), and the result did
+    /// not copy it yet: with the units of its read, what the read added to
+    /// the count of the bound of held items, and the calls of it. The first
+    /// copy stands for the read that the result made before, and clears it.
     seeded: bool = false,
+    read_units: u32 = 0,
     units: u32 = 0,
     ticks: u32 = 0,
 };
@@ -12760,6 +12763,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             const w: u32 = @intCast(f.atoms.items.len);
             const outer_all = f.hit_all;
             f.hit_all = false;
+            const steps0 = m.steps;
             const count0 = m.steps + m.held_extra;
             const ticks0 = m.held_ticks;
             const dup = try f.argLeaves(args[j], sig, @intCast(se), &.{}, false, &f.atoms);
@@ -12781,12 +12785,14 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                     .dup = dup,
                     .hit_all = got_all,
                     .seeded = true,
+                    .read_units = @intCast(@min(m.steps - steps0, std.math.maxInt(u32))),
                     .units = @intCast(@min(m.steps + m.held_extra - count0, std.math.maxInt(u32))),
                     .ticks = m.held_ticks -% ticks0,
                 });
-                // The copy is `len` items that no unit counts: the bound of
-                // held items gets room for them (`heldKept`).
-                f.heldKept(len, 0);
+                // The copy is `len` atoms and one entry of the memo that no
+                // unit counts: the bound of held items gets room for them
+                // (`heldKept`).
+                f.heldKept(@as(u64, len) + 1, 0);
             }
             // A written argument of no cell asks nothing, and is accepted;
             // but the slot of the record at its root is the record's object,
@@ -14195,15 +14201,21 @@ fn pairedLeaves(f: *Frame, v: Val, arg_inst: u32, psig: u32, pe: u32, rsig: u32,
 fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
     if (f.paired_gen == 0) return f.argLeaves(v, psig, pe, &.{}, false, &f.atoms);
     const key: [4]u32 = .{ f.paired_gen, v, psig, pe };
-    if (f.paired_memo.get(key)) |hit| {
-        _ = f.charge(1 + hit.len);
+    if (f.paired_memo.getPtr(key)) |kept| {
+        const hit = kept.*;
+        // The first copy of a read that the write loop kept stands for the
+        // read that the result made here before: it counts a copy, and
+        // never more than that read counted. Each later copy is a copy of
+        // the result's own kept read, as before.
+        const counted: u64 = if (hit.seeded) @min(1 + @as(u64, hit.len), hit.read_units) else 1 + @as(u64, hit.len);
+        kept.seeded = false;
+        _ = f.charge(counted);
         try f.atoms.appendSlice(f.gpa, f.paired_buf.items[hit.start..][0..hit.len]);
         if (hit.hit_all) f.hit_all = true;
         if (hit.seeded) {
             // The read that this copy stands for counted `units` for the
-            // bound of held items, at `ticks` calls: the copy counted
-            // `1 + len` of them.
-            f.heldKept(hit.units -| (1 + hit.len), hit.ticks);
+            // bound of held items, at `ticks` calls.
+            f.heldKept(hit.units -| counted, hit.ticks);
             try f.checkSeeded(v, psig, pe, hit);
         }
         return hit.dup;
