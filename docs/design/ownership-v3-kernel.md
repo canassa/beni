@@ -4682,8 +4682,13 @@ contents of a cell are locations, and that a call can change what a location of 
         code that can host: every fallback of `Mod.edgeEffect` says `hosts`, so `evidenceAt` refuses
         it as hosting evidence by its own rule (CR14's U3;
         `check/bad/inline/HostingEvidenceBoundToValue`). Code with no fact can also park its fiber
-        masked or lent, so every fallback says `runs_on` too. The fallback of a derived method with
-        no published fact said `hosts` and not `runs_on` (code reader CR17, #2743).
+        masked or lent, so each such fallback says `runs_on` too, but two: a derived method with no
+        published fact, and a derived row past the budget (`Mod.rowInfo`), say `hosts` and not
+        `runs_on`. A derived method calls only the well-known
+        `eq` and `compare` of its parts, and neither may suspend (`transparent-effects-proposal.md`,
+        the decisions at its head), so it cannot park a fiber. With `runs_on` there, each comparison of two values of a
+        type whose module published no fact (a platform module past a limit) was refused, also
+        `Red < Green` (the review of #2743, which asked for the bit).
       - **The ways in, from the code** (*added 2026-11-24, #2653*). The table lists the ways a
         function value enters a frame; this list is every place in `core/` and the platforms'
         runtimes where the runtime parks the calling fiber masked or lends it, or runs a function
