@@ -2527,6 +2527,17 @@ paths:
   of the declaration's own instructions, made with the parents of the body's instructions. No unit
   moved, and no row: the walk of that program takes 51 ms on ReleaseFast (before: 2.6 s), and
   100 000 rows 31 ms (0.66 s).
+- **The state of a cell is made of its different atoms before it is put in order** (`Frame.cellAtoms`;
+  #2711). The writers of a cell run to a fixed point at each switch point (§13 item 12, *A run of a
+  writer*), and between two runs the state of each cell is read again: the atoms of its latest
+  version at each location, each once, in one order, so that two states are compared as bytes. A
+  version that many runs made names each cell many times, and the state sorted every atom and
+  then dropped the repeats: 60 fibers that each turn the two lists of one cell gave 4 600 atoms at
+  a time, 75 of them different, and the sort was three quarters of the instructions of the walk,
+  where a unit counts each atom once. The repeats go first now, in one pass, and the sort is of
+  the atoms that stay. The state is the same list, and no unit moves. That walk spends its whole
+  budget and is a limit: it took 1.2 s on ReleaseFast and 7.3 s on the gates' compiler, and takes
+  0.46 s and 4.4 s.
 - **A limit in the dump.** `dump --stage=ownership` counts each `limit` line of a module as one pending
   demand, in the module's `demands` line and in the `total` line, and keeps the `limits` line
   (`Enforce.writeReport`; #2567). The walk that passed the limit judged no write, and a build of the
