@@ -2707,15 +2707,26 @@ test "ownership v3: the check of a shared run stops on no correct program" {
 
 /// A loop over a chain of `n` states (#2567): `step` sends each constructor
 /// to the next one, with a push onto its list, and `loop` takes `k` steps.
-fn chainOfStates(a: std.mem.Allocator, n: u32) ![]const u8 {
+/// With `lists` 2 each constructor has two lists, and `step` also changes
+/// their places (#2850).
+fn chainOfStates(a: std.mem.Allocator, n: u32, lists: u32) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
+    const two = lists == 2;
     try out.appendSlice(a, "import Node\n\n\ntype T\n");
-    for (0..n) |i| try out.print(a, "    {s} C{d} (List Int)\n", .{ if (i == 0) "=" else "|", i });
+    for (0..n) |i| try out.print(a, "    {s} C{d} (List Int){s}\n", .{ if (i == 0) "=" else "|", i, if (two) " (List Int)" else "" });
     try out.appendSlice(a, "\n\nstep : T → T\nstep t =\n    case t of\n");
-    for (0..n) |i| try out.print(a, "        C{d} a →\n            C{d} (List.push a {d})\n\n", .{ i, (i + 1) % n, i });
+    for (0..n) |i| {
+        if (two) {
+            try out.print(a, "        C{d} a b →\n            C{d} (List.push b {d}) (List.push a {d})\n\n", .{ i, (i + 1) % n, i, i });
+        } else try out.print(a, "        C{d} a →\n            C{d} (List.push a {d})\n\n", .{ i, (i + 1) % n, i });
+    }
     try out.appendSlice(a, "\nloop : T, Int → T\nloop t k = if k ≤ 0 then t else loop (step t) (k - 1)\n\n\nsize : T → Int\nsize t =\n    case t of\n");
-    for (0..n) |i| try out.print(a, "        C{d} a →\n            List.length a\n\n", .{i});
-    try out.appendSlice(a, "\nmain : Node.Program\nmain = Node.print (String.fromInt (size (loop (C0 []) 5)))\n");
+    for (0..n) |i| {
+        if (two) {
+            try out.print(a, "        C{d} a b →\n            List.length a + List.length b\n\n", .{i});
+        } else try out.print(a, "        C{d} a →\n            List.length a\n\n", .{i});
+    }
+    try out.print(a, "\nmain : Node.Program\nmain = Node.print (String.fromInt (size (loop (C0 []{s}) 5)))\n", .{if (two) " []" else ""});
     return out.items;
 }
 
@@ -7985,10 +7996,30 @@ test "ownership v3: a loop over a chain of 26 states is judged" {
     // may do. Before, they needed 1.75 million, and the module was a limit.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 26));
+    try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 26, 1));
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 104: accepted 104 (fresh 26, call 0, param 78,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 104: accepted 104 (fresh 26, call 0, param 78,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a loop over a chain of 24 states of two lists is judged" {
+    // #2850. Each round of the group of `loop` walks its body again, and the
+    // part of a round that is the same in each round is the reads of the
+    // operands of its two calls: each test of a call reads each location of
+    // an operand by itself. The call's write loop and the call's result read
+    // the same entry of the same argument; where the argument is a part of
+    // a root, the result copies what the write loop read now (kernel §8).
+    // The walks of `loop` need 1 659 334 units of the 1 671 296 that it may
+    // do: a thin margin, so a change that adds work to a round shows here.
+    // Before, they passed the budget, and the module was a limit.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 24, 2));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 192: accepted 192 (fresh 48, call 0, param 144,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 192: accepted 192 (fresh 48, call 0, param 144,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
 }
