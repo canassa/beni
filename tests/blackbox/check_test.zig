@@ -7877,6 +7877,58 @@ test "ownership v3: a record of 600 lists, each pushed by one update, is judged"
     }
 }
 
+test "ownership v3: a comparison of two constants of a type whose platform module passed a limit is accepted" {
+    // The adversarial review of #2743. `Big`, a module of the platform, has
+    // a type of more than 4 096 locations: it passes the layout limit,
+    // which is no error for a module that is not the application's, and it
+    // publishes no fact of its derived methods. `Red < Green` in the
+    // application then reads the fallback of `Mod.edgeEffect` for a derived
+    // method with no fact. That fallback says that the code can host a
+    // writer, and not that it can park its fiber (`runs_on`): a derived
+    // method calls only `eq` and `compare`, which may not suspend. With
+    // `runs_on` there, this build was refused ("a call that can leave this
+    // fiber masked or under a scheduler of its own").
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    try w.write("beni.json",
+        \\{ "name": "app", "build": { "platform": "plat", "paths": ["src"], "out": "out" } }
+        \\
+    );
+    try w.write("plat/beni.json",
+        \\{ "platform": true, "name": "plat", "program": "Base.Program", "runtime": "run.js" }
+        \\
+    );
+    try w.write("plat/Base.beni",
+        \\pub foreign type Program
+        \\
+        \\
+        \\pub foreign pure say : String → Program
+        \\
+    );
+    try w.write("plat/Base.js", "export const say = (line) => ({ text: line });\n");
+    try w.write("plat/run.js", "import process from \"node:process\";\n\nexport const run = (program) => {\n  process.stdout.write(program.text + \"\\n\");\n};\n");
+    var big: std.ArrayList(u8) = .empty;
+    try big.appendSlice(a, "pub type Color\n    = Red\n    | Green\n    | Blue\n\n\npub type D0\n    = D0 (List Int)\n");
+    for (1..14) |i| try big.print(a, "\n\npub type D{d}\n    = D{d} D{d} D{d}\n", .{ i, i, i - 1, i - 1 });
+    try big.appendSlice(a, "\n\npub size : D13 → Int\nsize d =\n    case d of\n        D13 x _ →\n            sizeOf x\n\n\nsizeOf : D12 → Int\nsizeOf _ = 1\n");
+    try w.write("plat/Big.beni", big.items);
+    try w.write("src/Main.beni",
+        \\import Base
+        \\import Big exposing (Green, Red)
+        \\
+        \\
+        \\main : Base.Program
+        \\main = Base.say (if Red < Green then "lt" else "ge")
+        \\
+    );
+    const r = try w.runWith(&.{ "build", "--ownership=v3", "--ownership-everywhere", "--lists-in-place", "--no-cache", "--out=out" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stderr, "is refused") != null) {
+        std.debug.print("wanted a build with no refusal; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
 // Research reports 136 and 138: a module's budget was pooled, so what one
 // declaration earned another could spend. Each declaration spends only what
 // its own instructions earn now (kernel §8), and a function that holds a
