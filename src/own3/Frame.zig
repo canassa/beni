@@ -628,6 +628,11 @@ coarse_hit: bool = false,
 /// Set by `argEntries` when the location asked for is a record's field slot
 /// that the argument's own layout has no slot for (`slotsLost`).
 slot_lost: bool = false,
+/// Set by `leavesOwnWalk` when a part of a root has a location that the
+/// root's layout does not name, so the read gave each entry of the root.
+/// The write loop of a call clears it and does not keep such a read
+/// (`applyAt`).
+part_lost: bool = false,
 uses: std.ArrayList(Read) = .empty,
 escapes: std.ArrayList(Escape) = .empty,
 /// The atoms of each escape, a run per `Escape`: a copy, so a run of `atoms` under construction can be compacted after it noted one.
@@ -963,11 +968,10 @@ const PairedHit = struct {
     dup: bool,
     hit_all: bool,
     /// The write loop of the call kept it (`applyAt`), and the result did
-    /// not copy it yet: with the units of its read, what the read added to
-    /// the count of the bound of held items, and the calls of it. The first
-    /// copy stands for the read that the result made before, and clears it.
+    /// not copy it yet: with what its read added to the count of the bound
+    /// of held items, and the calls of it. The first copy stands for the
+    /// read that the result made before, and clears it.
     seeded: bool = false,
-    read_units: u32 = 0,
     units: u32 = 0,
     ticks: u32 = 0,
 };
@@ -2383,6 +2387,7 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
             // any cell of the root, so every entry of the root is read, never
             // none (research report 148).
             if (lost) {
+                f.part_lost = true;
                 try out.append(f.gpa, outside_atom);
                 const lr = f.roots.items[n.a];
                 const rn = m.loc.layoutEntries(lr.layout).len;
@@ -12763,9 +12768,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             const w: u32 = @intCast(f.atoms.items.len);
             const outer_all = f.hit_all;
             f.hit_all = false;
-            const steps0 = m.steps;
             const count0 = m.steps + m.held_extra;
             const ticks0 = m.held_ticks;
+            f.part_lost = false;
             const dup = try f.argLeaves(args[j], sig, @intCast(se), &.{}, false, &f.atoms);
             const got_all = f.hit_all;
             f.hit_all = outer_all or got_all;
@@ -12775,7 +12780,13 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             // the walk, so this read is kept for the result (kernel §8;
             // #2850). The copy is made here, before the write's atoms get
             // `outside` below and before `demand` writes them in place.
-            if (args[j] != v_none and f.nodes.items[args[j]].tag == .ref and !m.steps_over) {
+            // A copy counts a unit and its atoms, which is less than the
+            // read counts: a call, a unit for each entry asked and found
+            // and for each atom of a run, for at most 2 atoms an entry and
+            // the run. A part with a location that its root does not name
+            // (`part_lost`) gives each entry of the root for one unit an
+            // entry: it is not kept, and the result reads it as before.
+            if (args[j] != v_none and f.nodes.items[args[j]].tag == .ref and !f.part_lost and !m.steps_over) {
                 const at: u32 = @intCast(f.paired_buf.items.len);
                 const len: u32 = @intCast(f.atoms.items.len - w);
                 try f.paired_buf.appendSlice(f.gpa, f.atoms.items[w..]);
@@ -12785,7 +12796,6 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                     .dup = dup,
                     .hit_all = got_all,
                     .seeded = true,
-                    .read_units = @intCast(@min(m.steps - steps0, std.math.maxInt(u32))),
                     .units = @intCast(@min(m.steps + m.held_extra - count0, std.math.maxInt(u32))),
                     .ticks = m.held_ticks -% ticks0,
                 });
@@ -14204,14 +14214,13 @@ fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
     if (f.paired_memo.getPtr(key)) |kept| {
         const hit = kept.*;
         // The first copy of a read that the write loop kept stands for the
-        // read that the result made here before: it counts a copy, and
-        // never more than that read counted. Each later copy is a copy of
-        // the result's own kept read, as before. A check that counts no
+        // read that the result made here before; each later copy is a copy
+        // of the result's own kept read, as before. A check that counts no
         // work makes no first copy: it changes nothing that a later step
         // reads (kernel §9), so a safe build and a release build count the
         // same (the second review pass of #2850).
         const first = hit.seeded and f.quiet_n == 0;
-        const counted: u64 = if (first) @min(1 + @as(u64, hit.len), hit.read_units) else 1 + @as(u64, hit.len);
+        const counted: u64 = 1 + @as(u64, hit.len);
         if (first) kept.seeded = false;
         _ = f.charge(counted);
         try f.atoms.appendSlice(f.gpa, f.paired_buf.items[hit.start..][0..hit.len]);
@@ -14220,7 +14229,7 @@ fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
             // The read that this copy stands for counted `units` for the
             // bound of held items, at `ticks` calls.
             f.heldKept(hit.units -| counted, hit.ticks);
-            try f.checkSeeded(v, psig, pe, hit);
+            try f.checkSeeded(v, psig, pe, hit, counted);
         }
         return hit.dup;
     }
@@ -14265,10 +14274,10 @@ const seed_checks_max = 64;
 
 /// In safe builds: the atoms that the write loop of a call kept for an
 /// argument's entry (`hit`) are what a new read of the argument finds, with
-/// the same duplicate and `hit_all` (kernel §9). The check counts no work,
-/// so it has a bound of its own: the first `seed_checks_max` copies of a
-/// frame.
-fn checkSeeded(f: *Frame, v: Val, psig: u32, pe: u32, hit: PairedHit) Error!void {
+/// the same duplicate and `hit_all`, and the copy counts no more than that
+/// read (kernel §9). The check counts no work, so it has a bound of its
+/// own: the first `seed_checks_max` copies of a frame.
+fn checkSeeded(f: *Frame, v: Val, psig: u32, pe: u32, hit: PairedHit, counted: u64) Error!void {
     if (!safety or f.m.steps_over) return;
     if (f.seed_checked >= seed_checks_max) return;
     f.seed_checked += 1;
@@ -14281,9 +14290,12 @@ fn checkSeeded(f: *Frame, v: Val, psig: u32, pe: u32, hit: PairedHit) Error!void
     f.hit_all = false;
     var again: std.ArrayList(Atom) = .empty;
     defer again.deinit(f.gpa);
+    // The count of this read is taken back at the end (`loud`).
+    const steps0 = f.m.steps;
     const dup = try f.argLeaves(v, psig, pe, &.{}, false, &again);
     // A check that passed the budget read nothing to compare.
     if (f.m.steps_over) return;
+    if (counted > f.m.steps - steps0) std.debug.panic("own3: a copy of the atoms that a call's write loop kept counts more than a new read of them (kernel §8)", .{});
     const kept = f.paired_buf.items[hit.start..][0..hit.len];
     const same = dup == hit.dup and f.hit_all == hit.hit_all and std.mem.eql(u8, std.mem.sliceAsBytes(kept), std.mem.sliceAsBytes(again.items));
     if (!same) std.debug.panic("own3: the atoms that a call's write loop kept for an argument's entry are not what a new read finds (kernel §8)", .{});
