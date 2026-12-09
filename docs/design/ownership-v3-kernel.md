@@ -2538,8 +2538,10 @@ paths:
   module, whose lookups are not counted: the atom's one unit stays), and the sort, the same stable
   sort, is of the atoms that stay. The state is the same list, and no unit moves. That walk spends
   its whole budget and is a limit: it took 1.2 s on ReleaseFast and 7.3 s on the gates' compiler,
-  and takes 0.46 s and 4.4 s. The state of a cell that fibers only read has no repeat; it comes
-  almost in order, which the stable sort merges cheaply, and it costs what it cost and the pass.
+  and takes 0.5 s and 4.5 s. The state of a cell that fibers only read has no repeat; it comes
+  almost in order, which the stable sort merges cheaply, and it costs what it cost and the pass:
+  60 cells of 40 lists that fibers only read went from 111 ms to 122 ms, the most that was
+  measured.
 - **A limit in the dump.** `dump --stage=ownership` counts each `limit` line of a module as one pending
   demand, in the module's `demands` line and in the `total` line, and keeps the `limits` line
   (`Enforce.writeReport`; #2567). The walk that passed the limit judged no write, and a build of the

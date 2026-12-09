@@ -1519,8 +1519,9 @@ test "the v3 ownership check of fibers that write one cell does not sort the rep
 // unstable sort moved these 48-byte atoms nine times as much. 60 cells of 40
 // lists, a fiber that reads each, and one switch point: the walk ends as a
 // limit. Calibration (ReleaseFast, the `ownership3_module` event of the
-// file): before the change, 114 ms; with an unstable sort after the pass,
-// 453 ms; with the stable sort after the pass, 123 ms. The bound is 300 ms.
+// file): with an unstable sort after the pass, 466.5 ms; with the stable
+// sort after the pass, 124.0 ms. Before the change the walk took 111 ms.
+// The bound is 300 ms.
 test "the v3 ownership check of cells that fibers only read sorts their states as before" {
     var s = try Perf.init(.alone);
     defer s.deinit();
