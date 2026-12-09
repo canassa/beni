@@ -2831,8 +2831,7 @@ fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists
 /// record stops, and hands each to `grow`, which writes its argument and
 /// answers it. So the argument is a part of a root with a location that the
 /// root's layout does not name, and a read of it gives each entry of the
-/// root: for each cell its own name and what any holder stores there, 2
-/// atoms for one unit (the adversarial review of #2850).
+/// root (the adversarial review of #2850).
 fn wideRootWithUnnamedPart(a: std.mem.Allocator, n: u32) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(a, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\n\n\ntype Nest a\n    = Flat a\n    | Deeper (Nest (a × a))\n\n\ntype alias Big =\n    n : Nest (List Int)\n");
@@ -8061,18 +8060,19 @@ test "ownership v3: a part that its root does not name is read again for the res
     // The adversarial review of #2850. The write loop of a call keeps what
     // it read of an argument for the call's result, where the argument is a
     // part of a root, and the result's first read counts a copy: 1 unit and
-    // its atoms. A copy counts less than a read, but for one read: a part
-    // with a location that its root's layout does not name gives each entry
-    // of the root for one unit an entry. Here the root is a record of 40
-    // cells and of a value whose type is recursive at another type; the two
-    // lists that `run` hands to `grow` are below the level where the
-    // record's layout stops. The read of each gives 245 atoms and more for
-    // a root of 123 entries, and counts about 160 units. That read is not
-    // kept: the result reads again, as before #2850, and the walk counts
-    // what it counted. The compiler of the gates checks the count of each
-    // first copy against a new read (`Frame.checkSeeded`), so it stops on
-    // this program if such a read is kept. The verdicts are the ones
-    // before #2850.
+    // its atoms. One read is not kept: a part with a location that its
+    // root's layout does not name gives each entry of the root for one unit
+    // an entry, so the arithmetic that puts a copy under a read does not
+    // hold for it by construction. Here the root is a record of 40 cells
+    // and of a value whose type is recursive at another type; the two lists
+    // that `run` hands to `grow` are below the level where the record's
+    // layout stops, and the read of each gives 245 atoms and more for a
+    // root of 123 entries. The result reads again, as before #2850, and
+    // the verdicts are the ones before #2850. This is the fixture of that
+    // path on a wide root. It is not the fixture of a fault: in this
+    // program each atom is an atom of a run, which a read counts, so a copy
+    // would count less than the read here too (measured: 310 units less in
+    // the walk of `run`), and no program was found where it counts more.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try wideRootWithUnnamedPart(w.arena.allocator(), 40));
