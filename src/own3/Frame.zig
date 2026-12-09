@@ -962,7 +962,7 @@ pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32
     // A walk begins: what its frames hold is in a new arena (`Check.walkDecl`).
     if (parent == null) {
         m.held_done = 0;
-        m.held_ticks = 0;
+        m.held_new = 0;
     }
     f.depth = if (parent) |p| p.depth + 1 else 0;
     f.no_eager = if (parent) |p| p.no_eager or p.markup_reads != null else !m.eager_ok or decl >= m.has_markup.len or m.has_markup[decl];
@@ -987,43 +987,11 @@ fn tick(f: *Frame) bool {
     if (m.steps_over) return true;
     m.steps += Check.call_units;
     m.module_units +|= Check.call_units;
-    // What the walk holds grows no faster than the work it counts (kernel
-    // §8, #2599): an item held is at least a unit. Past it, the walk is
-    // past its budget, with a limit line of its own (`Check.budgetLine`).
-    // The test reads every store of every frame of the chain, so it runs
-    // at one call unit of each `held_every`, counted from the walk's start.
-    m.held_ticks +%= 1;
-    if (m.held_over == 0 and m.held_ticks % held_every == 0) {
-        const h = f.heldItems();
-        if (h > m.steps + m.held_extra + Check.decl_floor) m.held_over = h;
-    }
     if (m.overBudget()) {
         m.steps_over = true;
         f.failed = true;
     }
     return m.steps_over;
-}
-
-/// A call that the bound of held items counts and the budget does not
-/// (kernel §8, *The read of one location's leaves is one call*). An item is
-/// not always a unit (a root has an entry for each location of its type, and
-/// a new list of a wide type counts one call), so a walk that counts fewer
-/// units has less room for what it holds. The read that `leaves` hands on
-/// counted a call here before, and for that bound it still does: the test of
-/// held items runs at the same calls, against the same count, as before.
-fn heldTick(f: *Frame) void {
-    const m = f.m;
-    if (m.steps_over) return;
-    m.held_extra += Check.call_units;
-    m.held_ticks +%= 1;
-    if (m.held_over == 0 and m.held_ticks % held_every == 0) {
-        const h = f.heldItems();
-        if (h > m.steps + m.held_extra + Check.decl_floor) m.held_over = h;
-    }
-    if (m.overBudget()) {
-        m.steps_over = true;
-        f.failed = true;
-    }
 }
 
 /// `n` units of work of a loop over atoms, counted against the
@@ -1044,6 +1012,38 @@ fn charge(f: *const Frame, n: u64) bool {
 /// entries), of this frame, of the frames it is in, and of the frames of
 /// the walk that ended (`Check.Mod.held_done`).
 const held_every = 512;
+
+/// `n` items that the walk made where no unit counts each of them: a
+/// value, a root and its entries (kernel §8, *What a walk holds has a bound
+/// of its own*). They are counted here, apart from the units, and at each
+/// `held_every` of them the walk's items are tested against their bound.
+/// A check that counts no work makes none (`loud`).
+fn heldNew(f: *Frame, n: usize) void {
+    const m = f.m;
+    if (f.quiet_n != 0) return;
+    m.held_new +|= @intCast(@min(n, std.math.maxInt(u32)));
+    if (m.held_new < held_every) return;
+    f.heldTest();
+}
+
+/// The test of what the walk holds against its bound: the budget of the
+/// declaration and `decl_floor`, fixed when the walk began. It does not
+/// read the units that the walk has counted, so a change of what a step
+/// counts changes no answer of it (#2847). Past the bound the walk is past
+/// its budget, with a limit line of its own (`Check.budgetLine`). The test
+/// reads every store of every frame of the chain, so it runs at each
+/// `held_every` new items of `heldNew`, and once when the walk of the
+/// declaration ends.
+pub fn heldTest(f: *Frame) void {
+    const m = f.m;
+    m.held_new = 0;
+    if (m.steps_over or m.held_over != 0) return;
+    const h = f.heldItems();
+    if (h <= m.decl_limit +| Check.decl_floor) return;
+    m.held_over = h;
+    m.steps_over = true;
+    f.failed = true;
+}
 
 fn heldItems(f: *const Frame) u64 {
     var n: u64 = f.m.held_done;
@@ -1128,6 +1128,7 @@ fn layoutLen(f: *Frame, place: PlaceId) Error!usize {
 
 fn node(f: *Frame, n: Node) Error!Val {
     try f.nodes.append(f.gpa, n);
+    f.heldNew(1);
     return @intCast(f.nodes.items.len - 1);
 }
 
@@ -1196,6 +1197,8 @@ fn newRoot(f: *Frame, kind: RootKind, place: PlaceId, inst: u32) Error!u32 {
         .outside => unreachable, // root 0, made by `init`
     }
     try f.roots.append(f.gpa, r);
+    // A root has an entry for each location of its type, with no unit for it.
+    f.heldNew(1 + @as(usize, n));
     return @intCast(f.roots.items.len - 1);
 }
 
@@ -1952,13 +1955,10 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
     const n = f.nodes.items[v];
     // The read of a value of the walk is `leavesOwn`'s, and `leavesOwn`
     // counts the call: the read of one location is one call (kernel §8),
-    // not one here and one there. The bound of held items still counts
-    // this one (`heldTick`).
+    // not one here and one there. The bound of what a walk holds does not
+    // read the units (`heldTest`), so the walk has the same room.
     switch (n.tag) {
-        .ref, .built, .join => {
-            f.heldTick();
-            return f.leavesOwn(v, &.{e}, out);
-        },
+        .ref, .built, .join => return f.leavesOwn(v, &.{e}, out),
         .none, .fnref, .outside, .closure, .unknown, .later => {},
     }
     if (f.tick()) return false;

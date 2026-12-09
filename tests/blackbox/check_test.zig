@@ -7938,17 +7938,19 @@ test "ownership v3: a record of 230 lists through 10 calls in a pipe is judged" 
 }
 
 test "ownership v3: a walk that holds many items is judged as before where a read of a location counts one call" {
-    // The adversarial review of #2746. A walk may hold no more items than
-    // its units and 2^20 (kernel §8), tested at each 512th call. Each of the
-    // 600 empty lists of `h` is a root with an entry for each of the 2 000
-    // locations of its type, for one call: 2.4 million items in all. The
-    // read of one location's leaves counts one call for the budget now, not
-    // two, so `h` counts fewer units. The bound of held items still counts
-    // the call that the budget lost (`Frame.heldTick`); else the walk has
-    // less room there, and its test runs at other calls. Both programs are
-    // judged, as before #2746. In the first, the chain is large (230 lists,
-    // 8 calls) and the walk lost half of its units. In the second, the
-    // chain is small and only the calls at which the test runs moved.
+    // The adversarial review of #2746. Before #2847 a walk could hold no
+    // more items than the units that it had counted and 2^20, tested at
+    // each 512th call. Each of the 600 empty lists of `h` is a root with an
+    // entry for each of the 2 000 locations of its type, for one call: 2.4
+    // million items in all. The read of one location's leaves counts one
+    // call for the budget now, not two, so `h` counts fewer units, and with
+    // that bound the walk had less room and its test ran at other calls.
+    // The bound of what a walk holds is the declaration's budget and 2^20
+    // now (kernel §8, *What a walk holds has a bound of its own*): it does
+    // not read the units. Both programs are judged, as before #2746. In the
+    // first, the chain is large (230 lists, 8 calls) and the walk lost half
+    // of its units. In the second, the chain is small and only the calls at
+    // which the old test ran moved.
     const cases = [_]struct { nw: u32, calls: u32, pad: u32, lists: u32, more: u32, want: []const u8 }{
         .{ .nw = 230, .calls = 8, .pad = 0, .lists = 600, .more = 600, .want = "total 3911: accepted 3911 (fresh 0, call 3680, param 231," },
         .{ .nw = 6, .calls = 3, .pad = 224, .lists = 600, .more = 0, .want = "total 43: accepted 43 (fresh 0, call 36, param 7," },
