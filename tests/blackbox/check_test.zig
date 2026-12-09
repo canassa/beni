@@ -7945,12 +7945,13 @@ test "ownership v3: a walk that holds many items is judged as before where a rea
     // million items in all. The read of one location's leaves counts one
     // call for the budget now, not two, so `h` counts fewer units, and with
     // that bound the walk had less room and its test ran at other calls.
-    // The bound of what a walk holds is the declaration's budget and 2^20
-    // now (kernel §8, *What a walk holds has a bound of its own*): it does
-    // not read the units. Both programs are judged, as before #2746. In the
-    // first, the chain is large (230 lists, 8 calls) and the walk lost half
-    // of its units. In the second, the chain is small and only the calls at
-    // which the old test ran moved.
+    // The bound of what a walk holds is 2^28 bytes now, one number for each
+    // walk (kernel §8, *What a walk holds has a bound of its own*): it does
+    // not read the units, and the 600 lists are 14 MB of it. Both programs
+    // are judged, as before #2746. In the first, the chain is large (230
+    // lists, 8 calls) and the walk lost half of its units. In the second,
+    // the chain is small and only the calls at which the old test ran
+    // moved.
     const cases = [_]struct { nw: u32, calls: u32, pad: u32, lists: u32, more: u32, want: []const u8 }{
         .{ .nw = 230, .calls = 8, .pad = 0, .lists = 600, .more = 600, .want = "total 3911: accepted 3911 (fresh 0, call 3680, param 231," },
         .{ .nw = 6, .calls = 3, .pad = 224, .lists = 600, .more = 0, .want = "total 43: accepted 43 (fresh 0, call 36, param 7," },

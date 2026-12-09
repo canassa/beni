@@ -1495,6 +1495,49 @@ test "the v3 ownership check of reads that are read first is linear in their num
     try s.finish("v3 on reads that are read first", try s.eventRatio("H.beni", "H2.beni", 1_000, "ownership3_module", own));
 }
 
+// #2847: what a walk of v3 holds has a bound of its own, 2^28 bytes for the
+// walk of one declaration, whatever the declaration earns
+// (ownership-v3-kernel.md §8, *What a walk holds has a bound of its own*).
+// Each empty list of `h` is a root with an entry for each of the 2 001
+// locations of its type, with no unit of work for them: 24 076 bytes of the
+// count for one list. `h` does almost no work, so only this bound stops it.
+// The largest `lists` that is judged is 11 140, and 11 141 is a limit (the
+// count of bytes is exact, and it is the same number in each build). The
+// two programs here are 40 lists from that edge, so that a small change of
+// what a walk keeps moves no answer. It is here and not in the gates
+// because of its memory: the process holds about 900 MB at the bound, 3.5
+// times the bytes of the count, because the arena of a walk keeps each old
+// buffer of a list that grew.
+test "a v3 walk that holds more than 2^28 bytes is a limit, and one under them is judged" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    const limit_line = "limit h: the walk holds more than 268435456 bytes";
+    const cases = [_]struct { lists: usize, limit: bool }{ .{ .lists = 11_100, .limit = false }, .{ .lists = 11_180, .limit = true } };
+    for (cases) |c| {
+        try s.w.write("Main.beni", try wideEmptyLists(s.arena(), c.lists));
+        const run = try s.timed(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "Main.beni" }, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+        const at_bound = std.mem.indexOf(u8, run.result.stdout, limit_line) != null;
+        const any_limit = std.mem.indexOf(u8, run.result.stdout, "limit ") != null;
+        if (run.result.exit_code != 0 or at_bound != c.limit or any_limit != c.limit) {
+            std.debug.print("{d} lists: wanted {s}; exit {d}:\n{s}{s}\n", .{ c.lists, if (c.limit) "the limit of the bound of what a walk holds" else "no limit", run.result.exit_code, run.result.stdout[0..@min(run.result.stdout.len, 600)], run.result.stderr[0..@min(run.result.stderr.len, 600)] });
+            return error.PerfRunFailed;
+        }
+    }
+    try s.finish("the bound of what a v3 walk holds", .{ .green = true, .detail = "11 100 wide empty lists are judged, 11 180 are a limit" });
+}
+
+/// `h` binds `lists` empty lists of a type of 2 001 locations, and answers
+/// its number: a walk that holds many bytes for almost no work.
+fn wideEmptyLists(arena: std.mem.Allocator, lists: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Node\n\n\ntype alias BigR =\n");
+    for (0..1000) |i| try out.print(arena, "    b{d} : List Int\n", .{i});
+    try out.appendSlice(arena, "\n\ntype Big\n    = Big BigR\n\n\nh : Int → Int\nh k =\n");
+    for (0..lists) |i| try out.print(arena, "    a{d} : List Big\n    a{d} = []\n", .{ i, i });
+    try out.appendSlice(arena, "    k\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h 1))\n");
+    return out.items;
+}
+
 /// One function with a chain of `updates` record updates of `p.a`, and then
 /// `reads` reads of `p.a.g0`: each read reaches each update and is read
 /// first, a row for each pair.
