@@ -131,6 +131,10 @@ function fuzzInstall() {
   // `dom` runtime's element does (`serialise`). The `dom` runtime's own
   // element listeners are on elements that hold a `$$` handler already, so
   // its pages offer what they offered before.
+  // The marker is the element's own: a clone of a marked node is not marked
+  // until it is given a listener of its own, as an `Inline` row is, and a
+  // listener on the window or the document marks nothing (no pointer step
+  // targets them).
   if (Element.prototype.addEventListener.__beniFuzzMarks === undefined) {
     const add = Element.prototype.addEventListener;
     const pointers = ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerenter", "pointerleave"];
