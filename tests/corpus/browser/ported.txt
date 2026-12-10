@@ -510,7 +510,7 @@ corpus/browser/tea/ShowAndBranches | differs; judged by C2 (b), a defect of brow
 corpus/browser/tea/ShowValueArms | passes; merged into inline/ShowValueArms, which holds this page's source | moved corpus/browser/inline/ShowValueArms
 corpus/browser/tea/SleepBeyondTimerLimit | passes; merged into inline/SleepBeyondTimerLimit, which holds this page's source | moved corpus/browser/inline/SleepBeyondTimerLimit
 corpus/browser/tea/StatefulNested | refused (G1 markup values); after A1, a constant value of a control (G6) | blocked A6
-corpus/browser/tea/Sternhalma | refused (G1 markup values) until A1; copied by B4: browser-tea's transcript, unchanged in both modes; the tea/ page keeps the same sources | moved corpus/browser/inline/Sternhalma
+corpus/browser/tea/Sternhalma | passes; copied by B4: browser-tea's transcript, unchanged in both modes, and one step more (a second game starts on a fresh board); the tea/ page keeps the same sources | moved corpus/browser/inline/Sternhalma
 corpus/browser/tea/StopInRow | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/tea/StorageBasics | passes; merged into inline/StorageBasics, which holds this page's source | moved corpus/browser/inline/StorageBasics
 corpus/browser/tea/StorageFaults | own platform, not run (layered on browser-tea or browser) | blocked C3

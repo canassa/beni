@@ -222,7 +222,8 @@ separate and state when they can be removed. The gates now replay this case.
 
 **On `browser-inline` since 2026-12-10** (#2799). The example builds for
 `browser-inline`, and `tests/corpus/browser/inline/Sternhalma/` replays the
-same script on it, development and release, against the same golden; the
+same script on it, development and release, against the same golden, then
+starts a second game, whose board is the first game's fresh board again; the
 `browser/tea/` page stays until `browser-tea` is deleted.
 
 The original `play/sternhalma.expected` remains byte-identical. The command
