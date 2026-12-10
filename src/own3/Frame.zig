@@ -18329,6 +18329,38 @@ fn storedInParam(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
     }
     return false;
 }
+/// Whether the known function `code`, read at `use`, holds the answer of a
+/// function it is handed or captured, which its `answer` source `ls`
+/// names, somewhere other than its own answer: what its contract states of
+/// that answer (kernel §6 rule 2, *What the known function says of that
+/// answer*; #2881). It lets it escape at an entry that meets `ls.e`
+/// (`Fn.ans_escapes`), stores it in a cell (`storedInParam`) or hands it to
+/// a function that is judged at another use than this one (`handsSrcOn`):
+/// a holder that runs it, or a callee's `held` use, whose functions met the
+/// `top` use where they went into the value and were judged there, handed
+/// the default, so what they keep of the answer was named at no use the
+/// caller reads. Each cell the caller reads of that answer, off whatever
+/// function is there, escapes at the call. Before, only the store and the
+/// hand-on at a holder were read: a cell a known function makes at each run
+/// has its name only where the caller reads it through the answer, and its
+/// escape to a `Queue` was lost.
+fn answerHeldElsewhere(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
+    const lc = code.contract;
+    if (f.storedInParam(code, use, ls) or ((use.kind != .call or use.held != none) and handsSrcOn(f.m, lc, ls))) return true;
+    const lf = (if (ls.a < lc.arity) lc.fns[ls.a] else null) orelse return false;
+    return ansEscapesAt(f.m, lf, ls.e);
+}
+
+/// Whether the owner of `lf` lets entry `ae` of the function's answer
+/// escape: an escaped entry at it, above it or below it
+/// (`Fn.ans_escapes_at`; empty: every entry).
+fn ansEscapesAt(m: *Mod, lf: *const CMod.Fn, ae: u32) bool {
+    if (!lf.ans_escapes) return false;
+    const es = m.loc.layoutEntries(lf.layouts[lf.arity]);
+    if (lf.ans_escapes_at.len != es.len or ae >= es.len) return true;
+    for (lf.ans_escapes_at, es) |x, d| if (x and (m.loc.isPrefix(d.loc, es[ae].loc) or m.loc.isPrefix(es[ae].loc, d.loc))) return true;
+    return false;
+}
 
 /// Whether contract `lc` hands what its answer source `ls` names (a cell it
 /// made, or the answer of a function it is handed or captured) to a
@@ -18571,6 +18603,21 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
         return f.lostAnswer(level, st);
     }
     if (src.kind == .held) return f.answerOfHeld(level, src, st, depth);
+    // An own function parameter of the known function at an inner use: the
+    // function its holder hands it there, as the caller reads that answer
+    // through the known function's own answer (`handedAnswer`), so one cell
+    // has one name wherever it is read (kernel §6 rule 2, *What the known
+    // function says of that answer*; #2881). Before, the answer here was the
+    // lost one, which holds no cell a function the holder knows makes: a
+    // callback that handed what `k` answered to its other function
+    // parameter, which keeps it, escaped no cell the caller read.
+    if (level.kind == .inner and src.a < level.own and src.a < level.c.arity) {
+        const up = f.upOf(level) orelse return f.lostAnswer(level, st);
+        const code = up.code orelse return f.lostAnswer(level, st);
+        if (code.id() != level.holder or code.contract != level.c) return f.lostAnswer(level, st);
+        const lf = level.c.fns[src.a] orelse return f.lostAnswer(level, st);
+        return f.handedAnswer(up, code, src.a, lf, src.e, st, depth + 1);
+    }
     // Another function of the same holder.
     if (src.a >= level.args.len or src.a >= level.c.arity or (level.kind == .inner and src.a < level.own)) return f.lostAnswer(level, st);
     const fnc = level.c.fns[src.a] orelse return f.lostAnswer(level, st);
@@ -19164,7 +19211,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // kernel §13 item 9): the answer of a function it is handed
                 // or captured, stored and answered.
                 const ans_start: u32 = @intCast(f.atoms.items.len);
-                const stored = f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(f.m, lc, ls));
+                const stored = f.answerHeldElsewhere(code, use, ls);
                 // The answer of a function that the holder hands it (kernel
                 // §6 rule 2, *A function held in a value*).
                 if (ls.a < code.own_params and ls.a < lc.arity) {
