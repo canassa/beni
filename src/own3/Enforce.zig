@@ -383,6 +383,7 @@ fn madeFits(birs: []const *const Bir, mi: u32, c: *const Contract.Contract, dept
     if (depth > 64) return false;
     if (c.answers) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
     for (c.answers_at) |xo| if (xo) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
+    for ([_][]const ?*const Contract.Fn{ c.fns, c.held }) |fs| for (fs) |fo| if (fo) |g| for (g.hands) |xo| if (xo) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
     return true;
 }
 

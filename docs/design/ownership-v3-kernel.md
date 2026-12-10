@@ -916,6 +916,21 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    124 F2 and report 125: a function that hands a list to its callback and then writes it was judged
    only where it was called directly, and never where a holder runs it.*
 
+   **A holder that loses it** (*added 2026-12-10, #2862*; `Frame.rewritesLost`). A holder that
+   loses the function (`Fn.lost`), or holds it at another arity, and writes a cell after it handed
+   the cell there (`Fn.rewrites`, or a holder above it that does, `Use.up_rewrites`) asks of the
+   function what a holder that calls it asks, on top of what the default asks: the function keeps
+   none of its parameters (`keepsOwn`); each of its own function parameters meets the holder's
+   default with the write above it (`defaultParams`); and each function it captured meets the use
+   the two contracts compose to, with the write above it (`flowCaptures`). At another arity no
+   contract maps the holder's parameters to the function's, so a function that hands anything to a
+   function is refused there. A frame that hands its own function parameter to such a holder says
+   so in its contract: its draft takes `rewrites` on every path, the lost one too (`flowDraft`).
+   *Code reader CR27 F1: the lost branch of `flowCode` returned before the check, and the lost
+   branch of `flowDraft` dropped `rewrites`, so `hold g = (k = Just g; l = [ 1, 2 ]; g l; List.push
+   l 7)` was accepted with a callback that kept `l` in a `Ref`, and `fwd g = hold g` published no
+   `rewrites` (`run/RewritesLostLive`, `browser/inline/RecordRewritesLostLive`).*
+
    **A capture of a named function** (*added 2026-11-27, #2657*; `Frame.namedCapture`). A call, in a
    lambda's or a local function's frame, of a capture whose local a `let` binds, with no parameter, to a
    reference to a top-level function (`fl = List.foldl`) is a call of that function's contract, as the
@@ -1017,6 +1032,36 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    `useG`'s lost use and held none of what `useG` hands it (`HeldRootInRecordLive`'s `keptCall`). The dead twins of the `recarg` family, accepted before, are
    refused now: `useRec` lets the list it hands the function in the record escape (a function in a
    value keeps what it is handed), and only the empty answer hid it.*
+
+   **A function the holder knows** (*added 2026-12-10, #2864*; `Contract.Fn.hands`,
+   `Frame.noteHandsVal`, `draftHands`, `handedAnswer`, `madeCode`). A holder that hands the function
+   it runs, at one of that function's own function parameters, a function it knows itself (a
+   top-level `same`, its own `λx → x`, a generic `identity`) hands a value that no source of its
+   `Fn`'s supply names: the supply names the cells a function holds, not what it answers. So the
+   holder's contract names those functions, per parameter of the function (`Fn.hands`), as
+   `Contract.answers` names a function a body answers: each known code with the parameter or capture
+   of the holder that each capture is (`Made`). A frame's draft takes them at each of its own calls
+   of the function (`callDraft`) and from each use that hands the function on (`draftSupply`): the
+   use's own `hands`, made over the use's arguments, and the known codes a parameter source of the
+   slot is in the frame. Where one is no such code (a closure over a local), or a holder has no
+   fact (a row, words), the parameter's entry is null. A caller that reads the answer of that
+   function parameter off the known function at the use (`answerSrcs`, `handedAnswer`) reads each
+   code's answer off its contract, handed what the known function hands it there; where the entry
+   is null, or the contract has no fact and the slot no source, the function there is the default,
+   whose answer is the lost one. And where the holder of the known function writes a cell after it
+   handed it on (`rewritesOf`), its function parameters meet the default as before (`defaultParams`):
+   what the function keeps of what a named code answers is no question that code's contract
+   answers. A cell the known function made, handed the function there and stored in a cell it was
+   handed escapes at the call where the caller reads it through that answer (`escapeStoredFresh`):
+   the holder's contract names that store only as `outside`, and the caller has the cell here as
+   it has one in the known function's own answer (`storedInParam`, §13 item 9). No source at a
+   function's location is not no function. *Blind round FC: `runP f l = f same l` with `withArg g l
+   = g l` read `runP withArg s` as holding no cell, and `List.push (runP withArg s) 7` wrote `s` in
+   place while it was read after; so did the list a function let escape to a `Queue` before it
+   answered what `g` answers of it (#2841's shape through such a holder; `run/HolderKnownFnLive`,
+   its dead twin `HolderKnownFn`). Its adversarial review: a callback that kept what the known code
+   answered while the holder wrote the list after, and a function that stored in a cell the list it
+   handed the known code (`HolderKnownFnLive`'s `holdKeep`, `holdKeepLost` and `storeIt`).*
 
    **What the holder hands back** (`Fn.ans_own`, `handedAnswersOwn`, `fnsAnswerOwn`). Where a known
    function at a use writes what the holder hands it, and that is an answer of a function the holder
@@ -1466,6 +1511,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    writes nothing; whether it calls it; a captured function, which goes to the use the two
    contracts compose to (`flowCaptures`). `rewritesOf` is false at `top` as a derived fact, not a
    default: the default hands only cells outside every frame, so it writes no cell after it handed it.
+   A holder that lost it is not the default in this: where it wrote a cell after it handed it there
+   (`rewritesOf`), it asks of the function what a holder that calls it asks (rule 2, *A holder that
+   loses it*; #2862).
    *Invariant: a function in a default location asks nothing and keeps what it is handed (`flowUnknown`,
    `flowCode` with `top`, `defaultParams`).* *Research report 124 F2: the text said "asks nothing", the
    code asked only `writesOwn`, and a function that wrote what it had handed its callback was accepted
