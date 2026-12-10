@@ -1051,6 +1051,63 @@ beni over `Js` in `Inline.beni`:
     the `view` reads from its model. The new page `browser/inline/MarkupValues` holds the shapes:
     a record of markup shown twice, a list whose kinds change by position, a `Maybe` that flips,
     `Html.map` of a value, an event in a list, and a control in a block written back.
+- **A unit of several nodes** (*amended 2026-12-10, #2790, #966; slice A5 of `plans/966-port.md`*).
+  Markup of more than one top-level node — a fragment, `<><dt>{k}</dt><dd>{v}</dd></>` — is
+  compiled wherever one element was: as a `For`'s row, as an arm of a branch region (an `if` or a
+  `case` in a hole, a row whose top is a branch, a `Show`'s body, a fallback), as a markup value
+  (a block, a component's children written between its tags), and as the `view` itself. Elm has no
+  fragment (`Html msg` is one node, and `Html.Keyed.node` keys one node per child); `browser-tea`
+  and Solid have them, Solid as a list of nodes that a `For` or a parent moves together. So does
+  `browser-inline`: such a unit is a **range of sibling nodes**.
+  Markup whose one node is a `For`, a text, a hole or a component — an arm of a `case` that is a
+  `For` (`build/bad/everywhere/ConduitRowErrors`) — is a unit of that one node, the same way.
+  - **The template.** The unit's top-level nodes are serialised as one string and parsed in a
+    `template` element, whose content — a document fragment — every instance clones whole
+    (`fragmentTemplate(html, wrapped)`; for a block kind `fragmentClone`, which parses at the
+    first clone as `valueClone` does). A unit of SVG or MathML elements other than `<svg>` or
+    `<math>` is parsed inside that root (*SVG and MathML*, below), and its children are taken out
+    of it into a fragment (`wrapped`). Every element of the unit, each top-level one too, has its
+    place in document order and is found by the clone's `querySelectorAll("*")` before the clone
+    is put anywhere; its texts are made and its comments found in the clone, as a row's are.
+  - **Its ends.** An instance is `{ n, l }`: its first and its last top-level node. Both are nodes
+    the unit writes in place and keeps for the instance's life — an element, a text, a text a
+    text hole writes, or an empty comment of its own. A unit whose first or last top-level child
+    is a `For`, a branch region, a value hole, a component or a `Show` gets an empty comment there
+    (`<!>`, as *What follows a `For`, a region or a `Show`* writes one), so its ends never change
+    while its rows, arms and values do. A `For`, a region or a value hole at the unit's top level
+    stands before the node after it — an element, or a comment — which is then always the unit's.
+    Every node between the two ends is the unit's.
+  - **What the runtime does with it.** A unit of one node keeps its `n` alone and is moved as
+    before. One of several also carries `l` and `x`, the runtime's `nodesRange`, and is moved,
+    removed and replaced by every node from `n` to `l` in order: the runtime's `nodesPut`,
+    `nodesDrop`, `nodesSwap` and `nodesHave` call a unit's `x` when it has one, and otherwise do
+    what they did with its one node, so a page with no unit of several nodes ships no
+    `nodesRange`. So `forRows` moves a row of several nodes as one row, by the same longest
+    increasing subsequence, and a row holds the focus when one of its nodes does; `armShown` and `rowArm` show an arm of several nodes; `valueShown` and
+    `rowValue` a block of several nodes; `Html.map` of one is one too. What stands at a unit's top
+    level is made before the unit is in the page, so it is made with no parent, and the runtime
+    reads the parent from the node it stands before (`before.parentNode`), the unit's own.
+  - **A `view` of several top-level nodes.** The page's string is parsed into a fragment
+    (`fragmentTemplate`), its elements found, its comments found and its texts made there, and the
+    fragment appended to the mount node (`mountAll`), which registers what takes it out: every node
+    from the view's first top-level node to its last, and so every row, arm and value between
+    them. A `For`, a region, a `Show` or a value hole at the `view`'s top level stands before the
+    node after it, as in an element, its parent the mount node; the view's first and last nodes
+    get comments as above. Before, such a `view` was refused (*a `view` of more than one top-level
+    node*), and a `For` at its top level too. A `view` whose body is one node, or a branch, builds
+    to the same bytes.
+  - **Measured** (rule 8). A unit of one node runs the code it ran, but that each move, removal
+    and replacement reads its `x` first. A page with none pays for those four small functions and for
+    `parentOf`, the parent read above: 29 to 125 bytes of brotli on the twelve
+    `emit/release/inline/` goldens that hold a `For` or a region, about 2 to 9% of those small
+    pages and nothing that grows with the page.
+  - **What stays refused** (class 1): a unit of several nodes on a page that prerenders (the
+    string form and the takeover read one top element); a `Show` at a unit's top level, as in a
+    row (§9); a `view` of several top-level nodes that holds another module's markup written as
+    pieces at its top level. A fragment inside a fragment is read as its children, as HTML reads
+    it. `build/bad/inline/ForRowFragment/`, `RowTopBranchFragment/` and `ShowBodyFragment/` build
+    and are withdrawn into pages of their names, each checked against `browser-tea`'s transcript
+    of the same source; `browser/inline/FragmentUnits` and `FragmentView` hold the other shapes.
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator
@@ -2824,6 +2881,21 @@ The simple form is S2c's row unit with none of S2d's edits:
   `browser-tea` skips a row whose item is the same object: a difference of when, listed in
   `browser/inline/RowFallback`, whose pages agree with `browser-tea`'s. A fallback of more than one
   element stays class 1, as the page's.
+- **A row of several nodes** (*amended 2026-12-10, #2790, #966; slice A5*). A row function whose
+  result is a fragment of several nodes (`λs → <><dt>{s}</dt><dd>{s}</dd></>`), an arm of a row
+  whose top is a branch that is one, and a value row whose block is one, are compiled: the row is
+  a range of sibling nodes from its first top-level node to its last (§8.2, *A unit of several
+  nodes*), which `forRows` makes, moves and removes as one row. A `For` at the top level of a
+  unit of several nodes — a row, an arm, a block such as a component's markup — stands before the
+  node after it or before a comment of its own, and its rows' parent is read from that node.
+  Elm's model is `Html.Keyed.node`, one keyed node per child; `browser-tea` and Solid move a
+  row's nodes together, and so does this lowering. `build/bad/inline/ForRowFragment/` builds and
+  is withdrawn; pages `browser/inline/MultiNodeKeyedSequence`, `MultiNodeKeyedSwap`. *And a hole
+  of markup in a row:* a hole of a row, an arm or a block whose value is markup computed at run
+  time — `{Html.text i.label}`, or a branch with an arm that is such markup, `{if i.done then
+  Html.text "done" else <b>open</b>}` — which A1 left refused in a unit (the lowering read it as a
+  branch and refused its arm), is a value hole of the unit, as at the page's own hole (§8.2, *A
+  markup value at run time*); `build/bad/inline/RowMarkupHole/` builds and is withdrawn.
 - **Another module's markup in a row** stays refused (`build/bad/inline/ForRowOtherModule/`,
   `browser/tea/TemplateMappedRows`, `TemplateRowChoices`): a piece (§8.4) is lifted with its
   binding functions taking `E` and the facts of one call path, and a row has no path of its own
