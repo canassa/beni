@@ -238,6 +238,12 @@ pub const Options = struct {
     /// Per module of the build, whether it is a platform package's (kernel
     /// §6.13, *A message a command builds*, fact 2).
     platform: []const bool = &.{},
+    /// Whether another module of the build imports this one (kernel §6.13,
+    /// *A message a command builds*, fact 1): a module that builds the
+    /// program's record and is imported can be handed, by its importer, a
+    /// message or a function that builds or keeps one, which no walk of it
+    /// sees. A term of the module's key (kernel §7.1 item 2).
+    imported: bool = false,
 };
 
 const State = enum(u8) { todo, working, done };
@@ -354,6 +360,8 @@ pub const Mod = struct {
     deps: []const u32 = &.{},
     /// `Options.platform`.
     platform: []const bool = &.{},
+    /// `Options.imported`.
+    imported: bool = false,
     /// Per construction of a constructor of the module, by its instruction
     /// (the call `C a…`, or a bare `C` handed to a call): whether every walk
     /// that reached it saw it given up to a command's send (kernel §6.13, *A
@@ -4788,6 +4796,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
         .library = options.library,
         .deps = options.deps,
         .platform = options.platform,
+        .imported = options.imported,
         .eager_ok = !options.rows,
     };
     defer m.walk_arena.deinit();

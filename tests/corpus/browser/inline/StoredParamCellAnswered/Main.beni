@@ -1,0 +1,107 @@
+-- A callee stores a copy of a record in a cell it is handed and answers the
+-- record, and the caller's body is an update of the answer (`stamp c k = {
+-- (store c { a = 9, b = 9 }) | a = k }`), where `c` is the caller's
+-- parameter, a capture of a lambda run at once or of a local function,
+-- through a second callee or `Ref.update`. The cell holds no record the
+-- update writes, so each update is accepted under v3 and runs in place
+-- (`ownership-v3-kernel.md` §5.3, *A return point is a time of its own*;
+-- #2866). Its live twin, which stores the record itself, is
+-- `StoredParamCellAnsweredLive`.
+import Html exposing (Html)
+import List
+import Record
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+store : Ref R, R → R
+store c r =
+    Ref.set c (Record.copy r)
+    r
+
+
+storeU : Ref R, R → R
+storeU c r =
+    Ref.update c λ_ → Record.copy r
+    r
+
+
+via : Ref R → R
+via c = store c { a = 9, b = 9 }
+
+
+stamp : Ref R, Int → R
+stamp c k = { (store c { a = 9, b = 9 }) | a = k }
+
+
+stampU : Ref R, Int → R
+stampU c k = { (storeU c { a = 9, b = 9 }) | a = k }
+
+
+stampVia : Ref R, Int → R
+stampVia c k = { (via c) | a = k }
+
+
+show : Ref R, R → String
+show c w = String.fromInt (Ref.get c).a ++ " " ++ String.fromInt w.a
+
+
+param : (Ref R, Int → R) → String
+param g =
+    c = Ref.make { a = 1, b = 2 }
+    w = g c 7
+    show c w
+
+
+captured : ⊤ → String
+captured ⊤ =
+    c = Ref.make { a = 1, b = 2 }
+    run = λk → { (store c { a = 9, b = 9 }) | a = k }
+    w = run 7
+    show c w
+
+
+local : ⊤ → String
+local ⊤ =
+    c = Ref.make { a = 1, b = 2 }
+    run k = { (store c { a = 9, b = 9 }) | a = k }
+    w = run 7
+    show c w
+
+
+update : Msg, List String → List String
+update _ model =
+    List.push
+        model
+        (param stamp
+            ++ "/"
+            ++ param stampU
+            ++ "/"
+            ++ param stampVia
+            ++ "/"
+            ++ captured ⊤
+            ++ "/"
+            ++ local ⊤
+        )
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

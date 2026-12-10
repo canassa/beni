@@ -235,6 +235,14 @@ pub const Fn = struct {
     /// it nowhere, answers it nowhere and hands it to nothing that can run it
     /// later (kernel §11 item 11, *The order of a callee's runs*). A row's is 0.
     before: u64 = 0,
+    /// Per parameter `k` of the function, or empty for no fact: the known
+    /// functions the owner hands it at `k` that no source of `supply` names
+    /// (a top-level `same`, its own `λx → x`), each over the owner's
+    /// parameters as `Contract.answers` names them (`Made`); null at `k`
+    /// where one is not such a code (kernel §6 rule 2, *A function the
+    /// holder knows*). A caller reads the answer of the function at `k`
+    /// off them, handed what the function it knows hands there.
+    hands: []const ?[]const Made = &.{},
 };
 
 pub const Contract = struct {
@@ -611,6 +619,8 @@ fn fnEql(a: ?*const Fn, b: ?*const Fn) bool {
     if (x.arity != y.arity or x.called != y.called or x.lost != y.lost or x.ans_escapes != y.ans_escapes or !std.mem.eql(bool, x.ans_escapes_at, y.ans_escapes_at) or x.rewrites != y.rewrites or x.once != y.once or x.single != y.single or x.defect != y.defect or x.runs_on != y.runs_on or x.forks != y.forks or x.starts != y.starts or x.kept_out != y.kept_out or x.after_call != y.after_call or x.ans_own != y.ans_own or x.receiver != y.receiver or x.before != y.before) return false;
     if (!std.mem.eql(u32, x.layouts, y.layouts) or !std.mem.eql(bool, x.free, y.free)) return false;
     for (x.supply, y.supply) |s, t| if (!srcsEql(s, t)) return false;
+    if (x.hands.len != y.hands.len) return false;
+    for (x.hands, y.hands) |p, q| if (!madeEql(p, q)) return false;
     return true;
 }
 
@@ -689,6 +699,7 @@ fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*cons
         out.ans_own = true;
         out.receiver = true;
         out.before = 0;
+        out.hands = &.{};
         return out;
     }
     const supply = try arena.alloc([]const Src, x.supply.len);
@@ -703,7 +714,7 @@ fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*cons
         break :blk both;
     };
     const out = try arena.create(Fn);
-    out.* = .{ .arity = x.arity, .layouts = x.layouts, .off = x.off, .supply = supply, .free = free, .called = x.called or y.called, .lost = x.lost or y.lost, .ans_escapes = x.ans_escapes or y.ans_escapes, .ans_escapes_at = esc_at, .rewrites = x.rewrites or y.rewrites, .once = x.once and y.once, .single = x.single and y.single, .defect = x.defect or y.defect, .runs_on = x.runs_on or y.runs_on, .forks = x.forks and y.forks, .starts = x.starts and y.starts, .kept_out = x.kept_out or y.kept_out, .after_call = x.after_call or y.after_call, .ans_own = x.ans_own or y.ans_own, .receiver = x.receiver or y.receiver, .before = x.before & y.before };
+    out.* = .{ .arity = x.arity, .layouts = x.layouts, .off = x.off, .supply = supply, .free = free, .called = x.called or y.called, .lost = x.lost or y.lost, .ans_escapes = x.ans_escapes or y.ans_escapes, .ans_escapes_at = esc_at, .rewrites = x.rewrites or y.rewrites, .once = x.once and y.once, .single = x.single and y.single, .defect = x.defect or y.defect, .runs_on = x.runs_on or y.runs_on, .forks = x.forks and y.forks, .starts = x.starts and y.starts, .kept_out = x.kept_out or y.kept_out, .after_call = x.after_call or y.after_call, .ans_own = x.ans_own or y.ans_own, .receiver = x.receiver or y.receiver, .before = x.before & y.before, .hands = try joinHands(arena, x.hands, y.hands) };
     return out;
 }
 
@@ -806,11 +817,32 @@ fn exportLayout(p: *Published, loc: *const Loc.Table, gpa: Allocator, id: u32) A
     p.layouts[id] = out;
 }
 
+/// The join of two `Fn.hands`: per parameter, the codes of either
+/// (`joinMade`); no fact where either has none.
+fn joinHands(arena: Allocator, a: []const ?[]const Made, b: []const ?[]const Made) Allocator.Error![]const ?[]const Made {
+    if (a.len == 0 or b.len == 0 or a.len != b.len) return &.{};
+    const out = try arena.alloc(?[]const Made, a.len);
+    for (out, a, b) |*o, x, y| o.* = try joinMade(arena, x, y);
+    return out;
+}
+
+fn dupMades(a: Allocator, xs: []const Made) Allocator.Error![]const Made {
+    const ys = try a.alloc(Made, xs.len);
+    for (ys, xs) |*y, x| y.* = .{ .contract = try dupContract(a, x.contract), .inst = x.inst, .decl = x.decl, .own_params = x.own_params, .caps = try a.dupe(u32, x.caps) };
+    return ys;
+}
+
+fn dupHands(a: Allocator, hs: []const ?[]const Made) Allocator.Error![]const ?[]const Made {
+    const out = try a.alloc(?[]const Made, hs.len);
+    for (out, hs) |*o, xo| o.* = if (xo) |xs| try dupMades(a, xs) else null;
+    return out;
+}
+
 fn dupFn(a: Allocator, f: *const Fn) Allocator.Error!*const Fn {
     const supply = try a.alloc([]const Src, f.supply.len);
     for (supply, f.supply) |*s, x| s.* = try a.dupe(Src, x);
     const out = try a.create(Fn);
-    out.* = .{ .arity = f.arity, .layouts = try a.dupe(u32, f.layouts), .off = try a.dupe(u32, f.off), .supply = supply, .free = try a.dupe(bool, f.free), .called = f.called, .lost = f.lost, .ans_escapes = f.ans_escapes, .ans_escapes_at = try a.dupe(bool, f.ans_escapes_at), .rewrites = f.rewrites, .once = f.once, .single = f.single, .defect = f.defect, .runs_on = f.runs_on, .forks = f.forks, .starts = f.starts, .kept_out = f.kept_out, .after_call = f.after_call, .ans_own = f.ans_own, .receiver = f.receiver, .before = f.before };
+    out.* = .{ .arity = f.arity, .layouts = try a.dupe(u32, f.layouts), .off = try a.dupe(u32, f.off), .supply = supply, .free = try a.dupe(bool, f.free), .called = f.called, .lost = f.lost, .ans_escapes = f.ans_escapes, .ans_escapes_at = try a.dupe(bool, f.ans_escapes_at), .rewrites = f.rewrites, .once = f.once, .single = f.single, .defect = f.defect, .runs_on = f.runs_on, .forks = f.forks, .starts = f.starts, .kept_out = f.kept_out, .after_call = f.after_call, .ans_own = f.ans_own, .receiver = f.receiver, .before = f.before, .hands = try dupHands(a, f.hands) };
     return out;
 }
 
@@ -849,6 +881,7 @@ fn exportLayouts(p: *Published, loc: *const Loc.Table, gpa: Allocator, c: *const
     for (c.layouts) |l| try exportLayout(p, loc, gpa, l);
     for (c.fns) |f| if (f) |g| for (g.layouts) |l| try exportLayout(p, loc, gpa, l);
     for (c.held) |f| if (f) |g| for (g.layouts) |l| try exportLayout(p, loc, gpa, l);
+    for ([_][]const ?*const Fn{ c.fns, c.held }) |fs| for (fs) |fo| if (fo) |g| for (g.hands) |xo| if (xo) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
     if (c.answers) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
     for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
 }

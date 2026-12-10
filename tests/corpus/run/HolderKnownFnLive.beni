@@ -1,0 +1,124 @@
+-- The live twin of `HolderKnownFn`: a holder runs the function it is handed
+-- and hands it, at a function parameter, a function it knows itself (`same`,
+-- its own `λx → x`, a generic `identity`). The function answers what that one
+-- answers of the list it is handed, so the holder's answer is the caller's
+-- list, the list the function let escape to a `Queue`, or the list it stored
+-- in a cell. The caller pushes the answer and then reads the list: each push
+-- is refused. So is a holder that writes the list after it ran the function,
+-- whose callback keeps what the known function answers in a `Ref`, whether
+-- the holder loses the callback or not: the default question stands there,
+-- as before
+-- (ownership-v3-kernel.md §6 rule 2, *A function the holder knows*; #2864).
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+same : List Int → List Int
+same x = x
+
+
+identity : a → a
+identity x = x
+
+
+withArg : (List Int → List Int), List Int → List Int
+withArg g l = g l
+
+
+offerIt : (List Int → List Int), Queue (List Int) → List Int
+offerIt g qu =
+    l = [ 3, 4 ]
+    _ = Queue.offer qu l
+    g l
+
+
+runTop : ((List Int → List Int), List Int → List Int), List Int → List Int
+runTop f l = f same l
+
+
+runLambda : ((List Int → List Int), List Int → List Int), List Int → List Int
+runLambda f l = f (λx → x) l
+
+
+runGeneric : ((a → a), a → a), a → a
+runGeneric f l = f identity l
+
+
+runNested : ((List Int → List Int), List Int → List Int), List Int → List Int
+runNested f l = runTop f l
+
+
+runQueue : ((List Int → List Int), Queue (List Int) → List Int), Queue (List Int) → List Int
+runQueue f qu = f same qu
+
+
+storeIt : (List Int → List Int), Ref (List Int) → List Int
+storeIt g c =
+    l = [ 8, 9 ]
+    a = g l
+    Ref.set c l
+    a
+
+
+runStore : ((List Int → List Int), Ref (List Int) → List Int), Ref (List Int) → List Int
+runStore f c = f same c
+
+
+keepAns : Ref (List Int), List Int → List Int
+keepAns store y =
+    Ref.set store y
+    y
+
+
+holdKeep : ((List Int → List Int), List Int → List Int) → List Int
+holdKeep f =
+    l = [ 5, 6 ]
+    _ = f same l
+    List.push l 7
+
+
+holdKeepLost : ((List Int → List Int), List Int → List Int) → List Int
+holdKeepLost f =
+    k = Just f
+    l = [ 5, 6 ]
+    _ = f same l
+    List.push l 7
+
+
+main : Program
+main = Io.run λ⊤ →
+    a = [ 1, 2 ]
+    wa = List.push (runTop withArg a) 7
+    b = [ 1, 2 ]
+    wb = List.push (runLambda withArg b) 7
+    c = [ 1, 2 ]
+    wc = List.push (runGeneric (λg x → g x) c) 7
+    d = [ 1, 2 ]
+    wd = List.push (runNested withArg d) 7
+    qu = Queue.unbounded ⊤
+    we = List.push (runQueue offerIt qu) 7
+    cell = Ref.make []
+    wh = List.push (runStore storeIt cell) 7
+    store = Ref.make []
+    wf = holdKeep λg x → keepAns store (g x)
+    lost = Ref.make []
+    wg = holdKeepLost λg x → keepAns lost (g x)
+    Node.printLines
+        [ "${ints wa} ${ints a}"
+        , "${ints wb} ${ints b}"
+        , "${ints wc} ${ints c}"
+        , "${ints wd} ${ints d}"
+        , "${ints we} ${ints (Maybe.withDefault (Queue.poll qu) [])}"
+        , "${ints wh} ${ints (Ref.get cell)}"
+        , "${ints wf} ${ints (Ref.get store)}"
+        , "${ints wg} ${ints (Ref.get lost)}"
+        ]
