@@ -1052,11 +1052,19 @@ fn charge(f: *const Frame, n: u64) bool {
 /// elements of `drafts` and `answers`, so the count would differ between
 /// two builds of one compiler. A test below pins the table.
 pub const held_sizes = [quiet_parts.len]u8{
-    20, 8,   4,  64, 12, 1,  40, 152, 40, 32, 16, 48, 12,
-    4,  104, 24, 88, 4,  40, 48, 4,   12, 12, 12, 12, 12,
-    56, 12,  8,  28, 20, 20, 8,  28,  48, 8,  48, 32, 32,
-    32, 12,  16, 16, 4,  8,  16, 8,   28, 24, 24, 48, 8,
+    20,  8,  4,  80, 12, 1,  40, 152, 40, 32, 16, 48, 12, 4,
+    104, 24, 88, 4,  40, 48, 4,  12,  12, 12, 12, 12, 56, 12,
+    8,   28, 20, 20, 8,  28, 48, 8,   48, 32, 32, 4,  8,  48,
+    48,  32, 12, 16, 16, 4,  8,  16,  8,  28, 24, 24, 48, 8,
 };
+
+/// The size of `held_sizes` for the store `name`.
+fn heldSize(comptime name: []const u8) usize {
+    inline for (quiet_parts, 0..) |n, i| {
+        if (comptime std.mem.eql(u8, n, name)) return held_sizes[i];
+    }
+    @compileError("no store of quiet_parts has the name " ++ name);
+}
 
 /// The bytes of one atom of the frame's list of atoms (`atoms`).
 const atom_bytes = 48;
@@ -1186,6 +1194,7 @@ test "the table of sizes of the bound of what a walk holds is the sizes of a 64-
     // elements are smaller, and the table stands.
     if (@sizeOf(usize) != 8) return error.SkipZigTest;
     try std.testing.expectEqual(@as(usize, atom_bytes), @sizeOf(Atom));
+    var wrong = false;
     inline for (quiet_parts, 0..) |name, i| {
         const T = @FieldType(Frame, name);
         const size: usize = if (@hasField(T, "items")) @sizeOf(std.meta.Child(@FieldType(T, "items"))) else @sizeOf(T.KV);
@@ -1193,9 +1202,10 @@ test "the table of sizes of the bound of what a walk holds is the sizes of a 64-
         const want: usize = @as(usize, held_sizes[i]) + (if (safety and tagged) @as(usize, 8) else 0);
         if (size != want) {
             std.debug.print("{s}: the table says {d} bytes, the build {d}\n", .{ name, want, size });
-            return error.TestUnexpectedResult;
+            wrong = true;
         }
     }
+    if (wrong) return error.TestUnexpectedResult;
 }
 
 fn giveUp(f: *Frame, inst: u32) Error!Val {
@@ -1274,7 +1284,7 @@ fn node(f: *Frame, n: Node) Error!Val {
     try f.nodes.append(f.gpa, n);
     // The value, and the arms or the parts that its maker appended for it
     // (a join has a value and a context for each arm): at most 8 bytes each.
-    f.heldNew(20 + 8 * @as(usize, switch (n.tag) {
+    f.heldNew(heldSize("nodes") + heldSize("kids") * @as(usize, switch (n.tag) {
         .join => 2 * n.b,
         .built, .unknown => n.b,
         .none, .outside, .fnref, .ref, .closure, .later => 0,
@@ -1348,7 +1358,7 @@ fn newRoot(f: *Frame, kind: RootKind, place: PlaceId, inst: u32) Error!u32 {
     }
     try f.roots.append(f.gpa, r);
     // A root has an entry for each location of its type, with no unit for it.
-    f.heldNew(64 + 12 * @as(usize, n));
+    f.heldNew(heldSize("roots") + heldSize("rents") * @as(usize, n));
     return @intCast(f.roots.items.len - 1);
 }
 
@@ -4142,7 +4152,7 @@ fn runFact(f: *Frame, a: Atom) Error!*RunFact {
     if (i >= f.run_facts.items.len) {
         const more = f.rents.items.len - f.run_facts.items.len;
         try f.run_facts.appendNTimes(f.gpa, .{}, more);
-        f.heldNew(12 * more);
+        f.heldNew(heldSize("run_facts") * more);
     }
     return &f.run_facts.items[i];
 }
@@ -18331,6 +18341,7 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
     if (f.quiet_n != 0) return;
     const at: u32 = @intCast(f.held_lost_atoms.items.len);
     try f.held_lost_atoms.appendSlice(f.gpa, f.atoms.items[start..]);
+    f.heldNew(atom_bytes * (f.atoms.items.len - start));
     var flags: u8 = 0;
     if (st.written and !before.written) flags |= 1;
     if (st.olds and !before.olds) flags |= 2;
