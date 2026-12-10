@@ -1233,8 +1233,10 @@ platform meets it as `browser-direct` did, and `browser-direct`'s part of it hol
   `send(program, msg)` sends the value `msg`, in the development representation, through the
   dispatch guard (`Inline.send`) to the page's one program, index 0: the handler of its key runs,
   its write pass is done when `send` returns, a send made while a dispatch runs waits for it, and a
-  throw stops the page as one out of a listener does. Any other index throws. A build without
-  `--fuzz` calls none of it, and its output does not change by one byte.
+  throw stops the page as one out of a listener does. Any other index throws, and its
+  `programs`, 1, is the mount count the fuzzer compares with the dump. A build without
+  `--fuzz` calls none of it, and its JavaScript does not change by one byte (the runtime's
+  source map moves with `Inline.beni`'s lines).
 - **Which pairs the gates fuzz.** Every `browser/inline/` page is fuzzed as a `browser/tea/` page
   is (`browser-direct.md` §8.3, *Which pairs the gates fuzz*): its page case fuzzes its development
   build against its release build on view and host events, one seed of thirty steps; and it is a
@@ -1256,6 +1258,10 @@ platform meets it as `browser-direct` did, and `browser-direct`'s part of it hol
 - **Not fuzzed:** `tests/corpus/browser/inline/no-fuzz.txt` names the pages with neither fuzz,
   each with its reason, and fails closed as `no-value-fuzz.txt` does. Its one page,
   `MissingRoot`, pins the load at which §6 makes the two builds differ by decision.
+- **A value fuzz that could send nothing fails.** A value-fuzz case whose message types dump lists
+  no program sent no message and passed as a second fuzz of view events; it is now a fault of the
+  fuzzer (code 2), on both directories, and such a page is listed in `no-value-fuzz.txt` with the
+  issue that makes the dump find its program.
 
 ### 8.4 Pieces: another module's view and arms
 

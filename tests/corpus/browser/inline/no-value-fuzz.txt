@@ -2,5 +2,9 @@
 # (browser-inline.md §8.3, amended 2026-12-10): every page not named here
 # or in `no-fuzz.txt` is fuzzed with messages as values in the gates. One
 # line per page, `<page>: <reason>`, a project by its directory's name. The
-# walk fails on a line that names no page, or gives no reason. Every page
-# passes its value fuzz today, so the file names none.
+# walk fails on a line that names no page, or gives no reason.
+PlatformElement: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+PlatformProgram: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+PlatformRecord: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+PlatformTwoLevels: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+TwoPrograms: #2872, the message types dump lists no program chosen by an `if` between two modules' programs, so no message can be sent
