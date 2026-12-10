@@ -1,9 +1,9 @@
 //! The chat example (`examples/chat`, #524): a `node` server and a
-//! `browser-tea` page, both beni, over one WebSocket per page
+//! `browser-inline` page, both beni, over one WebSocket per page
 //! (`boundary.md` §9.11 (l), the page and the server together). The corpus
 //! proves each side alone — the `run/WebSocket…` cases drive the server
 //! with the serve driver's own RFC 6455 client, and the
-//! `browser/tea/WebSocket…` pages run against a scripted socket — and
+//! `browser/inline/WebSocket…` pages run against a scripted socket — and
 //! neither holds the other side. This file proves the part only the two
 //! together can: the page's socket, happy-dom's own `WebSocket` (it wraps
 //! the `ws` library), reaches the server; what the page says, another

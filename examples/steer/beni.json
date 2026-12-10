@@ -1,5 +1,5 @@
 {
   "name": "steer",
-  "build": { "platform": "browser-tea", "paths": ["src"], "out": "out" },
+  "build": { "platform": "browser-inline", "paths": ["src"], "out": "out" },
   "html": "index.html"
 }

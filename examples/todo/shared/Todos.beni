@@ -1,6 +1,6 @@
 --! The one shape of a todo, shared by the server and the page: both
 --! programs list this directory in their `beni.json` `"paths"`, so the
---! module is checked under `node` and under `browser-tea` and the JSON the
+--! module is checked under `node` and under `browser-inline` and the JSON the
 --! server prints is the JSON the page parses, by construction.
 --!
 --! A `schema` declaration gives each shape its type (`Todo.Type`), its

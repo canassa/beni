@@ -1,0 +1,1 @@
+The record is built in the module no module imports, and the function the command is mapped with keeps nothing: the push onto the list Items carries runs in place (ownership-v3-kernel.md §6 rule 13, facts 1 and 4).

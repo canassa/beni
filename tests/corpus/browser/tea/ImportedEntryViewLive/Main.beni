@@ -1,0 +1,21 @@
+import App exposing (Model, Msg)
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={App.Got model.a}>go</button>
+        <p>{ints model.a} / {ints model.b}</p>
+    </main>
+
+
+main : Tea.Program
+main = App.program view

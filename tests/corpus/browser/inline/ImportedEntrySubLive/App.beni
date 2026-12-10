@@ -1,0 +1,49 @@
+-- The record is built in a module that another module imports: `Main`
+-- passes the subscriptions, which build `App.Got model.a`, a message no
+-- walk of this module sees. Its list is not update's own, so the push in
+-- place is refused; run in place, it would change `model.a`, which the
+-- model still holds as `b` (ownership-v3-kernel.md §6 rule 13, *A
+-- message a command builds*, fact 1).
+import Cmd
+import Html exposing (Html)
+import List
+import String
+import Sub exposing (Sub)
+import Tea
+
+
+pub type alias Model =
+    a : List Int
+    b : List Int
+
+
+pub type Msg
+    = Got (List Int)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Got xs →
+            ( { a = List.push xs 7, b = model.a }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p>{ints model.a} / {ints model.b}</p>
+    </main>
+
+
+pub program : (Model → Sub Msg) → Tea.Program
+program s =
+    Tea.element
+        { init = λ⊤ → ( { a = [ 1, 2 ], b = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = s
+        }

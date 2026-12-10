@@ -1,0 +1,1 @@
+v3 reads the call of the function a `Box` holds, in `eq`, as a function held in a value, and the direct call `eq q q` grants what `eq` asks: its function answers a new list, and `List.push (f ⊤) 1` writes in place (ownership-v3-kernel.md §6 rule 2). Its live twin is HeldAnswerComparedLive.
