@@ -342,6 +342,8 @@ const layers = [_]Entry{
     .{ .file = "TypeVarParam.zig", .layer = 12, .max_lines = 95 },
     // A group's codes solved on their own and its local cycles, split from `Groups` (§2.12, #2035).
     .{ .file = "Peel.zig", .layer = 12, .max_lines = 110 },
+    // A nominal type applied: an alias expanded, a schema's record endpoint read from its plan, split from `Groups` (v3 kernel §4.1).
+    .{ .file = "Applied.zig", .layer = 12, .max_lines = 215 },
     // A module's codes and one declaration's answer, split from `Groups` (#1758).
     .{ .file = "Codes.zig", .layer = 12, .max_lines = 55 },
     .{ .file = "BlockWords.zig", .layer = 12, .max_lines = 70 },
@@ -900,7 +902,7 @@ test "the layering table has each file once and every layer below the next" {
         for (layers[i + 1 ..]) |b| try testing.expect(!std.mem.eql(u8, a.file, b.file));
         if (i > 0) try testing.expect(layers[i - 1].layer <= a.layer);
     }
-    try testing.expectEqual(@as(usize, 171), layers.len);
+    try testing.expectEqual(@as(usize, 172), layers.len);
     try testing.expectEqual(@as(usize, 21), causes.len);
 }
 

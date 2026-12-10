@@ -563,7 +563,7 @@ types with no annotation in the source: the checker expands each from the declar
 plan, the endpoint written as a term (`Types.planEndpoint`). A type of the store (the type of a
 parameter, a local, the model) has that expansion, a record with its fields and so its slots (§11
 item 1). A type a declaration writes (a constructor's argument, an alias's body) is read from the
-declaration's terms (`Groups.Adapter.applied`), and there an endpoint was a `var` place, one wide
+declaration's terms (`own2/Applied.zig`, the place graph's `applied`), and there an endpoint was a `var` place, one wide
 entry (§3.4). So one type had two layouts by where it was read: in `type Msg = Loaded (Result E (List
 Todo.Type))` the rows were one wide entry, `#Loaded.0#Ok.0[*]`, where the model's `todos : List
 Todo.Type` had `.todos[*].done=`, `.id=`, `.title=`. `update` answered the wide entry at the list and
