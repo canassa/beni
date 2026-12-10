@@ -18,6 +18,12 @@ it refuses, with what. It grows one section per slice; section numbers are never
 program is compiled whole where its constructor is called, and there is no run-time renderer to
 fall back on.
 
+*Amended 2026-12-10 (#2804, the owner's Q4 on #966):* the platform's pages are checked against an
+independent oracle, the test-only platform `browser-reference`, which shares nothing of this
+platform's lowering or runtime: [`browser-reference.md`](browser-reference.md). From then on a
+slice that teaches this lowering a construct teaches the reference too, or lists the pages that
+hold it (§9 there).
+
 | Module | What a program may use |
 |---|---|
 | `Browser` | `Program`, `mountAt` |
