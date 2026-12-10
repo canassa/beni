@@ -2982,7 +2982,9 @@ paths:
   list scratch, the roots of cells) counts at its largest length, because its memory stays. And
   the two columns of the instructions that a frame makes where it asks for the parents of its
   body's instructions (`ensureParents`; #2769, #2843) count 4 bytes an element: they are as long
-  as the declaration's instructions for each frame that asks. The sizes are written out, and are
+  as the declaration's instructions for each frame that asks. The atoms that the answer of a
+  function parameter was handed (`Answer.base`) are in a list behind the answer: the frame counts
+  them by itself. The sizes are written out, and are
   not what the build of the compiler gives: a pointer is 4 bytes in the playground's build, and a
   safe build adds a tag to two of the element types, so the count would differ between two builds
   of one compiler, and a safe build reaches a release build's limits (§9).
@@ -2991,16 +2993,19 @@ paths:
   the declaration ends. So whether a walk is a limit does not depend on the moments of the other
   tests; they only stop a walk near the bound and not at its end. The bytes are counted where they
   are made, in a counter of their own (`Mod.held_new`, `Frame.heldNew`): a value with its arms or
-  parts (a value of no arm and no part at each 4 096 of them: the counter at each one cost 6.8 %
-  of a walk that makes a part for each location of 1 000 wide roots), a root with its entries, the
-  run facts, the two columns, the atoms of an escape, of a kept read, of the run of a root's entry
-  and of a demand. At each 2¹⁶ of them for each frame of the chain
+  parts (a value of no arm and no part at each 4 096 of them), a root with its entries, the run
+  facts, the two columns, the atoms of an escape, of a kept read, of the run of a root's entry, of
+  a demand and of what an answer was handed. A source that made no byte counts nothing: the run
+  of an entry of a new root is empty, and the count for each entry of each of 1 000 wide roots
+  cost 6.8 % of that walk. At each 2¹⁶ of them for each frame of the chain
   (`held_every`), the test reads each store of each frame of the chain. A safe build also checks
   that no store of a frame counts fewer elements than at the test before (§9).
 
   *What it is not.* It is not the memory of the process. The frames of a walk allocate in the
   walk's arena, which frees nothing before the walk ends: each time a list grows, its old buffer
-  stays. And a loop that makes other items than the ones above (a read, a memo entry) with nothing
+  stays (#2855). The other lists behind an element (the sources of the slots of a function's
+  draft, the indexes of a pair of layouts) are not counted: each is filled by counted work. And a
+  loop that makes other items than the ones above (a read, a memo entry) with nothing
   counted between them is bounded by its own count of units and by the test at the end of the
   walk.
 
