@@ -5706,11 +5706,14 @@ const Emitter = struct {
                 // (`browser-inline.md` §8.4, amended 2026-12-10, A3). Its
                 // declaration stays code, and each hole that shows it is a
                 // value hole.
-                if (values and (!site_.unique or paths > 1 or componentRoot(b, e.dispatchOf(@fromBackingInt(site_.module)), body_of: {
-                    var body = b.decls[decl].body.unwrap().?;
-                    while (b.instTag(body) == .let) body = @fromBackingInt(b.instData(body).rhs);
-                    break :body_of body;
-                }) or !try heldArguments(a, w, calls[pi].program.view_params, site_.module, b, b.decls[decl], path orelse &.{}))) continue;
+                // The root's `markup` instruction: the body past its `let`s,
+                // which the search above found (so the body is there).
+                var root_body = b.decls[decl].body.unwrap().?;
+                while (b.instTag(root_body) == .let) root_body = @fromBackingInt(b.instData(root_body).rhs);
+                const component = values and (!site_.unique or paths > 1 or
+                    componentRoot(b, e.dispatchOf(@fromBackingInt(site_.module)), root_body) or
+                    !try heldArguments(a, w, calls[pi].program.view_params, site_.module, b, b.decls[decl], path orelse &.{}));
+                if (component) continue;
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
                     \\A limit of the compiler: this program shows another module's markup at more than one
                     \\place, and `browser-inline` writes another module's markup as pieces for one place only
@@ -5789,6 +5792,9 @@ const Emitter = struct {
                 at = x.path;
                 seen += 1;
             };
+            // Not one call: the holes' path stays, and a parameter with no
+            // fact there makes the root a component below, which is always
+            // correct, only slower.
             if (seen != 1) at = path;
         }
         for (params) |param| {
@@ -5816,6 +5822,9 @@ const Emitter = struct {
                     // Markup another module's function makes — `Html.map`,
                     // `Html.text`, a component of a third module — is a
                     // value in the root.
+                    // The match is syntactic: markup another module makes
+                    // through a `let` or a helper of this module leaves the
+                    // root pieces, which refuse it (class 4, #2688).
                     .html => {
                         const value = b.extraData(@fromBackingInt(mk.node), Bir.MarkupHole).value;
                         const callee = if (b.instTag(value) == .call) @as(Bir.Inst.Index, @fromBackingInt(@intCast(b.instData(value).lhs))) else value;
