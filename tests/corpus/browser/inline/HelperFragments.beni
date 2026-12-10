@@ -1,0 +1,56 @@
+-- Markup of several nodes the walk of a page's element cannot hold in place
+-- (browser-inline.md §8.2, amended 2026-12-10, A5, *A unit of several
+-- nodes*): a helper whose fragment holds a `For` or a text hole at its top
+-- level is a value, and an arm that is a bare `For` is a region's unit of
+-- that one node. Found by the review of this slice: all three were refused.
+import Html exposing (Html)
+import Tea
+
+
+listing : List Int → Html msg
+listing xs = <><For each={xs} keyed={False}>{λx → <u>{x}</u>}</For><hr /></>
+
+
+counted : Int → Html msg
+counted k = <><s>{k}</s> and {k + 1}</>
+
+
+type Msg
+    = Grow
+    | Flip
+
+
+type alias Model =
+    xs : List Int
+    on : Bool
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Grow →
+            { model | xs = List.push model.xs (List.length model.xs) }
+
+        Flip →
+            { model | on = not model.on }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="grow" onClick={Grow}>grow</button>
+        <button id="flip" onClick={Flip}>flip</button>
+        <p id="listing">{listing model.xs} after</p>
+        <p id="counted">{counted (List.length model.xs)}</p>
+        <p id="arm">
+            {if model.on then
+                <For each={model.xs} keyed={False}>{λx → <b>{x}</b>}</For>
+             else
+                <i>off</i>
+            }
+        </p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0 ], on = False }, update = update, view = view }

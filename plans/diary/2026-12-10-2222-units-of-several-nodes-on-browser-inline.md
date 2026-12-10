@@ -20,6 +20,12 @@ a row is a value of the row (it was read as a branch and refused). Spec: `browse
 - A quick oracle for a new page: build the same source for `browser-tea` and drive it with
   `tests/browser/driver.mjs` under happy-dom, then diff with the comment lines dropped. Every new
   page matched `browser-tea` that way.
+- Measured on `bench/ui`'s table (one-element rows): the slice is within the noise of master on
+  create, swap, remove and clear; the stored `x` keeps `nodesRange` out of pages that have no
+  fragment, but the four small helpers still cost 29 to 125 bytes of brotli there.
+- The adversarial review found three shapes still refused (a bare `For` `view`, a bare `For` arm,
+  a helper fragment with a `For` or a text hole): wherever `unitTop` was not the entry, the old
+  refusal stayed. Fixed, with pages.
 - `EveryRenderNested` (dom) and `SubscriptionTapAppend` now stop at A7's `let` limits, not at a
   `For` shape. Bike Wars still stops at `translucentRect` (a markup `let` that code reads, a
   `Lower.zig` name-for-a-root limit) and at its `update` of another module (class 4): B5's.

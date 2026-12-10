@@ -9516,3 +9516,4 @@ tests/corpus/browser/inline/ComponentRowValues Main 42:8 #0 :: entry Main.update
 tests/corpus/browser/inline/ForRowFragment.beni ForRowFragment 49:8 #0 :: entry ForRowFragment.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/FragmentUnits.beni FragmentUnits 126:5 #0 :: entry FragmentUnits.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/FragmentView.beni FragmentView 47:8 #0 :: entry FragmentView.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/HelperFragments.beni HelperFragments 56:8 #0 :: entry HelperFragments.update model.xs :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
