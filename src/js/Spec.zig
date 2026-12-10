@@ -13344,6 +13344,14 @@ const Pts = struct {
         q_undef: bool = false,
         q_set: SetId = 0,
         q_fold: SetId = 0,
+        /// The sites it took by no linking edge while it had no field
+        /// summary (`joinNow`): the ones its summary folds when it is made
+        /// (`feedSummary`), and a var that has one shares no summary
+        /// (`aliasSummary`). How a site arrived is recorded, never read back
+        /// from what the vars hold: in a cycle of linking edges each var
+        /// holds what the others hold, so that a source holds a site does
+        /// not say that the source's summary folds it (#2317).
+        own: SetId = 0,
         /// The constraints that read the var (`view`), and the walk that last
         /// added one.
         deps: u32 = none,
@@ -13870,6 +13878,7 @@ const Pts = struct {
         const held = p.vars.items[v].sites;
         p.vars.items[v].sites = &.{};
         p.vars.items[v].set = 0;
+        p.vars.items[v].own = 0;
         for (held) |site| try p.escapeSite(site);
         if (p.vars.items[v].summary != none) p.summaries.items[p.vars.items[v].summary].dead = true;
         var e = p.vars.items[v].succ;
@@ -14043,11 +14052,28 @@ const Pts = struct {
                 if (holdsSite(fold, site)) break;
             } else return;
         }
-        // A site of its own: a var whose summary is another's has its own
-        // from now on (#568), which folds what the other lacks.
-        if (p.vars.items[v].alias != none) try p.split(v);
-        if (p.vars.items[v].summary == none) return;
-        const sum = p.vars.items[v].summary;
+        const now = p.vars.items[v];
+        if (now.summary == none) {
+            // No summary of its own to fold them into: recorded for the one
+            // the var may be given (`VSet.own`). The cap above may have
+            // made the var `top`, which then holds nothing.
+            if (now.sites.len == 0) return;
+            if (all and now.own == old) {
+                // All it held was its own, and all it took is: so is all
+                // it holds, the set the table has already.
+                p.vars.items[v].own = now.set;
+            } else {
+                const mine = if (all) added else try p.difference(added, try p.difference(added, d.fold));
+                const own = try p.unionSets(now.own, mine);
+                p.vars.items[v].own = own;
+            }
+            // A site of its own: a var whose summary is another's has its
+            // own from now on (#568), which folds what the other lacks —
+            // the sites just recorded (`split`, `feedSummary`).
+            if (now.alias != none) try p.split(v);
+            return;
+        }
+        const sum = now.summary;
         for (fresh) |site| {
             if (all or holdsSite(fold, site)) try p.folds.append(p.tmp.allocator(), .{ .sum = sum, .site = site });
         }
@@ -14531,7 +14557,8 @@ const Pts = struct {
     /// Whether var `x`, which has no summary, takes that of its one source
     /// `u` (#568): `x` holds what `u` holds and nothing more — one edge in,
     /// which links summaries (`linksAcross`: a wild or equal filter, so `x`
-    /// holds every site `u` does), and every site of `x` is one `u` holds —
+    /// holds every site `u` does), and every site of `x` came along it
+    /// (`VSet.own` is empty) and is one `u` holds —
     /// so the summary `x` would have, fed by `u`'s through one edge per
     /// property and folding nothing, holds what `u`'s holds. `u` is decided
     /// already, with a summary that is not dead, at `x`'s depth, so that
@@ -14544,7 +14571,7 @@ const Pts = struct {
         const vu = p.vars.items[u];
         if (p.cold.items[u].sum_pending or (vu.summary == none and vu.alias == none) or p.links_of.items[u].depth != p.links_of.items[x].depth or !p.linksAcross(u, x)) return false;
         const r = p.resolve(u);
-        if (p.summaries.items[r].dead or !containsSites(vu.sites, vx.sites)) return false;
+        if (p.summaries.items[r].dead or vx.own != 0 or !containsSites(vu.sites, vx.sites)) return false;
         const al: u32 = @intCast(p.aliases.items.len);
         try p.aliases.append(p.tmp.allocator(), .{ .of = u, .cache = r, .epoch = p.split_epoch });
         p.vars.items[x].alias = al;
@@ -14666,7 +14693,14 @@ const Pts = struct {
     }
 
     /// Var `v`'s new summary, fed by the summaries of the vars that copy
-    /// into `v`, and the sites none of them brought folded into it.
+    /// into `v`, and the sites none of them brought folded into it: the
+    /// sites `v` took by no linking edge (`VSet.own`). A site that is not
+    /// one of those came along a linking edge from a var that held it
+    /// first, whose summary holds it by this same rule and feeds this one:
+    /// an induction on the moment a site first joins a var, which a cycle
+    /// of edges cannot break. That a source holds the site now is no such
+    /// argument — in a cycle each var of it holds what the others hold,
+    /// and each took another for the one that folds the site (#2317).
     fn feedSummary(p: *Pts, v: VarId) Allocator.Error!void {
         const id = p.vars.items[v].summary;
         if (p.summaries.items[id].dead) return;
@@ -14675,15 +14709,9 @@ const Pts = struct {
             const from = p.edges.items[e].from;
             if (p.linksAcross(from, v)) try p.linkFrom(from, id);
         }
-        for (p.vars.items[v].sites) |site| {
-            var covered = false;
-            var f = p.cold.items[v].pred;
-            while (f != none and !covered) : (f = p.edges.items[f].next_in) {
-                if (!p.linksAcross(p.edges.items[f].from, v)) continue;
-                const from = p.vars.items[p.edges.items[f].from].sites;
-                covered = holdsSite(from, site);
-            }
-            if (!covered) try p.foldSite(id, site);
+        // A set of the table: neither a fold nor a join it makes changes it.
+        for (p.setSites(p.vars.items[v].own)) |site| {
+            if (holdsSite(p.vars.items[v].sites, site)) try p.foldSite(id, site);
         }
     }
 
@@ -16006,6 +16034,7 @@ const Pts = struct {
                 // sets cost is no counter's (`Stats.pts_*`).
                 const counted = p.s.stats;
                 try p.byConstraints();
+                try p.checkSummaries();
                 p.order = &.{};
                 p.s.stats.pts_max_set = counted.pts_max_set;
                 p.s.stats.pts_set_words = counted.pts_set_words;
@@ -16018,11 +16047,59 @@ const Pts = struct {
                 const ref = p.*;
                 std.mem.swap(RunArena, &p.tmp, &ref_tmp);
                 try p.byConstraints();
+                try p.checkSummaries();
                 try p.expectSame(&ref, false);
                 return;
             }
         }
         try p.byConstraints();
+    }
+
+    /// A safety build's check of the field summaries, on each of the two
+    /// solves `fixpoint` compares (#2317): the summary a var reads through
+    /// — its own, or the one it shares (`VSet.alias`) — holds every site
+    /// the var holds, folded by it or by a summary that feeds it. A read or
+    /// a spread of the var reaches its sites' properties through that
+    /// summary alone (`summaryLoad`, `spreadSummary`), so a site it lacks
+    /// is a flow fact 3 lost; and the order check sees such a loss only
+    /// when the two orders do not lose the same site. Two kinds of site
+    /// are no loss: one a dead summary lacks, since it is fed nothing and
+    /// read as anything; and one that escaped, which is ⊤ whoever holds it
+    /// — a var keeps the sites a source passed on before that source went
+    /// `top`, when its summary died with what it held escaped.
+    fn checkSummaries(p: *Pts) Allocator.Error!void {
+        if (!p.ok) return;
+        const a = p.run();
+        const seen = try a.alloc(u32, p.summaries.items.len);
+        const held = try a.alloc(u32, p.sites.items.len);
+        @memset(seen, none);
+        @memset(held, none);
+        var stack: std.ArrayList(u32) = .empty;
+        for (p.vars.items, 0..) |x, v| {
+            if (x.sites.len == 0 or (x.summary == none and x.alias == none)) continue;
+            var of: VarId = @intCast(v);
+            while (p.vars.items[of].summary == none) of = p.aliases.items[p.vars.items[of].alias].of;
+            const root = p.vars.items[of].summary;
+            if (p.summaries.items[root].dead) continue;
+            // Every site of the summaries that feed `root`, marked by this
+            // var's number.
+            const walk: u32 = @intCast(v);
+            try stack.append(a, root);
+            seen[root] = walk;
+            while (stack.pop()) |sum| {
+                const sm = &p.summaries.items[sum];
+                for (sm.sites.items) |site| held[site] = walk;
+                for (sm.preds.items) |pred| if (seen[pred] != walk) {
+                    seen[pred] = walk;
+                    try stack.append(a, pred);
+                };
+            }
+            for (x.sites) |site| {
+                const st = p.sites.items[site];
+                if (held[site] == walk or st.escaped) continue;
+                std.debug.panic("specialisation: fact 3's field summary of var {d} lacks a site the var holds: module {d} node {d}", .{ v, st.module, st.node.int() });
+            }
+        }
     }
 
     /// A safety build's check of a kept state (`Spec.fact3Kept`, #575): fact

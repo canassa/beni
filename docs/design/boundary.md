@@ -6352,7 +6352,7 @@ gate nor a CI job, so today no automatic check sees the conversion (issue #558).
 pins movement, up, cancel, enter and leave, identity and type, `preventDefault`, a handler on an
 element with a child (the box is the handler's, not the target's), a `Pointer` read in `update`
 after its dispatch, and a handler that the view changes in place. `browser/dom/PointerEvents` pins
-the same under `browser`. `browser/tea/PointerSteer` is the demonstration: a dot steered toward the
+the same under `browser`. `browser/inline/PointerSteer` is the demonstration: a dot steered toward the
 pointer by animation frames. `check/bad/markup/PointerExtractor` and `PointerExtractorType` pin (d):
 a program that hands `pointer` an `Event` is refused, and so is one that names `Dispatched`.
 *Amended 2026-10-22* (#696): the first is refused with `private_name`, because `pointer` is not
