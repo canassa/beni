@@ -1100,7 +1100,11 @@ beni over `Js` in `Inline.beni`:
     and replacement reads its `x` first. A page with none pays for those four small functions and for
     `parentOf`, the parent read above: 29 to 125 bytes of brotli on the twelve
     `emit/release/inline/` goldens that hold a `For` or a region, about 2 to 9% of those small
-    pages and nothing that grows with the page.
+    pages and nothing that grows with the page. Time, `bench/ui`'s table benchmark (its keyed `For` of
+    one-element rows on `browser-inline`, release, script ms, median of 6, a loaded 16-core host,
+    2026-12-10), master against this slice against Solid 2: create 1k 7.39, 5.36, 7.19; swap 6.47,
+    5.85, 2.09; remove one 2.52, 2.57, 1.01; clear 20.1, 19.6, 19.1. The slice is within the noise
+    of master on every operation; the gap to Solid 2 on swap and remove is #302's, as before.
   - **What stays refused** (class 1): a unit of several nodes on a page that prerenders (the
     string form and the takeover read one top element); a `Show` at a unit's top level, as in a
     row (§9); a `view` of several top-level nodes that holds another module's markup written as
@@ -1108,6 +1112,12 @@ beni over `Js` in `Inline.beni`:
     it. `build/bad/inline/ForRowFragment/`, `RowTopBranchFragment/` and `ShowBodyFragment/` build
     and are withdrawn into pages of their names, each checked against `browser-tea`'s transcript
     of the same source; `browser/inline/FragmentUnits` and `FragmentView` hold the other shapes.
+    *The review of this slice* found three shapes refused that this text compiles, now compiled: a
+    `view` whose body is one `For` or `Show` (not written in a fragment), an arm of a hole's
+    branch that is one `For`, and a view helper whose body is a fragment with a `For`, a `Show` or a
+    text hole at its top level, called in an element: no element's walk holds such a fragment in
+    place, so the call is a value (*A markup value at run time*). Pages `browser/inline/ViewFor`
+    and `HelperFragments`.
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator

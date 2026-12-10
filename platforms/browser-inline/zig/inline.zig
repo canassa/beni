@@ -426,9 +426,9 @@ fn program(cx: *m.Context, tree: *const m.Tree, p: *const m.Program) m.Error!m.E
     try page.ctxs.append(cx.arena, .{ .parent = null, .node = .none, .arm = 0, .root = index });
     // A `view` of several top-level nodes, or of one `For` or `Show` (§8.2,
     // amended 2026-12-10, *A unit of several nodes*).
-    if (tree.kind(r.node) == .fragment) {
+    if (tree.kind(r.node) == .fragment or tree.kind(r.node) == .for_ or tree.kind(r.node) == .show) {
         var nodes: std.ArrayList(m.Node.Index) = .empty;
-        try flatten(cx.arena, tree, r.node, &nodes);
+        if (tree.kind(r.node) == .fragment) try flatten(cx.arena, tree, r.node, &nodes) else try nodes.append(cx.arena, r.node);
         const several = nodes.items.len > 1 or (nodes.items.len == 1 and (tree.kind(nodes.items[0]) == .for_ or tree.kind(nodes.items[0]) == .show));
         if (several) {
             if (cx.build.prerender != .none) return later(cx, r.node, "a `view` of several top-level nodes on a page that prerenders");
@@ -1452,6 +1452,22 @@ fn rootScope(tree: *const m.Tree, top: UnitTop) parser.Scope {
     };
     const e = first orelse return parser.Scope.root(.html);
     return parser.Scope.root(namespaceOf(tree.elementFacts(tree.element(e).row).namespace));
+}
+
+/// Whether markup `n` is a fragment with a `For`, a `Show` or a text hole
+/// among its top-level nodes, which the walk of a helper's body cannot put
+/// among an element's children in place: a call of it is a value (§8.2,
+/// amended 2026-12-10, *A unit of several nodes*).
+fn fragmentNeedsUnit(a: std.mem.Allocator, tree: *const m.Tree, n: m.Node.Index) m.Error!bool {
+    if (tree.kind(n) != .fragment) return false;
+    var list: std.ArrayList(m.Node.Index) = .empty;
+    try flatten(a, tree, n, &list);
+    for (list.items) |x| switch (tree.kind(x)) {
+        .for_, .show => return true,
+        .hole => if (textHole(tree.hole(x).kind)) return true,
+        else => {},
+    };
+    return false;
 }
 
 /// Whether node `n`, at a unit's top level, is not one the unit writes in
@@ -3824,6 +3840,10 @@ const Page = struct {
         };
         if (callee.maps != 0) return pg.valueCall(n, ctx, where);
         if (callee.statements) return pg.valueCall(n, ctx, where);
+        // A body of several nodes with a `For`, a `Show` or a text hole at its
+        // top level, which no element of the page holds in place, is a value
+        // (§8.2, amended 2026-12-10, *A unit of several nodes*).
+        if (try fragmentNeedsUnit(pg.a(), pg.tree, pg.tree.root(r).node)) return pg.valueCall(n, ctx, where);
         const facts = cx.programHole(.{ .node = n });
         try pg.ctxs.append(pg.a(), .{ .parent = ctx, .node = n, .arm = 0, .root = r, .group = facts.group, .entry_groups = facts.entry_groups, .kind = .call });
         const inner: u32 = @intCast(pg.ctxs.items.len - 1);
@@ -3903,7 +3923,7 @@ const Page = struct {
             if (empty) continue;
             // An arm of several nodes is a region's unit (§8.2, amended
             // 2026-12-10, *A unit of several nodes*).
-            if (tree.kind(node) == .fragment) return pg.region(n, br, ctx, where, scope, known_facts);
+            if (tree.kind(node) == .fragment or tree.kind(node) == .for_) return pg.region(n, br, ctx, where, scope, known_facts);
             if (tree.kind(node) != .element) return pg.valueHole(n, pg.valueOuter(n, ctx), where);
             // An arm that holds a component is a region's: its unit shows the
             // component as a value (§8.4, amended 2026-12-10, A3).

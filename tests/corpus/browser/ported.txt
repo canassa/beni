@@ -540,7 +540,7 @@ corpus/browser/tea/TemplatePrimitiveRows | passes; copied by A1 (run-time markup
 corpus/browser/tea/TemplateRootLets | passes; merged into inline/TemplateRootLets, which holds this page's source | moved corpus/browser/inline/TemplateRootLets
 corpus/browser/tea/TemplateRootValue | refused (G1 markup values); after A1, markup the view reads from the model, a language rule (class 3, browser-inline.md §8.7 amended 2026-12-10) | blocked C3
 corpus/browser/tea/TemplateRowChoices | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplateRowChoices
-corpus/browser/tea/TemplateRows | builds (measured for A5); passes | moved corpus/browser/inline/TemplateRows
+corpus/browser/tea/TemplateRows | builds (measured for A5); differs by a decided rule: a moved row keeps its focus (language.md §11.9), which browser-tea loses | moved corpus/browser/inline/TemplateRows
 corpus/browser/tea/TemplateShapes | builds since A5 (an arm of several nodes); form only (comments) | moved corpus/browser/inline/TemplateShapes
 corpus/browser/tea/TemplateValue | refused (G1 markup values); after A1, markup the view reads from the model, a language rule (class 3, browser-inline.md §8.7 amended 2026-12-10) | blocked C3
 corpus/browser/tea/TextFieldSelection | passes; merged into inline/TextFieldSelection, which holds this page's source | moved corpus/browser/inline/TextFieldSelection

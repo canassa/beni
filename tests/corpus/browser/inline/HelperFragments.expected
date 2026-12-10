@@ -1,0 +1,123 @@
+-- load
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="flip">"flip"</button>
+    <p id="listing">
+      <!---->
+      <u>"0"</u>
+      <hr>
+      <!---->
+      " after"
+    </p>
+    <p id="counted">
+      <s>"1"</s>
+      " and "
+      "2"
+    </p>
+    <p id="arm">
+      <i>"off"</i>
+    </p>
+  </main>
+</body>
+-- click #grow
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="flip">"flip"</button>
+    <p id="listing">
+      <!---->
+      <u>"0"</u>
+      <u>"1"</u>
+      <hr>
+      <!---->
+      " after"
+    </p>
+    <p id="counted">
+      <s>"2"</s>
+      " and "
+      "3"
+    </p>
+    <p id="arm">
+      <i>"off"</i>
+    </p>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="flip">"flip"</button>
+    <p id="listing">
+      <!---->
+      <u>"0"</u>
+      <u>"1"</u>
+      <hr>
+      <!---->
+      " after"
+    </p>
+    <p id="counted">
+      <s>"2"</s>
+      " and "
+      "3"
+    </p>
+    <p id="arm">
+      <!---->
+      <b>"0"</b>
+      <b>"1"</b>
+      <!---->
+    </p>
+  </main>
+</body>
+-- click #grow
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="flip">"flip"</button>
+    <p id="listing">
+      <!---->
+      <u>"0"</u>
+      <u>"1"</u>
+      <u>"2"</u>
+      <hr>
+      <!---->
+      " after"
+    </p>
+    <p id="counted">
+      <s>"3"</s>
+      " and "
+      "4"
+    </p>
+    <p id="arm">
+      <!---->
+      <b>"0"</b>
+      <b>"1"</b>
+      <b>"2"</b>
+      <!---->
+    </p>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="flip">"flip"</button>
+    <p id="listing">
+      <!---->
+      <u>"0"</u>
+      <u>"1"</u>
+      <u>"2"</u>
+      <hr>
+      <!---->
+      " after"
+    </p>
+    <p id="counted">
+      <s>"3"</s>
+      " and "
+      "4"
+    </p>
+    <p id="arm">
+      <i>"off"</i>
+    </p>
+  </main>
+</body>
