@@ -1014,6 +1014,31 @@ const Perf = struct {
             .detail = try std.fmt.allocPrint(s.arena(), "{d:.1} ms of the `{s}` event, bound {d:.0} ms", .{ best, event, bound_ms }),
         };
     }
+    /// The summed duration of `file`'s `event` against that of `control`'s,
+    /// each in a `--self-profile=trace.json` run of `args` and the file; the
+    /// best of 3 each, the two files in turn. For a claim about one part of
+    /// a walk where `control` spends the same budget with none of that
+    /// part: the ratio does not move with the load of the machine as a
+    /// bound in ms does. Every run must exit 0.
+    fn eventAgainst(s: *Perf, args: []const []const u8, file: []const u8, control: []const u8, event: []const u8, max_ratio: f64) !Verdict {
+        var ms = [2]f64{ std.math.inf(f64), std.math.inf(f64) };
+        for (0..3) |_| {
+            for ([_][]const u8{ file, control }, &ms) |target, *best| {
+                var argv: std.ArrayList([]const u8) = .empty;
+                try argv.appendSlice(s.arena(), args);
+                try argv.append(s.arena(), target);
+                const run = try s.timed(argv.items, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+                try expectClean(run.result);
+                best.* = @min(best.*, try s.fileEvent("trace.json", event, target));
+            }
+        }
+        const r = ms[0] / @max(ms[1], 0.001);
+        return .{
+            .green = r <= max_ratio,
+            .detail = try std.fmt.allocPrint(s.arena(), "{d:.1} ms against {d:.1} ms of the control: ratio {d:.2}, bound {d:.2}, `{s}` event", .{ ms[0], ms[1], r, max_ratio, event }),
+        };
+    }
+
     /// `ratioWith` on one `--self-profile` event of the file's own module
     /// rather than the process: for a claim about one phase whose program
     /// also carries another phase's cost. The event's duration is wall time, of a `--jobs=1` run; each
@@ -1629,6 +1654,39 @@ fn cellsOnlyRead(arena: std.mem.Allocator, cells: usize, fields: usize) ![]const
     try out.appendSlice(arena, "    Task.yieldNow ⊤\n    ");
     for (0..cells) |c| try out.print(arena, "{s}Task.join f{d}", .{ if (c == 0) "" else " + ", c });
     try out.appendSlice(arena, "\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    return out.items;
+}
+
+// The second uncounted sort of #2711: each write of more than 32 atoms is
+// indexed by root and entry (`indexWrite`), and the index sorted the write's
+// atoms. The writes of fibers that push onto one list of a cell name their
+// atoms newest first, the exact reverse of that order: 1 400 atoms a write
+// at 100 fibers, and the sort was three tenths of the instructions of the
+// walk. Each run in reverse is turned now, and a list in order by then is
+// not sorted. The walk spends its whole budget and ends as a limit; so does
+// the control, 60 fibers that turn the lists of one cell, which index no
+// write. The scenario bounds the one against the other, because the change
+// takes a quarter of the time and a bound in ms that near moves with the
+// load of the machine (the review of the change). Calibration (ReleaseFast,
+// the `ownership3_module` event, two runs each): before, 630.2 ms against
+// 411.7 ms and 633.7 against 393.6, ratios 1.53 and 1.61; after, 479.0
+// against 400.2 and 493.4 against 431.3, ratios 1.20 and 1.14. The bound is
+// 1.38.
+test "the v3 ownership check of fibers that push onto one list does not sort a write that comes in reverse" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("P.beni", try fibersThatPush(s.arena(), 100));
+    try s.w.write("C.beni", try fibersOfOneCell(s.arena(), 60));
+    try s.finish("v3 on 100 fibers that push onto one list of a cell", try s.eventAgainst(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" }, "P.beni", "C.beni", "ownership3_module", 1.38));
+}
+
+/// `n` fibers that each push onto the one list of a cell (#2711).
+fn fibersThatPush(arena: std.mem.Allocator, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    log = Ref.make [ 0 ]\n");
+    for (0..n) |i| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.update log λl → List.push l {d}\n", .{ i, i });
+    for (0..n) |i| try out.print(arena, "    Task.join f{d}\n", .{i});
+    try out.appendSlice(arena, "    List.length (Ref.get log)\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
     return out.items;
 }
 
