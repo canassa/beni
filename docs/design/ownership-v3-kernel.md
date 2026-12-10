@@ -2976,19 +2976,25 @@ paths:
   element in a 64-bit release build, written out). And the frame's list of atoms (48 bytes an atom),
   at the largest length that it had at a moment when the frame made something that is counted: that
   list holds the runs of the entries of roots and the atoms of demands, and the atoms of a step
-  while the step runs. A store that a step empties again (the memo of one walk of values and its
-  two buffers, the memo of flows and its arguments, the list scratch, the roots of cells) counts
-  at its largest length, because its memory stays. The sizes are written out, and are not what the
-  build of the compiler gives: a pointer is 4 bytes in the playground's build, and a safe build
-  adds a tag to two of the element types, so the count would differ between two builds of one
-  compiler, and a safe build reaches a release build's limits (§9).
+  while the step runs. The list of what the readers of a frame hold counts the same way: a walk of
+  values appends to it and removes its own repeats at its end. A store that a step empties again
+  (the memo of one walk of values and its two buffers, the memo of flows and its arguments, the
+  list scratch, the roots of cells) counts at its largest length, because its memory stays. And
+  the two columns of the instructions that a frame makes where it asks for the parents of its
+  body's instructions (`ensureParents`; #2769, #2843) count 4 bytes an element: they are as long
+  as the declaration's instructions for each frame that asks. The sizes are written out, and are
+  not what the build of the compiler gives: a pointer is 4 bytes in the playground's build, and a
+  safe build adds a tag to two of the element types, so the count would differ between two builds
+  of one compiler, and a safe build reaches a release build's limits (§9).
 
   *When it is tested.* The count never gets smaller in a walk, and it is tested when the walk of
   the declaration ends. So whether a walk is a limit does not depend on the moments of the other
   tests; they only stop a walk near the bound and not at its end. The bytes are counted where they
   are made, in a counter of their own (`Mod.held_new`, `Frame.heldNew`): a value with its arms or
-  parts, a root with its entries, the run facts, the atoms of an escape, of a kept read, of the run
-  of a root's entry and of a demand. At each 2¹⁶ of them for each frame of the chain
+  parts (a value of no arm and no part at each 4 096 of them: the counter at each one cost 6.8 %
+  of a walk that makes a part for each location of 1 000 wide roots), a root with its entries, the
+  run facts, the two columns, the atoms of an escape, of a kept read, of the run of a root's entry
+  and of a demand. At each 2¹⁶ of them for each frame of the chain
   (`held_every`), the test reads each store of each frame of the chain. A safe build also checks
   that no store of a frame counts fewer elements than at the test before (§9).
 
