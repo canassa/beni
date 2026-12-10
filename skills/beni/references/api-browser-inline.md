@@ -61,6 +61,8 @@ module Inline
   value forTemplate : String → V  -- impure
   value foreignClone : V → V  -- impure
   value foreignTemplate : String → V  -- impure
+  value fragmentClone : V → V  -- impure
+  value fragmentTemplate : String, Bool → V  -- impure
   value fuzzMount : V → ⊤  -- impure
   value keyShown : V, V, V, V, V → ⊤  -- impure
   value listen : V, V, V → ⊤  -- impure
@@ -78,7 +80,9 @@ module Inline
   value loadShapedConst : V, V, V, V, (V, V → Result V V) → ⊤  -- impure
   value loadShapedPlanned : V, V, V, V, (V, V → Result V V) → ⊤  -- impure
   value loadShapedPlannedConst : V, V, V, V, (V, V → Result V V) → ⊤  -- impure
+  value mountAll : V, V → ⊤  -- impure
   value navigationKey : ⊤ → NavigationKey
+  value nodesRange : V, V, V → Bool  -- impure
   value on : V, V, V, V → ⊤  -- impure
   value onArm : V, V, V, V, V → ⊤  -- impure
   value onArmTaken : V, V, V, V, V → ⊤  -- impure

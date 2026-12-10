@@ -1344,6 +1344,149 @@ allShown arms i =
         False
 
 
+-- ---- Units of several nodes (`browser-inline.md` §8.2, amended 2026-12-10)
+--
+-- A row, an arm's row or a block's instance is an object whose `n` is its
+-- node. A unit of several nodes is a range of siblings, from its first node
+-- `n` to its last `l`, each a node the unit writes in place, and every node
+-- between them is the unit's; it carries `x`, `nodesRange`, which does with
+-- the range what one node's own methods do. A page with no such unit ships
+-- no `nodesRange`, and its units have no `x`.
+
+-- The nodes of `u` put before `before` in `parent`.
+nodesPut : V, V, V → ⊤
+nodesPut parent u before =
+    x = Js.get u "x"
+    _ =
+        if Js.isUndefined x then
+            Js.call parent "insertBefore" [ Js.get u "n", before ]
+        else
+            Js.apply x [ u, parent, before ]
+    ⊤
+
+
+-- The nodes of `u` out of the page.
+nodesDrop : V → ⊤
+nodesDrop u =
+    x = Js.get u "x"
+    _ =
+        if Js.isUndefined x then
+            Js.call (Js.get u "n") "remove" []
+        else
+            Js.apply x [ u, Js.null, Js.null ]
+    ⊤
+
+
+-- `made`'s nodes in the place of `old`'s, as `replaceWith` puts one node:
+-- nothing when `old`'s first node is in no parent.
+nodesSwap : V, V → ⊤
+nodesSwap old made =
+    if Js.isUndefined (Js.get old "x") && Js.isUndefined (Js.get made "x") then
+        _ = Js.call (Js.get old "n") "replaceWith" [ Js.get made "n" ]
+        ⊤
+    else
+        parent = Js.get (Js.get old "n") "parentNode"
+        if not (Js.isNull parent) then
+            nodesPut parent made (Js.get old "n")
+            nodesDrop old
+
+
+-- Whether a node of `u` holds `node`.
+nodesHave : V, V → Bool
+nodesHave u node =
+    x = Js.get u "x"
+    if Js.isUndefined x then
+        Js.to (Js.call (Js.get u "n") "contains" [ node ])
+    else
+        Js.to (Js.apply x [ u, Js.undefined, node ])
+
+
+--| `(u, parent, before)`: a unit of several nodes' `x`, which does with its
+--| range, `n` to `l` in order, what one node's methods do: puts it before
+--| `before` in `parent`; with `parent` null, takes it out of the page; with
+--| `parent` undefined, says whether one of its nodes holds `before`.
+pub nodesRange : V, V, V → Bool
+nodesRange u parent before = rangeFrom (Js.get u "n") (Js.get u "l") parent before
+
+
+rangeFrom : V, V, V, V → Bool
+rangeFrom node last parent before =
+    if Js.isUndefined parent && Js.to (Js.call node "contains" [ before ]) then
+        True
+    else
+        next = Js.get node "nextSibling"
+        if Js.isNull parent then
+            _ = Js.call node "remove" []
+            ⊤
+        else if not (Js.isUndefined parent) then
+            _ = Js.call parent "insertBefore" [ node, before ]
+            ⊤
+        if Js.same node last then False else rangeFrom next last parent before
+
+
+-- What stands at a unit's top level is made with no parent, which the
+-- unit has only once it is in the page: it is the parent of the node it
+-- stands before, which is the unit's own.
+parentOf : V, V → V
+parentOf parent before = if Js.isNull parent then Js.get before "parentNode" else parent
+
+
+--| `(html, wrapped)`: the template of a unit of several nodes, a document
+--| fragment that each instance clones whole: `html` parsed in a `template`
+--| element, or, `wrapped`, inside the `<svg>` or `<math>` it holds, whose
+--| children are taken out of it into a fragment of their own.
+pub fragmentTemplate : String, Bool → V
+fragmentTemplate html wrapped =
+    t = Js.call (Js.global "document") "createElement" [ Js.from "template" ]
+    Js.set t "innerHTML" (Js.from html)
+    content = Js.get t "content"
+    if wrapped then
+        f = Js.call (Js.global "document") "createDocumentFragment" []
+        moveChildren (Js.get content "firstChild") f
+        f
+    else
+        content
+
+
+moveChildren : V, V → ⊤
+moveChildren from into =
+    child = Js.get from "firstChild"
+    if not (Js.isNull child) then
+        _ = Js.call into "appendChild" [ child ]
+        moveChildren from into
+
+
+--| `(holder)`: `valueClone` for a block kind of several nodes: a clone of
+--| its fragment template, `fragmentTemplate(h, w)` kept as its `t`.
+pub fragmentClone : V → V
+fragmentClone holder =
+    held = Js.get holder "t"
+    template =
+        if Js.isUndefined held then
+            t = fragmentTemplate (Js.to (Js.get holder "h")) (Js.to (Js.get holder "w"))
+            Js.set holder "t" t
+            t
+        else
+            held
+    Js.call template "cloneNode" [ Js.from True ]
+
+
+--| `(root, fragment)`: a `view` of several top-level nodes put at the end
+--| of the mount node, its elements found and its texts made in `fragment`
+--| first; `stop` takes out every node from its first to its last, and
+--| whatever its rows, arms and values put between them.
+pub mountAll : V, V → ⊤
+mountAll mount fragment =
+    u =
+        Js.object
+            [ ( "n", Js.get fragment "firstChild" )
+            , ( "l", Js.get fragment "lastChild" )
+            , ( "x", Js.from nodesRange )
+            ]
+    _ = Js.call mount "appendChild" [ fragment ]
+    own (Js.from λ⊤ → nodesDrop u)
+
+
 -- ---- Rows: `For` (`browser-inline.md` §9, the simple form) --------------
 
 --| `(html)`: a `For`'s row template: `html` parsed once in a `template`
@@ -1380,8 +1523,9 @@ foreignTemplate html = Js.get (forTemplate html) "firstChild"
 --| or as the `$r` of `parent` when they are its last children: an element
 --| may be one `For`'s end and another's parent.
 pub forRows : V, V, V, V, V, V → ⊤
-forRows parent end list key make set =
+forRows within end list key make set =
     items = listItems list
+    parent = parentOf within end
     holder = if Js.isNull end then parent else end
     slot = if Js.isNull end then "$r" else "$s"
     held = Js.get holder slot
@@ -1405,8 +1549,7 @@ forRows parent end list key make set =
     -- What no item took: the rows of keys that left.
     _ =
         Js.call index "forEach"
-            [ Js.from λplaces →
-                Js.each places λj → Js.to (Js.call (Js.get (Js.at old (Js.to j)) "n") "remove" [])
+            [ Js.from λplaces → Js.each places λj → nodesDrop (Js.at old (Js.to j))
             ]
     holdFocus next from count
     placeRows parent next (longest from count) (count - 1) end
@@ -1454,10 +1597,8 @@ armShown regionState k make set =
         if not (Js.isNull make) then
             row = Js.apply make []
             Js.set regionState "r" row
-            _ =
-                Js.call (Js.get regionState "p") "insertBefore"
-                    [ Js.get row "n", Js.get regionState "b" ]
-            ⊤
+            before = Js.get regionState "b"
+            nodesPut (parentOf (Js.get regionState "p") before) row before
     if not (Js.isNull set) then
         _ = Js.apply set [ Js.get regionState "r" ]
         ⊤
@@ -1497,8 +1638,10 @@ rowArm row k make set =
     if not (Js.same (Js.get row "a") k) then
         Js.set row "a" k
         made = if Js.isNull make then emptyRow ⊤ else Js.apply make []
-        _ = Js.call (Js.get row "n") "replaceWith" [ Js.get made "n" ]
+        nodesSwap row made
         Js.set row "n" (Js.get made "n")
+        Js.set row "l" (Js.get made "l")
+        Js.set row "x" (Js.get made "x")
         Js.set row "r" made
     if not (Js.isNull set) then
         _ = Js.apply set [ Js.get row "r" ]
@@ -1510,7 +1653,7 @@ dropArm : V → ⊤
 dropArm regionState =
     row = Js.get regionState "r"
     if not (Js.isUndefined row) then
-        _ = Js.call (Js.get row "n") "remove" []
+        nodesDrop row
         Js.set regionState "r" Js.undefined
 
 
@@ -1563,6 +1706,8 @@ mapKind =
               j = blockShown (Js.get i "e") (Js.get i "j") (Js.at v 0)
               Js.set i "j" j
               Js.set i "n" (Js.get j "n")
+              Js.set i "l" (Js.get j "l")
+              Js.set i "x" (Js.get j "x")
           )
         ]
 
@@ -1628,9 +1773,7 @@ blockShown d old b =
         i = Js.apply (Js.get k "m") [ d ]
         Js.set i "k" k
         _ = Js.apply (Js.get k "s") [ i, Js.get b "v" ]
-        if not (Js.isNull old) then
-            _ = Js.call (Js.get old "n") "replaceWith" [ Js.get i "n" ]
-            ⊤
+        if not (Js.isNull old) then nodesSwap old i
         i
 
 
@@ -1658,7 +1801,7 @@ valueDrop : V → ⊤
 valueDrop slot =
     i = Js.get slot "i"
     if not (Js.isNull i) then
-        _ = Js.call (Js.get i "n") "remove" []
+        nodesDrop i
         Js.set slot "i" Js.null
     dropFrom (Js.get slot "u") 0
 
@@ -1667,7 +1810,7 @@ valueDrop slot =
 dropFrom : V, Int → ⊤
 dropFrom u k =
     if Js.to (Js.get u "length") > k then
-        _ = Js.call (Js.get (Js.call u "pop" []) "n") "remove" []
+        nodesDrop (Js.call u "pop" [])
         dropFrom u k
 
 
@@ -1689,13 +1832,11 @@ valueShown slot value list =
         old = Js.get slot "i"
         if Js.isNull value then
             if not (Js.isNull old) then
-                _ = Js.call (Js.get old "n") "remove" []
+                nodesDrop old
                 Js.set slot "i" Js.null
         else
             i = blockShown d old value
-            if Js.isNull old then
-                _ = Js.call (Js.get slot "p") "insertBefore" [ Js.get i "n", Js.get slot "b" ]
-                ⊤
+            if Js.isNull old then slotPut slot i
             Js.set slot "i" i
 
 
@@ -1709,11 +1850,18 @@ rowValue row block dispatch =
     held = Js.get row "i"
     old = if Js.isUndefined held then Js.null else held
     i = blockShown dispatch old block
-    if Js.isNull old then
-        _ = Js.call (Js.get row "n") "replaceWith" [ Js.get i "n" ]
-        ⊤
+    if Js.isNull old then nodesSwap row i
     Js.set row "n" (Js.get i "n")
+    Js.set row "l" (Js.get i "l")
+    Js.set row "x" (Js.get i "x")
     Js.set row "i" i
+
+
+-- Instance `i` put where the hole stands.
+slotPut : V, V → ⊤
+slotPut slot i =
+    before = Js.get slot "b"
+    nodesPut (parentOf (Js.get slot "p") before) i before
 
 
 showFrom : V, V, V, V, Int, Int → ⊤
@@ -1722,7 +1870,7 @@ showFrom slot d u items k count =
         old = if k < Js.to (Js.get u "length") then Js.at u k else Js.null
         i = blockShown d old (Js.at items k)
         if Js.isNull old then
-            _ = Js.call (Js.get slot "p") "insertBefore" [ Js.get i "n", Js.get slot "b" ]
+            slotPut slot i
             _ = Js.call u "push" [ i ]
             ⊤
         else
@@ -1781,7 +1929,7 @@ focusedRow next from active i count =
         -1
     else if
         Js.to (Js.at from i) >= 0
-            && Js.to (Js.call (Js.get (Js.at next i) "n") "contains" [ active ])
+            && nodesHave (Js.at next i) active
     then
         i
     else
@@ -1804,11 +1952,9 @@ dropAround from f v i count =
 placeRows : V, V, V, Int, V → ⊤
 placeRows parent next keep i anchor =
     if i >= 0 then
-        node = Js.get (Js.at next i) "n"
-        if not (Js.to (Js.at keep i)) then
-            _ = Js.call parent "insertBefore" [ node, anchor ]
-            ⊤
-        placeRows parent next keep (i - 1) node
+        row = Js.at next i
+        if not (Js.to (Js.at keep i)) then nodesPut parent row anchor
+        placeRows parent next keep (i - 1) (Js.get row "n")
 
 
 -- The places of a longest increasing subsequence of `from`'s old places,
