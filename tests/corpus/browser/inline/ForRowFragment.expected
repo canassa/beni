@@ -1,0 +1,92 @@
+-- load
+<body>
+  <main>
+    <button id="push">"push"</button>
+    <button id="front">"front"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <dl>
+      <dt>"a"</dt>
+      <dd>"a"</dd>
+      <dt>"b"</dt>
+      <dd>"b"</dd>
+      <p>"after"</p>
+    </dl>
+  </main>
+</body>
+-- click #push
+<body>
+  <main>
+    <button id="push">"push"</button>
+    <button id="front">"front"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <dl>
+      <dt>"a"</dt>
+      <dd>"a"</dd>
+      <dt>"b"</dt>
+      <dd>"b"</dd>
+      <dt>"p2"</dt>
+      <dd>"p2"</dd>
+      <p>"after"</p>
+    </dl>
+  </main>
+</body>
+-- click #front
+<body>
+  <main>
+    <button id="push">"push"</button>
+    <button id="front">"front"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <dl>
+      <dt>"f3"</dt>
+      <dd>"f3"</dd>
+      <dt>"a"</dt>
+      <dd>"a"</dd>
+      <dt>"b"</dt>
+      <dd>"b"</dd>
+      <dt>"p2"</dt>
+      <dd>"p2"</dd>
+      <p>"after"</p>
+    </dl>
+  </main>
+</body>
+-- click #reverse
+<body>
+  <main>
+    <button id="push">"push"</button>
+    <button id="front">"front"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <dl>
+      <dt>"p2"</dt>
+      <dd>"p2"</dd>
+      <dt>"b"</dt>
+      <dd>"b"</dd>
+      <dt>"a"</dt>
+      <dd>"a"</dd>
+      <dt>"f3"</dt>
+      <dd>"f3"</dd>
+      <p>"after"</p>
+    </dl>
+  </main>
+</body>
+-- click #drop
+<body>
+  <main>
+    <button id="push">"push"</button>
+    <button id="front">"front"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <dl>
+      <dt>"p2"</dt>
+      <dd>"p2"</dd>
+      <dt>"a"</dt>
+      <dd>"a"</dd>
+      <dt>"f3"</dt>
+      <dd>"f3"</dd>
+      <p>"after"</p>
+    </dl>
+  </main>
+</body>

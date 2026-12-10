@@ -1,0 +1,47 @@
+-- A `view` of several top-level nodes (browser-inline.md §8.2, amended
+-- 2026-12-10, A5): the page's string parsed into a fragment and put at the
+-- mount node, a `For`, a branch and a value hole standing among its nodes
+-- before the node after each, and a comment first and last because the view
+-- begins with a branch and ends with a `For`. Rows and arms come and go
+-- between the view's own nodes; `stop` takes out every node of the view,
+-- rows and arms included, and nothing else of the body.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Grow
+    | Flip
+
+
+type alias Model =
+    items : List String
+    on : Bool
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Grow →
+            { model | items = List.push model.items "r${String.fromInt (List.length model.items)}" }
+
+        Flip →
+            { model | on = not model.on }
+
+
+view : Model → Html Msg
+view model =
+    <>
+        {if model.on then <h1>on</h1> else <h2>off</h2>}
+        text {List.length model.items}
+        <button id="grow" onClick={Grow}>grow</button>
+        <button id="flip" onClick={Flip}>flip</button>
+        <For each={model.items}>{λs → <p>{s}</p>}</For>
+        <hr />
+        {List.map model.items λs → <i>{s}</i>}
+        <For each={model.items} keyed={False}>{λs → <><b>{s}</b><u>{s}</u></>}</For>
+    </>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { items = [ "a" ], on = False }, update = update, view = view }

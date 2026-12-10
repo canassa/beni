@@ -1,0 +1,80 @@
+-- load
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="clear">"clear"</button>
+    <button id="reset">"reset"</button>
+    <p>
+      <i>"1"</i>
+      <!---->
+      "after"
+    </p>
+  </main>
+</body>
+-- click #grow
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="clear">"clear"</button>
+    <button id="reset">"reset"</button>
+    <p>
+      <b>"2"</b>
+      <i>"2"</i>
+      <!---->
+      "after"
+    </p>
+  </main>
+</body>
+-- click #grow
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="clear">"clear"</button>
+    <button id="reset">"reset"</button>
+    <p>
+      <b>"3"</b>
+      <i>"3"</i>
+      <!---->
+      "after"
+    </p>
+  </main>
+</body>
+-- click #clear
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="clear">"clear"</button>
+    <button id="reset">"reset"</button>
+    <p>
+      <!---->
+      "after"
+    </p>
+  </main>
+</body>
+-- click #reset
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="clear">"clear"</button>
+    <button id="reset">"reset"</button>
+    <p>
+      <i>"1"</i>
+      <!---->
+      "after"
+    </p>
+  </main>
+</body>
+-- click #grow
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="clear">"clear"</button>
+    <button id="reset">"reset"</button>
+    <p>
+      <b>"2"</b>
+      <i>"2"</i>
+      <!---->
+      "after"
+    </p>
+  </main>
+</body>

@@ -1,1 +1,0 @@
-{ "platform": true, "name": "everywhere-tea", "platforms": ["browser-tea"], "reexports": ["Cmd", "Html", "Sub", "Tea"] }
