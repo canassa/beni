@@ -1,0 +1,28 @@
+import App exposing (Msg)
+import List
+import Ref
+import Tea
+
+
+stash : Ref.Ref (List Msg)
+stash = Ref.make []
+
+
+keep : Msg → Msg
+keep x =
+    Ref.set stash [ x ]
+    x
+
+
+look : ⊤ → Int
+look _ =
+    case Ref.get stash of
+        [ App.Items xs ] →
+            List.length xs
+
+        _ →
+            0
+
+
+main : Tea.Program
+main = App.program keep look

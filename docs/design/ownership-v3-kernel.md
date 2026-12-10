@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §5.3 the same day (#2866, a return point is a time of its own). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measures this text's implementation. The
@@ -937,6 +937,21 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    124 F2 and report 125: a function that hands a list to its callback and then writes it was judged
    only where it was called directly, and never where a holder runs it.*
 
+   **A holder that loses it** (*added 2026-12-10, #2862*; `Frame.rewritesLost`). A holder that
+   loses the function (`Fn.lost`), or holds it at another arity, and writes a cell after it handed
+   the cell there (`Fn.rewrites`, or a holder above it that does, `Use.up_rewrites`) asks of the
+   function what a holder that calls it asks, on top of what the default asks: the function keeps
+   none of its parameters (`keepsOwn`); each of its own function parameters meets the holder's
+   default with the write above it (`defaultParams`); and each function it captured meets the use
+   the two contracts compose to, with the write above it (`flowCaptures`). At another arity no
+   contract maps the holder's parameters to the function's, so a function that hands anything to a
+   function is refused there. A frame that hands its own function parameter to such a holder says
+   so in its contract: its draft takes `rewrites` on every path, the lost one too (`flowDraft`).
+   *Code reader CR27 F1: the lost branch of `flowCode` returned before the check, and the lost
+   branch of `flowDraft` dropped `rewrites`, so `hold g = (k = Just g; l = [ 1, 2 ]; g l; List.push
+   l 7)` was accepted with a callback that kept `l` in a `Ref`, and `fwd g = hold g` published no
+   `rewrites` (`run/RewritesLostLive`, `browser/inline/RecordRewritesLostLive`).*
+
    **A capture of a named function** (*added 2026-11-27, #2657*; `Frame.namedCapture`). A call, in a
    lambda's or a local function's frame, of a capture whose local a `let` binds, with no parameter, to a
    reference to a top-level function (`fl = List.foldl`) is a call of that function's contract, as the
@@ -1038,6 +1053,36 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    `useG`'s lost use and held none of what `useG` hands it (`HeldRootInRecordLive`'s `keptCall`). The dead twins of the `recarg` family, accepted before, are
    refused now: `useRec` lets the list it hands the function in the record escape (a function in a
    value keeps what it is handed), and only the empty answer hid it.*
+
+   **A function the holder knows** (*added 2026-12-10, #2864*; `Contract.Fn.hands`,
+   `Frame.noteHandsVal`, `draftHands`, `handedAnswer`, `madeCode`). A holder that hands the function
+   it runs, at one of that function's own function parameters, a function it knows itself (a
+   top-level `same`, its own `λx → x`, a generic `identity`) hands a value that no source of its
+   `Fn`'s supply names: the supply names the cells a function holds, not what it answers. So the
+   holder's contract names those functions, per parameter of the function (`Fn.hands`), as
+   `Contract.answers` names a function a body answers: each known code with the parameter or capture
+   of the holder that each capture is (`Made`). A frame's draft takes them at each of its own calls
+   of the function (`callDraft`) and from each use that hands the function on (`draftSupply`): the
+   use's own `hands`, made over the use's arguments, and the known codes a parameter source of the
+   slot is in the frame. Where one is no such code (a closure over a local), or a holder has no
+   fact (a row, words), the parameter's entry is null. A caller that reads the answer of that
+   function parameter off the known function at the use (`answerSrcs`, `handedAnswer`) reads each
+   code's answer off its contract, handed what the known function hands it there; where the entry
+   is null, or the contract has no fact and the slot no source, the function there is the default,
+   whose answer is the lost one. And where the holder of the known function writes a cell after it
+   handed it on (`rewritesOf`), its function parameters meet the default as before (`defaultParams`):
+   what the function keeps of what a named code answers is no question that code's contract
+   answers. A cell the known function made, handed the function there and stored in a cell it was
+   handed escapes at the call where the caller reads it through that answer (`escapeStoredFresh`):
+   the holder's contract names that store only as `outside`, and the caller has the cell here as
+   it has one in the known function's own answer (`storedInParam`, §13 item 9). No source at a
+   function's location is not no function. *Blind round FC: `runP f l = f same l` with `withArg g l
+   = g l` read `runP withArg s` as holding no cell, and `List.push (runP withArg s) 7` wrote `s` in
+   place while it was read after; so did the list a function let escape to a `Queue` before it
+   answered what `g` answers of it (#2841's shape through such a holder; `run/HolderKnownFnLive`,
+   its dead twin `HolderKnownFn`). Its adversarial review: a callback that kept what the known code
+   answered while the holder wrote the list after, and a function that stored in a cell the list it
+   handed the known code (`HolderKnownFnLive`'s `holdKeep`, `holdKeepLost` and `storeIt`).*
 
    **What the holder hands back** (`Fn.ans_own`, `handedAnswersOwn`, `fnsAnswerOwn`). Where a known
    function at a use writes what the holder hands it, and that is an answer of a function the holder
@@ -1487,6 +1532,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    writes nothing; whether it calls it; a captured function, which goes to the use the two
    contracts compose to (`flowCaptures`). `rewritesOf` is false at `top` as a derived fact, not a
    default: the default hands only cells outside every frame, so it writes no cell after it handed it.
+   A holder that lost it is not the default in this: where it wrote a cell after it handed it there
+   (`rewritesOf`), it asks of the function what a holder that calls it asks (rule 2, *A holder that
+   loses it*; #2862).
    *Invariant: a function in a default location asks nothing and keeps what it is handed (`flowUnknown`,
    `flowCode` with `top`, `defaultParams`).* *Research report 124 F2: the text said "asks nothing", the
    code asked only `writesOwn`, and a function that wrote what it had handed its callback was accepted
@@ -2170,8 +2218,25 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     these is a positive fact, and where one does not hold the message is not `own`, as before:
 
     1. `update`'s field is a declaration of the entry's module, and its message parameter's type
-       `T` is a type of that module with no type parameter. No other module of the program can
-       name `T`'s constructors: one that imports the entry's module is not imported by it.
+       `T` is a type of that module with no type parameter; **and no module of the build imports
+       the entry's module, and the build is not `--library` for it** (`Options.imported`,
+       `Options.library`, `Frame.msgOwn`). Every other module of the program is then one that the
+       entry's module imports, directly or not, and none imports it back: no other module can name
+       `T`'s constructors, build `T` or decode into it, call `update`, or hand the entry's module a
+       function — a subscription, a `view` or a handler, a function that `Cmd.map`, `Sub.map` or
+       `Html.map` is handed, a function the model holds — that builds a message or is handed one.
+       Each function value of the entry's module is then its own code, read by fact 4, or a value
+       of a module it imports, whose `keeps_messages` fact 4 reads; and host JavaScript, which a
+       `--library` build lets call what the module exports with functions of its own, calls
+       nothing. Whether a module is imported is a fact of the build's module graph and of no
+       source of the module, so it is a term of the module's key (§7.1 item 2). *Amended
+       2026-12-10 (#2863):* before, the fact read "one that imports the entry's module is not
+       imported by it" as if no module imported it. `App` built the record in a `pub program`
+       whose subscriptions were a parameter, `Main` imported `App` and passed
+       `λ_ → App.Got model.a`, which no walk of `App` saw; `update` pushed onto the list (or
+       wrote the record's field slot) in place while the model still held it
+       (`browser/inline/ImportedEntrySubLive`, `ImportedEntryRecordLive`,
+       `ImportedEntryKeeperLive`, `browser/tea/ImportedEntryViewLive`; code reader CR27).
     2. **Every construction of `C`** in the module (`Mod.cmdBuilt`) is one the walk saw as one of
        these, in each walk of its body (`Frame.noteCmdSite`):
        - `send (C a…)`: the whole argument of a call of the function's own parameter of sender
@@ -2476,7 +2541,9 @@ it is the same as a new walk makes.** Four rules keep that true.
    is checked again only when a contract that it can read changed. It needs a closed list of what a walk
    reads of another module.*
 2. **The key names the run.** The option string of each module has a v3 term, only under v3: the checker,
-   whether the run enforces, `--library` for a module of the root package, and the chain's markup
+   whether the run enforces, `--library` for a module of the root package, whether another module of the
+   build imports the module (a fact of the module graph that §6 rule 13, *A message a command builds*,
+   fact 1, reads; `Graph.isImported`), and the chain's markup
    settings (its vocabulary module, its markup type and its lowering; `Key.Options.ownership3`). These
    are what a walk reads of the run and of no source (`Enforce.checkModule`, `Enforce.keptLets`). So no
    entry of a run under v1 is read under v3, and the reverse; and a run that enforces reads no entry of
