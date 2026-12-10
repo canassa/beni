@@ -848,6 +848,14 @@ const Html = struct {
     ns: parser.Namespace = .html,
 };
 
+/// Whether an element standing in `scope` is SVG's or MathML's whatever
+/// its declaration: an `<a>` or a `<title>` inside an `<svg>` (§8.2,
+/// amended 2026-12-10, *SVG and MathML*). Its attributes are a foreign
+/// element's.
+fn foreignScope(scope: parser.Scope) bool {
+    return scope.svg or scope.math;
+}
+
 /// The parser table's namespace of a vocabulary row's.
 fn namespaceOf(ns: m.ElementFacts.Namespace) parser.Namespace {
     return switch (ns) {
@@ -1492,7 +1500,7 @@ const RowBuild = struct {
             b.stateful = b.stateful or p.stateful;
         }
         var attributes: std.ArrayList(u8) = .empty;
-        for (tree.itemsOf(e.items), 0..) |it, i| try b.item(n, target, ns != .html or scope.svg or scope.math, it, e.items.start + @as(u32, @intCast(i)), &attributes);
+        for (tree.itemsOf(e.items), 0..) |it, i| try b.item(n, target, ns != .html or foreignScope(scope), it, e.items.start + @as(u32, @intCast(i)), &attributes);
         const base: Html = .{ .kind = .element, .name = name, .attributes = attributes.items, .target = target, .ns = ns };
         if (facts.void) {
             var out = base;
@@ -2400,10 +2408,6 @@ const Page = struct {
         try pg.cx.programInlineEnter(blk, n, args[0..len], false);
     }
 
-    /// A row's `make` (§9, amended 2026-11-23): its node cloned from
-    /// `template`, its elements found, its listeners wired; each hands the
-    /// dispatcher the message the row's `set` last kept, applied to the
-    /// event's payload when it takes one.
     /// Unit `p`'s template, parsed once at the mount: `forTemplate(html)`,
     /// or `foreignTemplate(html)` for a unit whose top element is parsed
     /// inside an `<svg>` or a `<math>` (`RowPlan.wrapped`).
@@ -2413,6 +2417,10 @@ const Page = struct {
         return js.call(try js.name(try cx.runtime(if (p.wrapped) "foreignTemplate" else "forTemplate")), &.{try js.string(p.html)});
     }
 
+    /// A row's `make` (§9, amended 2026-11-23): its node cloned from
+    /// `template`, its elements found, its listeners wired; each hands the
+    /// dispatcher the message the row's `set` last kept, applied to the
+    /// event's payload when it takes one.
     fn makeRow(pg: *Page, p: *const RowPlan, template: m.Name) m.Error!m.Expr {
         const cx = pg.cx;
         const js = cx.js;
@@ -2910,7 +2918,7 @@ const Page = struct {
         for (tree.itemsOf(e.items), 0..) |it, i| {
             const before = pg.writes.items.len;
             const start: u32 = @intCast(attributes.items.len);
-            if (try pg.item(n, target, ctx, ns != .html or scope.svg or scope.math, it, e.items.start + @as(u32, @intCast(i)), &attributes)) |v| value = v;
+            if (try pg.item(n, target, ctx, ns != .html or foreignScope(scope), it, e.items.start + @as(u32, @intCast(i)), &attributes)) |v| value = v;
             if (pg.writes.items.len != before and pg.writes.items[before].what == .prop)
                 try dynamic.append(pg.a(), .{ .at = @intCast(attributes.items.len), .write = @intCast(before) });
             // A class list's toggles stand at the attribute's start, its
