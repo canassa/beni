@@ -22,6 +22,11 @@
 //     "seeds": [1, 2], "steps": 15,              the sequences
 //     "shrink": true }                           shrink a difference
 //
+// Every page is first set up as the fixture's script sets it up before its
+// program loads — its `element`, `url`, `store` and other setup steps, which
+// the driver hands the fuzzer as `host.setup` — so a program that mounts at
+// an element the script makes mounts there.
+//
 // Each seed is one sequence of `steps` actions, drawn by a generator seeded
 // with it, so a seed names its sequence on every machine:
 //
@@ -47,7 +52,7 @@
 //     the report says which and why. A value is in the development
 //     representation (backend.md §4); a build takes it through its mount's
 //     `$$root` (`browser-tea`) or the dispatcher a `--fuzz` build emits,
-//     `globalThis.__beniFuzz.send(program, msg)` (`browser-direct`).
+//     `globalThis.__beniFuzz.send(program, msg)` (`browser-inline`).
 //
 // Now and then a message, or a click, is a **burst**: sent 33 to 40 times
 // in one action, each its own task, so a list a program pushes to or
@@ -120,6 +125,24 @@ function fuzzInstall() {
       },
     });
   }
+  // A `browser-inline` page listens on its elements themselves
+  // (`Inline.on`), with no `$$pointerdown` for the walk to read: an element
+  // given a pointer listener is marked, so it offers `pointer` steps as a
+  // `dom` runtime's element does (`serialise`). The `dom` runtime's own
+  // element listeners are on elements that hold a `$$` handler already, so
+  // its pages offer what they offered before.
+  if (Element.prototype.addEventListener.__beniFuzzMarks === undefined) {
+    const add = Element.prototype.addEventListener;
+    const pointers = ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerenter", "pointerleave"];
+    const marking = function (type, ...rest) {
+      if (pointers.includes(type) && this instanceof Element) {
+        Object.defineProperty(this, "$$fuzzPointer", { value: true, writable: true, configurable: true, enumerable: false });
+      }
+      return add.call(this, type, ...rest);
+    };
+    marking.__beniFuzzMarks = true;
+    Object.defineProperty(Element.prototype, "addEventListener", { value: marking, writable: true, configurable: true, enumerable: false });
+  }
   let s = 1;
   Math.random = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -146,14 +169,14 @@ function fuzzInstall() {
   return null;
 }
 
-// How many programs the page mounted, or null when the direct platform's
+// How many programs the page mounted, or null when `browser-inline`'s
 // dispatcher numbers them itself.
 function fuzzMounts() {
   return globalThis.__beniFuzz !== undefined ? null : globalThis.__beniFuzzMounts.length;
 }
 
-// Send message `value` to program `program` (mount order): the direct
-// platform's fuzz dispatcher, or — on `browser-tea` — the mount's
+// Send message `value` to program `program` (mount order): `browser-inline`'s
+// fuzz dispatcher (`Inline.fuzzMount`), or — on `browser-tea` — the mount's
 // `$$root` called through the runtime's guard (`Rt.fuzzInstall`), so a
 // throw in `update` stops the page as one from a click does. Null, or why
 // not.
@@ -850,6 +873,13 @@ export async function fuzz(spec, host) {
     };
     try {
       await p.run(inPage(fuzzInstall));
+      // The page as the fixture's script sets it up before the program
+      // loads (`driver.mjs`, `runFuzz`): without the element a program
+      // mounts at, both builds would only throw at the load.
+      for (const s of host.setup ?? []) {
+        const why = await p.run(host.step, s);
+        if (why !== null) throw new Error(`${s.where}: ${s.line}: ${why}`);
+      }
       await p.run(host.load, { url: p.url, runtime: null });
       shown.push(await look(null, draw !== null && steps !== 0));
       if (draw !== null && sent.some((t) => t !== null)) {

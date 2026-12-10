@@ -67,6 +67,10 @@ pub const lowering: m.Lowering = .{
         // after the dispatch's write pass (`boundary.md` §9.8.4, as amended
         // 2026-10-17), each message one sends handed to `dispatch`.
         .{ .name = "commands", .arity = 2 },
+        // `(dispatch)`: a `--fuzz` build's dispatcher, reachable as
+        // `globalThis.__beniFuzz.send(program, msg)` (`browser-inline.md`
+        // §8.3, amended 2026-12-10). No other build calls it.
+        .{ .name = "fuzzMount", .arity = 1 },
         // The bindings and the listener (`browser-inline.md` §8.2).
         .{ .name = "text", .arity = 2 },
         .{ .name = "prop", .arity = 3 },
@@ -3424,9 +3428,27 @@ const Page = struct {
             runs = true;
             pg.dispatch = try cx.fresh("dispatch");
         }
+        // `--fuzz` (§8.3, amended 2026-12-10; `browser-direct.md` §8.3, the
+        // contract's item 3): the page fuzzer sends a message value of any
+        // constructor, so the page has its dispatcher, which reaches every
+        // key, whether or not an event or a command needs one.
+        if (cx.build.fuzz) {
+            runs = true;
+            if (pg.dispatch == null) pg.dispatch = try cx.fresh("dispatch");
+        }
 
         pg.body = try js.block();
         const body = pg.body;
+        // `--fuzz`: the dispatcher handed to `Inline.fuzzMount` first thing,
+        // before anything of the mount can throw, so the page fuzzer reaches
+        // it as `globalThis.__beniFuzz.send(0, msg)`. Through an arrow: the
+        // dispatcher is a `const` written further down the mount.
+        if (cx.build.fuzz) {
+            const msg = try cx.fresh("msg");
+            const blk = try js.block();
+            try js.expression(blk, try js.call(try js.name(pg.dispatch.?), &.{try js.name(msg)}));
+            try js.expression(body, try js.call(try js.name(try cx.runtime("fuzzMount")), &.{try js.arrow(&.{msg}, blk)}));
+        }
         const id = try cx.fresh("id");
         const at = try cx.fresh("root");
         // The element: the one a placement written at the call names, the

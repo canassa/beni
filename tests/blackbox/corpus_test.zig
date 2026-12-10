@@ -111,12 +111,18 @@ const Part = @import("corpus_parts.zig").Part;
 const run_hash = @import("run_hash.zig");
 const port_ledger = @import("port_ledger.zig");
 
-/// The file beside `browser/tea/`'s pages that names each page with no
+/// The file beside `browser/tea/`'s pages, and beside `browser/inline/`'s
+/// (`fuzzCases`), that names each page with no
 /// value-fuzz case and why, one per line, `<page>: <reason>` (the owner,
 /// 2026-10-28, #881: every other page of the directory is one, so a page
 /// is fuzzed unless someone wrote down why it cannot be). A line that names
 /// no page, or gives no reason, fails the walk.
 const no_value_fuzz = "no-value-fuzz.txt";
+/// The file beside `browser/inline/`'s pages (and `browser/tea/`'s, which has
+/// none) that names each page not fuzzed at all — no page fuzz in its page
+/// case, and no value-fuzz case — `<page>: <reason>` per line, failing
+/// closed as `no_value_fuzz` does (`fuzzCases`).
+const no_fuzz = "no-fuzz.txt";
 const browser = @import("browser.zig");
 const serve = @import("serve.zig");
 const worker_harness = @import("workers.zig");
@@ -1035,26 +1041,7 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         const start = fixtures.items.len;
         try collect(arena, tea_dir, false, false, &fixtures, true);
         for (fixtures.items[start..]) |*fixture| fixture.platform = "browser-tea";
-        // Every page is a value-fuzz case of its own as well
-        // (`Fixture.values`): its development build against its release
-        // build, both with `--fuzz`, messages as values. The page case
-        // keeps its own fuzz of view events. `no-value-fuzz.txt` names the
-        // pages that are not, each with its reason, and fails closed: a
-        // line that names no page is stale and fails the walk. Chrome has
-        // no value-fuzz cases: the fuzz runs under happy-dom in the gates
-        // alone (the owner, 2026-11-09, #2340).
-        const end = fixtures.items.len;
-        if (cfg.mode == .strict and cfg.chrome == null) {
-            var excluded = try noValueFuzz(arena, tea_dir);
-            for (start..end) |i| {
-                const fixture = fixtures.items[i];
-                if (excluded.use(pageKey(fixture))) continue;
-                var values = fixture;
-                values.values = true;
-                try fixtures.append(arena, values);
-            }
-            try excluded.checkUsed();
-        }
+        try fuzzCases(arena, cfg, tea_dir, &fixtures, start);
     }
     // `workers/`: each project is two cases, the development build and the
     // release build, each run under Miniflare once (`Fixture.release_case`).
@@ -1115,6 +1102,9 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         const start = fixtures.items.len;
         try collect(arena, inline_dir, false, false, &fixtures, true);
         for (fixtures.items[start..]) |*fixture| fixture.platform = "browser-inline";
+        // A `browser/inline/` page is fuzzed as a `browser/tea/` one is
+        // (`browser-inline.md` §8.3, amended 2026-12-10).
+        if (kind == .browser) try fuzzCases(arena, cfg, inline_dir, &fixtures, start);
     }
     // `build/bad/tea/`: refusals of a program built for `browser-tea` itself,
     // so that what its re-exports hide is what is tested.
@@ -1736,7 +1726,11 @@ const Fixture = struct {
     /// `browser-tea` under `browser/tea/` and `emit/release/tea/`, the same
     /// lowering beneath The Elm Architecture.
     platform: ?[]const u8 = null,
-    /// A `browser/tea/` page's second case, unless `no-value-fuzz.txt`
+    /// A `browser/tea/` or `browser/inline/` page (`fuzzCases`): its page
+    /// case fuzzes its development build against its release build
+    /// (`fuzzPair`).
+    fuzzed: bool = false,
+    /// A fuzzed page's second case, unless `no-value-fuzz.txt` beside it
     /// names it (`no_value_fuzz`): its page fuzz alone, with
     /// messages as values (`browser-direct.md` §8.3, amended for S2). The
     /// two `--fuzz` builds, the message types dump and the fuzz are a case
@@ -1845,6 +1839,34 @@ fn reportRecord(dir_path: []const u8, name: []const u8) void {
     record_files += 1;
 }
 
+/// The pages under `dir`, `fixtures.items[start..]`, made fuzz cases
+/// (browser-direct.md §8.3, `browser-inline.md` §8.3, amended
+/// 2026-12-10): each page case fuzzes its development build against its
+/// release build on view and host events (`Fixture.fuzzed`), and every
+/// page is a value-fuzz case of its own as well (`Fixture.values`): the
+/// same pair, both with `--fuzz`, messages as values. `no-fuzz.txt` under
+/// `dir` names the pages that are neither, and `no-value-fuzz.txt` those
+/// that are only the first, each with its reason; both fail closed: a
+/// line that names no page is stale and fails the walk. Chrome has no
+/// value-fuzz cases: the fuzz runs under happy-dom in the gates alone (the
+/// owner, 2026-11-09, #2340).
+fn fuzzCases(arena: std.mem.Allocator, cfg: *const Config, dir: []const u8, fixtures: *std.ArrayList(Fixture), start: usize) !void {
+    const end = fixtures.items.len;
+    var unfuzzed = try exclusions(arena, dir, no_fuzz);
+    for (fixtures.items[start..end]) |*fixture| fixture.fuzzed = !unfuzzed.use(pageKey(fixture.*));
+    try unfuzzed.checkUsed(dir);
+    if (cfg.mode != .strict or cfg.chrome != null) return;
+    var excluded = try exclusions(arena, dir, no_value_fuzz);
+    for (start..end) |i| {
+        const fixture = fixtures.items[i];
+        if (excluded.use(pageKey(fixture)) or !fixture.fuzzed) continue;
+        var values = fixture;
+        values.values = true;
+        try fixtures.append(arena, values);
+    }
+    try excluded.checkUsed(dir);
+}
+
 /// The pages `no-value-fuzz.txt` excludes from the value fuzz
 /// (`no_value_fuzz`), each line's page and whether a page of the walk
 /// took it.
@@ -1864,21 +1886,21 @@ const Excluded = struct {
 
     /// A line that names no page is stale: it would excuse a page that
     /// comes back under that name without a look at it.
-    fn checkUsed(e: Excluded) !void {
+    fn checkUsed(e: Excluded, dir: []const u8) !void {
         var stale = false;
         for (e.entries) |entry| if (!entry.used) {
-            std.debug.print("{s}:{d}: `{s}` names no page of browser/tea: delete the line\n", .{ e.path, entry.line, entry.page });
+            std.debug.print("{s}:{d}: `{s}` names no page of browser/{s}: delete the line\n", .{ e.path, entry.line, entry.page, std.fs.path.basename(dir) });
             stale = true;
         };
         if (stale) return error.StaleValueFuzzExclusion;
     }
 };
 
-/// `no-value-fuzz.txt` under `tea_dir`, or no exclusion when there is
+/// The list `name` under `dir` (`no_value_fuzz`, `no_fuzz`), or no exclusion when there is
 /// none: `<page>: <reason>` per line, `#` a comment. A line without a
 /// page or without a reason fails the walk.
-fn noValueFuzz(arena: std.mem.Allocator, tea_dir: []const u8) !Excluded {
-    const path = try std.fs.path.join(arena, &.{ tea_dir, no_value_fuzz });
+fn exclusions(arena: std.mem.Allocator, dir: []const u8, name: []const u8) !Excluded {
+    const path = try std.fs.path.join(arena, &.{ dir, name });
     const text = Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 20)) catch |err| switch (err) {
         error.FileNotFound => "",
         else => return err,
@@ -3820,8 +3842,9 @@ const Case = struct {
     }
 
     /// The two builds the page fuzzer replays against each other
-    /// (browser-direct.md §8.3), or null: a `browser/tea/` page's
-    /// development and release builds, which must behave alike (backend.md
+    /// (browser-direct.md §8.3), or null: a `browser/tea/` or
+    /// `browser/inline/` page's (`Fixture.fuzzed`) development and release
+    /// builds, which must behave alike (backend.md
     /// §9) — in its page case, and with messages as values in its
     /// value-fuzz case.
     ///
@@ -3838,8 +3861,7 @@ const Case = struct {
         // Chrome runs a page case's pages and no fuzz: the fuzz runs under
         // happy-dom in the gates alone (the owner, 2026-11-09, #2340).
         if (c.cfg.chrome != null) return null;
-        const platform = c.fixture.platform orelse return null;
-        if (!std.mem.eql(u8, platform, "browser-tea")) return null;
+        if (!c.fixture.fuzzed) return null;
         // A page case fuzzes the two pages it built; a value-fuzz case
         // (every page's second, `no_value_fuzz`) built none and builds its pair.
         if (!c.fixture.values and (pages[0] == null or pages[1] == null)) return null;

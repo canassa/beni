@@ -389,6 +389,48 @@ test "a no-value-fuzz.txt line that names no page, or gives no reason, fails the
     try testing.expect(!w.exists("cache"));
 }
 
+test "a browser/inline page is fuzzed twice, its page fuzz and its value fuzz, unless no-fuzz.txt names it, and a stale line fails the walk" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `browser-inline.md` §8.3, amended 2026-12-10: a `browser/inline/`
+    // page is fuzzed as a `browser/tea/` one is. Named in `no-fuzz.txt` it
+    // is neither fuzzed in its page case nor a value-fuzz case: each fuzz
+    // that runs leaves a digest of its own, so the page fuzzed leaves two
+    // more than the page named.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    for ([_][]const u8{ "beni", "steps", "expected" }) |ext| {
+        const name = try std.fmt.allocPrint(w.arena.allocator(), "tests/corpus/browser/inline/Hello.{s}", .{ext});
+        const text = try Io.Dir.cwd().readFileAlloc(w.io, name, w.arena.allocator(), .limited(world.max_stream_bytes));
+        try w.write(try std.fmt.allocPrint(w.arena.allocator(), "corpus/browser/inline/Hello.{s}", .{ext}), text);
+    }
+    try w.write("corpus/browser/inline/no-fuzz.txt", "# pages not fuzzed\nHello: a static page\n");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const excluded = try walker(&w);
+    const unfuzzed = (try digests(&w)).len;
+    try w.write("corpus/browser/inline/no-fuzz.txt", "Hello: a static page\nGone: it left\n");
+    const stale = try walker(&w);
+    try w.tmp.dir.deleteFile(w.io, "corpus/browser/inline/no-fuzz.txt");
+    const fuzzed = try walker(&w);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectExit(0, excluded);
+    try expectExit(1, stale);
+    try expectReported(stale, "corpus/browser/inline/no-fuzz.txt:2: `Gone` names no page of browser/inline: delete the line");
+    try expectExit(0, fuzzed);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(unfuzzed + 2, (try digests(&w)).len);
+}
+
 /// The part of `plans/966-port.md` the port ledger reads: the first column of
 /// its slice tables.
 const port_plan =

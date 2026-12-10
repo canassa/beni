@@ -1223,7 +1223,8 @@ built without the flag, which must succeed silently (§28.10).
 
 **The page fuzzer** (`docs/design/browser-direct.md` §8.3 and its
 2026-10-09 amendment, `tests/browser/fuzz.mjs`) runs on every
-`browser/tea/` page, its development build against its release build: one
+`browser/tea/` and `browser/inline/` page (`browser-inline.md` §8.3, amended
+2026-12-10), its development build against its release build: one
 seed of thirty random steps, the two pages compared after each — the body,
 the properties it does not print, the title, the address, the storages,
 every logged line but those the pair may differ on, the errors — in the
@@ -1232,13 +1233,13 @@ with the seed, the step, the sequence shrunk, and what differs; a
 sequence of view events is printed as a `.steps` script, the red-first
 fixture of the defect. A fuzz that agreed has a digest of its own in the
 run-hash cache. `zig build fuzz` runs fifty seeds of sixty steps.
-Every `browser/tea/` page has a value-fuzz case of its own as well,
+Every `browser/tea/` and `browser/inline/` page has a value-fuzz case of its own as well,
 `<page> [value fuzz]`, budgeted apart from the page's: it builds the two
 `--fuzz` builds, development and release, dumps the message types and
 fuzzes them, messages as values included, with a digest of its own beside
 the page case's own fuzz of view events (`browser/tea/TypedInput`). There
 is no opt-in (the owner, 2026-10-28, #881). A page that cannot be fuzzed
-is a line `<page>: <reason>` of `browser/tea/no-value-fuzz.txt` (a
+is a line `<page>: <reason>` of the `no-value-fuzz.txt` beside it (a
 project by its directory's name), and the file fails closed: a line that
 names no page, or gives no reason, fails the walk, so a page that comes
 back is fuzzed until someone writes down again why it cannot be.
