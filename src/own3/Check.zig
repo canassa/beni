@@ -296,6 +296,10 @@ pub const Mod = struct {
     /// The set of atoms that `Frame.uniqueTail` keeps while it removes the
     /// repeats of a run: one table for the module, cleared for each run.
     uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
+    /// The set of atoms that `Frame.cellAtoms` keeps while it removes the
+    /// repeats of a cell's state: a table of its own, so that it and
+    /// `uniq_seen` do not let go of each other's.
+    cell_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
     /// The scratch of `Frame.runsShare`, the one duplicate test of a set of
     /// runs: one table for the module, cleared for each test.
     share: Frame.ShareScratch = .{},
@@ -4783,6 +4787,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.builds_fresh.deinit(gpa);
     defer m.typed_at.deinit(gpa);
     defer m.uniq_seen.deinit(gpa);
+    defer m.cell_seen.deinit(gpa);
     defer m.share.deinit(gpa);
     defer m.places.deinit(gpa);
     defer m.account.deinit(gpa);

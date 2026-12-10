@@ -2671,6 +2671,21 @@ paths:
   of the declaration's own instructions, made with the parents of the body's instructions. No unit
   moved, and no row: the walk of that program takes 51 ms on ReleaseFast (before: 2.6 s), and
   100 000 rows 31 ms (0.66 s).
+- **The state of a cell is made of its different atoms before it is put in order** (`Frame.cellAtoms`;
+  #2711). The writers of a cell run to a fixed point at each switch point (§13 item 12, *A run of a
+  writer*), and between two runs the state of each cell is read again: the atoms of its latest
+  version at each location, each once, in one order, so that two states are compared as bytes. A
+  version that many runs made names each cell many times, and the state sorted every atom and
+  then dropped the repeats: 60 fibers that each turn the two lists of one cell gave 4 600 atoms at
+  a time, 75 of them different, and the sort was three quarters of the instructions of the walk,
+  where a unit counts each atom once. The repeats go first now, in one pass (a hash table of the
+  module, whose lookups are not counted: the atom's one unit stays), and the sort, the same stable
+  sort, is of the atoms that stay. The state is the same list, and no unit moves. That walk spends
+  its whole budget and is a limit: it took 1.2 s on ReleaseFast and 7.3 s on the gates' compiler,
+  and takes 0.5 s and 4.5 s. The state of a cell that fibers only read has no repeat; it comes
+  almost in order, which the stable sort merges cheaply, and it costs what it cost and the pass:
+  60 cells of 40 lists that fibers only read went from 111 ms to 122 ms, the most that was
+  measured.
 - **The parents of a body's instructions are a column of the declaration, and a captured path reads
   it too** (`Frame.ensureParents`, `Frame.boundBefore`; #2769). A frame that asks where an instruction
   of its body is (a read that is read first, a captured field path, a constant that is read once,
