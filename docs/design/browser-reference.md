@@ -41,7 +41,7 @@ The two other ways the plan weighed stay rejected: keeping `browser-tea` as a te
 | Layers on | `browser-base` alone |
 | Program | `Browser.Program` |
 | Entry host | `"entryHost": "window"`, as `browser-inline`'s, so the realm check allows its host operations |
-| Lists | no `"lists"` key, on purpose: lists and records are copied, never written in place, so a miscompiled in-place write on `browser-inline` shows as a difference |
+| Lists | no `"lists"` key, on purpose: a platform chain without it copies lists and records (`backend.md` §4), never writes them in place, so a miscompiled in-place write on `browser-inline` shows as a difference |
 | Markup | `{ "lowering": "reference", "module": "Reference" }` |
 | Zig | `zig/root.zig`, the `reference` lowering (§6) |
 
@@ -88,8 +88,10 @@ both.
 
 **Never shared**, and checked by a test of the platform slice (§9) that fails when one appears:
 
-- nothing of `platforms/browser-inline/`: no import of `Inline`, `Tea`, `Browser` or
-  `Browser.Navigation` from it, and the manifest's `platforms` is `["browser-base"]`;
+- no module of `platforms/browser-inline/`: the reference has its own `Tea`, `Browser` and
+  `Browser.Navigation` (§2) — the names are shared, the modules are not — it has no `Inline`, and
+  the manifest's `platforms` is `["browser-base"]`, so the resolver cannot reach a module of
+  `browser-inline` at all;
 - nothing of `browser`'s renderer or `browser-tea`'s platform: no `Rt`, no `Browser.hosted`, no
   `dom` lowering. `browser-tea`'s `Tea.beni` is *copied* into the platform, not imported;
 - nothing the `inline` lowering compiles from. The check is an **allow-list**, not a list of what
@@ -105,7 +107,10 @@ both.
   `template*`, `groupBuckets`, `keyBuckets`, `rootLetReaders`, `valueReadsLet`, `valueSafe`,
   `valuePureTotal`, `rowValuesApart`), `program*`, `grouped` and `piece*` — fails the check. The
   platform slice fixes the list's exact names against `src/markup/Interface.zig`, and a later
-  addition to it needs a reason in the commit. The lowering never reads a write set, a read set,
+  addition to it needs a reason in the commit. The check also reads every public declaration of
+  `Context`, `Tree` and `Lowering` in `Interface.zig` and fails on one that is on neither the
+  allow-list nor a written deny-list, so a fact the interface gains later is placed by a person
+  before the reference can build. The lowering never reads a write set, a read set,
   a key tree or a piece, and the run never reads `beni dump --stage=writes` but for the message
   types (§7.1).
 
@@ -147,18 +152,27 @@ each point, never from `Inline.beni`.
   the `checked` of one whose view writes no `checked`, an element's scroll offsets, the `open` of
   a `<details>` or `<dialog>` whose view writes no `open` — goes from an old element to the new
   element of the same *identity path* and the same tag and namespace. An identity path is the
-  list of steps from the mount to the element: a step is the element's place among its parent's
-  children as the view made them, except that a keyed `For` row's step is its `For` and its key,
-  and the arm of a `Show`, an `if` or a `case` in markup is a step of its own (its key, or its
-  arm). The arm step is `browser-inline`'s contract, not Elm's: a switch of arm tears the shown
+  list of steps from the mount to the element, taken over the **markup's structure**, not over the
+  DOM's children: a step is a node's place among its parent's children *in the markup that wrote
+  it* (the source tree of its root), so an `Html` hole, a fragment, a component or a `For` that
+  yields more or fewer nodes never shifts a sibling written after it. What such a node yields is
+  a step below it: a `For` row's step is its key (keyed) or its index (positional, which
+  `browser-inline` keeps by index too, §9); an item of a list of markup in a hole, its index; the
+  nodes of an `Html` value, the steps of the root that made it, so a component's markup has the
+  steps of its own module's markup; and the arm of a `Show`, an `if` or a `case` in markup is a
+  step of its own (its key, or its arm). Two elements of one path are thus the element
+  `browser-inline` keeps across the dispatch, never another one that took its place. The arm step is `browser-inline`'s contract, not Elm's: a switch of arm tears the shown
   arm down and makes the other (`browser-inline.md` §8.2, *A branch region*; §9 for a `Show`'s
   key), where Elm's virtual DOM would reuse an element of the same tag at the same place. The
   carry is no comparison: no value is compared, and no write is skipped. Without it every page
   with a text field would differ on the first keystroke.
-- **Restoring fires nothing.** Putting the focus, a selection, a scroll offset or `open` back makes
-  the host fire `focus`, `focusin`, `select`, `scroll` or `toggle`. The runtime restores the
-  host's state with a latch set, and every event that reaches one of its listeners while the latch
-  is set is the runtime's own and is dropped; otherwise a view with an `onFocus` would dispatch on
+- **Restoring fires nothing.** Putting the focus, a selection, a value, a scroll offset or `open`
+  back can make the host fire events (`focus`, `focusin`, `select`, `input`, `scroll`, `toggle`,
+  and in a real browser a later `selectionchange`). The runtime restores the host's state with a
+  latch set, and **every** event that reaches one of its listeners while the latch is set — of any
+  name, not only those — is the runtime's own and is dropped; an event the host queues for later
+  (`toggle`, `selectionchange`) is dropped by a second latch the runtime holds until a task it
+  queues behind the restore has run; otherwise a view with an `onFocus` would dispatch on
   every dispatch. On `browser-inline` the element is kept and no such event fires, so dropping
   them is exact.
 - **Events** are listeners on the elements themselves, one per event the tree names, so an event
@@ -215,7 +229,10 @@ nothing else of the table changes:
    `browser-tea`*).
 
 Where the documents are silent, the copy does what `browser-tea` does, and a difference the run
-finds there is a question for a reader, not a reason to change either side (§7.4).
+finds there is a question for a reader, not a reason to change either side (§7.4). Once
+`browser-tea` is deleted (F2), the copy is the only record of what it did on those points: from
+then on the reference's `Tea.beni` is that record, and a change to its table needs a section of a
+normative document, as the five above have.
 
 ## 6. The `reference` lowering
 
@@ -255,7 +272,10 @@ the safe compiler, the one its value-fuzz case already makes (D1); side **b** is
 `--fuzz` build of the same sources by the test compiler (§2) with `--platform=browser-reference`.
 The message types side a's dump lists are sent to both. The two compilers are one source tree,
 differing by the platforms compiled in, so a message's development representation is one value
-on both. A project whose own platform layers on `browser-inline` is built for side b from a copy
+on both. The message types are the program's own, so both sides have every constructor the dump
+lists; a value side b cannot take — its `update` throws, or a constructor is missing — is a
+difference of the step like any other, never a skip. A project whose own platform layers on
+`browser-inline` is built for side b from a copy
 whose layer names `browser-reference` instead. A layer that cannot be retargeted is listed
 (§7.5): one that imports `Inline` or declares a lowering of its own, and one that reaches into
 `browser-inline`'s way of writing the page — the four `Probe` layers that wrap
@@ -330,8 +350,10 @@ is named in the commit.
 `tests/corpus/browser/inline/no-oracle.txt`, fail-closed and stale-checked as `no-fuzz.txt` is
 (`tests/corpus/README.md`): `<page>: <reason>` takes a page out of the run; `<page> (log
 <pattern>): <reason>` takes out only its log lines that match the pattern (a JavaScript regular
-expression, handed to the fuzzer's `ignore`), and a pattern that matches no line of either side's
-run fails the case, so it cannot outlive what it was written for. Every reason names a decision,
+expression, handed to the fuzzer's `ignore`). The pattern is anchored (it begins with `^`) and
+names the view's own line, not a prefix another line shares; the case reports how many lines it
+took out on each side, so a pattern that takes too much is seen; and a pattern that matches no
+line of either side's run fails the case, so it cannot outlive what it was written for. Every reason names a decision,
 a section or an issue. A page in `no-fuzz.txt` is out of this run too, for the reason given
 there. Every other `browser/inline/` page is in it.
 
@@ -347,7 +369,9 @@ every page once.
 D1 measured the value-fuzz case's two builds and dump at +100 to +126 s of CPU over the gates; the
 oracle adds about half of that again. The run slice measures `zig build gates -j2` before and
 after, warm and cold, reports both, and keeps every case within the test budget `write-tests` states: a
-case over it is split as that skill says, never given a longer hang guard.
+case over it is split as that skill says, never given a longer hang guard. **The limit:** the run
+adds at most 10% to the warm gates' CPU time measured on `master` the same day; over that, the
+slice shrinks or splits its cases before it lands, and does not drop pages to fit.
 
 ## 9. The slices
 
@@ -357,8 +381,12 @@ Each is one pull request, green on its own, in this order:
    the runtime (§4), the lowering for elements, text, text holes and events, the test compiler
    that carries it and the walker's path to it (§2), the allow-list check of §3, and a handful of
    pages under `tests/corpus/browser/reference/`
-   with goldens a person read: a counter, a keyed command under each policy, a subscription set
-   that changes, a text field whose focus and caret survive a dispatch.
+   with goldens a person read against the normative sections, never against `browser-inline`: a
+   counter; a keyed command under each policy; one page per change of §5 (a `Queue` chain that a
+   `Restart` cancels whole, a child's `cancelAll` beside the parent's key of the same segment, a
+   body that never waits running in the dispatch, a subscription value applied at once and a key
+   stopped in the dispatch that wrote it, keys arriving in declaration order); a text field whose
+   focus and caret survive a dispatch; a click that bubbles through a tree its dispatch replaced.
 2. **The lowering**: every construct of §6 the `browser/inline/` pages hold, each with a
    `browser/reference/` page.
 3. **The run**: §7 and §8 over every `browser/inline/` page, `no-oracle.txt` with its reasons,
@@ -375,5 +403,8 @@ slice's issue. A page is never left out of the run because the reference was not
 - A difference only Chrome shows: the run is happy-dom's.
 - A defect in release: the run compares development builds. D1's fuzz compares each page's
   development build with its release build, so a release defect is caught there.
+- How a page's text is split into text nodes, and where the comments are: the normal form (§7.3)
+  joins and drops them. The text itself is compared, so a hole that is not written shows; a split
+  in another place, which no user and no program reads, does not.
 - A behaviour no page and no seed reaches. `zig build fuzz`'s sweep (`BENI_FUZZ_SEEDS`) plays the
   oracle with fifty seeds as it plays D1's pairs.
