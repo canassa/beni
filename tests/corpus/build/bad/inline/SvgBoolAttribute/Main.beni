@@ -1,0 +1,16 @@
+-- A `Bool` attribute whose value changes, on an SVG element, is a limit of
+-- `browser-inline` (browser-inline.md §8.2, amended 2026-12-10, *SVG and
+-- MathML*): on an HTML element `hidden` is written through the DOM property
+-- of its name, which an SVG element does not have, so the write would set
+-- a field of the object and no attribute (12:26). Present-or-absent
+-- attributes are not compiled yet, as on HTML (`AttributeChanges`).
+import Html exposing (Html)
+import Tea
+
+
+view : Bool → Html Bool
+view shown = <main><svg><circle r="1" hidden={not shown} onClick={not shown} /></svg></main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → True, update = λshown _ → shown, view = view }

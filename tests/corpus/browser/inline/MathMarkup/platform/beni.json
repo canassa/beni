@@ -1,0 +1,1 @@
+{"platform":true,"name":"math-vocabulary","platforms":["browser-inline"],"reexports":["Browser","Html","Tea"],"markup":{"vocabulary":"Math","type":"Html.Html"}}

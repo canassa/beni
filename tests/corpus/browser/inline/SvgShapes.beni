@@ -1,0 +1,116 @@
+-- SVG on `browser-inline` (browser-inline.md §8.2, amended 2026-12-10,
+-- *SVG and MathML*; boundary.md §9.9). The page's markup is parsed where it
+-- stands, so every element inside the `<svg>` is SVG's, and the `<a>` and
+-- the `<title>` there, names of both vocabularies, are SVG's too, while
+-- the `<p>` in the `<foreignObject>` is HTML again. A template parsed
+-- alone — a `For`'s row, a branch region's arm, a markup value — whose top
+-- element is SVG's is parsed inside an `<svg>` and taken out of it: the
+-- `<circle>` rows, the `<a>` rows (SVG's because the `<g>` they stand in
+-- is), the region's `<rect>` and `<text>`, and the `<line>`s a function
+-- returns are each made in the SVG namespace, as the transcript's `svg:`
+-- shows. An attribute is an attribute: `viewBox` keeps its case, a
+-- scalar `class` that changes is `setAttribute` (an SVG element's
+-- `className` is no string), the class list toggles `on` with
+-- `classList`, a hole in `cx` is `setAttribute`, and
+-- the `xlink:href` that changes is written in the XLink namespace by
+-- `setAttributeNS`, read back by `getAttributeNS`, so it stays one
+-- attribute. A click on an SVG row sends its message; the eager `when`'s
+-- circle and the text holes of the `<title>` and the `<foreignObject>` are
+-- written in place.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Step
+    | Pick Int
+
+
+type alias Model =
+    n : Int
+    picked : Int
+    dots : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Step →
+            { model | n = model.n + 1, dots = List.push model.dots (model.n + 4) }
+
+        Pick k →
+            { model | picked = k }
+
+
+marks : Int → List (Html Msg)
+marks n = List.map (List.range 1 n) λk →
+    <line id="mark${String.fromInt k}" x1={String.fromInt k} y1="0" x2={String.fromInt k} y2="2" />
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <svg
+            id="pic"
+            viewBox="0 0 ${String.fromInt (10 * model.n + 10)} 20"
+            class={[ ( "on", model.n > 0 ) ]}
+        >
+            <title>step {String.fromInt model.n}</title>
+            <style>{"circle { stroke: black }"}</style>
+            <defs>
+                <circle id="s0" r="1" />
+                <rect id="s1" width="2" height="2" />
+            </defs>
+            <use id="use" xlink:href="#s${String.fromInt (Int.mod model.n 2)}" x="1" />
+            <a id="link" href="https://example.com/${String.fromInt model.n}">
+                <text x="0" y="5">link</text>
+            </a>
+            <g id="dots">
+                <For each={model.dots} keyed={λd → d}>
+                    {λd →
+                        <circle
+                            id="dot${String.fromInt d}"
+                            cx={String.fromInt d}
+                            cy="5"
+                            r="1"
+                            onClick={Pick d}
+                        />
+                    }
+                </For>
+            </g>
+            <g id="links" class={if model.n > 1 then "many" else "few"}>
+                <For each={model.dots}>
+                    {λd →
+                        <a id="to${String.fromInt d}" href="#dot${String.fromInt d}">
+                            <text>{String.fromInt d}</text>
+                        </a>
+                    }
+                </For>
+            </g>
+            {if model.n > 1 then <circle id="big" r="3" /> else <></>}
+            <g id="picked">
+                {case model.picked of
+                    0 →
+                        <rect id="none" width="1" height="1" />
+
+                    k →
+                        <text id="chosen" x="1">{String.fromInt k}</text>
+                }
+            </g>
+            <g id="marks">{marks model.n}</g>
+            <foreignObject x="0" y="10" width="40" height="10">
+                <p id="fo">picked {String.fromInt model.picked}</p>
+            </foreignObject>
+        </svg>
+        <button id="step" onClick={Step}>step</button>
+    </main>
+
+
+main : Browser.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { n = 0, picked = 0, dots = [ 3 ] }
+        , update = update
+        , view = view
+        }
