@@ -2705,6 +2705,61 @@ test "ownership v3: the check of a shared run stops on no correct program" {
     }
 }
 
+/// A loop over a chain of `n` states (#2567): `step` sends each constructor
+/// to the next one, with a push onto its list, and `loop` takes `k` steps.
+fn chainOfStates(a: std.mem.Allocator, n: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype T\n");
+    for (0..n) |i| try out.print(a, "    {s} C{d} (List Int)\n", .{ if (i == 0) "=" else "|", i });
+    try out.appendSlice(a, "\n\nstep : T → T\nstep t =\n    case t of\n");
+    for (0..n) |i| try out.print(a, "        C{d} a →\n            C{d} (List.push a {d})\n\n", .{ i, (i + 1) % n, i });
+    try out.appendSlice(a, "\nloop : T, Int → T\nloop t k = if k ≤ 0 then t else loop (step t) (k - 1)\n\n\nsize : T → Int\nsize t =\n    case t of\n");
+    for (0..n) |i| try out.print(a, "        C{d} a →\n            List.length a\n\n", .{i});
+    try out.appendSlice(a, "\nmain : Node.Program\nmain = Node.print (String.fromInt (size (loop (C0 []) 5)))\n");
+    return out.items;
+}
+
+/// A record `R` of `n` lists, `ints`, and `rot`, which answers its record
+/// turned by `k` places for each `k` below `arms`: the result of `rot` holds
+/// `arms` cells of its argument at each field, so a set of the runs of that
+/// result has `n` times `arms` atoms. The caller appends the rest of the
+/// program. The shapes are those of the adversarial review of #2845.
+fn turnedRecords(a: std.mem.Allocator, n: u32, arms: u32) !std.ArrayList(u8) {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype alias R =\n");
+    for (0..n) |i| try out.print(a, "    f{d} : List Int\n", .{i});
+    try out.appendSlice(a, "\n\nints : List Int → String\nints xs = String.join (List.map xs String.fromInt) \",\"\n\n\nrot : R, Int → R\nrot r k =\n    case k of\n");
+    for (0..arms) |k| {
+        try out.print(a, "        {d} →\n            ", .{k});
+        try recordFrom(&out, a, n, "r.f", k);
+        try out.appendSlice(a, "\n\n");
+    }
+    try out.appendSlice(a, "        _ →\n            r\n");
+    return out;
+}
+
+/// `{ f0 = <from><by>, f1 = <from><by + 1>, … }`, the field numbers modulo `n`.
+fn recordFrom(out: *std.ArrayList(u8), a: std.mem.Allocator, n: u32, from: []const u8, by: usize) !void {
+    for (0..n) |i| try out.print(a, "{s} f{d} = {s}{d}", .{ if (i == 0) "{" else ",", i, from, (i + by) % n });
+    try out.appendSlice(a, " }");
+}
+
+/// `{ f0 = [ 0 ], f1 = [ 1 ], … }`.
+fn recordOfNew(out: *std.ArrayList(u8), a: std.mem.Allocator, n: u32) !void {
+    for (0..n) |i| try out.print(a, "{s} f{d} = [ {d} ]", .{ if (i == 0) "{" else ",", i, i });
+    try out.appendSlice(a, " }");
+}
+
+/// The dump of v3 for `src` has each line of `want`.
+fn expectVerdicts(w: *World, src: []const u8, want: []const []const u8) !void {
+    try w.write("Main.beni", src);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
+        std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    };
+}
+
 /// A record of `n` lists, `grow` that pushes onto each field in one update,
 /// and `main` that hands it a new record.
 fn recordOfLists(a: std.mem.Allocator, n: u32) ![]const u8 {
@@ -7929,6 +7984,162 @@ test "ownership v3: a record of 600 lists, each pushed by one update, is judged"
         std.debug.print("wanted `total 1801: accepted 1801 (fresh 0, call 1200, param 601,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
+}
+
+test "ownership v3: a loop over a chain of 26 states is judged" {
+    // #2567. The answer of `loop` can be its input after 0, 1, 2, … steps, so
+    // each round of its group learns one more constructor: 27 rounds, each
+    // with a larger draft contract. Each round tests the answer for one cell
+    // in two of its 26 runs two times, and each test cost a unit for each
+    // pair of atoms of one root and entry, though none could be one cell:
+    // one test has a selection in which no run is selected, and in the
+    // other each run is an entry of the recursive call's result, which
+    // holds each cell once. Those pairs are left out now (kernel §8): the
+    // walks of `loop` need 1.39 million units of the 1.66 million that it
+    // may do. Before, they needed 1.75 million, and the module was a limit.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 26));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 104: accepted 104 (fresh 26, call 0, param 78,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 104: accepted 104 (fresh 26, call 0, param 78,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: one cell in two fields is found among the other atoms of a group" {
+    // The adversarial review of #2845. `use` builds a record from the fields
+    // of two results of calls, `s` and `u`, where `u` is `s` turned by one
+    // place: each of the two holds each cell once, but one cell of `r` can be
+    // at a field read through `s` and at a field read through `u`. The set
+    // has 112 atoms, so `runsShare` tests it. In a group, the atoms that were
+    // read last through `s` are the part atoms, and an atom of `s` at a new
+    // field skips them (kernel §8); the atoms read through `u` are the
+    // group's other atoms, and it must be compared with them. A change that
+    // takes those for part atoms too accepts both writes of `grow`.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    var src = try turnedRecords(a, 16, 7);
+    try src.appendSlice(a, "\n\nturn : R → R\nturn r = ");
+    try recordFrom(&src, a, 16, "r.f", 1);
+    try src.appendSlice(a,
+        \\
+        \\
+        \\
+        \\use : R, Int → R
+        \\use r k =
+        \\    s = rot r k
+        \\    u = turn s
+        \\    { f0 = s.f0, f1 = s.f6, f2 = s.f4, f3 = s.f2, f4 = u.f4, f5 = s.f13, f6 = s.f9, f7 = u.f6, f8 = u.f14, f9 = s.f8, f10 = s.f10, f11 = u.f8, f12 = s.f11, f13 = s.f12, f14 = s.f3, f15 = u.f0 }
+        \\
+        \\
+        \\grow : R, Int → R
+        \\grow r n = if n ≤ 0 then r else grow { r | f6 = List.push r.f6 n, f11 = List.push r.f11 (n + 10) } (n - 1)
+        \\
+        \\
+        \\main : Node.Program
+        \\main =
+        \\    r1 = use
+    );
+    try src.appendSlice(a, " ");
+    try recordOfNew(&src, a, 16);
+    try src.appendSlice(a, " 7\n    r2 = grow r1 3\n    Node.print (ints r2.f6 ++ \" ; \" ++ ints r2.f11)\n");
+    try expectVerdicts(&w, src.items, &.{
+        "call Main.grow r1.f11: rejected disjoint: another operand of the same operation reaches it",
+        "call Main.grow r1.f6: rejected disjoint: another operand of the same operation reaches it",
+    });
+}
+
+test "ownership v3: one cell in two fields is found where a run with an answer of a function parameter is selected" {
+    // The adversarial review of #2845. The result of `ap` holds an answer of
+    // its function parameter at two fields, and the fields of `rot`'s result
+    // at the others. The callee's claim covers the pairs of its own sources;
+    // the caller tests each pair with an answer (kernel §4.4), by a
+    // selection of the runs, in a set of 72 atoms. A selection with no
+    // selected run answers no at once (kernel §8); one with a selected run
+    // must be tested. A change that answers no for each selection accepts
+    // both writes of `grow`.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    var src = try turnedRecords(a, 9, 8);
+    try src.appendSlice(a,
+        \\
+        \\
+        \\ap : R, (List Int, List Int → List Int) → R
+        \\ap r g = { f0 = g r.f0 r.f1, f1 = r.f1, f2 = r.f2, f3 = r.f3, f4 = r.f4, f5 = g r.f5 r.f6, f6 = r.f6, f7 = r.f7, f8 = r.f8 }
+        \\
+        \\
+        \\use : R, Int → R
+        \\use r k =
+        \\    s0 = rot r k
+        \\    z = [ 7 ]
+        \\    s = ap s0 λx y → z
+        \\    s
+        \\
+        \\
+        \\grow : R, Int → R
+        \\grow r n = if n ≤ 0 then r else grow { r | f1 = List.push r.f1 n, f4 = List.push r.f4 (n + 10) } (n - 1)
+        \\
+        \\
+        \\main : Node.Program
+        \\main =
+        \\    r0 =
+    );
+    try src.appendSlice(a, " ");
+    try recordOfNew(&src, a, 9);
+    try src.appendSlice(a, "\n    r1 = use r0 8\n    r2 = grow r1 3\n    Node.print (ints r2.f1 ++ \" ; \" ++ ints r2.f4)\n");
+    try expectVerdicts(&w, src.items, &.{
+        "call Main.grow r1.f1: rejected disjoint: another operand of the same operation reaches it",
+        "call Main.grow r1.f4: rejected disjoint: another operand of the same operation reaches it",
+    });
+}
+
+test "ownership v3: one cell in two fields is found where two atoms were read through one entry of a root" {
+    // The adversarial review of #2845. The function that `ap` calls answers
+    // a field of `s0`, so the result of `ap` can hold one cell of `s0` at its
+    // first field and at the field that it came from: two atoms that were
+    // read last through one entry of `s0`. An atom skips the part atoms of
+    // its group only where none of them has its entry (kernel §8). A change
+    // that skips them at each entry accepts the writes of `growPat`.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    var src = try turnedRecords(a, 9, 9);
+    try src.appendSlice(a,
+        \\
+        \\
+        \\ap : R, (List Int → List Int) → R
+        \\ap r g = { f0 = g r.f0, f1 = r.f1, f2 = r.f2, f3 = r.f3, f4 = r.f4, f5 = r.f5, f6 = r.f6, f7 = r.f7, f8 = r.f8 }
+        \\
+        \\
+        \\use : R, Int → R
+        \\use r k =
+        \\    s0 = rot r k
+        \\    z = s0.f6
+        \\    s = ap s0 λx → z
+        \\    s
+        \\
+        \\
+        \\growPat : R → R
+        \\growPat r =
+        \\    case r of
+        \\        { f0, f1, f2, f3, f4, f5, f6, f7, f8 } →
+        \\            { f0 = List.push f0 500, f1 = List.push f1 501, f2 = List.push f2 502, f3 = List.push f3 503, f4 = List.push f4 504, f5 = List.push f5 505, f6 = List.push f6 506, f7 = List.push f7 507, f8 = List.push f8 508 }
+        \\
+        \\
+        \\main : Node.Program
+        \\main =
+        \\    r0 =
+    );
+    try src.appendSlice(a, " ");
+    try recordOfNew(&src, a, 9);
+    try src.appendSlice(a, "\n    r1 = use r0 0\n    r2 = growPat r1\n    Node.print (ints r2.f0 ++ \" ; \" ++ ints r2.f6)\n");
+    try expectVerdicts(&w, src.items, &.{
+        "call Main.growPat r1.f0: rejected disjoint: another operand of the same operation reaches it",
+        "call Main.growPat r1.f6: rejected disjoint: another operand of the same operation reaches it",
+    });
 }
 
 test "ownership v3: a comparison of two constants of a type whose platform module passed a limit is accepted" {

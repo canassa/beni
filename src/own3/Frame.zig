@@ -1429,8 +1429,30 @@ pub const ShareScratch = struct {
     paths: std.AutoHashMapUnmanaged([2]u32, PathSums) = .empty,
     parts: std.AutoHashMapUnmanaged([3]u32, u32) = .empty,
     tables: u32 = 0,
+    /// Per group, for the test in pairs (kernel §8, *The duplicate test
+    /// leaves out the pairs that are apart before a look at them*): the root
+    /// that its *part atoms* were read last through (`Atom.via2`), one that
+    /// holds each cell once, or `none`; how many they are; and the low bits
+    /// of their entries (`via2_e`).
+    part_via: std.ArrayList(u32) = .empty,
+    part_n: std.ArrayList(u32) = .empty,
+    part_set: std.ArrayList(EntrySet) = .empty,
+    /// Per group: the last of its other atoms (a list through `rest_prev`),
+    /// and how many they are. Per atom: the other atom before it.
+    rest_last: std.ArrayList(u32) = .empty,
+    rest_n: std.ArrayList(u32) = .empty,
+    rest_prev: std.ArrayList(u32) = .empty,
+    /// Safe builds: the tests of this module that `checkShareCuts` saw. Not
+    /// cleared for a test.
+    checked: u32 = 0,
 
     pub fn deinit(s: *ShareScratch, gpa: Allocator) void {
+        s.part_via.deinit(gpa);
+        s.part_n.deinit(gpa);
+        s.part_set.deinit(gpa);
+        s.rest_last.deinit(gpa);
+        s.rest_n.deinit(gpa);
+        s.rest_prev.deinit(gpa);
         s.groups.deinit(gpa);
         s.last.deinit(gpa);
         s.size.deinit(gpa);
@@ -1457,8 +1479,26 @@ pub const ShareScratch = struct {
         s.paths.clearRetainingCapacity();
         s.parts.clearRetainingCapacity();
         s.tables = 0;
+        s.part_via.clearRetainingCapacity();
+        s.part_n.clearRetainingCapacity();
+        s.part_set.clearRetainingCapacity();
+        s.rest_last.clearRetainingCapacity();
+        s.rest_n.clearRetainingCapacity();
+        s.rest_prev.clearRetainingCapacity();
     }
 };
+
+/// The entries of a group's part atoms, by their low 8 bits: an entry whose
+/// bit is not set is the entry of no part atom.
+const EntrySet = [4]u64;
+
+fn entryWord(e: u32) usize {
+    return (e >> 6) & 3;
+}
+
+fn entryBit(e: u32) u64 {
+    return @as(u64, 1) << @intCast(e & 63);
+}
 
 /// What a table keeps of one path: up to two atoms at the path (`at`) and at
 /// or below it (`below`), of two different `via` keys (`viaKey`).
@@ -1501,18 +1541,40 @@ const share_small = 64;
 ///
 /// Each atom grouped is a lookup, each path looked up or added to is one, and
 /// each pair compared is a unit; past the budget the runs share a cell.
+///
+/// Two sets of pairs are apart before a look at them, and are not compared
+/// (kernel §8, *The duplicate test leaves out the pairs that are apart
+/// before a look at them*):
+///
+/// - With a selection in which no run is selected, no pair counts: the
+///   answer is no, with no unit.
+/// - Two atoms that were read last through two entries of one root that holds
+///   each cell once are two cells (`via2Apart`). A group that is tested in
+///   pairs keeps the atoms of the first such root among its atoms (its *part
+///   atoms*) apart from its other atoms, with the set of their entries. An
+///   atom of that root whose entry is not in the set is compared with the
+///   other atoms only: a unit for each of them, and one for the set.
 fn runsShare(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool) Error!bool {
-    return f.shareWith(atoms, runs, sel, true, share_pairs_max);
+    const before = f.m.steps;
+    const said = try f.shareWith(atoms, runs, sel, true, share_pairs_max, true);
+    if (safety) try f.checkShareCuts(atoms, runs, sel, said, f.m.steps - before);
+    return said;
 }
 
 /// `runsShare`, counted when `charged` (a safe build's check counts
 /// nothing), with groups of more than `pairs_max` atoms tested by tables.
-fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool, comptime charged: bool, pairs_max_in: u32) Error!bool {
+/// Without `cuts`, each atom is compared with each atom of its group, as
+/// before the pairs that are apart were left out (`checkShareCuts`).
+fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool, comptime charged: bool, pairs_max_in: u32, cuts: bool) Error!bool {
     const m = f.m;
     const gpa = m.gpa;
     const s = &m.share;
     s.clear();
     if (runs.len < 2) return false;
+    // Only a pair with a selected run counts: with none selected, none does.
+    if (cuts) if (sel) |sl| {
+        if (std.mem.indexOfScalar(bool, sl, true) == null) return false;
+    };
     // The tables keep two atoms of a path by their `via` alone, and an atom
     // with a position can be apart from one of them (`posApart`): a set
     // that has one is tested in pairs (kernel §4.4).
@@ -1537,6 +1599,7 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
             try s.atoms.append(gpa, a);
             try s.run_of.append(gpa, @intCast(ri));
             try s.prev.append(gpa, none);
+            try s.rest_prev.append(gpa, none);
             const got = try s.groups.getOrPut(gpa, @as(u64, a.root) << 32 | a.e);
             if (!got.found_existing) {
                 got.value_ptr.* = @intCast(s.last.items.len);
@@ -1544,20 +1607,25 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
                 try s.size.append(gpa, 0);
                 try s.mind.append(gpa, m.loc.paths.items[a.path].depth);
                 try s.table.append(gpa, none);
+                try s.part_via.append(gpa, none);
+                try s.part_n.append(gpa, 0);
+                try s.part_set.append(gpa, .{ 0, 0, 0, 0 });
+                try s.rest_last.append(gpa, none);
+                try s.rest_n.append(gpa, 0);
             }
             const g = got.value_ptr.*;
             try s.group_of.append(gpa, g);
             if (s.size.items[g] == 0) continue;
             const mine_sel = if (sel) |sl| sl[ri] else true;
             if (s.table.items[g] == none) {
-                if (try f.shareEach(g, i, sel, false, charged)) return true;
+                if (try f.shareEach(g, i, sel, false, charged, cuts)) return true;
                 continue;
             }
             switch (try f.shareTables(g, i, mine_sel, charged)) {
                 .no => {},
                 .yes => return true,
-                .each => if (try f.shareEach(g, i, sel, true, charged)) return true,
-                .all => if (try f.shareEach(g, i, sel, false, charged)) return true,
+                .each => if (try f.shareEach(g, i, sel, true, charged, false)) return true,
+                .all => if (try f.shareEach(g, i, sel, false, charged, false)) return true,
             }
         }
         // Then the run's atoms join their groups.
@@ -1567,6 +1635,7 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
             s.prev.items[i] = s.last.items[g];
             s.last.items[g] = i;
             s.size.items[g] += 1;
+            f.shareJoin(g, i);
             s.mind.items[g] = @min(s.mind.items[g], m.loc.paths.items[s.atoms.items[i].path].depth);
             if (s.table.items[g] != none) {
                 if (try f.shareAdd(g, i, sel, charged)) return true;
@@ -1582,15 +1651,41 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
     return false;
 }
 
-/// Compare atom `i` with each atom of its group `g` (of runs before its own),
-/// or, with `same_part`, each of them of its `via` and `via_e`.
-fn shareEach(f: *const Frame, g: u32, i: u32, sel: ?[]const bool, same_part: bool, comptime charged: bool) Error!bool {
+/// Atom `i` joins the part atoms of its group `g`, or its other atoms: a part
+/// atom was read last through the root of the group's part atoms, the first
+/// root that holds each cell once among those of the group's atoms.
+fn shareJoin(f: *const Frame, g: u32, i: u32) void {
     const s = &f.m.share;
-    if (charged and f.charge(s.size.items[g])) return true;
+    const a = s.atoms.items[i];
+    if (a.via2 != none and f.roots.items[a.via2].linear == .yes) {
+        if (s.part_via.items[g] == none) s.part_via.items[g] = a.via2;
+        if (s.part_via.items[g] == a.via2) {
+            s.part_n.items[g] += 1;
+            s.part_set.items[g][entryWord(a.via2_e)] |= entryBit(a.via2_e);
+            return;
+        }
+    }
+    s.rest_prev.items[i] = s.rest_last.items[g];
+    s.rest_last.items[g] = i;
+    s.rest_n.items[g] += 1;
+}
+
+/// Compare atom `i` with each atom of its group `g` (of runs before its own),
+/// or, with `same_part`, each of them of its `via` and `via_e`. With `cuts`,
+/// an atom that the group's part atoms are all apart from (`via2Apart`: their
+/// root is its own, and none of them has its entry) is compared with the
+/// group's other atoms only, in the order as before.
+fn shareEach(f: *const Frame, g: u32, i: u32, sel: ?[]const bool, same_part: bool, comptime charged: bool, cuts: bool) Error!bool {
+    const s = &f.m.share;
     const x = s.atoms.items[i];
+    const rest_only = cuts and x.via2 != none and x.via2 == s.part_via.items[g] and
+        s.part_set.items[g][entryWord(x.via2_e)] & entryBit(x.via2_e) == 0;
+    // The group has a part atom here, so the other atoms and one are at most the group.
+    if (safety and rest_only) std.debug.assert(s.part_n.items[g] != 0 and s.rest_n.items[g] + s.part_n.items[g] == s.size.items[g]);
+    if (charged and f.charge(if (rest_only) s.rest_n.items[g] + 1 else s.size.items[g])) return true;
     const mine_sel = if (sel) |sl| sl[s.run_of.items[i]] else true;
-    var j = s.last.items[g];
-    while (j != none) : (j = s.prev.items[j]) {
+    var j = if (rest_only) s.rest_last.items[g] else s.last.items[g];
+    while (j != none) : (j = if (rest_only) s.rest_prev.items[j] else s.prev.items[j]) {
         const y = s.atoms.items[j];
         if (!mine_sel) if (sel) |sl| if (!sl[s.run_of.items[j]]) continue;
         if (same_part and !(y.via == x.via and y.via_e == x.via_e)) continue;
@@ -1777,8 +1872,38 @@ fn checkShare(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?
             break :pairs;
         };
     };
-    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, share_pairs_max));
-    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, 0));
+    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, share_pairs_max, true));
+    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, share_pairs_max, false));
+    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, 0, true));
+}
+
+/// The first sets of a module that `checkShareCuts` tests again, and then each one of this many.
+const share_checks_first = 16;
+const share_checks_each = 16;
+
+/// In safe builds: `runsShare` said `said` and counted `spent` units for a
+/// set of more than 64 atoms, which `checkShare` does not test. The test that
+/// compares each atom with each atom of its group (as before the pairs that
+/// are apart were left out, kernel §8) answers the same and counts no fewer
+/// units, for the first sets of a module with two runs or more and each
+/// 16th after them: a set of one run has no pair, and is not counted. The
+/// check counts no work. Where the test of each pair passes the budget, it
+/// was a limit that the pairs left out lift, and nothing is compared.
+fn checkShareCuts(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool, said: bool, spent: u64) Error!void {
+    if (runs.len < 2) return;
+    const m = f.m;
+    if (m.steps_over) return;
+    m.share.checked += 1;
+    if (m.share.checked > share_checks_first and m.share.checked % share_checks_each != 0) return;
+    const q = m.quiet();
+    const before = m.steps;
+    const old = try f.shareWith(atoms, runs, sel, true, share_pairs_max, false);
+    const walked = m.steps - before;
+    const over = m.steps_over;
+    m.loud(q);
+    if (over) return;
+    if (old != said) @panic("own3: the duplicate test with the pairs that are apart left out answers another thing than the test of each pair of a group (kernel §8)");
+    if (spent > walked) @panic("own3: the duplicate test with the pairs that are apart left out counts more units than the test of each pair of a group (kernel §8)");
 }
 
 /// Decide `linear` for root `root`, the one writer of it (kernel §4.4): no
