@@ -1,0 +1,37 @@
+-- SVG on a prerendered page (prerender.md §4.1; browser-inline.md §8.2,
+-- amended 2026-12-10, *SVG and MathML*). The string form writes the
+-- drawing as the client's first pass leaves it — the `viewBox`, the class
+-- list, the `xlink:href` and the text hole with their values, the hidden
+-- arm's circle as its comment — and the page's parser gives every element
+-- in the `<svg>` its namespace, so the takeover keeps every node: `Grow`
+-- then writes the attributes again, in the XLink namespace for
+-- `xlink:href`, and shows the circle.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Grow
+
+
+view : Int → Html Msg
+view n =
+    <main>
+        <svg id="pic" viewBox="0 0 ${String.fromInt (n * 10)} 10" class={[ ( "big", n > 1 ) ]}>
+            <use id="use" xlink:href="#s${String.fromInt n}" />
+            <text id="label" x="1" y="5">size {String.fromInt n}</text>
+            {if n > 1 then <circle id="dot" r={String.fromInt n} /> else <></>}
+        </svg>
+        <button id="grow" onClick={Grow}>grow</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.prerender
+        (Browser.mountAt
+            (Tea.sandbox { init = λ⊤ → 1, update = λGrow n → n + 1, view = view })
+            "root"
+        )
+        [ "/" ]

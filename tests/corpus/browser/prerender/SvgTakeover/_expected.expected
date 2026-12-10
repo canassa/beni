@@ -1,0 +1,45 @@
+-- load
+<body>
+  "\n    "
+  <div id="root">
+    <main>
+      <svg:svg id="pic" viewBox="0 0 10 10">
+        <svg:use id="use" xlink:href="#s1"></svg:use>
+        <svg:text id="label" x="1" y="5">"size 1"</svg:text>
+        ""
+      </svg:svg>
+      <button id="grow">"grow"</button>
+    </main>
+  </div>
+  "\n  "
+</body>
+-- click #grow
+<body>
+  "\n    "
+  <div id="root">
+    <main>
+      <svg:svg id="pic" viewBox="0 0 20 10" class="big">
+        <svg:use id="use" xlink:href="#s2"></svg:use>
+        <svg:text id="label" x="1" y="5">"size 2"</svg:text>
+        <svg:circle id="dot" r="2"></svg:circle>
+      </svg:svg>
+      <button id="grow">"grow"</button>
+    </main>
+  </div>
+  "\n  "
+</body>
+-- click #grow
+<body>
+  "\n    "
+  <div id="root">
+    <main>
+      <svg:svg id="pic" viewBox="0 0 30 10" class="big">
+        <svg:use id="use" xlink:href="#s3"></svg:use>
+        <svg:text id="label" x="1" y="5">"size 3"</svg:text>
+        <svg:circle id="dot" r="3"></svg:circle>
+      </svg:svg>
+      <button id="grow">"grow"</button>
+    </main>
+  </div>
+  "\n  "
+</body>

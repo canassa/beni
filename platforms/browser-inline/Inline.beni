@@ -1356,6 +1356,15 @@ forTemplate html =
     Js.get (Js.get t "content") "firstChild"
 
 
+--| `(html)`: `forTemplate` for a template whose top element is SVG's or
+--| MathML's other than `<svg>` or `<math>`: `html` holds it inside that
+--| root, which the parser needs to give it its namespace, and the node is
+--| the root's child, as Solid's flag 2 takes it (`browser-inline.md` §8.2,
+--| amended 2026-12-10, *SVG and MathML*).
+pub foreignTemplate : String → V
+foreignTemplate html = Js.get (forTemplate html) "firstChild"
+
+
 --| `(parent, end, list, key, make, set)`: the rows of a `For`, children of
 --| `parent` before `end` (null: its last children), made to agree with `list` (`browser-inline.md` §9, amended
 --| 2026-11-23). An item's key is its position when `key` is undefined, the
@@ -1567,6 +1576,21 @@ valueClone holder =
     template =
         if Js.isUndefined held then
             t = forTemplate (Js.to (Js.get holder "h"))
+            Js.set holder "t" t
+            t
+        else
+            held
+    Js.call template "cloneNode" [ Js.from True ]
+
+
+--| `(holder)`: `valueClone` for a block kind whose template is parsed by
+--| `foreignTemplate`.
+pub foreignClone : V → V
+foreignClone holder =
+    held = Js.get holder "t"
+    template =
+        if Js.isUndefined held then
+            t = foreignTemplate (Js.to (Js.get holder "h"))
             Js.set holder "t" t
             t
         else

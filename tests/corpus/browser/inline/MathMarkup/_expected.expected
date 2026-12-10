@@ -1,0 +1,66 @@
+-- load
+<body>
+  <main>
+    <math:math id="formula">
+      <math:mrow id="sum">
+        <mn id="t1" title="1">"1"</mn>
+      </math:mrow>
+      <math:mfrac>
+        <math:mn>"1"</math:mn>
+        <math:mrow id="names">
+          <mi id="name1">"x"</mi>
+        </math:mrow>
+      </math:mfrac>
+      <math:mtext>
+        <b id="bold">"n = 1"</b>
+      </math:mtext>
+    </math:math>
+    <button id="step">"step"</button>
+  </main>
+</body>
+-- click #step
+<body>
+  <main>
+    <math:math id="formula">
+      <math:mrow id="sum">
+        <mn id="t1" title="2">"1"</mn>
+        <mn id="t2" title="2">"2"</mn>
+      </math:mrow>
+      <math:mfrac>
+        <math:mn>"2"</math:mn>
+        <math:mrow id="names">
+          <mi id="name1">"x"</mi>
+          <mi id="name2">"x"</mi>
+        </math:mrow>
+      </math:mfrac>
+      <math:mtext>
+        <b id="bold">"n = 2"</b>
+      </math:mtext>
+    </math:math>
+    <button id="step">"step"</button>
+  </main>
+</body>
+-- click #step
+<body>
+  <main>
+    <math:math id="formula">
+      <math:mrow id="sum">
+        <mn id="t1" title="3">"1"</mn>
+        <mn id="t2" title="3">"2"</mn>
+        <mn id="t3" title="3">"3"</mn>
+      </math:mrow>
+      <math:mfrac>
+        <math:mn>"3"</math:mn>
+        <math:mrow id="names">
+          <mi id="name1">"x"</mi>
+          <mi id="name2">"x"</mi>
+          <mi id="name3">"x"</mi>
+        </math:mrow>
+      </math:mfrac>
+      <math:mtext>
+        <b id="bold">"n = 3"</b>
+      </math:mtext>
+    </math:math>
+    <button id="step">"step"</button>
+  </main>
+</body>

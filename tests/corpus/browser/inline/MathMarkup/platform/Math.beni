@@ -1,0 +1,38 @@
+--! A vocabulary that declares MathML elements, as `html` does not yet
+--! (boundary.md §9.9 (g)): any other name is an HTML element, and every
+--! attribute a `String`.
+
+import Html exposing (Html)
+
+
+pub foreign type Event
+
+
+pub element "*"
+
+
+pub element "math" mathml
+
+
+pub element "mrow" mathml
+
+
+pub element "mi" mathml
+
+
+pub element "mn" mathml
+
+
+pub element "mo" mathml
+
+
+pub element "mfrac" mathml
+
+
+pub element "mtext" mathml
+
+
+pub attribute "*" : String
+
+
+pub event "onClick" delegated : Event

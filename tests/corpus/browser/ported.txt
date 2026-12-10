@@ -87,7 +87,7 @@ corpus/browser/dom/ShowAndBranches | differs; judged by C2 (b), a defect of brow
 corpus/browser/dom/SkippedCallsLive | refused (G2 components and Html.map) | blocked A3
 corpus/browser/dom/SkippedMarkupLive | refused (G1 markup values); after A1, a constant value of a control (G6) | blocked A6
 corpus/browser/dom/StatefulNested | refused (G6 controls and class lists) | blocked A6
-corpus/browser/dom/SvgDrawing | refused (G3 SVG) | blocked A4
+corpus/browser/dom/SvgDrawing | refused (G3 SVG); after A4, a component (`<Shapes.dot …/>`, G2); with that line taken out it builds | blocked A3
 corpus/browser/dom/TargetCheckedNoChecked | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/dom/TargetValueNoValue | refused (G6 controls and class lists) | blocked A6
 corpus/browser/dom/TrustedMounts | refused (G4 several programs) | blocked C3
@@ -520,7 +520,7 @@ corpus/browser/tea/SubscriptionCapturedLet | passes; merged into inline/Subscrip
 corpus/browser/tea/SubscriptionTapAppend | refused (G5 For shapes) | blocked A5
 corpus/browser/tea/SubscriptionTapFold | passes; merged into inline/SubscriptionTapFold, which holds this page's source | moved corpus/browser/inline/SubscriptionTapFold
 corpus/browser/tea/SvgRoot | refused (G4 several programs) | blocked C3
-corpus/browser/tea/SvgRows | refused (G3 SVG) | blocked A4
+corpus/browser/tea/SvgRows | form-only difference; copied by A4; golden blessed after reading its diff: the `<text>`'s texts and hole are one text node, as an element of texts and text holes only is one binding | moved corpus/browser/inline/SvgRows
 corpus/browser/tea/SwapAndShow | passes; merged into inline/SwapAndShow, which holds this page's source | moved corpus/browser/inline/SwapAndShow
 corpus/browser/tea/SyncCommandOrder | differs; judged by C2 (a), a decided rule: a body that never waits runs in the dispatch, one that waits at the scheduler's next turn, and sends are queued behind the running dispatch (browser-inline.md §4, §6; a fiber's turn is one dispatch, browser-capability-base.md, *Dom — built 2026-11-10*, #2861); `view`'s `Log.info` runs once (§8.2); the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/SyncCommandOrder
 corpus/browser/tea/SyncKeyedPolicies | refused (G7 write-set and lowering limits) | blocked A7
@@ -541,7 +541,7 @@ corpus/browser/tea/TemplateRootLets | passes; merged into inline/TemplateRootLet
 corpus/browser/tea/TemplateRootValue | refused (G1 markup values); after A1, markup the view reads from the model, a language rule (class 3, browser-inline.md §8.7 amended 2026-12-10) | blocked C3
 corpus/browser/tea/TemplateRowChoices | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplateRowChoices
 corpus/browser/tea/TemplateRows | refused (G5 For shapes) | blocked A5
-corpus/browser/tea/TemplateShapes | refused (G3 SVG) | blocked A4
+corpus/browser/tea/TemplateShapes | refused (G3 SVG); after A4, a branch whose arm is a fragment of several nodes (`pair`, `both`), as a row that is not one element is | blocked A5
 corpus/browser/tea/TemplateValue | refused (G1 markup values); after A1, markup the view reads from the model, a language rule (class 3, browser-inline.md §8.7 amended 2026-12-10) | blocked C3
 corpus/browser/tea/TextFieldSelection | passes; merged into inline/TextFieldSelection, which holds this page's source | moved corpus/browser/inline/TextFieldSelection
 corpus/browser/tea/TimeoutAroundRequest | passes; merged into inline/TimeoutAroundRequest, which holds this page's source | moved corpus/browser/inline/TimeoutAroundRequest
@@ -581,7 +581,7 @@ corpus/build/bad/dedicated/StreamDeferred | its own platform layers on browser o
 corpus/build/bad/DictCommandKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DictSubscriptionKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DomMarkupRestructured | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
-corpus/build/bad/DomSvgMisplaced | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
+corpus/build/bad/DomSvgMisplaced | its own platform layers on browser or browser-tea (plan §2.3); its claim, an element where the parser gives it another namespace is markup_restructured, made of the inline lowering by A4 (its fourth case, SVG beside HTML at the top of one value, does not arise there: a value of several nodes is refused before its namespaces are looked at) | moved corpus/build/bad/inline/SvgMisplaced
 corpus/build/bad/everywhere/ConduitArticleErrors | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
 corpus/build/bad/everywhere/ConduitBoundTagger | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
 corpus/build/bad/everywhere/ConduitCarriedHandler | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
@@ -657,7 +657,8 @@ corpus/build/bad/inline/StarOpaque | its diagnostic says "build this program wit
 corpus/build/bad/inline/StarParameter | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StarPrecision | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StarRecord | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/StringClassSvg | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/StringClassSvg | builds since A4 (SVG and MathML); withdrawn, its scalar String class on an SVG element now in the page browser/inline/SvgShapes | retired browser-inline.md §8.2
+corpus/build/bad/inline/SvgBoolAttribute | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StyleListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/TaggerNoKey | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ViewComputed | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

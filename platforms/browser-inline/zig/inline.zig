@@ -187,6 +187,11 @@ pub const lowering: m.Lowering = .{
         // `(holder)`: a clone of a block kind's template, `{ h }`, its HTML
         // parsed at the first clone and kept as its `t`.
         .{ .name = "valueClone", .arity = 1 },
+        // SVG and MathML (§8.2, amended 2026-12-10): `(html)` and `(holder)`,
+        // `forTemplate` and `valueClone` for a template whose top element is
+        // parsed inside an `<svg>` or a `<math>`, the node its child.
+        .{ .name = "foreignTemplate", .arity = 1 },
+        .{ .name = "foreignClone", .arity = 1 },
     },
     .module = module,
     .root = root,
@@ -505,7 +510,10 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
     const pg = &page;
     try pg.ctxs.append(cx.arena, .{ .parent = null, .node = .none, .arm = 0, .root = req.root });
     const r = tree.root(req.root);
-    pg.top_nodes = try pg.markup(r.node, .{}, 0, true);
+    // The piece is checked where it stands in the page (`rebuilt`); here, at
+    // a root of its declaration's namespace (boundary.md §9.9 (d)).
+    const piece_scope: parser.Scope = if (tree.kind(r.node) == .element) parser.Scope.root(namespaceOf(tree.elementFacts(tree.element(r.node).row).namespace)) else .{};
+    pg.top_nodes = try pg.markup(r.node, piece_scope, 0, true);
     if (pg.top_nodes.len != 1 or pg.top_nodes[0].kind != .element) return limit(cx, r.node, "`browser-inline` writes another module's markup as pieces when it is one element, and this is not");
     for (pg.writes.items) |w| if (w.target == null) return later(cx, r.node, "a binding of the top element of another module's markup");
     for (pg.events.items) |ev| if (ev.target == null) return later(cx, ev.node, "an event on the top element of another module's markup");
@@ -791,7 +799,7 @@ fn rebuilt(scope: parser.Scope, nodes: []const Html) ?[]const u8 {
     for (nodes) |x| switch (x.kind) {
         .text => if (parser.movesText(scope.parent)) return "the parser moves text written here out of the table",
         .element => {
-            if (parser.misplaced(scope, x.name, false)) |why| return why;
+            if (parser.misplacedIn(scope, x.name, x.ns)) |why| return why;
             if (parser.misnested(scope, x.name)) |why| return why;
             if (!x.void) if (rebuilt(scope.enter(x.name), x.children)) |why| return why;
         },
@@ -834,7 +842,33 @@ const Html = struct {
     /// itself, with the toggles' names, from the `entry` writes `dynamic`
     /// holds at the attribute's start.
     classes_end: u32 = 0,
+    /// The namespace the element's declaration gives it (§8.2, amended
+    /// 2026-12-10, *SVG and MathML*): `rebuilt` checks it against the place
+    /// another module's markup stands in.
+    ns: parser.Namespace = .html,
 };
+
+/// The parser table's namespace of a vocabulary row's.
+fn namespaceOf(ns: m.ElementFacts.Namespace) parser.Namespace {
+    return switch (ns) {
+        .svg => .svg,
+        .mathml => .mathml,
+        else => .html,
+    };
+}
+
+/// A namespace prefix's namespace, as the HTML parser gives a foreign
+/// element's attribute of that prefix (§13.2.6.1's table of adjusted
+/// foreign attributes): `xlink:href` is the XLink namespace's `href`. Null
+/// for a name with no prefix, or a prefix the parser gives no namespace.
+fn attributeNamespace(name: []const u8) ?[]const u8 {
+    const colon = std.mem.indexOfScalar(u8, name, ':') orelse return null;
+    const prefix = name[0..colon];
+    if (std.mem.eql(u8, prefix, "xlink")) return "http://www.w3.org/1999/xlink";
+    if (std.mem.eql(u8, prefix, "xml")) return "http://www.w3.org/XML/1998/namespace";
+    if (std.mem.eql(u8, prefix, "xmlns")) return "http://www.w3.org/2000/xmlns/";
+    return null;
+}
 
 /// A write of an attribute whose value changes, at byte `at` of its
 /// element's `attributes`.
@@ -899,7 +933,7 @@ const Write = struct {
         /// binding and the string form write `safeUrl(value)` (§10.5,
         /// amended 2026-11-05).
         /// `number` (with `attribute_only`): a number, written as a string.
-        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8 = "", boolean: bool = false, attribute_only: bool = false, url: bool = false, number: bool = false },
+        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8 = "", boolean: bool = false, attribute_only: bool = false, url: bool = false, number: bool = false, namespace: ?[]const u8 = null },
         /// One entry of a class or style list whose value changes (§8.2,
         /// *A class or style list*, 2026-11-23): `toggle(node, name, flag)`,
         /// or with `style`, `style(node, name, value)`.
@@ -1102,6 +1136,11 @@ const RowPlan = struct {
     /// `set` evaluates the row function's result, a block, and shows it as
     /// the row's node (`rowValue`).
     value_row: bool = false,
+    /// `html` holds the unit's top element inside an `<svg>` or a `<math>`,
+    /// which the parser needs to give it its namespace, and the template's
+    /// node is the wrapper's child (§8.2, amended 2026-12-10, *SVG and
+    /// MathML*).
+    wrapped: bool = false,
 
     const Named = struct { root: ?m.Root.Index };
 };
@@ -1117,7 +1156,7 @@ const RowOp = struct {
         /// as a scalar `String` class is (§8.2) — in a row, also any other
         /// attribute of a `String` or a number that is no DOM property,
         /// its value written as a string.
-        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8, attribute_only: bool, url: bool, number: bool = false },
+        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8, attribute_only: bool, url: bool, number: bool = false, namespace: ?[]const u8 = null },
         /// A class or style list's entry whose value changes (§8.2, *A
         /// class or style list*, 2026-11-23), written at each `set`.
         entry: Entry,
@@ -1379,7 +1418,20 @@ const RowBuild = struct {
         var b: RowBuild = .{ .pg = pg, .arm = arm };
         const html = try b.element(top, scope, true);
         var out: std.ArrayList(u8) = .empty;
-        // The template is parsed alone: its closing run is left out.
+        // The template is parsed alone (§8.2, amended 2026-12-10, *SVG and
+        // MathML*): its top element is in the namespace of the place it
+        // stands in — an `<a>` or a `<title>` inside an `<svg>` is SVG's —
+        // and, at a root, its declaration's. An SVG or a MathML element
+        // other than `<svg>` or `<math>` is parsed inside that root, which
+        // the template's node is the child of, as Solid's flag 2 does.
+        const placed: parser.Namespace = if (scope.svg) .svg else if (scope.math) .mathml else html.ns;
+        const wrapper: ?[]const u8 = switch (placed) {
+            .html => null,
+            .svg => if (std.mem.eql(u8, html.name, "svg")) null else "svg",
+            .mathml => if (std.mem.eql(u8, html.name, "math")) null else "math",
+        };
+        if (wrapper) |w| try out.print(pg.a(), "<{s}>", .{w});
+        // Its closing run is left out, the wrapper's with it.
         try serialise(pg.a(), &out, &.{html}, null, true);
         const elements = for (b.ops.items) |op| {
             if (op.target != null) break true;
@@ -1392,7 +1444,7 @@ const RowBuild = struct {
             }
         } else false;
         const p = try pg.a().create(RowPlan);
-        p.* = .{ .html = out.items, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items };
+        p.* = .{ .html = out.items, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null };
         return p;
     }
 
@@ -1404,7 +1456,8 @@ const RowBuild = struct {
         const e = tree.element(n);
         const facts = tree.elementFacts(e.row);
         const name = tree.string(facts.name);
-        if (facts.namespace != .html) return later(cx, n, "an element of the SVG or MathML namespace");
+        const ns = namespaceOf(facts.namespace);
+        if (parser.misplacedIn(scope, name, ns)) |why| return cx.report(n, why);
         if (parser.misnested(scope, name)) |why| return cx.report(n, why);
         const target: ?u32 = if (top) null else blk: {
             b.count += 1;
@@ -1422,7 +1475,7 @@ const RowBuild = struct {
         };
         if (rows) {
             if (pg.block) return later(cx, own_children[0], "a `For` in markup held as a value");
-            if (parser.content(name) != .normal) return later(cx, n, "the content of an element whose content the parser reads as text");
+            if (parser.contentIn(scope, name) != .normal) return later(cx, n, "the content of an element whose content the parser reads as text");
             if (b.under_control != 0) return later(cx, own_children[0], controlled_for);
             const p = try plan(pg, own_children[0], scope.enter(name));
             try b.ops.append(pg.a(), .{ .target = target, .what = .{ .rows = .{ .node = own_children[0], .plan = p, .end = null, .fallback = try b.fallback(own_children[0], scope.enter(name)) } } });
@@ -1430,8 +1483,8 @@ const RowBuild = struct {
             b.stateful = b.stateful or p.stateful;
         }
         var attributes: std.ArrayList(u8) = .empty;
-        for (tree.itemsOf(e.items), 0..) |it, i| try b.item(n, target, it, e.items.start + @as(u32, @intCast(i)), &attributes);
-        const base: Html = .{ .kind = .element, .name = name, .attributes = attributes.items, .target = target };
+        for (tree.itemsOf(e.items), 0..) |it, i| try b.item(n, target, ns != .html or scope.svg or scope.math, it, e.items.start + @as(u32, @intCast(i)), &attributes);
+        const base: Html = .{ .kind = .element, .name = name, .attributes = attributes.items, .target = target, .ns = ns };
         if (facts.void) {
             var out = base;
             out.void = true;
@@ -1439,7 +1492,7 @@ const RowBuild = struct {
         }
         const inner = scope.enter(name);
         const children = tree.childrenOf(e.children);
-        if (parser.content(name) != .normal and children.len != 0) return later(cx, n, "the content of an element whose content the parser reads as text");
+        if (parser.contentIn(scope, name) != .normal and children.len != 0) return later(cx, n, "the content of an element whose content the parser reads as text");
         if (rows) return base;
         // Texts and text holes only, a hole among them: the element's text
         // is one write, as a unit's (§8.2).
@@ -1660,7 +1713,7 @@ const RowBuild = struct {
 
     /// An attribute or an event of row element `n` (`target`): a constant
     /// one in the template, any other an op of `set`.
-    fn item(b: *RowBuild, n: m.Node.Index, target: ?u32, it: m.Item, index: u32, out: *std.ArrayList(u8)) m.Error!void {
+    fn item(b: *RowBuild, n: m.Node.Index, target: ?u32, foreign: bool, it: m.Item, index: u32, out: *std.ArrayList(u8)) m.Error!void {
         const pg = b.pg;
         const tree = pg.tree;
         const cx = pg.cx;
@@ -1678,6 +1731,10 @@ const RowBuild = struct {
             else => return later(cx, n, "an escape attribute"),
         }
         const name = tree.string(it.name);
+        // An attribute of an SVG or MathML element whose prefix the parser
+        // gives a namespace (`xlink:href`) is written in it, as the parser
+        // puts a constant one (§8.2, amended 2026-12-10, *SVG and MathML*).
+        const ns_uri: ?[]const u8 = if (foreign) attributeNamespace(name) else null;
         var stateful = false;
         var attribute_only = false;
         var property: ?[]const u8 = null;
@@ -1697,7 +1754,7 @@ const RowBuild = struct {
         }
         // A URL, as a unit's (§10.5, amended 2026-11-05).
         if (it.url) {
-            const plain = std.mem.indexOfScalar(u8, name, ':') == null;
+            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null;
             switch (it.value.kind) {
                 .constant => {
                     const c = it.value.constant;
@@ -1706,7 +1763,7 @@ const RowBuild = struct {
                             const text = tree.string(c.text);
                             if (scriptUrl(text)) |script| return writeValue(pg.a(), out, name, if (script) "" else text);
                             if (!plain) return later(cx, n, "a URL whose first characters are outside ASCII, in an attribute with a namespace prefix");
-                            try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .text = text }, .key = null, .attribute = name, .attribute_only = true, .url = true } } });
+                            try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .text = text }, .key = null, .attribute = name, .attribute_only = true, .url = true, .namespace = ns_uri } } });
                             return;
                         },
                         .number => return writeAttribute(pg.a(), out, name, c, tree),
@@ -1716,7 +1773,7 @@ const RowBuild = struct {
                 .dynamic => {
                     if (it.class != .string) return later(cx, n, "an attribute that holds a URL, whose value changes and is not a `String`");
                     if (!plain) return later(cx, n, "an attribute with a namespace prefix that holds a URL and whose value changes");
-                    try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .attribute_only = true, .url = true } } });
+                    try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .attribute_only = true, .url = true, .namespace = ns_uri } } });
                     return;
                 },
                 else => return later(cx, n, "an attribute that holds a URL"),
@@ -1730,13 +1787,17 @@ const RowBuild = struct {
             .dynamic => {},
             else => return later(cx, n, "this attribute's value"),
         }
+        // A `Bool` attribute of an SVG or MathML element: the property of its
+        // name that HTML's has, `hidden`, is no attribute there (§8.2, amended
+        // 2026-12-10, *SVG and MathML*).
+        if (foreign and it.class == .bool and property == null) return later(cx, n, "a `Bool` attribute whose value changes, on an element of the SVG or MathML namespace,");
         const key: ?[]const u8 = if (attribute_only) null else if (property) |prop|
             (if (std.mem.eql(u8, prop, "value")) null else prop)
         else if (it.class == .bool and isBoolProperty(name))
             name
-        else if (std.mem.indexOfScalar(u8, name, ':') == null and (it.class == .string or it.class == .int or it.class == .float)) {
+        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null) and (it.class == .string or it.class == .int or it.class == .float)) {
             // No DOM property: the attribute itself, its value a string.
-            try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .attribute_only = true, .url = false, .number = it.class != .string } } });
+            try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .attribute_only = true, .url = false, .number = it.class != .string, .namespace = ns_uri } } });
             return;
         } else return later(cx, n, "an attribute that is not a DOM property and whose value changes");
         if (stateful) b.stateful = true;
@@ -2014,7 +2075,9 @@ const Page = struct {
         const r = pg.tree.root(index);
         pg.block_v = try cx.fresh("v");
         pg.block_d = try cx.fresh("dispatch");
-        const unit_plan = try RowBuild.unit(pg, top, .{}, false);
+        // A value is parsed alone, at a root: its top element is in its
+        // declaration's namespace (boundary.md §9.9 (d)).
+        const unit_plan = try RowBuild.unit(pg, top, parser.Scope.root(namespaceOf(pg.tree.elementFacts(pg.tree.element(top).row).namespace)), false);
         // `s`, written whether or not the kind is hoisted yet: it says in
         // which order the block's values are read.
         const st = try js.block();
@@ -2257,7 +2320,7 @@ const Page = struct {
 
         // The template, parsed once at the mount.
         const template = try cx.fresh("template");
-        try js.constant(pg.body, template, try js.call(try js.name(try cx.runtime("forTemplate")), &.{try js.string(p.html)}));
+        try js.constant(pg.body, template, try pg.parsed(p));
 
         const mk = try pg.makeRow(p, template);
 
@@ -2327,6 +2390,15 @@ const Page = struct {
     /// `template`, its elements found, its listeners wired; each hands the
     /// dispatcher the message the row's `set` last kept, applied to the
     /// event's payload when it takes one.
+    /// Unit `p`'s template, parsed once at the mount: `forTemplate(html)`,
+    /// or `foreignTemplate(html)` for a unit whose top element is parsed
+    /// inside an `<svg>` or a `<math>` (`RowPlan.wrapped`).
+    fn parsed(pg: *Page, p: *const RowPlan) m.Error!m.Expr {
+        const cx = pg.cx;
+        const js = cx.js;
+        return js.call(try js.name(try cx.runtime(if (p.wrapped) "foreignTemplate" else "forTemplate")), &.{try js.string(p.html)});
+    }
+
     fn makeRow(pg: *Page, p: *const RowPlan, template: m.Name) m.Error!m.Expr {
         const cx = pg.cx;
         const js = cx.js;
@@ -2335,7 +2407,7 @@ const Page = struct {
         // A block's template is parsed at its kind's first instance, so a
         // module that only declares markup values touches no DOM as it loads
         // (§8.2, amended 2026-12-10).
-        const clone = if (pg.block) try js.call(try js.name(try cx.runtime("valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
+        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
         try js.constant(mk, node, clone);
         const elements: ?m.Name = if (p.elements) blk: {
             const e = try cx.fresh("elements");
@@ -2464,7 +2536,7 @@ const Page = struct {
                         .text => |t| try js.string(t),
                     };
                     if (x.attribute_only) {
-                        try pg.writeStringAttribute(st, at, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url);
+                        try pg.writeStringAttribute(st, at, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
                     } else if (x.key) |k| {
                         try js.expression(st, try js.call(try js.name(try cx.runtime("prop")), &.{ at, value, try js.string(k) }));
                     } else try js.expression(st, try js.call(try js.name(try cx.runtime("prop")), &.{ at, value }));
@@ -2650,7 +2722,7 @@ const Page = struct {
         const picks = try pg.prepareRegions(blk, arm.plan);
         // The arm's template, parsed once at the mount, and its `make`.
         const template = try cx.fresh("template");
-        try js.constant(pg.body, template, try js.call(try js.name(try cx.runtime("forTemplate")), &.{try js.string(arm.plan.html)}));
+        try js.constant(pg.body, template, try pg.parsed(arm.plan));
         const make = try cx.fresh("make");
         try js.constant(pg.body, make, try pg.makeRow(arm.plan, template));
         const st = try js.block();
@@ -2796,7 +2868,8 @@ const Page = struct {
         const e = tree.element(n);
         const facts = tree.elementFacts(e.row);
         const name = tree.string(facts.name);
-        if (facts.namespace != .html) return later(pg.cx, n, "an element of the SVG or MathML namespace");
+        const ns = namespaceOf(facts.namespace);
+        if (parser.misplacedIn(scope, name, ns)) |why| return pg.cx.report(n, why);
         if (parser.misnested(scope, name)) |why| return pg.cx.report(n, why);
         // The top element is the unit's node; every other has its place.
         const target: ?u32 = if (top and ctx == 0) null else blk: {
@@ -2811,7 +2884,7 @@ const Page = struct {
         const rows = !facts.void and own_children.len == 1 and tree.kind(own_children[0]) == .for_;
         const rows_at = pg.writes.items.len;
         if (rows) {
-            if (parser.content(name) != .normal) return later(pg.cx, n, "the content of an element whose content the parser reads as text");
+            if (parser.contentIn(scope, name) != .normal) return later(pg.cx, n, "the content of an element whose content the parser reads as text");
             try pg.forChild(own_children[0], target, ctx, scope.enter(name), null);
         }
         var attributes: std.ArrayList(u8) = .empty;
@@ -2823,7 +2896,7 @@ const Page = struct {
         for (tree.itemsOf(e.items), 0..) |it, i| {
             const before = pg.writes.items.len;
             const start: u32 = @intCast(attributes.items.len);
-            if (try pg.item(n, target, ctx, it, e.items.start + @as(u32, @intCast(i)), &attributes)) |v| value = v;
+            if (try pg.item(n, target, ctx, ns != .html or scope.svg or scope.math, it, e.items.start + @as(u32, @intCast(i)), &attributes)) |v| value = v;
             if (pg.writes.items.len != before and pg.writes.items[before].what == .prop)
                 try dynamic.append(pg.a(), .{ .at = @intCast(attributes.items.len), .write = @intCast(before) });
             // A class list's toggles stand at the attribute's start, its
@@ -2851,7 +2924,7 @@ const Page = struct {
         defer if (below_control) {
             pg.under_control -= 1;
         };
-        const base: Html = .{ .kind = .element, .name = name, .attributes = attributes.items, .ctx = ctx, .target = target, .dynamic = dynamic.items, .value = value, .classes_end = classes_end };
+        const base: Html = .{ .kind = .element, .name = name, .attributes = attributes.items, .ctx = ctx, .target = target, .dynamic = dynamic.items, .value = value, .classes_end = classes_end, .ns = ns };
         if (facts.void) {
             var out = base;
             out.void = true;
@@ -2859,7 +2932,7 @@ const Page = struct {
         }
         const inner = scope.enter(name);
         const children = tree.childrenOf(e.children);
-        if (parser.content(name) != .normal and children.len != 0) return later(pg.cx, n, "the content of an element whose content the parser reads as text");
+        if (parser.contentIn(scope, name) != .normal and children.len != 0) return later(pg.cx, n, "the content of an element whose content the parser reads as text");
         if (rows) return base;
         // Texts and text holes only, a hole among them: the element's text
         // is one binding, mixed or alone.
@@ -3539,7 +3612,7 @@ const Page = struct {
             const t = try cx.fresh("text");
             try js.constant(blk, t, try cx.programShowFallbackText(blk, node));
             const template = try cx.fresh("template");
-            try js.constant(pg.body, template, try js.call(try js.name(try cx.runtime("forTemplate")), &.{try js.string(fb.plan.html)}));
+            try js.constant(pg.body, template, try pg.parsed(fb.plan));
             const make = try cx.fresh("make");
             try js.constant(pg.body, make, try pg.makeRow(fb.plan, template));
             const st = try js.block();
@@ -3562,7 +3635,7 @@ const Page = struct {
         const cx = pg.cx;
         const js = cx.js;
         const template = try cx.fresh("template");
-        try js.constant(pg.body, template, try js.call(try js.name(try cx.runtime("forTemplate")), &.{try js.string(arm.plan.html)}));
+        try js.constant(pg.body, template, try pg.parsed(arm.plan));
         const make = try cx.fresh("make");
         try js.constant(pg.body, make, try pg.makeRow(arm.plan, template));
         const st = try js.block();
@@ -3597,7 +3670,7 @@ const Page = struct {
     /// written into the markup, one `init` bakes too, any other a write; an
     /// event recorded for the mount to wire. Returns the value of a `value`
     /// attribute it wrote into the markup, as the program gives it.
-    fn item(pg: *Page, n: m.Node.Index, target: ?u32, ctx: u32, it: m.Item, index: u32, out: *std.ArrayList(u8)) m.Error!?[]const u8 {
+    fn item(pg: *Page, n: m.Node.Index, target: ?u32, ctx: u32, foreign: bool, it: m.Item, index: u32, out: *std.ArrayList(u8)) m.Error!?[]const u8 {
         const tree = pg.tree;
         const cx = pg.cx;
         switch (it.kind) {
@@ -3630,6 +3703,10 @@ const Page = struct {
             else => return later(cx, n, "an escape attribute"),
         }
         const name = tree.string(it.name);
+        // An attribute of an SVG or MathML element whose prefix the parser
+        // gives a namespace (`xlink:href`) is written in it, as the parser
+        // puts a constant one (§8.2, amended 2026-12-10, *SVG and MathML*).
+        const ns_uri: ?[]const u8 = if (foreign) attributeNamespace(name) else null;
         var stateful = false;
         var attribute_only = false;
         var property: ?[]const u8 = null;
@@ -3662,7 +3739,7 @@ const Page = struct {
         // which `\s` may match — the runtime decides it, as `browser`'s does.
         if (it.url) {
             // `setAttribute` gives no attribute a namespace (`xlink:href`).
-            const plain = std.mem.indexOfScalar(u8, name, ':') == null;
+            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null;
             switch (it.value.kind) {
                 .constant => {
                     const c = it.value.constant;
@@ -3675,7 +3752,7 @@ const Page = struct {
                             }
                             if (!plain) return later(cx, n, "a URL whose first characters are outside ASCII, in an attribute with a namespace prefix");
                             // It reads nothing: the first pass alone writes it.
-                            try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = &.{}, .what = .{ .prop = .{ .value = .{ .text = text }, .key = null, .attribute = name, .attribute_only = true, .url = true } } });
+                            try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = &.{}, .what = .{ .prop = .{ .value = .{ .text = text }, .key = null, .attribute = name, .attribute_only = true, .url = true, .namespace = ns_uri } } });
                             return null;
                         },
                         .number => {
@@ -3693,7 +3770,7 @@ const Page = struct {
                         try writeValue(pg.a(), out, name, if (script) "" else b);
                         return null;
                     };
-                    try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), &.{facts.group}), .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .attribute_only = true, .url = true } } });
+                    try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), &.{facts.group}), .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .attribute_only = true, .url = true, .namespace = ns_uri } } });
                     return null;
                 },
                 else => return later(cx, n, "an attribute that holds a URL"),
@@ -3719,15 +3796,19 @@ const Page = struct {
         };
         // A boolean attribute whose DOM property has its name, or a
         // property: written through it (§8.2).
+        // A `Bool` attribute of an SVG or MathML element: the property of its
+        // name that HTML's has, `hidden`, is no attribute there (§8.2, amended
+        // 2026-12-10, *SVG and MathML*).
+        if (foreign and it.class == .bool and property == null) return later(cx, n, "a `Bool` attribute whose value changes, on an element of the SVG or MathML namespace,");
         const key: ?[]const u8 = if (attribute_only) null else if (property) |prop|
             (if (std.mem.eql(u8, prop, "value")) null else prop)
         else if (it.class == .bool and isBoolProperty(name))
             name
-        else if (std.mem.indexOfScalar(u8, name, ':') == null and (it.class == .string or it.class == .int or it.class == .float)) {
+        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null) and (it.class == .string or it.class == .int or it.class == .float)) {
             // No DOM property: the attribute itself, its value a string, as
             // a row writes it (§8.2, *A class or style list, … an attribute
             // that is not a property*, amended 2026-11-23).
-            try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), &.{facts.group}), .what = .{ .prop = .{ .value = .{ .value = v }, .key = null, .attribute = name, .attribute_only = true, .number = it.class != .string } }, .stateful = stateful });
+            try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), &.{facts.group}), .what = .{ .prop = .{ .value = .{ .value = v }, .key = null, .attribute = name, .attribute_only = true, .number = it.class != .string, .namespace = ns_uri } }, .stateful = stateful });
             return null;
         } else return later(cx, n, "an attribute that is not a DOM property and whose value changes");
         try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), &.{facts.group}), .what = .{ .prop = .{ .value = .{ .value = v }, .key = key, .attribute = name, .boolean = it.class == .bool, .attribute_only = attribute_only } }, .stateful = stateful });
@@ -5736,17 +5817,27 @@ const Page = struct {
     /// and evaluate
     /// its target and desired value exactly once, including effectful helpers.
     /// A URL's desired value is `safeUrl(value)` (§10.5, amended 2026-11-05).
-    fn writeStringAttribute(pg: *Page, blk: m.Block, target: m.Expr, attribute: []const u8, value: m.Expr, url: bool) m.Error!void {
+    /// `namespace`: the attribute's, for a prefixed attribute of an SVG or
+    /// MathML element (`attributeNamespace`): read by its local name with
+    /// `getAttributeNS` and written by its qualified name with
+    /// `setAttributeNS`, so that it is the attribute the parser made of the
+    /// constant (§8.2, amended 2026-12-10, *SVG and MathML*).
+    fn writeStringAttribute(pg: *Page, blk: m.Block, target: m.Expr, attribute: []const u8, value: m.Expr, url: bool, namespace: ?[]const u8) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
         const node = try cx.fresh("attributeNode");
         const desired = try cx.fresh("attributeValue");
         try js.constant(blk, node, target);
         try js.constant(blk, desired, if (url) try js.call(try js.name(try cx.runtime("safeUrl")), &.{value}) else value);
-        const current = try js.call(try js.member(try js.name(node), "getAttribute"), &.{try js.string(attribute)});
+        const current = if (namespace) |ns|
+            try js.call(try js.member(try js.name(node), "getAttributeNS"), &.{ try js.string(ns), try js.string(attribute[std.mem.indexOfScalar(u8, attribute, ':').? + 1 ..]) })
+        else
+            try js.call(try js.member(try js.name(node), "getAttribute"), &.{try js.string(attribute)});
         const changed = try js.binary(.strict_ne, current, try js.name(desired));
         const write = try js.block();
-        try js.expression(write, try js.call(try js.member(try js.name(node), "setAttribute"), &.{ try js.string(attribute), try js.name(desired) }));
+        if (namespace) |ns| {
+            try js.expression(write, try js.call(try js.member(try js.name(node), "setAttributeNS"), &.{ try js.string(ns), try js.string(attribute), try js.name(desired) }));
+        } else try js.expression(write, try js.call(try js.member(try js.name(node), "setAttribute"), &.{ try js.string(attribute), try js.name(desired) }));
         try js.@"if"(blk, changed, write, null);
     }
 
@@ -5798,7 +5889,7 @@ const Page = struct {
                 },
                 .text => try js.expression(into, try js.call(try js.name(try cx.runtime("text")), &.{ node, ready.value })),
                 .prop => |x| if (x.attribute_only) {
-                    try pg.writeStringAttribute(into, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = ready.value }}) else ready.value, x.url);
+                    try pg.writeStringAttribute(into, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = ready.value }}) else ready.value, x.url, x.namespace);
                 } else if (x.key) |key| {
                     try js.expression(into, try js.call(try js.name(try cx.runtime("prop")), &.{ node, ready.value, try js.string(key) }));
                 } else {
@@ -5952,7 +6043,7 @@ const Page = struct {
                             .text => |t| try js.string(t),
                         };
                         if (x.attribute_only) {
-                            try pg.writeStringAttribute(blk, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url);
+                            try pg.writeStringAttribute(blk, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
                         } else if (x.key) |key| {
                             try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value, try js.string(key) }));
                         } else try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value }));

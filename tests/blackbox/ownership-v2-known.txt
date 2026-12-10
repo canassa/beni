@@ -9487,3 +9487,6 @@ tests/corpus/browser/inline/TemplateListValues Main 41:8 #0 :: entry Main.update
 tests/corpus/browser/inline/TemplateMappedRows Main 56:5 #0 :: entry Main.update model.rows :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)
 tests/corpus/browser/inline/TemplatePrimitiveRows.beni TemplatePrimitiveRows 40:8 #0 :: entry TemplatePrimitiveRows.update model :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)
 tests/corpus/browser/inline/TemplateRowChoices Main 56:5 #0 :: entry Main.update model.rows :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)
+tests/corpus/browser/inline/SvgRows.beni SvgRows 76:5 #0 :: entry SvgRows.update model.bars :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/SvgShapes.beni SvgShapes 112:5 #0 :: entry SvgShapes.update model.dots :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/MathMarkup Main 57:5 #0 :: entry <update> model.terms :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)
