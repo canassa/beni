@@ -67,9 +67,9 @@ corpus/browser/dom/NameMeetsLocal | passes; copied, its Browser.program written 
 corpus/browser/dom/NameMeetsLocalAfterHelper | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/NameMeetsLocalAfterHelper
 corpus/browser/dom/NullaryHelperSkip | form-only difference; merged into inline/NullaryHelperSkip, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/NullaryHelperSkip
 corpus/browser/dom/NumberConstants | own platform, not run (layered on browser-tea or browser) | blocked A8
-corpus/browser/dom/PointerButtons | differs; judged by C2 (a), a decided rule: each listener is on its element (boundary.md §9.8.20 (d), amended 2026-10-23), so happy-dom's untrusted `contextmenu` reaches the disabled button's handler; copied as PointerButtonsDom: the same-named inline page is `tea/PointerButtons`, another page | moved corpus/browser/inline/PointerButtonsDom
+corpus/browser/dom/PointerButtons | differs; judged by C2 (b), a defect of browser-inline, #2860 (owner's decision): the disabled button's `contextmenu` handler runs, which no rule of browser-inline decides | blocked C2
 corpus/browser/dom/PointerEvents | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/PointerEvents
-corpus/browser/dom/PointerNested | differs; judged by C2 (a), a decided rule: the outer handler's message is read at the event (browser-direct.md §15 Q1, decided in §16), and each listener is on its element (boundary.md §9.8.20 (d), amended 2026-10-23), so the disabled button's handler runs; copied as it stands | moved corpus/browser/inline/PointerNested
+corpus/browser/dom/PointerNested | differs; judged by C2 (b), a defect of browser-inline, #2860 (owner's decision): the disabled button's `pointerdown` handler runs, which no rule of browser-inline decides; the outer handler reading the inner one's count is a decided rule (browser-direct.md §15 Q1) | blocked C2
 corpus/browser/dom/PressMovesFocus | form-only difference; copied; golden blessed after reading its diff against the old one: form only | moved corpus/browser/inline/PressMovesFocus
 corpus/browser/dom/PrivateVia | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/PrivateViaBlock | own platform, not run (layered on browser-tea or browser) | blocked C3
@@ -325,7 +325,7 @@ corpus/browser/tea/ControlledUnseen | refused (G5 For shapes) | blocked A5
 corpus/browser/tea/Counters | refused (G2 components and Html.map) | blocked A3
 corpus/browser/tea/CountersOneModule | refused (G2 components and Html.map) | blocked A3
 corpus/browser/tea/DateHereIsUtc | passes; merged into inline/DateHereIsUtc, which holds this page's source | moved corpus/browser/inline/DateHereIsUtc
-corpus/browser/tea/DebouncedSearch | differs; judged by C2 (a), a decided rule: a body that never waits runs in the dispatch, and its send is queued behind it (browser-inline.md §4, §6), so `got` logs after the body's release; the inline page of the same source holds this transcript | moved corpus/browser/inline/DebouncedSearch
+corpus/browser/tea/DebouncedSearch | differs; judged by C2 (a), a decided rule: the body is a fiber whose turn runs in one dispatch, so its send is queued behind that turn (browser-capability-base.md, *Dom — built 2026-11-10*; browser-inline.md §6; #2861 brings §4 in line), so `got` logs after the body's release; the inline page of the same source holds this transcript | moved corpus/browser/inline/DebouncedSearch
 corpus/browser/tea/DefectAfterRender | passes; merged into inline/DefectAfterRender, which holds this page's source | moved corpus/browser/inline/DefectAfterRender
 corpus/browser/tea/DefectAtLoad | passes; merged into inline/DefectAtLoad, which holds this page's source | moved corpus/browser/inline/DefectAtLoad
 corpus/browser/tea/DefectAtMount | refused (G4 several programs) | blocked C3
@@ -453,7 +453,7 @@ corpus/browser/tea/NavigateCommands | passes; copied as NavigateCommandsTea: the
 corpus/browser/tea/NavigateCommandsLeave | passes; merged into inline/NavigateCommandsLeave, which holds this page's source | moved corpus/browser/inline/NavigateCommandsLeave
 corpus/browser/tea/NavigateErrors | passes; merged into inline/NavigateErrors, which holds this page's source | moved corpus/browser/inline/NavigateErrors
 corpus/browser/tea/NavigateFragment | passes; merged into inline/NavigateFragment, which holds this page's source | moved corpus/browser/inline/NavigateFragment
-corpus/browser/tea/NavigatePush | differs; judged by C2 (a), a decided rule: `onUrlChange`'s value is sent while the push runs (browser-inline.md §3, *Where browser-inline differs*), so each `changed to` line precedes its `push … ok`; the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/NavigatePush
+corpus/browser/tea/NavigatePush | differs; judged by C2 (a), a decided rule: `onUrlChange`'s value is sent while the push runs (browser-inline.md §10.4: a push announces itself synchronously inside the dispatch that runs the command), so each `changed to` line precedes its `push … ok`; the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/NavigatePush
 corpus/browser/tea/NestedFor | form-only difference; merged into inline/NestedFor, which holds this page's source | moved corpus/browser/inline/NestedFor
 corpus/browser/tea/NestedPageKeys | refused (G1 markup values) | blocked A1
 corpus/browser/tea/NestedPrograms | refused (G4 several programs) | blocked C3
@@ -522,7 +522,7 @@ corpus/browser/tea/SubscriptionTapFold | passes; merged into inline/Subscription
 corpus/browser/tea/SvgRoot | refused (G4 several programs) | blocked C3
 corpus/browser/tea/SvgRows | refused (G3 SVG) | blocked A4
 corpus/browser/tea/SwapAndShow | passes; merged into inline/SwapAndShow, which holds this page's source | moved corpus/browser/inline/SwapAndShow
-corpus/browser/tea/SyncCommandOrder | differs; judged by C2 (a), a decided rule: a body that never waits runs in the dispatch, one that waits at the scheduler's next turn, and sends are queued behind the running dispatch (browser-inline.md §4, §6); `view`'s `Log.info` runs once (§8.2); the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/SyncCommandOrder
+corpus/browser/tea/SyncCommandOrder | differs; judged by C2 (a), a decided rule: a body that never waits runs in the dispatch, one that waits at the scheduler's next turn, and sends are queued behind the running dispatch (browser-inline.md §4, §6; a fiber's turn is one dispatch, browser-capability-base.md, *Dom — built 2026-11-10*, #2861); `view`'s `Log.info` runs once (§8.2); the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/SyncCommandOrder
 corpus/browser/tea/SyncKeyedPolicies | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/tea/SyncSpawnOwned | differs; judged by C2 (b), a defect of browser-inline, #2677: a fiberless body's spawned child is not cancelled when the body returns; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/TemplateCalls | refused (G2 components and Html.map) | blocked A3
