@@ -1,0 +1,5 @@
+# The copying twin of browser-inline refuses this program for another reason:
+# an `update` arm that writes the whole model in one value (browser-inline.md §8.7; §5, class 3),
+# so its copying build (ownership-checker.md §28.10, amended 2026-12-10) is
+# browser-tea until the port moves it (tests/corpus/browser/ported.txt).
+browser-tea

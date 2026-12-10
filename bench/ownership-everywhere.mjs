@@ -44,7 +44,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { availableParallelism } from "node:os";
-import { o1Roots } from "./ownership-roots.mjs";
+import { o1Roots, teaPlatform } from "./ownership-roots.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = Object.fromEntries(
@@ -111,25 +111,37 @@ function programs(row, dir, platform, skip = []) {
 }
 
 const page = join(repo, "tests/platforms/page");
+/// The platform an example's `beni.json` builds it for.
+const examplePlatform = (n) => JSON.parse(readFileSync(join(repo, "examples", n, "beni.json"), "utf8")).build.platform;
+/// Whether a shipped platform's chain edits lists in place: its first `"lists"` down the chain (§28.2).
+function inPlace(name) {
+  const m = JSON.parse(readFileSync(join(repo, "platforms", name, "beni.json"), "utf8"));
+  if (m.lists !== undefined) return m.lists === "in-place";
+  return (m.platforms ?? []).some(inPlace);
+}
 const browser = join(corpus, "browser");
 const all = [
   ...programs("run/ (files and projects)", join(corpus, "run"), "node"),
   ...programs("browser/ top level and OwnPlatform", browser, page, ["dom", "tea", "inline"]),
   ...programs("browser/dom/", join(browser, "dom"), "browser"),
-  ...programs("browser/tea/", join(browser, "tea"), "browser-tea"),
+  // Written for `browser-tea`, read on `browser-inline` but for `teaOnly`'s
+  // (`ownership-checker.md` §28.10, amended 2026-12-10).
+  ...programs("browser/tea/", join(browser, "tea"), "browser-tea").map((p) => ({ ...p, platform: p.platform === "browser-tea" ? teaPlatform(p.name) : p.platform })),
   // `browser-inline`'s pages and its application goldens; `build/bad/inline/`
   // is left out, since its projects are refused on purpose.
   ...programs("browser/inline/", join(browser, "inline"), "browser-inline"),
   ...programs("emit/inline/", join(corpus, "emit/inline"), "browser-inline"),
   ...programs("emit/release/inline/", join(corpus, "emit/release/inline"), "browser-inline"),
-  ...["bike-wars", "conduit", "sternhalma"].map((n) => program("examples/", join(repo, "examples", n, "src"), "browser-tea")),
+  // Each example on the platform its `beni.json` names.
+  ...["bike-wars", "conduit", "sternhalma"].map((n) => program("examples/", join(repo, "examples", n, "src"), examplePlatform(n))),
+  // The bench apps are written for `browser-tea`: read on `browser-inline`.
   ...["NoEditing", "NoRouting", "NoStorage", "Sandbox"].map((n) =>
-    program("bench/ apps", join(repo, "bench/todomvc/apps/beni", `${n}.beni`), "browser-tea"),
+    program("bench/ apps", join(repo, "bench/todomvc/apps/beni", `${n}.beni`), teaPlatform(`bench/todomvc/apps/beni/${n}.beni`)),
   ),
   ...["beni/Main.beni", "micro/beni/Components", "micro/beni/Helpers", "micro/beni/Inline"].map((n) =>
-    program("bench/ apps", join(repo, "bench/ui/apps", n), "browser-tea"),
+    program("bench/ apps", join(repo, "bench/ui/apps", n), teaPlatform(`bench/ui/apps/${n}`)),
   ),
-  program("bench/ apps", join(repo, "bench/jfb/frameworks/keyed/beni-tea/src"), "browser-tea"),
+  program("bench/ apps", join(repo, "bench/jfb/frameworks/keyed/beni-tea/src"), teaPlatform("bench/jfb/frameworks/keyed/beni-tea/src")),
   program("bench/corpus", join(repo, "bench/corpus"), "node"),
 ];
 
@@ -390,7 +402,11 @@ if (!args["cost-only"]) {
   const modules = [];
   for (const [what, argv] of [
     ["core", ["core"]],
-    ...["node", "html", "browser", "browser-tea", "browser-inline"].map((p) => [p, [`--platform=${p}`, `platforms/${p}`]]),
+    // Every shipped platform.
+    ...readdirSync(join(repo, "platforms"))
+      .filter((p) => existsSync(join(repo, "platforms", p, "beni.json")))
+      .sort()
+      .map((p) => [p, [`--platform=${p}`, `platforms/${p}`]]),
   ]) {
     const r = await run(["dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", ...argv]);
     const total = r.out.match(/^total (\d+): .* pending (\d+), rejected (\d+)$/m);
@@ -455,9 +471,11 @@ if (!args["no-cost"]) {
     }
     return min;
   };
+  // Each example on the platform its `beni.json` names; where that edits
+  // lists in place, the pass already runs, so the row is "as today".
   const cases = [
-    ["Conduit", "browser-tea", "examples/conduit/src", true],
-    ["Bike Wars", "browser-tea", "examples/bike-wars/src", true],
+    ["Conduit", examplePlatform("conduit"), "examples/conduit/src", !inPlace(examplePlatform("conduit"))],
+    ["Bike Wars", examplePlatform("bike-wars"), "examples/bike-wars/src", !inPlace(examplePlatform("bike-wars"))],
     ["`bench/corpus`", "node", "bench/corpus", true],
   ];
   console.log(`\n## Cost: whole process, \`--jobs=1 --no-cache\`, best of ${runs}\n`);

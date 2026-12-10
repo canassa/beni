@@ -668,6 +668,54 @@ fn chainLists(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8,
     return null;
 }
 
+/// Write into `w` the copying twin of the shipped platform `name`
+/// (`ownership-checker.md` §28.10, amended 2026-12-10): a copy of
+/// `platforms/<name>/` whose manifest has no `"lists"` key, so that its
+/// chain does not enforce and its lowering copies every list and record it
+/// writes. It is made from the platform as this checkout has it and never
+/// kept, so it cannot drift from it. The answer is the `--platform`
+/// spelling, a directory of the project. A platform whose manifest has no
+/// `"lists"` key, or a twin whose chain still edits in place, is an error:
+/// the twin would not be the copying build the checks rest on.
+fn writeCopyingTwin(arena: std.mem.Allocator, w: *World, name: []const u8) ![]const u8 {
+    const shipped = try std.fs.path.join(arena, &.{ "platforms", name });
+    const dest = try std.fmt.allocPrint(arena, "_copying/{s}", .{name});
+    try w.copyTreeInto(shipped, dest, null);
+    const bytes = try Io.Dir.cwd().readFileAlloc(testing.io, try std.fs.path.join(arena, &.{ shipped, "beni.json" }), arena, .limited(64 * 1024));
+    var manifest = try std.json.parseFromSliceLeaky(std.json.Value, arena, bytes, .{});
+    if (manifest != .object or !manifest.object.orderedRemove("lists")) {
+        std.debug.print("platforms/{s}/beni.json has no \"lists\" key, so it has no copying twin\n", .{name});
+        return error.NoCopyingTwin;
+    }
+    const twin = try std.json.Stringify.valueAlloc(arena, manifest, .{ .whitespace = .indent_2 });
+    try w.write(try std.fs.path.join(arena, &.{ dest, "beni.json" }), twin);
+    const deps = try std.json.parseFromSliceLeaky(struct { platforms: []const []const u8 = &.{} }, arena, twin, .{ .ignore_unknown_fields = true });
+    for (deps.platforms) |dep| if (try chainInPlace(arena, dep)) {
+        std.debug.print("the copying twin of {s} layers on {s}, which edits lists in place\n", .{ name, dep });
+        return error.NoCopyingTwin;
+    };
+    return dest;
+}
+
+/// The platform an enforcing `build/bad/` project's `_expected.copying`
+/// names for its copying build, or null when it has none
+/// (`ownership-checker.md` §28.10, amended 2026-12-10): its first word that
+/// is not on a `#` line. The other lines say why the copying twin cannot
+/// build the program. Without the file the copying build is the twin.
+fn copyingPlatform(arena: std.mem.Allocator, fixture: Fixture) !?[]const u8 {
+    const text = Io.Dir.cwd().readFileAlloc(testing.io, try fixtureGoldenPath(arena, fixture, "copying"), arena, .limited(4096)) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => return err,
+    };
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        const t = std.mem.trim(u8, line, " \t\r");
+        if (t.len == 0 or t[0] == '#') continue;
+        return t;
+    }
+    return error.EmptyCopyingFile;
+}
+
 /// Whether the platform chain `spelling` names `browser` or `browser-tea`
 /// anywhere, as `chainLists` walks it: the two platforms #966 retires, and
 /// every test platform layered on either (`tests/platforms/gpu`, `oracle`).
@@ -746,6 +794,11 @@ fn namesOldPlatform(arena: std.mem.Allocator, kind: Kind, fixture: Fixture) !boo
             if (try chainNamesOld(arena, own, null, 0)) return true;
         } else |_| {}
     }
+    // A `build/bad/` project's copying build that names one
+    // (`_expected.copying`).
+    if (kind == .build_bad) if (try copyingPlatform(arena, fixture)) |named| {
+        if (try chainNamesOld(arena, named, null, 0)) return true;
+    };
     if (kind == .ownership) {
         const text = Io.Dir.cwd().readFileAlloc(testing.io, try fixtureGoldenPath(arena, fixture, "platform"), arena, .limited(4096)) catch |err| switch (err) {
             error.FileNotFound => return false,
@@ -1142,17 +1195,20 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
             fixture.release = true;
         }
     }
-    // `build/bad/everywhere/`: projects built for `browser-tea` with the
-    // hidden `--ownership-everywhere` (`ownership-checker.md` §30.7), so the
-    // ownership checker enforces on a platform that edits no list in place:
-    // its refusals, apart from any whole-program lowering's (§28.10).
+    // `build/bad/everywhere/`: projects built for `browser-inline`'s copying
+    // twin with the hidden `--ownership-everywhere` (`ownership-checker.md`
+    // §30.7), so the ownership checker enforces on a chain that edits no
+    // list in place: its refusals, apart from any whole-program lowering's
+    // (§28.10, amended 2026-12-10). A project with a `platform/` of its own
+    // is built on that, as every `build/bad/` project is.
     if (kind == .build_bad) {
         const everywhere_dir = try std.fs.path.join(arena, &.{ kind_dir, "everywhere" });
         const start = fixtures.items.len;
         try collect(arena, everywhere_dir, false, false, &fixtures, true);
         for (fixtures.items[start..]) |*fixture| {
-            fixture.platform = "browser-tea";
+            fixture.platform = "browser-inline";
             fixture.everywhere = true;
+            fixture.copying = true;
         }
     }
     // `build/bad/workers/`: projects built for `cloudflare`, whose refusals
@@ -1741,6 +1797,11 @@ const Fixture = struct {
     /// `--ownership-everywhere`, so the ownership checker enforces on a
     /// platform that edits no list in place (`ownership-checker.md` §30.7).
     everywhere: bool = false,
+    /// Under `build/bad/everywhere/`: built on the copying twin of
+    /// `platform` (`writeCopyingTwin`), that platform with no `"lists"` key,
+    /// so that nothing is edited in place unless a flag says so
+    /// (`ownership-checker.md` §28.10, amended 2026-12-10).
+    copying: bool = false,
     /// Under `browser/prerender/` and `build/bad/prerender/`: a program that
     /// prerenders, built for `browser-inline` (`prerender.md` §7.2, §11),
     /// with a `PATH` that finds the suite's `node`.
@@ -2436,7 +2497,7 @@ const Case = struct {
             if (has_platform)
                 "--platform=platform"
             else if (c.fixture.platform) |name|
-                try std.fmt.allocPrint(c.arena, "--platform={s}", .{name})
+                try std.fmt.allocPrint(c.arena, "--platform={s}", .{if (c.fixture.copying) try writeCopyingTwin(c.arena, &w, name) else name})
             else
                 "--platform=node",
         });
@@ -2513,22 +2574,46 @@ const Case = struct {
         const diag = if (shared) try std.mem.replaceOwned(u8, c.arena, built.stderr, repo_root, "") else built.stderr;
         try c.expectGolden("diag", diag);
 
-        // `ownership-checker.md` §28.10: an enforcing fixture whose golden
-        // holds only the ownership checker's codes fails because lists are
-        // edited in place there (or `--ownership-everywhere` says they
-        // are); on `browser-tea` without the flag, where nothing is, the
-        // same project must build with no diagnostic at all.
+        // `ownership-checker.md` §28.10 (amended 2026-12-10): an enforcing
+        // fixture whose golden holds only the ownership checker's codes
+        // fails because lists are edited in place there (or
+        // `--ownership-everywhere` says they are). Its copying build, where
+        // nothing is, must build the same project with no diagnostic at all:
+        // under `build/bad/everywhere/` the same build without the flag, and
+        // on an in-place chain the copying twin of its platform, the same
+        // lowering with no `"lists"` key. So the refusal is the checker's
+        // alone: the lowering it stops in front of takes the program.
         if (enforcing and ownershipOnly(built.stderr)) {
-            var tea: std.ArrayList([]const u8) = .empty;
-            try tea.appendSlice(c.arena, &.{ "build", "--diagnostics=json", "--platform=browser-tea", "--out=tea" });
-            try tea.appendSlice(c.arena, sources.items);
-            const ok = try w.runWith(try c.argv(tea.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms });
+            var copying: std.ArrayList([]const u8) = .empty;
+            if (c.fixture.everywhere) {
+                for (args.items[0..head_len]) |arg| {
+                    if (!std.mem.eql(u8, arg, "--ownership-everywhere")) try copying.append(c.arena, arg);
+                }
+            } else if (has_platform) {
+                detail("{s}: an ownership fixture whose own platform/ edits lists in place has no copying build; put it under build/bad/everywhere/ (ownership-checker.md §28.10)\n", .{c.fixture.name});
+                return error.NoCopyingBuild;
+            } else if (try copyingPlatform(c.arena, c.fixture)) |named| {
+                // `_expected.copying`: the twin's lowering refuses this
+                // program for another reason, so its copying build is the
+                // platform the file names, which must not edit in place.
+                if (try chainInPlace(c.arena, named)) {
+                    detail("{s}: _expected.copying names {s}, which edits lists in place: it is no copying build\n", .{ c.fixture.name, named });
+                    return error.NoCopyingBuild;
+                }
+                try copying.appendSlice(c.arena, &.{ "build", "--diagnostics=json", try std.fmt.allocPrint(c.arena, "--platform={s}", .{named}) });
+            } else {
+                const twin = try writeCopyingTwin(c.arena, &w, c.fixture.platform orelse "node");
+                try copying.appendSlice(c.arena, &.{ "build", "--diagnostics=json", try std.fmt.allocPrint(c.arena, "--platform={s}", .{twin}) });
+            }
+            try copying.append(c.arena, "--out=copying");
+            try copying.appendSlice(c.arena, sources.items);
+            const ok = try w.runWith(try c.argv(copying.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .path = path });
             if (ok.exit_code != 0 or ok.stderr.len != 0) {
                 detail(
-                    "{s}: an ownership fixture must build CLEAN on browser-tea, where nothing is edited in place; it exited {d}\n--- stderr ---\n{s}\n",
+                    "{s}: an ownership fixture must build CLEAN on its copying build, where nothing is edited in place; it exited {d}\n--- stderr ---\n{s}\n",
                     .{ c.fixture.name, ok.exit_code, ok.stderr },
                 );
-                return error.TeaBuildFailed;
+                return error.CopyingBuildFailed;
             }
         }
 

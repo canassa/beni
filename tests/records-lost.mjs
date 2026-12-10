@@ -12,6 +12,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { teaPlatform } from "../bench/ownership-roots.mjs";
 
 const beni = resolve(process.argv[2]);
 const repo = process.cwd();
@@ -48,11 +49,18 @@ const all = [
   ...ownership(),
   ...programs(browser, join(repo, "tests/platforms/page"), ["dom", "tea", "inline"]),
   ...programs(join(browser, "dom"), "browser"),
-  ...programs(join(browser, "tea"), "browser-tea"),
+  // Written for `browser-tea`, read on `browser-inline` but for `teaOnly`'s
+  // (`ownership-checker.md` §28.10, amended 2026-12-10).
+  ...programs(join(browser, "tea"), "browser-tea").map((p) => ({ ...p, platform: p.platform === "browser-tea" ? teaPlatform(p.name) : p.platform })),
   ...programs(join(browser, "inline"), "browser-inline"),
-  ...["bike-wars", "conduit", "sternhalma"].map((n) => program(join(repo, "examples", n, "src"), "browser-tea")),
+  // Each example on the platform its `beni.json` names.
+  ...["bike-wars", "conduit", "sternhalma"].map((n) => program(join(repo, "examples", n, "src"), JSON.parse(readFileSync(join(repo, "examples", n, "beni.json"), "utf8")).build.platform)),
   { name: "core", platform: null, paths: ["core"], root: [] },
-  ...["node", "html", "browser", "browser-tea", "browser-inline"].map((p) => ({ name: `platforms/${p}`, platform: p, paths: [`platforms/${p}`], root: [] })),
+  // Every shipped platform's own modules.
+  ...readdirSync(join(repo, "platforms"))
+    .filter((p) => existsSync(join(repo, "platforms", p, "beni.json")))
+    .sort()
+    .map((p) => ({ name: `platforms/${p}`, platform: p, paths: [`platforms/${p}`], root: [] })),
 ];
 const run = (argv) =>
   new Promise((done) => {
