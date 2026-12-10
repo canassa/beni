@@ -2663,6 +2663,7 @@ const Blackbox = struct {
         r.setEnvironmentVariable("BENI_CORPUS_ONLY", bb.corpus_only);
         r.setEnvironmentVariable("BENI_CORPUS_EXCEPT", bb.corpus_except);
         r.setEnvironmentVariable("BENI_NO_V2_PARITY", if (bb.no_v2_parity) "1" else "");
+        r.setEnvironmentVariable("BENI_PORT_PLAN", "");
         r.setEnvironmentVariable("BENI_PENDING_SCENARIOS", env.scenarios);
         r.setEnvironmentVariable("BENI_PERF_SHARD", env.perf_shard);
         r.setEnvironmentVariable("BENI_TEST_SHARD", env.shard);

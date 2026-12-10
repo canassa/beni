@@ -1,0 +1,95 @@
+-- A local function nothing calls and that reads a parameter the program
+-- passes one constant to: a release build drops the parameter and writes
+-- its reads as the constant, and the read inside the dead function must
+-- not be left naming a parameter that is gone.
+import List
+import Node exposing (Program)
+import String
+
+
+-- The parameter, read only by a local function that is never called.
+capturesParam : Int → String
+capturesParam n =
+    h q = q + n
+    "param"
+
+
+-- A `let` binding the dead function reads.
+capturesLet : Int → String
+capturesLet n =
+    k = n * 2
+    h q = q + k
+    "let " ++ String.fromInt n
+
+
+-- A pattern's variable.
+capturesPattern : Int × Int → String
+capturesPattern pair =
+    case pair of
+        ( a, b ) ->
+            h q = q + a + b
+            "pattern"
+
+
+-- Two parameters, the dead function reading the first.
+capturesFirst : Int, Int → String
+capturesFirst a b =
+    h q = q + a
+    "first " ++ String.fromInt b
+
+
+-- A dead function inside a dead function.
+nested : Int → String
+nested n =
+    outer q =
+        inner r = r + n + q
+        q + n
+    "nested"
+
+
+-- A dead function read only by another dead function.
+chain : Int → String
+chain n =
+    base q = q + n
+    top r = base r + 1
+    "chain"
+
+
+-- A loop variable of a tail-call loop.
+loop : Int, Int → String
+loop i acc =
+    h q = q + i + acc
+    if i == 0 then
+        "loop " ++ String.fromInt acc
+    else
+        loop (i - 1) (acc + i)
+
+
+-- A dead function that reads the parameter and a live one that does too.
+beside : Int → Int
+beside n =
+    dead q = q + n
+    live q = q * n
+    live 3
+
+
+-- A parameter of a function that takes a function.
+withCallback : (Int → Int), Int → String
+withCallback f n =
+    h q = f q + n
+    String.fromInt (f 1)
+
+
+main : Program
+main =
+    Node.printLines
+        [ capturesParam 3
+        , capturesLet 4
+        , capturesPattern ( 1, 2 )
+        , capturesFirst 5 6
+        , nested 7
+        , chain 8
+        , loop 3 0
+        , String.fromInt (beside 9)
+        , withCallback (λx → x + 1) 10
+        ]

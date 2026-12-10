@@ -413,6 +413,13 @@ generators change to `Dict`. D5, D6 and D7 remain open.
   3. Then `browser-tea`, the `dom` lowering and `Rt` are deleted, and `browser-inline` takes the
      name `browser`.
 
+*Amended 2026-12-07 (#966).* The port has its own plan, [`966-port.md`](966-port.md): the
+measured inventory (the examples, the 369 `tea/` and `dom/` pages, the other fixtures, tests and
+scripts, and `browser-tea`'s roles as an oracle), the gaps `browser-inline` fills first, the
+slices in order with one issue each, and six decisions for the owner. Two of the owner's later
+decisions change the gate above: the deletion may come before S6's bars (2026-11-23), and #966
+comes before E5 (2026-12-06).
+
 ## 10. How this plan is tracked
 
 The parent issue holds the slices as sub-issues (S0–S6) and the parallel core work (#294 and the

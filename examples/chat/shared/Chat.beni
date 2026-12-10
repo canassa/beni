@@ -1,5 +1,5 @@
 --! The chat's protocol, one module that both programs import: the page
---! builds it for `browser-tea` and the server for `node`. It names only
+--! builds it for `browser-inline` and the server for `node`. It names only
 --! the WebSocket operations that every platform shares (`boundary.md`
 --! §9.11 (a) and the amendment's item 1) — `write` and `Close` — so it
 --! checks on both.

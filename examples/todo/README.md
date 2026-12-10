@@ -1,7 +1,7 @@
 # A todo app: a beni server and a beni page
 
 This example is a web application written in beni on both sides. The server
-runs on the `node` platform. The page runs on the `browser-tea` platform. One
+runs on the `node` platform. The page runs on the `browser-inline` platform. One
 module, `shared/Todos.beni`, holds the shape of a todo. Both programs import it,
 so the JSON the server prints is the JSON the page parses.
 
@@ -9,7 +9,7 @@ so the JSON the server prints is the JSON the page parses.
 
 - `Http.Server` on `node`: a JSON API under `/api/`, and the page's built files
   everywhere else, each with its `content-type`.
-- `Http.request` on `browser-tea`, in a `Cmd.task`: a TodoMVC page whose every
+- `Http.request` on `browser-inline`, in a `Cmd.task`: a TodoMVC page whose every
   change is a request, with the server's answer in the page.
 - A `schema` declaration shared by two platforms through each manifest's
   `"paths"`.
@@ -20,7 +20,7 @@ so the JSON the server prints is the JSON the page parses.
 |---|---|
 | `shared/Todos.beni` | the `Todo` and `Draft` schemas, and the list the API answers |
 | `server/` | the `node` program: `beni.json`, `src/`, and `config/Config.beni` |
-| `page/` | the `browser-tea` program: `beni.json`, `src/`, and the page shell `index.html` |
+| `page/` | the `browser-inline` program: `beni.json`, `src/`, and the page shell `index.html` |
 
 ## Build and run
 
@@ -94,7 +94,7 @@ method on a known path is 405 with an `allow` header.
 
 - `tests/corpus/run/TodoServer/` builds the server with a `Config` that listens
   on port 0 and drives the API with `_expected.requests`.
-- `tests/corpus/browser/tea/TodoPage/` builds the page and drives it in a
+- `tests/corpus/browser/inline/TodoPage/` builds the page and drives it in a
   DOM with `_expected.steps`; the script answers each request with the JSON the
   server prints.
 - `tests/blackbox/todo_example_test.zig` builds both programs from their

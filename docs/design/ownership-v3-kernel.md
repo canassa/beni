@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measures this text's implementation. The
@@ -558,6 +558,29 @@ name reads every entry, as above. *#2583: a call's answer read whole at each of 
 `case sel p of ( a, b ) → … List.push a 8 … b` was refused; `run/CallAnswerPartsApart` and its live
 twin.*
 
+**A schema's record** (*added 2026-12-08, #2839*). A `schema` declaration's `Type` and `Encoded` are
+types with no annotation in the source: the checker expands each from the declaring module's resolved
+plan, the endpoint written as a term (`Types.planEndpoint`). A type of the store (the type of a
+parameter, a local, the model) has that expansion, a record with its fields and so its slots (§11
+item 1). A type a declaration writes (a constructor's argument, an alias's body) is read from the
+declaration's terms (`own2/Applied.zig`, the place graph's `applied`), and there an endpoint was a `var` place, one wide
+entry (§3.4). So one type had two layouts by where it was read: in `type Msg = Loaded (Result E (List
+Todo.Type))` the rows were one wide entry, `#Loaded.0#Ok.0[*]`, where the model's `todos : List
+Todo.Type` had `.todos[*].done=`, `.id=`, `.title=`. `update` answered the wide entry at the list and
+at each slot, which reads as one cell at four places, and rule 13 kept the message from being
+`update`'s own. **The place of a record endpoint is read from the same plan term the checker
+expands** (`schemaRoot`, `ofSchema`, `ofPlanTerm`, read as `close` reads the store's record), so a
+type has one layout wherever it is written: a schema's record under a constructor, in a list, a
+`Maybe`, a `Result`, a tuple, a record or a `Dict`'s values has the slots the model's has. The place
+is the type's, as every other place is, and claims nothing the type does not say. Three endpoints
+stay `var` places, the pessimistic side, in both readings: a tagged schema's (a nominal type whose
+constructors no term of the plan describes, as the store has it), one met again while it is being
+read (a record schema that names itself, which the type check refuses today as a recursive alias:
+the guard keeps the read finite), and one whose module has no plan. v2 reads every endpoint as a
+`var` place still (its input has no graph). *`browser/inline/CommandSchemaRecords`, refused before
+at its push onto the model's list, and its live twin `CommandSchemaRecordsLive`, one record at two
+places of the message's list.*
+
 ### 4.2 A fresh cell has a name
 
 A cell a body makes is `Src.fresh(k, escaped)` in its contract: `k` is its **allocation site**, `escaped`
@@ -581,7 +604,9 @@ gives up holds only cells the body made and let go nowhere (§6 rule 13, *A mess
 `sendsBuilt`). The walk keeps the atoms it hands a function at each slot, and those a send hands the
 runtime, and `finish` names them there, after the last escape the walk notes (`readersHeld`); the other
 sources of a supply (a parameter, an answer, `outside`) are no fact about a cell the body made, and are
-the walk's. *Before, a supply's `fresh` source kept the bit the walk saw where it handed the cell: a
+the walk's. A `decoded` source (§6 rule 14, *A decoding run of a parameter's schema*) names a cell the
+body made as a `fresh` one does, with its escape bit in `p`, so it is named at publication too
+(*amended 2026-12-10*, where the rule of #2840 met this one). *Before, a supply's `fresh` source kept the bit the walk saw where it handed the cell: a
 body that made a list, handed it to `g`, offered it to a `Queue` after and answered `g`'s answer
 published the list as not escaped, and a caller that handed `λx → x` wrote the answer in place while the
 queue held it; `browser-inline`'s build printed a stale record (`run/SupplyEscapesLaterLive`,
@@ -1016,6 +1041,53 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    of what a callee that answers no code answers runs no code and answers nothing (`neverVal`): no run
    of that callee answers a function, so no run reaches the call. Before, the closure a function
    answered was unknown code to its caller (`browser/inline/ReturnedValidator`).
+
+   **A function held in a value a callee answers** (*added 2026-12-08, #2840*; `Contract.answers_at`,
+   `Frame.answersBelow`, `Root.made`, `madeAt`, `madeHere`). The same fact is kept for each entry of
+   the result below the whole result that is of a function type and names one value: a constructor's
+   argument, a field, a tuple's item, with no element step and no deep level on the way
+   (`Loc.Entry.single`). Where each function the body's result can hold there (`project` of the
+   result, each arm of a join, `fnMembers`) is a known code whose every capture is a whole parameter
+   or capture of the body, or holds no cell, the contract names those codes at that entry
+   (`answers_at`); a lambda that a callee of another module answered is named with its module
+   (`Contract.Made.decl`). A caller makes, at the call, the closure each is over its own arguments
+   (`madeVal`) and keeps it with the root of the call's answer, at that entry (`Root.made`). The
+   answer's atoms do not change: the cells of the captures are at the entry as the contract's sources
+   say. The closure is read only where a rule asks which function a value holds at a location of a
+   function type: a function held in a value that a callee runs (`heldVal`, `held(i, e)`, above), and
+   the contract of the caller's own answer. So `Http.request` handed an `Expect` that the program made
+   with `Http.expectSchema s` runs the function that `expectSchema` put in it, and its answer is that
+   function's answer over `s` (rule 14, *A decoding run of a parameter's schema*). Everywhere else a
+   function read out of a callee's answer is one the caller does not know, as before. *Invariant: the
+   closures at an entry are every function that a run of the callee can leave there*, since the
+   contract names the codes only where every value of the result's join at that entry is one of them.
+
+   A function held below a parameter at a constructor's argument whose type is not one of the type's
+   parameters (`Expect String (Response String → Result x a)`) is typed off the declaring module's
+   BIR: the argument's term is read with the type's parameters bound to the location's arguments, a
+   function, an application of a nominal type, a tuple or the unit, and any other term has no type, as
+   before (`Mod.typeAtRead`, `termVar`); at a call of the function, its type is the callee's
+   (`heldOfAt`). Before, such a location had no type, so no draft, and a call of the function there
+   was a call of unknown code. Before both, the function in a value a callee answered gave the lost
+   answer, so the todo example's page, whose commands send `Http.request` with an `expect` made by
+   `Http.expectSchema`, decoded into `outside`, and its push onto the decoded list was refused at the
+   entry (`browser/inline/HttpDecodedPush`, `run/HeldInAnswer`; their live twins
+   `HttpDecodedPushLive`, `HeldInAnswerLive`).
+   Typing such a location moves a write of what the function answers from the body to its caller
+   (`Fn.ans_own`, *What the holder hands back*), so a contract that asks it (`Contract.asksOwn`) is
+   read as one that writes what it is handed by code that follows none of those functions: a
+   derived comparison and evidence (rule 11, `Mod.edgeEffect`) and a partial application. *The
+   adversarial review of #2840: `( q, 1 ) == ( q, 1 )` ran a `Box.eq` that pushes onto what the
+   function in `q` answers, a list read after, and the push was accepted
+   (`run/HeldAnswerComparedLive`; its dead twin `HeldAnswerCompared` calls `eq` itself).*
+
+   *The work it adds (kernel §8).* A typed location makes a draft where there was none, and a call
+   through a chain of such holders (`Http.send`, `commanded`, `request`, `transfer`) asks, at each,
+   what the callee hands the functions there. Two readings keep that in budget and change no verdict:
+   the lost answer of the functions at one use is read once for every entry of the answer that asks
+   it (`heldLost`, `held_lost`), and a write of a cell a callee made and let escape is tested first
+   against the escape noted where its root was made (`Root.esc_at`), and the escapes after it latest
+   first. Before, `Http.send` passed what it earns and the module published no contract.
 
    **A field called as a method** (`Frame.fieldCall`, `Fn.receiver`, `Contract.fn_known`,
    `knownFns`). `r.f a` compiles to `r.f(a)`, which JavaScript runs with `r` as `this`; a host's
@@ -2070,7 +2142,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `boundary.md` §9.8.4); a platform makes a message only by calling a function the program handed
     it, or by handing on a message the program made. So where no construction of a constructor `C`
     can reach the runtime except through such a send, and nothing but that send holds what it sends,
-    a location of the message at `C` is `update`'s own (`Mod.cmdBuilt`, `Frame.msgOwn`). Each of
+    a location of the message at `C` is `update`'s own (`Mod.cmdBuilt`, `Frame.msgOwn`): a list, or a
+    record's field slot, which a record update writes in place (§11). *Amended 2026-12-08:* before, only
+    a list was, so a list of records that a command built and `update` stored in the model was not
+    the model's own at its rows' slots, and a write of the list or a row in place was refused. Each of
     these is a positive fact, and where one does not hold the message is not `own`, as before:
 
     1. `update`'s field is a declaration of the entry's module, and its message parameter's type
@@ -2081,7 +2156,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        - `send (C a…)`: the whole argument of a call of the function's own parameter of sender
          type, whose demands all hold on the function's own ground (`fresh` or `call`): the
          function made each cell that a write can edit, and does not read it again; and no cell of the
-         message is at two of its locations (`Pair xs xs`, `Tup ( xs, xs )`), which the demands, each of one
+         message is at two of its locations (`Pair xs xs`, `Tup ( xs, xs )`, a record `Pair r r`, whose field
+         slots count as one object), which the demands, each of one
          location, do not see; and every cell it asks for is one this function made, never an answer of a
          function parameter (`send (Items (mk ⊤))`), which a demand reads as the function's own (both the review
          of this rule);
@@ -2091,6 +2167,16 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
          another function parameter, `free`; where each such function is, at this call, known code
          whose answer there is only cells it made and let go nowhere (`freshOwn`). `Cmd.task
          (λ⊤ → [ "first" ]) Response` is one: each run calls the work again.
+         *Amended 2026-12-08 (#2840), one location at a time:* where the work answers, at some
+         locations of its answer, a cell that is not one it made and let go nowhere (`outside`, a
+         cell it let escape, a cell of a top-level value such as `Http.emptyBody`), and `C` takes
+         that answer as its one argument, the construction is given up at every other location
+         (`Frame.noteCmdWork`, `Mod.cmd_bad`): a location of the message below `C` is `update`'s
+         own only where no such location is at it, below it or above it (`cmdBuilt`). Each cell
+         at it is one the work made in that run and gave up, which a location that holds no cell
+         of it does not change. Before, one such location took every location of `C` out of
+         `own`: an `Http.request` whose answer can hold, below `Err`, the issues of a body built
+         from a top-level value made the decoded list below `Ok` not `update`'s own.
 
        A constructor used in any other way (in `view`, in a subscription's or a handler's
        function, partly applied, inside a lambda the send is not the parameter of, in code the
@@ -2104,7 +2190,13 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        and that contract lets no such parameter location escape, hands it to no function and
        leaves it in no cell. A platform hands a command's messages to the program's functions
        there (`Cmd.map`'s function, a sender the program made), and one that kept a message could
-       send it again.
+       send it again. *Amended 2026-12-08:* a lambda's parameters are read, not its captures, which
+       its contract counts after them: what it captured is a value of the function that made it,
+       whose own contract says whether it kept it, and no platform hands it. Before, a lambda that
+       captured anything counted as a keeper, so a command's work that captured a field of its
+       argument (`save todo = Cmd.task (λ⊤ → … todo.id …) Changed`) stopped the rule for the whole
+       module: the todo example's page, ported to `browser-inline`, was refused its push onto a
+       list its `Loaded` message carries.
     5. **The model's type does not name `T`** outside a function's parameter: a model that holds a
        message hands it to `view`, whose handler sends it again.
     6. **`update` gives the location up**: its contract does not let it escape, leaves it in no
@@ -2195,6 +2287,53 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     This is the second fact the checker reads by a name (rule 11): the fact is of the code the
     build writes for the call, which no word of a row can say (`fresh` names one site for every
     location, and none says that a `Value` is the input).
+
+    **A schema value that decodes to new cells** (*added 2026-12-08, #2840*; `Frame.freshSchema`,
+    `Contract.fresh_schema`). A run named above (`Schema.read`, `readWith`, `parse`, `parseWith`)
+    whose schema is not written at the call as `S.schema ⊤` is a decoding run of the same kind where
+    the schema value is one of these, each a positive fact of how the value was made, named directly
+    and not through an alias:
+    - `S.schema ⊤` of a declaration that builds what it answers (`buildsFresh`, above);
+    - `Schema.string`, `bool`, `int`, `float`, `finiteFloat`, `null` and `value`, core's primitives,
+      whose worker (`prim`) answers the value it read, which holds no cell, `null`, `Null`, or for
+      `value` the input or a part of it as it was handed (a wide location, above);
+    - `Schema.list s`, `Schema.nullable s` or `Schema.erased s` of such a value `s`: `listWorker`
+      pushes the child's answers into an array it made in that run (`Js.array []`),
+      `nullableWorker` answers `null`, `Null` or a new `NonNull` of the child's answer, and `erased`
+      runs its source's workers;
+    - a top-level value whose body is such a value (`Contract.fresh_schema`, which the module
+      publishes with the declaration's contract), and a local bound to one.
+
+    Every other schema value has no fact, and its runs answer the walked contract: a `via`
+    (`Schema.converted`: a conversion's function answers what it likes), a record's mappings and a
+    variant's injections (functions of the program), a check, a field's default, the builder of
+    `Schema.recursive`, a derived codec (`derived`, `structural`), and a value the walk did not see
+    made (a field, a `case`, a cast, the answer of a call not named here). Each of those can answer
+    a cell that something else holds.
+
+    **A decoding run of a parameter's schema** (*added 2026-12-08, #2840*; `Src.decoded`,
+    `RootKind.decoded`, `decodedAtom`, `paramDecodedContract`). Where the schema of such a run is a
+    whole parameter or capture of the frame, the frame does not know it, and its caller does. At each
+    location below `Ok` that is a list or a record's slot, or a wide one where the run's input holds no
+    cell, and where each walked source is `outside`, a cell the run made and let escape, or a cell of
+    the schema where the run lets every location of the schema escape, the run's answer is a cell of
+    the root kind `decoded`, one per location, named by that parameter and a site of the frame. Each of
+    those walked sources names a cell that no caller can write after the call, as `outside` does. In
+    the frame a `decoded` cell is one the frame cannot write and does not own: the permission test of
+    §5 refuses it, as it refuses `outside`, and no rule reads it as the frame's own. Its escapes are
+    noted as a fresh cell's are. The frame's contract names it `decoded(a, k)`, with its escape bit: a
+    new cell of site `k` where the value at parameter `a` decodes to new cells (above), and `outside`
+    where it does not. A caller reads the source at its argument (`decodedAtom`): a value that decodes
+    to new cells gives the new cell of the callee's site `k` at this call (`freshAtom`), with the
+    escape bit; a whole parameter or capture of its own frame gives its own `decoded` cell of that
+    parameter, and its contract passes the fact on; any other value gives `outside`. A closure that a
+    callee answers keeps a captured schema of this kind as such (`Contract.cap_fresh_schema`).
+    *Invariant: a `decoded` cell is a new cell only where a caller shows that the schema decodes to new
+    cells; anywhere else no caller can write it.* So `Http.expectSchema s`, whose function runs
+    `Schema.parse s text`, answers new cells to the command that made it with `Schema.list (Todo.schema
+    ⊤)`, and `outside` where `s` is `Schema.converted …` (`run/DecodedParamSchema`,
+    `browser/inline/HttpDecodedPush`; their live twins `DecodedParamSchemaLive`,
+    `HttpDecodedPushLive`).
 
     **A `--library` build.** Host JavaScript calls each value that the root package exports, at any time,
     with values that it may still hold and read after. An exported function is a **function in the default
