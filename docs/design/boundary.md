@@ -8638,7 +8638,7 @@ pub type alias Handlers state msg =
     , ticked : Context msg, state → state
     }
 
-pub none : Handlers state msg            -- every handler leaves the state as it is; `request` answers 404; `tick` is `Nothing`
+pub none : ⊤ → Handlers state msg       -- a new record each call: every handler leaves the state as it is; `request` answers 404; `tick` is `Nothing`
 
 pub foreign type Reply a                 -- the one-shot reply channel an `ask` carries, (e.10)
 pub self : Context msg → Ref msg         -- this object's own typed reference, (e.10)
@@ -8669,7 +8669,7 @@ The program is written as `Worker.program`'s `objects` entry:
 arena : Worker.Definition
 arena =
     Object.define "Arena" arenaMessage restore
-        { Object.none
+        { Object.none ⊤
             | request = join
             , message = input
             , closed = leave
@@ -8678,6 +8678,12 @@ arena =
             , ticked = step
         }
 ```
+
+*Amended 2026-12-10 (#2885).* `none` is a function, `none ⊤`, not a top-level record: an update
+`{ Object.none | … }` of a top-level value wrote a record every other reader of `Object.none`
+shares, which the ownership checker refuses once records are written in place
+(`ownership-checker.md` §30.7, O1: a top-level default record becomes a function). Each call
+makes a record of its own, so the program's update writes nothing another holder reads.
 
 - **The name** is the class the entry file exports — `"Arena"` must be in the app's `"exports"`
   list, and `exports("Arena")` of (c) answers this definition's class. A name listed and not
