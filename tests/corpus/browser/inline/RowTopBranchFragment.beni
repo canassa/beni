@@ -1,0 +1,61 @@
+-- A row whose top is a branch with an arm of two elements, once a limit of
+-- the compiler (`build/bad/inline/RowTopBranchFragment/`): the arm is a unit
+-- of several nodes, the row's node the range of the arm it shows, and
+-- `<></>` an empty comment (browser-inline.md §9, amended 2026-12-10, A5).
+-- Rows by position switch between the two arms; rows keyed by the item move
+-- with their ranges.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Negate
+    | Rotate
+
+
+update : Msg, List Int → List Int
+update msg items =
+    case msg of
+        Negate →
+            List.map items λx → 0 - x
+
+        Rotate →
+            case items of
+                [ x, …rest ] →
+                    List.push (List.copy rest) x
+
+                [] →
+                    items
+
+
+view : List Int → Html Msg
+view items =
+    <main>
+        <button id="negate" onClick={Negate}>negate</button>
+        <button id="rotate" onClick={Rotate}>rotate</button>
+        <ul id="position">
+            <For each={items} keyed={False}>
+                {λx →
+                    if x > 0 then
+                        <><li>{x}</li><li>again</li></>
+                    else
+                        <></>
+                }
+            </For>
+        </ul>
+        <ol id="keyed">
+            <For each={items}>
+                {λx →
+                    if x > 0 then
+                        <><li>{x}</li><li>{x * 10}</li></>
+                    else
+                        <li>{x}</li>
+                }
+            </For>
+            <li>end</li>
+        </ol>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [ 1, -2, 3 ], update = update, view = view }

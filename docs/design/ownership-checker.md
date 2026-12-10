@@ -5326,6 +5326,10 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   `ConduitRowErrors` (a `For` as the arm of a branch: A5) and `SuspendingInit` (`Browser.programs`, which
   `browser-inline` has not: C3, under Q2). Where §20 and §31 say that these fixtures are built for
   `browser-tea`, read the twin.
+  *Amended 2026-12-10 (#2790, slice A5):* `ConduitMappedErrors` and `ConduitRowErrors` build on the
+  twin now that `browser-inline` compiles a `For` in markup held as a value and as the arm of a branch;
+  their own `platform/` is gone and their port-ledger lines with it, as for the 21 others. `SuspendingInit`
+  stays on `browser-tea` (C3).
 - **The scripts' dumps and checks** (`tests/records-lost.mjs`, `bench/ownership-everywhere.mjs`,
   `bench/ownership-roots.mjs`) run under `--ownership-everywhere`, where every chain enforces. They never needed
   a copying build. A program written for `browser-tea` is read on `browser-inline`: on 2026-12-10 every one of

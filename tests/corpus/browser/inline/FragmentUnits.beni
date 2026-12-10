@@ -1,0 +1,138 @@
+-- Units of several nodes (browser-inline.md §8.2, amended 2026-12-10, A5):
+-- a range of siblings from its first top-level node to its last, which the
+-- runtime moves, removes and replaces as one. Each shape is shown, changed
+-- and moved: rows that begin and end with a branch (a comment at each end),
+-- a row whose top level holds a `For`, a branch region whose arm is several
+-- nodes beside text, a list of blocks of several nodes, a `Maybe` of one,
+-- a slot whose kind switches between one node and several, a `fallback` of
+-- several nodes, and SVG rows of two elements. Every list keeps its neighbours in place.
+import Html exposing (Html)
+import Tea
+
+
+type alias Row =
+    name : String
+    hot : Bool
+    items : List String
+
+
+type alias Model =
+    rows : List Row
+    on : Bool
+    n : Int
+
+
+type Msg
+    = Heat
+    | Reverse
+    | DropFirst
+    | Add
+    | Flip
+    | Count
+
+
+pair : String → Html msg
+pair s = <><dt>{s}</dt><dd>{String.length s}</dd></>
+
+
+shape : Int → Html msg
+shape n = if n == 0 then <b>one</b> else <><i>two</i><i>{n}</i></>
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Heat →
+            { model
+                | rows =
+                    List.map model.rows λr →
+                        { r | hot = not r.hot, items = List.push (List.copy r.items) "x" }
+            }
+
+        Reverse →
+            { model | rows = List.reverse model.rows }
+
+        DropFirst →
+            { model | rows = List.drop model.rows 1 }
+
+        Add →
+            { model
+                | rows =
+                    List.push model.rows
+                        { name = "r${String.fromInt model.n}", hot = False, items = [] }
+                , n = model.n + 1
+            }
+
+        Flip →
+            { model | on = not model.on }
+
+        Count →
+            { model | n = model.n + 1 }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="heat" onClick={Heat}>heat</button>
+        <button id="reverse" onClick={Reverse}>reverse</button>
+        <button id="drop" onClick={DropFirst}>drop</button>
+        <button id="add" onClick={Add}>add</button>
+        <button id="flip" onClick={Flip}>flip</button>
+        <button id="count" onClick={Count}>count</button>
+        <div id="ends">
+            <For each={model.rows} keyed={.name}>
+                {λr →
+                    <>
+                        {if r.hot then <b>hot</b> else <i>cold</i>}
+                        <span>{r.name}</span>
+                        {if r.hot then <em>!</em> else <></>}
+                    </>
+                }
+            </For>
+            <hr />
+        </div>
+        <div id="groups">
+            <For each={model.rows} keyed={.name}>
+                {λr →
+                    <>
+                        <h3>{r.name}</h3>
+                        <For each={r.items} keyed={False}>{λi → <u>{i}</u>}</For>
+                    </>
+                }
+            </For>
+        </div>
+        <p id="region">
+            before {if model.on then <><b>on</b>{model.n}<i>!</i></> else <s>off</s>} after
+        </p>
+        <dl id="blocks">{List.map model.rows λr → pair r.name}</dl>
+        <p id="maybe">{if model.on then Just (pair "maybe") else Nothing}<br /></p>
+        <p id="kinds">{List.map [ model.n ] shape}</p>
+        <ul id="fallback">
+            <For each={model.rows} keyed={.name} fallback={<><li>no</li><li>rows</li></>}>
+                {λr → <li>{r.name}</li>}
+            </For>
+            <li>end</li>
+        </ul>
+        <svg viewBox="0 0 20 20">
+            <For each={model.rows} keyed={.name}>
+                {λr → <><line x2={if r.hot then "10" else "5"} /><text>{r.name}</text></>}
+            </For>
+        </svg>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                { rows =
+                    [ { name = "a", hot = False, items = [ "1" ] }
+                    , { name = "b", hot = True, items = [] }
+                    ]
+                , on = False
+                , n = 0
+                }
+        , update = update
+        , view = view
+        }

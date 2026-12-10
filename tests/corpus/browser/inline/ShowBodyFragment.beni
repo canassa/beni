@@ -1,0 +1,45 @@
+-- A `Show` whose body is a branch with an arm of two elements, once a limit
+-- of the compiler (`build/bad/inline/ShowBodyFragment/`): the arm is a unit
+-- of several nodes (browser-inline.md §8.2, amended 2026-12-10, A5). Its
+-- value grows past 1, which shows the two nodes, then goes, then comes back;
+-- the text after the `Show` keeps its place.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Grow
+    | Clear
+    | Reset
+
+
+update : Msg, Maybe Int → Maybe Int
+update msg shown =
+    case msg of
+        Grow →
+            Just (Maybe.withDefault shown 0 + 1)
+
+        Clear →
+            Nothing
+
+        Reset →
+            Just 1
+
+
+view : Maybe Int → Html Msg
+view shown =
+    <main>
+        <button id="grow" onClick={Grow}>grow</button>
+        <button id="clear" onClick={Clear}>clear</button>
+        <button id="reset" onClick={Reset}>reset</button>
+        <p>
+            <Show when={shown} keyed>
+                {λn → if n > 1 then <><b>{n}</b><i>{n}</i></> else <i>{n}</i>}
+            </Show>
+            after
+        </p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → Just 1, update = update, view = view }

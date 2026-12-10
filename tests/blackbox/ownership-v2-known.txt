@@ -2780,6 +2780,8 @@ platforms/browser WebSocket 217:13 #0 :: send <call> :: accepted :: absent  v1's
 tests/corpus/browser/dom/ClickModifiers Main 52:5 #0 :: entry <update> model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/dom/ControlledOptions.beni ControlledOptions 54:5 #0 :: entry ControlledOptions.update model.options :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/dom/EventWalk Main 60:8 #0 :: entry Main.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/ForAtEnds.beni ForAtEnds 75:8 #0 :: entry ForAtEnds.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/ForAtEndsDom.beni ForAtEndsDom 100:5 #0 :: entry ForAtEndsDom.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/dom/ForAtEnds.beni ForAtEnds 99:5 #0 :: entry ForAtEnds.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/dom/GroupedReads Main 140:5 #0 :: entry Main.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/dom/Keyed.beni Keyed 85:5 #0 :: entry Keyed.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
@@ -2941,6 +2943,7 @@ tests/corpus/browser/tea/TemplateMappedRows Main 55:5 #0 :: entry Main.update mo
 tests/corpus/browser/tea/TemplateOwnedRows Main 44:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TemplatePrimitiveRows.beni TemplatePrimitiveRows 39:8 #0 :: entry TemplatePrimitiveRows.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TemplateRowChoices Main 55:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TemplateRows Main 61:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TemplateRows Main 60:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TodoMVC.beni TodoMVC 365:5 #0 :: entry TodoMVC.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/TodoPage Main 454:5 #0 :: entry Main.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
@@ -9510,3 +9513,6 @@ tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root#Tree
 tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root#Tree.1[*]⟨Tree⟩#Tree.1 :: absent :: accepted  a demand v2 makes and v1 does not: v2 checks calls past v1's caps and through labels v1 holds pending (§2.11)
 tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root⟨Tree⟩⁺#Tree.1 :: accepted :: absent  a demand v1 makes and v2 does not: v2 judges the write at its own position (§2.11)
 tests/corpus/browser/inline/ComponentRowValues Main 42:8 #0 :: entry Main.update model.xs :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/ForRowFragment.beni ForRowFragment 49:8 #0 :: entry ForRowFragment.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/FragmentUnits.beni FragmentUnits 126:5 #0 :: entry FragmentUnits.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/FragmentView.beni FragmentView 47:8 #0 :: entry FragmentView.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none

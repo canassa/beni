@@ -1,0 +1,6 @@
+# Every arm switched: ranges replace one node, and back.
+click #negate
+click #negate
+# The keyed rows move with their ranges, the positional ones are rewritten.
+click #rotate
+click #rotate

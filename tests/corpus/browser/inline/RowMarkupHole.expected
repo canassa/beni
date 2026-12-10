@@ -1,0 +1,80 @@
+-- load
+<body>
+  <main>
+    <button id="rename">"rename"</button>
+    <button id="tick">"tick"</button>
+    <button id="reverse">"reverse"</button>
+    <ul>
+      <li>
+        "a"
+        <span>
+          <b>"open"</b>
+        </span>
+      </li>
+      <li>
+        "b"
+        <span>"done"</span>
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #rename
+<body>
+  <main>
+    <button id="rename">"rename"</button>
+    <button id="tick">"tick"</button>
+    <button id="reverse">"reverse"</button>
+    <ul>
+      <li>
+        "a!"
+        <span>
+          <b>"open"</b>
+        </span>
+      </li>
+      <li>
+        "b!"
+        <span>"done"</span>
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #tick
+<body>
+  <main>
+    <button id="rename">"rename"</button>
+    <button id="tick">"tick"</button>
+    <button id="reverse">"reverse"</button>
+    <ul>
+      <li>
+        "a!"
+        <span>"done"</span>
+      </li>
+      <li>
+        "b!"
+        <span>
+          <b>"open"</b>
+        </span>
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #reverse
+<body>
+  <main>
+    <button id="rename">"rename"</button>
+    <button id="tick">"tick"</button>
+    <button id="reverse">"reverse"</button>
+    <ul>
+      <li>
+        "b!"
+        <span>
+          <b>"open"</b>
+        </span>
+      </li>
+      <li>
+        "a!"
+        <span>"done"</span>
+      </li>
+    </ul>
+  </main>
+</body>

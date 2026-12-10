@@ -1,0 +1,5 @@
+# Each row's text value written in place, its key changed.
+click #rename
+# A branch whose arm is a value switches kinds.
+click #tick
+click #reverse
