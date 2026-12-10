@@ -2630,7 +2630,7 @@ tests/corpus/ownership/WriteExtents.beni [browser-inline] WriteExtents 29:7 #0 :
 tests/corpus/ownership/WriteExtents.beni [browser-inline] WriteExtents 47:33 #0 :: WriteExtents.keepThenCallback xs :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/ownership/core/GrowingCast.beni [node] GrowingCast 156:7 #0 :: List.push decoded :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/run/LetHelperJoinedMethod.beni LetHelperJoinedMethod 46:38 #0 :: ++ LetHelperJoinedMethod.u1 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
-tests/corpus/run/ListPersistence.beni ListPersistence 309:12 #0 :: ListPersistence.pushes <record>.list :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
+tests/corpus/run/ListPersistence.beni ListPersistence 311:12 #0 :: ListPersistence.pushes <record>.list :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/run/PhantomAliasUnifiesByExpansion.beni PhantomAliasUnifiesByExpansion 57:37 #0 :: ++ PhantomAliasUnifiesByExpansion.k :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/run/SchemaTypeConstructorArgument Main 65:14 #0 :: Main.update first.items :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/run/SchemaTypeConstructorArgument Main 66:13 #0 :: Main.update second.items :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
