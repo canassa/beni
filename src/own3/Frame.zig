@@ -3518,12 +3518,9 @@ fn indexWrite(f: *Frame, ws: []const Atom) Error!void {
     // most what the scan it replaces cost, so no budget moves toward a
     // limit (research report 145's review).
     try ix.sorted.appendSlice(f.gpa, ws);
-    std.mem.sort(Atom, ix.sorted.items, {}, struct {
-        fn lt(_: void, a: Atom, b: Atom) bool {
-            return a.root < b.root or (a.root == b.root and a.e < b.e);
-        }
-    }.lt);
     const xs = ix.sorted.items;
+    orderByKey(xs);
+    if (safety) for (xs[1..], xs[0 .. xs.len - 1]) |y, x| std.debug.assert(!keyLess({}, y, x));
     var i: usize = 0;
     while (i < xs.len) {
         var j = i;
@@ -3533,6 +3530,106 @@ fn indexWrite(f: *Frame, ws: []const Atom) Error!void {
     }
     ix.of = ws;
     ix.on = true;
+}
+
+/// The order of the index of a write: by root, then by entry.
+fn keyLess(_: void, a: Atom, b: Atom) bool {
+    return a.root < b.root or (a.root == b.root and a.e < b.e);
+}
+
+/// The fewest atoms of a run in reverse that `orderByKey` turns. The first
+/// step of the sort (`std.sort.block`) puts each group of 4 to 8 atoms in
+/// order, so a shorter run costs it little; a turn of a run of 8 or 9 atoms
+/// is near to no gain (the review of #2851).
+const turn_min = 8;
+
+/// Put `xs`, the atoms of a write, in the order of its index (`keyLess`),
+/// the atoms of one root and entry in the order they came: the list that a
+/// sort which keeps the order of equal atoms gives. First each run of
+/// `turn_min` atoms or more that come in the exact reverse (each before
+/// the one in front of it, so no two of one root and entry) is turned
+/// where it is. No two atoms of one root and entry change places by that,
+/// so the sort gives the same list after it, and it is left out where the
+/// list is in order by then. The writes of fibers that push onto one list
+/// of a cell come in reverse, newest first, whole or but for an atom or
+/// two, and the sort of them was three tenths of the instructions of such
+/// a walk (#2711): after the turns the list is in order, or a few rising
+/// runs that the sort joins. A list of short runs (a falling sequence
+/// mixed with the atoms of a few keys) is sorted as it came: turns of two
+/// or three atoms only add work to it.
+fn orderByKey(xs: []Atom) void {
+    var in_order = true;
+    var i: usize = 0;
+    while (i < xs.len) {
+        var j = i + 1;
+        while (j < xs.len and keyLess({}, xs[j], xs[j - 1])) j += 1;
+        if (j - i >= turn_min) {
+            std.mem.reverse(Atom, xs[i..j]);
+        } else if (j - i > 1) in_order = false;
+        // The least atom of a turned run, or a run's one atom, against the
+        // atom in front of it.
+        if (i != 0 and keyLess({}, xs[i], xs[i - 1])) in_order = false;
+        i = j;
+    }
+    if (!in_order) std.mem.sort(Atom, xs, {}, keyLess);
+}
+
+test "the atoms of a write are put in the order of its index as a stable sort puts them" {
+    // Each list gives the root and entry of its atoms. `path` numbers the
+    // atoms, so two atoms of one root and entry differ and their order
+    // shows.
+    const K = [2]u32;
+    const rev = struct {
+        /// `n` keys of root `r` in reverse: entries `n - 1` to 0.
+        fn keys(comptime n: u32, comptime r: u32) [n]K {
+            var out: [n]K = undefined;
+            for (&out, 0..) |*k, i| k.* = .{ r, n - 1 - @as(u32, @intCast(i)) };
+            return out;
+        }
+    }.keys;
+    const lists = comptime [_][]const []const K{
+        // Short lists: no run is turned.
+        &.{&.{ .{ 1, 0 }, .{ 1, 1 }, .{ 1, 1 }, .{ 2, 0 }, .{ 2, 5 } }}, // in order, two atoms of one key
+        &.{&.{ .{ 3, 2 }, .{ 3, 1 }, .{ 2, 9 }, .{ 2, 0 }, .{ 1, 4 } }}, // in reverse
+        &.{&.{ .{ 3, 2 }, .{ 3, 1 }, .{ 3, 1 }, .{ 2, 0 }, .{ 1, 4 } }}, // in reverse, but two atoms of one key
+        &.{&.{ .{ 2, 0 }, .{ 1, 0 }, .{ 3, 0 }, .{ 1, 0 }, .{ 2, 0 } }}, // no order
+        &.{&.{ .{ 1, 0 }, .{ 1, 0 } }},
+        &.{&.{.{ 1, 0 }}},
+        &.{&.{}},
+        // One run in reverse: of `turn_min` atoms, of one fewer, of more.
+        &.{&rev(8, 1)},
+        &.{&rev(7, 1)},
+        &.{&rev(12, 1)},
+        // In reverse but for one atom: at the end, at the start, with the
+        // key of an atom of the run.
+        &.{ &rev(9, 1), &.{.{ 1, 20 }} },
+        &.{ &rev(9, 1), &.{.{ 1, 4 }} },
+        &.{ &.{.{ 1, 4 }}, &rev(9, 1) },
+        &.{ &.{.{ 0, 0 }}, &rev(9, 1) },
+        // Two runs in reverse: in order when both are turned, and not; the
+        // second begins with the key that the first ends with; a long run
+        // and a short one.
+        &.{ &rev(8, 1), &rev(8, 2) },
+        &.{ &rev(8, 2), &rev(8, 1) },
+        &.{ &rev(9, 1), &rev(9, 1) },
+        &.{ &rev(8, 1), &.{ .{ 1, 0 }, .{ 0, 5 }, .{ 0, 4 } } },
+        &.{ &.{ .{ 3, 1 }, .{ 3, 0 } }, &rev(10, 2), &.{ .{ 2, 3 }, .{ 2, 3 } } },
+        // A falling sequence mixed with the atoms of two keys.
+        &.{&.{ .{ 9, 1 }, .{ 3, 0 }, .{ 8, 1 }, .{ 2, 0 }, .{ 7, 1 }, .{ 3, 0 }, .{ 6, 1 }, .{ 2, 0 }, .{ 5, 1 }, .{ 3, 0 } }},
+    };
+    for (lists) |parts| {
+        var got: [24]Atom = undefined;
+        var want: [24]Atom = undefined;
+        var n: usize = 0;
+        for (parts) |keys| for (keys) |k| {
+            got[n] = .{ .root = k[0], .path = @intCast(n), .e = k[1] };
+            want[n] = got[n];
+            n += 1;
+        };
+        std.mem.sort(Atom, want[0..n], {}, keyLess);
+        orderByKey(got[0..n]);
+        try std.testing.expectEqualSlices(Atom, want[0..n], got[0..n]);
+    }
 }
 
 /// Whether `w` is the write that `w_ix` indexes.
@@ -18599,6 +18696,38 @@ fn storedInParam(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
     }
     return false;
 }
+/// Whether the known function `code`, read at `use`, holds the answer of a
+/// function it is handed or captured, which its `answer` source `ls`
+/// names, somewhere other than its own answer: what its contract states of
+/// that answer (kernel §6 rule 2, *What the known function says of that
+/// answer*; #2881). It lets it escape at an entry that meets `ls.e`
+/// (`Fn.ans_escapes`), stores it in a cell (`storedInParam`) or hands it to
+/// a function that is judged at another use than this one (`handsSrcOn`):
+/// a holder that runs it, or a callee's `held` use, whose functions met the
+/// `top` use where they went into the value and were judged there, handed
+/// the default, so what they keep of the answer was named at no use the
+/// caller reads. Each cell the caller reads of that answer, off whatever
+/// function is there, escapes at the call. Before, only the store and the
+/// hand-on at a holder were read: a cell a known function makes at each run
+/// has its name only where the caller reads it through the answer, and its
+/// escape to a `Queue` was lost.
+fn answerHeldElsewhere(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
+    const lc = code.contract;
+    if (f.storedInParam(code, use, ls) or ((use.kind != .call or use.held != none) and handsSrcOn(f.m, lc, ls))) return true;
+    const lf = (if (ls.a < lc.arity) lc.fns[ls.a] else null) orelse return false;
+    return ansEscapesAt(f.m, lf, ls.e);
+}
+
+/// Whether the owner of `lf` lets entry `ae` of the function's answer
+/// escape: an escaped entry at it, above it or below it
+/// (`Fn.ans_escapes_at`; empty: every entry).
+fn ansEscapesAt(m: *Mod, lf: *const CMod.Fn, ae: u32) bool {
+    if (!lf.ans_escapes) return false;
+    const es = m.loc.layoutEntries(lf.layouts[lf.arity]);
+    if (lf.ans_escapes_at.len != es.len or ae >= es.len) return true;
+    for (lf.ans_escapes_at, es) |x, d| if (x and (m.loc.isPrefix(d.loc, es[ae].loc) or m.loc.isPrefix(es[ae].loc, d.loc))) return true;
+    return false;
+}
 
 /// Whether contract `lc` hands what its answer source `ls` names (a cell it
 /// made, or the answer of a function it is handed or captured) to a
@@ -18844,6 +18973,21 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
         return f.lostAnswer(level, st);
     }
     if (src.kind == .held) return f.answerOfHeld(level, src, st, depth);
+    // An own function parameter of the known function at an inner use: the
+    // function its holder hands it there, as the caller reads that answer
+    // through the known function's own answer (`handedAnswer`), so one cell
+    // has one name wherever it is read (kernel §6 rule 2, *What the known
+    // function says of that answer*; #2881). Before, the answer here was the
+    // lost one, which holds no cell a function the holder knows makes: a
+    // callback that handed what `k` answered to its other function
+    // parameter, which keeps it, escaped no cell the caller read.
+    if (level.kind == .inner and src.a < level.own and src.a < level.c.arity) {
+        const up = f.upOf(level) orelse return f.lostAnswer(level, st);
+        const code = up.code orelse return f.lostAnswer(level, st);
+        if (code.id() != level.holder or code.contract != level.c) return f.lostAnswer(level, st);
+        const lf = level.c.fns[src.a] orelse return f.lostAnswer(level, st);
+        return f.handedAnswer(up, code, src.a, lf, src.e, st, depth + 1);
+    }
     // Another function of the same holder.
     if (src.a >= level.args.len or src.a >= level.c.arity or (level.kind == .inner and src.a < level.own)) return f.lostAnswer(level, st);
     const fnc = level.c.fns[src.a] orelse return f.lostAnswer(level, st);
@@ -19438,7 +19582,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // kernel §13 item 9): the answer of a function it is handed
                 // or captured, stored and answered.
                 const ans_start: u32 = @intCast(f.atoms.items.len);
-                const stored = f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(f.m, lc, ls));
+                const stored = f.answerHeldElsewhere(code, use, ls);
                 // The answer of a function that the holder hands it (kernel
                 // §6 rule 2, *A function held in a value*).
                 if (ls.a < code.own_params and ls.a < lc.arity) {
