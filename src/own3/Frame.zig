@@ -653,6 +653,10 @@ slot_lost: bool = false,
 atoms_mark: u32 = 0,
 held_peak: [held_emptied.len]u32 = @splat(0),
 held_trim: [held_trimmed.len]u32 = @splat(0),
+/// The values of no arm and no part since the last count of them (`node`),
+/// and the atoms in the lists of the frame's answers (`heldBase`).
+held_plain_n: u32 = 0,
+answers_base: u32 = 0,
 /// Safe builds: the length that each store counted at the test before
 /// (`heldGrew`).
 held_last: if (safety) [quiet_parts.len]u32 else void = if (safety) @splat(0) else {},
@@ -1101,6 +1105,11 @@ const held_plain = 4096;
 /// nothing is counted and nothing is tested (`Loc.Table.no_fill`).
 fn heldNew(f: *Frame, bytes: usize) void {
     const m = f.m;
+    // A source that made nothing counts nothing and marks nothing: the run
+    // of an entry of a new root is empty, and the count for each of the
+    // 2 000 entries of each of 1 000 roots cost 6.8 % of that walk (the
+    // adversarial review of #2847).
+    if (bytes == 0) return;
     if (m.loc.no_fill != 0) return;
     // The list of atoms holds the atoms of a step too: it counts at the
     // largest length it has where the frame makes something, which is the
@@ -1130,6 +1139,15 @@ fn heldLen(f: *const Frame, comptime name: []const u8, len: usize) usize {
         if (comptime std.mem.eql(u8, name, e)) return f.held_trim[k];
     }
     return len;
+}
+
+/// `n` atoms that an answer of a function parameter was handed
+/// (`Answer.base`): they are in a list behind the answer, which no store
+/// of `quiet_parts` holds, so the frame counts them by itself.
+fn heldBase(f: *Frame, n: usize) void {
+    if (f.m.loc.no_fill != 0) return;
+    f.answers_base += @intCast(n);
+    f.heldNew(atom_bytes * n);
 }
 
 /// A step is about to empty one of the stores of `held_emptied`: each of
@@ -1199,10 +1217,11 @@ fn heldBytes(f: *const Frame) u64 {
 
 /// The bytes of this frame alone: each element of each store of
 /// `quiet_parts` at its size of `held_sizes`, its list of atoms at the
-/// mark of `heldNew`, and its two columns of the instructions
-/// (`ensureParents`), 4 bytes an element.
+/// mark of `heldNew`, the atoms that its answers were handed (`heldBase`),
+/// and its two columns of the instructions (`ensureParents`), 4 bytes an
+/// element.
 fn heldOwn(f: *const Frame) u64 {
-    var n: u64 = @as(u64, f.atoms_mark) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len);
+    var n: u64 = (@as(u64, f.atoms_mark) + f.answers_base) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len);
     const parts = f.quietParts();
     inline for (quiet_parts, 0..) |name, i| n += @as(u64, f.heldLen(name, parts[i])) * held_sizes[i];
     return n;
@@ -1315,11 +1334,15 @@ fn node(f: *Frame, n: Node) Error!Val {
         // each): counted where it is made.
         .join => f.heldNew(heldSize("nodes") + heldSize("kids") * 2 * @as(usize, n.b)),
         .built, .unknown => f.heldNew(heldSize("nodes") + heldSize("kids") * @as(usize, n.b)),
-        // A value of no arm and no part: counted at each `held_plain` of
-        // them. The counter at each one cost 19 instructions, 6.8 % of a
-        // walk that makes a part for each of the 2 000 locations of 1 000
-        // roots.
-        .none, .outside, .fnref, .ref, .closure, .later => if (f.nodes.items.len % held_plain == 0) f.heldNew(held_plain * heldSize("nodes")),
+        // A value of no arm and no part: an add and a compare for each,
+        // and the count for each `held_plain` of them.
+        .none, .outside, .fnref, .ref, .closure, .later => {
+            f.held_plain_n += 1;
+            if (f.held_plain_n == held_plain) {
+                f.held_plain_n = 0;
+                f.heldNew(held_plain * heldSize("nodes"));
+            }
+        },
     }
     return @intCast(f.nodes.items.len - 1);
 }
@@ -18233,7 +18256,10 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
     const base = &f.answers.items[ai].base;
     if (for (base.items) |b| {
         if (atomEql(b, self)) break false;
-    } else true) try base.append(f.gpa, self);
+    } else true) {
+        try base.append(f.gpa, self);
+        f.heldBase(1);
+    }
     const root_id = f.answers.items[ai].root;
     const ar = f.roots.items[root_id];
     const dr = f.drafts.items[di];
@@ -19200,6 +19226,7 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
     }
     const ai = try f.answerRoot(di, point);
     for (w..end) |i| try f.answers.items[ai].base.append(f.gpa, f.atoms.items[i]);
+    f.heldBase(end - w);
     if (dup) f.drafts.items[di].free[slot] = false;
     // Could the function write here: the check of a write, with no line.
     try f.demand(w, .{ .point = point, .op = .supply, .kind = if (send_callee != none) .send else .writer, .callee_inst = send_callee, .base_inst = send_base, .others = others, .arg = arg, .se = se, .draft = di, .slot = slot, .skip = f.answers.items[ai].root, .send = send_callee != none, .dup = dup and send_callee != none });
@@ -19225,6 +19252,7 @@ fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!
     try f.giveAtoms(di, slot, w, end);
     const ai = try f.answerRoot(di, point);
     try f.answers.items[ai].base.appendSlice(f.gpa, f.atoms.items[w..end]);
+    f.heldBase(end - w);
     f.atoms.shrinkRetainingCapacity(w);
 }
 
@@ -19546,6 +19574,7 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
     for (vals) |v| try f.readAll(v, inst);
     const ai = try f.answerRoot(di, inst);
     try f.answers.items[ai].base.append(f.gpa, .{ .root = root, .path = f.roots.items[root].path, .e = if (held == none) 0 else held });
+    f.heldBase(1);
     return f.rootVal(f.answers.items[ai].root);
 }
 
