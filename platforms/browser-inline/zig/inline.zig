@@ -192,6 +192,16 @@ pub const lowering: m.Lowering = .{
         // parsed inside an `<svg>` or a `<math>`, the node its child.
         .{ .name = "foreignTemplate", .arity = 1 },
         .{ .name = "foreignClone", .arity = 1 },
+        // Units of several nodes (§8.2, amended 2026-12-10, A5): `(html,
+        // wrapped)` a unit's fragment template, `(holder)` a block kind's
+        // clone of it, and `(root, fragment)` a `view` of several top-level
+        // nodes put at the mount node.
+        .{ .name = "fragmentTemplate", .arity = 2 },
+        .{ .name = "fragmentClone", .arity = 1 },
+        .{ .name = "mountAll", .arity = 2 },
+        // `(u, parent, before)`: a unit of several nodes' `x`, which moves,
+        // removes or searches its range; only such a unit names it.
+        .{ .name = "nodesRange", .arity = 3 },
     },
     .module = module,
     .root = root,
@@ -288,11 +298,22 @@ fn root(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index) m.Error!m.Expr
     const r = tree.root(index);
     if (r.kind != .expression) return later(cx, r.node, "markup held as a value here");
     var top = r.node;
-    while (tree.kind(top) == .fragment) {
-        const children = tree.childrenOf(tree.fragment(top).children);
-        if (children.len == 0) return js.call(try js.name(try cx.runtime("valueNone")), &.{});
-        if (children.len != 1) return later(cx, top, "markup of more than one node held as a value");
-        top = children[0];
+    if (tree.kind(top) == .fragment) {
+        var nodes: std.ArrayList(m.Node.Index) = .empty;
+        try flatten(cx.arena, tree, top, &nodes);
+        if (nodes.items.len == 0) return js.call(try js.name(try cx.runtime("valueNone")), &.{});
+        const one = nodes.items.len == 1 and switch (tree.kind(nodes.items[0])) {
+            .element, .text, .component => true,
+            else => false,
+        };
+        if (!one) {
+            // A unit of several nodes, or of one that is not written in
+            // place: a block of a kind of its own (§8.2, amended
+            // 2026-12-10, *A unit of several nodes*).
+            var page: Page = .{ .cx = cx, .tree = tree, .p = &no_program, .index = index, .block = true };
+            return page.blockValue(index, .{ .nodes = nodes.items });
+        }
+        top = nodes.items[0];
     }
     switch (tree.kind(top)) {
         .element => {},
@@ -303,7 +324,7 @@ fn root(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index) m.Error!m.Expr
         else => return later(cx, top, "this markup held as a value"),
     }
     var page: Page = .{ .cx = cx, .tree = tree, .p = &no_program, .index = index, .block = true };
-    return page.blockValue(index, top);
+    return page.blockValue(index, .{ .element = top });
 }
 
 /// A markup value whose top node is a component (§8.4, amended 2026-12-10,
@@ -403,6 +424,19 @@ fn program(cx: *m.Context, tree: *const m.Tree, p: *const m.Program) m.Error!m.E
     }
     var page: Page = .{ .cx = cx, .tree = tree, .p = p, .index = index };
     try page.ctxs.append(cx.arena, .{ .parent = null, .node = .none, .arm = 0, .root = index });
+    // A `view` of several top-level nodes, or of one `For` or `Show` (§8.2,
+    // amended 2026-12-10, *A unit of several nodes*).
+    if (tree.kind(r.node) == .fragment) {
+        var nodes: std.ArrayList(m.Node.Index) = .empty;
+        try flatten(cx.arena, tree, r.node, &nodes);
+        const several = nodes.items.len > 1 or (nodes.items.len == 1 and (tree.kind(nodes.items[0]) == .for_ or tree.kind(nodes.items[0]) == .show));
+        if (several) {
+            if (cx.build.prerender != .none) return later(cx, r.node, "a `view` of several top-level nodes on a page that prerenders");
+            page.multi_top = true;
+            page.top_nodes = try page.topLevel(nodes.items, .{});
+            return page.mount(r.node);
+        }
+    }
     page.top_nodes = try page.markup(r.node, .{}, 0, true);
     if (cx.build.prerender == .tree) return page.render(r.node);
     return page.mount(r.node);
@@ -1225,6 +1259,11 @@ const RowPlan = struct {
     /// node is the wrapper's child (§8.2, amended 2026-12-10, *SVG and
     /// MathML*).
     wrapped: bool = false,
+    /// A unit of several nodes (§8.2, amended 2026-12-10, *A unit of
+    /// several nodes*): its template is a fragment, every element of it is
+    /// numbered, `null` names no element but the unit's top level, and an
+    /// instance is the range from its first top-level node to its last.
+    fragment: bool = false,
 
     const Named = struct { root: ?m.Root.Index };
 };
@@ -1370,6 +1409,62 @@ fn listEntries(pg: *Page, n: m.Node.Index, it: m.Item, out: *std.ArrayList(u8)) 
     return changing.items;
 }
 
+/// The top of a unit whose markup is node `n` (§8.2, amended 2026-12-10, *A
+/// unit of several nodes*): its one element, or the nodes of a fragment of
+/// several, a fragment among them read as its children, as HTML reads it,
+/// or the one node of markup that is a `For`, a text, a hole or a component.
+/// Null for `<></>` and for any other markup.
+const UnitTop = union(enum) { element: m.Node.Index, nodes: []const m.Node.Index };
+
+fn unitTop(a: std.mem.Allocator, tree: *const m.Tree, n: m.Node.Index) m.Error!?UnitTop {
+    switch (tree.kind(n)) {
+        .element => return .{ .element = n },
+        .fragment => {
+            var list: std.ArrayList(m.Node.Index) = .empty;
+            try flatten(a, tree, n, &list);
+            if (list.items.len == 0) return null;
+            if (list.items.len == 1 and tree.kind(list.items[0]) == .element) return .{ .element = list.items[0] };
+            return .{ .nodes = list.items };
+        },
+        // Markup whose one node is a `For`, a text, a hole or a component:
+        // a unit of that one node, between comments where it may change.
+        .for_, .text, .hole, .component => return .{ .nodes = try a.dupe(m.Node.Index, &.{n}) },
+        else => return null,
+    }
+}
+
+/// The children of fragment `n`, each fragment among them read as its own.
+fn flatten(a: std.mem.Allocator, tree: *const m.Tree, n: m.Node.Index, out: *std.ArrayList(m.Node.Index)) m.Error!void {
+    for (tree.childrenOf(tree.fragment(n).children)) |child| {
+        if (tree.kind(child) == .fragment) try flatten(a, tree, child, out) else try out.append(a, child);
+    }
+}
+
+/// The scope a value parsed alone stands in, at a root (`boundary.md` §9.9
+/// (d)): its top element's declaration's namespace, or, for a unit of
+/// several nodes, its first element's (§8.2, amended 2026-12-10).
+fn rootScope(tree: *const m.Tree, top: UnitTop) parser.Scope {
+    const first: ?m.Node.Index = switch (top) {
+        .element => |n| n,
+        .nodes => |nodes| for (nodes) |n| {
+            if (tree.kind(n) == .element) break n;
+        } else null,
+    };
+    const e = first orelse return parser.Scope.root(.html);
+    return parser.Scope.root(namespaceOf(tree.elementFacts(tree.element(e).row).namespace));
+}
+
+/// Whether node `n`, at a unit's top level, is not one the unit writes in
+/// place: what a `For`, a region, a value or a `Show` shows changes, so a
+/// unit of several nodes that begins or ends with one has a comment there.
+fn dynamicChild(tree: *const m.Tree, n: m.Node.Index) bool {
+    return switch (tree.kind(n)) {
+        .for_, .show, .component => true,
+        .hole => !textHole(tree.hole(n).kind),
+        else => false,
+    };
+}
+
 /// The walk of one row's markup (`RowBuild.plan`): what §9's simple form
 /// compiles, and the refusals of everything else, each class 1 (§5).
 const RowBuild = struct {
@@ -1390,6 +1485,10 @@ const RowBuild = struct {
     under_control: u32 = 0,
     events: bool = false,
     stateful: bool = false,
+    /// The unit is one of several nodes: an op of target `null` stands at
+    /// its top level, where what ends the unit wants a comment (§8.2,
+    /// amended 2026-12-10).
+    fragment: bool = false,
 
     /// `For` `n`'s row, planned; `scope` is its parent element's. Its
     /// `fallback` is planned apart: by `forChild` for the page's, by
@@ -1403,8 +1502,8 @@ const RowBuild = struct {
         if (row.kind == .function) return namedRow(pg, n, scope, "a `For`", true);
         if (row.kind != .markup) return valueRow(pg, n);
         const top = tree.root(row.body).node;
-        if (tree.kind(top) != .element) return later(cx, top, "a `For` row that is not one element");
-        return unit(pg, top, scope, true);
+        const ut = try unitTop(pg.a(), tree, top) orelse return later(cx, top, "a `For` row that is `<></>` or not markup");
+        return unitOf(pg, ut, scope, true);
     }
 
     /// The row of `For` or `Show` `n` (`what`) whose row function is a
@@ -1432,8 +1531,8 @@ const RowBuild = struct {
         defer cx.programInlineLeave();
         if (callee.root) |r| {
             const top = tree.root(r).node;
-            if (tree.kind(top) != .element) return if (for_) valueRow(pg, n) else later(cx, n, not_one);
-            const p = try unit(pg, top, scope, arm);
+            const ut = try unitTop(pg.a(), tree, top) orelse return if (for_) valueRow(pg, n) else later(cx, n, not_one);
+            const p = try unitOf(pg, ut, scope, arm);
             const q = try pg.a().create(RowPlan);
             q.* = p.*;
             q.named = .{ .root = r };
@@ -1481,11 +1580,14 @@ const RowBuild = struct {
                 .value => if (arm.never) continue else return later(cx, n, not_when),
             };
             const top = tree.root(r).node;
-            if (arm.what == .markup and tree.kind(top) == .fragment and tree.fragment(top).children.len == 0) continue;
-            if (tree.kind(top) != .element) return later(cx, n, not_when);
+            // One element, or several nodes (§8.2, amended 2026-12-10).
+            const ut = (try unitTop(pg.a(), tree, top)) orelse {
+                if (arm.what == .markup and tree.kind(top) == .fragment) continue;
+                return later(cx, n, not_when);
+            };
             _ = try cx.programBranchEnter(null, n, @intCast(k), false, null);
             defer cx.programInlineLeave();
-            const unit_plan = try unit(pg, top, scope, true);
+            const unit_plan = try unitOf(pg, ut, scope, true);
             out.* = .{ .plan = unit_plan, .root = r, .call = arm.what == .call };
             events = events or unit_plan.events;
             stateful = stateful or unit_plan.stateful;
@@ -1533,6 +1635,125 @@ const RowBuild = struct {
         } else false;
         const p = try pg.a().create(RowPlan);
         p.* = .{ .html = out.items, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null };
+        return p;
+    }
+
+    /// The unit `top` is, in `scope`: one element's, or one of several
+    /// nodes (§8.2, amended 2026-12-10, *A unit of several nodes*).
+    fn unitOf(pg: *Page, top: UnitTop, scope: parser.Scope, arm: bool) m.Error!*const RowPlan {
+        return switch (top) {
+            .element => |n| unit(pg, n, scope, arm),
+            .nodes => |nodes| fragmentUnit(pg, nodes, scope, arm),
+        };
+    }
+
+    /// The unit of several nodes whose top-level nodes are `nodes`, in
+    /// `scope` (§8.2, amended 2026-12-10, *A unit of several nodes*): every
+    /// element of it numbered, its texts and holes as an element's children
+    /// are, a `For`, a region or a value at its top level standing before
+    /// the node after it or a comment of its own, and a comment first when
+    /// its first node is one of those, so that both its ends are nodes it
+    /// writes in place.
+    fn fragmentUnit(pg: *Page, nodes: []const m.Node.Index, scope: parser.Scope, arm: bool) m.Error!*const RowPlan {
+        const tree = pg.tree;
+        const cx = pg.cx;
+        var b: RowBuild = .{ .pg = pg, .arm = arm, .fragment = true };
+        const mixed = for (nodes) |child| {
+            if (tree.kind(child) == .hole and textHole(tree.hole(child).kind)) break true;
+        } else false;
+        if (mixed and parser.movesText(scope.parent)) return cx.report(nodes[0], "the parser moves text written here out of the table");
+        var pending: std.ArrayList(usize) = .empty;
+        var out: std.ArrayList(Html) = .empty;
+        if (dynamicChild(tree, nodes[0])) {
+            try b.markers.append(pg.a(), .{ .parent = null, .index = 0 });
+            try out.append(pg.a(), .{ .kind = .marker, .name = "" });
+        }
+        for (nodes, 0..) |child, ci| switch (tree.kind(child)) {
+            .for_ => {
+                // Before the element after it, or before a comment of its own:
+                // the unit has no end of its own to stand at.
+                const before_marker = ci + 1 == nodes.len or tree.kind(nodes[ci + 1]) != .element;
+                const p = try plan(pg, child, scope);
+                try b.ops.append(pg.a(), .{ .target = null, .what = .{ .rows = .{ .node = child, .plan = p, .end = if (before_marker) null else b.count, .fallback = try b.fallback(child, scope) } } });
+                b.events = b.events or p.events;
+                b.stateful = b.stateful or p.stateful;
+                if (before_marker) b.marker_wanted = b.ops.items.len - 1;
+                try b.placeMarker(null, child, "", nodes, &out, &pending);
+            },
+            .text => {
+                if (parser.movesText(scope.parent)) return cx.report(child, "the parser moves text written here out of the table");
+                if (mixed) {
+                    try pending.append(pg.a(), b.ops.items.len);
+                    try b.ops.append(pg.a(), .{ .target = null, .what = .{ .child_text = .{ .anchor = null, .slot = 0, .value = null, .text = tree.string(tree.text(child).text), .number = false } } });
+                    continue;
+                }
+                var text: std.ArrayList(u8) = .empty;
+                try escapeText(pg.a(), &text, tree.string(tree.text(child).text));
+                try out.append(pg.a(), .{ .kind = .text, .name = text.items });
+            },
+            .element => {
+                const el = try b.element(child, scope, false);
+                for (pending.items) |i| b.ops.items[i].what.child_text.anchor = el.target;
+                pending.clearRetainingCapacity();
+                try out.append(pg.a(), el);
+            },
+            .hole => {
+                const h = tree.hole(child);
+                if (!textHole(h.kind)) {
+                    if (!b.arm or pg.block) {
+                        try b.value(child, null, nodes, ci);
+                    } else try b.region(child, null, nodes, ci, scope);
+                    try b.placeMarker(null, child, "", nodes, &out, &pending);
+                    continue;
+                }
+                try pending.append(pg.a(), b.ops.items.len);
+                try b.ops.append(pg.a(), .{ .target = null, .what = .{ .child_text = .{ .anchor = null, .slot = b.texts, .value = h.value, .text = "", .number = h.kind == .text_number or h.kind == .text_bool } } });
+                b.texts += 1;
+            },
+            .component => {
+                if (pg.block) return later(cx, child, "a component in markup held as a value");
+                try b.value(child, null, nodes, ci);
+                try b.placeMarker(null, child, "", nodes, &out, &pending);
+            },
+            .show => return later(cx, child, "a `Show` at the top level of markup of several nodes"),
+            else => return later(cx, child, "this markup in markup of several nodes"),
+        };
+        // The namespace the unit is parsed in, as one element's (`unit`):
+        // the place's, or, at an HTML place, the one its SVG or MathML
+        // elements other than `<svg>` and `<math>` need, which an HTML
+        // element beside them would break out of.
+        var foreign: ?parser.Namespace = null;
+        var plain = false;
+        for (out.items) |x| {
+            if (x.kind != .element) continue;
+            if (x.ns == .html or std.mem.eql(u8, x.name, "svg") or std.mem.eql(u8, x.name, "math")) {
+                plain = true;
+            } else if (foreign != null and foreign.? != x.ns) {
+                return later(cx, nodes[0], "markup of several nodes that mixes SVG and MathML elements");
+            } else foreign = x.ns;
+        }
+        if (foreign != null and plain and !scope.svg and !scope.math) return later(cx, nodes[0], "markup of several nodes that mixes HTML elements with SVG or MathML elements other than `<svg>` and `<math>`");
+        const placed: parser.Namespace = if (scope.svg) .svg else if (scope.math) .mathml else foreign orelse .html;
+        const wrapper: ?[]const u8 = switch (placed) {
+            .html => null,
+            .svg => "svg",
+            .mathml => "math",
+        };
+        var html: std.ArrayList(u8) = .empty;
+        if (wrapper) |w| try html.print(pg.a(), "<{s}>", .{w});
+        try serialise(pg.a(), &html, out.items, null, true);
+        const elements = for (b.ops.items) |op| {
+            if (op.target != null) break true;
+            switch (op.what) {
+                .child_text => |x| if (x.anchor != null) break true,
+                .rows => |x| if (x.end != null) break true,
+                .region => |x| if (x.end != null) break true,
+                .value => |x| if (x.end != null) break true,
+                else => {},
+            }
+        } else false;
+        const p = try pg.a().create(RowPlan);
+        p.* = .{ .html = html.items, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null, .fragment = true };
         return p;
     }
 
@@ -1749,13 +1970,22 @@ const RowBuild = struct {
                 return later(cx, n, not_when);
             };
         };
+        // A branch with an arm that is markup computed at run time is a
+        // value of the unit, as at the page's own hole (`Page.when`; §8.2,
+        // amended 2026-12-10, A5: a hole of markup in a `For`'s row).
+        if (inPlaceRoot(br) == null) {
+            if (helper) cx.programInlineLeave();
+            return b.value(n, target, children, ci);
+        }
         defer if (helper) cx.programInlineLeave();
         if (b.under_control != 0) return later(cx, n, "a branch inside a control whose value changes");
         if (br.selector_effect) return later(cx, n, "a branch whose choice of arm may have an effect, which `browser-tea` evaluates at every render,");
         // Before the element after it, at its element's end, or before an
         // empty comment of its own when anything else follows it (§9,
         // amended 2026-11-24).
-        const before_marker = ci + 1 != children.len and tree.kind(children[ci + 1]) != .element;
+        // At the top level of a unit of several nodes, the end too: the unit
+        // has no end of its own to stand at (§8.2, amended 2026-12-10).
+        const before_marker = (ci + 1 != children.len and tree.kind(children[ci + 1]) != .element) or (ci + 1 == children.len and target == null and b.fragment);
         const end: ?u32 = if (ci + 1 == children.len or before_marker) null else b.count;
         const arms = try pg.a().alloc(?RegionUse.Arm, br.arms.len);
         var any = false;
@@ -1769,11 +1999,14 @@ const RowBuild = struct {
                 .value => if (arm.never) continue else return later(cx, n, not_when),
             };
             const top = tree.root(r).node;
-            if (arm.what == .markup and tree.kind(top) == .fragment and tree.fragment(top).children.len == 0) continue;
-            if (tree.kind(top) != .element) return later(cx, n, not_when);
+            // One element, or several nodes (§8.2, amended 2026-12-10).
+            const ut = (try unitTop(pg.a(), tree, top)) orelse {
+                if (arm.what == .markup and tree.kind(top) == .fragment) continue;
+                return later(cx, n, not_when);
+            };
             _ = try cx.programBranchEnter(null, n, @intCast(k), false, null);
             defer cx.programInlineLeave();
-            const unit_plan = try unit(pg, top, scope, true);
+            const unit_plan = try unitOf(pg, ut, scope, true);
             out.* = .{ .plan = unit_plan, .root = r, .call = arm.what == .call };
             any = true;
             b.events = b.events or unit_plan.events;
@@ -1795,7 +2028,9 @@ const RowBuild = struct {
         const pg = b.pg;
         const tree = pg.tree;
         if (b.under_control != 0) return later(pg.cx, n, "markup held as a value inside a control whose value changes");
-        const before_marker = ci + 1 != children.len and tree.kind(children[ci + 1]) != .element;
+        // At the top level of a unit of several nodes, the end too (§8.2,
+        // amended 2026-12-10).
+        const before_marker = (ci + 1 != children.len and tree.kind(children[ci + 1]) != .element) or (ci + 1 == children.len and target == null and b.fragment);
         const end: ?u32 = if (ci + 1 == children.len or before_marker) null else b.count;
         try b.ops.append(pg.a(), .{ .target = target, .what = .{ .value = .{ .node = n, .end = end, .slot = b.regions } } });
         if (before_marker) b.marker_wanted = b.ops.items.len - 1;
@@ -2144,6 +2379,13 @@ const Page = struct {
     /// The `For`s whose rows are value rows (`RowBuild.valueRow`): a named
     /// row function of one is evaluated where the `For` stands.
     value_rows: std.ArrayList(m.Node.Index) = .empty,
+    /// The `view` is several top-level nodes (§8.2, amended 2026-12-10, *A
+    /// unit of several nodes*): every element of it is numbered, `null` names
+    /// the mount node, and the page's string is parsed into the fragment
+    /// `frag`, whose comments are found and texts made before `mountAll`
+    /// puts it at the mount node.
+    multi_top: bool = false,
+    frag: ?m.Name = null,
 
     fn a(pg: *Page) std.mem.Allocator {
         return pg.cx.arena;
@@ -2176,15 +2418,25 @@ const Page = struct {
     /// wires its events to the dispatcher it is handed, and `s`, which writes
     /// the block's values `v` into an instance — and its values, evaluated
     /// where the markup is, in the order `s` reads them.
-    fn blockValue(pg: *Page, index: m.Root.Index, top: m.Node.Index) m.Error!m.Expr {
+    /// A block kind's template holder, `{ h }`, which `valueClone` parses at
+    /// the first clone; `{ h, w }` for a unit of several nodes, `w` whether
+    /// it is wrapped (`fragmentClone`; §8.2, amended 2026-12-10).
+    fn holder(pg: *Page, p: *const RowPlan) m.Error!m.Expr {
+        const js = pg.cx.js;
+        if (!p.fragment) return js.object(&.{.{ .key = "h", .value = try js.string(p.html) }});
+        return js.object(&.{ .{ .key = "h", .value = try js.string(p.html) }, .{ .key = "w", .value = try js.literal(if (p.wrapped) .true else .false) } });
+    }
+
+    fn blockValue(pg: *Page, index: m.Root.Index, top: UnitTop) m.Error!m.Expr {
         const cx = pg.cx;
         const js = cx.js;
         const r = pg.tree.root(index);
         pg.block_v = try cx.fresh("v");
         pg.block_d = try cx.fresh("dispatch");
         // A value is parsed alone, at a root: its top element is in its
-        // declaration's namespace (boundary.md §9.9 (d)).
-        const unit_plan = try RowBuild.unit(pg, top, parser.Scope.root(namespaceOf(pg.tree.elementFacts(pg.tree.element(top).row).namespace)), false);
+        // declaration's namespace (boundary.md §9.9 (d)); a unit of several
+        // nodes in its first element's (§8.2, amended 2026-12-10).
+        const unit_plan = try RowBuild.unitOf(pg, top, rootScope(pg.tree, top), false);
         // `s`, written whether or not the kind is hoisted yet: it says in
         // which order the block's values are read.
         const st = try js.block();
@@ -2192,7 +2444,7 @@ const Page = struct {
         try pg.setRow(st, row, unit_plan, try pg.noPicks(unit_plan));
         const hint = try std.fmt.allocPrint(pg.a(), "kind{d}", .{@backingInt(index)});
         const kind = cx.hoisted(hint) orelse kind: {
-            const template = try cx.hoist("template", try js.object(&.{.{ .key = "h", .value = try js.string(unit_plan.html) }}));
+            const template = try cx.hoist("template", try pg.holder(unit_plan));
             const make = try pg.makeRow(unit_plan, template);
             break :kind try cx.hoist(hint, try js.object(&.{
                 .{ .key = "m", .value = make },
@@ -2285,21 +2537,27 @@ const Page = struct {
         if (croot) |r| try cx.rootValues(blk, r, try pg.componentReads(n));
         const nodes = tree.childrenOf(c.children_nodes);
         if (nodes.len == 0) return cx.componentCall(n, null);
-        if (nodes.len != 1) return later(cx, n, "children of a component that are more than one node");
         const top = nodes[0];
-        const children: m.Expr = switch (tree.kind(top)) {
+        // Children of several nodes are a block of a kind of their own, a
+        // unit of several nodes (§8.2, amended 2026-12-10).
+        var flat: std.ArrayList(m.Node.Index) = .empty;
+        for (nodes) |x| if (tree.kind(x) == .fragment) try flatten(pg.a(), tree, x, &flat) else try flat.append(pg.a(), x);
+        const several = nodes.len != 1 or tree.kind(top) == .fragment;
+        const children: m.Expr = switch (if (several) @as(@TypeOf(tree.kind(top)), .fragment) else tree.kind(top)) {
             .text => try js.call(try js.name(try cx.runtime("valueText")), &.{try js.string(tree.string(tree.text(top).text))}),
-            .element => children: {
+            .element, .fragment => children: {
+                if (several and flat.items.len == 0) break :children try js.call(try js.name(try cx.runtime("valueNone")), &.{});
+                const ut: UnitTop = if (flat.items.len == 1 and tree.kind(flat.items[0]) == .element) .{ .element = flat.items[0] } else .{ .nodes = flat.items };
                 var sub: Page = .{ .cx = cx, .tree = tree, .p = &no_program, .index = pg.index, .block = true };
                 sub.block_v = try cx.fresh("v");
                 sub.block_d = try cx.fresh("dispatch");
-                const unit_plan = try RowBuild.unit(&sub, top, parser.Scope.root(namespaceOf(tree.elementFacts(tree.element(top).row).namespace)), false);
+                const unit_plan = try RowBuild.unitOf(&sub, ut, rootScope(tree, ut), false);
                 const st = try js.block();
                 const row = try cx.fresh("row");
                 try sub.setRow(st, row, unit_plan, try sub.noPicks(unit_plan));
                 const hint = try std.fmt.allocPrint(pg.a(), "kind{d}c{d}", .{ @backingInt(pg.index), @backingInt(top) });
                 const kind = cx.hoisted(hint) orelse kind: {
-                    const template = try cx.hoist("template", try js.object(&.{.{ .key = "h", .value = try js.string(unit_plan.html) }}));
+                    const template = try cx.hoist("template", try sub.holder(unit_plan));
                     const make = try sub.makeRow(unit_plan, template);
                     break :kind try cx.hoist(hint, try js.object(&.{
                         .{ .key = "m", .value = make },
@@ -2622,6 +2880,8 @@ const Page = struct {
     fn parsed(pg: *Page, p: *const RowPlan) m.Error!m.Expr {
         const cx = pg.cx;
         const js = cx.js;
+        // A unit of several nodes: its fragment (§8.2, amended 2026-12-10).
+        if (p.fragment) return js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try js.string(p.html), try js.literal(if (p.wrapped) .true else .false) });
         return js.call(try js.name(try cx.runtime(if (p.wrapped) "foreignTemplate" else "forTemplate")), &.{try js.string(p.html)});
     }
 
@@ -2637,7 +2897,7 @@ const Page = struct {
         // A block's template is parsed at its kind's first instance, so a
         // module that only declares markup values touches no DOM as it loads
         // (§8.2, amended 2026-12-10).
-        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
+        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
         try js.constant(mk, node, clone);
         const elements: ?m.Name = if (p.elements) blk: {
             const e = try cx.fresh("elements");
@@ -2646,7 +2906,16 @@ const Page = struct {
         } else null;
         const made = try cx.fresh("row");
         var props: std.ArrayList(m.Property) = .empty;
-        try props.append(pg.a(), .{ .key = "n", .value = try js.name(node) });
+        // A unit of several nodes is the range of its clone's top-level nodes,
+        // read once its texts are made (§8.2, amended 2026-12-10).
+        if (p.fragment) {
+            try props.append(pg.a(), .{ .key = "n", .value = try js.member(try js.name(node), "firstChild") });
+            try props.append(pg.a(), .{ .key = "l", .value = try js.member(try js.name(node), "lastChild") });
+            try props.append(pg.a(), .{ .key = "x", .value = try js.name(try cx.runtime("nodesRange")) });
+        } else try props.append(pg.a(), .{ .key = "n", .value = try js.name(node) });
+        // What stands at its top level is made with no parent: the runtime
+        // reads it from the node it stands before.
+        const top_parent = if (p.fragment) try js.literal(.null) else try js.name(node);
         if (elements) |e| try props.append(pg.a(), .{ .key = "e", .value = try js.name(e) });
         // A block whose markup holds a `For`: the dispatcher its rows' `make`
         // is handed (§8.2, amended 2026-12-10, A3).
@@ -2663,6 +2932,17 @@ const Page = struct {
         // row's `c<k>`, which its `set` puts the rows before.
         const markers = try pg.a().alloc(m.Name, p.markers.len);
         for (p.markers, markers, 0..) |x, *name, k| {
+            // A comment that only ends a unit of several nodes is found by no
+            // op (§8.2, amended 2026-12-10).
+            const k32: u32 = @intCast(k);
+            const found = for (p.ops) |op| switch (op.what) {
+                .rows => |r| if (r.marker == k32) break true,
+                .region => |r| if (r.marker == k32) break true,
+                .value => |r| if (r.marker == k32) break true,
+                .child_text => |r| if (r.anchor_marker == k32) break true,
+                else => {},
+            } else false;
+            if (!found) continue;
             name.* = try cx.fresh("marker");
             const parent_el = if (x.parent) |t| try js.index(try js.name(elements.?), try pg.num(t)) else try js.name(node);
             try js.constant(mk, name.*, try js.index(try js.member(parent_el, "childNodes"), try pg.num(x.index)));
@@ -2690,7 +2970,7 @@ const Page = struct {
         // the row's node, so nothing is `own`ed (§8.2, amended 2026-11-23).
         for (p.ops) |op| if (op.what == .region) {
             const x = op.what.region;
-            const parent_el = if (op.target) |t| try js.index(try js.name(elements.?), try pg.num(t)) else try js.name(node);
+            const parent_el = if (op.target) |t| try js.index(try js.name(elements.?), try pg.num(t)) else top_parent;
             const end_el = if (x.marker) |k| try js.name(markers[k]) else if (x.end) |t| try js.index(try js.name(elements.?), try pg.num(t)) else try js.literal(.null);
             try props.append(pg.a(), .{ .key = try std.fmt.allocPrint(pg.a(), "g{d}", .{x.slot}), .value = try js.call(try js.name(try cx.runtime("region")), &.{ parent_el, end_el, try js.literal(.false) }) });
         };
@@ -2698,7 +2978,7 @@ const Page = struct {
         // with the row's node (§8.2, amended 2026-12-10).
         for (p.ops) |op| if (op.what == .value) {
             const x = op.what.value;
-            const parent_el = if (op.target) |t| try js.index(try js.name(elements.?), try pg.num(t)) else try js.name(node);
+            const parent_el = if (op.target) |t| try js.index(try js.name(elements.?), try pg.num(t)) else top_parent;
             const end_el = if (x.marker) |k| try js.name(markers[k]) else if (x.end) |t| try js.index(try js.name(elements.?), try pg.num(t)) else try js.literal(.null);
             try props.append(pg.a(), .{ .key = try std.fmt.allocPrint(pg.a(), "g{d}", .{x.slot}), .value = try js.call(try js.name(try cx.runtime("valueSlot")), &.{ parent_el, end_el, try js.literal(.false), try js.name(if (pg.block) pg.block_d else pg.dispatch.?) }) });
         };
@@ -2706,7 +2986,7 @@ const Page = struct {
         // 2026-11-24).
         for (p.ops) |op| if (op.what == .rows) if (op.what.rows.fallback) |fb| {
             const x = op.what.rows;
-            const parent_el = if (op.target) |t| try js.index(try js.name(elements.?), try pg.num(t)) else try js.name(node);
+            const parent_el = if (op.target) |t| try js.index(try js.name(elements.?), try pg.num(t)) else top_parent;
             const end_el = if (x.marker) |k| try js.name(markers[k]) else if (x.end) |t| try js.index(try js.name(elements.?), try pg.num(t)) else try js.literal(.null);
             try props.append(pg.a(), .{ .key = try std.fmt.allocPrint(pg.a(), "g{d}", .{fb.slot}), .value = try js.call(try js.name(try cx.runtime("region")), &.{ parent_el, end_el, try js.literal(.false) }) });
         };
@@ -2751,7 +3031,10 @@ const Page = struct {
     fn setRow(pg: *Page, st: m.Block, r: m.Name, p: *const RowPlan, picks: []const ?m.Name) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
-        const row_node = try js.member(try js.name(r), "n");
+        // An op at the top level of a unit of several nodes — a `For` — has
+        // no element: the runtime reads its parent from its end (§8.2,
+        // amended 2026-12-10).
+        const row_node = if (p.fragment) try js.literal(.null) else try js.member(try js.name(r), "n");
         if (pg.block and pg.in_row == 0) pg.block_inst = r;
         for (p.ops, picks) |op, pick| {
             const at = if (op.target) |t| try js.index(try js.member(try js.name(r), "e"), try pg.num(t)) else row_node;
@@ -3115,6 +3398,112 @@ const Page = struct {
             .show => return later(pg.cx, n, "a `Show` that is not among the children of an element"),
             else => return later(pg.cx, n, "this markup"),
         }
+    }
+
+    /// The top level of a `view` of several top-level nodes, `nodes` (§8.2,
+    /// amended 2026-12-10, *A unit of several nodes*): each node as an
+    /// element's child is, every element numbered, the mount node the parent
+    /// of what stands there (`null`), and a comment first or last where the
+    /// view would begin or end with a `For`, a region, a value or a `Show`.
+    fn topLevel(pg: *Page, nodes: []const m.Node.Index, scope: parser.Scope) m.Error![]const Html {
+        const tree = pg.tree;
+        const cx = pg.cx;
+        const mixed = for (nodes) |child| {
+            if (tree.kind(child) == .hole and textHole(tree.hole(child).kind)) break true;
+        } else false;
+        if (mixed and parser.movesText(scope.parent)) return cx.report(nodes[0], "the parser moves text written here out of the table");
+        const Pending = struct { text: u32, at: usize };
+        var pending: std.ArrayList(Pending) = .empty;
+        var out: std.ArrayList(Html) = .empty;
+        if (dynamicChild(tree, nodes[0])) {
+            _ = try pg.wantMarker(null);
+            try pg.placeMarker(&out);
+        }
+        for (nodes, 0..) |child, ci| {
+            cx.at(child);
+            const at_end = ci + 1 == nodes.len;
+            const before_element = !at_end and tree.kind(nodes[ci + 1]) == .element;
+            // Before the element after it, or before a comment of its own:
+            // the view has no end of its own to stand at.
+            const place: RegionAt = .{ .at = .{ .parent = null, .at_mount = true, .next = before_element, .marker = !before_element } };
+            switch (tree.kind(child)) {
+                .element => try out.append(pg.a(), try pg.element(child, scope, 0, false)),
+                .text => {
+                    if (parser.movesText(scope.parent)) return cx.report(child, "the parser moves text written here out of the table");
+                    if (mixed) {
+                        try pending.append(pg.a(), .{ .text = @intCast(pg.texts.items.len), .at = out.items.len });
+                        try pg.texts.append(pg.a(), .{ .parent = null, .text = tree.string(tree.text(child).text), .hole = false });
+                        continue;
+                    }
+                    var text: std.ArrayList(u8) = .empty;
+                    try escapeText(pg.a(), &text, tree.string(tree.text(child).text));
+                    try out.append(pg.a(), .{ .kind = .text, .name = text.items, .ctx = 0 });
+                },
+                .for_ => {
+                    try pg.forChild(child, null, 0, scope, if (before_element) pg.count else null);
+                    if (!before_element) pg.fors.items[pg.fors.items.len - 1].marker = try pg.wantMarker(null);
+                    try pg.placeMarker(&out);
+                },
+                .show => {
+                    try pg.show(child, 0, place, scope);
+                    try pg.placeMarker(&out);
+                },
+                .component => {
+                    try pg.valueHole(child, 0, place);
+                    try pg.placeMarker(&out);
+                },
+                .hole => {
+                    const h = tree.hole(child);
+                    if (textHole(h.kind)) {
+                        const hf = try pg.known(child, cx.programHole(.{ .node = child }));
+                        try pending.append(pg.a(), .{ .text = @intCast(pg.texts.items.len), .at = out.items.len });
+                        if (hf.bake) |b| {
+                            try pg.texts.append(pg.a(), .{ .parent = null, .text = b, .hole = false });
+                            continue;
+                        }
+                        try pg.writes.append(pg.a(), .{
+                            .target = null,
+                            .ctx = 0,
+                            .groups = try sorted(pg.a(), &.{hf.group}),
+                            .what = .{ .text = try pg.a().dupe(Part, &.{.{ .value = h.value }}) },
+                            .string = h.kind != .text_number and h.kind != .text_bool,
+                            .text_node = @intCast(pg.texts.items.len),
+                        });
+                        try pg.texts.append(pg.a(), .{ .parent = null, .text = "", .hole = true });
+                        continue;
+                    }
+                    if (h.kind == .maybe_html or h.kind == .list_html) {
+                        try pg.valueHole(child, 0, place);
+                    } else if (h.kind != .html) {
+                        return later(cx, child, "a hole that is not text of a `String`, a `Char`, a number or a `Bool`, or markup");
+                    } else if ((try cx.programPiece(child)) != null) {
+                        return later(cx, child, "another module's markup written as pieces at the top level of a `view` of several top-level nodes");
+                    } else if (!try pg.helper(child, scope, 0, &out, place)) {
+                        try pg.when(child, scope, 0, &out, place, null);
+                    }
+                    try pg.placeMarker(&out);
+                },
+                else => return later(cx, child, "this markup at the top level of a `view`"),
+            }
+        }
+        // A view that ends with what may change ends with a comment: an
+        // eager `when`'s element is no node the view keeps.
+        if (dynamicChild(tree, nodes[nodes.len - 1]) and (out.items.len == 0 or out.items[out.items.len - 1].kind != .marker)) {
+            _ = try pg.wantMarker(null);
+            try pg.placeMarker(&out);
+        }
+        // A text stands before the node after it, an element of the view or
+        // a comment, or at the view's end.
+        for (pending.items) |x| {
+            if (x.at == out.items.len) continue;
+            const next = out.items[x.at];
+            switch (next.kind) {
+                .element => pg.texts.items[x.text].anchor = next.target,
+                .marker => pg.texts.items[x.text].anchor_marker = next.piece,
+                else => return later(cx, nodes[0], "a text hole beside markup that is not an element written in place"),
+            }
+        }
+        return out.items;
     }
 
     fn element(pg: *Page, n: m.Node.Index, scope: parser.Scope, ctx: u32, top: bool) m.Error!Html {
@@ -3512,6 +3901,9 @@ const Page = struct {
             // in its choice (§8.2, amended 2026-11-24).
             if (arm.statements) return pg.region(n, br, ctx, where, scope, known_facts);
             if (empty) continue;
+            // An arm of several nodes is a region's unit (§8.2, amended
+            // 2026-12-10, *A unit of several nodes*).
+            if (tree.kind(node) == .fragment) return pg.region(n, br, ctx, where, scope, known_facts);
             if (tree.kind(node) != .element) return pg.valueHole(n, pg.valueOuter(n, ctx), where);
             // An arm that holds a component is a region's: its unit shows the
             // component as a value (§8.4, amended 2026-12-10, A3).
@@ -3679,11 +4071,14 @@ const Page = struct {
                 .value => if (arm.never) continue else return pg.regionLater(n, not_when),
             };
             const top = tree.root(r).node;
-            if (arm.what == .markup and tree.kind(top) == .fragment and tree.fragment(top).children.len == 0) continue;
-            if (tree.kind(top) != .element) return pg.regionLater(n, not_when);
+            // One element, or several nodes (§8.2, amended 2026-12-10).
+            const ut = (try unitTop(pg.a(), tree, top)) orelse {
+                if (arm.what == .markup and tree.kind(top) == .fragment) continue;
+                return pg.regionLater(n, not_when);
+            };
             _ = try cx.programBranchEnter(null, n, @intCast(k), false, null);
             defer cx.programInlineLeave();
-            const unit_plan = try RowBuild.unit(pg, top, scope, true);
+            const unit_plan = try RowBuild.unitOf(pg, ut, scope, true);
             out.* = .{ .plan = unit_plan, .root = r, .call = arm.what == .call };
             any = true;
             pg.row_events = pg.row_events or unit_plan.events;
@@ -3731,8 +4126,8 @@ const Page = struct {
             const not_one = "a `Show` whose body is not a lambda whose result is one element written in place, or an `if` or a `case` whose arms are each one element or `<></>`, or a function of the program's own module whose body is one";
             if (row.kind != .markup) return later(cx, n, not_one);
             const top = tree.root(row.body).node;
-            if (tree.kind(top) != .element) return later(cx, n, not_one);
-            break :plan try RowBuild.unit(pg, top, scope, false);
+            const ut = (try unitTop(pg.a(), tree, top)) orelse return later(cx, n, not_one);
+            break :plan try RowBuild.unitOf(pg, ut, scope, false);
         };
         // The fallback: none, one element or `<></>` written in place, or
         // `Html.text e`.
@@ -3756,9 +4151,12 @@ const Page = struct {
         const tree = pg.tree;
         if (cx.programShowFallback(n)) |r| {
             const fb_top = tree.root(r).node;
-            if (tree.kind(fb_top) == .fragment and tree.fragment(fb_top).children.len == 0) return null;
-            if (tree.kind(fb_top) != .element) return later(cx, n, try std.fmt.allocPrint(pg.a(), "{s} whose fallback is markup of more than one element", .{what}));
-            return .{ .plan = try RowBuild.unit(pg, fb_top, scope, false), .root = r };
+            // One element, or several nodes (§8.2, amended 2026-12-10).
+            const ut = (try unitTop(pg.a(), tree, fb_top)) orelse {
+                if (tree.kind(fb_top) == .fragment) return null;
+                return later(cx, n, try std.fmt.allocPrint(pg.a(), "{s} whose fallback is this markup", .{what}));
+            };
+            return .{ .plan = try RowBuild.unitOf(pg, ut, scope, false), .root = r };
         }
         if (cx.programShowFallbackIsText(n)) {
             if (parser.movesText(scope.parent)) return cx.report(n, "the parser moves text written here out of the table");
@@ -4103,10 +4501,10 @@ const Page = struct {
     fn mount(pg: *Page, view_node: m.Node.Index) m.Error!m.Expr {
         const cx = pg.cx;
         const js = cx.js;
-        if (pg.top_nodes.len > 1) return later(cx, view_node, "a `view` of more than one top-level node");
+        if (pg.top_nodes.len > 1 and !pg.multi_top) return later(cx, view_node, "a `view` of more than one top-level node");
         // A branch region at the mount node is the `view`'s only node
         // (§8.2, amended 2026-11-23).
-        for (pg.regions.items) |u| if (u.at_mount and pg.top_nodes.len != 0) return later(cx, view_node, "a `view` of more than one top-level node");
+        for (pg.regions.items) |u| if (u.at_mount and pg.top_nodes.len != 0 and !pg.multi_top) return later(cx, view_node, "a `view` of more than one top-level node");
         // The statements of a `view` with `let`s, one entry of their own
         // (§8.2, amended 2026-11-23); of one whose body is a branch too.
         if (pg.p.view_lets or pg.p.view_branch) {
@@ -4300,6 +4698,17 @@ const Page = struct {
                 try js.expression(body, try js.call(try js.name(try cx.runtime("caught")), &.{try js.name(at)}));
             }
             try pg.take(at, html.items);
+        } else if (pg.multi_top) {
+            // A `view` of several top-level nodes (§8.2, amended 2026-12-10):
+            // its string parsed into a fragment, which `mountAll` puts at the
+            // mount node once its comments are found and its texts made.
+            cx.at(view_node);
+            var html: std.ArrayList(u8) = .empty;
+            try serialise(pg.a(), &html, pg.top_nodes, null, true);
+            pg.frag = try cx.fresh("fragment");
+            try js.constant(body, pg.frag.?, try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) }));
+            pg.node = pg.frag;
+            pg.mount_at = at;
         } else if (pg.top_nodes.len == 1) {
             cx.at(view_node);
             var html: std.ArrayList(u8) = .empty;
@@ -4348,7 +4757,7 @@ const Page = struct {
             // One element referred to is reached by its path from the top
             // node, which costs less than the list of all of them; more are
             // read from the list (§8.2).
-            const only = pg.onlyTarget();
+            const only = if (pg.multi_top) null else pg.onlyTarget();
             const path = if (only) |t| try pathOf(pg.a(), pg.top_nodes[0].children, t) else null;
             if (path) |steps| {
                 pg.elements = try cx.fresh("element");
@@ -4366,14 +4775,15 @@ const Page = struct {
         // before any text below is made (§8.2, amended 2026-11-24).
         for (pg.markers.items) |*x| {
             x.name = try cx.fresh("marker");
-            try js.constant(body, x.name, try js.index(try js.member(try pg.ref(x.parent), "childNodes"), try pg.num(x.index)));
+            const parent = if (x.parent == null and pg.multi_top) try js.name(pg.frag.?) else try pg.ref(x.parent);
+            try js.constant(body, x.name, try js.index(try js.member(parent, "childNodes"), try pg.num(x.index)));
         }
         // Each text of an element that mixes elements and text holes, made
         // in document order once the elements are found, before any `For`,
         // region or `Show` puts a node before the same element (§8.2,
         // amended 2026-11-24).
         for (pg.texts.items) |*x| {
-            const parent = try pg.ref(x.parent);
+            const parent = if (x.parent == null and pg.multi_top) try js.name(pg.frag.?) else try pg.ref(x.parent);
             const before = if (x.anchor_marker) |k| try js.name(pg.markers.items[k].name) else if (x.anchor) |t| try pg.ref(t) else try js.literal(.null);
             const made = try js.call(try js.name(try cx.runtime("rowText")), &.{ parent, before, try js.string(x.text) });
             if (!x.hole) {
@@ -4383,6 +4793,7 @@ const Page = struct {
             x.name = try cx.fresh("text");
             try js.constant(body, x.name, made);
         }
+        if (pg.multi_top) try js.expression(body, try js.call(try js.name(try cx.runtime("mountAll")), &.{ try js.name(at), try js.name(pg.frag.?) }));
         // Each branch region's anchor and state, in document order, once
         // the elements are found (§8.2, amended 2026-11-23).
         pg.mount_at = at;
@@ -5117,7 +5528,7 @@ const Page = struct {
         @memset(places, null);
         var count: u32 = 0;
         const top = pg.top_nodes[0];
-        if (top.kind != .element or !placesOf(top.children, null, &count, pieces, places)) @memset(places, null);
+        if (pg.multi_top or top.kind != .element or !placesOf(top.children, null, &count, pieces, places)) @memset(places, null);
         var runs: std.ArrayList(Run) = .empty;
         var i: u32 = 0;
         while (i < pieces.len) {
@@ -5220,7 +5631,7 @@ const Page = struct {
     fn ref(pg: *Page, target: ?u32) m.Error!m.Expr {
         const js = pg.cx.js;
         if (pg.hydrating) return js.index(try js.name(pg.elements.?), try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{if (target) |t| t + 1 else 0})));
-        const t = target orelse return js.name(pg.node.?);
+        const t = target orelse return js.name(if (pg.multi_top) pg.mount_at.? else pg.node.?);
         if (pg.single) return js.name(pg.elements.?);
         return js.index(try js.name(pg.elements.?), try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{t})));
     }

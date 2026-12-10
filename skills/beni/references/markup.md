@@ -226,11 +226,12 @@ A view helper's markup, and a markup `let`, constant or argument, is written whe
 `Maybe (Html msg)`, a `List (Html msg)`, `Html.map` or `Html.text`; a `For` row or `view` can
 return such markup. It is compiled to templates, and only values that differ are written. Another
 module's `view` can be shown at many places, with `Html.map` or as a tag (`<Card />`): each place
-is an instance, and its messages reach its own `update`. Still compiler limitations: a `Show`, a
-component, several nodes, or a `For` with a fallback, value rows or in a row, in markup held
-as a value; component children of several nodes; a markup `let` passed to a helper; a helper
-argument with an effect that several binding functions read; a class or style list held as a value
-or with an empty, repeated or spaced name. Markup `view` reads from the model is refused.
+is an instance, and its messages reach its own `update`. Several nodes, `<>…</>`, compile where one
+element does, but not on a page that prerenders. Still compiler limitations: a `Show`, a
+component, or a `For` with a fallback, value rows or in a row, in markup held as a value; a markup
+`let` passed to a helper; a helper argument with an effect that several binding functions read; a
+class or style list held as a value or with an empty, repeated or spaced name. Markup `view` reads
+from the model is refused.
 
 Keep the program as it is and report the limitation. Do not change its evaluation to make it
 compile. Only arm values that are proved pure and total are evaluated before their arm is shown.
@@ -243,9 +244,8 @@ branch read is computed one time when a value that it reads changes. A statement
 and when a value that it reads changes. A pattern `let` must be pure and total.
 
 The body of `view`, a hole, or a helper body that a hole calls can be an `if` or a `case` of arms
-that are one element, `<></>` or a one-element helper call. Limits: a choice with an effect, an unused
-arm `let`, a `let` before a helper's branch, and a branch in an eager arm.
-A `Show` among the children of an element compiles: a body as a `For`'s row function below, and a fallback of one element or `Html.text`. A text hole can stand beside elements, `<p><b>{n}</b> left</p>`, except on a page that prerenders.
+that are one element, several nodes, `<></>` or a helper call of such markup. Limits: a choice with an effect, an unused arm `let`, a `let` before a helper's branch, and a branch in an eager arm.
+A `Show` among the children of an element compiles: a body as a `For`'s row function below, and a fallback of one element, several nodes or `Html.text`. A text hole can stand beside elements, `<p><b>{n}</b> left</p>`, except on a page that prerenders.
 
 ## `For` on `browser-inline`
 
@@ -254,7 +254,7 @@ On `browser-inline`, a `For` over a `List` compiles, keyed by a key function, by
 made to agree with the list by key: a row keeps its node while its key stays. The `set` of every
 row runs again. A row's `Debug.log` thus logs one time for each row.
 
-- The row function is a lambda, or a function of the module, whose body is one element, or an `if` or a `case` whose arms are each one element or `<></>`. An `if` or a `case` in it is chosen at each `set`. A `fallback` shows while the list is empty, in a row too.
+- The row function is a lambda, or a function of the module, whose body is one element, several nodes (`<><dt>{k}</dt><dd>{v}</dd></>`), or an `if` or a `case` whose arms are each one element, several nodes or `<></>`. A row of several nodes moves and goes as one row. An `if` or a `case` in it is chosen at each `set`. A `fallback` shows while the list is empty, in a row too.
 - Elements, text, holes, branches, a `Show` or another `For` can stand after a `For`, and in a row text can stand after a `For` or a branch.
 - A row's event can send the row's key: `onClick={Remove row.id}`.
 
