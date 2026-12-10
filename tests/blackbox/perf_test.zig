@@ -1499,12 +1499,12 @@ test "the v3 ownership check of reads that are read first is linear in their num
 // walk of one declaration, whatever the declaration earns
 // (ownership-v3-kernel.md §8, *What a walk holds has a bound of its own*).
 // Each empty list of `h` is a root with an entry for each of the 2 001
-// locations of its type, with no unit of work for them: 24 076 bytes of the
+// locations of its type, with no unit of work for them: 24 092 bytes of the
 // count for one list. `h` does almost no work, so only this bound stops it.
-// The largest `lists` that is judged is 11 140, and 11 141 is a limit (the
+// The largest `lists` that is judged is 11 132, and 11 133 is a limit (the
 // count of bytes is exact, and it is the same number in each build). The
-// two programs here are 40 lists from that edge, so that a small change of
-// what a walk keeps moves no answer. It is here and not in the gates
+// two programs here are 32 and 47 lists from that edge, so that a small
+// change of what a walk keeps moves no answer. It is here and not in the gates
 // because of its memory: the process holds about 900 MB at the bound, 3.5
 // times the bytes of the count, because the arena of a walk keeps each old
 // buffer of a list that grew.
