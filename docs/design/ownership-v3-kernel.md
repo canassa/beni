@@ -3081,7 +3081,22 @@ paths:
     looked up costs a lookup and its group, and never more than the scan of the write it replaces; the
     index is not counted apart (it is linear in the write's atoms, each counted where it was made). The write of every slot of a record of n fields,
     against the n later reads of its fields, was n² pairs of atoms; so was a chain of writes, whose
-    write names every older name (§5.1).
+    write names every older name (§5.1). The groups are runs of the atoms in the order of root and
+    entry, and a sort that keeps the order of equal atoms makes them. **Before the sort, each run
+    of 8 atoms or more that come in the exact reverse of that order is turned where it is, and a
+    list that is in order by then is not sorted** (`Frame.orderByKey`, `turn_min`; #2711). Such a
+    run has no two atoms of one root and entry, so no two of them change places and the sort gives
+    the same list after the turns. The sort was not linear before: the writes of fibers that push
+    onto one list of a cell name their atoms newest first, whole or but for an atom or two, 1 400
+    atoms a write at 100 fibers, and the sort was three tenths of the instructions of that walk.
+    After the turns such a list is in order, or a few rising runs that the sort joins. A shorter
+    run is not turned: the sort's first step puts each group of 4 to 8 atoms in order
+    (`std.sort.block`), so such a run costs it little, and a list of such runs (a falling
+    sequence mixed with the atoms of a few keys) was slower with the turns; a turn of a run of 8
+    or 9 atoms is near to no gain. Where the sort still runs (such a list of short runs, or a list
+    in reverse but for an atom, which is two rising runs after the turn) it is not linear, and no
+    unit counts it: 324 instructions an atom were measured on the second. A safe build checks
+    the order of each list, and a unit test compares `orderByKey` with the sort alone.
   - **A projection of a construction of more than 16 parts is a lookup** (`Frame.builtPart`): its
     parts are indexed by step once in the frame, the first at each step, as the scan finds. The first
     projection scans, as before (most constructions are projected once); the second costs the scan and
@@ -3374,6 +3389,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
+| the atoms of an indexed write are in the order of root and entry after `orderByKey` put them so; the order of the atoms of one root and entry is not checked here (the unit test of `orderByKey` compares it with the sort alone) | `Frame.indexWrite` | §8 |
 | two contracts of one arity that a round joins have one set of layouts, or the first has no fact: a join of two others would drop facts the rounds need. A contract of another arity (a local function whose walk found a capture an earlier walk did not) is replaced, and the rounds walk again at the new one | `Contract.join` | §6.9 |
 | each check of this table that counts no work restores every count it could change (the declaration's steps, the module's units, `Loc.Table.units`, the walk's give-up), and builds nothing that a later step reads by key or by index: no entry of the location table (a location, a layout, a projection, a path, a map, a memo's answer; `Loc.Table.no_fill`), no place, and no node, root or memo entry of the frame: each list and map of `Frame.quiet_parts` keeps its length (an answer a check could write into a slot made before it is not compared; no check reaches one today). A walk of leaves inside such a check tags no atom with the context of a join's arm, so it builds no meeting of two arms (`meet`, an entry of `Frame.ctxs`); no check reads an atom's context. Nor does it keep a closure's atoms for the reads after `finish` (`Frame.whole_at`). A check that reads again what a step read walks it by that step's route: `Frame.checkMadeEscaped` reads a join arm by arm, each at its own place, as the escape it checks did (`Frame.madeLeaves`). Before, it read the join whole, at the join's place: where a `Js.Value` was made in two `if`s in a row it built the meeting of their arms, and where an arm was a list (`if c then Js.from [ x ] else Js.null`) a map of the two layouts, and safe builds panicked (`run/JsJoinAtVar`, `run/JsJoinOfList`; master's `browser-inline` code reaches the first in every build). A later lookup of an entry a check built would be free in the safe build and counted in a release build, so the two would read the budget differently. So a safe build reaches a release build's verdicts, limits included; a check that would build such an entry panics | `Check.Mod.quiet`, `Frame.quiet`, `Loc.Table.building` | §8 |
 
