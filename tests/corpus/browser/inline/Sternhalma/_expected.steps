@@ -37,3 +37,7 @@ drag div[style*=width]>div:nth-child(10)>div dragstart
 drag div[style*=width]>div:nth-child(30)>div drop
 # New Game goes back to choosing the number of players.
 click button.bg-gray-200
+# A second game starts on a fresh board: red's and purple's pieces are home
+# again, as after the first click. On browser-inline lists are edited in
+# place, so this is the check that the first game's board was not reused.
+click .items-center>button:nth-child(1)
