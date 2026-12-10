@@ -1,5 +1,6 @@
 -- Copied from `browser/dom/HelperSkip` (#966, A1), `Browser.program` written `Tea.sandbox`.
--- As `HelperSkip`: the log lines differ in order and number, the page is the same.
+-- As `HelperSkip`: the log lines differ in order and number, the page is the same; the
+-- comment below describes `browser`'s skipped calls, which `browser-inline` does not make.
 
 -- A call of a top-level function in an `Html` hole is not made again while
 -- every argument is the one the hole was given last render (language.md

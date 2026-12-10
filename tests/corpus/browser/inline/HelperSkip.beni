@@ -2,7 +2,9 @@
 -- markup value (`browser-inline.md` §8.2, amended 2026-12-10): its hole is evaluated in document
 -- order at the mount, and again whenever a key's handler writes a control back, which every key
 -- does for a value hole, so the log lines differ in order and number from `browser-tea`'s, and
--- the page has no `<!---->` after a value at an element's end. The page is the same.
+-- the page has no `<!---->` after a value at an element's end. The page is the same. The
+-- comment below describes `browser-tea`'s skipped calls, which `browser-inline` does not make:
+-- here every call runs again at each message (#2865).
 
 -- `browser/dom/HelperSkip` on `browser-direct` (S3, §5.2, §9.2): each helper call
 -- is written in place, its holes the caller's, with facts per call — so
