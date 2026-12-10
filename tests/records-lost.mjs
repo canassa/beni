@@ -51,7 +51,8 @@ const all = [
   ...programs(join(browser, "dom"), "browser"),
   // Written for `browser-tea`, read on `browser-inline` but for `teaOnly`'s
   // (`ownership-checker.md` §28.10, amended 2026-12-10).
-  ...programs(join(browser, "tea"), "browser-tea").map((p) => ({ ...p, platform: p.platform === "browser-tea" ? teaPlatform(p.name) : p.platform })),
+  // A moved one must check there: two failed dumps have no lines to differ.
+  ...programs(join(browser, "tea"), "browser-tea").map((p) => (p.platform === "browser-tea" && teaPlatform(p.name) !== "browser-tea" ? { ...p, platform: teaPlatform(p.name), moved: true } : p)),
   ...programs(join(browser, "inline"), "browser-inline"),
   // Each example on the platform its `beni.json` names.
   ...["bike-wars", "conduit", "sternhalma"].map((n) => program(join(repo, "examples", n, "src"), JSON.parse(readFileSync(join(repo, "examples", n, "beni.json"), "utf8")).build.platform)),
@@ -80,6 +81,11 @@ async function worker() {
     const p = all[next++];
     const argv = ["dump", "--stage=ownership", "--ownership-everywhere", ...(p.platform ? [`--platform=${p.platform}`] : []), ...p.root, ...p.paths];
     const [a, b] = await Promise.all([run(argv), run([...argv, "--ownership-records-lost"])]);
+    if (p.moved && a.code !== 0) {
+      crashed++;
+      console.log(`MOVED, DOES NOT CHECK ${p.name} on ${p.platform}: exit ${a.signal ?? a.code}; name it in bench/ownership-roots.mjs's teaOnly`);
+      continue;
+    }
     if (a.code !== b.code || a.signal || b.signal) {
       crashed++;
       console.log(`DIFFERENT EXIT ${p.name}: ${a.signal ?? a.code} / ${b.signal ?? b.code}`);
