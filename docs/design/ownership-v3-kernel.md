@@ -1084,6 +1084,38 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    answered while the holder wrote the list after, and a function that stored in a cell the list it
    handed the known code (`HolderKnownFnLive`'s `holdKeep`, `holdKeepLost` and `storeIt`).*
 
+   **What the known function says of that answer** (*added 2026-12-10, #2881*;
+   `Frame.answerHeldElsewhere`, `answerSrcs`). Where the caller reads the answer of a function that the
+   known function `code` is handed or captured, at a use (`answerSrcs` with an `answer` source, through
+   `handedAnswer` or the capture), the cells it reads take every fact `code`'s contract states of that
+   function's answer (`Fn` of the parameter): where `code` lets it escape at an entry that is the one read,
+   above it or below it (`Fn.ans_escapes`, `ans_escapes_at`: a `Queue`, a `Deferred`, a fiber that
+   captured it, a top-level value, a value that escapes, unknown code), stores it in a cell it is handed
+   or one the frame shared (`storedInParam`), or hands it to a function judged at another use than the caller's (`handsSrcOn`: a holder runs `code`, or a callee runs it out of a value, a `held` use, where `code` met the `top` use as it went into the value and its function parameters were handed the default there, under names no reader at the `held` use reads),
+   each cell read there escapes at the call; a cell `code` made, handed that function and stored comes
+   back through the answer and escapes too (`escapeStoredFresh`); where it writes the answer or hands it
+   to a writer (`Fn.ans_own`), `code` is refused at every holder but a direct call (`asksOwnAnswers`,
+   `ownSupply`). One rule for all of them: what `code`'s contract says holds that answer elsewhere holds
+   each cell the caller reads of it, whatever function the answer is read off — one the holder knows
+   (`Fn.hands`), one the caller handed beside `code` (a source of the slot), the frame's own (its draft),
+   or the lost one. Where a judgment at a use inside `code` reads that answer (a source `answer` of
+   `code`'s own parameter at an inner use: what `code` hands its other function parameter, judged
+   where the holder hands that one a function that keeps it; `answerOfParam`), it reads it as the
+   caller does (`handedAnswer`), not as the lost answer, which holds no cell a known function makes:
+   one cell has one name wherever it is read (§4.2). The escape of what the holder hands there (*A function parameter whose answer the
+   function lets escape*, below) escapes the cells a function holds, not one it makes when it runs: such
+   a cell is new at each run, and has its name only where the caller reads it through the answer, so the
+   fact is applied there. The fact is of the answer, not of one run: a callback that lets one run's answer
+   escape and answers another run's is refused, the pessimistic side. *Blind round FG: `runR f = f mk ⊤` with `mk _ = [ 5, 5 ]`, and `List.push
+   (runR λk u → (l = k u; _ = Queue.offer qu l; l)) 7` wrote in place the list the queue held; so did a
+   `Deferred`, a spawned fiber that captured the list, a top-level `Deferred` on a page, and the known
+   function handed beside the callback (`apply2 f k = f k ⊤`, a record `kit.run kit.make ⊤`): only a
+   store into a cell was applied. Its class audit: a callback that handed the list to its other
+   function parameter, to which the holder handed `keepTop`, a function that keeps it in a top-level
+   `Queue` (`runK f = f mk keepTop ⊤`, and `keepTop` handed beside): the judgment of `keepTop` read
+   the answer of `k` as the lost one; and the same callback in a record (`kit.run mk keepTop ⊤`), a `Maybe` or a tuple, which was judged only at `top` (the review's `h1kitkeep` to `h8maybestore`; `run/KnownFnAnswerEscapesLive`'s `w16`, `w17`; `run/KnownFnAnswerEscapesLive`, its dead twin `KnownFnAnswerEscapes`,
+   `browser/inline/RecordKnownFnAnswerEscapesLive`).*
+
    **What the holder hands back** (`Fn.ans_own`, `handedAnswersOwn`, `fnsAnswerOwn`). Where a known
    function at a use writes what the holder hands it, and that is an answer of a function the holder
    hands the known function at a parameter of its own, or of one it captured (a fold's callback that
