@@ -7857,7 +7857,7 @@ pub const Lowerer = struct {
             // A markup primitive is the markup runtime's export of its name
             // (`boundary.md` §9.3), in its own module as in any other.
             .top => if (d.lhs < l.bir.decls.len and l.bir.decls[d.lhs].kind == .vocab_markup)
-                (if (try l.refuseMarkupValue(inst))
+                (if (try l.refuseMarkupRoot(inst))
                     try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused)
                 else
                     try l.ident(try l.primitiveName(l.module_name, l.bir.symbol(l.bir.decls[d.lhs].name)), p))
@@ -7868,7 +7868,7 @@ pub const Lowerer = struct {
                 if (module.int() < l.in.interfaces.len) {
                     const iface = &l.in.interfaces[module.int()];
                     if (d.rhs < iface.values.len and iface.values[d.rhs].is_markup_primitive) {
-                        if (try l.refuseMarkupValue(inst)) break :blk try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
+                        if (try l.refuseMarkupRoot(inst)) break :blk try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
                         const base = iface.symbols[@backingInt(iface.values[d.rhs].name)];
                         break :blk try l.ident(try l.primitiveName(l.in.graph.moduleName(module), base), p);
                     }
@@ -15882,12 +15882,17 @@ pub const Lowerer = struct {
                 break :blk try l.nullNode(st.pos);
             };
             break :blk try l.expr(&stmts, title);
+        } else if (field == .view) blk: {
+            // The `view` applied to the model, as code: its markup is blocks
+            // (`browser-inline.md` §8.2, amended 2026-12-10).
+            const f = try l.expr(&stmts, pc.view orelse break :blk try l.nullNode(st.pos));
+            break :blk try l.call(f, &.{model}, st.pos);
         } else blk: {
             const inst = switch (field) {
                 .subscriptions => pc.subscriptions,
                 .onUrlRequest => pc.on_url_request,
                 .onUrlChange => pc.on_url_change,
-                .title => unreachable,
+                .title, .view => unreachable,
             } orelse break :blk try l.nullNode(st.pos);
             const f = try l.expr(&stmts, inst);
             break :blk if (field == .subscriptions) try l.call(f, &.{model}, st.pos) else f;
@@ -17211,6 +17216,12 @@ pub const Lowerer = struct {
             // parameter.
             if (dc.kind != .value) continue;
             if (l.in.public_roots and dc.is_pub) continue;
+            // With run-time markup values (`Lowering.markup_values`, version
+            // 1.43), another module may call an exposed one for its value: a
+            // module with no program call keeps it, and a piece of it is
+            // consumed only by `Direct.view_pieces` (`browser-inline.md` §8.2,
+            // amended 2026-12-10).
+            if (mk.lowering.markup_values and dc.is_pub and l.program_calls.len == 0) continue;
             var body = dc.body.unwrap() orelse continue;
             while (l.bir.instTag(body) == .let) body = @fromBackingInt(@intCast(l.bir.instData(body).rhs));
             // And one whose body is an `if` or a `case` with markup in an arm
@@ -20667,6 +20678,15 @@ pub const Lowerer = struct {
         return true;
     }
 
+    /// `refuseMarkupValue` for a root that is a value or a primitive, which
+    /// a lowering with run-time markup values (`Lowering.markup_values`,
+    /// version 1.43) compiles: refused only by one without them.
+    fn refuseMarkupRoot(l: *Lowerer, inst: Inst.Index) !bool {
+        const mk = l.in.markup orelse return false;
+        if (mk.lowering.markup_values) return false;
+        return l.refuseMarkupValue(inst);
+    }
+
     // ---- Markup (backend.md §15.1; boundary.md §9.4) ----------------------
     //
     // The compiler's part around the build's markup lowering: the tree is
@@ -20758,7 +20778,7 @@ pub const Lowerer = struct {
         const p = l.pos(inst);
         const st = l.mk orelse return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         const index = st.built.rootAt(inst.int()) orelse return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
-        if (try l.refuseMarkupValue(inst)) return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
+        if (try l.refuseMarkupRoot(inst)) return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         const root = st.built.tree.root(index);
         // A grouped root's values are the lowering's to evaluate, inside
         // its own functions (`boundary.md` §9.4.6, 1.5).
@@ -21347,6 +21367,14 @@ pub const Lowerer = struct {
     /// module's — the runtime module's value when it supplies the
     /// primitive (§9.2, *A runtime module*).
     fn primitiveName(l: *Lowerer, module: Symbol, base: Symbol) Allocator.Error!JsIr.NameIndex {
+        // A primitive the lowering binds to an export of another name
+        // (`Lowering.primitives`, version 1.43).
+        if (l.in.markup) |mk| for (mk.lowering.primitives) |x| {
+            if (!std.mem.eql(u8, x.name, l.interner.slice(base))) continue;
+            if (try l.suppliedName(x.runtime)) |n| return n;
+            const export_name = try l.interner.getOrPut(l.gpa, x.runtime);
+            return l.markupImport(export_name, JsIr.Name.qualified(module, export_name));
+        };
         if (try l.suppliedName(l.interner.slice(base))) |n| return n;
         return l.markupImport(base, JsIr.Name.qualified(module, base));
     }
@@ -22012,6 +22040,50 @@ const markup_vtable: beni_markup.VTable = struct {
         return lowerer(impl).directShowEffect(n);
     }
 
+    fn programViewModel(impl: *anyopaque) bool {
+        const l = lowerer(impl);
+        const pc = l.program_now orelse return false;
+        const function = l.fieldFunction(pc, pc.view) orelse return false;
+        if (function.params.len == 0) return false;
+        var walk = function.body;
+        while (l.bir.instTag(walk) == .let) walk = @fromBackingInt(@intCast(l.bir.instData(walk).rhs));
+        while (l.bir.instTag(walk) == .field_access or l.bir.instTag(walk) == .tuple_index) walk = @fromBackingInt(@intCast(l.bir.instData(walk).lhs));
+        if (l.bir.instTag(walk) != .local) return false;
+        const locals = l.bir.declLocals(l.bir.decls[function.decl]);
+        const local = l.bir.instData(walk).lhs;
+        return local < locals.len and locals[local].inst == function.params[0];
+    }
+
+    fn programRecordField(impl: *anyopaque, e: M.Expr, field: []const u8) E!M.Expr {
+        const l = lowerer(impl);
+        const symbol = try l.interner.getOrPut(l.gpa, field);
+        return expr(try l.fieldMember(node(e), symbol, l.mk.?.pos));
+    }
+
+    fn programModelValue(impl: *anyopaque, r: M.Root.Index, v: M.Value.Index) bool {
+        const l = lowerer(impl);
+        const st = l.mk orelse return false;
+        const decl = st.built.root_decls[@backingInt(r)];
+        if (decl >= l.bir.decls.len) return false;
+        const locals = l.bir.declLocals(l.bir.decls[decl]);
+        const local: u32 = switch (st.built.values[@backingInt(v)]) {
+            .input => |x| l.bir.extraData(x, Bir.MarkupInput).local,
+            .read => |x| x.local,
+            .capture => |x| x,
+            // A field or tuple path written in the root, down to a local.
+            .inst => |i| blk: {
+                var walk = i;
+                while (true) switch (l.bir.instTag(walk)) {
+                    .field_access, .tuple_index => walk = @fromBackingInt(@intCast(l.bir.instData(walk).lhs)),
+                    .local => break :blk l.bir.instData(walk).lhs,
+                    else => return false,
+                };
+            },
+            else => return false,
+        };
+        return local < locals.len and locals[local].kind == .param;
+    }
+
     fn programShowFallbackText(impl: *anyopaque, into: M.Block, n: M.Node.Index) E!M.Expr {
         return expr(try lowerer(impl).directShowFallbackText(into, n));
     }
@@ -22409,6 +22481,9 @@ const markup_vtable: beni_markup.VTable = struct {
         .program_show_fallback = programShowFallback,
         .program_show_fallback_is_text = programShowFallbackIsText,
         .program_show_effect = programShowEffect,
+        .program_model_value = programModelValue,
+        .program_record_field = programRecordField,
+        .program_view_model = programViewModel,
         .program_show_fallback_text = programShowFallbackText,
         .program_nested_enter = programNestedEnter,
         .program_branch_eager = programBranchEager,

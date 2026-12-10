@@ -93,6 +93,7 @@ module Inline
   value routeUrl : String, String → Url  -- impure
   value rowArm : V, V, V, V → ⊤  -- impure
   value rowText : V, V, V → V  -- impure
+  value rowValue : V, V, V → ⊤  -- impure
   value run : V → ⊤  -- impure
   value safeUrl : V → V  -- impure
   value send : V, V, V → ⊤  -- impure
@@ -107,6 +108,12 @@ module Inline
   value title : String → ⊤  -- impure
   value toggle : V, V, Bool → ⊤  -- impure
   value update : (⊤ → ⊤) → ⊤  -- impure
+  value valueClone : V → V  -- impure
+  value valueMap : V, V → V  -- impure
+  value valueNone : ⊤ → V
+  value valueShown : V, V, Bool → ⊤  -- impure
+  value valueSlot : V, V, V, V → V  -- impure
+  value valueText : V → V
   value when : V, Bool → ⊤  -- impure
 module Tea
   alias Document a

@@ -9481,3 +9481,7 @@ tests/corpus/browser/inline/PointerEvents.beni PointerEvents 100:5 #0 :: entry P
 tests/corpus/browser/inline/PointerEvents.beni PointerEvents 100:5 #0 :: entry PointerEvents.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/RouterTea.beni RouterTea 116:5 #0 :: entry RouterTea.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/RowMountOrderDom.beni RowMountOrderDom 82:5 #0 :: entry RowMountOrderDom.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TemplateListValues Main 41:8 #0 :: entry Main.update model.rows :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)
+tests/corpus/browser/inline/TemplateMappedRows Main 56:5 #0 :: entry Main.update model.rows :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)
+tests/corpus/browser/inline/TemplatePrimitiveRows.beni TemplatePrimitiveRows 40:8 #0 :: entry TemplatePrimitiveRows.update model :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)
+tests/corpus/browser/inline/TemplateRowChoices Main 56:5 #0 :: entry Main.update model.rows :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)

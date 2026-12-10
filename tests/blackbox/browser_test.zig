@@ -967,7 +967,7 @@ test "a partial primitive helper argument is bound only in its selected arm" {
     try testing.expect(std.mem.indexOf(u8, shown.stdout, "<p>\"7\"</p>") != null);
 }
 
-test "a public library markup helper receives the markup-value diagnostic" {
+test "a public library markup helper is a run-time markup value" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni",
@@ -988,23 +988,18 @@ test "a public library markup helper receives the markup-value diagnostic" {
         \\
     );
     // Warm the same module cache as an application first. Public roots
-    // must change the recorded consumed decision for the library build.
+    // must change the recorded consumed decision for the library build:
+    // there the exposed helper is a function whose markup is a block
+    // (`browser-inline.md` §8.2, amended 2026-12-10).
     const app = try w.run(&.{ "build", "--platform=browser-inline", "--out=appout", "Main.beni" });
     try expectExit(0, app);
     try testing.expectEqualStrings("", app.stdout);
     try testing.expectEqualStrings("", app.stderr);
     const r = try w.run(&.{ "build", "--library", "--platform=browser-inline", "--out=out", "Main.beni" });
-    try expectExit(1, r);
-    const diagnostic = @import("diagnostic");
+    try expectExit(0, r);
     try testing.expectEqualStrings("", r.stdout);
-    try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{.{
-        .code = .not_implemented,
-        .severity = .@"error",
-        .span = .{ .file = "Main.beni", .start = .{ .line = 6, .col = 12 }, .end = .{ .line = 6, .col = 13 } },
-        .title = "NOT IMPLEMENTED YET",
-        .message = "A limit of the compiler: `browser-inline` has no run-time markup value yet; it\ncompiles markup written in place, and a `let`, a constant or a helper's argument\nthat names markup where a hole shows it (`docs/design/browser-inline.md` §8.2;\n§5, class 1). Show this markup in a hole of the `view` or of a helper, or build\nthis program with `--platform=browser-tea`.",
-    }}), r.diagnostics);
-    try testing.expect(!w.exists("out"));
+    try testing.expectEqualStrings("", r.stderr);
+    try testing.expect(w.exists("out"));
 }
 
 test "a prerendering build with no node on PATH is refused, and writes nothing" {

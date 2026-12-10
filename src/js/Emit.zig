@@ -2742,8 +2742,10 @@ const Emitter = struct {
         if (runs) try expected.append(e.scratch, .{ .name = "run", .arity = 1 });
         // A lowering with no run-time value of the markup type refuses
         // every use of a primitive (§9.4.6, version 1.6), so its runtime
-        // implements none.
-        if (e.graph().markup.vocabulary) |vocabulary| if (lowering != null and lowering.?.no_markup_values == null) {
+        // implements none — unless it has run-time markup values after all
+        // (`Lowering.markup_values`, version 1.43), each primitive then the
+        // export `Lowering.primitives` names for it.
+        if (e.graph().markup.vocabulary) |vocabulary| if (lowering != null and (lowering.?.no_markup_values == null or lowering.?.markup_values)) {
             const b = e.bir(vocabulary);
             const file = e.graph().moduleFile(vocabulary);
             const dispatch = e.dispatchOf(vocabulary);
@@ -2752,7 +2754,11 @@ const Emitter = struct {
                 // A copy: `supplied` keeps the name past `Lower.internFixedNames`,
                 // which grows the pool, and a slice of it would then point at
                 // the pool's old storage — a primitive no lowering finds.
-                const name = try e.scratch.dupe(u8, e.session.interner.slice(b.symbol(d.name)));
+                const own_name = e.session.interner.slice(b.symbol(d.name));
+                const renamed = for (lowering.?.primitives) |x| {
+                    if (std.mem.eql(u8, x.name, own_name)) break x.runtime;
+                } else own_name;
+                const name = try e.scratch.dupe(u8, renamed);
                 // A primitive named like one of the lowering's own exports
                 // would be two exports of one name.
                 var clash = false;
@@ -5761,6 +5767,7 @@ const Emitter = struct {
     fn markConsumed(e: *Emitter, birs: []const *const Bir, prog: Lower.Direct.Program, pieces: []Lower.Direct.ViewPiece) !void {
         if (pieces.len == 0) return;
         const a = e.scratch;
+        const values = if (e.options.platform.lowering) |name| (if (findLowering(name)) |l| l.markup_values else false) else false;
         // The pieces by (module, value) and by (module, decl).
         const by_value = try a.alloc(u32, pieces.len);
         const by_decl = try a.alloc(u32, pieces.len);
@@ -5840,13 +5847,49 @@ const Emitter = struct {
                             if (lo < sites.len and sites[lo].module == want.module and sites[lo].token == want.token) break true;
                         } else false;
                     }
-                    if (!holder.?) for (hits) |h| {
+                    // With run-time markup values (`Lowering.markup_values`,
+                    // `browser-inline.md` §8.2, amended 2026-12-10), the
+                    // holder names a piece as a value too, unless the name is
+                    // the callee of a call that is a value of its markup: a
+                    // hole the program writes the piece at.
+                    const as_value = values and holder.? and !try e.holeCallee(a, b, d, @intCast(i));
+                    if (!holder.? or as_value) for (hits) |h| {
                         named_elsewhere[h] = true;
                     };
                 }
             }
         }
         for (pieces, named_elsewhere) |*vp, named| vp.consumed = !named;
+    }
+
+    /// Whether instruction `i` of declaration `d` is the callee of a call
+    /// that is a value of one of `d`'s markup roots — a hole's call — or the
+    /// callee of the first argument of such a call of a markup primitive:
+    /// `{Html.map (W.view m) Wrap}`, whose piece the hole writes too.
+    fn holeCallee(e: *Emitter, a: std.mem.Allocator, b: *const Bir, d: Bir.Decl, i: u32) !bool {
+        const tags = b.insts.items(.tag);
+        const data = b.insts.items(.data);
+        var values: std.ArrayList(Bir.Inst.Index) = .empty;
+        var operands: std.ArrayList(Bir.Inst.Index) = .empty;
+        for (d.inst_start.int()..d.inst_end.int()) |j| {
+            if (tags[j] != .markup) continue;
+            values.clearRetainingCapacity();
+            try Bir.markupValues(b, a, @fromBackingInt(data[j].lhs), &values);
+            for (values.items) |v| {
+                if (tags[v.int()] != .call) continue;
+                const callee = data[v.int()].lhs;
+                if (callee == i) return true;
+                if (tags[callee] != .ext_value) continue;
+                const module = data[callee].lhs;
+                if (module >= e.session.resolution.interfaces.len) continue;
+                const iface = &e.session.resolution.interfaces[module];
+                if (data[callee].rhs >= iface.values.len or !iface.values[data[callee].rhs].is_markup_primitive) continue;
+                operands.clearRetainingCapacity();
+                try Bir.operands(b, a, v, &operands);
+                for (operands.items) |o| if (tags[o.int()] == .call and data[o.int()].lhs == i) return true;
+            }
+        }
+        return false;
     }
 
     fn emitDirectPlan(e: *Emitter) !void {
