@@ -2927,6 +2927,7 @@ tests/corpus/browser/tea/RowMountOrderTake.beni RowMountOrderTake 83:5 #0 :: ent
 tests/corpus/browser/tea/RowReadsList.beni RowReadsList 40:5 #0 :: entry RowReadsList.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/SelectAndRemove.beni SelectAndRemove 87:5 #0 :: entry SelectAndRemove.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/Sternhalma Main 17:5 #0 :: entry Main.update model#Playing.0.board.cells :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/Sternhalma Main 17:5 #0 :: entry Main.update model#Playing.0.board.cells :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/StopInRow Main 57:8 #0 :: entry Main.hit model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/StorageBasics.beni StorageBasics 77:5 #0 :: entry StorageBasics.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/StorageFaults Main 101:5 #0 :: entry Main.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
@@ -4220,6 +4221,7 @@ tests/corpus/browser/inline/FoldRight.beni FoldRight 26:33 #0 :: List.foldr <cal
 tests/corpus/browser/tea/FoldRight.beni FoldRight 7:19 #0 :: Dict.update d#Dict.0#Node.2.1 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/browser/inline/FoldRight.beni FoldRight 8:19 #0 :: Dict.update d#Dict.0#Node.2.1 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/browser/tea/Sternhalma Main 101:5 #0 :: List.foldl board.cells :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
+tests/corpus/browser/inline/Sternhalma Main 101:5 #0 :: List.foldl board.cells :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/browser/tea/SubscriptionTapAppend.beni SubscriptionTapAppend 9:14 #0 :: Dict.update d#Dict.0#Node.2.1 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/browser/tea/SubscriptionTapFold.beni SubscriptionTapFold 10:19 #0 :: Dict.update d#Dict.0#Node.2.1 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/browser/tea/ValuePath Main 71:29 #0 :: List.map kids[*]#Tree.1 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)

@@ -28,11 +28,13 @@ written without regard to the ownership rule: every list operation is written
 the way the Elm program writes it. Any later repair is a separate commit and
 is counted separately.
 
-It builds and plays for `browser-tea`: `beni build` in this directory writes
-`out/`, whose `index.html` is this directory's page shell (below). It does not
-build for `browser-direct` yet, which refuses `Tea.document` (its slice S5)
-and markup held as a value — every `view` helper that returns `Html`, such as
-`viewPlayerSelect` and `viewPlayerButton` (its slice S4).
+It builds and plays for `browser-inline`: `beni build` in this directory writes
+`out/`, whose `index.html` is this directory's page shell (below). Every `view`
+helper that returns `Html`, such as `viewPlayerSelect` and `viewPlayerButton`,
+is markup held as a value, which `browser-inline` shows as a block of a
+compiled kind (`docs/design/browser-inline.md` §8.2, *A markup value at run
+time*). The port was written on `browser-tea`, and the same sources still
+build there until that platform is deleted (`plans/966-port.md`).
 
 ## `Array` is `List`
 
@@ -217,6 +219,11 @@ repair changes no transcript. The paired page measured 9 031M instructions and
 its separate value fuzz 11 387M. The owner explicitly granted 10 000M and
 12 600M respectively; the `.budget` and `.fuzz-budget` files keep those grants
 separate and state when they can be removed. The gates now replay this case.
+
+**On `browser-inline` since 2026-12-10** (#2799). The example builds for
+`browser-inline`, and `tests/corpus/browser/inline/Sternhalma/` replays the
+same script on it, development and release, against the same golden; the
+`browser/tea/` page stays until `browser-tea` is deleted.
 
 The original `play/sternhalma.expected` remains byte-identical. The command
 above is also available for a manual replay; transcript changes still require
