@@ -1,10 +1,11 @@
 -- Copied from `browser/tea/HelperSkip` (#966, A1). On `browser-inline` each call is a
 -- markup value (`browser-inline.md` §8.2, amended 2026-12-10): its hole is evaluated in document
--- order at the mount, and again whenever a key's handler writes a control back, which every key
--- does for a value hole, so the log lines differ in order and number from `browser-tea`'s, and
--- the page has no `<!---->` after a value at an element's end. The page is the same. The
--- comment below describes `browser-tea`'s skipped calls, which `browser-inline` does not make:
--- here every call runs again at each message (#2865).
+-- order at the mount, again in each pass whose write set names what it reads, and again
+-- whenever a message the dispatcher hands writes a control back (amended 2026-12-10, A3: a
+-- listener of the page's own markup writes none back), so the log lines differ in order and
+-- number from `browser-tea`'s, and the page has no `<!---->` after a value at an element's end.
+-- The page is the same. The comment below describes `browser-tea`'s skipped calls, which
+-- `browser-inline` does not make (#2865).
 
 -- `browser/dom/HelperSkip` on `browser-direct` (S3, §5.2, §9.2): each helper call
 -- is written in place, its holes the caller's, with facts per call — so

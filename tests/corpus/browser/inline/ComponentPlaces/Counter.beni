@@ -1,0 +1,47 @@
+-- See Main.beni: a component with a model, messages, an `update` and a
+-- `view` of its own: a controlled input, buttons and a `For` of what it
+-- was told.
+import Html exposing (Html)
+
+
+pub type alias Model =
+    count : Int
+    said : List String
+
+
+pub type Msg
+    = Inc
+    | Dec
+    | Typed String
+
+
+pub init : ⊤ → Model
+init ⊤ = { count = 0, said = [] }
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | count = model.count + 1, said = List.push model.said "inc" }
+
+        Dec →
+            { model | count = model.count - 1, said = List.push model.said "dec" }
+
+        Typed text →
+            case String.toInt text of
+                Just n →
+                    { model | count = n, said = List.push model.said text }
+
+                Nothing →
+                    model
+
+
+pub view : String, Model → Html Msg
+view name model =
+    <section id={name}>
+        <button id="${name}-dec" onClick={Dec}>-</button>
+        <input id="${name}-count" value={String.fromInt model.count} onInput={Typed} />
+        <button id="${name}-inc" onClick={Inc}>+</button>
+        <ol><For each={model.said} keyed={False}>{λs → <li>{s}</li>}</For></ol>
+    </section>

@@ -1,8 +1,7 @@
--- `Counter.view` shown twice: `browser-inline` writes another module's
--- markup as pieces for one place (docs/design/browser-inline.md §8.4), so
--- the second place is a limit of the compiler, class 1 (§5), reported at
--- the program's hole.
-import Browser
+-- `Counter.view` shown twice over one model, once a limit of the compiler
+-- (`build/bad/inline/PieceTwice/`): now a component, its module's own kind,
+-- one instance per place (browser-inline.md §8.4, amended 2026-12-10, A3).
+-- A message from the first instance shows in both.
 import Counter
 import Html exposing (Html)
 import Tea
@@ -32,7 +31,4 @@ view model =
 
 
 main : Tea.Program
-main =
-    Browser.mountAt
-        (Tea.sandbox { init = λ⊤ → { c = Counter.init ⊤ }, update = update, view = view })
-        "root"
+main = Tea.sandbox { init = λ⊤ → { c = Counter.init ⊤ }, update = update, view = view }

@@ -18385,12 +18385,18 @@ pub const Lowerer = struct {
         while (stack.pop()) |at| {
             const d = l.bir.instData(at);
             switch (l.bir.instTag(at)) {
-                .local, .int, .float, .char, .string => {},
+                // A constructor alone (`Inc`) makes a value and does nothing
+                // else (`browser-inline.md` §8.2, *Evaluation order*, amended
+                // 2026-12-10, #2686).
+                .local, .int, .float, .char, .string, .ctor, .ext_ctor => {},
                 // A branch's markup arm: choosing the arm evaluates nothing of it.
                 .markup => {},
                 .field_access, .tuple_index, .case, .interp => l.instChildren(at, &stack) catch return false,
                 .call => {
-                    if (l.operatorOf(@fromBackingInt(@intCast(d.lhs)))) |op| {
+                    const callee_tag = l.bir.instTag(@fromBackingInt(@intCast(d.lhs)));
+                    // A constructor applied (`Go 1`): pure and total when its
+                    // arguments are.
+                    if (callee_tag == .ctor or callee_tag == .ext_ctor) {} else if (l.operatorOf(@fromBackingInt(@intCast(d.lhs)))) |op| {
                         if (total) {
                             if (!l.callsOperator(at)) return false;
                             if (!op.pureTotal()) return false;

@@ -1,8 +1,8 @@
--- Another module's markup inside a piece, three modules deep: `Outer.view`
--- shows `Inner.view` through `Html.map`. A piece's own markup is one
--- element with no piece in it, so this is a limit of the compiler
--- (docs/design/browser-inline.md §8.4, §8.7).
-import Browser
+-- Another module's markup inside another's, three modules deep, once a limit
+-- of the compiler (`build/bad/inline/PieceInPiece/`): `Outer.view` shows
+-- `Inner.view` through `Html.map`, so `Outer`'s root is a component and
+-- `Inner`'s a value in it (browser-inline.md §8.4, amended 2026-12-10, A3).
+-- The innermost message reaches `Inner.update` through both maps.
 import Html exposing (Html)
 import Outer
 import Tea
@@ -32,7 +32,4 @@ view model =
 
 
 main : Tea.Program
-main =
-    Browser.mountAt
-        (Tea.sandbox { init = λ⊤ → { g = Outer.init ⊤ }, update = update, view = view })
-        "root"
+main = Tea.sandbox { init = λ⊤ → { g = Outer.init ⊤ }, update = update, view = view }
