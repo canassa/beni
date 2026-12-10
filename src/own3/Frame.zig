@@ -338,7 +338,16 @@ const FnDraft = struct {
     /// A use other than a call of it in the frame: it flowed to another
     /// holder (`flowOwn`), whatever that holder does with it.
     handed: bool = false,
+    /// Per parameter, the known functions the frame hands it there that no
+    /// source of `supply` names (`Fn.hands`): empty until one is handed.
+    hands: []HandsAt = &.{},
 };
+
+/// What the frame hands a function parameter's parameter of a function type
+/// that no supply source names (`Fn.hands`): known codes, each over the
+/// frame's parameters and captures (`Made`), or `unknown` where one is no
+/// such code.
+const HandsAt = struct { unknown: bool = false, xs: std.ArrayList(CMod.Made) = .empty };
 
 /// An atom the frame hands a function parameter at slot `slot` of its draft.
 const Given = struct { slot: u32, atom: Atom };
@@ -1106,6 +1115,13 @@ pub fn walkBody(f: *Frame, body: u32) Error!void {
     f.body_root = body;
     // The answer is read at the end of the walk: a tracked root at its last version (kernel §13).
     const v = try f.cellsNow(try f.eval(body, .value, true));
+    // The end of the body is a time of its own, after its last operation
+    // (kernel §5.3, *A return point is a time of its own*): where the body
+    // is a call, the call's operations and the reads of the return point
+    // are at one instruction, which `timeOf` reads as one time, and a read
+    // of what a call left in a parameter's or a capture's cell was no
+    // later read of the call's own write (#2866).
+    f.entered += 1;
     try f.writersAtReturn(body, v);
     try f.noteReturnCells(body);
     try f.returns.append(f.gpa, v);
@@ -1435,8 +1451,30 @@ pub const ShareScratch = struct {
     paths: std.AutoHashMapUnmanaged([2]u32, PathSums) = .empty,
     parts: std.AutoHashMapUnmanaged([3]u32, u32) = .empty,
     tables: u32 = 0,
+    /// Per group, for the test in pairs (kernel §8, *The duplicate test
+    /// leaves out the pairs that are apart before a look at them*): the root
+    /// that its *part atoms* were read last through (`Atom.via2`), one that
+    /// holds each cell once, or `none`; how many they are; and the low bits
+    /// of their entries (`via2_e`).
+    part_via: std.ArrayList(u32) = .empty,
+    part_n: std.ArrayList(u32) = .empty,
+    part_set: std.ArrayList(EntrySet) = .empty,
+    /// Per group: the last of its other atoms (a list through `rest_prev`),
+    /// and how many they are. Per atom: the other atom before it.
+    rest_last: std.ArrayList(u32) = .empty,
+    rest_n: std.ArrayList(u32) = .empty,
+    rest_prev: std.ArrayList(u32) = .empty,
+    /// Safe builds: the tests of this module that `checkShareCuts` saw. Not
+    /// cleared for a test.
+    checked: u32 = 0,
 
     pub fn deinit(s: *ShareScratch, gpa: Allocator) void {
+        s.part_via.deinit(gpa);
+        s.part_n.deinit(gpa);
+        s.part_set.deinit(gpa);
+        s.rest_last.deinit(gpa);
+        s.rest_n.deinit(gpa);
+        s.rest_prev.deinit(gpa);
         s.groups.deinit(gpa);
         s.last.deinit(gpa);
         s.size.deinit(gpa);
@@ -1463,8 +1501,26 @@ pub const ShareScratch = struct {
         s.paths.clearRetainingCapacity();
         s.parts.clearRetainingCapacity();
         s.tables = 0;
+        s.part_via.clearRetainingCapacity();
+        s.part_n.clearRetainingCapacity();
+        s.part_set.clearRetainingCapacity();
+        s.rest_last.clearRetainingCapacity();
+        s.rest_n.clearRetainingCapacity();
+        s.rest_prev.clearRetainingCapacity();
     }
 };
+
+/// The entries of a group's part atoms, by their low 8 bits: an entry whose
+/// bit is not set is the entry of no part atom.
+const EntrySet = [4]u64;
+
+fn entryWord(e: u32) usize {
+    return (e >> 6) & 3;
+}
+
+fn entryBit(e: u32) u64 {
+    return @as(u64, 1) << @intCast(e & 63);
+}
 
 /// What a table keeps of one path: up to two atoms at the path (`at`) and at
 /// or below it (`below`), of two different `via` keys (`viaKey`).
@@ -1507,18 +1563,40 @@ const share_small = 64;
 ///
 /// Each atom grouped is a lookup, each path looked up or added to is one, and
 /// each pair compared is a unit; past the budget the runs share a cell.
+///
+/// Two sets of pairs are apart before a look at them, and are not compared
+/// (kernel §8, *The duplicate test leaves out the pairs that are apart
+/// before a look at them*):
+///
+/// - With a selection in which no run is selected, no pair counts: the
+///   answer is no, with no unit.
+/// - Two atoms that were read last through two entries of one root that holds
+///   each cell once are two cells (`via2Apart`). A group that is tested in
+///   pairs keeps the atoms of the first such root among its atoms (its *part
+///   atoms*) apart from its other atoms, with the set of their entries. An
+///   atom of that root whose entry is not in the set is compared with the
+///   other atoms only: a unit for each of them, and one for the set.
 fn runsShare(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool) Error!bool {
-    return f.shareWith(atoms, runs, sel, true, share_pairs_max);
+    const before = f.m.steps;
+    const said = try f.shareWith(atoms, runs, sel, true, share_pairs_max, true);
+    if (safety) try f.checkShareCuts(atoms, runs, sel, said, f.m.steps - before);
+    return said;
 }
 
 /// `runsShare`, counted when `charged` (a safe build's check counts
 /// nothing), with groups of more than `pairs_max` atoms tested by tables.
-fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool, comptime charged: bool, pairs_max_in: u32) Error!bool {
+/// Without `cuts`, each atom is compared with each atom of its group, as
+/// before the pairs that are apart were left out (`checkShareCuts`).
+fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool, comptime charged: bool, pairs_max_in: u32, cuts: bool) Error!bool {
     const m = f.m;
     const gpa = m.gpa;
     const s = &m.share;
     s.clear();
     if (runs.len < 2) return false;
+    // Only a pair with a selected run counts: with none selected, none does.
+    if (cuts) if (sel) |sl| {
+        if (std.mem.indexOfScalar(bool, sl, true) == null) return false;
+    };
     // The tables keep two atoms of a path by their `via` alone, and an atom
     // with a position can be apart from one of them (`posApart`): a set
     // that has one is tested in pairs (kernel §4.4).
@@ -1543,6 +1621,7 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
             try s.atoms.append(gpa, a);
             try s.run_of.append(gpa, @intCast(ri));
             try s.prev.append(gpa, none);
+            try s.rest_prev.append(gpa, none);
             const got = try s.groups.getOrPut(gpa, @as(u64, a.root) << 32 | a.e);
             if (!got.found_existing) {
                 got.value_ptr.* = @intCast(s.last.items.len);
@@ -1550,20 +1629,25 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
                 try s.size.append(gpa, 0);
                 try s.mind.append(gpa, m.loc.paths.items[a.path].depth);
                 try s.table.append(gpa, none);
+                try s.part_via.append(gpa, none);
+                try s.part_n.append(gpa, 0);
+                try s.part_set.append(gpa, .{ 0, 0, 0, 0 });
+                try s.rest_last.append(gpa, none);
+                try s.rest_n.append(gpa, 0);
             }
             const g = got.value_ptr.*;
             try s.group_of.append(gpa, g);
             if (s.size.items[g] == 0) continue;
             const mine_sel = if (sel) |sl| sl[ri] else true;
             if (s.table.items[g] == none) {
-                if (try f.shareEach(g, i, sel, false, charged)) return true;
+                if (try f.shareEach(g, i, sel, false, charged, cuts)) return true;
                 continue;
             }
             switch (try f.shareTables(g, i, mine_sel, charged)) {
                 .no => {},
                 .yes => return true,
-                .each => if (try f.shareEach(g, i, sel, true, charged)) return true,
-                .all => if (try f.shareEach(g, i, sel, false, charged)) return true,
+                .each => if (try f.shareEach(g, i, sel, true, charged, false)) return true,
+                .all => if (try f.shareEach(g, i, sel, false, charged, false)) return true,
             }
         }
         // Then the run's atoms join their groups.
@@ -1573,6 +1657,7 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
             s.prev.items[i] = s.last.items[g];
             s.last.items[g] = i;
             s.size.items[g] += 1;
+            f.shareJoin(g, i);
             s.mind.items[g] = @min(s.mind.items[g], m.loc.paths.items[s.atoms.items[i].path].depth);
             if (s.table.items[g] != none) {
                 if (try f.shareAdd(g, i, sel, charged)) return true;
@@ -1588,15 +1673,41 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
     return false;
 }
 
-/// Compare atom `i` with each atom of its group `g` (of runs before its own),
-/// or, with `same_part`, each of them of its `via` and `via_e`.
-fn shareEach(f: *const Frame, g: u32, i: u32, sel: ?[]const bool, same_part: bool, comptime charged: bool) Error!bool {
+/// Atom `i` joins the part atoms of its group `g`, or its other atoms: a part
+/// atom was read last through the root of the group's part atoms, the first
+/// root that holds each cell once among those of the group's atoms.
+fn shareJoin(f: *const Frame, g: u32, i: u32) void {
     const s = &f.m.share;
-    if (charged and f.charge(s.size.items[g])) return true;
+    const a = s.atoms.items[i];
+    if (a.via2 != none and f.roots.items[a.via2].linear == .yes) {
+        if (s.part_via.items[g] == none) s.part_via.items[g] = a.via2;
+        if (s.part_via.items[g] == a.via2) {
+            s.part_n.items[g] += 1;
+            s.part_set.items[g][entryWord(a.via2_e)] |= entryBit(a.via2_e);
+            return;
+        }
+    }
+    s.rest_prev.items[i] = s.rest_last.items[g];
+    s.rest_last.items[g] = i;
+    s.rest_n.items[g] += 1;
+}
+
+/// Compare atom `i` with each atom of its group `g` (of runs before its own),
+/// or, with `same_part`, each of them of its `via` and `via_e`. With `cuts`,
+/// an atom that the group's part atoms are all apart from (`via2Apart`: their
+/// root is its own, and none of them has its entry) is compared with the
+/// group's other atoms only, in the order as before.
+fn shareEach(f: *const Frame, g: u32, i: u32, sel: ?[]const bool, same_part: bool, comptime charged: bool, cuts: bool) Error!bool {
+    const s = &f.m.share;
     const x = s.atoms.items[i];
+    const rest_only = cuts and x.via2 != none and x.via2 == s.part_via.items[g] and
+        s.part_set.items[g][entryWord(x.via2_e)] & entryBit(x.via2_e) == 0;
+    // The group has a part atom here, so the other atoms and one are at most the group.
+    if (safety and rest_only) std.debug.assert(s.part_n.items[g] != 0 and s.rest_n.items[g] + s.part_n.items[g] == s.size.items[g]);
+    if (charged and f.charge(if (rest_only) s.rest_n.items[g] + 1 else s.size.items[g])) return true;
     const mine_sel = if (sel) |sl| sl[s.run_of.items[i]] else true;
-    var j = s.last.items[g];
-    while (j != none) : (j = s.prev.items[j]) {
+    var j = if (rest_only) s.rest_last.items[g] else s.last.items[g];
+    while (j != none) : (j = if (rest_only) s.rest_prev.items[j] else s.prev.items[j]) {
         const y = s.atoms.items[j];
         if (!mine_sel) if (sel) |sl| if (!sl[s.run_of.items[j]]) continue;
         if (same_part and !(y.via == x.via and y.via_e == x.via_e)) continue;
@@ -1783,8 +1894,38 @@ fn checkShare(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?
             break :pairs;
         };
     };
-    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, share_pairs_max));
-    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, 0));
+    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, share_pairs_max, true));
+    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, share_pairs_max, false));
+    std.debug.assert(old == try f.shareWith(atoms, runs, sel, false, 0, true));
+}
+
+/// The first sets of a module that `checkShareCuts` tests again, and then each one of this many.
+const share_checks_first = 16;
+const share_checks_each = 16;
+
+/// In safe builds: `runsShare` said `said` and counted `spent` units for a
+/// set of more than 64 atoms, which `checkShare` does not test. The test that
+/// compares each atom with each atom of its group (as before the pairs that
+/// are apart were left out, kernel §8) answers the same and counts no fewer
+/// units, for the first sets of a module with two runs or more and each
+/// 16th after them: a set of one run has no pair, and is not counted. The
+/// check counts no work. Where the test of each pair passes the budget, it
+/// was a limit that the pairs left out lift, and nothing is compared.
+fn checkShareCuts(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[]const bool, said: bool, spent: u64) Error!void {
+    if (runs.len < 2) return;
+    const m = f.m;
+    if (m.steps_over) return;
+    m.share.checked += 1;
+    if (m.share.checked > share_checks_first and m.share.checked % share_checks_each != 0) return;
+    const q = m.quiet();
+    const before = m.steps;
+    const old = try f.shareWith(atoms, runs, sel, true, share_pairs_max, false);
+    const walked = m.steps - before;
+    const over = m.steps_over;
+    m.loud(q);
+    if (over) return;
+    if (old != said) @panic("own3: the duplicate test with the pairs that are apart left out answers another thing than the test of each pair of a group (kernel §8)");
+    if (spent > walked) @panic("own3: the duplicate test with the pairs that are apart left out counts more units than the test of each pair of a group (kernel §8)");
 }
 
 /// Decide `linear` for root `root`, the one writer of it (kernel §4.4): no
@@ -3148,12 +3289,9 @@ fn indexWrite(f: *Frame, ws: []const Atom) Error!void {
     // most what the scan it replaces cost, so no budget moves toward a
     // limit (research report 145's review).
     try ix.sorted.appendSlice(f.gpa, ws);
-    std.mem.sort(Atom, ix.sorted.items, {}, struct {
-        fn lt(_: void, a: Atom, b: Atom) bool {
-            return a.root < b.root or (a.root == b.root and a.e < b.e);
-        }
-    }.lt);
     const xs = ix.sorted.items;
+    orderByKey(xs);
+    if (safety) for (xs[1..], xs[0 .. xs.len - 1]) |y, x| std.debug.assert(!keyLess({}, y, x));
     var i: usize = 0;
     while (i < xs.len) {
         var j = i;
@@ -3163,6 +3301,106 @@ fn indexWrite(f: *Frame, ws: []const Atom) Error!void {
     }
     ix.of = ws;
     ix.on = true;
+}
+
+/// The order of the index of a write: by root, then by entry.
+fn keyLess(_: void, a: Atom, b: Atom) bool {
+    return a.root < b.root or (a.root == b.root and a.e < b.e);
+}
+
+/// The fewest atoms of a run in reverse that `orderByKey` turns. The first
+/// step of the sort (`std.sort.block`) puts each group of 4 to 8 atoms in
+/// order, so a shorter run costs it little; a turn of a run of 8 or 9 atoms
+/// is near to no gain (the review of #2851).
+const turn_min = 8;
+
+/// Put `xs`, the atoms of a write, in the order of its index (`keyLess`),
+/// the atoms of one root and entry in the order they came: the list that a
+/// sort which keeps the order of equal atoms gives. First each run of
+/// `turn_min` atoms or more that come in the exact reverse (each before
+/// the one in front of it, so no two of one root and entry) is turned
+/// where it is. No two atoms of one root and entry change places by that,
+/// so the sort gives the same list after it, and it is left out where the
+/// list is in order by then. The writes of fibers that push onto one list
+/// of a cell come in reverse, newest first, whole or but for an atom or
+/// two, and the sort of them was three tenths of the instructions of such
+/// a walk (#2711): after the turns the list is in order, or a few rising
+/// runs that the sort joins. A list of short runs (a falling sequence
+/// mixed with the atoms of a few keys) is sorted as it came: turns of two
+/// or three atoms only add work to it.
+fn orderByKey(xs: []Atom) void {
+    var in_order = true;
+    var i: usize = 0;
+    while (i < xs.len) {
+        var j = i + 1;
+        while (j < xs.len and keyLess({}, xs[j], xs[j - 1])) j += 1;
+        if (j - i >= turn_min) {
+            std.mem.reverse(Atom, xs[i..j]);
+        } else if (j - i > 1) in_order = false;
+        // The least atom of a turned run, or a run's one atom, against the
+        // atom in front of it.
+        if (i != 0 and keyLess({}, xs[i], xs[i - 1])) in_order = false;
+        i = j;
+    }
+    if (!in_order) std.mem.sort(Atom, xs, {}, keyLess);
+}
+
+test "the atoms of a write are put in the order of its index as a stable sort puts them" {
+    // Each list gives the root and entry of its atoms. `path` numbers the
+    // atoms, so two atoms of one root and entry differ and their order
+    // shows.
+    const K = [2]u32;
+    const rev = struct {
+        /// `n` keys of root `r` in reverse: entries `n - 1` to 0.
+        fn keys(comptime n: u32, comptime r: u32) [n]K {
+            var out: [n]K = undefined;
+            for (&out, 0..) |*k, i| k.* = .{ r, n - 1 - @as(u32, @intCast(i)) };
+            return out;
+        }
+    }.keys;
+    const lists = comptime [_][]const []const K{
+        // Short lists: no run is turned.
+        &.{&.{ .{ 1, 0 }, .{ 1, 1 }, .{ 1, 1 }, .{ 2, 0 }, .{ 2, 5 } }}, // in order, two atoms of one key
+        &.{&.{ .{ 3, 2 }, .{ 3, 1 }, .{ 2, 9 }, .{ 2, 0 }, .{ 1, 4 } }}, // in reverse
+        &.{&.{ .{ 3, 2 }, .{ 3, 1 }, .{ 3, 1 }, .{ 2, 0 }, .{ 1, 4 } }}, // in reverse, but two atoms of one key
+        &.{&.{ .{ 2, 0 }, .{ 1, 0 }, .{ 3, 0 }, .{ 1, 0 }, .{ 2, 0 } }}, // no order
+        &.{&.{ .{ 1, 0 }, .{ 1, 0 } }},
+        &.{&.{.{ 1, 0 }}},
+        &.{&.{}},
+        // One run in reverse: of `turn_min` atoms, of one fewer, of more.
+        &.{&rev(8, 1)},
+        &.{&rev(7, 1)},
+        &.{&rev(12, 1)},
+        // In reverse but for one atom: at the end, at the start, with the
+        // key of an atom of the run.
+        &.{ &rev(9, 1), &.{.{ 1, 20 }} },
+        &.{ &rev(9, 1), &.{.{ 1, 4 }} },
+        &.{ &.{.{ 1, 4 }}, &rev(9, 1) },
+        &.{ &.{.{ 0, 0 }}, &rev(9, 1) },
+        // Two runs in reverse: in order when both are turned, and not; the
+        // second begins with the key that the first ends with; a long run
+        // and a short one.
+        &.{ &rev(8, 1), &rev(8, 2) },
+        &.{ &rev(8, 2), &rev(8, 1) },
+        &.{ &rev(9, 1), &rev(9, 1) },
+        &.{ &rev(8, 1), &.{ .{ 1, 0 }, .{ 0, 5 }, .{ 0, 4 } } },
+        &.{ &.{ .{ 3, 1 }, .{ 3, 0 } }, &rev(10, 2), &.{ .{ 2, 3 }, .{ 2, 3 } } },
+        // A falling sequence mixed with the atoms of two keys.
+        &.{&.{ .{ 9, 1 }, .{ 3, 0 }, .{ 8, 1 }, .{ 2, 0 }, .{ 7, 1 }, .{ 3, 0 }, .{ 6, 1 }, .{ 2, 0 }, .{ 5, 1 }, .{ 3, 0 } }},
+    };
+    for (lists) |parts| {
+        var got: [24]Atom = undefined;
+        var want: [24]Atom = undefined;
+        var n: usize = 0;
+        for (parts) |keys| for (keys) |k| {
+            got[n] = .{ .root = k[0], .path = @intCast(n), .e = k[1] };
+            want[n] = got[n];
+            n += 1;
+        };
+        std.mem.sort(Atom, want[0..n], {}, keyLess);
+        orderByKey(got[0..n]);
+        try std.testing.expectEqualSlices(Atom, want[0..n], got[0..n]);
+    }
 }
 
 /// Whether `w` is the write that `w_ix` indexes.
@@ -8384,6 +8622,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
         fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
         fnc.ans_own = dr.ans_own;
         fnc.receiver = dr.receiver;
+        fnc.hands = try f.publishHands(dr);
         if (dr.held != none) {
             // Many functions can be there, and one of them at many places.
             fnc.single = false;
@@ -8527,40 +8766,181 @@ fn madesOf(f: *Frame, v: Val) Error!?[]const CMod.Made {
     // Each code and capture is work (kernel §8).
     if (f.charge(codes.items.len)) return null;
     var out: std.ArrayList(CMod.Made) = .empty;
-    for (codes.items) |code| {
-        if (code.own_params + code.ncaps != code.contract.arity) return null;
-        const caps = try m.arena.alloc(u32, code.ncaps);
-        for (caps, 0..) |*cp, k| {
-            const cv = try f.capVal(code, k);
-            // A schema that decodes to new cells and holds no cell of the
-            // frame (kernel §6 rule 14): the caller makes one again.
-            if (f.freshSchema(cv) and f.nodes.items[cv].tag == .outside) {
-                cp.* = CMod.cap_fresh_schema;
-                continue;
-            }
-            if (cv == v_none or f.nodes.items[cv].tag == .outside) {
-                cp.* = none;
-                continue;
-            }
-            // A version of a whole parameter or capture is that value with
-            // its cells' contents renewed, and a join of versions of one
-            // (the arms of a `case` that each renewed or shared it) is too:
-            // the capture is its handle, which the closure reads where it
-            // runs, and the caller reads the renewal off the contract
-            // (kernel §13 items 5 and 8; #2835). Answering the closure
-            // shares the handle in this frame, which makes a version, so
-            // without this no closure over a cell would be named.
-            const o = f.wholeOrigin(cv, 0) orelse return null;
-            const r = f.roots.items[o];
-            if (r.kind != .param and r.kind != .capture) return null;
-            cp.* = r.index;
-        }
-        // A lambda of another module that a callee there answered: its
-        // module rides in `decl` (`Contract.Made`).
-        const decl: [2]u32 = if (code.ext != none) .{ code.ext, none } else code.decl;
-        try out.append(m.arena, .{ .contract = code.contract, .inst = code.inst, .decl = decl, .own_params = code.own_params, .caps = caps });
-    }
+    for (codes.items) |code| try out.append(m.arena, (try f.madeOfCode(code)) orelse return null);
     return out.items;
+}
+
+/// The known code `code` as `Contract.answers` names it (`madesOf`): with
+/// the parameter or capture of the frame that each capture is, or null
+/// where a capture is none of those and holds a cell.
+fn madeOfCode(f: *Frame, code: Code) Error!?CMod.Made {
+    const m = f.m;
+    if (code.own_params + code.ncaps != code.contract.arity) return null;
+    const caps = try m.arena.alloc(u32, code.ncaps);
+    for (caps, 0..) |*cp, k| {
+        const cv = try f.capVal(code, k);
+        // A schema that decodes to new cells and holds no cell of the
+        // frame (kernel §6 rule 14): the caller makes one again.
+        if (f.freshSchema(cv) and f.nodes.items[cv].tag == .outside) {
+            cp.* = CMod.cap_fresh_schema;
+            continue;
+        }
+        if (cv == v_none or f.nodes.items[cv].tag == .outside) {
+            cp.* = none;
+            continue;
+        }
+        // A version of a whole parameter or capture is that value with
+        // its cells' contents renewed, and a join of versions of one
+        // (the arms of a `case` that each renewed or shared it) is too:
+        // the capture is its handle, which the closure reads where it
+        // runs, and the caller reads the renewal off the contract
+        // (kernel §13 items 5 and 8; #2835). Answering the closure
+        // shares the handle in this frame, which makes a version, so
+        // without this no closure over a cell would be named.
+        const o = f.wholeOrigin(cv, 0) orelse return null;
+        const r = f.roots.items[o];
+        if (r.kind != .param and r.kind != .capture) return null;
+        cp.* = r.index;
+    }
+    // A lambda of another module that a callee there answered: its
+    // module rides in `decl` (`Contract.Made`).
+    const decl: [2]u32 = if (code.ext != none) .{ code.ext, none } else code.decl;
+    return .{ .contract = code.contract, .inst = code.inst, .decl = decl, .own_params = code.own_params, .caps = caps };
+}
+
+/// Whether parameter `k` of the draft `di`'s function is of a function type.
+fn fnParamAt(f: *const Frame, di: u32, k: usize) bool {
+    const dr = f.drafts.items[di];
+    if (k >= dr.arity) return false;
+    const es = f.m.loc.layoutEntries(dr.layouts[k]);
+    return es.len != 0 and es[0].kind == .closure and es[0].loc == 0;
+}
+
+/// The draft's `hands` at parameter `k` (`Fn.hands`), made on first use.
+fn handsAt(f: *Frame, di: u32, k: usize) Error!*HandsAt {
+    const dr = &f.drafts.items[di];
+    if (dr.hands.len == 0) {
+        dr.hands = try f.m.arena.alloc(HandsAt, dr.arity);
+        @memset(dr.hands, .{});
+    }
+    return &dr.hands[k];
+}
+
+/// The draft `di` is handed at parameter `k` a function no rule names.
+fn handsUnknown(f: *Frame, di: u32, k: usize) Error!void {
+    (try f.handsAt(di, k)).unknown = true;
+}
+
+/// The frame hands the draft `di`'s function the known code `x` at its
+/// parameter `k` (`Fn.hands`). A lambda of this module names it, so that a
+/// reader in another frame or module makes the same code (`madeCode`).
+fn noteHandsMade(f: *Frame, di: u32, k: usize, made: CMod.Made) Error!void {
+    var x = made;
+    if (x.inst != none and x.decl[0] == none) x.decl = .{ f.m.in.module, none };
+    const h = try f.handsAt(di, k);
+    if (h.unknown) return;
+    // Each code compared is work (kernel §8).
+    if (f.charge(1 + h.xs.items.len)) {
+        h.unknown = true;
+        return;
+    }
+    for (h.xs.items) |y| if (y.inst == x.inst and y.decl[0] == x.decl[0] and y.decl[1] == x.decl[1] and std.mem.eql(u32, y.caps, x.caps) and y.contract == x.contract) return;
+    try h.xs.append(f.m.arena, x);
+}
+
+/// The frame hands the draft `di`'s function the value `v` at its
+/// parameter `k`, of a function type (kernel §6 rule 2, *A function the
+/// holder knows*): each known code `v` can be goes into `hands`, as
+/// `madeOfCode` names it, or makes it `unknown`. The frame's own function
+/// parameter and the functions held below one are named by the supply's
+/// sources, which the caller reads; so is `outside`.
+fn noteHandsVal(f: *Frame, di: u32, k: usize, v: Val, depth: u32) Error!void {
+    if (v == v_none or v == v_outside) return;
+    if (depth > 8 or f.tick()) return f.handsUnknown(di, k);
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .join => {
+            for (0..n.b) |ki| try f.noteHandsVal(di, k, f.lists.items[n.a + 2 * ki], depth + 1);
+        },
+        .closure, .fnref => {
+            const code = (try f.codeOf(v)) orelse return f.handsUnknown(di, k);
+            const x = (try f.madeOfCode(code)) orelse return f.handsUnknown(di, k);
+            try f.noteHandsMade(di, k, x);
+        },
+        .ref => if (!f.isFnRoot(f.ownFnRoot(v)) and (try f.heldOf(v)) == null) {
+            (try f.handsAt(di, k)).unknown = true;
+        },
+        .none, .outside => {},
+        else => (try f.handsAt(di, k)).unknown = true,
+    }
+}
+
+/// What a use hands the draft `di`'s function at its parameter `k`, of a
+/// function type, that no source names in this frame: the holder's own
+/// known codes (`Fn.hands`), over the use's arguments, and the known codes
+/// that a parameter source of the slot is in this frame (`noteHandsVal`).
+/// A holder with no fact, or a code no rule names here, makes it `unknown`.
+fn draftHands(f: *Frame, di: u32, k: usize, use: *const Use) Error!void {
+    const fnc = use.fnc;
+    if (k >= fnc.arity) return;
+    if (fnc.hands.len != fnc.arity) return f.handsUnknown(di, k);
+    const xs = fnc.hands[k] orelse return f.handsUnknown(di, k);
+    for (xs) |x| {
+        const code = (try f.madeCode(x, use.args)) orelse return f.handsUnknown(di, k);
+        const y = (try f.madeOfCode(code)) orelse return f.handsUnknown(di, k);
+        try f.noteHandsMade(di, k, y);
+    }
+    // A parameter source at the function's location names a value of this
+    // frame: the known codes in it are handed too.
+    const es = f.m.loc.layoutEntries(fnc.layouts[k]);
+    if (es.len == 0) return;
+    for (fnc.supply[fnc.off[k]]) |s| {
+        if (s.kind != .param) continue;
+        if (s.a >= use.args.len or (use.kind == .inner and s.a < use.own) or s.a >= use.c.arity) {
+            (try f.handsAt(di, k)).unknown = true;
+            continue;
+        }
+        const own_fn = use.c.fns[s.a] != null and atRoot(f, use.c.layouts[s.a], s.e);
+        const v = if (own_fn) use.args[s.a] else try f.heldVal(use.args[s.a], use.c.layouts[s.a], s.e);
+        try f.noteHandsVal(di, k, v, 0);
+    }
+}
+
+/// The known code a holder's `Fn.hands` names, over the holder's arguments
+/// `args` (its parameters, then its captures): null where one is not here
+/// (a parameter that no value of the use is).
+fn madeCode(f: *Frame, x: CMod.Made, args: []const Val) Error!?Code {
+    const m = f.m;
+    if (x.inst == none) {
+        if (x.decl[0] == none) return null;
+        return f.codeOf(try f.node(.{ .tag = .fnref, .a = x.decl[0], .b = x.decl[1] }));
+    }
+    if (x.own_params + x.caps.len != x.contract.arity) return null;
+    const start: u32 = @intCast(f.lists.items.len);
+    for (x.caps) |p| {
+        if (p == CMod.cap_fresh_schema) {
+            try f.lists.append(f.gpa, try f.asFreshSchema(v_outside));
+            continue;
+        }
+        if (p != none and (p >= args.len or args[p] == v_none)) return null;
+        try f.lists.append(f.gpa, if (p == none) v_outside else args[p]);
+    }
+    const xo = if (x.decl[0] != none) x.decl[0] else m.in.module;
+    return .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (xo == m.in.module) none else xo };
+}
+
+/// The draft's `hands` as its contract publishes them (`Fn.hands`).
+fn publishHands(f: *Frame, dr: *const FnDraft) Error![]const ?[]const CMod.Made {
+    const out = try f.m.arena.alloc(?[]const CMod.Made, dr.arity);
+    for (out, 0..) |*o, k| {
+        if (dr.hands.len == 0) {
+            o.* = &.{};
+            continue;
+        }
+        const h = dr.hands[k];
+        o.* = if (h.unknown) null else h.xs.items;
+    }
+    return out;
 }
 
 /// The functions the frame answers at each entry of its result `v` below
@@ -15437,6 +15817,9 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
     if (asksOwnAnswers(code)) try f.refuse(&use, .supply, "the function hands back what a function it is handed answers, and goes where the checker does not follow what it is handed");
     if (use.kind == .top or lostAt(&use) or code.own_params != use.fnc.arity) {
         if (use.kind != .top and use.fnc.ans_own) try f.refuse(&use, .supply, "the callee hands back what the function answers, and the function goes where the checker does not follow it");
+        // A holder that loses it and writes a cell after it handed the cell
+        // there asks what one that calls it asks (`rewritesLost`).
+        if (f.rewritesOf(&use)) try f.rewritesLost(code, &use);
         // No contract describes the holder: the function must ask nothing
         // (kernel §6.8). It writes no parameter, and the holder hands each of
         // its function parameters a function in the default state, which
@@ -15689,6 +16072,29 @@ fn holderGivesNone(f: *Frame, code: Code, use: *const Use, k: usize) Error!bool 
     return true;
 }
 
+/// The holder of `use` loses the known function `code` (or holds it at
+/// another arity) and writes a cell after it handed the cell there
+/// (`rewritesOf`). It asks what a holder that calls it asks (kernel §6 rule
+/// 2, *A holder that loses it*): the function keeps none of its parameters
+/// (`keepsOwn`); each of its function parameters meets the holder's default
+/// under the write (`defaultParams` with `use` above); and each function it
+/// captured meets the use the two contracts compose to, under the write
+/// (`flowCaptures` with `use` above), where the frame's own function
+/// parameter says so in its draft (`flowDraft`). At another arity no
+/// contract maps the holder's parameters to the function's: a function
+/// that hands anything to a function is refused there too.
+fn rewritesLost(f: *Frame, code: Code, use: *const Use) Error!void {
+    const lc = code.contract;
+    const msg = "the function keeps a value that the callee changes later";
+    if (f.keepsOwn(lc, code.own_params)) return f.refuse(use, .supply, msg);
+    if (code.own_params != use.fnc.arity) {
+        for (lc.fns) |x| if (x != null) return f.refuse(use, .supply, msg);
+        return;
+    }
+    try f.defaultParams(code, use);
+    try f.flowCaptures(code, use);
+}
+
 /// The holder of `use` can run the known function `code`, and what it hands
 /// each function parameter of `code` is a function in the default state: a
 /// function that a holder's frame hands on goes to the `top` use there
@@ -15704,14 +16110,49 @@ fn defaultParams(f: *Frame, code: Code, use: *const Use) Error!void {
         const lf = lc.fns[k] orelse continue;
         var inner = try f.innerUse(code, @intCast(k), lf, use);
         inner.key = use.key;
-        try f.escapeSupplies(&inner);
         // The function runs what the holder hands it, code the walk does
         // not know, within the call: the call can park this fiber masked
         // or lend it, as a function value of no contract run there can
         // (`flowUnknown`; kernel §13 item 12, *A defect*, (d); #2622).
         if (lf.called) if (runsWithin(&inner)) |cu| try f.noteRunsOnWithin(cu.site.inst, true);
+        // The holder hands it there only functions it knows, which its
+        // contract names (`Fn.hands`): each meets the use as at a direct
+        // call, and none is the default (kernel §6 rule 2, *A function the
+        // holder knows*). Not where a holder writes a cell after it handed
+        // it on: what the function keeps of what they answer is no
+        // question their contracts answer, and the default's refusal below
+        // stands.
+        if (!f.rewritesOf(&inner)) if (try f.handsVals(use, k)) |hvs| {
+            for (hvs) |hv| try f.flow(hv, &inner);
+            continue;
+        };
+        try f.escapeSupplies(&inner);
         if (f.rewritesOf(&inner)) try f.refuse(&inner, .supply, "the function changes a value after it handed it to a function parameter, and the code that runs it hands a function that can keep it");
     }
+}
+
+/// The functions a holder at `use` hands its function at parameter `k`,
+/// where its contract names each (`Fn.hands`) and no source of the slot
+/// names another: each as a value of this frame, over the use's arguments
+/// (`madeCode`). Null where one is not so named.
+fn handsVals(f: *Frame, use: *const Use, k: usize) Error!?[]const Val {
+    if (use.kind == .top) return null;
+    const fnc = use.fnc;
+    if (k >= fnc.arity or fnc.hands.len != fnc.arity) return null;
+    const xs = fnc.hands[k] orelse return null;
+    for (fnc.off[k]..fnc.off[k + 1]) |i| if (fnc.supply[i].len != 0) return null;
+    const out = try f.m.arena.alloc(Val, xs.len);
+    for (out, xs) |*o, x| {
+        if (x.inst == none) {
+            if (x.decl[0] == none) return null;
+            o.* = try f.node(.{ .tag = .fnref, .a = x.decl[0], .b = x.decl[1] });
+            continue;
+        }
+        const code = (try f.madeCode(x, use.args)) orelse return null;
+        try f.codes.append(f.gpa, code);
+        o.* = try f.node(.{ .tag = .closure, .place = f.m.var_place, .a = @intCast(f.codes.items.len - 1) });
+    }
+    return out;
 }
 
 /// A captured value is a parameter of the known function's contract, and
@@ -16884,6 +17325,10 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         f.drafts.items[di].lost = true;
         if (use.kind != .top) try f.escapeSupplies(&use);
         if (use.kind != .top and use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
+        // A holder that loses it and writes a cell after it handed it
+        // there: the caller asks of the function what such a holder asks
+        // (`rewritesLost`; kernel §6 rule 2, *A holder that loses it*).
+        if (f.rewritesOf(&use)) f.drafts.items[di].rewrites = true;
         // What a use of the same arity hands the function goes into the
         // draft all the same: the frame reads the function's answer at the
         // use through the draft (`answerOf`, `answerOfParam`), and a
@@ -16907,6 +17352,7 @@ fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
     const m = f.m;
     const use = use_p.*;
     const inst = use.site.inst;
+    for (0..use.fnc.arity) |k| if (f.fnParamAt(di, k)) try f.draftHands(di, k, &use);
     var labels: std.ArrayList(u64) = .empty;
     defer labels.deinit(f.gpa);
     for (0..use.fnc.arity) |k| {
@@ -17655,6 +18101,44 @@ fn handedAnswersOwn(f: *Frame, level: *const Use, code: Code, k: u32, lf: *const
     if (!any) try f.refuse(level, .supply, not_own);
 }
 
+/// The atoms `f.atoms[start..]` that are cells the known function `code`
+/// made, at `level`, and stored in a cell it was handed (a renewal, on any
+/// path, with a `fresh` source; `decoded` ones, of any site): each escapes
+/// at the call (`handedAnswer`). They are named as `resolve` names a cell of
+/// `code` read at a use below `level`: `level`'s key and `code`.
+fn escapeStoredFresh(f: *Frame, code: Code, level: *const Use, start: u32) Error!void {
+    const c = code.contract;
+    const end: u32 = @intCast(f.atoms.items.len);
+    if (end == start) return;
+    var roots: std.ArrayList(u32) = .empty;
+    defer roots.deinit(f.gpa);
+    var any_decoded = false;
+    const lists = [_][]const ?[]const Src{c.renew};
+    for (lists) |rs| for (rs) |ro| if (ro) |srcs| for (srcs) |s| try f.storedRoot(code, level, s, &roots, &any_decoded);
+    for (c.paths) |p| for (p.renew) |ro| if (ro) |srcs| for (srcs) |s| try f.storedRoot(code, level, s, &roots, &any_decoded);
+    if (roots.items.len == 0 and !any_decoded) return;
+    const at: u32 = @intCast(f.atoms.items.len);
+    for (start..end) |i| {
+        const a = f.atoms.items[i];
+        const r = f.roots.items[a.root];
+        if (any_decoded and (r.kind == .decoded or r.kind == .fresh)) {
+            try f.atoms.append(f.gpa, a);
+            continue;
+        }
+        if (std.mem.indexOfScalar(u32, roots.items, a.root) != null) try f.atoms.append(f.gpa, a);
+    }
+    if (f.atoms.items.len != at) try f.noteEscape(at, level.site.inst);
+    f.atoms.shrinkRetainingCapacity(at);
+}
+
+fn storedRoot(f: *Frame, code: Code, level: *const Use, s: Src, roots: *std.ArrayList(u32), any_decoded: *bool) Error!void {
+    switch (s.kind) {
+        .fresh => if (f.fresh_roots.get(.{ .key = level.key, .holder = code.id(), .k = s.a })) |r| try roots.append(f.gpa, r),
+        .decoded => any_decoded.* = true,
+        else => {},
+    }
+}
+
 /// What the function that `level`'s holder hands the known function `code`
 /// at its own parameter `k` (whose use in `code` is `lf`) answers at `ae`
 /// (kernel §6 rule 2, *A function held in a value*): of each function there,
@@ -17665,6 +18149,35 @@ fn handedAnswer(f: *Frame, level: *const Use, code: Code, k: u32, lf: *const CMo
     var slots: std.ArrayList(Slot) = .empty;
     defer slots.deinit(f.gpa);
     if (!try f.slotsOf(level, k, lc.layouts[k], 0, null, &slots)) return f.lostAnswer(level, st);
+    // The functions the holder hands there that no source names: a
+    // function it knows itself (`same`, its own `λx → x`). Its contract
+    // names each (`Fn.hands`), and each answers what its contract says,
+    // handed what `code` hands it; where it names none, or one is no code
+    // that a rule names here, the function is the default, whose answer is
+    // the lost one (kernel §6 rule 2, *A function the holder knows*;
+    // #2864). Before, no source read as no function, and the answer held
+    // no cell.
+    const hs = level.fnc.hands;
+    if (hs.len != level.fnc.arity or k >= hs.len) {
+        for (slots.items) |slot| if (slot.srcs.len == 0) try f.lostAnswer(level, st);
+    } else if (hs[k]) |xs| {
+        for (xs) |x| {
+            const hc = (try f.madeCode(x, level.args)) orelse {
+                try f.lostAnswer(level, st);
+                continue;
+            };
+            var inner = try f.innerUse(code, k, lf, level);
+            inner.code = hc;
+            const start: u32 = @intCast(f.atoms.items.len);
+            try f.answerOfCode(hc, &inner, ae, st, depth);
+            // A cell `code` made, handed the function and stored in a cell
+            // it was handed: the holder's contract can name that store only
+            // as `outside`, and the frame has the cell here, through this
+            // answer, as through `code`'s own answer (`storedInParam`): it
+            // escaped (kernel §13 item 9).
+            try f.escapeStoredFresh(code, level, start);
+        }
+    } else try f.lostAnswer(level, st);
     for (slots.items) |slot| for (slot.srcs) |s| {
         if (s.kind != .param or s.a >= level.args.len or s.a >= level.c.arity or (level.kind == .inner and s.a < level.own)) {
             try f.lostAnswer(level, st);
@@ -17847,6 +18360,38 @@ fn storedInParam(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
         if (j >= code.own_params and f.followedCap(use.key, code, @intCast(j))) continue;
         for (lc.off[j]..lc.off[j + 1]) |i| if (lc.renew[i]) |srcs| if (namesSrc(f.m, lc, srcs, ls)) return true;
     }
+    return false;
+}
+/// Whether the known function `code`, read at `use`, holds the answer of a
+/// function it is handed or captured, which its `answer` source `ls`
+/// names, somewhere other than its own answer: what its contract states of
+/// that answer (kernel §6 rule 2, *What the known function says of that
+/// answer*; #2881). It lets it escape at an entry that meets `ls.e`
+/// (`Fn.ans_escapes`), stores it in a cell (`storedInParam`) or hands it to
+/// a function that is judged at another use than this one (`handsSrcOn`):
+/// a holder that runs it, or a callee's `held` use, whose functions met the
+/// `top` use where they went into the value and were judged there, handed
+/// the default, so what they keep of the answer was named at no use the
+/// caller reads. Each cell the caller reads of that answer, off whatever
+/// function is there, escapes at the call. Before, only the store and the
+/// hand-on at a holder were read: a cell a known function makes at each run
+/// has its name only where the caller reads it through the answer, and its
+/// escape to a `Queue` was lost.
+fn answerHeldElsewhere(f: *const Frame, code: Code, use: *const Use, ls: Src) bool {
+    const lc = code.contract;
+    if (f.storedInParam(code, use, ls) or ((use.kind != .call or use.held != none) and handsSrcOn(f.m, lc, ls))) return true;
+    const lf = (if (ls.a < lc.arity) lc.fns[ls.a] else null) orelse return false;
+    return ansEscapesAt(f.m, lf, ls.e);
+}
+
+/// Whether the owner of `lf` lets entry `ae` of the function's answer
+/// escape: an escaped entry at it, above it or below it
+/// (`Fn.ans_escapes_at`; empty: every entry).
+fn ansEscapesAt(m: *Mod, lf: *const CMod.Fn, ae: u32) bool {
+    if (!lf.ans_escapes) return false;
+    const es = m.loc.layoutEntries(lf.layouts[lf.arity]);
+    if (lf.ans_escapes_at.len != es.len or ae >= es.len) return true;
+    for (lf.ans_escapes_at, es) |x, d| if (x and (m.loc.isPrefix(d.loc, es[ae].loc) or m.loc.isPrefix(es[ae].loc, d.loc))) return true;
     return false;
 }
 
@@ -18091,6 +18636,21 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
         return f.lostAnswer(level, st);
     }
     if (src.kind == .held) return f.answerOfHeld(level, src, st, depth);
+    // An own function parameter of the known function at an inner use: the
+    // function its holder hands it there, as the caller reads that answer
+    // through the known function's own answer (`handedAnswer`), so one cell
+    // has one name wherever it is read (kernel §6 rule 2, *What the known
+    // function says of that answer*; #2881). Before, the answer here was the
+    // lost one, which holds no cell a function the holder knows makes: a
+    // callback that handed what `k` answered to its other function
+    // parameter, which keeps it, escaped no cell the caller read.
+    if (level.kind == .inner and src.a < level.own and src.a < level.c.arity) {
+        const up = f.upOf(level) orelse return f.lostAnswer(level, st);
+        const code = up.code orelse return f.lostAnswer(level, st);
+        if (code.id() != level.holder or code.contract != level.c) return f.lostAnswer(level, st);
+        const lf = level.c.fns[src.a] orelse return f.lostAnswer(level, st);
+        return f.handedAnswer(up, code, src.a, lf, src.e, st, depth + 1);
+    }
     // Another function of the same holder.
     if (src.a >= level.args.len or src.a >= level.c.arity or (level.kind == .inner and src.a < level.own)) return f.lostAnswer(level, st);
     const fnc = level.c.fns[src.a] orelse return f.lostAnswer(level, st);
@@ -18684,7 +19244,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // kernel §13 item 9): the answer of a function it is handed
                 // or captured, stored and answered.
                 const ans_start: u32 = @intCast(f.atoms.items.len);
-                const stored = f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(f.m, lc, ls));
+                const stored = f.answerHeldElsewhere(code, use, ls);
                 // The answer of a function that the holder hands it (kernel
                 // §6 rule 2, *A function held in a value*).
                 if (ls.a < code.own_params and ls.a < lc.arity) {
@@ -19254,6 +19814,10 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
     }
     f.drafts.items[di].called = true;
     f.drafts.items[di].calls +|= 1;
+    // The known functions it hands the function at a parameter of a
+    // function type (`Fn.hands`; kernel §6 rule 2, *A function the holder
+    // knows*).
+    for (vals, 0..) |v, k| if (f.fnParamAt(di, k)) try f.noteHandsVal(di, k, v, 0);
     try f.sights.append(f.gpa, .{ .di = di, .inst = inst, .at = f.timeOf(inst), .within = true });
     // Called after a call that can leave this fiber masked or under a
     // scheduler of its own: it runs there (`flowOwn`; #2622).
@@ -19942,6 +20506,11 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
         found = .{ .fd = fd, .code = codes[fd.from] };
     };
     const u = found orelse return null;
+    // No other module can name the message's constructors, build or decode
+    // one, call `update`, or hand this module a function that is handed a
+    // message: no module of the build imports this one, and host
+    // JavaScript calls none of its exports (fact 1).
+    if (m.imported or m.library) return null;
     // `update` is a declaration of this module.
     if (u.code.inst != none or u.code.decl[0] != m.in.module) return null;
     const c = u.code.contract;

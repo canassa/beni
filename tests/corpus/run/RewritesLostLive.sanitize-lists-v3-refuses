@@ -1,0 +1,6 @@
+# A function loses its callback, hands it a list and pushes onto the list after, and the caller's callback keeps the list in a `Ref`: each call is refused where the callback meets the holder, as where a holder calls it (ownership-v3-kernel.md §6 rule 2, *A holder that loses it*; #2862).
+57:9 list_still_used value
+64:9 list_still_used value
+71:16 list_still_used value
+78:9 list_still_used value
+85:9 list_still_used value

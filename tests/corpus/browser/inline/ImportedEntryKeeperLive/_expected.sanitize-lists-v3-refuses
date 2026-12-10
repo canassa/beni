@@ -1,0 +1,2 @@
+# Main hands in the function the command is mapped with, which keeps the message in a cell: the list is not update's own, so the push in place is refused (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, facts 1 and 4).
+61:5 list_still_used entry
