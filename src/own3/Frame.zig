@@ -1084,6 +1084,13 @@ pub fn walkBody(f: *Frame, body: u32) Error!void {
     f.body_root = body;
     // The answer is read at the end of the walk: a tracked root at its last version (kernel §13).
     const v = try f.cellsNow(try f.eval(body, .value, true));
+    // The end of the body is a time of its own, after its last operation
+    // (kernel §5.3, *A return point is a time of its own*): where the body
+    // is a call, the call's operations and the reads of the return point
+    // are at one instruction, which `timeOf` reads as one time, and a read
+    // of what a call left in a parameter's or a capture's cell was no
+    // later read of the call's own write (#2866).
+    f.entered += 1;
     try f.writersAtReturn(body, v);
     try f.noteReturnCells(body);
     try f.returns.append(f.gpa, v);
