@@ -1125,29 +1125,33 @@ nothing ⊤ = ⊤
 --| `(dispatch)`: a `--fuzz` build's mount hands its dispatcher here, first
 --| thing, and the page has `globalThis.__beniFuzz`, whose `send(program,
 --| msg)` dispatches the message value `msg`, in the development
---| representation, to the page's one program, index 0, through the
---| dispatch guard (`send`): to the handler of its key, its write pass done
---| when `send` returns, a throw stopping the page as one out of a listener
---| does (`browser-direct.md` §8.3, the contract's item 3). Any other index
---| throws. `programs` is how many programs the page mounted, one, which the
---| fuzzer compares with the message types it dumped. A build without
---| `--fuzz` never calls it.
+--| representation, to the page's program, index 0 — a page has one
+--| (`browser-inline.md` §1) — through the dispatch guard (`send`): to the
+--| handler of its key, its write pass done when `send` returns, a throw
+--| stopping the page as one out of a listener does (`browser-direct.md`
+--| §8.3, the contract's item 3). Any other index throws. `programs` is 1,
+--| the count the fuzzer compares with the message types it dumped; a
+--| second mount on the page throws here rather than be half fuzzed. A
+--| build without `--fuzz` never calls it.
 pub fuzzMount : V → ⊤
 fuzzMount dispatch =
-    Js.set
-        (Js.global "globalThis")
-        "__beniFuzz"
-        (Js.object
-            [ ( "send"
-              , Js.from λprogram msg →
-                  if Js.same program (Js.from 0) then
-                      send dispatch msg Js.undefined
-                  else
-                      fault "__beniFuzz.send: no program has this index"
-              )
-            , ( "programs", Js.from 1 )
-            ]
-        )
+    if not (Js.isUndefined (Js.get (Js.global "globalThis") "__beniFuzz")) then
+        fault "__beniFuzz: a second program mounted on this page"
+    else
+        Js.set
+            (Js.global "globalThis")
+            "__beniFuzz"
+            (Js.object
+                [ ( "send"
+                  , Js.from λprogram msg →
+                      if Js.same program (Js.from 0) then
+                          send dispatch msg Js.undefined
+                      else
+                          fault "__beniFuzz.send: no program has this index"
+                  )
+                , ( "programs", Js.from 1 )
+                ]
+            )
 
 
 -- ---- Bindings (`browser-inline.md` §8.2) --------------------------------

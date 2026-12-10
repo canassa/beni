@@ -1234,7 +1234,8 @@ platform meets it as `browser-direct` did, and `browser-direct`'s part of it hol
   dispatch guard (`Inline.send`) to the page's one program, index 0: the handler of its key runs,
   its write pass is done when `send` returns, a send made while a dispatch runs waits for it, and a
   throw stops the page as one out of a listener does. Any other index throws, and its
-  `programs`, 1, is the mount count the fuzzer compares with the dump. A build without
+  `programs`, 1, is the mount count the fuzzer compares with the dump; a second `fuzzMount` on one
+  page throws rather than leave a program half fuzzed. A build without
   `--fuzz` calls none of it, and its JavaScript does not change by one byte (the runtime's
   source map moves with `Inline.beni`'s lines).
 - **Which pairs the gates fuzz.** Every `browser/inline/` page is fuzzed as a `browser/tea/` page
