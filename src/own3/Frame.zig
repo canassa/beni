@@ -652,6 +652,7 @@ slot_lost: bool = false,
 /// length of each store of `held_emptied` (`heldEmptied`).
 atoms_mark: u32 = 0,
 held_peak: [held_emptied.len]u32 = @splat(0),
+held_trim: [held_trimmed.len]u32 = @splat(0),
 /// Safe builds: the length that each store counted at the test before
 /// (`heldGrew`).
 held_last: if (safety) [quiet_parts.len]u32 else void = if (safety) @splat(0) else {},
@@ -1073,9 +1074,22 @@ const atom_bytes = 48;
 /// memory stays, so each counts at its largest length (`heldEmptied`).
 const held_emptied = .{ "lists", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "cell_roots" };
 
+/// The stores of `quiet_parts` that a read appends its atoms to and then
+/// removes the repeats from (`capHeld` hands `reader_held` to a walk of
+/// values as its `out` list). Like the list of atoms, each counts at the
+/// largest length it has at a moment when the frame makes something that
+/// is counted (`heldNew`), and where the frame ends. The adversarial review
+/// of #2847 made a correct program in which that list was shorter at one
+/// test than at the test before.
+const held_trimmed = .{"reader_held"};
+
 /// The new bytes between two tests of the bound, for each frame of the
 /// chain: the test reads each store of each frame of the chain.
 const held_every = 1 << 16;
+
+/// The values of no arm and no part that a frame makes between two counts
+/// of them (`node`): 81 920 bytes, more than `held_every`.
+const held_plain = 4096;
 
 /// `bytes` that the walk made and keeps: a value with its arms or parts, a
 /// root with its entries, run facts, kept atoms (kernel §8, *What a walk
@@ -1091,10 +1105,31 @@ fn heldNew(f: *Frame, bytes: usize) void {
     // The list of atoms holds the atoms of a step too: it counts at the
     // largest length it has where the frame makes something, which is the
     // same moment in each build and at each count of units.
-    f.atoms_mark = @max(f.atoms_mark, @as(u32, @intCast(f.atoms.items.len)));
+    f.heldMark();
     m.held_new +|= bytes;
     if (m.held_new / held_every <= f.depth) return;
     f.heldTest();
+}
+
+/// The list of atoms and the stores of `held_trimmed` count at their
+/// largest length at a moment of `heldNew` or where the frame ends.
+fn heldMark(f: *Frame) void {
+    f.atoms_mark = @max(f.atoms_mark, @as(u32, @intCast(f.atoms.items.len)));
+    inline for (held_trimmed, 0..) |name, i| {
+        f.held_trim[i] = @max(f.held_trim[i], @as(u32, @intCast(@field(f, name).items.len)));
+    }
+}
+
+/// The length that the store `name` of `quiet_parts` counts for the bound,
+/// where `len` is its length now (`held_emptied`, `held_trimmed`).
+fn heldLen(f: *const Frame, comptime name: []const u8, len: usize) usize {
+    inline for (held_emptied, 0..) |e, k| {
+        if (comptime std.mem.eql(u8, name, e)) return @max(len, f.held_peak[k]);
+    }
+    inline for (held_trimmed, 0..) |e, k| {
+        if (comptime std.mem.eql(u8, name, e)) return f.held_trim[k];
+    }
+    return len;
 }
 
 /// A step is about to empty one of the stores of `held_emptied`: each of
@@ -1140,10 +1175,7 @@ fn heldTest(f: *Frame) void {
 fn heldGrew(f: *Frame) void {
     const parts = f.quietParts();
     inline for (quiet_parts, 0..) |name, i| {
-        var len: usize = parts[i];
-        inline for (held_emptied, 0..) |e, k| {
-            if (comptime std.mem.eql(u8, name, e)) len = @max(len, f.held_peak[k]);
-        }
+        const len = f.heldLen(name, parts[i]);
         if (len < f.held_last[i]) std.debug.panic("own3: the store `{s}` of a frame counts fewer elements than at the test before (kernel §8)", .{name});
         f.held_last[i] = @intCast(len);
     }
@@ -1166,25 +1198,20 @@ fn heldBytes(f: *const Frame) u64 {
 }
 
 /// The bytes of this frame alone: each element of each store of
-/// `quiet_parts` at its size of `held_sizes`, and its list of atoms at the
-/// mark of `heldNew`.
+/// `quiet_parts` at its size of `held_sizes`, its list of atoms at the
+/// mark of `heldNew`, and its two columns of the instructions
+/// (`ensureParents`), 4 bytes an element.
 fn heldOwn(f: *const Frame) u64 {
-    var n: u64 = @as(u64, f.atoms_mark) * atom_bytes;
+    var n: u64 = @as(u64, f.atoms_mark) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len);
     const parts = f.quietParts();
-    inline for (quiet_parts, 0..) |name, i| {
-        var len: u64 = parts[i];
-        inline for (held_emptied, 0..) |e, k| {
-            if (comptime std.mem.eql(u8, name, e)) len = @max(len, f.held_peak[k]);
-        }
-        n += len * held_sizes[i];
-    }
+    inline for (quiet_parts, 0..) |name, i| n += @as(u64, f.heldLen(name, parts[i])) * held_sizes[i];
     return n;
 }
 
 /// The bytes of this frame where it ends: its list of atoms counts at its
 /// last length too.
 fn heldOwnEnd(f: *Frame) u64 {
-    if (f.m.loc.no_fill == 0) f.atoms_mark = @max(f.atoms_mark, @as(u32, @intCast(f.atoms.items.len)));
+    if (f.m.loc.no_fill == 0) f.heldMark();
     return f.heldOwn();
 }
 
@@ -1282,13 +1309,18 @@ fn layoutLen(f: *Frame, place: PlaceId) Error!usize {
 
 fn node(f: *Frame, n: Node) Error!Val {
     try f.nodes.append(f.gpa, n);
-    // The value, and the arms or the parts that its maker appended for it
-    // (a join has a value and a context for each arm): at most 8 bytes each.
-    f.heldNew(heldSize("nodes") + heldSize("kids") * @as(usize, switch (n.tag) {
-        .join => 2 * n.b,
-        .built, .unknown => n.b,
-        .none, .outside, .fnref, .ref, .closure, .later => 0,
-    }));
+    switch (n.tag) {
+        // A value with the arms or the parts that its maker appended for it
+        // (a join has a value and a context for each arm, at most 8 bytes
+        // each): counted where it is made.
+        .join => f.heldNew(heldSize("nodes") + heldSize("kids") * 2 * @as(usize, n.b)),
+        .built, .unknown => f.heldNew(heldSize("nodes") + heldSize("kids") * @as(usize, n.b)),
+        // A value of no arm and no part: counted at each `held_plain` of
+        // them. The counter at each one cost 19 instructions, 6.8 % of a
+        // walk that makes a part for each of the 2 000 locations of 1 000
+        // roots.
+        .none, .outside, .fnref, .ref, .closure, .later => if (f.nodes.items.len % held_plain == 0) f.heldNew(held_plain * heldSize("nodes")),
+    }
     return @intCast(f.nodes.items.len - 1);
 }
 
@@ -5169,6 +5201,13 @@ fn ensureParents(f: *Frame) Error!bool {
     @memset(f.parents, none);
     f.places = try f.gpa.alloc(u32, f.parents.len);
     @memset(f.places, none);
+    // The two columns are bytes that the walk keeps (kernel §8, *What a
+    // walk holds has a bound of its own*): a frame for each of 3 000 local
+    // functions of one declaration kept 1.8 GB of them (#2843; the
+    // adversarial review of #2847). A check that counts no work does not
+    // make them: a release build would not have them at that moment.
+    if (safety and f.m.loc.no_fill != 0) @panic("own3: a check that counts no work made the columns of a frame's instructions (kernel §9)");
+    f.heldNew(8 * f.parents.len);
     var stack: std.ArrayList(u32) = .empty;
     defer stack.deinit(f.gpa);
     var kids: std.ArrayList(Inst.Index) = .empty;
@@ -5222,6 +5261,7 @@ fn colGrow(f: *Frame, k: u32) Error!usize {
     @memset(places, none);
     @memcpy(parents[f.col_lo - lo ..][0..f.parents.len], f.parents);
     @memcpy(places[f.col_lo - lo ..][0..f.places.len], f.places);
+    f.heldNew(8 * (parents.len - f.parents.len));
     f.parents = parents;
     f.places = places;
     f.col_lo = lo;
