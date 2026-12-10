@@ -659,6 +659,7 @@ corpus/build/bad/inline/StarPrecision | its diagnostic says "build this program 
 corpus/build/bad/inline/StarRecord | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StringClassSvg | builds since A4 (SVG and MathML); withdrawn, its scalar String class on an SVG element now in the page browser/inline/SvgShapes | retired browser-inline.md §8.2
 corpus/build/bad/inline/SvgBoolAttribute | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/SvgPieceTop | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StyleListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/TaggerNoKey | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ViewComputed | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

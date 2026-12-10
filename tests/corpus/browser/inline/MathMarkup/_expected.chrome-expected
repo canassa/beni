@@ -11,6 +11,14 @@
           <math:mi id="name1">"x"</math:mi>
         </math:mrow>
       </math:mfrac>
+      <math:semantics>
+        <math:mi>"y"</math:mi>
+        <math:annotation-xml id="drawn">
+          <svg:svg id="s1">
+            <svg:circle r="1"></svg:circle>
+          </svg:svg>
+        </math:annotation-xml>
+      </math:semantics>
       <math:mtext>
         <b id="bold">"n = 1"</b>
       </math:mtext>
@@ -33,6 +41,17 @@
           <math:mi id="name2">"x"</math:mi>
         </math:mrow>
       </math:mfrac>
+      <math:semantics>
+        <math:mi>"y"</math:mi>
+        <math:annotation-xml id="drawn">
+          <svg:svg id="s1">
+            <svg:circle r="1"></svg:circle>
+          </svg:svg>
+          <svg:svg id="s2">
+            <svg:circle r="1"></svg:circle>
+          </svg:svg>
+        </math:annotation-xml>
+      </math:semantics>
       <math:mtext>
         <b id="bold">"n = 2"</b>
       </math:mtext>
@@ -57,6 +76,20 @@
           <math:mi id="name3">"x"</math:mi>
         </math:mrow>
       </math:mfrac>
+      <math:semantics>
+        <math:mi>"y"</math:mi>
+        <math:annotation-xml id="drawn">
+          <svg:svg id="s1">
+            <svg:circle r="1"></svg:circle>
+          </svg:svg>
+          <svg:svg id="s2">
+            <svg:circle r="1"></svg:circle>
+          </svg:svg>
+          <svg:svg id="s3">
+            <svg:circle r="1"></svg:circle>
+          </svg:svg>
+        </math:annotation-xml>
+      </math:semantics>
       <math:mtext>
         <b id="bold">"n = 3"</b>
       </math:mtext>

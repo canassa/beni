@@ -1153,13 +1153,18 @@ creates nothing by name: no `createElementNS`, no namespace argument.
   inside an `<svg>` is SVG's, an `<a>` or a `<title>` among them too; a markup value is parsed at a
   root, in its declaration's namespace, so an `<a>` value is HTML's wherever it is shown
   (`boundary.md` §9.9 (d)). A value keeps the namespace its template gave it in whatever slot shows it, an HTML
-  block in an SVG slot included, as an Elm `Svg` node keeps its own.
+  block in an SVG slot included, as an Elm `Svg` node keeps its own. An `<svg>` or a `<math>` at a
+  template's top opens its own namespace and is never wrapped (an `<svg>` row in an
+  `<annotation-xml>`). Another module's markup (§8.4) is compiled at an HTML or a foreign root by
+  its top element's declaration; one whose top is HTML's but stands where the parser makes it SVG's or
+  MathML's (an `<a>` in an `<svg>`) is a limit of the compiler (class 1, `build/bad/inline/SvgPieceTop`),
+  its writes being an HTML element's.
 - **Attributes are attributes** (`boundary.md` §9.9 (e)). No SVG attribute is a property: an attribute whose
   value changes is the `setAttribute` binding of a scalar String (above), and a class or style list
   is written with `classList` and `style`, which SVG elements have. A scalar `class` is never
   `className`, an `SVGAnimatedString` on an SVG element. An attribute of an SVG or MathML element
-  whose prefix the parser gives a namespace (`xlink:`, `xml:`, `xmlns:`; the HTML standard's
-  table of adjusted foreign attributes) is compared with `getAttributeNS(namespace, local name)`
+  that the HTML standard's table of adjusted foreign attributes puts in a namespace
+  (`xlink:href` and the other `xlink:` names it lists, `xml:lang`, `xml:space`, `xmlns:xlink`) is compared with `getAttributeNS(namespace, local name)`
   and written with `setAttributeNS(namespace, qualified name, value)`, so a value that changes is
   the attribute the parser makes of a constant; a URL among them goes through `safeUrl` as any
   URL does (§10.5, whose class-1 line for a prefixed URL this lifts). A `Bool` attribute whose
@@ -1167,7 +1172,8 @@ creates nothing by name: no `createElementNS`, no namespace argument.
   MathML element does not have, so on one it stays a limit of the compiler (class 1,
   `build/bad/inline/SvgBoolAttribute`), as a `Bool` that is no reflected property is on HTML.
 - **The string form** (`prerender.md` §4.1) writes the drawing as the first pass leaves it, every
-  end tag written, and the takeover keeps every node (`browser/prerender/SvgTakeover`).
+  end tag written, and the takeover keeps every node: its list of the elements it takes over names
+  an SVG element in the case the parser restores (`foreignObject`), not lower-cased as an HTML name is (`browser/prerender/SvgTakeover`).
 - **MathML** is declared by no vocabulary of this repository's platforms (`boundary.md` §9.9 (g)): a platform
   that declares `mathml` elements gets the same rules, `<math>` in place of `<svg>`
   (`browser/inline/MathMarkup`, with a vocabulary of its own). happy-dom's parser makes no MathML

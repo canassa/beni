@@ -859,14 +859,19 @@ fn namespaceOf(ns: m.ElementFacts.Namespace) parser.Namespace {
 
 /// A namespace prefix's namespace, as the HTML parser gives a foreign
 /// element's attribute of that prefix (§13.2.6.1's table of adjusted
-/// foreign attributes): `xlink:href` is the XLink namespace's `href`. Null
+/// foreign attributes), and only the names it lists: `xlink:href` is the
+/// XLink namespace's `href`; `xml:base` keeps none. Null
 /// for a name with no prefix, or a prefix the parser gives no namespace.
 fn attributeNamespace(name: []const u8) ?[]const u8 {
-    const colon = std.mem.indexOfScalar(u8, name, ':') orelse return null;
-    const prefix = name[0..colon];
-    if (std.mem.eql(u8, prefix, "xlink")) return "http://www.w3.org/1999/xlink";
-    if (std.mem.eql(u8, prefix, "xml")) return "http://www.w3.org/XML/1998/namespace";
-    if (std.mem.eql(u8, prefix, "xmlns")) return "http://www.w3.org/2000/xmlns/";
+    const among = struct {
+        fn f(s: []const u8, names: []const []const u8) bool {
+            for (names) |x| if (std.mem.eql(u8, s, x)) return true;
+            return false;
+        }
+    }.f;
+    if (among(name, &.{ "xlink:actuate", "xlink:arcrole", "xlink:href", "xlink:role", "xlink:show", "xlink:title", "xlink:type" })) return "http://www.w3.org/1999/xlink";
+    if (among(name, &.{ "xml:lang", "xml:space" })) return "http://www.w3.org/XML/1998/namespace";
+    if (among(name, &.{"xmlns:xlink"})) return "http://www.w3.org/2000/xmlns/";
     return null;
 }
 
@@ -1425,10 +1430,14 @@ const RowBuild = struct {
         // other than `<svg>` or `<math>` is parsed inside that root, which
         // the template's node is the child of, as Solid's flag 2 does.
         const placed: parser.Namespace = if (scope.svg) .svg else if (scope.math) .mathml else html.ns;
-        const wrapper: ?[]const u8 = switch (placed) {
+        // An `<svg>` or a `<math>` opens its own namespace wherever it is
+        // parsed, so it needs no wrapper: an `<svg>` row in an
+        // `<annotation-xml>` wrapped in a `<math>` would be MathML's.
+        const root_element = std.mem.eql(u8, html.name, "svg") or std.mem.eql(u8, html.name, "math");
+        const wrapper: ?[]const u8 = if (root_element) null else switch (placed) {
             .html => null,
-            .svg => if (std.mem.eql(u8, html.name, "svg")) null else "svg",
-            .mathml => if (std.mem.eql(u8, html.name, "math")) null else "math",
+            .svg => "svg",
+            .mathml => "math",
         };
         if (wrapper) |w| try out.print(pg.a(), "<{s}>", .{w});
         // Its closing run is left out, the wrapper's with it.
@@ -1849,12 +1858,17 @@ const Layout = struct {
         for (pg.writes.items) |w| if (w.what == .when) {
             arm_at[w.target.?] = true;
         };
-        try l.push(top.name);
+        try l.push(top.name, top.ns);
         try l.walk(top.children, 0, 0, arm_at, pg.pieces.items);
         std.debug.assert(l.names.items.len == pg.count + 1);
     }
 
-    fn push(l: *Layout, name: []const u8) m.Error!void {
+    /// The `localName` the page's parser gives the element: an HTML or a
+    /// MathML name lower-cased, an SVG name in the case the parser's table of
+    /// SVG names restores (`foreignObject`, `linearGradient`), which the
+    /// vocabulary declares (§8.2, amended 2026-12-10, *SVG and MathML*).
+    fn push(l: *Layout, name: []const u8, ns: parser.Namespace) m.Error!void {
+        if (ns == .svg) return l.names.append(l.a, name);
         const lower = try l.a.alloc(u8, name.len);
         _ = std.ascii.lowerString(lower, name);
         try l.names.append(l.a, lower);
@@ -1868,7 +1882,7 @@ const Layout = struct {
             .element => {
                 const at: u32 = @intCast(l.names.items.len);
                 std.debug.assert(base + n.target.? + 1 == at);
-                try l.push(n.name);
+                try l.push(n.name, n.ns);
                 const arm = arm_at.len != 0 and arm_at[at - base - 1];
                 const slot = l.arms.items.len;
                 if (arm) try l.arms.append(l.a, .{ .at = at, .len = 0, .parent = parent });
@@ -1881,7 +1895,7 @@ const Layout = struct {
                 const u = pieces[n.piece];
                 const at: u32 = @intCast(l.names.items.len);
                 std.debug.assert(u.target + 1 == at);
-                try l.push(u.data.top);
+                try l.push(u.data.top, u.data.nodes[0].ns);
                 for (u.data.arm_runs) |r| try l.arms.append(l.a, .{ .at = r.at + at, .len = r.len, .parent = r.parent + at });
                 try l.walk(u.data.nodes[0].children, at, at, &.{}, &.{});
                 std.debug.assert(l.names.items.len == at + 1 + u.data.count);
@@ -3144,6 +3158,11 @@ const Page = struct {
         // The piece's markup was checked where its own module wrote it, at a
         // root; the parser reads it where it stands in this page (#373).
         if (rebuilt(scope, data.nodes)) |why| return pg.cx.report(n, why);
+        // Its module compiled it at an HTML root, its writes those of HTML
+        // elements; an `<a>` or a `<title>` the parser makes SVG's here
+        // would need a foreign element's (a `Bool` written by its property
+        // writes nothing on one; §8.2, amended 2026-12-10, *SVG and MathML*).
+        if ((scope.svg or scope.math) and data.nodes.len != 0 and data.nodes[0].ns == .html) return later(pg.cx, n, "another module's markup whose top element is an HTML element that the parser makes SVG's or MathML's where it stands, such as an `<a>` inside an `<svg>`,");
         if (ctx != 0) return later(pg.cx, n, "another module's markup inside an `if` or a `case` of the `view`");
         try pg.pieces.append(pg.a(), .{ .node = n, .target = pg.count, .data = data });
         pg.count += 1 + data.count;
