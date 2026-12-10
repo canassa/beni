@@ -3071,11 +3071,12 @@ paths:
   the two columns of the instructions that a frame makes where it asks for the parents of its
   body's instructions (`ensureParents`; #2769, #2843) count 4 bytes an element: they are as long
   as the declaration's instructions for each frame that asks. The atoms that the answer of a
-  function parameter was handed (`Answer.base`) are in a list behind the answer: the frame counts
-  them by itself. The sizes are written out, and are
-  not what the build of the compiler gives: a pointer is 4 bytes in the playground's build, and a
-  safe build adds a tag to two of the element types, so the count would differ between two builds
-  of one compiler, and a safe build reaches a release build's limits (§9).
+  function parameter was handed (`Answer.base`) are in a list behind the answer, and the sources
+  and the given atoms of each slot of a function's draft (`FnDraft.supply`, `FnDraft.given`; 8 and
+  52 bytes) are in lists behind the draft: the frame counts them by itself. The sizes are written
+  out, and are not what the build of the compiler gives: a pointer is 4 bytes in the playground's
+  build, and a safe build adds a tag to two of the element types, so the count would differ between
+  two builds of one compiler, and a safe build reaches a release build's limits (§9).
 
   *When it is tested.* The count never gets smaller in a walk, and it is tested when the walk of
   the declaration ends. So whether a walk is a limit does not depend on the moments of the other
@@ -3091,8 +3092,9 @@ paths:
 
   *What it is not.* It is not the memory of the process. The frames of a walk allocate in the
   walk's arena, which frees nothing before the walk ends: each time a list grows, its old buffer
-  stays (#2855). The other lists behind an element (the sources of the slots of a function's
-  draft, the indexes of a pair of layouts) are not counted: each is filled by counted work. And a
+  stays (#2855). The other lists behind an element (the indexes of a pair of layouts, of a
+  construction's parts, of the cells of a layout) are not counted: each is filled by work that the
+  budget of units counts, so that budget bounds them, and not this one. And a
   loop that makes other items than the ones above (a read, a memo entry) with nothing
   counted between them is bounded by its own count of units and by the test at the end of the
   walk.
