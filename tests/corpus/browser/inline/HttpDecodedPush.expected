@@ -1,0 +1,39 @@
+-- load
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <p></p>
+    <p>"s"</p>
+  </main>
+</body>
+-- click #load
+(fetch 1: GET /names {"accept":"application/json"})
+(the DOM did not change)
+-- respond 1 200 "[\"a\",\"b\"]"
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <p>"a,b"</p>
+    <p>"s"</p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <p>"a,b,added"</p>
+    <p>"s"</p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <p>"a,b,added,added"</p>
+    <p>"s"</p>
+  </main>
+</body>

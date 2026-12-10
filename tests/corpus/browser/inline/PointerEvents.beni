@@ -1,0 +1,101 @@
+-- Copied from `browser/dom/PointerEvents` (#966, port slice C1) as it stands, its `Browser.program` written `Tea.sandbox` (both take `{ init, update, view }`).
+-- Pointer events in a page built by the `dom` lowering (boundary.md
+-- §9.8.20). The four that bubble are delegated (amended 2026-10-23,
+-- #557): the walk defines `currentTarget` as the element whose handler
+-- runs, so the extractor reads the box of that element, and a point is in
+-- the handler's box whichever element is the target. Each row of the list
+-- has its own `pointerdown` handler, and a row added later has one as
+-- well. The move handler captures only the scalar `track` flag,
+-- and the render replaces that handler: after `#track` the
+-- moves are logged again. The surface's inline style places it at 20, 60,
+-- so under happy-dom too it has the box Chrome gives it
+-- (`tests/corpus/README.md`, *layout*), and a row keeps the box at 0. So
+-- the gates fail this page when the extractor subtracts no box, or the
+-- box of the target.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Pressed Int Float Float
+    | Moved Float Float
+    | Lifted Int
+    | Cancelled Int
+    | Track
+    | Add
+    | Ignored
+
+
+type alias Model =
+    rows : List Int
+    track : Bool
+    log : List String
+
+
+point : Float, Float → String
+point x y = "${String.fromFloat x}, ${String.fromFloat y}"
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Pressed row x y →
+            { model | log = model.log ++ [ "row ${String.fromInt row} at ${point x y}" ] }
+
+        Moved x y →
+            { model | log = model.log ++ [ "move ${point x y}" ] }
+
+        Lifted id →
+            { model | log = model.log ++ [ "up #${String.fromInt id}" ] }
+
+        Cancelled id →
+            { model | log = model.log ++ [ "cancel #${String.fromInt id}" ] }
+
+        Track →
+            { model | track = not model.track }
+
+        Add →
+            { model | rows = model.rows ++ [ List.length model.rows + 1 ] }
+
+        Ignored →
+            model
+
+
+moved : Bool, Html.Pointer → Msg
+moved track p = if track then Moved (Html.localX p) (Html.localY p) else Ignored
+
+
+view : Model → Html Msg
+view model =
+    track = model.track
+    <main>
+        <div
+            id="surface"
+            style="position: absolute; left: 20px; top: 60px; width: 300px; height: 200px; touch-action: none"
+            onPointerMove={λp → moved track p}
+            onPointerUp={λp → Lifted (Html.pointerId p)}
+            onPointerCancel={λp → Cancelled (Html.pointerId p)}
+        >
+            <ul>
+                <For each={model.rows}>
+                    {λrow →
+                        <li
+                            id={"r${String.fromInt row}"}
+                            onPointerDown={λp → Pressed row (Html.localX p) (Html.localY p)}
+                        >
+                            {row}
+                        </li>
+                    }
+                </For>
+            </ul>
+        </div>
+        <button id="track" onClick={Track}>track</button>
+        <button id="add" onClick={Add}>add</button>
+        <ol><For each={model.log} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { rows = [ 1, 2 ], track = False, log = [] }, update = update, view = view }

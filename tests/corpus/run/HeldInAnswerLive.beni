@@ -1,0 +1,26 @@
+-- The live twin of HeldInAnswer: the function `maker` puts in the value
+-- answers the list it captured, `kept`, so the answer of `run` holds it
+-- and the push of it is refused (ownership-v3-kernel.md §6 rule 2, *A
+-- function held in a value a callee answers*). In place it would push onto
+-- `kept`.
+import Node exposing (Program)
+
+
+type Maker
+    = Maker String (⊤ → List Int)
+
+
+maker : List Int → Maker
+maker xs = Maker "m" λ⊤ → xs
+
+
+run : Maker → List Int
+run (Maker _ make) = make ⊤
+
+
+main : Program
+main =
+    kept = [ 1 ]
+    made = run (maker kept)
+    pushed = List.push made 2
+    Node.printLines [ String.fromInt (List.length pushed), String.fromInt (List.length kept) ]

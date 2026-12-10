@@ -1,0 +1,82 @@
+-- The live twin of HttpDecodedPush: the schema converts what it read into
+-- `shared`, a list the model also holds, so the decoded answer is not a new
+-- list (ownership-v3-kernel.md §6 rule 14, *A schema value that decodes to
+-- new cells*: a `via` has no fact). The push onto it is refused; in place it
+-- would edit `shared` too.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Http
+import Schema
+import Sub
+import Tea
+
+
+type alias Model =
+    names : List String
+    shared : List String
+
+
+type Msg
+    = Load
+    | Loaded (Result Http.Error (List String))
+    | Add
+
+
+shared : List String
+shared = [ "s" ]
+
+
+names : Schema.Schema (List String) (List String)
+names =
+    Schema.converted
+        (Schema.list Schema.string)
+        (Schema.conversion (λ_ → Ok shared) λxs → Ok xs)
+
+
+send : String, Http.Expect Http.Error a → Result Http.Error a
+send url expect =
+    Http.request
+        { method = "GET"
+        , headers = []
+        , url = url
+        , body = Http.emptyBody
+        , expect = expect
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Load →
+            ( model, Cmd.task (λ⊤ → send "/names" (Http.expectSchema names)) Loaded )
+
+        Loaded (Ok got) →
+            ( { model | names = got }, Cmd.none )
+
+        Loaded (Err _) →
+            ( model, Cmd.none )
+
+        Add →
+            ( { model | names = [ …model.names, "added" ] }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="load" onClick={Load}>load</button>
+        <button id="add" onClick={Add}>add</button>
+        <p>{String.join model.names ","}</p>
+        <p>{String.join model.shared ","}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { names = [], shared = shared }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

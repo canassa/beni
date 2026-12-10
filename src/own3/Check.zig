@@ -331,6 +331,10 @@ pub const Mod = struct {
     /// Per definition, whether its decoding runs answer what their workers
     /// build (`SchemaGraph.buildsFresh`), read once each.
     builds_fresh: std.AutoHashMapUnmanaged([2]u32, bool) = .empty,
+    /// `typeAtRead` in progress: `ctorArgType` reads the BIR's terms.
+    read_ctor_terms: bool = false,
+    /// `typeAtRead`'s readings, by type and location.
+    typed_at: std.AutoHashMapUnmanaged([2]u32, Var.Optional) = .empty,
     /// `Options.library`.
     library: bool = false,
     /// `Options.deps`.
@@ -342,8 +346,14 @@ pub const Mod = struct {
     /// that reached it saw it given up to a command's send (kernel §6.13, *A
     /// message a command builds*, fact 2; `Frame.noteCmdSite`). One walk
     /// that did not makes it false for good. Per instruction: 0 no walk
-    /// reached it, 1 given up, 2 not.
+    /// reached it, 1 given up, 2 not, 3 given up at every location of the
+    /// constructor's argument but those `cmd_bad` names.
     cmd_sites: []u8 = &.{},
+    /// Per construction with `cmd_sites` 3: the label paths, from the
+    /// constructor's argument, where a command's work answers a cell that
+    /// is not its own to give up (`Frame.noteCmdWork`).
+    /// Per instruction, as `cmd_sites`.
+    cmd_bad: [][]const []const u64 = &.{},
     /// Per declaration of the module, the one instruction that names it
     /// (`.top`), or `none` where none or more than one does
     /// (`soleReference`); made when first asked for.
@@ -1164,11 +1174,77 @@ pub const Mod = struct {
         const cargs = bir.extraSlice(.{ .start = ctors[ctor].args_start, .end = ctors[ctor].args_end }, Inst.Index);
         if (arg >= cargs.len) return null;
         const term = cargs[arg];
-        if (bir.instTag(term) != .type_var) return null;
+        if (bir.instTag(term) != .type_var) return if (m.read_ctor_terms) m.termVar(e.module, term, m.in.store.vars(ap.args), 0) catch null else null;
         const p = Bir.TypeVarInfo.unpack(bir.instData(term).rhs).param;
         if (p == Bir.TypeVarInfo.param_none) return null;
         const xs = store.vars(ap.args);
         return if (p < xs.len) xs[p] else null;
+    }
+
+    /// The type that the type term `term` of module `module`'s BIR denotes,
+    /// read into this module's store with each of the declaring type's
+    /// parameters `var(i)` bound to `env[i]` (`typeAtRead`, `ctorArgType`).
+    /// A function, an application of a nominal type, a tuple and the unit are
+    /// read; any other term (a record, an alias, a schema's type, a free
+    /// variable) gives null: no fact.
+    fn termVar(m: *Mod, module: Graph.Index, term: Inst.Index, env_in: []const Var, depth: u32) Allocator.Error!?Var {
+        if (depth > 16) return null;
+        if (module.int() >= m.in.birs.len) return null;
+        // A copy: a read adds variables to the store, whose runs can move.
+        const env = try m.gpa.dupe(Var, env_in);
+        defer m.gpa.free(env);
+        const bir = m.in.birs[module.int()];
+        const store = m.in.store;
+        const d = bir.instData(term);
+        const tag = bir.instTag(term);
+        switch (tag) {
+            .type_var => {
+                const p = Bir.TypeVarInfo.unpack(d.rhs).param;
+                if (p == Bir.TypeVarInfo.param_none or p >= env.len) return null;
+                return env[p];
+            },
+            .type_unit => return try store.fresh(.{ .structure = .unit }, 0),
+            .type_fn, .type_tuple => {
+                const parts = if (tag == .type_fn) bir.extraSlice(bir.subRange(@fromBackingInt(d.lhs)), Inst.Index) else bir.extraSlice(Bir.inlineRange(d), Inst.Index);
+                var vs: std.ArrayList(Var) = .empty;
+                defer vs.deinit(m.gpa);
+                for (parts) |x| try vs.append(m.gpa, (try m.termVar(module, x, env, depth + 1)) orelse return null);
+                if (tag == .type_tuple) return try store.fresh(.{ .structure = .{ .tuple = try store.addVars(vs.items) } }, 0);
+                const result = (try m.termVar(module, @fromBackingInt(d.rhs), env, depth + 1)) orelse return null;
+                return try store.fresh(.{ .structure = .{ .func = .{ .params = try store.addVars(vs.items), .result = result } } }, 0);
+            },
+            .type_app, .type_top, .ext_type => {
+                const head: Inst.Index = if (tag == .type_app) @fromBackingInt(d.lhs) else term;
+                const id = m.in.types.headId(module, bir.instTag(head), bir.instData(head));
+                if (id == .none or id.int() >= m.in.types.entries.len) return null;
+                const entry = m.in.types.entries[id.int()];
+                if (entry.kind != .adt and entry.kind != .foreign) return null;
+                const args: []const Inst.Index = if (tag == .type_app) bir.extraSlice(bir.subRange(@fromBackingInt(d.rhs)), Inst.Index) else &.{};
+                if (args.len != entry.arity) return null;
+                var vs: std.ArrayList(Var) = .empty;
+                defer vs.deinit(m.gpa);
+                for (args) |x| try vs.append(m.gpa, (try m.termVar(module, x, env, depth + 1)) orelse return null);
+                return try store.fresh(.{ .structure = .{ .app = .{ .type = id, .args = try store.addVars(vs.items) } } }, 0);
+            },
+            else => return null,
+        }
+    }
+
+    /// `typeAt`, reading a constructor argument of a type that is not one of
+    /// the type's parameters off its BIR (`termVar`). That adds
+    /// variables to the store, which can move its runs: a caller holds no
+    /// slice of the store across it.
+    pub fn typeAtRead(m: *Mod, v: ?Var, loc: u32) Allocator.Error!?Var {
+        const t = v orelse return null;
+        // One reading per type and location: a reading makes new variables,
+        // and the place graph closes each new one again (kernel §8).
+        const key: [2]u32 = .{ @backingInt(m.in.store.find(t)), loc };
+        if (m.typed_at.get(key)) |got| return got.unwrap();
+        m.read_ctor_terms = true;
+        defer m.read_ctor_terms = false;
+        const got = try m.typeAt(t, loc);
+        try m.typed_at.put(m.gpa, key, if (got) |g| g.toOptional() else .none);
+        return got;
     }
 
     /// Whether the types `a` and `b` are one type: one variable of the
@@ -1497,7 +1573,7 @@ pub const Mod = struct {
     /// command's send (`cmd_sites`), and the module has no decoder (a
     /// derived codec, a schema), which makes a message that no construction
     /// made. A construction that no walk reached is none of those.
-    pub fn cmdBuilt(m: *Mod, ty_decl: u32, ordinal: u32) Allocator.Error!bool {
+    pub fn cmdBuilt(m: *Mod, ty_decl: u32, ordinal: u32, rest: ?[]const u64) Allocator.Error!bool {
         if (m.in.dispatch) |dt| for (dt.terms) |t| if (t == .codec) return false;
         for (m.bir.decls) |d| if (d.kind == .schema) return false;
         if (ty_decl >= m.bir.decls.len) return false;
@@ -1513,7 +1589,22 @@ pub const Mod = struct {
             const site = if (t == .call)
                 d.lhs < m.tags.len and m.tags[d.lhs] == .ctor and m.datas[d.lhs].lhs == want
             else if (t == .ctor) d.lhs == want and !not_bare.isSet(i) else false;
-            if (site and m.cmd_sites[i] != 1) return false;
+            if (!site) continue;
+            switch (m.cmd_sites[i]) {
+                1 => {},
+                // Given up but at some locations of the constructor's one
+                // argument: the location asked is apart from each of them.
+                3 => {
+                    const r = rest orelse return false;
+                    const ct = m.bir.ctors[want];
+                    if (m.bir.extraSlice(.{ .start = ct.args_start, .end = ct.args_end }, Inst.Index).len != 1) return false;
+                    for (m.cmd_bad[i]) |b| {
+                        const n = @min(b.len, r.len);
+                        if (std.mem.eql(u64, b[0..n], r[0..n])) return false;
+                    }
+                },
+                else => return false,
+            }
         }
         return true;
     }
@@ -1550,7 +1641,11 @@ pub const Mod = struct {
             } else continue;
             const ft = m.fnType(m.typeOfInst(@intCast(i))) orelse return true;
             const pvars = m.in.store.vars(ft.params);
-            if (pvars.len != c.arity) return true;
+            // A lambda's contract counts its captures after its parameters
+            // (a local function's arity, `Contract.join`): what it captured
+            // is a value of the function that made it, judged there, and
+            // not one a platform hands it. Its parameters come first.
+            if (if (t == .lambda) pvars.len > c.arity else pvars.len != c.arity) return true;
             for (pvars, 0..) |pv, k| {
                 const pl = try m.loc.layoutOf(try m.placeOf(pv.toOptional()));
                 const pes = m.loc.layoutEntries(pl);
@@ -1660,6 +1755,52 @@ pub const Mod = struct {
             const member: Inst.Index = @fromBackingInt(m.datas[args[0].int()].lhs);
             break :blk SchemaValid.schemaRoot(g.provenance, g.interfaces, m.bir, here, member) orelse return false;
         } else return false;
+        const key: [2]u32 = .{ ref.module.int(), ref.decl };
+        if (m.builds_fresh.get(key)) |b| return b;
+        var scratch: std.heap.ArenaAllocator = .init(m.gpa);
+        defer scratch.deinit();
+        const b = try g.buildsFresh(scratch.allocator(), ref);
+        try m.builds_fresh.put(m.gpa, key, b);
+        return b;
+    }
+
+    /// A maker of `core/Schema` whose value decodes to new cells where its
+    /// argument does (kernel §6 rule 14, *A schema value that decodes to new
+    /// cells*), named directly: a primitive, which takes none, or `list`,
+    /// `nullable` or `erased`, which take one schema.
+    pub const SchemaMaker = enum { primitive, wraps };
+    pub fn schemaMaker(m: *const Mod, t: [2]u32) ?SchemaMaker {
+        if (t[0] == none or !m.in.isCore(t[0]) or t[0] >= m.names.module_names.len) return null;
+        if (!std.mem.eql(u8, m.names.module_names[t[0]], "Schema")) return null;
+        if (m.declOf(t) == null) return null;
+        const name = m.names.declName(t[0], t[1]);
+        if (eqlAny(name, &.{ "string", "bool", "int", "float", "finiteFloat", "null", "value" })) return .primitive;
+        if (eqlAny(name, &.{ "list", "nullable", "erased" })) return .wraps;
+        return null;
+    }
+
+    /// Whether call `inst` is, named directly, core's `Schema.read`,
+    /// `readWith`, `parse` or `parseWith`, whose schema is its argument 0
+    /// (kernel §6 rule 14, *A schema value that decodes to new cells*).
+    pub fn decodingName(m: *const Mod, inst: u32) bool {
+        if (m.tags[inst] != .call) return false;
+        const callee = m.datas[inst].lhs;
+        if (m.tags[callee] != .ext_value) return false;
+        const cd = m.datas[callee];
+        if (cd.lhs >= m.in.provenance.len or !m.in.isCore(cd.lhs) or cd.lhs >= m.names.module_names.len) return false;
+        if (!std.mem.eql(u8, m.names.module_names[cd.lhs], "Schema")) return false;
+        const decl = (m.in.provenance[cd.lhs].valueDecl(cd.rhs) orelse return false).int();
+        return eqlAny(m.names.declName(cd.lhs, decl), &.{ "read", "readWith", "parse", "parseWith" });
+    }
+
+    /// Whether call `inst` is `S.schema ⊤` of a declaration that builds
+    /// what it answers (`SchemaGraph.buildsFresh`; kernel §6 rule 14).
+    pub fn schemaCallFresh(m: *Mod, inst: u32) Allocator.Error!bool {
+        const g = m.schema_graph orelse return false;
+        if (m.tags[inst] != .call) return false;
+        const here: Graph.Index = @fromBackingInt(m.in.module);
+        const member: Inst.Index = @fromBackingInt(m.datas[inst].lhs);
+        const ref = SchemaValid.schemaRoot(g.provenance, g.interfaces, m.bir, here, member) orelse return false;
         const key: [2]u32 = .{ ref.module.int(), ref.decl };
         if (m.builds_fresh.get(key)) |b| return b;
         var scratch: std.heap.ArenaAllocator = .init(m.gpa);
@@ -2042,11 +2183,13 @@ pub const Mod = struct {
             // operands; what they call is an edge of its own.
             .primitive, .undetermined, .codec => return .{},
         };
-        // A function's contract says what a call of it does.
+        // A function's contract says what a call of it does. One that asks its
+        // caller for functions that answer their own (`Contract.asksOwn`)
+        // writes, for code that follows none of them.
         // A function that stores into a cell it is handed (`Contract.renew`,
         // kernel §13) changes what the cell holds where the code that runs it
         // does not follow it: it writes, and keeps what it stores.
-        if (try m.declContract(target)) |c| if (c.arity != 0) return .{ .writes = c.writes() or c.renews(), .keeps = c.escapes() or c.renews(), .rewrites = Contract.rewritesFn(c), .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked };
+        if (try m.declContract(target)) |c| if (c.arity != 0) return .{ .writes = c.writes() or c.renews() or c.asksOwn(), .keeps = c.escapes() or c.renews(), .rewrites = Contract.rewritesFn(c), .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked };
         // A constant's contract says what its value holds, not what a call
         // of it does: a method written `pub eq = keeper` has no fact here,
         // nor has a function whose walk gave up. Only a declaration whose
@@ -2676,8 +2819,9 @@ pub const Mod = struct {
         switch (s.kind) {
             .outside, .twice => return true,
             .fresh => return has(rw, .exclusive) or has(rw, .cellnew) or has(rw, .cellempty),
-            // No row states what a function in a value answers.
-            .held => return false,
+            // No row states what a function in a value answers, or a
+            // decoding run of a parameter's schema (kernel §6 rule 14).
+            .held, .decoded => return false,
             .answer => {
                 const w = pw[s.a];
                 const fnc = c.fns[s.a] orelse return false;
@@ -3017,8 +3161,9 @@ pub const Mod = struct {
             .answer => if (s.a < arity) {
                 answered[s.a] = true;
             },
-            // No parameter location: what a function in a value answers.
-            .fresh, .outside, .twice, .held => {},
+            // No parameter location: what a function in a value answers. A
+            // decoding run's cell holds no cell of its schema (kernel §6 rule 14).
+            .fresh, .outside, .twice, .held, .decoded => {},
         };
         // What a cell's store leaves in its contents is placed there (kernel §13).
         for (c.renew) |ro| if (ro) |srcs| for (srcs) |s| switch (s.kind) {
@@ -3028,7 +3173,7 @@ pub const Mod = struct {
             .answer => if (s.a < arity) {
                 answered[s.a] = true;
             },
-            .fresh, .outside, .twice, .held => {},
+            .fresh, .outside, .twice, .held, .decoded => {},
         };
         const want = struct {
             fn at(cc: *const Contract.Contract, hd: []const bool, j: usize, e: usize) void {
@@ -3449,7 +3594,7 @@ pub const Mod = struct {
                     return try m.falseText(name, "the body reads again what it hands function parameter {d} at its parameter {d}{s}, and its words `{s}` say that it does not", .{ j + 1, k + 1, try m.atText(fe.loc), words });
                 for (g.supply[slot]) |s| {
                     const covered = switch (s.kind) {
-                        .param, .answer, .twice, .held => srcCovered(s, wg.supply[slot]),
+                        .param, .answer, .twice, .held, .decoded => srcCovered(s, wg.supply[slot]),
                         // A cell the body made: a caller names it only where the body answers it too.
                         // In a module of core, at a type variable, where the body does not
                         // cast, it is none (`phantomAt`).
@@ -3484,13 +3629,16 @@ pub const Mod = struct {
             .param => if (w.kind == .param and w.a == s.a and w.e == s.e and (w.p == 0 or w.p == s.p)) return true,
             .answer => if (w.kind == .answer and w.a == s.a and w.e == s.e) return true,
             .held => if (w.kind == .held and w.a == s.a and w.e == s.e) return true,
+            // A new cell or `outside` (kernel §6 rule 14): words of `outside`
+            // cover it, and the same source with an escape at least as wide.
+            .decoded => if (w.kind == .outside or (w.kind == .decoded and w.a == s.a and w.e == s.e and (s.p == 0 or w.p != 0))) return true,
             .twice => unreachable,
             .outside => if (w.kind == .outside) return true,
             .fresh => switch (w.kind) {
                 .outside => return true,
                 .fresh => if (s.e == 0 or w.e != 0) return true,
                 .param, .answer, .held => if (s.e == 0) return true,
-                .twice => {},
+                .twice, .decoded => {},
             },
         };
         return false;
@@ -3547,6 +3695,7 @@ pub const Mod = struct {
             .param => std.fmt.allocPrint(m.arena, "parameter {d}'s value{s}", .{ s.a + 1, if (s.p == 0) "" else if ((s.p - 1) % 2 == 0) " at the position its key names" else " at the other positions" }),
             .answer => std.fmt.allocPrint(m.arena, "the answer of function parameter {d}", .{s.a + 1}),
             .held => std.fmt.allocPrint(m.arena, "the answer of a function held at parameter location {d}", .{s.a}),
+            .decoded => std.fmt.allocPrint(m.arena, "what a decoding run of parameter {d}'s schema answers", .{s.a + 1}),
             .twice => "one cell at two places of a list (`twice`)",
             .outside => "a value outside every frame (a top-level value, or JavaScript's)",
             .fresh => if (s.e != 0) "a new value that it let escape" else "a new value",
@@ -4408,6 +4557,10 @@ pub const Mod = struct {
         if (c.runs_on) w.writeAll(" runs-on") catch return error.OutOfMemory;
         // The functions it answers (kernel §6 rule 2, *A function a body answers*).
         if (c.answers) |xs| if (xs.len != 0) w.print(" answers{d}", .{xs.len}) catch return error.OutOfMemory;
+        // Below the answer (kernel §6 rule 2, *A function held in a value a callee answers*).
+        for (c.answers_at, 0..) |xo, k| if (xo) |xs| if (xs.len != 0) w.print(" answers{d}@{d}", .{ xs.len, k }) catch return error.OutOfMemory;
+        // Kernel §6 rule 14, *A schema value that decodes to new cells*.
+        if (c.fresh_schema) w.writeAll(" fresh-schema") catch return error.OutOfMemory;
         if (c.hosts) w.writeAll(" hosts") catch return error.OutOfMemory;
         if (c.hosts_forked) w.writeAll(" hosts-forked") catch return error.OutOfMemory;
         w.writeAll("; res") catch return error.OutOfMemory;
@@ -4431,6 +4584,7 @@ pub const Mod = struct {
             },
             .answer => w.print(" answer{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory,
             .held => w.print(" held{d}@{d}", .{ s.a, s.e }) catch return error.OutOfMemory,
+            .decoded => w.print(" decoded{d}#{d}{s}", .{ s.a + 1, s.e, if (s.p != 0) "!" else "" }) catch return error.OutOfMemory,
             .twice => w.writeAll(" twice") catch return error.OutOfMemory,
         };
     }
@@ -4622,8 +4776,12 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.walk_arena.deinit();
     m.cmd_sites = try gpa.alloc(u8, bir.insts.len);
     defer gpa.free(m.cmd_sites);
+    m.cmd_bad = try gpa.alloc([]const []const u64, bir.insts.len);
+    defer gpa.free(m.cmd_bad);
+    @memset(m.cmd_bad, &.{});
     @memset(m.cmd_sites, 0);
     defer m.builds_fresh.deinit(gpa);
+    defer m.typed_at.deinit(gpa);
     defer m.uniq_seen.deinit(gpa);
     defer m.share.deinit(gpa);
     defer m.places.deinit(gpa);

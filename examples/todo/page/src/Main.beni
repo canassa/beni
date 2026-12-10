@@ -1,4 +1,4 @@
---! A TodoMVC page in beni, on `browser-tea`, over the todo server's API:
+--! A TodoMVC page in beni, on `browser-inline`, over the todo server's API:
 --! every change is a request, and the page shows what the server answered.
 --! The page is `tests/corpus/browser/tea/TodoMVC.beni` with the API in
 --! the place of `localStorage`: the same markup (todomvc.com's), the same

@@ -1,0 +1,454 @@
+# The port to `browser-inline` and the retirement of `browser-tea` — the plan for #966
+
+*2026-12-07. A plan, not a contract: every gap is specified in
+[`browser-inline.md`](../docs/design/browser-inline.md) before it is built (CLAUDE.md rule 1), and
+the plan follows the measurements. Sections are never renumbered (rule 2). It carries out
+[`direct-rewrite.md`](direct-rewrite.md) §9, as amended on 2026-10-25, and the owner's decisions on
+#966 below.*
+
+## 0. The plan in one paragraph
+
+`browser-inline` already builds three of the six example pages (Steer, the chat page, the todo
+page) and 193 of the 369 `browser/tea/` and `browser/dom/` pages with the same page as a result.
+What blocks the rest is a short list of gaps in the `inline` lowering — run-time markup values
+first, then components, SVG, `For` shapes, controls, raw HTML and Trusted Types — plus workers
+and the WebGPU test platform, which live on the old platforms. The order is: a ledger of every
+page and a gate that reads it; the gaps, each moving its own pages; the examples, one per pull
+request; the pages that differ, judged one by one; an independent oracle in place of
+`browser-tea`; then the deletion, then the rename. Six decisions are the owner's (§5).
+
+## 1. What is decided
+
+- **2026-10-25** (#966; `direct-rewrite.md` §9): `browser-inline` replaces `browser`'s `dom`
+  renderer and `browser-tea`. Both get cheap correctness fixes only. The capability modules move
+  to a base without a renderer (done: `browser-base`, #2606–#2612).
+- **The retirement gate** (§9): (1) S6's bars; (2) the `tea/` and `dom/` coverage moves to
+  `browser-inline`, not dropped, and an independent oracle replaces `browser-tea` in differential
+  tests; (3) then `browser-tea`, the `dom` lowering and `Rt` are deleted and `browser-inline`
+  takes the name `browser`.
+- **2026-11-23**: the deletion may happen once the coverage, the examples and the playground have
+  moved, before S6's size bars are met. The bars stay #302's target. So gate item 1 is not on this
+  plan's path.
+- **2026-12-06** (research 166 §7 item 1): #966 comes before E5, the switch that makes the
+  ownership checker v3 enforce. E1–E4 run meanwhile. The examples are judged by v3 after their
+  port (research 166 §5.1).
+
+Research 166 (`docs/design/research/166-ownership-v3-enforcement.md`) is not on master yet: it is
+on the branch `ownership-v2-design-review`. What this plan takes from it: §7 item 1, the order
+above; §5.1, that the examples' ownership refusals on `browser-tea` (Conduit's entry lines,
+`Tea.tableFoldl`, #2504) leave E3 and are measured again after the port; §2.10, that v3 refuses
+nothing in `browser-inline` or its 459 pages; §4.3, that after E5 the reference for ownership
+differential runs is a `--sanitize-lists` development build, with the default and `--release`
+builds compared against it.
+
+## 2. The inventory, measured
+
+Measured on `origin/master` at `5ba76060da` (2026-12-07), Debug and ReleaseSafe `beni`, happy-dom.
+§6 says how to reproduce every number.
+
+### 2.1 The examples and the playground
+
+Each was built with its `beni.json` platform changed to `browser-inline`, with the default
+ownership checker (v1) and with `--ownership=v3`. The page column is the example's
+`browser/tea/` page, run on `browser-inline` against its own golden.
+
+| Program | Uses | `browser-inline` today (v1) | v3 | Its page | Needs |
+|---|---|---|---|---|---|
+| Steer (1 module) | `Tea.element`, `Browser.Events.onAnimationFrameDelta`, pointer events | builds | builds | `PointerSteer`: passes | — (B1) |
+| chat page (1 + shared) | `Tea.element`, `WebSocket.listen`/`send`, `Cmd.perform`, `Time.sleep` | builds | builds | `WebSocketChat`: passes | — (B2) |
+| todo page (1 + shared) | `Tea.element`, `Http`, `Cmd.task`, `Cmd.batch`, `Cmd.afterRender`, `Dom.focus`, `Navigation.onUrlChange`, `currentUrl` | builds | 1 refusal (an entry list) | `TodoPage`: differs in form only | — (B3; the v3 line is E3's) |
+| Sternhalma (4) | `Tea.document`, `Dict`, `Set`, `Html.preventDefault` | 1 refusal: a hole whose value is a list of markup | same | `Sternhalma`: refused | A1 (B4) |
+| Bike Wars (15) | `Tea.document`, `Browser.Events.onKeyDown`, `onAnimationFrameDelta`, SVG | 9 refusals: run-time markup values 7, SVG 1, a computed `view` 1 | same | `BikeWars`: refused | A1, A4 (B5) |
+| Conduit (17) | `Tea.application`, `Browser.Navigation`, `Cmd.task`/`do`/`batch`/`map`/`keyed`, `Html.map`, `Html.Markdown`, `Http`, `Storage`, `Time`, routing | 6 refusals, all ownership (records) | 4 refusals (entry lists) | `ConduitEditor`, `ConduitReader`, `ConduitTour`: refused (ownership); `Conduit*Errors` (4): pass | A1, A2, maybe A3, Q1 (B6) |
+| playground samples | Counter, TodoMVC (`bench/todomvc/apps/beni/Sandbox.beni`), Ball Machine (`browser/tea/BallMachine`) | Counter and TodoMVC build; Ball Machine 30 ownership refusals | Ball Machine 12 | `TodoMVC`: form only; `BallMachine`: refused | Q1 (B7) |
+| playground page's beni (`playground/src`, `--library`) | core only | 4 refusals: real sharing of `state.stack` in `Syntax.beni` | — | — | build it on `browser-base`, where it builds (B7) |
+
+Under `--ownership=v2` Conduit passes the checker and the lowering refuses 14 markup values: the
+page modules return `{ title, content }` records of markup, and `Html.Markdown` builds markup from
+data. Those are A1 and A2.
+
+What `browser-inline` already has of what the examples use: `Tea.sandbox`, `element`, `document`
+and `application` with `browser-tea`'s signatures; `Browser.mountAt`; `Browser.Navigation` (20
+public names, the same as `browser`'s); keyed commands with all four policies, `Cmd.cancel`,
+`cancelAll` and `Cmd.map` (#2615); `Cmd.afterRender`; command bodies that suspend, as fibers;
+subscriptions that depend on the model; `Html.map` of another module's view (pieces, §8.4). The
+capability modules are `browser-base`'s, shared by both platforms. `Tea.tableFoldl` is
+`browser-tea`'s private table and goes with it.
+
+What it does not have: `Browser.program`, `programs`, `hosted`, `Host`, `Send` and `flush`
+(`browser`'s run-time program API; Q2, Q3); `Browser.Worker` and `Browser.WorkerStream` (A9); the
+gaps of §3; and `beni new` has no `browser-inline` template (F2).
+
+### 2.2 The pages under `browser/tea/` and `browser/dom/`
+
+**Method.** Every page was copied, under a prefix, into `browser/inline/` and run by the corpus
+walker exactly as an inline page runs (`zig build test-blackbox-corpus -Dcorpus=… -Dno-v2-parity`):
+built for `browser-inline` in development and release, driven by its own `.steps`, compared with
+its own golden. A `dom` page's `Browser.program` was rewritten to `Tea.sandbox` first, a
+mechanical change (both take `{ init, update, view }`). A transcript that differed was compared
+again after removing empty-text and `<!---->` markers, joining a node's adjacent text children and
+sorting attributes: equal after that is *form only*. The 25 projects with a platform of their own
+were not run (group P).
+
+**What the method left out.** The run turned off the v1/v2 parity net (`-Dno-v2-parity`), which
+the gates run on every browser page and refuse to turn off. A first run with the net on flagged
+111 `tea/` copies; part of that is the copies' new paths, since `ownership-v2-known.txt` is keyed
+by path. So "passes" below means the page's transcript, not the whole gate: C1 measures again
+with the net on and adds the `ownership-v2-known.txt` lines its pages need.
+
+| Group | `tea/` | `dom/` | All | What it means |
+|---|---:|---:|---:|---|
+| A — passes unchanged | 127 | 20 | 147 | 141 of them have a page of the same name under `browser/inline/` already, but 150 of the 206 same-named pairs have different sources: a name is no proof of coverage |
+| B — differs in form only | 41 | 5 | 46 | the same page, written with other text nodes or markers |
+| C — differs | 33 | 9 | 42 | a different page or log; judged one by one (C2) |
+| D — refused | 79 | 27 | 106 | a gap of §3, an ownership refusal or a language rule |
+| S — steps use `flush` | 2 | 1 | 3 | the runtime exports no `flush`; writes are synchronous on `browser-inline` |
+| P — a platform of its own | 9 | 16 | 25 | layered on `browser-tea` or `browser`; not run |
+| **All** | **291** | **78** | **369** | |
+
+Group lists (the ledger C0 starts from these):
+
+- **A** (147): `tea/` AdvanceSettlesEachTimer, ApiItems, ApiLogin, BakedList, BakedQuoting,
+  BodyReleaseOnceAfterReportedThrow, ClockElapsedAdvance, ComparedSubscriptionKey,
+  ConduitArticleErrors, ConduitHomeFeedErrors, ConduitProfileErrors, ConduitProfileFeedErrors,
+  ControlledCaret, ControlledHeldStopped, ControlledOnCheck, ControlledOptions,
+  ControlledStrayEvents, DateHereIsUtc, DefectAfterRender, DefectAtLoad, DefectInAfterRender,
+  DefectInDerived, DefectInFiber, DefectInHandler, DefectInRender, DefectInRenderHole,
+  DefectInTurnRender, DefectInUpdate, DefectInViewReleases, DefectReleasesHost, DefectRunsReleases,
+  DefectUnderScheduler, DictFoldLeft, DictFoldRight, DirectEvents, DomCapabilities,
+  DomScrollIntoViewWith, DuplicateKeys, EffectfulEmpty, EntryFreshTraversal, EveryRenderTop,
+  FilteredFor, FoldRight, ForForms, Hello, HelperLet, HttpCancel, HttpFailures, HttpJson,
+  HttpJsonBody, HttpJsonDerived, HttpJsonList, HttpMultipart, HttpProgress, HttpRequestShape,
+  HttpResponseMeta, HttpResults, HttpTrack, IframeSandbox, InitializationTransfer, InitThrows,
+  KeyedMoves, KeyedOriginal, KeyedReplace, KeySubscription, LatestTagger, LetChain, LetInArm,
+  LetOneOwner, LinkGuard, ListKeyRestart, ListValues, LogContext, LogContextAfterReportedThrow,
+  LogContextAfterReportedThrowSoon, LogContextDefect, LogKeptBodyDefect, LogLevels, LogSetMinimum,
+  NavigateCommands, NavigateCommandsLeave, NavigateErrors, NavigateFragment, NullaryMethods,
+  OwnedByProgram, OwnedCommandSend, PointerButtons, PointerSteer, Policies, ProgressValue,
+  RaceTwoServices, RecordMessagePath, RekeyNaN, RenderedSends, RespondSettlesEachChunk,
+  RetryRequest, RootSelector, RootSelectorDerived, Router, RowBranch, RowItemOnly, RowItemOnlyMap,
+  RowMountOrder, RowMountOrderTake, RowReadsList, SelectAndRemove, SendBeforeNever,
+  SettlesManyFibers, ShowValueArms, SleepBeyondTimerLimit, StorageBasics, SubscriptionCapturedLet,
+  SubscriptionTapFold, SwapAndShow, TemplateRootLets, TextFieldSelection, TimeoutAroundRequest,
+  TimerTurn, TodoRouting, TupleKeyRestart, TypedInput, ValueCommands, ValueKeyRestart,
+  WebSocketChat, WebSocketDirect, WebSocketFailures, WebSocketLifetime; `dom/` ControlledCaret,
+  ControlledOptions, ControlledStrayEvents, DefectAtLoad, DefectInHandler, EveryRenderTop,
+  IframeSrcdoc, Keyed, KeyedMoves, KeyedReplace, LetChain, LetOneOwner, NameMeetsLocal,
+  NameMeetsLocalAfterHelper, PointerEvents, RowItemOnly, RowMountOrder, SafeUrl, SafeUrlConstant,
+  UnitReadMount.
+- **B** (46): `tea/` AfterRenderFocus, AnimationFrames, AnimationFrameStops, BakedValues,
+  BlurBetweenHandlers, BranchReturn, BranchShapes, ClockStops, DefectInListener, DetachedArmEvent,
+  DetachedRowEvent, DispatchPrefixes, EmptyMarkup, Fullscreen, HelperTwoLists,
+  InlineHandlerFunction, InlineNavigateCommands, InlineRouter, KeyedInPlace, KeyedInPlaceMap,
+  KeyEvents, LateResponse, LetMarkupHandler, ListFromMessage, MessageKeys, NestedFor,
+  NullaryHelperSkip, PointerInput, PositionRows, QueuedListSnapshot, RandomValues,
+  RecordUpdateCompare, RemoveFocusedRow, Routes, RowBlur, SharedSite, TodoMVC, TodoPage,
+  ViewBranch, WholeFor, WindowEvents; `dom/` ControlledRemoved, EmptyMarkup, KeyedInPlace,
+  NullaryHelperSkip, PressMovesFocus.
+- **C** (42): `tea/` ArmLetOnce, ControlledEdits, DebouncedSearch, DefectInMount,
+  DefectQueuedDropped, DefectReleaseRunning, DefectReleaseSuspends, DefectReleaseThrows,
+  EventReadsModel, EveryRenderNested, FocusInFlush, GroupedReads, Keyed, LetInMarkup,
+  LogBareBodyAfterReportedThrow, LogBareBodyAfterReportedThrowFiber,
+  LogBareBodyAfterReportedThrowNested, LogBareBodyAfterReportedThrowSlotted, LogTeardownContext,
+  LogTeardownUpdateThrow, LogUpdateDefect, LogUpdateFinalisersAfterBodyEnds, NavigatePush,
+  NoOpEdits, ReconcileMoves, ReentrantSend, Selector, ShowAndBranches, SubmitFromWrite,
+  SyncCommandOrder, SyncSpawnOwned, TrustedTurn, UpdateBracketAfterBodyEnds; `dom/`
+  ControlledEdits, DefectCancelsFibers, DefectInFiber, FileInputValue, PointerButtons,
+  PointerNested, Selector, ShowAndBranches, TrustedTurn. Seen in the diffs: the release lines and
+  log context of a defect's teardown (#2616, #2435), `(timers: n)` after a defect, a checkbox or
+  value the model does not hold (#2667, #2675), focus kept on a moved row, the order of a log line
+  against a listener, fewer `view` calls (inline does not call `view` per message), `ShowAndBranches`'
+  identity case (#2530, #2504).
+- **D** (106), by the first refusal:
+  - *G1 markup values* (34): `tea/` BikeWars, DefectInValueHandler, DocumentHelper,
+    DocumentHelperBranch, DocumentHelperExternal, HelperSkip, Holes, MarkdownBodySkip,
+    MarkdownSafety, MarkupPrimitives, NestedPageKeys, OpaquePageKeys, PairModelInPlace,
+    StatefulNested, Sternhalma, TemplateChoices, TemplateControlLists, TemplateListValues,
+    TemplateMappedRows, TemplateMaybe, TemplateMixedValue, TemplatePrimitiveRows,
+    TemplateRootValue, TemplateRowChoices, TemplateValue, UnitHoles, ValueBlurOnRemoval,
+    VerifyAttributeOrder; `dom/` ForAtEnds, HelperSkip, Holes, LetInMarkup, MarkupPrimitives,
+    SkippedMarkupLive.
+  - *G2 components and `Html.map`* (15): `tea/` Blocks, Counters, CountersOneModule, MapLambda,
+    TemplateCalls, TemplateChildren, TemplateClock, TemplateClockRows, TemplateOwnedRows,
+    ValuePath, VerifyQuietComponent; `dom/` Blocks, Events, GroupedReads, SkippedCallsLive.
+  - *G3 SVG* (3): `tea/` SvgRows, TemplateShapes; `dom/` SvgDrawing.
+  - *G4 several programs* (12): `tea/` DefectAtMount, DefectEveryProgram, LinkOutsideMount,
+    LocalMountedTwice, LogCommandContext, MountedPrograms, NestedPrograms, ProgramsByFunction,
+    SvgRoot, TwoPrograms; `dom/` ControlledPrograms, TrustedMounts.
+  - *G5 `For` shapes* (9): `tea/` ControlledUnseen, ForAtEnds, SubscriptionTapAppend,
+    TemplateRows; `dom/` ControlledUnseen, EveryRenderNested, LiveRowsOnce,
+    MultiNodeKeyedSequence, MultiNodeKeyedSwap.
+  - *G6 controls and class lists* (10): `tea/` ControlledNoHandler, ControlledReset, HolesInPlace,
+    VerifyQuiet; `dom/` ClassStyle, ControlledReset, FileInputLiteral, HolesInPlace,
+    StatefulNested, TargetValueNoValue.
+  - *G7 write-set and lowering limits* (9): `tea/` BranchOnce (#2681), ConcurrentJobs,
+    HttpTrackInit, SendStatements (#2682, an internal error), SyncKeyedPolicies, TypedKeys,
+    UrlAddress, WebSocketEquality; `dom/` TargetCheckedNoChecked.
+  - *`Browser.hosted` or `flush`* (2): `tea/` FlushLatched; `dom/` HostedRootReleases.
+  - *Ownership, v1, records in place* (8): `tea/` BallMachine, ConduitEditor, ConduitReader,
+    ConduitTour, ExchangeRows, KeyedEnds, StoredBranchPlacement; `dom/` KeyedEnds.
+  - *A language rule* (4): `tea/` ApplicationNotHttp, KeyOrder, OpaqueUpdate, PrerenderedBlog.
+- **S** (3): `tea/` DocumentTitle, ListenerOrder; `dom/` RenderLoop.
+- **P** (25): `tea/` HttpDefect, PlatformProgram, PlatformRecord, PlatformTwoLevels,
+  RenderedWaiterCancelled, StopInRow, StorageFaults, ValuePathEvents, WebGpuInputs; `dom/`
+  BeniVia, ClickModifiers, ConstantWriteOnce, EventWalk, InPlaceAttributes, InPlaceControl,
+  InPlaceIdentity, InPlaceInputs, NumberConstants, PrivateVia, PrivateViaBlock,
+  PrivateViaInVocabulary, PubViaInVocabulary, RawHtml, ScriptedFetch, TrustedTypesShapes.
+
+Every `browser/tea/` page is also a value-fuzz case and a page-fuzz case today (§2.5); a page that
+moves loses both until D1 lands.
+
+### 2.3 Other pages and fixtures on the old platforms
+
+| Fixtures | Count | On | Measured on `browser-inline` | Slice |
+|---|---:|---|---|---|
+| `browser/managed/` (`Browser.Worker` through `Browser.hosted`) | 54 | `browser` | not buildable: no `Browser.Worker`, no `hosted` | A9 (Q3) |
+| `browser/gpu/` (`tests/platforms/gpu`, which layers on `browser-tea`) | 135 | `gpu-test` | 134 of 135 fail with the platform re-based: 108 an internal error (`GpuPage.program` builds the program in a helper), 19 an in-place write of a top-level `Gpu.Types` descriptor, 6 list refusals, 1 limit | A10 |
+| `browser/dedicated/RealmHostedHostSafe` (its own platform layers on `browser`) | 1 | `browser` | — | A9 |
+| `browser/prerender/`, `browser/inline/`, the rest of `browser/dedicated/` (test platform `worker`), `browser/*.beni` (`page`) | 56, 419, 43, 3 | not the old ones | — | — |
+| `emit/dom/`, `emit/release/dom/`, `emit/release/tea/`, `emit/release/split/` (built for `browser`, each calls `Browser.program`) | 17, 1, 4, 3 | `browser`, `browser-tea` | shape goldens of the lowerings that go | C4 |
+| `tests/oracle/dom/` (dom-expressions' 16 client fixtures; `tests/platforms/oracle` layers on `browser`) | 16 | `browser` | `browser-inline` clones templates too (32 `cloneNode` in `emit/release/inline/`) | C5 (Q5) |
+| `writes/` (the write-set dump, "every fixture is built for `browser-tea`") | 72 files | `browser-tea` | — | C4 |
+| `build/bad/everywhere/` (`--ownership-everywhere`) | 24 | `browser-tea` | — | C4, D3 |
+| `build/bad/tea/`, `build/bad/managed/`, `build/bad/WorkerDefectPrivate` (its diagnostic names `Browser.Worker`) | 1, 1, 1 | `browser-tea`, `browser` | — | C4; A9 for the last |
+| `build/bad/` projects whose platform layers on `browser-tea` (DictCommandKey, DictSubscriptionKey, SetCommandKey, SetSubscriptionKey) or `browser` (DomMarkupRestructured, DomSvgMisplaced, ExportsWithRuntimeModule, SyncPageBoundaries, TrustedTypesRaw, TrustedTypesScript, TrustedTypesSrcdoc, VocabRefusedRow), and 4 under `dedicated/` | 12 + 4 | both | — | C4 |
+| `ownership/` fixtures whose `.platform` names `browser` or `browser-tea`; `tests/pending/ownership/` | 49; 2 | both | — | C4 |
+| `tests/blackbox/ownership-v2-known.txt` | 204 lines | `browser-tea` | — | C4 |
+| the ownership registries `check_test.zig` reads: `ownership/trusted-surface.txt` (`Tea.*` rows; one pins `browser/tea/DocumentTitle.beni`), `p-sync.txt` (`Rt.*`, `Browser.Worker.listen`), `word-bodies.txt` (hashes of `Browser.program`, `hosted`, `host`, `Tea.*`) | 3 files | both | — | A9 for the worker rows; C4 for the rest, before F2 |
+| `build/bad/inline/`, `build/bad/prerender/` `.diag` goldens whose message says "build this program with `--platform=browser-tea`" | 60 | — | the text is in `inline.zig` (18 places), `Lower.zig`, `Emit.zig` | F0 |
+
+### 2.4 Tests, scripts, the site and the skill
+
+- **Black-box tests** that build for `browser-tea` or `browser`: `build_test.zig` (14 tests: fuzz
+  hook, release runtime shipping, fiber runtime pay-per-use, edge lists), `check_test.zig` (about
+  20: ownership words and entry rows of `browser`, `browser-tea`, renderer mode), `corpus_test.zig`
+  (the directory mapping, `fuzzPair`, the clean `browser-tea` build of §28.10, `writeSets`),
+  `page_fuzz_test.zig`, `devloop_test.zig` (`beni new`'s `browser-tea` template, page shells),
+  `playground_test.zig`, `playground_page_test.zig`, `chat_example_test.zig`,
+  `todo_example_test.zig`, `wasm_test.zig` (TodoMVC), `browser_test.zig`, `cache_test.zig`,
+  `ordering_test.zig`, `perf_test.zig`, `platform_test.zig`, `skill_test.zig`, `bench_test.zig`,
+  `blackbox_test.zig`; `tests/gpu_bindings.zig` and `tests/gpu_coverage.zig` read
+  `platforms/browser-tea/beni.json`; `tests/skill_api.zig` generates `api-browser.md` and
+  `api-browser-tea.md`; `tests/browser/driver.mjs`, `fuzz.mjs`, `playground.mjs`,
+  `tests/serve/driver.mjs`, `tests/wasm/page_test.mjs`, `tests/records-lost.mjs`.
+- **Bench**: `bench/size.mjs` (`page` lines for `browser` and `browser-tea`) and its
+  `bench_test.zig`; `bench/jfb` (report 29's harness, framework `beni-tea`); `bench/todomvc`,
+  `bench/ui`, `bench/conduit`, `bench/ball-machine`, `bench/websocket/page.mjs`,
+  `bench/minify/empty-page`, `bench/output-size`, `bench/runtime-coverage`, `bench/writesets`,
+  `bench/s8`, `bench/playground/chrome.mjs`, `bench/ownership-everywhere.mjs`,
+  `bench/ownership-roots.mjs`, `bench/ownership-sweeps/` (the blind tests), `bench/app-code-size`,
+  `bench/conduit-floor`, `bench/fiber`, `bench/schema-libraries`. Dated result files
+  stay as they are.
+- **The site**: `examples/build-pages.mjs` builds Sternhalma, Bike Wars, Steer and Conduit with
+  each `beni.json`'s platform; `zig build test-pages` loads it; `.github/workflows/ci.yml:380`
+  rebuilds the site when `platforms/browser-tea` changes; `examples/index.html`, the READMEs and
+  `PORTING.md`s name `browser-tea`.
+- **The skill** (`skills/beni/`): 9 code blocks are `platform=browser-tea` and 6
+  `platform=browser`, in `SKILL.md`, `cli.md`, `lists.md`, `markdown.md`, `project.md`,
+  `markup.md`, `routing.md`, `websocket.md`, `webgpu.md`, `webgpu-render.md`, `platforms.md`,
+  `prerender.md`, `workers.md`, `worker-messages.md`, and in prose `effects.md` and `pointer.md`;
+  `api-browser.md` and `api-browser-tea.md`
+  are generated.
+- **The compiler**: `src/Cli.zig` (`beni new --platform=browser-tea|node`), `src/devloop/New.zig`,
+  `src/js/Emit.zig`, `src/js/Lower.zig`, `src/js/Manifest.zig`, `src/writes/Writes.zig`,
+  `platforms/browser/zig/dom.zig` (3 068 lines) and `Rt.beni` (2 511), `platforms/browser-tea`
+  (748), `build.zig` (the playground's `browser-tea` build of `playground/src`, its sample
+  install of `tests/corpus/browser/tea/BallMachine`), `src/resolve/CorePrivate.zig` (the
+  privilege of `Browser.Worker` and `Browser.WorkerRuntime`), and the worker modules
+  `Browser/Worker.beni`, `WorkerStream.beni`, `WorkerRuntime.beni`, `WorkerWire.beni`.
+- **CI and the README**: `ci.yml:354` (the runtime file list names `platforms/browser`), `:380`
+  (the site trigger), `:442` (`-Dcorpus=browser/managed`); `README.md:214`, `:292` (`beni new
+  --platform=browser-tea`).
+- **The normative contracts** that describe what goes: `backend.md` §15 (the `dom` lowering),
+  `boundary.md` §9 (`Browser.hosted`, several programs), `ownership-checker.md` §28.10 and §30.7
+  (the clean `browser-tea` build, records as spreads there), `playground.md`, `workers.md`, and
+  `CLAUDE.md`. Each gets a dated amendment in the slice that changes its subject (D3 amends
+  §28.10 before it moves the check; F2 and F3 amend the rest), never a renumbering.
+- **Not this plan's**: `proofs/ownership/scripts/bridge.mjs` and the bridge reports build on
+  `browser-tea`. The Lean work is Jayson's; F2 names the dependency in its issue and does not edit
+  it.
+
+### 2.5 What `browser-tea` does as an oracle today
+
+1. **The reference transcript.** Most `browser/inline/` pages were copied from `browser/tea/`
+   "with their transcripts": `browser-tea` is the second implementation that a new inline golden
+   agrees with. After the deletion, nothing is.
+2. **The page fuzz and the value fuzz** (`corpus_test.zig` `fuzzPair`): every `browser/tea/` page
+   is fuzzed, development against release, on view events and with messages as values. Only
+   `browser-tea` builds take part: `--fuzz` installs no hook on `browser-inline`.
+   `page_fuzz_test.zig` checks the fuzzer itself on `browser-tea` builds.
+3. **The copying build for ownership.** An enforcing `build/bad` fixture whose golden holds only
+   ownership codes must build clean on `browser-tea`, "where nothing is edited in place"
+   (`corpus_test.zig`, `ownership-checker.md` §28.10). `build/bad/everywhere/` enforces on
+   `browser-tea`. `tests/records-lost.mjs`, `bench/ownership-everywhere.mjs`,
+   `bench/ownership-roots.mjs` and the blind sweeps build programs on it.
+4. **The write-set dump** (`writes/`) is taken on `browser-tea`.
+
+Item 1 is what gate item 2 means by "an independent oracle" (D2, Q4); items 2–4 move to
+`browser-inline` or to research 166 §4.3's reference (`--sanitize-lists`) in D1, D3 and C4.
+
+## 3. The gaps `browser-inline` fills first
+
+Each gap is specified in `browser-inline.md` before it is built (a dated amendment of the section
+named), lands with its pages moved and its `build/bad/inline/` refusals removed, and updates
+`skills/beni/` in the same pull request. Every one is a **compiler limit** (`direct-rewrite.md`
+§9: class 1 or 4, a text that may say "yet"), not a language rule, unless the row says so.
+
+| Slice | Gap | Elm's model | Pages | `skills/beni/` | Spec | Issue |
+|---|---|---|---:|---|---|---|
+| A1 | the remaining markup values: a list of markup in a hole, a helper whose body is an `if` or `case` of markup, `Maybe (Html msg)`, a record that holds markup, a document's `view` through a helper (absorbs #2628, #2625, #2637). Markup in the model stays class 3 | `Html msg` is an ordinary value | 34 | `markup.md` | §8.2, §8.4 | #2786 |
+| A2 | `Html.Markdown`: markup built from data | `elm-explorations/markdown` `toHtml` | 2 + Conduit | `markdown.md` | §8.2 | #2787 |
+| A3 | components and `Html.map`: a component, another module's markup at two places, a `For` in another module's markup, markup under `Html.map` from a function (#2686–#2688) | `Html.map`, nested TEA | 15 | `markup.md` | §8.4 | #2788 |
+| A4 | SVG and MathML | `elm/svg` | 3 + Bike Wars | `markup.md` | §8.2 | #2789 |
+| A5 | `For` shapes: markup in a row's hole, a row that is not one element, a `For` beside other children | `Html.Keyed.node` | 9 | `markup.md` | §9 | #2790 |
+| A6 | a constant value of a control; a class or style list held as a value | `Html.Attributes.value`, `classList` | 10 | `markup.md` | §8.2 | #2791 |
+| A7 | write-set and lowering limits (#2681, #2682, a `let` pattern, a message split at two places, unread subscriptions) | — | 9 | — | §3, §4, §8.7 | #2792 |
+| A8 | `raw` HTML and Trusted Types for the templates (#2208's guarantee) | none: Elm has no raw HTML | 4 + 3 bad | `markup.md` | §8.2 | #2793 |
+| A9 | workers: `Browser.Worker`, `WorkerStream`, the worker runtime and `entryKinds` move from `browser` to the base (`workers.md` §1) | none | 54 + 4 bad | `workers.md`, `worker-messages.md` | `workers.md`, `workers-api.md` | #2794 |
+| A10 | the WebGPU test platform on `browser-inline`: a program built in a platform helper, top-level `Gpu.Types` descriptors that become functions (the decided O1 rule), list refusals | none | 135 | `webgpu.md`, `webgpu-render.md` | `webgpu.md` | #2795 |
+
+Not gaps of this plan: several programs on one page (Q2) and the run-time program API (Q3) wait
+for the owner; S6's size bars are #302's.
+
+## 4. The slices, in order
+
+Each slice is one pull request (or a short series), lands with the gates green, and adds its
+ledger lines (C0). "Moves a page" means: the page is under `browser/inline/` with a golden that
+`browser-inline` produces and a reader checked, and the ledger names it; the `browser/tea/` or
+`browser/dom/` original stays until F2, so `browser-tea`'s correctness fixes keep their tests.
+
+| Slice | What | Depends on | Done when | Issue |
+|---|---|---|---|---|
+| **C0** | the ledger `tests/corpus/browser/ported.txt` and the walker's check: one line for every `tea/` and `dom/` page and for every fixture and registry of §2.3 that names an old platform, with a status: `moved` (names the target, which must exist), `blocked` (names the slice that moves it) or `retired` (names the decision or section that retires it); the walker fails on a page or fixture with no line (the format and the check: `tests/corpus/README.md`, *The port ledger*) | — | the ledger holds §2.2's and §2.3's state | #2780 |
+| **F0** | refusal texts stop naming `--platform=browser-tea` | — | no diagnostic names it | #2806 |
+| **C1** | move groups A and B, less the 4 example pages B1–B3 own (PointerSteer, WebSocketChat, TodoPage, TodoMVC): 189 pages; one page per behaviour where a same-named inline page exists; measured with the parity net on, adding the `ownership-v2-known.txt` lines they need | C0 | 189 ledger lines | #2781 |
+| **D1** | `--fuzz` on `browser-inline`; page and value fuzz on `browser/inline/` pages; `page_fuzz_test.zig` ported | — | every inline page is a fuzz case unless listed with a reason | #2803 |
+| **B1, B2, B3** | Steer, the chat page, the todo page (and TodoMVC, the playground's copy, in B7) | C0 | each example builds for `browser-inline`, its page moved, its test green | #2796, #2797, #2798 |
+| **A1–A8** | the gaps of §3 | spec first | each gap's pages moved | §3 |
+| **B4** | Sternhalma | A1 | builds; page passes | #2799 |
+| **B5** | Bike Wars | A1, A4 | builds; page passes | #2800 |
+| **A2, B6** | `Html.Markdown`, then Conduit | A1 (A3 if Conduit needs it), Q1 (and E-inline if Q1 is taken as recommended) | Conduit builds; `Conduit*` pages pass | #2787, #2801 |
+| **E-inline** | *only if the owner takes Q1's recommendation:* v3 enforces on `browser-inline`; its ownership tokens and goldens follow; the examples' v3 refusals go to E3 lanes | Q1 | `browser-inline` builds are judged by v3 | #2813 |
+| **B7** | the playground: samples, the page's own beni on `browser-base`, the selector; `build.zig` installs Ball Machine from its moved copy | Q1 for Ball Machine | nothing of the playground names `browser-tea` | #2802 |
+| **C2** | judge the 42 pages that differ | C0 | 42 ledger lines | #2782 |
+| **C3** | own-platform pages, `flush` steps, language-rule pages, `hosted` and several-programs pages, the 4 ownership pages that are not examples | C0, Q1, Q2, Q3 | 45 ledger lines | #2783 |
+| **A9, A10** | workers; WebGPU. A10 edits the lowering (a program built in a platform helper) and `browser-base`'s `Gpu.Types`, which the `browser-tea` GPU pages still use: it keeps them green in the same pull request | Q3 for A9 | `browser/managed/` and `browser/gpu/` pass on `browser-inline` | #2794, #2795 |
+| **C4** | the other fixtures of §2.3 | D3, whose amendment of `ownership-checker.md` §28.10 lands before C4 touches the clean-build check | no fixture outside `tea/` and `dom/` names the old platforms | #2784 |
+| **C5** | the dom-expressions oracle | Q5 | ported or retired | #2785 |
+| **D2** | the independent oracle: the largest slice with an open scope. Its design is written first (a section of `browser-inline.md` or its own document) and it may split into the platform, the lowering and the differential run | Q4 | it runs in the gates on every inline page | #2804 |
+| **D3** | ownership checks and scripts off `browser-tea` | — | none needs it | #2805 |
+| **F1** | the bench instruments | B1–B7 | no live bench script builds for the old platforms | #2807 |
+| **F2** | delete `browser-tea`, the `dom` lowering, `Rt` and the old pages and tests | everything above; the ledger resolved | gates green without them | #2808 |
+| **F3** | `browser-inline` takes the name `browser` | F2, Q6 | only dated history names `browser-inline` | #2809 |
+
+**Which slice moves a page.** Exactly one, and the ledger names it. An example's page belongs to its
+B-slice even when a gap blocks it (Sternhalma, BikeWars, the `Conduit*` pages and Ball Machine are
+in G1's 34 and in the ownership group, but B4–B7 move them). A page that needs two gaps belongs to
+the later one (`MarkdownBodySkip` and `MarkdownSafety` are in G1's 34; A2 moves them). A page of
+group P whose subject is a gap moves with that gap, its platform re-based there (A8: `RawHtml`,
+`ConstantWriteOnce`, `NumberConstants`, `TrustedTypesShapes`; A10: `WebGpuInputs`); the other P
+pages are C3's.
+
+**If Q1 goes the other way.** Then Conduit, Ball Machine and the 4 other ownership pages wait for
+E5: B6, B7 and that part of C3 depend on E5, and so does F2.
+
+**What runs in parallel.** C0 and F0 start now and are small. After C0: C1, B1–B3, D1, D3 and C2
+are independent of each other. A1–A8 are independent in design but all edit
+`platforms/browser-inline/zig/inline.zig`: run at most two at once, and rebase often. A1 is on the
+critical path (B4, B5, A2, B6, and 34 pages). A10 also edits `inline.zig` and counts in that
+limit; A9 touches the base and the worker modules and runs beside them. D2 starts once Q4 is
+decided. F1–F3 are last and in
+that order.
+
+**What keeps master green.** No slice deletes a `tea/` or `dom/` page or test before F2; a slice
+only adds inline coverage and ledger lines, so a failure can only be in what it adds. F2 is
+refused by C0's check while any ledger line is unresolved, for pages and for the fixtures of §2.3
+alike. An example changes its `beni.json` in the same pull request that moves its page and keeps
+`test-pages` green.
+
+One exception to "the original stays": 7 `tea/` pages build an example's own sources through
+`_expected.sources` (BikeWars, ConduitEditor, ConduitReader, ConduitTour, PointerSteer,
+Sternhalma, TodoPage). When a B-slice changes the example so that it builds on `browser-inline`,
+that slice keeps the example building on `browser-tea` too, or retires the `tea/` page in the same
+pull request with its ledger line; it never leaves it red.
+
+**The cost.** From C1 to F2 a moved page runs twice in the gates, under `tea/` and under
+`inline/`, and from D1 its inline copy is also a fuzz case. D1 measures the gate time before and
+after and reports it against the test budget.
+
+**C1, as built** (2026-12-07). All 189 pages are `moved`. 170 are covered by an existing `browser/inline/` page of the same source (a `dom/` page and its `tea/` twin share one); 7 were copied as they were and 12 whose same-named inline page is another page (a different source, or steps with cases it lacks) were copied as `<Name>Dom` or `<Name>Tea`. With the v1/v2 parity net on, no page failed for another reason than a missing `ownership-v2-known.txt` line. The three group B goldens that C1 blessed differ from the old ones in form only. No page stayed blocked.
+
+## 5. Decisions that are the owner's
+
+**Q1 — Who judges the examples that the frozen checker refuses on `browser-inline`.**
+On `browser-inline`, records are written in place, and the default checker (v1) refuses Conduit
+(6 lines: records) and Ball Machine (30). v1 is frozen to soundness fixes, so it gets no precision;
+adding copies to the examples is ruled out, since these are limits of the checker, not sharing; and
+E5, which makes v3 the judge, comes after #966. Under v3 Conduit has 4 refusals (the entry hands the
+model's lists), the todo page 1 and Ball Machine 12: research 166 §5.1 already plans "a lane per
+cause found" for these after the port. *Recommendation:* make v3 the enforcing checker on
+`browser-inline` alone, now: research 166 §2.10 measured no refusal in that platform and none of
+its 459 pages. That is slice E-inline (#2813); clear the examples' v3 refusals in E3 lanes before B6 and B7. The other way is to
+keep Conduit and Ball Machine on `browser-tea` until E5, which moves F2 after E5 and reverses
+part of the 2026-12-06 order.
+
+**Q2 — Several programs on one page.** `Browser.programs` is `browser`'s; `browser-inline` has one
+program per page (`browser-inline.md` §1), and the ledger of `direct-rewrite.md` §8 took it out of
+release. 12 pages use it; no example does. No guarantee is at stake (rule 7): this is a capability.
+*Recommendation:* do not build it for #966. Retire `Browser.programs` with `browser`'s renderer,
+port the pages whose claim holds for one program (a fault at mount, a link outside the mount), and
+retire the rest in the ledger with this decision named. Open an issue to build it when a program
+needs it.
+
+**Q3 — `browser`'s run-time program API.** `Browser.program`, `hosted`, `Host`, `Send` and
+`flush` belong to the renderer: `browser-tea` is written over `Browser.hosted`, and so are the 54
+`browser/managed/` pages and some own-platform pages. A `browser-inline` program is compiled whole
+where its constructor is called (`boundary.md` §9.4.6), so there is no run-time program to host, and
+writes are synchronous, so `flush` has nothing to do. *Recommendation:* retire all five with `Rt`.
+`dom` pages move to `Tea.sandbox` (a mechanical change, measured in §2.2), `managed/` pages to
+`Tea.element` in A9, and a platform that hosts a program layers through an `entry` constructor the
+lowering recognises, as `build/bad/inline/*/platform` already does.
+
+**Q4 — The independent oracle** (gate item 2). *Recommendation:* a test-only reference platform
+under `tests/platforms/`, never shipped: `browser-tea`'s command and subscription table, which is
+beni over `Hosted` and `Task` (with #2627's two errors fixed), and a plain markup lowering that
+rebuilds the whole body from `view model` after each dispatch: no templates, no write sets, no
+comparison. It shares the capability base and core with `browser-inline` and nothing of its
+lowering or runtime. The page fuzzer then replays each `browser/inline/` page on both builds and
+compares the page, the title, the storages and the log, not move order or keyed identity
+(`direct-rewrite.md` §8, D7). The other ways are weaker: keeping `browser-tea` as a test platform
+keeps `Rt` and the `dom` lowering alive; comparing with the `ssr` string render cannot drive
+events.
+
+**Q5 — The dom-expressions oracle** (`tests/oracle/`). It is the only check of beni's templates
+against Solid's own compiler (rule 8). *Recommendation:* port it to the `inline` lowering, which
+also clones templates, and list the differences as it does today.
+
+**Q6 — The public names after the rename.** `browser-inline` uses `Tea.sandbox`, `element`,
+`document`, `application` and `Browser.mountAt`, `prerender`; Elm's packages say
+`Browser.sandbox` and so on. *Recommendation:* keep the `Tea` names through F3, which only renames
+the platform; 400 pages and every example use them. If the owner wants Elm's names, that is its
+own slice after F3.
+
+Everything else follows from decided rules: a top-level default record becomes a function (O1;
+A10's `Gpu.Types`); a page whose difference a decided rule explains takes `browser-inline`'s
+transcript (C2); refusal texts name no retired platform (F0).
+
+## 6. Reproduce
+
+```sh
+# the examples (§2.1): a copy of each, its beni.json platform changed to browser-inline
+beni build --no-cache                       # the default checker
+beni build --no-cache --ownership=v3        # and v2, for Conduit's lowering refusals
+# the pages (§2.2): copy every browser/tea/ and browser/dom/ page (single files and projects
+# without a platform/ or base/ directory) into browser/inline/ under a prefix, rewrite
+# `Browser.program` to `Tea.sandbox` in the dom copies, then
+zig build test-blackbox-corpus -j2 -Dcorpus=<prefix> -Dno-v2-parity
+# GPU (§2.3): tests/platforms/gpu/beni.json's "platforms" set to ["browser-inline"], then
+zig build test-blackbox-corpus -j2 -Dcorpus=browser/gpu -Dno-v2-parity
+# the playground's own beni: beni build --library --platform=<p> playground/src
+```
+
+The form-only comparison removes empty-text and `<!---->` lines, joins a node's adjacent text
+children and sorts attributes, then compares the expected and actual transcripts the walker
+prints.

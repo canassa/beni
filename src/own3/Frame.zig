@@ -129,7 +129,12 @@ pub const Atom = struct { root: u32, path: u32, e: u32, via: u32 = none, via_pat
 /// `outside`: root 0, the one root of every cell outside the frame (kernel
 /// §3.1). `fresh`: a cell a callee made, named by the call and the callee's
 /// allocation site (kernel §4.2); it has no layout and no value, only atoms.
-const RootKind = enum(u8) { outside, param, capture, local, answer, fresh };
+/// `decoded`: a cell that a decoding run of the schema at a whole parameter
+/// or capture (`index`) answered in this frame (kernel §6 rule 14, *A
+/// decoding run of a parameter's schema*): new only where the frame's
+/// caller shows the schema decodes to new cells, so the frame may not write
+/// it and does not own it, and its contract names it `decoded(index, site)`.
+const RootKind = enum(u8) { outside, param, capture, local, answer, fresh, decoded };
 /// Whether no cell of another root is at two places of a root the frame
 /// made. It is `undecided` until `deriveLinear` ran over the root's entries,
 /// and a reader that meets `undecided` reads it as `no` (kernel §4.4,
@@ -152,6 +157,8 @@ const Root = struct {
     /// whether its escape in the callee was noted here (`freshAtom`).
     site: u64 = 0,
     escaped: bool = false,
+    /// `fresh`, `decoded`: the escape `escaped` noted (`escapes`), or `none`.
+    esc_at: u32 = none,
     /// Kernel §13: a root whose cells' contents the frame follows — a
     /// parameter, a call's answer that holds new cells' handles and no
     /// other, a version of one. A `local` root that is no such root holds
@@ -174,6 +181,13 @@ const Root = struct {
     /// `local`: a list literal's elements, every value it holds (`heldVal`;
     /// kernel §6 rule 2, *A function held in a value*); else `none`.
     elems: Val = none,
+    /// `local`, a call's answer: the functions the callee's contract names
+    /// at entries below the answer (`Contract.answers_at`), each a closure
+    /// over the call's arguments, as a run of `made_len` pairs in
+    /// `Frame.made` (kernel §6 rule 2, *A function held in a value a callee
+    /// answers*); read only by `heldVal`.
+    made: u32 = 0,
+    made_len: u32 = 0,
 };
 /// What a location of a root that the frame made holds. Each kind is a run
 /// of atoms (`start`, `len`), and some have an **own atom** `(root, path,
@@ -756,6 +770,17 @@ ctx_floor: u32 = std.math.maxInt(u32),
 /// The `fresh` roots of this frame, by the holder's key, the contract the
 /// source was read from and its allocation site (`freshAtom`).
 fresh_roots: std.AutoHashMapUnmanaged(FreshKey, u32) = .empty,
+/// The lost answers of held functions at a use (`heldLost`), by the use,
+/// the location, the value, the depth, the state the walk reads and the
+/// function type whose supply it reads: a run of `held_lost_atoms`.
+held_lost: std.AutoHashMapUnmanaged(HeldLostKey, struct { start: u32, len: u32, flags: u8 }) = .empty,
+held_lost_atoms: std.ArrayList(Atom) = .empty,
+/// The values that are schemas whose decoding runs answer new cells (kernel
+/// §6 rule 14, *A schema value that decodes to new cells*; `freshSchema`).
+fresh_schemas: std.AutoHashMapUnmanaged(Val, void) = .empty,
+/// The functions a callee answers below its answer, per call root
+/// (`Root.made`): pairs of a path of the root (`Loc.paths`) and a closure.
+made: std.ArrayList([2]u32) = .empty,
 /// The captures whose renewal the frame followed where a use ran the code
 /// (`captureCells`), by the use's key, the code (`Code.id`) and the capture's
 /// parameter, with the closure's run of captures (`Code.caps`): followed
@@ -1162,7 +1187,7 @@ fn newRoot(f: *Frame, kind: RootKind, place: PlaceId, inst: u32) Error!u32 {
     var r: Root = .{ .kind = kind, .place = place, .layout = layout, .inst = inst, .path = try f.m.loc.pathRoot(place) };
     switch (kind) {
         .param, .capture, .local => r.cells = (try f.innerOf(layout)).len != 0,
-        .answer, .fresh, .outside => {},
+        .answer, .fresh, .decoded, .outside => {},
     }
     switch (kind) {
         .param, .capture => {
@@ -1175,7 +1200,7 @@ fn newRoot(f: *Frame, kind: RootKind, place: PlaceId, inst: u32) Error!u32 {
             try f.rents.appendNTimes(f.gpa, .{ .kind = .own }, n);
         },
         // One cell: nothing of it is at two places.
-        .answer, .fresh => r.linear = .yes,
+        .answer, .fresh, .decoded => r.linear = .yes,
         .outside => unreachable, // root 0, made by `init`
     }
     try f.roots.append(f.gpa, r);
@@ -1213,6 +1238,7 @@ fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: boo
     // accepted here. Once per root: a joined contract can name one site both ways.
     if (escaped and !f.roots.items[root].escaped) {
         f.roots.items[root].escaped = true;
+        f.roots.items[root].esc_at = @intCast(f.escapes.items.len);
         const at: u32 = @intCast(f.esc_atoms.items.len);
         try f.esc_atoms.append(f.gpa, a);
         try f.escapes.append(f.gpa, .{ .start = at, .len = 1, .point = point, .ctx = f.cur_ctx });
@@ -1227,7 +1253,7 @@ fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: boo
 fn freshId(f: *Frame, root: u32, e: u32) Error!u16 {
     const r = f.roots.items[root];
     const name = switch (r.kind) {
-        .fresh => r.site,
+        .fresh, .decoded => r.site,
         .local => std.hash.Wyhash.hash(r.inst, std.mem.asBytes(&e)),
         .outside, .param, .capture, .answer => unreachable, // no own cell
     };
@@ -1790,7 +1816,7 @@ fn atomsShare(f: *const Frame, x: Atom, y: Atom, comptime charged: bool) bool {
 /// which runs no check, counts for building it.
 const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize };
 
-const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
+const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -2035,7 +2061,7 @@ fn rootLeaves(f: *Frame, root: u32, path_in: u32, re: u32, out: *std.ArrayList(A
     switch (r.kind) {
         .outside => try out.append(f.gpa, outside_atom),
         .param, .capture, .answer => try out.append(f.gpa, .{ .root = root, .path = path_in, .e = re }),
-        .fresh => try out.append(f.gpa, .{ .root = root, .path = r.path, .e = 0 }),
+        .fresh, .decoded => try out.append(f.gpa, .{ .root = root, .path = r.path, .e = 0 }),
         .local => {
             const ent = f.rents.items[r.ent + re];
             // A part of a location whose parts are not apart is all of it.
@@ -2758,7 +2784,7 @@ fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
             // What the function was handed can be in its answer.
             if (root != f.skip_answer and f.atomsReach(f.answers.items[r.ent].base.items, w)) return true;
         },
-        .outside, .param, .capture, .fresh => {},
+        .outside, .param, .capture, .fresh, .decoded => {},
     }
     return false;
 }
@@ -3676,7 +3702,7 @@ fn useSettled(f: *Frame, u: Read, ws: []const Atom) Error!Settled {
     switch (f.roots.items[root].kind) {
         // What the function was handed can be in its answer (`rootReach`).
         .answer => return .no,
-        .outside, .param, .capture, .fresh => {},
+        .outside, .param, .capture, .fresh, .decoded => {},
         .local => {
             // The entries of a masked read of such a root have runs of their own.
             if (!u.all) return .no;
@@ -3776,7 +3802,7 @@ fn entryReaches(f: *Frame, root: u32, path: u32, k: u32, w: []const Atom) Error!
     switch (r.kind) {
         .outside => return false,
         .param, .capture, .answer => return f.atomsReach(&.{.{ .root = root, .path = path, .e = re }}, w),
-        .fresh => return f.atomsReach(&.{.{ .root = root, .path = r.path, .e = 0 }}, w),
+        .fresh, .decoded => return f.atomsReach(&.{.{ .root = root, .path = r.path, .e = 0 }}, w),
         .local => {
             const ent = f.rents.items[r.ent + re];
             const own_path = if (ent.twice) r.path else path;
@@ -4061,7 +4087,7 @@ fn markAtoms(f: *Frame, atoms: []const Atom, flag: u8) Error!void {
                 }
                 if (x.e < n) dr.ans_escapes_at[x.e] = true else @memset(dr.ans_escapes_at, true);
             },
-            .outside, .fresh => {},
+            .outside, .fresh, .decoded => {},
         }
     }
 }
@@ -4696,7 +4722,7 @@ fn otherReaches(f: *Frame, o: Other, ws: []const Atom, skip: u32, suffix: []cons
             const apart = switch (f.roots.items[n.a].kind) {
                 .local => f.isLinear(n.a),
                 .param, .capture => true,
-                .answer, .fresh, .outside => false,
+                .answer, .fresh, .decoded, .outside => false,
             };
             // Each pair compared is work of its own (kernel §8); past the
             // budget another place reaches.
@@ -4814,6 +4840,10 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         const a = f.atoms.items[w + i];
         switch (f.roots.items[a.root].kind) {
             .outside => d.refused = .unknown,
+            // A cell a decoding run of a parameter's schema answered: new
+            // only where the caller shows it (kernel §6 rule 14, *A decoding
+            // run of a parameter's schema*), so never this frame's to write.
+            .decoded => d.refused = .unknown,
             // The contents of a captured cell are written as a parameter's
             // are: each holder that runs the code judges the write against
             // its own holders (kernel §13 item 11).
@@ -4860,13 +4890,33 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         f.judge_ctx = none;
         f.judge_at = none;
     }
+    // A cell a callee made and let escape is refused by the escape noted
+    // where its root was made (`Root.esc_at`): that one test, as the scan
+    // below would make it, with no scan.
+    if (d.refused == null) for (f.atoms.items[w..][0..wn]) |a| {
+        const at = f.roots.items[a.root].esc_at;
+        if (at == none) continue;
+        const e = f.escapes.items[at];
+        if (!f.compatible(e.ctx, f.cur_ctx)) continue;
+        _ = f.tick();
+        if (f.overlapWrite(f.esc_atoms.items[e.start..][0..e.len], f.atoms.items[w..][0..wn])) {
+            d.refused = .escaped;
+            break;
+        }
+    };
     // Each escape the test passes over is work too (kernel §8).
     if (d.refused == null and f.charge(f.escapes.items.len)) {
         d.refused = .limit;
         d.detail = "the walk of this declaration gave up";
     }
     if (d.refused == null) {
-        for (f.escapes.items) |e| {
+        // The latest first: an escape a call just noted of what it hands on
+        // (`escapeSupplies`) is found with no scan of the rest. Which escape
+        // refuses the write does not change the verdict.
+        var ei = f.escapes.items.len;
+        while (ei > 0) {
+            ei -= 1;
+            const e = f.escapes.items[ei];
             if (!f.compatible(e.ctx, f.cur_ctx)) continue;
             // Each pair of a write and an escape is a step (kernel §8).
             if (f.tick()) {
@@ -5353,7 +5403,7 @@ fn ownGround(f: *const Frame, a: Atom) Ground {
     const via: Ground = if (a.via != none and f.roots.items[a.via].call) .call else .fresh;
     return switch (r.kind) {
         .param, .capture => .param,
-        .fresh => .call,
+        .fresh, .decoded => .call,
         .local => if (r.call) .call else via,
         // Refused before a ground is asked for (a write of an answer that
         // the caller judges is given its ground in `finishDemands`).
@@ -5694,7 +5744,7 @@ fn holdsEachOnce(f: *Frame, root: u32) Error!bool {
             return true;
         },
         // No claim that a cell is at one place of it.
-        .capture, .answer, .fresh, .outside => return false,
+        .capture, .answer, .fresh, .decoded, .outside => return false,
     }
 }
 
@@ -6247,6 +6297,8 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             const t = m.calleeOf(inst) orelse return f.unknownResult(inst, &.{});
             _ = try f.evidence(inst);
             if (try m.isFunction(t)) return f.node(.{ .tag = .fnref, .a = t[0], .b = t[1] });
+            // A schema value that decodes to new cells (kernel §6 rule 14).
+            if (try f.topFreshSchema(t)) |v| return v;
             // A top-level value: every reader has it, so each cell of it is
             // outside every frame (the position rule, kernel §3.1). Its
             // contract says which locations hold a cell; a location that
@@ -7048,7 +7100,8 @@ fn answersInPlace(f: *Frame, c: *const Contract) bool {
             .fresh => return false,
             // The answer of a function held in a value (kernel §6 rule 2,
             // *A function held in a value*) is code the body does not know.
-            .held => return false,
+            // A decoding run's cell is new, or outside (kernel §6 rule 14).
+            .held, .decoded => return false,
             .outside, .twice => {},
         };
     }
@@ -7066,7 +7119,7 @@ fn handsInPlace(f: *Frame, fnc: *const CMod.Fn, k: usize) bool {
         if (es[i - fnc.off[k]].kind != .@"var") continue;
         for (fnc.supply[i]) |s| switch (s.kind) {
             .param, .answer => if (!s.same_place) return false,
-            .fresh, .held => return false,
+            .fresh, .held, .decoded => return false,
             .outside, .twice => {},
         };
     }
@@ -7126,13 +7179,13 @@ fn markInPlace(f: *Frame, srcs: []const Src, layout: u32, e: usize, t: ?Var) Err
     var any = false;
     for (srcs) |s| switch (s.kind) {
         .param, .answer => any = true,
-        .fresh, .outside, .twice, .held => {},
+        .fresh, .outside, .twice, .held, .decoded => {},
     };
     if (!any) return srcs;
     const out = try m.arena.dupe(Src, srcs);
     for (out) |*s| switch (s.kind) {
         .param, .answer => s.same_place = true,
-        .fresh, .outside, .twice, .held => {},
+        .fresh, .outside, .twice, .held, .decoded => {},
     };
     return CMod.normal(m.arena, out);
 }
@@ -7398,7 +7451,7 @@ fn slotEntries(f: *Frame, place: PlaceId, ranks: []const u32, out: *std.ArrayLis
 /// value the walk cannot follow, or a slot its type does not name, is all of it.
 fn slotAtoms(f: *Frame, v: Val, ranks: []const u32, out: *std.ArrayList(Atom)) Error!void {
     const place = f.placeOfVal(v) orelse {
-        if (v == v_outside) try out.append(f.gpa, outside_atom);
+        if (f.nodes.items[v].tag == .outside) try out.append(f.gpa, outside_atom);
         return;
     };
     if (whole(f.nodes.items[v].tag)) {
@@ -8410,7 +8463,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             const pty: Var.Optional = switch (r.kind) {
                 .param => if (f.patType(r.inst)) |t| t.toOptional() else .none,
                 .capture => if (r.index < f.param_ty.items.len) f.param_ty.items[r.index] else .none,
-                .outside, .local, .answer, .fresh => .none,
+                .outside, .local, .answer, .fresh, .decoded => .none,
             };
             if (m.fnType(pty)) |ft| {
                 const pv = m.in.store.vars(ft.params);
@@ -8475,10 +8528,14 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     // The functions the body answers as its whole result (kernel §6 rule 2,
     // *A function a body answers*).
     const answers = try f.answersOf(result, result_place);
+    const answers_at = try f.answersBelow(result, result_place);
+    // A top-level value that is a schema whose runs decode to new cells
+    // (kernel §6 rule 14, *A schema value that decodes to new cells*).
+    const fresh_schema = arity == 0 and f.freshSchema(result);
     const fn_known = try f.fnKnown(result, result_place, layouts[arity]);
     try f.publishBefore(fns, flags, off, renew);
     const c = try m.arena.create(Contract);
-    c.* = .{ .arity = arity, .layouts = layouts, .off = off, .flags = flags, .res = res, .fns = fns, .held = held, .nonlinear = nonlinear, .dup_at = dup_at, .old_result = f.tail_old, .casts = f.casts, .exact = f.answersParam0(), .switches = f.switched, .runs_on = f.runs_on or f.runsOnParams() != 0 or f.runsOnBody(), .hosts = f.hosts, .hosts_forked = f.hosts_forked, .renew = renew, .renew_shared = renew_shared, .paths = paths, .answers = answers, .fn_known = fn_known };
+    c.* = .{ .arity = arity, .layouts = layouts, .off = off, .flags = flags, .res = res, .fns = fns, .held = held, .nonlinear = nonlinear, .dup_at = dup_at, .old_result = f.tail_old, .casts = f.casts, .exact = f.answersParam0(), .switches = f.switched, .runs_on = f.runs_on or f.runsOnParams() != 0 or f.runsOnBody(), .hosts = f.hosts, .hosts_forked = f.hosts_forked, .renew = renew, .renew_shared = renew_shared, .paths = paths, .answers = answers, .fn_known = fn_known, .answers_at = answers_at, .fresh_schema = fresh_schema };
     return c;
 }
 
@@ -8549,6 +8606,13 @@ fn answersOf(f: *Frame, v: Val, place: PlaceId) Error!?[]const CMod.Made {
     if (es.len != 1 or es[0].kind != .closure or es[0].loc != 0) return null;
     // A body that never answers (a recursion with no end) answers no function.
     if (v == v_none) return &.{};
+    return f.madesOf(v);
+}
+
+/// The known codes `v` can be, each with the parameter that each capture is
+/// (`answersOf`), or null where one is not such a code.
+fn madesOf(f: *Frame, v: Val) Error!?[]const CMod.Made {
+    const m = f.m;
     var codes: std.ArrayList(Code) = .empty;
     defer codes.deinit(f.gpa);
     if (!try f.fnMembers(v, &codes)) return null;
@@ -8556,11 +8620,17 @@ fn answersOf(f: *Frame, v: Val, place: PlaceId) Error!?[]const CMod.Made {
     if (f.charge(codes.items.len)) return null;
     var out: std.ArrayList(CMod.Made) = .empty;
     for (codes.items) |code| {
-        if (code.ext != none or code.own_params + code.ncaps != code.contract.arity) return null;
+        if (code.own_params + code.ncaps != code.contract.arity) return null;
         const caps = try m.arena.alloc(u32, code.ncaps);
         for (caps, 0..) |*cp, k| {
             const cv = try f.capVal(code, k);
-            if (cv == v_none or cv == v_outside) {
+            // A schema that decodes to new cells and holds no cell of the
+            // frame (kernel §6 rule 14): the caller makes one again.
+            if (f.freshSchema(cv) and f.nodes.items[cv].tag == .outside) {
+                cp.* = CMod.cap_fresh_schema;
+                continue;
+            }
+            if (cv == v_none or f.nodes.items[cv].tag == .outside) {
                 cp.* = none;
                 continue;
             }
@@ -8577,9 +8647,51 @@ fn answersOf(f: *Frame, v: Val, place: PlaceId) Error!?[]const CMod.Made {
             if (r.kind != .param and r.kind != .capture) return null;
             cp.* = r.index;
         }
-        try out.append(m.arena, .{ .contract = code.contract, .inst = code.inst, .decl = code.decl, .own_params = code.own_params, .caps = caps });
+        // A lambda of another module that a callee there answered: its
+        // module rides in `decl` (`Contract.Made`).
+        const decl: [2]u32 = if (code.ext != none) .{ code.ext, none } else code.decl;
+        try out.append(m.arena, .{ .contract = code.contract, .inst = code.inst, .decl = decl, .own_params = code.own_params, .caps = caps });
     }
     return out.items;
+}
+
+/// The functions the frame answers at each entry of its result `v` below
+/// the whole that is of a function type and names one value
+/// (`Contract.answers_at`; kernel §6 rule 2, *A function held in a value a
+/// callee answers*): per entry, the codes of every value the result holds
+/// there, as `answersOf` reads them, or null. Empty where no entry has one.
+fn answersBelow(f: *Frame, v: Val, place: PlaceId) Error![]const ?[]const CMod.Made {
+    const m = f.m;
+    if (f.failed or m.steps_over or v == v_none) return &.{};
+    const es = m.loc.layoutEntries(try m.loc.layoutOf(place));
+    var out: ?[]?[]const CMod.Made = null;
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
+    for (es, 0..) |ent, e| {
+        if (ent.kind != .closure or !ent.single or ent.loc == 0) continue;
+        labels.clearRetainingCapacity();
+        try m.loc.labels(ent.loc, &labels, f.gpa);
+        if (labels.items.len == 0 or f.charge(1 + labels.items.len)) continue;
+        var cur = v;
+        const ok = for (labels.items) |w| {
+            if (cur == v_none) break false;
+            const pl = f.placeOfVal(cur) orelse break false;
+            const sp = m.loc.stepOf(pl, w) orelse break false;
+            cur = try f.project(cur, sp);
+        } else true;
+        if (!ok or cur == v_none) continue;
+        // A function a callee answered there (`Root.made`).
+        const xs = (try f.madesOf(f.madeHere(cur))) orelse continue;
+        if (xs.len == 0) continue;
+        const o = out orelse blk: {
+            const x = try m.arena.alloc(?[]const CMod.Made, es.len);
+            @memset(x, null);
+            out = x;
+            break :blk x;
+        };
+        o[e] = xs;
+    }
+    return out orelse &.{};
 }
 
 /// The root that `v` is whole, at its own path (`answersOf`): a `ref` of
@@ -8619,23 +8731,38 @@ fn madeVal(f: *Frame, inst: u32, c: *const Contract, code: Code, args: []const V
     // any answered, a body that never returns): a call of what it answers
     // runs no code, and answers nothing.
     if (c.answers) |xs| if (xs.len == 0) return f.neverVal(inst, place);
+    return f.madeOf(inst, c.answers orelse return null, code, args, place);
+}
+
+/// The closures `xs` that a callee whose code is `code` answers, over the
+/// arguments `args` (its parameters, then its captures), at `place`; null
+/// where one cannot be made.
+fn madeOf(f: *Frame, inst: u32, xs: []const CMod.Made, code: Code, args: []const Val, place: PlaceId) Error!?Val {
+    _ = inst;
+    const m = f.m;
     // The module whose instructions the answered codes are.
     const owner = if (code.ext != none) code.ext else if (code.decl[0] != none) code.decl[0] else m.in.module;
     var vals: std.ArrayList(Val) = .empty;
     defer vals.deinit(f.gpa);
-    for (c.answers orelse return null) |x| {
+    for (xs) |x| {
         if (x.inst == none) {
             if (x.decl[0] == none) return null;
             try vals.append(f.gpa, try f.node(.{ .tag = .fnref, .a = x.decl[0], .b = x.decl[1] }));
             continue;
         }
         if (x.own_params + x.caps.len != x.contract.arity) return null;
+        // A lambda of a module that `decl` names (`Contract.Made`).
+        const xo = if (x.decl[0] != none) x.decl[0] else owner;
         const start: u32 = @intCast(f.lists.items.len);
         for (x.caps) |p| {
+            if (p == CMod.cap_fresh_schema) {
+                try f.lists.append(f.gpa, try f.asFreshSchema(v_outside));
+                continue;
+            }
             if (p != none and p >= args.len) return null;
             try f.lists.append(f.gpa, if (p == none) v_outside else args[p]);
         }
-        try f.codes.append(f.gpa, .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (owner == m.in.module) none else owner });
+        try f.codes.append(f.gpa, .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (xo == m.in.module) none else xo });
         try vals.append(f.gpa, try f.node(.{ .tag = .closure, .place = place, .a = @intCast(f.codes.items.len - 1) }));
     }
     if (vals.items.len == 0) return null;
@@ -8780,7 +8907,7 @@ fn atomCells(f: *Frame, atoms: []const Atom) Error!usize {
         const named = while (stack.pop()) |x| {
             const r = f.roots.items[x.root];
             switch (r.kind) {
-                .outside, .param, .capture, .answer, .fresh => break true,
+                .outside, .param, .capture, .answer, .fresh, .decoded => break true,
                 .local => {
                     const ent = f.rents.items[r.ent + x.e];
                     switch (ent.kind) {
@@ -8829,6 +8956,12 @@ fn atomSrcsIn(f: *Frame, a: Atom, out: *std.ArrayList(Src)) Error!void {
             },
             // A cell a callee made is a cell this frame made, for its caller.
             .fresh => try out.append(f.gpa, try f.freshSrc(x)),
+            // A cell of a decoding run of a parameter's schema: the caller
+            // reads it at its argument (kernel §6 rule 14).
+            .decoded => {
+                const fs = try f.freshSrc(x);
+                try out.append(f.gpa, .{ .kind = .decoded, .a = @intCast(r.index), .e = fs.a, .p = @intCast(fs.e) });
+            },
             .local => {
                 const ent = f.rents.items[r.ent + x.e];
                 switch (ent.kind) {
@@ -9304,6 +9437,7 @@ fn cellOrigins(f: *Frame, a: Atom, out: *std.ArrayList([3]u32)) Error!void {
         switch (r.kind) {
             .param, .capture => if (r.tracked and m.loc.layoutEntries(r.layout)[x.e].kind == .cell) try out.append(f.gpa, .{ x.root, x.e, none }),
             .fresh => if (r.cell_root != none) try out.append(f.gpa, .{ r.cell_root, r.cell_e, none }),
+            .decoded => {},
             .local => {
                 if (m.loc.layoutEntries(r.layout)[x.e].kind != .cell) continue;
                 const ent = f.rents.items[r.ent + x.e];
@@ -9793,7 +9927,7 @@ fn storeNamed(f: *const Frame, o: u32, a: Atom, depth: u32) bool {
     const ar = f.roots.items[a.root];
     switch (ar.kind) {
         .capture, .fresh => return true,
-        .outside, .param, .answer => return false,
+        .outside, .param, .answer, .decoded => return false,
         .local => {},
     }
     const ent = f.rents.items[ar.ent + a.e];
@@ -10072,7 +10206,7 @@ fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32) Error!v
         // A cell the function made: no holder of the frame has it but
         // through the function's answer, which reads it as escaped
         // (`answerSrcs`, `storedInParam`; kernel §13 item 9).
-        .fresh => {},
+        .fresh, .decoded => {},
         .param => {
             if (s.a >= code.own_params) {
                 const capv = try f.capVal(code, s.a - code.own_params);
@@ -10234,7 +10368,7 @@ fn pathMark(f: *Frame, xs: []const Atom, seen: *std.DynamicBitSetUnmanaged, out:
                 if (f.charge(1 + ent.len)) return;
                 try f.mark_stack.appendSlice(f.gpa, f.atoms.items[ent.start..][0..ent.len]);
             },
-            .answer, .outside, .fresh => {},
+            .answer, .outside, .fresh, .decoded => {},
         }
     }
 }
@@ -11467,9 +11601,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
                     js_callee = f.jsCode(t);
                 };
                 if (code == null) fn_root = f.ownFnRoot(callee_val);
-                if (code == null and fn_root == none) if (try f.heldOf(callee_val)) |h| {
-                    held_di = try f.heldDraftOf(h);
-                };
+                if (code == null and fn_root == none) held_di = try f.heldCallee(callee_val, callee);
             },
             .none, .outside, .built, .join, .unknown => {},
             .later => unreachable, // read through `capVal` only
@@ -11496,11 +11628,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     // A decoding run whose worker builds what it answers (kernel §6 rule
     // 14, *What a decoding run answers*): its answer is read off the decoded
     // type at this call, the walked contract's for everything else.
-    if (code) |*c| if (args.len == c.own_params and try m.decodingRun(inst)) {
-        // The worker builds what it answers (kernel §3.4).
-        try f.taintCall(inst);
-        c.contract = try f.decodedContract(c.contract, inst);
-    };
+    const decoding = if (code) |*c| args.len == c.own_params and try f.namedDecodingRun(c, inst) else false;
     // An entry is a call of a known function too: what its contract says it
     // can do to this fiber is noted as at any call (`knownRuns`).
     if (code) |c| if (c.contract.entry and args.len == 1) {
@@ -11532,13 +11660,15 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         const after = (try f.saveCells()).?;
         try f.joinCells(&.{ after, before }, &.{});
     }
+    // A decoding run whose schema is a value, not `S.schema ⊤` written at
+    // the call (kernel §6 rule 14, *A schema value that decodes to new
+    // cells*, *A decoding run of a parameter's schema*).
+    if (code) |*c| if (!decoding and args.len == c.own_params) try f.valueDecodingRun(c, inst, vals.items);
     // A constructor handed to a platform's function, which hands what it
     // answers to the runtime as a message (kernel §6.13, *A message a
     // command builds*, fact 2): given up there only where each of its
     // arguments is what work handed at this call makes in each run.
-    if (code) |c| if (c.decl[0] != none and c.decl[0] < m.platform.len and m.platform[c.decl[0]]) for (args, 0..) |a, j| {
-        if (m.tags[a.int()] == .ctor) try f.noteCmdSite(a.int(), try f.taggedByWork(c.contract, @intCast(j), vals.items));
-    };
+    if (code) |*c| if (c.decl[0] != none and c.decl[0] < m.platform.len and m.platform[c.decl[0]]) try f.noteCmdSites(c, args, vals.items);
     // Another fiber can run inside the call (kernel §13 item 12).
     const run = blk: {
         try vals.append(f.gpa, callee_val);
@@ -11593,7 +11723,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     f.revokeAt(inst, false, wrote);
     const named = m.tags[callee] == .top or m.tags[callee] == .ext_value;
     try f.noteJsSite(.{ if (named) callee else none, inst }, vals.items, result, f.casts and !casts_before);
-    return result;
+    return f.schemaResult(if (code) |*c| c else null, inst, vals.items, result);
 }
 
 /// A call of known code whose contract is `c` that can park this fiber
@@ -11785,7 +11915,7 @@ fn siteHolds(f: *Frame, v0: Val, st: *SiteScan, answer: ?*const std.DynamicBitSe
                         if (re != none and answer != null) return true;
                     },
                     .outside => {},
-                    .local, .fresh => if (try f.rootHolds(n.a, st, answer)) return true,
+                    .local, .fresh, .decoded => if (try f.rootHolds(n.a, st, answer)) return true,
                 }
             },
             .built => for (0..n.b) |ki| try st.stack.append(f.gpa, f.kids.items[n.a + ki].val),
@@ -11827,7 +11957,7 @@ fn rootHolds(f: *Frame, root0: u32, st: *SiteScan, answer: ?*const std.DynamicBi
         const r = f.roots.items[root];
         switch (r.kind) {
             .param, .capture, .answer => if (answer != null) return true,
-            .outside, .fresh => {},
+            .outside, .fresh, .decoded => {},
             .local => for (0..m.loc.layouts.items[r.layout].len) |i| {
                 const ent = f.rents.items[r.ent + i];
                 for (f.atoms.items[ent.start..][0..ent.len]) |x| {
@@ -11836,7 +11966,7 @@ fn rootHolds(f: *Frame, root0: u32, st: *SiteScan, answer: ?*const std.DynamicBi
                         .outside => {},
                         // A run's atom names a location.
                         .param, .capture, .answer => if (answer != null) return true,
-                        .local, .fresh => try roots.append(f.gpa, x.root),
+                        .local, .fresh, .decoded => try roots.append(f.gpa, x.root),
                     }
                 }
             },
@@ -12560,7 +12690,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             try f.flowTopDefect(v, inst, fd);
             try f.escape(v, inst);
         }
-        if (c.writes()) try m.addRefusal(f, inst, .call, "a function that writes its parameter is not called with all its arguments");
+        if (c.writes() or c.asksOwn()) try m.addRefusal(f, inst, .call, "a function that writes its parameter is not called with all its arguments");
         // The code that runs it later hands its function parameters functions
         // in the default state, which keep what they are handed (kernel §6.8).
         const site: Site = .{ .inst = inst };
@@ -12885,7 +13015,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                         sources += 1;
                         answers = true;
                     },
-                    .fresh, .outside, .twice => {},
+                    .fresh, .outside, .twice, .decoded => {},
                 };
             }
         } else {
@@ -12896,7 +13026,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                     sources += 1;
                     answers = true;
                 },
-                .fresh, .outside, .twice => {},
+                .fresh, .outside, .twice, .decoded => {},
             };
         }
         // A written location that the callee answers has a new name; so has
@@ -12960,7 +13090,43 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     }
     try f.deriveLinearSplit(root, !c.nonlinear and (args_apart or dups_known), has_answer, split);
     try f.cellResult(root, roots_before, inst);
+    // The functions the callee answers below its answer (kernel §6 rule 2,
+    // *A function held in a value a callee answers*).
+    if (c.answers_at.len != 0 and !casts) try f.madeAt(root, inst, c, code, args, cov);
     return f.rootVal(root);
+}
+
+/// The closures that contract `c` names at entries of its result below the
+/// whole (`Contract.answers_at`), made over the call's arguments `args` and
+/// kept with the call's root `root` by the path of each (`Root.made`,
+/// `heldVal`; kernel §6 rule 2, *A function held in a value a callee
+/// answers*). `cov` maps the root's layout to the callee's result.
+fn madeAt(f: *Frame, root: u32, inst: u32, c: *const Contract, code: Code, args: []const Val, cov: []const u32) Error!void {
+    const m = f.m;
+    const r = f.roots.items[root];
+    const es = m.loc.layoutEntries(r.layout);
+    const start: u32 = @intCast(f.made.items.len);
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
+    for (es, cov) |ent, cr| {
+        if (ent.kind != .closure or !ent.single or cr >= Loc.all or cr == none) continue;
+        const xs = c.answersAtEntry(cr) orelse continue;
+        if (xs.len == 0) continue;
+        // The scan of the path is work (kernel §8).
+        labels.clearRetainingCapacity();
+        try m.loc.labels(ent.loc, &labels, f.gpa);
+        if (labels.items.len == 0 or f.charge(1 + labels.items.len)) continue;
+        var path = r.path;
+        const ok = for (labels.items) |w| {
+            const sp = m.loc.stepOf(m.loc.paths.items[path].place, w) orelse break false;
+            path = (try m.loc.pathExtend(path, sp)) orelse break false;
+        } else true;
+        if (!ok) continue;
+        const v = (try f.madeOf(inst, xs, code, args, m.loc.paths.items[path].place)) orelse continue;
+        try f.made.append(f.gpa, .{ path, v });
+    }
+    f.roots.items[root].made = start;
+    f.roots.items[root].made_len = @intCast(f.made.items.len - start);
 }
 
 /// The run that `applyAt` keeps for the entry `cr` of the callee's result whose
@@ -13078,7 +13244,7 @@ fn holdsDuplicated(f: *const Frame, xs: []const Atom, dups: []const Atom) bool {
         // root: its atom names no cell it was handed, a duplicated one
         // among them (kernel §4.4).
         .answer => return true,
-        .outside, .param, .capture, .local, .fresh => {},
+        .outside, .param, .capture, .local, .fresh, .decoded => {},
     };
     for (xs) |x| {
         // Each comparison made is work (kernel §8); past the budget it can.
@@ -13342,7 +13508,7 @@ fn valIs(f: *Frame, v: Val, t: Var, depth: u32) bool {
                 .param => f.patType(r.inst),
                 .capture => if (r.index < f.param_ty.items.len) f.param_ty.items[r.index].unwrap() else null,
                 .local, .answer => if (r.inst != none) m.typeOfInst(r.inst).unwrap() else null,
-                .outside, .fresh => null,
+                .outside, .fresh, .decoded => null,
             };
             const vt = m.typeAtPath(at_root orelse return false, r.path, n.b) orelse return false;
             return m.sameType(vt, t, 0);
@@ -13466,7 +13632,7 @@ fn madeOfParts(f: *Frame, v: Val, depth: u32) Error!bool {
         },
         .ref => switch (f.roots.items[n.a].kind) {
             .param, .capture, .outside => return false,
-            .local, .answer, .fresh => {},
+            .local, .answer, .fresh, .decoded => {},
         },
         .built, .closure, .unknown => {},
         .later => unreachable, // read through `capVal` only
@@ -13581,7 +13747,7 @@ fn allSrcs(f: *Frame, base: *const Use, c: *const Contract, srcs: []const Src, r
             }
             _ = try f.argLeaves(base.args[s.a], c.layouts[s.a], s.e, &.{}, false, &f.atoms);
         } else try others.append(f.gpa, s),
-        .answer, .held, .fresh, .outside, .twice => try others.append(f.gpa, s),
+        .answer, .held, .fresh, .outside, .twice, .decoded => try others.append(f.gpa, s),
     };
     if (others.items.len != 0) try f.expandSrcs(base, others.items, rsig, ri, rsig, ri, st);
 }
@@ -13590,7 +13756,7 @@ fn allSrcs(f: *Frame, base: *const Use, c: *const Contract, srcs: []const Src, r
 /// parameter's, the answer of a function parameter, or a cell the callee made.
 fn namesCell(srcs: []const Src) bool {
     for (srcs) |s| switch (s.kind) {
-        .param, .answer, .held, .fresh => return true,
+        .param, .answer, .held, .fresh, .decoded => return true,
         // No cell of a frame.
         .outside, .twice => {},
     };
@@ -13979,6 +14145,12 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
             // A cell the callee made: one root for its name at this call (kernel §4.2).
             .fresh => try f.freshAtom(base.key, base.holder, f.m.isDraft(c), s.a, s.e != 0, st.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
+            // A decoding run of the schema at parameter `s.a`, read at its argument (kernel §6 rule 14).
+            .decoded => if (s.a >= args.len) {
+                try f.atoms.append(f.gpa, outside_atom);
+            } else {
+                _ = try f.decodedAtom(base.key, base.holder, f.m.isDraft(c), args[s.a], s.e, s.p != 0, st.inst, &f.atoms);
+            },
             .param => {
                 st.entry_read = true;
                 // A parameter the call did not hand (a contract of another
@@ -15586,7 +15758,8 @@ fn holderGivesNone(f: *Frame, code: Code, use: *const Use, k: usize) Error!bool 
             for (lc.held) |lfo| if (lfo) |g| for (g.supply) |srcs| for (srcs) |o| if (o.kind == .fresh and o.a == ls.a) return false;
         },
         .outside, .twice => {},
-        .answer, .held => return false,
+        // A decoding run's cell (kernel §6 rule 14): no claim here.
+        .answer, .held, .decoded => return false,
     };
     return true;
 }
@@ -16205,7 +16378,7 @@ fn storedAtoms(f: *Frame, code: Code, j: u32, e: u32) Error!Stored {
                 got.elsewhere = true;
             },
             .twice => got.twice = true,
-            .outside, .answer, .held => try f.atoms.append(f.gpa, outside_atom),
+            .outside, .answer, .held, .decoded => try f.atoms.append(f.gpa, outside_atom),
             // A capture's location is reached above; a parameter the callee
             // hands is outside the frame.
             .param => if (s.a >= lc.arity or s.a >= follow.len or !follow[s.a]) try f.atoms.append(f.gpa, outside_atom),
@@ -16563,7 +16736,7 @@ fn handsContents(f: *Frame, lc: *const Contract, own: u32, j: u32, inner: []cons
                     for (r) |g| if (c.renewAt(g)) |srcs| for (srcs) |y| if (y.kind == .fresh and y.a == x.a) return true;
                     return false;
                 },
-                .outside, .twice, .answer, .held => return false,
+                .outside, .twice, .answer, .held, .decoded => return false,
             }
         }
     };
@@ -16588,7 +16761,7 @@ fn capturedSrcs(lc: *const Contract, j: u32, own: u32, inner: []const bool) bool
         if (!inner[e]) continue;
         const srcs = lc.renewAt(lc.off[j] + e) orelse continue;
         for (srcs) |s| switch (s.kind) {
-            .outside, .twice, .fresh => {},
+            .outside, .twice, .fresh, .decoded => {},
             .param => if (s.a < own) return false,
             .answer, .held => return false,
         };
@@ -16998,6 +17171,20 @@ fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool
             try sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
         },
         .outside => try sink.outside(f),
+        // A decoding run of the schema at parameter `src.a`, read at what
+        // the use hands or captured there (kernel §6 rule 14). What a holder
+        // hands an own parameter at an inner use is not followed: `outside`.
+        .decoded => {
+            if (src.a >= use.args.len or (use.kind == .inner and src.a < use.own)) return sink.outside(f);
+            const start: u32 = @intCast(f.atoms.items.len);
+            const key = if (use.kind == .inner) use.up.?.key else use.key;
+            if (try f.decodedAtom(key, use.holder, f.m.isDraft(use.c), use.args[src.a], src.e, src.p != 0, use.site.inst, &f.atoms)) {
+                try sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
+            } else {
+                f.atoms.shrinkRetainingCapacity(start);
+                try sink.outside(f);
+            }
+        },
         // A supply is never a result entry, so `twice` does not reach here
         // (`supplyAtoms` makes supplies from atoms); read as `outside` if it did.
         .twice => {
@@ -17437,7 +17624,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
             .fresh => if (!freshOwn(m, lc, @intCast(re), ls)) {
                 try f.refuse(level, .supply, "the function answers a cell that it made and let go, and the callee hands it back");
             },
-            .outside, .twice, .held => try f.refuse(level, .supply, not_own),
+            .outside, .twice, .held, .decoded => try f.refuse(level, .supply, not_own),
             .answer => {
                 // The answer of a function that the holder hands it (kernel §6
                 // rule 2, *A function held in a value*): `own` where each
@@ -17641,10 +17828,11 @@ fn canShare(m: *Mod, a: Loc.Entry, b: Loc.Entry) bool {
 /// another result entry, or the same site in what the function hands a
 /// function parameter (which can keep it).
 fn freshOwn(m: *Mod, lc: *const Contract, re: u32, ls: Src) bool {
-    if (ls.e != 0) return false;
+    if (siteEscaped(ls)) return false;
+    const site = siteOf(ls) orelse return false;
     const res = m.loc.layoutEntries(lc.layouts[lc.arity]);
-    for (lc.res, 0..) |srcs, k| for (srcs) |x| if (x.kind == .fresh and x.a == ls.a) {
-        if (x.e != 0) return false;
+    for (lc.res, 0..) |srcs, k| for (srcs) |x| if (siteOf(x) == site) {
+        if (siteEscaped(x)) return false;
         if (k != re and canShare(m, res[k], res[re])) return false;
     };
     // One handed to a function, or to one held in a value (kernel §6 rule
@@ -17659,6 +17847,9 @@ fn freshOwn(m: *Mod, lc: *const Contract, re: u32, ls: Src) bool {
 /// *Every holder the contract names*). A location the contract cannot
 /// place meets every other.
 fn srcMeets(m: *Mod, lc: *const Contract, x: Src, ls: Src) bool {
+    // A cell of a decoding run of a parameter's schema is named by its site
+    // (kernel §6 rule 14).
+    if (ls.kind == .decoded) return x.kind == .decoded and x.e == ls.e;
     if (x.kind != ls.kind or x.a != ls.a) return false;
     if (x.e == ls.e) return true;
     const layout = switch (ls.kind) {
@@ -17693,6 +17884,24 @@ fn namesSrc(m: *Mod, lc: *const Contract, srcs: []const Src, ls: Src) bool {
 fn renewNames(m: *Mod, lc: *const Contract, ls: Src) bool {
     for (lc.renew) |ro| if (ro) |srcs| if (namesSrc(m, lc, srcs, ls)) return true;
     return false;
+}
+
+/// The site of a source that names a cell the body made: a `fresh` one,
+/// or a `decoded` one (kernel §6 rule 14), whose sites are of one space.
+fn siteOf(x: Src) ?u16 {
+    return switch (x.kind) {
+        .fresh => x.a,
+        .decoded => x.e,
+        .outside, .param, .answer, .twice, .held => null,
+    };
+}
+
+fn siteEscaped(x: Src) bool {
+    return switch (x.kind) {
+        .fresh => x.e != 0,
+        .decoded => x.p != 0,
+        .outside, .param, .answer, .twice, .held => false,
+    };
 }
 
 /// Whether the known function `code`, read at `use`, leaves what its answer
@@ -18031,6 +18240,10 @@ fn handsCells(use: *const Use) bool {
     return false;
 }
 
+/// The key of `held_lost`: the use, the location, the value, the depth,
+/// the state the walk reads, and the function type (`Use.fnc`).
+const HeldLostKey = struct { k: [5]u32, fnc: usize };
+
 /// The answer of a function held in a value that no rule names (kernel §6
 /// rule 2, *A function held in a value*): it met the `top` use where it
 /// went into the value, so its answer has no claim and can hold what it
@@ -18040,10 +18253,40 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
     st.held_walk = true;
     st.handed = true;
     st.twice = true;
+    // The lost answer of one use is one set of cells, whatever entry of the
+    // answer asks for it: a call whose answer has many entries reads it once
+    // (`held_lost`), and each later reading costs its atoms (kernel §8).
+    // What the walk of the supplies reads of the state is part of the key,
+    // and so is the function whose supply it reads: one use reads another
+    // function of the same holder as a copy of itself with another `fnc`
+    // (`answerOfParam`), whose supply is other cells.
+    const mode: u32 = @as(u32, @intFromBool(st.held_level)) | @as(u32, @intFromBool(st.whole)) << 1 | @as(u32, @intFromBool(st.below)) << 2 | @as(u32, @intFromBool(st.typed)) << 3;
+    const key: HeldLostKey = .{ .k = .{ use.id, use.held, v, depth, mode }, .fnc = @intFromPtr(use.fnc) };
+    if (f.held_lost.get(key)) |hit| {
+        _ = f.charge(1 + hit.len);
+        try f.atoms.appendSlice(f.gpa, f.held_lost_atoms.items[hit.start..][0..hit.len]);
+        if (hit.flags & 1 != 0) st.written = true;
+        if (hit.flags & 2 != 0) st.olds = true;
+        if (hit.flags & 4 != 0) st.beside = true;
+        if (hit.flags & 8 != 0) st.entry_read = true;
+        return;
+    }
+    const start = f.atoms.items.len;
+    const before = st.*;
     try f.atoms.append(f.gpa, outside_atom);
     _ = try f.allLeaves(v, &f.atoms);
     var sink: FlatSink = .{ .st = st, .depth = depth + 1 };
     for (use.fnc.supply) |srcs| for (srcs) |s| try f.resolve(use, s, &.{}, true, &sink, depth + 1);
+    // A check that counts no work builds no memo (`quiet_parts`).
+    if (f.quiet_n != 0) return;
+    const at: u32 = @intCast(f.held_lost_atoms.items.len);
+    try f.held_lost_atoms.appendSlice(f.gpa, f.atoms.items[start..]);
+    var flags: u8 = 0;
+    if (st.written and !before.written) flags |= 1;
+    if (st.olds and !before.olds) flags |= 2;
+    if (st.beside and !before.beside) flags |= 4;
+    if (st.entry_read and !before.entry_read) flags |= 8;
+    try f.held_lost.put(f.gpa, key, .{ .start = at, .len = @intCast(f.atoms.items.len - start), .flags = flags });
 }
 
 /// The answer of the functions held at parameter location `src.a` of
@@ -18110,7 +18353,251 @@ fn heldVal(f: *Frame, v: Val, sig: u32, e: u32) Error!Val {
         }
         cur = try f.project(cur, s);
     }
-    return cur;
+    return f.madeHere(cur);
+}
+
+/// The closure a call's root keeps at the path that `v` reads (`Root.made`;
+/// kernel §6 rule 2, *A function held in a value a callee answers*), or `v`.
+fn madeHere(f: *Frame, v: Val) Val {
+    if (v == v_none or v == v_outside) return v;
+    const n = f.nodes.items[v];
+    if (n.tag != .ref or n.pos != none) return v;
+    const r = f.roots.items[n.a];
+    if (r.kind != .local or r.made_len == 0) return v;
+    for (f.made.items[r.made..][0..r.made_len]) |x| if (x[0] == n.b) return x[1];
+    return v;
+}
+
+// ---- schema values (kernel §6 rule 14) ------------------------------------------
+
+/// Whether value `v` is a schema whose decoding runs answer new cells
+/// (kernel §6 rule 14, *A schema value that decodes to new cells*).
+fn freshSchema(f: *const Frame, v: Val) bool {
+    if (v == v_none or v == v_outside or v == v_unbound) return false;
+    return f.fresh_schemas.contains(v);
+}
+
+/// A top-level value `t` that is a schema whose runs decode to new cells and
+/// holds no cell of the frame (§3.1): a primitive of core, named directly,
+/// or a value whose contract says so (kernel §6 rule 14, *A schema value
+/// that decodes to new cells*). Out of `evalInner`, whose frame a deep
+/// expression stacks.
+noinline fn topFreshSchema(f: *Frame, t: [2]u32) Error!?Val {
+    const m = f.m;
+    if (m.schemaMaker(t) == .primitive) return try f.asFreshSchema(v_outside);
+    if (try m.isFunction(t)) return null;
+    const c = (try m.declContract(t)) orelse return null;
+    if (c.arity != 0 or !c.fresh_schema) return null;
+    return try f.asFreshSchema(v_outside);
+}
+
+/// A decoding run whose schema is a value, not `S.schema ⊤` written at the
+/// call (kernel §6 rule 14, *A schema value that decodes to new cells*, *A
+/// decoding run of a parameter's schema*): its contract. Out of `call`,
+/// whose frame a deep expression stacks.
+noinline fn valueDecodingRun(f: *Frame, c: *Code, inst: u32, vals: []const Val) Error!void {
+    if (vals.len < 2 or !f.m.decodingName(inst)) return;
+    if (f.freshSchema(vals[0])) {
+        try f.taintCall(inst);
+        c.contract = try f.decodedContract(c.contract, inst);
+    } else if (f.wholeParamRoot(vals[0]) != none) {
+        try f.taintCall(inst);
+        c.contract = try f.paramDecodedContract(c.contract, inst);
+    }
+}
+
+/// The value of call `inst`: `result`, marked a schema that decodes to new
+/// cells where it is `S.schema ⊤` of a declaration that builds what it
+/// answers (`unknown`: the callee has no contract), or `Schema.list`,
+/// `nullable` or `erased` of such a value (kernel §6 rule 14).
+noinline fn schemaResult(f: *Frame, code: ?*const Code, inst: u32, vals: []const Val, result: Val) Error!Val {
+    const m = f.m;
+    const c = code orelse {
+        if (try m.schemaCallFresh(inst)) return f.asFreshSchema(result);
+        return result;
+    };
+    if (c.decl[0] != none and m.schemaMaker(c.decl) == .wraps and vals.len == 1 and f.freshSchema(vals[0])) return f.asFreshSchema(result);
+    return result;
+}
+
+/// The draft of the functions held where the callee `callee_val` of call
+/// instruction `callee` reads, typed off the callee where the location has
+/// no type of its own (`heldOfAt`), or `none`. Out of `call`, whose
+/// frame a deep expression stacks.
+noinline fn heldCallee(f: *Frame, callee_val: Val, callee: u32) Error!u32 {
+    const h = (try f.heldOfAt(callee_val, f.m.typeOfInst(callee).unwrap())) orelse return none;
+    return f.heldDraftOf(h);
+}
+
+/// A decoding run whose worker builds what it answers (kernel §6 rule 14,
+/// *What a decoding run answers*): its contract is read off the decoded
+/// type at the call. Out of `call`.
+noinline fn namedDecodingRun(f: *Frame, c: *Code, inst: u32) Error!bool {
+    if (!try f.m.decodingRun(inst)) return false;
+    // The worker builds what it answers (kernel §3.4).
+    try f.taintCall(inst);
+    c.contract = try f.decodedContract(c.contract, inst);
+    return true;
+}
+
+/// Each constructor handed to a platform's function whose contract is
+/// `c`'s, which hands what it answers to the runtime as a message (kernel
+/// §6.13, *A message a command builds*, fact 2). Out of `call`.
+noinline fn noteCmdSites(f: *Frame, c: *const Code, args: []const Inst.Index, vals: []const Val) Error!void {
+    const m = f.m;
+    for (args, 0..) |a, j| {
+        if (m.tags[a.int()] == .ctor) try f.noteCmdWork(a.int(), try f.taggedByWork(c.contract, @intCast(j), vals));
+    }
+}
+
+/// `v`, known to be such a schema: `v` itself, or a new value of no cell of
+/// the frame where `v` is a value every reader shares (`v_outside`, `v_none`).
+fn asFreshSchema(f: *Frame, v: Val) Error!Val {
+    const out = if (v == v_none or v == v_outside) try f.node(.{ .tag = .outside }) else v;
+    try f.fresh_schemas.put(f.gpa, out, {});
+    return out;
+}
+
+/// The parameter or capture root that value `v` is, whole, or `none`.
+fn wholeParamRoot(f: *const Frame, v: Val) u32 {
+    if (v == v_none or v == v_outside or v == v_unbound) return none;
+    const n = f.nodes.items[v];
+    if (n.tag != .ref or n.pos != none) return none;
+    const r = f.roots.items[n.a];
+    if ((r.kind != .param and r.kind != .capture) or n.b != r.path) return none;
+    return n.a;
+}
+
+/// The cell of a source `decoded(a, k)` of a contract read at the code
+/// `holder` and the location `key`, where the schema at parameter `a` is
+/// `v` (kernel §6 rule 14, *A decoding run of a parameter's schema*): a
+/// schema that decodes to new cells gives the new cell of site `k`
+/// (`freshAtom`), a whole parameter or capture of this frame its own
+/// `decoded` cell of that parameter, and any other value `outside`. False
+/// where it appended `outside`.
+fn decodedAtom(f: *Frame, key: u64, holder: u64, draft: bool, v: Val, k: u32, escaped: bool, point: u32, out: *std.ArrayList(Atom)) Error!bool {
+    if (f.freshSchema(v)) {
+        try f.freshAtom(key, holder, draft, k, escaped, point, out);
+        return true;
+    }
+    const pr = f.wholeParamRoot(v);
+    if (pr == none) {
+        try out.append(f.gpa, outside_atom);
+        return false;
+    }
+    f.ctx_floor = 0;
+    // One root for each name, as a fresh cell's (`freshAtom`): a callee's
+    // site is a `fresh` or a `decoded` one, never both, so one map serves.
+    const fk: FreshKey = .{ .key = key, .holder = holder, .k = k };
+    const got = try f.fresh_roots.getOrPut(f.gpa, fk);
+    if (!got.found_existing) {
+        const root = try f.newRoot(.decoded, f.m.var_place, none);
+        f.roots.items[root].call = true;
+        f.roots.items[root].index = f.roots.items[pr].index;
+        got.value_ptr.* = root;
+        const kh = std.hash.Wyhash.hash(key, std.mem.asBytes(&holder));
+        f.roots.items[root].site = if (draft) kh else std.hash.Wyhash.hash(kh, std.mem.asBytes(&k));
+    }
+    const root = got.value_ptr.*;
+    // A site read once as a `fresh` and once as a `decoded` one: no claim.
+    if (f.roots.items[root].kind != .decoded or f.roots.items[root].index != f.roots.items[pr].index) {
+        try out.append(f.gpa, outside_atom);
+        return false;
+    }
+    const a: Atom = .{ .root = root, .path = f.roots.items[root].path, .e = 0 };
+    try out.append(f.gpa, a);
+    if (escaped and !f.roots.items[root].escaped) {
+        f.roots.items[root].escaped = true;
+        f.roots.items[root].esc_at = @intCast(f.escapes.items.len);
+        const at: u32 = @intCast(f.esc_atoms.items.len);
+        try f.esc_atoms.append(f.gpa, a);
+        try f.escapes.append(f.gpa, .{ .start = at, .len = 1, .point = point, .ctx = f.cur_ctx });
+    }
+    return true;
+}
+
+/// The contract of a decoding run `inst` whose schema, argument 0, is a
+/// whole parameter or capture of the frame (kernel §6 rule 14, *A decoding
+/// run of a parameter's schema*): the walked contract `c`, with each
+/// location of the call's result below `Ok` that is a list or a slot, or a
+/// wide one where the input holds no cell, and whose walked sources are
+/// `outside` alone, holding `decoded(0, k)` of a site of its own. Every
+/// other location holds its walked sources.
+fn paramDecodedContract(f: *Frame, c: *const Contract, inst: u32) Error!*const Contract {
+    const m = f.m;
+    if (c.arity == 0) return c;
+    const place = try m.placeOfInst(inst);
+    if (m.places.kind(place) != .ctor or m.places.head(place) != m.in.types.well_known.result.int()) return c;
+    const layout = try m.loc.layoutOf(place);
+    const es = m.loc.layoutEntries(layout);
+    const input: u16 = @intCast(c.arity - 1);
+    const input_holds = m.loc.layoutEntries(c.layouts[input]).len != 0;
+    const cov = try m.loc.cover(c.layouts[c.arity], layout);
+    const schema_escapes = for (c.flags[c.off[0]..c.off[1]]) |fl| {
+        if (fl & flag_e == 0) break false;
+    } else true;
+    var walked: std.ArrayList(Src) = .empty;
+    defer walked.deinit(f.gpa);
+    for (c.res) |srcs| for (srcs) |x| {
+        var t = x;
+        t.same_place = false;
+        try walked.append(f.gpa, t);
+    };
+    const rest = try CMod.normal(m.arena, walked.items);
+    var site0: u32 = 0;
+    for (walked.items) |x| switch (x.kind) {
+        .fresh => site0 = @max(site0, @as(u32, x.a) + 1),
+        .decoded => site0 = @max(site0, @as(u32, x.e) + 1),
+        .outside, .param, .answer, .twice, .held => {},
+    };
+    const res = try m.arena.alloc([]const Src, es.len);
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
+    var any = false;
+    for (es, res, cov, 0..) |ent, *r, cr, e| {
+        r.* = if (cr < Loc.all and cr != none) blk: {
+            const xs = try m.arena.dupe(Src, c.res[cr]);
+            for (xs) |*x| x.same_place = false;
+            break :blk xs;
+        } else rest;
+        labels.clearRetainingCapacity();
+        try m.loc.labels(ent.loc, &labels, f.gpa);
+        const first: ?Loc.Label = if (labels.items.len != 0) @bitCast(labels.items[0]) else null;
+        const under_ok = if (first) |l| l.kind == .ctor_arg and l.head == m.places.head(place) and l.payload == 0 else false;
+        if (!under_ok or (ent.kind.wide() and input_holds)) continue;
+        // Each walked source there names no cell a caller can write after
+        // the call: `outside`, a cell the run made and let escape, or a cell
+        // of the schema, which the run lets escape (every location of
+        // parameter 0 has the escape flag).
+        const no_cell = for (r.*) |x| {
+            switch (x.kind) {
+                .outside => {},
+                .fresh => if (x.e == 0) break false,
+                .param => if (x.a != 0 or !schema_escapes) break false,
+                .answer, .twice, .held, .decoded => break false,
+            }
+        } else true;
+        if (!no_cell) continue;
+        r.* = try m.arena.dupe(Src, &.{.{ .kind = .decoded, .a = 0, .e = @intCast(@min(site0 + e, std.math.maxInt(u16))) }});
+        any = true;
+    }
+    if (!any or site0 + es.len > std.math.maxInt(u16)) return c;
+    const layouts = try m.arena.dupe(u32, c.layouts);
+    layouts[c.arity] = layout;
+    const out = try m.arena.create(Contract);
+    out.* = c.*;
+    out.layouts = layouts;
+    out.res = res;
+    out.casts = false;
+    out.exact = false;
+    out.old_result = false;
+    out.nonlinear = true;
+    out.dup_at = &.{};
+    // Read at the call's own layout: no fact below the answer is kept.
+    out.answers_at = &.{};
+    out.fn_known = &.{};
+    out.paths = &.{};
+    return out;
 }
 
 /// What the known function `code`, in the location of `use`, answers at the entry `ae`.
@@ -18253,6 +18740,17 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 try f.atoms.append(f.gpa, outside_atom);
             } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), ls.a, ls.e != 0 or f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
+            // A decoding run of the schema the function captured (kernel §6
+            // rule 14), as a cell it made: what a holder hands an own
+            // parameter is not followed, `outside`.
+            .decoded => if (ls.a < code.own_params or ls.a - code.own_params >= code.ncaps or ls.a >= lc.arity) {
+                try f.atoms.append(f.gpa, outside_atom);
+            } else if (st.held_level and !freshOwn(f.m, lc, @intCast(k), ls)) {
+                st.twice = true;
+                try f.atoms.append(f.gpa, outside_atom);
+            } else {
+                _ = try f.decodedAtom(use.key, code.id(), f.m.isDraft(lc), try f.capVal(code, ls.a - code.own_params), ls.e, ls.p != 0 or f.storedInParam(code, use, ls) or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms);
+            },
             .twice => st.twice = true,
             .held => try f.lostAnswer(use, st),
             .answer => {
@@ -18453,7 +18951,8 @@ fn draftOf(f: *Frame, root: u32, callee_inst: ?u32) Error!u32 {
 /// A location of a function type below a parameter or a capture of this
 /// frame (kernel §6 rule 2, *A function held in a value*): the root and the
 /// entry of its layout.
-const HeldLoc = struct { root: u32, e: u32 };
+/// `ty`: the function type of the location.
+const HeldLoc = struct { root: u32, e: u32, ty: ?Var = null };
 
 /// A use of a draft of held functions that `flowHeld` recorded (`held_flows`).
 const HeldFlow = struct { inst: u32, c: usize, i: u32, di: u32 };
@@ -18463,6 +18962,12 @@ const HeldFlow = struct { inst: u32, c: usize, i: u32, di: u32 };
 /// argument. Null for any other value, the root's own function among them,
 /// and a sender (`isSender`), which is the runtime's.
 fn heldOf(f: *Frame, v: Val) Error!?HeldLoc {
+    return f.heldOfAt(v, null);
+}
+
+/// `heldOf`, where `at` is the type of the value read there, if known (a
+/// callee's), for a location `typeAt` cannot type.
+fn heldOfAt(f: *Frame, v: Val, at: ?Var) Error!?HeldLoc {
     const m = f.m;
     if (v == v_none) return null;
     const n = f.nodes.items[v];
@@ -18476,22 +18981,26 @@ fn heldOf(f: *Frame, v: Val) Error!?HeldLoc {
     const e = p.to_root[0];
     const res = m.loc.layoutEntries(r.layout);
     if (e >= res.len or res[e].kind != .closure) return null;
-    const ty = (try f.heldType(n.a, e)) orelse return null;
+    // A constructor's argument of a type that is not one of its type
+    // parameters has no type `typeAt` reads (`ctorArgType`): a call reads it
+    // off its callee, the value at the location (kernel §6 rule 2, *A
+    // function held in a value a callee answers*).
+    const ty = (try f.heldType(n.a, e)) orelse (at orelse return null);
     if (m.fnType(ty.toOptional()) == null or m.isSender(ty.toOptional())) return null;
-    return .{ .root = n.a, .e = e };
+    return .{ .root = n.a, .e = e, .ty = ty };
 }
 
 /// The type at entry `e` of the layout of root `root`, a parameter or a capture.
 fn heldType(f: *Frame, root: u32, e: u32) Error!?Var {
     const r = f.roots.items[root];
     if (r.index >= f.param_ty.items.len) return null;
-    return f.m.typeAt(f.param_ty.items[r.index].unwrap(), f.m.loc.layoutEntries(r.layout)[e].loc);
+    return f.m.typeAtRead(f.param_ty.items[r.index].unwrap(), f.m.loc.layoutEntries(r.layout)[e].loc);
 }
 
 /// The draft of the functions held at `h`.
 fn heldDraftOf(f: *Frame, h: HeldLoc) Error!u32 {
     for (f.drafts.items, 0..) |dr, i| if (dr.root == h.root and dr.held == h.e) return @intCast(i);
-    const ty = (try f.heldType(h.root, h.e)) orelse return f.newDraft(h.root, h.e, null);
+    const ty = (try f.heldType(h.root, h.e)) orelse h.ty orelse return f.newDraft(h.root, h.e, null);
     return f.newDraft(h.root, h.e, f.m.fnType(ty.toOptional()));
 }
 
@@ -18635,7 +19144,8 @@ fn giveAtoms(f: *Frame, di: u32, slot: u32, w: usize, end: usize) Error!void {
 /// What the function at draft `dr` is handed at each slot, as `finish`
 /// publishes it (kernel §4.2; §6 rule 8, *Every holder the contract
 /// names*). A `fresh` source says whether the body let the cell escape
-/// anywhere in it, so it is named here, from the atoms the frame handed
+/// anywhere in it, and so does a `decoded` one (kernel §6 rule 14, its
+/// `p`), so each is named here, from the atoms the frame handed
 /// (`given`), with every escape the walk noted, as the result's and the
 /// renewals' are; the other sources are the walk's. Before, the bit was
 /// the one the walk saw where it handed the cell: a list handed to `g`
@@ -18659,18 +19169,18 @@ fn supplyOf(f: *Frame, dr: *const FnDraft) Error![][]const Src {
     var at: usize = 0;
     for (out, dr.supply, 0..) |*o, l, slot| {
         srcs.clearRetainingCapacity();
-        for (l.items) |x| if (x.kind != .fresh) try srcs.append(f.gpa, x);
+        for (l.items) |x| if (siteOf(x) == null) try srcs.append(f.gpa, x);
         const walked = srcs.items.len;
         f.newVisit();
         while (at < given.len and given[at].slot == slot) : (at += 1) try f.atomSrcsIn(given[at].atom, &srcs);
         if (safety and !m.steps_over) {
             // Every cell the walk named here is named again, escaped where
             // the walk saw it escaped: the escapes only grow.
-            for (l.items) |x| if (x.kind == .fresh) {
+            for (l.items) |x| if (siteOf(x)) |site| {
                 const again = for (srcs.items[walked..]) |y| {
-                    if (y.kind == .fresh and y.a == x.a and (x.e == 0 or y.e != 0)) break true;
+                    if (y.kind == x.kind and siteOf(y) == site and (x.kind != .decoded or y.a == x.a) and (!siteEscaped(x) or siteEscaped(y))) break true;
                 } else false;
-                if (!again) std.debug.panic("own3: a fresh source of a supply, site {d} escaped {d}, is not named at finish (kernel §4.2)", .{ x.a, x.e });
+                if (!again) std.debug.panic("own3: a {t} source of a supply, site {d} escaped {}, is not named at finish (kernel §4.2)", .{ x.kind, site, siteEscaped(x) });
             };
         }
         o.* = try CMod.normal(m.arena, srcs.items);
@@ -18721,21 +19231,68 @@ fn noteCmdSite(f: *Frame, inst: u32, ok: bool) Error!void {
 /// nowhere; and keeps nothing of what `j` answers but what the runtime is
 /// sent: no answer of `j` in its own answer, in a cell, or in what it hands
 /// another function (kernel §6.13, *A message a command builds*, fact 2).
-fn taggedByWork(f: *Frame, c: *const Contract, j: u32, vals: []const Val) Error!bool {
+fn taggedByWork(f: *Frame, c: *const Contract, j: u32, vals: []const Val) Error!CmdWork {
     const m = f.m;
-    if (j >= c.arity or j >= vals.len) return false;
-    const g = c.fns[j] orelse return false;
-    if (g.lost) return false;
-    for (c.res) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == j) return false;
-    for (c.renew) |ro| if (ro) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == j) return false;
-    for (c.fns, 0..) |lfo, k| if (lfo) |h| if (k != j) for (h.supply) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == j) return false;
+    if (j >= c.arity or j >= vals.len) return .no;
+    const g = c.fns[j] orelse return .no;
+    if (g.lost) return .no;
+    for (c.res) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == j) return .no;
+    for (c.renew) |ro| if (ro) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == j) return .no;
+    for (c.fns, 0..) |lfo, k| if (lfo) |h| if (k != j) for (h.supply) |srcs| for (srcs) |x| if (x.kind == .answer and x.a == j) return .no;
+    // The locations of the work's answer where it answers a cell that is
+    // not one it made and let go nowhere: the message is not `update`'s own
+    // there, and may be elsewhere (kernel §6.13, fact 2).
+    var bad: std.ArrayList([]const u64) = .empty;
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
     for (g.supply, 0..) |srcs, slot| for (srcs) |x| {
-        if (x.kind != .answer or x.a == j or x.a >= c.arity or x.a >= vals.len or c.fns[x.a] == null or !g.free[slot]) return false;
-        const code = (try f.codeOf(vals[x.a])) orelse return false;
+        if (x.kind != .answer or x.a == j or x.a >= c.arity or x.a >= vals.len or c.fns[x.a] == null or !g.free[slot]) return .no;
+        const code = (try f.codeOf(vals[x.a])) orelse return .no;
         const wc = code.contract;
-        for (wc.res, 0..) |ws, re| for (ws) |y| if (y.kind != .fresh or !freshOwn(m, wc, @intCast(re), y)) return false;
+        const res = m.loc.layoutEntries(wc.layouts[wc.arity]);
+        for (wc.res, 0..) |ws, re| for (ws) |y| if (y.kind != .fresh or !freshOwn(m, wc, @intCast(re), y)) {
+            // The whole answer: no location of the message is apart from it.
+            // A wide location names the places below it, which the label
+            // paths compare (`Mod.cmdBuilt`).
+            if (res[re].loc == 0) return .no;
+            labels.clearRetainingCapacity();
+            try m.loc.labels(res[re].loc, &labels, f.gpa);
+            for (labels.items) |w| {
+                const l: Loc.Label = @bitCast(w);
+                if (l.cyc) return .no;
+            }
+            try bad.append(m.arena, try m.arena.dupe(u64, labels.items));
+            break;
+        };
     };
-    return true;
+    if (bad.items.len == 0) return .all;
+    return .{ .partial = bad.items };
+}
+
+/// What `taggedByWork` found of a construction handed to a platform's
+/// function as a command's tag: no claim, every location of what the work
+/// answers given up, or every one but those at the label paths named, from
+/// the work's answer (kernel §6.13, *A message a command builds*, fact 2).
+const CmdWork = union(enum) { no, all, partial: []const []const u64 };
+
+/// `noteCmdSite` for a construction a command's work tags (`taggedByWork`).
+fn noteCmdWork(f: *Frame, inst: u32, w: CmdWork) Error!void {
+    switch (w) {
+        .no => return f.noteCmdSite(inst, false),
+        .all => return f.noteCmdSite(inst, true),
+        .partial => |paths| {
+            const m = f.m;
+            if (inst == none or inst >= m.cmd_sites.len) return;
+            switch (m.cmd_sites[inst]) {
+                2 => return,
+                0, 1, 3 => {},
+                else => unreachable,
+            }
+            m.cmd_sites[inst] = 3;
+            // Every walk's paths: the location must be apart from each.
+            m.cmd_bad[inst] = try std.mem.concat(m.arena, []const u64, &.{ m.cmd_bad[inst], paths });
+        },
+    }
 }
 
 /// A call of the frame's own function parameter at root `root`.
@@ -18844,8 +19401,16 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
         var starts: std.ArrayList(usize) = .empty;
         defer starts.deinit(f.gpa);
         var twice = false;
+        // A record's field slots are one object: one slot of each record
+        // location stands for it (a record written in place, kernel §11).
+        var records: std.ArrayList(u32) = .empty;
+        defer records.deinit(f.gpa);
         for (es, 0..) |ee, e| {
-            if (ee.kind != .list and ee.kind != .@"var") continue;
+            if (ee.kind == .field) {
+                const rec = m.loc.loc_parent.items[ee.loc];
+                if (std.mem.indexOfScalar(u32, records.items, rec) != null) continue;
+                try records.append(f.gpa, rec);
+            } else if (ee.kind != .list and ee.kind != .@"var") continue;
             try starts.append(f.gpa, f.atoms.items.len);
             if (try f.leavesAs(v, f.drafts.items[di].places[k], @intCast(e), &f.atoms) and !ee.single) twice = true;
         }
@@ -18872,7 +19437,7 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
 fn selfAtoms(f: *Frame, v: Val) Error!void {
     const m = f.m;
     const place = f.placeOfVal(v) orelse {
-        if (v == v_outside) try f.atoms.append(f.gpa, outside_atom);
+        if (f.nodes.items[v].tag == .outside) try f.atoms.append(f.gpa, outside_atom);
         return;
     };
     if (whole(f.nodes.items[v].tag)) {
@@ -19284,7 +19849,7 @@ fn entryCall(f: *Frame, inst: u32, entry: [2]u32, arg: u32) Error!Val {
                             if (ks.len == 0) bad[k] = true;
                             for (ks) |k2| try deps.append(f.gpa, .{ @intCast(k), k2 });
                         },
-                        .outside, .answer, .twice, .held => bad[k] = true,
+                        .outside, .answer, .twice, .held, .decoded => bad[k] = true,
                     };
                 }
             }
@@ -19492,12 +20057,17 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
     var ls: std.ArrayList(u64) = .empty;
     defer ls.deinit(f.gpa);
     for (pes, 0..) |pe, e| {
-        if (pe.kind != .list) continue;
+        // A list, or a record's field slot, which a record update writes in
+        // place (kernel §11): each a cell the command made.
+        if (pe.kind != .list and pe.kind != .field) continue;
         ls.clearRetainingCapacity();
         try m.loc.labels(pe.loc, &ls, f.gpa);
         if (ls.items.len == 0) continue;
         const first: Loc.Label = @bitCast(ls.items[0]);
         if (first.kind != .ctor_arg or first.head != tid or first.cyc) continue;
+        // The location below the constructor's argument, before `ls` is read again.
+        const rest = try f.gpa.dupe(u64, ls.items[1..]);
+        defer f.gpa.free(rest);
         const at = c.off[mp] + e;
         if (c.flags[at] & flag_e != 0 or handsOn(c, mp, @intCast(e))) continue;
         var kept = false;
@@ -19515,7 +20085,7 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
             if (!paramOwn(m, c, @intCast(ri), x)) kept = true;
         };
         if (kept) continue;
-        if (!try m.cmdBuilt(te.decl.int(), first.payload >> 12)) continue;
+        if (!try m.cmdBuilt(te.decl.int(), first.payload >> 12, if (first.payload & 0xfff == 0) rest else null)) continue;
         own[e] = true;
     }
     return .{ .code = c, .param = mp, .own = own };
