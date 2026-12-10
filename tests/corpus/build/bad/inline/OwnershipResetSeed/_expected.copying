@@ -1,0 +1,5 @@
+# The copying twin of browser-inline refuses this program for another reason:
+# a handler that is a message written as a literal (browser-inline.md §8.7; §5, class 4),
+# so its copying build (ownership-checker.md §28.10, amended 2026-12-10) is
+# browser-tea until the port moves it (tests/corpus/browser/ported.txt).
+browser-tea

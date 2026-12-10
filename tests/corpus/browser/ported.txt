@@ -582,30 +582,16 @@ corpus/build/bad/DictCommandKey | its own platform layers on browser or browser-
 corpus/build/bad/DictSubscriptionKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DomMarkupRestructured | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DomSvgMisplaced | its own platform layers on browser or browser-tea (plan §2.3); its claim, an element where the parser gives it another namespace is markup_restructured, made of the inline lowering by A4 (its fourth case, SVG beside HTML at the top of one value, does not arise there: a value of several nodes is refused before its namespaces are looked at) | moved corpus/build/bad/inline/SvgMisplaced
-corpus/build/bad/everywhere/ConduitArticleErrors | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitBoundTagger | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitCarriedHandler | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitDirectTagger | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitForwardedTagger | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitHomeFeedErrors | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitIdentityTagger | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitLambdaTagger | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitMappedErrors | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitPassedTagger | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitProfileErrors | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitProfileFeedErrors | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitRowErrors | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/ConduitWrappedMarkup | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/DocumentHelperSuspends | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/EverywhereLaterUse | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/OwnershipEscaped | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/OwnershipLevel | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/RecordMayBeShared | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/RecordStillUsed | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/RecordTopLevel | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/RecordViewChanges | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/SuspendingInit | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
-corpus/build/bad/everywhere/SuspendingInitFunction | enforces on browser-tea with --ownership-everywhere (plan §2.5 item 3) | blocked C4
+corpus/build/bad/everywhere/ConduitMappedErrors | its copying build is refused by browser-inline's lowering (a `For` in markup held as a value), so it keeps its own platform/ on browser-tea (ownership-checker.md §28.10, amended 2026-12-10) | blocked A5
+corpus/build/bad/everywhere/ConduitRowErrors | its copying build is refused by browser-inline's lowering (a `For` as the arm of a branch), so it keeps its own platform/ on browser-tea (ownership-checker.md §28.10, amended 2026-12-10) | blocked A5
+corpus/build/bad/everywhere/SuspendingInit | its program uses `Browser.programs`, which browser-inline has not, so it keeps its own platform/ on browser-tea (ownership-checker.md §28.10, amended 2026-12-10) | blocked C3
+corpus/build/bad/inline/ConduitRetainedMarkup | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses markup held in the model, class 3 (ownership-checker.md §28.10, amended 2026-12-10) | blocked C4
+corpus/build/bad/inline/OwnershipBorrowedAppend | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses a message written as a literal handler, class 4 (ownership-checker.md §28.10, amended 2026-12-10) | blocked A7
+corpus/build/bad/inline/OwnershipInitCapturedCarried | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses a view computed when the page runs, class 3 (ownership-checker.md §28.10, amended 2026-12-10) | blocked C4
+corpus/build/bad/inline/OwnershipInitCapturedRecord | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses a program record computed when the page runs, class 3 (ownership-checker.md §28.10, amended 2026-12-10) | blocked C4
+corpus/build/bad/inline/OwnershipResetSeed | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses a message written as a literal handler, class 4 (ownership-checker.md §28.10, amended 2026-12-10) | blocked A7
+corpus/build/bad/inline/OwnershipTopLevel | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses a message written as a literal handler, class 4 (ownership-checker.md §28.10, amended 2026-12-10) | blocked A7
+corpus/build/bad/inline/RootsPayloadRecord | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses an update arm that writes the whole model, class 3 (ownership-checker.md §28.10, amended 2026-12-10) | blocked C4
 corpus/build/bad/ExportsWithRuntimeModule | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/inline/ApplicationModelSubscriptions | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/AttributeChanges | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

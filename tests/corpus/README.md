@@ -1215,11 +1215,27 @@ nothing written (`--allow-debug` because `Debug`'s own refusal is
 `build/bad-release/`'s claim). `check/bad/inline/` fixtures are checked with
 `--platform=browser-inline`, so the ownership checker enforces there.
 
-**`build/bad/everywhere/`** projects are built for `browser-tea` with the
-hidden `--ownership-everywhere` (`ownership-checker.md` §30.7): the ownership
-checker's refusals on a platform that edits nothing in place, apart from any
-lowering's. One whose golden holds only the ownership checker's codes is also
-built without the flag, which must succeed silently (§28.10).
+**`build/bad/everywhere/`** projects are built for the copying twin of
+`browser-inline` with the hidden `--ownership-everywhere`
+(`ownership-checker.md` §30.7): the ownership checker's refusals on a chain
+that edits nothing in place, apart from any lowering's. The twin is a copy of
+`platforms/browser-inline/` whose manifest has no `"lists"` key, which the
+harness writes into the fixture's own directory for each build and never
+keeps (`corpus_test.zig`, `writeCopyingTwin`). One whose golden holds only the
+ownership checker's codes is also built without the flag, which must succeed
+silently (§28.10, amended 2026-12-10). A project that the twin cannot build yet
+has its own `platform/`, layered on `browser-tea`, and its line in the port
+ledger names the slice that moves it.
+
+**The copying build.** Every enforcing `build/bad/` project whose golden holds
+only the ownership checker's codes must build clean where nothing is edited in
+place: under `everywhere/` the same build without the flag, and under
+`inline/` and `prerender/` on the copying twin of `browser-inline`, the same
+lowering. A project whose program the twin refuses for another reason names
+its copying build in `_expected.copying`: `#` lines say why, the first other
+word is a platform whose chain must not edit in place (today `browser-tea`,
+with a port-ledger line). A project with its own `platform/` on an in-place
+chain has no copying build, so such a golden there fails the harness.
 
 **The page fuzzer** (`docs/design/browser-direct.md` §8.3 and its
 2026-10-09 amendment, `tests/browser/fuzz.mjs`) runs on every
@@ -1289,12 +1305,13 @@ whose line still says `blocked`. A fixture "names" one when:
 
 - its directory builds for it (`browser/managed/`, `emit/dom/`,
   `emit/release/dom/`, `emit/release/tea/`, `emit/release/split/`,
-  `build/bad/tea/`, `build/bad/managed/`, `build/bad/everywhere/`);
+  `build/bad/tea/`, `build/bad/managed/`);
 - its platform layers on it, through the chain of `platforms` in the
   manifests (`browser/gpu/` is on `tests/platforms/gpu`, `tests/oracle/dom/`
   on `tests/platforms/oracle`, a project's own `platform/`);
 - an ownership fixture's `.platform` file has a token that does;
 - it is in `writes/`, whose fixtures the write-set dump reads on `browser-tea`;
+- it is a `build/bad/` project whose `_expected.copying` names it;
 - it is a `build/bad/` golden that tells the developer to build for
   `browser-tea` (slice F0 changes the text), or names `Browser.Worker` (A9);
 - it is a fixture of `tests/pending/ownership/` with such a platform, a golden of

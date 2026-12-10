@@ -1,0 +1,5 @@
+# The copying twin of browser-inline refuses this program for another reason:
+# a `view` computed when the page runs (browser-inline.md §5, class 3),
+# so its copying build (ownership-checker.md §28.10, amended 2026-12-10) is
+# browser-tea until the port moves it (tests/corpus/browser/ported.txt).
+browser-tea
