@@ -5,7 +5,9 @@
 -- arm's circle as its comment — and the page's parser gives every element
 -- in the `<svg>` its namespace, so the takeover keeps every node: `Grow`
 -- then writes the attributes again, in the XLink namespace for
--- `xlink:href`, and shows the circle.
+-- `xlink:href`, and shows the circle. Its `<linearGradient>` and
+-- `<foreignObject>` keep their case in the page and in the program's list
+-- of the elements it takes over.
 import Browser
 import Html exposing (Html)
 import Tea
@@ -22,6 +24,10 @@ view n =
             <use id="use" xlink:href="#s${String.fromInt n}" />
             <text id="label" x="1" y="5">size {String.fromInt n}</text>
             {if n > 1 then <circle id="dot" r={String.fromInt n} /> else <></>}
+            <defs><linearGradient id="fade"><stop offset="0" /></linearGradient></defs>
+            <foreignObject width="10" height="5">
+                <p id="fo">size {String.fromInt n}</p>
+            </foreignObject>
         </svg>
         <button id="grow" onClick={Grow}>grow</button>
     </main>

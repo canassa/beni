@@ -103,8 +103,8 @@ Open the file your task needs.
 - `references/schemas.md` — the `schema` declaration, `Type` and `Encoded`, `parse` and `print`, the modifiers,
   `tagged`, `Json` with a derived `codec`.
 - `references/markdown.md` — `Markdown.parse` and `Html.Markdown`: the CommonMark tree, rendering, raw HTML as text, limits.
-- `references/markup.md`, `references/pointer.md` — elements, attributes, holes, events, components, `For`, `Show`, `class` and `style`
-  lists, `Html.map`, what is refused.
+- `references/markup.md`, `references/pointer.md`, `references/svg.md` — elements, attributes, holes, events, components, SVG, `For`,
+  `Show`, class and style lists, `Html.map`, refusals.
 - `references/platforms.md` — `node`, `browser`, `browser-tea`, `browser-inline`, `html` and `cloudflare`: what `main` is on
   each, commands, subscriptions and the modules each adds.
 - `references/entry-runtimes.md`, `references/native-host.md`, `references/binary.md`.
@@ -123,7 +123,7 @@ Open the file your task needs.
   `misplaced_ownership_word`, and `@ownership_summary_size`.
 - `references/cli.md` — every command and flag of `beni help`, the exit codes, `--diagnostics=json`.
 - `references/api-core.md`, `references/api-node.md`, `references/api-browser.md`, `references/api-browser-tea.md`,
-  `references/api-browser-inline.md`, `references/api-browser-base.md`, `references/api-html.md`, `references/api-cloudflare.md` — generated core and platform interfaces. `api-html.md` lists the markup vocabulary.
+  `references/api-browser-inline.md`, `references/api-browser-base.md`, `references/api-html.md`, `references/api-cloudflare.md` — generated APIs. `api-html.md` lists the markup vocabulary.
 
 A generated file writes each signature in beni's notation: `List a, (a → b) → List b`. Effects are
 inferred and never written. A value whose result reaches the host ends in the comment `-- impure`; one

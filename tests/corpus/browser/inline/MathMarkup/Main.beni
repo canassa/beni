@@ -10,7 +10,8 @@
 -- elements (no `math:` in `.expected`), while the page's own markup, which
 -- the driver parses with parse5, is MathML in both. A hole in an `<mn>` and
 -- in the `<b>` is written in place, and a row's attribute that changes is
--- `setAttribute`.
+-- `setAttribute`. A row that is an `<svg>`, in an `<annotation-xml>`, opens
+-- its own namespace and is parsed with no wrapper, so it is SVG's.
 import Browser
 import Html exposing (Html)
 import Tea
@@ -46,6 +47,14 @@ view model =
                 <mn>{String.fromInt model.n}</mn>
                 <mrow id="names">{names model.n}</mrow>
             </mfrac>
+            <semantics>
+                <mi>y</mi>
+                <annotation-xml id="drawn">
+                    <For each={model.terms}>
+                        {λt → <svg id="s${String.fromInt t}"><circle r="1" /></svg>}
+                    </For>
+                </annotation-xml>
+            </semantics>
             <mtext><b id="bold">n = {String.fromInt model.n}</b></mtext>
         </math>
         <button id="step" onClick={Step}>step</button>

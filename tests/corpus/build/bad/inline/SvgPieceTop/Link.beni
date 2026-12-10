@@ -1,0 +1,6 @@
+-- See Main.beni: another module's markup whose top element is an `<a>`.
+import Html exposing (Html)
+
+
+pub view : Int → Html msg
+view _ = <a href="#top">top</a>

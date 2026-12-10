@@ -32,6 +32,18 @@ pub element "mfrac" mathml
 pub element "mtext" mathml
 
 
+pub element "semantics" mathml
+
+
+pub element "annotation-xml" mathml
+
+
+pub element "svg" svg
+
+
+pub element "circle" svg
+
+
 pub attribute "*" : String
 
 
