@@ -707,3 +707,48 @@ test "a page that does not replay itself is a fault of the fuzzer, reported with
         \\
     );
 }
+
+test "messages as values with a dump that lists no program is a fault of the fuzzer, never a pass" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, program, inline_platform);
+    // What the dump prints for a program it cannot find (#2872): nothing.
+    try w.write("types.jsonl", "");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    // Without the fault the sequences would send no message and agree, a
+    // second fuzz of view events reported as a value fuzz.
+    try expectFuzzReport(&w, .{ .a = "a", .b = "b", .label_a = "development", .label_b = "again", .types = "types.jsonl" }, 2, "",
+        \\fuzz: the message types dump (types.jsonl) lists no program, so no message could be sent
+        \\
+    );
+}
+
+test "a page that mounted another number of programs than the dump lists is a fault of the fuzzer" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, program, inline_platform);
+    // A dump that lists the page's one program twice: a message for the
+    // second would throw in `__beniFuzz.send` on both builds alike, and
+    // pass as "both threw", unless `__beniFuzz.programs` is compared.
+    // The fault's stderr, `… mounted 1 program, and the message types list
+    // 2`, carries a stack: the code and the report's first lines are pinned.
+    try w.write("types.jsonl", program_types ++ program_types);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, .{ .a = "a", .b = "b", .label_a = "development", .label_b = "again", .types = "types.jsonl" }, 2,
+        \\program 0: 8 constructors sent
+        \\program 1: 8 constructors sent
+        \\
+    );
+}

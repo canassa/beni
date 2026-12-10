@@ -169,10 +169,10 @@ function fuzzInstall() {
   return null;
 }
 
-// How many programs the page mounted, or null when `browser-inline`'s
-// dispatcher numbers them itself.
+// How many programs the page mounted: as `browser-inline`'s dispatcher
+// counts them (`__beniFuzz.programs`), or as the mounts recorded.
 function fuzzMounts() {
-  return globalThis.__beniFuzz !== undefined ? null : globalThis.__beniFuzzMounts.length;
+  return globalThis.__beniFuzz !== undefined ? globalThis.__beniFuzz.programs : globalThis.__beniFuzzMounts.length;
 }
 
 // Send message `value` to program `program` (mount order): `browser-inline`'s
@@ -835,6 +835,11 @@ export async function fuzz(spec, host) {
   const ignore = (spec.ignore ?? []).map((source) => new RegExp(source));
   const crash = spec.crash ?? "own";
   const answers = spec.script ? scriptAnswers(readFileSync(spec.script, "utf8")) : [];
+  // Messages as values with a dump that lists no program would send none
+  // and pass as a second fuzz of view events: a fault, never a pass.
+  if (spec.values && types.length === 0) {
+    return { code: 2, stdout: "", stderr: `fuzz: the message types dump (${spec.types}) lists no program, so no message could be sent\n` };
+  }
 
   // Run `actions` on a fresh page of `entry`; or, with `draw`, draw
   // `steps` actions as the page goes and run those. What each step showed.

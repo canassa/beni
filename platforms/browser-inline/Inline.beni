@@ -1129,7 +1129,9 @@ nothing ⊤ = ⊤
 --| dispatch guard (`send`): to the handler of its key, its write pass done
 --| when `send` returns, a throw stopping the page as one out of a listener
 --| does (`browser-direct.md` §8.3, the contract's item 3). Any other index
---| throws. A build without `--fuzz` never calls it.
+--| throws. `programs` is how many programs the page mounted, one, which the
+--| fuzzer compares with the message types it dumped. A build without
+--| `--fuzz` never calls it.
 pub fuzzMount : V → ⊤
 fuzzMount dispatch =
     Js.set
@@ -1143,6 +1145,7 @@ fuzzMount dispatch =
                   else
                       fault "__beniFuzz.send: no program has this index"
               )
+            , ( "programs", Js.from 1 )
             ]
         )
 
