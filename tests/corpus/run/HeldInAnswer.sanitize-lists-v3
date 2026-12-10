@@ -1,0 +1,1 @@
+v3 follows the function that `maker` puts in the `Maker` it answers to `run`, which calls it: the answer is a new list, and `List.push made 2` writes in place (ownership-v3-kernel.md §6 rule 2, *A function held in a value a callee answers*). Its live twin is HeldInAnswerLive.

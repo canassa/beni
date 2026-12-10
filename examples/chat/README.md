@@ -2,7 +2,7 @@
 
 This example is a chat room written in beni on both sides, with no
 JavaScript of its own. The server runs on the `node` platform. The page runs
-on the `browser-tea` platform. They talk over one WebSocket per page
+on the `browser-inline` platform. They talk over one WebSocket per page
 (`docs/design/boundary.md` §9.11).
 
 ## What it shows
@@ -12,7 +12,7 @@ on the `browser-tea` platform. They talk over one WebSocket per page
   `WebSocket.read`.
 - A check of `origin`: the server refuses a socket that a page of another site
   opens (RFC 6455 §10.2).
-- `WebSocket.listen` on `browser-tea`: the page's socket is a subscription,
+- `WebSocket.listen` on `browser-inline`: the page's socket is a subscription,
   `update` keeps it in the model, and `WebSocket.send` is a command. When the
   connection ends, the page waits and connects again. After each failure in a
   row it waits a second longer, 30 seconds at most.
@@ -26,7 +26,7 @@ on the `browser-tea` platform. They talk over one WebSocket per page
 |---|---|
 | `shared/Chat.beni` | the events, their lines, and `tell`, which writes an event to a socket |
 | `server/` | the `node` program: `beni.json`, `src/`, and `config/Config.beni` |
-| `page/` | the `browser-tea` program: `beni.json`, `src/`, and the page shell `index.html` |
+| `page/` | the `browser-inline` program: `beni.json`, `src/`, and the page shell `index.html` |
 
 ## Build and run
 

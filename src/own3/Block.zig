@@ -684,6 +684,8 @@ fn srcsValid(p: *const Contract.Published, c: *const Contract.Contract, srcs: []
         if (s.p != 0 and (s.p - 1) / 2 >= c.arity) return false;
         switch (s.kind) {
             .outside, .twice, .fresh => {},
+            // A decoding run of the schema at parameter `a`; `e` is a site.
+            .decoded => if (s.a >= c.arity) return false,
             .param => {
                 if (s.a >= c.arity) return false;
                 if (s.e >= entriesOf(p, c.layouts[s.a]).?) return false;
@@ -742,6 +744,10 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         if (!renewValid(p, c, path.renew)) return false;
     }
     if (c.answers) |xs| for (xs) |x| {
+        if (!contractValid(p, x.contract, depth + 1)) return false;
+    };
+    if (c.answers_at.len != 0 and c.answers_at.len != c.res.len) return false;
+    for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| {
         if (!contractValid(p, x.contract, depth + 1)) return false;
     };
     return true;

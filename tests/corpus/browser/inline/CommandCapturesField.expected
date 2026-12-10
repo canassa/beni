@@ -1,0 +1,32 @@
+-- load
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <p></p>
+  </main>
+</body>
+-- click #load
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <p>"4,5"</p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <p>"4,5,9"</p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <p>"4,5,9,9"</p>
+  </main>
+</body>

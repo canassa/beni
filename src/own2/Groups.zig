@@ -67,6 +67,7 @@ const Answers = @import("Answers.zig");
 const Contents = @import("Contents.zig");
 const Within = @import("Within.zig");
 const Peel = @import("Peel.zig");
+const Applied = @import("Applied.zig");
 const Outward = @import("Outward.zig");
 const Needs = @import("Needs.zig");
 const HandedWrites = @import("HandedWrites.zig");
@@ -80,6 +81,7 @@ const TypeStore = @import("../check/TypeStore.zig");
 const Types = @import("../check/Types.zig");
 const Dispatch = @import("../check/Dispatch.zig");
 const Interface = @import("../resolve/Interface.zig");
+const Graph = @import("../resolve/Graph.zig");
 const InternPool = @import("../InternPool.zig");
 const stamped = @import("../stamped.zig");
 const Ast = @import("../parse/Ast.zig");
@@ -105,6 +107,9 @@ pub const Input = struct {
     dispatch: ?*const Dispatch,
     /// Per global symbol, its rank in text order (§3.8).
     ranks: []const u32,
+    /// The module graph, set by v3 alone: a schema's record endpoint is then read
+    /// from its plan (`Applied`); without it (v2) the endpoint is a `var` leaf.
+    graph: ?*const Graph = null,
     /// Per module, whether it is in the core package.
     core: []const bool = &.{},
     /// Symbol text, to name a type's `eq`/`compare`.
@@ -190,11 +195,14 @@ pub const Adapter = struct {
     repeat_reservations: bool = true,
     /// The variables closed and the fields read: work, which v3 counts.
     var_work: u64 = 0,
+    /// The schema endpoints whose plan terms are being read (`Applied.ofSchema`).
+    schema_open: stamped.Column(u32, void) = .{},
 
     const AliasMemo = struct { id: u32, tested: bool, reserved: bool, log: [2]u32 };
 
     pub fn deinit(a: *Adapter) void {
         a.alias_memo.deinit(a.gpa);
+        a.schema_open.deinit(a.gpa);
         a.family_log.deinit(a.gpa);
         a.kept_logs.deinit(a.gpa);
         a.log_seen.deinit(a.gpa);
@@ -214,7 +222,7 @@ pub const Adapter = struct {
         return id;
     }
 
-    fn leaf(a: *Adapter, slot: *u32, k: Place.Kind) Allocator.Error!u32 {
+    pub fn leaf(a: *Adapter, slot: *u32, k: Place.Kind) Allocator.Error!u32 {
         // `⊤`'s head is no type's, so it is told from a crossing type's.
         if (slot.* == none) slot.* = try a.add(.{ .kind = .structural, .place_kind = k, .head = if (k == .cross) none else 0, .a = 0, .b = 0 });
         return slot.*;
@@ -230,7 +238,7 @@ pub const Adapter = struct {
         return got.value_ptr.*;
     }
 
-    fn listOf(a: *Adapter, ids: []const u32) Ids.IndexError!u32 {
+    pub fn listOf(a: *Adapter, ids: []const u32) Ids.IndexError!u32 {
         var l: u32 = none;
         var i = ids.len;
         while (i > 0) {
@@ -240,7 +248,7 @@ pub const Adapter = struct {
         return l;
     }
 
-    fn listAt(a: *const Adapter, list: u32, k: u32) u32 {
+    pub fn listAt(a: *const Adapter, list: u32, k: u32) u32 {
         var l = list;
         var i = k;
         while (l != none) : (i -= 1) {
@@ -251,7 +259,7 @@ pub const Adapter = struct {
     }
 
     /// A structural node by its kind and children, interned.
-    fn structural(a: *Adapter, k: Place.Kind, head: u32, kids: []const Kid) Ids.IndexError!u32 {
+    pub fn structural(a: *Adapter, k: Place.Kind, head: u32, kids: []const Kid) Ids.IndexError!u32 {
         // The key: the children as a cons list of (step word, id) pairs.
         var l: u32 = none;
         var i = kids.len;
@@ -268,7 +276,7 @@ pub const Adapter = struct {
     }
 
     /// `t` applied to `args`: a family's head reads its one place, every argument the payload.
-    fn nominal(a: *Adapter, t: Types.TypeId, args: []const u32) Ids.IndexError!u32 {
+    pub fn nominal(a: *Adapter, t: Types.TypeId, args: []const u32) Ids.IndexError!u32 {
         if (args.len == 0 or t.int() >= a.in.types.entries.len) return a.instance(t, args);
         const family = try a.families.of(a.gpa, a.in, t.int()) orelse return a.instance(t, args);
         if (a.alias_depth != 0) try a.family_log.appendSlice(a.gpa, args);
@@ -417,12 +425,12 @@ pub const Adapter = struct {
     }
 
     /// The kids of node `ext` when it is a record, a template's row argument; else null.
-    fn recordKids(a: *Adapter, ext: ?u32) ?[]const Kid {
+    pub fn recordKids(a: *Adapter, ext: ?u32) ?[]const Kid {
         const n = a.nodes.items[ext orelse return null];
         return if (n.kind == .structural and n.place_kind == .record) a.kids.items[n.a..][0..n.b] else null;
     }
 
-    fn sortKids(kids: []Kid) void {
+    pub fn sortKids(kids: []Kid) void {
         std.mem.sort(Kid, kids, {}, struct {
             fn lessThan(_: void, x: Kid, y: Kid) bool {
                 return x.step.word() < y.step.word();
@@ -438,7 +446,7 @@ pub const Adapter = struct {
     /// the instruction index, made for each constructor argument described,
     /// so a module's describing cost its arguments times its size (research
     /// report 130 §10, report 131).
-    fn ofTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32) Error!u32 {
+    pub fn ofTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32) Error!u32 {
         const bir = a.in.birs[m];
         const Frame = struct { inst: Bir.Inst.Index, expanded: bool };
         var stack: std.ArrayList(Frame) = .empty;
@@ -507,80 +515,14 @@ pub const Adapter = struct {
                 defer args.deinit(a.gpa);
                 for (bir.extraSlice(bir.subRange(@fromBackingInt(d.rhs)), Bir.Inst.Index)) |e| try args.append(a.gpa, done.get(e.int()).?);
                 const head: Bir.Inst.Index = @fromBackingInt(d.lhs);
-                return a.applied(a.in.types.headId(@fromBackingInt(m), bir.instTag(head), bir.instData(head)), args.items);
+                return Applied.applied(a, a.in.types.headId(@fromBackingInt(m), bir.instTag(head), bir.instData(head)), args.items);
             },
             else => {
                 const t = a.in.types.headId(@fromBackingInt(m), tag, d);
                 if (t == .none) return a.leaf(&a.var_id, .@"var");
-                return a.applied(t, &.{});
+                return Applied.applied(a, t, &.{});
             },
         }
-    }
-
-    /// A nominal type applied in a template: an alias expanded under its arguments.
-    ///
-    /// Each expansion of an alias under an argument list is kept
-    /// (`alias_memo`), and a second expansion answers the kept id where it
-    /// would do nothing the first did not. Every node an expansion names is
-    /// interned, so a second finds each again; a test of the account passes
-    /// again unless the account failed since, and then the kept one fails
-    /// as the first test would. An expansion that met a family head hands
-    /// the head's arguments to `contexts` while a payload is read: a kept
-    /// id hands them again, each at its last place. `payloadSteps` reads
-    /// `contexts` as a stack and skips what it has seen, so an earlier
-    /// copy of an id that comes again later is never read, and dropping it
-    /// changes nothing. An expansion that reserved a record's row counts
-    /// against the account, so it is expanded again unless the adapter
-    /// keeps reservations (`repeat_reservations`). A kept id adds what it
-    /// did to the counts of the expansion around it, so that one is judged
-    /// the same. So a diamond `A{i} a = A{i-1} (A{i-1} a)` costs its depth, not
-    /// 4 to its depth (#2121), and nothing the adapter answers changes.
-    fn applied(a: *Adapter, t: Types.TypeId, args: []const u32) Error!u32 {
-        if (t == .none or t.int() >= a.in.types.entries.len) return a.leaf(&a.var_id, .@"var");
-        const e = a.in.types.entries[t.int()];
-        if (e.kind == .alias and !e.schema_endpoint) {
-            const bir = a.in.birs[e.module.int()];
-            const body = bir.decl(e.decl).annotation.unwrap() orelse return a.leaf(&a.var_id, .@"var");
-            const env = try a.listOf(args);
-            const key: [2]u32 = .{ t.int(), env };
-            if (a.alias_memo.get(key)) |kept| {
-                if (!kept.reserved or !a.repeat_reservations) {
-                    if (kept.tested or kept.reserved) if (a.account.failed) |f| return f.err();
-                    const log = a.kept_logs.items[kept.log[0]..kept.log[1]];
-                    if (a.alias_depth != 0) try a.family_log.appendSlice(a.gpa, log);
-                    if (a.contexts) |c| try c.appendSlice(a.gpa, log);
-                    a.term_reserves += @intFromBool(kept.reserved);
-                    a.term_tests += @intFromBool(kept.tested);
-                    return kept.id;
-                }
-            }
-            const from = a.family_log.items.len;
-            const reserves = a.term_reserves;
-            const tests = a.term_tests;
-            a.alias_depth += 1;
-            const id = a.ofTerm(e.module.int(), body, env) catch |err| {
-                a.alias_depth -= 1;
-                a.family_log.shrinkRetainingCapacity(from);
-                return err;
-            };
-            a.alias_depth -= 1;
-            // The arguments it handed on, each at its last place, in order.
-            a.log_seen.clear();
-            const start: u32 = @intCast(a.kept_logs.items.len);
-            var k = a.family_log.items.len;
-            while (k > from) {
-                k -= 1;
-                const x = a.family_log.items[k];
-                if ((try a.log_seen.getOrPut(a.gpa, x)).found_existing) continue;
-                try a.kept_logs.append(a.gpa, x);
-            }
-            std.mem.reverse(u32, a.kept_logs.items[start..]);
-            a.family_log.shrinkRetainingCapacity(from);
-            if (a.alias_depth != 0) try a.family_log.appendSlice(a.gpa, a.kept_logs.items[start..]);
-            try a.alias_memo.put(a.gpa, key, .{ .id = id, .tested = a.term_tests != tests, .reserved = a.term_reserves != reserves, .log = .{ start, @intCast(a.kept_logs.items.len) } });
-            return id;
-        }
-        return a.nominal(t, args);
     }
 
     // ---- describing a node -------------------------------------------------------
