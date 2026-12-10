@@ -22,7 +22,7 @@ corpus/browser/dom/ClassStyle | refused (G6 controls and class lists) | blocked 
 corpus/browser/dom/ClickModifiers | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/ConstantWriteOnce | own platform, not run (layered on browser-tea or browser) | blocked A8
 corpus/browser/dom/ControlledCaret | passes; merged into inline/ControlledCaret, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/ControlledCaret
-corpus/browser/dom/ControlledEdits | differs (judged one by one) | blocked C2
+corpus/browser/dom/ControlledEdits | differs; judged by C2 (b), a defect of browser-inline, #2857 (an input with no handler keeps the user's edit) and #2675 (the checkbox keeps its state after its parent's key) | blocked C2
 corpus/browser/dom/ControlledOptions | passes; copied as ControlledOptionsDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/ControlledOptionsDom
 corpus/browser/dom/ControlledPrograms | refused (G4 several programs) | blocked C3
 corpus/browser/dom/ControlledRemoved | form-only difference; copied; golden blessed after reading its diff against the old one: form only | moved corpus/browser/inline/ControlledRemoved
@@ -30,8 +30,8 @@ corpus/browser/dom/ControlledReset | refused (G6 controls and class lists) | blo
 corpus/browser/dom/ControlledStrayEvents | passes; merged into inline/ControlledStrayEvents, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/ControlledStrayEvents
 corpus/browser/dom/ControlledUnseen | refused (G5 For shapes) | blocked A5
 corpus/browser/dom/DefectAtLoad | passes; merged into inline/DefectAtLoad, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/DefectAtLoad
-corpus/browser/dom/DefectCancelsFibers | differs (judged one by one) | blocked C2
-corpus/browser/dom/DefectInFiber | differs (judged one by one) | blocked C2
+corpus/browser/dom/DefectCancelsFibers | differs; judged by C2 (b), a defect of browser-inline, #2856: the teardown leaves the timer of a fiber `update` spawned with `Task.spawnDetached` | blocked C2
+corpus/browser/dom/DefectInFiber | differs; judged by C2 (b), a defect of browser-inline, #2856: a throw in a fiber `update` spawned with `Task.spawnDetached` does not stop the page | blocked C2
 corpus/browser/dom/DefectInHandler | passes; merged into inline/DefectInHandler, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/DefectInHandler
 corpus/browser/dom/EmptyMarkup | form-only difference; merged into inline/EmptyMarkup, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/EmptyMarkup
 corpus/browser/dom/Events | refused (G2 components and Html.map) | blocked A3
@@ -39,7 +39,7 @@ corpus/browser/dom/EventWalk | own platform, not run (layered on browser-tea or 
 corpus/browser/dom/EveryRenderNested | refused (G5 For shapes) | blocked A5
 corpus/browser/dom/EveryRenderTop | passes; merged into inline/EveryRenderTop, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/EveryRenderTop
 corpus/browser/dom/FileInputLiteral | refused (G6 controls and class lists) | blocked A6
-corpus/browser/dom/FileInputValue | differs (judged one by one) | blocked C2
+corpus/browser/dom/FileInputValue | differs; judged by C2 (b), a defect of browser-inline, #2667: a control whose `type` changes does not show the model's value again | blocked C2
 corpus/browser/dom/ForAtEnds | refused (G1 markup values) | blocked A1
 corpus/browser/dom/GroupedReads | refused (G2 components and Html.map) | blocked A3
 corpus/browser/dom/HelperSkip | refused (G1 markup values) | blocked A1
@@ -67,9 +67,9 @@ corpus/browser/dom/NameMeetsLocal | passes; copied, its Browser.program written 
 corpus/browser/dom/NameMeetsLocalAfterHelper | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/NameMeetsLocalAfterHelper
 corpus/browser/dom/NullaryHelperSkip | form-only difference; merged into inline/NullaryHelperSkip, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/NullaryHelperSkip
 corpus/browser/dom/NumberConstants | own platform, not run (layered on browser-tea or browser) | blocked A8
-corpus/browser/dom/PointerButtons | differs (judged one by one) | blocked C2
+corpus/browser/dom/PointerButtons | differs; judged by C2 (a), a decided rule: each listener is on its element (boundary.md §9.8.20 (d), amended 2026-10-23), so happy-dom's untrusted `contextmenu` reaches the disabled button's handler; copied as PointerButtonsDom: the same-named inline page is `tea/PointerButtons`, another page | moved corpus/browser/inline/PointerButtonsDom
 corpus/browser/dom/PointerEvents | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/PointerEvents
-corpus/browser/dom/PointerNested | differs (judged one by one) | blocked C2
+corpus/browser/dom/PointerNested | differs; judged by C2 (a), a decided rule: the outer handler's message is read at the event (browser-direct.md §15 Q1, decided in §16), and each listener is on its element (boundary.md §9.8.20 (d), amended 2026-10-23), so the disabled button's handler runs; copied as it stands | moved corpus/browser/inline/PointerNested
 corpus/browser/dom/PressMovesFocus | form-only difference; copied; golden blessed after reading its diff against the old one: form only | moved corpus/browser/inline/PressMovesFocus
 corpus/browser/dom/PrivateVia | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/PrivateViaBlock | own platform, not run (layered on browser-tea or browser) | blocked C3
@@ -82,8 +82,8 @@ corpus/browser/dom/RowMountOrder | passes; copied as RowMountOrderDom: the same-
 corpus/browser/dom/SafeUrl | passes; copied as SafeUrlDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/SafeUrlDom
 corpus/browser/dom/SafeUrlConstant | passes; copied as SafeUrlConstantDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/SafeUrlConstantDom
 corpus/browser/dom/ScriptedFetch | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/dom/Selector | differs (judged one by one) | blocked C2
-corpus/browser/dom/ShowAndBranches | differs (judged one by one) | blocked C2
+corpus/browser/dom/Selector | differs; judged by C2 (a), a decided rule: no row is skipped on an identity or selector compare: a row runs when the write set names what it reads (CLAUDE.md rule 8, browser-inline.md §9 amended 2026-11-23); the inline page of the same source holds this transcript | moved corpus/browser/inline/Selector
+corpus/browser/dom/ShowAndBranches | differs; judged by C2 (b), a defect of browser-inline, #2530: a `Show` keyed by identity keeps its body after an in-place write of the record | blocked C2
 corpus/browser/dom/SkippedCallsLive | refused (G2 components and Html.map) | blocked A3
 corpus/browser/dom/SkippedMarkupLive | refused (G1 markup values) | blocked A1
 corpus/browser/dom/StatefulNested | refused (G6 controls and class lists) | blocked A6
@@ -91,7 +91,7 @@ corpus/browser/dom/SvgDrawing | refused (G3 SVG) | blocked A4
 corpus/browser/dom/TargetCheckedNoChecked | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/dom/TargetValueNoValue | refused (G6 controls and class lists) | blocked A6
 corpus/browser/dom/TrustedMounts | refused (G4 several programs) | blocked C3
-corpus/browser/dom/TrustedTurn | differs (judged one by one) | blocked C2
+corpus/browser/dom/TrustedTurn | differs; judged by C2 (a), a decided rule: no render loop: each message writes the page as its handler runs, so the hole logs once per message (browser-direct.md §15 Q2, decided in §16; browser-inline.md §8.3, the write pass); the inline page of the same source holds this transcript | moved corpus/browser/inline/TrustedTurn
 corpus/browser/dom/TrustedTypesShapes | own platform, not run (layered on browser-tea or browser) | blocked A8
 corpus/browser/dom/UnitReadMount | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/UnitReadMount
 corpus/browser/gpu/AdapterAndDevice | 134 of 135 fail on browser-inline with the platform re-based (plan §2.3, measured as a group; the one that passes is not recorded) | blocked A10
@@ -290,7 +290,7 @@ corpus/browser/tea/AnimationFrameStops | form-only difference; merged into inlin
 corpus/browser/tea/ApiItems | passes; merged into inline/ApiItems, which holds this page's source | moved corpus/browser/inline/ApiItems
 corpus/browser/tea/ApiLogin | passes; merged into inline/ApiLogin, which holds this page's source | moved corpus/browser/inline/ApiLogin
 corpus/browser/tea/ApplicationNotHttp | refused (a language rule) | blocked C3
-corpus/browser/tea/ArmLetOnce | differs (judged one by one) | blocked C2
+corpus/browser/tea/ArmLetOnce | differs; judged by C2 (a), a decided rule: an arm's `let` is a memo node computed in the pass that writes what it reads, not at every render (browser-inline.md §8.2, amended 2026-11-23); a text of several parts is one node; the inline page of the same source holds this transcript | moved corpus/browser/inline/ArmLetOnce
 corpus/browser/tea/BakedList | passes; merged into inline/BakedList, which holds this page's source | moved corpus/browser/inline/BakedList
 corpus/browser/tea/BakedQuoting | passes; merged into inline/BakedQuoting, which holds this page's source | moved corpus/browser/inline/BakedQuoting
 corpus/browser/tea/BakedValues | form-only difference; merged into inline/BakedValues, which holds this page's source | moved corpus/browser/inline/BakedValues
@@ -314,7 +314,7 @@ corpus/browser/tea/ConduitProfileFeedErrors | passes; merged into inline/Conduit
 corpus/browser/tea/ConduitReader | refused (ownership: v1, records in place) | blocked B6
 corpus/browser/tea/ConduitTour | refused (ownership: v1, records in place) | blocked B6
 corpus/browser/tea/ControlledCaret | passes; merged into inline/ControlledCaret, which holds this page's source | moved corpus/browser/inline/ControlledCaret
-corpus/browser/tea/ControlledEdits | differs (judged one by one) | blocked C2
+corpus/browser/tea/ControlledEdits | differs; judged by C2 (b), a defect of browser-inline, #2675: the checkbox keeps the user's state after its parent's key; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/ControlledHeldStopped | passes; merged into inline/ControlledHeldStopped, which holds this page's source | moved corpus/browser/inline/ControlledHeldStopped
 corpus/browser/tea/ControlledNoHandler | refused (G6 controls and class lists) | blocked A6
 corpus/browser/tea/ControlledOnCheck | passes; merged into inline/ControlledOnCheck, which holds this page's source | moved corpus/browser/inline/ControlledOnCheck
@@ -325,7 +325,7 @@ corpus/browser/tea/ControlledUnseen | refused (G5 For shapes) | blocked A5
 corpus/browser/tea/Counters | refused (G2 components and Html.map) | blocked A3
 corpus/browser/tea/CountersOneModule | refused (G2 components and Html.map) | blocked A3
 corpus/browser/tea/DateHereIsUtc | passes; merged into inline/DateHereIsUtc, which holds this page's source | moved corpus/browser/inline/DateHereIsUtc
-corpus/browser/tea/DebouncedSearch | differs (judged one by one) | blocked C2
+corpus/browser/tea/DebouncedSearch | differs; judged by C2 (a), a decided rule: a body that never waits runs in the dispatch, and its send is queued behind it (browser-inline.md §4, §6), so `got` logs after the body's release; the inline page of the same source holds this transcript | moved corpus/browser/inline/DebouncedSearch
 corpus/browser/tea/DefectAfterRender | passes; merged into inline/DefectAfterRender, which holds this page's source | moved corpus/browser/inline/DefectAfterRender
 corpus/browser/tea/DefectAtLoad | passes; merged into inline/DefectAtLoad, which holds this page's source | moved corpus/browser/inline/DefectAtLoad
 corpus/browser/tea/DefectAtMount | refused (G4 several programs) | blocked C3
@@ -335,18 +335,18 @@ corpus/browser/tea/DefectInDerived | passes; merged into inline/DefectInDerived,
 corpus/browser/tea/DefectInFiber | passes; merged into inline/DefectInFiber, which holds this page's source | moved corpus/browser/inline/DefectInFiber
 corpus/browser/tea/DefectInHandler | passes; merged into inline/DefectInHandler, which holds this page's source | moved corpus/browser/inline/DefectInHandler
 corpus/browser/tea/DefectInListener | form-only difference; merged into inline/DefectInListener, which holds this page's source | moved corpus/browser/inline/DefectInListener
-corpus/browser/tea/DefectInMount | differs (judged one by one) | blocked C2
+corpus/browser/tea/DefectInMount | differs; judged by C2 (b), a defect of browser-inline, #2676: the half-built page is appended before the mount's throw; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/DefectInRender | passes; merged into inline/DefectInRender, which holds this page's source | moved corpus/browser/inline/DefectInRender
 corpus/browser/tea/DefectInRenderHole | passes; merged into inline/DefectInRenderHole, which holds this page's source | moved corpus/browser/inline/DefectInRenderHole
 corpus/browser/tea/DefectInTurnRender | passes; merged into inline/DefectInTurnRender, which holds this page's source | moved corpus/browser/inline/DefectInTurnRender
 corpus/browser/tea/DefectInUpdate | passes; merged into inline/DefectInUpdate, which holds this page's source | moved corpus/browser/inline/DefectInUpdate
 corpus/browser/tea/DefectInValueHandler | refused (G1 markup values) | blocked A1
 corpus/browser/tea/DefectInViewReleases | passes; merged into inline/DefectInViewReleases, which holds this page's source | moved corpus/browser/inline/DefectInViewReleases
-corpus/browser/tea/DefectQueuedDropped | differs (judged one by one) | blocked C2
-corpus/browser/tea/DefectReleaseRunning | differs (judged one by one) | blocked C2
+corpus/browser/tea/DefectQueuedDropped | differs; judged by C2 (b), a defect of browser-inline, #2679: the fiber waiting in `Dom.rendered` is not released at the teardown; the inline page of the same source pins it | blocked C2
+corpus/browser/tea/DefectReleaseRunning | differs; judged by C2 (b), a defect of browser-inline, #2616 item 2: the teardown sets no deadline; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/DefectReleasesHost | passes; merged into inline/DefectReleasesHost, which holds this page's source | moved corpus/browser/inline/DefectReleasesHost
-corpus/browser/tea/DefectReleaseSuspends | differs (judged one by one) | blocked C2
-corpus/browser/tea/DefectReleaseThrows | differs (judged one by one) | blocked C2
+corpus/browser/tea/DefectReleaseSuspends | differs; judged by C2 (b), a defect of browser-inline, #2616 item 2: the teardown sets no deadline, so no release is cut and no warning written; the inline page of the same source pins it | blocked C2
+corpus/browser/tea/DefectReleaseThrows | differs; judged by C2 (b), a defect of browser-inline, #2616 item 3: the crash screen does not name the cleanup that threw; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/DefectRunsReleases | passes; merged into inline/DefectRunsReleases, which holds this page's source | moved corpus/browser/inline/DefectRunsReleases
 corpus/browser/tea/DefectUnderScheduler | passes; merged into inline/DefectUnderScheduler, which holds this page's source | moved corpus/browser/inline/DefectUnderScheduler
 corpus/browser/tea/DetachedArmEvent | form-only difference; merged into inline/DetachedArmEvent, which holds this page's source | moved corpus/browser/inline/DetachedArmEvent
@@ -365,18 +365,18 @@ corpus/browser/tea/DuplicateKeys | passes; merged into inline/DuplicateKeys, whi
 corpus/browser/tea/EffectfulEmpty | passes; merged into inline/EffectfulEmpty, which holds this page's source | moved corpus/browser/inline/EffectfulEmpty
 corpus/browser/tea/EmptyMarkup | form-only difference; merged into inline/EmptyMarkup, which holds this page's source | moved corpus/browser/inline/EmptyMarkup
 corpus/browser/tea/EntryFreshTraversal | passes; merged into inline/EntryFreshTraversal, which holds this page's source | moved corpus/browser/inline/EntryFreshTraversal
-corpus/browser/tea/EventReadsModel | differs (judged one by one) | blocked C2
-corpus/browser/tea/EveryRenderNested | differs (judged one by one) | blocked C2
+corpus/browser/tea/EventReadsModel | differs; judged by C2 (a), a decided rule: a handler's message is read at the event (browser-direct.md §15 Q1, decided in §16); an empty text hole is no node; the inline page of the same source holds this transcript | moved corpus/browser/inline/EventReadsModel
+corpus/browser/tea/EveryRenderNested | differs; judged by C2 (b), a defect of browser-inline, #2858 (owner's decision): two effectful holes are drawn out of source order (language.md §6, *Evaluation order*); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/EveryRenderTop | passes; merged into inline/EveryRenderTop, which holds this page's source | moved corpus/browser/inline/EveryRenderTop
 corpus/browser/tea/ExchangeRows | refused (ownership: v1, records in place) | blocked C3
 corpus/browser/tea/FilteredFor | passes; merged into inline/FilteredFor, which holds this page's source | moved corpus/browser/inline/FilteredFor
 corpus/browser/tea/FlushLatched | refused (Browser.hosted or flush) | blocked C3
-corpus/browser/tea/FocusInFlush | differs (judged one by one) | blocked C2
+corpus/browser/tea/FocusInFlush | differs; judged by C2 (a), a decided rule: writes are synchronous, with no render loop (browser-direct.md §15 Q2, decided in §16), so the focus' message writes the page before the window's later listener, as `browser-tea` does in Chrome (FocusInFlush.chrome-expected); an empty text node; the inline page of the same source holds this transcript | moved corpus/browser/inline/FocusInFlush
 corpus/browser/tea/FoldRight | passes; merged into inline/FoldRight, which holds this page's source | moved corpus/browser/inline/FoldRight
 corpus/browser/tea/ForAtEnds | refused (G5 For shapes) | blocked A5
 corpus/browser/tea/ForForms | passes; merged into inline/ForForms, which holds this page's source | moved corpus/browser/inline/ForForms
 corpus/browser/tea/Fullscreen | form-only difference; merged into inline/Fullscreen, which holds this page's source | moved corpus/browser/inline/Fullscreen
-corpus/browser/tea/GroupedReads | differs (judged one by one) | blocked C2
+corpus/browser/tea/GroupedReads | differs; judged by C2 (a), a decided rule: a hole runs when the write set names what it reads, never at every message (CLAUDE.md rule 8, browser-inline.md §8.3), and a handler's message is read at the event (browser-direct.md §15 Q1); the inline page of the same source holds this transcript | moved corpus/browser/inline/GroupedReads
 corpus/browser/tea/Hello | passes; merged into inline/Hello, which holds this page's source | moved corpus/browser/inline/Hello
 corpus/browser/tea/HelperLet | passes; merged into inline/HelperLet, which holds this page's source | moved corpus/browser/inline/HelperLet
 corpus/browser/tea/HelperSkip | refused (G1 markup values) | blocked A1
@@ -403,7 +403,7 @@ corpus/browser/tea/InitThrows | passes; merged into inline/InitThrows, which hol
 corpus/browser/tea/InlineHandlerFunction | form-only difference; merged into inline/InlineHandlerFunction, which holds this page's source | moved corpus/browser/inline/InlineHandlerFunction
 corpus/browser/tea/InlineNavigateCommands | form-only difference; merged into inline/InlineNavigateCommands, which holds this page's source | moved corpus/browser/inline/InlineNavigateCommands
 corpus/browser/tea/InlineRouter | form-only difference; merged into inline/Router (a project), which holds this page's source, steps and golden | moved corpus/browser/inline/Router
-corpus/browser/tea/Keyed | differs (judged one by one) | blocked C2
+corpus/browser/tea/Keyed | differs; judged by C2 (a), a decided rule: move order is not kept, only content and keyed identity (plans/direct-rewrite.md §8), so the focused row keeps its node and its focus when the rows move; the inline page of the same source holds this transcript | moved corpus/browser/inline/Keyed
 corpus/browser/tea/KeyedEnds | refused (ownership: v1, records in place) | blocked C3
 corpus/browser/tea/KeyedInPlace | form-only difference; merged into inline/KeyedInPlace, which holds this page's source | moved corpus/browser/inline/KeyedInPlace
 corpus/browser/tea/KeyedInPlaceMap | form-only difference; merged into inline/KeyedInPlaceMap, which holds this page's source | moved corpus/browser/inline/KeyedInPlaceMap
@@ -417,7 +417,7 @@ corpus/browser/tea/LateResponse | form-only difference; merged into inline/LateR
 corpus/browser/tea/LatestTagger | passes; merged into inline/LatestTagger, which holds this page's source | moved corpus/browser/inline/LatestTagger
 corpus/browser/tea/LetChain | passes; merged into inline/LetChain, which holds this page's source | moved corpus/browser/inline/LetChain
 corpus/browser/tea/LetInArm | passes; merged into inline/LetInArm, which holds this page's source | moved corpus/browser/inline/LetInArm
-corpus/browser/tea/LetInMarkup | differs (judged one by one) | blocked C2
+corpus/browser/tea/LetInMarkup | differs; judged by C2 (a), a decided rule: a branch's `let` is a memo node computed in the pass that writes what it reads (browser-inline.md §8.2, amended 2026-11-23), so a tick logs no `sorted`; no comment marker at the mount; the inline page of the same source holds this transcript | moved corpus/browser/inline/LetInMarkup
 corpus/browser/tea/LetMarkupHandler | form-only difference; merged into inline/LetMarkupHandler, which holds this page's source | moved corpus/browser/inline/LetMarkupHandler
 corpus/browser/tea/LetOneOwner | passes; merged into inline/LetOneOwner, which holds this page's source | moved corpus/browser/inline/LetOneOwner
 corpus/browser/tea/LinkGuard | passes; copied as LinkGuardTea: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/LinkGuardTea
@@ -427,10 +427,10 @@ corpus/browser/tea/ListFromMessage | form-only difference; merged into inline/Li
 corpus/browser/tea/ListKeyRestart | passes; merged into inline/ListKeyRestart, which holds this page's source | moved corpus/browser/inline/ListKeyRestart
 corpus/browser/tea/ListValues | passes; merged into inline/ListValues, which holds this page's source | moved corpus/browser/inline/ListValues
 corpus/browser/tea/LocalMountedTwice | refused (G4 several programs) | blocked C3
-corpus/browser/tea/LogBareBodyAfterReportedThrow | differs (judged one by one) | blocked C2
-corpus/browser/tea/LogBareBodyAfterReportedThrowFiber | differs (judged one by one) | blocked C2
-corpus/browser/tea/LogBareBodyAfterReportedThrowNested | differs (judged one by one) | blocked C2
-corpus/browser/tea/LogBareBodyAfterReportedThrowSlotted | differs (judged one by one) | blocked C2
+corpus/browser/tea/LogBareBodyAfterReportedThrow | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
+corpus/browser/tea/LogBareBodyAfterReportedThrowFiber | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
+corpus/browser/tea/LogBareBodyAfterReportedThrowNested | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
+corpus/browser/tea/LogBareBodyAfterReportedThrowSlotted | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/LogCommandContext | refused (G4 several programs) | blocked C3
 corpus/browser/tea/LogContext | passes; merged into inline/LogContext, which holds this page's source | moved corpus/browser/inline/LogContext
 corpus/browser/tea/LogContextAfterReportedThrow | passes; merged into inline/LogContextAfterReportedThrow, which holds this page's source | moved corpus/browser/inline/LogContextAfterReportedThrow
@@ -439,10 +439,10 @@ corpus/browser/tea/LogContextDefect | passes; merged into inline/LogContextDefec
 corpus/browser/tea/LogKeptBodyDefect | passes; merged into inline/LogKeptBodyDefect, which holds this page's source | moved corpus/browser/inline/LogKeptBodyDefect
 corpus/browser/tea/LogLevels | passes; merged into inline/LogLevels, which holds this page's source | moved corpus/browser/inline/LogLevels
 corpus/browser/tea/LogSetMinimum | passes; merged into inline/LogSetMinimum, which holds this page's source | moved corpus/browser/inline/LogSetMinimum
-corpus/browser/tea/LogTeardownContext | differs (judged one by one) | blocked C2
-corpus/browser/tea/LogTeardownUpdateThrow | differs (judged one by one) | blocked C2
-corpus/browser/tea/LogUpdateDefect | differs (judged one by one) | blocked C2
-corpus/browser/tea/LogUpdateFinalisersAfterBodyEnds | differs (judged one by one) | blocked C2
+corpus/browser/tea/LogTeardownContext | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the finalisers a throw leaves outside any fiber do not run; the inline page of the same source pins it | blocked C2
+corpus/browser/tea/LogTeardownUpdateThrow | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
+corpus/browser/tea/LogUpdateDefect | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
+corpus/browser/tea/LogUpdateFinalisersAfterBodyEnds | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/MapLambda | refused (G2 components and Html.map) | blocked A3
 corpus/browser/tea/MarkdownBodySkip | refused (G1 markup values) | blocked A2
 corpus/browser/tea/MarkdownSafety | refused (G1 markup values) | blocked A2
@@ -453,11 +453,11 @@ corpus/browser/tea/NavigateCommands | passes; copied as NavigateCommandsTea: the
 corpus/browser/tea/NavigateCommandsLeave | passes; merged into inline/NavigateCommandsLeave, which holds this page's source | moved corpus/browser/inline/NavigateCommandsLeave
 corpus/browser/tea/NavigateErrors | passes; merged into inline/NavigateErrors, which holds this page's source | moved corpus/browser/inline/NavigateErrors
 corpus/browser/tea/NavigateFragment | passes; merged into inline/NavigateFragment, which holds this page's source | moved corpus/browser/inline/NavigateFragment
-corpus/browser/tea/NavigatePush | differs (judged one by one) | blocked C2
+corpus/browser/tea/NavigatePush | differs; judged by C2 (a), a decided rule: `onUrlChange`'s value is sent while the push runs (browser-inline.md §3, *Where browser-inline differs*), so each `changed to` line precedes its `push … ok`; the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/NavigatePush
 corpus/browser/tea/NestedFor | form-only difference; merged into inline/NestedFor, which holds this page's source | moved corpus/browser/inline/NestedFor
 corpus/browser/tea/NestedPageKeys | refused (G1 markup values) | blocked A1
 corpus/browser/tea/NestedPrograms | refused (G4 several programs) | blocked C3
-corpus/browser/tea/NoOpEdits | differs (judged one by one) | blocked C2
+corpus/browser/tea/NoOpEdits | differs; judged by C2 (a), a decided rule: no row is skipped because its item is the same object: every row runs on a write of what the For reads (CLAUDE.md rule 8, browser-inline.md §9 amended 2026-11-23); the inline page of the same source holds this transcript | moved corpus/browser/inline/NoOpEdits
 corpus/browser/tea/NullaryHelperSkip | form-only difference; merged into inline/NullaryHelperSkip, which holds this page's source | moved corpus/browser/inline/NullaryHelperSkip
 corpus/browser/tea/NullaryMethods | passes; merged into inline/NullaryMethods, which holds this page's source | moved corpus/browser/inline/NullaryMethods
 corpus/browser/tea/OpaquePageKeys | refused (G1 markup values) | blocked A1
@@ -479,10 +479,10 @@ corpus/browser/tea/ProgressValue | passes; merged into inline/ProgressValue, whi
 corpus/browser/tea/QueuedListSnapshot | form-only difference; merged into inline/QueuedListSnapshot, which holds this page's source | moved corpus/browser/inline/QueuedListSnapshot
 corpus/browser/tea/RaceTwoServices | passes; merged into inline/RaceTwoServices, which holds this page's source | moved corpus/browser/inline/RaceTwoServices
 corpus/browser/tea/RandomValues | form-only difference; merged into inline/RandomValues, which holds this page's source | moved corpus/browser/inline/RandomValues
-corpus/browser/tea/ReconcileMoves | differs (judged one by one) | blocked C2
+corpus/browser/tea/ReconcileMoves | differs; judged by C2 (a), a decided rule: move order is not kept, only content and keyed identity (plans/direct-rewrite.md §8), so the focused row keeps its node and its focus; the inline page of the same source holds this transcript | moved corpus/browser/inline/ReconcileMoves
 corpus/browser/tea/RecordMessagePath | passes; merged into inline/RecordMessagePath, which holds this page's source | moved corpus/browser/inline/RecordMessagePath
 corpus/browser/tea/RecordUpdateCompare | form-only difference; merged into inline/RecordUpdateCompare, which holds this page's source | moved corpus/browser/inline/RecordUpdateCompare
-corpus/browser/tea/ReentrantSend | differs (judged one by one) | blocked C2
+corpus/browser/tea/ReentrantSend | differs; judged by C2 (a), a decided rule: `view`'s statement runs at the mount and in passes that write what it reads (browser-inline.md §8.2, amended 2026-11-23), and after-render work runs in the dispatch, its send queued (§4, §6); the inline page of the same source holds this transcript | moved corpus/browser/inline/ReentrantSend
 corpus/browser/tea/RekeyNaN | passes; merged into inline/RekeyNaN, which holds this page's source | moved corpus/browser/inline/RekeyNaN
 corpus/browser/tea/RemoveFocusedRow | form-only difference; merged into inline/RemoveFocusedRow, which holds this page's source | moved corpus/browser/inline/RemoveFocusedRow
 corpus/browser/tea/RenderedSends | passes; merged into inline/RenderedSends, which holds this page's source | moved corpus/browser/inline/RenderedSends
@@ -501,12 +501,12 @@ corpus/browser/tea/RowMountOrder | passes; merged into inline/RowMountOrder, whi
 corpus/browser/tea/RowMountOrderTake | passes; merged into inline/RowMountOrderTake, which holds this page's source | moved corpus/browser/inline/RowMountOrderTake
 corpus/browser/tea/RowReadsList | passes; merged into inline/RowReadsList, which holds this page's source | moved corpus/browser/inline/RowReadsList
 corpus/browser/tea/SelectAndRemove | passes; merged into inline/SelectAndRemove, which holds this page's source | moved corpus/browser/inline/SelectAndRemove
-corpus/browser/tea/Selector | differs (judged one by one) | blocked C2
+corpus/browser/tea/Selector | differs; judged by C2 (a), a decided rule: no row is skipped on an identity or selector compare: a row runs when the write set names what it reads (CLAUDE.md rule 8, browser-inline.md §9 amended 2026-11-23); the inline page of the same source holds this transcript | moved corpus/browser/inline/Selector
 corpus/browser/tea/SendBeforeNever | passes; merged into inline/SendBeforeNever, which holds this page's source | moved corpus/browser/inline/SendBeforeNever
 corpus/browser/tea/SendStatements | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/tea/SettlesManyFibers | passes; merged into inline/SettlesManyFibers, which holds this page's source | moved corpus/browser/inline/SettlesManyFibers
 corpus/browser/tea/SharedSite | form-only difference; merged into inline/SharedSite, which holds this page's source | moved corpus/browser/inline/SharedSite
-corpus/browser/tea/ShowAndBranches | differs (judged one by one) | blocked C2
+corpus/browser/tea/ShowAndBranches | differs; judged by C2 (b), a defect of browser-inline, #2530: a `Show` keyed by identity keeps its body after an in-place write of the record; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/ShowValueArms | passes; merged into inline/ShowValueArms, which holds this page's source | moved corpus/browser/inline/ShowValueArms
 corpus/browser/tea/SleepBeyondTimerLimit | passes; merged into inline/SleepBeyondTimerLimit, which holds this page's source | moved corpus/browser/inline/SleepBeyondTimerLimit
 corpus/browser/tea/StatefulNested | refused (G1 markup values) | blocked A1
@@ -515,16 +515,16 @@ corpus/browser/tea/StopInRow | own platform, not run (layered on browser-tea or 
 corpus/browser/tea/StorageBasics | passes; merged into inline/StorageBasics, which holds this page's source | moved corpus/browser/inline/StorageBasics
 corpus/browser/tea/StorageFaults | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/tea/StoredBranchPlacement | refused (ownership: v1, records in place) | blocked C3
-corpus/browser/tea/SubmitFromWrite | differs (judged one by one) | blocked C2
+corpus/browser/tea/SubmitFromWrite | differs; judged by C2 (a), a decided rule: the form's message is read at the event (browser-direct.md §15 Q1, decided in §16); one text node per element, an empty text hole is no node; the inline page of the same source holds this transcript | moved corpus/browser/inline/SubmitFromWrite
 corpus/browser/tea/SubscriptionCapturedLet | passes; merged into inline/SubscriptionCapturedLet, which holds this page's source | moved corpus/browser/inline/SubscriptionCapturedLet
 corpus/browser/tea/SubscriptionTapAppend | refused (G5 For shapes) | blocked A5
 corpus/browser/tea/SubscriptionTapFold | passes; merged into inline/SubscriptionTapFold, which holds this page's source | moved corpus/browser/inline/SubscriptionTapFold
 corpus/browser/tea/SvgRoot | refused (G4 several programs) | blocked C3
 corpus/browser/tea/SvgRows | refused (G3 SVG) | blocked A4
 corpus/browser/tea/SwapAndShow | passes; merged into inline/SwapAndShow, which holds this page's source | moved corpus/browser/inline/SwapAndShow
-corpus/browser/tea/SyncCommandOrder | differs (judged one by one) | blocked C2
+corpus/browser/tea/SyncCommandOrder | differs; judged by C2 (a), a decided rule: a body that never waits runs in the dispatch, one that waits at the scheduler's next turn, and sends are queued behind the running dispatch (browser-inline.md §4, §6); `view`'s `Log.info` runs once (§8.2); the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/SyncCommandOrder
 corpus/browser/tea/SyncKeyedPolicies | refused (G7 write-set and lowering limits) | blocked A7
-corpus/browser/tea/SyncSpawnOwned | differs (judged one by one) | blocked C2
+corpus/browser/tea/SyncSpawnOwned | differs; judged by C2 (b), a defect of browser-inline, #2677: a fiberless body's spawned child is not cancelled when the body returns; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/TemplateCalls | refused (G2 components and Html.map) | blocked A3
 corpus/browser/tea/TemplateChildren | refused (G2 components and Html.map) | blocked A3
 corpus/browser/tea/TemplateChoices | refused (G1 markup values) | blocked A1
@@ -549,13 +549,13 @@ corpus/browser/tea/TimerTurn | passes; merged into inline/TimerTurn, which holds
 corpus/browser/tea/TodoMVC | form-only difference (transcript only; parity net off) | blocked B7
 corpus/browser/tea/TodoPage | form-only difference (transcript only; parity net off) | moved corpus/browser/inline/TodoPage
 corpus/browser/tea/TodoRouting | passes; merged into inline/TodoRouting, which holds this page's source | moved corpus/browser/inline/TodoRouting
-corpus/browser/tea/TrustedTurn | differs (judged one by one) | blocked C2
+corpus/browser/tea/TrustedTurn | differs; judged by C2 (a), a decided rule: no render loop: each message writes the page as its handler runs, so the hole logs once per message (browser-direct.md §15 Q2, decided in §16; browser-inline.md §8.3, the write pass); the inline page of the same source holds this transcript | moved corpus/browser/inline/TrustedTurn
 corpus/browser/tea/TupleKeyRestart | passes; merged into inline/TupleKeyRestart, which holds this page's source | moved corpus/browser/inline/TupleKeyRestart
 corpus/browser/tea/TwoPrograms | refused (G4 several programs) | blocked C3
 corpus/browser/tea/TypedInput | passes; merged into inline/TypedInput, which holds this page's source | moved corpus/browser/inline/TypedInput
 corpus/browser/tea/TypedKeys | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/tea/UnitHoles | refused (G1 markup values) | blocked A1
-corpus/browser/tea/UpdateBracketAfterBodyEnds | differs (judged one by one) | blocked C2
+corpus/browser/tea/UpdateBracketAfterBodyEnds | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/UrlAddress | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/tea/ValueBlurOnRemoval | refused (G1 markup values) | blocked A1
 corpus/browser/tea/ValueCommands | passes; merged into inline/ValueCommands, which holds this page's source | moved corpus/browser/inline/ValueCommands
