@@ -2365,6 +2365,82 @@ payload once, folding the binding into its use is the release optimiser's (`back
 which `on` reads through the extractor it is handed (§8.3): `a=>{b.a=a;p(d[0])}`, with `t` the
 last argument of `on`.
 
+*Amended 2026-12-10 (#2788, slice A3 of `plans/966-port.md`): **components**.* Elm's model is
+`Html.map` and nested TEA: a module with a model, messages, an `update` and a `view`, its `view`
+shown wherever the page calls it. Solid's model (rule 8, Solid by default) is a component whose
+template its own module compiles once and clones at each place it is used, its props evaluated
+where it is called (dom-expressions' `template` and `createComponent`). Until now another module's
+markup was written only as pieces, for one place, and every other shape of it was a limit of the
+compiler. Now:
+
+- **A component.** Another module's markup root that the pieces pre-pass (`Emit.findViewPieces`)
+  finds shown at more than one place, or that holds what its pieces do not write — a `For`, a
+  `Show`, a component, a hole whose value is a `Maybe` or a list of markup, or markup another
+  module's function makes (`Html.map`, `Html.text`, a third module's view) — or whose function
+  the program hands an argument that is neither a path of the model nor a constant
+  (`heldArguments`, the case `RootComputedArg/` refused), is a **component**: it is not written as
+  pieces, its declaration stays code (`Emit.markConsumed` does not consume it), and its root is a
+  markup value of its own module's kind (§8.2, *A markup value at run time*). Each hole that shows
+  it is a value hole, in the hole's read set, its call evaluated there; each place is an instance
+  of its own, made by the kind's `m` and written by its `s`, so two places share nothing but the
+  kind, and two instances over one model show the same values because each reads the model. Its
+  events go through the dispatcher with the message the instance's `s` last kept, under the
+  `Html.map`s around the call (`valueMap`), so a message reaches the `update` of the instance that
+  sent it. A root shown at one place, with none of the above, is still written as pieces: they are
+  the faster form, and a component pays a value hole's costs (below).
+- **A component node** (`<Card title={…} />`, `language.md` §11.8) of the page's markup, a row's
+  or a branch arm's is a value hole whose value is the component's call (`cx.componentCall`), its
+  props evaluated where the node stands, in `language.md` §6's order. Children written between
+  its tags that are one element are a block of a kind of their own, made where the call is and
+  handed to the component as its `children`; one hole is that hole's value; one text is
+  `Html.text`. A component node in a block's markup, children of more than one node (a fragment
+  held as a value, the same limit as §8.2's), and one inside a control whose value changes stay
+  limits of the compiler, class 1.
+- **A `For` in a block's markup** — a component's rows — is written by the block's `s`: `forRows`
+  over the list the block holds, each row's `make` handed the dispatcher the instance keeps as its
+  `d` (only a kind whose markup holds a `For` keeps one), each row's `set` evaluating the row's
+  values as §9's rows do. A `For` there whose rows are markup values or branches, or that has a
+  `fallback`, stays class 1.
+- **A value hole is written back by the messages the dispatcher hands a handler** (*amending
+  §8.2, *Events and controls**). A block's events go through the dispatcher, so a control a block
+  shows is written back after any message it sends, as before; a listener of the page's own markup
+  cannot edit a control a block shows, so its handler runs only its key's pass. Before, every
+  key's handler ran every value hole, and a component whose function logs logged at every message
+  (`browser/tea/VerifyQuietComponent`).
+- **A constructor is pure and total** (*amending §8.2, *Evaluation order**, #2686): a constructor
+  alone (`Inc`) or applied to values that are (`Go 1`) is classified as a literal is
+  (`Lowerer.instSafeMode`), so a view helper's argument that is one keeps nothing for the handler,
+  and in another module's markup it is not refused (`browser/inline/PieceHelperCtor`).
+- **`Html.map` in a branch's arm** (#2869): a hole of an arm's markup whose value is markup under
+  `Html.map` is a value hole of the arm, as at the page's own hole (`Page.helper`), not a branch
+  region; `view model = box model` with `Html.map` in `box`'s markup builds
+  (`browser/inline/MapInViewHelper`).
+- **Measured** (rule 8): a component is A1's markup value and nothing new at run time: the same
+  block, kind, `valueSlot`, `valueShown` and `forRows`, measured against Solid 2 in §8.2
+  (*Measured*), so no runtime function was added and no new shape needs a new measurement. Its
+  template is parsed once, cloned once per instance, and each pass of its read set calls the
+  function and runs the kind's `s`, every write compared with the page. What it costs over pieces
+  is the dispatcher (a page with a value hole has one) and the call per pass, so a root shown at
+  one place with none of the shapes above stays pieces. No `emit/` golden moved.
+- **Pages.** Moved from `browser/tea/` and `browser/dom/` (`browser/ported.txt`), each with the old
+  page's transcript but for form: `MapLambda`, `CountersOneModule`, `Events`, `GroupedReadsDom`,
+  `SkippedCallsLive`, `SvgDrawing`, `TemplateCalls`, `TemplateChildren`, `TemplateClock`,
+  `TemplateClockRows`, `TemplateOwnedRows`, `TemplateControlLists`, `ValuePath`,
+  `VerifyQuietComponent`. New, each with `browser-tea`'s transcript of the same source but for form:
+  `ComponentPlaces` (two instances over two models and a third over the first's model, a
+  controlled input and a `For` in the component), `PieceHelperCtor`, `MapInViewHelper`, and the
+  withdrawn `build/bad/inline/` fixtures that build now, each a page of its name with steps:
+  `PieceTwice`, `ForInPiece`, `PieceInPiece`, `RowComponent`, `RootComputedArg` (without their
+  `Browser.mountAt`, since a page has no `#root`). `browser/tea/Counters` builds and waits for C3
+  (its steps use `flush`); `Blocks` stops at children of several nodes. `browser/inline/HelperSkip`
+  and `HelperSkipDom` log fewer lines than before, closer to `browser-tea`'s: a listener of the
+  page's own markup no longer runs their value holes.
+- **Not done here**: a handler of another module's markup that reads a `let` of its `view`, or sits
+  in a view helper's call with an argument not proved pure and total (`PieceEventLet/`,
+  `PieceEventHelperArg/`, #2688), stays class 4: the pre-pass cannot see either, so such a root is
+  still pieces. A constructor applied to values in another module's markup still goes through the
+  dispatcher (#2687).
+
 ### 8.5 Per-path passes
 
 A key's write set joins what every path through its arm writes (`write-sets.md` §4.4): a host
@@ -2505,6 +2581,13 @@ part of the message the arm never binds: the eager read hoisted to the closure's
 their headers name. `ListenerOrder` builds, and its page is not copied: it pins `browser-tea`'s
 queueing of a listener's value, and its `flush` step needs a runtime export this platform does
 not have. `ArmWideWrapper` builds and moved from `build/bad/inline/` to `browser/inline/`.
+
+*Amended 2026-12-10 (§8.4, *components*, #2788):* the rows *another module's markup shown at more than one
+place* (`PieceTwice/`) and *a component in a `For` row* (`RowComponent/`) are withdrawn, and so
+are the class-1 refusals of a `For`, markup held as a value, or a component in another module's
+markup (`ForInPiece/`, `PieceInPiece/`) and the class-4 refusal of an argument that is neither a
+path of the model nor a constant (`RootComputedArg/`): each such root is a component (§8.4, the
+amendment of this date).
 
 ### 8.8 Release
 
