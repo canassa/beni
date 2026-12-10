@@ -892,6 +892,13 @@ pub fn rewritesFn(c: *const Contract) bool {
 /// the methods it calls through the parts of the type can do.
 pub const DerivedFact = struct { type: u32, kind: u8, effect: Effect };
 
+/// The order of a module's derived facts: by type, then by method
+/// (`derivedFact` searches it). The types are a session's ids, so a block
+/// read in another session is put in this order again (`Block.read`).
+pub fn derivedBefore(_: void, x: DerivedFact, y: DerivedFact) bool {
+    return x.type < y.type or (x.type == y.type and x.kind < y.kind);
+}
+
 /// The first fact of `p` for derived method `kind` of type `ty`, or null.
 pub fn derivedFact(p: *const Published, ty: u32, kind: u8) ?Effect {
     var lo: usize = 0;
@@ -914,11 +921,7 @@ pub fn publish(gpa: Allocator, loc: *const Loc.Table, contracts: []const ?*const
     // Sorted by type and method, so that an importer finds a fact in
     // logarithmic time (`derivedFact`); the sort is stable.
     const facts = try a.dupe(DerivedFact, derived);
-    std.mem.sort(DerivedFact, facts, {}, struct {
-        fn lt(_: void, x: DerivedFact, y: DerivedFact) bool {
-            return x.type < y.type or (x.type == y.type and x.kind < y.kind);
-        }
-    }.lt);
+    std.mem.sort(DerivedFact, facts, {}, derivedBefore);
     p.derived = facts;
     p.js = try a.dupe(bool, js);
     p.layouts = try a.alloc(?[]const ExEntry, loc.layouts.items.len);

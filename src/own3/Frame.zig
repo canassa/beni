@@ -306,6 +306,11 @@ const FnDraft = struct {
     layouts: []const u32,
     off: []const u32,
     supply: []std.ArrayList(Src),
+    /// Every atom the frame hands the function, by its slot. A `fresh`
+    /// source of the supply is named from them at `finish`, with every
+    /// escape of the whole body (`supplyOf`, kernel §4.2): `supply` keeps
+    /// the other sources, and its `fresh` ones only as the walk first saw them.
+    given: std.ArrayList(Given) = .empty,
     free: []bool,
     called: bool = false,
     lost: bool = false,
@@ -334,6 +339,11 @@ const FnDraft = struct {
     /// holder (`flowOwn`), whatever that holder does with it.
     handed: bool = false,
 };
+
+/// An atom the frame hands a function parameter at slot `slot` of its draft.
+const Given = struct { slot: u32, atom: Atom };
+/// An atom a send hands the runtime, and the construction `base` it gives up.
+const Sent = struct { base: u32, atom: Atom };
 
 /// The call or the mention at which a function value flows: where a demand
 /// and a refusal are, and the operands that a demand is judged against.
@@ -520,9 +530,23 @@ is_lambda: bool,
 code_inst: u32,
 /// The body the frame walks (`walkBody`), for the hoist test (`hoistRow`).
 body_root: u32 = none,
-/// The parent of each instruction of the body, made when a hoist is first asked for.
+/// The parent of each instruction of the body, made when a hoist is first
+/// asked for: a column of the declaration's own instructions, from `col_lo`
+/// (`parentOf`). Each frame that asks makes one, so it is not as long as
+/// the module (#2769).
 parents: []u32 = &.{},
 parents_made: bool = false,
+/// The instruction of the first entry of `parents` and of `places`.
+col_lo: u32 = 0,
+/// The first place of each instruction of the body among the operands of
+/// its parent, made with `parents` (`ensureParents`) and as long as it, and
+/// no item that the walk holds (`quiet_parts`).
+places: []u32 = &.{},
+/// Safe builds: the answers of `runsBefore` that were found again by the
+/// scan of the operands that the column replaces.
+runs_before_checked: u32 = 0,
+/// Safe builds: the same for the answers of `boundBefore`.
+bound_before_checked: u32 = 0,
 own_params: u32 = 0,
 depth: u32 = 0,
 failed: bool = false,
@@ -580,6 +604,11 @@ binding_now: u32 = none,
 whole_locals: ?[]const u32 = null,
 codes: std.ArrayList(Code) = .empty,
 drafts: std.ArrayList(FnDraft) = .empty,
+/// Each atom a send hands the runtime, with the construction it gives up
+/// (`supplyAtomsSend`): `finish` asks again, with every escape of the
+/// body, whether each is a cell this function made and let go nowhere
+/// (`sendsBuilt`, kernel §4.2, §6.13 *A message a command builds*).
+sent: std.ArrayList(Sent) = .empty,
 answers: std.ArrayList(Answer) = .empty,
 /// While a supply is judged: the answer root that does not count as a holder.
 skip_answer: u32 = none,
@@ -652,8 +681,12 @@ other_slot: u32 = none,
 apart_checked: u32 = 0,
 /// Safe builds: the steps of `runsReach` that `checkRunsOld` made again.
 runs_old_checked: u32 = 0,
-/// Safe builds: the pairs that `checkUseSettled` tested again.
+/// Safe builds: the pairs that `checkUseSettled` tested again, and the
+/// settled pairs of the write in judgement.
 settled_checked: u32 = 0,
+settled_seen: u32 = 0,
+/// Safe builds: the tests of a part's runs that `checkPartRuns` found again.
+part_runs_checked: u32 = 0,
 /// A walk of values met a function value or a value of no claim since this
 /// was last set false (`leaves`): what such a value holds can grow while
 /// the frame is walked, so `otherLeaves` keeps no read that met one.
@@ -2599,21 +2632,7 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
 fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
     const r = f.roots.items[root];
     const p = f.m.loc.paths.items[path];
-    // Each target compared is work (kernel §8), and so is each climb of a
-    // path and each entry of the part scanned; past the budget it reaches.
-    // The write in judgement, indexed: only its atoms of this root (`w_ix`).
-    const indexed = f.wIndexed(w);
-    const targets = if (indexed) f.w_ix.ofRoot(root) else w;
-    if (f.charge(if (indexed) @min(Loc.lookup_units + targets.len, w.len) else w.len)) return true;
-    for (targets) |x| {
-        if (x.root != root) continue;
-        if (f.pathPrefix(path, x.path)) return true;
-        if (f.pathPrefix(x.path, path)) {
-            // The target's location must be at or below this part.
-            if (f.charge(p.to_root.len)) return true;
-            for (p.to_root) |re| if (re == x.e) return true;
-        }
-    }
+    if (f.rootDirect(root, path, w)) return true;
     switch (r.kind) {
         .local => {
             const len = f.m.loc.layouts.items[r.layout].len;
@@ -2641,6 +2660,30 @@ fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
             if (root != f.skip_answer and f.atomsReach(f.answers.items[r.ent].base.items, w)) return true;
         },
         .outside, .param, .capture, .fresh, .decoded => {},
+    }
+    return false;
+}
+
+/// The first test of `rootReach`: whether a written atom of root `root` is
+/// at the part at `path`, above it or below it. What is left of `rootReach`
+/// after it is the runs of a root that the frame made and the base of an
+/// answer; for each other root it is the whole test (`useSettled`).
+fn rootDirect(f: *Frame, root: u32, path: u32, w: []const Atom) bool {
+    const p = f.m.loc.paths.items[path];
+    // Each target compared is work (kernel §8), and so is each climb of a
+    // path and each entry of the part scanned; past the budget it reaches.
+    // The write in judgement, indexed: only its atoms of this root (`w_ix`).
+    const indexed = f.wIndexed(w);
+    const targets = if (indexed) f.w_ix.ofRoot(root) else w;
+    if (f.charge(if (indexed) @min(Loc.lookup_units + targets.len, w.len) else w.len)) return true;
+    for (targets) |x| {
+        if (x.root != root) continue;
+        if (f.pathPrefix(path, x.path)) return true;
+        if (f.pathPrefix(x.path, path)) {
+            // The target's location must be at or below this part.
+            if (f.charge(p.to_root.len)) return true;
+            for (p.to_root) |re| if (re == x.e) return true;
+        }
     }
     return false;
 }
@@ -2718,6 +2761,35 @@ fn runsReach(f: *Frame, root: u32, p: Loc.Path, re: RunEntries, w: []const Atom,
     if (!made and re.known == re.ents.len and re.low > 1 and !f.judge_probe and (f.judge_at == none or f.judge_at <= re.low - 2)) {
         f.checkRunsOld(root, re);
         return f.charge(1);
+    }
+    // A part with fewer locations than the root has runs (kernel §8, *A
+    // read of a part of a root tests the runs of the part's own entries*):
+    // the entries that the part names are tested by its map, in the order
+    // of the root's layout, and the list of the root's runs is not scanned.
+    // They are the entries of the list that are below the part, in the same
+    // order, so the first that reaches is the one that the scan finds. The
+    // map and its order are 2 units for each location of the part: fewer
+    // than the scan of the list and the marks of the part cost.
+    if (!made and p.depth != 0 and p.to_root.len < re.ents.len) part: {
+        for (p.to_root) |x| if (x == none) break :part;
+        if (f.charge(2 * p.to_root.len)) return true;
+        const own = try f.gpa.dupe(u32, p.to_root);
+        defer f.gpa.free(own);
+        std.mem.sort(u32, own, {}, std.sort.asc(u32));
+        try f.checkPartRuns(root, p, re, own);
+        var last: u32 = none;
+        for (own) |i| {
+            if (i == last) continue;
+            last = i;
+            const ent = f.rents.items[r.ent + i];
+            switch (ent.kind) {
+                .own, .taken => continue,
+                .alias, .derived, .version => {},
+            }
+            if (ent.len == 0) continue;
+            if (try f.runReaches(root, i, ent, w)) return true;
+        }
+        return false;
     }
     // The list costs what the scan of every entry cost, where it was made
     // (`runEntries`), and its own entries after.
@@ -3444,57 +3516,125 @@ fn readBy(f: *Frame, v: Val, point: u32, sig: u32, flags: []const u8) Error!void
     try f.readCapsNow(now, point);
 }
 
-/// Whether what is known of the root that the later read `u` reads says
-/// that it reaches no cell of the write `ws` in judgement, with no walk
-/// (kernel §8, *A later read that its root's facts settle*): null where it
-/// does not say, true past the budget. `u` reads the whole of a part of one
-/// root (`rootReach`); the write has no atom of that root; and the root has
-/// no runs to test: it is not one that the frame made, or its list of runs
-/// is made and each of them is an old name for the write (`RunEntries.low`,
-/// as in `runsReach`). Then `useReaches` says no. The pair costs the scan of
-/// the write that `rootReach` counts and one unit, in place of two steps,
-/// that scan and a unit.
-fn useSettled(f: *Frame, u: Read, ws: []const Atom) ?bool {
-    if (!u.all) return null;
+/// What `useSettled` says of a pair of a write and a later read.
+const Settled = enum {
+    /// Nothing: the pair is a step, and `useReaches` walks.
+    no,
+    /// The read reaches no cell of the write.
+    apart,
+    /// The read reaches a cell of the write.
+    reaches,
+    /// Past the budget.
+    over,
+};
+
+/// The units of a pair of a write and a later read that `useSettled`
+/// settles by a test of the write's atoms of the read's root, beside what
+/// that test counts (kernel §8). A measure against `Check.module_cap`,
+/// which is sized for about 1.6 s of work on the gates' compiler: a module
+/// that spends the cap on such pairs took 1.8 to 1.9 s there with 8 units
+/// for a pair, and takes 1.4 to 1.5 s with 12. Such a pair was 64 units and
+/// more before it was settled.
+const settled_pair_units = 12;
+
+/// The units of each entry of a masked read that `useSettled` tests,
+/// beside what the test counts (kernel §8): a measure, as
+/// `settled_pair_units` is. A module of functions that each hand a record
+/// of 1 000 read fields to a reader 25 times after some pushes spends the
+/// module's cap on such entries: 1.8 s on the gates' compiler with 4 units
+/// for an entry, 1.6 s with 6, and 1.3 s with 8, about what the cap takes
+/// for the pairs of a read whole. The walk counted a step for each entry.
+const settled_entry_units = 8;
+
+/// What a settled pair that reaches counts more, so that it counts what the
+/// walk of it did (kernel §8): a step for the pair, and a step for the walk
+/// of a read whole or for each of the `entries` of a masked read that were
+/// tested. The read is then read first or the write is refused (`hoistRow`),
+/// and nothing counts that work but the steps of the pair (#2762).
+fn settledReachUnits(entries: usize) u64 {
+    if (entries == 0) return 2 * Check.call_units - settled_pair_units;
+    return (Check.call_units - settled_pair_units) + entries * (Check.call_units - settled_entry_units);
+}
+
+/// Whether the later read `u` reaches a cell of the write `ws` in
+/// judgement, where that is known with no walk (kernel §8, *A later read
+/// that its root's facts settle*). `u` reads a part of one root, and the
+/// root has no run to test: it is not one that the frame made (and no
+/// answer, which holds its base too), or, for a read of the whole part, its
+/// list of runs is made and each of them is an old name for the write
+/// (`RunEntries.low`, as in `runsReach`). Then the first test of
+/// `rootReach` (`rootDirect`), or the test of each entry of a masked read
+/// (`entryReaches`), is the whole answer of `useReaches`. The pair costs
+/// those tests, as `useReaches` counts them, and `settled_pair_units`, in
+/// place of a step for the pair and one for each walk or entry. A read of
+/// the whole part against a write with no atom of its root costs the scan
+/// of the write and one unit, as it did before a write with such an atom
+/// was settled too. So no pair costs more than it did.
+fn useSettled(f: *Frame, u: Read, ws: []const Atom) Error!Settled {
     const n = f.nodes.items[u.val];
-    if (n.tag != .ref or n.pos != none) return null;
+    if (n.tag != .ref or n.pos != none) return .no;
     const root = n.a;
     switch (f.roots.items[root].kind) {
         // What the function was handed can be in its answer (`rootReach`).
-        .answer => return null,
+        .answer => return .no,
         .outside, .param, .capture, .fresh, .decoded => {},
         .local => {
-            if (root >= f.run_ents.items.len) return null;
-            const re = f.run_ents.items[root] orelse return null;
+            // The entries of a masked read of such a root have runs of their own.
+            if (!u.all) return .no;
+            if (root >= f.run_ents.items.len) return .no;
+            const re = f.run_ents.items[root] orelse return .no;
             const old = re.known == re.ents.len and re.low > 1 and !f.judge_probe and (f.judge_at == none or f.judge_at <= re.low - 2);
-            if (re.ents.len != 0 and !old) return null;
+            if (re.ents.len != 0 and !old) return .no;
         },
     }
-    const indexed = f.wIndexed(ws);
-    if (indexed) {
-        if (f.w_ix.ofRoot(root).len != 0) return null;
-    } else for (ws) |x| {
-        if (x.root == root) return null;
+    if (u.all) {
+        // A write with no atom of the root: the scan of the write says so,
+        // and the pair is that scan and one unit, as before #2534.
+        const indexed = f.wIndexed(ws);
+        const has = if (indexed) f.w_ix.ofRoot(root).len != 0 else for (ws) |x| {
+            if (x.root == root) break true;
+        } else false;
+        if (!has) return if (f.charge(1 + if (indexed) @min(Loc.lookup_units, ws.len) else ws.len)) .over else .apart;
+        if (f.charge(settled_pair_units)) return .over;
+        if (f.rootDirect(root, n.b, ws)) return if (f.charge(settledReachUnits(0))) .over else .reaches;
+        return .apart;
     }
-    return f.charge(1 + if (indexed) @min(Loc.lookup_units, ws.len) else ws.len);
+    if (f.charge(settled_pair_units)) return .over;
+    for (0..u.nmask) |i| {
+        if (f.charge(settled_entry_units)) return .over;
+        if (try f.entryReaches(root, n.b, f.lists.items[u.mask + i], ws)) return if (f.charge(settledReachUnits(i + 1))) .over else .reaches;
+    }
+    return .apart;
 }
 
-/// The pairs of one frame that a safe build tests again after `useSettled`
+/// The pairs of one frame that a safe build walks again after `useSettled`
 /// settled them (`checkUseSettled`).
-const settled_checks_max = 64;
+const settled_checks_max = 1024;
 
-/// In safe builds: a later read that `useSettled` settled reaches no cell
-/// of the write by the walk that it was spared (kernel §9), for the first
-/// `settled_checks_max` such pairs of a frame. The check counts no work; one
-/// that passed the budget tested nothing.
-fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom) Error!void {
-    if (!safety or f.m.steps_over or f.settled_checked >= settled_checks_max) return;
+/// In safe builds: `useSettled` said of a later read what the walk that the
+/// pair was spared says (`useReaches`; kernel §9): each pair that it said
+/// reaches, and of the others the first 2 settled pairs of each write and
+/// each 64th after them, up to `settled_checks_max` for a frame. And the
+/// pair counted no more units (`spent`) than a step and that walk count,
+/// and the same where it reaches: no pair costs more than it did, and one
+/// that reaches costs what it did. The check counts no work; one that
+/// passed the budget tested nothing.
+fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom, said: bool, spent: u64) Error!void {
+    if (!safety or f.m.steps_over) return;
+    f.settled_seen += 1;
+    if (!said and f.settled_seen > 2 and f.settled_seen % 64 != 0) return;
+    if (f.settled_checked >= settled_checks_max) return;
     f.settled_checked += 1;
     const q = f.quiet();
     defer f.loud(q);
+    const before = f.m.steps;
     const reaches = try f.useReaches(u, ws);
     if (f.m.steps_over) return;
-    if (reaches) std.debug.panic("own3: a later read that its root's facts settled reaches the write (kernel §8)", .{});
+    if (reaches != said) std.debug.panic("own3: a later read that its root's facts settled ({}) is not what the walk says ({}) (kernel §8)", .{ said, reaches });
+    // The step of the pair, and what its walk counted: no settled pair
+    // counts more, and one that reaches counts the same.
+    const walked = Check.call_units + (f.m.steps - before);
+    if (spent > walked or (said and spent != walked)) std.debug.panic("own3: a settled pair of a write and a later read counted {d} units, and its walk counts {d} (reaches: {}; kernel §8)", .{ spent, walked, said });
 }
 
 fn useReaches(f: *Frame, u: Read, ws: []const Atom) Error!bool {
@@ -3521,8 +3661,14 @@ fn useReaches(f: *Frame, u: Read, ws: []const Atom) Error!bool {
 /// `leavesOwnWalk` of a `ref` and `rootLeaves` make, tested where they are.
 /// The `via` that a copy sets is not read by `atomsReach`.
 fn refReaches(f: *Frame, root: u32, path: u32, k: u32, w: []const Atom) Error!bool {
-    // The step that `leaves` counts, and the entry it maps (kernel §8).
-    if (f.tick() or f.charge(1)) return true;
+    // The step that `leaves` counts (kernel §8).
+    if (f.tick()) return true;
+    return f.entryReaches(root, path, k, w);
+}
+
+/// `refReaches` with no step: the entry that the part maps, and its test.
+fn entryReaches(f: *Frame, root: u32, path: u32, k: u32, w: []const Atom) Error!bool {
+    if (f.charge(1)) return true;
     const re = f.m.loc.paths.items[path].to_root[k];
     // A location the root's layout does not name: it can hold any cell of
     // the root, so it reaches (research report 148).
@@ -3581,6 +3727,52 @@ fn noteRunOld(f: *Frame, root: u32, old: u32) void {
         re.known += 1;
         re.low = if (old == 1 or re.low == 1) 1 else if (re.low == 0) old else @min(re.low, old);
     }
+}
+
+/// The tests of a part's runs whose entries a safe build finds again by
+/// the scan of the root's list (`checkPartRuns`).
+const part_runs_checks_max = 64;
+
+/// In safe builds: the entries of `own` (the part's map, in order) that
+/// bear a run are the entries of the root's list of runs `re` that the scan
+/// of the list tests for the part at path `p` (`entriesBelow`, the marks
+/// that the rule replaces; no marks reads every entry), in the same order
+/// (kernel §9), for the first `part_runs_checks_max` such tests of a frame.
+/// The check tests no run and counts no work.
+fn checkPartRuns(f: *Frame, root: u32, p: Loc.Path, re: RunEntries, own: []const u32) Error!void {
+    if (!safety or f.m.steps_over or f.part_runs_checked >= part_runs_checks_max) return;
+    f.part_runs_checked += 1;
+    const r = f.roots.items[root];
+    const q = f.quiet();
+    defer f.loud(q);
+    var below: std.DynamicBitSetUnmanaged = .{};
+    defer below.deinit(f.gpa);
+    if (try f.entriesBelow(p, f.m.loc.layouts.items[r.layout].len, &below)) return;
+    var at: usize = 0;
+    var last: u32 = none;
+    var same = true;
+    for (re.ents) |i| {
+        if (below.bit_length != 0 and !below.isSet(i)) continue;
+        // The next entry of `own` that bears a run.
+        const found = while (at < own.len) {
+            const x = own[at];
+            at += 1;
+            if (x == last) continue;
+            last = x;
+            const ent = f.rents.items[r.ent + x];
+            const bears = ent.len != 0 and (ent.kind == .alias or ent.kind == .derived or ent.kind == .version);
+            if (bears) break x;
+        } else none;
+        if (found != i) same = false;
+    }
+    while (at < own.len) : (at += 1) {
+        const x = own[at];
+        if (x == last) continue;
+        last = x;
+        const ent = f.rents.items[r.ent + x];
+        if (ent.len != 0 and (ent.kind == .alias or ent.kind == .derived or ent.kind == .version)) same = false;
+    }
+    if (!same) std.debug.panic("own3: the runs of a part by its map are not the runs below it in the root's list (kernel §8)", .{});
 }
 
 /// The tests of a root's runs that a safe build makes again one by one
@@ -4687,6 +4879,13 @@ fn hoistsApart(f: *Frame) Error!void {
     defer reads.deinit(f.gpa);
     for (f.demands.items) |d| if (d.refused == null) for (d.hoists) |r| try reads.append(f.gpa, r.inst);
     if (reads.items.len < 2) return;
+    // Whether an instruction is among the reads is a mark in a column over
+    // the instructions from the lowest read to the highest, not a scan of
+    // the rows: a declaration with `n` rows asked `n` times and more, and
+    // the scan made that n² with one unit counted for each (#2762).
+    var among: InstMarks = try .of(f.gpa, reads.items);
+    defer among.deinit(f.gpa);
+    var checked: u32 = 0;
     // The reads of a clash: each read with a part of its chain among the
     // reads, and that part.
     var clash: std.ArrayList(u32) = .empty;
@@ -4703,14 +4902,31 @@ fn hoistsApart(f: *Frame) Error!void {
                 };
                 return;
             }
-            if (std.mem.indexOfScalar(u32, reads.items, x.int()) == null) continue;
+            const is_read = among.contains(x.int());
+            // Safe builds: the lookup answers what the scan answered, for
+            // the first `hoist_checks_max` of them (kernel §9).
+            if (safety and checked < hoist_checks_max) {
+                checked += 1;
+                if (is_read != (std.mem.indexOfScalar(u32, reads.items, x.int()) != null)) std.debug.panic("own3: the set of the reads that are read first is not their list (kernel §11)", .{});
+            }
+            if (!is_read) continue;
             try clash.appendSlice(f.gpa, &.{ ri, x.int() });
         }
     }
     if (clash.items.len == 0) return;
+    var clashed: InstMarks = try .of(f.gpa, clash.items);
+    defer clashed.deinit(f.gpa);
+    checked = 0;
     for (f.demands.items) |*d| {
         if (d.refused != null) continue;
-        for (d.hoists) |r| if (std.mem.indexOfScalar(u32, clash.items, r.inst) != null) {
+        for (d.hoists) |r| if (blk: {
+            const in_clash = clashed.contains(r.inst);
+            if (safety and checked < hoist_checks_max) {
+                checked += 1;
+                if (in_clash != (std.mem.indexOfScalar(u32, clash.items, r.inst) != null)) std.debug.panic("own3: the set of the reads of a clash is not their list (kernel §11)", .{});
+            }
+            break :blk in_clash;
+        }) {
             d.refused = .later_use;
             d.detail = try f.m.useText(f, r.inst);
             d.hoists = &.{};
@@ -4718,6 +4934,40 @@ fn hoistsApart(f: *Frame) Error!void {
         };
     }
 }
+/// The lookups of one `hoistsApart`, and the answers of `runsBefore` of one
+/// frame, that a safe build finds again by the scan that each replaces.
+const hoist_checks_max = 64;
+
+/// A set of instructions as a column of marks over the instructions from
+/// the lowest of them to the highest: whether an instruction is one of
+/// `insts` with no scan of them (`hoistsApart`). The instructions are a
+/// declaration's own, so the column is no longer than its body.
+const InstMarks = struct {
+    lo: u32 = 0,
+    bits: std.DynamicBitSetUnmanaged = .{},
+
+    fn of(gpa: Allocator, insts: []const u32) Allocator.Error!InstMarks {
+        if (insts.len == 0) return .{};
+        var lo: u32 = insts[0];
+        var hi: u32 = insts[0];
+        for (insts[1..]) |x| {
+            lo = @min(lo, x);
+            hi = @max(hi, x);
+        }
+        var bits = try std.DynamicBitSetUnmanaged.initEmpty(gpa, hi - lo + 1);
+        for (insts) |x| bits.set(x - lo);
+        return .{ .lo = lo, .bits = bits };
+    }
+
+    fn deinit(s: *InstMarks, gpa: Allocator) void {
+        s.bits.deinit(gpa);
+    }
+
+    fn contains(s: *const InstMarks, x: u32) bool {
+        return x >= s.lo and x - s.lo < s.bits.bit_length and s.bits.isSet(x - s.lo);
+    }
+};
+
 /// `r`, and before it, with a temporary bound where `w` runs in scope at
 /// `r`: below the two's nearest common instruction, `w` is in a part that
 /// is evaluated whenever that instruction is (a call's callee or argument,
@@ -4735,8 +4985,14 @@ fn ensureParents(f: *Frame) Error!bool {
     if (f.body_root == none) return false;
     if (f.parents_made) return true;
     f.parents_made = true;
-    f.parents = try f.gpa.alloc(u32, bir.insts.len);
+    // The two columns are as long as the declaration's own instructions. A
+    // column of the module's instructions for each frame that asks cost
+    // frames × module, with nothing counted (#2769).
+    f.col_lo = f.d.inst_start.int();
+    f.parents = try f.gpa.alloc(u32, f.d.inst_end.int() - f.d.inst_start.int());
     @memset(f.parents, none);
+    f.places = try f.gpa.alloc(u32, f.parents.len);
+    @memset(f.places, none);
     var stack: std.ArrayList(u32) = .empty;
     defer stack.deinit(f.gpa);
     var kids: std.ArrayList(Inst.Index) = .empty;
@@ -4750,12 +5006,50 @@ fn ensureParents(f: *Frame) Error!bool {
         if (tag == .lambda) continue;
         kids.clearRetainingCapacity();
         try bir.operands(f.gpa, @fromBackingInt(n), &kids);
-        for (kids.items) |k| {
-            if (k.int() < f.parents.len) f.parents[k.int()] = n;
+        for (kids.items, 0..) |k, i| {
+            if (k.int() < bir.insts.len) {
+                // An operand outside the declaration's own instructions
+                // gets its entry too: the columns grow to hold it.
+                const at = f.colSlot(k.int()) orelse try f.colGrow(k.int());
+                // The first place of `k` among the operands of its parent:
+                // a second place below the same parent keeps the first.
+                if (f.parents[at] != n) f.places[at] = @intCast(i);
+                f.parents[at] = n;
+            }
             try stack.append(f.gpa, k.int());
         }
     }
     return true;
+}
+
+/// The entry of `parents` and of `places` for instruction `k`, or null for
+/// an instruction outside the columns.
+fn colSlot(f: *const Frame, k: u32) ?usize {
+    if (k < f.col_lo or k - f.col_lo >= f.parents.len) return null;
+    return k - f.col_lo;
+}
+
+/// The parent of instruction `k` of the body, or `none` (`ensureParents`).
+fn parentOf(f: *const Frame, k: u32) u32 {
+    return f.parents[f.colSlot(k) orelse return none];
+}
+
+/// Make the two columns hold instruction `k`, which is outside them, and
+/// answer its entry. Counts nothing, as the fill of the columns counts
+/// nothing.
+fn colGrow(f: *Frame, k: u32) Error!usize {
+    const lo = @min(f.col_lo, k);
+    const hi = @max(f.col_lo + @as(u32, @intCast(f.parents.len)), k + 1);
+    const parents = try f.gpa.alloc(u32, hi - lo);
+    @memset(parents, none);
+    const places = try f.gpa.alloc(u32, hi - lo);
+    @memset(places, none);
+    @memcpy(parents[f.col_lo - lo ..][0..f.parents.len], f.parents);
+    @memcpy(places[f.col_lo - lo ..][0..f.places.len], f.places);
+    f.parents = parents;
+    f.places = places;
+    f.col_lo = lo;
+    return k - lo;
 }
 
 /// Whether instruction `inst` is evaluated at most once in each run of the
@@ -4767,8 +5061,8 @@ fn onceInBody(f: *Frame, inst: u32) Error!bool {
     if (!try f.ensureParents()) return false;
     var x = inst;
     while (x != f.body_root) {
-        if (x >= f.parents.len or f.parents[x] == none) return false;
-        x = f.parents[x];
+        x = f.parentOf(x);
+        if (x == none) return false;
         switch (f.m.tags[x]) {
             .markup => return false,
             // A local function's body runs where it is called.
@@ -4815,8 +5109,8 @@ fn boundBefore(f: *Frame, local: u32, w: u32) Error!bool {
     // The instruction that binds it: the `let` item, or the arm.
     var b = loc.inst.int();
     if (loc.kind == .pattern) while (true) {
-        if (b >= f.parents.len or f.parents[b] == none) return false;
-        const p = f.parents[b];
+        const p = f.parentOf(b);
+        if (p == none) return false;
         // Each step is work (kernel §8).
         if (f.charge(1)) return false;
         switch (m.tags[p]) {
@@ -4827,29 +5121,36 @@ fn boundBefore(f: *Frame, local: u32, w: u32) Error!bool {
             else => b = p,
         }
     };
-    if (b >= f.parents.len or f.parents[b] == none) return false;
-    const binder = if (m.tags[b] == .branch) b else f.parents[b];
+    const b_parent = f.parentOf(b);
+    if (b_parent == none) return false;
+    const binder = if (m.tags[b] == .branch) b else b_parent;
     if (m.tags[binder] != .branch and m.tags[binder] != .let) return false;
     // `w`'s way up to the binder, and the part of it that holds `w`.
     var x = w;
-    while (x < f.parents.len and f.parents[x] != none and f.parents[x] != binder) {
+    while (true) {
+        const p = f.parentOf(x);
+        if (p == none or p == binder) break;
         if (f.charge(1)) return false;
-        x = f.parents[x];
+        x = p;
     }
-    if (x >= f.parents.len or f.parents[x] != binder) return false;
+    if (f.parentOf(x) != binder) return false;
     // In an arm: its body, not its pattern.
     if (m.tags[binder] == .branch) return x == m.datas[binder].rhs;
-    // In a `let`: an item after the one that binds it, or the body.
-    var kids: std.ArrayList(Inst.Index) = .empty;
-    defer kids.deinit(f.gpa);
-    try bir.operands(f.gpa, @fromBackingInt(binder), &kids);
-    var bi: usize = none;
-    var wi: usize = none;
-    for (kids.items, 0..) |k, i| {
-        if (k.int() == b and bi == none) bi = i;
-        if (k.int() == x and wi == none) wi = i;
+    // In a `let`: an item after the one that binds it, or the body. Each
+    // of the two is an operand of `binder` by `parents`, so its place is
+    // its first place among the binder's operands (`ensureParents`). A
+    // copy of the operands of the block for each captured path that is
+    // read first made `n` such paths cost n² (#2769).
+    const bi = f.places[f.colSlot(b) orelse return f.placedBefore(binder, b, x)];
+    const wi = f.places[f.colSlot(x) orelse return f.placedBefore(binder, b, x)];
+    const before = bi != none and wi != none and bi < wi;
+    // Safe builds: the column answers what a scan of the operands answers,
+    // for the first `hoist_checks_max` answers of a frame (kernel §9).
+    if (safety and f.bound_before_checked < hoist_checks_max) {
+        f.bound_before_checked += 1;
+        if (before != try f.placedBefore(binder, b, x)) std.debug.panic("own3: the column of the places of a block's operands is not their places for a captured path (kernel §11)", .{});
     }
-    return bi != none and wi != none and bi < wi;
+    return before;
 }
 
 fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
@@ -4863,8 +5164,8 @@ fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
     while (true) {
         try up.append(f.gpa, x);
         if (x == f.body_root) break;
-        if (x >= f.parents.len or f.parents[x] == none) return false;
-        x = f.parents[x];
+        x = f.parentOf(x);
+        if (x == none) return false;
     }
     // The nearest ancestor of `r` that is one of them, and the part of it that holds `r`.
     var r_part: u32 = none;
@@ -4872,8 +5173,8 @@ fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
     const lca = while (true) {
         if (std.mem.indexOfScalar(u32, up.items, x) != null) break x;
         if (x == f.body_root) return false;
-        if (x >= f.parents.len or f.parents[x] == none) return false;
-        const p = f.parents[x];
+        const p = f.parentOf(x);
+        if (p == none) return false;
         // A hole of markup can be evaluated where the markup renders.
         if (bir.instTag(@fromBackingInt(p)) == .markup) return false;
         r_part = x;
@@ -4888,9 +5189,30 @@ fn runsBefore(f: *Frame, w: u32, r: u32) Error!bool {
         if (!try f.alwaysRuns(parent, child)) return false;
     }
     const w_part = up.items[at - 1];
+    // Each is an operand of `lca` by `parents`, so its place is its first
+    // place among `lca`'s operands (`ensureParents`). A copy of the
+    // operands of a block of `n` items for each of `n` pairs of a write and
+    // a later read made that n², with nothing counted (#2762).
+    const wi = f.places[f.colSlot(w_part) orelse return f.placedBefore(lca, w_part, r_part)];
+    const ri = f.places[f.colSlot(r_part) orelse return f.placedBefore(lca, w_part, r_part)];
+    const before = wi != none and ri != none and wi < ri;
+    // Safe builds: the column answers what a scan of the operands
+    // answers, for the first `hoist_checks_max` answers of a frame
+    // (kernel §9). A wrong place is a read placed where it does not hold
+    // what the copying program reads.
+    if (safety and f.runs_before_checked < hoist_checks_max) {
+        f.runs_before_checked += 1;
+        if (before != try f.placedBefore(lca, w_part, r_part)) std.debug.panic("own3: the column of the places of a block's operands is not their places (kernel §11)", .{});
+    }
+    return before;
+}
+
+/// Whether `w_part` comes before `r_part` among the operands of `parent`,
+/// by a scan of a copy of them: what `places` answers with no copy.
+fn placedBefore(f: *Frame, parent: u32, w_part: u32, r_part: u32) Error!bool {
     var kids: std.ArrayList(Inst.Index) = .empty;
     defer kids.deinit(f.gpa);
-    try bir.operands(f.gpa, @fromBackingInt(lca), &kids);
+    try f.m.bir.operands(f.gpa, @fromBackingInt(parent), &kids);
     var wi: usize = none;
     var ri: usize = none;
     for (kids.items, 0..) |k, i| {
@@ -5029,6 +5351,7 @@ fn finishDemands(f: *Frame) Error!void {
             f.judge_at = d.at;
             try f.indexWrite(ws);
             defer f.w_ix.on = false;
+            f.settled_seen = 0;
             // Each read the test passes over is work too (kernel §8).
             if (f.charge(f.uses.items.len)) {
                 d.refused = .limit;
@@ -5045,23 +5368,35 @@ fn finishDemands(f: *Frame) Error!void {
                 if (u.at <= d.at) continue;
                 if (!f.compatible(u.ctx, d.ctx)) continue;
                 // A pair that the facts of the read's root settle is no step
-                // (`useSettled`): the scan of the write, and one unit.
-                if (f.useSettled(u, ws)) |over| {
-                    if (over) {
+                // (`useSettled`): the tests that it makes, and one unit.
+                const units_before = f.m.steps;
+                const reaches = switch (try f.useSettled(u, ws)) {
+                    .over => {
+                        // The frame gave up, as at a step past the budget (`tick`).
+                        f.failed = true;
                         d.refused = .limit;
                         d.detail = "the walk of this declaration gave up";
                         break;
-                    }
-                    try f.checkUseSettled(u, ws);
-                    continue;
-                }
-                // Each other pair of a write and a later read is a step (kernel §8).
-                if (f.tick()) {
-                    d.refused = .limit;
-                    d.detail = "the walk of this declaration gave up";
-                    break;
-                }
-                if (try f.useReaches(u, ws)) {
+                    },
+                    .apart => {
+                        try f.checkUseSettled(u, ws, false, f.m.steps - units_before);
+                        continue;
+                    },
+                    .reaches => blk: {
+                        try f.checkUseSettled(u, ws, true, f.m.steps - units_before);
+                        break :blk true;
+                    },
+                    // Each other pair of a write and a later read is a step (kernel §8).
+                    .no => blk: {
+                        if (f.tick()) {
+                            d.refused = .limit;
+                            d.detail = "the walk of this declaration gave up";
+                            break;
+                        }
+                        break :blk try f.useReaches(u, ws);
+                    },
+                };
+                if (reaches) {
                     if ((d.op == .update or d.op == .call) and try f.hoistRow(d.*, u, &hoists)) {
                         continue;
                     }
@@ -7882,6 +8217,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     try f.finishDemands();
     try f.finishProbes();
     try f.readersHeld();
+    try f.sendsBuilt();
     f.finished = true;
     // What the body reads of each parameter.
     var tmp: std.ArrayList(Atom) = .empty;
@@ -7987,10 +8323,9 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     };
     for (f.drafts.items) |*dr| {
         const idx = f.roots.items[dr.root].index;
-        const supply = try m.arena.alloc([]const Src, dr.supply.len);
-        for (supply, dr.supply) |*s, l| {
-            s.* = try CMod.normal(m.arena, l.items);
-            for (s.*) |x| if (x.kind == .param) {
+        const supply = try f.supplyOf(dr);
+        for (supply) |s| {
+            for (s) |x| if (x.kind == .param) {
                 flags[off[x.a] + x.e] |= flag_r;
             };
         }
@@ -8705,8 +9040,8 @@ fn holeOnceMarkup(f: *Frame, inst: u32) Error!bool {
     var arms: u32 = 0;
     while (true) {
         if (f.charge(1)) return false;
-        if (x >= f.parents.len or f.parents[x] == none) return false;
-        const p = f.parents[x];
+        const p = f.parentOf(x);
+        if (p == none) return false;
         const d = bir.instData(@fromBackingInt(p));
         switch (bir.instTag(@fromBackingInt(p))) {
             .branch => {
@@ -16389,7 +16724,14 @@ fn flowHeldIn(f: *Frame, v: Val, use: *const Use) Error!void {
         for (0..n.b) |ki| try f.flowHeldIn(f.lists.items[n.a + 2 * ki], use);
         return;
     }
-    if (try f.heldOf(v)) |h| try f.flowHeld(h, use);
+    if (try f.heldOf(v)) |h| return f.flowHeld(h, use);
+    // The frame's own function parameter or capture in the value (`{ run =
+    // cb }`): it met the `top` use where it went in, as a held one did, and
+    // the callee runs it here. What the use hands it, the frame hands it:
+    // into its draft, whose answer is its answer at the use (`answerOf`;
+    // kernel §6 rule 2, *Handed to a callee that runs it*).
+    const root = f.ownFnRoot(v);
+    if (f.isFnRoot(root)) try f.flowHeldDraft(try f.draftOf(root, null), use, false);
 }
 
 /// The functions held at `h`, below one of the frame's own parameters or
@@ -16403,14 +16745,24 @@ fn flowHeldIn(f: *Frame, v: Val, use: *const Use) Error!void {
 /// (`flowDraft`), whose answer is then their answer at the use
 /// (`answerOf`), as the frame's own function parameter's is.
 fn flowHeld(f: *Frame, h: HeldLoc, use_in: *const Use) Error!void {
+    return f.flowHeldDraft(try f.heldDraftOf(h), use_in, true);
+}
+
+/// `flowHeld` of the draft `di`: of the functions held at a location below
+/// a parameter or a capture, or of the frame's own function parameter or
+/// capture where a value holds it. `unknown` is `flowDraft`'s: the held
+/// functions are not the frame's to name; its own parameter or capture is,
+/// and a callee that hands its answer back to a writer asks the caller to
+/// judge it (`Fn.ans_own`), as at a direct use (`flowOwn`).
+fn flowHeldDraft(f: *Frame, di: u32, use_in: *const Use, unknown: bool) Error!void {
     if (use_in.kind == .top) return;
     try f.escapeSupplies(use_in);
-    const di = try f.heldDraftOf(h);
     var use = use_in.*;
     use.di = di;
-    try f.flowDraft(di, &use, true);
-    const dr = f.drafts.items[di];
-    if (dr.lost or lostAt(&use) or dr.arity != use.fnc.arity) return;
+    try f.flowDraft(di, &use, unknown);
+    // A lost draft, or a use the callee loses, still holds what the use
+    // hands (`flowDraft`): only another arity hands it nothing.
+    if (f.drafts.items[di].arity != use.fnc.arity) return;
     const key: HeldFlow = .{ .inst = use.site.inst, .c = @intFromPtr(use.c), .i = use.held, .di = di };
     for (f.held_flows.items) |x| if (std.meta.eql(x, key)) return;
     try f.held_flows.append(f.gpa, key);
@@ -16419,10 +16771,15 @@ fn flowHeld(f: *Frame, h: HeldLoc, use_in: *const Use) Error!void {
 /// Whether `flowHeld` recorded the held use `use` of the functions held at
 /// `h`. It makes no draft: a draft that does not exist was flowed nowhere.
 fn heldFlowed(f: *Frame, use: *const Use, h: HeldLoc) bool {
-    if (use.kind != .call or use.held == none) return false;
     const di: u32 = for (f.drafts.items, 0..) |dr, i| {
         if (dr.root == h.root and dr.held == h.e) break @intCast(i);
     } else return false;
+    return f.draftFlowed(use, di);
+}
+
+/// Whether `flowHeldDraft` recorded the held use `use` of the draft `di`.
+fn draftFlowed(f: *Frame, use: *const Use, di: u32) bool {
+    if (use.kind != .call or use.held == none) return false;
     const key: HeldFlow = .{ .inst = use.site.inst, .c = @intFromPtr(use.c), .i = use.held, .di = di };
     _ = f.charge(f.held_flows.items.len);
     for (f.held_flows.items) |x| if (std.meta.eql(x, key)) return true;
@@ -16433,7 +16790,6 @@ fn heldFlowed(f: *Frame, use: *const Use, h: HeldLoc) bool {
 /// functions held at a location below one (`unknown`), meets `use`: what
 /// the use hands it goes into the draft.
 fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
-    const m = f.m;
     const use = use_p.*;
     // The draft of the frame's own function changes as the walk goes on
     // (`lost`, `called`, what it is handed): a judgment that read it is not
@@ -16478,11 +16834,29 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         f.drafts.items[di].lost = true;
         if (use.kind != .top) try f.escapeSupplies(&use);
         if (use.kind != .top and use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
+        // What a use of the same arity hands the function goes into the
+        // draft all the same: the frame reads the function's answer at the
+        // use through the draft (`answerOf`, `answerOfParam`), and a
+        // caller reads it off the function's contract handed what the
+        // draft says. A draft that dropped it gave a caller an answer that
+        // holds nothing the use handed: a fresh cell where the function
+        // answers what it is handed (kernel §6 rule 2, *What a lost draft
+        // is handed*; `run/HeldRootInRecordLive`).
+        if (use.kind != .top and f.drafts.items[di].arity == use.fnc.arity) try f.draftSupply(di, &use);
         return;
     }
     if (use.fnc.called) f.drafts.items[di].called = true;
     if (use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
     if (f.rewritesOf(&use)) f.drafts.items[di].rewrites = true;
+    return f.draftSupply(di, &use);
+}
+
+/// What `use` hands the draft `di`'s function, at each slot of its
+/// parameters, goes into the draft's supply (`flowDraft`).
+fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
+    const m = f.m;
+    const use = use_p.*;
+    const inst = use.site.inst;
     var labels: std.ArrayList(u64) = .empty;
     defer labels.deinit(f.gpa);
     for (0..use.fnc.arity) |k| {
@@ -16490,6 +16864,12 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         for (cov, 0..) |fe, me| {
             const slot = f.drafts.items[di].off[k] + @as(u32, @intCast(me));
             if (fe >= Loc.all) {
+                // No entry of the use's type is there, and none can name a
+                // cell of this entry: a type with no object at the location
+                // (the function over `a`, the use over `Int`) hands no cell,
+                // as `slotsOf` reads it (kernel §3.4: what a cast put in a
+                // value of no location escaped where it was cast).
+                if (!try f.anyMeets(use.fnc.layouts[k], f.drafts.items[di].layouts[k], @intCast(me))) continue;
                 try f.supplyLost(di, slot, inst, &use);
                 continue;
             }
@@ -17649,8 +18029,15 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
     if (itself) {
         // The function in the location itself.
         if (level.code) |code| return f.answerOfCode(code, level, src.e, st, depth);
-        if (level.di != none) return f.ownAnswerDi(level.di, level.fnc.layouts[level.fnc.arity], src.e, st);
-        if (level.root != none) return f.ownAnswer(level.root, level.fnc.layouts[level.fnc.arity], src.e, st);
+        // A draft of another arity holds nothing the use hands (`flowDraft`).
+        if (level.di != none) {
+            if (f.drafts.items[level.di].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            return f.ownAnswerDi(level.di, level.fnc.layouts[level.fnc.arity], src.e, st);
+        }
+        if (level.root != none) {
+            if (f.drafts.items[try f.draftOf(level.root, null)].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            return f.ownAnswer(level.root, level.fnc.layouts[level.fnc.arity], src.e, st);
+        }
         return f.lostAnswer(level, st);
     }
     if (src.kind == .held) return f.answerOfHeld(level, src, st, depth);
@@ -17684,7 +18071,20 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
     }
     const root = f.ownFnRoot(v);
     // The frame's own function parameter answers through its own contract; anything else has no claim.
-    if (f.isFnRoot(root) and use.kind != .top) return f.ownAnswer(root, use.fnc.layouts[use.fnc.arity], ae, st);
+    if (f.isFnRoot(root) and use.kind != .top) {
+        // Reached through a value at a callee's `held` use (`{ run = cb }`):
+        // its draft holds what the use hands it only where the frame flowed
+        // it there (`flowHeldIn`); else the answer is the lost one, which
+        // holds what the use hands it (kernel §6 rule 2, *Handed to a callee
+        // that runs it*). Before, the draft's answer was read with none of
+        // it, a fresh cell where the function answers what it is handed
+        // (`run/HeldRootInRecordLive`).
+        const di = try f.draftOf(root, null);
+        if (use.held != none and handsCells(use) and !f.draftFlowed(use, di)) return f.heldLost(v, use, st, depth);
+        // A draft of another arity holds nothing the use hands (`flowDraft`).
+        if (f.drafts.items[di].arity != use.fnc.arity) return f.lostAnswer(use, st);
+        return f.ownAnswerDi(di, use.fnc.layouts[use.fnc.arity], ae, st);
+    }
     // So do the functions held below one of its parameters or captures
     // (kernel §6 rule 2, *A function held in a value*), where the use hands
     // them no cell. The draft of such a function holds what the frame's own
@@ -18533,6 +18933,7 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
     f.newVisit();
     for (w..end) |i| try f.atomSrcsIn(f.atoms.items[i], &srcs);
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
+    try f.giveAtoms(di, slot, w, end);
     // A construction a send gives up holds only cells this function made
     // (kernel §6.13, *A message a command builds*, fact 2): an answer of a
     // function parameter, a parameter's, a capture's or an outside cell is
@@ -18541,6 +18942,12 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
         try f.noteCmdSite(send_base, false);
         break;
     };
+    // Asked again where the contract is published (`sendsBuilt`).
+    if (send_callee != none and send_base != none) {
+        _ = f.charge(end - w);
+        try f.sent.ensureUnusedCapacity(f.gpa, end - w);
+        for (f.atoms.items[w..end]) |a| f.sent.appendAssumeCapacity(.{ .base = send_base, .atom = a });
+    }
     const ai = try f.answerRoot(di, point);
     for (w..end) |i| try f.answers.items[ai].base.append(f.gpa, f.atoms.items[i]);
     if (dup) f.drafts.items[di].free[slot] = false;
@@ -18565,9 +18972,88 @@ fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!
     defer srcs.deinit(f.gpa);
     for (w..end) |i| try f.atomSrcs(f.atoms.items[i], &srcs);
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
+    try f.giveAtoms(di, slot, w, end);
     const ai = try f.answerRoot(di, point);
     try f.answers.items[ai].base.appendSlice(f.gpa, f.atoms.items[w..end]);
     f.atoms.shrinkRetainingCapacity(w);
+}
+
+/// A construction a send gives up holds only cells this function made and
+/// let go nowhere (kernel §6.13, *A message a command builds*, fact 2), a
+/// fact about cells the body made: asked here, with every escape of the
+/// whole body, not where the walk met the send (§4.2, *A fact about a cell
+/// is decided at publication*). The walk asked it there too, which can only
+/// have refused more. Each atom is a step (kernel §8).
+fn sendsBuilt(f: *Frame) Error!void {
+    var srcs: std.ArrayList(Src) = .empty;
+    defer srcs.deinit(f.gpa);
+    _ = f.charge(f.sent.items.len);
+    for (f.sent.items) |s| {
+        srcs.clearRetainingCapacity();
+        f.newVisit();
+        try f.atomSrcsIn(s.atom, &srcs);
+        for (srcs.items) |x| if (x.kind != .fresh or x.e != 0) {
+            try f.noteCmdSite(s.base, false);
+            break;
+        };
+    }
+}
+
+/// Keep the atoms `f.atoms[w..end]` that the frame hands the function at
+/// draft `di`, slot `slot`: `finish` names the cells among them that the
+/// frame made (`supplyOf`). Each atom is a step (kernel §8).
+fn giveAtoms(f: *Frame, di: u32, slot: u32, w: usize, end: usize) Error!void {
+    _ = f.charge(end - w);
+    const given = &f.drafts.items[di].given;
+    try given.ensureUnusedCapacity(f.gpa, end - w);
+    for (f.atoms.items[w..end]) |a| given.appendAssumeCapacity(.{ .slot = slot, .atom = a });
+}
+
+/// What the function at draft `dr` is handed at each slot, as `finish`
+/// publishes it (kernel §4.2; §6 rule 8, *Every holder the contract
+/// names*). A `fresh` source says whether the body let the cell escape
+/// anywhere in it, and so does a `decoded` one (kernel §6 rule 14, its
+/// `p`), so each is named here, from the atoms the frame handed
+/// (`given`), with every escape the walk noted, as the result's and the
+/// renewals' are; the other sources are the walk's. Before, the bit was
+/// the one the walk saw where it handed the cell: a list handed to `g`
+/// and offered to a `Queue` after was `fresh` with no escape, and a
+/// caller that hands `λx → x` wrote the answer in place while the queue
+/// held it (`run/SupplyEscapesLaterLive`, #2841).
+fn supplyOf(f: *Frame, dr: *const FnDraft) Error![][]const Src {
+    const m = f.m;
+    const out = try m.arena.alloc([]const Src, dr.supply.len);
+    var srcs: std.ArrayList(Src) = .empty;
+    defer srcs.deinit(f.gpa);
+    // The atoms by slot; each is a step (kernel §8).
+    _ = f.charge(dr.given.items.len);
+    const given = try f.gpa.dupe(Given, dr.given.items);
+    defer f.gpa.free(given);
+    std.mem.sort(Given, given, {}, struct {
+        fn less(_: void, x: Given, y: Given) bool {
+            return x.slot < y.slot;
+        }
+    }.less);
+    var at: usize = 0;
+    for (out, dr.supply, 0..) |*o, l, slot| {
+        srcs.clearRetainingCapacity();
+        for (l.items) |x| if (siteOf(x) == null) try srcs.append(f.gpa, x);
+        const walked = srcs.items.len;
+        f.newVisit();
+        while (at < given.len and given[at].slot == slot) : (at += 1) try f.atomSrcsIn(given[at].atom, &srcs);
+        if (safety and !m.steps_over) {
+            // Every cell the walk named here is named again, escaped where
+            // the walk saw it escaped: the escapes only grow.
+            for (l.items) |x| if (siteOf(x)) |site| {
+                const again = for (srcs.items[walked..]) |y| {
+                    if (y.kind == x.kind and siteOf(y) == site and (x.kind != .decoded or y.a == x.a) and (!siteEscaped(x) or siteEscaped(y))) break true;
+                } else false;
+                if (!again) std.debug.panic("own3: a {t} source of a supply, site {d} escaped {}, is not named at finish (kernel §4.2)", .{ x.kind, site, siteEscaped(x) });
+            };
+        }
+        o.* = try CMod.normal(m.arena, srcs.items);
+    }
+    return out;
 }
 
 /// A message's entries split by its own type (kernel §11): its field slots

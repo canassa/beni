@@ -1,0 +1,1 @@
+Each function lets only a copy of the list it hands its function parameter escape, so the caller's push of the answer is accepted under v3 and written in place (ownership-v3-kernel.md §4.2, §6 rule 8, *Every holder the contract names*; #2841). Its live twin is SupplyEscapesLaterLive.

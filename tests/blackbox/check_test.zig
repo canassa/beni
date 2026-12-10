@@ -2719,6 +2719,95 @@ fn recordOfLists(a: std.mem.Allocator, n: u32) ![]const u8 {
     return out.items;
 }
 
+/// One function with a chain of `updates` record updates of `p.a`, and then
+/// `reads` reads of `p.a.g0`: each read reaches each update and is read
+/// first (kernel §11), a row for each pair (#2762).
+fn rowsOfReads(a: std.mem.Allocator, updates: u32, reads: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype alias In =\n    g0 : Int\n    g1 : Int\n\n\ntype alias R =\n    f0 : Int\n    a : In\n\n\nh : R → Int\nh p =\n");
+    for (0..updates) |i| {
+        if (i == 0) try out.appendSlice(a, "    q0 =\n        { (p.a)\n") else try out.print(a, "    q{d} =\n        {{ q{d}\n", .{ i, i - 1 });
+        try out.print(a, "            | g0 = {d}\n        }}\n", .{i});
+    }
+    for (0..reads) |j| try out.print(a, "    v{d} = p.a.g0\n", .{j});
+    try out.print(a, "    q{d}.g0 + v0 + v{d}\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h {{ f0 = 7, a = {{ g0 = 1, g1 = 2 }} }}))\n", .{ updates - 1, reads - 1 });
+    return out.items;
+}
+
+test "ownership v3: a field path that closures capture after an update of a local is read first" {
+    // `w` is a local of a `let`; `q` updates it, and two closures made after
+    // the update capture `w.f1`. The captured path is read where the update
+    // is, before its stores (kernel §6 rule 3, §11 item 10), so the update
+    // is accepted. The test that `w` is bound where the update runs
+    // (`boundBefore`) reads the place of two items of the block; no other
+    // test of the gates reached that branch before (#2769).
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Node
+        \\
+        \\
+        \\type alias R =
+        \\    f0 : Int
+        \\    f1 : Int
+        \\
+        \\
+        \\bump : R → R
+        \\bump r =
+        \\    { r
+        \\        | f0 = r.f0 + 1
+        \\    }
+        \\
+        \\
+        \\h : R, Int → Int
+        \\h p c =
+        \\    w = bump p
+        \\    q =
+        \\        { w
+        \\            | f1 = 7
+        \\        }
+        \\    g0 = λx → x + w.f1
+        \\    g1 = λx → x + w.f1
+        \\    q.f1 * 100 + g0 c + g1 c
+        \\
+        \\
+        \\main : Node.Program
+        \\main = Node.print (String.fromInt (h { f0 = 1, f1 = 2 } 3))
+        \\
+    );
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const want = [_][]const u8{
+        "11:5 update r: accepted param",
+        "18:9 call Main.bump p.f0=: accepted param",
+        "20:9 update w: accepted param",
+        "total 5: accepted 5 (fresh 2, call 0, param 3,",
+    };
+    for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
+        std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    };
+}
+
+test "ownership v3: the reads that are read first are placed in time linear in their number" {
+    // 100 record updates of `p.a`, then 800 reads of `p.a.g0`: 80 000 rows
+    // of a read that the lowering reads first. `hoistsApart` asked for each
+    // field read of each row whether it is among the rows by a scan of all
+    // of them, and `runsBefore` copied the operands of the block for each
+    // row: 19.8 s on the gates' compiler, with 64 units counted for a row
+    // (#2762). Each is a lookup now: 0.8 s. The verdicts are the same.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try rowsOfReads(w.arena.allocator(), 100, 800));
+    const r = w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+        std.debug.print("80 000 rows: did not end in 10 s ({s})\n", .{@errorName(err)});
+        return error.TestUnexpectedTime;
+    };
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 101: accepted 101 (fresh 1, call 0, param 100,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 101: accepted 101 (fresh 1, call 0, param 100,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
 test "ownership v3: a call that writes 464 locations of a new record is judged" {
     // `grow` writes the slot and the list of each of 232 fields, and `main`
     // hands it a new record. Each of the 464 writes of the call is tested
@@ -7653,6 +7742,245 @@ test "ownership v3: a group that does not settle is a limit of the group, not of
         std.debug.print("two modules: wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, two.exit_code, two.stdout[0..@min(two.stdout.len, 3000)], two.stderr });
         return error.TestUnexpectedVerdict;
     };
+}
+
+/// A record of `n` lists and a function `go` that pushes onto each field
+/// of its parameter, each push bound to a local; `tail` is the last line of
+/// `go` (#2534).
+fn pushesOntoParameter(a: std.mem.Allocator, n: u32, tail: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Node\n\n\ntype alias R =\n");
+    for (0..n) |i| try out.print(a, "    f{d} : List Int\n", .{i});
+    try out.print(a, "\n\ntotal : R → Int\ntotal r = List.length r.f0 + List.length r.f{d}\n\n\ngo : R → Int\ngo r =\n", .{n - 1});
+    for (0..n) |i| try out.print(a, "    a{d} = List.push r.f{d} {d}\n", .{ i, i, i });
+    try out.print(a, "    {s}\n\n\nmain : Node.Program\nmain = Node.print \"t\"\n", .{tail});
+    return out.items;
+}
+
+test "ownership v3: a function that writes 1 000 parts of a parameter is judged" {
+    // `go` pushes onto each of the 1 000 list fields of its parameter. Each
+    // push is tested against the later reads of the other fields: 999 000
+    // pairs of a write and a later read, two steps and more for each, 68.6
+    // million units where one declaration may do 33.5 million (#2534). A
+    // later read of a part of a parameter is settled by the test of the
+    // write's atoms of that parameter, with no walk (kernel §8): 12 units
+    // and that test, and 8 more for the entry of a masked read. The walk
+    // needs 20.7 million units.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try pushesOntoParameter(w.arena.allocator(), 1000, "List.length a0"));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1000: accepted 1000 (fresh 0, call 0, param 1000,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 1000: accepted 1000 (fresh 0, call 0, param 1000,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a later read of a part of a parameter that reaches a write refuses it" {
+    // The pairs that the rule above settles have two answers. `go` reads
+    // `r.f5` again after its push, and hands `r` to `total`, which reads
+    // `r.f0` and `r.f63`: those three pushes are refused for the later
+    // read, and the 61 others are accepted.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try pushesOntoParameter(w.arena.allocator(), 64, "List.length a0 + List.length r.f5 + total r"));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const want = [_][]const u8{
+        "77:10 List.push r.f0: rejected later-use: it is read again at 141:41 (<call Main.total>)",
+        "78:10 List.push r.f1: accepted param",
+        "82:10 List.push r.f5: rejected later-use: it is read again at 141:22 (<call List.length>)",
+        "139:11 List.push r.f62: accepted param",
+        "140:11 List.push r.f63: rejected later-use: it is read again at 141:41 (<call Main.total>)",
+        "total 64: accepted 61 (fresh 0, call 0, param 61,",
+    };
+    for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
+        std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout[0..@min(r.stdout.len, 4000)], r.stderr });
+        return error.TestUnexpectedVerdict;
+    };
+}
+
+test "ownership v3: 80 records of 30 fields, each written by a helper, are judged" {
+    // The second shape of #2534: `upd` updates each of the 80 records of
+    // its parameter with `bump`, which writes each of their 30 fields. Each
+    // of the 4 800 writes of those calls is tested against the later reads
+    // of the other records, parts of the parameter. The walk of `upd`
+    // needed 35.1 million units and needs 26.0 million.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const n = 80;
+    var src: std.ArrayList(u8) = .empty;
+    try src.appendSlice(a, "import Node\n\n\ntype alias In =\n");
+    for (0..30) |j| try src.print(a, "    g{d} : Int\n", .{j});
+    try src.appendSlice(a, "\n\ntype alias Out =\n");
+    for (0..n) |i| try src.print(a, "    r{d} : In\n", .{i});
+    try src.appendSlice(a, "\n\nmk : Int → In\nmk k =\n");
+    for (0..30) |j| try src.print(a, "    {s} g{d} = k\n", .{ if (j == 0) "{" else ",", j });
+    try src.appendSlice(a, "    }\n\n\nbump : In → In\nbump i =\n    { i\n");
+    for (0..30) |j| try src.print(a, "        {s} g{d} = i.g{d} + 1\n", .{ if (j == 0) "|" else ",", j, j });
+    try src.appendSlice(a, "    }\n\n\nstart : Int → Out\nstart k =\n");
+    for (0..n) |i| try src.print(a, "    {s} r{d} = mk k\n", .{ if (i == 0) "{" else ",", i });
+    try src.appendSlice(a, "    }\n\n\nupd : Out → Out\nupd o =\n    { o\n");
+    for (0..n) |i| try src.print(a, "        {s} r{d} = bump o.r{d}\n", .{ if (i == 0) "|" else ",", i, i });
+    try src.appendSlice(a, "    }\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (upd (start 1)).r0.g0)\n");
+    try w.write("Main.beni", src.items);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 4882: accepted 4882 (fresh 0, call 2480, param 2402,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 4882: accepted 4882 (fresh 0, call 2480, param 2402,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: each entry of a masked later read counts against the budget" {
+    // `h` pushes onto 120 list fields of its parameter and then hands the
+    // parameter 25 times to `g`, which reads 1 000 other fields: each of
+    // the 3 000 pairs of a push and such a call is a masked later read of
+    // 2 000 entries, 6 million tests. The pair is settled with no walk
+    // (kernel §8), and each entry that it tests is 8 units and the test:
+    // 70.7 million units, where one declaration may do 33.5 million. With
+    // no price for an entry the walk counted 22 million, and a module of such
+    // functions spent its cap in 3 times the time that the cap is sized for
+    // (the review of PR #2754).
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    var src: std.ArrayList(u8) = .empty;
+    try src.appendSlice(a, "import Node\n\n\ntype alias R =\n");
+    for (0..1000) |i| try src.print(a, "    f{d} : List Int\n", .{i});
+    for (0..120) |j| try src.print(a, "    z{d} : List Int\n", .{j});
+    try src.appendSlice(a, "\n\ng : R → Int\ng r =\n    List.length r.f0");
+    for (1..1000) |i| try src.print(a, "\n        + List.length r.f{d}", .{i});
+    try src.appendSlice(a, "\n\n\nh : R → Int\nh r =\n");
+    for (0..120) |j| try src.print(a, "    a{d} = List.push r.z{d} {d}\n", .{ j, j, j });
+    for (0..25) |j| try src.print(a, "    s{d} = g r\n", .{j});
+    try src.appendSlice(a, "    List.length a0 + s0 + s24\n\n\nmain : Node.Program\nmain = Node.print \"m\"\n");
+    try w.write("Main.beni", src.items);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (std.mem.indexOf(u8, r.stdout, "limits 1") == null or std.mem.indexOf(u8, r.stdout, "cause limit") == null) {
+        std.debug.print("wanted `limits 1` (the walk of `h` passes its budget); exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a later read of a part of a made record reaches a write through the part's run" {
+    // `mk` puts its three lists in a record of 40, so `r` is a root that
+    // `go` made, with a list of its runs (more than 32 entries) and a run
+    // for each of `f0`, `f1` and `f2`. After the push onto `xs`, `go` reads
+    // `r.f2` (no cell of `xs`; this first test makes the list of the root's
+    // runs) and then `r.f0`, which is `xs`. That pair is not settled by the
+    // facts of the root, because its runs are no old names (kernel §8), and
+    // the read of the part tests the run of its own entry, taken from the
+    // part's map and not from a scan of the list: the push is refused. The
+    // push onto `ys` is tested against both reads, by the map, and is
+    // accepted.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    var src: std.ArrayList(u8) = .empty;
+    try src.appendSlice(a, "import Node\n\n\ntype alias R =\n");
+    for (0..40) |i| try src.print(a, "    f{d} : List Int\n", .{i});
+    try src.appendSlice(a, "\n\nmk : List Int, List Int, List Int → R\nmk xs ys zs =\n    { f0 = xs\n    , f1 = ys\n    , f2 = zs\n");
+    for (3..40) |i| try src.print(a, "    , f{d} = [ {d} ]\n", .{ i, i });
+    try src.appendSlice(a,
+        \\    }
+        \\
+        \\
+        \\go : List Int, List Int, List Int → Int
+        \\go xs ys zs =
+        \\    r = mk xs ys zs
+        \\    p = List.push xs 1
+        \\    q = List.push ys 2
+        \\    List.length r.f2 + List.length r.f0 + List.length p + List.length q
+        \\
+        \\
+        \\main : Node.Program
+        \\main = Node.print (String.fromInt (go [ 1 ] [ 2 ] [ 3 ]))
+        \\
+    );
+    try w.write("Main.beni", src.items);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const want = [_][]const u8{
+        "95:9 List.push xs: rejected later-use: it is read again at 97:24 (<call List.length>)",
+        "96:9 List.push ys: accepted param",
+        "total 4: accepted 3 (fresh 2, call 0, param 1,",
+    };
+    for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
+        std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    };
+}
+
+test "ownership v3: a record of 600 lists, each pushed by one update, is judged" {
+    // The first shape of #2534. The function that pushes reads each field
+    // of its parameter after the pushes of the fields before it (the rule
+    // of the settled pair: its walk needs 20.7 million units, where one
+    // declaration may do 33.5 million). Its caller reads one field of the
+    // result after each of the
+    // 1 199 writes of the call: each such read tested the runs of that
+    // field by a scan of the list of the 1 200 runs of the record, and the
+    // caller passed its budget. A part reads the runs of its own entries by
+    // its map now (kernel §8): with the first rule alone this is `limit
+    // main`.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try recordOfLists(w.arena.allocator(), 600));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1801: accepted 1801 (fresh 0, call 1200, param 601,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 1801: accepted 1801 (fresh 0, call 1200, param 601,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a comparison of two constants of a type whose platform module passed a limit is accepted" {
+    // The adversarial review of #2743. `Big`, a module of the platform, has
+    // a type of more than 4 096 locations: it passes the layout limit,
+    // which is no error for a module that is not the application's, and it
+    // publishes no fact of its derived methods. `Red < Green` in the
+    // application then reads the fallback of `Mod.edgeEffect` for a derived
+    // method with no fact. That fallback says that the code can host a
+    // writer, and not that it can park its fiber (`runs_on`): a derived
+    // method calls only `eq` and `compare`, which may not suspend. With
+    // `runs_on` there, this build was refused ("a call that can leave this
+    // fiber masked or under a scheduler of its own").
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    try w.write("beni.json",
+        \\{ "name": "app", "build": { "platform": "plat", "paths": ["src"], "out": "out" } }
+        \\
+    );
+    try w.write("plat/beni.json",
+        \\{ "platform": true, "name": "plat", "program": "Base.Program", "runtime": "run.js" }
+        \\
+    );
+    try w.write("plat/Base.beni",
+        \\pub foreign type Program
+        \\
+        \\
+        \\pub foreign pure say : String → Program
+        \\
+    );
+    try w.write("plat/Base.js", "export const say = (line) => ({ text: line });\n");
+    try w.write("plat/run.js", "import process from \"node:process\";\n\nexport const run = (program) => {\n  process.stdout.write(program.text + \"\\n\");\n};\n");
+    var big: std.ArrayList(u8) = .empty;
+    try big.appendSlice(a, "pub type Color\n    = Red\n    | Green\n    | Blue\n\n\npub type D0\n    = D0 (List Int)\n");
+    for (1..14) |i| try big.print(a, "\n\npub type D{d}\n    = D{d} D{d} D{d}\n", .{ i, i, i - 1, i - 1 });
+    try big.appendSlice(a, "\n\npub size : D13 → Int\nsize d =\n    case d of\n        D13 x _ →\n            sizeOf x\n\n\nsizeOf : D12 → Int\nsizeOf _ = 1\n");
+    try w.write("plat/Big.beni", big.items);
+    try w.write("src/Main.beni",
+        \\import Base
+        \\import Big exposing (Green, Red)
+        \\
+        \\
+        \\main : Base.Program
+        \\main = Base.say (if Red < Green then "lt" else "ge")
+        \\
+    );
+    const r = try w.runWith(&.{ "build", "--ownership=v3", "--ownership-everywhere", "--lists-in-place", "--no-cache", "--out=out" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stderr, "is refused") != null) {
+        std.debug.print("wanted a build with no refusal; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
 }
 
 // Research reports 136 and 138: a module's budget was pooled, so what one

@@ -595,6 +595,10 @@ const Reader = struct {
             const kind = try r.byte();
             f.* = .{ .type = ty, .kind = kind, .effect = try r.get(Contract.Effect) };
         }
+        // The writer stored the facts in the order of its own type ids. This
+        // session's ids of the same types need not rise the same way, and
+        // `Contract.derivedFact` searches by them (#2743).
+        std.mem.sort(Contract.DerivedFact, derived, {}, Contract.derivedBefore);
         p.js = try r.get([]const bool);
         p.keeps_messages = try r.get(bool);
         p.views = try r.get([]const bool);
@@ -830,6 +834,8 @@ const testing = std.testing;
 /// `id` is `T<id + shift>` of module `M`.
 const TestSession = struct {
     shift: u32 = 0,
+    /// The type ids fall where the writer's rise.
+    flip: bool = false,
     missing_type: ?u32 = null,
     buf: [8][24]u8 = undefined,
     next: usize = 0,
@@ -859,7 +865,7 @@ const TestSession = struct {
         if (n.package != 1 or !std.mem.eql(u8, n.module, "M") or n.name.len < 2 or n.name[0] != 'T') return null;
         const id = std.fmt.parseInt(u32, n.name[1..], 10) catch return null;
         if (s.missing_type == id) return null;
-        return id + s.shift;
+        return if (s.flip) 1000 - id else id + s.shift;
     }
     fn moduleOf(ctx: *anyopaque, index: u32) ?ModuleName {
         const s: *TestSession = @ptrCast(@alignCast(ctx));
@@ -877,6 +883,35 @@ const TestSession = struct {
         return .{ .ctx = s, .field = rankOf, .type = typeId, .module = moduleIndex };
     }
 };
+
+test "the derived facts of a block are in the order of the reader's type ids" {
+    // #2743. The writer stores the facts in the order of its own type ids.
+    // A reader whose ids of the same types fall where the writer's rise got
+    // them back in the writer's order: `valid` refused the block, and the
+    // module was checked again though its entry was in the cache. No session
+    // gives the types of one module another order today (`Types.build`), so
+    // the sort is a guard, and only a reader made for the test shows it.
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const m = try testModule(arena_state.allocator());
+    @constCast(m.published.?).derived = try arena_state.allocator().dupe(Contract.DerivedFact, &.{
+        .{ .type = 5, .kind = 0, .effect = .{ .writes = true } },
+        .{ .type = 5, .kind = 1, .effect = .{ .hosts = true } },
+        .{ .type = 9, .kind = 0, .effect = .{ .keeps = true } },
+    });
+    var s: TestSession = .{};
+    const bytes = (try write(testing.allocator, m, s.names())).?;
+    defer testing.allocator.free(bytes);
+    var other: TestSession = .{ .flip = true };
+    var back = try read(testing.allocator, bytes, other.remap());
+    defer back.deinit(testing.allocator);
+    const p = back.published.?;
+    try testing.expect(valid(p));
+    try testing.expectEqual(@as(u32, 991), p.derived[0].type);
+    try testing.expect(Contract.derivedFact(p, 991, 0).?.keeps);
+    try testing.expect(Contract.derivedFact(p, 995, 0).?.writes);
+    try testing.expect(Contract.derivedFact(p, 995, 1).?.hosts);
+}
 
 /// A module with one contract over two layouts: `{ f7 : List a }` and a
 /// constructor's argument of type 5.

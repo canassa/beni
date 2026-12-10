@@ -1,0 +1,128 @@
+-- The dead twin of HeldRootInRecordLive: each callback answers a new list, not
+-- the list it is handed, so each `List.push` of the answer writes a list
+-- nobody else holds, and is accepted in place, though the scenario reads the
+-- list it handed in after (ownership-v3-kernel.md §6 rule 2, *What a lost
+-- draft is handed*: the answer is the function's, read off its contract).
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import String
+
+
+show : List Int → String
+show l = String.join (List.map l String.fromInt) ","
+
+
+useRec : { run : (Int, List Int → List Int) }, Int, List Int → List Int
+useRec r x a =
+    g = r.run
+    g x a
+
+
+useStep : { step : (Int, List Int → List Int), n : Int }, List Int → List Int
+useStep r a = r.step r.n a
+
+
+useNest : { inner : { go : (Int, List Int → List Int) } }, Int, List Int → List Int
+useNest r x a = r.inner.go x a
+
+
+useTup : Int × (Int, List Int → List Int), List Int → List Int
+useTup t a =
+    ( n, f ) = t
+    f n a
+
+
+type Box b
+    = Box b
+
+
+useBox : { run : (Int, Box b → b) }, Int, b → b
+useBox r x a = r.run x (Box a)
+
+
+pick : { run : (Int, List Int → List Int) }, (Int, List Int → List Int), Int, List Int → List Int
+pick r f x a = useRec { run = if x > 0 then f else r.run } x a
+
+
+useKept : (Int, List Int → List Int), Int, List Int → List Int
+useKept f x a =
+    held = Just f
+    f x a
+
+
+partial : Int → String
+partial n =
+    s = [ n ]
+    cb = λx a → [ x ]
+    g =
+        λx a →
+            h = useRec { run = cb } x _
+            h a
+    res = g 1 s
+    res2 = List.push res 5
+    show res2 ++ " " ++ show s
+
+
+direct : Int → String
+direct n =
+    base = [ n, n ]
+    keep = λk _ → [ k, k ]
+    g = λy zs → useStep { step = keep, n = y } zs
+    out = g 2 base
+    out2 = List.push out 6
+    show out2 ++ " " ++ show base
+
+
+nested : Int → String
+nested n =
+    xs = [ n ]
+    pass = λm _ → [ m ]
+    g = λx a → useNest { inner = { go = pass } } x a
+    r = g 3 (g 4 xs)
+    r2 = List.push r 7
+    show r2 ++ " " ++ show xs
+
+
+tuple : Int → String
+tuple n =
+    items = [ n ]
+    same = λm _ → [ m, 0 ]
+    g = λ_ a → useTup ( 9, same ) a
+    r = g 0 items
+    r2 = List.push r 8
+    show r2 ++ " " ++ show items
+
+
+keptCall : Int → String
+keptCall n =
+    s = [ n ]
+    cb = λx _ → [ x, x ]
+    g = λx a → useKept cb x a
+    res = g 1 s
+    res2 = List.push res 9
+    show res2 ++ " " ++ show s
+
+
+joined : Int → String
+joined n =
+    xs = [ n ]
+    res = pick { run = λq _ → [ q ] } (λq _ → [ q, q ]) 1 xs
+    res2 = List.push res 3
+    show res2 ++ " " ++ show xs
+
+
+boxed : Int → String
+boxed n =
+    s = [ n ]
+    open = λx _ → [ x ]
+    g = λx a → useBox { run = open } x a
+    res = g 1 s
+    res2 = List.push res 4
+    show res2 ++ " " ++ show s
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines [ partial 1, direct 2, nested 3, tuple 4, keptCall 5, joined 6, boxed 7 ]
