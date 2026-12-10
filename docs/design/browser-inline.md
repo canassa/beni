@@ -144,7 +144,8 @@ the set reads ρ (`Program.Subscriptions.model`), the lowering compiles `subscri
   fiber's work or an after-render push.
 - **Stop and defect.** The page's `stop` and a defect stop every live key: each is closed and its
   listener removed; at a defect the program's task roots are closed too, which cancels the fibers
-  (`boundary.md` §9.8.5 point 5, §9.8.14).
+  (`boundary.md` §9.8.5 point 5, §9.8.14). *(Amended 2026-12-10, #2616: the roots are closed by
+  core's teardown, which a defect starts with `Task.shutdown` (§6), not at once in the guard.)*
 - **Pay for what you use.** A page whose set does not read the model is compiled as above, byte
   for byte, and ships none of the diff (`emit/release/inline/SubscriptionsFixedSet`). Only
   `Sub.listen` makes a `Hosted.Waits`, so a page whose model-dependent set only listens ships no
@@ -280,8 +281,9 @@ superseded. A program may use `Cmd.keyed`, `Cmd.cancel`, `Cmd.cancelAll` and `Cm
   705 for the same page with `Cmd.perform` and no cancellation; with a body that waits, 3 129
   against 2 274. `browser-tea` builds them in 4 459 and 5 194.
 - **A defect** stops the page as before (§6): the program's scope is closed, which cancels every
-  keyed fiber; the table is not read again. The teardown's gaps of #2616 (no deadline, no
-  `update` finaliser) are the same for keyed bodies (`browser/inline/DefectReleaseRunning`).
+  keyed fiber; the table is not read again. *(Amended 2026-12-10, #2616: the teardown is
+  `boundary.md` §9.8.14's, with its deadline and `update`'s finalisers, for keyed bodies as for
+  any other (`browser/inline/DefectReleaseRunning`); §6.)*
 - A prerendered `init` (`prerender.md`) that returns a keyed command is still refused: the staged
   command reads `Cmd.none`, `batch`, `perform` and `afterRender` only.
 
@@ -385,6 +387,16 @@ scalar `class` on an SVG element is the same `setAttribute` binding, never `clas
 
 - **The dispatch guard and the mid-dispatch send queue are kept** on every page: a defect stops the
   page (`try … finally`, no `catch`), and a send made while a dispatch runs is queued.
+  *(Amended 2026-12-10, #2616.)* A defect tears the program down as `boundary.md` §9.8.14 says, in
+  both builds: the guard's cleanup sets `dead`, shows the development crash screen and calls
+  `Task.shutdown deadline` (1 000 ms), which runs nothing then; core's teardown, a macrotask after
+  the host has reported the throw, closes every root scope, runs the finalisers a throw left outside
+  any fiber (`update`'s, §9.8.14 (d) step 4) and cuts cleanup that waits past the deadline. A cut
+  is one `console.warn` line, *Cleanups cut short while stopping:*, and in development a line of
+  the crash screen, which also lists each cleanup that throws under *While stopping, cleanup also
+  threw:* until the teardown ends (§9.8.14 (f), (g)). Before, the guard closed the program's own
+  roots at once and nothing else, so those three were missing. A build that makes no fiber and
+  queues no `soon` work keeps nothing of it.
 - **The mount fault is development's.** A development build marks the mount node (`$$root`) and
   throws *"cannot mount at …"* for a node that is missing or already holds a program. A release
   build ships neither; a missing node still fails **inside the dispatch guard**, so the page stops

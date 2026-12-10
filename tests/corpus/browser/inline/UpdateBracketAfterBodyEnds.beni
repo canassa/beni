@@ -1,7 +1,5 @@
 -- A copy of `browser/tea/UpdateBracketAfterBodyEnds` on `browser-inline` (browser-inline.md
--- §4, amended 2026-11-23). Its transcript is that page's but for one difference: the
--- release of the `bracket` that `Boom`'s `update` leaves when it throws does not run
--- at the teardown, a defect of `browser-inline`'s teardown, #2616.
+-- §4, amended 2026-11-23). Its transcript is that page's.
 --
 -- `LogUpdateFinalisersAfterBodyEnds` in a page that sets no slot: no
 -- `Log.annotate`, only a `bracket` in `Boom`'s `update`. The DOM reports

@@ -8,6 +8,7 @@
 -- throws click #go
 console.info: the body's release {"request":"r1"}
 console.info: Boom's update {"update":"u"}
+console.info: Boom's release {"update":"u"}
 (threw: Error: TODO: Boom's update threw)
 <body>
   <main>

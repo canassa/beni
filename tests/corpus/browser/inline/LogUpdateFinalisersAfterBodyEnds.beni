@@ -1,9 +1,7 @@
 -- A copy of `browser/tea/LogUpdateFinalisersAfterBodyEnds` on `browser-inline` (browser-inline.md §4, amended
--- 2026-11-23). Its transcript is that page's but for two differences. `Boom`, sent
--- while the body runs, is queued behind it (browser-inline.md §6), so `Boom`'s `update`
--- logs after the body's lines. And the release of the `bracket` that `Boom`'s
--- `update` leaves when it throws does not run at the teardown: a defect of
--- `browser-inline`'s teardown, #2616.
+-- 2026-11-23). Its transcript is that page's but for one difference: `Boom`,
+-- sent while the body runs, is queued behind it (browser-inline.md §6), so `Boom`'s
+-- `update` logs after the body's lines.
 --
 -- A throw out of an event handler does not reach the code that fired the
 -- event: the DOM reports it, and `Dom.focus` returns (boundary.md

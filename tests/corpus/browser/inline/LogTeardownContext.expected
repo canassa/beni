@@ -7,6 +7,8 @@
 </body>
 -- throws click #go
 console.info: the body {"request":"r1","step":"s2"}
+console.info: inner released {"request":"r1","step":"s2"}
+console.info: outer released {"request":"r1"}
 (threw: Error: TODO: body threw)
 <body>
   <main>

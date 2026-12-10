@@ -1,6 +1,5 @@
--- Copied from `browser/tea/LogTeardownContext` (#966): a defect (#2616, item 1): the finalisers
--- the throw leaves outside any fiber do not run at the teardown, so the two `released` lines are
--- missing, dev and release.
+-- Copied from `browser/tea/LogTeardownContext` (#966), with that page's transcript.
+--
 -- A defect closes the program's scope (boundary.md §9.8.14), and the
 -- finalisers that a throw leaves outside any fiber run in a fiber that the
 -- teardown starts for them, step 4 of (d). Each one has the log context
