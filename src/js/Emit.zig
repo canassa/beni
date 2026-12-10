@@ -5826,6 +5826,9 @@ const Emitter = struct {
                 // Whether this declaration holds one of the program's
                 // roots, decided the first time it names a piece.
                 var holder: ?bool = null;
+                // The hole callees of the declaration, when the holder names
+                // a piece in it and the lowering has run-time markup values.
+                var callees: ?[]const u32 = null;
                 for (d.inst_start.int()..d.inst_end.int()) |i| {
                     const hits = switch (tags[i]) {
                         .ext_value => lookup(pieces, by_value, data[i].lhs, data[i].rhs, true),
@@ -5852,7 +5855,12 @@ const Emitter = struct {
                     // holder names a piece as a value too, unless the name is
                     // the callee of a call that is a value of its markup: a
                     // hole the program writes the piece at.
-                    const as_value = values and holder.? and !try e.holeCallee(a, b, d, @intCast(i));
+                    if (values and holder.? and callees == null) callees = try e.holeCallees(a, b, d);
+                    const as_value = values and holder.? and std.sort.binarySearch(u32, callees.?, @as(u32, @intCast(i)), struct {
+                        fn order(x: u32, y: u32) std.math.Order {
+                            return std.math.order(x, y);
+                        }
+                    }.order) == null;
                     if (!holder.? or as_value) for (hits) |h| {
                         named_elsewhere[h] = true;
                     };
@@ -5862,13 +5870,15 @@ const Emitter = struct {
         for (pieces, named_elsewhere) |*vp, named| vp.consumed = !named;
     }
 
-    /// Whether instruction `i` of declaration `d` is the callee of a call
+    /// The instructions of declaration `d` that are the callee of a call
     /// that is a value of one of `d`'s markup roots — a hole's call — or the
-    /// callee of the first argument of such a call of a markup primitive:
-    /// `{Html.map (W.view m) Wrap}`, whose piece the hole writes too.
-    fn holeCallee(e: *Emitter, a: std.mem.Allocator, b: *const Bir, d: Bir.Decl, i: u32) !bool {
+    /// callee of an argument of such a call of a markup primitive —
+    /// `{Html.map (W.view m) Wrap}`, whose piece the hole writes too — sorted:
+    /// computed once per declaration.
+    fn holeCallees(e: *Emitter, a: std.mem.Allocator, b: *const Bir, d: Bir.Decl) ![]const u32 {
         const tags = b.insts.items(.tag);
         const data = b.insts.items(.data);
+        var out: std.ArrayList(u32) = .empty;
         var values: std.ArrayList(Bir.Inst.Index) = .empty;
         var operands: std.ArrayList(Bir.Inst.Index) = .empty;
         for (d.inst_start.int()..d.inst_end.int()) |j| {
@@ -5878,7 +5888,7 @@ const Emitter = struct {
             for (values.items) |v| {
                 if (tags[v.int()] != .call) continue;
                 const callee = data[v.int()].lhs;
-                if (callee == i) return true;
+                try out.append(a, callee);
                 if (tags[callee] != .ext_value) continue;
                 const module = data[callee].lhs;
                 if (module >= e.session.resolution.interfaces.len) continue;
@@ -5886,10 +5896,11 @@ const Emitter = struct {
                 if (data[callee].rhs >= iface.values.len or !iface.values[data[callee].rhs].is_markup_primitive) continue;
                 operands.clearRetainingCapacity();
                 try Bir.operands(b, a, v, &operands);
-                for (operands.items) |o| if (tags[o.int()] == .call and data[o.int()].lhs == i) return true;
+                for (operands.items) |o| if (tags[o.int()] == .call) try out.append(a, data[o.int()].lhs);
             }
         }
-        return false;
+        std.mem.sort(u32, out.items, {}, std.sort.asc(u32));
+        return out.items;
     }
 
     fn emitDirectPlan(e: *Emitter) !void {
