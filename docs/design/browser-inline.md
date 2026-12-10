@@ -1032,7 +1032,8 @@ beni over `Js` in `Inline.beni`:
     value (a fragment of several); a value hole inside an eager arm, in another module's markup
     written as pieces, inside a control whose value changes, or on a page that prerenders; a
     `view` that computes its markup on a page that prerenders. A read of a `let` or a parameter
-    that names a root, by code, stays refused as above (*A markup value*).
+    that names a root, by code, stays refused as above (*A markup value*). Whether the class-3 rule stays is
+    the owner's (#2870); a throw in a later binding leaves a value hole written, as a region (#2868).
   - **A `Bool` hole** is a text hole: its text is `String(b)`, `true` or `false`, as `browser-tea`
     writes it (*amended 2026-12-10*).
   - **Fixtures.** `build/bad/inline/HelperBranchLet/`, `HelperBranchValue/`, `HelperNamedElsewhere/`
@@ -2310,7 +2311,7 @@ too*):* `RowBranchBeforeText/` builds and is withdrawn, as `RegionBeforeText/` w
 
 *Amended 2026-12-10 (§8.2, *A markup value at run time*, #2786):* the row *markup held as a
 value* now holds only for markup the `view` reads from its model — a hole whose value is the
-model parameter or a path through it — at that hole, with the text *"This hole shows markup held
+model parameter or a path through it — at that hole, with the text *"This markup is held
 in the model … Keep in the model the data the markup shows, and write the markup in `view` or in
 a function `view` calls."* (`MarkupInModel/`). Markup held in a record, a list or a `Maybe`, and
 markup a function returns, is a block. The row *an `if` or `case` in markup that is not an eager
