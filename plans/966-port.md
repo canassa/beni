@@ -390,6 +390,16 @@ after and reports it against the test budget.
 
 **A3, as built** (2026-12-10, #2788). Another module's markup that its pieces cannot write — shown at more than one place, holding a `For`, a `Show`, a `Maybe` or list of markup or another module's markup, or handed an argument that is neither a model path nor a constant — is a **component**: its module's own kind, an A1 markup value, one instance per place, shown by a value hole in the hole's read set (Solid's model: the template compiled once in its module and cloned per use). A component tag (`<Card …/>`) is a value hole of its call, in the page's markup, a row or an arm; a `For` in a block's markup is written by the block's `set`. Value holes are written back by the messages the dispatcher hands and by listeners on an element around them, no longer by every key, so a listener elsewhere no longer runs every component (`browser-inline.md` §8.4, amended 2026-12-10). A constructor is pure and total (#2686), and `Html.map` in a branch arm's markup is a value (#2869). Of A3's 17 pages, 14 are `moved`, 12 with the old transcript but for form and 2 (`GroupedReadsDom`, `TemplateOwnedRows`) differing by the decided rules their headers name, measured with the v1/v2 parity net on (17 `ownership-v2-known.txt` lines, each with the reason its `tea/` or `dom/` twin already has, and 2 for the new `ComponentPlaces`); `tea/Counters` builds and is `blocked C3` (its steps use `flush`), and both `Blocks` are `blocked A5` (a component's children of several nodes, a markup value of more than one node). `dom/SvgDrawing` and `TemplateControlLists`, which A4 and A1 left here, moved. A component in an arm builds (`ComponentArms`); a `For` in a `For` row of a component is a new class-1 refusal (`ForNestedInComponent`). `build/bad/inline/PieceTwice`, `ForInPiece`, `PieceInPiece`, `RowComponent` and `RootComputedArg` build and are pages now, each checked against `browser-tea`'s transcript of the same source. Bike Wars no longer stops at `{svgView model}`; it stops at `translucentRect` (a markup `let` in a list a local function returns, class 1) and its `update` of another module (class 4), B5's. #2687 and #2688 stay open: such roots are still pieces.
 
+**D2, as specified** (2026-12-10, #2804). The oracle's contract is
+[`browser-reference.md`](../docs/design/browser-reference.md): the test-only platform
+`browser-reference` under `tests/platforms/reference/`, compiled into the test compiler that
+carries the toy platform and into no other; `browser-tea`'s table copied with the five changes its
+§5 lists, each a decided point; a value lowering whose runtime builds the whole view again after
+every dispatch and carries only the host's state (focus, selection, uncontrolled values) by
+identity path, and finds each handler at the event by that path; and a differential run in each page's value-fuzz case that plays the page's script
+and seed 1 on both builds and compares everything the fuzzer compares, the body in normal form.
+Three pull requests follow: the platform, the lowering, the run.
+
 ## 5. Decisions that are the owner's
 
 **Q1 — Who judges the examples that the frozen checker refuses on `browser-inline`.**
