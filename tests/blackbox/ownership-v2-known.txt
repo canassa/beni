@@ -9509,3 +9509,4 @@ tests/corpus/browser/inline/ValuePath Main 74:48 #0 :: Main.grow k⟨Tree⟩⁺#
 tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root#Tree.1[*]#Tree.1 :: absent :: accepted  a demand v2 makes and v1 does not: v2 checks calls past v1's caps and through labels v1 holds pending (§2.11)
 tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root#Tree.1[*]⟨Tree⟩#Tree.1 :: absent :: accepted  a demand v2 makes and v1 does not: v2 checks calls past v1's caps and through labels v1 holds pending (§2.11)
 tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root⟨Tree⟩⁺#Tree.1 :: accepted :: absent  a demand v1 makes and v2 does not: v2 judges the write at its own position (§2.11)
+tests/corpus/browser/inline/ComponentRowValues Main 42:8 #0 :: entry Main.update model.xs :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none

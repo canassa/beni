@@ -2440,6 +2440,7 @@ compiler. Now:
   focus, `language.md` §11.9). New, each with `browser-tea`'s transcript of the same source but for
   form: `ComponentPlaces` (two instances over two models and a third over the first's model, a
   controlled input and a `For` in the component), `ComponentArms`, `ComponentControlBubble`,
+  `ComponentRowValues`,
   `PieceHelperCtor`, `MapInViewHelper`, and the withdrawn `build/bad/inline/` fixtures that build
   now, each a page of its name with steps: `PieceTwice`, `ForInPiece`, `PieceInPiece`,
   `RowComponent`, `RootComputedArg` (without their `Browser.mountAt`, since a page has no
