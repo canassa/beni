@@ -1617,6 +1617,75 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     return out.items;
 }
 
+// #2769: each frame that asked for the parents of its body's instructions
+// (a read that is read first, a captured field path, a constant read once,
+// markup in an arm) made a column as long as the module's instructions, so
+// `n` such declarations in one module cost n² with nothing counted. The
+// column is as long as the declaration now. Calibration (the gates' safe
+// compiler, the `ownership3_module` event, 1 500 declarations in a module
+// of a million instructions): 3 864 ms before, 555 ms after. n = 4 000
+// declarations with two rows each.
+test "the v3 ownership check of many declarations with a read that is read first is linear in their number" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("D.beni", try declsWithRows(s.arena(), 4_000));
+    try s.w.write("D2.beni", try declsWithRows(s.arena(), 8_000));
+    const own: []const []const u8 = &.{ "--ownership=v3", "--ownership-everywhere" };
+    try s.finish("v3 on declarations with rows", try s.eventRatio("D.beni", "D2.beni", 4_000, "ownership3_module", own));
+}
+
+/// `count` functions that each update their parameter and then read the
+/// written field two times: two rows in each.
+fn declsWithRows(arena: std.mem.Allocator, count: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "type alias R =\n    f0 : Int\n    f1 : Int\n");
+    for (0..count) |k| try out.print(arena, "\n\nh{d} : R → Int\nh{d} p =\n    q =\n        {{ p\n            | f0 = {d}\n        }}\n    q.f0 + p.f0 + p.f0\n", .{ k, k, k });
+    return out.toOwnedSlice(arena);
+}
+
+// #2769: a field path that closures capture after an update of a local is
+// read first, a row for each closure, and the test that the local is bound
+// where the update runs copied the operands of the block for each row.
+// Calibration (the gates' safe compiler, the `ownership3_module` event):
+// 111.0 / 273.9 / 741.8 ms at 2 000 / 4 000 / 8 000 closures before. n =
+// 4 000 closures.
+test "the v3 ownership check of captured field paths that are read first is linear in their number" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("C.beni", try capturedPaths(s.arena(), 4_000));
+    try s.w.write("C2.beni", try capturedPaths(s.arena(), 8_000));
+    const own: []const []const u8 = &.{ "--ownership=v3", "--ownership-everywhere" };
+    try s.finish("v3 on captured field paths", try s.eventRatio("C.beni", "C2.beni", 4_000, "ownership3_module", own));
+}
+
+/// One function: an update of a local record, then `count` closures that
+/// each capture the written field, and their calls.
+fn capturedPaths(arena: std.mem.Allocator, count: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "type alias R =\n    f0 : Int\n    f1 : Int\n\n\nbump : R → R\nbump r =\n    { r\n        | f0 = r.f0 + 1\n    }\n\n\nh : R, Int → Int\nh p c =\n    w = bump p\n    q =\n        { w\n            | f1 = 7\n        }\n");
+    for (0..count) |k| try out.print(arena, "    g{d} = λx → x + w.f1\n", .{k});
+    var groups: usize = 0;
+    var j: usize = 0;
+    while (j < count) : (j += 25) {
+        try out.print(arena, "    s{d} = g{d} c", .{ groups, j });
+        for (j + 1..@min(j + 25, count)) |x| try out.print(arena, " + g{d} c", .{x});
+        try out.appendSlice(arena, "\n");
+        groups += 1;
+    }
+    var sums: usize = 0;
+    j = 0;
+    while (j < groups) : (j += 25) {
+        try out.print(arena, "    u{d} = s{d}", .{ sums, j });
+        for (j + 1..@min(j + 25, groups)) |x| try out.print(arena, " + s{d}", .{x});
+        try out.appendSlice(arena, "\n");
+        sums += 1;
+    }
+    try out.appendSlice(arena, "    q.f1 * 100");
+    for (0..sums) |x| try out.print(arena, " + u{d}", .{x});
+    try out.appendSlice(arena, "\n");
+    return out.toOwnedSlice(arena);
+}
+
 /// One function with a chain of `updates` record updates of `p.a`, and then
 /// `reads` reads of `p.a.g0`: each read reaches each update and is read
 /// first, a row for each pair.
