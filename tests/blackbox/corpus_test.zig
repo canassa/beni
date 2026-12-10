@@ -713,6 +713,7 @@ fn copyingPlatform(arena: std.mem.Allocator, fixture: Fixture) !?[]const u8 {
         if (t.len == 0 or t[0] == '#') continue;
         return t;
     }
+    std.debug.print("{s}/{s}/_expected.copying names no platform: give the copying build's platform on a line that is not a # line\n", .{ fixture.dir, fixture.name });
     return error.EmptyCopyingFile;
 }
 
