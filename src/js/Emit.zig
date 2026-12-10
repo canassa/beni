@@ -5168,7 +5168,7 @@ const Emitter = struct {
         e.direct = .{ .programs = programs, .source_roots = roots.items, .lifts = e.lifts, .arm_order = try armOrder(a, e.lifts) };
         // Only a lowering that writes pieces has them (`Lowering.piece`).
         const pieces = if (e.options.platform.lowering) |name| (if (findLowering(name)) |lw| lw.piece != null else false) else false;
-        if (pieces) e.direct.?.view_pieces = try e.findViewPieces(programs, birs);
+        if (pieces) e.direct.?.view_pieces = try e.findViewPieces(w, calls, programs, birs);
         if (pieces) try e.buildPlans(w, calls, programs, @constCast(e.direct.?.view_pieces), plan_groups, plan_writes, birs);
         if (!e.options.release) try e.debugReach();
     }
@@ -5650,8 +5650,10 @@ const Emitter = struct {
     /// function the program's `view` calls — written as pieces by its own
     /// module. Serial, before any module is lowered; the facts are the
     /// owner's to write when it is lowered (`emitModules`' first wave).
-    fn findViewPieces(e: *Emitter, programs: []const Lower.Direct.Program, birs: []const *const Bir) ![]const Lower.Direct.ViewPiece {
+    fn findViewPieces(e: *Emitter, w: *const Writes, calls: []const Writes.Call, programs: []const Lower.Direct.Program, birs: []const *const Bir) ![]const Lower.Direct.ViewPiece {
         const a = e.scratch;
+        // A lowering with run-time markup values writes a component as one.
+        const values = if (e.options.platform.lowering) |name| (if (findLowering(name)) |l| l.markup_values else false) else false;
         var out: std.ArrayList(Lower.Direct.ViewPiece) = .empty;
         for (programs, 0..) |prog, pi| {
             const first = out.items.len;
@@ -5698,6 +5700,17 @@ const Emitter = struct {
                     if (path == null or !std.mem.eql(u64, path.?, into)) paths += 1;
                     path = into;
                 }
+                // A root shown at more than one place, or one that holds
+                // what pieces do not write, is a component: its own kind,
+                // made once per place it is shown, as a markup value is
+                // (`browser-inline.md` §8.4, amended 2026-12-10, A3). Its
+                // declaration stays code, and each hole that shows it is a
+                // value hole.
+                if (values and (!site_.unique or paths > 1 or componentRoot(b, e.dispatchOf(@fromBackingInt(site_.module)), body_of: {
+                    var body = b.decls[decl].body.unwrap().?;
+                    while (b.instTag(body) == .let) body = @fromBackingInt(b.instData(body).rhs);
+                    break :body_of body;
+                }) or !try heldArguments(a, w, calls[pi].program.view_params, site_.module, b, b.decls[decl], path orelse &.{}))) continue;
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
                     \\A limit of the compiler: this program shows another module's markup at more than one
                     \\place, and `browser-inline` writes another module's markup as pieces for one place only
@@ -5757,6 +5770,80 @@ const Emitter = struct {
             }
         }.less);
         return out.items;
+    }
+
+    /// Whether every argument the program hands the function of another
+    /// module's root, `d`, on call path `path`, is a path of the model or a
+    /// constant, which its pieces read where the model holds it
+    /// (`buildPlans`). One that is neither — a value a call computes, such
+    /// as the time — makes the root a component (`browser-inline.md` §8.4,
+    /// amended 2026-12-10, A3).
+    fn heldArguments(a: std.mem.Allocator, w: *const Writes, view_params: []const Writes.ViewParam, module: u32, b: *const Bir, d: Bir.Decl, path: []const u64) !bool {
+        const params = b.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Bir.Inst.Index);
+        var at = path;
+        // A root with no hole has no call path from its holes: the view
+        // walk's one call of its function gives it, as `buildPlans` reads.
+        if (at.len == 0 and params.len != 0) {
+            var seen: u32 = 0;
+            for (view_params) |x| if (x.module == module and x.param == params[0].int()) {
+                at = x.path;
+                seen += 1;
+            };
+            if (seen != 1) at = path;
+        }
+        for (params) |param| {
+            const fact = viewParam(view_params, module, param.int(), at) orelse return false;
+            if (fact.exact != Writes.none and try fieldSteps(a, w, Writes.rho_path, fact.exact) != null) continue;
+            if (fact.constant) continue;
+            return false;
+        }
+        return true;
+    }
+
+    /// Whether markup root `body` (a `markup` instruction) of another
+    /// module holds what that module's pieces do not write: a `For`, a
+    /// `Show`, a component, a hole whose value is a `Maybe` or a list of
+    /// markup, or one whose markup another module's function makes
+    /// (`browser-inline.md` §8.4, amended 2026-12-10, A3). Such a
+    /// root is a component: its own kind, shown as a value.
+    fn componentRoot(b: *const Bir, dispatch: *const Dispatch, body: Bir.Inst.Index) bool {
+        for (dispatch.markup) |mk| {
+            if (mk.root != body) continue;
+            switch (mk.kind) {
+                .@"for", .show => return true,
+                .hole => switch (@as(Dispatch.Markup.Hole, @fromBackingInt(@intCast(mk.detail)))) {
+                    .maybe_html, .list_html => return true,
+                    // Markup another module's function makes — `Html.map`,
+                    // `Html.text`, a component of a third module — is a
+                    // value in the root.
+                    .html => {
+                        const value = b.extraData(@fromBackingInt(mk.node), Bir.MarkupHole).value;
+                        const callee = if (b.instTag(value) == .call) @as(Bir.Inst.Index, @fromBackingInt(@intCast(b.instData(value).lhs))) else value;
+                        if (b.instTag(callee) == .ext_value) return true;
+                    },
+                    else => {},
+                },
+                else => {},
+            }
+        }
+        return componentIn(b, @fromBackingInt(@intCast(b.instData(body).lhs)));
+    }
+
+    /// Whether the markup under record `n` holds a component.
+    fn componentIn(b: *const Bir, n: Bir.ExtraIndex) bool {
+        switch (b.markupKind(n)) {
+            .component => return true,
+            .element => {
+                const x = b.extraData(n, Bir.MarkupElement);
+                for (b.extraSlice(.{ .start = x.children_start, .end = x.children_end }, Bir.ExtraIndex)) |c| if (componentIn(b, c)) return true;
+            },
+            .fragment => {
+                const x = b.extraData(n, Bir.MarkupFragment);
+                for (b.extraSlice(.{ .start = x.children_start, .end = x.children_end }, Bir.ExtraIndex)) |c| if (componentIn(b, c)) return true;
+            },
+            .text, .hole, .@"for", .show => {},
+        }
+        return false;
     }
 
     /// Mark each of `pieces`, program `prog`'s, consumed when no code but

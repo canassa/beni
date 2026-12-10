@@ -1,6 +1,7 @@
--- A `For` in another module's markup, which the program site writes as
--- pieces (browser-inline.md §8.4): the simple form compiles a `For` of the
--- program's own markup only (§9, amended 2026-11-23), class 1 (§5).
+-- A `For` in another module's markup, once a limit of the compiler
+-- (`build/bad/inline/ForInPiece/`): the root is a component, and its rows
+-- are written by its block's `set` (browser-inline.md §8.4, amended
+-- 2026-12-10, A3).
 import Browser
 import Html exposing (Html)
 import Rows

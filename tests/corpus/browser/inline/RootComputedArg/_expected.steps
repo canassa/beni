@@ -1,0 +1,3 @@
+# The computed argument follows the model.
+click [data-role=four]
+input [data-role=venue] "hall"

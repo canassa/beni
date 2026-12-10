@@ -9490,3 +9490,22 @@ tests/corpus/browser/inline/TemplateRowChoices Main 56:5 #0 :: entry Main.update
 tests/corpus/browser/inline/SvgRows.beni SvgRows 76:5 #0 :: entry SvgRows.update model.bars :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/SvgShapes.beni SvgShapes 112:5 #0 :: entry SvgShapes.update model.dots :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/MathMarkup Main 66:5 #0 :: entry <update> model.terms :: accepted :: absent  v2 makes no `entry` demand until S7 (#1020)
+tests/corpus/browser/inline/ComponentPlaces Main 52:5 #0 :: entry Main.update model.left.said :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/ComponentPlaces Main 52:5 #0 :: entry Main.update model.right.said :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/GroupedReadsDom Main 145:5 #0 :: entry Main.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TemplateControlLists Main 56:5 #0 :: entry Main.update model.left :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TemplateControlLists Main 56:5 #0 :: entry Main.update model.right :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TemplateOwnedRows Main 47:5 #0 :: entry Main.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/ValuePath Main 146:5 #0 :: entry Main.update model.root#Tree.1 :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/ValuePath Main 146:5 #0 :: entry Main.update model.root⟨Tree⟩⁺#Tree.1 :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/ValuePath Main 146:5 #0 :: Tea.sandbox <record> :: absent :: rejected  v2 refuses the write inside the `entry` function too, as on master, and holds it at this call until S7 (§2.11.3, a taken supply)
+tests/corpus/browser/inline/ValuePath Main 74:29 #0 :: List.map kids[*]#Tree.1 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
+tests/corpus/browser/inline/ValuePath Main 74:29 #0 :: List.map kids[*]#Tree.1⟨Tree⟩ :: absent :: rejected  #1704: v2 makes the demand at a call into core or a platform whose contract it reads as pessimistic; v1 reads the real contract
+tests/corpus/browser/inline/ValuePath Main 74:29 #0 :: List.map kids[*]⟨Tree⟩⁺#Tree.1 :: accepted :: absent  the same demand under each checker's text: v2 names a path by its canonical slot and a callback write by its outer callee (§2.2)
+tests/corpus/browser/inline/ValuePath Main 74:29 #1 :: List.map kids[*]#Tree.1⟨Tree⟩ :: absent :: rejected  #1704: v2 makes the demand at a call into core or a platform whose contract it reads as pessimistic; v1 reads the real contract
+tests/corpus/browser/inline/ValuePath Main 74:48 #0 :: Main.grow k#Tree.1[*]#Tree.1 :: absent :: accepted  a demand v2 makes and v1 does not: v2 checks calls past v1's caps and through labels v1 holds pending (§2.11)
+tests/corpus/browser/inline/ValuePath Main 74:48 #0 :: Main.grow k#Tree.1[*]⟨Tree⟩#Tree.1 :: absent :: accepted  a demand v2 makes and v1 does not: v2 checks calls past v1's caps and through labels v1 holds pending (§2.11)
+tests/corpus/browser/inline/ValuePath Main 74:48 #0 :: Main.grow k⟨Tree⟩⁺#Tree.1 :: accepted :: absent  a demand v1 makes and v2 does not: v2 judges the write at its own position (§2.11)
+tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root#Tree.1[*]#Tree.1 :: absent :: accepted  a demand v2 makes and v1 does not: v2 checks calls past v1's caps and through labels v1 holds pending (§2.11)
+tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root#Tree.1[*]⟨Tree⟩#Tree.1 :: absent :: accepted  a demand v2 makes and v1 does not: v2 checks calls past v1's caps and through labels v1 holds pending (§2.11)
+tests/corpus/browser/inline/ValuePath Main 84:30 #0 :: Main.grow model.root⟨Tree⟩⁺#Tree.1 :: accepted :: absent  a demand v1 makes and v2 does not: v2 judges the write at its own position (§2.11)

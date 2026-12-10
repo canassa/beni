@@ -1,8 +1,8 @@
--- A root handed a value the program computes (`docs/design/browser-inline.md`
--- §8.4, amended 2026-10-22): `W1.twice model.w1` is no path of the model and
--- no constant, so `W1`'s root has nothing to read it through when the model
--- changes. A limit of the compiler (§5, class 4), reported at the hole.
-import Browser
+-- A root handed a value the program computes, once a limit of the compiler
+-- (`build/bad/inline/RootComputedArg/`): `W1.twice model.w1` is no path of
+-- the model and no constant, so `W1`'s root is a component, its call
+-- evaluated where its hole's read set says (browser-inline.md §8.4, amended
+-- 2026-12-10, A3). `W2` stays pieces.
 import Html exposing (Html)
 import Tea
 import W1
@@ -11,14 +11,11 @@ import W2
 
 main : Tea.Program
 main =
-    Browser.mountAt
-        (Tea.sandbox
-            { init = λ⊤ → { w1 = W1.init ⊤, w2 = W2.init ⊤ }
-            , update = update
-            , view = view
-            }
-        )
-        "root"
+    Tea.sandbox
+        { init = λ⊤ → { w1 = W1.init ⊤, w2 = W2.init ⊤ }
+        , update = update
+        , view = view
+        }
 
 
 type alias Model =

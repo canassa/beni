@@ -1,6 +1,6 @@
--- A component in a `For` row, which the simple form does not compile
--- (browser-inline.md §9, amended 2026-11-23), class 1 (§5), refused at the
--- component.
+-- A component in a `For` row, once a limit of the compiler
+-- (`build/bad/inline/RowComponent/`): a value of the row, its props the row's
+-- (browser-inline.md §8.4, amended 2026-12-10, A3).
 import Badge
 import Browser
 import Html exposing (Html)

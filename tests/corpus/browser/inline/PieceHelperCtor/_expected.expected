@@ -1,0 +1,40 @@
+-- load
+<body>
+  <main>
+    <section>
+      <button id="inc">"inc"</button>
+      <button id="add">"add"</button>
+      <output id="count">"0"</output>
+    </section>
+  </main>
+</body>
+-- click #inc
+<body>
+  <main>
+    <section>
+      <button id="inc">"inc"</button>
+      <button id="add">"add"</button>
+      <output id="count">"1"</output>
+    </section>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <section>
+      <button id="inc">"inc"</button>
+      <button id="add">"add"</button>
+      <output id="count">"11"</output>
+    </section>
+  </main>
+</body>
+-- click #inc
+<body>
+  <main>
+    <section>
+      <button id="inc">"inc"</button>
+      <button id="add">"add"</button>
+      <output id="count">"12"</output>
+    </section>
+  </main>
+</body>

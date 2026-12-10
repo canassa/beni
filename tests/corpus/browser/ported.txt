@@ -17,7 +17,7 @@
 blackbox/ownership-v2-known.txt | registry: 204 lines keyed by page path, for browser-tea pages (plan §2.3) | blocked C4
 corpus/browser/dedicated/RealmHostedHostSafe | its own platform layers on browser (plan §2.3; not run on browser-inline) | blocked A9
 corpus/browser/dom/BeniVia | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/dom/Blocks | refused (G2 components and Html.map) | blocked A3
+corpus/browser/dom/Blocks | builds since A3 but for one refusal: the component's children written between its tags are several nodes (a text hole, a text and an element), a markup value of more than one node, class 1 (browser-inline.md §8.4, amended 2026-12-10); units of several nodes are A5's | blocked A5
 corpus/browser/dom/ClassStyle | refused (G6 controls and class lists) | blocked A6
 corpus/browser/dom/ClickModifiers | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/ConstantWriteOnce | own platform, not run (layered on browser-tea or browser) | blocked A8
@@ -34,14 +34,14 @@ corpus/browser/dom/DefectCancelsFibers | differs; judged by C2 (b), a defect of 
 corpus/browser/dom/DefectInFiber | differs; judged by C2 (b), a defect of browser-inline, #2856: a throw in a fiber `update` spawned with `Task.spawnDetached` does not stop the page | blocked C2
 corpus/browser/dom/DefectInHandler | passes; merged into inline/DefectInHandler, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/DefectInHandler
 corpus/browser/dom/EmptyMarkup | form-only difference; merged into inline/EmptyMarkup, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/EmptyMarkup
-corpus/browser/dom/Events | refused (G2 components and Html.map) | blocked A3
+corpus/browser/dom/Events | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied, Browser.program written Tea.sandbox | moved corpus/browser/inline/Events
 corpus/browser/dom/EventWalk | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/EveryRenderNested | refused (G5 For shapes) | blocked A5
 corpus/browser/dom/EveryRenderTop | passes; merged into inline/EveryRenderTop, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/EveryRenderTop
 corpus/browser/dom/FileInputLiteral | refused (G6 controls and class lists) | blocked A6
 corpus/browser/dom/FileInputValue | differs; judged by C2 (b), a defect of browser-inline, #2667: a control whose `type` changes does not show the model's value again | blocked C2
 corpus/browser/dom/ForAtEnds | refused (G1 markup values); after A1, a For and markup of more than one node held as a value (G5 For shapes) | blocked A5
-corpus/browser/dom/GroupedReads | refused (G2 components and Html.map) | blocked A3
+corpus/browser/dom/GroupedReads | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied as GroupedReadsDom (the same-named inline page is tea's), Browser.program written Tea.sandbox | moved corpus/browser/inline/GroupedReadsDom
 corpus/browser/dom/HelperSkip | differs in its log lines only; copied by A1 as HelperSkipDom, Browser.program written Tea.sandbox; golden blessed after reading its diff: a value hole runs in document order and at every key, the page the same | moved corpus/browser/inline/HelperSkipDom
 corpus/browser/dom/Holes | refused (G1 markup values); after A1, an escape attribute (a quoted name) and a class list held as a value (G6) | blocked A6
 corpus/browser/dom/HolesInPlace | refused (G6 controls and class lists) | blocked A6
@@ -84,10 +84,10 @@ corpus/browser/dom/SafeUrlConstant | passes; copied as SafeUrlConstantDom: the s
 corpus/browser/dom/ScriptedFetch | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/Selector | differs; judged by C2 (a), a decided rule: no row is skipped on an identity or selector compare: a row runs when the write set names what it reads (CLAUDE.md rule 8, browser-inline.md §9 amended 2026-11-23); the inline page of the same source holds this transcript | moved corpus/browser/inline/Selector
 corpus/browser/dom/ShowAndBranches | differs; judged by C2 (b), a defect of browser-inline, #2530: a `Show` keyed by identity keeps its body after an in-place write of the record | blocked C2
-corpus/browser/dom/SkippedCallsLive | refused (G2 components and Html.map) | blocked A3
+corpus/browser/dom/SkippedCallsLive | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied, Browser.program written Tea.sandbox | moved corpus/browser/inline/SkippedCallsLive
 corpus/browser/dom/SkippedMarkupLive | refused (G1 markup values); after A1, a constant value of a control (G6) | blocked A6
 corpus/browser/dom/StatefulNested | refused (G6 controls and class lists) | blocked A6
-corpus/browser/dom/SvgDrawing | refused (G3 SVG); after A4, a component (`<Shapes.dot …/>`, G2); with that line taken out it builds | blocked A3
+corpus/browser/dom/SvgDrawing | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied, Browser.program written Tea.sandbox; happy-dom now makes the foreignObject's p an HTML element as Chrome does, so the copy has no .chrome-expected | moved corpus/browser/inline/SvgDrawing
 corpus/browser/dom/TargetCheckedNoChecked | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/dom/TargetValueNoValue | refused (G6 controls and class lists) | blocked A6
 corpus/browser/dom/TrustedMounts | refused (G4 several programs) | blocked C3
@@ -296,7 +296,7 @@ corpus/browser/tea/BakedQuoting | passes; merged into inline/BakedQuoting, which
 corpus/browser/tea/BakedValues | form-only difference; merged into inline/BakedValues, which holds this page's source | moved corpus/browser/inline/BakedValues
 corpus/browser/tea/BallMachine | refused (ownership: v1, records in place) | blocked B7
 corpus/browser/tea/BikeWars | refused (G1 markup values) | blocked B5
-corpus/browser/tea/Blocks | refused (G2 components and Html.map) | blocked A3
+corpus/browser/tea/Blocks | builds since A3 but for one refusal: the component's children written between its tags are several nodes (a text hole, a text and an element), a markup value of more than one node, class 1 (browser-inline.md §8.4, amended 2026-12-10); units of several nodes are A5's | blocked A5
 corpus/browser/tea/BlurBetweenHandlers | form-only difference; merged into inline/BlurBetweenHandlers, which holds this page's source | moved corpus/browser/inline/BlurBetweenHandlers
 corpus/browser/tea/BodyReleaseOnceAfterReportedThrow | passes; merged into inline/BodyReleaseOnceAfterReportedThrow, which holds this page's source | moved corpus/browser/inline/BodyReleaseOnceAfterReportedThrow
 corpus/browser/tea/BranchOnce | refused (G7 write-set and lowering limits) | blocked A7
@@ -322,8 +322,8 @@ corpus/browser/tea/ControlledOptions | passes; merged into inline/ControlledOpti
 corpus/browser/tea/ControlledReset | refused (G6 controls and class lists) | blocked A6
 corpus/browser/tea/ControlledStrayEvents | passes; merged into inline/ControlledStrayEvents, which holds this page's source | moved corpus/browser/inline/ControlledStrayEvents
 corpus/browser/tea/ControlledUnseen | refused (G5 For shapes) | blocked A5
-corpus/browser/tea/Counters | refused (G2 components and Html.map) | blocked A3
-corpus/browser/tea/CountersOneModule | refused (G2 components and Html.map) | blocked A3
+corpus/browser/tea/Counters | builds since A3 (components: Counter.view at two places); its steps use flush, which the runtime does not export | blocked C3
+corpus/browser/tea/CountersOneModule | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/CountersOneModule
 corpus/browser/tea/DateHereIsUtc | passes; merged into inline/DateHereIsUtc, which holds this page's source | moved corpus/browser/inline/DateHereIsUtc
 corpus/browser/tea/DebouncedSearch | differs; judged by C2 (a), a decided rule: the body is a fiber whose turn runs in one dispatch, so its send is queued behind that turn (browser-capability-base.md, *Dom — built 2026-11-10*; browser-inline.md §6; #2861 brings §4 in line), so `got` logs after the body's release; the inline page of the same source holds this transcript | moved corpus/browser/inline/DebouncedSearch
 corpus/browser/tea/DefectAfterRender | passes; merged into inline/DefectAfterRender, which holds this page's source | moved corpus/browser/inline/DefectAfterRender
@@ -443,7 +443,7 @@ corpus/browser/tea/LogTeardownContext | differs; judged by C2 (b), a defect of b
 corpus/browser/tea/LogTeardownUpdateThrow | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/LogUpdateDefect | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/LogUpdateFinalisersAfterBodyEnds | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
-corpus/browser/tea/MapLambda | refused (G2 components and Html.map) | blocked A3
+corpus/browser/tea/MapLambda | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/MapLambda
 corpus/browser/tea/MarkdownBodySkip | refused (G1 markup values) | blocked A2
 corpus/browser/tea/MarkdownSafety | refused (G1 markup values) | blocked A2
 corpus/browser/tea/MarkupPrimitives | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/MarkupPrimitives
@@ -525,17 +525,17 @@ corpus/browser/tea/SwapAndShow | passes; merged into inline/SwapAndShow, which h
 corpus/browser/tea/SyncCommandOrder | differs; judged by C2 (a), a decided rule: a body that never waits runs in the dispatch, one that waits at the scheduler's next turn, and sends are queued behind the running dispatch (browser-inline.md §4, §6; a fiber's turn is one dispatch, browser-capability-base.md, *Dom — built 2026-11-10*, #2861); `view`'s `Log.info` runs once (§8.2); the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/SyncCommandOrder
 corpus/browser/tea/SyncKeyedPolicies | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/tea/SyncSpawnOwned | differs; judged by C2 (b), a defect of browser-inline, #2677: a fiberless body's spawned child is not cancelled when the body returns; the inline page of the same source pins it | blocked C2
-corpus/browser/tea/TemplateCalls | refused (G2 components and Html.map) | blocked A3
-corpus/browser/tea/TemplateChildren | refused (G2 components and Html.map) | blocked A3
+corpus/browser/tea/TemplateCalls | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/TemplateCalls
+corpus/browser/tea/TemplateChildren | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/TemplateChildren
 corpus/browser/tea/TemplateChoices | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplateChoices
-corpus/browser/tea/TemplateClock | refused (G2 components and Html.map) | blocked A3
-corpus/browser/tea/TemplateClockRows | refused (G2 components and Html.map) | blocked A3
-corpus/browser/tea/TemplateControlLists | refused (G1 markup values); after A1, another module's markup at more than one place (G2) | blocked A3
+corpus/browser/tea/TemplateClock | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/TemplateClock
+corpus/browser/tea/TemplateClockRows | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/TemplateClockRows
+corpus/browser/tea/TemplateControlLists | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/TemplateControlLists
 corpus/browser/tea/TemplateListValues | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplateListValues
 corpus/browser/tea/TemplateMappedRows | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplateMappedRows
 corpus/browser/tea/TemplateMaybe | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplateMaybe
 corpus/browser/tea/TemplateMixedValue | refused (G1 markup values); after A1, markup the view reads from the model, a language rule (class 3, browser-inline.md §8.7 amended 2026-12-10) | blocked C3
-corpus/browser/tea/TemplateOwnedRows | refused (G2 components and Html.map) | blocked A3
+corpus/browser/tea/TemplateOwnedRows | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/TemplateOwnedRows
 corpus/browser/tea/TemplatePrimitiveRows | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplatePrimitiveRows
 corpus/browser/tea/TemplateRootLets | passes; merged into inline/TemplateRootLets, which holds this page's source | moved corpus/browser/inline/TemplateRootLets
 corpus/browser/tea/TemplateRootValue | refused (G1 markup values); after A1, markup the view reads from the model, a language rule (class 3, browser-inline.md §8.7 amended 2026-12-10) | blocked C3
@@ -560,11 +560,11 @@ corpus/browser/tea/UrlAddress | refused (G7 write-set and lowering limits) | blo
 corpus/browser/tea/ValueBlurOnRemoval | form-only difference; copied by A1; golden blessed after reading its diff: an empty text has no node | moved corpus/browser/inline/ValueBlurOnRemoval
 corpus/browser/tea/ValueCommands | passes; merged into inline/ValueCommands, which holds this page's source | moved corpus/browser/inline/ValueCommands
 corpus/browser/tea/ValueKeyRestart | passes; merged into inline/ValueKeyRestart, which holds this page's source | moved corpus/browser/inline/ValueKeyRestart
-corpus/browser/tea/ValuePath | refused (G2 components and Html.map) | blocked A3
+corpus/browser/tea/ValuePath | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/ValuePath
 corpus/browser/tea/ValuePathEvents | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/tea/VerifyAttributeOrder | refused (G1 markup values); after A1, a class list held as a value (G6) | blocked A6
 corpus/browser/tea/VerifyQuiet | refused (G6 controls and class lists) | blocked A6
-corpus/browser/tea/VerifyQuietComponent | refused (G2 components and Html.map) | blocked A3
+corpus/browser/tea/VerifyQuietComponent | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/VerifyQuietComponent
 corpus/browser/tea/ViewBranch | form-only difference; merged into inline/ViewBranch, which holds this page's source | moved corpus/browser/inline/ViewBranch
 corpus/browser/tea/WebGpuInputs | own platform, not run (layered on browser-tea or browser) | blocked A10
 corpus/browser/tea/WebSocketChat | passes (transcript only; parity net off) | moved corpus/browser/inline/WebSocketChat
@@ -618,7 +618,7 @@ corpus/build/bad/inline/ConstructorAsValue | its diagnostic says "build this pro
 corpus/build/bad/inline/ConstructorsAsValues | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForBesideControl | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForInControl | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ForInPiece | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/ForInPiece | builds since A3 (components); withdrawn, now the page browser/inline/ForInPiece | retired browser-inline.md §8.4
 corpus/build/bad/inline/ForRowFragment | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForRowFunction | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/ForRowFunction | retired browser-inline.md §8.2
 corpus/build/bad/inline/ForRowOtherModule | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/ForRowOtherModule | retired browser-inline.md §8.2
@@ -635,16 +635,16 @@ corpus/build/bad/inline/OwnershipWarningBeforeLowering | its diagnostic says "bu
 corpus/build/bad/inline/PieceEventHelperArg | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/PieceEventLet | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/PieceEventMapArgs | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/PieceInPiece | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/PieceInPiece | builds since A3 (components); withdrawn, now the page browser/inline/PieceInPiece | retired browser-inline.md §8.4
 corpus/build/bad/inline/PieceLetFeedsLet | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/PieceLetTwice | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/PieceStatement | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/PieceTwice | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/PieceTwice | builds since A3 (components); withdrawn, now the page browser/inline/PieceTwice | retired browser-inline.md §8.4
 corpus/build/bad/inline/RawHtml | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/RegionInEagerArm | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/RegionSelectorEffect | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/RootComputedArg | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/RowComponent | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/RootComputedArg | builds since A3 (components); withdrawn, now the page browser/inline/RootComputedArg | retired browser-inline.md §8.4
+corpus/build/bad/inline/RowComponent | builds since A3 (components); withdrawn, now the page browser/inline/RowComponent | retired browser-inline.md §8.4
 corpus/build/bad/inline/RowMarkerPre | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/RowMarkupHole | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/RowTopBranchFragment | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

@@ -28,8 +28,6 @@ console.log: boxed: 0
 console.log: card called: "counted"
 console.log: counted: 1
 console.log: tag: "counted"
-console.log: boxed called: 0
-console.log: boxed: 0
 <body>
   <main>
     <button id="count">"count"</button>
@@ -48,9 +46,6 @@ console.log: boxed: 0
   </main>
 </body>
 -- click #other
-console.log: card called: "counted"
-console.log: counted: 1
-console.log: tag: "counted"
 console.log: boxed called: 1
 console.log: boxed: 1
 <body>

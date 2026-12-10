@@ -1,0 +1,3 @@
+# The innermost widget's message, through both maps.
+click [data-role=add]
+click [data-role=add]
