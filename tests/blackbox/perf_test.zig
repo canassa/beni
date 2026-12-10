@@ -1526,6 +1526,47 @@ test "a v3 walk that holds more than 2^28 bytes is a limit, and one under them i
     try s.finish("the bound of what a v3 walk holds", .{ .green = true, .detail = "11 100 wide empty lists are judged, 11 180 are a limit" });
 }
 
+// #2847, the third pass of the adversarial review: a function parameter
+// `g` is handed `big`, a list of 5 000 lists, `calls` times. Each call
+// adds about 780 kB to what the walk of `h` keeps: the atoms that the
+// answer was handed (`Answer.base`) and the sources and the given atoms of
+// the slot of `g`'s draft (`FnDraft.supply`, `FnDraft.given`), which are in
+// lists behind an element. The last two were not counted before the
+// review, and 556 calls were judged with 1.5 GB of peak memory. Counted,
+// the largest `calls` that is judged is 342 and 343 is a limit; the two
+// programs here are 22 and 28 calls from that edge.
+test "a v3 walk whose function parameter is handed a large list many times is a limit of the bytes it holds" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    const limit_line = "limit h: the walk holds more than 268435456 bytes";
+    const cases = [_]struct { calls: usize, limit: bool }{ .{ .calls = 320, .limit = false }, .{ .calls = 370, .limit = true } };
+    for (cases) |c| {
+        try s.w.write("Main.beni", try paramHandedMany(s.arena(), c.calls));
+        const run = try s.timed(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "Main.beni" }, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+        const at_bound = std.mem.indexOf(u8, run.result.stdout, limit_line) != null;
+        const any_limit = std.mem.indexOf(u8, run.result.stdout, "limit ") != null;
+        if (run.result.exit_code != 0 or at_bound != c.limit or any_limit != c.limit) {
+            std.debug.print("{d} calls: wanted {s}; exit {d}:\n{s}{s}\n", .{ c.calls, if (c.limit) "the limit of the bound of what a walk holds" else "no limit", run.result.exit_code, run.result.stdout[0..@min(run.result.stdout.len, 600)], run.result.stderr[0..@min(run.result.stderr.len, 600)] });
+            return error.PerfRunFailed;
+        }
+    }
+    try s.finish("the bytes of a function parameter's draft", .{ .green = true, .detail = "320 calls are judged, 370 are a limit" });
+}
+
+/// `h` makes `big`, a list of 5 000 lists, and hands it to its function
+/// parameter `g` `calls` times.
+fn paramHandedMany(arena: std.mem.Allocator, calls: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Node\n\n\nh : (List (List Int) → Int), Int → Int\nh g k =\n");
+    for (0..5000) |i| try out.print(arena, "    l{d} = [ {d} ]\n", .{ i, i });
+    try out.appendSlice(arena, "    big = [ ");
+    for (0..5000) |i| try out.print(arena, "{s}l{d}", .{ if (i == 0) "" else ", ", i });
+    try out.appendSlice(arena, " ]\n");
+    for (0..calls) |i| try out.print(arena, "    p{d} = g big\n", .{i});
+    try out.appendSlice(arena, "    k + p0\n\n\ncount : List (List Int) → Int\ncount xs = List.length xs\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h count 1))\n");
+    return out.items;
+}
+
 /// `h` binds `lists` empty lists of a type of 2 001 locations, and answers
 /// its number: a walk that holds many bytes for almost no work.
 fn wideEmptyLists(arena: std.mem.Allocator, lists: usize) ![]const u8 {

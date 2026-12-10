@@ -671,6 +671,8 @@ held_trim: [held_trimmed.len]u32 = @splat(0),
 /// and the atoms in the lists of the frame's answers (`heldBase`).
 held_plain_n: u32 = 0,
 answers_base: u32 = 0,
+/// The bytes of the lists of the slots of the frame's drafts (`heldDraft`).
+drafts_lists: u64 = 0,
 /// Safe builds: the length that each store counted at the test before
 /// (`heldGrew`).
 held_last: if (safety) [quiet_parts.len]u32 else void = if (safety) @splat(0) else {},
@@ -1101,6 +1103,11 @@ fn heldSize(comptime name: []const u8) usize {
 /// The bytes of one atom of the frame's list of atoms (`atoms`).
 const atom_bytes = 48;
 
+/// The bytes of a source and of a given atom in the lists of a slot of a
+/// function's draft (`FnDraft.supply`, `FnDraft.given`; `heldDraft`).
+const src_bytes = 8;
+const given_bytes = 52;
+
 /// The stores of `quiet_parts` that a step of the walk empties again. Their
 /// memory stays, so each counts at its largest length (`heldEmptied`).
 const held_emptied = .{ "lists", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "cell_roots" };
@@ -1177,6 +1184,17 @@ fn heldBase(f: *Frame, n: usize) void {
     f.heldNew(atom_bytes * n);
 }
 
+/// `bytes` of sources and given atoms appended to the lists of a slot of a
+/// function's draft: they are behind an element of `drafts`, which no
+/// store of `quiet_parts` holds, so the frame counts them by itself (the
+/// third pass of the adversarial review of #2847: a function parameter
+/// handed a list of 5 000 lists 300 times kept 90 MB there).
+fn heldDraft(f: *Frame, bytes: usize) void {
+    if (f.m.loc.no_fill != 0) return;
+    f.drafts_lists += bytes;
+    f.heldNew(bytes);
+}
+
 /// A step is about to empty one of the stores of `held_emptied`: each of
 /// them counts at its largest length from here on. A check that counts no
 /// work empties none that holds something (`loud`).
@@ -1245,10 +1263,10 @@ fn heldBytes(f: *const Frame) u64 {
 /// The bytes of this frame alone: each element of each store of
 /// `quiet_parts` at its size of `held_sizes`, its list of atoms at the
 /// mark of `heldNew`, the atoms that its answers were handed (`heldBase`),
-/// and its two columns of the instructions (`ensureParents`), 4 bytes an
-/// element.
+/// the lists of the slots of its drafts (`heldDraft`), and its two columns
+/// of the instructions (`ensureParents`), 4 bytes an element.
 fn heldOwn(f: *const Frame) u64 {
-    var n: u64 = (@as(u64, f.atoms_mark) + f.answers_base) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len);
+    var n: u64 = (@as(u64, f.atoms_mark) + f.answers_base) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len) + f.drafts_lists;
     const parts = f.quietParts();
     inline for (quiet_parts, 0..) |name, i| n += @as(u64, f.heldLen(name, parts[i])) * held_sizes[i];
     return n;
@@ -1267,6 +1285,8 @@ test "the table of sizes of the bound of what a walk holds is the sizes of a 64-
     // elements are smaller, and the table stands.
     if (@sizeOf(usize) != 8) return error.SkipZigTest;
     try std.testing.expectEqual(@as(usize, atom_bytes), @sizeOf(Atom));
+    try std.testing.expectEqual(@as(usize, src_bytes), @sizeOf(Src));
+    try std.testing.expectEqual(@as(usize, given_bytes), @sizeOf(Given));
     var wrong = false;
     inline for (quiet_parts, 0..) |name, i| {
         const T = @FieldType(Frame, name);
@@ -17963,6 +17983,7 @@ const DraftSink = struct {
 
     fn add(s: *DraftSink, f: *Frame, src: Src) Error!void {
         try f.drafts.items[s.di].supply[s.slot].append(f.gpa, src);
+        f.heldDraft(src_bytes);
     }
     fn outside(s: *DraftSink, f: *Frame) Error!void {
         try s.add(f, Src.outside);
@@ -19723,6 +19744,7 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
     f.newVisit();
     for (w..end) |i| try f.atomSrcsIn(f.atoms.items[i], &srcs);
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
+    f.heldDraft(src_bytes * srcs.items.len);
     try f.giveAtoms(di, slot, w, end);
     // A construction a send gives up holds only cells this function made
     // (kernel §6.13, *A message a command builds*, fact 2): an answer of a
@@ -19751,6 +19773,7 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
 /// `use`. So the function's answer can hold them, and the contract says so.
 fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!void {
     try f.drafts.items[di].supply[slot].append(f.gpa, Src.outside);
+    f.heldDraft(src_bytes);
     f.drafts.items[di].free[slot] = false;
     const w = f.atoms.items.len;
     var u: ?*const Use = use;
@@ -19763,6 +19786,7 @@ fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!
     defer srcs.deinit(f.gpa);
     for (w..end) |i| try f.atomSrcs(f.atoms.items[i], &srcs);
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
+    f.heldDraft(src_bytes * srcs.items.len);
     try f.giveAtoms(di, slot, w, end);
     const ai = try f.answerRoot(di, point);
     try f.answers.items[ai].base.appendSlice(f.gpa, f.atoms.items[w..end]);
@@ -19799,6 +19823,7 @@ fn giveAtoms(f: *Frame, di: u32, slot: u32, w: usize, end: usize) Error!void {
     const given = &f.drafts.items[di].given;
     try given.ensureUnusedCapacity(f.gpa, end - w);
     for (f.atoms.items[w..end]) |a| given.appendAssumeCapacity(.{ .slot = slot, .atom = a });
+    f.heldDraft(given_bytes * (end - w));
 }
 
 /// What the function at draft `dr` is handed at each slot, as `finish`
