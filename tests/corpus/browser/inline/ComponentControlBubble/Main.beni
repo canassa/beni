@@ -1,0 +1,38 @@
+-- A checkbox a component shows, at two places, inside an element whose own
+-- listener takes the click as it bubbles (found by the review of #2882). The
+-- model's `b` never changes, so each click's default toggle is written back
+-- by the key of that listener, which runs the value holes around which it
+-- stands (browser-inline.md §8.4, amended 2026-12-10, A3): both boxes stay
+-- unchecked, as on `browser-tea`.
+import Comp
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Clicked
+
+
+type alias Model =
+    b : Bool
+    n : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Clicked →
+            { model | n = model.n + 1 }
+
+
+view : Model → Html Msg
+view model =
+    <div onClick={Clicked}>
+        {Comp.view "one" model.b}
+        {Comp.view "two" model.b}
+        <span id="shown">{model.n}</span>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { b = False, n = 0 }, update = update, view = view }

@@ -41,7 +41,7 @@ corpus/browser/dom/EveryRenderTop | passes; merged into inline/EveryRenderTop, w
 corpus/browser/dom/FileInputLiteral | refused (G6 controls and class lists) | blocked A6
 corpus/browser/dom/FileInputValue | differs; judged by C2 (b), a defect of browser-inline, #2667: a control whose `type` changes does not show the model's value again | blocked C2
 corpus/browser/dom/ForAtEnds | refused (G1 markup values); after A1, a For and markup of more than one node held as a value (G5 For shapes) | blocked A5
-corpus/browser/dom/GroupedReads | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied as GroupedReadsDom (the same-named inline page is tea's), Browser.program written Tea.sandbox | moved corpus/browser/inline/GroupedReadsDom
+corpus/browser/dom/GroupedReads | differs; a decided rule, as the inline page of the tea source says: a hole runs when the write set names what it reads (browser-inline.md §8.3), so "total" and "scaled" log only when what they read is written, and a handler's message is read at the event (browser-direct.md §15 Q1), so "message" logs at the click; the DOM is the same but for form; copied as GroupedReadsDom (the same-named inline page is tea's), Browser.program written Tea.sandbox | moved corpus/browser/inline/GroupedReadsDom
 corpus/browser/dom/HelperSkip | differs in its log lines only; copied by A1 as HelperSkipDom, Browser.program written Tea.sandbox; golden blessed after reading its diff: a value hole runs in document order and at every key, the page the same | moved corpus/browser/inline/HelperSkipDom
 corpus/browser/dom/Holes | refused (G1 markup values); after A1, an escape attribute (a quoted name) and a class list held as a value (G6) | blocked A6
 corpus/browser/dom/HolesInPlace | refused (G6 controls and class lists) | blocked A6
@@ -535,7 +535,7 @@ corpus/browser/tea/TemplateListValues | passes; copied by A1 (run-time markup va
 corpus/browser/tea/TemplateMappedRows | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplateMappedRows
 corpus/browser/tea/TemplateMaybe | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplateMaybe
 corpus/browser/tea/TemplateMixedValue | refused (G1 markup values); after A1, markup the view reads from the model, a language rule (class 3, browser-inline.md §8.7 amended 2026-12-10) | blocked C3
-corpus/browser/tea/TemplateOwnedRows | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/TemplateOwnedRows
+corpus/browser/tea/TemplateOwnedRows | differs; a decided rule: a row keeps its focus wherever it moved (language.md §11.9, the runtime's holdFocus), so the focused input keeps :focus after the swap, which browser-tea loses; otherwise form only; copied | moved corpus/browser/inline/TemplateOwnedRows
 corpus/browser/tea/TemplatePrimitiveRows | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/TemplatePrimitiveRows
 corpus/browser/tea/TemplateRootLets | passes; merged into inline/TemplateRootLets, which holds this page's source | moved corpus/browser/inline/TemplateRootLets
 corpus/browser/tea/TemplateRootValue | refused (G1 markup values); after A1, markup the view reads from the model, a language rule (class 3, browser-inline.md §8.7 amended 2026-12-10) | blocked C3
@@ -619,6 +619,7 @@ corpus/build/bad/inline/ConstructorsAsValues | its diagnostic says "build this p
 corpus/build/bad/inline/ForBesideControl | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForInControl | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForInPiece | builds since A3 (components); withdrawn, now the page browser/inline/ForInPiece | retired browser-inline.md §8.4
+corpus/build/bad/inline/ForNestedInComponent | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForRowFragment | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForRowFunction | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/ForRowFunction | retired browser-inline.md §8.2
 corpus/build/bad/inline/ForRowOtherModule | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/ForRowOtherModule | retired browser-inline.md §8.2

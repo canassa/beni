@@ -1,6 +1,8 @@
 -- Copied from `browser/dom/GroupedReads` (#966, A3) as `GroupedReadsDom` (`GroupedReads` is the
--- `tea/` page), `Browser.program` written `Tea.sandbox`: the transcript is `browser`'s but for
--- form.
+-- `tea/` page), `Browser.program` written `Tea.sandbox`. The page is `browser`'s but for form;
+-- the log differs by decided rules, as `GroupedReads`' does: a hole runs when the write set names
+-- what it reads (`browser-inline.md` §8.3), so "total" and "scaled" log only when what they read
+-- is written, and the button's message is read at the click, so "message" logs at `#set`.
 
 -- A root computes values from their read paths (backend.md §15.4–§15.5).
 -- Scalar paths keep their skips; List and record paths run on every render

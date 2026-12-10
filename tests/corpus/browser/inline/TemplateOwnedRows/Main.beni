@@ -1,5 +1,7 @@
--- Copied from `browser/tea/TemplateOwnedRows` (#966, A3): another module's markup here is a component
--- (`browser-inline.md` §8.4, amended 2026-12-10); the transcript is `browser-tea`'s but for form.
+-- Copied from `browser/tea/TemplateOwnedRows` (#966, A3): another module's markup here is a
+-- component (`browser-inline.md` §8.4, amended 2026-12-10). The transcript is `browser-tea`'s but
+-- for form and one decided rule: a row keeps its focus wherever it moved (`language.md` §11.9), so
+-- the focused input keeps `:focus` after `#swap`, which `browser-tea` loses.
 
 -- A producer owns keyed and positional lists. Its row bodies and nested
 -- helpers retain the same parameter-path selection as markup in Main.

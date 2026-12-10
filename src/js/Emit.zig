@@ -5802,7 +5802,7 @@ const Emitter = struct {
 
     /// Whether markup root `body` (a `markup` instruction) of another
     /// module holds what that module's pieces do not write: a `For`, a
-    /// `Show`, a component, a hole whose value is a `Maybe` or a list of
+    /// `Show`, a hole whose value is a `Maybe` or a list of
     /// markup, or one whose markup another module's function makes
     /// (`browser-inline.md` §8.4, amended 2026-12-10, A3). Such a
     /// root is a component: its own kind, shown as a value.
@@ -5825,23 +5825,6 @@ const Emitter = struct {
                 },
                 else => {},
             }
-        }
-        return componentIn(b, @fromBackingInt(@intCast(b.instData(body).lhs)));
-    }
-
-    /// Whether the markup under record `n` holds a component.
-    fn componentIn(b: *const Bir, n: Bir.ExtraIndex) bool {
-        switch (b.markupKind(n)) {
-            .component => return true,
-            .element => {
-                const x = b.extraData(n, Bir.MarkupElement);
-                for (b.extraSlice(.{ .start = x.children_start, .end = x.children_end }, Bir.ExtraIndex)) |c| if (componentIn(b, c)) return true;
-            },
-            .fragment => {
-                const x = b.extraData(n, Bir.MarkupFragment);
-                for (b.extraSlice(.{ .start = x.children_start, .end = x.children_end }, Bir.ExtraIndex)) |c| if (componentIn(b, c)) return true;
-            },
-            .text, .hole, .@"for", .show => {},
         }
         return false;
     }
