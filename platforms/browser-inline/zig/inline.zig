@@ -297,10 +297,43 @@ fn root(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index) m.Error!m.Expr
     switch (tree.kind(top)) {
         .element => {},
         .text => return js.call(try js.name(try cx.runtime("valueText")), &.{try js.string(tree.string(tree.text(top).text))}),
+        // A component, its call made where the value is (§8.4, amended
+        // 2026-12-10, A3).
+        .component => return componentRootValue(cx, tree, index, top),
         else => return later(cx, top, "this markup held as a value"),
     }
     var page: Page = .{ .cx = cx, .tree = tree, .p = &no_program, .index = index, .block = true };
     return page.blockValue(index, top);
+}
+
+/// A markup value whose top node is a component (§8.4, amended 2026-12-10,
+/// A3): the component's call, made where the value is. A root whose values
+/// the lowering evaluates (`cx.grouped`) makes it in a function called at
+/// once, its inputs and `let`s bound first, as `Page.blockValue` does.
+fn componentRootValue(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index, top: m.Node.Index) m.Error!m.Expr {
+    const js = cx.js;
+    if (tree.component(top).children_nodes.len != 0) return later(cx, top, "a component with children between its tags, held as a value");
+    if (!cx.grouped(index)) return cx.componentCall(top, null);
+    var page: Page = .{ .cx = cx, .tree = tree, .p = &no_program, .index = index, .block = true };
+    const r = tree.root(index);
+    const blk = try js.block();
+    const inputs = try cx.arena.alloc(m.Name, r.inputs.len);
+    for (inputs, 0..) |*x, k| {
+        x.* = try cx.fresh("input");
+        try js.constant(blk, x.*, try cx.value(r.inputs.at(@intCast(k))));
+    }
+    try cx.bindInputs(index, inputs);
+    defer cx.unbindInputs(index);
+    for (0..r.lets.len) |k| {
+        const lv = r.lets.at(@intCast(k));
+        try cx.rootValues(blk, index, &.{lv});
+        const name = try cx.fresh("let");
+        try js.constant(blk, name, try cx.value(lv));
+        try cx.bindLet(index, @intCast(k), name);
+    }
+    try cx.rootValues(blk, index, try page.componentReads(top));
+    try js.@"return"(blk, try cx.componentCall(top, null));
+    return js.call(try js.arrow(&.{}, blk), &.{});
 }
 
 /// The class-1 refusal (`browser-inline.md` §5): a limit of the compiler, a
@@ -847,6 +880,44 @@ const Html = struct {
     /// another module's markup stands in.
     ns: parser.Namespace = .html,
 };
+
+/// Whether the markup under node `n` holds a component.
+fn holdsComponent(tree: *const m.Tree, n: m.Node.Index) bool {
+    return switch (tree.kind(n)) {
+        .component => true,
+        .element => for (tree.childrenOf(tree.element(n).children)) |c| {
+            if (holdsComponent(tree, c)) break true;
+        } else false,
+        .fragment => for (tree.childrenOf(tree.fragment(n).children)) |c| {
+            if (holdsComponent(tree, c)) break true;
+        } else false,
+        else => false,
+    };
+}
+
+/// Each element's parent element among `nodes`, under `parent` (null: the
+/// unit's top element), into `out`, indexed by `Html.target`.
+fn parentsOf(nodes: []const Html, parent: ?u32, out: []?u32) void {
+    for (nodes) |n| {
+        if (n.kind != .element) continue;
+        if (n.target) |t| {
+            if (t < out.len) out[t] = parent;
+        }
+        parentsOf(n.children, n.target, out);
+    }
+}
+
+/// Whether the element `inner` (null: the unit's top element) is `outer`
+/// or inside it, by `parents` (`parentsOf`).
+fn elementWithin(parents: []const ?u32, inner: ?u32, outer: ?u32) bool {
+    const o = outer orelse return true;
+    var at = inner;
+    while (at) |x| {
+        if (x == o) return true;
+        at = if (x < parents.len) parents[x] else null;
+    }
+    return false;
+}
 
 /// Whether an element standing in `scope` is SVG's or MathML's whatever
 /// its declaration: an `<a>` or a `<title>` inside an `<svg>` (§8.2,
@@ -2391,6 +2462,7 @@ const Page = struct {
         // rows are made and set by the block's `set`, each row's `make`
         // handed the dispatcher the block's instance keeps as its `d`.
         if (pg.block) {
+            if (pg.in_row != 0) return later(cx, n, "a `For` in a row of a `For`, in markup held as a value");
             if (p.value_row) return later(cx, n, "a `For` whose rows are markup values, in markup held as a value");
             if (p.branch != null) return later(cx, n, "a `For` whose row is a branch, in markup held as a value");
             if (f.fallback != null) return later(cx, n, "a `For` with a `fallback`, in markup held as a value");
@@ -3441,6 +3513,9 @@ const Page = struct {
             if (arm.statements) return pg.region(n, br, ctx, where, scope, known_facts);
             if (empty) continue;
             if (tree.kind(node) != .element) return pg.valueHole(n, pg.valueOuter(n, ctx), where);
+            // An arm that holds a component is a region's: its unit shows the
+            // component as a value (§8.4, amended 2026-12-10, A3).
+            if (holdsComponent(tree, node)) return pg.region(n, br, ctx, where, scope, known_facts);
             // An arm that reads what the branch binds, or has `let`s: a
             // branch region (§8.2, amended 2026-11-23).
             if (!arm.eager or arm.statements) return pg.region(n, br, ctx, where, scope, known_facts);
@@ -4432,14 +4507,25 @@ const Page = struct {
             for (pg.controls) |*c| try addRefs(pg.a(), c, bs);
         };
         // So is any control a block shows in a value hole, whose kind the
-        // page cannot see (§8.2, amended 2026-12-10), by the messages that
-        // go through the dispatcher only: a block's events do, and a
-        // listener of the page's own markup cannot edit a control a block
-        // shows (A3).
+        // page cannot see (§8.2, amended 2026-12-10): by every message the
+        // dispatcher hands, which a block's own events are, and by the key
+        // of a listener of the page's own markup on an element around the
+        // hole, which a click on the block's control reaches as it bubbles
+        // (A3). A listener elsewhere on the page cannot edit that control.
+        const value_buckets = try pg.a().alloc(std.ArrayList(m.Program.BucketRef), pg.values.items.len);
+        @memset(value_buckets, .empty);
         for (pg.functions.items) |*f| for (f.writes.items) |wi| {
-            if (pg.writes.items[wi].what != .value) continue;
-            try addRefs(pg.a(), &pg.value_controls, try pg.functionBuckets(f));
+            const w = pg.writes.items[wi];
+            if (w.what != .value) continue;
+            const bs = try pg.functionBuckets(f);
+            try addRefs(pg.a(), &pg.value_controls, bs);
+            try addRefs(pg.a(), &value_buckets[w.what.value], bs);
         };
+        // Each element's parent among the unit's, for "is the hole inside
+        // the listener's element".
+        const element_parent = try pg.a().alloc(?u32, pg.count);
+        @memset(element_parent, null);
+        parentsOf(pg.top_nodes, null, element_parent);
         // DOM sites get their arm at wiring. Only non-DOM consumers need
         // a named handler; all sites still contribute to key-wide controls.
         const refs = try pg.a().alloc(u32, keys.len);
@@ -4462,6 +4548,10 @@ const Page = struct {
             };
             refs[k] += 1;
             if (fs) |s| try addRefs(pg.a(), &pg.controls[k], s.items);
+            for (pg.values.items, value_buckets) |u, bs| {
+                if (u.at_mount or !elementWithin(element_parent, u.parent, pg.events.items[i].target)) continue;
+                try addRefs(pg.a(), &pg.controls[k], bs.items);
+            }
         }
         // Each piece's handlers, by the key the constructor reaches through
         // the hole's maps.

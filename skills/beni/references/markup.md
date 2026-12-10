@@ -227,7 +227,7 @@ A view helper's markup, and a markup `let`, constant or argument, is written whe
 return such markup. It is compiled to templates, and only values that differ are written. Another
 module's `view` can be shown at many places, with `Html.map` or as a tag (`<Card />`): each place
 is an instance, and its messages reach its own `update`. Still compiler limitations: a `Show`, a
-component, several nodes, or a `For` with a fallback or rows of values or branches, in markup held
+component, several nodes, or a `For` with a fallback, value rows or in a row, in markup held
 as a value; component children of several nodes; a markup `let` passed to a helper; a helper
 argument with an effect that several binding functions read; a class or style list held as a value
 or with an empty, repeated or spaced name. Markup `view` reads from the model is refused.
