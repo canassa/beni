@@ -2342,7 +2342,12 @@ it is the same as a new walk makes.** Four rules keep that true.
    is a constructor's argument, an opaque type's slot, or a member that is a list, an opaque value or a
    cell; it is 0 for each other label. The reader gives each name the id of its own session. A name that
    the reader's session does not have, or a block that does not decode, is a miss: the module is checked
-   and walked.
+   and walked. The facts of the derived methods are kept in the order of their types' ids, because an
+   importer finds one by a binary search (`Contract.derivedFact`): the reader puts them in the order
+   of its own ids again (`Block.read`, #2743). Before, it kept the writer's order, and a block
+   whose facts were then out of order was a miss (`Block.valid`), never a wrong search. A module has
+   such facts for its own types only, and the ids of one module's types rise in the order of its
+   declarations in each session, so no program has shown the other order: the sort is a guard.
 
    **A block has a digest of its bytes, and the reader checks it first.** A flag of a contract is one
    bit: a block with one changed bit can decode as another contract, and the structure checks cannot see
@@ -2527,6 +2532,20 @@ paths:
   of the declaration's own instructions, made with the parents of the body's instructions. No unit
   moved, and no row: the walk of that program takes 51 ms on ReleaseFast (before: 2.6 s), and
   100 000 rows 31 ms (0.66 s).
+- **The parents of a body's instructions are a column of the declaration, and a captured path reads
+  it too** (`Frame.ensureParents`, `Frame.boundBefore`; #2769). A frame that asks where an instruction
+  of its body is (a read that is read first, a captured field path, a constant that is read once,
+  markup in an arm) makes the parent of each instruction of the body once. That column was as long
+  as the module's instructions, for each frame that asked, with nothing counted for its fill: 1 500
+  declarations with two rows each in a module of a million instructions took 3.9 s on the gates'
+  compiler, and take 0.55 s. The column, and the column of places beside it (#2762), are as long as
+  the declaration's own instructions; an operand outside them makes them grow. And the test that a
+  local is bound where an update runs, for a field path that a closure captures (§6 rule 3), copied
+  the operands of the block for each such path; it reads the two places from the column. No unit
+  moved, and no row. What stays: the frame of a closure makes its own two columns, as long as its
+  declaration's instructions, so one declaration with many closures that each ask pays for each of
+  them, and no unit counts the fill (#2843): 4 000 such closures in one function take 0.78 s and
+  1.6 GB, before this change and after it.
 - **A limit in the dump.** `dump --stage=ownership` counts each `limit` line of a module as one pending
   demand, in the module's `demands` line and in the `total` line, and keeps the `limits` line
   (`Enforce.writeReport`; #2567). The walk that passed the limit judged no write, and a build of the
@@ -3150,6 +3169,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
+| the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
 | two contracts of one arity that a round joins have one set of layouts, or the first has no fact: a join of two others would drop facts the rounds need. A contract of another arity (a local function whose walk found a capture an earlier walk did not) is replaced, and the rounds walk again at the new one | `Contract.join` | §6.9 |
 | each check of this table that counts no work restores every count it could change (the declaration's steps, the module's units, `Loc.Table.units`, the walk's give-up), and builds nothing that a later step reads by key or by index: no entry of the location table (a location, a layout, a projection, a path, a map, a memo's answer; `Loc.Table.no_fill`), no place, and no node, root or memo entry of the frame: each list and map of `Frame.quiet_parts` keeps its length (an answer a check could write into a slot made before it is not compared; no check reaches one today). A walk of leaves inside such a check tags no atom with the context of a join's arm, so it builds no meeting of two arms (`meet`, an entry of `Frame.ctxs`); no check reads an atom's context. Nor does it keep a closure's atoms for the reads after `finish` (`Frame.whole_at`). A check that reads again what a step read walks it by that step's route: `Frame.checkMadeEscaped` reads a join arm by arm, each at its own place, as the escape it checks did (`Frame.madeLeaves`). Before, it read the join whole, at the join's place: where a `Js.Value` was made in two `if`s in a row it built the meeting of their arms, and where an arm was a list (`if c then Js.from [ x ] else Js.null`) a map of the two layouts, and safe builds panicked (`run/JsJoinAtVar`, `run/JsJoinOfList`; master's `browser-inline` code reaches the first in every build). A later lookup of an entry a check built would be free in the safe build and counted in a release build, so the two would read the budget differently. So a safe build reaches a release build's verdicts, limits included; a check that would build such an entry panics | `Check.Mod.quiet`, `Frame.quiet`, `Loc.Table.building` | §8 |
 
@@ -4714,7 +4734,14 @@ contents of a cell are locations, and that a call can change what a location of 
         table does not name; a derived method with no published fact; a row past the budget) is
         code that can host: every fallback of `Mod.edgeEffect` says `hosts`, so `evidenceAt` refuses
         it as hosting evidence by its own rule (CR14's U3;
-        `check/bad/inline/HostingEvidenceBoundToValue`).
+        `check/bad/inline/HostingEvidenceBoundToValue`). Code with no fact can also park its fiber
+        masked or lent, so each such fallback says `runs_on` too, but two: a derived method with no
+        published fact, and a derived row past the budget (`Mod.rowInfo`), say `hosts` and not
+        `runs_on`. A derived method calls only the well-known
+        `eq` and `compare` of its parts, and neither may suspend (`transparent-effects-proposal.md`,
+        the decisions at its head), so it cannot park a fiber. With `runs_on` there, each comparison of two values of a
+        type whose module published no fact (a platform module past a limit) was refused, also
+        `Red < Green` (the review of #2743, which asked for the bit).
       - **The ways in, from the code** (*added 2026-11-24, #2653*). The table lists the ways a
         function value enters a frame; this list is every place in `core/` and the platforms'
         runtimes where the runtime parks the calling fiber masked or lends it, or runs a function

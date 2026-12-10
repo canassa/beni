@@ -2030,6 +2030,12 @@ pub const Mod = struct {
                     const p = m.shared.published[mi] orelse continue;
                     if (Contract.derivedFact(p, @backingInt(u.type), @backingInt(u.kind))) |x| return x;
                 }
+                // Not `runs_on`, which each other fallback says: a derived
+                // method calls only the well-known `eq` and `compare` of its
+                // parts, and neither may suspend, so it cannot park its fiber
+                // masked or lent (kernel §13 item 12, row 5). With the bit,
+                // a comparison of two constants of a type whose module
+                // published no fact was refused (the review of #2743).
                 return .{ .writes = true, .keeps = true, .no_contract = true, .hosts = true };
             },
             // The compiler's own comparisons and codecs: they read their
