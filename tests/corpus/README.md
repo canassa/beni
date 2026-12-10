@@ -1220,8 +1220,8 @@ nothing written (`--allow-debug` because `Debug`'s own refusal is
 (`ownership-checker.md` §30.7): the ownership checker's refusals on a chain
 that edits nothing in place, apart from any lowering's. The twin is a copy of
 `platforms/browser-inline/` whose manifest has no `"lists"` key, which the
-harness writes into the fixture's own directory for each build and never
-keeps (`corpus_test.zig`, `writeCopyingTwin`). One whose golden holds only the
+harness writes into each build's temporary copy of the project, at
+`_copying/browser-inline`, and never keeps in the repository (`corpus_test.zig`, `writeCopyingTwin`). One whose golden holds only the
 ownership checker's codes is also built without the flag, which must succeed
 silently (§28.10, amended 2026-12-10). A project that the twin cannot build yet
 has its own `platform/`, layered on `browser-tea`, and its line in the port
@@ -1234,7 +1234,9 @@ place: under `everywhere/` the same build without the flag, and under
 lowering. A project whose program the twin refuses for another reason names
 its copying build in `_expected.copying`: `#` lines say why, the first other
 word is a platform whose chain must not edit in place (today `browser-tea`,
-with a port-ledger line). A project with its own `platform/` on an in-place
+with a port-ledger line). The harness also builds such a project on the twin,
+which must still refuse it with a code that is not the ownership checker's:
+once the twin takes it, the file must go. A project with its own `platform/` on an in-place
 chain has no copying build, so such a golden there fails the harness.
 
 **The page fuzzer** (`docs/design/browser-direct.md` §8.3 and its

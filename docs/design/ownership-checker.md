@@ -5311,7 +5311,12 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   `OwnershipResetSeed`, `OwnershipTopLevel`). Each carries an `_expected.copying` that names `browser-tea` as
   its copying build, with the reason, and a port-ledger line: C4 rewrites the four as programs `browser-inline`
   takes, and A7 lifts the limit of the three. The file names a platform whose chain must not enforce, and
-  F2 cannot delete `browser-tea` while one names it.
+  F2 cannot delete `browser-tea` while one names it. The harness builds such a project on the twin too, and
+  the twin must still refuse it with a code that is not the ownership checker's, so a stale file fails.
+- **Not moved here:** `check_test.zig`'s tests of `browser-tea`'s own ownership rows and words (`Tea`'s
+  entry row in both renderer modes, `TaskWords`' flips, the catalogued surfaces of `browser`, `html` and
+  `browser-tea` dumped with `--platform=browser-tea`, the clean `Tea` key tables). Their subject is the
+  platform's own modules and registries, which C4 moves with `word-bodies.txt` and F2 deletes; #2878 lists them.
 - **`build/bad/everywhere/`** projects are built for the copying twin of `browser-inline` with
   `--ownership-everywhere`, and their cross-build is the same build without the flag. The flag's claim, that it
   makes a chain which copies enforce, is unchanged. On 2026-12-10, 21 of the 24 projects gave their golden on

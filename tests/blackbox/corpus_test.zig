@@ -2600,6 +2600,18 @@ const Case = struct {
                     detail("{s}: _expected.copying names {s}, which edits lists in place: it is no copying build\n", .{ c.fixture.name, named });
                     return error.NoCopyingBuild;
                 }
+                // The file's reason must still hold: the twin refuses the
+                // program, and not for ownership. Once it takes it, the
+                // file goes and the twin is the copying build again.
+                const twin = try writeCopyingTwin(c.arena, &w, c.fixture.platform orelse "node");
+                var on_twin: std.ArrayList([]const u8) = .empty;
+                try on_twin.appendSlice(c.arena, &.{ "build", "--diagnostics=json", try std.fmt.allocPrint(c.arena, "--platform={s}", .{twin}), "--out=twin" });
+                try on_twin.appendSlice(c.arena, sources.items);
+                const refused = try w.runWith(try c.argv(on_twin.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .path = path });
+                if (refused.exit_code != 1 or refused.stderr.len == 0 or ownershipOnly(refused.stderr)) {
+                    detail("{s}: _expected.copying says the copying twin refuses this program for another reason, but on the twin it exited {d}; delete the file and its port-ledger line\n--- stderr ---\n{s}\n", .{ c.fixture.name, refused.exit_code, refused.stderr });
+                    return error.StaleCopyingFile;
+                }
                 try copying.appendSlice(c.arena, &.{ "build", "--diagnostics=json", try std.fmt.allocPrint(c.arena, "--platform={s}", .{named}) });
             } else {
                 const twin = try writeCopyingTwin(c.arena, &w, c.fixture.platform orelse "node");
