@@ -1,0 +1,6 @@
+# The browser/inline pages that have no value-fuzz case, and why
+# (browser-inline.md §8.3, amended 2026-12-10): every page not named here
+# or in `no-fuzz.txt` is fuzzed with messages as values in the gates. One
+# line per page, `<page>: <reason>`, a project by its directory's name. The
+# walk fails on a line that names no page, or gives no reason. Every page
+# passes its value fuzz today, so the file names none.

@@ -1220,6 +1220,43 @@ a constructor's fields (§8.4); and a handler written as a literal.
 makes the message, and the program hands the root its dispatcher (§8.4, the amendment of that
 date). `PieceEventArgs/` builds and is withdrawn. A handler written as a literal stays refused.
 
+*Amended 2026-12-10 (#2803, slice D1 of `plans/966-port.md`): `--fuzz`, and the page fuzzer on
+this platform.* `browser-direct.md` §8.3's amendment of 2026-10-09 is the fuzzer's contract; this
+platform meets it as `browser-direct` did, and `browser-direct`'s part of it holds here:
+
+- **Items 1 and 2**, every constructor rooted and the message types kept as JavaScript sees them in
+  release, are the emitter's, for every platform: nothing of this lowering changes for them.
+- **Item 3, the dispatcher.** A `--fuzz` build's mount has the dispatcher whatever its events and
+  commands need: every key has its named handler with its write pass and its command, as when a
+  command runs (§4). The mount's first statement hands it to `Inline.fuzzMount`, before `root` or
+  anything else of the mount can throw, and `fuzzMount` sets `globalThis.__beniFuzz`, whose
+  `send(program, msg)` sends the value `msg`, in the development representation, through the
+  dispatch guard (`Inline.send`) to the page's one program, index 0: the handler of its key runs,
+  its write pass is done when `send` returns, a send made while a dispatch runs waits for it, and a
+  throw stops the page as one out of a listener does. Any other index throws. A build without
+  `--fuzz` calls none of it, and its output does not change by one byte.
+- **Which pairs the gates fuzz.** Every `browser/inline/` page is fuzzed as a `browser/tea/` page
+  is (`browser-direct.md` §8.3, *Which pairs the gates fuzz*): its page case fuzzes its development
+  build against its release build on view and host events, one seed of thirty steps; and it is a
+  value-fuzz case of its own, the same pair built with `--fuzz`, messages as values, unless
+  `tests/corpus/browser/inline/no-value-fuzz.txt` names it with its reason. The pages of
+  `browser/prerender/` are not fuzzed.
+- **Pointer steps.** This platform listens on its elements themselves (`Inline.on`), with no
+  `$$pointerdown` for the fuzzer's walk to read; the fuzzer marks an element given a pointer
+  listener (`fuzz.mjs`, `fuzzInstall`), so a page with a pointer handler draws `pointer` steps as a
+  `browser-tea` page does.
+- **The page set up as its script sets it up.** 98 pages mount at an element their `.steps`
+  script makes before the load (`element "root"`). The fuzzer now runs a fixture's setup steps
+  (`element`, `url`, `store`, `selection`, `inject`, `retag`, `remove`, `retext`) on every page
+  it makes, before the program loads, as the driver does; without them both builds of such a page
+  only threw at the load, differently by §6's decision, and nothing was fuzzed. This holds for
+  `browser/tea/` pages too, whose 16 scripts with setup steps were fuzzed on an empty body before.
+  A `file` page, and a prerendered page's `fresh` and `early` steps, are the page the build wrote,
+  which the fuzzer does not open.
+- **Not fuzzed:** `tests/corpus/browser/inline/no-fuzz.txt` names the pages with neither fuzz,
+  each with its reason, and fails closed as `no-value-fuzz.txt` does. Its one page,
+  `MissingRoot`, pins the load at which §6 makes the two builds differ by decision.
+
 ### 8.4 Pieces: another module's view and arms
 
 The program site (§7) is written in the module that calls the program's constructor; another
