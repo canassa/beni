@@ -224,57 +224,13 @@ nothing. Build the model with updates, and keep an untouched list as the same va
 A view helper's markup, and a markup `let`, constant or argument, is written where a hole shows it.
 `Html msg` is also an ordinary value, as in Elm: a hole can show markup a function returns, a
 `Maybe (Html msg)`, a `List (Html msg)`, `Html.map` or `Html.text`; a `For` row or `view` can
-return such markup. It is compiled to templates, and only values that differ are written. Still
-compiler limitations: a `Show`, a component, several nodes, or a `For` with a fallback or value rows,
-in markup held as a value; a
-markup `let` passed to a helper; a helper argument with an effect that several binding
-functions read; a class or style list held as a value or with an empty, repeated or spaced name.
-Markup `view` reads from the model (`{model.header}`) is refused: keep data in the model.
-
-Another module's `view` can be shown at more than one place, with `Html.map` or as a component
-tag (`<Card title={t} />`, in a `For` row too). Each place is an instance of its own: a message
-reaches the `update` of the instance that sent it, through its `Html.map`. Its markup can hold a
-`For`, a `Maybe` or a list of markup, and another module's markup. Children between a component's
-tags must be one node. The example's `Counter` module has `Msg`, `update : Msg, Int → Int` and
-`view : String, Int → Html Msg`.
-
-```text
-import Counter
-import Html exposing (Html)
-import Tea
-
-
-type Msg
-    = Left Counter.Msg
-    | Right Counter.Msg
-
-
-type alias Model =
-    left : Int
-    right : Int
-
-
-update : Msg, Model → Model
-update msg model =
-    case msg of
-        Left m →
-            { model | left = Counter.update m model.left }
-
-        Right m →
-            { model | right = Counter.update m model.right }
-
-
-view : Model → Html Msg
-view model =
-    <main>
-        {Html.map (Counter.view "left" model.left) Left}
-        {Html.map (Counter.view "right" model.right) Right}
-    </main>
-
-
-main : Tea.Program
-main = Tea.sandbox { init = λ⊤ → { left = 0, right = 0 }, update = update, view = view }
-```
+return such markup. It is compiled to templates, and only values that differ are written. Another
+module's `view` can be shown at many places, with `Html.map` or as a tag (`<Card />`): each place
+is an instance, and its messages reach its own `update`. Still compiler limitations: a `Show`, a
+component, several nodes, or a `For` with a fallback or rows of values or branches, in markup held
+as a value; component children of several nodes; a markup `let` passed to a helper; a helper
+argument with an effect that several binding functions read; a class or style list held as a value
+or with an empty, repeated or spaced name. Markup `view` reads from the model is refused.
 
 Keep the program as it is and report the limitation. Do not change its evaluation to make it
 compile. Only arm values that are proved pure and total are evaluated before their arm is shown.
@@ -302,10 +258,8 @@ row runs again. A row's `Debug.log` thus logs one time for each row.
 - Elements, text, holes, branches, a `Show` or another `For` can stand after a `For`, and in a row text can stand after a `For` or a branch.
 - A row's event can send the row's key: `onClick={Remove row.id}`.
 
-These are still compiler limitations: a `For`
-beside other children of a control whose value changes; a
-`Show` in a row; a `For` in a prerendered page;
-a `For` over a `Dict`.
+These are still compiler limitations: a `For` beside other children of a control whose value
+changes; a `Show` in a row; a `For` in a prerendered page or over a `Dict`.
 
 ```beni platform=browser-inline
 import Browser
