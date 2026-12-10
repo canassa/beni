@@ -372,6 +372,8 @@ The existing read-set/write guards, initialization and source evaluation order
 remain in force. `raw`, style attributes carrying `styles`, and actual
 `.class_list` values remain their separate existing compiler limits. This adds
 no grammar, vocabulary, runtime escape or alternative class semantics.
+*Amended 2026-12-10 (#2789):* the SVG and MathML refusal is lifted (§8.2, *SVG and MathML*); a
+scalar `class` on an SVG element is the same `setAttribute` binding, never `className`.
 
 ## 6. The release ledger (`plans/direct-rewrite.md` §8, as the owner decided for S0)
 
@@ -1114,6 +1116,68 @@ beni over `Js` in `Inline.beni`:
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
 tea-inline's, and the S0 goldens move with it.
+
+*Amended 2026-12-10 (#2789, slice A4 of `plans/966-port.md`): **SVG and MathML**.* An element
+the vocabulary declares `svg` or `mathml` (`language.md` §11.14) compiles; until now it was a
+limit of the compiler (class 1). Elm's model is `elm/svg`: a drawing is `Html msg`, written with
+the same holes, events, `For`s, branches and values as HTML (`boundary.md` §9.9 (a)). The
+namespace is the parser's, as `boundary.md` §9.9 (d) says for every lowering, and this lowering
+creates nothing by name: no `createElementNS`, no namespace argument.
+
+- **Where an element is checked.** Every element of a unit is checked against the place it
+  stands in with the parser table's `misplacedIn` (`platforms/html/zig/parser_table.zig`), which
+  is `misplaced` (`boundary.md` §9.9 (d)) with MathML's foreign content added: an SVG element outside an `<svg>`
+  or in the HTML of a `<foreignObject>`, an HTML element inside an `<svg>` (but `a`, `title`,
+  `style` and `script`, names of both), a MathML element outside a `<math>` or in the HTML of a
+  token element (`mi`, `mo`, `mn`, `ms`, `mtext`), any HTML or SVG element inside a `<math>` (but
+  an `<svg>` in an `<annotation-xml>`) is `markup_restructured` at the element
+  (`build/bad/inline/SvgMisplaced`). The content of an element is read with `contentIn`, so a
+  `<style>` or a `<title>` inside an `<svg>` holds text like any SVG element; HTML's tree rules
+  (`misnested`) do not apply in foreign content. The `view`'s own markup is parsed into the mount
+  node, an HTML element, so a `view` whose top is an SVG element other than `<svg>` is
+  `markup_restructured` (`build/bad/inline/SvgViewTop`), as `browser-direct`'s is (`boundary.md` §9.9 (f)): a
+  mount node that is an `<svg>` waits for a program that needs one.
+- **The page's markup** (the one HTML string, a piece's string) is written as HTML is: the
+  parser gives each element in an `<svg>` or a `<math>` its namespace, restores the case of
+  `viewBox` and `linearGradient`, and puts a constant `xlink:href` in the XLink namespace. The end
+  tags left out (above) are none of foreign content's: the rules name HTML elements only, and a
+  run left out at the end of a string closes as well in foreign content.
+- **A template parsed alone** — a `For`'s row, a branch region's or a `Show`'s arm, a markup
+  value's kind (*A markup value at run time*) — whose top element is in a foreign namespace and is
+  not `<svg>` or `<math>` is written inside that root, `<svg><rect …>`, and its node is the root's
+  child: the runtime's `foreignTemplate(html)` is `forTemplate(html).firstChild`, and
+  `foreignClone(holder)` is `valueClone` over it. This is Solid's flag 2
+  (dom-expressions' `create`, `t.content.firstChild.firstChild`; `backend.md` §15.3), with no
+  other cost: one more property read when the template is parsed, none per clone. Which namespace
+  a unit's top is in is decided by where the unit stands, as the parser decides it: a row or an arm
+  inside an `<svg>` is SVG's, an `<a>` or a `<title>` among them too; a markup value is parsed at a
+  root, in its declaration's namespace, so an `<a>` value is HTML's wherever it is shown
+  (`boundary.md` §9.9 (d)). A value keeps the namespace its template gave it in whatever slot shows it, an HTML
+  block in an SVG slot included, as an Elm `Svg` node keeps its own.
+- **Attributes are attributes** (`boundary.md` §9.9 (e)). No SVG attribute is a property: an attribute whose
+  value changes is the `setAttribute` binding of a scalar String (above), and a class or style list
+  is written with `classList` and `style`, which SVG elements have. A scalar `class` is never
+  `className`, an `SVGAnimatedString` on an SVG element. An attribute of an SVG or MathML element
+  whose prefix the parser gives a namespace (`xlink:`, `xml:`, `xmlns:`; the HTML standard's
+  table of adjusted foreign attributes) is compared with `getAttributeNS(namespace, local name)`
+  and written with `setAttributeNS(namespace, qualified name, value)`, so a value that changes is
+  the attribute the parser makes of a constant; a URL among them goes through `safeUrl` as any
+  URL does (§10.5, whose class-1 line for a prefixed URL this lifts). A `Bool` attribute whose
+  value changes is written through the property of its name on HTML (`hidden`), which an SVG or
+  MathML element does not have, so on one it stays a limit of the compiler (class 1,
+  `build/bad/inline/SvgBoolAttribute`), as a `Bool` that is no reflected property is on HTML.
+- **The string form** (`prerender.md` §4.1) writes the drawing as the first pass leaves it, every
+  end tag written, and the takeover keeps every node (`browser/prerender/SvgTakeover`).
+- **MathML** is declared by no vocabulary of this repository's platforms (`boundary.md` §9.9 (g)): a platform
+  that declares `mathml` elements gets the same rules, `<math>` in place of `<svg>`
+  (`browser/inline/MathMarkup`, with a vocabulary of its own). happy-dom's parser makes no MathML
+  element in a template it parses alone, so that page's `.expected` shows its rows as HTML
+  elements and its `.chrome-expected` the MathML ones Chrome makes.
+
+A page without SVG or MathML does not move a byte: `foreignTemplate` and `foreignClone` ship
+only on a page that parses such a template, and no `emit/` golden moved. Pages:
+`browser/inline/SvgShapes`, `SvgRows` (copied from `browser/tea/`), `MathMarkup`;
+`emit/release/inline/SvgTemplates` pins the shapes.
 
 ### 8.3 Handlers and the write pass
 
@@ -3286,6 +3350,10 @@ not §15.10's.)
 - **Still class 1:** a URL attribute that changes, or a constant the build cannot decide, whose name
   has a namespace prefix (`xlink:href`) or whose class is not `String`. `html` declares every URL
   attribute `String`.
+  *Amended 2026-12-10 (#2789):* the prefix is lifted on an SVG or MathML element, where the
+  parser gives `xlink:href` its namespace: the binding compares with `getAttributeNS` and writes
+  with `setAttributeNS` (§8.2, *SVG and MathML*). On an HTML element, where the parser gives a
+  prefixed name no namespace, it stays class 1.
 
 A page with no such binding ships no byte of `safeUrl` or `scriptUrl`: the runtime module is
 reached only from a URL binding (`boundary.md` §9.2, *A runtime module*). The `emit/inline/` and

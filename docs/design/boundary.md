@@ -6717,6 +6717,14 @@ a `view` whose root is an SVG element other than `<svg>` stays refused until sli
 an element draws nothing, so S4 needs a mount node that may be an `<svg>` (`Browser.mountAt` on one) before
 it is worth compiling.
 
+*Amended 2026-12-10 (#2789; `browser-inline.md` §8.2, *SVG and MathML*).* `inline` (`browser-inline`):
+(d) and (e) as `dom` has them, checked with the parser table's `misplacedIn`, which adds MathML's foreign
+content to `misplaced`. A template parsed alone whose top element is SVG's or MathML's other than `<svg>`
+or `<math>` is parsed inside that root and its node is the root's child (Solid's flag 2), the namespace of
+a row's or an arm's top decided by where it stands, a value's by its declaration. A prefixed attribute of
+a foreign element (`xlink:href`) that changes is written with `setAttributeNS`. A `view` whose top is an
+SVG element other than `<svg>` is `markup_restructured`, for the reason `direct`'s is refused.
+
 **(g) What is included, and what is deferred.**
 
 - **Elements** (58): `svg`, `foreignObject`, `circle`, `ellipse`, `image`, `line`, `path`, `polygon`,
@@ -6737,7 +6745,11 @@ it is worth compiling.
   `custom`, `preventDefaultOn` and `stopPropagationOn` are HTML's open question too — a handler takes an
   `Event` and reads it (§9.8.10). MathML stays undeclared: its foreign-content rules are (d)'s, with
   `mi`, `mo`, `mn`, `ms`, `mtext` and `annotation-xml` as its integration points, written when its
-  vocabulary is.
+  vocabulary is. *Amended 2026-12-10 (#2789):* the parser table has them now (`Scope.math`,
+  `misplacedIn`), since a platform's own vocabulary may declare `mathml` elements and `browser-inline`
+  compiles them: inside a `<math>`, a token element's (`mi`, `mo`, `mn`, `ms`, `mtext`) children are HTML,
+  an `<svg>` is SVG's only in an `<annotation-xml>`, and any other element is MathML's. `html` still
+  declares none; `misplaced`, which `dom` and `ssr` call, keeps its rules.
 
 *Amended 2026-11-05* (#1074). **`<feOffset>` takes `dx` and `dy`**, which the list above left on `text`
 and `tspan` only. Without them the standard drop-shadow recipe (`feGaussianBlur`, `feOffset`, `feMerge`)
