@@ -946,6 +946,102 @@ beni over `Js` in `Inline.beni`:
     *Amended 2026-11-23 (#2498):* markup a helper returns through an `if` or a `case` is
     compiled where a hole calls the helper (§8.4, *A view helper whose body is a branch*);
     markup it returns through a call stays refused.
+- **A markup value at run time** (*amended 2026-12-10, #2786, #966; slice A1*). `Html msg` is an
+  ordinary value, as in Elm: markup a program holds in a record, a list or a `Maybe`, returns
+  from a function the walk cannot enter, or builds with `Html.text` and `Html.map`, is compiled.
+  Markup written in place, and every name for a root above, are still entered in place: the
+  template stays the architecture, and a value is the fallback where no walk can say which
+  markup a hole shows. A value is a **block** of a compiled kind, never a tree compared with
+  another (rule 8: no virtual DOM).
+  - **A block** is `{ k, v }`. `k` is its **kind**, one per markup root the compiler writes as a
+    value, hoisted once in the root's module: the root's template, parsed once (`forTemplate`);
+    `m(d)`, which clones it, finds its elements and wires its events as a row's `make` does
+    (§9), each event handing its message to the dispatcher `d`; and `s(i, v)`, which writes `v`
+    into instance `i` as a row's `set` does, every write guarded by a compare with what the node
+    shows (`text`, `prop`, the attribute and list writes above). `v` holds the values of the
+    root's holes, attributes and events, evaluated where the markup is, in `language.md` §6's
+    order, as Elm evaluates a `view`; a root whose values the lowering evaluates
+    (`cx.grouped`) is evaluated in a function called there, its inputs and `let`s bound first.
+    A hole whose value is a call of a top-level function (`Hole.call`) is called after the root's
+    other values, since the compiler makes the call where the value is read: a difference of
+    order that only a `Debug.log` shows (`browser/inline/HelperSkip`).
+    An instance is an object whose `n` is its one node. `Html.text s` is a block of a text node;
+    `<></>` one of an empty comment, as a row of an empty arm is (§9); and `Html.map html f` one
+    whose instance shows `html`'s, its messages handed to the dispatcher through the `f` its last
+    `s` kept. The two primitives bind to the runtime's `valueText` and `valueMap`
+    (`Lowering.primitives`, interface 1.43), since `text` is the runtime's text binding.
+  - **A value hole.** An `html` hole that no walk enters in place — a call of a function that
+    returns markup it computes, of a view helper that calls itself, has `let`s no hole reads or is
+    under `Html.map`, of another module's function that is not written as pieces, or a branch with
+    an arm that is markup computed at run time — and every `Maybe (Html msg)` and `List (Html msg)`
+    hole is a **value hole**. Its state, the runtime's `valueSlot`, stands where a branch region
+    would (before the element after it, before an empty comment of its own, or at its parent's
+    end); one binding entry in the hole's read set (`programHole`) evaluates the value and hands it
+    to `valueShown`. A block is written into the instance shown when their kinds are the same, and
+    replaces it otherwise; `Nothing` removes the instance; a list is matched by position, each
+    instance written with the block at its place, replaced when the kind differs, made past the
+    end and removed past the list. The kind compared is a hoisted constant of the compiler, which
+    no program can write: nothing is skipped because a value is the same object, since `s` writes
+    every value and each write compares with the page (rule 8). A hole in a `For`'s row, in an
+    arm, or in a block, whose value is markup that is not a branch the unit writes in place, is a
+    value hole of the unit (`RowOp.value`): `make` keeps its state as the row's `g<slot>`, and
+    `set` shows the value. A helper call that becomes a value hole runs its statements where it is
+    evaluated, at each pass of its read set, where `browser-tea` runs them at every render and
+    skips a call whose arguments are the same: a difference of when, not of what.
+  - **A row whose node is a value** (§9). A `For` whose row function's result is markup computed
+    at run time — a lambda whose body is a call or a branch with an arm that is, a named function
+    that is another module's or returns such markup — has rows made as an empty comment
+    (`emptyRow`), whose `set` evaluates the row function's result and shows it as the row's node
+    (`rowValue`), in the comment's place or the replaced instance's; `forRows` moves and removes
+    that node.
+  - **A `view` that computes its markup.** A `view` whose body is a call, or a branch with an arm
+    that is markup computed at run time (`Program.view_branch`), is one value hole at the mount
+    node, in the read set of the whole `view` (`programHole` of no node), whose value is `view
+    model` evaluated as code (`programField(.view)`, interface 1.43). A document's (§10.2) is
+    evaluated once per pass: its `body` shown and its `title` written from the one value
+    (`programRecordField`), so a `let` of the helper that makes both runs once.
+  - **Events and controls.** A block's events go through the dispatcher with the message `s` last
+    kept, as a row's (§9); a page with a value hole has its dispatcher, and every key reaches it.
+    The page cannot see which kinds a hole will show, so a value hole, and a value row, is written
+    back by every key's handler, as a region whose arm holds a control is (§8.3, *Controlled
+    inputs*).
+  - **What the compiler emits.** Under run-time values, an exposed declaration whose body is
+    markup, in a module with no program call, is lowered as code, since another module may call
+    it for its value; a root another module writes as pieces is consumed only while the program's
+    `view` names its function as the callee of a hole's call alone (`Emit.markConsumed`), and any
+    other name of it there — an argument of `List.map`, a partial application — keeps it.
+  - **Measured** (rule 8; `bench/ui`'s table benchmark, script ms, median of 6, throttled, a
+    loaded 16-core host, 2026-12-10). The value path is the fallback, not the architecture: the
+    table app with its rows as `{List.map model.rows (viewRow model _)}` against the same app with
+    a keyed `For`, and Solid 2. Create 1k: values 7.29, `For` 7.20, Solid 2 6.73; update every
+    10th: 5.83, 8.12, 3.50; select: 7.23, 10.6, 3.63; swap: 5.17, 6.56, 3.02; remove one: 11.0,
+    4.37, 2.16; clear: 29.8, 24.4, 21.4. A list of values is matched by position, as Elm's
+    `Html` is without `Html.Keyed`: a removal rewrites every row after it, so it is the one
+    operation where values trail the `For` by more than noise. Neither inline path reaches Solid 2
+    on this host; the `For`'s gap is #302's, and a keyed list of values is not built — write a
+    keyed `For` where rows move.
+  - **What stays refused.** Markup that the `view` reads from its model — a hole of the `view`'s
+    own markup whose value is the model parameter or a path through it, `{model.header}`, or a
+    `view` whose body is one (`programModelValue`, `programViewModel`, interface 1.43) — is §8.7's
+    language rule, class 3 (the owner's decision for #966): keep in the model the data the markup
+    shows, and write the markup in `view`. Markup that reaches the model through `update` and is
+    read through a call (`Maybe.withDefault none model.picture`) is not told apart from any other
+    value and is a block: the rule protects no guarantee the runtime needs, and refusing every
+    such read would take the model's type, which the lowering does not have. A class-1 limit: a
+    `For`, a `Show` or a component in a block's markup; markup of more than one node held as a
+    value (a fragment of several); a value hole inside an eager arm, in another module's markup
+    written as pieces, inside a control whose value changes, or on a page that prerenders; a
+    `view` that computes its markup on a page that prerenders. A read of a `let` or a parameter
+    that names a root, by code, stays refused as above (*A markup value*).
+  - **A `Bool` hole** is a text hole: its text is `String(b)`, `true` or `false`, as `browser-tea`
+    writes it (*amended 2026-12-10*).
+  - **Fixtures.** `build/bad/inline/HelperBranchLet/`, `HelperBranchValue/`, `HelperNamedElsewhere/`
+    and `MarkupArgumentReadsLet/` build and are withdrawn, each now the page of its name in
+    `browser/inline/`; `ForRowFunction/` and `ForRowOtherModule/` build too (§9, *A row whose
+    node is a value*); `OwnershipWarningBeforeLowering/` now ends at the class-3 refusal of markup
+    the `view` reads from its model. The new page `browser/inline/MarkupValues` holds the shapes:
+    a record of markup shown twice, a list whose kinds change by position, a `Maybe` that flips,
+    `Html.map` of a value, an event in a list, and a control in a block written back.
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator
@@ -2212,6 +2308,14 @@ page `browser/inline/RegionEmptyArm`. What a region refuses is §8.2's list, in
 too*):* `RowBranchBeforeText/` builds and is withdrawn, as `RegionBeforeText/` was. *Amended
 2026-11-24 (§8.2, *An arm's statements*):* `RegionArmStatements/` builds and is withdrawn.
 
+*Amended 2026-12-10 (§8.2, *A markup value at run time*, #2786):* the row *markup held as a
+value* now holds only for markup the `view` reads from its model — a hole whose value is the
+model parameter or a path through it — at that hole, with the text *"This hole shows markup held
+in the model … Keep in the model the data the markup shows, and write the markup in `view` or in
+a function `view` calls."* (`MarkupInModel/`). Markup held in a record, a list or a `Maybe`, and
+markup a function returns, is a block. The row *an `if` or `case` in markup that is not an eager
+`when`* no longer holds for an arm that is a markup value: the hole is a value hole.
+
 *Amended 2026-11-23 (§8.2, *A class or style list, …*, #2499, #2635):* the row *an attribute
 that changes and is not a DOM property* now holds only for a value that is not a `String` or a
 number (`AttributeChanges/`, a `readonly` of a `Bool`). The row *an attribute written as raw
@@ -2479,6 +2583,18 @@ The simple form is S2c's row unit with none of S2d's edits:
   an arm, or only by a fallback, unbound: a `ReferenceError` in development, a wrong text in
   release). Pages `browser/inline/NamedRows` (checked against `browser-tea` for
   the same source) and `browser/tea/ApiItems` copied beside it.
+- **A row whose node is a value** (*amended 2026-12-10, #2786, #2637, #966*; §8.2, *A markup
+  value at run time*). A `For` whose row function's result is markup the walk cannot write in
+  place — a lambda whose body is a call or a branch with an arm that is a markup value; a named
+  function that is another module's, calls itself, is under `Html.map`, has `let`s no hole reads
+  or returns such markup — has a **value row**: made as an empty comment (`emptyRow`), and its
+  `set` evaluates the row function's result with the item and the position — a lambda's with the
+  row's values (`rowValues`), a named function applied to them — and shows that block as the
+  row's node (`rowValue`): written into the row's instance when the kinds agree, else a new
+  instance in the old node's place. `forRows` moves and removes the row's node as any row's; the
+  key is the `For`'s. A value row's events go through the dispatcher and its controls are written
+  back by every key, as a value hole's. `ForRowOtherModule/` builds and is withdrawn; pages
+  `browser/inline/TemplateMappedRows`, `TemplateRowChoices`, `TemplatePrimitiveRows`.
 - **A `fallback` in a row** (*amended 2026-11-24, #2637, #966*). A `For` in a row, in a region's
   arm or in a `Show`'s body may have a `fallback`, planned as the page's is: a region of the unit
   whose state `make` keeps as the row's `g<slot>`, made where the rows stand, and shown by the
@@ -3001,6 +3117,16 @@ then evaluated as a hole's value is (§8.3): when a write reaches it, and not af
 The mount's call after the first pass stays. The read set is ρ, so that every handler calls the
 function, when the pass cannot give it: a view whose walk was cut short, a result that is not the
 record the view wrote, and a program whose keys the pass did not recognise.
+
+*Amended 2026-12-10 (§8.2, *A markup value at run time*, #2786, #2628):* a `view` whose body
+computes the record — a call of a helper, of this module or another, that returns the
+`Document` — is compiled as a `view` that computes its markup: `view model` is evaluated once per
+pass of the whole `view`'s read set, its `body` shown at the mount node as a value hole's block
+and its `title` written by the same entry, so a helper's `let`s run once per pass and the title
+and the body never disagree. Such a `view` has no title function of its own; its entry runs
+after a key's write pass when the key writes what the `view` reads, and at every key whose
+handler writes a control back (§8.2), as a value hole's does. Pages `browser/inline/
+DocumentHelper`, `DocumentHelperBranch` and `DocumentHelperExternal`.
 
 ### 10.3 `Tea.application`
 

@@ -130,7 +130,10 @@ const std = @import("std");
 /// Version 1.42 adds `numberText`: the text of a `number` constant's value,
 /// which a lowering writes where it writes the constant into markup
 /// (`boundary.md` §9.4.6, amended 2026-12-03, #2753).
-pub const version: Version = .{ .major = 1, .minor = 42 };
+/// Version 1.43 adds run-time markup values beside `no_markup_values`
+/// (`Lowering.markup_values`, `Lowering.primitives`; `browser-inline.md`
+/// §8.2, amended 2026-12-10, *A markup value at run time*).
+pub const version: Version = .{ .major = 1, .minor = 43 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -148,6 +151,9 @@ pub const Version = struct {
         return targets.major == requires.major and targets.minor >= requires.minor;
     }
 };
+
+/// 1.43: markup primitive `name` binds to the runtime export `runtime`.
+pub const PrimitiveExport = struct { name: []const u8, runtime: []const u8 };
 
 /// A lowering: what a platform's Zig module lists in `pub const lowerings`
 /// (§9.5), and what a manifest's `"markup".lowering` names.
@@ -232,6 +238,18 @@ pub const Lowering = struct {
     /// text as the message, and the markup runtime is not held to the
     /// primitives (§9.4.5). Null: markup is a value, as before.
     no_markup_values: ?[]const u8 = null,
+    /// 1.43 (`browser-inline.md` §8.2, amended 2026-12-10, *A markup value
+    /// at run time*): with `no_markup_values` set, a markup root that is a
+    /// value — not a program's `view`, not entered where a hole names it —
+    /// is not refused: the compiler evaluates it as any root and asks `root`
+    /// for its expression, and a use of a markup primitive is the runtime
+    /// export `primitives` names for it. A read of a `let` or a parameter
+    /// that names a root stays refused with `no_markup_values`' text.
+    markup_values: bool = false,
+    /// 1.43: the runtime export a markup primitive binds to, by the
+    /// primitive's name, when it is not the primitive's own name: one the
+    /// lowering's `runtime` uses for something else (`text`).
+    primitives: []const PrimitiveExport = &.{},
     /// 1.20 (`prerender.md` §4): the lowering writes a program's render
     /// function in the prerender tree (`Build.prerender`), so a build of a
     /// chain that names it may prerender. False: a prerendering build is
@@ -1528,7 +1546,21 @@ pub const Context = struct {
         return cx.vtable.program_start(cx.impl, block, args);
     }
 
-    pub const ProgramField = enum { subscriptions, onUrlRequest, onUrlChange, title };
+    /// 1.43: `view`, the program's `view` applied to the model, a value
+    /// (`browser-inline.md` §8.2, amended 2026-12-10).
+    pub const ProgramField = enum { subscriptions, onUrlRequest, onUrlChange, title, view };
+
+    /// 1.43: field `name` of record `e`, read as the build names it.
+    pub fn programRecordField(cx: *Context, e: Expr, name: []const u8) Error!Expr {
+        return cx.vtable.program_record_field(cx.impl, e, name);
+    }
+
+    /// 1.43: whether the program's `view`'s body, past its `let`s, is its
+    /// model parameter or a path through it: markup held in the model
+    /// (`browser-inline.md` §8.2, amended 2026-12-10).
+    pub fn programViewModel(cx: *Context) bool {
+        return cx.vtable.program_view_model(cx.impl);
+    }
 
     /// 1.11: a field evaluated against the current model.
     pub fn programField(cx: *Context, block: Block, field: ProgramField, model: Expr) Error!Expr {
@@ -2053,6 +2085,14 @@ pub const Context = struct {
         return cx.vtable.program_show_effect(cx.impl, node);
     }
 
+    /// 1.43: whether value `v` of root `r` is a read of a parameter of the
+    /// declaration `r` is in, or a field path through one, with no call: in
+    /// a program's `view` root, a read of its model (`browser-inline.md`
+    /// §8.2, amended 2026-12-10).
+    pub fn programModelValue(cx: *Context, r: Root.Index, v: Value.Index) bool {
+        return cx.vtable.program_model_value(cx.impl, r, v);
+    }
+
     /// 1.36: the argument `e` of a `Show`'s fallback (1.37: or a `For`'s)
     /// `Html.text e`
     /// (`programShowFallbackIsText`), evaluated into `block` where the
@@ -2378,6 +2418,9 @@ pub const VTable = struct {
     program_show_fallback: *const fn (impl: *anyopaque, node: Node.Index) ?Root.Index,
     program_show_fallback_is_text: *const fn (impl: *anyopaque, node: Node.Index) bool,
     program_show_effect: *const fn (impl: *anyopaque, node: Node.Index) bool,
+    program_model_value: *const fn (impl: *anyopaque, root: Root.Index, v: Value.Index) bool,
+    program_record_field: *const fn (impl: *anyopaque, e: Expr, name: []const u8) Error!Expr,
+    program_view_model: *const fn (impl: *anyopaque) bool,
     program_show_fallback_text: *const fn (impl: *anyopaque, block: Block, node: Node.Index) Error!Expr,
     program_nested_enter: *const fn (impl: *anyopaque, r: Root.Index) Error!void,
     program_branch_eager: *const fn (impl: *anyopaque, node: Node.Index, k: u32) Error!void,

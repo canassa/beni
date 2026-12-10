@@ -1471,6 +1471,207 @@ dropArm regionState =
         Js.set regionState "r" Js.undefined
 
 
+-- ---- Markup values (`browser-inline.md` §8.2, amended 2026-12-10) -------
+--
+-- A markup value at run time is a block `{ k, v }`: its kind `k`, one per
+-- markup root the compiler writes as a value, and the values of the root's
+-- holes, attributes and events `v`, evaluated where the markup is. A kind
+-- is `{ m, s }`: `m(d)` makes an instance, an object whose `n` is its one
+-- node, its events wired to hand their message to the dispatcher `d`, and
+-- `s(i, v)` writes `v` into instance `i`, each write guarded by a compare
+-- with what the node shows. An instance keeps its kind as its `k`.
+
+-- `Html.text s`: a text node.
+textKind : V
+textKind =
+    Js.object
+        [ ( "m"
+          , Js.from λd →
+              Js.object [ ( "n", Js.call (Js.global "document") "createTextNode" [ Js.from "" ] ) ]
+          )
+        , ( "s", Js.from λi v → text (Js.get i "n") v )
+        ]
+
+
+-- `<></>`: an empty comment, as an empty arm's row is (`emptyRow`).
+noneKind : V
+noneKind =
+    Js.object
+        [ ( "m", Js.from λd → emptyRow ⊤ )
+        , ( "s", Js.from λi v → ⊤ )
+        ]
+
+
+-- `Html.map html f`: the instance of `html`, its messages handed to `d`
+-- through `f`, the `f` its last `s` kept. Its node is its inner instance's,
+-- which `s` reads again each time it may have been replaced.
+mapKind : V
+mapKind =
+    Js.object
+        [ ( "m"
+          , Js.from λd →
+              i = Js.object [ ( "n", Js.null ), ( "j", Js.null ), ( "f", Js.null ) ]
+              Js.set i "e" (Js.from λx → Js.apply d [ Js.apply (Js.get i "f") [ x ] ])
+              i
+          )
+        , ( "s"
+          , Js.from λi v →
+              Js.set i "f" (Js.at v 1)
+              j = blockShown (Js.get i "e") (Js.get i "j") (Js.at v 0)
+              Js.set i "j" j
+              Js.set i "n" (Js.get j "n")
+          )
+        ]
+
+
+--| `(holder)`: a clone of a block kind's template, whose HTML is the
+--| holder's `h`: parsed at the first clone and kept as its `t`, so a module
+--| that only declares markup values touches no DOM as it loads.
+pub valueClone : V → V
+valueClone holder =
+    held = Js.get holder "t"
+    template =
+        if Js.isUndefined held then
+            t = forTemplate (Js.to (Js.get holder "h"))
+            Js.set holder "t" t
+            t
+        else
+            held
+    Js.call template "cloneNode" [ Js.from True ]
+
+
+--| `(s)`: `Html.text s`, a block.
+pub valueText : V → V
+valueText s = Js.object [ ( "k", textKind ), ( "v", s ) ]
+
+
+--| `(html, f)`: `Html.map html f`, a block.
+pub valueMap : V, V → V
+valueMap html f = Js.object [ ( "k", mapKind ), ( "v", Js.array [ html, f ] ) ]
+
+
+--| `()`: `<></>`, a block.
+pub valueNone : ⊤ → V
+valueNone ⊤ = Js.object [ ( "k", noneKind ), ( "v", Js.null ) ]
+
+
+-- The instance that shows block `b`: `old`, written with `b`'s values when
+-- it is of `b`'s kind, else a new one, made with the dispatcher `d` and
+-- written, and put in `old`'s place in the page when `old` is in it. No
+-- instance is kept because a value is the same object: `s` writes what
+-- differs from the page (`browser-inline.md` §8.2, rule 8).
+blockShown : V, V, V → V
+blockShown d old b =
+    k = Js.get b "k"
+    if not (Js.isNull old) && Js.same (Js.get old "k") k then
+        _ = Js.apply (Js.get k "s") [ old, Js.get b "v" ]
+        old
+    else
+        i = Js.apply (Js.get k "m") [ d ]
+        Js.set i "k" k
+        _ = Js.apply (Js.get k "s") [ i, Js.get b "v" ]
+        if not (Js.isNull old) then
+            _ = Js.call (Js.get old "n") "replaceWith" [ Js.get i "n" ]
+            ⊤
+        i
+
+
+--| `(parent, before, owned, dispatch)`: a hole of `parent` whose value is
+--| markup, a `Maybe` of markup or a list of markup, before the node `before`
+--| — the element after it, or an empty comment of its own — or at its end
+--| when that is null: its state, which holds the instance it shows, `i`, or
+--| a list's instances, `u`. What it shows at `stop` is taken out of the page
+--| when `owned`: a hole at the mount node; one in an element goes with it.
+pub valueSlot : V, V, V, V → V
+valueSlot parent before owned dispatch =
+    slot =
+        Js.object
+            [ ( "p", parent )
+            , ( "b", before )
+            , ( "d", dispatch )
+            , ( "i", Js.null )
+            , ( "u", Js.array [] )
+            ]
+    if Js.to owned then own (Js.from λ⊤ → valueDrop slot)
+    slot
+
+
+valueDrop : V → ⊤
+valueDrop slot =
+    i = Js.get slot "i"
+    if not (Js.isNull i) then
+        _ = Js.call (Js.get i "n") "remove" []
+        Js.set slot "i" Js.null
+    dropFrom (Js.get slot "u") 0
+
+
+-- The instances of `u` from `k` on, out of the page and the array.
+dropFrom : V, Int → ⊤
+dropFrom u k =
+    if Js.to (Js.get u "length") > k then
+        _ = Js.call (Js.get (Js.call u "pop" []) "n") "remove" []
+        dropFrom u k
+
+
+--| `(slot, value, list)`: the hole's value shown — a block, or null for
+--| `Nothing`, or with `list`, a list of blocks matched by position: each
+--| instance written with its block when the kinds agree, replaced when they
+--| do not, made at the end for a block past the instances, and the
+--| instances past the list removed (`browser-inline.md` §8.2, amended
+--| 2026-12-10).
+pub valueShown : V, V, Bool → ⊤
+valueShown slot value list =
+    d = Js.get slot "d"
+    if list then
+        items = listItems value
+        u = Js.get slot "u"
+        showFrom slot d u items 0 (Js.to (Js.get items "length"))
+        dropFrom u (Js.to (Js.get items "length"))
+    else
+        old = Js.get slot "i"
+        if Js.isNull value then
+            if not (Js.isNull old) then
+                _ = Js.call (Js.get old "n") "remove" []
+                Js.set slot "i" Js.null
+        else
+            i = blockShown d old value
+            if Js.isNull old then
+                _ = Js.call (Js.get slot "p") "insertBefore" [ Js.get i "n", Js.get slot "b" ]
+                ⊤
+            Js.set slot "i" i
+
+
+--| `(row, block, dispatch)`: a `For`'s row whose node is a markup value
+--| (`browser-inline.md` §9, amended 2026-12-10): the instance that shows
+--| `block`, kept as the row's `i`, is the row's node, in the place of the
+--| empty comment the row was made as (`emptyRow`), or of the instance it
+--| replaces when the kinds differ; `forRows` moves and removes it.
+pub rowValue : V, V, V → ⊤
+rowValue row block dispatch =
+    held = Js.get row "i"
+    old = if Js.isUndefined held then Js.null else held
+    i = blockShown dispatch old block
+    if Js.isNull old then
+        _ = Js.call (Js.get row "n") "replaceWith" [ Js.get i "n" ]
+        ⊤
+    Js.set row "n" (Js.get i "n")
+    Js.set row "i" i
+
+
+showFrom : V, V, V, V, Int, Int → ⊤
+showFrom slot d u items k count =
+    if k < count then
+        old = if k < Js.to (Js.get u "length") then Js.at u k else Js.null
+        i = blockShown d old (Js.at items k)
+        if Js.isNull old then
+            _ = Js.call (Js.get slot "p") "insertBefore" [ Js.get i "n", Js.get slot "b" ]
+            _ = Js.call u "push" [ i ]
+            ⊤
+        else
+            Js.setAt u k i
+        showFrom slot d u items (k + 1) count
+
+
 -- A list's elements: the array itself, or a view's plain copy (`backend.md`
 -- §4). Read, never written.
 listItems : V → V
