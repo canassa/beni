@@ -404,6 +404,8 @@ corpus/browser/tea/HttpResults | passes; merged into inline/HttpResults, which h
 corpus/browser/tea/HttpTrack | passes; merged into inline/HttpTrack, which holds this page's source | moved corpus/browser/inline/HttpTrack
 corpus/browser/tea/HttpTrackInit | refused (G7 write-set and lowering limits) | blocked A7
 corpus/browser/tea/IframeSandbox | passes; merged into inline/IframeSandbox, which holds this page's source | moved corpus/browser/inline/IframeSandbox
+corpus/browser/tea/ImportedEntryView | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/ImportedEntryViewLive | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/InitializationTransfer | passes; merged into inline/InitializationTransfer, which holds this page's source | moved corpus/browser/inline/InitializationTransfer
 corpus/browser/tea/InitThrows | passes; merged into inline/InitThrows, which holds this page's source | moved corpus/browser/inline/InitThrows
 corpus/browser/tea/InlineHandlerFunction | form-only difference; merged into inline/InlineHandlerFunction, which holds this page's source | moved corpus/browser/inline/InlineHandlerFunction

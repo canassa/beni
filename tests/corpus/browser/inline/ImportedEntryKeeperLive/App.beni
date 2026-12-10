@@ -1,0 +1,66 @@
+-- The record is built in a module that another module imports: `Main`
+-- hands in the function the command is mapped with, which the model
+-- holds and which keeps the message in a cell. The list `Items` carries
+-- is not update's own, so the push in place is refused; run in place, the
+-- kept message would read the pushed element (ownership-v3-kernel.md §6
+-- rule 13, *A message a command builds*, facts 1 and 4).
+import Cmd
+import Html exposing (Html)
+import List
+import String
+import Sub
+import Tea
+
+
+pub type Msg
+    = Load
+    | Items (List Int)
+    | Add
+    | Look
+
+
+pub type alias Model =
+    items : List Int
+    kept : Int
+    keep : Msg → Msg
+    look : ⊤ → Int
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Load →
+            ( model, Cmd.map (Cmd.task (λ⊤ → [ 4, 5 ]) Items) ⊤ model.keep )
+
+        Items xs →
+            ( { items = List.push xs 9, kept = model.kept, keep = model.keep, look = model.look }
+            , Cmd.none
+            )
+
+        Add →
+            ( model, Cmd.none )
+
+        Look →
+            ( { items = model.items, kept = model.look ⊤, keep = model.keep, look = model.look }
+            , Cmd.none
+            )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="load" onClick={Load}>load</button>
+        <button id="look" onClick={Look}>look</button>
+        <p>{String.join (List.map model.items String.fromInt) ","}</p>
+        <p>{model.kept}</p>
+    </main>
+
+
+pub program : (Msg → Msg), (⊤ → Int) → Tea.Program
+program k l =
+    Tea.element
+        { init = λ⊤ → ( { items = [], kept = 0, keep = k, look = l }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

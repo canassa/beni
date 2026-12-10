@@ -19892,6 +19892,11 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
         found = .{ .fd = fd, .code = codes[fd.from] };
     };
     const u = found orelse return null;
+    // No other module can name the message's constructors, build or decode
+    // one, call `update`, or hand this module a function that is handed a
+    // message: no module of the build imports this one, and host
+    // JavaScript calls none of its exports (fact 1).
+    if (m.imported or m.library) return null;
     // `update` is a declaration of this module.
     if (u.code.inst != none or u.code.decl[0] != m.in.module) return null;
     const c = u.code.contract;
