@@ -1,0 +1,36 @@
+-- load
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <p>
+      "1,2"
+      " / "
+      ""
+      <!---->
+    </p>
+  </main>
+</body>
+-- click #go
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <p>
+      "1,2,7"
+      " / "
+      "1,2"
+      <!---->
+    </p>
+  </main>
+</body>
+-- click #go
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <p>
+      "1,2,7"
+      " / "
+      "1,2,7"
+      <!---->
+    </p>
+  </main>
+</body>

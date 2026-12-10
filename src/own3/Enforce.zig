@@ -610,6 +610,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .rows = session.graph.modulePackage(m) != .app,
         .deps = try depsOf(arena, session, m),
         .platform = try platformModules(arena, session),
+        .imported = session.graph.isImported(m),
     });
     ctx.state.shared.published[mi_u] = r.published;
 

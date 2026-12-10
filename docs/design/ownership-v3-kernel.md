@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measures this text's implementation. The
@@ -2197,8 +2197,25 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     these is a positive fact, and where one does not hold the message is not `own`, as before:
 
     1. `update`'s field is a declaration of the entry's module, and its message parameter's type
-       `T` is a type of that module with no type parameter. No other module of the program can
-       name `T`'s constructors: one that imports the entry's module is not imported by it.
+       `T` is a type of that module with no type parameter; **and no module of the build imports
+       the entry's module, and the build is not `--library` for it** (`Options.imported`,
+       `Options.library`, `Frame.msgOwn`). Every other module of the program is then one that the
+       entry's module imports, directly or not, and none imports it back: no other module can name
+       `T`'s constructors, build `T` or decode into it, call `update`, or hand the entry's module a
+       function — a subscription, a `view` or a handler, a function that `Cmd.map`, `Sub.map` or
+       `Html.map` is handed, a function the model holds — that builds a message or is handed one.
+       Each function value of the entry's module is then its own code, read by fact 4, or a value
+       of a module it imports, whose `keeps_messages` fact 4 reads; and host JavaScript, which a
+       `--library` build lets call what the module exports with functions of its own, calls
+       nothing. Whether a module is imported is a fact of the build's module graph and of no
+       source of the module, so it is a term of the module's key (§7.1 item 2). *Amended
+       2026-12-10 (#2863):* before, the fact read "one that imports the entry's module is not
+       imported by it" as if no module imported it. `App` built the record in a `pub program`
+       whose subscriptions were a parameter, `Main` imported `App` and passed
+       `λ_ → App.Got model.a`, which no walk of `App` saw; `update` pushed onto the list (or
+       wrote the record's field slot) in place while the model still held it
+       (`browser/inline/ImportedEntrySubLive`, `ImportedEntryRecordLive`,
+       `ImportedEntryKeeperLive`, `browser/tea/ImportedEntryViewLive`; code reader CR27).
     2. **Every construction of `C`** in the module (`Mod.cmdBuilt`) is one the walk saw as one of
        these, in each walk of its body (`Frame.noteCmdSite`):
        - `send (C a…)`: the whole argument of a call of the function's own parameter of sender
@@ -2503,7 +2520,9 @@ it is the same as a new walk makes.** Four rules keep that true.
    is checked again only when a contract that it can read changed. It needs a closed list of what a walk
    reads of another module.*
 2. **The key names the run.** The option string of each module has a v3 term, only under v3: the checker,
-   whether the run enforces, `--library` for a module of the root package, and the chain's markup
+   whether the run enforces, `--library` for a module of the root package, whether another module of the
+   build imports the module (a fact of the module graph that §6 rule 13, *A message a command builds*,
+   fact 1, reads; `Graph.isImported`), and the chain's markup
    settings (its vocabulary module, its markup type and its lowering; `Key.Options.ownership3`). These
    are what a walk reads of the run and of no source (`Enforce.checkModule`, `Enforce.keptLets`). So no
    entry of a run under v1 is read under v3, and the reverse; and a run that enforces reads no entry of
@@ -2719,6 +2738,21 @@ paths:
   of the declaration's own instructions, made with the parents of the body's instructions. No unit
   moved, and no row: the walk of that program takes 51 ms on ReleaseFast (before: 2.6 s), and
   100 000 rows 31 ms (0.66 s).
+- **The state of a cell is made of its different atoms before it is put in order** (`Frame.cellAtoms`;
+  #2711). The writers of a cell run to a fixed point at each switch point (§13 item 12, *A run of a
+  writer*), and between two runs the state of each cell is read again: the atoms of its latest
+  version at each location, each once, in one order, so that two states are compared as bytes. A
+  version that many runs made names each cell many times, and the state sorted every atom and
+  then dropped the repeats: 60 fibers that each turn the two lists of one cell gave 4 600 atoms at
+  a time, 75 of them different, and the sort was three quarters of the instructions of the walk,
+  where a unit counts each atom once. The repeats go first now, in one pass (a hash table of the
+  module, whose lookups are not counted: the atom's one unit stays), and the sort, the same stable
+  sort, is of the atoms that stay. The state is the same list, and no unit moves. That walk spends
+  its whole budget and is a limit: it took 1.2 s on ReleaseFast and 7.3 s on the gates' compiler,
+  and takes 0.5 s and 4.5 s. The state of a cell that fibers only read has no repeat; it comes
+  almost in order, which the stable sort merges cheaply, and it costs what it cost and the pass:
+  60 cells of 40 lists that fibers only read went from 111 ms to 122 ms, the most that was
+  measured.
 - **The parents of a body's instructions are a column of the declaration, and a captured path reads
   it too** (`Frame.ensureParents`, `Frame.boundBefore`; #2769). A frame that asks where an instruction
   of its body is (a read that is read first, a captured field path, a constant that is read once,

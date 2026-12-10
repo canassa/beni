@@ -232,6 +232,12 @@ pub const Options = struct {
     /// Per module of the build, whether it is a platform package's (kernel
     /// §6.13, *A message a command builds*, fact 2).
     platform: []const bool = &.{},
+    /// Whether another module of the build imports this one (kernel §6.13,
+    /// *A message a command builds*, fact 1): a module that builds the
+    /// program's record and is imported can be handed, by its importer, a
+    /// message or a function that builds or keeps one, which no walk of it
+    /// sees. A term of the module's key (kernel §7.1 item 2).
+    imported: bool = false,
 };
 
 const State = enum(u8) { todo, working, done };
@@ -296,6 +302,10 @@ pub const Mod = struct {
     /// The set of atoms that `Frame.uniqueTail` keeps while it removes the
     /// repeats of a run: one table for the module, cleared for each run.
     uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
+    /// The set of atoms that `Frame.cellAtoms` keeps while it removes the
+    /// repeats of a cell's state: a table of its own, so that it and
+    /// `uniq_seen` do not let go of each other's.
+    cell_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
     /// The scratch of `Frame.runsShare`, the one duplicate test of a set of
     /// runs: one table for the module, cleared for each test.
     share: Frame.ShareScratch = .{},
@@ -341,6 +351,8 @@ pub const Mod = struct {
     deps: []const u32 = &.{},
     /// `Options.platform`.
     platform: []const bool = &.{},
+    /// `Options.imported`.
+    imported: bool = false,
     /// Per construction of a constructor of the module, by its instruction
     /// (the call `C a…`, or a bare `C` handed to a call): whether every walk
     /// that reached it saw it given up to a command's send (kernel §6.13, *A
@@ -4771,6 +4783,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
         .library = options.library,
         .deps = options.deps,
         .platform = options.platform,
+        .imported = options.imported,
         .eager_ok = !options.rows,
     };
     defer m.walk_arena.deinit();
@@ -4783,6 +4796,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.builds_fresh.deinit(gpa);
     defer m.typed_at.deinit(gpa);
     defer m.uniq_seen.deinit(gpa);
+    defer m.cell_seen.deinit(gpa);
     defer m.share.deinit(gpa);
     defer m.places.deinit(gpa);
     defer m.account.deinit(gpa);
