@@ -771,9 +771,9 @@ ctx_floor: u32 = std.math.maxInt(u32),
 /// source was read from and its allocation site (`freshAtom`).
 fresh_roots: std.AutoHashMapUnmanaged(FreshKey, u32) = .empty,
 /// The lost answers of held functions at a use (`heldLost`), by the use,
-/// the location, the value, the depth and the state the walk reads: a run
-/// of `held_lost_atoms`.
-held_lost: std.AutoHashMapUnmanaged([5]u32, struct { start: u32, len: u32, flags: u8 }) = .empty,
+/// the location, the value, the depth, the state the walk reads and the
+/// function type whose supply it reads: a run of `held_lost_atoms`.
+held_lost: std.AutoHashMapUnmanaged(HeldLostKey, struct { start: u32, len: u32, flags: u8 }) = .empty,
 held_lost_atoms: std.ArrayList(Atom) = .empty,
 /// The values that are schemas whose decoding runs answer new cells (kernel
 /// §6 rule 14, *A schema value that decodes to new cells*; `freshSchema`).
@@ -18115,6 +18115,10 @@ fn handsCells(use: *const Use) bool {
     return false;
 }
 
+/// The key of `held_lost`: the use, the location, the value, the depth,
+/// the state the walk reads, and the function type (`Use.fnc`).
+const HeldLostKey = struct { k: [5]u32, fnc: usize };
+
 /// The answer of a function held in a value that no rule names (kernel §6
 /// rule 2, *A function held in a value*): it met the `top` use where it
 /// went into the value, so its answer has no claim and can hold what it
@@ -18127,9 +18131,12 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
     // The lost answer of one use is one set of cells, whatever entry of the
     // answer asks for it: a call whose answer has many entries reads it once
     // (`held_lost`), and each later reading costs its atoms (kernel §8).
-    // What the walk of the supplies reads of the state is part of the key.
+    // What the walk of the supplies reads of the state is part of the key,
+    // and so is the function whose supply it reads: one use reads another
+    // function of the same holder as a copy of itself with another `fnc`
+    // (`answerOfParam`), whose supply is other cells.
     const mode: u32 = @as(u32, @intFromBool(st.held_level)) | @as(u32, @intFromBool(st.whole)) << 1 | @as(u32, @intFromBool(st.below)) << 2 | @as(u32, @intFromBool(st.typed)) << 3;
-    const key: [5]u32 = .{ use.id, use.held, v, depth, mode };
+    const key: HeldLostKey = .{ .k = .{ use.id, use.held, v, depth, mode }, .fnc = @intFromPtr(use.fnc) };
     if (f.held_lost.get(key)) |hit| {
         _ = f.charge(1 + hit.len);
         try f.atoms.appendSlice(f.gpa, f.held_lost_atoms.items[hit.start..][0..hit.len]);
