@@ -48,6 +48,10 @@ module Inline
   value armKept : V, V, V, V → ⊤  -- impure
   value armShown : V, V, V, V → ⊤  -- impure
   value arrived : Url → ⊤  -- impure
+  value built : V, V → V  -- impure
+  value builtClone : V → V  -- impure
+  value builtFragmentClone : V → V  -- impure
+  value builtNode : V, V → V  -- impure
   value busy : ⊤ → Bool  -- impure
   value caught : V → ⊤  -- impure
   value classes : V, V → ⊤  -- impure
@@ -98,6 +102,7 @@ module Inline
   value passes : V → ⊤  -- impure
   value prefixed : V, V, V → ⊤  -- impure
   value prop : V, V, V → ⊤  -- impure
+  value rawHtml : V, V → ⊤  -- impure
   value region : V, V, V → V  -- impure
   value renew : V → ⊤  -- impure
   value root : V → V  -- impure
@@ -117,6 +122,7 @@ module Inline
   value styles : V, V → ⊤  -- impure
   value subscribe : (⊤ → a) → a  -- impure
   value take : V, V, V, V → V  -- impure
+  value takeBuilt : V, V, V, V → V  -- impure
   value text : V, V → ⊤  -- impure
   value title : String → ⊤  -- impure
   value toggle : V, V, Bool → ⊤  -- impure

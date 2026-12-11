@@ -1,0 +1,32 @@
+-- A constant `raw` attribute is written once, by the first pass
+-- (browser-inline.md §8.2, amended 2026-12-11, *raw HTML*), even when it
+-- sits between two attributes of its element that change: the binding
+-- that writes them runs again, and the raw content is not written again.
+-- Written again, it would replace the input inside it, losing what was
+-- typed there. `browser/dom/ConstantWriteOnce`'s claim, with the element
+-- one level below the top of the platform module's markup: a binding of
+-- that top element is a limit of the compiler of its own (#2912's kind),
+-- which keeps `ConstantWriteOnce` itself blocked.
+import Html exposing (Html)
+import Raw
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg n = n + 1
+
+
+view : Int → Html Msg
+view n =
+    <main>
+        <button id="inc" onClick={Inc}>inc</button>
+        {Raw.box n}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

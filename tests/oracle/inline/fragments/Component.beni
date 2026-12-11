@@ -1,0 +1,6 @@
+-- The component the fixture writes as `<Component />`.
+import Html exposing (Html)
+
+
+pub view : {} → Html msg
+view props = <i>comp</i>

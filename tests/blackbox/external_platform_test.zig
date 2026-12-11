@@ -163,3 +163,31 @@ test "a shared generated call is rewritten once when its replacement is a call" 
         try w.expectProgram("out/_main.mjs", .{ .stdout = "rightleft/rightleft\n" });
     }
 }
+
+test "a lowering that does not declare Trusted Types refuses a project that asks for it" {
+    // frontend.md §10.1, boundary.md §9.4.7 (#2208): a page under Trusted
+    // Types whose lowering writes an HTML-parsing sink would stop on its
+    // first render, so a chain whose lowering does not declare the setting
+    // refuses the build before anything is written. `toy` declares nothing:
+    // since `browser-inline`'s `inline` declares it (#2793), no lowering
+    // that ships is one.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Html exposing (Html)
+        \\import Toy
+        \\
+        \\
+        \\main : Toy.Program
+        \\main =
+        \\    Toy.show (<p>hello</p>)
+        \\
+    );
+    try w.write("beni.json", "{ \"trustedTypes\": true }");
+
+    const refused = try w.runWith(&.{ "build", "--platform=toy", "--out=out", "Main.beni" }, .{ .raw_diagnostics = true });
+
+    try testing.expectEqual(@as(u8, 2), refused.exit_code);
+    try testing.expectEqualStrings("beni: beni.json's \"trustedTypes\" is true, and the markup lowering 'toy' does not support Trusted Types\n", refused.stderr);
+    try testing.expect(!w.exists("out"));
+}

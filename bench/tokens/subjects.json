@@ -1,0 +1,422 @@
+{
+  "_comment": "The subjects bench/tokens/count.mjs counts. A `repo` subject is a file of this repository; an `upstream` subject is fetched at run time from `raw.githubusercontent.com` at the pinned commit and never committed. `files` lists exactly what is counted: the app's own source. Tests, build configuration, package manifests, CSS, vendored libraries and page shells are left out; `extract` keeps one part of a file (a regular expression, its first match); `omit` deletes each match of its regular expressions (the TodoMVC credits footer, which only some versions render in code; every version leaves it to its page shell or drops it). `features` is what the subject implements of its app's spec, read from its source.",
+  "apps": [
+    {
+      "app": "todomvc",
+      "title": "TodoMVC",
+      "subjects": [
+        {
+          "name": "beni",
+          "lang": "beni",
+          "repo": true,
+          "files": [
+            "tests/corpus/browser/tea/TodoMVC.beni"
+          ],
+          "features": "full spec: add, edit, toggle, toggle all, clear completed, filter by hash and at start, persistence"
+        },
+        {
+          "name": "elm",
+          "lang": "elm",
+          "upstream": {
+            "repo": "evancz/elm-todomvc",
+            "commit": "132830b906b0f236694de3ca35378f886a04c364",
+            "license": "BSD-3-Clause"
+          },
+          "files": [
+            {
+              "path": "src/Main.elm",
+              "omit": [
+                "\\n        , infoFooter(?=\\n)",
+                "\\n+infoFooter : Html msg\\ninfoFooter =\\n[\\s\\S]*$"
+              ]
+            },
+            {
+              "path": "index.html",
+              "extract": "<script type=\"text/javascript\">\\n[\\s\\S]*?</script>",
+              "as": "html"
+            }
+          ],
+          "features": "full spec except routing: the filter is a button state, not read from the address; the page's inline script is the storage port's other half"
+        },
+        {
+          "name": "react",
+          "lang": "js",
+          "upstream": {
+            "repo": "tastejs/todomvc",
+            "commit": "ff43b02e59dfa604386bb382034b2cd07c2bcd8a",
+            "license": "MIT"
+          },
+          "files": [
+            "examples/react/src/index.js",
+            "examples/react/src/todo/app.jsx",
+            "examples/react/src/todo/components/footer.jsx",
+            "examples/react/src/todo/components/header.jsx",
+            "examples/react/src/todo/components/input.jsx",
+            "examples/react/src/todo/components/item.jsx",
+            "examples/react/src/todo/components/main.jsx",
+            "examples/react/src/todo/constants.js",
+            "examples/react/src/todo/reducer.js"
+          ],
+          "features": "full spec except persistence: hooks and a reducer, react-router for the filter"
+        },
+        {
+          "name": "typescript-react",
+          "family": "react+ts",
+          "lang": "ts",
+          "upstream": {
+            "repo": "tastejs/todomvc",
+            "commit": "ff43b02e59dfa604386bb382034b2cd07c2bcd8a",
+            "license": "MIT"
+          },
+          "files": [
+            "examples/typescript-react/js/app.tsx",
+            "examples/typescript-react/js/constants.ts",
+            "examples/typescript-react/js/footer.tsx",
+            "examples/typescript-react/js/interfaces.d.ts",
+            "examples/typescript-react/js/todoItem.tsx",
+            "examples/typescript-react/js/todoModel.ts",
+            "examples/typescript-react/js/utils.ts"
+          ],
+          "features": "full spec: class components, director for routing, localStorage"
+        },
+        {
+          "name": "vue",
+          "lang": "vue",
+          "upstream": {
+            "repo": "tastejs/todomvc",
+            "commit": "ff43b02e59dfa604386bb382034b2cd07c2bcd8a",
+            "license": "MIT"
+          },
+          "files": [
+            "examples/vue/src/App.vue",
+            "examples/vue/src/components/TodoFooter.vue",
+            "examples/vue/src/components/TodoHeader.vue",
+            "examples/vue/src/components/TodoItem.vue",
+            "examples/vue/src/components/TodosComponent.vue",
+            "examples/vue/src/main.js",
+            "examples/vue/src/router/index.js",
+            "examples/vue/src/views/TodoView.vue"
+          ],
+          "features": "full spec except persistence: Vue 3 single-file components, vue-router"
+        },
+        {
+          "name": "angular",
+          "lang": "ts",
+          "upstream": {
+            "repo": "tastejs/todomvc",
+            "commit": "ff43b02e59dfa604386bb382034b2cd07c2bcd8a",
+            "license": "MIT"
+          },
+          "files": [
+            "examples/angular/src/main.ts",
+            "examples/angular/src/app/app.component.html",
+            "examples/angular/src/app/app.component.ts",
+            "examples/angular/src/app/app.config.ts",
+            "examples/angular/src/app/app.routes.ts",
+            "examples/angular/src/app/footer/footer.component.html",
+            "examples/angular/src/app/footer/footer.component.ts",
+            "examples/angular/src/app/header/header.component.html",
+            "examples/angular/src/app/header/header.component.ts",
+            "examples/angular/src/app/todo-item/todo-item.component.html",
+            "examples/angular/src/app/todo-item/todo-item.component.ts",
+            "examples/angular/src/app/todo-list/todo-list.component.html",
+            "examples/angular/src/app/todo-list/todo-list.component.ts",
+            "examples/angular/src/app/todos.service.ts"
+          ],
+          "features": "full spec except persistence: standalone components and a service, the Angular router"
+        },
+        {
+          "name": "js_of_ocaml",
+          "lang": "ocaml",
+          "upstream": {
+            "repo": "tastejs/todomvc",
+            "commit": "ff43b02e59dfa604386bb382034b2cd07c2bcd8a",
+            "license": "MIT"
+          },
+          "files": [
+            {
+              "path": "examples/js_of_ocaml/todomvc.ml",
+              "omit": [
+                "  let info_footer =\\n[\\s\\S]*?\\]\\)\\n\\n",
+                "\\];\\n        info_footer\\n"
+              ]
+            }
+          ],
+          "features": "full spec: OCaml compiled by js_of_ocaml, Tyxml and React (the OCaml signals library), localStorage, the hash"
+        },
+        {
+          "name": "solid1",
+          "lang": "ts",
+          "repo": true,
+          "files": [
+            "bench/todomvc/apps/solid1/src/full.tsx"
+          ],
+          "features": "full spec: solidjs/solid-todomvc's src/index.tsx verbatim"
+        },
+        {
+          "name": "solid2",
+          "lang": "js",
+          "repo": true,
+          "files": [
+            "bench/todomvc/apps/solid2/src/full.jsx"
+          ],
+          "features": "full spec: solid1 ported to Solid 2 in JavaScript"
+        },
+        {
+          "name": "svelte5",
+          "lang": "svelte",
+          "repo": true,
+          "files": [
+            "bench/todomvc/apps/svelte5/src/full/App.svelte",
+            "bench/todomvc/apps/svelte5/src/full/Footer.svelte",
+            "bench/todomvc/apps/svelte5/src/full/Header.svelte",
+            "bench/todomvc/apps/svelte5/src/full/Item.svelte",
+            "bench/todomvc/apps/svelte5/src/full/index.js",
+            "bench/todomvc/apps/svelte5/src/full/router.js"
+          ],
+          "features": "full spec: the TodoMVC project's Svelte 5 app with localStorage and the filter read at start"
+        },
+        {
+          "name": "svelte4",
+          "lang": "svelte",
+          "repo": true,
+          "files": [
+            "bench/todomvc/apps/svelte4/src/full/App.svelte",
+            "bench/todomvc/apps/svelte4/src/full/Footer.svelte",
+            "bench/todomvc/apps/svelte4/src/full/Header.svelte",
+            "bench/todomvc/apps/svelte4/src/full/Item.svelte",
+            "bench/todomvc/apps/svelte4/src/full/index.js",
+            "bench/todomvc/apps/svelte4/src/full/router.js"
+          ],
+          "features": "full spec: svelte5's app in Svelte 4"
+        },
+        {
+          "name": "vanilla-es6",
+          "lang": "js",
+          "repo": true,
+          "files": [
+            "bench/todomvc/apps/vanilla-es6/src/app.js",
+            "bench/todomvc/apps/vanilla-es6/src/controller.js",
+            "bench/todomvc/apps/vanilla-es6/src/helpers.js",
+            "bench/todomvc/apps/vanilla-es6/src/item.js",
+            "bench/todomvc/apps/vanilla-es6/src/store.js",
+            "bench/todomvc/apps/vanilla-es6/src/template.js",
+            "bench/todomvc/apps/vanilla-es6/src/view.js",
+            {
+              "path": "bench/todomvc/apps/vanilla-es6/index.html",
+              "extract": "<section class=\"todoapp\">[\\s\\S]*?</footer>\\s*</section>\\s*</section>",
+              "as": "html"
+            }
+          ],
+          "features": "full spec, no framework: the app's static markup lives in index.html and is counted"
+        }
+      ]
+    },
+    {
+      "app": "realworld",
+      "title": "RealWorld (Conduit)",
+      "subjects": [
+        {
+          "name": "beni",
+          "lang": "beni",
+          "repo": true,
+          "files": [
+            "examples/conduit/src/Api.beni",
+            "examples/conduit/src/Article.beni",
+            "examples/conduit/src/ArticlePage.beni",
+            "examples/conduit/src/Author.beni",
+            "examples/conduit/src/Comment.beni",
+            "examples/conduit/src/Deploy.beni",
+            "examples/conduit/src/Editor.beni",
+            "examples/conduit/src/Feed.beni",
+            "examples/conduit/src/Home.beni",
+            "examples/conduit/src/Login.beni",
+            "examples/conduit/src/Main.beni",
+            "examples/conduit/src/Page.beni",
+            "examples/conduit/src/ProfilePage.beni",
+            "examples/conduit/src/Register.beni",
+            "examples/conduit/src/Route.beni",
+            "examples/conduit/src/Session.beni",
+            "examples/conduit/src/Settings.beni"
+          ],
+          "features": "the RealWorld front-end spec, on browser-tea; Deploy.beni is the build's API origin"
+        },
+        {
+          "name": "elm",
+          "lang": "elm",
+          "upstream": {
+            "repo": "rtfeldman/elm-spa-example",
+            "commit": "cb32acd73c3d346d0064e7923049867d8ce67193",
+            "license": "MIT"
+          },
+          "files": [
+            "src/Api.elm",
+            "src/Api/Endpoint.elm",
+            "src/Article.elm",
+            "src/Article/Body.elm",
+            "src/Article/Comment.elm",
+            "src/Article/Feed.elm",
+            "src/Article/Slug.elm",
+            "src/Article/Tag.elm",
+            "src/Asset.elm",
+            "src/Author.elm",
+            "src/Avatar.elm",
+            "src/CommentId.elm",
+            "src/Email.elm",
+            "src/Loading.elm",
+            "src/Log.elm",
+            "src/Main.elm",
+            "src/Page.elm",
+            "src/Page/Article.elm",
+            "src/Page/Article/Editor.elm",
+            "src/Page/Blank.elm",
+            "src/Page/Home.elm",
+            "src/Page/Login.elm",
+            "src/Page/NotFound.elm",
+            "src/Page/Profile.elm",
+            "src/Page/Register.elm",
+            "src/Page/Settings.elm",
+            "src/PaginatedList.elm",
+            "src/Profile.elm",
+            "src/Route.elm",
+            "src/Session.elm",
+            "src/Timestamp.elm",
+            "src/Username.elm",
+            "src/Viewer.elm",
+            {
+              "path": "index.html",
+              "extract": "<script>\\n[\\s\\S]*?</script>",
+              "as": "html"
+            }
+          ],
+          "features": "the RealWorld spec, Elm 0.19, written as a teaching example: opaque types for every id, long explanatory comments; the page's inline script is the storage ports' other half"
+        },
+        {
+          "name": "react-redux-ts",
+          "family": "react+ts",
+          "lang": "ts",
+          "upstream": {
+            "repo": "angelguzmaning/ts-redux-react-realworld-example-app",
+            "commit": "cb397562724ea7f53758d5511c220690b99fe2f5",
+            "license": "MIT"
+          },
+          "files": [
+            "src/components/App/App.slice.ts",
+            "src/components/App/App.tsx",
+            "src/components/ArticleEditor/ArticleEditor.slice.tsx",
+            "src/components/ArticleEditor/ArticleEditor.tsx",
+            "src/components/ArticlePreview/ArticlePreview.tsx",
+            "src/components/ArticlesViewer/ArticlesViewer.slice.ts",
+            "src/components/ArticlesViewer/ArticlesViewer.tsx",
+            "src/components/ContainerPage/ContainerPage.tsx",
+            "src/components/Errors/Errors.tsx",
+            "src/components/Footer/Footer.tsx",
+            "src/components/FormGroup/FormGroup.tsx",
+            "src/components/GenericForm/GenericForm.tsx",
+            "src/components/Header/Header.tsx",
+            "src/components/Pages/ArticlePage/ArticlePage.slice.ts",
+            "src/components/Pages/ArticlePage/ArticlePage.tsx",
+            "src/components/Pages/EditArticle/EditArticle.tsx",
+            "src/components/Pages/Home/Home.slice.ts",
+            "src/components/Pages/Home/Home.tsx",
+            "src/components/Pages/Login/Login.slice.ts",
+            "src/components/Pages/Login/Login.tsx",
+            "src/components/Pages/NewArticle/NewArticle.tsx",
+            "src/components/Pages/ProfilePage/ProfilePage.slice.ts",
+            "src/components/Pages/ProfilePage/ProfilePage.tsx",
+            "src/components/Pages/Register/Register.slice.ts",
+            "src/components/Pages/Register/Register.tsx",
+            "src/components/Pages/Settings/Settings.slice.ts",
+            "src/components/Pages/Settings/Settings.tsx",
+            "src/components/Pagination/Pagination.tsx",
+            "src/components/UserInfo/UserInfo.tsx",
+            "src/config/settings.ts",
+            "src/index.tsx",
+            "src/services/conduit.ts",
+            "src/state/store.ts",
+            "src/state/storeHooks.ts",
+            "src/types/article.ts",
+            "src/types/comment.ts",
+            "src/types/error.ts",
+            "src/types/genericFormField.tsx",
+            "src/types/location.ts",
+            "src/types/object.ts",
+            "src/types/profile.ts",
+            "src/types/style.ts",
+            "src/types/user.ts"
+          ],
+          "features": "the RealWorld spec: React, Redux Toolkit, axios, and decoders (the decoders library) for every response; the article body is shown as plain text, not rendered from Markdown"
+        },
+        {
+          "name": "angular",
+          "lang": "ts",
+          "upstream": {
+            "repo": "gothinkster/angular-realworld-example-app",
+            "commit": "a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c",
+            "license": "MIT"
+          },
+          "files": [
+            "src/main.ts",
+            "src/app/app.component.html",
+            "src/app/app.component.ts",
+            "src/app/app.config.ts",
+            "src/app/app.routes.ts",
+            "src/app/core/auth/auth.component.html",
+            "src/app/core/auth/auth.component.ts",
+            "src/app/core/auth/if-authenticated.directive.ts",
+            "src/app/core/auth/services/jwt.service.ts",
+            "src/app/core/auth/services/user.service.ts",
+            "src/app/core/auth/user.model.ts",
+            "src/app/core/interceptors/api.interceptor.ts",
+            "src/app/core/interceptors/error.interceptor.ts",
+            "src/app/core/interceptors/token.interceptor.ts",
+            "src/app/core/layout/footer.component.html",
+            "src/app/core/layout/footer.component.ts",
+            "src/app/core/layout/header.component.html",
+            "src/app/core/layout/header.component.ts",
+            "src/app/core/models/errors.model.ts",
+            "src/app/core/models/loading-state.model.ts",
+            "src/app/features/article/components/article-comment.component.ts",
+            "src/app/features/article/components/article-list.component.ts",
+            "src/app/features/article/components/article-meta.component.ts",
+            "src/app/features/article/components/article-preview.component.ts",
+            "src/app/features/article/components/favorite-button.component.ts",
+            "src/app/features/article/models/article-list-config.model.ts",
+            "src/app/features/article/models/article.model.ts",
+            "src/app/features/article/models/comment.model.ts",
+            "src/app/features/article/pages/article/article.component.html",
+            "src/app/features/article/pages/article/article.component.ts",
+            "src/app/features/article/pages/editor/editor.component.html",
+            "src/app/features/article/pages/editor/editor.component.ts",
+            "src/app/features/article/pages/home/home.component.html",
+            "src/app/features/article/pages/home/home.component.ts",
+            "src/app/features/article/services/articles.service.ts",
+            "src/app/features/article/services/comments.service.ts",
+            "src/app/features/article/services/tags.service.ts",
+            "src/app/features/profile/components/follow-button.component.ts",
+            "src/app/features/profile/components/profile-articles.component.ts",
+            "src/app/features/profile/components/profile-favorites.component.ts",
+            "src/app/features/profile/models/profile.model.ts",
+            "src/app/features/profile/pages/profile/profile.component.html",
+            "src/app/features/profile/pages/profile/profile.component.ts",
+            "src/app/features/profile/profile.routes.ts",
+            "src/app/features/profile/services/profile.service.ts",
+            "src/app/features/settings/settings.component.html",
+            "src/app/features/settings/settings.component.ts",
+            "src/app/shared/components/list-errors.component.html",
+            "src/app/shared/components/list-errors.component.ts",
+            "src/app/shared/pipes/default-image.pipe.ts",
+            "src/app/shared/pipes/markdown.pipe.ts"
+          ],
+          "features": "the RealWorld spec: Angular standalone components, services and RxJS, an HTTP interceptor"
+        }
+      ]
+    }
+  ],
+  "symbolCorpus": {
+    "_comment": "beni files whose Unicode-vs-ASCII cost is measured (the per-symbol table): the two apps above plus bench/corpus, the realistic application modules the throughput benchmark uses.",
+    "dirs": [
+      "bench/corpus"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+-- `trusted_types_sink` (boundary.md §9.4.7; browser-inline.md §8.2,
+-- amended 2026-12-11, *templates under Trusted Types*), copied from
+-- `build/bad/TrustedTypesSrcdoc`: a project whose beni.json says
+-- `"trustedTypes": true` and gives a frame its document with `srcdoc`, a
+-- `TrustedHTML` sink. The sandbox that makes `srcdoc` safe in an ordinary
+-- page (`srcdoc_without_sandbox`) does not make the write pass the page's
+-- Content Security Policy, so the build is refused at the element and
+-- writes nothing (the owner's decision, #2208).
+import Html exposing (Html)
+import Tea
+
+
+view : String → Html msg
+view page = <main><iframe sandbox="" srcdoc={page} title="frame" /></main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → "<p>hi</p>", update = λ_ model → model, view = view }

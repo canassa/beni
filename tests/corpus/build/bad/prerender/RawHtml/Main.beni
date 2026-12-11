@@ -1,0 +1,22 @@
+-- A `raw` attribute on a page that prerenders (docs/design/browser-inline.md
+-- §8.2, amended 2026-12-11, *raw HTML*): the string form would write the
+-- markup into the page, and the takeover's element table would meet
+-- elements the program does not make, so it is a limit of the compiler,
+-- class 1 (§5, §8.7), at the element.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+view : String → Html String
+view s =
+    <main>
+        <div innerHTML={s} />
+        <button onClick={"${s}<i>x</i>"}>more</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.prerender (Tea.sandbox { init = λ⊤ → "<b>x</b>", update = λm _ → m, view = view })
+        [ "/" ]

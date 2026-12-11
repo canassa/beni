@@ -1,0 +1,3 @@
+- 2 "<svg><g><circle r=5 fill=red></svg>" firstChild  # dom-expressions writes the wrapping `<svg>`'s end tag
+
++ 2 "<svg><g><circle r=5 fill=red>" firstChild querySelectorAll  # a template parsed alone leaves out the run of end tags at its end, the wrapping root's too (`browser-inline.md` §8.2, *One HTML string per unit*, *SVG and MathML*); and its block kind finds the one element its code uses with `querySelectorAll("*")`, where `browser-inline.md` §8.2, *Elements by document order*, says a path (#2944)

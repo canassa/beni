@@ -1,0 +1,41 @@
+-- retag [data-role=inc] span
+-- fresh
+-- load
+<body>
+  "\n    "
+  <div id="root">
+    <div data-role="app">
+      <output>"0"</output>
+      <button data-role="inc">"+"</button>
+    </div>
+  </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
+  "\n  "
+</body>
+-- click [data-role=inc]
+<body>
+  "\n    "
+  <div id="root">
+    <div data-role="app">
+      <output>"1"</output>
+      <button data-role="inc">"+"</button>
+    </div>
+  </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
+  "\n  "
+</body>
+-- click [data-role=inc]
+<body>
+  "\n    "
+  <div id="root">
+    <div data-role="app">
+      <output>"2"</output>
+      <button data-role="inc">"+"</button>
+    </div>
+  </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
+  "\n  "
+</body>

@@ -1,0 +1,63 @@
+-- Templates under Trusted Types from the load (browser-inline.md §8.2,
+-- amended 2026-12-11, *templates under Trusted Types*). The project's
+-- beni.json says `"trustedTypes": true`, and `init` puts the page under
+-- `require-trusted-types-for 'script'; trusted-types 'none'` (a `<meta>`
+-- Chrome applies when it is inserted; happy-dom ignores it) before the
+-- page's markup is written, so every node the lowering makes is made under
+-- the policy: the page's own markup, a `For`'s rows, a branch's arms of one
+-- element and of several, a markup value of SVG and one of HTML, and a
+-- constant text in a `textarea`. An ordinary build stops this page in
+-- Chrome at the load, with a TypeError at `insertAdjacentHTML`.
+import Html exposing (Html)
+import Probe
+import Tea
+
+
+type Msg
+    = Add
+    | Flip
+
+
+type alias Model =
+    rows : List Int
+    open : Bool
+
+
+init : ⊤ → Model
+init ⊤ =
+    Probe.csp "require-trusted-types-for 'script'; trusted-types 'none'"
+    { rows = [ 1 ], open = False }
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | rows = List.push model.rows (List.length model.rows + 1) }
+        Flip →
+            { model | open = not model.open }
+
+
+dot : Int → Html Msg
+dot n = <circle r={String.fromInt n} />
+
+
+label : Int → Html Msg
+label n = <b title="n &amp; m">{String.fromInt n}</b>
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="add" onClick={Add}>add</button>
+        <button id="flip" onClick={Flip}>flip</button>
+        <textarea>a &lt; b</textarea>
+        <ul><For each={model.rows}>{λn → <li class="row">{String.fromInt n}</li>}</For></ul>
+        <svg viewBox="0 0 10 10"><g>{List.map model.rows dot}</g></svg>
+        <p>{List.map model.rows label}</p>
+        {if model.open then <section><i>open</i></section> else <><b>shut</b><i>!</i></>}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = init, update = update, view = view }

@@ -1,0 +1,3 @@
+
+- 0 "<ul><li>" firstChild  # dom-expressions walks to the nodes it uses
++ 0 "<ul><li>" firstChild querySelectorAll  # its block kind finds the one element its code uses with `querySelectorAll("*")`, where `browser-inline.md` §8.2, *Elements by document order*, says a path (#2944)

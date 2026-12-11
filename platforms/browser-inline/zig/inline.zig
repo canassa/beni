@@ -40,6 +40,9 @@ const parser = @import("platform_html").parser_table;
 pub const lowering: m.Lowering = .{
     .name = "inline",
     .targets = .{ .major = 1, .minor = 48 },
+    // A project under Trusted Types gets its templates built and its
+    // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
+    .trusted_types = true,
     .runtime = &.{
         // `(f, x, read)`: the dispatch guard, which every entry into program
         // code goes through; `read`, an event's `via` extractor, is called
@@ -223,6 +226,18 @@ pub const lowering: m.Lowering = .{
         // `(u, parent, before)`: a unit of several nodes' `x`, which moves,
         // removes or searches its range; only such a unit names it.
         .{ .name = "nodesRange", .arity = 3 },
+        // Under Trusted Types (§8.2, amended 2026-12-11): `(desc, ns)` a
+        // fragment built by DOM calls and its first node, `(holder)` a block
+        // kind's clone of one, and `(root, desc, arms, tags)` the takeover
+        // with the unit built.
+        .{ .name = "built", .arity = 2 },
+        .{ .name = "builtNode", .arity = 2 },
+        .{ .name = "builtClone", .arity = 1 },
+        .{ .name = "builtFragmentClone", .arity = 1 },
+        .{ .name = "takeBuilt", .arity = 4 },
+        // `(node, markup)`: a `raw` attribute's value written as the
+        // element's content (§8.2, amended 2026-12-11, *raw HTML*).
+        .{ .name = "rawHtml", .arity = 2 },
     },
     .module = module,
     .root = root,
@@ -472,6 +487,63 @@ fn limit(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
         \\program is valid: it builds with `--platform=browser-tea`.
     , .{what}) catch return error.OutOfMemory;
     return cx.notImplemented(n, message);
+}
+
+/// What an element `n` named `name` may not hold, refused before it is
+/// written (`browser-inline.md` §8.2, amended 2026-12-11): under Trusted
+/// Types, markup that would reach a sink however it were lowered —
+/// `trusted_types_sink`, with the `dom` lowering's texts (`boundary.md`
+/// §9.4.7) — and anywhere, a `raw` attribute beside children, which its
+/// content replaces (`markup_restructured`, as on `browser`).
+fn elementSinks(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, name: []const u8, e: anytype) m.Error!void {
+    var raw = false;
+    // `createElement` lower-cases an HTML name, so `<sCript>` is a script.
+    if (cx.build.trusted_types and std.ascii.eqlIgnoreCase(name, "script"))
+        return trustedSink(cx, n, "a `<script>` element runs its content or its `src`, both Trusted Types sinks");
+    for (tree.itemsOf(e.items)) |it| {
+        if (it.kind != .attribute and it.kind != .escape) continue;
+        const written = tree.string(it.name);
+        const is_raw = it.kind == .attribute and it.attribute != .none and tree.attributeFacts(it.attribute).raw;
+        raw = raw or is_raw;
+        if (!cx.build.trusted_types) continue;
+        if (is_raw)
+            return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the raw attribute `{s}` writes its text into the page as markup, through `innerHTML`, a Trusted Types sink", .{written}));
+        if (std.ascii.eqlIgnoreCase(written, "srcdoc"))
+            return trustedSink(cx, n, "`srcdoc` hands the frame its document as markup text, a Trusted Types sink");
+        // A vocabulary may write any attribute through a property of another
+        // name: one whose setter is an HTML sink is one whatever its name.
+        if (it.kind == .attribute and it.attribute != .none) if (tree.attributeFacts(it.attribute).property) |p| {
+            const property = tree.string(p);
+            if (std.mem.eql(u8, property, "innerHTML") or std.mem.eql(u8, property, "outerHTML") or std.mem.eql(u8, property, "srcdoc"))
+                return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the attribute `{s}` is written through the property `{s}`, which parses its text as markup, a Trusted Types sink", .{ written, property }));
+        };
+        // An event handler's content attribute, which a vocabulary with an
+        // attribute of any name lets a program write: a `TrustedScript` sink.
+        // By its prefix, since the browser decides which `on` names are
+        // handlers and adds new ones (`onscrollend`); §8.2, amended 2026-12-11.
+        if (written.len >= 2 and std.ascii.eqlIgnoreCase(written[0..2], "on"))
+            return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the attribute `{s}` begins with `on`, as an event handler's content attribute does, whose text runs as script, a Trusted Types sink; the browser's list of events decides which such names are handlers, and it grows", .{written}));
+    }
+    if (raw and tree.childrenOf(e.children).len != 0)
+        return cx.report(n, "its content is written by a raw attribute, which replaces the children written in it");
+}
+
+/// Whether `children` of element `name` are constant texts the parser reads
+/// back as written, in an element whose content it reads as escapable text
+/// (a `textarea`, a `title`): references decode there and no tag opens, so
+/// the text `escapeText` writes is read back as the text (§8.2, amended
+/// 2026-12-11). Any other content of such an element, and of a raw text
+/// element, stays a limit of the compiler.
+fn constantText(tree: *const m.Tree, scope: parser.Scope, name: []const u8, children: []const m.Node.Index) bool {
+    if (parser.contentIn(scope, name) != .escapable_raw_text) return false;
+    for (children) |c| if (tree.kind(c) != .text) return false;
+    return true;
+}
+/// `trusted_types_sink` at `n` (`boundary.md` §9.4.7), the `dom` lowering's
+/// text around `what`.
+fn trustedSink(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
+    const message = std.fmt.allocPrint(cx.arena, "This project says `\"trustedTypes\": true` in its beni.json, and {s}. The page's Content Security Policy would refuse it, and the page would stop. Take it out, or take the key out if the page is not served under Trusted Types.", .{what}) catch return error.OutOfMemory;
+    return cx.reportTrustedTypes(n, message);
 }
 
 /// The program hook: the mount of a `Tea.sandbox` or a `Tea.element`.
@@ -884,7 +956,15 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
     var html: std.ArrayList(u8) = .empty;
     try serialise(cx.arena, &html, pg.top_nodes, null, false);
     const html_base = try std.fmt.allocPrint(a, "{s}$$html${d}", .{ req.decl, req.ordinal });
-    try cx.pieceExport(html_base, try js.string(html.items));
+    // Under Trusted Types, its one node as data, which the program's
+    // descriptor holds where its string held the mark (§8.2, amended
+    // 2026-12-11).
+    if (cx.build.trusted_types) {
+        var node: std.ArrayList(m.Expr) = .empty;
+        try describeInto(cx, null, &node, pg.top_nodes, namespaceOf(tree.elementFacts(tree.element(r.node).row).namespace), null);
+        if (node.items.len != 1) return limit(cx, r.node, "`browser-inline` writes another module's markup as pieces when it is one element, and this is not");
+        try cx.pieceExport(html_base, node.items[0]);
+    } else try cx.pieceExport(html_base, try js.string(html.items));
     data.* = .{
         .html = html_base,
         .top = try a.dupe(u8, pg.top_nodes[0].name),
@@ -1155,7 +1235,9 @@ const Write = struct {
         /// binding and the string form write `safeUrl(value)` (§10.5,
         /// amended 2026-11-05).
         /// `number` (with `attribute_only`): a number, written as a string.
-        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8 = "", boolean: bool = false, attribute_only: bool = false, url: bool = false, number: bool = false, namespace: ?[]const u8 = null },
+        /// `raw`: a `raw` attribute, written by the runtime's `rawHtml` (§8.2,
+        /// amended 2026-12-11, *raw HTML*).
+        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8 = "", boolean: bool = false, attribute_only: bool = false, url: bool = false, number: bool = false, namespace: ?[]const u8 = null, raw: bool = false },
         /// One entry of a class or style list whose value changes (§8.2,
         /// *A class or style list*, 2026-11-23): `toggle(node, name, flag)`,
         /// or with `style`, `style(node, name, value)`.
@@ -1336,6 +1418,11 @@ const RegionUse = struct {
 /// `null` is the row's top element, `n` its `n`-th descendant.
 const RowPlan = struct {
     html: []const u8,
+    /// The nodes `html` is written from, and the namespace its top level
+    /// stands in once the wrapper is taken off: what `describe` reads
+    /// under Trusted Types (§8.2, amended 2026-12-11).
+    nodes: []const Html = &.{},
+    ns: parser.Namespace = .html,
     /// Some op refers to a descendant of the row's top element.
     elements: bool,
     ops: []const RowOp,
@@ -1390,7 +1477,8 @@ const RowOp = struct {
         /// as a scalar `String` class is (§8.2) — in a row, also any other
         /// attribute of a `String` or a number that is no DOM property,
         /// its value written as a string.
-        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8, attribute_only: bool, url: bool, number: bool = false, namespace: ?[]const u8 = null },
+        /// `raw`: a `raw` attribute, written by the runtime's `rawHtml`.
+        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8, attribute_only: bool, url: bool, number: bool = false, namespace: ?[]const u8 = null, raw: bool = false },
         /// A class or style list's entry whose value changes (§8.2, *A
         /// class or style list*, 2026-11-23), written at each `set`.
         entry: Entry,
@@ -1792,7 +1880,7 @@ const RowBuild = struct {
             }
         } else false;
         const p = try pg.a().create(RowPlan);
-        p.* = .{ .html = out.items, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null };
+        p.* = .{ .html = out.items, .nodes = try pg.a().dupe(Html, &.{html}), .ns = if (wrapper != null) placed else .html, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null };
         return p;
     }
 
@@ -1911,7 +1999,7 @@ const RowBuild = struct {
             }
         } else false;
         const p = try pg.a().create(RowPlan);
-        p.* = .{ .html = html.items, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null, .fragment = true };
+        p.* = .{ .html = html.items, .nodes = out.items, .ns = placed, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null, .fragment = true };
         return p;
     }
 
@@ -1926,6 +2014,7 @@ const RowBuild = struct {
         const ns = namespaceOf(facts.namespace);
         if (parser.misplacedIn(scope, name, ns)) |why| return cx.report(n, why);
         if (parser.misnested(scope, name)) |why| return cx.report(n, why);
+        try elementSinks(cx, tree, n, name, e);
         const target: ?u32 = if (top) null else blk: {
             b.count += 1;
             break :blk b.count - 1;
@@ -1958,7 +2047,7 @@ const RowBuild = struct {
         }
         const inner = scope.enter(name);
         const children = tree.childrenOf(e.children);
-        if (parser.contentIn(scope, name) != .normal and children.len != 0) return later(cx, n, "the content of an element whose content the parser reads as text");
+        if (parser.contentIn(scope, name) != .normal and children.len != 0 and !constantText(tree, scope, name, children)) return later(cx, n, "the content of an element whose content the parser reads as text");
         if (rows) return base;
         // Texts and text holes only, a hole among them: the element's text
         // is one write, as a unit's (§8.2).
@@ -2226,7 +2315,19 @@ const RowBuild = struct {
         var property: ?[]const u8 = null;
         if (it.attribute != .none) {
             const f = tree.attributeFacts(it.attribute);
-            if (f.raw) return later(cx, n, "an attribute written as raw HTML");
+            // A `raw` attribute: one write of its own, the runtime's `rawHtml`,
+            // which writes the content when the value differs from the one
+            // it last wrote (§8.2, amended 2026-12-11, *raw HTML*).
+            if (f.raw) {
+                if (cx.build.prerender != .none) return later(cx, n, "an attribute written as raw HTML, on a page that prerenders,");
+                const operand: Operand = switch (it.value.kind) {
+                    .constant => .{ .literal = it.value.constant },
+                    .dynamic => .{ .value = it.value.dynamic.? },
+                    else => return later(cx, n, "this attribute's value"),
+                };
+                try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = operand, .key = null, .attribute = name, .attribute_only = false, .url = false, .raw = true } } });
+                return;
+            }
             // A class or style list in place: its entries that change are
             // written at each `set` (§8.2, *A class or style list*).
             if ((f.classes and it.class == .class_list) or (f.styles and it.class == .style_list)) {
@@ -2602,6 +2703,9 @@ const Page = struct {
     /// it is wrapped (`fragmentClone`; §8.2, amended 2026-12-10).
     fn holder(pg: *Page, p: *const RowPlan) m.Error!m.Expr {
         const js = pg.cx.js;
+        // Under Trusted Types: its nodes as data and their namespace (§8.2,
+        // amended 2026-12-11), which `builtClone` builds at the first clone.
+        if (pg.cx.build.trusted_types) return js.object(&.{ .{ .key = "h", .value = try describe(pg.cx, null, p.nodes, p.ns, null) }, .{ .key = "w", .value = try nsValue(pg.cx, p.ns) } });
         if (!p.fragment) return js.object(&.{.{ .key = "h", .value = try js.string(p.html) }});
         return js.object(&.{ .{ .key = "h", .value = try js.string(p.html) }, .{ .key = "w", .value = try js.literal(if (p.wrapped) .true else .false) } });
     }
@@ -3072,7 +3176,7 @@ const Page = struct {
         if (f.fallback != null) return later(cx, n, "a `For` with a `fallback`, in markup held as a value");
         pg.in_row += 1;
         defer pg.in_row -= 1;
-        const template = try cx.hoist("template", try js.object(&.{.{ .key = "h", .value = try js.string(p.html) }}));
+        const template = try cx.hoist("template", if (cx.build.trusted_types) try pg.holder(p) else try js.object(&.{.{ .key = "h", .value = try js.string(p.html) }}));
         const mk = try pg.makeRow(p, template);
         const st = try js.block();
         const r = try cx.fresh("row");
@@ -3114,6 +3218,10 @@ const Page = struct {
     fn parsed(pg: *Page, p: *const RowPlan) m.Error!m.Expr {
         const cx = pg.cx;
         const js = cx.js;
+        // Under Trusted Types the template is built, not parsed (§8.2,
+        // amended 2026-12-11): its nodes as data, in the namespace the
+        // wrapper would have given them.
+        if (cx.build.trusted_types) return js.call(try js.name(try cx.runtime(if (p.fragment) "built" else "builtNode")), &.{ try describe(cx, null, p.nodes, p.ns, null), try nsValue(cx, p.ns) });
         // A unit of several nodes: its fragment (§8.2, amended 2026-12-10).
         if (p.fragment) return js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try js.string(p.html), try js.literal(if (p.wrapped) .true else .false) });
         return js.call(try js.name(try cx.runtime(if (p.wrapped) "foreignTemplate" else "forTemplate")), &.{try js.string(p.html)});
@@ -3131,7 +3239,7 @@ const Page = struct {
         // A block's template is parsed at its kind's first instance, so a
         // module that only declares markup values touches no DOM as it loads
         // (§8.2, amended 2026-12-10).
-        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
+        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (cx.build.trusted_types) (if (p.fragment) "builtFragmentClone" else "builtClone") else if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
         try js.constant(mk, node, clone);
         const elements: ?m.Name = if (p.elements) blk: {
             const e = try cx.fresh("elements");
@@ -3293,7 +3401,9 @@ const Page = struct {
                         .text => |t| try js.string(t),
                         .literal => |c| try constantValue(pg, c),
                     };
-                    if (x.attribute_only) {
+                    if (x.raw) {
+                        try js.expression(st, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ at, value }));
+                    } else if (x.attribute_only) {
                         try pg.writeStringAttribute(st, at, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
                     } else if (x.key) |k| {
                         try js.expression(st, try js.call(try js.name(try cx.runtime("prop")), &.{ at, value, try js.string(k) }));
@@ -3752,6 +3862,7 @@ const Page = struct {
         const ns = namespaceOf(facts.namespace);
         if (parser.misplacedIn(scope, name, ns)) |why| return pg.cx.report(n, why);
         if (parser.misnested(scope, name)) |why| return pg.cx.report(n, why);
+        try elementSinks(pg.cx, tree, n, name, e);
         // The top element is the unit's node; every other has its place.
         const target: ?u32 = if (top and ctx == 0) null else blk: {
             pg.count += 1;
@@ -3813,7 +3924,7 @@ const Page = struct {
         }
         const inner = scope.enter(name);
         const children = tree.childrenOf(e.children);
-        if (parser.contentIn(scope, name) != .normal and children.len != 0) return later(pg.cx, n, "the content of an element whose content the parser reads as text");
+        if (parser.contentIn(scope, name) != .normal and children.len != 0 and !constantText(tree, scope, name, children)) return later(pg.cx, n, "the content of an element whose content the parser reads as text");
         if (rows) return base;
         // Texts and text holes only, a hole among them: the element's text
         // is one binding, mixed or alone.
@@ -4412,7 +4523,7 @@ const Page = struct {
             if (parser.movesText(scope.parent)) return cx.report(n, "the parser moves text written here out of the table");
             const p = try pg.a().create(RowPlan);
             // A text node, its text written by `set` (`text`).
-            p.* = .{ .html = " ", .elements = false, .ops = &.{}, .events = false, .stateful = false };
+            p.* = .{ .html = " ", .nodes = &.{.{ .kind = .text, .name = " " }}, .elements = false, .ops = &.{}, .events = false, .stateful = false };
             // `root` is unused for a text: the row's body stands in.
             const body = if (tree.kind(n) == .show) tree.row(tree.show(n).body).body else tree.row(tree.for_(n).row).body;
             return .{ .plan = p, .root = body, .text = true };
@@ -4648,7 +4759,22 @@ const Page = struct {
         var property: ?[]const u8 = null;
         if (it.attribute != .none) {
             const f = tree.attributeFacts(it.attribute);
-            if (f.raw) return later(cx, n, "an attribute written as raw HTML");
+            // A `raw` attribute: one write of its own, the runtime's `rawHtml`,
+            // after the elements are found; a constant reads nothing, so the
+            // first pass alone writes it (§8.2, amended 2026-12-11, *raw
+            // HTML*).
+            if (f.raw) {
+                if (cx.build.prerender != .none) return later(cx, n, "an attribute written as raw HTML, on a page that prerenders,");
+                switch (it.value.kind) {
+                    .constant => try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = &.{}, .what = .{ .prop = .{ .value = .{ .literal = it.value.constant }, .key = null, .attribute = name, .raw = true } } }),
+                    .dynamic => {
+                        const facts = try pg.known(n, cx.programHole(.{ .item = index }));
+                        try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), &.{facts.group}), .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .raw = true } } });
+                    },
+                    else => return later(cx, n, "this attribute's value"),
+                }
+                return null;
+            }
             // A class or style list in place: each entry that changes a
             // write of its own, in the list's group (§8.2, *A class or
             // style list*, amended 2026-11-23).
@@ -4977,7 +5103,7 @@ const Page = struct {
             var html: std.ArrayList(u8) = .empty;
             try serialise(pg.a(), &html, pg.top_nodes, null, true);
             pg.frag = try cx.fresh("fragment");
-            try js.constant(body, pg.frag.?, try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) }));
+            try js.constant(body, pg.frag.?, if (cx.build.trusted_types) try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) }) else try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) }));
             pg.node = pg.frag;
             pg.mount_at = at;
         } else if (pg.top_nodes.len == 1) {
@@ -4986,7 +5112,12 @@ const Page = struct {
             // The whole string the parser reads: nothing is appended after
             // it, so the end of the input may close the last node's path.
             try serialise(pg.a(), &html, pg.top_nodes, null, true);
-            try js.expression(body, try js.call(try js.member(try js.name(at), "insertAdjacentHTML"), &.{ try js.string("beforeend"), try pg.htmlValue(html.items) }));
+            // Under Trusted Types its nodes are built and appended (§8.2,
+            // amended 2026-12-11).
+            if (cx.build.trusted_types)
+                try js.expression(body, try js.call(try js.member(try js.name(at), "appendChild"), &.{try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) })}))
+            else
+                try js.expression(body, try js.call(try js.member(try js.name(at), "insertAdjacentHTML"), &.{ try js.string("beforeend"), try pg.htmlValue(html.items) }));
             pg.node = try cx.fresh("node");
             try js.constant(body, pg.node.?, try js.member(try js.name(at), "lastChild"));
             // Each piece registers what removes it as it is added, so a mount
@@ -5606,9 +5737,12 @@ const Page = struct {
             try tags.appendSlice(pg.a(), name);
         }
         pg.elements = try cx.fresh("elements");
-        try js.constant(pg.body, pg.elements.?, try js.call(try js.name(try cx.runtime("take")), &.{
+        // Under Trusted Types the unit is built where `take` parses its
+        // string (§8.2, amended 2026-12-11).
+        const tt = cx.build.trusted_types;
+        try js.constant(pg.body, pg.elements.?, try js.call(try js.name(try cx.runtime(if (tt) "takeBuilt" else "take")), &.{
             try js.name(at),
-            try pg.htmlValue(html),
+            if (tt) try describe(cx, pg, pg.top_nodes, .html, null) else try pg.htmlValue(html),
             try js.array(arms),
             try js.string(tags.items),
         }));
@@ -6993,7 +7127,9 @@ const Page = struct {
                     }
                 },
                 .text => try js.expression(into, try js.call(try js.name(try cx.runtime("text")), &.{ node, ready.value })),
-                .prop => |x| if (x.attribute_only) {
+                .prop => |x| if (x.raw) {
+                    try js.expression(into, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ node, ready.value }));
+                } else if (x.attribute_only) {
                     try pg.writeStringAttribute(into, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = ready.value }}) else ready.value, x.url, x.namespace);
                 } else if (x.key) |key| {
                     try js.expression(into, try js.call(try js.name(try cx.runtime("prop")), &.{ node, ready.value, try js.string(key) }));
@@ -7156,7 +7292,9 @@ const Page = struct {
                             .text => |t| try js.string(t),
                             .literal => |c| try constantValue(pg, c),
                         };
-                        if (x.attribute_only) {
+                        if (x.raw) {
+                            try js.expression(blk, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ node, value }));
+                        } else if (x.attribute_only) {
                             try pg.writeStringAttribute(blk, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
                         } else if (x.key) |key| {
                             try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value, try js.string(key) }));
@@ -8079,6 +8217,164 @@ fn escapeAttribute(a: std.mem.Allocator, out: *std.ArrayList(u8), text: []const 
         '"' => try out.appendSlice(a, "&quot;"),
         '\r' => try out.appendSlice(a, "&#13;"),
         else => try out.append(a, c),
+    };
+}
+
+/// The nodes the parser makes of `nodes`' string, as the runtime's `built`
+/// takes them under Trusted Types (§8.2, amended 2026-12-11): a string a
+/// text node, `0` an empty comment, `[name, attributes, …children]` an
+/// element, its attributes `0` or `[name, value, …]`, a name the parser
+/// puts in a namespace on a foreign element `[namespace, name]`. Made from
+/// the tree `serialise` writes, so it is the tree the parser makes of that
+/// string: adjacent texts are one node, the references `escapeText` and
+/// `escapeAttribute` write are decoded, an empty text is no node, a newline
+/// that begins a `pre`'s, a `listing`'s or a `textarea`'s text is dropped,
+/// and an attribute written twice keeps its first value. `ns`: the
+/// namespace `nodes` stand in; `parent`: their parent's name, if any. A
+/// piece's node is its export, `pg`'s piece names.
+fn describe(cx: *m.Context, pg: ?*Page, nodes: []const Html, ns: parser.Namespace, parent: ?[]const u8) m.Error!m.Expr {
+    var out: std.ArrayList(m.Expr) = .empty;
+    try describeInto(cx, pg, &out, nodes, ns, parent);
+    return cx.js.array(out.items);
+}
+
+fn describeInto(cx: *m.Context, pg: ?*Page, out: *std.ArrayList(m.Expr), nodes: []const Html, ns: parser.Namespace, parent: ?[]const u8) m.Error!void {
+    const a = cx.arena;
+    const js = cx.js;
+    var text: std.ArrayList(u8) = .empty;
+    // Whether the text being read is the parent's first child.
+    var first = true;
+    var at_start = false;
+    for (nodes) |n| {
+        if (n.kind == .text) {
+            if (text.items.len == 0) at_start = first;
+            try decodeInto(a, &text, n.name);
+            if (text.items.len != 0) first = false;
+            continue;
+        }
+        try describeText(cx, out, &text, at_start, parent);
+        first = false;
+        switch (n.kind) {
+            .text => unreachable,
+            .marker => try out.append(a, try js.number("0")),
+            .piece => {
+                // Only the page's string holds a piece's mark.
+                const page = pg.?;
+                const u = page.pieces.items[n.piece];
+                try out.append(a, try js.name(try cx.programPieceName(u.node, u.data.html)));
+            },
+            .element => {
+                var items: std.ArrayList(m.Expr) = .empty;
+                try items.append(a, try js.string(n.name));
+                // The element's own namespace, as the parser gives it: `svg` and
+                // `math` open theirs, any other is its place's.
+                const own: parser.Namespace = if (std.mem.eql(u8, n.name, "svg")) .svg else if (std.mem.eql(u8, n.name, "math")) .mathml else ns;
+                try items.append(a, try describeAttributes(cx, n.attributes, own != .html));
+                if (!n.void) {
+                    // The children of an integration point are HTML's again.
+                    const inner: parser.Namespace = if (own == .svg and isAmong(n.name, &.{ "foreignObject", "desc", "title" }))
+                        .html
+                    else if (own == .mathml and isAmong(n.name, &.{ "mi", "mo", "mn", "ms", "mtext" }))
+                        .html
+                    else
+                        own;
+                    try describeInto(cx, pg, &items, n.children, inner, n.name);
+                }
+                try out.append(a, try js.array(items.items));
+            },
+        }
+    }
+    try describeText(cx, out, &text, at_start, parent);
+}
+
+/// The text read since the last node, as one text node, unless it is empty;
+/// a newline that begins the first child of a `pre`, a `listing` or a
+/// `textarea` is dropped, as the parser drops it.
+fn describeText(cx: *m.Context, out: *std.ArrayList(m.Expr), text: *std.ArrayList(u8), at_start: bool, parent: ?[]const u8) m.Error!void {
+    if (text.items.len == 0) return;
+    var t = text.items;
+    if (at_start and parent != null and isAmong(parent.?, &.{ "pre", "listing", "textarea" }) and t[0] == '\n') t = t[1..];
+    if (t.len != 0) try out.append(cx.arena, try cx.js.string(try cx.arena.dupe(u8, t)));
+    text.clearRetainingCapacity();
+}
+
+/// An element's written attributes (` name`, ` name=value`, ` name="value"`)
+/// as `built` takes them: `0` for none, or `[name, value, …]`, references
+/// decoded, a name the parser puts in a namespace on a `foreign` element
+/// `[namespace, name]`, and a name written again left out, as the parser
+/// leaves it.
+fn describeAttributes(cx: *m.Context, written: []const u8, foreign: bool) m.Error!m.Expr {
+    const a = cx.arena;
+    const js = cx.js;
+    var items: std.ArrayList(m.Expr) = .empty;
+    var seen: std.ArrayList([]const u8) = .empty;
+    var j: usize = 0;
+    while (j < written.len) {
+        if (written[j] == ' ') {
+            j += 1;
+            continue;
+        }
+        const start = j;
+        while (j < written.len and written[j] != '=' and written[j] != ' ') j += 1;
+        const name = written[start..j];
+        var value: std.ArrayList(u8) = .empty;
+        if (j < written.len and written[j] == '=') {
+            j += 1;
+            if (j < written.len and written[j] == '"') {
+                const close = std.mem.indexOfScalarPos(u8, written, j + 1, '"') orelse written.len;
+                try decodeInto(a, &value, written[j + 1 .. close]);
+                j = @min(close + 1, written.len);
+            } else {
+                const v = j;
+                while (j < written.len and written[j] != ' ') j += 1;
+                try decodeInto(a, &value, written[v..j]);
+            }
+        }
+        const again = for (seen.items) |s| {
+            if (std.ascii.eqlIgnoreCase(s, name)) break true;
+        } else false;
+        if (again) continue;
+        try seen.append(a, name);
+        const space: ?[]const u8 = if (foreign) attributeNamespace(name) else null;
+        try items.append(a, if (space) |uri| try js.array(&.{ try js.string(uri), try js.string(name) }) else try js.string(name));
+        try items.append(a, try js.string(value.items));
+    }
+    if (items.items.len == 0) return js.number("0");
+    return js.array(items.items);
+}
+
+/// `bytes` with the references `escapeText` and `escapeAttribute` write
+/// decoded.
+fn decodeInto(a: std.mem.Allocator, out: *std.ArrayList(u8), bytes: []const u8) !void {
+    var i: usize = 0;
+    while (i < bytes.len) {
+        if (bytes[i] == '&') {
+            const refs = [_]struct { []const u8, u8 }{ .{ "&amp;", '&' }, .{ "&lt;", '<' }, .{ "&quot;", '"' }, .{ "&#13;", '\r' } };
+            const found = for (refs) |r| {
+                if (std.mem.startsWith(u8, bytes[i..], r[0])) break r;
+            } else null;
+            if (found) |r| {
+                try out.append(a, r[1]);
+                i += r[0].len;
+                continue;
+            }
+        }
+        try out.append(a, bytes[i]);
+        i += 1;
+    }
+}
+
+fn isAmong(s: []const u8, names: []const []const u8) bool {
+    for (names) |x| if (std.mem.eql(u8, s, x)) return true;
+    return false;
+}
+
+/// The namespace `built` builds a template's top nodes in: null for HTML's.
+fn nsValue(cx: *m.Context, ns: parser.Namespace) m.Error!m.Expr {
+    return switch (ns) {
+        .html => cx.js.literal(.null),
+        .svg => cx.js.string("http://www.w3.org/2000/svg"),
+        .mathml => cx.js.string("http://www.w3.org/1998/Math/MathML"),
     };
 }
 

@@ -1,0 +1,4 @@
+- 0 "<div>"  # left out: template19, markup given to `innerHTML`, which takes a `String`
+- 0 "<div>"  # left out: template27, the same
+- 0 "<div>"  # left out: template23, raw HTML (`innerHTML`), a limit of the compiler until A8 (`browser-inline.md` §8.2, *An attribute*; `plans/966-port.md` §3)
++ 0 "<!><!>" firstChild.nextSibling  # template43: a fragment of one hole is a unit whose first and last child is the hole, so it has an empty comment at each end (`browser-inline.md` §8.2, *A unit of several nodes*, *Its ends*); dom-expressions makes a memo and no node (#2945)

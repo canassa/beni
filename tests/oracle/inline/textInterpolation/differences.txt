@@ -1,0 +1,25 @@
+- 0 "<div>\nd" firstChild  # the literal "\n" is folded into the text after it, and the hole needs no marker of its own
+- 0 "<p>${blah}"  # a literal in a hole is folded into the template; beni's block kind writes it at every set (#2938)
+- 0 "<span>&nbsp;&lt;Hi&gt;&nbsp;"  # dom-expressions leaves references in text for the page to decode
+- 0 "<span>4 + 5 = 9"  # dom-expressions evaluates `4 + 5` when it compiles
+- 0 "<span>Hello World!"  # dom-expressions evaluates `value + "!"` when it compiles
+- 0 "<span>Hi&lt;script>alert();&lt;/script>"  # a literal in a hole is folded into the template; beni writes the element's whole text as one binding (§8.2, *A text hole*)
++ 0 "<span> &lt;Hi> "  # the text is decoded when compiled and escaped back for the parser: the same characters
+
+- 0 "<span> " firstChild  # trailingSpaceElement: dom-expressions inserts the markup hole before the text after it, which it walks to
+- 0 "<span> <!> <!> " firstChild.nextSibling firstChild.nextSibling.nextSibling.nextSibling  # dom-expressions keeps the texts beside a text hole in the template and inserts the hole's value at a marker, or before the node after it
+- 0 "<span> <!>" firstChild firstChild.nextSibling  # dom-expressions keeps the texts beside a text hole in the template and inserts the hole's value at a marker, or before the node after it
+- 0 "<span> <!><!> " firstChild.nextSibling firstChild.nextSibling.nextSibling  # dom-expressions keeps the texts beside a text hole in the template and inserts the hole's value at a marker, or before the node after it
+- 0 "<span> John" firstChild  # dom-expressions keeps the texts beside a text hole in the template and inserts the hole's value at a marker, or before the node after it
+- 0 "<span>Hello "  # dom-expressions keeps the texts beside a text hole in the template and inserts the hole's value at a marker, or before the node after it
++ 0 "<div>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<p>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span>"  # beni writes an element whose children are texts and text holes as one binding of its whole text, `text` with a template string (`browser-inline.md` §8.2, *A binding*, *A text hole*), so the template holds none of its text
++ 0 "<span><!> " firstChild  # trailingSpaceElement: a value hole stands before an element, before an empty comment of its own, or at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*), so it has a comment before the text that follows it; dom-expressions inserts before the text (#2945)

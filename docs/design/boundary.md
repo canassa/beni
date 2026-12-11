@@ -2987,6 +2987,14 @@ knows what its runtime writes through a sink; `check` does not read the key, and
 depends on it (§9.6). The key reaches the lowering as an option, never through the cache: no emitted
 byte is cached (§9.6).
 
+*Amended 2026-12-11 (#2793, slice A8 of `plans/966-port.md`).* **`inline` declares it too.** Under
+the key, `browser-inline`'s lowering hands its runtime the nodes of every template and of the page's
+string as data, which the runtime builds by DOM calls, in place of the `insertAdjacentHTML` and
+`innerHTML` it otherwise writes (`browser-inline.md` §8.2, *templates under Trusted Types*); it
+reports `trusted_types_sink` for `dom`'s three (a `<script>` in any case), for an attribute whose
+name begins with `on`, an event handler's content attribute, and for an attribute a vocabulary
+writes through `innerHTML`, `outerHTML` or `srcdoc`.
+
 #### 9.4.8 A hole's value is read while the markup renders, and never kept
 
 *Added 2026-11-13, the owner's decision.* **The checker counts a `view`'s markup as holding none of
