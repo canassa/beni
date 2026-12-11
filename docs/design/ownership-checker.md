@@ -5313,6 +5313,11 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   takes, and A7 lifts the limit of the three. The file names a platform whose chain must not enforce, and
   F2 cannot delete `browser-tea` while one names it. The harness builds such a project on the twin too, and
   the twin must still refuse it with a code that is not the ownership checker's, so a stale file fails.
+  *Amended 2026-12-10 (#2792, slice A7):* A7 lifted that limit (`browser-inline.md` §8.3, amended
+  2026-12-10): the twin builds the three clean, so their `_expected.copying` files and port-ledger lines go,
+  and their cross-build is the twin.
+  `ConduitRetainedMarkup` is no longer refused for markup in the model (#2870); its twin now stops at a
+  `For` in markup held as a value, class 1, which A5 lifts.
 - **Not moved here:** `check_test.zig`'s tests of `browser-tea`'s own ownership rows and words (`Tea`'s
   entry row in both renderer modes, `TaskWords`' flips, the catalogued surfaces of `browser`, `html` and
   `browser-tea` dumped with `--platform=browser-tea`, the clean `Tea` key tables). Their subject is the

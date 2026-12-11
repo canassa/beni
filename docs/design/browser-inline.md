@@ -155,6 +155,35 @@ the set reads ρ (`Program.Subscriptions.model`), the lowering compiles `subscri
   navigation subscriptions `onUrlRequest` and `onUrlChange` (§10.3), which only the pass adds to a
   fixed set, and `Browser.Navigation` imports the runtime, so the runtime cannot add them.
 
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): a fixed set whose values no key
+chosen when the program is built can take is made where the page runs.* The rule above that keeps
+two refusals of §5 for a fixed set is narrowed. A set that does not read the model and that the
+pass answers as one of these two is compiled as a set that depends on the model is, with the same
+meaning (`Emit.runtimeSet`): `subscriptions` is compiled as code, its field is not cut, and every
+value goes through the dispatcher as the message its tagger makes of it.
+
+- **A tagger whose key the pass decides only from the value** (`Subscriptions.limit`): it wraps
+  the value in a constructor of its own (`λv → Pushed (Box v)`), or tags it with a constructor
+  of more than one field (`Heard "alpha" _`, `Http.track "boot" (Progressed "boot" _)`). The
+  tagger is the program's own code, applied to the value at run time; no handler is chosen when
+  the program is built, so §3's rules for a tagger (one key, one field) do not apply.
+- **A set the pass cannot read** as `Sub.on` declarations of constant keys
+  (`Subscriptions.unknown`): a key that is not a constant (`WebSocket.listen "/a" [] A`, whose key
+  holds a list), or a set the pass's caps cut. The set is the value `subscriptions` gives, made at
+  run time, whatever its shape.
+
+The set is made at the mount, after the first pass, and again only by a key whose writes conflict
+with what `subscriptions` reads (`programSettles`): a set that reads nothing of the model is never
+made again, and its listeners and fibers live until the page stops; a set whose reads the pass
+could not anchor reads the model, and every key makes it again. The difference from a fixed
+set is the run-time set's (above): a listener is added in a microtask, not at the mount. A page
+pays the diff only when it has such a set; every page that built before builds to the same bytes.
+What stays refused: a tagger that gives no constructor of the program's message (§5, class 3,
+`TaggerChooses/`), and either shape in a `Tea.application`, whose set the pass alone gives its
+navigation subscriptions (§10.3): its class-4 texts are unchanged. `build/bad/inline/TaggerNoKey/`
+builds and is withdrawn into the page `browser/inline/TaggerWraps`. Pages copied from
+`browser/tea/` with their transcripts: `HttpTrackInit`, `TypedKeys`, `WebSocketEquality`.
+
 ## 4. Commands
 
 A polymorphic command body is checked with the actual synchronous sender and
@@ -437,6 +466,16 @@ and the **view pieces** of a markup root another module's program uses, its HTML
 `<Module>$<declaration>$$bind$<n>$<k>` and its event wiring `<Module>$<declaration>$$on$<n>`
 (§8.4, amended 2026-10-18). The program site knows an arm piece by its name and parameters and a view piece by the
 facts `programPiece` gives (§8.4), never by its body.
+
+*Amended 2026-12-10 (#2682, #2792):* a piece reaches the suspendable bodies its code may take
+too. A site in the piece that takes a callee's suspendable body (its `name$s`, `transparent-effects-proposal.md`
+§16) writes that body's name, which the piece's instructions do not hold, and so does evidence handed
+at a site that takes one; the piece's targets (`Reach.liftTargets`) now hold both bodies of each
+such callee, and core's `Task.andThen` and `isWaiting` when a site in it may suspend, whichever
+form the piece is written in. Before, `browser/tea/SendStatements` — a `Sub.listen` start whose
+`Task.scope λ_ → …` suspends — stopped with an internal error, a reference to `Task.scope`'s
+body that the build had eliminated; it builds now, and is copied to `browser/inline/`. An edge too
+many costs a page bytes, never a program.
 
 **Rejected: writing the other module's code at the program site** (option 1). It specialises code
 per program instance, the first platform's cause 3 (`plans/direct-rewrite.md` §1), and it makes a
@@ -795,6 +834,28 @@ beni over `Js` in `Inline.beni`:
     *Amended 2026-11-23 (#2498):* a view helper whose body is the branch is not a region inside
     a helper's markup: the helper has no markup around the branch, and the region stands at the
     hole that calls it (§8.4, *A view helper whose body is a branch*).
+    *Amended 2026-12-10 (#2681, the owner's decision of 2026-12-03; #2792): a branch whose
+    choice may have an effect is compiled.* The first row of *What stays refused* is withdrawn,
+    for a region of the page, a branch at the top of a `For`'s row and a branch inside a unit.
+    A branch whose arms would be eager `when`s (D-b) and whose choice has an effect other than
+    `Debug`'s is a region too: each `when` evaluates the choice again, so two `when`s would draw
+    twice and could show both arms.
+    The choice is evaluated once per message, in the group every handler passes: a value that
+    may have an effect other than `Debug`'s reads the host input ω (`write-sets.md`,
+    *Host-dependent parameter values, 2026-10-15*), which every dispatch conflicts with, so the
+    region's entry — or the `For`'s write, whose units choose their arms in `set` — is in every
+    key's pass, as a hole value that may have an effect already is
+    (`browser/inline/EveryRenderNested`, `GroupedReads`). Each pass evaluates the choice once, as
+    `browser-tea`'s render does, and `armShown` (`rowArm` in a unit) makes an arm again only when
+    the number it is handed is not the one shown; a choice that keeps its arm writes the arm in
+    place. `language.md` §11.11 and §6 stay as written: every message draws, and no draw is
+    memoised. A choice whose only effect is `Debug`'s reads no ω and is evaluated when what it
+    reads is written, a difference of when (above). `build/bad/inline/RegionSelectorEffect/`, such
+    a choice, builds and is withdrawn into the page `browser/inline/RegionChoiceLog`;
+    `Branch.selector_effect` is still given (interface 1.31) and no longer read. Pages:
+    `browser/inline/BranchOnce`, copied from `browser/tea/` with its transcript but for form, and
+    `BranchChoiceEffect` (the three places, a message that writes nothing the branches read, one
+    draw logged per branch and message).
 - **A `Show`** (*amended 2026-11-23, #2636, #966*; `language.md` §11.18). A `Show` among the
   children of an element of the `view`'s own markup is a branch region of two arms — the
   fallback, and the body with `v` bound — that also remounts the body when its key changes.
@@ -1042,6 +1103,18 @@ beni over `Js` in `Inline.beni`:
     `view` that computes its markup on a page that prerenders. A read of a `let` or a parameter
     that names a root, by code, stays refused as above (*A markup value*). Whether the class-3 rule stays is
     the owner's (#2870); a throw in a later binding leaves a value hole written, as a region (#2868).
+    *Amended 2026-12-10 (#2870, the owner's decision of 2026-12-10): markup in the model is a
+    value.* The class-3 rule above is withdrawn: it protects no guarantee (CLAUDE.md rule 7), and
+    markup that reaches the model works at run time as any other markup value does. A hole of the
+    `view`'s own markup whose value is the model or a path through it (`{model.header}`), and a
+    `view` whose body is one, are value holes like any other: written when the key's writes name
+    the path they read, never on an identity check (rule 8). `programModelValue` and
+    `programViewModel` (interface 1.43) are still given and no longer read. §8.7's row and the
+    plan's "markup in the model stays class 3" go with it. `build/bad/inline/MarkupInModel/`
+    builds and is withdrawn into the page `browser/inline/MarkupInModel`;
+    `browser/tea/TemplateMixedValue` and `TemplateRootValue` move with their transcripts but for
+    form, and `TemplateValue` now stops at a `*` key of lost precision, a function its message
+    carries applied to the model (§8.7, class 4; #2886).
   - **A `Bool` hole** is a text hole: its text is `String(b)`, `true` or `false`, as `browser-tea`
     writes it (*amended 2026-12-10*).
   - **Fixtures.** `build/bad/inline/HelperBranchLet/`, `HelperBranchValue/`, `HelperNamedElsewhere/`
@@ -1185,6 +1258,25 @@ beni over `Js` in `Inline.beni`:
   only `on`, so dead-export removal leaves out `onArm` and its arm walk, and its `on` is the one it
   had before the step above, byte for byte (`emit/release/inline/CounterLocal`). A handler
   inside an arm keeps the test above unchanged.
+  *Amended 2026-12-10 (#2858, the owner's decision of 2026-12-10; #2792): values that may have
+  an effect are evaluated in source order across binding functions.* `language.md` §6,
+  *Evaluation order*, orders markup's values in source order, and the order above held only
+  within one binding function. Writes of one read-set group share a function, made at the first
+  of them, so a value that may have an effect other than `Debug`'s, written after another one of
+  another group, was evaluated before it when an earlier write of its own group came first: with
+  three holes that draw, the first and the third reading nothing of the model and the second
+  reading a field, the third drew before the second, at the mount and in every pass. Now such a
+  write is a binding function of its own (`Tree.everyRender` of a value it evaluates), as a
+  region or a value hole is, and the runtime's passes run functions in the order they were made
+  — document order — so every pass evaluates those values in source order. A write with no such
+  value still joins the first function of its group, so a page with no such value builds to the
+  same bytes. A value whose only effect is `Debug`'s is not moved by this: its log line may come
+  in another order or number than on `browser-tea`, as above, never with another value. Page:
+  `browser/inline/EffectSourceOrder`. Measured with it: `browser-inline` already evaluated
+  `browser/tea/EveryRenderNested`'s two values in source order — the `if` hole's arm, then the
+  helper after it — and it is `browser-tea` that draws the helper first (its order of first
+  writes), so that page moves with `browser-inline`'s transcript, its two draws `browser-tea`'s
+  swapped.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
@@ -1362,6 +1454,18 @@ a constructor's fields (§8.4); and a handler written as a literal.
 *Amended 2026-11-24 (#2063):* such an event of another module's markup is compiled too: the root
 makes the message, and the program hands the root its dispatcher (§8.4, the amendment of that
 date). `PieceEventArgs/` builds and is withdrawn. A handler written as a literal stays refused.
+
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): a handler written as a literal.* An
+event of the program's own markup whose handler value is a literal — `onClick={0}`,
+`onClick={True}`, `onClick={"bread"}`, for a program whose message type is `Int`, `Bool` or
+`String` — is compiled: the literal is the message, and it goes through the dispatcher as above,
+with `make` a function of no parameter that gives it, as a block's event of a literal already did
+(§8.2, *A markup value at run time*), and the dispatcher hands it to its key as any message
+value it reads. One of another module's markup stays refused, class 4, at the event. A page
+with no such event builds to the same bytes. Its copying twin no longer refuses
+`build/bad/inline/OwnershipBorrowedAppend/`, `OwnershipResetSeed/` and `OwnershipTopLevel/`, whose
+`_expected.copying` files go (`ownership-checker.md` §28.10, amended 2026-12-10). Page:
+`browser/inline/LiteralMessage`.
 
 *Amended 2026-12-10 (#2803, slice D1 of `plans/966-port.md`): `--fuzz`, and the page fuzzer on
 this platform.* `browser-direct.md` §8.3's amendment of 2026-10-09 is the fuzzer's contract; this
@@ -2675,6 +2779,35 @@ markup (`ForInPiece/`, `PieceInPiece/`) and the class-4 refusal of an argument t
 path of the model nor a constant (`RootComputedArg/`): each such root is a component (§8.4, the
 amendment of this date). A new class-1 row, at the `For`: a `For` in a row of a `For` in markup held
 as a value (`ForNestedInComponent/`).
+
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): two more limits lifted, one
+refusal reordered.*
+
+- **A model of one value, known without `update`'s annotation.** A `*` key of a model whose type
+  the pass could not read was a limit of the compiler, class 4, even where the model is one
+  value. The pass now reads the model's type from `update`'s annotation, else from `view`'s (its
+  one parameter), else from what `init` makes: a record literal of every field, a literal, a
+  constructor, a list — literal or computed — or, after `init`'s `let`s, a call of a `Basics`
+  function whose annotation answers `number` (`a + b`, `negate n`, `max a b`), read from the
+  source as the annotations are (`Writes.viewModelFields`, `initNumber`). A model that is not a
+  record of several fields is one value, written whole and exactly (`single_value`): its pass is
+  the groups the write-set pass found for the whole write. `browser/tea/ConcurrentJobs` (`init`
+  makes the model with `+`) and `UrlAddress` (`view : List String → Html Msg`) move with their
+  transcripts. A record model whose type nothing gives keeps the class-4 text.
+- **An `update` whose first parameter is a pattern** — `update = λ(Got v) _ → show v` — for a key
+  whose message its leaf's fields make again: the leaf constructor applied to them, inside the
+  constructors of one field its path passes (`Lower.rebuiltMessage`). The handler makes that
+  message and binds it to the pattern; the arm is `update`'s body, its `case`s decided at run time.
+  One whose path passes a record, a tuple, a constructor of other than one field or a default
+  step, or whose steps lie side by side, stays refused, class 4. Page: `browser/dom/TargetCheckedNoChecked`,
+  copied with `Browser.program` written `Tea.sandbox`.
+- **An `update` computed when the page runs** is refused by its class-3 text before the pass's
+  answer for any command is read: the pass cannot read the command of an `update` it cannot see,
+  and the class-4 text *"could not read this command"* named the wrong cause
+  (`browser/tea/OpaquePageKeys`, whose `update` is `forwardUpdate update`).
+- **Markup in the model** (#2870, the owner's decision of 2026-12-10): the row *markup held as a
+  value*, as amended 2026-12-10 to markup the `view` reads from its model, is withdrawn (§8.2, *A
+  markup value at run time*, the amendment of this date). `MarkupInModel/` builds and is a page.
 
 ### 8.8 Release
 
