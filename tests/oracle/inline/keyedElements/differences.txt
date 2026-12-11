@@ -1,2 +1,3 @@
-#STALE - 0 "<ul><li>" firstChild  # a text hole that is its parent's only child is inserted at mount, into the element
-#STALE + 0 "<ul><li> " firstChild firstChild.firstChild  # the same hole is a text node of the template, written in place
+
+- 0 "<ul><li>" firstChild  # dom-expressions walks to the nodes it uses
++ 0 "<ul><li>" firstChild querySelectorAll  # its block kind finds the one element its code uses with `querySelectorAll("*")`, where `browser-inline.md` §8.2, *Elements by document order*, says a path (#2944)

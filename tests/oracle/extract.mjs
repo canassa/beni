@@ -150,7 +150,9 @@ function beni(code) {
 // check pages with), and every node the code uses is printed as the path of
 // `firstChild` and `nextSibling` steps from the unit's node that
 // dom-expressions would write: the two compilers' entries are then the same
-// lines when they make the same template and use the same nodes. The unit's
+// lines when they make the same template and use the same nodes, and a unit
+// that finds its elements with `querySelectorAll("*")` rather than by walks
+// ends its line with `querySelectorAll`, so that difference is listed too. The unit's
 // own node — the clone, the instance's `n` and `l` — is not a walk, as
 // dom-expressions' `_el$` is not.
 //
@@ -210,7 +212,7 @@ function inlineEntries(statement, holders) {
     const parsed = parseFragment(html);
     const holder = wrapped ? parsed.childNodes[0] : parsed;
     const root = fragment ? (wrapped ? holder : parsed) : top === "last" ? holder.childNodes[holder.childNodes.length - 1] : holder.childNodes[0];
-    const u = { html, flag: wrapped ? "2" : "0", root, fragment, elements: null, uses: new Set() };
+    const u = { html, flag: wrapped ? "2" : "0", root, fragment, elements: null, uses: new Set(), scans: false };
     units.push(u);
     return u;
   };
@@ -236,6 +238,7 @@ function inlineEntries(statement, holders) {
     const u = roots.get(m[2]);
     if (u === undefined) throw new Error(`the elements of a node that is not a unit's: ${m[2]}`);
     lists.set(m[1], u);
+    u.scans = true;
   }
   const only = () => {
     if (units.length !== 1) throw new Error("a row's elements in a statement of several units");
@@ -291,6 +294,10 @@ function inlineEntries(statement, holders) {
   }
   return units.map((u) => {
     const paths = [...u.uses].map((n) => walkTo(u.root, n)).sort();
+    // A unit that finds its elements with `querySelectorAll("*")` says so:
+    // dom-expressions walks to every node it uses, and the list costs a scan
+    // of the clone and an array per instance.
+    if (u.scans) paths.push("querySelectorAll");
     return `${u.flag} ${JSON.stringify(u.html)}${paths.length ? ` ${paths.join(" ")}` : ""}`;
   });
 }

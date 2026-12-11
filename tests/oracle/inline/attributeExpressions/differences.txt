@@ -53,8 +53,8 @@
 - 0 "<div><h1><a href=/>Welcome" firstChild firstChild.firstChild  # left out: a root with a spread, `ref`, a `prop:` or `@static` annotation, a computed or spread key, `onclick` as a string, an attribute twice, `_hk` or `this`
 - 0 "<div><video muted></video><video></video><video></video><video muted></video><video></video><video src=test.mp4 muted>" firstChild.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling  # left out: a root with a spread, `ref`, a `prop:` or `@static` annotation, a computed or spread key, `onclick` as a string, an attribute twice, `_hk` or `this`
 - 0 "<div><video>" firstChild  # left out: a root with a spread, `ref`, a `prop:` or `@static` annotation, a computed or spread key, `onclick` as a string, an attribute twice, `_hk` or `this`
-- 0 "<div>Hi"  # template6 and the like: a constant `textContent` becomes the text of the template; beni writes the property the vocabulary declares, or leaves the root out (a spread)
-- 0 "<div>Hi"  # template6 and the like: a constant `textContent` becomes the text of the template; beni writes the property the vocabulary declares, or leaves the root out (a spread)
+- 0 "<div>Hi"  # template6: dom-expressions puts a constant `textContent` in the template; beni writes it into the markup as an attribute, a defect (#2933)
+- 0 "<div>Hi"  # left out: a root with a spread whose constant `textContent` dom-expressions puts in the template
 - 0 "<input type=checkbox checked>"  # template13: a constant stateful property is written as the attribute at mount
 - 0 "<input value=10>"  # template39: the same, for `value`
 - 0 "<label><span>Input is </span><input><div>" firstChild firstChild.nextSibling firstChild.nextSibling.nextSibling  # left out: a root with a spread, `ref`, a `prop:` or `@static` annotation, a computed or spread key, `onclick` as a string, an attribute twice, `_hk` or `this`
@@ -65,7 +65,7 @@
 
 - 0 "<button class=\"static hi\"type=button>Write"  # dom-expressions writes no space after a quoted attribute value
 - 0 "<div data=\"&quot;hi&quot;\"data2=\"&quot;\">"  # dom-expressions writes no space after a quoted attribute value
-- 0 "<div>"  # left out: a root with a spread, `ref`, a `prop:` or `@static` annotation, a computed or spread key, `onclick` as a string, an attribute twice, `_hk` or `this`
+- 0 "<div>"  # the `dom` lowering's `<div>` for template6 met this entry; on `browser-inline` template6 is `<div textContent=Hi>` (#2933), so it stands unmatched
 - 0 "<div><input readonly><input>" firstChild firstChild.nextSibling  # left out: template20, whose `readonly` is a `Bool` that changes, a limit of the compiler (`browser-inline.md` §8.2, *An attribute that is no DOM property*; `build/bad/inline/AttributeChanges/`)
 - 0 "<select><option>Red</option><option>Blue" firstChild firstChild.nextSibling  # dom-expressions leaves out the end tags of the last `<option>` and the `<select>`
 - 0 "<video>"  # left out: template70, the same for `playsinline`
@@ -82,5 +82,6 @@
 + 0 "<div><img src loading=lazy>"  # beni clones it from the template's document (#2932)
 + 0 "<iframe src loading=lazy>"  # beni clones it from the template's document (#2932)
 + 0 "<img src loading=lazy>"  # beni clones it from the template's document (#2932)
-+ 0 "<select><option>Red</option><option>Blue</option></select>" firstChild firstChild.nextSibling  # beni writes every end tag inside a `<select>` (`browser-inline.md` §8.2, *One HTML string per unit*, corrected 2026-10-18: the customizable `<select>` changed how the parser reads them)
 + 2 "<math><mrow><mi>x</mi><mo>="  # a template parsed alone leaves out the run of end tags at its end, the wrapping root's too (`browser-inline.md` §8.2, *One HTML string per unit*, *SVG and MathML*); dom-expressions keeps the root's end tag
+
++ 0 "<select><option>Red</option><option>Blue</option></select>" firstChild firstChild.nextSibling querySelectorAll  # beni writes every end tag inside a `<select>` (`browser-inline.md` §8.2, *One HTML string per unit*, corrected 2026-10-18: the customizable `<select>` changed how the parser reads them); and a unit that uses several elements finds them with one `querySelectorAll("*")` (`browser-inline.md` §8.2, *Elements by document order*); dom-expressions walks to each

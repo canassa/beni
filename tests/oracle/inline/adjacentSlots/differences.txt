@@ -1,6 +1,9 @@
 - 0 "<div><header><span>static</span><!><!>" firstChild firstChild.firstChild.nextSibling firstChild.firstChild.nextSibling.nextSibling  # dom-expressions marks each slot with a `<!>`
 - 0 "<div><span>static</span><!><!>" firstChild.nextSibling firstChild.nextSibling.nextSibling  # dom-expressions marks each slot with a `<!>`
 - 0 "<div><span>static</span><!><!>" firstChild.nextSibling firstChild.nextSibling.nextSibling  # dom-expressions marks each slot with a `<!>`
-+ 0 "<div><header><span>static</span><!>" firstChild firstChild.firstChild.nextSibling  # a value hole stands before an empty comment of its own, the last one at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): one comment fewer than dom-expressions, which marks every slot
 + 0 "<div><span>static</span><!>" firstChild.nextSibling  # a value hole stands before an empty comment of its own, the last one at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): one comment fewer than dom-expressions, which marks every slot
 + 0 "<div><span>static</span><!>" firstChild.nextSibling  # a value hole stands before an empty comment of its own, the last one at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): one comment fewer than dom-expressions, which marks every slot
+
+- 0 "<div><!><span>static" firstChild firstChild.nextSibling  # dom-expressions walks to the nodes it uses
++ 0 "<div><!><span>static" firstChild firstChild.nextSibling querySelectorAll  # its block kind finds the one element its code uses with `querySelectorAll("*")`, where `browser-inline.md` §8.2, *Elements by document order*, says a path (#2944)
++ 0 "<div><header><span>static</span><!>" firstChild firstChild.firstChild.nextSibling querySelectorAll  # a value hole stands before an empty comment of its own, the last one at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): one comment fewer than dom-expressions, which marks every slot; and its block kind finds the one element its code uses with `querySelectorAll("*")`, where `browser-inline.md` §8.2, *Elements by document order*, says a path (#2944)

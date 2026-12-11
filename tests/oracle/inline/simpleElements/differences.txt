@@ -1,7 +1,8 @@
 # beni has no literal in a text hole folded into the template: `{"…"}` and
 # `{0}` are holes like any other, each a text node written in place.
-- 0 "<div id=main><style>div { color: red; }</style><h1>Welcome</h1><label for=entry>Edit:</label><input id=entry type=text>"  # a literal in a hole is folded into the template
+- 0 "<div id=main><style>div { color: red; }</style><h1>Welcome</h1><label for=entry>Edit:</label><input id=entry type=text>"  # left out: `template`, a hole in a `<style>`, a limit of the compiler no section of browser-inline.md names (#2934)
 - 0 "<div><div><footer><div></div></footer></div><div><button><span>0"  # a literal in a hole is folded into the template
 
 - 0 "<div><noscript>"  # left out: template5, a hole in a `<style>`, a limit of the compiler no section of browser-inline.md names (#2934)
-+ 0 "<div><div><footer><div></footer></div><div><button><span>" firstChild.nextSibling.firstChild.firstChild  # template4: the literal `{0}` is a value of the block, which its `set` writes into the `<span>` with `text` (`browser-inline.md` §8.2, *A markup value at run time*); dom-expressions folds it into the template, and so does beni's page, not its block kind (#2938). The `</div>` before `</footer>` is left out: the pop closes it (§8.2, amended 2026-10-24)
+
++ 0 "<div><div><footer><div></footer></div><div><button><span>" firstChild.nextSibling.firstChild.firstChild querySelectorAll  # template4: the literal `{0}` is a value of the block, which its `set` writes into the `<span>` with `text` (`browser-inline.md` §8.2, *A markup value at run time*), where dom-expressions folds it into the template (#2938); the `</div>` before `</footer>` is left out, which the pop closes (§8.2, amended 2026-10-24); and its block kind finds the one element its code uses with `querySelectorAll("*")`, where `browser-inline.md` §8.2, *Elements by document order*, says a path (#2944)

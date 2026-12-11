@@ -1,7 +1,10 @@
 -- The fixture's `template10`, written as a program's `view`: on
 -- `browser-inline` a component in markup held as a value is a limit of
 -- the compiler (`docs/design/browser-inline.md` §8.2, *A markup value at
--- run time*, what stays refused), and a `view` writes it in place.
+-- run time*, what stays refused). In a `view` the markup around it is the
+-- page's string and the component a value hole in it, shown again after
+-- each pass (§8.3); the string, and the kinds of the children written
+-- between its tags, are what is compared.
 import Link
 import Html exposing (Html)
 import Tea

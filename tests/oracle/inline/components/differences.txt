@@ -8,10 +8,10 @@
 # builtins' `For` and `Show` over values dom-expressions leaves untyped,
 # and the component roots that make no template.
 - 0 "<div> | <!> |  |  | <!> | " firstChild.nextSibling firstChild.nextSibling.nextSibling.nextSibling  # template12: the text between the holes is folded into one run with three spaces kept
-- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
-- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
-- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
-- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>"  # template3: dom-expressions makes a component's children an array, each element a template; beni one block of several nodes (`browser-inline.md` §8.2, *A unit of several nodes*)
+- 0 "<div>"  # template3: dom-expressions makes a component's children an array, each element a template; beni one block of several nodes (`browser-inline.md` §8.2, *A unit of several nodes*)
+- 0 "<div>"  # template3: dom-expressions makes a component's children an array, each element a template; beni one block of several nodes (`browser-inline.md` §8.2, *A unit of several nodes*)
+- 0 "<div>"  # template7: the same
 - 0 "<div>"  # left out: a root with `ref`, a spread or `this`
 - 0 "<div>"  # left out: a root with `ref`, a spread or `this`
 - 0 "<div>"  # left out: a root with `ref`, a spread or `this`
