@@ -155,6 +155,12 @@ pub const Version = struct {
     }
 };
 
+/// 1.44: what `Context.openFence` replaces and `closeFence` restores: the
+/// fence around it, if one was open (`set`, the number of the last
+/// temporary placed before it), and whether code inside that fence had
+/// read a temporary from outside it already. Opaque to a lowering.
+pub const Fence = struct { set: bool, number: u32, crossed: bool };
+
 /// 1.43: markup primitive `name` binds to the runtime export `runtime`.
 pub const PrimitiveExport = struct { name: []const u8, runtime: []const u8 };
 
@@ -1477,7 +1483,7 @@ pub const Context = struct {
     /// kind's `s`, `browser-inline.md` §8.2), where a temporary the
     /// declaration's code bound before is out of scope. Returns what
     /// `closeFence` restores.
-    pub fn openFence(cx: *Context) u64 {
+    pub fn openFence(cx: *Context) Fence {
         return cx.vtable.open_fence(cx.impl);
     }
 
@@ -1485,7 +1491,7 @@ pub const Context = struct {
     /// temporary bound before it — a record field read early because the
     /// declaration writes records in place (`ownership-checker.md` §31.6) —
     /// which the hoisted function cannot see. The lowering refuses such code.
-    pub fn closeFence(cx: *Context, saved: u64) bool {
+    pub fn closeFence(cx: *Context, saved: Fence) bool {
         return cx.vtable.close_fence(cx.impl, saved);
     }
 
@@ -2369,8 +2375,8 @@ pub const VTable = struct {
     bind_inputs: *const fn (impl: *anyopaque, r: Root.Index, names: []const Name) Error!void,
     unbind_inputs: *const fn (impl: *anyopaque, r: Root.Index) void,
     bind_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32, name: Name) Error!void,
-    open_fence: *const fn (impl: *anyopaque) u64,
-    close_fence: *const fn (impl: *anyopaque, saved: u64) bool,
+    open_fence: *const fn (impl: *anyopaque) Fence,
+    close_fence: *const fn (impl: *anyopaque, saved: Fence) bool,
     root_values: *const fn (impl: *anyopaque, block: Block, r: Root.Index, values: []const Value.Index) Error!void,
     component_call: *const fn (impl: *anyopaque, node: Node.Index, children: ?Expr) Error!Expr,
     extractor: *const fn (impl: *anyopaque, item: u32) Error!?Expr,

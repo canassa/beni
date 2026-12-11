@@ -7086,6 +7086,11 @@ pub const Lowerer = struct {
             if (!(live.gen == l.hoist_gen and live.pending) and t.reads[ri].phase == 2 and t.reads[ri].capture < l.bir.insts.len and
                 l.bir.instTag(@fromBackingInt(t.reads[ri].capture)) == .lambda)
             {
+                // A name made inside a fence (`openFence`) whose placement may
+                // be outside it: counted as a crossing, which refuses the code
+                // (the review of #2787). It may refuse a placement that would
+                // have been inside, never pass one that is not.
+                if (l.hoist_fence != null) l.hoist_crossed = true;
                 const n = try l.fresh(l.well.temp);
                 l.hoist_live[l.hoist_groups[ri]] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .pending = true, .seq = l.hoist_seq + 1 };
                 l.hoist_pending += 1;
@@ -21689,22 +21694,24 @@ const markup_vtable: beni_markup.VTable = struct {
         return lowerer(impl).markupBindLet(r, k, bound_to);
     }
 
-    /// `cx.openFence`: the fence and the crossing flag it replaces, packed:
-    /// bit 33 the flag, bit 32 whether a fence was set, the low bits its number.
-    fn openFence(impl: *anyopaque) u64 {
+    /// `cx.openFence`: a fence at the last placement so far, and what it
+    /// replaces.
+    fn openFence(impl: *anyopaque) M.Fence {
         const l = lowerer(impl);
-        const saved: u64 = (if (l.hoist_crossed) @as(u64, 1) << 33 else 0) |
-            (if (l.hoist_fence) |f| (@as(u64, 1) << 32) | f else 0);
+        const saved: M.Fence = .{ .set = l.hoist_fence != null, .number = l.hoist_fence orelse 0, .crossed = l.hoist_crossed };
         l.hoist_fence = l.hoist_seq;
         l.hoist_crossed = false;
         return saved;
     }
 
-    fn closeFence(impl: *anyopaque, saved: u64) bool {
+    /// `cx.closeFence`: the fence `saved` restored. A crossing of this fence
+    /// stays a crossing of the one around it, since it reads from outside
+    /// that one too or that one's own code refuses it already.
+    fn closeFence(impl: *anyopaque, saved: M.Fence) bool {
         const l = lowerer(impl);
         const crossed = l.hoist_crossed;
-        l.hoist_fence = if (saved & (@as(u64, 1) << 32) != 0) @truncate(saved) else null;
-        l.hoist_crossed = crossed or saved & (@as(u64, 1) << 33) != 0;
+        l.hoist_fence = if (saved.set) saved.number else null;
+        l.hoist_crossed = crossed or saved.crossed;
         return crossed;
     }
 
