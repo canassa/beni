@@ -52,7 +52,7 @@ and `browser-inline`. The elements are CommonMark's own (`<p>`, `<h1>`, `<pre><c
 class="language-…">`, `<ul>`, `<ol start>`, `<blockquote>`, `<em>`, `<strong>`, `<a>`, `<img>`), so
 a stylesheet for any CommonMark renderer fits.
 
-```beni platform=browser-tea
+```beni platform=browser-inline
 import Html exposing (Html)
 import Html.Markdown
 

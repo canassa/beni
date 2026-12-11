@@ -228,7 +228,7 @@ return such markup. It is compiled to templates, and only values that differ are
 module's `view` can be shown at many places, with `Html.map` or as a tag (`<Card />`): each place
 is an instance, and its messages reach its own `update`. Several nodes, `<>…</>`, compile where one
 element does, but not on a page that prerenders. Still compiler limitations: a `Show`, a
-component, or a `For` with a fallback, value rows or in a row, in markup held as a value; a markup
+component, or a `For` with a fallback, a branch row or in a row, in markup held as a value; a markup
 `let` passed to a helper; a helper argument with an effect that several binding functions read; a
 class or style list held as a value or with an empty, repeated or spaced name. Markup held in the
 model is shown as any other value.

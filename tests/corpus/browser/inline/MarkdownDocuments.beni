@@ -1,0 +1,69 @@
+-- `Html.Markdown` on `browser-inline` (browser-inline.md §8.2, *Markup built
+-- from data*; markdown.md §5, §6): a document that changes between messages.
+-- Each step shows another document, whose blocks change kind, number and
+-- nesting at the same positions: a heading becomes a list, a tight list a
+-- loose one, a paragraph a code block, a quote holds a list, and the last
+-- document is shorter than the one before it, so no node of the one before
+-- stays. Raw HTML stays text and a `javascript:` link is an empty `href`.
+-- Typing in the box writes the draft, which the body does not read: the
+-- body is not parsed again (`Debug.log` shows each parse). The transcript
+-- is browser-tea's of the same source but for form; the empty text before
+-- the `<br>` is a `Text ""` of the parser's tree (#2897).
+import Html exposing (Html)
+import Html.Markdown
+import Tea
+
+
+type Msg
+    = Typed String
+    | Next
+
+
+type alias Model =
+    draft : String
+    page : Int
+
+
+documents : List String
+documents =
+    [ "# One\n\nA *short* text with `code`."
+    , "- a\n- b\n  1. nested\n  2. list\n- c\n\n```js\nlet x = 1;\n```"
+    , "> quoted\n>\n> - in a quote\n\n1. loose\n\n2. list\n\n<b onclick=\"x()\">raw</b> and [bad](javascript:alert(1))"
+    , "---\n\n![an *image*](https://example.com/a.png \"title\")  \nline"
+    , "Last."
+    ]
+
+
+document : Int → String
+document k =
+    case List.get documents k of
+        Just text →
+            text
+
+        Nothing →
+            ""
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Typed text →
+            { model | draft = text }
+
+        Next →
+            { model | page = model.page + 1 }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <div class="article-content">
+            {Html.Markdown.fromString (Debug.log "parse" (document model.page))}
+        </div>
+        <input id="draft" value={model.draft} onInput={Typed} />
+        <button id="next" onClick={Next}>next</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { draft = "", page = 0 }, update = update, view = view }
