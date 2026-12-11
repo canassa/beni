@@ -18,3 +18,10 @@ tuples must ask `effectParts` first, or it never sees a command. A constructor's
 record from its fields. A `let` an arm's root takes is evaluated with the arm and must not get a
 slot. The shared build lock makes one build cost up to 40 minutes: `zig ast-check` before each
 build saved two of them, a type error cost one.
+
+The adversarial review found two defects, both fixed with a fixture: walking a recursive helper
+handed a command made its recursive call `Fresh`, and a program that built before was refused
+(`browser/inline/CommandThroughRecursion`: the recursive call keeps its summary); and a statement
+in a `view` computed at run time crashed the compiler, older than this slice but reachable through
+it (`build/bad/inline/ValueViewStatement`, class 1). Master carried conflict markers in
+`plans/966-port.md` from the A10 lane; the rebase resolved them to that lane's last text.

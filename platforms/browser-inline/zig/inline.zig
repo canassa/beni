@@ -6678,6 +6678,16 @@ const Page = struct {
         // memo nodes (`programViewEnter` binds them), only its statements
         // (§8.2, amended 2026-11-23).
         if (pg.rootless) {
+            // A `view` computed as one value — a call, or a branch with an
+            // arm computed at run time — has one entry that enters it; its
+            // statements would be a second, which binds its `let`s again
+            // and was never written (§8.2, amended 2026-12-11).
+            if (pg.value_view and pg.statements != null) return pg.cx.programReport(.view, .not_implemented,
+                \\A limit of the compiler: `browser-inline` does not compile a statement — `_ = …`, a `⊤`
+                \\line — in a `view` whose markup is computed when the page runs yet
+                \\(`docs/design/browser-inline.md` §8.2; §5, class 1). Write the markup in place in the
+                \\`view`'s arms, or drop the statement.
+            );
             var front: std.ArrayList(Function) = .empty;
             // Its `let`s that may have an effect — `Debug`'s alone, the
             // compiler refuses any other — computed once per pass, in an
