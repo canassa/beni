@@ -621,7 +621,7 @@ hear rl =
         λ⊤ →
             Mount.enter λ⊤ →
                 if Js.to (Js.get r "open") then
-                    x = Listen.withEntry Mount.enter λ⊤ →
+                    x = Listen.withEntry Mount.listenEntry λ⊤ →
                         Js.apply (Js.get r "b") [ Js.from λvalue → deliver r value ]
                     Js.write remover x
                     Mount.own λ⊤ → unhear r remover

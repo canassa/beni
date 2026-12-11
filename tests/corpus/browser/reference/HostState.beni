@@ -1,0 +1,44 @@
+-- On the reference platform (browser-reference.md §4, *The host's state is
+-- carried by identity*): what the page holds and the view does not write
+-- survives a dispatch, and what the view writes is the view's. A text the
+-- user put in a field with no `value`, and the focus on it, stay across the
+-- dispatches the buttons make; a `<details>` whose `open` the view writes
+-- opens and closes with the model, `False` included.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Toggle
+    | Count
+
+
+type alias Model =
+    open : Bool
+    n : Int
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Toggle →
+            { m | open = not m.open }
+
+        Count →
+            { m | n = m.n + 1 }
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <input id="free" />
+        <button id="count" onClick={Count}>{m.n}</button>
+        <button id="toggle" onClick={Toggle}>toggle</button>
+        <details id="d" open={m.open}>
+            <summary>more</summary>
+        </details>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { open = False, n = 0 }, update = update, view = view }

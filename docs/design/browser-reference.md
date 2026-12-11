@@ -202,7 +202,7 @@ each point, never from `Inline.beni`.
 
 The runtime has no render loop and no microtask flush: one dispatch, one view.
 
-*Amended 2026-12-11 (the platform slice, #2804), six points of this section and §5 as built:*
+*Amended 2026-12-11 (the platform slice, #2804), points of §3, this section and §5 as built:*
 
 - **`stop` takes the program's nodes out of the page**, as `boundary.md` §9.4.5 says of every
   runtime's `stop` ("the program's root node is removed from the document"); the point above,
@@ -226,6 +226,20 @@ The runtime has no render loop and no microtask flush: one dispatch, one view.
 - **§5 (5) includes the drop** that `browser-inline.md` §3 (amended 2026-11-23, *A value*) decides
   with it: a subscription's value queued behind the dispatch that stopped its key is dropped when
   its turn comes (`SubscriptionQueuedStop`); `browser-tea` delivered it.
+- **§3's lists, as built** (`tests/platforms/reference/zig/root.zig`, `allowed`): three names
+  beyond §3's — `Tree.itemsOf`, an element's own attributes and events; `Context.extractor`, the
+  vocabulary's `via` reader, which reads an event's payload as the program's type names it; and
+  `Context.start`, the start data that tells the runtime a build is `--fuzz`. The check also
+  refuses a call through the interface's types or through a name bound to `cx` or `tree`, the
+  interface module's own functions (`numberText`, so a number constant is printed by the
+  runtime's `String`, as a dynamic one is), and a read of a field that carries an analysis fact
+  (`reads`, `inputs`, `lets`, `captures`, `selector`, a hole's `call`, `impure`, …).
+- **What is shared on purpose, named:** `safeUrl`'s pattern is `backend.md` §15's definition (Elm's
+  rule), not a mechanism, so the reference writes that pattern; and a turn of the fiber scheduler
+  enters the guard as a `Listen` listener does, running at once inside a dispatch and running
+  after a stop so that finalizers run (`boundary.md` §9.4.5, §9.8.14).
+- **A root's nodes are a step of their own**, named by the root's site, so two roots that yield the
+  same element at one place are two elements.
 
 ## 5. The command and subscription table
 

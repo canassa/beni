@@ -30,32 +30,38 @@ const platform_dir = "tests/platforms/reference";
 /// program hook's whole surface (browser-reference.md §3).
 const denied = .{
     .lowering_fields = .{ "parameterised_templates", "groups", "programs", "program", "piece", "placements", "places", "constructs", "arm_fields", "effects", "no_markup_values", "markup_values", "primitives", "prerenders" },
-    .tree = .{ "pathOf", "identitySafe", "isConstant", "everyRender", "readsOf", "itemOnly", "propsOf" },
+    // `row` and `entriesOf` are for the next slice, `For` rows and class lists.
+    .tree = .{ "pathOf", "identitySafe", "isConstant", "everyRender", "readsOf", "itemOnly", "propsOf", "row", "entriesOf" },
     .context = .{
-        "rowValuesApart",             "grouped",                      "bindInputs",                "bindLet",                  "unbindInputs",
-        "rootValues",                 "reportTrustedTypes",           "rowTemplate",               "templatePlan",             "templateHoles",
-        "templateCapture",            "templateValue",                "templateScope",             "pieceEventCtor",           "groupBuckets",
-        "keyBuckets",                 "pieceRoot",                    "pieceArm",                  "pieceRootArg",             "rootLetReaders",
-        "valueReadsLet",              "valueSafe",                    "valuePureTotal",            "pieceExport",              "pieceArity",
-        "pieceViewEnter",             "reachesDebug",                 "rowValuesOf",               "programInit",              "programStart",
-        "programRecordField",         "programViewModel",             "programField",              "programSettles",           "programRetitles",
-        "programReport",              "programReportAt",              "programKeys",               "programHole",              "programCalls",
-        "programGroupsOf",            "programUpdate",                "programArm",                "programArmFields",         "programViewEnter",
-        "programViewLeave",           "programMessage",               "programRows",               "programRootRow",           "programModelCell",
-        "programModelKept",           "programRootArgs",              "programPiece",              "programPieceName",         "programPieceArgs",
-        "programPieceKey",            "programPieceMessage",          "programPieceWrap",          "programMessageFields",     "programDispatch",
-        "programList",                "programEdits",                 "programIndex",              "programRowBake",           "programCallee",
-        "programInlineArgs",          "programInlineEnter",           "programInlineLeave",        "programBranch",            "programBranchArm",
-        "programBranchEnter",         "programBranchValue",           "programBranchChoose",       "programBranchChooseAll",   "programBranchBind",
-        "programBranchStatements",    "programShowFallback",          "programShowFallbackIsText", "programShowEffect",        "programModelValue",
-        "programShowFallbackText",    "programNestedEnter",           "programBranchEager",        "programViewStatements",    "programLet",
-        "programViewStatementGroups", "programBranchStatementGroups", "programSubscriptions",      "programSubscriptionStart", "programSubscriptionMessage",
-        "programCommand",             "programPure",                  "programDataSchema",         "programDataBind",
+        "call",                       "rowValuesApart",      "grouped",                    "bindInputs",                   "bindLet",                 "unbindInputs",
+        "rootValues",                 "reportTrustedTypes",  "rowTemplate",                "templatePlan",                 "templateHoles",           "templateCapture",
+        "templateValue",              "templateScope",       "pieceEventCtor",             "groupBuckets",                 "keyBuckets",              "pieceRoot",
+        "pieceArm",                   "pieceRootArg",        "rootLetReaders",             "valueReadsLet",                "valueSafe",               "valuePureTotal",
+        "pieceExport",                "pieceArity",          "pieceViewEnter",             "reachesDebug",                 "rowValuesOf",             "programInit",
+        "programStart",               "programRecordField",  "programViewModel",           "programField",                 "programSettles",          "programRetitles",
+        "programReport",              "programReportAt",     "programKeys",                "programHole",                  "programCalls",            "programGroupsOf",
+        "programUpdate",              "programArm",          "programArmFields",           "programViewEnter",             "programViewLeave",        "programMessage",
+        "programRows",                "programRootRow",      "programModelCell",           "programModelKept",             "programRootArgs",         "programPiece",
+        "programPieceName",           "programPieceArgs",    "programPieceKey",            "programPieceMessage",          "programPieceWrap",        "programMessageFields",
+        "programDispatch",            "programList",         "programEdits",               "programIndex",                 "programRowBake",          "programCallee",
+        "programInlineArgs",          "programInlineEnter",  "programInlineLeave",         "programBranch",                "programBranchArm",        "programBranchEnter",
+        "programBranchValue",         "programBranchChoose", "programBranchChooseAll",     "programBranchBind",            "programBranchStatements", "programShowFallback",
+        "programShowFallbackIsText",  "programShowEffect",   "programModelValue",          "programShowFallbackText",      "programNestedEnter",      "programBranchEager",
+        "programViewStatements",      "programLet",          "programViewStatementGroups", "programBranchStatementGroups", "programSubscriptions",    "programSubscriptionStart",
+        "programSubscriptionMessage", "programCommand",      "programPure",                "programDataSchema",            "programDataBind",
     },
 };
 
 /// The `Context` fields a lowering reads as values, not calls.
 const context_fields = [_][]const u8{ "js", "build", "arena" };
+
+/// Fields of the markup tree's records that carry an analysis's facts for
+/// a program lowering (read sets, inputs, captures, a helper call, an
+/// effect bit): never read, through any accessor (browser-reference.md §3).
+const denied_fields = [_][]const u8{ "inputs", "reads", "lets", "reads_index", "captures", "selector", "impure", "item_is_primitive", "value_is_primitive", "call" };
+
+/// The module-level functions of the interface: none is allowed.
+const denied_module = [_][]const u8{ "numberText", "checkTargets" };
 
 fn read(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
     return Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(world.max_stream_bytes));
@@ -190,6 +196,42 @@ test "the reference lowering uses only what browser-reference.md §3 allows" {
         std.debug.print("`{s}` is both allowed and denied\n", .{n});
         bad = true;
     };
+    // A call through the type, or through a name bound to `cx` or `tree`,
+    // which the textual scan above would not see.
+    for (try usedAfter(arena, source, "m.")) |name| {
+        if (name.len == 0 or !std.ascii.isLower(name[0])) continue;
+        std.debug.print("{s}: `m.{s}` calls a function of the interface module itself (browser-reference.md §3)\n", .{ lowering_path, name });
+        bad = true;
+    }
+    for ([_][]const u8{ "m.Context.", "m.Tree.", "&cx", "&tree" }) |pattern| {
+        if (std.mem.indexOf(u8, source, pattern) != null) {
+            std.debug.print("{s}: `{s}` reaches the interface around the checked names (browser-reference.md §3)\n", .{ lowering_path, pattern });
+            bad = true;
+        }
+    }
+    // A name bound to `cx` or `tree` (`_ = tree;` discards, binds nothing).
+    var bindings = std.mem.splitScalar(u8, source, '\n');
+    while (bindings.next()) |line| {
+        const t = std.mem.trim(u8, line, " ");
+        if (!std.mem.startsWith(u8, t, "const ") and !std.mem.startsWith(u8, t, "var ")) continue;
+        for ([_][]const u8{ " = cx;", " = tree;", " = cx,", " = tree," }) |end| if (std.mem.endsWith(u8, t, end)) {
+            std.debug.print("{s}: `{s}` binds the interface to another name (browser-reference.md §3)\n", .{ lowering_path, t });
+            bad = true;
+        };
+    }
+    // A field that carries an analysis fact, read through any accessor: a
+    // `.name` not followed by `(`.
+    for (denied_fields) |field| {
+        const key = try std.fmt.allocPrint(arena, ".{s}", .{field});
+        var at: usize = 0;
+        while (std.mem.indexOfPos(u8, source, at, key)) |i| {
+            const end = i + key.len;
+            at = end;
+            if (end < source.len and (std.ascii.isAlphanumeric(source[end]) or source[end] == '_' or source[end] == '(')) continue;
+            std.debug.print("{s}: reads the field `{s}`, an analysis fact (browser-reference.md §3)\n", .{ lowering_path, field });
+            bad = true;
+        }
+    }
     if (bad) return error.ReferenceSharesWithInline;
 }
 
@@ -215,6 +257,17 @@ test "every public name of the markup interface is placed for the reference lowe
             std.debug.print("{s}: `{s}.{s}` is on neither the reference lowering's allowed list nor `denied` in tests/blackbox/reference_test.zig: place it (browser-reference.md §3)\n", .{ interface_path, g.name, name });
             bad = true;
         }
+    }
+    // The interface module's own public functions: each is denied.
+    var top = std.mem.splitScalar(u8, interface, '\n');
+    while (top.next()) |line| {
+        const p = "pub fn ";
+        if (!std.mem.startsWith(u8, line, p)) continue;
+        const end = std.mem.indexOfScalar(u8, line[p.len..], '(') orelse continue;
+        const name = line[p.len..][0..end];
+        if (hasSlice(&denied_module, name)) continue;
+        std.debug.print("{s}: the module-level `{s}` is not in `denied_module` of tests/blackbox/reference_test.zig: place it (browser-reference.md §3)\n", .{ interface_path, name });
+        bad = true;
     }
     if (bad) return error.UnplacedInterfaceName;
 }

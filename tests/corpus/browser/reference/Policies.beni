@@ -1,17 +1,9 @@
--- The source of `browser/inline/Policies`, on the reference platform
--- (browser-reference.md §9): its golden is read against the sections the
--- header below names, not against `browser-inline`.
--- A copy of `browser/tea/Policies` on `browser-inline` (browser-inline.md §4,
--- amended 2026-11-23), with the same transcript.
---
--- `Ignore`, `Queue` and `Concurrent` (boundary.md §9.8.2). Each button
--- starts a keyed body under its own key with its own policy; a body logs
--- when it starts and when it ends, 100 ms later. Two clicks in one task:
---
---   - `Ignore`: the second body is dropped while the first runs; once it
---     has ended, a third click starts again;
---   - `Queue`: the second starts when the first ends;
---   - `Concurrent`: both run at once, and `Cmd.cancel` cancels both.
+-- On the reference platform (browser-reference.md §9): `Ignore`, `Queue`
+-- and `Concurrent` (boundary.md §9.8.2). Each button starts a keyed body
+-- with its own policy; a body logs when it starts and when it ends, 100 ms
+-- later. Two clicks in one task: `Ignore` drops the second while the first
+-- runs; `Queue` starts the second when the first ends; `Concurrent` runs
+-- both, and `Cmd.cancel` cancels both.
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Sub

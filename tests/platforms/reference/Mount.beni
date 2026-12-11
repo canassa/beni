@@ -208,7 +208,12 @@ launch p root =
     Js.write started True
     sc = Task.openRoot ⊤
     own λ⊤ → Task.closeRoot sc
-    Task.onTurn λwork → if Js.read dead then work ⊤ else enter work
+    -- A turn of the fiber scheduler is an entry: inside the running
+    -- dispatch it runs at once, as a listener's work does, and after the
+    -- page stopped it still runs, so cancelled fibers run their finalizers
+    -- (`boundary.md` §9.4.5: a call after a defect "still runs the
+    -- disposers"; §9.8.14).
+    Task.onTurn λwork → if Js.read dead then work ⊤ else listenEntry work
     Task.onDefect defect
     state = Js.ref (Js.to Js.null)
     host = Js.object [ ( "s", Js.from sc ) ]
@@ -269,7 +274,36 @@ apply p host state msg =
 
 -- Listeners a capability module adds while `work` runs enter this guard.
 installing : sync (⊤ → a) → a
-installing work = Listen.withEntry enter work
+installing work = Listen.withEntry listenEntry work
+
+
+--| The entry a `Listen` listener runs in (`Listen.callback`: "the entry
+--| runs them synchronously, or drops them when its program has stopped"):
+--| inside a running dispatch its work runs at once — it reads its event
+--| while the event is dispatched — and the message it sends waits behind
+--| the dispatch; otherwise it is a dispatch of its own.
+pub listenEntry : sync (⊤ → ⊤) → ⊤
+listenEntry work =
+    if Js.read dead then
+        ⊤
+    else if Js.read running then
+        guarded work
+    else
+        enter work
+
+
+-- Work run inside a running dispatch, whose throw stops the page as one
+-- in the dispatch does (`boundary.md` §9.8.20 (d): an event's `via` reader
+-- that throws stops the page, even when the send waits).
+guarded : sync (⊤ → ⊤) → ⊤
+guarded work =
+    ok = Js.ref False
+    Js.finally
+        (λ⊤ →
+            work ⊤
+            Js.write ok True
+        )
+        λ⊤ → if Js.read ok then ⊤ else defect ⊤
 
 
 -- ---- The fuzz hook (browser-reference.md §4) -----------------------------
@@ -337,20 +371,16 @@ render view state root =
             at = Js.read place
             parent = Js.at at 0
             old = Js.read shown
-            before =
-                if Js.to (Js.get old "length") > 0 then
-                    Js.at old 0
-                else
-                    Js.at at 1
-            _ = Js.call parent "insertBefore" [ fragment, before ]
+            -- The node after the program's own: read before the old nodes
+            -- leave, so a view that shows nothing still knows where to put
+            -- the next one.
+            count : Int
+            count = Js.to (Js.get old "length")
+            after = if count > 0 then Js.get (Js.at old (count - 1)) "nextSibling" else Js.at at 1
+            _ = Js.call parent "insertBefore" [ fragment, after ]
             Js.each old λn → Js.to (Js.call n "remove" [])
             Js.write shown top
-            last =
-                if Js.to (Js.get top "length") > 0 then
-                    Js.at top (Js.to (Js.get top "length") - 1)
-                else
-                    Js.null
-            Js.setAt at 1 (if Js.isNull last then before else Js.get last "nextSibling")
+            Js.setAt at 1 after
             carry oldElements nextElements active
         )
         λ⊤ → Js.write latch False
@@ -390,6 +420,9 @@ carry old next active = Js.each (Js.call old "entries" []) λpair →
 carryProperty : V, V, V, String → ⊤
 carryProperty was now wrote name =
     if Js.to (Js.call wrote "has" [ Js.from name ]) then
+        ⊤
+    else if Js.same (Js.get now "type") (Js.from "file") then
+        -- A file control's `value` is the host's own and cannot be written.
         ⊤
     else if Js.typeIs (Js.get was name) "string" || Js.typeIs (Js.get was name) "boolean" then
         if not (Js.same (Js.get was name) (Js.get now name)) then
@@ -520,12 +553,14 @@ attribute el wrote a =
     class = Js.to (Js.at a 2)
     raw = Js.at a 3
     value = if Js.to (Js.at a 4) && not (Js.isNull raw) then safeUrl raw else raw
+    -- Whatever the view says of an attribute, absent included, is written:
+    -- the host's state of it is not carried (`carry`).
+    _ = Js.call wrote "add" [ name ]
     if not (Js.isNull property) then
         _ = Js.call wrote "add" [ property ]
         Js.set el (Js.to property) value
     else if class == 1 then
         if Js.to value then
-            _ = Js.call wrote "add" [ name ]
             _ = Js.call el "setAttribute" [ name, Js.from "" ]
             ⊤
     else if class == 2 && Js.isNull value then
@@ -533,7 +568,6 @@ attribute el wrote a =
     else
         shownValue : String
         shownValue = Js.to (Js.call (Js.global "String") "call" [ Js.null, value ])
-        _ = Js.call wrote "add" [ name ]
         _ = Js.call el "setAttribute" [ name, Js.from shownValue ]
         ⊤
 
@@ -564,14 +598,16 @@ listen el path tag taggers on spec =
 
 fire : String, V, V, V → ⊤
 fire path tag name ev =
-    if Js.read dead then
-        ⊤
-    else if Js.read latch then
-        ⊤
-    else if
+    -- The `toggle` of a restored `open` is the runtime's whenever the host
+    -- fires it, during the restore (happy-dom) or after it (Chrome).
+    if
         Js.same name (Js.from "toggle")
             && Js.to (Js.call toggled "delete" [ Js.get ev "currentTarget" ])
     then
+        ⊤
+    else if Js.read dead then
+        ⊤
+    else if Js.read latch then
         ⊤
     else
         now = Js.call (Js.read elements) "get" [ Js.from path ]
@@ -588,21 +624,25 @@ fire path tag name ev =
                 if Js.to (Js.at spec 6) then
                     _ = Js.call ev "stopPropagation" []
                     ⊤
-                payload =
-                    if Js.to (Js.at spec 2) == 0 then
-                        Js.null
-                    else if Js.isNull (Js.at spec 4) then
-                        ev
-                    else
-                        Js.apply (Js.at spec 4) [ ev ]
-                enter λ⊤ →
-                    msg =
+                -- The payload is read while the event is dispatched, inside
+                -- the guard, even when the message waits behind a running
+                -- dispatch (`boundary.md` §9.8.20 (d)).
+                listenEntry λ⊤ →
+                    payload =
                         if Js.to (Js.at spec 2) == 0 then
-                            Js.at spec 3
+                            Js.null
+                        else if Js.isNull (Js.at spec 4) then
+                            ev
                         else
-                            Js.apply (Js.at spec 3) [ payload ]
-                    _ = Js.call (Js.read sendTo) "call" [ Js.null, tagged (Js.at spec 0) msg 0 ]
-                    ⊤
+                            Js.apply (Js.at spec 4) [ ev ]
+                    enter λ⊤ →
+                        msg =
+                            if Js.to (Js.at spec 2) == 0 then
+                                Js.at spec 3
+                            else
+                                Js.apply (Js.at spec 3) [ payload ]
+                        _ = Js.call (Js.read sendTo) "call" [ Js.null, tagged (Js.at spec 0) msg 0 ]
+                        ⊤
 
 
 -- The message under each `Html.map` around its element, innermost first.

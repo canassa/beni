@@ -1,15 +1,11 @@
--- The source of `browser/inline/ControlledCaret`, on the reference platform
--- (browser-reference.md §9): its golden is read against the sections the
--- header below names, not against `browser-inline`.
--- A controlled text input whose `update` transforms what was typed keeps
--- the caret where the user's edit left it (the owner, 2026-10-25, #642):
--- the write of a value that differs from the live one restores the
--- selection offsets, each clamped to the new value's length, when the
--- control has the focus. `up` upper-cases, so a second character typed in
--- the middle stays in the middle; `same` accepts what was typed and is
--- never written; `cap` keeps four characters, so an insertion at the end
--- is clamped to the length; `mirror` shows `up` and has no focus, so its
--- selection is the browser's own.
+-- On the reference platform (browser-reference.md §9, §4 *A selection goes
+-- over*): a controlled text input whose `update` transforms what was typed
+-- keeps the caret where the user's edit left it, clamped to the new value,
+-- when it has the focus (backend.md §15.3, *The caret survives a write*;
+-- browser-inline.md §8.2). `up` upper-cases, so a second character typed
+-- in the middle stays in the middle; `same` accepts what was typed; `cap`
+-- keeps four characters, so an insertion at the end is clamped; `mirror`
+-- shows `up` and has no focus, so its caret is the host's own, at the end.
 import Html exposing (Html)
 import Tea
 

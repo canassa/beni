@@ -1,12 +1,7 @@
--- The source of `browser/inline/CommandsOverModelList`, on the reference platform
--- (browser-reference.md §9): its golden is read against the sections the
--- header below names, not against `browser-inline`.
--- A `Cmd.batch` of a `List.map` whose callback makes a command
--- (browser-inline.md §4, amended 2026-11-23): the write-set pass reads it as
--- the callback's command for each element, here over a list the model
--- holds, so the bodies run, one per element, in order. `Go` also writes
--- `sent`, and each `Got` writes `got`: the holes that read them change,
--- and the one that reads `items` stays.
+-- On the reference platform (browser-reference.md §9): a `Cmd.batch` of a
+-- `List.map` over a list the model holds runs one body per element, in
+-- order, after the view (boundary.md §9.8.4; browser-reference.md §5 (3)).
+-- Read against those sections: each `Got` lands in the order sent.
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Sub
