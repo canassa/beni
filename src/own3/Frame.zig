@@ -13196,8 +13196,20 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     f.path_serial += 1;
     const serial = f.path_serial;
     var results: std.ArrayList(Val) = .empty;
+    defer results.deinit(f.gpa);
     var ctxs: std.ArrayList(u32) = .empty;
+    defer ctxs.deinit(f.gpa);
     var out: std.ArrayList([2]u32) = .empty;
+    defer out.deinit(f.gpa);
+    // The cells' versions before the call, and after each arm (kernel §13
+    // item 6): each arm starts from the versions before the call, as an arm
+    // of the frame's own `case` does (`caseOf`), and after the call a root
+    // whose latest differs between arms is the join of them, each in its
+    // arm's context. A run takes one arm: what an arm before it renewed is
+    // not in the cells on that run.
+    const cells0 = try f.saveCells();
+    var arm_cells: std.ArrayList([]const [2]u32) = .empty;
+    defer arm_cells.deinit(f.gpa);
     for (0..n) |k| {
         var parent = f.cur_ctx;
         if (facts) |fs| {
@@ -13212,6 +13224,7 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
             if (hits == 0) continue;
             if (hits == 1 and f.ctxs.items[hit].parent == f.cur_ctx) parent = hit;
         }
+        if (cells0) |c0| if (results.items.len != 0) try f.restoreCells(c0);
         const saved = f.cur_ctx;
         f.cur_ctx = parent;
         _ = try f.enterArm(arm_case | serial, @intCast(k));
@@ -13225,16 +13238,23 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
         const r = f.applyAt(inst, callee, ac, vals, arg_insts, place);
         f.arms_on = outer_on;
         f.arms_call = outer_call;
-        f.cur_ctx = saved;
         try results.append(f.gpa, try r);
+        if (cells0 != null) {
+            try f.flushShare();
+            try arm_cells.append(f.gpa, (try f.saveCells()).?);
+        }
+        f.cur_ctx = saved;
         try ctxs.append(f.gpa, ctx);
         try out.append(f.gpa, .{ ctx, c.arm_ans[k] });
     }
     // Every arm excluded: the facts and the arms disagree, and the call is
     // applied as one.
     if (results.items.len == 0) return null;
+    if (cells0 != null) try f.joinCells(arm_cells.items, ctxs.items);
     const v = try f.joinVal(place, results.items, ctxs.items);
-    if (v != v_none and v != v_outside and f.nodes.items[v].tag == .join) try f.ctor_facts.put(f.gpa, v, out.items);
+    // The facts live as long as the frame, in the walk's arena, as its
+    // other tables do (`Check.walkDecl`).
+    if (v != v_none and v != v_outside and f.nodes.items[v].tag == .join) try f.ctor_facts.put(f.gpa, v, try f.gpa.dupe([2]u32, out.items));
     return v;
 }
 
