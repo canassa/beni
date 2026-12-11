@@ -14488,15 +14488,34 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
         defer runs.deinit(f.gpa);
         for (parts.items) |x| if (x.src.kind != .answer and x.src.kind != .held) try runs.append(f.gpa, .{ x.start, x.end });
         if (try f.runsShare(f.atoms.items, runs.items, null)) st.twice = true;
-        for (parts.items, 0..) |x, i| for (parts.items[0..i]) |y| {
-            if (x.src.kind != .answer and x.src.kind != .held and y.src.kind != .answer and y.src.kind != .held) continue;
-            if (f.charge(1)) {
-                st.twice = true;
-                break;
+        // Each pair with an answer or a held part, in the order of a scan
+        // of every pair (`i` ascending, then `j < i` ascending), and no
+        // other pair: the parts of each are enumerated, so a location of
+        // `n` parts and `k` answers costs `n·k` and not `n²` (#2776).
+        var ans: std.ArrayList(u32) = .empty;
+        defer ans.deinit(f.gpa);
+        for (parts.items, 0..) |x, i| if (x.src.kind == .answer or x.src.kind == .held) try ans.append(f.gpa, @intCast(i));
+        for (parts.items, 0..) |x, i| {
+            if (x.src.kind == .answer or x.src.kind == .held) {
+                for (parts.items[0..i]) |y| {
+                    if (f.charge(1)) {
+                        st.twice = true;
+                        break;
+                    }
+                    if (alternatives(c, x.src, y.src)) continue;
+                    if (f.dupOverlap(f.atoms.items[x.start..x.end], f.atoms.items[y.start..y.end])) st.twice = true;
+                }
+            } else for (ans.items) |j| {
+                if (j >= i) break;
+                const y = parts.items[j];
+                if (f.charge(1)) {
+                    st.twice = true;
+                    break;
+                }
+                if (alternatives(c, x.src, y.src)) continue;
+                if (f.dupOverlap(f.atoms.items[x.start..x.end], f.atoms.items[y.start..y.end])) st.twice = true;
             }
-            if (alternatives(c, x.src, y.src)) continue;
-            if (f.dupOverlap(f.atoms.items[x.start..x.end], f.atoms.items[y.start..y.end])) st.twice = true;
-        };
+        }
         return;
     }
     for (parts.items, 0..) |x, i| for (parts.items[0..i]) |y| {

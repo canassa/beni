@@ -2977,7 +2977,13 @@ paths:
   each pair compared is a unit. A set of at most 64 atoms is tested in pairs as before, and a safe build
   checks there that `runsShare` answers the same, with its groups compared in pairs and with every group
   tested by tables (`checkShare`). A test whose answer is already yes (a `twice` part, a duplicate found
-  before) is not run. The walk of a few entries of a construction of many parts reads only the parts
+  before) is not run. After `runsShare`, the parts of a location are tested in pairs only where one of
+  the two is an answer or a held function's answer (an answer has an alternative, `alternatives`): the
+  pairs are enumerated from those parts, in the order of a scan of every pair, so a location of `n`
+  parts and `k` answers costs `n·k` and not `n²` (#2776). Before, the scan of every pair skipped the
+  others with no unit: a location of one fresh list read through a chain of thirteen helpers of two
+  arms each, at 150 call sites, took 22 s of a ReleaseSafe compiler before its limit; it takes 7 s, and
+  the units are the same. The walk of a few entries of a construction of many parts reads only the parts
   that hold a location at one of them (`builtIndex`, made once in a frame), so the walk of each entry of
   a record of `n` fields in `finish` costs `n` and not its square. A list literal past the budget makes
   no projection (`listOf`): a list nested 400 deep made one for each level on the way back up, each the
