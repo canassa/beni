@@ -299,6 +299,11 @@ pub const Mod = struct {
     held_over: u64 = 0,
     /// The call units of the walk since it began (`Frame.tick`).
     held_ticks: u32 = 0,
+    /// The call units that the bound of held items counts and the budget
+    /// does not (`Frame.heldTick`; kernel §8, *The read of one location's
+    /// leaves is one call*): those of the declaration, in every round, as
+    /// `steps` is.
+    held_extra: u64 = 0,
     /// The set of atoms that `Frame.uniqueTail` keeps while it removes the
     /// repeats of a run: one table for the module, cleared for each run.
     uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
@@ -491,6 +496,8 @@ pub const Mod = struct {
     var_records: u64 = 0,
     /// Per declaration: the steps that its walks took so far, in every round.
     decl_steps: []u64 = &.{},
+    /// Per declaration: `held_extra` of its walks so far, in every round.
+    decl_held_extra: []u64 = &.{},
     /// Per declaration: its budget (`declBudget`).
     decl_budget: []u64 = &.{},
     /// The budget of the declaration in work.
@@ -527,11 +534,11 @@ pub const Mod = struct {
     /// table itself, which the check may read and may not build
     /// (`Loc.Table.no_fill`). So a safe build reaches a release build's
     /// verdicts, its limits and budgets included.
-    pub const Quiet = struct { steps: u64, module_units: u64, loc_units: u64, over: bool, held_over: u64, held_ticks: u32 };
+    pub const Quiet = struct { steps: u64, module_units: u64, loc_units: u64, over: bool, held_over: u64, held_ticks: u32, held_extra: u64 };
 
     pub fn quiet(m: *Mod) Quiet {
         m.loc.no_fill += 1;
-        return .{ .steps = m.steps, .module_units = m.module_units, .loc_units = m.loc.units, .over = m.steps_over, .held_over = m.held_over, .held_ticks = m.held_ticks };
+        return .{ .steps = m.steps, .module_units = m.module_units, .loc_units = m.loc.units, .over = m.steps_over, .held_over = m.held_over, .held_ticks = m.held_ticks, .held_extra = m.held_extra };
     }
 
     pub fn loud(m: *Mod, q: Quiet) void {
@@ -541,6 +548,7 @@ pub const Mod = struct {
         m.steps_over = q.over;
         m.held_over = q.held_over;
         m.held_ticks = q.held_ticks;
+        m.held_extra = q.held_extra;
         m.loc.no_fill -= 1;
     }
 
@@ -555,6 +563,7 @@ pub const Mod = struct {
     /// review of research report 138).
     fn beginDecl(m: *Mod, di: u32) void {
         m.steps = m.decl_steps[di];
+        m.held_extra = m.decl_held_extra[di];
         m.decl_limit = m.decl_budget[di];
         m.steps_over = m.overBudget();
     }
@@ -562,6 +571,7 @@ pub const Mod = struct {
     /// A walk of declaration `di` ends: what it spent, for its next walk.
     fn endDecl(m: *Mod, di: u32) void {
         m.decl_steps[di] = m.steps;
+        m.decl_held_extra[di] = m.held_extra;
         m.decl_limit = max_walk_steps;
         if (m.over_decl == null and m.loc.over.items.len != 0) m.over_decl = di;
     }
@@ -4886,6 +4896,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     m.decl_steps = try gpa.alloc(u64, nd);
     defer gpa.free(m.decl_steps);
     @memset(m.decl_steps, 0);
+    m.decl_held_extra = try gpa.alloc(u64, nd);
+    defer gpa.free(m.decl_held_extra);
+    @memset(m.decl_held_extra, 0);
     m.decl_budget = try gpa.alloc(u64, nd);
     defer gpa.free(m.decl_budget);
     @memset(m.decl_budget, 0);
