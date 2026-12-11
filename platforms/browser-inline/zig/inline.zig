@@ -398,7 +398,7 @@ fn later(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
 fn limit(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
     const message = std.fmt.allocPrint(cx.arena,
         \\A limit of the compiler: {s} (`docs/design/browser-inline.md` §8.7; §5, class 4). The
-        \\program is valid: the limit is the compiler's, and writing it without that is the way past it.
+        \\program is valid: write the part this names another way.
     , .{what}) catch return error.OutOfMemory;
     return cx.notImplemented(n, message);
 }
@@ -4583,7 +4583,7 @@ const Page = struct {
         if (n != .none) return limit(pg.cx, n, what);
         const message = std.fmt.allocPrint(pg.a(),
             \\A limit of the compiler: {s} (`docs/design/browser-inline.md` §8.7; §5, class 4). The
-            \\program is valid: the limit is the compiler's, and writing it without that is the way past it.
+            \\program is valid: write the part this names another way.
         , .{what}) catch return error.OutOfMemory;
         return pg.cx.programReport(.view, .not_implemented, message);
     }
@@ -4819,8 +4819,8 @@ const Page = struct {
                     \\handler the write-set pass decides only from the value itself — the constructor wraps
                     \\the value, or `update` matches on what the value holds — and `browser-inline` calls a
                     \\handler chosen when the program is built (`docs/design/browser-inline.md` §3; §5,
-                    \\class 4). Tag the value with a constructor of one field, `Pushed Value`, and decide in
-                    \\`update` what it means.
+                    \\class 4). Tag the value with a constructor of the message that takes it as it is, and match on what it holds in a helper that
+                    \\`update` calls.
                 , .{where})),
                 else => return cx.programReport(.call, .not_implemented,
                     \\A limit of the compiler: the write-set pass could not read this program's
@@ -5772,7 +5772,7 @@ const Page = struct {
                 \\A limit of the compiler: the write-set pass did not analyse this program, so
                 \\`browser-inline` cannot say which bindings a message reaches
                 \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: this is a
-                \\defect of the compiler, not of the program.
+                \\defect of the compiler: report it with the program.
             ),
         }
     }
@@ -7446,7 +7446,7 @@ const Page = struct {
             \\A limit of the compiler: the write-set pass did not analyse this program, so
             \\`browser-inline` cannot say which bindings a message reaches
             \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: this is a
-            \\defect of the compiler, not of the program.
+            \\defect of the compiler: report it with the program.
         );
         var out: std.ArrayList(m.Program.BucketRef) = .empty;
         try addRefs(pg.a(), &out, pg.cx.keyBuckets(k));
