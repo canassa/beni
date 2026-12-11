@@ -77,7 +77,7 @@ nextEvent stream =
 exercise : ⊤ → String
 exercise _ = Task.scope λowned →
     Probe.install ⊤
-    case Worker.open owned worker ⊤ Worker.options of
+    case Worker.open owned worker ⊤ (Worker.options ⊤) of
         Err _ →
             "open failed"
         Ok handle →

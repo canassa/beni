@@ -183,6 +183,140 @@ module Browser.Video
   value frame : Input, FrameOptions → Result Error Frame  -- impure
   value frameOptions : FrameOptions
   value info : Frame → { closed : Bool, codedHeight : Int, codedWidth : Int, displayHeight : Int, displayWidth : Int, duration : Maybe Int, flip : Bool, rotation : Float, timestamp : Int }  -- impure
+module Browser.Worker
+  type CallError a
+    Application
+    PreparationFailed
+    Transport
+  type Cleanup
+    Confirmed
+    Unconfirmed
+    Abandoned
+  type CloneFailure
+    DetachedBuffer
+    ViewOutOfBounds
+    ClosedResource
+    StreamLocked
+    CanvasHasContext
+    TargetRealmUnavailable
+    SameAgentClusterRequired
+    SendingPortTransferred
+    PortBusy
+    DataChannelNotTransferable
+    MediaSourceAlreadyAttached
+    TrackDetached
+    TrackHandleNotTransferable
+    NativeCloneRejected
+  type ConfigError
+    NonPositiveLimit
+    InvalidDuration
+    InvalidPoolBounds
+    InvalidUtilization
+  type ConnectionId
+  type Context a
+  type Credentials
+    Omit
+    SameOrigin
+    Include
+  alias Definition a b c d e f
+    Definition
+  type EmitError
+    EventQueueFull
+    EventChannelClosed
+    EventTargetRequired
+    EventCloneRejected
+    EventCanvasTransferInvalidState
+  type Handle a
+  type Loss
+    ReadyExpired
+    LeaseExpired
+    ConnectionLost
+  alias OpenError a
+    OpenError
+  type OpenReason a
+    UnsupportedWorkerKind
+    InvalidScriptUrl
+    WorkerSecurityDenied
+    ScriptPolicy
+    TrustedScriptUrlRejected
+    WorkerLoadFailed
+    ReadyDeadlineExceeded
+    ClosedBeforeReady
+    InvalidOptions
+    InitializationFailed
+    HandshakeFailed
+  alias Options
+    Options
+  type Policy
+  type PolicyError
+    TrustedTypesUnavailable
+    TrustedPolicyDenied
+    PolicyRefused
+    InvalidPolicyName
+  type PolicyName
+  type PrepareError
+    InvalidMessage
+    InvalidResource
+    PreparationClosed
+  type Prepared a
+  type Program a b c
+  alias Protocol a b c d e f
+    Protocol
+  type SendError
+    WorkerCloneRejected
+    CanvasTransferInvalidState
+    ChannelClosed
+    QueueFull
+    PreparedForAnotherEndpoint
+  type Ticket a b
+  type TransportError
+    SendFailed
+    MessageDeserializationFailed
+    ProtocolVersionMismatch
+    ProtocolRejected
+    PeerUnresponsive
+    PeerClosed
+    CleanupAbandoned
+  value abort : Handle protocol → Cleanup  -- impure
+  value await : Ticket error reply → Result (CallError error) reply  -- suspends
+  value call : Handle (Protocol call reply streamRequest error event chunk), call → Result (CallError error) reply  -- suspends
+  value cancel : Ticket error reply → Cleanup  -- suspends
+  value close : Handle protocol → Cleanup  -- suspends
+  value connection : Context event → Maybe ConnectionId  -- impure
+  value discard : Prepared a → ⊤  -- impure
+  value emit : Context event, event → Result EmitError ⊤  -- impure
+  value events : Handle (Protocol call reply streamRequest error event chunk) → Stream TransportError event  -- impure
+  value open : Scope, Program config state (Protocol call reply streamRequest error event chunk), config, Options → Result (OpenError error) (Handle (Protocol call reply streamRequest error event chunk))  -- suspends
+  value options : ⊤ → Options
+  value policy : PolicyName → Result PolicyError Policy  -- impure
+  value policyName : String → Result PolicyError PolicyName
+  value prepare : a → Result PrepareError (Prepared a)
+  value program : Definition config state call reply error event → Program config state (Protocol call reply streamRequest error event chunk)
+  value run : Program config state protocol → ⊤  -- impure
+  value scope : Context event → Scope  -- impure
+  value send : Handle (Protocol call reply streamRequest error event chunk), Prepared call → Result SendError (Ticket error reply)  -- impure
+module Browser.WorkerRuntime
+  value run : Program config state protocol → ⊤  -- impure
+module Browser.WorkerStream
+  type Chunk a
+  type ReadError a
+    Failed
+    StreamClosed
+    StreamUnresponsive
+  type Step a
+    Item
+    End
+  type Stream a b
+  value end : Stream error a → ⊤  -- impure
+  value fail : Stream error a, error → ⊤  -- impure
+  value make : Int → Stream error a  -- impure
+  value next : Stream error a → Result (ReadError error) (Step a)  -- suspends
+  value offer : Stream error a, a → Bool  -- impure
+  value release : Chunk a → ⊤
+  value take : Chunk a → a
+  value value : Chunk a → a
+module Browser.WorkerWire
+  value normalize : V, Int, String, V → V  -- impure
 module Cmd
   type Cmd a
     Cmd

@@ -53,7 +53,7 @@ pushed count values =
 
 exercise : ⊤ → String
 exercise _ = Task.scope λowner →
-    case Worker.open owner worker (List.drop [ 9, 4, 5 ] 1) Worker.options of
+    case Worker.open owner worker (List.drop [ 9, 4, 5 ] 1) (Worker.options ⊤) of
         Err _ →
             "open failed"
         Ok handle →

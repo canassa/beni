@@ -95,11 +95,11 @@ exercise : ⊤ → String
 exercise _ = Task.scope λowner →
     config = Branch (Leaf { label = "left", score = 2 }) (Leaf { label = "right", score = 3 })
     request = Leaf { label = "request", score = 7 }
-    case Worker.open owner stable config Worker.options of
+    case Worker.open owner stable config (Worker.options ⊤) of
         Err _ →
             "stable open failed"
         Ok stableHandle →
-            case Worker.open owner lists ⊤ Worker.options of
+            case Worker.open owner lists ⊤ (Worker.options ⊤) of
                 Err _ →
                     _ = Worker.close stableHandle
                     "list open failed"

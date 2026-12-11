@@ -27,7 +27,7 @@ type Msg
 
 exercise : ⊤ → String
 exercise _ = Task.scope λowner →
-    case Worker.open owner worker ⊤ { Worker.options | queuedBytes = 64 } of
+    case Worker.open owner worker ⊤ { Worker.options ⊤ | queuedBytes = 64 } of
         Err _ →
             "open failed"
         Ok handle →

@@ -811,10 +811,11 @@ fn namesOldPlatform(arena: std.mem.Allocator, kind: Kind, fixture: Fixture) !boo
 }
 
 /// Whether a build diagnostic golden names an old platform in its text: it
-/// tells a developer to build for `browser-tea` (F0 changes it), or names
-/// `Browser.Worker`, a module of `browser` (A9).
+/// tells a developer to build for `browser-tea` (F0 changes it).
+/// `Browser.Worker` is no longer one: since A9 it is a module of
+/// `browser-base` (`workers.md` §1, amended 2026-12-10).
 fn diagNamesOld(text: []const u8) bool {
-    return std.mem.indexOf(u8, text, "browser-tea") != null or std.mem.indexOf(u8, text, "Browser.Worker") != null;
+    return std.mem.indexOf(u8, text, "browser-tea") != null;
 }
 
 /// `tests/pending/`'s fixtures that name an old platform, appended by key:

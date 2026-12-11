@@ -1,0 +1,1 @@
+{"platform":true,"name":"worker-network-probe","platforms": ["browser-inline"],"reexports":["Browser","Browser.Worker","Cmd", "Sub", "Tea","Html","Http","WebSocket","Browser.Navigation"]}

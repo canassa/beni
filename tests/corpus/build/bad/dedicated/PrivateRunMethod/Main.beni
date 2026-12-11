@@ -3,6 +3,7 @@
 -- its type and those modules (#1755).
 import Browser
 import Browser.Worker as Worker
+import Tea
 
 
 worker : Worker.Program ⊤ ⊤ (Worker.Protocol ⊤ ⊤ ⊥ String ⊥ ⊥)
@@ -16,7 +17,7 @@ worker =
 
 main : Browser.Program
 main =
-    Browser.program
+    Tea.sandbox
         { init = λ⊤ → worker.run
         , update = λ_ model → model
         , view = λ_ → <main />

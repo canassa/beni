@@ -2,7 +2,8 @@
 
 A worker runs a beni program on its own thread, next to a page. The page sends it requests and
 gets replies. A long computation in a worker does not stop the page. `Browser.Worker` has the
-API, on the `browser` and `browser-tea` platforms. The worker is a dedicated worker: one page
+API. It is a module of `browser-base`, and the `browser-inline`, `browser` and `browser-tea`
+platforms give it to a program. The worker is a dedicated worker: one page
 owns it.
 
 You write no JavaScript and no script URL. `beni build` finds each worker program that the page
@@ -49,7 +50,7 @@ The functions of a `Context`:
 - `Worker.emit context event` sends an event to the page. See `worker-messages.md`.
 - `Worker.connection context` is `Nothing` in `init` and `start`, and `Just` an id in `handle`.
 
-```beni platform=browser
+```beni platform=browser-inline
 import Browser.Worker as Worker exposing (Context)
 import Task
 
@@ -99,7 +100,7 @@ isPrime n d = if d * d > n then True else if Int.mod n d == 0 then False else is
 -- Opens the worker in a scope, sends one request, and closes the worker when the scope ends.
 countTo : Int → String
 countTo n = Task.scope λowner →
-    case Worker.open owner primes 1000000 Worker.options of
+    case Worker.open owner primes 1000000 (Worker.options ⊤) of
         Err _ →
             "the worker did not start"
 
@@ -116,11 +117,12 @@ countTo n = Task.scope λowner →
 
 `Worker.open scope program config options` starts a worker and waits until `init` and `start`
 are done. It returns `Ok handle`, or `Err { reason, cleanup }`. The `scope` owns the worker: when
-the scope ends, the worker closes. Open it in a `Task.scope`, in a fiber that the page starts:
-`Task.start` in the `update` of `Browser.hosted`, or a command body on `browser-tea`.
+the scope ends, the worker closes. Open it in a `Task.scope`, in a command body: `Cmd.task`
+or `Cmd.perform` in the `update` of `Tea.element`. A command body runs as a fiber, so it can wait.
 
 `countTo`, in the example of *The program*, opens `primes`, sends one request, and closes the
-worker when its scope ends.
+worker when its scope ends. An `update` arm calls it from a command:
+`( "working", Cmd.task (λ⊤ → countTo 1000) Done )`.
 
 | Function | Does |
 |---|---|
@@ -208,7 +210,7 @@ worker that loops and never yields cannot answer, so its cleanup is not confirme
 call gives `Transport PeerUnresponsive`, or `close` returns `Unconfirmed`, call `Worker.abort` on
 the handle before the scope ends.
 
-```beni platform=browser
+```beni platform=browser-inline
 import Browser.Worker as Worker exposing (Handle, Ticket)
 import Task
 
@@ -294,4 +296,4 @@ or `Application`.
 cross, what code a worker can use, and Trusted Types.
 
 Sources: `docs/design/workers.md` §7, §8; `docs/design/workers-api.md` §1;
-`platforms/browser/Browser/Worker.beni`.
+`platforms/browser-base/Browser/Worker.beni`.

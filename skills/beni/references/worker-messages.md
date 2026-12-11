@@ -5,8 +5,9 @@ options of `Worker.open`, and what code a worker can use.
 
 ## Options
 
-`Worker.options` has the defaults. Change a field with a record update:
-`{ Worker.options | name = "primes", queuedRequests = 8 }`.
+`Worker.options ⊤` makes a new record with the defaults. Change a field with a record update:
+`{ Worker.options ⊤ | name = "primes", queuedRequests = 8 }`. `open` does not change the record
+that it gets.
 
 | Field | Default | Is |
 |---|---|---|
@@ -55,7 +56,7 @@ returns the same stream. Read it with `WorkerStream.next stream`, which waits:
 
 `WorkerStream.release chunk` does nothing. The event is a copy and you can keep it.
 
-```beni platform=browser
+```beni platform=browser-inline
 import Browser.Worker as Worker exposing (Handle)
 import Browser.WorkerStream as WorkerStream
 
@@ -97,7 +98,7 @@ A function, a `Task.Fiber`, a `Scope`, a worker's `Handle` or `Context`, and oth
 cannot cross. A protocol that contains one is the error `worker_message_not_serializable`. The
 message names the path of the field. The state never crosses, so this rule does not apply to it.
 
-```beni platform=browser refused=worker_message_not_serializable
+```beni platform=browser-base refused=worker_message_not_serializable
 import Browser.Worker as Worker
 import Task
 
@@ -117,7 +118,7 @@ runner = Worker.program { init = λ_ _ → Ok ⊤, start = λ_ _ → ⊤, handle
 
 launch : ⊤ → String
 launch _ = Task.scope λowner →
-    case Worker.open owner runner ⊤ Worker.options of
+    case Worker.open owner runner ⊤ (Worker.options ⊤) of
         Ok handle →
             _ = Worker.close handle
             "opened"
@@ -139,7 +140,7 @@ worker may read `location.href`, use `navigator` and request an animation frame.
 which is under `_workers/`, and not against the page. Write an absolute path, such as `/api/data`.
 `Browser.Navigation.currentUrl` gives the worker's script URL.
 
-```beni platform=browser
+```beni platform=browser-inline
 import Browser.Worker as Worker
 import Http
 import WebSocket
@@ -192,7 +193,7 @@ When the page's Content Security Policy requires Trusted Types, give `open` a po
   Else `Err InvalidPolicyName`.
 - `Worker.policy name` makes a policy: `Err TrustedTypesUnavailable` when the browser has no
   Trusted Types, `Err TrustedPolicyDenied` when the page's CSP does not allow the name.
-- Put it in the options: `{ Worker.options | policy = Just policy }`. `open` then makes the
+- Put it in the options: `{ Worker.options ⊤ | policy = Just policy }`. `open` then makes the
   worker's script URL with this policy. A default policy on the page is not used.
 - With no policy in the options, a default policy that beni did not make gives
   `ScriptPolicy (PolicyRefused reason)` from `open`.
@@ -200,7 +201,7 @@ When the page's Content Security Policy requires Trusted Types, give `open` a po
   Types*). Then the CSP needs to name only the worker's policy:
   `require-trusted-types-for 'script'; trusted-types beni-workers`.
 
-```beni platform=browser
+```beni platform=browser-inline
 import Browser.Worker as Worker exposing (Options)
 
 
@@ -217,8 +218,8 @@ trustedOptions _ =
                     Err problem
 
                 Ok policy →
-                    Ok { Worker.options | policy = Just policy }
+                    Ok { Worker.options ⊤ | policy = Just policy }
 ```
 
 Sources: `docs/design/workers.md` §4, §5, §6; `docs/design/workers-api.md` §1, §7;
-`platforms/browser/Browser/Worker.beni`, `platforms/browser/Browser/WorkerStream.beni`.
+`platforms/browser-base/Browser/Worker.beni`, `platforms/browser-base/Browser/WorkerStream.beni`.

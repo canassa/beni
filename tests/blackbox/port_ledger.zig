@@ -17,7 +17,9 @@
 //!   - `moved` with a target that is not a fixture of `browser-inline` that
 //!     exists: a `.beni` or a project in an `inline` directory of the item's
 //!     own kind (a page's, in `browser/inline/` or `browser/prerender/`, with its
-//!     `.expected` too), no `..` in the path;
+//!     `.expected` too), no `..` in the path — or the item itself, which
+//!     stays where it is, once the item names no old platform (a slice
+//!     re-based it, or moved what it named: A9's worker fixtures);
 //!   - `blocked` with a slice that does not move fixtures: one the plan does
 //!     not have, or `C0`, `D1`–`D3`, `E-inline`, `F1`–`F3`;
 //!   - `retired` with a reference that is not `<document> §<section>` of a
@@ -223,7 +225,13 @@ pub fn verify(arena: std.mem.Allocator, io: Io, in: Input) !usize {
             continue;
         }
         switch (status) {
-            .moved => if (try movedProblem(io, arena, in.parent, key, ref)) |why| {
+            .moved => if (std.mem.eql(u8, ref, key)) {
+                // Moved where it is: right only once it names no old platform.
+                for (in.items) |item| if (std.mem.eql(u8, item, key)) {
+                    problems += report(in, number, "`{s}` is `moved` to itself, but it still names `browser` or `browser-tea`: re-base it, or name a browser-inline target", .{key});
+                    break;
+                };
+            } else if (try movedProblem(io, arena, in.parent, key, ref)) |why| {
                 problems += report(in, number, "`{s}`: the `moved` target `{s}` {s}", .{ key, ref, why });
             },
             .blocked => if (!ids.contains(ref)) {

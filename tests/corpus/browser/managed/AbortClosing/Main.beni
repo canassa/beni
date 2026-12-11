@@ -18,7 +18,7 @@ type Msg
 
 exercise : Hosted.Outlet Msg → String
 exercise outlet = Task.scope λowned →
-    case Worker.open owned worker ⊤ Worker.options of
+    case Worker.open owned worker ⊤ (Worker.options ⊤) of
         Err _ →
             "open failed"
         Ok handle →
@@ -30,7 +30,7 @@ exercise outlet = Task.scope λowned →
             aborted = Worker.abort handle
             observed = Task.join closing
             other = Task.openRoot ⊤
-            second = Worker.open other worker ⊤ Worker.options
+            second = Worker.open other worker ⊤ (Worker.options ⊤)
             ownerClosed =
                 case second of
                     Err _ →
