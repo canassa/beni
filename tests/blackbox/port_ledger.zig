@@ -226,7 +226,12 @@ pub fn verify(arena: std.mem.Allocator, io: Io, in: Input) !usize {
         }
         switch (status) {
             .moved => if (std.mem.eql(u8, ref, key)) {
-                // Moved where it is: right only once it names no old platform.
+                // Moved where it is: right only for an item that is there
+                // and names no old platform.
+                if (gone) {
+                    problems += report(in, number, "`{s}` is `moved` to itself, but it names nothing under {s}: say where it went", .{ key, in.parent });
+                    continue;
+                }
                 for (in.items) |item| if (std.mem.eql(u8, item, key)) {
                     problems += report(in, number, "`{s}` is `moved` to itself, but it still names `browser` or `browser-tea`: re-base it, or name a browser-inline target", .{key});
                     break;

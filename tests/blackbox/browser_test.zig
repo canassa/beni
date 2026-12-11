@@ -539,6 +539,11 @@ test "the port ledger fails the walk on every line and every item that breaks it
     const itself = try walker(&w);
     try expectExit(1, itself);
     try expectReported(itself, "corpus/browser/ported.txt:1: `corpus/browser/tea/Hello` is `moved` to itself, but it still names `browser` or `browser-tea`");
+    // And only for an item that is there.
+    try w.write("corpus/browser/ported.txt", "corpus/browser/tea/Hello | passes | blocked C1\ncorpus/emit/inline/Gone | passes | moved corpus/emit/inline/Gone\n");
+    const vanished = try walker(&w);
+    try expectExit(1, vanished);
+    try expectReported(vanished, "corpus/browser/ported.txt:2: `corpus/emit/inline/Gone` is `moved` to itself, but it names nothing");
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY SIDE EFFECTS                     │

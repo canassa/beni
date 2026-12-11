@@ -92,7 +92,7 @@ the `entryKinds` row that registers `Browser.Worker.program`, are modules and a
 manifest row of the capability base, `platforms/browser-base/`, not of `browser`.
 A module lives in one package of a chain (`boundary.md` §9.1), so they exist
 once; the chain reads `entryKinds` from every layer, so the row serves each
-platform above the base. `browser`, `browser-tea` (through `browser`) and
+platform above the base. `browser`, `browser-tea` and
 `browser-inline` list `Browser.Worker` and `Browser.WorkerStream` in
 `"reexports"`; the runtime and the wire stay private to the base. A
 `browser-inline` program starts a worker from a command body

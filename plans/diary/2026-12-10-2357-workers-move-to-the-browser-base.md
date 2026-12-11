@@ -4,7 +4,7 @@
 
 - Moved `Browser.Worker`, `Browser.WorkerStream`, `Browser.WorkerRuntime`, `Browser.WorkerWire`
   and the `entryKinds` row from `platforms/browser/` to `platforms/browser-base/`. `browser` and
-  `browser-inline` re-export the two public modules; `browser-tea` gets them through `browser`.
+  `browser-inline` re-export the two public modules; `browser-tea` lists them as it did.
   Spec first: dated amendments of `workers.md` §1, `workers-api.md` §1 and
   `browser-capability-base.md` §3.
 - `Worker.options` is now `Worker.options ⊤`. On `browser-inline` records are written in place,
