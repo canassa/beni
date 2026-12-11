@@ -212,11 +212,7 @@ pub const Built = struct {
     /// Whether `let_def` `def` holds a markup value rather than naming its
     /// root (`Input.markup_value_lets`).
     pub fn valueLet(b: *const Built, def: u32) bool {
-        return std.sort.binarySearch(u32, b.value_lets, def, struct {
-            fn order(key: u32, item: u32) std.math.Order {
-                return std.math.order(key, item);
-            }
-        }.order) != null;
+        return containsSorted(b.value_lets, def);
     }
 
     /// The root a `let_def` was moved into, if any.
@@ -243,6 +239,15 @@ pub const Built = struct {
         return null;
     }
 };
+
+/// Whether ascending `items` holds `x`.
+fn containsSorted(items: []const u32, x: u32) bool {
+    return std.sort.binarySearch(u32, items, x, struct {
+        fn order(key: u32, item: u32) std.math.Order {
+            return std.math.order(key, item);
+        }
+    }.order) != null;
+}
 
 /// The tree of a module with no markup root, which the program hook is
 /// handed where a module calls a program constructor and writes no markup
@@ -468,46 +473,53 @@ const Builder = struct {
             if (!d.kind.isValue()) continue;
             const start = d.inst_start.int();
             const locals = bir_.declLocals(d);
-            for (locals, 0..) |local, li| {
+            // Per local: a `let` of markup written in place (1), and one
+            // that code reads (2); 0 for every other local.
+            const state = try b.arena.alloc(u8, locals.len);
+            @memset(state, 0);
+            var any = false;
+            for (locals, state) |local, *st| {
                 if (local.kind != .let) continue;
                 const def = local.inst.int();
                 if (def < start or def >= d.inst_end.int() or tags[def] != .let_def) continue;
                 const payload = bir_.extraData(@fromBackingInt(@intCast(datas[def].lhs)), Bir.LetDef);
                 if (payload.params_end != payload.params_start) continue;
                 if (tags[datas[def].rhs] != .markup) continue;
-                const parents = try b.parentsOf(index);
-                const valued = for (start..d.inst_end.int()) |i| {
-                    if (tags[i] != .local or datas[i].lhs != li) continue;
-                    // Up through the results of branches and `let` bodies to
-                    // what takes the value: markup (a hole), or nothing (the
-                    // declaration's result) shows it; anything else is code.
-                    var cur: u32 = @intCast(i);
-                    const shown = while (true) {
-                        const at = parents[cur - start];
-                        if (at.inst == none) break true;
-                        switch (tags[at.inst]) {
-                            .markup => break true,
-                            .branch => if (at.pos != 1) break false,
-                            .case => if (at.pos == 0) break false,
-                            .let => if (datas[at.inst].rhs != cur) break false,
-                            else => break false,
-                        }
-                        cur = at.inst;
-                    };
-                    if (!shown) break true;
-                } else false;
-                if (valued) try b.value_lets.append(b.arena, def);
+                st.* = 1;
+                any = true;
             }
+            if (!any) continue;
+            // One pass over the declaration's reads.
+            const parents = try b.parentsOf(index);
+            for (start..d.inst_end.int()) |i| {
+                if (tags[i] != .local) continue;
+                const li = datas[i].lhs;
+                if (li >= state.len or state[li] != 1) continue;
+                // Up through the results of branches and `let` bodies to
+                // what takes the value: markup (a hole), or nothing (the
+                // declaration's result) shows it; anything else is code.
+                var cur: u32 = @intCast(i);
+                const shown = while (true) {
+                    const at = parents[cur - start];
+                    if (at.inst == none) break true;
+                    switch (tags[at.inst]) {
+                        .markup => break true,
+                        .branch => if (at.pos != 1) break false,
+                        .case => if (at.pos == 0) break false,
+                        .let => if (datas[at.inst].rhs != cur) break false,
+                        else => break false,
+                    }
+                    cur = at.inst;
+                };
+                if (!shown) state[li] = 2;
+            }
+            for (locals, state) |local, st| if (st == 2) try b.value_lets.append(b.arena, local.inst.int());
         }
         std.mem.sort(u32, b.value_lets.items, {}, std.sort.asc(u32));
     }
 
     fn isValueLet(b: *const Builder, def: u32) bool {
-        return std.sort.binarySearch(u32, b.value_lets.items, def, struct {
-            fn order(key: u32, item: u32) std.math.Order {
-                return std.math.order(key, item);
-            }
-        }.order) != null;
+        return containsSorted(b.value_lets.items, def);
     }
 
     fn rootIndexOf(b: *const Builder, inst: u32) ?u32 {
