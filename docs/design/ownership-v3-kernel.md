@@ -1458,7 +1458,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      whose latest version differs between arms is their join, each in its arm (§13 item 6,
      `joinCells`), as after the frame's own `case`. *Amended 2026-12-11 (#2961): before, each arm
      started from the versions the arm before it left, so a later arm read what an earlier one
-     renewed, which no run of it holds.* The call is applied so where the arms answer constructors that tell them
+     renewed, which no run of it holds.* *Amended again 2026-12-11 (#2964):* and from the marks of
+     shared handles before the call, which after it are the union of the arms' (§13 item 6, *A
+     share is of the arm it is in*). The call is applied so where the arms answer constructors that tell them
      apart, or where the argument the arms match is the answer of such a call. Then that answer
      carries, for each arm a run can take, its context and the constructor it answers
      (`ctor_facts`, the answer's value itself: a constructor is never written in place). A later
@@ -4215,6 +4217,26 @@ contents of a cell are locations, and that a call can change what a location of 
    it is live on every way, where a copy put it in the context of an arm of the old join: the reading
    is as pessimistic or more. The reading of a join of versions at a path is made once in a frame
    (`reroot_memo`, §8).
+   *Amended 2026-12-11 (#2964).* **A share is of the arm it is in.** The mark that a handle is
+   shared (item 8, `cell_shared`) is state of the cells as their versions are, and it starts each
+   arm as they do: a share an arm makes is taken off where the next arm starts (`takeShares`), and
+   after the arms the marks are the union of every arm's (`putShares`), beside the join of the
+   versions. So in an arm that made no share, a renewal of the cell is followed (item 5) and the
+   version names what the arm stored; after the `case` the join holds `outside` in the context of
+   each arm that shared, and a later renewal is one of an argument the frame does not follow, as
+   before. The same holds for the arms of a callee that a caller applies (`applyArms`, §6 rule 7,
+   *What a caller does with them*), and for a part that may not run (`alwaysRuns`), whose marks
+   stay since its join holds the shared version. Where the walk runs code on the versions before a
+   call and then goes on from the versions after it (`runEnd`, item 12), a share the runs made is
+   made again on the versions after (`reshare`): another holder that got the handle holds it on
+   every way on. Before, the mark was frame-wide while the versions were restored for each arm:
+   where arm 0 offered the `Ref` to a queue and arm 1 did `Ref.set r l2` and then `List.push
+   (Ref.get r) 9`, the mark made the store no version, arm 1 read the contents before the `case`,
+   with no `outside`, and the push wrote `l2` in place, read after (CR34's `case.live`); a callee
+   of the same shape published that its answer was the old contents. The other choice, reading a
+   renewal of a marked cell in an arm as the contents plus `outside`, is sound too and loses more:
+   every write in the arm that did not share would be refused. `run/CellSharedInSiblingArm` and its
+   live twins, `browser/inline/CellSharedInSiblingArm` and its live twin.
 7. **What a call leaves in a renewed parameter's cells is read where the frame answers**
    (`noteReturnCells`, `cellReads`), at every return point, each early return and the end: the caller
    reads it after the call, as it reads the answer. So a body that stores a value in its parameter's
@@ -4238,6 +4260,8 @@ contents of a cell are locations, and that a call can change what a location of 
    callee's walk read as apart (`cellsApart`, the apart-arguments rule of §4.4). A share makes a version,
    whose runs are atoms of the frame, so it is noted where it is found and made at the next reading of
    a cell (`flushShare`). A handle whose contents have no location (`Fiber ⊤`) has nothing to share.
+   "From then on" is on the way the share is on: an arm of a `case` starts from the marks before
+   it, as from the versions (item 6, *A share is of the arm it is in*).
    *Amended 2026-12-08 (#2835).* **A handle held below a location of no handle.** A closure reads the
    handle it captured where it runs, not the contents the handle held where the closure was made. So a
    root that holds a handle at a location that is no handle of its own (a closure's location, a type

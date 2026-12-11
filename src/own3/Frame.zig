@@ -846,6 +846,10 @@ cover_index: std.AutoHashMapUnmanaged([2]u32, *const CoverIndex) = .empty,
 cell_roots: std.ArrayList(u32) = .empty,
 /// The handles with another holder, by the tracked root and its entry.
 cell_shared: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
+/// Each key of `cell_shared`, `(root, entry, point)`, in the order it was
+/// put there: the shares an arm made are those after its start, taken off
+/// where the next arm starts (`takeShares`, kernel §13 item 6).
+shared_log: std.ArrayList([3]u32) = .empty,
 /// Per layout, by its number: for each entry, whether it is in a cell's
 /// contents (`innerOf`), once made.
 cell_inner: std.ArrayList(?[]const bool) = .empty,
@@ -1878,7 +1882,7 @@ fn atomsShare(f: *const Frame, x: Atom, y: Atom, comptime charged: bool) bool {
 /// which runs no check, counts for building it.
 const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize };
 
-const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
+const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "shared_log", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -8201,6 +8205,12 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     const cells0 = try f.saveCells();
     var arm_cells: std.ArrayList([]const [2]u32) = .empty;
     defer arm_cells.deinit(f.gpa);
+    // The marks of shared handles, as the versions: each arm starts from
+    // those before the `case`, and after it they are every arm's (kernel
+    // §13 item 6, *A share is of the arm it is in*).
+    const shares0 = f.shared_log.items.len;
+    var arm_shares: std.ArrayList([3]u32) = .empty;
+    defer arm_shares.deinit(f.gpa);
     for (branches, 0..) |br, k| {
         // A walk of one arm of the body (kernel §6 rule 7, *A callee's
         // arms*, `Check.Mod.publishArms`): the runs through that arm.
@@ -8217,9 +8227,12 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
             try f.flushShare();
             try arm_cells.append(f.gpa, (try f.saveCells()).?);
         }
+        try f.flushShare();
+        try f.takeShares(shares0, &arm_shares);
         f.cur_ctx = saved;
     }
     if (cells0 != null and arm_cells.items.len != 0) try f.joinCells(arm_cells.items, ctxs.items);
+    try f.putShares(arm_shares.items);
     // The `case` that answers the body, in no arm of another: its arms are
     // the body's paths (kernel §13 item 13).
     if (tail and top and !f.path_met) {
@@ -9992,6 +10005,7 @@ fn shareHeld(f: *Frame, root: u32, only: ?[]const u32, point: u32) Error!void {
 fn shareCell(f: *Frame, o: u32, e: u32, point: u32) Error!void {
     const got = try f.cell_shared.getOrPut(f.gpa, .{ o, e });
     if (got.found_existing) return;
+    try f.shared_log.append(f.gpa, .{ o, e, point });
     const r = f.roots.items[o];
     const cur = f.latestOf(o) orelse try f.rootVal(o);
     var ks: std.ArrayList(u32) = .empty;
@@ -11016,6 +11030,41 @@ fn restoreCells(f: *Frame, saved: []const [2]u32) Error!void {
     }
 }
 
+/// The marks of shared handles made since the log held `mark0` of them,
+/// taken off the frame and kept in `into` (kernel §13 item 6, *A share is
+/// of the arm it is in*): the next arm starts from the marks before the
+/// `case`, as from its versions.
+fn takeShares(f: *Frame, mark0: usize, into: *std.ArrayList([3]u32)) Error!void {
+    for (f.shared_log.items[mark0..]) |x| {
+        _ = f.cell_shared.remove(.{ x[0], x[1] });
+        try into.append(f.gpa, x);
+    }
+    _ = f.charge(f.shared_log.items.len - mark0);
+    f.shared_log.shrinkRetainingCapacity(mark0);
+}
+
+/// After the arms: the marks are the union of every arm's, beside the join
+/// of their versions, which holds each shared version in its arm.
+fn putShares(f: *Frame, xs: []const [3]u32) Error!void {
+    _ = f.charge(xs.len);
+    for (xs) |x| {
+        const got = try f.cell_shared.getOrPut(f.gpa, .{ x[0], x[1] });
+        if (!got.found_existing) try f.shared_log.append(f.gpa, x);
+    }
+}
+
+/// The shares made since the log held `mark0` of them, on versions that a
+/// restore took away (`runEnd`): made again on the versions now, since the
+/// other holder holds the handle on every way on (kernel §13 item 6).
+fn reshare(f: *Frame, mark0: usize) Error!void {
+    if (f.shared_log.items.len == mark0) return;
+    var xs: std.ArrayList([3]u32) = .empty;
+    defer xs.deinit(f.gpa);
+    try f.takeShares(mark0, &xs);
+    for (xs.items) |x| try f.shareCell(x[0], x[1], x[2]);
+    try f.flushShare();
+}
+
 /// The value of tracked root `o`'s latest version, or null when a call renewed none.
 fn latestOf(f: *const Frame, o: u32) ?Val {
     const l = f.roots.items[o].latest;
@@ -11148,11 +11197,16 @@ fn runEnd(f: *Frame, inst: u32, r: Run, ops: []const Val, c: ?*const Contract) E
         // runs renew is no version after it: the runs below, on the version
         // after the call, keep the old contents beside their renewal
         // (`maybe`).
+        const shares0 = f.shared_log.items.len;
         try f.restoreCells(before);
         for (first, 0..) |*x, i| x.* = i >= r.writers;
         try f.runWritersFix(inst, ops, followed, first);
         try f.flushShare();
         try f.restoreCells(after);
+        // A share these runs made was made on the versions before: the
+        // other holder holds the handle after the call too (kernel §13 item
+        // 6, *A share is of the arm it is in*).
+        try f.reshare(shares0);
     }
     // On the version after the call: each writer made in it, each other one
     // whose cell code run within the call renewed, and each one again where
@@ -13212,6 +13266,10 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     const cells0 = try f.saveCells();
     var arm_cells: std.ArrayList([]const [2]u32) = .empty;
     defer arm_cells.deinit(f.gpa);
+    // The marks of shared handles, as the versions (`caseOf`).
+    const shares0 = f.shared_log.items.len;
+    var arm_shares: std.ArrayList([3]u32) = .empty;
+    defer arm_shares.deinit(f.gpa);
     for (0..n) |k| {
         var parent = f.cur_ctx;
         if (facts) |fs| {
@@ -13245,6 +13303,8 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
             try f.flushShare();
             try arm_cells.append(f.gpa, (try f.saveCells()).?);
         }
+        try f.flushShare();
+        try f.takeShares(shares0, &arm_shares);
         f.cur_ctx = saved;
         try ctxs.append(f.gpa, ctx);
         try out.append(f.gpa, .{ ctx, c.arm_ans[k] });
@@ -13253,6 +13313,7 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     // applied as one.
     if (results.items.len == 0) return null;
     if (cells0 != null) try f.joinCells(arm_cells.items, ctxs.items);
+    try f.putShares(arm_shares.items);
     const v = try f.joinVal(place, results.items, ctxs.items);
     // The facts live as long as the frame, in the walk's arena, as its
     // other tables do (`Check.walkDecl`).
