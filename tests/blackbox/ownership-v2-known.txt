@@ -9485,3 +9485,4 @@ tests/corpus/browser/reference/DuplicateKeys.beni DuplicateKeys 89:5 #0 :: entry
 tests/corpus/browser/reference/KeyedMoves.beni KeyedMoves 86:5 #0 :: entry KeyedMoves.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none (the same source as its browser/inline/ page)
 tests/corpus/browser/reference/RekeyNaN.beni RekeyNaN 55:5 #0 :: entry RekeyNaN.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none (the same source as its browser/inline/ page)
 tests/corpus/browser/reference/KeyedRows.beni KeyedRows 64:8 #0 :: entry KeyedRows.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/RawRows Main 49:5 #0 :: entry Main.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none

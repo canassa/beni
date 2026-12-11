@@ -1613,6 +1613,141 @@ pub foreignTemplate : String → V
 foreignTemplate html = Js.get (forTemplate html) "firstChild"
 
 
+-- ---- Templates under Trusted Types (`browser-inline.md` §8.2, amended
+-- 2026-12-11) --------------------------------------------------------------
+
+--| `(desc, ns)`: a fragment of the nodes `desc` describes, built by DOM
+--| calls, for a build whose project says `"trustedTypes": true`, where an
+--| ordinary build parses HTML: a string is a text node, `0` an empty
+--| comment, and `[name, attributes, …children]` an element, its attributes
+--| `0` or `[name, value, …]`, a name `[namespace, name]` for one the parser
+--| puts in a namespace (`backend.md` §15.3's descriptor). `ns` is the
+--| namespace of the top nodes, null for HTML's.
+pub built : V, V → V
+built desc ns =
+    document = Js.global "document"
+    fragment = Js.call document "createDocumentFragment" []
+    buildAll document fragment desc 0 ns
+    fragment
+
+
+--| `(desc, ns)`: `built`'s first node, where `forTemplate` and
+--| `foreignTemplate` parse a template.
+pub builtNode : V, V → V
+builtNode desc ns = Js.get (built desc ns) "firstChild"
+
+
+--| `(holder)`: `valueClone` for a block kind whose template is built:
+--| `{ h, w }`, `h` its descriptor and `w` its namespace.
+pub builtClone : V → V
+builtClone holder =
+    held = Js.get holder "t"
+    template =
+        if Js.isUndefined held then
+            t = builtNode (Js.get holder "h") (Js.get holder "w")
+            Js.set holder "t" t
+            t
+        else
+            held
+    Js.call template "cloneNode" [ Js.from True ]
+
+
+--| `(holder)`: `fragmentClone` for a block kind of several nodes whose
+--| template is built.
+pub builtFragmentClone : V → V
+builtFragmentClone holder =
+    held = Js.get holder "t"
+    template =
+        if Js.isUndefined held then
+            t = built (Js.get holder "h") (Js.get holder "w")
+            Js.set holder "t" t
+            t
+        else
+            held
+    Js.call template "cloneNode" [ Js.from True ]
+
+
+-- Append the nodes `list` describes from index `at` on to `parent`, each
+-- in the namespace `ns` (null: HTML's) unless it opens its own.
+buildAll : V, V, V, Int, V → ⊤
+buildAll document parent list at ns =
+    if at < Js.to (Js.get list "length") then
+        _ = Js.call parent "appendChild" [ buildOne document (Js.at list at) ns ]
+        buildAll document parent list (at + 1) ns
+
+
+-- One node: the parser's namespaces — `svg` opens SVG's and `math`
+-- MathML's, and the children of an integration point are HTML again.
+buildOne : V, V, V → V
+buildOne document d ns =
+    if Js.typeIs d "string" then
+        Js.call document "createTextNode" [ d ]
+    else if Js.typeIs d "number" then
+        Js.call document "createComment" [ Js.from "" ]
+    else
+        name : String
+        name = Js.to (Js.at d 0)
+        space =
+            if name == "svg" then
+                Js.from "http://www.w3.org/2000/svg"
+            else if name == "math" then
+                Js.from "http://www.w3.org/1998/Math/MathML"
+            else
+                ns
+        el =
+            if Js.isNull space then
+                Js.call document "createElement" [ Js.from name ]
+            else
+                Js.call document "createElementNS" [ space, Js.from name ]
+        attributes = Js.at d 1
+        if not (Js.typeIs attributes "number") then
+            buildAttributes el attributes 0
+        inner =
+            if
+                name == "foreignObject"
+                    || name == "desc"
+                    || name == "title"
+                    || name == "mi"
+                    || name == "mo"
+                    || name == "mn"
+                    || name == "ms"
+                    || name == "mtext"
+            then
+                Js.null
+            else
+                space
+        buildAll document el d 2 inner
+        el
+
+
+-- Set the attributes `[name, value, …]` from index `at` on: a name
+-- `[namespace, name]` in that namespace, as the parser sets it.
+buildAttributes : V, V, Int → ⊤
+buildAttributes el list at =
+    if at < Js.to (Js.get list "length") then
+        name = Js.at list at
+        value = Js.at list (at + 1)
+        if Js.typeIs name "string" then
+            _ = Js.call el "setAttribute" [ name, value ]
+            ⊤
+        else
+            _ = Js.call el "setAttributeNS" [ Js.at name 0, Js.at name 1, value ]
+            ⊤
+        buildAttributes el list (at + 2)
+
+
+--| `(node, markup)`: a `raw` attribute's value written as the element's
+--| content, parsed as markup, unescaped (`browser-inline.md` §8.2, amended
+--| 2026-12-11, *raw HTML*), when it differs from the value this binding
+--| last wrote, kept on the node as `$h`: never compared with the DOM, whose
+--| serialisation of the markup is not the text.
+pub rawHtml : V, V → ⊤
+rawHtml node markup =
+    if not (Js.same (Js.get node "$h") markup) then
+        Js.set node "$h" markup
+        Js.set node "innerHTML" markup
+
+
 --| `(parent, end, list, key, make, set)`: the rows of a `For`, children of
 --| `parent` before `end` (null: its last children), made to agree with `list` (`browser-inline.md` §9, amended
 --| 2026-11-23). An item's key is its position when `key` is undefined, the
@@ -2205,14 +2340,40 @@ replace s from to = Js.call s "replaceAll" [ Js.from from, Js.from to ]
 --| in a development build, and is taken out and mounted fresh in a release
 --| build. What undoes the mount, the top element's removal, is registered.
 pub take : V, V, V, V → V
-take at html arms tags =
+take at html arms tags = takeBy parsedInto at html arms tags
+
+
+--| `(root, desc, arms, tags)`: `take` under Trusted Types
+--| (`browser-inline.md` §8.2, amended 2026-12-11): the unit's nodes are
+--| `built` from `desc` where `take` parses its string.
+pub takeBuilt : V, V, V, V → V
+takeBuilt at desc arms tags = takeBy builtInto at desc arms tags
+
+
+-- The unit's string parsed at the end of `parent`.
+parsedInto : V, V → ⊤
+parsedInto parent html =
+    _ = Js.call parent "insertAdjacentHTML" [ Js.from "beforeend", html ]
+    ⊤
+
+
+-- The unit's nodes built at the end of `parent`, by DOM calls.
+builtInto : V, V → ⊤
+builtInto parent desc =
+    _ = Js.call parent "appendChild" [ built desc Js.null ]
+    ⊤
+
+
+-- `take`, the unit's nodes made by `unitInto` at the end of a parent.
+takeBy : (V, V → ⊤), V, V, V, V → V
+takeBy unitInto at html arms tags =
     unit = Js.call (Js.global "document") "querySelector" [ Js.from "[data-beni]" ]
 
     adopted =
         if Js.isNull unit then
             Js.null
         else if Js.same (Js.get unit "parentNode") at then
-            adopt at unit html arms tags
+            adopt unitInto at unit html arms tags
         else
             if Js.development ⊤ then
                 id : String
@@ -2227,7 +2388,7 @@ take at html arms tags =
             if not (Js.isNull unit) then
                 _ = Js.call unit "remove" []
                 ⊤
-            _ = Js.call at "insertAdjacentHTML" [ Js.from "beforeend", html ]
+            unitInto at html
             tableOf (Js.get at "lastChild")
         else
             _ = Js.call unit "removeAttribute" [ Js.from "data-beni" ]
@@ -2248,8 +2409,8 @@ tableOf top =
 
 -- The table of the page's unit, or null when the page is not what the
 -- program makes there (`prerender.md` §6.4).
-adopt : V, V, V, V, V → V
-adopt at unit html arms tags =
+adopt : (V, V → ⊤), V, V, V, V, V → V
+adopt unitInto at unit html arms tags =
     page = Js.call unit "querySelectorAll" [ Js.from "*" ]
     table = Js.array [ unit ]
     taken = Js.ref 0
@@ -2268,6 +2429,7 @@ adopt at unit html arms tags =
                 (Js.call (Js.global "document") "createTreeWalker" [ unit, Js.from 128 ])
                 { at = at
                 , html = html
+                , unitInto = unitInto
                 , arms = arms
                 , table = table
                 , page = page
@@ -2310,6 +2472,7 @@ adopt at unit html arms tags =
 type alias Walk =
     at : V
     html : V
+    unitInto : V, V → ⊤
     arms : V
     table : V
     page : V
@@ -2385,7 +2548,8 @@ madeOf : Walk → V
 madeOf w =
     if Js.isNull (Js.read w.made) then
         holder = Js.call w.at "cloneNode" [ Js.from False ]
-        _ = Js.call holder "insertAdjacentHTML" [ Js.from "beforeend", w.html ]
+        unitInto = w.unitInto
+        unitInto holder w.html
         Js.write w.made (Js.call (Js.get holder "lastChild") "querySelectorAll" [ Js.from "*" ])
     Js.read w.made
 

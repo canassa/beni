@@ -1,0 +1,102 @@
+-- load
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <ul>
+      <li class="row">
+        <input id="a" .value="">
+      </li>
+    </ul>
+    <!---->
+  </main>
+</body>
+-- input #a "kept"
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <ul>
+      <li class="row">
+        <input id="a" .value="kept">
+      </li>
+    </ul>
+    <!---->
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <ul>
+      <li class="row">
+        <input id="a" .value="kept">
+      </li>
+      <li class="row">
+        <b>"1"</b>
+      </li>
+    </ul>
+    <!---->
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <ul>
+      <li class="row">
+        <input id="a" .value="kept">
+      </li>
+      <li class="row">
+        <b>"1"</b>
+      </li>
+    </ul>
+    <p id="note">
+      <i>"on"</i>
+      " & 2"
+    </p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <ul>
+      <li class="row">
+        <input id="a" .value="kept">
+      </li>
+      <li class="row">
+        <b>"1"</b>
+      </li>
+      <li class="row">
+        <b>"2"</b>
+      </li>
+    </ul>
+    <p id="note">
+      <i>"on"</i>
+      " & 3"
+    </p>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <ul>
+      <li class="row">
+        <input id="a" .value="kept">
+      </li>
+      <li class="row">
+        <b>"1"</b>
+      </li>
+      <li class="row">
+        <b>"2"</b>
+      </li>
+    </ul>
+    <!---->
+  </main>
+</body>

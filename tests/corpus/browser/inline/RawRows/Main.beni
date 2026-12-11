@@ -1,0 +1,50 @@
+-- A `raw` attribute in a `For`'s row and in a branch's arm
+-- (browser-inline.md §8.2, amended 2026-12-11, *raw HTML*): each row's
+-- `set` runs its write, which writes the content only when the value
+-- differs from the one it last wrote, so the input inside the first row
+-- keeps what was typed in it when a row is added and when the arm flips;
+-- the arm's content is written when it is shown and again when it changes.
+import Html exposing (Html)
+import Raw
+import Tea
+
+
+type Msg
+    = Add
+    | Flip
+
+
+type alias Model =
+    items : List String
+    on : Bool
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model
+                | items = List.push model.items "<b>${String.fromInt (List.length model.items)}</b>"
+            }
+        Flip →
+            { model | on = not model.on }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="add" onClick={Add}>add</button>
+        <button id="flip" onClick={Flip}>flip</button>
+        <ul><For each={model.items}>{λs → Raw.item s}</For></ul>
+        {if model.on then
+            Raw.note "<i>on</i> &amp; ${String.fromInt (List.length model.items)}"
+         else
+            <></>
+        }
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { items = [ "<input id=a>" ], on = False }, update = update, view = view }
