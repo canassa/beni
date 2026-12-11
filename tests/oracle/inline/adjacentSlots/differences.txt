@@ -1,0 +1,6 @@
+- 0 "<div><header><span>static</span><!><!>" firstChild firstChild.firstChild.nextSibling firstChild.firstChild.nextSibling.nextSibling  # dom-expressions marks each slot with a `<!>`
+- 0 "<div><span>static</span><!><!>" firstChild.nextSibling firstChild.nextSibling.nextSibling  # dom-expressions marks each slot with a `<!>`
+- 0 "<div><span>static</span><!><!>" firstChild.nextSibling firstChild.nextSibling.nextSibling  # dom-expressions marks each slot with a `<!>`
++ 0 "<div><header><span>static</span><!>" firstChild firstChild.firstChild.nextSibling  # a value hole stands before an empty comment of its own, the last one at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): one comment fewer than dom-expressions, which marks every slot
++ 0 "<div><span>static</span><!>" firstChild.nextSibling  # a value hole stands before an empty comment of its own, the last one at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): one comment fewer than dom-expressions, which marks every slot
++ 0 "<div><span>static</span><!>" firstChild.nextSibling  # a value hole stands before an empty comment of its own, the last one at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): one comment fewer than dom-expressions, which marks every slot

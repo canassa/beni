@@ -1,0 +1,21 @@
+-- The fixture's `firstComponent`, written as a program's `view`: on
+-- `browser-inline` a component in markup held as a value is a limit of
+-- the compiler (`docs/design/browser-inline.md` §8.2, *A markup value at
+-- run time*, what stays refused), and a `view` writes it in place.
+import Component
+import Html exposing (Html)
+import Tea
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → 0
+        , update = λ_ m → m
+        , view =
+            λ_ →
+                <>
+                    <Component />
+                    <div />
+                </>
+        }

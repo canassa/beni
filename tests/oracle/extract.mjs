@@ -1,10 +1,12 @@
 // The differential oracle for the `dom` lowering (docs/design/backend.md
-// §15.10): the template strings and walks dom-expressions' compiler emits
-// for its own client fixtures, against the ones beni emits for the same
-// markup written in beni.
+// §15.10) and the `inline` lowering of `browser-inline`
+// (docs/design/browser-inline.md §8.2): the template strings and walks
+// dom-expressions' compiler emits for its own client fixtures, against the
+// ones beni emits for the same markup written in beni.
 //
 //   node extract.mjs refresh <fixtures> <oracle>
-//       Re-extract every `<oracle>/<fixture>/expected.txt` from
+//       Re-extract every `<oracle>/<fixture>/expected.txt` (run it for
+//       `tests/oracle/dom` and `tests/oracle/inline`) from
 //       `<fixtures>/<fixture>/output.js` (dom-expressions'
 //       `packages/babel-plugin-jsx/test/__dom_fixtures__`), and write
 //       `<oracle>/extracted-from.txt`, the SHA-256 of each `output.js` read. Run by hand
@@ -21,6 +23,9 @@
 //       and dom-expressions does not, each followed by `  # <reason>` —
 //       and every listed difference must still occur. Exit 1 with the
 //       unlisted and the stale ones otherwise.
+//   node extract.mjs check-inline <oracle>/<fixture> (<module.mjs>… | -)
+//       The same, for the modules the `inline` lowering emitted, read as the
+//       section on that lowering below says.
 //
 // An entry is one clone of a template: the template's flag and string, and
 // the walk to each node the code uses — a path of `firstChild` and
@@ -132,6 +137,174 @@ function beni(code) {
     .sort();
 }
 
+// ---- The `inline` lowering (docs/design/browser-inline.md §8.2) ----------
+//
+// `browser-inline` writes each unit of markup as one HTML string: a block
+// kind's template (`{ h: "…" }`, cloned by `valueClone`, `foreignClone` or
+// `fragmentClone`), the page's string a `view` puts in its mount with
+// `insertAdjacentHTML`, or a `view` of several top nodes parsed by
+// `fragmentTemplate`. It reaches a node by its index in the unit's
+// `querySelectorAll("*")`, `E[n]`, or by a path of `firstChild` and
+// `childNodes[i]` (§8.2, *Elements by document order*). So the string is
+// parsed here, with the HTML standard's parser (parse5, the one the gates
+// check pages with), and every node the code uses is printed as the path of
+// `firstChild` and `nextSibling` steps from the unit's node that
+// dom-expressions would write: the two compilers' entries are then the same
+// lines when they make the same template and use the same nodes. The unit's
+// own node — the clone, the instance's `n` and `l` — is not a walk, as
+// dom-expressions' `_el$` is not.
+//
+// A template parsed alone whose top element is SVG's (`foreignClone`, or a
+// wrapped `fragmentTemplate`) is flag 2, dom-expressions' flag for the same
+// wrapping; every other unit is flag 0. Code this reader does not know —
+// another way to parse or clone a template — fails the check rather than
+// being skipped, so a new shape of the lowering cannot leave the oracle.
+
+const { parseFragment } = await import(new URL("../browser/parse5.mjs", import.meta.url).href);
+
+// The nodes of a parsed fragment's subtree below `root`, elements only, in
+// document order: `root.querySelectorAll("*")`.
+function elementsBelow(root) {
+  const out = [];
+  const walk = (n) => {
+    for (const c of n.childNodes ?? []) {
+      if (c.tagName !== undefined) out.push(c);
+      walk(c);
+    }
+  };
+  walk(root);
+  return out;
+}
+
+// A node's walk from `root`: `firstChild` into a parent, `nextSibling` along it.
+function walkTo(root, node) {
+  const steps = [];
+  for (let n = node; n !== root; n = n.parentNode) {
+    if (n.parentNode == null) throw new Error("a node outside its unit");
+    const i = n.parentNode.childNodes.indexOf(n);
+    for (let k = 0; k < i; k++) steps.unshift("nextSibling");
+    steps.unshift("firstChild");
+  }
+  return steps.join(".");
+}
+
+function step(node, s) {
+  if (node == null) return undefined;
+  const kids = node.childNodes ?? [];
+  if (s === "firstChild") return kids[0];
+  if (s === "lastChild") return kids[kids.length - 1];
+  if (s === "nextSibling") return node.parentNode?.childNodes[node.parentNode.childNodes.indexOf(node) + 1];
+  const m = s.match(/^childNodes\[(\d+)\]$/);
+  if (m) return kids[Number(m[1])];
+  throw new Error(`a step this reader does not know: ${s}`);
+}
+
+const stringLiteral = String.raw`"(?:[^"\\]|\\.)*"`;
+const nodeExpression = /(\$[A-Za-z]+\$\d+)((?:\[\d+\]|\.e\[\d+\]|\.n(?![\w$])|\.firstChild|\.lastChild|\.nextSibling|\.childNodes\[\d+\])*)/g;
+
+function inlineEntries(statement, holders) {
+  // The units this statement parses or clones.
+  const units = [];
+  const roots = new Map(); // variable → unit
+  const unit = (html, wrapped, top, fragment) => {
+    const parsed = parseFragment(html);
+    const holder = wrapped ? parsed.childNodes[0] : parsed;
+    const root = fragment ? (wrapped ? holder : parsed) : top === "last" ? holder.childNodes[holder.childNodes.length - 1] : holder.childNodes[0];
+    const u = { html, flag: wrapped ? "2" : "0", root, fragment, elements: null, uses: new Set() };
+    units.push(u);
+    return u;
+  };
+  for (const m of statement.matchAll(/const (\$node\$\d+) = Inline\$(valueClone|foreignClone|fragmentClone)\(([\w$]+)\);/g)) {
+    const h = holders.get(m[3]);
+    if (h === undefined) throw new Error(`a clone of a template this reader did not see: ${m[3]}`);
+    const fragment = m[2] === "fragmentClone";
+    roots.set(m[1], unit(h.html, m[2] === "foreignClone" || (fragment && h.wrapped), "first", fragment));
+  }
+  for (const m of statement.matchAll(new RegExp(String.raw`(\$[A-Za-z]+\$\d+)\.insertAdjacentHTML\("beforeend", (${stringLiteral})\);\n\s*const (\$node\$\d+) = \1\.lastChild;`, "g"))) {
+    roots.set(m[3], unit(JSON.parse(m[2]), false, "last", false));
+  }
+  for (const m of statement.matchAll(new RegExp(String.raw`const (\$fragment\$\d+) = Inline\$fragmentTemplate\((${stringLiteral}), (true|false)\);`, "g"))) {
+    roots.set(m[1], unit(JSON.parse(m[2]), m[3] === "true", "first", true));
+  }
+  const known = units.length;
+  const parses = (statement.match(/insertAdjacentHTML|Template\(|Clone\(|cloneNode/g) ?? []).length;
+  if (parses !== known) throw new Error(`a template parsed or cloned in a shape this reader does not know:\n${statement}`);
+  if (units.length === 0) return [];
+
+  const lists = new Map(); // variable → unit, for `querySelectorAll("*")`
+  for (const m of statement.matchAll(/const (\$elements\$\d+) = (\$[A-Za-z]+\$\d+)\.querySelectorAll\("\*"\);/g)) {
+    const u = roots.get(m[2]);
+    if (u === undefined) throw new Error(`the elements of a node that is not a unit's: ${m[2]}`);
+    lists.set(m[1], u);
+  }
+  const only = () => {
+    if (units.length !== 1) throw new Error("a row's elements in a statement of several units");
+    return units[0];
+  };
+  const elementsOf = (u) => (u.elements ??= elementsBelow(u.root));
+  const vars = new Map(); // variable → { unit, node }
+
+  // `name` and its steps, as a unit's node, or undefined when they name none.
+  const resolve = (name, steps) => {
+    const parts = steps.match(/\[\d+\]|\.e\[\d+\]|\.n(?![\w$])|\.[a-zA-Z]+(?:\[\d+\])?/g) ?? [];
+    let u;
+    let node;
+    let i = 0;
+    if (roots.has(name)) {
+      u = roots.get(name);
+      node = u.root;
+    } else if (lists.has(name)) {
+      if (parts.length === 0 || !parts[0].startsWith("[")) return undefined;
+      u = lists.get(name);
+      node = elementsOf(u)[Number(parts[0].slice(1, -1))];
+      i = 1;
+    } else if (vars.has(name)) {
+      ({ unit: u, node } = vars.get(name));
+    } else if (parts.length !== 0 && parts[0].startsWith(".e[")) {
+      u = only();
+      node = elementsOf(u)[Number(parts[0].slice(3, -1))];
+      i = 1;
+    } else if (parts.length !== 0 && parts[0] === ".n") {
+      u = only();
+      node = u.fragment ? u.root.childNodes[0] : u.root;
+      i = 1;
+    } else return undefined;
+    for (; i < parts.length; i++) node = step(node, parts[i].slice(1));
+    if (node === undefined) throw new Error(`a walk to no node: ${name}${steps}`);
+    return { unit: u, node };
+  };
+
+  // Every occurrence, in order: a definition binds a variable, any other
+  // occurrence that names a node is a use of it. The instance's `n` and `l`
+  // are its own nodes, not walks.
+  for (const m of statement.matchAll(nodeExpression)) {
+    const before = statement.slice(Math.max(0, m.index - 40), m.index);
+    const definition = before.match(/const (\$[A-Za-z]+\$\d+) = $/);
+    const r = resolve(m[1], m[2]);
+    if (definition) {
+      if (r !== undefined && !roots.has(definition[1]) && !lists.has(definition[1])) vars.set(definition[1], r);
+      continue;
+    }
+    if (/const $/.test(before) || /[{,] [nl]: $/.test(before)) continue;
+    if (r === undefined) continue;
+    if (r.node !== r.unit.root) r.unit.uses.add(r.node);
+  }
+  return units.map((u) => {
+    const paths = [...u.uses].map((n) => walkTo(u.root, n)).sort();
+    return `${u.flag} ${JSON.stringify(u.html)}${paths.length ? ` ${paths.join(" ")}` : ""}`;
+  });
+}
+
+function inline(code) {
+  const holders = new Map();
+  for (const m of code.matchAll(new RegExp(String.raw`const ([\w$]+) = \{ h: (${stringLiteral})(?:, w: (true|false))? \};`, "g"))) {
+    holders.set(m[1], { html: JSON.parse(m[2]), wrapped: m[3] === "true" });
+  }
+  return statements(code)
+    .flatMap((s) => inlineEntries(s, holders))
+    .sort();
+}
+
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function readDifferences(file) {
@@ -162,10 +335,10 @@ function minus(a, b) {
   return out;
 }
 
-function check(dir, module) {
+function check(dir, modules, read) {
   const expected = readFileSync(join(dir, "expected.txt"), "utf8").split("\n").filter((l) => l !== "");
   // `-`: a fixture none of whose roots beni can write has no module.
-  const actual = module === "-" ? [] : beni(readFileSync(module, "utf8"));
+  const actual = modules.filter((m) => m !== "-").flatMap((m) => read(readFileSync(m, "utf8")));
   const found = [
     ...minus(expected, actual).map((entry) => ({ side: "-", entry })),
     ...minus(actual, expected).map((entry) => ({ side: "+", entry })),
@@ -182,7 +355,7 @@ function check(dir, module) {
   return 1;
 }
 
-const [mode, a, b] = process.argv.slice(2);
+const [mode, a, b, ...rest] = process.argv.slice(2);
 if (mode === "refresh") {
   const source = [];
   for (const fixture of readdirSync(b, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()) {
@@ -205,11 +378,13 @@ if (mode === "refresh") {
     process.exit(1);
   }
 } else if (mode === "check") {
-  process.exit(check(a, b));
-} else if (mode === "solid" || mode === "beni") {
-  const lines = (mode === "solid" ? solid : beni)(readFileSync(a, "utf8"));
+  process.exit(check(a, [b], beni));
+} else if (mode === "check-inline") {
+  process.exit(check(a, [b, ...rest], inline));
+} else if (mode === "solid" || mode === "beni" || mode === "inline") {
+  const lines = ({ solid, beni, inline })[mode](readFileSync(a, "utf8"));
   process.stdout.write(`${lines.join("\n")}\n`);
 } else {
-  process.stderr.write("usage: node extract.mjs (refresh <fixtures> <oracle> | stale <fixtures> <oracle> | check <dir> <module.mjs> | solid <output.js> | beni <module.mjs>)\n");
+  process.stderr.write("usage: node extract.mjs (refresh <fixtures> <oracle> | stale <fixtures> <oracle> | check <dir> <module.mjs> | check-inline <dir> (<module.mjs>… | -) | solid <output.js> | beni <module.mjs> | inline <module.mjs>)\n");
   process.exit(2);
 }
