@@ -1,0 +1,37 @@
+-- `identity` handed to `List.filterMap` at `Maybe E → Maybe E` answers the
+-- element as it is, so its answer read at a part below the element (a
+-- record's `size` slot) is what `filterMap` hands it at that part, and not
+-- every cell below the element: the new record's `size` and `ticksLeft`
+-- slots stay apart. The list `List.append` makes holds each record once,
+-- and `tick` writes each record in place (ownership-v3-kernel.md §3.4, *A
+-- wide parameter answered at a wide result location*, *The part asked*).
+-- Bike Wars' `stepGame` makes its explosions so. Its live twin is
+-- IdentityPartAskedLive.
+import List
+import Node exposing (Program)
+import String
+
+
+type alias E =
+    size : Int
+    ticksLeft : Int
+
+
+hit : Int, List E → Int × Maybe E
+hit d es = ( List.length es, Just { size = d, ticksLeft = 15 } )
+
+
+step : List E, Int → List E
+step es d =
+    ( _, made ) = hit d es
+    List.append (List.filterMap [ made ] identity) es
+
+
+tick : List E → List E
+tick es = List.map es λr → { r | ticksLeft = r.ticksLeft - 1 }
+
+
+main : Program
+main =
+    out = tick (step [ { size = 1, ticksLeft = 3 } ] 2)
+    Node.printLines (List.map out λr → String.fromInt r.size ++ ":" ++ String.fromInt r.ticksLeft)

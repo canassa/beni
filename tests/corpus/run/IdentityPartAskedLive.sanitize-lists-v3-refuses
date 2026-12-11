@@ -1,0 +1,2 @@
+# The record `identity` answers through `List.filterMap` is also the element `List.append` puts after it: one record at two places of the list. In place `tick` would write it twice and print `13` twice. The part asked of the answer is the handed record's slot, so the two places are one cell and the write is refused (ownership-v3-kernel.md §3.4, *The part asked*; §4.4).
+29:11 record_still_used call
