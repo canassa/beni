@@ -1,0 +1,9 @@
+-- RAW MARKUP ATTRIBUTE ---------------------------------- Attributes.beni:29:23
+
+`innerHTML` writes its value into the page as markup, unescaped.
+
+Whatever the value holds becomes part of the page, script included, so only
+markup this program built itself is safe to give it.
+
+29|        <div id="raw" innerHTML={if on then "<b>on</b>" else "<i>off</i>"} />
+                         ^^^^^^^^^

@@ -1,0 +1,38 @@
+-- On the reference platform (browser-reference.md §6): a class list and a
+-- style list, written in place and held as values (language.md §11.19); a
+-- quoted attribute, the untyped escape, with a URL made safe (§11.5); and
+-- a `raw` attribute, its value written as the element's markup (§11.14).
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Toggle
+
+
+view : Bool → Html Msg
+view on =
+    <main>
+        <button id="toggle" onClick={Toggle}>toggle</button>
+        <p id="classes" class={[ ( "row", True ), ( "on", on ), ( "a b", not on ) ]}>classes</p>
+        <p id="held" class={classes on}>held</p>
+        <p id="styles" style={[ ( "color", if on then "red" else "blue" ), ( "margin", "" ) ]}>
+            styles
+        </p>
+        <a
+            id="escape"
+            "data-on"={if on then "yes" else "no"}
+            "href"={if on then "javascript:alert(1)" else "/ok"}
+        >
+            escape
+        </a>
+        <div id="raw" innerHTML={if on then "<b>on</b>" else "<i>off</i>"} />
+    </main>
+
+
+classes : Bool → List (String × Bool)
+classes on = [ ( "held", True ), ( "lit", on ) ]
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → False, update = λ_ on → not on, view = view }

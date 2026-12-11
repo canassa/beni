@@ -581,6 +581,10 @@ attribute el wrote a =
             ⊤
     else if class == 2 && Js.isNull value then
         ⊤
+    else if class == 3 then
+        classList el value
+    else if class == 4 then
+        styleList el value
     else
         shownValue : String
         shownValue = Js.to (Js.call (Js.global "String") "call" [ Js.null, value ])
@@ -673,3 +677,43 @@ tagged taggers msg i =
 -- The running program's `send`, which the mount sets.
 sendTo : Js.Ref V
 sendTo = Js.ref Js.null
+
+
+-- A class list (`language.md` §11.19): exactly the classes whose entry is
+-- `True`, a name with whitespace in it being several, each once, in the
+-- order first listed; no `class` attribute when there is none.
+classList : V, V → ⊤
+classList el entries =
+    names = Js.array []
+    Js.each entries λentry →
+        if Js.to (Js.at entry 1) then
+            Js.each
+                (Js.call (Js.call (Js.at entry 0) "split" [ Js.regExp "\\s+" "" ]) "filter"
+                    [ Js.from nonEmpty ]
+                )
+                λn →
+                    if not (Js.to (Js.call names "includes" [ n ])) then
+                        _ = Js.call names "push" [ n ]
+                        ⊤
+    if Js.to (Js.get names "length") > 0 then
+        _ = Js.call el "setAttribute" [ Js.from "class", Js.call names "join" [ Js.from " " ] ]
+        ⊤
+
+
+nonEmpty : V → Bool
+nonEmpty s = not (Js.same s (Js.from ""))
+
+
+-- A style list (`language.md` §11.19): each entry sets one property, as
+-- `style.setProperty` does; an empty value removes it; the later of two
+-- entries for one property wins.
+styleList : V, V → ⊤
+styleList el entries =
+    style = Js.get el "style"
+    Js.each entries λentry →
+        if Js.same (Js.at entry 1) (Js.from "") then
+            _ = Js.call style "removeProperty" [ Js.at entry 0 ]
+            ⊤
+        else
+            _ = Js.call style "setProperty" [ Js.at entry 0, Js.at entry 1 ]
+            ⊤

@@ -57,3 +57,93 @@ text s = Js.array [ Js.from 0, s ]
 --| `Html.map`.
 pub map : Js.Value, Js.Value → Js.Value
 map node f = Js.array [ Js.from 3, node, f ]
+
+
+--| `(items, row, mode, key, fallback)`: a `For`'s rows (`language.md`
+--| §11.9), each a step of its own: by position its index; by key (mode 0)
+--| or by reference (mode 2) the key's type and text, and its rank among
+--| the items whose key is equal, so two items of one key are two rows. An
+--| empty list shows the fallback, an arm of its own.
+pub rows : Js.Value, Js.Value, Js.Value, Js.Value, Js.Value → Js.Value
+rows each row mode key fallback =
+    items : List Js.Value
+    items = Js.to each
+    if List.isEmpty items then
+        orNothing "fallback" fallback
+    else
+        byPosition = Js.same mode (Js.from 1)
+        out = Js.array []
+        keys = Js.array []
+        ranks = Js.construct (Js.global "Map") []
+        _ = List.foldl items 0 λx i →
+            _ = Js.call out "push" [ Js.apply row [ x, Js.from i ] ]
+            if not byPosition then
+                k = if Js.same mode (Js.from 0) then Js.apply key [ x ] else x
+                said = keyText k
+                seen = Js.call ranks "get" [ Js.from said ]
+                rank : Int
+                rank = if Js.isUndefined seen then 0 else Js.to seen
+                _ = Js.call ranks "set" [ Js.from said, Js.from (rank + 1) ]
+                _ = Js.call keys "push" [ Js.from "${said}#${String.fromInt rank}" ]
+                ⊤
+            i + 1
+        Js.array [ Js.from 2, out, if byPosition then Js.null else keys ]
+
+
+--| `(shown, value, body, key, fallback)`: a keyed `Show` (`language.md`
+--| §11.18): on `Just`, the body under an arm whose step is the key — the
+--| value itself, by identity, or the key function's answer — so a new key
+--| is a new body; on `Nothing`, the fallback, an arm of its own.
+pub show : Js.Value, Js.Value, Js.Value, Js.Value, Js.Value → Js.Value
+show shown value body key fallback =
+    if Js.to shown then
+        k = if Js.isNull key then value else Js.apply key [ value ]
+        Js.array [ Js.from 4, Js.from "show:${keyText k}", Js.apply body [ value, Js.undefined ] ]
+    else
+        orNothing "fallback" fallback
+
+
+-- A key's text: a primitive's type and text, an object's identity — a
+-- number of its own, given the first time it is seen.
+keyText : Js.Value → String
+keyText k =
+    if Js.typeIs k "object" && not (Js.isNull k) || Js.typeIs k "function" then
+        known = Js.call identities "get" [ k ]
+        if Js.isUndefined known then
+            n : Int
+            n = Js.to (Js.get identities "size") + 1
+            _ = Js.call identities "set" [ k, Js.from n ]
+            "object:${String.fromInt n}"
+        else
+            n : Int
+            n = Js.to known
+            "object:${String.fromInt n}"
+    else
+        kind : String
+        kind = Js.to (Js.typeOf k)
+        spelled : String
+        spelled = Js.to (Js.call (Js.global "String") "call" [ Js.null, k ])
+        "${kind}:${spelled}"
+
+
+identities : Js.Value
+identities = Js.construct (Js.global "Map") []
+
+
+-- A node, or nothing, under an arm named `name`.
+orNothing : String, Js.Value → Js.Value
+orNothing name node =
+    if Js.isNull node then
+        Js.array [ Js.from 2, Js.array [], Js.null ]
+    else
+        Js.array [ Js.from 4, Js.from name, node ]
+
+
+--| `(list)`: a class or style list as `[name, value]` pairs.
+pub pairs : Js.Value → Js.Value
+pairs values =
+    items : List (Js.Value × Js.Value)
+    items = Js.to values
+    out = Js.array []
+    List.foldl items ⊤ λ( a, b ) _ → Js.to (Js.call out "push" [ Js.array [ a, b ] ])
+    out
