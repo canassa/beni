@@ -2955,8 +2955,9 @@ byte is cached (§9.6).
 the key, `browser-inline`'s lowering hands its runtime the nodes of every template and of the page's
 string as data, which the runtime builds by DOM calls, in place of the `insertAdjacentHTML` and
 `innerHTML` it otherwise writes (`browser-inline.md` §8.2, *templates under Trusted Types*); it
-reports `trusted_types_sink` for `dom`'s three and for an attribute whose name begins with `on`,
-an event handler's content attribute.
+reports `trusted_types_sink` for `dom`'s three (a `<script>` in any case), for an attribute whose
+name begins with `on`, an event handler's content attribute, and for an attribute a vocabulary
+writes through `innerHTML`, `outerHTML` or `srcdoc`.
 
 #### 9.4.8 A hole's value is read while the markup renders, and never kept
 

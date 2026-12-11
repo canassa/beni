@@ -1525,12 +1525,15 @@ HTML-parsing sink into the page, the guarantee `browser`'s `dom` lowering gives 
   then on every clone, walk, path and binding is the one an ordinary build runs.
 - **What would still be a sink is refused when it is built**, `trusted_types_sink` at the markup,
   from the lowering (`boundary.md` §9.4.7), with the `dom` lowering's texts: a `raw` attribute (it
-  writes `innerHTML`), `srcdoc` (a `TrustedHTML` sink) and a `<script>` element in any namespace (its
-  content and its URL are sinks; `html` declares none, so a program meets `unknown_element` first,
-  but a platform's vocabulary may declare one). And one the `dom` lowering does not name: an
-  attribute whose name begins with `on`, which a vocabulary with an attribute of any name may let a
-  program write, is an event handler's content attribute, a `TrustedScript` sink
-  (`build/bad/inline/TrustedTypesEventAttribute`). None takes a trusted value instead, and no policy
+  writes `innerHTML`), `srcdoc` (a `TrustedHTML` sink) and a `<script>` element in any namespace and
+  in any case, `createElement` lower-casing an HTML name (its content and its URL are sinks; `html`
+  declares none, so a program meets `unknown_element` first, but a platform's vocabulary may
+  declare one, `build/bad/inline/TrustedTypesScriptElement`). And two the `dom` lowering does not
+  name: an attribute whose name begins with `on`, which a vocabulary with an attribute of any name
+  may let a program write, is an event handler's content attribute, a `TrustedScript` sink
+  (`build/bad/inline/TrustedTypesEventAttribute`); and an attribute a vocabulary writes through the
+  property `innerHTML`, `outerHTML` or `srcdoc`, whatever its own name, whose setter parses markup
+  (`TrustedTypesPropertySink`). None takes a trusted value instead, and no policy
   is created, so the page's CSP may say `trusted-types 'none'`; a page that opens workers names
   the one policy it gives `Browser.Worker` (`workers.md` §6).
 
@@ -1551,7 +1554,7 @@ Chrome only), `browser/prerender/TrustedTypesHiddenArm` and `TrustedTypesTampere
 under the policy, a hidden arm made and a page mounted fresh), and the refusals
 `build/bad/inline/TrustedTypesRaw`,
 `TrustedTypesScript`, `TrustedTypesScriptElement`, `TrustedTypesSrcdoc`,
-`TrustedTypesEventAttribute`; `emit/release/inline/TrustedTypesTemplates` pins the shapes and that
+`TrustedTypesEventAttribute`, `TrustedTypesPropertySink`; `emit/release/inline/TrustedTypesTemplates` pins the shapes and that
 no `innerHTML` or `insertAdjacentHTML` is written.
 
 *Amended 2026-12-11 (#2793): a constant text in a `textarea` or a `title`.* The content of an
