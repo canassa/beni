@@ -7025,8 +7025,8 @@ pub const Lowerer = struct {
                     \\A limit of the compiler: this program's `update` reads its message, or a part of it, whole,
                     \\and the key's handler is handed only the fields of the message's innermost constructor:
                     \\`browser-inline` builds the message from them only through constructors of one field
-                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). The program is valid: it
-                    \\builds with `--platform=browser-tea`.
+                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). Read the message in `update`
+                    \\through such constructors, or read its fields one by one.
                 , .{});
             };
             break :held try l.ident(try l.localName(r.holder), p);
@@ -14980,8 +14980,7 @@ pub const Lowerer = struct {
                         \\
                         \\The markup lowering `{s}` compiles each program where its constructor is called
                         \\(`docs/design/browser-direct.md` §11.1), and has no renderer to hand a `view` it
-                        \\did not compile. Call `{s}.{s}` with the program's record here, or build for
-                        \\`--platform=browser-tea`, which renders any `view`.
+                        \\did not compile. Call `{s}.{s}` with the program's record here.
                     , .{ named.module, named.name, lowering.name, named.module, named.name });
                 }
             }
@@ -15778,7 +15777,7 @@ pub const Lowerer = struct {
         // values of its arms are: one that may have an effect is refused, as
         // above.
         if (program.view_branch) if (try l.effectfulBranchViewLet(pc)) |def| {
-            try l.report(.not_implemented, def, "This `let` of `view` may have an effect: `{s}` evaluates the `let`s of a `view` whose body is an `if` or a `case` wherever the values of its arms are evaluated, which is not once per message (`docs/design/browser-direct.md` §5.4, §8.4). Write the call where the markup reads it, or build this program with `--platform=browser-tea`.", .{st.lowering.name});
+            try l.report(.not_implemented, def, "This `let` of `view` may have an effect: `{s}` evaluates the `let`s of a `view` whose body is an `if` or a `case` wherever the values of its arms are evaluated, which is not once per message (`docs/design/browser-direct.md` §5.4, §8.4). Write the call where the markup reads it.", .{st.lowering.name});
             return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         };
         // Version 1.10: a `let` of `view`'s body its markup reads that the
@@ -15786,7 +15785,7 @@ pub const Lowerer = struct {
         // wherever the root's values are, so as many times as the lowering
         // evaluates them; refused rather than drawn again by each.
         if (program.view_lets) if (try l.effectfulViewLet(pc)) |def| {
-            try l.report(.not_implemented, def, "A limit of the compiler: this `let` of `view` is a pattern, or a binding that something besides the markup's holes reads — a statement, a `For`'s row, another such `let` — and its value may have an effect or throw: `{s}` evaluates such a `let` in every binding function that enters the `view`, which is not once per pass (`docs/design/browser-inline.md` §8.2; §5, class 1). Bind the value with a plain `let` the markup reads, or write the call where the markup reads it, or build this program with `--platform=browser-tea`.", .{st.lowering.name});
+            try l.report(.not_implemented, def, "A limit of the compiler: this `let` of `view` is a pattern, or a binding that something besides the markup's holes reads — a statement, a `For`'s row, another such `let` — and its value may have an effect or throw: `{s}` evaluates such a `let` in every binding function that enters the `view`, which is not once per pass (`docs/design/browser-inline.md` §8.2; §5, class 1). Bind the value with a plain `let` the markup reads, or write the call where the markup reads it.", .{st.lowering.name});
             return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         };
         // Each lowering of the call evaluates `init` once: a declaration
@@ -17360,7 +17359,8 @@ pub const Lowerer = struct {
                     \\A limit of the compiler: this statement of another module's `view` runs each time the
                     \\`view` does, and `browser-inline` writes that markup as binding functions, each run when
                     \\what it reads changes, so it has no place to run it (`docs/design/browser-inline.md` §8.4;
-                    \\§5, class 1). The program is valid: it builds with `--platform=browser-tea`.
+                    \\§5, class 1). Move the statement out of that `view`: compute its value in `update` and
+                    \\keep it in the model.
                 });
                 continue;
             }
@@ -17995,8 +17995,7 @@ pub const Lowerer = struct {
                 \\A limit of the compiler: `browser-inline` writes each key's arm from `update`'s body, and
                 \\this program's `update` is another module's function, whose body this module cannot write
                 \\(`docs/design/browser-inline.md` §8.4; §5, class 4). Write `update` in the module that
-                \\calls the program's constructor, calling the other module's, or build this program with
-                \\`--platform=browser-tea`.
+                \\calls the program's constructor, calling the other module's.
             );
             return null;
         };
@@ -18059,8 +18058,7 @@ pub const Lowerer = struct {
                 try l.programReport(.update, .not_implemented,
                     \\A limit of the compiler: this program's `update` splits one message at two places side by
                     \\side, and `browser-inline` hands a handler one constructor's fields
-                    \\(`docs/design/browser-inline.md` §8.4; §5, class 4). The program is valid: it builds with
-                    \\`--platform=browser-tea`.
+                    \\(`docs/design/browser-inline.md` §8.4; §5, class 4). Match the message in one `case`.
                 );
                 return null;
             }
@@ -18184,8 +18182,8 @@ pub const Lowerer = struct {
                     \\A limit of the compiler: this program's `update` reads its message, or a part of it, whole,
                     \\and the key's handler is handed only the fields of the message's innermost constructor:
                     \\`browser-inline` builds the message from them only through constructors of one field
-                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). The program is valid: it
-                    \\builds with `--platform=browser-tea`.
+                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). Read the message in `update`
+                    \\through such constructors, or read its fields one by one.
                 , .{});
             },
             .case => {

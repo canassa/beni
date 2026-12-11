@@ -307,8 +307,7 @@ const RegionAt = union(enum) {
 const no_markup_values =
     \\A limit of the compiler: `browser-inline` writes this markup where a hole shows it, and here
     \\code reads it as a value, which it does not compile yet (`docs/design/browser-inline.md`
-    \\§8.2; §5, class 1). Show this markup in a hole, or bind it to a `let` that code reads, or
-    \\build this program with `--platform=browser-tea`.
+    \\§8.2; §5, class 1). Show this markup in a hole, or bind it to a `let` that code reads.
 ;
 
 fn module(cx: *m.Context, tree: *const m.Tree) m.Error!void {
@@ -389,8 +388,7 @@ fn componentRootValue(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index, 
 fn later(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
     const message = std.fmt.allocPrint(cx.arena,
         \\A limit of the compiler: `browser-inline` does not compile {s} yet
-        \\(`docs/design/browser-inline.md` §5, class 1). Write the `view` without it, or build this
-        \\program with `--platform=browser-tea`, which compiles it.
+        \\(`docs/design/browser-inline.md` §5, class 1). Write the `view` without it.
     , .{what}) catch return error.OutOfMemory;
     return cx.notImplemented(n, message);
 }
@@ -400,7 +398,7 @@ fn later(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
 fn limit(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
     const message = std.fmt.allocPrint(cx.arena,
         \\A limit of the compiler: {s} (`docs/design/browser-inline.md` §8.7; §5, class 4). The
-        \\program is valid: it builds with `--platform=browser-tea`.
+        \\program is valid: the limit is the compiler's, and writing it without that is the way past it.
     , .{what}) catch return error.OutOfMemory;
     return cx.notImplemented(n, message);
 }
@@ -481,13 +479,12 @@ fn program(cx: *m.Context, tree: *const m.Tree, p: *const m.Program) m.Error!m.E
         } else if (!p.view_lets) return valueView(cx, tree, p, computed_view) else if (cx.build.prerender != .none) return cx.programReport(.view, .not_implemented,
             \\A limit of the compiler: `browser-inline` does not compile a `view` with `let`s on a
             \\page that prerenders yet (`docs/design/browser-inline.md` §8.2; §5, class 1). Write
-            \\the values in the markup, or build this program with `--platform=browser-tea`.
+            \\the values in the markup.
         ),
         .other_module => return cx.programReport(.view, .not_implemented,
             \\A limit of the compiler: `browser-inline` compiles a `view` declared in the module that
             \\calls the program's constructor, and this one is another module's, which it does not compile yet
-            \\(`docs/design/browser-inline.md` §5, class 1). Declare `view` beside the program, or
-            \\build this program with `--platform=browser-tea`.
+            \\(`docs/design/browser-inline.md` §5, class 1). Declare `view` beside the program.
         ),
         else => return cx.programReport(.view, .view_not_compiled,
             \\This program's `view` is a value computed when the page runs, not a function whose
@@ -550,14 +547,14 @@ const computed_view =
     \\written in place, after any `let`s, and this one's computes its markup — an `if`, a
     \\`case` or a call — which it does not compile yet (`docs/design/browser-inline.md` §8.2;
     \\§5, class 1). Write the markup in place as the body of `view`, with the choice in a
-    \\hole, or build this program with `--platform=browser-tea`.
+    \\hole.
 ;
 
 const branch_no_markup =
     \\A limit of the compiler: `browser-inline` does not compile a `view` whose body is an `if`
     \\or a `case` none of whose arms is markup written in place or a call of a function whose
     \\body is markup yet (`docs/design/browser-inline.md` §8.2; §5, class 1). Write the markup in
-    \\place in the arms, or build this program with `--platform=browser-tea`.
+    \\place in the arms.
 ;
 
 /// The mount of a program whose `view`'s body, past its `let`s, is an `if`
@@ -4363,7 +4360,7 @@ const Page = struct {
         if (cx.build.prerender != .none) return later(cx, n, "a `Show` on a page that prerenders");
         const statements_from = pg.statement_groups.items.len;
         const s = tree.show(n);
-        const effect = "a `Show` whose `when` or key function may have an effect, which `browser-tea` evaluates at every render,";
+        const effect = "a `Show` whose `when` or key function may have an effect, which would run at every render,";
         if (cx.programShowEffect(n)) return later(cx, n, effect);
         // The body: a lambda whose result is one element, planned as a row.
         const row = tree.row(s.body);
@@ -4576,8 +4573,7 @@ const Page = struct {
         if (n != .none) return later(pg.cx, n, what);
         const message = std.fmt.allocPrint(pg.a(),
             \\A limit of the compiler: `browser-inline` does not compile {s} yet
-            \\(`docs/design/browser-inline.md` §8.2; §5, class 1). Write the `view` without it, or
-            \\build this program with `--platform=browser-tea`, which compiles it.
+            \\(`docs/design/browser-inline.md` §8.2; §5, class 1). Write the `view` without it.
         , .{what}) catch return error.OutOfMemory;
         return pg.cx.programReport(.view, .not_implemented, message);
     }
@@ -4587,7 +4583,7 @@ const Page = struct {
         if (n != .none) return limit(pg.cx, n, what);
         const message = std.fmt.allocPrint(pg.a(),
             \\A limit of the compiler: {s} (`docs/design/browser-inline.md` §8.7; §5, class 4). The
-            \\program is valid: it builds with `--platform=browser-tea`.
+            \\program is valid: the limit is the compiler's, and writing it without that is the way past it.
         , .{what}) catch return error.OutOfMemory;
         return pg.cx.programReport(.view, .not_implemented, message);
     }
@@ -4806,7 +4802,7 @@ const Page = struct {
                     \\A limit of the compiler: this application's subscriptions depend on its model, and
                     \\`browser-inline` does not compile such a set for `Tea.application` yet, whose set
                     \\also holds the page's navigation subscriptions (`docs/design/browser-inline.md` §3;
-                    \\§5, class 1). The program is valid: it builds with `--platform=browser-tea`.
+                    \\§5, class 1). Give `Tea.application` a set of subscriptions that does not read the model.
                 ) else {
                     pg.live = try cx.fresh("live");
                 },
@@ -4823,7 +4819,8 @@ const Page = struct {
                     \\handler the write-set pass decides only from the value itself — the constructor wraps
                     \\the value, or `update` matches on what the value holds — and `browser-inline` calls a
                     \\handler chosen when the program is built (`docs/design/browser-inline.md` §3; §5,
-                    \\class 4). The program is valid: it builds with `--platform=browser-tea`.
+                    \\class 4). Tag the value with a constructor of one field, `Pushed Value`, and decide in
+                    \\`update` what it means.
                 , .{where})),
                 else => return cx.programReport(.call, .not_implemented,
                     \\A limit of the compiler: the write-set pass could not read this program's
@@ -5711,11 +5708,11 @@ const Page = struct {
         if (!key.star and (key.cap == .depth or key.cap == .rounds)) {
             const spelled_ = if (key.spelled.len != 0) key.spelled else key.name;
             const where = if (key.cap == .depth) "at its depth limit, 8 steps below the model" else "where a recursive function needs more than the pass's 4 rounds";
-            const fix = if (key.cap == .depth) "a model nested less deeply builds here" else "a function that recurses over a smaller structure builds here";
+            const fix = if (key.cap == .depth) "nest the model less deeply to build it" else "make the function recurse over a smaller structure to build it";
             return cx.programReport(.update, .not_implemented, try std.fmt.allocPrint(cx.arena,
                 \\A limit of the compiler: the write-set pass cut what key `{s}` writes {s}, so it cannot
                 \\say which bindings those writes reach (`docs/design/browser-inline.md` §8.7; §5, class 4).
-                \\The program is valid: it builds with `--platform=browser-tea`, and {s}.
+                \\The program is valid: {s}.
             , .{ spelled_, where, fix }));
         }
         if (!key.star) return;
@@ -5741,8 +5738,8 @@ const Page = struct {
                 const lost = key.lost orelse return cx.programReport(.update, .not_implemented, try std.fmt.allocPrint(cx.arena,
                     \\A limit of the compiler: the write-set pass lost track of what {s} writes{s}, and
                     \\says it writes the whole model, so it cannot tell which of the model's fields change
-                    \\(`docs/design/browser-inline.md` §8.7; §5, class 4). The program is valid: it builds
-                    \\with `--platform=browser-tea`.
+                    \\(`docs/design/browser-inline.md` §8.7; §5, class 4). Write each change in `update`
+                    \\itself, a message per change, each writing its fields.
                 , .{ name, capOf(key.cap) }));
                 const what = if (lost.text.len != 0) try std.fmt.allocPrint(cx.arena, "`{s}`", .{lost.text}) else try std.fmt.allocPrint(cx.arena, "the expression at {s}", .{lost.where});
                 // The function called, as the text spells it: its first word.
@@ -5756,16 +5753,14 @@ const Page = struct {
                 if (key.cap != .none) return cx.programReportAt(lost.site, .not_implemented, try std.fmt.allocPrint(cx.arena,
                     \\A limit of the compiler: the write-set pass stopped following what {s} writes at
                     \\{s}{s}, so it cannot tell which of the model's fields change
-                    \\(`docs/design/browser-inline.md` §8.7; §5, class 4). Write the arm with less nesting, or
-                    \\build this program with `--platform=browser-tea`, where the program is valid.
+                    \\(`docs/design/browser-inline.md` §8.7; §5, class 4). Write the arm with less nesting.
                 , .{ name, what, capOf(key.cap) }));
                 const more = if (lost.more == 0) "" else try std.fmt.allocPrint(cx.arena, " (and {d} more place{s})", .{ lost.more, if (lost.more == 1) "" else "s" });
                 return cx.programReportAt(lost.site, .not_implemented, try std.fmt.allocPrint(cx.arena,
                     \\A limit of the compiler: {s} writes the whole model with {s}{s}, {s}, so the
                     \\compiler cannot tell which of the model's fields change (`docs/design/browser-inline.md`
                     \\§8.7; §5, class 4). Write each change in `update` itself — a message per change, each
-                    \\writing its fields — and the bindings it reaches follow. The program is valid: it
-                    \\builds with `--platform=browser-tea`.
+                    \\writing its fields — and the bindings it reaches follow.
                 , .{ name, what, more, why }));
             },
             // A model of one value: its one write is the model, exactly.
@@ -5776,8 +5771,8 @@ const Page = struct {
             .none, _ => return cx.programReport(.update, .not_implemented,
                 \\A limit of the compiler: the write-set pass did not analyse this program, so
                 \\`browser-inline` cannot say which bindings a message reaches
-                \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: it builds
-                \\with `--platform=browser-tea`.
+                \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: this is a
+                \\defect of the compiler, not of the program.
             ),
         }
     }
@@ -5820,8 +5815,7 @@ const Page = struct {
                 \\A limit of the compiler: the write-set pass could not read this command as
                 \\`Cmd.none`, `Cmd.batch`, `Cmd.perform`, `Cmd.afterRender`, `Cmd.keyed`,
                 \\`Cmd.cancel`, `Cmd.cancelAll` or `Cmd.map` (`docs/design/browser-inline.md` §4;
-                \\§5, class 4). Write the command where `update` returns it, with those, or build
-                \\this program with `--platform=browser-tea`, which compiles it.
+                \\§5, class 4). Write the command where `update` returns it, with those.
             ),
         }
     }
@@ -7451,8 +7445,8 @@ const Page = struct {
         _ = pg.cx.programGroupsOf(k) orelse return pg.cx.programReport(.update, .not_implemented,
             \\A limit of the compiler: the write-set pass did not analyse this program, so
             \\`browser-inline` cannot say which bindings a message reaches
-            \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: it builds
-            \\with `--platform=browser-tea`.
+            \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: this is a
+            \\defect of the compiler, not of the program.
         );
         var out: std.ArrayList(m.Program.BucketRef) = .empty;
         try addRefs(pg.a(), &out, pg.cx.keyBuckets(k));

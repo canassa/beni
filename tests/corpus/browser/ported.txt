@@ -588,76 +588,32 @@ corpus/build/bad/inline/OwnershipInitCapturedCarried | its copying build (_expec
 corpus/build/bad/inline/OwnershipInitCapturedRecord | its copying build (_expected.copying) was browser-tea: the copying twin of browser-inline refuses it by a class-3 rule (ownership-checker.md §28.10, amended 2026-12-10); C4: its copying build is browser-reference, the test-only oracle platform, which edits nothing in place and builds it clean, so the refusal is still the ownership checker's alone (§28.10, amended 2026-12-11) | moved corpus/build/bad/inline/OwnershipInitCapturedRecord
 corpus/build/bad/inline/RootsPayloadRecord | its copying build (_expected.copying) was browser-tea: the copying twin of browser-inline refuses it by a class-3 rule (ownership-checker.md §28.10, amended 2026-12-10); C4: its copying build is browser-reference, the test-only oracle platform, which edits nothing in place and builds it clean, so the refusal is still the ownership checker's alone (§28.10, amended 2026-12-11) | moved corpus/build/bad/inline/RootsPayloadRecord
 corpus/build/bad/ExportsWithRuntimeModule | its own platform layers on browser (plan §2.3); C4: on browser-inline, whose runtime is the module Inline as browser's was Rt, its Browser.program written Tea.sandbox: the same diagnostic | moved corpus/build/bad/ExportsWithRuntimeModule
-corpus/build/bad/inline/ApplicationModelSubscriptions | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/AttributeChanges | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/BlockRowsNamedFunction | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/BlockRowsOuterRead | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/CapFired | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ClassListNames | builds since A6 (a list whose names the split cannot take is the runtime's classes); withdrawn, its list now in the page browser/inline/ListsHeldAsValues | retired browser-inline.md §8.2
 corpus/build/bad/inline/ClassListValue | builds since A6 (a class list held as a value); withdrawn, now the page browser/inline/ListsHeldAsValues | retired browser-inline.md §8.2
-corpus/build/bad/inline/CommandFolded | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/CommandHelperList | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ConstructorAsValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ConstructorsAsValues | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ForBesideControl | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ForInControl | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForInPiece | builds since A3 (components); withdrawn, now the page browser/inline/ForInPiece | retired browser-inline.md §8.4
-corpus/build/bad/inline/ForNestedInComponent | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ForRowFragment | builds since A5 (rows of several nodes); withdrawn, now the page browser/inline/ForRowFragment | retired browser-inline.md §9
 corpus/build/bad/inline/ForRowFunction | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/ForRowFunction | retired browser-inline.md §8.2
 corpus/build/bad/inline/ForRowOtherModule | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/ForRowOtherModule | retired browser-inline.md §8.2
-corpus/build/bad/inline/HelperArgTwice | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/HelperBranchInEagerArm | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/HelperBranchLet | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/HelperBranchLet | retired browser-inline.md §8.2
 corpus/build/bad/inline/HelperBranchValue | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/HelperBranchValue | retired browser-inline.md §8.2
 corpus/build/bad/inline/HelperNamedElsewhere | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/HelperNamedElsewhere | retired browser-inline.md §8.2
 corpus/build/bad/inline/MarkupArgumentReadsLet | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/MarkupArgumentReadsLet | retired browser-inline.md §8.2
 corpus/build/bad/inline/MarkupInModel | builds since A7 (#2870: markup in the model is a value); withdrawn, now the page browser/inline/MarkupInModel | retired browser-inline.md §8.2
 corpus/build/bad/inline/MarkupLetArgument | builds since B5 (a markup `let` that code reads is a markup value); withdrawn, now the page browser/inline/MarkupLetArgument | retired browser-inline.md §8.2
-corpus/build/bad/inline/MarkupLetHelperResult | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/MarkupLetRead | builds since B5 (a markup `let` that code reads is a markup value); withdrawn, now the page browser/inline/MarkupLetRead | retired browser-inline.md §8.2
-corpus/build/bad/inline/OwnershipWarningBeforeLowering | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/PieceEventHelperArg | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/PieceEventLet | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/PieceEventMapArgs | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/PieceInPiece | builds since A3 (components); withdrawn, now the page browser/inline/PieceInPiece | retired browser-inline.md §8.4
-corpus/build/bad/inline/PieceLetFeedsLet | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/PieceLetTwice | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/PieceStatement | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/PieceTwice | builds since A3 (components); withdrawn, now the page browser/inline/PieceTwice | retired browser-inline.md §8.4
 corpus/build/bad/inline/RawHtml | builds since A8 (raw HTML); withdrawn, now the page browser/inline/RawHtml | retired browser-inline.md §8.2
-corpus/build/bad/inline/RegionInEagerArm | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/RegionSelectorEffect | builds since A7 (a branch whose choice may have an effect, #2681); withdrawn, now the page browser/inline/RegionChoiceLog | retired browser-inline.md §8.2
 corpus/build/bad/inline/RootComputedArg | builds since A3 (components); withdrawn, now the page browser/inline/RootComputedArg | retired browser-inline.md §8.4
 corpus/build/bad/inline/RowComponent | builds since A3 (components); withdrawn, now the page browser/inline/RowComponent | retired browser-inline.md §8.4
-corpus/build/bad/inline/RowMarkerPre | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/RowMarkupHole | builds since A5 (a hole of markup in a row is a value of the row); withdrawn, now the page browser/inline/RowMarkupHole | retired browser-inline.md §9
 corpus/build/bad/inline/RowTopBranchFragment | builds since A5 (an arm of several nodes); withdrawn, now the page browser/inline/RowTopBranchFragment | retired browser-inline.md §9
 corpus/build/bad/inline/ShowBodyFragment | builds since A5 (an arm of several nodes); withdrawn, now the page browser/inline/ShowBodyFragment | retired browser-inline.md §8.2
-corpus/build/bad/inline/ShowFallbackValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ShowInRow | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ShowWhenEffect | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/StarEveryMessage | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/StarOpaque | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/StarParameter | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/StarPrecision | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/StarRecord | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StringClassSvg | builds since A4 (SVG and MathML); withdrawn, its scalar String class on an SVG element now in the page browser/inline/SvgShapes | retired browser-inline.md §8.2
-corpus/build/bad/inline/SvgBoolAttribute | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/SvgPieceTop | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StyleListValue | builds since A6 (a style list held as a value); withdrawn, now the page browser/inline/ListsHeldAsValues | retired browser-inline.md §8.2
 corpus/build/bad/inline/TaggerNoKey | builds since A7 (a fixed set whose tagger wraps its value is made where the page runs); withdrawn, now the page browser/inline/TaggerWraps | retired browser-inline.md §3
-corpus/build/bad/inline/ViewComputed | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ViewLetPattern | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/managed/GpuEngineHidden | a refusal of a program built for browser (plan §2.3); its claim, that the platform's re-exports hide Gpu.Engine, is browser-inline's in build/bad/inline/GpuEngineHidden | moved corpus/build/bad/inline/GpuEngineHidden
-corpus/build/bad/prerender/ClassListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3); added by A6 | blocked F0
-corpus/build/bad/prerender/ForPrerendered | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/prerender/RawHtml | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3); added by A8 | blocked F0
-corpus/build/bad/prerender/StyleList | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/prerender/StyleListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3); added by A6 | blocked F0
-corpus/build/bad/prerender/TextBesideElement | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/prerender/ViewBranch | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/prerender/ViewLets | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/SetCommandKey | its own platform layers on browser-tea (plan §2.3); C4: on browser-inline, which re-exports the same Cmd and Sub, the same diagnostic, a checker refusal | moved corpus/build/bad/SetCommandKey
 corpus/build/bad/SetSubscriptionKey | its own platform layers on browser-tea (plan §2.3); C4: on browser-inline, which re-exports the same Cmd and Sub, the same diagnostic, a checker refusal | moved corpus/build/bad/SetSubscriptionKey
 corpus/build/bad/SyncPageBoundaries | its own platform layers on browser (plan §2.3); C4: on browser-inline, its Browser.program written Tea.sandbox: the same four sync_boundary refusals at the same places, the update's naming Tea.sandbox | moved corpus/build/bad/SyncPageBoundaries
@@ -832,6 +788,5 @@ oracle/dom/simpleElements | dom-expressions client fixture on tests/platforms/or
 oracle/dom/SVG | dom-expressions client fixture on tests/platforms/oracle (layered on browser); browser-inline also clones templates (plan §2.3, Q5); C5: compared on browser-inline under tests/oracle/inline/SVG, every difference listed with its rule or issue; the dom comparison stays until F2 | moved oracle/inline/SVG
 oracle/dom/SVGComponentPartial | dom-expressions client fixture on tests/platforms/oracle (layered on browser); browser-inline also clones templates (plan §2.3, Q5); C5: compared on browser-inline under tests/oracle/inline/SVGComponentPartial, every difference listed with its rule or issue; the dom comparison stays until F2 | moved oracle/inline/SVGComponentPartial
 oracle/dom/textInterpolation | dom-expressions client fixture on tests/platforms/oracle (layered on browser); browser-inline also clones templates (plan §2.3, Q5); C5: compared on browser-inline under tests/oracle/inline/textInterpolation, every difference listed with its rule or issue; the dom comparison stays until F2 | moved oracle/inline/textInterpolation
-pending/build/bad/inline/ResearchListWidget | a red fixture whose diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 pending/ownership/ConduitEntryRecords | ownership fixture read on a red fixture of an open finding (plan §2.3); C4: its token browser-tea+everywhere is browser-inline, whose report of Conduit is browser-tea's byte for byte, its red golden renamed unchanged and its RED line with it | moved pending/ownership/ConduitEntryRecords
 pending/ownership/SendRecordObjects | ownership fixture read on a red fixture of an open finding (plan §2.3); C4: its browser-tea+everywhere token is dropped: the browser-inline token holds the same three refusals at the sends, its red golden as before; the two goldens differed only in the summary of browser-tea's own Cmd | moved pending/ownership/SendRecordObjects
