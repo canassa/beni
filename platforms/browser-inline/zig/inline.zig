@@ -409,7 +409,8 @@ fn limit(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
 /// content replaces (`markup_restructured`, as on `browser`).
 fn elementSinks(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, name: []const u8, e: anytype) m.Error!void {
     var raw = false;
-    if (cx.build.trusted_types and std.mem.eql(u8, name, "script"))
+    // `createElement` lower-cases an HTML name, so `<sCript>` is a script.
+    if (cx.build.trusted_types and std.ascii.eqlIgnoreCase(name, "script"))
         return trustedSink(cx, n, "a `<script>` element runs its content or its `src`, both Trusted Types sinks");
     for (tree.itemsOf(e.items)) |it| {
         if (it.kind != .attribute and it.kind != .escape) continue;
@@ -421,6 +422,13 @@ fn elementSinks(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, name: []co
             return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the raw attribute `{s}` writes its text into the page as markup, through `innerHTML`, a Trusted Types sink", .{written}));
         if (std.ascii.eqlIgnoreCase(written, "srcdoc"))
             return trustedSink(cx, n, "`srcdoc` hands the frame its document as markup text, a Trusted Types sink");
+        // A vocabulary may write any attribute through a property of another
+        // name: one whose setter is an HTML sink is one whatever its name.
+        if (it.kind == .attribute and it.attribute != .none) if (tree.attributeFacts(it.attribute).property) |p| {
+            const property = tree.string(p);
+            if (std.mem.eql(u8, property, "innerHTML") or std.mem.eql(u8, property, "outerHTML") or std.mem.eql(u8, property, "srcdoc"))
+                return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the attribute `{s}` is written through the property `{s}`, which parses its text as markup, a Trusted Types sink", .{ written, property }));
+        };
         // An event handler's content attribute, which a vocabulary with an
         // attribute of any name lets a program write: a `TrustedScript` sink.
         if (written.len >= 2 and std.ascii.eqlIgnoreCase(written[0..2], "on"))
@@ -8078,14 +8086,6 @@ fn escapeAttribute(a: std.mem.Allocator, out: *std.ArrayList(u8), text: []const 
     };
 }
 
-/// `nodes`, the children of `parent` (null: the string's top level), into
-/// `out`, each end tag left out where the parser closes the element there
-/// as the end tag would: an optional one (`optionalEnd`), and any at the
-/// very end of the string (`at_end`), which the parser closes at the end of
-/// its input.
-/// `at_end`: `nodes` end the whole string the parser reads — every end
-/// tag of the last node's path is left out, which only the end of the input
-/// closes as the end tags would, so the caller never appends to it.
 /// The nodes the parser makes of `nodes`' string, as the runtime's `built`
 /// takes them under Trusted Types (§8.2, amended 2026-12-11): a string a
 /// text node, `0` an empty comment, `[name, attributes, …children]` an
@@ -8244,6 +8244,14 @@ fn nsValue(cx: *m.Context, ns: parser.Namespace) m.Error!m.Expr {
     };
 }
 
+/// `nodes`, the children of `parent` (null: the string's top level), into
+/// `out`, each end tag left out where the parser closes the element there
+/// as the end tag would: an optional one (`optionalEnd`), and any at the
+/// very end of the string (`at_end`), which the parser closes at the end of
+/// its input.
+/// `at_end`: `nodes` end the whole string the parser reads — every end
+/// tag of the last node's path is left out, which only the end of the input
+/// closes as the end tags would, so the caller never appends to it.
 fn serialise(a: std.mem.Allocator, out: *std.ArrayList(u8), nodes: []const Html, parent: ?[]const u8, at_end: bool) !void {
     _ = try serialiseOpen(a, out, nodes, parent, at_end, false);
 }

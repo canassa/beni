@@ -11,6 +11,10 @@ built by DOM calls, with `raw`, `srcdoc`, `<script>` and `on…` attributes refu
 `dom/RawHtml`, `NumberConstants`, `TrustedTypesShapes`, `managed/PolicyMarkupPage` and the three
 `build/bad/TrustedTypes*` refusals; `dom/ConstantWriteOnce` stays blocked on #2924 (opened here).
 
+The adversarial review found two holes, fixed: `<sCript>` passed the `script` refusal
+(`createElement` lower-cases it), and a vocabulary could write an attribute through the property
+`innerHTML`; and two older parser mismatches, `<noscript>` and `<template>`, now #2935 and #2936.
+
 **What I learned.**
 
 - The descriptor is better made from the lowering's own tree (`Html`) than read back from its
