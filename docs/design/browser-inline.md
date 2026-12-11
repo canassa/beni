@@ -1544,9 +1544,12 @@ is the same `cloneNode` (`backend.md` §15.3's measurements, which this builder 
 `browser/inline/TrustedTypesShapes` (a page that puts itself under
 `require-trusted-types-for 'script'; trusted-types 'none'` and renders every shape: text and
 attribute references, a textarea, a custom element, SVG alone and among other nodes, a drawing
-with a `foreignObject` and an `xlink:href`, a table), `WorkerPolicyMarkupPage` (a page that opens a
-worker under the owned policy `beni-workers`, Chrome only), `browser/prerender/TrustedTypesHiddenArm`
-and `TrustedTypesTampered` (the takeover, a hidden arm made and a page mounted fresh), and the refusals `build/bad/inline/TrustedTypesRaw`,
+with a `foreignObject` and an `xlink:href`, a table), `TrustedTypesFromLoad` (a page under the
+policy from its `init`, before its markup is written: rows, arms, values, a fragment),
+`WorkerPolicyMarkupPage` (a page that opens a worker under the owned policy `beni-workers`,
+Chrome only), `browser/prerender/TrustedTypesHiddenArm` and `TrustedTypesTampered` (the takeover
+under the policy, a hidden arm made and a page mounted fresh), and the refusals
+`build/bad/inline/TrustedTypesRaw`,
 `TrustedTypesScript`, `TrustedTypesScriptElement`, `TrustedTypesSrcdoc`,
 `TrustedTypesEventAttribute`; `emit/release/inline/TrustedTypesTemplates` pins the shapes and that
 no `innerHTML` or `insertAdjacentHTML` is written.

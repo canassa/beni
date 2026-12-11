@@ -430,7 +430,6 @@ fn elementSinks(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, name: []co
         return cx.report(n, "its content is written by a raw attribute, which replaces the children written in it");
 }
 
-
 /// Whether `children` of element `name` are constant texts the parser reads
 /// back as written, in an element whose content it reads as escapable text
 /// (a `textarea`, a `title`): references decode there and no tag opens, so

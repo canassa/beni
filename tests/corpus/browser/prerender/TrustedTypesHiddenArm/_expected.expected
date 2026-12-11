@@ -7,6 +7,7 @@
       <p data-role="closed">"Closed"</p>
     </main>
   </div>
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
 </body>
 -- click [data-role=toggle]
 <body>
@@ -21,6 +22,7 @@
       ""
     </main>
   </div>
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
 </body>
 -- click [data-role=pin]
 <body>
@@ -35,6 +37,7 @@
       ""
     </main>
   </div>
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
 </body>
 -- click [data-role=toggle]
 <body>
@@ -45,4 +48,5 @@
       <p data-role="closed">"Closed"</p>
     </main>
   </div>
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
 </body>

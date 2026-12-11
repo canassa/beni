@@ -1,4 +1,4 @@
-inject [data-role=inc] "<i>ad</i>"
+retag [data-role=inc] span
 fresh
 click [data-role=inc]
 click [data-role=inc]

@@ -1,8 +1,13 @@
--- Copied from `browser/prerender/HiddenArm`, under Trusted Types
--- (browser-inline.md §8.2, amended 2026-12-11, *templates under Trusted
--- Types*): the project says `"trustedTypes": true`, so the takeover makes
--- the hidden arm from the unit's nodes built by DOM calls (`takeBuilt`),
--- not from its string; the transcript is `HiddenArm`'s.
+-- `browser/prerender/HiddenArm` under Trusted Types (browser-inline.md
+-- §8.2, amended 2026-12-11, *templates under Trusted Types*): the project
+-- says `"trustedTypes": true`, and a script in its shell's body puts the page
+-- under `require-trusted-types-for 'script'; trusted-types 'none'` before
+-- the program loads (a `<meta>` Chrome applies when it is inserted; happy-dom
+-- ignores it), so the takeover must make the hidden arm from the unit's
+-- nodes built by DOM calls (`takeBuilt`), not from its string, and the
+-- arm's template is built too; an ordinary build stops at the load with a
+-- TypeError in Chrome. The transcript is `HiddenArm`'s, the script
+-- beside it.
 --
 -- The popup `init` closes (docs/design/prerender.md §1, §4.1): an arm the
 -- first model hides is not in the page, and in its place stands the

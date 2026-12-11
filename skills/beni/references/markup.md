@@ -28,12 +28,9 @@ from the `html` platform (`api-html.md` lists all of it); the language knows non
   change your page. Anything else is the error `srcdoc_without_sandbox`: no `sandbox`, a `sandbox`
   from a value, or a `sandbox` with `allow-same-origin`. A quoted `"srcdoc"` is the error
   `untyped_srcdoc_attribute`.
-- `innerHTML={text}` writes the text into the page as markup, unescaped: whatever it holds becomes
-  part of the page, script included. In your own package it is the warning
-  `raw_markup_attribute`; give it only markup the program made itself. The element has no other
-  children (`markup_restructured`). The markup is written again only when the text changes, so a
-  constant is written once. On `browser-inline` it is a compiler limitation on a page that
-  prerenders, and under Trusted Types it is refused (below).
+- `innerHTML={text}` writes the text as markup, unescaped, script included: in your own package it
+  is the warning `raw_markup_attribute`. The element has no children (`markup_restructured`). It is
+  written again only when the text changes. Not on a prerendered `browser-inline` page.
 
 ```beni platform=html
 import Html exposing (Html)
@@ -206,14 +203,9 @@ view names =
 Set `"trustedTypes": true` in `beni.json` when the page's Content Security Policy has
 `require-trusted-types-for 'script'`. On `browser`, `browser-tea` and `browser-inline`:
 
-- The build makes each template, and the page's markup, with DOM calls, not with `innerHTML` or
-  `insertAdjacentHTML`. The page needs no Trusted Types policy for its markup, so
-  `trusted-types 'none'` is enough. A prerendered page is taken over the same way. A build
-  without the key is not changed.
-- These are refused with the error `trusted_types_sink`, because the policy refuses them: a raw
-  attribute (`innerHTML`), `srcdoc`, and `<script>`. On `browser-inline`, also an attribute whose
-  name starts with `on` that a vocabulary lets you write as an attribute. Take them out of the
-  program.
+- The build makes the page's markup and each template with DOM calls, not by parsing HTML. The
+  page needs no policy for its markup, so `trusted-types 'none'` is enough.
+- `trusted_types_sink` refuses `innerHTML`, `srcdoc`, `<script>` and (`browser-inline`) `on…`.
 - A worker needs a policy of its own; see `worker-messages.md`, *Trusted Types*.
 
 ```text

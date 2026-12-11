@@ -1,7 +1,7 @@
--- inject [data-role=inc] "<i>ad</i>"
+-- retag [data-role=inc] span
 -- fresh
 -- load
-console.warn: The prerendered page is not the one this program makes: its element 2 is a <i>, where the program makes a <button>. The program mounts it fresh.
+console.warn: The prerendered page is not the one this program makes: its element 2 is a <span>, where the program makes a <button>. The program mounts it fresh.
 <body>
   "\n    "
   <div id="root">
@@ -10,6 +10,8 @@ console.warn: The prerendered page is not the one this program makes: its elemen
       <button data-role="inc">"+"</button>
     </div>
   </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
   "\n  "
 </body>
 -- click [data-role=inc]
@@ -21,6 +23,8 @@ console.warn: The prerendered page is not the one this program makes: its elemen
       <button data-role="inc">"+"</button>
     </div>
   </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
   "\n  "
 </body>
 -- click [data-role=inc]
@@ -32,5 +36,7 @@ console.warn: The prerendered page is not the one this program makes: its elemen
       <button data-role="inc">"+"</button>
     </div>
   </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
   "\n  "
 </body>

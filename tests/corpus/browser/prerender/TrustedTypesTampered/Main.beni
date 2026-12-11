@@ -1,14 +1,18 @@
--- Copied from `browser/prerender/Tampered`, under Trusted Types
--- (browser-inline.md §8.2, amended 2026-12-11, *templates under Trusted
--- Types*): the project says `"trustedTypes": true`, so the fresh mount
--- builds the unit by DOM calls (`takeBuilt`) where it would parse its
--- string; the transcript is `Tampered`'s.
+-- `browser/prerender/Tampered` under Trusted Types (browser-inline.md §8.2,
+-- amended 2026-12-11, *templates under Trusted Types*): the project says
+-- `"trustedTypes": true`, and a script in its shell's body puts the page
+-- under `require-trusted-types-for 'script'; trusted-types 'none'` before
+-- the program loads (a `<meta>` Chrome applies when it is inserted; happy-dom
+-- ignores it), so the fresh mount must build the unit by DOM calls
+-- (`takeBuilt`) where an ordinary build parses its string. The page is
+-- changed with `retag`, as `Retagged` changes it, since the driver's
+-- `inject` parses HTML, which the policy refuses.
 --
 -- A page a host changed after the build (docs/design/prerender.md §6.4):
--- an element inserted into the prerendered view before the program loads,
--- as a browser extension inserts one. The page is not the one the program
+-- an element replaced in the prerendered view before the program loads,
+-- as a browser extension replaces one. The page is not the one the program
 -- makes, so the mount takes the unit out and mounts fresh in the same task
--- — the inserted element goes with it — and a development build first
+-- — the replaced element goes with it — and a development build first
 -- warns, naming the element. The program then behaves as on a page with
 -- no view.
 import Browser
