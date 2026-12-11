@@ -24,6 +24,19 @@ platform's lowering or runtime: [`browser-reference.md`](browser-reference.md). 
 slice that teaches this lowering a construct teaches the reference too, or lists the pages that
 hold it (§9 there).
 
+*Amended 2026-12-11 (#2795, slice A10 of `plans/966-port.md`).* "Where its constructor is called"
+holds in a function too, a platform's helper among them: `tests/platforms/gpu`'s
+`GpuPage.program scenarios = Tea.element { … }` is compiled in `GpuPage`, and the function's
+parameters are values its mount and handlers capture, as any closure's. A function whose parameter
+holds a callback that may suspend has two bodies (`transparent-effects-proposal.md` §16.2), and a
+program whose caller may suspend keeps only the suspendable one; its constructor's call there is
+the program's site exactly as in the direct body. Before, the lowering looked for constructor calls
+in direct bodies alone: the suspendable body called `Tea.element` as a function, which the build
+had eliminated, and stopped with an internal error (108 of the 135 `browser/gpu/` pages); and a
+`view` named through its suspendable body was never written. A scan for what a body holds now reads
+every declaration either of whose bodies survived, and a declaration the program hook consumed that
+code names through its suspendable body is written, as one named through its direct body was.
+
 | Module | What a program may use |
 |---|---|
 | `Browser` | `Program`, `mountAt` |
