@@ -200,8 +200,10 @@ program definition =
         )
 
 
-pub options : Options
-options =
+--| The default options, a fresh record at each call: a program changes the
+--| fields it needs, `{ Worker.options ⊤ | queuedEvents = 8 }`.
+pub options : ⊤ → Options
+options ⊤ =
     { name = ""
     , credentials = SameOrigin
     , readyWithin = Duration.seconds 30
@@ -420,7 +422,19 @@ newPeer native descriptor opts =
         , wire = Js.get descriptor "$wire"
         , generation = generation
         , phase = "Starting"
-        , options = { opts | policy = Nothing }
+        , options =
+            -- A record of its own: the caller's options are never written.
+            { name = opts.name
+            , credentials = opts.credentials
+            , readyWithin = opts.readyWithin
+            , cleanupWithin = opts.cleanupWithin
+            , heartbeatEvery = opts.heartbeatEvery
+            , leaseWithin = opts.leaseWithin
+            , queuedRequests = opts.queuedRequests
+            , queuedEvents = opts.queuedEvents
+            , queuedBytes = opts.queuedBytes
+            , policy = Nothing
+            }
         , nextId = 0
         , startup = Js.null
         , requests = Js.construct (Js.global "Map") []

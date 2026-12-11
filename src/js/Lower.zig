@@ -3978,7 +3978,7 @@ pub const Lowerer = struct {
         if (l.in.worker_host_client and std.mem.eql(u8, l.text(l.bir.symbol(d.name)), "installHostStop")) return true;
         if (l.in.worker_host) {
             const spelling = l.text(l.bir.symbol(d.name));
-            if (std.mem.eql(u8, spelling, "stop") or std.mem.eql(u8, spelling, "stopped")) return true;
+            if (std.mem.eql(u8, spelling, "workerStop") or std.mem.eql(u8, spelling, "workerStopped")) return true;
         }
         if (l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) != l.in.module) return false;
         if (!d.kind.isValue()) return false;

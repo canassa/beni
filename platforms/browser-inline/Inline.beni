@@ -126,6 +126,27 @@ defect ⊤ =
         crashScreen ⊤
 
 
+-- What a worker's defect calls on the page, through the emitter's bridge to
+-- `Browser.Worker` (`workers.md` §7, the page's fatal path): the page stops
+-- as for a defect of its own, its view left in place under the crash
+-- screen. `stop` is not it: that unmounts the page.
+workerStop : ⊤ → ⊤
+workerStop ⊤ = defect ⊤
+
+
+-- Every fiber has ended after a worker's defect: cleanups the deadline cut
+-- short are a line of the log, as on `browser`.
+workerStopped : Int → ⊤
+workerStopped cut =
+    if cut == 0 then
+        ⊤
+    else
+        Js.to
+            (Js.call (Js.global "console") "warn"
+                [ Js.from "Cleanups cut short while stopping:", Js.from cut ]
+            )
+
+
 --| What a development entry calls when a module of the program throws
 --| while it loads, a top-level value that crashed: the page stops, as for
 --| a throw while it mounts. The throw goes on to the host, which reports
