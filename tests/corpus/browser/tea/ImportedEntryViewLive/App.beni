@@ -1,0 +1,29 @@
+-- The record is built in a module that another module imports: `Main`
+-- passes the `view`, whose handler builds `App.Got model.a`, a message no
+-- walk of this module sees. Its list is not update's own, so the push in
+-- place is refused; run in place, it would change `model.a`, which the
+-- model still holds as `b` (ownership-v3-kernel.md §6 rule 13, *A
+-- message a command builds*, fact 1).
+import Html exposing (Html)
+import List
+import Tea
+
+
+pub type alias Model =
+    a : List Int
+    b : List Int
+
+
+pub type Msg
+    = Got (List Int)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Got xs →
+            { a = List.push xs 7, b = model.a }
+
+
+pub program : (Model → Html Msg) → Tea.Program
+program v = Tea.sandbox { init = λ⊤ → { a = [ 1, 2 ], b = [] }, update = update, view = v }

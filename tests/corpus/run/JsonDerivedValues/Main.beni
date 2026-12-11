@@ -99,7 +99,9 @@ main =
         , "-- encodeValue"
         , Show.value (Result.andThen sample λd → Json.encodeValue d)
         , Show.value
-            (Result.andThen sample λd → Json.encodeValue { d | nick = Nothing, shape = Circle 1.5 })
+            (Result.andThen sample λd →
+                Json.encodeValue { Record.copy d | nick = Nothing, shape = Circle 1.5 }
+            )
         , "-- Schema.decode and encode of a Codec"
         , Show.result
             (decoded "{\"name\":\"n\",\"pair\":[1,\"a\"],\"shape\":\"Dot\",\"level\":4}")

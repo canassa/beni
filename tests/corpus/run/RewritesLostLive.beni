@@ -1,0 +1,90 @@
+-- The live twin of `RewritesLost`: a function loses its callback (in a
+-- `Just`, a record, its answer), hands it a list, and pushes onto the list
+-- after. The caller's callback keeps the list in a `Ref`, so in place the
+-- push would show through the cell. Each call is refused where the callback
+-- meets the holder that loses it, called directly, through a function that
+-- forwards its own parameter, or captured by a closure that the holder
+-- loses (ownership-v3-kernel.md §6 rule 2, *A holder that loses it*; #2862).
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+type alias Box =
+    run : List Int → ⊤
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+inJust : (List Int → ⊤) → List Int
+inJust g =
+    k = Just g
+    l = [ 1, 2 ]
+    g l
+    List.push l 7
+
+
+inRecord : (List Int → ⊤) → List Int
+inRecord g =
+    b = { run = g }
+    items = [ 3 ]
+    g items
+    List.push items 8
+
+
+answered : (List Int → ⊤) → List Int × (List Int → ⊤)
+answered g =
+    xs = [ 4, 5 ]
+    g xs
+    ( List.push xs 9, g )
+
+
+forward : (List Int → ⊤) → List Int
+forward h = inJust h
+
+
+wrapped : (List Int → ⊤) → List Int
+wrapped h = inRecord λys → h ys
+
+
+direct : ⊤ → String
+direct _ =
+    cell = Ref.make []
+    w = inJust λx → Ref.set cell x
+    "${ints (Ref.get cell)} ${ints w}"
+
+
+record : ⊤ → String
+record _ =
+    cell = Ref.make []
+    w = inRecord λx → Ref.set cell x
+    "${ints (Ref.get cell)} ${ints w}"
+
+
+answer : ⊤ → String
+answer _ =
+    cell = Ref.make []
+    ( w, _ ) = answered λx → Ref.set cell x
+    "${ints (Ref.get cell)} ${ints w}"
+
+
+forwarded : ⊤ → String
+forwarded _ =
+    cell = Ref.make []
+    w = forward λx → Ref.set cell x
+    "${ints (Ref.get cell)} ${ints w}"
+
+
+captured : ⊤ → String
+captured _ =
+    cell = Ref.make []
+    w = wrapped λx → Ref.set cell x
+    "${ints (Ref.get cell)} ${ints w}"
+
+
+main : Program
+main = Node.printLines [ direct ⊤, record ⊤, answer ⊤, forwarded ⊤, captured ⊤ ]

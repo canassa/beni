@@ -1,0 +1,1 @@
+Each callee stores a copy of the value it answers, so each write of the answer in place is accepted under v3 and the cell keeps the value it was handed (ownership-v3-kernel.md §5.3, A return point is a time of its own; #2866). Its live twin is StoredParamCellAnsweredLive.

@@ -1,0 +1,117 @@
+-- The live twin of `FoldDupBelowWrite`: the callback's answer holds one
+-- cell at two places, and the next run writes that cell at a location that
+-- holds it twice (`twice`: one list at two places of the outer list's
+-- elements; `pair`: one list at both places of a pair; `nested`: a record at
+-- two places of a list, whose field the next run writes; `inner`: a pair
+-- whose two places hold one list of lists, whose inner list the next run
+-- writes; `moved` and `movedRecord`: a run splits a list that holds one
+-- list, or one record, twice with a list pattern, and puts its two parts at two
+-- places, where the next run writes one: the pattern's parts are apart only
+-- in a list that holds each cell once). In place, each write would be seen at
+-- the other place, so each fold is refused (ownership-v3-kernel.md §6 rule 8, *One cell at two places
+-- of the answer, where the write reaches it*; #2570).
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+twice : List Int → String
+twice xs =
+    out = List.foldl xs [] λi acc →
+        case acc of
+            [ first, …rest ] →
+                [ List.push first i, …rest ]
+
+            [] →
+                x = [ i ]
+                [ x, x ]
+    String.join (List.map out ints) " "
+
+
+pair : List Int → String
+pair xs =
+    out = List.foldl xs ( [], [] ) λi ( a, b ) →
+        if List.isEmpty a then
+            grown = List.push a i
+            ( grown, grown )
+        else
+            ( List.push a i, b )
+    ints out.0 ++ " " ++ ints out.1
+
+
+type alias Counter =
+    n : Int
+
+
+nested : List Int → String
+nested xs =
+    out = List.foldl xs [] λi acc →
+        case acc of
+            [ first, …rest ] →
+                [ { first | n = first.n + i }, …rest ]
+
+            [] →
+                c = { n = i }
+                [ c, c ]
+    String.join (List.map out λc → String.fromInt c.n) " "
+
+
+inner : List Int → String
+inner xs =
+    out = List.foldl xs ( [], [] ) λi ( a, b ) →
+        case a of
+            [ first, …rest ] →
+                ( [ List.push first i, …rest ], b )
+
+            [] →
+                grown = [ [ i ] ]
+                ( grown, grown )
+    String.join (List.map out.0 ints) " " ++ " | " ++ String.join (List.map out.1 ints) " "
+
+
+moved : List Int → String
+moved xs =
+    ( p, q, r ) = List.foldl xs ( [], [], [] ) λi ( s, a, b ) →
+        case s of
+            [ u, v, …_ ] →
+                ( [], u, v )
+
+            _ →
+                if List.isEmpty a then
+                    x = [ i ]
+                    ( [ x, x ], a, b )
+                else
+                    ( [], List.push a i, b )
+    String.join (List.map p ints) ";" ++ " " ++ ints q ++ " " ++ ints r
+
+
+movedRecord : List Int → String
+movedRecord xs =
+    ( p, q, r ) = List.foldl xs ( [], { n = 0 }, { n = 0 } ) λi ( s, a, b ) →
+        case s of
+            [ u, v, …_ ] →
+                ( [], u, v )
+
+            _ →
+                if a.n == 0 then
+                    c = { n = i }
+                    ( [ c, c ], a, b )
+                else
+                    ( [], { a | n = a.n + 100 }, b )
+    String.fromInt (List.length p) ++ " " ++ String.fromInt q.n ++ " " ++ String.fromInt r.n
+
+
+main : Program
+main =
+    Node.printLines
+        [ twice [ 1, 2, 3 ]
+        , pair [ 1, 2, 3 ]
+        , nested [ 1, 2, 3 ]
+        , inner [ 1, 2, 3 ]
+        , moved [ 1, 2, 3 ]
+        , movedRecord [ 1, 2, 3 ]
+        ]

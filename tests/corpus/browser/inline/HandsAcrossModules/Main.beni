@@ -1,0 +1,56 @@
+-- The page form of run/HandsAcrossModules: `update` runs a holder of another
+-- module, directly and through a holder of a third, whose contract names the
+-- function it hands on (`Fn.hands`), pushes onto field `c` of the answer and
+-- reads field `a` of the model no more: accepted, and edited in place
+-- (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+import Html exposing (Html)
+import Lib
+import List
+import Mid
+import Tea
+
+
+type alias Model =
+    a : List Int
+    b : List Int
+    c : List Int
+
+
+type Msg
+    = Go
+    | Again
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+withArg : (Model → Model), Model → Model
+withArg g r = g r
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Go →
+            w = Lib.runRec (λg x → g x) model
+            wc = List.push w.c 7
+            { a = [ 0 ], b = model.b, c = wc }
+
+        Again →
+            w = Mid.runMid withArg model
+            wc = List.push w.c 8
+            { a = [ 0 ], b = model.b, c = wc }
+
+
+view : Model → Html Msg
+view model =
+    <section>
+        <button id="go" onClick={Go}>go</button>
+        <button id="again" onClick={Again}>again</button>
+        <p>{ints model.a} | {ints model.b} | {ints model.c}</p>
+    </section>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = [ 1 ], b = [ 2 ], c = [ 3 ] }, update = update, view = view }

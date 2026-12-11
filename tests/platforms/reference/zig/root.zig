@@ -31,7 +31,7 @@ const m = @import("beni_markup");
 
 pub const lowerings = [_]m.Lowering{.{
     .name = "reference",
-    .targets = .{ .major = 1, .minor = 43 },
+    .targets = .{ .major = 1, .minor = 47 },
     .runtime = &.{
         .{ .name = "start", .arity = 1 },
         .{ .name = "nodes", .arity = 1 },

@@ -1,0 +1,28 @@
+-- The dead twin of HeldAnswerComparedLive: `eq` is called directly with a
+-- `Box` whose function answers a new list, so the caller grants what `eq`
+-- asks, and the push is written in place (ownership-v3-kernel.md §6 rule 2,
+-- *What the holder hands back*, *A function held in a value a callee
+-- answers*). The two print the same.
+import Node exposing (Program)
+
+
+show : List Int → String
+show xs = String.join (List.map xs String.fromInt) ","
+
+
+type Box
+    = Box String (⊤ → List Int)
+
+
+pub eq : Box, Box → Bool
+eq a b =
+    case a of
+        Box _ f →
+            List.length (List.push (f ⊤) 1) > 0
+
+
+main : Program
+main =
+    y = [ 1 ]
+    q = Box "q" λ⊤ → [ List.length y ]
+    Node.printLines [ if eq q q then "t" else "f", show y ]

@@ -1,0 +1,33 @@
+-- A holder of another module hands its function a function it knows, which
+-- itself hands its own function a function it knows (`Fn.hands` inside the
+-- contract of a code that `Fn.hands` names). The caller pushes onto field `c`
+-- of the answer, the list of field `a` of the record it handed, and reads the
+-- record no more: accepted and edited in place (ownership-v3-kernel.md §7, *A
+-- contract crosses a module whole*; #2920).
+import Io
+import Lib
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+withArg : (R → R), R → R
+withArg g r = g r
+
+
+type alias R =
+    a : List Int
+    b : List Int
+    c : List Int
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = { a = [ 0 ], b = [ 1 ], c = [ 2 ] }
+    w = Lib.runRec (λk x → k withArg x) r
+    wd = List.push w.c 7
+    Node.printLines [ ints wd ]

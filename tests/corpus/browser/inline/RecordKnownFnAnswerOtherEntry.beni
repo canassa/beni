@@ -1,0 +1,104 @@
+-- A holder runs the function it is handed and hands it, at a function
+-- parameter `k`, a function that answers one new record at two entries of
+-- its answer that are not above or below each other: a pair the holder
+-- knows (`runT`) or the caller hands beside the function (`apply2`), a
+-- record `{ a = x, b = x }`, or `( Just x, x )`. The function sends a copy
+-- of what `k` answers at one entry to a `Deferred` and answers the other
+-- entry. Nothing else holds it: each update of a field of the holder's
+-- answer is accepted, and the build users get writes `n` in place
+-- (ownership-v3-kernel.md §6 rule 2, *One cell, wherever that answer holds
+-- it*; #2892). The live twin, `RecordKnownFnAnswerOtherEntryLive`, sends
+-- the record itself.
+import Deferred exposing (Deferred)
+import Maybe
+import Record
+import Tea
+
+
+type alias Note =
+    title : String
+    n : Int
+
+
+type alias Two =
+    a : Note
+    b : Note
+
+
+mk2 : ⊤ → Note × Note
+mk2 _ =
+    x = { title = "a", n = 1 }
+    ( x, x )
+
+
+mkR : ⊤ → Two
+mkR _ =
+    x = { title = "b", n = 1 }
+    { a = x, b = x }
+
+
+mkM : ⊤ → Maybe Note × Note
+mkM _ =
+    x = { title = "c", n = 1 }
+    ( Just x, x )
+
+
+runT : ((⊤ → Note × Note), ⊤ → Note) → Note
+runT f = f mk2 ⊤
+
+
+apply2 : ((⊤ → Note × Note), ⊤ → Note), (⊤ → Note × Note) → Note
+apply2 f k = f k ⊤
+
+
+runR : ((⊤ → Two), ⊤ → Note) → Note
+runR f = f mkR ⊤
+
+
+runM : ((⊤ → Maybe Note × Note), ⊤ → Note) → Note
+runM f = f mkM ⊤
+
+
+seen : Deferred Note → Int
+seen d = (Maybe.withDefault (Deferred.poll d) { title = "z", n = 0 }).n
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                d1 = Deferred.make ⊤
+                r1 = runT λk u →
+                    ( a, b ) = k u
+                    _ = Deferred.complete d1 (Record.copy a)
+                    b
+                w1 = { r1 | n = 7 }
+                d2 = Deferred.make ⊤
+                r2 =
+                    apply2
+                        (λk u →
+                            ( a, b ) = k u
+                            _ = Deferred.complete d2 (Record.copy b)
+                            a
+                        )
+                        mk2
+                w2 = { r2 | n = 7 }
+                d3 = Deferred.make ⊤
+                r3 = runR λk u →
+                    r = k u
+                    _ = Deferred.complete d3 (Record.copy r.a)
+                    r.b
+                w3 = { r3 | n = 7 }
+                d4 = Deferred.make ⊤
+                r4 = runM λk u →
+                    ( m, b ) = k u
+                    _ = Deferred.complete d4 (Record.copy b)
+                    Maybe.withDefault m { title = "y", n = 0 }
+                w4 = { r4 | n = 7 }
+                ( "${String.fromInt (seen d1)} ${String.fromInt w1.n} ${String.fromInt (seen d2)} ${String.fromInt w2.n}"
+                , "${String.fromInt (seen d3)} ${String.fromInt w3.n} ${String.fromInt (seen d4)} ${String.fromInt w4.n}"
+                )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

@@ -127,16 +127,34 @@ const std = @import("std");
 /// module writes as pieces, under the constructors of the `Html.map`s around
 /// the root's call, for an event of that root whose message goes through the
 /// program's dispatcher (`browser-inline.md` §8.4, amended 2026-11-24).
-/// Version 1.42 adds `numberText`: the text of a `number` constant's value,
+/// Version 1.42 adds `Lowering.keeps_let`: which `let`s of a grouped root
+/// the lowering keeps beyond the call of the function that made them
+/// (`boundary.md` §9.4.8, *What a lowering keeps*).
+/// Version 1.43 adds `Lowering.reads_handler_at_event`: which events of a
+/// root the lowering reads the handler of where the event fires, from the
+/// values the root's function holds then (`boundary.md` §9.4.8, *A handler
+/// read at the event*).
+/// Version 1.44 adds `Lowering.evaluates_hole_once`: which holes of a root
+/// the lowering evaluates at most once in each evaluation of the function
+/// the root is the body of, and never again from what an earlier
+/// evaluation read (`boundary.md` §9.4.8, *A hole evaluated once*).
+/// Version 1.45: `Program.HoleFacts.selector_group` of a `Show` keyed by
+/// identity, the read set of its payload's identity alone (`boundary.md`
+/// §9.4.6, `write-sets.md` *a `Show` keyed by identity*).
+/// Version 1.46 adds `numberText`: the text of a `number` constant's value,
 /// which a lowering writes where it writes the constant into markup
-/// (`boundary.md` §9.4.6, amended 2026-12-03, #2753).
-/// Version 1.43 adds run-time markup values beside `no_markup_values`
+/// (`boundary.md` §9.4.6, amended 2026-12-03, #2753; master's 1.42,
+/// numbered 1.46 when it merged in after this branch's 1.42–1.45).
+/// Version 1.47 adds run-time markup values beside `no_markup_values`
 /// (`Lowering.markup_values`, `Lowering.primitives`; `browser-inline.md`
 /// §8.2, amended 2026-12-10, *A markup value at run time*).
-/// Version 1.44 adds `Context.openFence` and `closeFence`: whether code a
+/// Version 1.48 adds `Context.openFence` and `closeFence`: whether code a
 /// lowering hoists out of the declaration reads a temporary the
 /// declaration bound (`browser-inline.md` §8.2, amended 2026-12-11).
-pub const version: Version = .{ .major = 1, .minor = 44 };
+/// 1.47 and 1.48 are master's 1.43 and 1.44, numbered so when they merged
+/// in after this branch's 1.43–1.46; the amendments of `browser-inline.md`
+/// name them by master's numbers.
+pub const version: Version = .{ .major = 1, .minor = 48 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -155,13 +173,13 @@ pub const Version = struct {
     }
 };
 
-/// 1.44: what `Context.openFence` replaces and `closeFence` restores: the
+/// 1.48: what `Context.openFence` replaces and `closeFence` restores: the
 /// fence around it, if one was open (`set`, the number of the last
 /// temporary placed before it), and whether code inside that fence had
 /// read a temporary from outside it already. Opaque to a lowering.
 pub const Fence = struct { set: bool, number: u32, crossed: bool };
 
-/// 1.43: markup primitive `name` binds to the runtime export `runtime`.
+/// 1.47: markup primitive `name` binds to the runtime export `runtime`.
 pub const PrimitiveExport = struct { name: []const u8, runtime: []const u8 };
 
 /// A lowering: what a platform's Zig module lists in `pub const lowerings`
@@ -247,7 +265,7 @@ pub const Lowering = struct {
     /// text as the message, and the markup runtime is not held to the
     /// primitives (§9.4.5). Null: markup is a value, as before.
     no_markup_values: ?[]const u8 = null,
-    /// 1.43 (`browser-inline.md` §8.2, amended 2026-12-10, *A markup value
+    /// 1.47 (`browser-inline.md` §8.2, amended 2026-12-10, *A markup value
     /// at run time*): with `no_markup_values` set, a markup root that is a
     /// value — not a program's `view`, not entered where a hole names it —
     /// is not refused: the compiler evaluates it as any root and asks `root`
@@ -255,7 +273,7 @@ pub const Lowering = struct {
     /// export `primitives` names for it. A read of a `let` or a parameter
     /// that names a root stays refused with `no_markup_values`' text.
     markup_values: bool = false,
-    /// 1.43: the runtime export a markup primitive binds to, by the
+    /// 1.47: the runtime export a markup primitive binds to, by the
     /// primitive's name, when it is not the primitive's own name: one the
     /// lowering's `runtime` uses for something else (`text`).
     primitives: []const PrimitiveExport = &.{},
@@ -264,6 +282,50 @@ pub const Lowering = struct {
     /// chain that names it may prerender. False: a prerendering build is
     /// refused.
     prerenders: bool = false,
+    /// 1.42 (`boundary.md` §9.4.8, *What a lowering keeps*): whether the
+    /// lowering keeps the value of root `root`'s `k`-th `let` (`Root.lets`,
+    /// which it evaluates itself because it `groups`) beyond the call of
+    /// the function that made it, and reads it at a later call: a `let`
+    /// evaluated once and read on each render after. The ownership checker
+    /// reads each such value as held by a holder that it does not follow,
+    /// so no write of it, or of a cell it shares, runs in place. A `let`
+    /// evaluated again on every call, before anything reads it, is not
+    /// kept. **The default keeps every one**: a lowering that says nothing
+    /// is read on the side that refuses. A lowering that does not `groups`
+    /// evaluates no `let` of its own, and is not asked.
+    ///
+    /// Nothing else of the program may be kept beyond the call that made
+    /// it, except a value whose type is identity-safe (`Tree.identitySafe`:
+    /// immutable, so it holds no cell that can be written in place), and
+    /// what the platform rule of §9.4.8 lets a runtime keep.
+    keeps_let: *const fn (tree: *const Tree, root: Root.Index, k: u32) bool = keepsEveryLet,
+    /// 1.43 (`boundary.md` §9.4.8, *A handler read at the event*): whether,
+    /// for root `root`, when it is the whole body of a function that its
+    /// module names only as the `view` of a program's record, the lowering
+    /// reads the handler of event `item` (an index into `Tree.items`)
+    /// where the event fires, wherever it writes the root: it evaluates
+    /// the handler's value then, from the function's parameters as they
+    /// are then, and keeps no value of a render for it — no closure made at
+    /// a render, no argument of a helper's call, no `let` kept in a slot.
+    /// The ownership checker then reads the handler as a call made where
+    /// the event fires, whose message escapes, and not as a closure that
+    /// the runtime keeps. **The default is that the lowering keeps every
+    /// handler**: a lowering that says nothing is read on the side that
+    /// refuses.
+    reads_handler_at_event: *const fn (tree: *const Tree, root: Root.Index, item: u32) bool = keepsEveryHandler,
+    /// 1.44 (`boundary.md` §9.4.8, *A hole evaluated once*): whether, for
+    /// root `root`, when it is the whole body of a function or the markup of
+    /// an arm of an `if` or a `case` that is a hole's value of such a root,
+    /// the lowering evaluates the value of hole `node` at most once in each
+    /// evaluation of the function, wherever it writes the root: from the
+    /// values that evaluation made or was handed, never again from a value
+    /// it read at an earlier evaluation, and a helper's call in the hole is
+    /// made there, at most once, with its arguments evaluated there. The
+    /// ownership checker then reads the old value of a cell that the hole's
+    /// own evaluation wrote as read by nothing the markup keeps. **The
+    /// default is false**: the lowering may evaluate a hole again, or later,
+    /// from the values it read (the `dom` lowering's block of inputs).
+    evaluates_hole_once: *const fn (tree: *const Tree, root: Root.Index, node: Node.Index) bool = evaluatesNoHoleOnce,
 
     pub const Effects = struct {
         sub: []const u8,
@@ -294,6 +356,41 @@ pub const Lowering = struct {
         };
     };
 };
+
+/// 1.42: `Lowering.keeps_let`'s default: every `let` is kept.
+pub fn keepsEveryLet(tree: *const Tree, root: Root.Index, k: u32) bool {
+    _ = tree;
+    _ = root;
+    _ = k;
+    return true;
+}
+
+/// 1.43: `Lowering.reads_handler_at_event`'s default: every handler is kept
+/// from the render that made it.
+pub fn keepsEveryHandler(tree: *const Tree, root: Root.Index, item: u32) bool {
+    _ = tree;
+    _ = root;
+    _ = item;
+    return false;
+}
+
+/// 1.44: `Lowering.evaluates_hole_once`'s default: no hole is known to be
+/// evaluated once.
+pub fn evaluatesNoHoleOnce(tree: *const Tree, root: Root.Index, node: Node.Index) bool {
+    _ = tree;
+    _ = root;
+    _ = node;
+    return false;
+}
+
+/// 1.42: `Lowering.keeps_let` of a lowering that evaluates a `let` again in
+/// each piece of code that reads it, as a local of that code, and keeps none.
+pub fn keepsNoLet(tree: *const Tree, root: Root.Index, k: u32) bool {
+    _ = tree;
+    _ = root;
+    _ = k;
+    return false;
+}
 
 /// 1.6: a value of a module of the platform chain, by the module's name and
 /// its own.
@@ -559,7 +656,10 @@ pub const Program = struct {
         /// read set of choosing its arm alone — its scrutinee and the facts
         /// each arm is taken under, not what the arms' values read — as a
         /// group number, as `group` is. Null when the pass has none: then
-        /// choosing the arm is taken to read all of `group`.
+        /// choosing the arm is taken to read all of `group`. 1.45: of a
+        /// `Show` keyed by identity, the read set of its payload's identity
+        /// alone: a key whose writes conflict with it may make the payload
+        /// another object (`write-sets.md` §1.3).
         selector_group: ?u32 = null,
     };
 
@@ -1187,7 +1287,7 @@ pub const Constant = struct {
     pub const Kind = enum(u8) { none, string, number, bool, _ };
 };
 
-/// 1.42: the text of a `number` constant's value, from its spelling
+/// 1.46: the text of a `number` constant's value, from its spelling
 /// (`Constant.text`), allocated in `a`. It is what `"" + n` gives in
 /// JavaScript for the number the spelling names (ECMAScript's
 /// `Number::toString`), and so the text a dynamic `Int` or `Float` attribute
@@ -1478,7 +1578,7 @@ pub const Context = struct {
         return cx.vtable.bind_let(cx.impl, r, k, name);
     }
 
-    /// 1.44: from here until `closeFence`, the code the lowering emits runs in
+    /// 1.48: from here until `closeFence`, the code the lowering emits runs in
     /// a function hoisted out of the declaration being lowered (a block
     /// kind's `s`, `browser-inline.md` §8.2), where a temporary the
     /// declaration's code bound before is out of scope. Returns what
@@ -1487,7 +1587,7 @@ pub const Context = struct {
         return cx.vtable.open_fence(cx.impl);
     }
 
-    /// 1.44: ends `openFence`: whether the code emitted since read a
+    /// 1.48: ends `openFence`: whether the code emitted since read a
     /// temporary bound before it — a record field read early because the
     /// declaration writes records in place (`ownership-checker.md` §31.6) —
     /// which the hoisted function cannot see. The lowering refuses such code.
@@ -1572,16 +1672,16 @@ pub const Context = struct {
         return cx.vtable.program_start(cx.impl, block, args);
     }
 
-    /// 1.43: `view`, the program's `view` applied to the model, a value
+    /// 1.47: `view`, the program's `view` applied to the model, a value
     /// (`browser-inline.md` §8.2, amended 2026-12-10).
     pub const ProgramField = enum { subscriptions, onUrlRequest, onUrlChange, title, view };
 
-    /// 1.43: field `name` of record `e`, read as the build names it.
+    /// 1.47: field `name` of record `e`, read as the build names it.
     pub fn programRecordField(cx: *Context, e: Expr, name: []const u8) Error!Expr {
         return cx.vtable.program_record_field(cx.impl, e, name);
     }
 
-    /// 1.43: whether the program's `view`'s body, past its `let`s, is its
+    /// 1.47: whether the program's `view`'s body, past its `let`s, is its
     /// model parameter or a path through it: markup held in the model
     /// (`browser-inline.md` §8.2, amended 2026-12-10).
     pub fn programViewModel(cx: *Context) bool {
@@ -2111,7 +2211,7 @@ pub const Context = struct {
         return cx.vtable.program_show_effect(cx.impl, node);
     }
 
-    /// 1.43: whether value `v` of root `r` is a read of a parameter of the
+    /// 1.47: whether value `v` of root `r` is a read of a parameter of the
     /// declaration `r` is in, or a field path through one, with no call: in
     /// a program's `view` root, a read of its model (`browser-inline.md`
     /// §8.2, amended 2026-12-10).

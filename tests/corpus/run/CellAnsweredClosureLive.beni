@@ -1,0 +1,408 @@
+-- The live twin of `CellAnsweredClosure`: a call answers a closure over a
+-- cell's handle (a lambda applied at once, a helper, a local function, a
+-- closure in a pair, a `Maybe`, a record, a list or a `Dict`, one of two arms,
+-- an identity or a wrapper of one, `Log.span`, `Log.annotate`, `Log.withSink`,
+-- an `Err` through `?`, a callee that stores the closure in another cell or
+-- answers a new cell of it, a generic helper, a chain of wrappers, a thunk;
+-- also the frame's own store of such a closure in another cell),
+-- then a store puts a new list in the cell (`Ref.set`, `Ref.update`,
+-- `Ref.modify`), the list is written in place, and the closure runs after
+-- the write: it reads the handle where it runs, so it reads the written
+-- list, and each write is refused (`ownership-v3-kernel.md` §13 item 8,
+-- amended 2026-12-08; #2835). Before, the answer held the cell's contents at
+-- the call and not its handle, so the store's new list had a holder the
+-- checker did not see, each write was accepted, and in place the closure
+-- printed `9,9,7`.
+import Dict exposing (Dict)
+import Io
+import List
+import Log
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+mkReader : Ref (List Int) → (⊤ → String)
+mkReader c = λ⊤ → ints (Ref.get c)
+
+
+showC : Ref (List Int), ⊤ → String
+showC c _ = ints (Ref.get c)
+
+
+mkMaybe : Ref (List Int) → Maybe (⊤ → String)
+mkMaybe c = Just λ⊤ → ints (Ref.get c)
+
+
+type alias Reporter =
+    report : ⊤ → String
+
+
+mkReporter : Ref (List Int) → Reporter
+mkReporter c = { report = λ⊤ → ints (Ref.get c) }
+
+
+mkList : Ref (List Int) → List (⊤ → String)
+mkList c = [ λ⊤ → ints (Ref.get c) ]
+
+
+errRd : Ref (List Int) → Result (⊤ → String) Int
+errRd c = Err λ⊤ → ints (Ref.get c)
+
+
+passErr : Ref (List Int) → Result (⊤ → String) (List Int)
+passErr c =
+    n = (errRd c)?
+    Ok [ n ]
+
+
+stash : Ref (List Int), Ref (⊤ → String) → ⊤
+stash c d = Ref.set d λ⊤ → ints (Ref.get c)
+
+
+mkPair : Ref (List Int) → (Int × (⊤ → String))
+mkPair c = ( 1, λ⊤ → ints (Ref.get c) )
+
+
+mkDict : Ref (List Int) → Dict Int (⊤ → String)
+mkDict c = Dict.fromList [ ( 1, λ⊤ → ints (Ref.get c) ) ]
+
+
+mkNested : Ref (List Int) → Maybe Reporter
+mkNested c = Just { report = λ⊤ → ints (Ref.get c) }
+
+
+pickIf : Bool, Ref (List Int) → (⊤ → String)
+pickIf b c = if b then mkReader c else λ⊤ → "x"
+
+
+pickCase : Int, Ref (List Int) → (⊤ → String)
+pickCase n c =
+    case n of
+        0 →
+            λ⊤ → ints (Ref.get c)
+        _ →
+            λ⊤ → String.fromInt (List.length (Ref.get c))
+
+
+ident : a → a
+ident x = x
+
+
+wrapR : (⊤ → String) → (⊤ → String)
+wrapR f = λ⊤ → f ⊤
+
+
+mkCell : Ref (List Int) → Ref (⊤ → String)
+mkCell c = Ref.make λ⊤ → ints (Ref.get c)
+
+
+delay : (a → b), a → Int × (⊤ → b)
+delay g x = ( 0, λ⊤ → g x )
+
+
+wrapC : (⊤ → String) → (⊤ → String)
+wrapC g = λ⊤ → g ⊤ ++ "!"
+
+
+compose : (⊤ → String), (⊤ → String) → (⊤ → String)
+compose a b = λ⊤ → a ⊤ ++ b ⊤
+
+
+viaThunk : (⊤ → Ref (List Int)) → (⊤ → String)
+viaThunk g =
+    c = g ⊤
+    λ⊤ → ints (Ref.get c)
+
+
+lambdaAnswer : ⊤ → String
+lambdaAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    rd = (λ⊤ → λ⊤ → ints (Ref.get r)) ⊤
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+helperAnswer : ⊤ → String
+helperAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    rd = mkReader r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+localAnswer : ⊤ → String
+localAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    mk : Int → (⊤ → String)
+    mk _ = λ⊤ → ints (Ref.get r)
+    rd = mk 0
+    l = [ 9, 9 ]
+    Ref.update r λ_ → l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+modified : ⊤ → String
+modified ⊤ =
+    r = Ref.make [ 2 ]
+    rd = mkReader r
+    l = [ 9, 9 ]
+    _ = Ref.modify r λ_ → ( 0, l )
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+readBack : ⊤ → String
+readBack ⊤ =
+    r = Ref.make [ 2 ]
+    rd = mkReader r
+    Ref.set r [ 9, 9 ]
+    w = List.push (Ref.get r) 7
+    ints w ++ " " ++ rd ⊤
+
+
+inMaybe : ⊤ → String
+inMaybe ⊤ =
+    r = Ref.make [ 2 ]
+    m = mkMaybe r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ Maybe.withDefault (Maybe.map m λf → f ⊤) ""
+
+
+inRecord : ⊤ → String
+inRecord ⊤ =
+    r = Ref.make [ 2 ]
+    rep = mkReporter r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rep.report ⊤
+
+
+inList : ⊤ → String
+inList ⊤ =
+    r = Ref.make [ 2 ]
+    fs = mkList r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ String.concat (List.map fs λf → f ⊤)
+
+
+spanned : ⊤ → String
+spanned ⊤ =
+    r = Ref.make [ 2 ]
+    rd = Log.span "s" λ⊤ → λ⊤ → ints (Ref.get r)
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+fromErr : ⊤ → String
+fromErr ⊤ =
+    r = Ref.make [ 2 ]
+    res = passErr r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    case res of
+        Err f →
+            ints w ++ " " ++ f ⊤
+        Ok _ →
+            ints w
+
+
+stored : ⊤ → String
+stored ⊤ =
+    r = Ref.make [ 2 ]
+    d = Ref.make λ⊤ → ""
+    stash r d
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ (Ref.get d) ⊤
+
+
+inPair : ⊤ → String
+inPair ⊤ =
+    r = Ref.make [ 2 ]
+    ( _, rd ) = mkPair r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+inDict : ⊤ → String
+inDict ⊤ =
+    r = Ref.make [ 2 ]
+    d = mkDict r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ Maybe.withDefault (Maybe.map (Dict.get d 1) λf → f ⊤) ""
+
+
+nested : ⊤ → String
+nested ⊤ =
+    r = Ref.make [ 2 ]
+    m = mkNested r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ Maybe.withDefault (Maybe.map m λx → x.report ⊤) ""
+
+
+ifArm : ⊤ → String
+ifArm ⊤ =
+    r = Ref.make [ 2 ]
+    rd = pickIf True r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+caseArm : ⊤ → String
+caseArm ⊤ =
+    r = Ref.make [ 2 ]
+    rd = pickCase 0 r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+annotated : ⊤ → String
+annotated ⊤ =
+    r = Ref.make [ 2 ]
+    rd = Log.annotate "k" "v" λ⊤ → λ⊤ → ints (Ref.get r)
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+sunk : ⊤ → String
+sunk ⊤ =
+    r = Ref.make [ 2 ]
+    rd = Log.withSink (λ_ → ⊤) λ⊤ → λ⊤ → ints (Ref.get r)
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+identity : ⊤ → String
+identity ⊤ =
+    r = Ref.make [ 2 ]
+    rd = ident (mkReader r)
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+wrapped : ⊤ → String
+wrapped ⊤ =
+    r = Ref.make [ 2 ]
+    rd = wrapR (mkReader r)
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+storedHere : ⊤ → String
+storedHere ⊤ =
+    r = Ref.make [ 2 ]
+    h = Ref.make λ⊤ → ""
+    Ref.update h λ_ → λ⊤ → ints (Ref.get r)
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ (Ref.get h) ⊤
+
+
+inNewCell : ⊤ → String
+inNewCell ⊤ =
+    r = Ref.make [ 2 ]
+    rc = mkCell r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ (Ref.get rc) ⊤
+
+
+delayed : ⊤ → String
+delayed ⊤ =
+    r = Ref.make [ 2 ]
+    ( _, rd ) = delay (λc → ints (Ref.get c)) r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+chained : ⊤ → String
+chained ⊤ =
+    r = Ref.make [ 2 ]
+    rd = compose (λ⊤ → "") (wrapC (wrapC (mkReader r)))
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+thunked : ⊤ → String
+thunked ⊤ =
+    r = Ref.make [ 2 ]
+    rd = viaThunk λ⊤ → r
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    ints w ++ " " ++ rd ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ lambdaAnswer ⊤
+        , helperAnswer ⊤
+        , localAnswer ⊤
+        , modified ⊤
+        , readBack ⊤
+        , inMaybe ⊤
+        , inRecord ⊤
+        , inList ⊤
+        , spanned ⊤
+        , fromErr ⊤
+        , stored ⊤
+        , inPair ⊤
+        , inDict ⊤
+        , nested ⊤
+        , ifArm ⊤
+        , caseArm ⊤
+        , annotated ⊤
+        , sunk ⊤
+        , identity ⊤
+        , wrapped ⊤
+        , storedHere ⊤
+        , inNewCell ⊤
+        , delayed ⊤
+        , chained ⊤
+        , thunked ⊤
+        ]

@@ -17,7 +17,7 @@ main = Worker.program { fetch = route, objects = [ room ] }
 
 
 room : Worker.Definition
-room = Object.define "Room" Schema.string (λ_ → ⊤) { Object.none | request = serve }
+room = Object.define "Room" Schema.string (λ_ → ⊤) { Object.none ⊤ | request = serve }
 
 
 -- What `alarmIn` of the duration answered.

@@ -1,0 +1,56 @@
+-- The live twin of HandsAcrossModules: `update` keeps field `a` of the model,
+-- the list it pushed onto through the answer: refused. Before, the reader read
+-- the facts of the function the holder hands on (`Fn.hands`) at other layouts
+-- of its own table, and the build users get, with no flag, pushed in place
+-- (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+import Html exposing (Html)
+import Lib
+import List
+import Mid
+import Tea
+
+
+type alias Model =
+    a : List Int
+    b : List Int
+    c : List Int
+
+
+type Msg
+    = Go
+    | Again
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+withArg : (Model → Model), Model → Model
+withArg g r = g r
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Go →
+            w = Lib.runRec (λg x → g x) model
+            wc = List.push w.c 7
+            { a = model.a, b = model.b, c = wc }
+
+        Again →
+            w = Mid.runMid withArg model
+            wc = List.push w.c 8
+            { a = model.a, b = model.b, c = wc }
+
+
+view : Model → Html Msg
+view model =
+    <section>
+        <button id="go" onClick={Go}>go</button>
+        <button id="again" onClick={Again}>again</button>
+        <p>{ints model.a} | {ints model.b} | {ints model.c}</p>
+    </section>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = [ 1 ], b = [ 2 ], c = [ 3 ] }, update = update, view = view }

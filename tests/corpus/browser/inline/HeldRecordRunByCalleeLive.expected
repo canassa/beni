@@ -1,0 +1,6 @@
+-- load
+<body>
+  <div id="root">
+    <p>"21"</p>
+  </div>
+</body>

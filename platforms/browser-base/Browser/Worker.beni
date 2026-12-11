@@ -164,7 +164,15 @@ pub program :
       Definition config state call reply error event
     → Program config state (Protocol call reply streamRequest error event chunk)
 program definition =
-    callbacks = { definition | start = requireSyncStart definition.start }
+    -- A record of its own, as `newPeer`'s options: the caller's definition
+    -- is never written. It goes to the host with `boot` below, and v3 reads
+    -- a callee's write and its later escape to the host in either order, so
+    -- an update of the caller's record here refuses every caller.
+    callbacks =
+        { init = definition.init
+        , start = requireSyncStart definition.start
+        , handle = definition.handle
+        }
     Js.to
         (Js.from
             { boot =

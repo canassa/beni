@@ -1,0 +1,53 @@
+-- Holders of another module hand the function they run a function they know
+-- themselves (`Fn.hands`), which answers a record whose last field holds the
+-- list of its first: run by a lambda, a top-level function, a generic one and
+-- a pipe, over fields of other names, through a function another module
+-- answers, and through a holder of a third module that hands its own function
+-- on and names those functions in its own contract. The caller pushes onto
+-- the answer's field and reads the record it handed no more: each push is
+-- accepted and edited in place (ownership-v3-kernel.md §7, *A contract crosses
+-- a module whole*; #2920).
+import Io
+import Lib
+import List
+import Mid
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+withArg :
+      ({ a : List Int, b : List Int, c : List Int } → { a : List Int, b : List Int, c : List Int })
+    , { a : List Int, b : List Int, c : List Int }
+    → { a : List Int, b : List Int, c : List Int }
+withArg g r = g r
+
+
+apply : (x → x), x → x
+apply g v = g v
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = { a = [ 1 ], b = [ 2 ], c = [ 3 ] }
+    w = Lib.runRec (λg x → g x) r
+    wr = List.push w.c 7
+    s = { a = [ 4 ], b = [ 5 ], c = [ 6 ] }
+    wsr = Lib.runRec withArg s
+    ws = List.push wsr.c 7
+    n = { first = [ "x" ], last = [ "y" ] }
+    wnr = Lib.runNames apply n
+    wn = List.push wnr.last "z"
+    p = { a = [ 8 ], b = [ 9 ], c = [ 10 ] }
+    wpr = Lib.runRec (λg x → x ▷ g) p
+    wp = List.push wpr.c 7
+    k = { a = [ 11 ], b = [ 12 ], c = [ 13 ] }
+    wkr = (Lib.maker ⊤) withArg k
+    wk = List.push wkr.c 7
+    m = { a = [ 14 ], b = [ 15 ], c = [ 16 ] }
+    wmr = Mid.runMid withArg m
+    wm = List.push wmr.c 7
+    Node.printLines [ ints wr, ints ws, String.join wn ",", ints wp, ints wk, ints wm ]

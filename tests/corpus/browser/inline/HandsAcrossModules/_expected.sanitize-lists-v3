@@ -1,0 +1,1 @@
+`update` pushes onto field `c` of the answer of a holder of another module, directly and through a holder of a third, and keeps field `a` of the model no more: accepted under v3 and edited in place (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920). Its live twin is HandsAcrossModulesLive.

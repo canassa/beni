@@ -1,0 +1,2 @@
+# The schema converts what it read into `kept`: no fact says it decodes to new cells, and the push of the decoded list is refused (ownership-v3-kernel.md §6 rule 14).
+25:14 list_still_used List.push

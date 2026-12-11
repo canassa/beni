@@ -51,6 +51,8 @@ corpus/browser/dom/InPlaceAttributes | own platform; C3: re-based on browser-inl
 corpus/browser/dom/InPlaceControl | own platform; its subject is `Rt.control`, the `dom` runtime's control writer, which its platform calls through `Js.apply`; `Rt` retires with browser's renderer (plan §5 Q3). On browser-inline a hole refreshes because the write set names what it reads, never because a reference changed (CLAUDE.md rule 8); the in-place writes of the other InPlace pages are inline/InPlaceIdentity and InPlaceInputs | retired 966-port.md §5
 corpus/browser/dom/InPlaceIdentity | own platform; C3: its platform layer (test-only in-place writers) re-based on browser-inline and its Browser.program written Tea.sandbox, the same transcript | moved corpus/browser/inline/InPlaceIdentity
 corpus/browser/dom/InPlaceInputs | own platform; C3: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox; form only (no empty `<!---->` marker before a hole) | moved corpus/browser/inline/InPlaceInputs
+corpus/browser/dom/KeptLetInPlace | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/dom/KeptLetRemade | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/dom/Keyed | passes; copied as KeyedDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/KeyedDom
 corpus/browser/dom/KeyedEnds | refused (ownership: v1, records in place); C3: on browser-inline the default checker (v1) still refuses it (`record_changed_while_in_use`, `record_may_be_shared`), and v2 and v3 accept it (its `prepend_in_loop` warning stays). v3 judges browser-inline only after E-inline (#2813, plan §5 Q1); the pull request that lands E-inline moves it | blocked C3
 corpus/browser/dom/KeyedInPlace | form-only difference; copied as KeyedInPlaceDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/KeyedInPlaceDom
@@ -78,6 +80,7 @@ corpus/browser/dom/PubViaInVocabulary | own platform; C3: re-based on browser-in
 corpus/browser/dom/RawHtml | own platform; A8: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox; it builds since A8 (raw HTML); the same transcript | moved corpus/browser/inline/RawHtml
 corpus/browser/dom/RenderLoop | steps use flush; C3: its Browser.program written Tea.sandbox and its `flush` step a click. Its rows run only when the write set names what they read, as before; the render loop it also showed (five messages, one render) is gone by a decided rule: writes are synchronous and there is no render loop (plans/direct-rewrite.md §9 D3), so the view's hole is computed once per message. The header says so | moved corpus/browser/inline/RenderLoop
 corpus/browser/dom/RowItemOnly | passes; copied as RowItemOnlyDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/RowItemOnlyDom
+corpus/browser/dom/RowModelInPlace | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/dom/RowMountOrder | passes; copied as RowMountOrderDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/RowMountOrderDom
 corpus/browser/dom/SafeUrl | passes; copied as SafeUrlDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/SafeUrlDom
 corpus/browser/dom/SafeUrlConstant | passes; copied as SafeUrlConstantDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/SafeUrlConstantDom
@@ -365,6 +368,9 @@ corpus/browser/tea/DuplicateKeys | passes; merged into inline/DuplicateKeys, whi
 corpus/browser/tea/EffectfulEmpty | passes; merged into inline/EffectfulEmpty, which holds this page's source | moved corpus/browser/inline/EffectfulEmpty
 corpus/browser/tea/EmptyMarkup | form-only difference; merged into inline/EmptyMarkup, which holds this page's source | moved corpus/browser/inline/EmptyMarkup
 corpus/browser/tea/EntryFreshTraversal | passes; merged into inline/EntryFreshTraversal, which holds this page's source | moved corpus/browser/inline/EntryFreshTraversal
+corpus/browser/tea/EntrySwapArms | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/EntrySwapKept | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/EntrySwapShared | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/EventReadsModel | differs; judged by C2 (a), a decided rule: a handler's message is read at the event (browser-direct.md §15 Q1, decided in §16); an empty text hole is no node; the inline page of the same source holds this transcript | moved corpus/browser/inline/EventReadsModel
 corpus/browser/tea/EveryRenderNested | differs; #2858 measured in A7: browser-inline draws the two values in source order (the if hole's arm, then the helper; browser/inline/EffectSourceOrder), browser-tea draws the helper first, so the inline page of the same source keeps its transcript, browser-tea's two draws swapped | moved corpus/browser/inline/EveryRenderNested
 corpus/browser/tea/EveryRenderTop | passes; merged into inline/EveryRenderTop, which holds this page's source | moved corpus/browser/inline/EveryRenderTop
@@ -398,11 +404,16 @@ corpus/browser/tea/HttpResults | passes; merged into inline/HttpResults, which h
 corpus/browser/tea/HttpTrack | passes; merged into inline/HttpTrack, which holds this page's source | moved corpus/browser/inline/HttpTrack
 corpus/browser/tea/HttpTrackInit | passes since A7 (a fixed set made where the page runs); copied with its transcript | moved corpus/browser/inline/HttpTrackInit
 corpus/browser/tea/IframeSandbox | passes; merged into inline/IframeSandbox, which holds this page's source | moved corpus/browser/inline/IframeSandbox
+corpus/browser/tea/ImportedEntryView | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/ImportedEntryViewLive | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/InitializationTransfer | passes; merged into inline/InitializationTransfer, which holds this page's source | moved corpus/browser/inline/InitializationTransfer
 corpus/browser/tea/InitThrows | passes; merged into inline/InitThrows, which holds this page's source | moved corpus/browser/inline/InitThrows
 corpus/browser/tea/InlineHandlerFunction | form-only difference; merged into inline/InlineHandlerFunction, which holds this page's source | moved corpus/browser/inline/InlineHandlerFunction
 corpus/browser/tea/InlineNavigateCommands | form-only difference; merged into inline/InlineNavigateCommands, which holds this page's source | moved corpus/browser/inline/InlineNavigateCommands
 corpus/browser/tea/InlineRouter | form-only difference; merged into inline/Router (a project), which holds this page's source, steps and golden | moved corpus/browser/inline/Router
+corpus/browser/tea/KeptLetInPlace | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/KeyAltered | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/KeyCompareKept | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/Keyed | differs; judged by C2 (a), a decided rule: move order is not kept, only content and keyed identity (plans/direct-rewrite.md §8), so the focused row keeps its node and its focus when the rows move; the inline page of the same source holds this transcript | moved corpus/browser/inline/Keyed
 corpus/browser/tea/KeyedEnds | refused (ownership: v1, records in place); C3: on browser-inline the default checker (v1) still refuses it (`record_changed_while_in_use`, `record_may_be_shared`), and v2 and v3 accept it (its `prepend_in_loop` warning stays). v3 judges browser-inline only after E-inline (#2813, plan §5 Q1); the pull request that lands E-inline moves it | blocked C3
 corpus/browser/tea/KeyedInPlace | form-only difference; merged into inline/KeyedInPlace, which holds this page's source | moved corpus/browser/inline/KeyedInPlace
@@ -411,6 +422,9 @@ corpus/browser/tea/KeyedMoves | passes; merged into inline/KeyedMoves, which hol
 corpus/browser/tea/KeyedOriginal | passes; merged into inline/KeyedOriginal, which holds this page's source | moved corpus/browser/inline/KeyedOriginal
 corpus/browser/tea/KeyedReplace | passes; merged into inline/KeyedReplace, which holds this page's source | moved corpus/browser/inline/KeyedReplace
 corpus/browser/tea/KeyEvents | form-only difference; merged into inline/KeyEvents, which holds this page's source | moved corpus/browser/inline/KeyEvents
+corpus/browser/tea/KeyForgedIdentity | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/KeyForgedKeeps | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/KeyLayerKeeps | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/KeyOrder | refused by a language rule (class 3): its taggers give no message constructor. C3: its claim, subscriptions start in an order no build can change, holds with browser-inline's decided order, the keys' first declarations (browser-inline.md §3; browser-tea started them in key order): inline/KeyOrder is this page with its taggers the constructor `Started`, and shows "zeta, alpha, spot 210, spot 120" (the spots in declaration order, which `compare` orders the other way) in development and release, one golden | moved corpus/browser/inline/KeyOrder
 corpus/browser/tea/KeySubscription | passes; merged into inline/KeySubscription, which holds this page's source | moved corpus/browser/inline/KeySubscription
 corpus/browser/tea/LateResponse | form-only difference; merged into inline/LateResponse, which holds this page's source | moved corpus/browser/inline/LateResponse
@@ -503,10 +517,13 @@ corpus/browser/tea/RowReadsList | passes; merged into inline/RowReadsList, which
 corpus/browser/tea/SelectAndRemove | passes; merged into inline/SelectAndRemove, which holds this page's source | moved corpus/browser/inline/SelectAndRemove
 corpus/browser/tea/Selector | differs; judged by C2 (a), a decided rule: no row is skipped on an identity or selector compare: a row runs when the write set names what it reads (CLAUDE.md rule 8, browser-inline.md §9 amended 2026-11-23); the inline page of the same source holds this transcript | moved corpus/browser/inline/Selector
 corpus/browser/tea/SendBeforeNever | passes; merged into inline/SendBeforeNever, which holds this page's source | moved corpus/browser/inline/SendBeforeNever
+corpus/browser/tea/SendHeldList | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/SendHeldListLive | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/SendStatements | passes since A7 (#2682, a lifted piece reaches Task.scope's suspendable body); copied with its transcript, its flush step a click (flush retires, plan §5 Q3) | moved corpus/browser/inline/SendStatements
 corpus/browser/tea/SettlesManyFibers | passes; merged into inline/SettlesManyFibers, which holds this page's source | moved corpus/browser/inline/SettlesManyFibers
 corpus/browser/tea/SharedSite | form-only difference; merged into inline/SharedSite, which holds this page's source | moved corpus/browser/inline/SharedSite
 corpus/browser/tea/ShowAndBranches | differs; judged by C2 (b), a defect of browser-inline, #2530: a `Show` keyed by identity keeps its body after an in-place write of the record; the inline page of the same source pins it | blocked C2
+corpus/browser/tea/ShowIdentityWrites | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/ShowValueArms | passes; merged into inline/ShowValueArms, which holds this page's source | moved corpus/browser/inline/ShowValueArms
 corpus/browser/tea/SleepBeyondTimerLimit | passes; merged into inline/SleepBeyondTimerLimit, which holds this page's source | moved corpus/browser/inline/SleepBeyondTimerLimit
 corpus/browser/tea/StatefulNested | form-only difference; built since A6 (a constant value of a control); copied as it stands; golden blessed after reading its diff against the old one: two empty comments fewer | moved corpus/browser/inline/StatefulNested
@@ -515,6 +532,8 @@ corpus/browser/tea/StopInRow | own platform; C3: its platform layer re-based on 
 corpus/browser/tea/StorageBasics | passes; merged into inline/StorageBasics, which holds this page's source | moved corpus/browser/inline/StorageBasics
 corpus/browser/tea/StorageFaults | own platform; C3: its platform layer re-based on browser-inline, the same transcript, development and release | moved corpus/browser/inline/StorageFaults
 corpus/browser/tea/StoredBranchPlacement | refused (ownership: v1, records in place); C3: under v2 and v3 it stops at a language rule, `Replace replacement → replacement`, a key that writes the whole model, a record of several fields, in one value (browser-inline.md §5, class 3, the owner's decision of 2026-10-17; build/bad/inline/StarNotReplace). That replacement is the third of its claims, the fallback it enters; its other two, a branch value's mask and an unrelated write visiting none, are browser-tea's mask internals, whose browser-inline counterparts are inline/MarkupValues (branch values) and the write-set rule (CLAUDE.md rule 8) | retired browser-inline.md §5
+corpus/browser/tea/SubPageWideMessage | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
+corpus/browser/tea/SubPageWideMessageLive | not measured: an ownership v3 page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/SubmitFromWrite | differs; judged by C2 (a), a decided rule: the form's message is read at the event (browser-direct.md §15 Q1, decided in §16); one text node per element, an empty text hole is no node; the inline page of the same source holds this transcript | moved corpus/browser/inline/SubmitFromWrite
 corpus/browser/tea/SubscriptionCapturedLet | passes; merged into inline/SubscriptionCapturedLet, which holds this page's source | moved corpus/browser/inline/SubscriptionCapturedLet
 corpus/browser/tea/SubscriptionTapAppend | refused (G5 For shapes); after A5, a pattern `let` of `view` that a row reads and whose value may throw (browser-inline.md §8.2; A7's limit) | blocked A7
@@ -641,7 +660,7 @@ corpus/build/bad/inline/StarEveryMessage | its diagnostic says "build this progr
 corpus/build/bad/inline/StarOpaque | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StarParameter | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/StarPrecision | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/StarRecord | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/StarRecord | its diagnostic said "build this program with --platform=browser-tea" (plan §2.3, the class-4 limit of master's golden); on the ownership v3 branch its golden is v3's refusal at its entry, ownership's alone, so its copying build (_expected.copying) is browser-reference, the test-only oracle platform, which edits nothing in place and builds it clean (ownership-checker.md §28.10, amended 2026-12-11) | moved corpus/build/bad/inline/StarRecord
 corpus/build/bad/inline/StringClassSvg | builds since A4 (SVG and MathML); withdrawn, its scalar String class on an SVG element now in the page browser/inline/SvgShapes | retired browser-inline.md §8.2
 corpus/build/bad/inline/SvgBoolAttribute | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/SvgPieceTop | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

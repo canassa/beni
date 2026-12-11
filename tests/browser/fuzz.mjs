@@ -188,7 +188,14 @@ function fuzzMounts() {
 // synchronously: a throw it lets out is reported to the page's `error`
 // listeners by the DOM, exactly as one out of a click's listener is, and
 // the step that sent it throws as a click step that throws does.
-function fuzzSend({ program, value }) {
+function fuzzSend({ program, value: drawn }) {
+  // A fresh copy at each send, as a program's own message is a value made
+  // for that send: an `update` may write a record of its message in place
+  // (`ownership-v3-kernel.md` §6 rule 13), and the drawn value is sent
+  // again by a burst, a replay and the other build. In Chrome the argument
+  // is a copy already; under happy-dom it is the drawn object itself. A
+  // drawn value is plain data (`generator`), which `structuredClone` copies.
+  const value = structuredClone(drawn);
   let send;
   const direct = globalThis.__beniFuzz;
   if (direct !== undefined) {

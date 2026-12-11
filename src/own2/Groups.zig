@@ -39,6 +39,7 @@ const Allocator = std.mem.Allocator;
 const Ids = @import("Ids.zig");
 const Facts = @import("Facts.zig");
 const Family = @import("Family.zig");
+const Keyed = @import("Keyed.zig");
 const Place = @import("Place.zig");
 const Slots = @import("Slots.zig");
 const Contract = @import("Contract.zig");
@@ -66,6 +67,7 @@ const Answers = @import("Answers.zig");
 const Contents = @import("Contents.zig");
 const Within = @import("Within.zig");
 const Peel = @import("Peel.zig");
+const Applied = @import("Applied.zig");
 const Outward = @import("Outward.zig");
 const Needs = @import("Needs.zig");
 const HandedWrites = @import("HandedWrites.zig");
@@ -79,6 +81,7 @@ const TypeStore = @import("../check/TypeStore.zig");
 const Types = @import("../check/Types.zig");
 const Dispatch = @import("../check/Dispatch.zig");
 const Interface = @import("../resolve/Interface.zig");
+const Graph = @import("../resolve/Graph.zig");
 const InternPool = @import("../InternPool.zig");
 const stamped = @import("../stamped.zig");
 const Ast = @import("../parse/Ast.zig");
@@ -104,6 +107,9 @@ pub const Input = struct {
     dispatch: ?*const Dispatch,
     /// Per global symbol, its rank in text order (§3.8).
     ranks: []const u32,
+    /// The module graph, set by v3 alone: a schema's record endpoint is then read
+    /// from its plan (`Applied`); without it (v2) the endpoint is a `var` leaf.
+    graph: ?*const Graph = null,
     /// Per module, whether it is in the core package.
     core: []const bool = &.{},
     /// Symbol text, to name a type's `eq`/`compare`.
@@ -138,8 +144,7 @@ const Node = struct {
     kind: Kind,
     place_kind: Place.Kind,
     head: u32,
-    /// `structural`, `cyclic`: a run of `kids`. `nominal`: the argument list.
-    /// `payload`: the family.
+    /// `structural`, `cyclic`: a run of `kids`. `nominal`: the argument list. `payload`: the family.
     a: u32,
     b: u32,
 };
@@ -166,8 +171,41 @@ pub const Adapter = struct {
     families: Family.Table = .{},
     /// While a payload's steps are read: where a family head's arguments go.
     contexts: ?*std.ArrayList(u32) = null,
+    /// An alias expanded under an argument list → its id and what the
+    /// expansion did that a memo does not repeat (`applied`; research
+    /// report 131: a diamond of aliases 64 deep expanded 4⁶⁴ bodies).
+    alias_memo: std.AutoHashMapUnmanaged([2]u32, AliasMemo) = .empty,
+    /// The arguments of every family head met (`nominal`), which go to
+    /// `contexts` while a payload is read; a kept expansion's, each at its
+    /// last place, in `kept_logs` (`applied`), and the stamps that find the last places.
+    family_log: std.ArrayList(u32) = .empty,
+    kept_logs: std.ArrayList(u32) = .empty,
+    log_seen: stamped.Column(u32, void) = .{},
+    /// How many expansions are open: outside every one, nothing is logged.
+    alias_depth: u32 = 0,
+    /// Counts of what an expansion does that a kept id does not repeat for
+    /// free: a reservation made, and a test of the account (a limit, which
+    /// passes again unless the account failed since).
+    term_reserves: u32 = 0,
+    term_tests: u32 = 0,
+    /// Whether an expansion that reserved is expanded again, so that each
+    /// reservation is made again in the same order: v2's accounts are part
+    /// of its verdict (§4.4). v3's account has no allowance to pass and
+    /// v3 counts its own work (its kernel §8), so it keeps them.
+    repeat_reservations: bool = true,
+    /// The variables closed and the fields read: work, which v3 counts.
+    var_work: u64 = 0,
+    /// The schema endpoints whose plan terms are being read (`Applied.ofSchema`).
+    schema_open: stamped.Column(u32, void) = .{},
+
+    const AliasMemo = struct { id: u32, tested: bool, reserved: bool, log: [2]u32 };
 
     pub fn deinit(a: *Adapter) void {
+        a.alias_memo.deinit(a.gpa);
+        a.schema_open.deinit(a.gpa);
+        a.family_log.deinit(a.gpa);
+        a.kept_logs.deinit(a.gpa);
+        a.log_seen.deinit(a.gpa);
         a.families.deinit(a.gpa);
         a.nodes.deinit(a.gpa);
         a.kids.deinit(a.gpa);
@@ -184,7 +222,7 @@ pub const Adapter = struct {
         return id;
     }
 
-    fn leaf(a: *Adapter, slot: *u32, k: Place.Kind) Allocator.Error!u32 {
+    pub fn leaf(a: *Adapter, slot: *u32, k: Place.Kind) Allocator.Error!u32 {
         // `⊤`'s head is no type's, so it is told from a crossing type's.
         if (slot.* == none) slot.* = try a.add(.{ .kind = .structural, .place_kind = k, .head = if (k == .cross) none else 0, .a = 0, .b = 0 });
         return slot.*;
@@ -200,7 +238,7 @@ pub const Adapter = struct {
         return got.value_ptr.*;
     }
 
-    fn listOf(a: *Adapter, ids: []const u32) Ids.IndexError!u32 {
+    pub fn listOf(a: *Adapter, ids: []const u32) Ids.IndexError!u32 {
         var l: u32 = none;
         var i = ids.len;
         while (i > 0) {
@@ -210,7 +248,7 @@ pub const Adapter = struct {
         return l;
     }
 
-    fn listAt(a: *const Adapter, list: u32, k: u32) u32 {
+    pub fn listAt(a: *const Adapter, list: u32, k: u32) u32 {
         var l = list;
         var i = k;
         while (l != none) : (i -= 1) {
@@ -221,7 +259,7 @@ pub const Adapter = struct {
     }
 
     /// A structural node by its kind and children, interned.
-    fn structural(a: *Adapter, k: Place.Kind, head: u32, kids: []const Kid) Ids.IndexError!u32 {
+    pub fn structural(a: *Adapter, k: Place.Kind, head: u32, kids: []const Kid) Ids.IndexError!u32 {
         // The key: the children as a cons list of (step word, id) pairs.
         var l: u32 = none;
         var i = kids.len;
@@ -238,9 +276,10 @@ pub const Adapter = struct {
     }
 
     /// `t` applied to `args`: a family's head reads its one place, every argument the payload.
-    fn nominal(a: *Adapter, t: Types.TypeId, args: []const u32) Ids.IndexError!u32 {
+    pub fn nominal(a: *Adapter, t: Types.TypeId, args: []const u32) Ids.IndexError!u32 {
         if (args.len == 0 or t.int() >= a.in.types.entries.len) return a.instance(t, args);
         const family = try a.families.of(a.gpa, a.in, t.int()) orelse return a.instance(t, args);
+        if (a.alias_depth != 0) try a.family_log.appendSlice(a.gpa, args);
         if (a.contexts) |c| try c.appendSlice(a.gpa, args);
         const got = try a.keys.getOrPut(a.gpa, .{ 0x200, if (@import("Mutate.zig").on(.family_split_heads)) t.int() else family, 0 });
         if (!got.found_existing) got.value_ptr.* = try a.add(.{ .kind = .payload, .place_kind = .@"var", .head = 0, .a = family, .b = 0 });
@@ -328,11 +367,21 @@ pub const Adapter = struct {
             if (knot.* == none) knot.* = try a.add(.{ .kind = .cyclic, .place_kind = .@"var", .head = 0, .a = 0, .b = 0 });
             return knot.*;
         }
+        // A leaf, with no stack: a copy of a wide record reads one a field (report 145).
+        const c = a.in.store.resolvedContent(v);
+        if (c != .structure) {
+            var kids: std.ArrayList(Kid) = .empty;
+            var ids: std.ArrayList(u32) = .empty;
+            const id = try a.close(c, &kids, &ids);
+            try a.by_var.put(a.gpa, r.int(), id);
+            return id;
+        }
         // A record's field types are read here, on demand.
         return a.ofVar(v);
     }
 
     fn close(a: *Adapter, c: TypeStore.Content, kids: *std.ArrayList(Kid), ids: *std.ArrayList(u32)) Error!u32 {
+        a.var_work +%= 1;
         const store = a.in.store;
         switch (c) {
             .flex, .rigid => |fl| return if (fl.kind.scalar()) a.leaf(&a.cross_id, .cross) else a.leaf(&a.var_id, .@"var"), // `[ 0 ]` is `List number`: no object
@@ -352,6 +401,7 @@ pub const Adapter = struct {
                     defer local.deinit(a.gpa);
                     var at = rec;
                     while (true) {
+                        a.var_work +%= store.fields(at.fields).len;
                         for (store.fields(at.fields)) |fld| try local.append(a.gpa, .{ .step = try Step.field(a.account, a.rank(fld.name)), .id = try a.childId(fld.value) });
                         switch (store.resolvedContent(at.ext)) {
                             .structure => |es| switch (es) {
@@ -375,12 +425,12 @@ pub const Adapter = struct {
     }
 
     /// The kids of node `ext` when it is a record, a template's row argument; else null.
-    fn recordKids(a: *Adapter, ext: ?u32) ?[]const Kid {
+    pub fn recordKids(a: *Adapter, ext: ?u32) ?[]const Kid {
         const n = a.nodes.items[ext orelse return null];
         return if (n.kind == .structural and n.place_kind == .record) a.kids.items[n.a..][0..n.b] else null;
     }
 
-    fn sortKids(kids: []Kid) void {
+    pub fn sortKids(kids: []Kid) void {
         std.mem.sort(Kid, kids, {}, struct {
             fn lessThan(_: void, x: Kid, y: Kid) bool {
                 return x.step.word() < y.step.word();
@@ -391,13 +441,17 @@ pub const Adapter = struct {
     // ---- templates -------------------------------------------------------------
 
     /// The id of BIR type instruction `inst` of module `m` under `env` (an
-    /// argument list): a tree, post-order on an explicit stack.
-    fn ofTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32) Error!u32 {
+    /// argument list): a tree, post-order on an explicit stack. The table of
+    /// closed instructions is a sparse map: it was a dense column as long as
+    /// the instruction index, made for each constructor argument described,
+    /// so a module's describing cost its arguments times its size (research
+    /// report 130 §10, report 131).
+    pub fn ofTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32) Error!u32 {
         const bir = a.in.birs[m];
         const Frame = struct { inst: Bir.Inst.Index, expanded: bool };
         var stack: std.ArrayList(Frame) = .empty;
         defer stack.deinit(a.gpa);
-        var done: stamped.Column(u32, u32) = .{};
+        var done: std.AutoHashMapUnmanaged(u32, u32) = .empty;
         defer done.deinit(a.gpa);
         var ops: std.ArrayList(Bir.Inst.Index) = .empty;
         defer ops.deinit(a.gpa);
@@ -416,7 +470,7 @@ pub const Adapter = struct {
         return done.get(inst.int()).?;
     }
 
-    fn closeTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32, done: *stamped.Column(u32, u32)) Error!u32 {
+    fn closeTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32, done: *const std.AutoHashMapUnmanaged(u32, u32)) Error!u32 {
         const bir = a.in.birs[m];
         const d = bir.instData(inst);
         const tag = bir.instTag(inst);
@@ -433,18 +487,27 @@ pub const Adapter = struct {
                 var kids: std.ArrayList(Kid) = .empty;
                 defer kids.deinit(a.gpa);
                 const elems = bir.extraSlice(Bir.inlineRange(d), Bir.Inst.Index);
-                for (elems, 0..) |e, k| try kids.append(a.gpa, .{ .step = try Step.index(a.account, @intCast(k)), .id = done.get(e.int()).? });
+                for (elems, 0..) |e, k| {
+                    a.term_tests += 1;
+                    try kids.append(a.gpa, .{ .step = try Step.index(a.account, @intCast(k)), .id = done.get(e.int()).? });
+                }
                 return a.structural(.tuple, @intCast(elems.len), kids.items);
             },
             .type_record, .type_record_ext => {
                 var kids: std.ArrayList(Kid) = .empty;
                 defer kids.deinit(a.gpa);
                 const r = if (tag == .type_record) Bir.inlineRange(d) else bir.subRange(@fromBackingInt(d.rhs));
-                for (bir.extraSlice(r, Bir.Field)) |fld| try kids.append(a.gpa, .{ .step = try Step.field(a.account, a.rank(bir.symbol(fld.name))), .id = done.get(fld.value.int()).? });
+                for (bir.extraSlice(r, Bir.Field)) |fld| {
+                    a.term_tests += 1;
+                    try kids.append(a.gpa, .{ .step = try Step.field(a.account, a.rank(bir.symbol(fld.name))), .id = done.get(fld.value.int()).? });
+                }
                 const ext = if (tag == .type_record_ext) a.recordKids(done.get(d.lhs)) else @as(?[]const Kid, &.{});
                 for (ext orelse &.{}) |ek| if (ek.step.kind == .field) try kids.append(a.gpa, ek);
                 sortKids(kids.items);
-                if (ext == null or (ext.?.len != 0 and ext.?[ext.?.len - 1].step.isRow())) try kids.append(a.gpa, .{ .step = try a.places.rowOf(a.gpa, a.account, kids.items), .id = try a.leaf(&a.var_id, .@"var") });
+                if (ext == null or (ext.?.len != 0 and ext.?[ext.?.len - 1].step.isRow())) {
+                    a.term_reserves += 1;
+                    try kids.append(a.gpa, .{ .step = try a.places.rowOf(a.gpa, a.account, kids.items), .id = try a.leaf(&a.var_id, .@"var") });
+                }
                 return a.structural(.record, 0, kids.items);
             },
             .type_app => {
@@ -452,26 +515,14 @@ pub const Adapter = struct {
                 defer args.deinit(a.gpa);
                 for (bir.extraSlice(bir.subRange(@fromBackingInt(d.rhs)), Bir.Inst.Index)) |e| try args.append(a.gpa, done.get(e.int()).?);
                 const head: Bir.Inst.Index = @fromBackingInt(d.lhs);
-                return a.applied(a.in.types.headId(@fromBackingInt(m), bir.instTag(head), bir.instData(head)), args.items);
+                return Applied.applied(a, a.in.types.headId(@fromBackingInt(m), bir.instTag(head), bir.instData(head)), args.items);
             },
             else => {
                 const t = a.in.types.headId(@fromBackingInt(m), tag, d);
                 if (t == .none) return a.leaf(&a.var_id, .@"var");
-                return a.applied(t, &.{});
+                return Applied.applied(a, t, &.{});
             },
         }
-    }
-
-    /// A nominal type applied in a template: an alias expanded under its arguments.
-    fn applied(a: *Adapter, t: Types.TypeId, args: []const u32) Error!u32 {
-        if (t == .none or t.int() >= a.in.types.entries.len) return a.leaf(&a.var_id, .@"var");
-        const e = a.in.types.entries[t.int()];
-        if (e.kind == .alias and !e.schema_endpoint) {
-            const bir = a.in.birs[e.module.int()];
-            const body = bir.decl(e.decl).annotation.unwrap() orelse return a.leaf(&a.var_id, .@"var");
-            return a.ofTerm(e.module.int(), body, try a.listOf(args));
-        }
-        return a.nominal(t, args);
     }
 
     // ---- describing a node -------------------------------------------------------
@@ -519,8 +570,8 @@ pub const Adapter = struct {
         const bir = a.in.birs[e.module.int()];
         const decl = bir.decl(e.decl);
         switch (decl.own_kind) {
-            .sequence => if (arg0 != none) {
-                try out.append(a.gpa, .{ .step = Step.elem, .@"var" = arg0 });
+            .sequence, .keyed => if (a.listAt(n.a, @intFromBool(decl.own_kind == .keyed)) != none) { // `keyed`'s elements are its values (v3 kernel §12)
+                try out.append(a.gpa, .{ .step = Step.elem, .@"var" = a.listAt(n.a, @intFromBool(decl.own_kind == .keyed)) });
                 return .{ .kind = .list, .head = n.head };
             },
             .cell => if (arg0 != none) {
@@ -993,6 +1044,7 @@ pub const Module = struct {
         var arena: std.heap.ArenaAllocator = .init(mod.gpa);
         defer arena.deinit();
         const words = mod.in.birs[owner].ownSlotsV2(decl);
+        if (decl.own2_end != decl.own2_start and Keyed.row(mod.in, &mod.places, params, result)) return Rows.pessimistic(mod.rowsEnv(arena.allocator()), @intCast(params.len), true);
         var ps: std.ArrayList(Rows.Param) = .empty;
         defer ps.deinit(mod.gpa);
         var result_words: u32 = 0;

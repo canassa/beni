@@ -1,0 +1,24 @@
+# A holder hands the function it runs a function that answers one new list at two entries of its answer that are not above or below each other (a pair, a record, a Maybe, a Ref or a Dict beside the list, a nested pair, a constructor of two lists, a record beside its field), handed to a holder that may be generic, a join of two known functions, or one that stores the answer in a cell; the function lets the list at one entry escape (a Queue, a Deferred, a captured, handed or top-level Ref, a fiber) and answers the other, and the caller pushes the holder's answer: each push is refused (ownership-v3-kernel.md §6 rule 2, *One cell, wherever that answer holds it*; #2892).
+203:10 list_still_used List.push
+207:9 list_still_used List.push
+216:10 list_still_used List.push
+218:10 list_still_used List.push
+222:9 list_still_used List.push
+233:9 list_still_used List.push
+242:9 list_still_used List.push
+253:9 list_still_used List.push
+263:9 list_still_used List.push
+275:9 list_still_used List.push
+285:9 list_still_used List.push
+294:9 list_still_used List.push
+304:9 list_still_used List.push
+313:9 list_still_used List.push
+323:9 list_still_used List.push
+332:9 list_still_used List.push
+341:9 list_still_used List.push
+352:9 list_still_used List.push
+367:9 list_still_used List.push
+377:9 list_still_used List.push
+386:9 list_still_used List.push
+394:11 list_still_used List.push
+404:11 list_still_used List.push

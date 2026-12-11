@@ -1,0 +1,18 @@
+# A holder hands the function it runs a function that makes a new list (one it knows, or one handed beside the function), the function (bare, in a record or in a Maybe) lets that list escape (a Queue, a top-level Queue, a Deferred, a record or a Dict in a Queue, a fiber, its other function parameter that keeps or stores it) and answers it, and the caller pushes the holder's answer: each push is refused (ownership-v3-kernel.md §6 rule 2, *What the known function says of that answer*; #2881).
+122:10 list_still_used List.push
+124:10 list_still_used List.push
+126:10 list_still_used List.push
+128:10 list_still_used List.push
+130:10 list_still_used List.push
+132:10 list_still_used List.push
+134:10 list_still_used List.push
+136:10 list_still_used List.push
+138:9 list_still_used List.push
+147:9 list_still_used List.push
+156:9 list_still_used List.push
+168:9 list_still_used List.push
+177:9 list_still_used List.push
+188:9 list_still_used List.push
+196:9 list_still_used List.push
+208:9 list_still_used List.push
+220:9 list_still_used List.push

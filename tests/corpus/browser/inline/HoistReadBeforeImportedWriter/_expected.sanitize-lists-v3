@@ -1,0 +1,1 @@
+`update` hands the model to an imported writer, then a closure reads the old model's field: the read is read first, before the call, in a module that updates no record of its own (ownership-v3-kernel.md §11 item 10, #2827).

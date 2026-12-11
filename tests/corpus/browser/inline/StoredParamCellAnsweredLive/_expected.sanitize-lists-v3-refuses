@@ -1,0 +1,6 @@
+# The record form: a callee stores a record in a cell it is handed and answers it, and the caller's body is an update of the answer, where the cell is the caller's parameter or a capture of a lambda run at once or of a local function (Ref.set, Ref.update, a second callee): the caller reads what the call left in the cell where its body ends, after the update, so each update is refused (ownership-v3-kernel.md §5.3, A return point is a time of its own; #2866).
+44:13 record_still_used update
+48:14 record_still_used update
+52:16 record_still_used update
+69:16 record_still_used update
+77:13 record_still_used update

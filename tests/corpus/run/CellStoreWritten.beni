@@ -1,0 +1,48 @@
+-- A function that reads its captured cell's contents, writes them in place
+-- and stores the written list back: what it stores is a new name of the
+-- cell's own contents, which the code that runs it names through the
+-- function's renewal, so nothing escapes and every write edits in place
+-- (ownership-v3-kernel.md §13 item 11, *A store of a new name*; #2569).
+-- `collect` runs it once per element inside `List.map`, `twice` calls it
+-- twice, and `keyed` builds a dictionary with one `Dict.update` per item, as
+-- `browser-base`'s `Http.headersFrom` does through a `Js.Ref`.
+import Dict exposing (Dict)
+import Node exposing (Program)
+import Ref
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+collect : List Int → String
+collect xs =
+    all = Ref.make []
+    _ = List.map xs λx → Ref.set all (List.push (Ref.get all) x)
+    ints (Ref.get all)
+
+
+twice : ⊤ → String
+twice ⊤ =
+    all = Ref.make [ 1 ]
+    g = λn → Ref.set all (List.push (Ref.get all) n)
+    g 2
+    g 3
+    ints (Ref.get all)
+
+
+keyed : List String → String
+keyed names =
+    all = Ref.make (Dict.empty ⊤)
+    _ = List.map names λname →
+        Ref.set all (Dict.update (Ref.get all) name λold → Just (Maybe.withDefault old 0 + 1))
+    String.join (List.map (Dict.toList (Ref.get all)) λ( k, n ) → "${k}=${String.fromInt n}") ","
+
+
+main : Program
+main =
+    Node.printLines
+        [ collect [ 4, 5, 6 ]
+        , twice ⊤
+        , keyed [ "a", "b", "a" ]
+        ]

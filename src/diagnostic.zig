@@ -544,6 +544,12 @@ pub const Code = enum {
     /// §5.5): a text import whose file is missing, unreadable or not valid
     /// UTF-8. The session's, at the import's path.
     text_import_failed,
+    /// A worded declaration of core or a platform whose body reaches no
+    /// JavaScript, and whose words claim less than the ownership checker
+    /// v3 finds in its body (`ownership-v3-kernel.md` §6 rule 10). The
+    /// checker's, at the declaration's name, in the package that declares
+    /// it. Appended 2026-11-19 (#2573).
+    false_ownership_word,
     /// Appended 2026-12-03 (#2504): a `For` whose items are not simple
     /// values and that is keyed by reference, `keyed` or `keyed={True}`
     /// (`language.md` §11.9). Its sibling `unkeyed_for`, a warning until
@@ -657,6 +663,7 @@ pub fn title(code: Code) []const u8 {
         .worker_message_not_serializable => "WORKER MESSAGE NOT SERIALIZABLE",
         .worker_realm_violation => "WORKER REALM VIOLATION",
         .trusted_types_sink => "TRUSTED TYPES SINK",
+        .false_ownership_word => "OWNERSHIP WORD NOT TRUE",
         .module_worker_import_scripts => "IMPORTSCRIPTS IN A MODULE WORKER",
         .invalid_native_binding => "INVALID NATIVE BINDING",
         .obsolete_host_promise => "OBSOLETE HOST PROMISE",

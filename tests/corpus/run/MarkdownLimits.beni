@@ -17,8 +17,8 @@ type alias Summary =
     chars : Int
 
 
-none : Summary
-none = { blocks = 0, inlines = 0, depth = 0, chars = 0 }
+none : ⊤ → Summary
+none ⊤ = { blocks = 0, inlines = 0, depth = 0, chars = 0 }
 
 
 both : Summary, Summary → Summary
@@ -31,12 +31,12 @@ both a b =
 
 
 ofBlocks : List Block → Summary
-ofBlocks bs = List.foldl bs none λb acc → both acc (ofBlock b)
+ofBlocks bs = List.foldl bs (none ⊤) λb acc → both acc (ofBlock b)
 
 
 ofBlock : Block → Summary
 ofBlock b =
-    one = { none | blocks = 1 }
+    one = { none ⊤ | blocks = 1 }
     case b of
         Paragraph xs →
             both one (ofInlines xs)
@@ -64,12 +64,12 @@ ofBlock b =
 
 
 ofInlines : List Inline → Summary
-ofInlines xs = List.foldl xs none λx acc → both acc (ofInline x)
+ofInlines xs = List.foldl xs (none ⊤) λx acc → both acc (ofInline x)
 
 
 ofInline : Inline → Summary
 ofInline x =
-    one = { none | inlines = 1 }
+    one = { none ⊤ | inlines = 1 }
     nested inner =
         s = ofInlines inner
         { s | inlines = s.inlines + 1, depth = s.depth + 1 }

@@ -1,0 +1,2 @@
+# The caller reads field `a` after it pushed onto field `c` of the answer, the same list, through a function nested in the hands of a holder of another module: refused (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+30:10 list_still_used List.push

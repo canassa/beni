@@ -7,4 +7,4 @@ import Worker.Object as Object
 
 
 pub definition : Worker.Definition
-definition = Object.define "Scalar" Schema.int (λ_ → ⊤) Object.none
+definition = Object.define "Scalar" Schema.int (λ_ → ⊤) (Object.none ⊤)

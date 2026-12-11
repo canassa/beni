@@ -1,0 +1,64 @@
+-- The dead twin of HeldRootInRuleLive: each function the page puts into a
+-- record field answers a new list, not the list it is handed, so each push of
+-- the answer is accepted in place though the page reads its own list after
+-- (ownership-v3-kernel.md §6 rule 2, *What a lost draft is handed*: the
+-- answer is the function's, read off its contract).
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Rule =
+    check : (Int, List Int → List Int)
+    weight : Int
+
+
+apply : Rule, List Int → List Int
+apply rule xs = rule.check rule.weight xs
+
+
+applyAll : { first : Rule }, List Int → List Int
+applyAll rules xs =
+    f = rules.first.check
+    f rules.first.weight xs
+
+
+pub run : ⊤ → Int
+run ⊤ =
+    kept = [ 1 ]
+    same = λw _ → [ w ]
+    validate =
+        λw input →
+            go = apply { check = same, weight = w } _
+            go input
+    result = validate 3 kept
+    List.length (List.push result 2) * 10 + List.length kept
+
+
+pub deep : ⊤ → Int
+deep ⊤ =
+    seen = [ 4, 5 ]
+    echo = λw _ → [ w, w ]
+    validate = λw input → applyAll { first = { check = echo, weight = w } } input
+    result = validate 1 (validate 2 seen)
+    List.length (List.push result 6) * 10 + List.length seen
+
+
+type Msg
+    = Stay
+
+
+view : Int → Html Msg
+view n = <p>{n}</p>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox
+            { init = λ⊤ → run ⊤ * 1000 + deep ⊤
+            , update = λ_ n → n
+            , view = view
+            }
+        )
+        "root"

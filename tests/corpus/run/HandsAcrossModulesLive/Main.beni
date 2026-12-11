@@ -1,0 +1,63 @@
+-- The live twin of HandsAcrossModules: each caller reads the record it handed
+-- after the push onto the answer's field, which holds that record's list:
+-- each push is refused. Before, the reader kept the exporter's layout numbers
+-- for the functions a holder hands on (`Fn.hands`) and indexed its own table
+-- with them: the compiler panicked (ownership-v3-kernel.md §7, *A contract
+-- crosses a module whole*; #2920).
+import Io
+import Lib
+import List
+import Mid
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+withArg :
+      ({ a : List Int, b : List Int, c : List Int } → { a : List Int, b : List Int, c : List Int })
+    , { a : List Int, b : List Int, c : List Int }
+    → { a : List Int, b : List Int, c : List Int }
+withArg g r = g r
+
+
+apply : (x → x), x → x
+apply g v = g v
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = { a = [ 1 ], b = [ 2 ], c = [ 3 ] }
+    w = Lib.runRec (λg x → g x) r
+    wr = List.push w.c 7
+    s = { a = [ 4 ], b = [ 5 ], c = [ 6 ] }
+    wsr = Lib.runRec withArg s
+    ws = List.push wsr.c 7
+    n = { first = [ "x" ], last = [ "y" ] }
+    wnr = Lib.runNames apply n
+    wn = List.push wnr.last "z"
+    p = { a = [ 8 ], b = [ 9 ], c = [ 10 ] }
+    wpr = Lib.runRec (λg x → x ▷ g) p
+    wp = List.push wpr.c 7
+    k = { a = [ 11 ], b = [ 12 ], c = [ 13 ] }
+    wkr = (Lib.maker ⊤) withArg k
+    wk = List.push wkr.c 7
+    m = { a = [ 14 ], b = [ 15 ], c = [ 16 ] }
+    wmr = Mid.runMid withArg m
+    wm = List.push wmr.c 7
+    Node.printLines
+        [ ints r.a
+        , ints wr
+        , ints s.a
+        , ints ws
+        , String.join n.first ","
+        , String.join wn ","
+        , ints p.a
+        , ints wp
+        , ints k.a
+        , ints wk
+        , ints m.a
+        , ints wm
+        ]

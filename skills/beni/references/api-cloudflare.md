@@ -108,7 +108,7 @@ module Worker.Object
   value env : Context msg → Env  -- impure
   value id : Context msg → String  -- impure
   value name : Context msg → Maybe String  -- impure
-  value none : Handlers state msg
+  value none : ⊤ → Handlers state msg
   value post : Ref msg, msg → ⊤  -- impure
   value reply : Reply a, a → ⊤  -- impure
   value replySchema : Schema e a → Schema String (Reply a)

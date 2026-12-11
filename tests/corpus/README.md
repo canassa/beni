@@ -323,10 +323,17 @@ output the evidence.
 
 A `<name>.sanitize-lists-v3` file (its reason) gives the same pass under the
 ownership prototype (`--ownership=v3 --ownership-everywhere`), checked against
-its `dump --stage=ownership --ownership=v3`. A `browser/` page may carry one too,
+its `dump --stage=ownership --ownership=v3`. Such a `run/` fixture (with no
+`-crash` file) is also built as a release with its accepted writes edited in
+place (`--ownership=v3 --ownership-everywhere --lists-in-place --release`), in
+the release part, and must print the release golden: the specialiser and the
+optimiser over the in-place lowering (research report 152). A `browser/` page may carry one too,
 on any platform: the page is built once more under `--ownership=v3
 --ownership-everywhere --sanitize-lists` and must show `.expected`, and the
-build must wrap at least one list write. These are the tests of
+build must wrap at least one list write. A page with a
+`<name>.sanitize-lists-v3-refuses` file instead must be refused under
+`--ownership=v3 --ownership-everywhere` with exactly the refusals it names
+(below), and the case fails when it is accepted (`browser/dom/KeptLetInPlace`). These are the tests of
 `boundary.md` §9.4.8, one per platform that renders markup
 (`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`, `browser/tea/HolesInPlace`,
 `browser/inline/HolesInPlace`): a runtime that kept a list from a hole and
@@ -1241,6 +1248,11 @@ or a platform the port retires, with a port-ledger line. The harness also builds
 which must still refuse it with a code that is not the ownership checker's:
 once the twin takes it, the file must go. A project with its own `platform/` on an in-place
 chain has no copying build, so such a golden there fails the harness.
+A chain whose manifest names a checker (`"ownership": "v3"`, `boundary.md`
+§5.2) keeps it on its twin. A fixture of the checker v1 on such a chain has
+an `_expected.ownership-v1` file (its reason): every build of it passes
+`--ownership=v1`, the copying build too, as the `build/bad/everywhere/`
+fixtures of v1's codes do on the twin of `browser-inline`.
 
 **The page fuzzer** (`docs/design/browser-direct.md` §8.3 and its
 2026-10-09 amendment, `tests/browser/fuzz.mjs`) runs on every

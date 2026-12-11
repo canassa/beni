@@ -1,0 +1,120 @@
+-- A call answers a closure over a cell's handle (a lambda applied at once,
+-- a helper, a local function, an identity or a wrapper of one), then a store
+-- puts a new list in the cell (`Ref.set`, `Ref.update`, `Ref.modify`) and
+-- the list is written in place. The closure does not run after the write, so
+-- each write is accepted and runs in place (`ownership-v3-kernel.md` §13
+-- item 8, amended 2026-12-08; #2835). The function the callee answers is made
+-- in the caller and followed as its own closure is. Its live twin is
+-- `CellAnsweredClosureLive`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+mkReader : Ref (List Int) → (⊤ → String)
+mkReader c = λ⊤ → ints (Ref.get c)
+
+
+ident : a → a
+ident x = x
+
+
+wrapR : (⊤ → String) → (⊤ → String)
+wrapR f = λ⊤ → f ⊤
+
+
+lambdaAnswer : ⊤ → String
+lambdaAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    rd = (λ⊤ → λ⊤ → ints (Ref.get r)) ⊤
+    before = rd ⊤
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    before ++ " " ++ ints w
+
+
+helperAnswer : ⊤ → String
+helperAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    rd = mkReader r
+    before = rd ⊤
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    before ++ " " ++ ints w
+
+
+localAnswer : ⊤ → String
+localAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    mk : Int → (⊤ → String)
+    mk _ = λ⊤ → ints (Ref.get r)
+    rd = mk 0
+    before = rd ⊤
+    l = [ 9, 9 ]
+    Ref.update r λ_ → l
+    w = List.push l 7
+    before ++ " " ++ ints w
+
+
+modified : ⊤ → String
+modified ⊤ =
+    r = Ref.make [ 2 ]
+    rd = mkReader r
+    before = rd ⊤
+    l = [ 9, 9 ]
+    _ = Ref.modify r λ_ → ( 0, l )
+    w = List.push l 7
+    before ++ " " ++ ints w
+
+
+readBack : ⊤ → String
+readBack ⊤ =
+    r = Ref.make [ 2 ]
+    rd = mkReader r
+    before = rd ⊤
+    Ref.set r [ 9, 9 ]
+    w = List.push (Ref.get r) 7
+    before ++ " " ++ ints w
+
+
+identity : ⊤ → String
+identity ⊤ =
+    r = Ref.make [ 2 ]
+    rd = ident (mkReader r)
+    before = rd ⊤
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    before ++ " " ++ ints w
+
+
+wrapped : ⊤ → String
+wrapped ⊤ =
+    r = Ref.make [ 2 ]
+    rd = wrapR (mkReader r)
+    before = rd ⊤
+    l = [ 9, 9 ]
+    Ref.set r l
+    w = List.push l 7
+    before ++ " " ++ ints w
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ lambdaAnswer ⊤
+        , helperAnswer ⊤
+        , localAnswer ⊤
+        , modified ⊤
+        , readBack ⊤
+        , identity ⊤
+        , wrapped ⊤
+        ]

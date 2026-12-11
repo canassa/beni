@@ -45,7 +45,7 @@ main = Io.run λ⊤ →
         [ String.fromInt (List.length ([ 1, …xs ]))
         , String.join (List.map xs String.toUpper) ","
         , String.fromInt
-            (List.length (front ++ [ 1 ])
+            (List.length (List.copy front ++ [ 1 ])
                 + List.length (back ++ [ "b" ])
                 + List.length (front ++ [ "c" ])
             )
@@ -58,7 +58,7 @@ main = Io.run λ⊤ →
         , String.join (Ref.get words) ","
         , String.fromInt (List.sum (Ref.get late)) ++ String.join (Ref.get early) ","
         , String.fromInt
-            (List.length (empties.0 ++ [ 1 ])
+            (List.length (List.copy empties.0 ++ [ 1 ])
                 + List.length (empties.1 ++ [ "x" ])
                 + List.length (empties.0 ++ [ "y" ])
             )
