@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measures this text's implementation. The
@@ -1404,6 +1404,51 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    way apart, and in a chain of `case`s that each answer the value before, the atoms grew as the ways
    did (`check_test.zig`'s chains: 26 s and 2.6 GB at 30 levels). Dropping an arm is the pessimistic
    side, so of three `if`s in a row, a write in the middle one is held by what the others keep.
+   **A callee's arms** (*added 2026-12-11*; `Contract.arms`, `arm_sel`, `arm_ans`, `arm_param`,
+   `Check.Mod.armWalks`, `publishArms`, `Frame.applyArms`, `ctor_facts`). Two arms of a callee's
+   `case` are never one run either, and a contract that is their union reads them as one: after
+   `Maybe.map maybeKey (handleInput model _)`, whose `Just` arm runs the function that writes
+   `model`, `Maybe.withDefault … model` reads `model`, though it answers its default only in its
+   `Nothing` arm, which runs only where `map` took its own `Nothing` arm and wrote nothing.
+   - **What a callee publishes.** A declaration alone in its group (not recursive), with no markup,
+     whose body is a `case` on one of its parameters (the scrutinee is the parameter itself), with
+     two to four arms, each a constructor pattern (not a record alias's) whose every argument is a
+     variable or `_`, so that it matches every value of its constructor, or, the last alone, a
+     pattern that matches anything, publishes for each arm the contract of a walk of its body that
+     takes that arm only (`Mod.only_arm`, `Frame.caseOf`): the runs of the body that go through the
+     arm are exactly the runs of that walk, since the `case` is the whole body. Each arm also says
+     the constructor its pattern matches (`arm_sel`; the last may match whatever no arm before it
+     did) and the constructor every value it answers is made with, where its answer is a
+     constructor applied or one of no argument (`arm_ans`; else no fact). The arms are published
+     only where one says less than the union (`Contract.eql`) or their answers are constructors
+     that tell them apart. The walks of the arms come before the walk of the body, each on the
+     budget the body starts from, and leave the module's counts, lines, limits and the contracts of
+     the codes they solved as they found them (`armSave`, `arm_codes`); a walk of an arm that gives
+     up publishes no arms. A join of two contracts has none.
+   - **What a caller does with them** (`applyArms`). A call of such a callee with every argument,
+     outside markup, applies it as a `case` of its own (a `case` of no instruction, `arm_case`):
+     each arm's contract in an arm of that `case`, every rule of this section unchanged, and the
+     answer the join of theirs, each with its arm's context. So a write one arm makes is judged in
+     its arm, and a read, an escape or an answer of another arm is in another arm, which no run
+     shares with it. One write that two arms make is one line, refused where either refuses it
+     (`Demand.arms`). The call is applied so where the arms answer constructors that tell them
+     apart, or where the argument the arms match is the answer of such a call. Then that answer
+     carries, for each arm a run can take, its context and the constructor it answers
+     (`ctor_facts`, the answer's value itself: a constructor is never written in place). A later
+     call whose arms match that value applies each arm only on the runs of the earlier call's arms
+     that answer a constructor it matches: inside that arm, where it is one and the two calls are in
+     one context; not at all, where there is none. A value with no fact matches every arm.
+   - *The argument.* A run of the callee goes through one arm of its `case`, and does what the walk
+     of that arm alone found: the contract of that walk names every cell it reads, writes, lets
+     escape and answers (§5, its theorem). Where the scrutinee is the answer of an earlier call
+     applied by its arms, a run that takes an arm of this call took, before, an arm of that call
+     that answers a constructor this arm matches: the constructor of a value is the one it was made
+     with. So that arm of this call is in that arm of the earlier one, and two arms of one `case`
+     are on no run together (`compatible`). Where no arm of the earlier call answers such a
+     constructor, no run takes this arm, and nothing of it is a read, an escape or a write.
+   *Before, Bike Wars' `pureUpdate` (`Maybe.withDefault model (Maybe.map maybeKey (handleInput
+   model _))`) was refused five times (`later-use`; `run/ArmsOfTwoCalls` and its live twin, a
+   default written on the `Nothing` path).*
 8. **Loops** are recursion and the worded loops of `core/`: a function handed to a callee flows to the
    callee's contract for it (`flow`); where the callee hands the function its own answer (a fold), the
    answer must be the function's own (`answerOwn`), because the callee hands it back as a parameter that
@@ -3745,6 +3790,18 @@ cells, and an update is a write of some of them.
    *Before, a closure's write of a captured record was refused in its own frame (`captured`), so
    `Task.bracket (λ⊤ → model.count + 10) … λr → ( { model | count = r }, … )` in `update` was
    refused (`browser/inline/BracketInUpdate`).*
+
+   **The answer of the run** (*added 2026-12-11*; `FlatSink.atoms`, `onceWithin`,
+   `captureSlots`). Where the holder runs the closure at most once within the call (the case
+   above that makes each written slot a demand at the call), the run's answer of a capture is the
+   capture as that run left it, and where the run writes it, the written cells under a new name
+   (§5.1, `oldNames` at the call), as a direct call's answer of a parameter it writes is: the
+   demand at the call is the write those names come after. Before, every answer of a capture read
+   as the old cells, `twice`, so `Maybe.map key (bump model _)`, read after the call, read the
+   record its run had written (`later-use`). And a holder whose contract never runs the function
+   (no call of it, and it neither loses, keeps, answers nor lets it escape: an arm of a callee that
+   does not call it, §6 rule 7, *A callee's arms*) makes no write of it: no run writes
+   (`run/ArmsOfTwoCalls`).
 
 Every other rule applies to a slot as to a list's storage: a call's contract flags its slots (read,
 written, escaped), so a write in a helper of another module is a demand at its call (§6.2); a

@@ -745,6 +745,12 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         if (!renewValid(p, c, path.renew)) return false;
     }
     if (c.answers_at.len != 0 and c.answers_at.len != c.res.len) return false;
+    // The arms (kernel §6 rule 7, *A callee's arms*): one constructor fact
+    // of each kind for each arm, a parameter of the contract, and a
+    // contract of the same parameters for each.
+    if (c.arm_sel.len != c.arms.len or c.arm_ans.len != c.arms.len) return false;
+    if (c.arms.len != 0 and c.arm_param >= c.arity) return false;
+    for (c.arms) |a| if (a.contract.arity != c.arity or !std.mem.eql(u32, a.contract.layouts, c.layouts)) return false;
     // Every contract it holds (`Contract.nested`).
     var it = Contract.nested(c);
     while (it.next()) |xs| for (xs) |x| if (!contractValid(p, x.contract, depth + 1)) return false;

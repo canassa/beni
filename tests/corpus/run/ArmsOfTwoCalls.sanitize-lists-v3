@@ -1,0 +1,1 @@
+`Maybe.map` writes `model` in its `Just` arm and `Maybe.withDefault` answers `model` in its `Nothing` arm, which is inside `map`'s `Nothing` arm: the write is accepted and runs in place (ownership-v3-kernel.md §6 rule 7, *A callee's arms*).

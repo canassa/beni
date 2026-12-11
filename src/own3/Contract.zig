@@ -26,6 +26,9 @@ const Loc = @import("Loc.zig");
 
 pub const none = Loc.none;
 
+/// No constructor, or any (`Contract.arm_sel`, `arm_ans`).
+pub const arm_any: u16 = std.math.maxInt(u16);
+
 /// One source of a result location, or of what a body hands a function
 /// parameter. Every kind names cells (`ownership-v3-kernel.md` §4.2):
 ///
@@ -382,6 +385,21 @@ pub const Contract = struct {
     /// (kernel §6 rule 14, *A schema value that decodes to new cells*): a
     /// top-level value's, read where it is named (`Frame.freshSchema`).
     fresh_schema: bool = false,
+    /// The body's arms (kernel §6 rule 7, *A callee's arms*): where the
+    /// body is a `case` on its parameter `arm_param` whose arms each match
+    /// one constructor or whatever an arm before did not, the contract of a
+    /// run through each arm (`Made.contract`; its other fields name no
+    /// code). Empty where the body has none, or where no arm says less than
+    /// the union and the arms answer no constructors that tell them apart.
+    arms: []const Made = &.{},
+    /// Per arm: the ordinal of the constructor its pattern matches, or
+    /// `arm_any` for an arm that matches whatever no arm before it did.
+    arm_sel: []const u16 = &.{},
+    /// Per arm: the ordinal of the constructor that every value it answers
+    /// is made with, or `arm_any` where no fact says.
+    arm_ans: []const u16 = &.{},
+    /// The parameter whose value the arms' `case` matches.
+    arm_param: u16 = arm_any,
 
     /// The functions the body answers at result entry `e` (`answers_at`), or null.
     pub fn answersAtEntry(c: *const Contract, e: usize) ?[]const Made {
@@ -454,8 +472,8 @@ pub const Made = struct {
 };
 
 /// Each list of known codes that contract `c` names at its own level:
-/// `answers`, each entry's `answers_at`, and the `Fn.hands` of each `fns`
-/// and `held`. It is the one list of the places where a contract holds
+/// `answers`, each entry's `answers_at`, the `Fn.hands` of each `fns`
+/// and `held`, and the contracts of its `arms`. It is the one list of the places where a contract holds
 /// another (kernel §7): the export and the import of layouts
 /// (`eachLayout`), the cache block's index checks (`Block.valid`) and
 /// `Enforce.madeFits` reach the nested contracts through it, so a place
@@ -496,6 +514,10 @@ pub const Nested = struct {
                 it.stage += 1;
                 it.i = 0;
                 it.j = 0;
+            },
+            4 => {
+                it.stage = 5;
+                if (it.c.arms.len != 0) return it.c.arms;
             },
             else => return null,
         };
@@ -546,7 +568,7 @@ fn numberFields(comptime T: type, comptime names: []const []const u8) void {
 comptime {
     // `Nested` and `eachLayout` walk these; `eachLayout` converts the
     // `layouts` of `Contract` and `Fn`, and no other list of numbers.
-    nestingFields(Contract, &.{ "fns", "held", "answers", "answers_at" });
+    nestingFields(Contract, &.{ "fns", "held", "answers", "answers_at", "arms" });
     nestingFields(Fn, &.{"hands"});
     nestingFields(Made, &.{"contract"});
     nestingFields(Path, &.{});
@@ -784,6 +806,8 @@ pub fn eql(a: *const Contract, b: *const Contract) bool {
     if (a.fresh_schema != b.fresh_schema) return false;
     if (a.answers_at.len != b.answers_at.len) return false;
     for (a.answers_at, b.answers_at) |x, y| if (!madeEql(x, y)) return false;
+    if (a.arm_param != b.arm_param or !std.mem.eql(u16, a.arm_sel, b.arm_sel) or !std.mem.eql(u16, a.arm_ans, b.arm_ans)) return false;
+    if (!madeEql(a.arms, b.arms)) return false;
     return true;
 }
 
@@ -994,7 +1018,7 @@ fn dupContract(a: Allocator, c: *const Contract) Allocator.Error!*Contract {
         o.* = ys;
     }
     const out = try a.create(Contract);
-    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(u8, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema };
+    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(u8, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema, .arms = try dupMades(a, c.arms), .arm_sel = try a.dupe(u16, c.arm_sel), .arm_ans = try a.dupe(u16, c.arm_ans), .arm_param = c.arm_param };
     return out;
 }
 

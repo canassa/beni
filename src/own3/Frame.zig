@@ -497,6 +497,10 @@ const Other = struct {
 };
 
 const Demand = struct {
+    /// The call applied by its arms that made it, or `none` (`arms_call`).
+    arms: u32 = none,
+    /// Another arm of that call made the same write first: one line.
+    arms_dup: bool = false,
     point: u32,
     /// The time of the write (`timeOf`).
     at: u32,
@@ -863,6 +867,17 @@ path_met: bool = false,
 /// The calls split into paths so far (kernel §13 item 13): each names the
 /// `case` of its arms (`path_case`).
 path_serial: u32 = 0,
+/// A call is applied arm by arm (kernel §6 rule 7, *A callee's arms*):
+/// no arm of it is applied by its arms again.
+arms_on: bool = false,
+/// The call whose arms are applied, or `none`: each demand made there
+/// names it, and the demands of one write in two arms are one line.
+arms_call: u32 = none,
+/// The value a call applied by its arms answers, and, for each arm that a
+/// run can take, its context and the constructor it answers (`arm_any`:
+/// no fact): a later call whose arms match that value takes, in each arm,
+/// the arm of the call that answers its constructor.
+ctor_facts: std.AutoHashMapUnmanaged(Val, []const [2]u32) = .empty,
 /// A call in a hole of markup was a switch point (kernel §13 item 12): a
 /// capture named after it is marked as the frame's parameters were there.
 markup_switched: bool = false,
@@ -974,6 +989,10 @@ const safety = std.debug.runtime_safety;
 /// The `case` of a call split into paths (kernel §13 item 13): no instruction
 /// of a `case` has this bit, so the arms of no two calls are of one `case`.
 const path_case: u32 = 1 << 30;
+/// The `case` of a call applied by its arms (kernel §6 rule 7, *A
+/// callee's arms*): a `case` of no instruction, as `path_case`'s, whose
+/// arms are the callee's, read as the arms of the frame's own `case`s.
+const arm_case: u32 = 1 << 29;
 
 const FreshKey = struct { key: u64, holder: u64, k: u32 };
 /// A judgment of `followed_caps`: whether the renewal was followed, and the
@@ -5031,6 +5050,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         .skip = in.skip,
         .send = in.send,
         .paths = in.paths,
+        .arms = f.arms_call,
     };
     if (f.chain_root != none and in.op == .call) {
         d.op = .construction;
@@ -5773,7 +5793,33 @@ fn finishDemands(f: *Frame) Error!void {
         }
     }
     try f.hoistsApart();
+    // One write that two arms of a call make (kernel §6 rule 7, *A callee's
+    // arms*) is one line: refused where either arm refuses it, and resting
+    // on the rows of both where both accept it. Each pair compared is work
+    // (kernel §8).
+    for (f.demands.items, 0..) |*d, i| {
+        if (d.arms == none) continue;
+        _ = f.charge(i);
+        for (f.demands.items[0..i]) |*e| if (e.arms == d.arms and !e.arms_dup and e.point == d.point and e.op == d.op and e.kind == d.kind and e.base_inst == d.base_inst and e.loc == d.loc and e.callee_inst == d.callee_inst and e.draft == d.draft and e.slot == d.slot) {
+            if (e.refused == null and d.refused != null) {
+                e.refused = d.refused;
+                e.detail = d.detail;
+                e.hoists = &.{};
+            } else if (e.refused == null and d.hoists.len != 0) {
+                const both = try f.gpa.alloc(OwnHoists.Read, e.hoists.len + d.hoists.len);
+                @memcpy(both[0..e.hoists.len], e.hoists);
+                @memcpy(both[e.hoists.len..], d.hoists);
+                e.hoists = both;
+            }
+            d.arms_dup = true;
+            break;
+        };
+    }
     for (f.demands.items) |*d| {
+        if (d.arms_dup) {
+            if (d.op == .supply and d.refused != null and d.draft != none) f.drafts.items[d.draft].free[d.slot] = false;
+            continue;
+        }
         const ws = f.atoms.items[d.w..][0..d.wn];
         if (d.op == .supply) {
             if (d.refused != null and d.draft != none) f.drafts.items[d.draft].free[d.slot] = false;
@@ -8110,6 +8156,9 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     var arm_cells: std.ArrayList([]const [2]u32) = .empty;
     defer arm_cells.deinit(f.gpa);
     for (branches, 0..) |br, k| {
+        // A walk of one arm of the body (kernel §6 rule 7, *A callee's
+        // arms*, `Check.Mod.publishArms`): the runs through that arm.
+        if (m.only_arm[0] == inst and k != m.only_arm[1]) continue;
         const bd = m.datas[br.int()];
         if (cells0) |c0| if (k != 0) {
             try f.restoreCells(c0);
@@ -8181,6 +8230,7 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             p.* = try m.placeOf(pv.toOptional());
             t.* = pv.toOptional();
         }
+        if (m.only_arm[0] != none) try m.arm_codes.append(m.gpa, mb.inst);
         m.code_contract[mb.inst] = try m.bottomContract(places, tys, try m.placeOf(fnt.?.result.toOptional()));
         try m.drafts.put(m.gpa, @intFromPtr(m.code_contract[mb.inst].?), {});
         m.code_caps[mb.inst] = &.{};
@@ -8230,6 +8280,7 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             const old = m.code_contract[mb.inst];
             const joined = if (old) |o| try CMod.join(m.arena, o, c) else c;
             if (if (old) |o| !CMod.eql(o, joined) else true) changed = true;
+            if (m.only_arm[0] != none and old == null) try m.arm_codes.append(m.gpa, mb.inst);
             m.code_contract[mb.inst] = joined;
             m.code_caps[mb.inst] = try m.arena.dupe(u32, caps[i]);
             // A draft while the rounds run: a fresh cell of it is named by its call alone (`freshAtom`).
@@ -13057,6 +13108,88 @@ fn apply(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg_i
     return f.applyAt(inst, callee, code, vals, arg_insts, try f.m.placeOfInst(inst));
 }
 
+/// Whether arm `k` of `c` matches a value made with the constructor
+/// `ctor`: its own constructor, or, for an arm that matches whatever no arm
+/// before it did, any that none of those matches. A value of no fact
+/// (`arm_any`) can be any.
+fn armMatches(c: *const Contract, k: usize, ctor: u16) bool {
+    if (ctor == CMod.arm_any) return true;
+    if (c.arm_sel[k] != CMod.arm_any) return c.arm_sel[k] == ctor;
+    for (c.arm_sel[0..k]) |s| if (s == ctor) return false;
+    return true;
+}
+
+/// The call `inst` of `code`, whose contract has arms (kernel §6 rule 7,
+/// *A callee's arms*), as a `case` of its arms: each arm's contract
+/// applied in an arm of a `case` of the call, whose answer is the join of
+/// theirs. Where the argument the arms match is the answer of an earlier
+/// call applied so, each arm is applied only on the runs of that call's
+/// arms that answer a constructor it matches: inside that arm where it is
+/// one, made in the context of this call; not at all where there is none.
+/// Null where neither that fact nor the arms' own answers tell the runs
+/// apart: the call is applied as one.
+fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg_insts: []const Inst.Index, place: PlaceId) Error!?Val {
+    const c = code.contract;
+    const n = c.arms.len;
+    const pj = c.arm_param;
+    if (pj >= vals.len or c.arm_sel.len != n or c.arm_ans.len != n) return null;
+    const facts = f.ctor_facts.get(vals[pj]);
+    // The arms answer constructors that tell them apart.
+    var tells = true;
+    for (c.arm_ans, 0..) |a, k| {
+        if (a == CMod.arm_any) tells = false;
+        for (c.arm_ans[0..k]) |b| if (a == b) {
+            tells = false;
+        };
+    }
+    if (facts == null and !tells) return null;
+    // Each arm is a walk of its contract at the call (kernel §8).
+    if (f.charge(n * Loc.scanUnits(c.flags.len))) return null;
+    f.path_serial += 1;
+    const serial = f.path_serial;
+    var results: std.ArrayList(Val) = .empty;
+    var ctxs: std.ArrayList(u32) = .empty;
+    var out: std.ArrayList([2]u32) = .empty;
+    for (0..n) |k| {
+        var parent = f.cur_ctx;
+        if (facts) |fs| {
+            var hits: usize = 0;
+            var hit: u32 = none;
+            for (fs) |x| if (armMatches(c, k, @intCast(x[1]))) {
+                hits += 1;
+                hit = x[0];
+            };
+            // No run of the earlier call answers a constructor this arm
+            // matches: no run takes it.
+            if (hits == 0) continue;
+            if (hits == 1 and f.ctxs.items[hit].parent == f.cur_ctx) parent = hit;
+        }
+        const saved = f.cur_ctx;
+        f.cur_ctx = parent;
+        _ = try f.enterArm(arm_case | serial, @intCast(k));
+        const ctx = f.cur_ctx;
+        var ac = code;
+        ac.contract = c.arms[k].contract;
+        const outer_on = f.arms_on;
+        const outer_call = f.arms_call;
+        f.arms_on = true;
+        f.arms_call = inst;
+        const r = f.applyAt(inst, callee, ac, vals, arg_insts, place);
+        f.arms_on = outer_on;
+        f.arms_call = outer_call;
+        f.cur_ctx = saved;
+        try results.append(f.gpa, try r);
+        try ctxs.append(f.gpa, ctx);
+        try out.append(f.gpa, .{ ctx, c.arm_ans[k] });
+    }
+    // Every arm excluded: the facts and the arms disagree, and the call is
+    // applied as one.
+    if (results.items.len == 0) return null;
+    const v = try f.joinVal(place, results.items, ctxs.items);
+    if (v != v_none and v != v_outside and f.nodes.items[v].tag == .join) try f.ctor_facts.put(f.gpa, v, out.items);
+    return v;
+}
+
 /// `apply`, with the answer at `place`: a call that the runtime makes, at
 /// the markup that hands it its arguments (`runtimeCall`).
 fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg_insts: []const Inst.Index, place: PlaceId) Error!Val {
@@ -13127,6 +13260,11 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     }
     // `Record.copy` (kernel §11): a new object whose fields hold the argument's values.
     if (c.record_copy and args.len == 1) return f.recordCopy(args[0], inst, place);
+    // A callee whose arms tell its runs apart (kernel §6 rule 7, *A
+    // callee's arms*): the call is a `case` of its arms.
+    if (c.arms.len >= 2 and !f.arms_on and f.markup_reads == null and c.paths.len == 0 and code.ncaps == 0) {
+        if (try f.applyArms(inst, callee, code, vals, arg_insts, place)) |v| return v;
+    }
     // A call that can answer a new value of a type variable, or hand its
     // function values one (kernel §3.4, *a walked body's own type variables*).
     if (!f.answersInPlace(c)) try f.taintCall(inst);
@@ -16645,6 +16783,10 @@ fn captureSlots(f: *Frame, code: Code, use: *const Use) Error!void {
     const m = f.m;
     if (!try f.writesCapturedSlot(code)) return;
     if (use.kind == .top or lostAt(use) or code.own_params != use.fnc.arity) return; // refused in `flowCode`
+    // A holder that never runs the function (no call of it, and it neither
+    // loses nor keeps it): no run writes (kernel §11 item 11; an arm of a
+    // callee that does not call it, §6 rule 7, *A callee's arms*).
+    if (!use.fnc.called and !use.fnc.kept_out and !keepsFn(use)) return;
     const top = runsWithin(use) orelse return f.refuse(use, .call, slot_kept);
     if (top != use or !(use.fnc.once or use.fnc.single)) return f.refuse(use, .call, "a function that writes a field of a record it captured can run more than once within the call, or inside another function");
     const lc = code.contract;
@@ -19535,6 +19677,13 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                     if (ls.a - code.own_params < code.ncaps) {
                         const at = f.atoms.items.len;
                         const cap_dup = try f.argLeaves(try f.capVal(code, ls.a - code.own_params), lc.layouts[ls.a], ls.e, &.{}, false, &f.atoms);
+                        // A holder that runs the function at most once within
+                        // the call: where the run writes the capture there (a
+                        // demand at the call, `captureSlots`), the cells it
+                        // answers are the written ones under a new name, as a
+                        // direct call's answer of a written parameter is
+                        // (kernel §11 item 11, *The answer of the run*).
+                        if (lc.flags[lc.off[ls.a] + ls.e] & flag_w != 0 and use.kind == .call and (fnc.once or fnc.single) and (if (runsWithin(use)) |t| t == use else false)) f.oldNames(at, st);
                         const own_run = fnc.once and for (f.atoms.items[at..]) |a| {
                             const rk = f.roots.items[a.root].kind;
                             if (rk != .local and rk != .fresh) break false;
