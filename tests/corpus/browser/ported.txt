@@ -18,7 +18,7 @@ blackbox/ownership-v2-known.txt | registry: 204 lines keyed by page path, for br
 corpus/browser/dedicated/RealmHostedHostSafe | its own platform layers on browser-base since A9 (it needed only Hosted), so it names no old platform | moved corpus/browser/dedicated/RealmHostedHostSafe
 corpus/browser/dom/BeniVia | own platform, not run (layered on browser-tea or browser); C3: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox, the same transcript | moved corpus/browser/inline/BeniVia
 corpus/browser/dom/Blocks | builds since A5 (units of several nodes): the component's children of several nodes are a block of a kind of its own; the same page as browser/tea/Blocks but for its Browser.program, which the inline page writes Tea.sandbox; form only (comments, a text joined) | moved corpus/browser/inline/Blocks
-corpus/browser/dom/ClassStyle | refused (G6 controls and class lists) | blocked A6
+corpus/browser/dom/ClassStyle | passes; built since A6 (a class or style list held as a value); copied, Browser.program written Tea.sandbox: browser's transcript, unchanged | moved corpus/browser/inline/ClassStyle
 corpus/browser/dom/ClickModifiers | own platform; C3: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox; it builds since A7 (an `update` whose first parameter is a pattern); the same transcript | moved corpus/browser/inline/ClickModifiers
 corpus/browser/dom/ConstantWriteOnce | own platform, not run (layered on browser-tea or browser) | blocked A8
 corpus/browser/dom/ControlledCaret | passes; merged into inline/ControlledCaret, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/ControlledCaret
@@ -26,7 +26,7 @@ corpus/browser/dom/ControlledEdits | differs; judged by C2 (b), a defect of brow
 corpus/browser/dom/ControlledOptions | passes; copied as ControlledOptionsDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/ControlledOptionsDom
 corpus/browser/dom/ControlledPrograms | refused (G4 several programs); its claim, a control's marks belong to the program whose mount node is nearest above it, needs two programs: retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/dom/ControlledRemoved | form-only difference; copied; golden blessed after reading its diff against the old one: form only | moved corpus/browser/inline/ControlledRemoved
-corpus/browser/dom/ControlledReset | refused (G6 controls and class lists) | blocked A6
+corpus/browser/dom/ControlledReset | refused (G6 controls and class lists); builds since A6, and differs: a form's reset leaves the controlled controls at their defaults and nothing puts them back, a defect of browser-inline, #2915 | blocked C2
 corpus/browser/dom/ControlledStrayEvents | passes; merged into inline/ControlledStrayEvents, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/ControlledStrayEvents
 corpus/browser/dom/ControlledUnseen | builds (measured for A5); differs by decided rules: every row's set runs (CLAUDE.md rule 8) and prop compares with the control's live value (browser-inline.md §8.3), so a row's Debug.log runs again and an edit outside an input event is written back at the next pass; the same page as browser/tea/ControlledUnseen but for Browser.program | moved corpus/browser/inline/ControlledUnseen
 corpus/browser/dom/DefectAtLoad | passes; merged into inline/DefectAtLoad, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/DefectAtLoad
@@ -38,13 +38,13 @@ corpus/browser/dom/Events | form-only difference; the page built since A3 (compo
 corpus/browser/dom/EventWalk | own platform; C3: re-based on browser-inline it builds, and differs: the disabled element's handler runs (the walk passes it over on browser), #2860 (owner's decision), as for dom/PointerNested and PointerButtons; its other differences are decided rules (a pass per message: writes are synchronous, plans/direct-rewrite.md §9 D3). The pull request that settles #2860 moves it | blocked C3
 corpus/browser/dom/EveryRenderNested | refused (G5 For shapes); after A5, a `let` of `view` whose value may have an effect read by a row (browser-inline.md §8.2; A7's limit) | blocked A7
 corpus/browser/dom/EveryRenderTop | passes; merged into inline/EveryRenderTop, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/EveryRenderTop
-corpus/browser/dom/FileInputLiteral | refused (G6 controls and class lists) | blocked A6
+corpus/browser/dom/FileInputLiteral | passes; built since A6 (a constant value of a control); copied, Browser.program written Tea.sandbox: browser's transcript, unchanged | moved corpus/browser/inline/FileInputLiteral
 corpus/browser/dom/FileInputValue | differs; judged by C2 (b), a defect of browser-inline, #2667: a control whose `type` changes does not show the model's value again | blocked C2
 corpus/browser/dom/ForAtEnds | builds since A5 (units of several nodes, a `For` at a unit's ends); passes | moved corpus/browser/inline/ForAtEndsDom
 corpus/browser/dom/GroupedReads | differs; a decided rule, as the inline page of the tea source says: a hole runs when the write set names what it reads (browser-inline.md §8.3), so "total" and "scaled" log only when what they read is written, and a handler's message is read at the event (browser-direct.md §15 Q1), so "message" logs at the click; the DOM is the same but for form; copied as GroupedReadsDom (the same-named inline page is tea's), Browser.program written Tea.sandbox | moved corpus/browser/inline/GroupedReadsDom
 corpus/browser/dom/HelperSkip | differs in its log lines only; copied by A1 as HelperSkipDom, Browser.program written Tea.sandbox; golden blessed after reading its diff: a value hole runs in document order and at every key, the page the same | moved corpus/browser/inline/HelperSkipDom
-corpus/browser/dom/Holes | refused (G1 markup values); after A1, an escape attribute (a quoted name) and a class list held as a value (G6) | blocked A6
-corpus/browser/dom/HolesInPlace | refused (G6 controls and class lists) | blocked A6
+corpus/browser/dom/Holes | form-only difference; built since A6 (an escape attribute); copied as HolesDom, Browser.program written Tea.sandbox; golden blessed after reading its diff against the old one: texts and their holes one node, empty comments fewer | moved corpus/browser/inline/HolesDom
+corpus/browser/dom/HolesInPlace | passes; built since A6 (a class list held as a value); copied as HolesInPlaceDom (the same-named inline page is another page), Browser.program written Tea.sandbox: browser's transcript, unchanged | moved corpus/browser/inline/HolesInPlaceDom
 corpus/browser/dom/HostedRootReleases | refused (Browser.hosted); C3: written Tea.element (its hosted `init` work a `Cmd.perform` body) it builds, and differs: the defect does not close the root scope the body opened, no release line and the timer stays, a defect of browser-inline, #2909 (boundary.md §9.8.14 (c), choice 6). The pull request that fixes it moves the page with this transcript | blocked C3
 corpus/browser/dom/IframeSrcdoc | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/IframeSrcdoc
 corpus/browser/dom/InPlaceAttributes | own platform; C3: re-based on browser-inline, it stops at a class list and a style list held as values in the model (`class={model.classes}`), its subject: A6 (#2791), which moves it | blocked A6
@@ -85,11 +85,11 @@ corpus/browser/dom/ScriptedFetch | own platform; C3: its platform layer re-based
 corpus/browser/dom/Selector | differs; judged by C2 (a), a decided rule: no row is skipped on an identity or selector compare: a row runs when the write set names what it reads (CLAUDE.md rule 8, browser-inline.md §9 amended 2026-11-23); the inline page of the same source holds this transcript | moved corpus/browser/inline/Selector
 corpus/browser/dom/ShowAndBranches | differs; judged by C2 (b), a defect of browser-inline, #2530: a `Show` keyed by identity keeps its body after an in-place write of the record | blocked C2
 corpus/browser/dom/SkippedCallsLive | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied, Browser.program written Tea.sandbox | moved corpus/browser/inline/SkippedCallsLive
-corpus/browser/dom/SkippedMarkupLive | refused (G1 markup values); after A1, a constant value of a control (G6) | blocked A6
-corpus/browser/dom/StatefulNested | refused (G6 controls and class lists) | blocked A6
+corpus/browser/dom/SkippedMarkupLive | form-only difference; built since A6 (a constant value of a control); copied, Browser.program written Tea.sandbox; golden blessed after reading its diff against the old one: three empty comments fewer | moved corpus/browser/inline/SkippedMarkupLive
+corpus/browser/dom/StatefulNested | form-only difference; built since A6 (a constant value of a control); copied as StatefulNestedDom, Browser.program written Tea.sandbox; golden blessed after reading its diff against the old one: empty comments become empty texts or go | moved corpus/browser/inline/StatefulNestedDom
 corpus/browser/dom/SvgDrawing | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied, Browser.program written Tea.sandbox; happy-dom now makes the foreignObject's p an HTML element as Chrome does, so the copy has no .chrome-expected | moved corpus/browser/inline/SvgDrawing
 corpus/browser/dom/TargetCheckedNoChecked | form-only difference; builds since A7 (an update whose first parameter is a pattern): copied, Browser.program written Tea.sandbox, its golden read against the old one: form only (an empty text node) | moved corpus/browser/inline/TargetCheckedNoChecked
-corpus/browser/dom/TargetValueNoValue | refused (G6 controls and class lists) | blocked A6
+corpus/browser/dom/TargetValueNoValue | form-only difference; built since A6 (a constant value of a control); copied, Browser.program written Tea.sandbox; golden blessed after reading its diff against the old one: an empty text node fewer | moved corpus/browser/inline/TargetValueNoValue
 corpus/browser/dom/TrustedMounts | refused (G4 several programs); its subject is two programs under a user's click (each renders once per turn), retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/dom/TrustedTurn | differs; judged by C2 (a), a decided rule: no render loop: each message writes the page as its handler runs, so the hole logs once per message (browser-direct.md §15 Q2, decided in §16; browser-inline.md §8.3, the write pass); the inline page of the same source holds this transcript | moved corpus/browser/inline/TrustedTurn
 corpus/browser/dom/TrustedTypesShapes | own platform, not run (layered on browser-tea or browser) | blocked A8
@@ -316,10 +316,10 @@ corpus/browser/tea/ConduitTour | refused (ownership: v1, records in place) | blo
 corpus/browser/tea/ControlledCaret | passes; merged into inline/ControlledCaret, which holds this page's source | moved corpus/browser/inline/ControlledCaret
 corpus/browser/tea/ControlledEdits | differs; judged by C2 (b), a defect of browser-inline, #2675: the checkbox keeps the user's state after its parent's key; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/ControlledHeldStopped | passes; merged into inline/ControlledHeldStopped, which holds this page's source | moved corpus/browser/inline/ControlledHeldStopped
-corpus/browser/tea/ControlledNoHandler | refused (G6 controls and class lists) | blocked A6
+corpus/browser/tea/ControlledNoHandler | refused (G6 controls and class lists); builds since A6, and differs: a controlled control with no handler keeps the user's edit, a defect of browser-inline, #2857 | blocked C2
 corpus/browser/tea/ControlledOnCheck | passes; merged into inline/ControlledOnCheck, which holds this page's source | moved corpus/browser/inline/ControlledOnCheck
 corpus/browser/tea/ControlledOptions | passes; merged into inline/ControlledOptions, which holds this page's source | moved corpus/browser/inline/ControlledOptions
-corpus/browser/tea/ControlledReset | refused (G6 controls and class lists) | blocked A6
+corpus/browser/tea/ControlledReset | refused (G6 controls and class lists); builds since A6, and differs: a form's reset leaves the controlled controls at their defaults and nothing puts them back, a defect of browser-inline, #2915 | blocked C2
 corpus/browser/tea/ControlledStrayEvents | passes; merged into inline/ControlledStrayEvents, which holds this page's source | moved corpus/browser/inline/ControlledStrayEvents
 corpus/browser/tea/ControlledUnseen | builds (measured for A5); differs by decided rules: every row's set runs (CLAUDE.md rule 8) and prop compares with the control's live value (browser-inline.md §8.3) | moved corpus/browser/inline/ControlledUnseen
 corpus/browser/tea/Counters | builds since A3; its steps use flush. C3: its `flush` step a click; two instances under Html.map, each message to its own, as before; the view's `Debug.log` runs once per message, not once per task: writes are synchronous and there is no render loop (plans/direct-rewrite.md §9 D3); form otherwise (a text joined, no `<!---->`). The header says so | moved corpus/browser/inline/Counters
@@ -381,8 +381,8 @@ corpus/browser/tea/Hello | passes; merged into inline/Hello, which holds this pa
 corpus/browser/tea/HelperLet | passes; merged into inline/HelperLet, which holds this page's source | moved corpus/browser/inline/HelperLet
 corpus/browser/tea/HelperSkip | differs in its log lines only; copied by A1; golden blessed after reading its diff: a value hole runs in document order and at every key, the page the same | moved corpus/browser/inline/HelperSkip
 corpus/browser/tea/HelperTwoLists | form-only difference; merged into inline/HelperTwoLists, which holds this page's source | moved corpus/browser/inline/HelperTwoLists
-corpus/browser/tea/Holes | refused (G1 markup values); after A1, an escape attribute (a quoted name) and a class list held as a value (G6) | blocked A6
-corpus/browser/tea/HolesInPlace | refused (G6 controls and class lists) | blocked A6
+corpus/browser/tea/Holes | form-only difference; built since A6 (an escape attribute, a class or style list held as a value); copied as it stands; golden blessed after reading its diff against the old one: a text and its holes one node, the div's style before its class | moved corpus/browser/inline/Holes
+corpus/browser/tea/HolesInPlace | passes; built since A6 (a class list held as a value); copied as HolesInPlaceTea (the same-named inline page is another page): browser-tea's transcript, unchanged | moved corpus/browser/inline/HolesInPlaceTea
 corpus/browser/tea/HttpCancel | passes; merged into inline/HttpCancel, which holds this page's source | moved corpus/browser/inline/HttpCancel
 corpus/browser/tea/HttpDefect | own platform; C3: its platform layer re-based on browser-inline, the same transcript, development and release | moved corpus/browser/inline/HttpDefect
 corpus/browser/tea/HttpFailures | passes; copied as HttpFailuresTea: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/HttpFailuresTea
@@ -509,7 +509,7 @@ corpus/browser/tea/SharedSite | form-only difference; merged into inline/SharedS
 corpus/browser/tea/ShowAndBranches | differs; judged by C2 (b), a defect of browser-inline, #2530: a `Show` keyed by identity keeps its body after an in-place write of the record; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/ShowValueArms | passes; merged into inline/ShowValueArms, which holds this page's source | moved corpus/browser/inline/ShowValueArms
 corpus/browser/tea/SleepBeyondTimerLimit | passes; merged into inline/SleepBeyondTimerLimit, which holds this page's source | moved corpus/browser/inline/SleepBeyondTimerLimit
-corpus/browser/tea/StatefulNested | refused (G1 markup values); after A1, a constant value of a control (G6) | blocked A6
+corpus/browser/tea/StatefulNested | form-only difference; built since A6 (a constant value of a control); copied as it stands; golden blessed after reading its diff against the old one: two empty comments fewer | moved corpus/browser/inline/StatefulNested
 corpus/browser/tea/Sternhalma | passes; copied by B4: browser-tea's transcript, unchanged in both modes, and one step more (a second game starts on a fresh board); the tea/ page keeps the same sources | moved corpus/browser/inline/Sternhalma
 corpus/browser/tea/StopInRow | own platform; C3: its platform layer re-based on browser-inline; it builds since A7 (a handler written as a literal goes through the dispatcher, browser-inline.md §8.3); form only (an empty text shown as nothing, not `""`) | moved corpus/browser/inline/StopInRow
 corpus/browser/tea/StorageBasics | passes; merged into inline/StorageBasics, which holds this page's source | moved corpus/browser/inline/StorageBasics
@@ -562,8 +562,8 @@ corpus/browser/tea/ValueCommands | passes; merged into inline/ValueCommands, whi
 corpus/browser/tea/ValueKeyRestart | passes; merged into inline/ValueKeyRestart, which holds this page's source | moved corpus/browser/inline/ValueKeyRestart
 corpus/browser/tea/ValuePath | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/ValuePath
 corpus/browser/tea/ValuePathEvents | own platform; C3: its platform layer re-based on browser-inline; it builds since A7 (a handler written as a literal goes through the dispatcher, browser-inline.md §8.3); form only (no `<!---->` marker, an empty text shown as nothing) | moved corpus/browser/inline/ValuePathEvents
-corpus/browser/tea/VerifyAttributeOrder | refused (G1 markup values); after A1, a class list held as a value (G6) | blocked A6
-corpus/browser/tea/VerifyQuiet | refused (G6 controls and class lists) | blocked A6
+corpus/browser/tea/VerifyAttributeOrder | passes; built since A6 (a class or style list held as a value); copied as it stands: browser-tea's transcript, unchanged | moved corpus/browser/inline/VerifyAttributeOrder
+corpus/browser/tea/VerifyQuiet | passes; built since A6 (a class list held as a value); copied as it stands: browser-tea's transcript, unchanged | moved corpus/browser/inline/VerifyQuiet
 corpus/browser/tea/VerifyQuietComponent | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/VerifyQuietComponent
 corpus/browser/tea/ViewBranch | form-only difference; merged into inline/ViewBranch, which holds this page's source | moved corpus/browser/inline/ViewBranch
 corpus/browser/tea/WebGpuInputs | own platform, not run (layered on browser-tea or browser) | blocked A10
@@ -593,8 +593,8 @@ corpus/build/bad/inline/AttributeChanges | its diagnostic says "build this progr
 corpus/build/bad/inline/BlockRowsNamedFunction | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/BlockRowsOuterRead | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/CapFired | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ClassListNames | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/ClassListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/ClassListNames | builds since A6 (a list whose names the split cannot take is the runtime's classes); withdrawn, its list now in the page browser/inline/ListsHeldAsValues | retired browser-inline.md §8.2
+corpus/build/bad/inline/ClassListValue | builds since A6 (a class list held as a value); withdrawn, now the page browser/inline/ListsHeldAsValues | retired browser-inline.md §8.2
 corpus/build/bad/inline/CommandFolded | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/CommandHelperList | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ConstructorAsValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
@@ -644,11 +644,12 @@ corpus/build/bad/inline/StarRecord | its diagnostic says "build this program wit
 corpus/build/bad/inline/StringClassSvg | builds since A4 (SVG and MathML); withdrawn, its scalar String class on an SVG element now in the page browser/inline/SvgShapes | retired browser-inline.md §8.2
 corpus/build/bad/inline/SvgBoolAttribute | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/SvgPieceTop | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/StyleListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/StyleListValue | builds since A6 (a style list held as a value); withdrawn, now the page browser/inline/ListsHeldAsValues | retired browser-inline.md §8.2
 corpus/build/bad/inline/TaggerNoKey | builds since A7 (a fixed set whose tagger wraps its value is made where the page runs); withdrawn, now the page browser/inline/TaggerWraps | retired browser-inline.md §3
 corpus/build/bad/inline/ViewComputed | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ViewLetPattern | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/managed/GpuEngineHidden | a refusal of a program built for browser (plan §2.3) | blocked C4
+corpus/build/bad/prerender/ClassListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3); added by A6 | blocked F0
 corpus/build/bad/prerender/ForPrerendered | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/prerender/StyleList | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/prerender/TextBesideElement | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

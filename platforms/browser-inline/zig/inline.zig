@@ -83,6 +83,13 @@ pub const lowering: m.Lowering = .{
         // 2026-11-23).
         .{ .name = "toggle", .arity = 3 },
         .{ .name = "style", .arity = 3 },
+        // `(node, list)`: a class or style list's whole value (§8.2,
+        // amended 2026-12-11).
+        .{ .name = "classes", .arity = 2 },
+        .{ .name = "styles", .arity = 2 },
+        // `(node, name, value)`: a prefixed attribute in no namespace
+        // (§8.2, amended 2026-12-11).
+        .{ .name = "prefixed", .arity = 3 },
         .{ .name = "on", .arity = 4 },
         // A `For`'s rows (§9, amended 2026-11-23): `(html)` its row's
         // template, and `(parent, end, list, key, make, set)` its rows made to
@@ -834,6 +841,11 @@ fn addRefs(a: std.mem.Allocator, into: *std.ArrayList(m.Program.BucketRef), refs
     }
 }
 
+/// `writes` added to `into`, each once, in the order first met.
+fn addWrites(a: std.mem.Allocator, into: *std.ArrayList(u32), writes: []const u32) !void {
+    for (writes) |w| if (std.mem.indexOfScalar(u32, into.items, w) == null) try into.append(a, w);
+}
+
 /// A deep copy of `nodes` into `a`, which outlives the lowering that made
 /// them.
 fn copyHtml(a: std.mem.Allocator, nodes: []const Html) std.mem.Allocator.Error![]const Html {
@@ -984,8 +996,13 @@ const Dynamic = struct { at: u32, write: u32 };
 /// One entry of a class or style list whose value changes, written in place
 /// (§8.2, *A class or style list*, amended 2026-11-23): a class `name` on
 /// or off as the `Bool` `value` says, or with `style`, the CSS property
-/// `name` set to the `String` `value`.
-const Entry = struct { name: []const u8, value: m.Value.Index, style: bool };
+/// `name` set to the `String` `value`. `whole` (§8.2, amended 2026-12-11):
+/// the list's whole value — held as a value, or written with names the split
+/// cannot take — written by the runtime's `classes` or `styles`; `name` is
+/// then empty.
+/// `parts`: a `whole` list written in place, the values of its entries whose
+/// value changes, which `value` is rebuilt from and which are evaluated first.
+const Entry = struct { name: []const u8, value: m.Value.Index, style: bool, whole: bool = false, parts: []const m.Value.Index = &.{} };
 
 /// Where a binding's or an event's values are evaluated: the `view`'s root
 /// (context 0), or an eager arm of a branch in an enclosing context.
@@ -1019,7 +1036,7 @@ const Part = union(enum) { text: []const u8, value: m.Value.Index };
 /// constant — a URL whose check turns on a character outside ASCII, which
 /// the runtime's `safeUrl` decides (§10.5, amended 2026-11-05). A constant
 /// reads nothing and evaluates nothing.
-const Operand = union(enum) { value: m.Value.Index, text: []const u8 };
+const Operand = union(enum) { value: m.Value.Index, text: []const u8, literal: m.Constant };
 
 /// One write of the page (§8.2), on an element: `null` is the unit's top
 /// element, any other number its descendant of that place in document
@@ -1327,7 +1344,7 @@ const RowMarker = struct { parent: ?u32, index: u32 };
 fn forEnd(pg: *Page, e: m.Element, children: []const m.Node.Index, i: usize, next: u32) m.Error!?u32 {
     const tree = pg.tree;
     for (tree.itemsOf(e.items)) |it| {
-        if (it.kind != .attribute or it.attribute == .none or it.value.kind != .dynamic) continue;
+        if (it.kind != .attribute or it.attribute == .none or (it.value.kind != .dynamic and it.value.kind != .constant)) continue;
         if (tree.attributeFacts(it.attribute).stateful) return later(pg.cx, children[i], "a `For` beside other children of a control whose value changes");
     }
     if (i + 1 == children.len) return null;
@@ -1335,14 +1352,34 @@ fn forEnd(pg: *Page, e: m.Element, children: []const m.Node.Index, i: usize, nex
     return next;
 }
 
-/// Whether element `e` is a control whose value changes: an attribute of
-/// it the user edits (`value`, `checked`) has a value the model gives.
+/// Whether element `e` is a control the program holds: an attribute of it
+/// the user edits (`value`, `checked`) has a value the model gives, or a
+/// constant (§8.3, amended 2026-12-11).
 fn controlled(tree: *const m.Tree, e: m.Element) bool {
     for (tree.itemsOf(e.items)) |it| {
-        if (it.kind != .attribute or it.attribute == .none or it.value.kind != .dynamic) continue;
+        if (it.kind != .attribute or it.attribute == .none or (it.value.kind != .dynamic and it.value.kind != .constant)) continue;
         if (tree.attributeFacts(it.attribute).stateful) return true;
     }
     return false;
+}
+
+/// Element `n`'s class or style list `it` as one binding of its whole value,
+/// the runtime's `classes` or `styles` (§8.2, amended 2026-12-11). The string
+/// form has no such list, so on a page that prerenders it is a limit of the
+/// compiler.
+fn wholeList(pg: *Page, n: m.Node.Index, it: m.Item) m.Error![]const Entry {
+    const style = it.class == .style_list;
+    if (pg.cx.build.prerender != .none) return later(pg.cx, n, if (style) "a style list held as a value, or one whose names repeat or are empty, on a page that prerenders" else "a class list held as a value, or one whose names repeat, are empty or hold whitespace, on a page that prerenders");
+    const v = it.value.dynamic orelse return later(pg.cx, n, if (style) "this style list" else "this class list");
+    var parts: std.ArrayList(m.Value.Index) = .empty;
+    if (it.value.kind == .entries) for (pg.tree.entriesOf(it.value.entries)) |e| switch (e.value.kind) {
+        .constant => {},
+        .dynamic => try parts.append(pg.a(), e.value.dynamic.?),
+        else => return later(pg.cx, n, if (style) "this style list" else "this class list"),
+    };
+    const one = try pg.a().alloc(Entry, 1);
+    one[0] = .{ .name = "", .value = v, .style = style, .whole = true, .parts = parts.items };
+    return one;
 }
 
 /// A class or style list written in place on element `n` (§8.2, *A class
@@ -1350,16 +1387,16 @@ fn controlled(tree: *const m.Tree, e: m.Element) bool {
 /// it: each constant entry baked into `out` as the markup's attribute, in
 /// entry order — a class whose flag is `True`, a style property whose value
 /// is not empty — and each entry whose value changes returned, in entry
-/// order. A list held as a value, and one whose names the `dom` lowering
-/// hands its runtime (empty, repeated, a class's holding whitespace), are
-/// limits of the compiler.
+/// order. A list held as a value, and one whose names the split cannot take
+/// (empty, repeated, a class's holding whitespace), is one `whole` entry
+/// (`wholeList`; §8.2, amended 2026-12-11).
 fn listEntries(pg: *Page, n: m.Node.Index, it: m.Item, out: *std.ArrayList(u8)) m.Error![]const Entry {
     const tree = pg.tree;
     const cx = pg.cx;
     const style = it.class == .style_list;
     switch (it.value.kind) {
         .entries => {},
-        .dynamic => return later(cx, n, if (style) "a style list held as a value" else "a class list held as a value"),
+        .dynamic => return wholeList(pg, n, it),
         else => return later(cx, n, if (style) "this style list" else "this class list"),
     }
     const entries = tree.entriesOf(it.value.entries);
@@ -1369,7 +1406,7 @@ fn listEntries(pg: *Page, n: m.Node.Index, it: m.Item, out: *std.ArrayList(u8)) 
             if (std.mem.eql(u8, tree.string(earlier.name), name)) break true;
         } else false;
         if (name.len == 0 or repeated or (!style and std.mem.indexOfAny(u8, name, "\t\n\x0c\r ") != null))
-            return later(cx, n, if (style) "a style list whose names repeat or are empty" else "a class list whose names repeat, are empty or hold whitespace");
+            return wholeList(pg, n, it);
     }
     var baked: std.ArrayList(u8) = .empty;
     var changing: std.ArrayList(Entry) = .empty;
@@ -2059,7 +2096,8 @@ const RowBuild = struct {
                 b.events = true;
                 return;
             },
-            else => return later(cx, n, "an escape attribute"),
+            .escape => {},
+            else => return later(cx, n, "this attribute"),
         }
         const name = tree.string(it.name);
         // An attribute of an SVG or MathML element whose prefix the parser
@@ -2085,7 +2123,7 @@ const RowBuild = struct {
         }
         // A URL, as a unit's (§10.5, amended 2026-11-05).
         if (it.url) {
-            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null;
+            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null or !foreign;
             switch (it.value.kind) {
                 .constant => {
                     const c = it.value.constant;
@@ -2112,7 +2150,15 @@ const RowBuild = struct {
         }
         switch (it.value.kind) {
             .constant => {
-                if (stateful) return later(cx, n, "a constant value of a control");
+                // A constant value of a control: an op of `set`, which runs
+                // whenever the unit's controls are written back (§8.3,
+                // amended 2026-12-11).
+                if (stateful) {
+                    const key: ?[]const u8 = if (property) |prop| (if (std.mem.eql(u8, prop, "value")) null else prop) else return later(cx, n, "a constant value of a control");
+                    b.stateful = true;
+                    try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .literal = it.value.constant }, .key = key, .attribute = name, .attribute_only = false, .url = false } } });
+                    return;
+                }
                 return writeAttribute(pg.a(), out, name, it.value.constant, tree);
             },
             .dynamic => {},
@@ -2126,7 +2172,7 @@ const RowBuild = struct {
             (if (std.mem.eql(u8, prop, "value")) null else prop)
         else if (it.class == .bool and isBoolProperty(name))
             name
-        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null) and (it.class == .string or it.class == .int or it.class == .float)) {
+        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null or !foreign) and (it.class == .string or it.class == .int or it.class == .float)) {
             // No DOM property: the attribute itself, its value a string.
             try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .attribute_only = true, .url = false, .number = it.class != .string, .namespace = ns_uri } } });
             return;
@@ -2296,6 +2342,10 @@ const Page = struct {
     handlers: []?m.Name = &.{},
     /// Per key, the buckets of the stateful controls its events are on.
     controls: []std.ArrayList(m.Program.BucketRef) = &.{},
+    /// Per key, the writes of the constant values of controls its events
+    /// are on, which no bucket holds: its handler makes them after its pass
+    /// (§8.3, amended 2026-12-11).
+    constant_controls: []std.ArrayList(u32) = &.{},
     /// The buckets of the value holes: every message the dispatcher hands a
     /// handler writes them back (§8.2, amended 2026-12-10, A3).
     value_controls: std.ArrayList(m.Program.BucketRef) = .empty,
@@ -3115,6 +3165,7 @@ const Page = struct {
                     const value = switch (x.value) {
                         .value => |v| try pg.val(v),
                         .text => |t| try js.string(t),
+                        .literal => |c| try constantValue(pg, c),
                     };
                     if (x.attribute_only) {
                         try pg.writeStringAttribute(st, at, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
@@ -3190,11 +3241,14 @@ const Page = struct {
             },
             .prop => |x| switch (x.value) {
                 .value => |v| try out.append(pg.a(), v),
-                .text => {},
+                .text, .literal => {},
             },
             .child_text => |x| if (x.value) |v| try out.append(pg.a(), v),
             .event => |x| if (x.item.value.dynamic) |v| try out.append(pg.a(), v),
-            .entry => |x| try out.append(pg.a(), x.value),
+            .entry => |x| {
+                try out.append(pg.a(), x.value);
+                try out.appendSlice(pg.a(), x.parts);
+            },
             .rows => |x| try pg.forValues(x.node, out),
             // A branch region's value is evaluated by its preparation; the
             // arguments of a helper whose body is the branch are values here.
@@ -4438,7 +4492,8 @@ const Page = struct {
                 if (captures.items.len != 0) try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), groups.items), .what = .{ .event = ei } });
                 return null;
             },
-            else => return later(cx, n, "an escape attribute"),
+            .escape => {},
+            else => return later(cx, n, "this attribute"),
         }
         const name = tree.string(it.name);
         // An attribute of an SVG or MathML element whose prefix the parser
@@ -4477,7 +4532,7 @@ const Page = struct {
         // which `\s` may match — the runtime decides it, as `browser`'s does.
         if (it.url) {
             // `setAttribute` gives no attribute a namespace (`xlink:href`).
-            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null;
+            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null or !foreign;
             switch (it.value.kind) {
                 .constant => {
                     const c = it.value.constant;
@@ -4517,8 +4572,17 @@ const Page = struct {
         switch (it.value.kind) {
             .constant => {
                 // A control's value in the markup would be its default, not
-                // what it shows: a constant one is a write too.
-                if (stateful) return later(cx, n, "a constant value of a control");
+                // what it shows: a constant one is a write too, which reads
+                // nothing — the first pass writes it, and the handlers of the
+                // keys its element's events reach write it back (§8.3,
+                // amended 2026-12-11).
+                if (stateful) {
+                    if (pg.piece) return later(cx, n, "a constant value of a control in another module's markup");
+                    const c = it.value.constant;
+                    const key: ?[]const u8 = if (property) |prop| (if (std.mem.eql(u8, prop, "value")) null else prop) else return later(cx, n, "a constant value of a control");
+                    try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = &.{}, .what = .{ .prop = .{ .value = .{ .literal = c }, .key = key, .attribute = name, .boolean = it.class == .bool } }, .stateful = true });
+                    return null;
+                }
                 try writeAttribute(pg.a(), out, name, it.value.constant, tree);
                 const c = it.value.constant;
                 return if (std.mem.eql(u8, name, "value") and c.kind == .string) tree.string(c.text) else null;
@@ -4542,7 +4606,7 @@ const Page = struct {
             (if (std.mem.eql(u8, prop, "value")) null else prop)
         else if (it.class == .bool and isBoolProperty(name))
             name
-        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null) and (it.class == .string or it.class == .int or it.class == .float)) {
+        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null or !foreign) and (it.class == .string or it.class == .int or it.class == .float)) {
             // No DOM property: the attribute itself, its value a string, as
             // a row writes it (§8.2, *A class or style list, … an attribute
             // that is not a property*, amended 2026-11-23).
@@ -4960,6 +5024,18 @@ const Page = struct {
             if (!slot.found_existing) slot.value_ptr.* = .empty;
             try addRefs(pg.a(), slot.value_ptr, try pg.functionBuckets(f));
         };
+        // A constant value of a control reads nothing, so no bucket holds
+        // it: the handlers write it back themselves (§8.3, amended
+        // 2026-12-11).
+        pg.constant_controls = try pg.a().alloc(std.ArrayList(u32), keys.len);
+        @memset(pg.constant_controls, .empty);
+        var constant_at: std.AutoHashMapUnmanaged(?u32, std.ArrayList(u32)) = .empty;
+        for (pg.writes.items, 0..) |w, wi| {
+            if (!w.stateful or w.groups.len != 0 or w.what != .prop or w.what.prop.value != .literal) continue;
+            const slot = try constant_at.getOrPut(pg.a(), w.target);
+            if (!slot.found_existing) slot.value_ptr.* = .empty;
+            try slot.value_ptr.append(pg.a(), @intCast(wi));
+        }
         // A control in a `For`'s row is written back by every key: its
         // event goes through the dispatcher, which may reach any (§8.3,
         // *Controlled inputs*; §9, amended 2026-11-23).
@@ -5013,16 +5089,19 @@ const Page = struct {
         };
         for (plans.items, 0..) |pl, i| {
             const fs = stateful_at.get(pg.events.items[i].target);
+            const cs = constant_at.get(pg.events.items[i].target);
             const k = pl.key orelse {
                 // Its message may be any key's, through the dispatcher: every
                 // key is then reached, and each writes the control back
                 // (§8.3, amended 2026-11-05).
                 runs = true;
                 if (fs) |s| for (pg.controls) |*c| try addRefs(pg.a(), c, s.items);
+                if (cs) |s| for (pg.constant_controls) |*c| try addWrites(pg.a(), c, s.items);
                 continue;
             };
             refs[k] += 1;
             if (fs) |s| try addRefs(pg.a(), &pg.controls[k], s.items);
+            if (cs) |s| try addWrites(pg.a(), &pg.constant_controls[k], s.items);
             for (pg.values.items, value_buckets) |u, bs| {
                 if (u.at_mount or !elementWithin(element_parent, u.parent, pg.events.items[i].target)) continue;
                 try addRefs(pg.a(), &pg.controls[k], bs.items);
@@ -5832,12 +5911,15 @@ const Page = struct {
             },
             .prop => |x| switch (x.value) {
                 .value => |v| try out.append(pg.a(), v),
-                .text => {},
+                .text, .literal => {},
             },
             .when => |x| try out.append(pg.a(), pg.tree.hole(x.node).value),
             .observe => |n| try out.append(pg.a(), pg.tree.hole(n).value),
             .event => {},
-            .entry => |x| try out.append(pg.a(), x.value),
+            .entry => |x| {
+                try out.append(pg.a(), x.value);
+                try out.appendSlice(pg.a(), x.parts);
+            },
             .rows => |i| try pg.forReads(pg.fors.items[i].node, out),
             .region => |i| if (pg.regions.items[i].node != .none) try pg.regionReads(pg.regions.items[i].node, pg.regions.items[i].arms, out),
             .value => |i| try pg.valueReads(pg.values.items[i].node, out),
@@ -6238,6 +6320,26 @@ const Page = struct {
         try js.expression(blk, try js.call(try js.name(try cx.runtime("passes")), &.{try js.array(list)}));
     }
 
+    /// Key `k`'s constant values of controls, written back after its pass
+    /// in document order (§8.3, amended 2026-12-11): `prop` writes one only
+    /// where the control no longer shows it.
+    fn writeConstantControls(pg: *Page, blk: m.Block, k: u32) m.Error!void {
+        if (pg.constant_controls.len == 0) return;
+        const cx = pg.cx;
+        const js = cx.js;
+        const writes = pg.constant_controls[k].items;
+        std.mem.sort(u32, writes, {}, std.sort.asc(u32));
+        for (writes) |wi| {
+            const w = pg.writes.items[wi];
+            const x = w.what.prop;
+            const value = try constantValue(pg, x.value.literal);
+            const node = try pg.writeNode(w);
+            if (x.key) |key| {
+                try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value, try js.string(key) }));
+            } else try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value }));
+        }
+    }
+
     /// Root `r`'s `let`s that `values` read, directly or through a later
     /// `let`, evaluated into `blk` and read under their names (D-d).
     fn bindLets(pg: *Page, blk: m.Block, r: m.Root.Index, values: []const m.Value.Index) m.Error!void {
@@ -6298,14 +6400,17 @@ const Page = struct {
                 },
                 .prop => |x| switch (x.value) {
                     .value => |v| try values.append(pg.a(), v),
-                    .text => {},
+                    .text, .literal => {},
                 },
                 .event => {},
                 .rows => |i| {
                     try pg.forValues(pg.fors.items[i].node, values);
                     if (pg.tree.for_(pg.fors.items[i].node).fallback) |fb| try reads.append(pg.a(), fb);
                 },
-                .entry => |x| try values.append(pg.a(), x.value),
+                .entry => |x| {
+                    try values.append(pg.a(), x.value);
+                    try values.appendSlice(pg.a(), x.parts);
+                },
                 .when => |x| try reads.append(pg.a(), pg.tree.hole(x.node).value),
                 .observe => |n| try reads.append(pg.a(), pg.tree.hole(n).value),
                 .region => |i| if (pg.regions.items[i].node != .none) try pg.regionReads(pg.regions.items[i].node, pg.regions.items[i].arms, &reads),
@@ -6591,9 +6696,11 @@ const Page = struct {
                             break :value try cx.value(v);
                         },
                         .text => |t| try js.string(t),
+                        .literal => |c| try constantValue(pg, c),
                     },
                     .entry => |x| value: {
                         try cx.rootValues(into, r, &.{x.value});
+                        try cx.rootValues(into, r, x.parts);
                         break :value try cx.value(x.value);
                     },
                     .event => |ei| try pg.capturedArguments(ei, p.call_args.items),
@@ -6623,10 +6730,17 @@ const Page = struct {
     /// MathML element (`attributeNamespace`): read by its local name with
     /// `getAttributeNS` and written by its qualified name with
     /// `setAttributeNS`, so that it is the attribute the parser made of the
-    /// constant (§8.2, amended 2026-12-10, *SVG and MathML*).
+    /// constant (§8.2, amended 2026-12-10, *SVG and MathML*). A prefixed
+    /// name in no namespace — an escape on an HTML element, `"xlink:href"`
+    /// — is the runtime's `prefixed`, which finds the attribute by its
+    /// qualified name in the node's list (§8.2, amended 2026-12-11).
     fn writeStringAttribute(pg: *Page, blk: m.Block, target: m.Expr, attribute: []const u8, value: m.Expr, url: bool, namespace: ?[]const u8) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
+        if (namespace == null and std.mem.indexOfScalar(u8, attribute, ':') != null) {
+            const desired = if (url) try js.call(try js.name(try cx.runtime("safeUrl")), &.{value}) else value;
+            return js.expression(blk, try js.call(try js.name(try cx.runtime("prefixed")), &.{ target, try js.string(attribute), desired }));
+        }
         const node = try cx.fresh("attributeNode");
         const desired = try cx.fresh("attributeValue");
         try js.constant(blk, node, target);
@@ -6791,9 +6905,12 @@ const Page = struct {
                     },
                     .prop => |x| switch (x.value) {
                         .value => |v| if (cx.valueSafe(v)) try own.append(pg.a(), v),
-                        .text => {},
+                        .text, .literal => {},
                     },
-                    .entry => |x| if (cx.valueSafe(x.value)) try own.append(pg.a(), x.value),
+                    .entry => |x| {
+                        if (cx.valueSafe(x.value)) try own.append(pg.a(), x.value);
+                        for (x.parts) |v| if (cx.valueSafe(v)) try own.append(pg.a(), v);
+                    },
                     .rows => |i| {
                         var all: std.ArrayList(m.Value.Index) = .empty;
                         try pg.forValues(pg.fors.items[i].node, &all);
@@ -6843,6 +6960,7 @@ const Page = struct {
                         const value = switch (x.value) {
                             .value => |v| try cx.value(v),
                             .text => |t| try js.string(t),
+                            .literal => |c| try constantValue(pg, c),
                         };
                         if (x.attribute_only) {
                             try pg.writeStringAttribute(blk, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
@@ -7083,6 +7201,7 @@ const Page = struct {
         if (kept and !commands) {
             if (next != before) try js.expression(blk, next);
             try pg.writePass(blk, pass);
+            try pg.writeConstantControls(blk, k);
             try pg.retitleAfter(blk, k);
             try pg.settleAfter(blk, k);
             return;
@@ -7102,6 +7221,7 @@ const Page = struct {
         // holds, for an element's pair too, and there is nothing to store.
         if (!kept and (element_ or next != before)) try js.assign(blk, try pg.modelRef(), if (element_) try js.member(result, "a") else result);
         try pg.writePass(blk, pass);
+        try pg.writeConstantControls(blk, k);
         try pg.retitleAfter(blk, k);
         try pg.settleAfter(blk, k);
         if (element_) switch (cx.programCommand(k)) {
@@ -7427,9 +7547,11 @@ const Render = struct {
                     break :v try cx.value(pv);
                 },
                 .text => |t| try js_.string(t),
+                .literal => |k| try constantValue(pg, k),
             },
             .entry => |x| v: {
                 try cx.rootValues(blk, root_, &.{x.value});
+                try cx.rootValues(blk, root_, x.parts);
                 break :v try cx.value(x.value);
             },
             else => unreachable,
@@ -7711,6 +7833,7 @@ test "a constant URL is checked as the browser runtime's safeUrl checks it" {
 /// runtime, which compares first.
 fn entryCall(cx: *m.Context, node: m.Expr, e: Entry, value: m.Expr) m.Error!m.Expr {
     const js = cx.js;
+    if (e.whole) return js.call(try js.name(try cx.runtime(if (e.style) "styles" else "classes")), &.{ node, value });
     return js.call(try js.name(try cx.runtime(if (e.style) "style" else "toggle")), &.{ node, try js.string(e.name), value });
 }
 

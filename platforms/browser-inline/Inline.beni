@@ -1268,6 +1268,85 @@ style node name value =
         ⊤
 
 
+--| `(node, name, value)`: an attribute whose name has a prefix and no
+--| namespace — an escape on an HTML element, `"xlink:href"`, the attribute
+--| the HTML parser makes of the same constant name (`browser-inline.md`
+--| §8.2, amended 2026-12-11) — written with `setAttribute` when the
+--| attribute of that qualified name differs. It is found in the node's
+--| list by its `name`: happy-dom's `getAttribute` gives a stale value for a
+--| prefixed name once it was set.
+pub prefixed : V, V, V → ⊤
+prefixed node name value =
+    found =
+        Js.call (Js.call (Js.global "Array") "from" [ Js.get node "attributes" ]) "find"
+            [ Js.from λa → Js.same (Js.get a "name") name ]
+    if Js.isUndefined found || not (Js.same (Js.get found "value") value) then
+        Js.to (Js.call node "setAttribute" [ name, value ])
+
+
+--| `(node, list)`: a class list held as a value (`browser-inline.md` §8.2,
+--| amended 2026-12-11) — the node holds exactly the classes the list
+--| names: the names of each entry whose flag is `True`, a name holding
+--| HTML's whitespace being several. A class the node holds and the list
+--| does not name is removed, then each name the node lacks is added, in
+--| list order. The compare is with the DOM alone: the list is read while
+--| the binding runs and kept nowhere.
+pub classes : V, V → ⊤
+classes node list =
+    names = classNames list
+    held = Js.get node "classList"
+    Js.each (Js.call (Js.global "Array") "from" [ held ]) λname →
+        if not (Js.to (Js.call names "has" [ name ])) then
+            _ = Js.call held "remove" [ name ]
+            ⊤
+    Js.each names λname →
+        if not (Js.to (Js.call held "contains" [ name ])) then
+            _ = Js.call held "add" [ name ]
+            ⊤
+
+
+-- The names a class list turns on, in list order, each once.
+classNames : V → V
+classNames list =
+    names = Js.construct (Js.global "Set") []
+    Js.each (listItems list) λpair →
+        if Js.to (Js.get pair "b") then
+            Js.each (Js.call (Js.get pair "a") "split" [ classSpaces ]) λname →
+                if not (Js.same name (Js.from "")) then
+                    _ = Js.call names "add" [ name ]
+                    ⊤
+    names
+
+
+-- HTML's whitespace, which separates class names.
+classSpaces : V
+classSpaces = Js.regExp "[\t\n\u{000C}\r ]+" ""
+
+
+--| `(node, list)`: a style list held as a value (`browser-inline.md` §8.2,
+--| amended 2026-12-11) — each property set to its last value in the list,
+--| an empty value removing it, written when the value the node reads back
+--| differs, as `style` writes one. A property the node shows cannot say
+--| which list set it, so the node keeps the names of the list written last
+--| (`$y`, an array this function makes), and a name only that list held is
+--| removed first.
+pub styles : V, V → ⊤
+styles node list =
+    values = Js.construct (Js.global "Map") []
+    Js.each (listItems list) λpair →
+        _ = Js.call values "set" [ Js.get pair "a", Js.get pair "b" ]
+        ⊤
+    declaration = Js.get node "style"
+    previous = Js.get node "$y"
+    if not (Js.isUndefined previous) then
+        Js.each previous λname →
+            if not (Js.to (Js.call values "has" [ name ])) then
+                _ = Js.call declaration "removeProperty" [ name ]
+                ⊤
+    Js.set node "$y" (Js.call (Js.global "Array") "from" [ Js.call values "keys" [] ])
+    Js.each values λpair → style node (Js.at pair 0) (Js.at pair 1)
+
+
 --| `(url)`: the value a URL binding writes (`browser-inline.md` §10.5,
 --| amended 2026-11-05) — `browser`'s `safeUrl` and its pattern, the same
 --| code (`platforms/browser/Rt.beni`). Elm's rule: a URL whose scheme is
