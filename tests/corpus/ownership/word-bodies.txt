@@ -80,6 +80,7 @@ tests/platforms/page/runtime.js              Page.renderAttributes    b997814327
 tests/platforms/page/runtime.js              Page.create              4bfd151d7726aa70d50f176fc43e97f00cd3c775c0a32133e5ad84082ee0b9e6
 tests/platforms/page/runtime.js              Page.patch               a1d3fea2925b61dbfde073736cb98369f987cd972481713293a964ec33bfd96d
 tests/platforms/page/runtime.js              Page.run                 94db922d68d939f36a1aeef52018c9d92dd4d4805cd06f80a3a61c4eb2925ff8
+tests/platforms/gpu/GpuHost.js               GpuHost.notes            738cb187a48088979f25499a4a08e91dfe851bb1aa2fb106f3813cbd81b6a2d5
 #
 # The ownership checker v2's rows (ownership-v2.md §2.13.6, §2.13.16):
 # `core/List.beni`'s array primitives and the Builder, `Ref` and

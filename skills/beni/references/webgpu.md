@@ -226,7 +226,7 @@ refuses device descriptor =
 
 ## Example
 
-```beni platform=browser-inline
+```beni platform=browser-tea
 import Cmd exposing (Cmd)
 import Gpu
 import Gpu.Adapter

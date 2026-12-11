@@ -19,3 +19,7 @@ only `topName` marked it wanted, not the twin's name, so the build wrote a refer
 function it never wrote, and the reachability wall could not see it (the twin was live). Four
 pages updated a top-level record of their own or one still in use: on an in-place platform the
 fix is `Record.copy`, which keeps the transcript.
+
+**Open.** The skill's WebGPU program example (`webgpu.md`) is refused by the default
+checker (v1) on `browser-inline`, a checker limit v2 and v3 do not have; it stays on
+`browser-tea` until v3 judges `browser-inline` (#2813).
