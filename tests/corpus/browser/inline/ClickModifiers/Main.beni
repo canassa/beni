@@ -1,0 +1,69 @@
+-- The driver's `click` step (tests/corpus/README.md, `browser/`): each
+-- modifier it names is held and its `button:<n>` is the event's `button`,
+-- 0 by default; a click whose default a handler prevented logs `(click's
+-- default prevented)`, and one whose default no handler prevented logs
+-- nothing. The handler shows the four modifiers and the button of each
+-- click it is handed.
+--
+-- `browser/dom/ClickModifiers` on `browser-inline` (plans/966-port.md §4, slice
+-- C3): its `Browser.program` written `Tea.sandbox`, its platform layer re-based,
+-- and its `update` a named function, since `browser-inline` loses track of the
+-- writes of an `update` lambda whose first parameter is a pattern (#2792).
+import Browser
+import Html exposing (Event, Html)
+import Mouse
+import Tea
+
+
+type Msg
+    = Clicked String
+
+
+describe : String, Event → Msg
+describe name event =
+    held =
+        List.filterMap
+            [ ( Html.ctrlKey event, "ctrl" )
+            , ( Html.shiftKey event, "shift" )
+            , ( Html.altKey event, "alt" )
+            , ( Html.metaKey event, "meta" )
+            ]
+            λ( on, label ) →
+                if on then
+                    Just label
+                else
+                    Nothing
+
+    shown = String.join held " "
+    Clicked "${name}: [${shown}] button ${String.fromInt (Mouse.button event)}"
+
+
+prevented : Event → Msg
+prevented event =
+    Html.preventDefault event
+    describe "prevented" event
+
+
+update : Msg, List String → List String
+update msg lines =
+    case msg of
+        Clicked line →
+            lines ++ [ line ]
+
+
+view : List String → Html Msg
+view lines =
+    <main>
+        <button id="plain" onClick={describe "plain" _}>plain</button>
+        <button id="prevent" onClick={prevented}>prevent</button>
+        <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → []
+        , update = update
+        , view = view
+        }

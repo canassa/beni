@@ -1,0 +1,73 @@
+-- A row handler that stops propagation (browser-direct.md §4.2): the list's
+-- walk runs the bodies it collected below the stopper and the stopper's
+-- own, innermost first, then stops the event natively — so neither the
+-- row's root handler nor the direct listener above the list runs. A click
+-- on the row outside the stopper reaches both. A row handler whose
+-- declaration says `preventDefault` prevents the link's default as the
+-- walk passes it.
+--
+-- `browser/tea/StopInRow` on `browser-inline` (plans/966-port.md §4, slice C3): its
+-- platform layer re-based, and its messages, which were strings written as
+-- literals, are `Hit` of the same strings, since `browser-inline` cannot route a
+-- literal message to a key (#2792).
+import Browser
+import Html exposing (Html)
+import Stop exposing (Event)
+import Tea
+
+
+type alias Model =
+    log : List String
+    rows : List Int
+
+
+type Msg
+    = Hit String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Hit what →
+            hit what model
+
+
+hit : String, Model → Model
+hit what model = { model | log = List.push model.log what }
+
+
+view : Model → Html Msg
+view model =
+    <main onClick={Hit "main"}>
+        <ul>
+            <For each={model.rows} keyed={λn → n}>
+                {λn →
+                    <li id="row${String.fromInt n}" onClick={Hit "row ${String.fromInt n}"}>
+                        <span
+                            id="stop${String.fromInt n}"
+                            onClickStop={Hit "stopper ${String.fromInt n}"}
+                        >
+                            <button
+                                id="button${String.fromInt n}"
+                                onClick={Hit "button ${String.fromInt n}"}
+                            >
+                                go
+                            </button>
+                        </span>
+                        <a
+                            id="link${String.fromInt n}"
+                            href="#elsewhere"
+                            onClickPrevent={Hit "link ${String.fromInt n}"}
+                        >
+                            link
+                        </a>
+                    </li>
+                }
+            </For>
+        </ul>
+        <p id="log">{String.join model.log ", "}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { log = [], rows = [ 1, 2 ] }, update = update, view = view }

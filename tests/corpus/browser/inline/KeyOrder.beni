@@ -1,0 +1,63 @@
+-- Subscriptions start in the order of their keys' first declarations on
+-- `browser-inline` (browser-inline.md §3: "keys arrive in the order of
+-- their first declarations"; `browser-tea` starts them in key order). Here
+-- the declarations are out of their keys' order — `Lane`'s derived
+-- `compare` puts `Zeta` before `Alpha`, and `Alpha` is declared first — so
+-- the page shows which rule ran. The order reads no key's value, so a
+-- release build, which spells `Lane`'s tags as integers, starts them in
+-- the same order: both builds have this one golden. Each body sends its
+-- name once, the moment it starts, and the page lists the names in arrival
+-- order. `browser/tea/KeyOrder` on `browser-inline` (plans/966-port.md §4,
+-- slice C3): its taggers are a constructor (a tagger that gives none is
+-- class 3, §3), and its two record keys are left out, since a record
+-- literal key is refused (#2908).
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+
+
+type Lane
+    = Zeta
+    | Alpha
+
+
+type alias Model =
+    seen : List String
+
+
+type Msg
+    = Started String
+
+
+hello : String, Cmd.Send String → ⊤
+hello name send = send name
+
+
+update : Msg, Model → Model × Cmd Msg
+update (Started name) model = ( { model | seen = model.seen ++ [ name ] }, Cmd.none )
+
+
+subscriptions : Model → Sub Msg
+subscriptions _ =
+    Sub.batch
+        [ Sub.listen Alpha (hello "alpha" _) Started
+        , Sub.listen Zeta (hello "zeta" _) Started
+        ]
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p>{String.join model.seen ", "}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { seen = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

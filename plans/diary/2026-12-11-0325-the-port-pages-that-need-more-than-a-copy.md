@@ -6,8 +6,8 @@ Slice C3 of the #966 port (#2783): the 53 ledger items left `blocked C3` — own
 `flush` steps, language-rule pages, `Browser.hosted` and `Browser.programs` pages, the ownership
 pages that are not examples, and what A1, A3 and A9 left here. Each was copied to
 `browser/inline/` (two to `browser/prerender/`), re-based on `browser-inline`, built, and its
-transcript read against the old golden. 23 moved, 14 retired under the owner's decisions of
-2026-12-10 (`plans/966-port.md` §5 Q2, Q3) or a decided rule of `browser-inline.md`, 16 blocked,
+transcript read against the old golden. 27 moved, 13 retired under the owner's decisions of
+2026-12-10 (`plans/966-port.md` §5 Q2, Q3) or a decided rule of `browser-inline.md`, 13 blocked,
 each naming its slice or issue. The `C3, as built` paragraph of the plan has the list.
 
 Issues opened: #2906 (the `entry` constructor Q3 names, which `LayeredDefectHook` needs; a spec
@@ -26,6 +26,10 @@ defect on `browser-inline` does not close a root scope the program opened with `
   with that transcript would have pinned the defect; it is blocked on #2909 instead.
 - `-Dcorpus` keeps the v1/v2 parity net on for browser pages: the bless run already names the
   `ownership-v2-known.txt` lines a moved page needs, so they can be added before the gates.
-- A page whose claim is a page-shape rule of `browser-tea` (`KeyOrder`'s key order,
-  `OpaqueUpdate`'s "never a refusal") has nothing to move: `browser-inline` decided the other
-  way, and its refusal or its rule is already pinned elsewhere.
+- A page whose claim is a page-shape rule of `browser-tea` (`OpaqueUpdate`'s "never a
+  refusal") has nothing to move: `browser-inline` decided the other way. `KeyOrder` did move:
+  its guarantee (no build changes the start order) holds under inline's own order, so the page
+  now pins that order with keys declared against their `compare`.
+- The review caught what a transcript diff cannot: a moved page that lost its
+  `.sanitize-lists-v3` pass, and a twin page missing the `Debug.log` that was the evidence of
+  its claim. Compare every sibling file and the source, not only the goldens.

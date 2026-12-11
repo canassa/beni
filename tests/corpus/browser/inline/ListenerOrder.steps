@@ -7,8 +7,9 @@ click #order
 hash "#/later"
 click #unfollow
 listeners window popstate
-# 3. On, then off: leaving removes the listener.
+# 3. On adds the listener, and off removes it at once.
 click #on
+listeners window popstate
 click #off
 listeners window popstate
 hash "#/unheard"
