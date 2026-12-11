@@ -652,6 +652,7 @@ corpus/build/bad/managed/GpuEngineHidden | a refusal of a program built for brow
 corpus/build/bad/prerender/ClassListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3); added by A6 | blocked F0
 corpus/build/bad/prerender/ForPrerendered | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/prerender/StyleList | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/prerender/StyleListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3); added by A6 | blocked F0
 corpus/build/bad/prerender/TextBesideElement | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/prerender/ViewBranch | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/prerender/ViewLets | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

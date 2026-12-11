@@ -6389,6 +6389,7 @@ const Page = struct {
         if (pg.value_rerun) |rerun| try js.expression(blk, try js.call(try js.name(try cx.runtime("pass")), &.{try js.name(rerun)}));
         if (pg.constant_controls.len == 0) return;
         const writes = pg.constant_controls[k].items;
+        // Document order: a write's index is its place in the walk.
         std.mem.sort(u32, writes, {}, std.sort.asc(u32));
         for (writes) |wi| {
             const w = pg.writes.items[wi];
