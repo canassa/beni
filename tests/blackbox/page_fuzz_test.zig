@@ -852,9 +852,9 @@ test "oracle: a class name the other build lacks still differs" {
         \\  (none: the pages differ once loaded)
         \\once loaded, the body differs:
         \\--- browser-inline ---
-        \\    <p class="x y" id="c" style="color: red; margin: 0px">"one"</p>
+        \\    <p class="x y" id="c" style="color: red; margin-bottom: 0px; margin-left: 0px; margin-right: 0px; margin-top: 0px">"one"</p>
         \\--- other ---
-        \\    <p class="y z" id="c" style="color: red; margin: 0px">"one"</p>
+        \\    <p class="y z" id="c" style="color: red; margin-bottom: 0px; margin-left: 0px; margin-right: 0px; margin-top: 0px">"one"</p>
         \\
     );
 }
@@ -877,9 +877,9 @@ test "oracle: a property's other value still differs" {
         \\  (none: the pages differ once loaded)
         \\once loaded, the body differs:
         \\--- browser-inline ---
-        \\    <p class="x y" id="c" style="color: red; margin: 0px">"one"</p>
+        \\    <p class="x y" id="c" style="color: red; margin-bottom: 0px; margin-left: 0px; margin-right: 0px; margin-top: 0px">"one"</p>
         \\--- other ---
-        \\    <p class="x y" id="c" style="color: red; margin: 1px">"one"</p>
+        \\    <p class="x y" id="c" style="color: red; margin-bottom: 1px; margin-left: 1px; margin-right: 1px; margin-top: 1px">"one"</p>
         \\
     );
 }

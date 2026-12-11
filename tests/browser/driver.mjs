@@ -2111,6 +2111,21 @@ function serialise(also) {
     declare(value.slice(start));
     return [...map.keys()].sort().map((name) => (map.get(name) === null ? name : `${name}: ${map.get(name)}`)).join("; ");
   };
+  // The style map as the host holds it: each property the element's
+  // declaration lists, with the value and priority the host parsed, so one
+  // value written two ways (`margin: 0 auto` as text, `0px auto` through
+  // `setProperty`) is one value (browser-reference.md §7.3, amended
+  // 2026-12-11). An element with no declaration is read from its text.
+  const hostStyle = (node, value) => {
+    const decl = node.style;
+    if (decl === undefined || decl === null || typeof decl.getPropertyValue !== "function") return styleMap(value);
+    const names = [];
+    for (let i = 0; i < decl.length; i++) names.push(decl[i]);
+    return [...new Set(names)].sort().map((name) => {
+      const priority = decl.getPropertyPriority(name);
+      return `${name}: ${decl.getPropertyValue(name)}${priority === "" ? "" : ` !${priority}`}`;
+    }).join("; ");
+  };
   const props = [];
   const targets = [];
   // `$$fuzzPointer`: an element the fuzzer saw given a pointer listener
@@ -2174,7 +2189,7 @@ function serialise(also) {
     for (const a of attributes) {
       if (prerendered && prerenderedState(tag, a.name)) continue;
       const value = a.value;
-      const shown = normal && a.name === "class" ? classSet(value) : normal && a.name === "style" ? styleMap(value) : value;
+      const shown = normal && a.name === "class" ? classSet(value) : normal && a.name === "style" ? hostStyle(node, value) : value;
       if (normal && (a.name === "class" || a.name === "style") && shown === "") continue;
       open += ` ${a.name}=${quote(shown)}`;
       if (gathered && offering && (a.name === "id" || a.name === "value" || a.name === "href" || a.name.startsWith("data-"))) take(value);

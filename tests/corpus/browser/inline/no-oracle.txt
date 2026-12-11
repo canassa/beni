@@ -20,6 +20,12 @@ HelperEventInner: its `Probe` layer wraps `insertAdjacentHTML`, which is how `In
 PlatformTwoLevels: its layer is layered on `../base`, a layer of its own, and names no `browser-inline` to put `browser-reference` in the place of (§7.1)
 StopMidDispatch: its layer imports `Inline` (`Stopper.beni` calls `Inline.stop`), so it cannot be retargeted (§7.1)
 
+# Trusted Types, which the reference's lowering does not claim (§6,
+# amended 2026-12-11).
+TrustedTypesFromLoad: its project sets `"trustedTypes"`, which the `reference` lowering does not claim (§6, amended 2026-12-11)
+TrustedTypesShapes: its project sets `"trustedTypes"`, which the `reference` lowering does not claim (§6, amended 2026-12-11)
+WorkerPolicyMarkupPage: its project sets `"trustedTypes"`, which the `reference` lowering does not claim (§6, amended 2026-12-11)
+
 # A fallback evaluated only while shown, which a value lowering cannot do
 # yet (§6, amended 2026-12-11; #2914).
 FallbackShownOnly: #2914, the reference evaluates a `For`'s or `Show`'s fallback at every render, and this page's fallback has an effect when it is not shown (§6, amended 2026-12-11)
@@ -39,6 +45,8 @@ PressMovesFocus: #2927, a step that acts on one element twice finds the referenc
 SubmitFromWrite: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 1, a click's submit)
 RowBlur: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 2, focus #in2)
 VerifyAttributeOrder: #2928, a constant `open` the user closed: browser-inline keeps it closed, the reference opens it again (the script, step 3, click #next)
+RawConstantOnce: #2952, the markup a `raw` attribute made is made again on the reference, losing what the user typed (the script, step 2, click #inc)
+RawRows: #2952, the markup a `raw` attribute made is made again on the reference, losing what the user typed (the script, step 2, click #add)
 ReleaseKeepsMessageArgEffect: #2929, the reference makes a handler's message when its `view` runs, so an effect in its argument runs at every render (the script, the load)
 
 # A difference of the DOM the gates run (§10).
@@ -107,6 +115,7 @@ LetInMarkup (log ^console\.log: sorted: ): §7.4: its `view` writes these lines,
 LetOneOwner (log ^console\.log: title: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 MarkdownBodySkip (log ^console\.log: parse: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 MarkdownDocuments (log ^console\.log: parse: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+MarkupLetLogOnce (log ^console\.log: count: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 MarkupValueLetTwice (log ^console\.log: label: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 NoOpEdits (log ^console\.log: row: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 NullaryHelperSkip (log ^console\.log: button: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
