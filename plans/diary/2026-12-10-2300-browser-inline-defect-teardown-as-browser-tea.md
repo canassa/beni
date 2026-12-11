@@ -25,3 +25,9 @@ reported the throw, as `boundary.md` §9.8.14 (b) asks. Amended `browser-inline.
 - Three release `emit/` goldens of pages with no fiber changed by 4–18 raw bytes, smaller, with
   no teardown code in them (`BranchRegion`, `CounterLocal`, `prerender/HydratingMount`): the
   release optimiser's output moved with the runtime module's text, not with what the page ships.
+- The review found that `defect` removed the subscriptions' listeners inside the guard's
+  `finally`: a remover that threw replaced the defect and kept `Task.shutdown` from running.
+  At a defect the keys are now closed at once and each listener is removed in a microtask of its
+  own (`stopAllLater`), after the host has reported the throw (`DefectRemoverThrows`, which
+  gives `browser-tea`'s answer). A fiber that throws on a page with no task scope still does not
+  stop the page: that is #2856, which owns its two pages.

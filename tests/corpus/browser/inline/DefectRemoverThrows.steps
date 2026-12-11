@@ -1,0 +1,4 @@
+click #go
+throws click #boom
+timers
+advance 100

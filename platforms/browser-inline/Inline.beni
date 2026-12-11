@@ -128,11 +128,11 @@ defect ⊤ =
     wasDead = Js.read dead
     Js.write dead True
     Js.write queue Js.null
-    if not (Js.isNull (Js.read taskStop)) then
-        Js.to (Js.apply (Js.read taskStop) [])
     if Js.development ⊤ && not wasDead then
         crashScreen ⊤
     Task.shutdown deadline tornDown
+    if not (Js.isNull (Js.read taskStop)) then
+        Js.to (Js.apply (Js.read taskStop) [])
 
 
 -- How long cleanup that waits may take once the page has stopped, in
@@ -709,8 +709,10 @@ taskScopes = Js.ref Js.null
 
 -- What a defect releases besides stopping the page and shutting the task
 -- runtime down (`defect`): its live subscriptions, once a set
--- that depends on the model is made (`atDefect`). A task-free page's
--- defect path reaches no task kernel; null needs no cleanup.
+-- that depends on the model is made (`atDefect`). It runs inside the
+-- guard's `finally`, so it calls no remover there and cannot throw
+-- (`stopAllLater`). A task-free page's defect path reaches no task
+-- kernel; null needs no cleanup.
 taskStop : Js.Ref V
 taskStop = Js.ref Js.null
 
@@ -792,9 +794,8 @@ startWork dispatch body =
 pub liveSet : V → V
 liveSet dispatch =
     live = Js.array []
-    release = Js.from λ⊤ → stopAll live
-    own release
-    atDefect release
+    own (Js.from λ⊤ → stopAll live)
+    atDefect (Js.from λ⊤ → stopAllLater live)
     live
 
 
@@ -810,6 +811,24 @@ stopAll live = Js.each (Js.call live "splice" [ Js.from 0 ]) λrow →
 
         Hosted.Hears →
             unhear cell
+
+
+-- At a defect: every live key closed and the table emptied now, which
+-- cannot throw, and each listener removed in a microtask of its own, after
+-- the host has reported the throw in flight. A remover that throws is
+-- then reported on its own: it neither replaces the defect nor keeps the
+-- other listeners and the teardown from running (`boundary.md` §9.8.14
+-- (b), (g)).
+stopAllLater : V → ⊤
+stopAllLater live = Js.each (Js.call live "splice" [ Js.from 0 ]) λrow →
+    cell = Js.at row 1
+    Js.set cell "o" (Js.from False)
+    case Js.to (Js.at row 2) of
+        Hosted.Waits →
+            ⊤
+
+        Hosted.Hears →
+            Js.to (Js.apply (Js.global "queueMicrotask") [ Js.from λ⊤ → unhear cell ])
 
 
 -- A closed key's listener removed, once it has been added: one whose

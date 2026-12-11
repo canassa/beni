@@ -3,6 +3,15 @@
 -- sent while the body runs, is queued behind it (browser-inline.md §6), so `Boom`'s
 -- `update` logs after the body's lines.
 --
+-- What the text below says of the body after `Boom`'s throw is
+-- `browser-tea`'s. On `browser-inline` `Boom`'s `update` runs only once the
+-- dispatch that sent it has ended (the body, or its turn for a body in a
+-- fiber), so the paths of #1153 and #1154 it names, `send` putting back
+-- the caller's slots and taking `update`'s finalisers off the caller's
+-- list, are not reached here. What this page pins on `browser-inline` is
+-- the teardown (#2616): `Boom`'s release runs once, at the teardown, with
+-- the context it was opened in.
+--
 -- `LogBareBodyAfterReportedThrow` where a slot is set before the throw:
 -- `Go`'s `update` logs inside `Log.annotate`, and makes its command after
 -- the scope, so the body has no context. The DOM reports the throw of

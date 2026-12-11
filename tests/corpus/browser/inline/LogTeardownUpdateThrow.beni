@@ -3,6 +3,15 @@
 -- sent while the body runs, is queued behind it (browser-inline.md §6), so `Boom`'s
 -- `update` logs after the body's lines.
 --
+-- What the text below says of the body after `Boom`'s throw is
+-- `browser-tea`'s. On `browser-inline` `Boom`'s `update` runs only once the
+-- dispatch that sent it has ended (the body, or its turn for a body in a
+-- fiber), so the paths of #1153 and #1154 it names, `send` putting back
+-- the caller's slots and taking `update`'s finalisers off the caller's
+-- list, are not reached here. What this page pins on `browser-inline` is
+-- the teardown (#2616): `Boom`'s release runs once, at the teardown, with
+-- the context it was opened in.
+--
 -- The finalisers that a throw leaves outside any fiber run in a fiber
 -- that the teardown starts for them, each with the slots that the record
 -- outside any fiber has at that moment (boundary.md §9.8.14 (d) step 4,

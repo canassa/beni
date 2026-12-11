@@ -1,0 +1,65 @@
+-- A subscription's listener remover that throws at a defect (boundary.md
+-- §9.8.14 (b), (g); #2616's review). The page stops on a throw in
+-- `update` while a body in a fiber waits inside a `bracket` and a
+-- subscription that depends on the model is live. Its remover throws. The
+-- remover runs after the host has reported the defect, in a task of its
+-- own, so it does not replace the defect: the crash screen keeps the
+-- defect as its message and lists the remover's throw beneath it, the
+-- teardown still runs the `bracket`'s release, and no timer is left.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub exposing (Sub)
+import Task
+import Tea
+import Time
+
+
+type Msg
+    = Go
+    | Boom
+    | Got Int
+
+
+type Key
+    = K
+
+
+update : Msg, Int → Int × Cmd Msg
+update msg n =
+    case msg of
+        Go →
+            ( n + 1
+            , Cmd.perform λ_ →
+                Task.bracket (λ⊤ → Log.info "acquired") (λ_ _ → Log.info "released") λ_ →
+                    Time.sleep (Time.seconds 60)
+                    ⊤
+            )
+
+        Boom →
+            Debug.todo "update threw"
+
+        Got _ →
+            ( n, Cmd.none )
+
+
+subscriptions : Int → Sub Msg
+subscriptions n =
+    if n > 0 then
+        Sub.on K (λ_ → λ⊤ → Debug.todo "remover threw") Got
+    else
+        Sub.none
+
+
+view : Int → Html Msg
+view n =
+    <main>
+        <button id="go" onClick={Go}>{Html.text (String.fromInt n)}</button>
+        <button id="boom" onClick={Boom}>boom</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none ), update = update, view = view, subscriptions = subscriptions }
