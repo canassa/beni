@@ -50,7 +50,8 @@ pub createMappedBuffer :
     , Types.BufferDescriptor
     → Result Error.Error { buffer : Handle.Buffer, mapping : Handle.Mapping }
 createMappedBuffer session device descriptor =
-    buffer = createBuffer session device { descriptor | mappedAtCreation = Types.Value True }?
+    buffer =
+        createBuffer session device { Record.copy descriptor | mappedAtCreation = Types.Value True }?
     case Memory.currentMapping (Js.from buffer) of
         Just m →
             Ok { buffer = buffer, mapping = Js.to m }

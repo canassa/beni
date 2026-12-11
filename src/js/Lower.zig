@@ -20818,8 +20818,11 @@ pub const Lowerer = struct {
     fn beginMarkup(l: *Lowerer) Allocator.Error!void {
         const mk = l.in.markup orelse return;
         var live: std.ArrayList(u32) = .empty;
+        // Either body: a declaration of which only the suspendable twin
+        // survived writes its markup there (`browser-inline.md` §1, amended
+        // 2026-12-11).
         for (0..l.bir.decls.len) |i| {
-            if (l.liveDecl(@intCast(i))) try live.append(l.scratch, @intCast(i));
+            if (l.liveBody(@intCast(i))) try live.append(l.scratch, @intCast(i));
         }
         const built = try MarkupTree.build(l.scratch, .{
             .bir = l.bir,
