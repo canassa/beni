@@ -1,7 +1,7 @@
 -- Copied from `browser/tea/SendStatements` (#966, A7): it stopped at an internal error, a
 -- reference to `Task.scope`'s suspendable body that reachability had not kept (#2682). Its
 -- step `flush #status` is `click #status`: `flush` retires with `Rt` (plans/966-port.md §5,
--- Q3, decided 2026-12-10), and writes are synchronous here. The transcript is `browser-tea`'s.
+-- Q3, decided 2026-12-10), and writes are synchronous here. The transcript is `browser-tea`'s but for that step.
 
 -- Every hosted callback gets an impure send, including a discarded send
 -- before unit, a suspension, or a listener's returned cleanup (#1694).

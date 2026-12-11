@@ -1266,11 +1266,13 @@ beni over `Js` in `Inline.beni`:
   another group, was evaluated before it when an earlier write of its own group came first: with
   three holes that draw, the first and the third reading nothing of the model and the second
   reading a field, the third drew before the second, at the mount and in every pass. Now such a
-  write is a binding function of its own (`Tree.everyRender` of a value it evaluates), as a
-  region or a value hole is, and the runtime's passes run functions in the order they were made
-  — document order — so every pass evaluates those values in source order. A write with no such
-  value still joins the first function of its group, so a page with no such value builds to the
-  same bytes. A value whose only effect is `Debug`'s is not moved by this: its log line may come
+  write (`Tree.everyRender` of a value it evaluates) joins its group's function only when no
+  function made after that one evaluates such a value; otherwise it starts a function of its own.
+  The runtime's passes run functions in the order they were made — document order — so every
+  pass evaluates those values in source order, and writes of one group with no other effect
+  between them still share a function, so a helper's argument or `let` that they read is still
+  evaluated once (`argsOnce`, `letsOnce`). A page whose effects do not interleave across groups
+  builds to the same bytes. A value whose only effect is `Debug`'s is not moved by this: its log line may come
   in another order or number than on `browser-tea`, as above, never with another value. Page:
   `browser/inline/EffectSourceOrder`. Measured with it: `browser-inline` already evaluated
   `browser/tea/EveryRenderNested`'s two values in source order — the `if` hole's arm, then the
