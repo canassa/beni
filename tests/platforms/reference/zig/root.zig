@@ -73,7 +73,14 @@ fn module(cx: *m.Context, tree: *const m.Tree) m.Error!void {
     _ = tree;
     // A `--fuzz` build's runtime hands the page fuzzer the program's
     // dispatch (browser-reference.md §4, *The fuzz hook*).
-    if (cx.build.fuzz) try cx.start("fuzz", "1");
+    // The emitter calls the runtime's `start` only for a build whose markup
+    // imports the runtime (`Emit.startData`), which markup of elements and
+    // text alone does not; so a `--fuzz` build imports `start` itself, or
+    // its hook would be missing from every such page.
+    if (cx.build.fuzz) {
+        try cx.start("fuzz", "1");
+        _ = try cx.runtime("start");
+    }
 }
 
 /// A root's nodes are an arm of their own, named by the root's site: two
@@ -81,9 +88,16 @@ fn module(cx: *m.Context, tree: *const m.Tree) m.Error!void {
 /// (browser-reference.md §4, *identity path*: the steps of the root that made
 /// them).
 fn root(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index) m.Error!m.Expr {
+    return rootIn(cx, tree, index, null);
+}
+
+/// `root`, standing in `parent`: a `For`'s row or a `Show`'s body is
+/// a root of its own whose elements are parsed where the `For` or the
+/// `Show` stands, as `browser-inline` parses them.
+fn rootIn(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index, parent: ?Parent) m.Error!m.Expr {
     const r = tree.root(index);
     const site = try std.fmt.allocPrint(cx.arena, "m{d}.{d}", .{ r.site.module, r.site.inst });
-    return cx.js.array(&.{ try int(cx, 4), try cx.js.string(site), try node(cx, tree, r.node) });
+    return cx.js.array(&.{ try int(cx, 4), try cx.js.string(site), try node(cx, tree, r.node, parent) });
 }
 
 fn int(cx: *m.Context, n: u32) m.Error!m.Expr {
@@ -94,28 +108,68 @@ fn empty(cx: *m.Context) m.Error!m.Expr {
     return cx.js.array(&.{ try int(cx, 2), try cx.js.array(&.{}), try cx.js.literal(.null) });
 }
 
-fn node(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr {
+/// Where an element stands, for its namespace: what the HTML parser makes of
+/// its tag there (`boundary.md` §9.9 (f), (g), amended 2026-12-10), which is
+/// what a `browser-inline` template is parsed into. Null: the top of a root,
+/// whose element takes its row's namespace, as a template parsed alone does
+/// (`browser-inline.md` §8.2, *SVG and MathML*).
+const Parent = struct {
+    ns: m.ElementFacts.Namespace,
+    tag: []const u8,
+    /// An `<annotation-xml>` whose `encoding` makes it an HTML integration
+    /// point.
+    html_point: bool,
+};
+
+fn namespaceIn(parent: ?Parent, tag: []const u8, own: m.ElementFacts.Namespace) m.ElementFacts.Namespace {
+    const p = parent orelse return own;
+    const eql = std.mem.eql;
+    const html_context = switch (p.ns) {
+        .html => true,
+        // SVG's HTML integration points.
+        .svg => eql(u8, p.tag, "foreignObject") or eql(u8, p.tag, "desc") or eql(u8, p.tag, "title"),
+        .mathml => blk: {
+            // MathML's text integration points, but for their own two
+            // children; `annotation-xml`, an HTML integration point by its
+            // `encoding`, and an `<svg>` in it.
+            if (eql(u8, p.tag, "mi") or eql(u8, p.tag, "mo") or eql(u8, p.tag, "mn") or eql(u8, p.tag, "ms") or eql(u8, p.tag, "mtext"))
+                break :blk !(eql(u8, tag, "mglyph") or eql(u8, tag, "malignmark"));
+            if (eql(u8, p.tag, "annotation-xml")) {
+                if (eql(u8, tag, "svg")) return .svg;
+                break :blk p.html_point;
+            }
+            break :blk false;
+        },
+        _ => unreachable,
+    };
+    if (!html_context) return p.ns;
+    if (eql(u8, tag, "svg")) return .svg;
+    if (eql(u8, tag, "math")) return .mathml;
+    return .html;
+}
+
+fn node(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, parent: ?Parent) m.Error!m.Expr {
     cx.at(n);
     switch (tree.kind(n)) {
-        .element => return element(cx, tree, n),
-        .fragment => return nodes(cx, tree, tree.childrenOf(tree.fragment(n).children)),
+        .element => return element(cx, tree, n, parent),
+        .fragment => return nodes(cx, tree, tree.childrenOf(tree.fragment(n).children), parent),
         .text => return cx.js.array(&.{ try int(cx, 0), try cx.js.string(tree.string(tree.text(n).text)) }),
         .hole => return hole(cx, tree, n),
         .component => {
             const c = tree.component(n);
-            const children: ?m.Expr = if (c.children_nodes.len != 0) try nodes(cx, tree, tree.childrenOf(c.children_nodes)) else null;
+            const children: ?m.Expr = if (c.children_nodes.len != 0) try nodes(cx, tree, tree.childrenOf(c.children_nodes), parent) else null;
             return cx.componentCall(n, children);
         },
-        .for_ => return forRows(cx, tree, n),
-        .show => return show(cx, tree, n),
+        .for_ => return forRows(cx, tree, n, parent),
+        .show => return show(cx, tree, n, parent),
         _ => unreachable,
     }
 }
 
 /// `[2, [each child], null]`: each child is a step of its own, its index.
-fn nodes(cx: *m.Context, tree: *const m.Tree, children: []const m.Node.Index) m.Error!m.Expr {
+fn nodes(cx: *m.Context, tree: *const m.Tree, children: []const m.Node.Index, parent: ?Parent) m.Error!m.Expr {
     var out: std.ArrayList(m.Expr) = .empty;
-    for (children) |child| try out.append(cx.arena, try node(cx, tree, child));
+    for (children) |child| try out.append(cx.arena, try node(cx, tree, child, parent));
     return cx.js.array(&.{ try int(cx, 2), try cx.js.array(out.items), try cx.js.literal(.null) });
 }
 
@@ -131,10 +185,12 @@ fn hole(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr {
     };
 }
 
-fn element(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr {
+fn element(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, parent: ?Parent) m.Error!m.Expr {
     const e = tree.element(n);
     const facts = tree.elementFacts(e.row);
-    const ns: u32 = switch (facts.namespace) {
+    const tag = tree.string(facts.name);
+    const namespace = namespaceIn(parent, tag, facts.namespace);
+    const ns: u32 = switch (namespace) {
         .html => 0,
         .svg => 1,
         .mathml => 2,
@@ -149,12 +205,22 @@ fn element(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr 
         .event => try events.append(cx.arena, try event(cx, tree, it, @intCast(e.items.start + k))),
         _ => unreachable,
     };
+    // An `<annotation-xml>` is an HTML integration point when its
+    // `encoding` is HTML's, ASCII case-insensitive.
+    var html_point = false;
+    if (namespace == .mathml and std.mem.eql(u8, tag, "annotation-xml")) for (items) |it| {
+        if (it.kind == .attribute and std.mem.eql(u8, tree.string(it.name), "encoding") and it.value.kind == .constant and it.value.constant.kind == .string) {
+            const enc = tree.string(it.value.constant.text);
+            html_point = std.ascii.eqlIgnoreCase(enc, "text/html") or std.ascii.eqlIgnoreCase(enc, "application/xhtml+xml");
+        }
+    };
+    const here: Parent = .{ .ns = namespace, .tag = tag, .html_point = html_point };
     var children: std.ArrayList(m.Expr) = .empty;
-    for (tree.childrenOf(e.children)) |child| try children.append(cx.arena, try node(cx, tree, child));
+    for (tree.childrenOf(e.children)) |child| try children.append(cx.arena, try node(cx, tree, child, here));
     return cx.js.array(&.{
         try int(cx, 1),
         try int(cx, ns),
-        try cx.js.string(tree.string(facts.name)),
+        try cx.js.string(tag),
         try cx.js.array(attributes.items),
         try cx.js.array(events.items),
         try cx.js.array(children.items),
@@ -231,7 +297,14 @@ fn attribute(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, it: m.Item) m
 
 fn event(cx: *m.Context, tree: *const m.Tree, it: m.Item, item: u32) m.Error!m.Expr {
     const facts = tree.eventFacts(it.event);
-    const handler = try cx.value(it.value.dynamic.?);
+    // A handler written as a literal (`onClick={5}`) is a constant: its
+    // message is that value, a number by its spelling as code writes it.
+    const handler = if (it.value.dynamic) |v| try cx.value(v) else switch (it.value.constant.kind) {
+        .string => try cx.js.string(tree.string(it.value.constant.text)),
+        .number => try cx.js.number(tree.string(it.value.constant.text)),
+        .bool => try cx.js.literal(if (it.value.constant.bool) .true else .false),
+        else => unreachable,
+    };
     const extractor = try cx.extractor(item) orelse try cx.js.literal(.null);
     return cx.js.array(&.{
         try cx.js.string(tree.string(facts.dom_name)),
@@ -272,7 +345,7 @@ fn escape(cx: *m.Context, tree: *const m.Tree, it: m.Item) m.Error!m.Expr {
 
 /// `For` (language.md §11.9): the runtime's `rows` of the list, the row
 /// function, the keying mode and its key function, and the fallback.
-fn forRows(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr {
+fn forRows(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, parent: ?Parent) m.Error!m.Expr {
     const f = tree.for_(n);
     const mode: u32 = switch (f.mode) {
         .key => 0,
@@ -284,7 +357,7 @@ fn forRows(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr 
     const fallback = if (f.fallback) |v| try cx.value(v) else try cx.js.literal(.null);
     return cx.js.call(try cx.js.name(try cx.runtime("rows")), &.{
         try cx.value(f.each),
-        try rowFunction(cx, tree, f.row),
+        try rowFunction(cx, tree, f.row, parent),
         try int(cx, mode),
         key,
         fallback,
@@ -293,7 +366,7 @@ fn forRows(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr 
 
 /// A keyed `Show` (language.md §11.18): its body, under an arm whose step
 /// is the key, by identity or by the key function.
-fn show(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr {
+fn show(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, parent: ?Parent) m.Error!m.Expr {
     const s = tree.show(n);
     const when = try cx.value(s.when);
     const key = switch (s.mode) {
@@ -305,7 +378,7 @@ fn show(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr {
     return cx.js.call(try cx.js.name(try cx.runtime("show")), &.{
         try cx.isJust(when),
         try cx.maybe(when),
-        try rowFunction(cx, tree, s.body),
+        try rowFunction(cx, tree, s.body, parent),
         key,
         fallback,
     });
@@ -313,7 +386,7 @@ fn show(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!m.Expr {
 
 /// The function a row is, `(item, position) => node`: a markup row's root,
 /// a lambda row's result, or the row function called.
-fn rowFunction(cx: *m.Context, tree: *const m.Tree, index: m.Row.Index) m.Error!m.Expr {
+fn rowFunction(cx: *m.Context, tree: *const m.Tree, index: m.Row.Index, parent: ?Parent) m.Error!m.Expr {
     const row = tree.row(index);
     const item = try cx.fresh("item");
     const position = try cx.fresh("position");
@@ -321,7 +394,7 @@ fn rowFunction(cx: *m.Context, tree: *const m.Tree, index: m.Row.Index) m.Error!
     switch (row.kind) {
         .markup => {
             _ = try cx.rowValues(body, index, item, if (row.arity == 2) position else null, &.{});
-            try cx.js.@"return"(body, try root(cx, tree, row.body));
+            try cx.js.@"return"(body, try rootIn(cx, tree, row.body, parent));
         },
         .lambda => {
             const result = try cx.rowValues(body, index, item, if (row.arity == 2) position else null, &.{});

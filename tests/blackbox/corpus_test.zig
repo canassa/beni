@@ -123,6 +123,14 @@ const no_value_fuzz = "no-value-fuzz.txt";
 /// case, and no value-fuzz case — `<page>: <reason>` per line, failing
 /// closed as `no_value_fuzz` does (`fuzzCases`).
 const no_fuzz = "no-fuzz.txt";
+/// The file beside `browser/inline/`'s pages that names each page left out
+/// of the differential run against `browser-reference`
+/// (`docs/design/browser-reference.md` §7.5), `<page>: <reason>`, or only
+/// the page's log lines a pattern matches, `<page> (log <pattern>):
+/// <reason>`. It fails closed as `no_value_fuzz` does, and a page with no
+/// value-fuzz case, in which the run is played, must be named in it (§8,
+/// amended 2026-12-11).
+const no_oracle = "no-oracle.txt";
 const browser = @import("browser.zig");
 const serve = @import("serve.zig");
 const worker_harness = @import("workers.zig");
@@ -1111,7 +1119,7 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         const start = fixtures.items.len;
         try collect(arena, tea_dir, false, false, &fixtures, true);
         for (fixtures.items[start..]) |*fixture| fixture.platform = "browser-tea";
-        try fuzzCases(arena, cfg, tea_dir, &fixtures, start);
+        try fuzzCases(arena, cfg, tea_dir, &fixtures, start, false);
     }
     // `workers/`: each project is two cases, the development build and the
     // release build, each run under Miniflare once (`Fixture.release_case`).
@@ -1174,7 +1182,7 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         for (fixtures.items[start..]) |*fixture| fixture.platform = "browser-inline";
         // A `browser/inline/` page is fuzzed as a `browser/tea/` one is
         // (`browser-inline.md` §8.3, amended 2026-12-10).
-        if (kind == .browser) try fuzzCases(arena, cfg, inline_dir, &fixtures, start);
+        if (kind == .browser) try fuzzCases(arena, cfg, inline_dir, &fixtures, start, true);
     }
     // `browser/reference/`: pages of the test-only oracle platform
     // (`browser-reference.md` §9), built by the compiler that carries it and
@@ -1819,6 +1827,11 @@ const Fixture = struct {
     /// of their own, guarded on their own, so that no page's value fuzz
     /// waits for the sweep; the first case builds and runs the pages.
     values: bool = false,
+    /// A `browser/inline/` page's value-fuzz case that also plays the page
+    /// on `browser-reference` (`browser-reference.md` §7): the patterns of
+    /// the log lines not compared, from its `no-oracle.txt` lines. Null for
+    /// every other case and for a page `no-oracle.txt` leaves out.
+    oracle: ?[]const []const u8 = null,
     /// Under `build/bad/everywhere/`: built with the hidden
     /// `--ownership-everywhere`, so the ownership checker enforces on a
     /// platform that edits no list in place (`ownership-checker.md` §30.7).
@@ -1937,21 +1950,133 @@ fn reportRecord(dir_path: []const u8, name: []const u8) void {
 /// line that names no page is stale and fails the walk. Chrome has no
 /// value-fuzz cases: the fuzz runs under happy-dom in the gates alone (the
 /// owner, 2026-11-09, #2340).
-fn fuzzCases(arena: std.mem.Allocator, cfg: *const Config, dir: []const u8, fixtures: *std.ArrayList(Fixture), start: usize) !void {
+///
+/// With `oracle` (`browser/inline/`), each value-fuzz case also plays the
+/// page on `browser-reference` (`Fixture.oracle`) unless `no-oracle.txt`
+/// leaves it out. A page with no value-fuzz case must be named there; a
+/// page in `no-fuzz.txt` is out for the reason given there, so a line that
+/// names one is stale (`browser-reference.md` §7.5, §8).
+fn fuzzCases(arena: std.mem.Allocator, cfg: *const Config, dir: []const u8, fixtures: *std.ArrayList(Fixture), start: usize, oracle: bool) !void {
     const end = fixtures.items.len;
     var unfuzzed = try exclusions(arena, dir, no_fuzz);
     for (fixtures.items[start..end]) |*fixture| fixture.fuzzed = !unfuzzed.use(pageKey(fixture.*));
     try unfuzzed.checkUsed(dir);
     if (cfg.mode != .strict or cfg.chrome != null) return;
     var excluded = try exclusions(arena, dir, no_value_fuzz);
+    var unchecked: OracleExcluded = if (oracle) try oracleExclusions(arena, dir) else .{ .path = "", .entries = &.{} };
+    var unlisted = false;
     for (start..end) |i| {
         const fixture = fixtures.items[i];
-        if (excluded.use(pageKey(fixture)) or !fixture.fuzzed) continue;
+        const page = pageKey(fixture);
+        const no_values = excluded.use(page);
+        if (!fixture.fuzzed) continue;
+        const out_of_oracle = oracle and unchecked.out(page);
+        if (no_values) {
+            if (oracle and !out_of_oracle) {
+                std.debug.print("{s}: `{s}` has no value-fuzz case, in which the run against browser-reference is played: name it with its reason (browser-reference.md §8)\n", .{ unchecked.path, page });
+                unlisted = true;
+            }
+            continue;
+        }
         var values = fixture;
         values.values = true;
+        if (oracle and !out_of_oracle) values.oracle = try unchecked.patterns(arena, page);
         try fixtures.append(arena, values);
     }
     try excluded.checkUsed(dir);
+    if (unlisted) return error.OracleUnlisted;
+    if (oracle) try unchecked.checkUsed(dir);
+}
+
+/// `no-oracle.txt`'s lines (`no_oracle`): a page left out of the run, or a
+/// pattern of its log lines not compared.
+const OracleExcluded = struct {
+    path: []const u8,
+    entries: []Entry,
+
+    const Entry = struct { page: []const u8, line: usize, log: ?[]const u8, used: bool = false };
+
+    /// Whether `page` is out of the run. Every line naming it is used.
+    fn out(e: *OracleExcluded, page: []const u8) bool {
+        var whole = false;
+        for (e.entries) |*entry| if (std.mem.eql(u8, entry.page, page)) {
+            entry.used = true;
+            if (entry.log == null) whole = true;
+        };
+        return whole;
+    }
+
+    /// The log patterns of `page`, a page in the run.
+    fn patterns(e: OracleExcluded, arena: std.mem.Allocator, page: []const u8) ![]const []const u8 {
+        var found: std.ArrayList([]const u8) = .empty;
+        for (e.entries) |entry| if (std.mem.eql(u8, entry.page, page)) if (entry.log) |p| try found.append(arena, p);
+        return found.items;
+    }
+
+    /// A line that names no page the run would play is stale: a page of
+    /// `no-fuzz.txt` is out already, and a line naming no page would excuse
+    /// a page that comes back under that name without a look at it.
+    fn checkUsed(e: OracleExcluded, dir: []const u8) !void {
+        var stale = false;
+        for (e.entries) |entry| if (!entry.used) {
+            std.debug.print("{s}:{d}: `{s}` names no page of browser/{s} that the run against browser-reference would play: delete the line\n", .{ e.path, entry.line, entry.page, std.fs.path.basename(dir) });
+            stale = true;
+        };
+        if (stale) return error.StaleOracleExclusion;
+    }
+};
+
+/// `no-oracle.txt` under `dir`: `<page>: <reason>` or `<page> (log
+/// <pattern>): <reason>` per line, `#` a comment. A line with no page or
+/// no reason, or whose pattern does not begin with `^`, fails the walk
+/// (`browser-reference.md` §7.5).
+fn oracleExclusions(arena: std.mem.Allocator, dir: []const u8) !OracleExcluded {
+    const path = try std.fs.path.join(arena, &.{ dir, no_oracle });
+    const text = Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 20)) catch |err| switch (err) {
+        error.FileNotFound => "",
+        else => return err,
+    };
+    var entries: std.ArrayList(OracleExcluded.Entry) = .empty;
+    var n: usize = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw| {
+        n += 1;
+        const line = std.mem.trim(u8, raw, " \t\r");
+        if (line.len == 0 or line[0] == '#') continue;
+        var page: []const u8 = "";
+        var log: ?[]const u8 = null;
+        var reason: []const u8 = "";
+        const opens = " (log ";
+        if (std.mem.indexOf(u8, line, opens)) |at| {
+            // The pattern ends at the `)` that closes `(log`: its own groups
+            // are balanced, and a `\` escapes the character after it.
+            var depth: usize = 0;
+            var i = at + opens.len;
+            const closes: ?usize = while (i < line.len) : (i += 1) switch (line[i]) {
+                '\\' => i += 1,
+                '(' => depth += 1,
+                ')' => if (depth == 0) break i else {
+                    depth -= 1;
+                },
+                else => {},
+            } else null;
+            if (closes) |c| if (std.mem.startsWith(u8, line[c..], "): ")) {
+                page = line[0..at];
+                log = line[at + opens.len .. c];
+                reason = std.mem.trim(u8, line[c + 3 ..], " \t");
+            };
+        } else if (std.mem.indexOfScalar(u8, line, ':')) |colon| {
+            page = std.mem.trim(u8, line[0..colon], " \t");
+            reason = std.mem.trim(u8, line[colon + 1 ..], " \t");
+        }
+        const anchored = if (log) |p| p.len > 1 and p[0] == '^' else true;
+        if (page.len == 0 or reason.len == 0 or std.mem.indexOfAny(u8, page, " \t") != null or !anchored) {
+            std.debug.print("{s}:{d}: `{s}`: a line is `<page>: <reason>` or `<page> (log ^<pattern>): <reason>`, and the reason names a decision, a section or an issue\n", .{ path, n, line });
+            return error.MalformedOracleExclusion;
+        }
+        try entries.append(arena, .{ .page = page, .line = n, .log = log });
+    }
+    return .{ .path = path, .entries = entries.items };
 }
 
 /// The pages `no-value-fuzz.txt` excludes from the value fuzz
@@ -3734,12 +3859,12 @@ const Case = struct {
         // The page fuzzer (browser-direct.md §8.3): the fixture's two builds
         // replayed against each other on random sequences, in the same Node
         // process, after the pages.
-        const fuzz_plan: ?FuzzPlan = if (try c.fuzzPair(pages, script, sources, platform_arg)) |pair| try c.fuzzPlan(pair, h) else null;
+        const fuzz_plan: ?FuzzPlan = if (try c.fuzzPair(pages, script, sources, platform_arg)) |pair| try c.fuzzPlan(pair, h, FuzzPlan.pair_spec) else null;
         var entries: std.ArrayList(browser.Entry) = .empty;
         for (pages) |plan| if (plan) |p| if (!p.skip) try entries.append(c.arena, .{ .path = p.entry, .fiber = p.pass == .dev_fiber });
         for (differential) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
         for (v3_pages) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
-        if (fuzz_plan) |f| if (!f.skip) try entries.append(c.arena, .{ .path = FuzzPlan.spec, .fuzz = true });
+        if (fuzz_plan) |f| if (!f.skip) try entries.append(c.arena, .{ .path = FuzzPlan.pair_spec, .fuzz = true });
         var shown: browser.Pages = .{ .run = undefined, .pages = &.{} };
         if (entries.items.len != 0) {
             shown = browser.driveAll(c.w, h, chrome_endpoint, entries.items, script.name, c.cfg.timeout_ms) catch |err| {
@@ -4072,22 +4197,95 @@ const Case = struct {
 
     /// A page's value-fuzz case (`Fixture.values`): the pair `fuzzPair`
     /// builds, fuzzed in one Node process, with a digest of its own beside
-    /// the page case's.
+    /// the page case's. A `browser/inline/` page's case also plays the page
+    /// on `browser-reference` (`Fixture.oracle`, `oraclePlan`): a second
+    /// spec with a digest of its own, in the same Node process.
     fn valueFuzz(c: Case, h: browser.Harness, script: Script, sources: []const []const u8, platform_arg: []const u8) !void {
         const pair = try c.fuzzPair(@splat(null), script, sources, platform_arg) orelse return;
-        const plan = try c.fuzzPlan(pair, h);
-        if (plan.checked) RunCounts.add(if (plan.skip) &run_counts.skipped else &run_counts.stale);
-        if (plan.skip) return;
+        const plans = [2]?FuzzPlan{
+            try c.fuzzPlan(pair, h, FuzzPlan.pair_spec),
+            if (c.fixture.oracle) |ignore| try c.oraclePlan(pair, ignore, h, sources) else null,
+        };
+        var entries: std.ArrayList(browser.Entry) = .empty;
+        var running: std.ArrayList(FuzzPlan) = .empty;
+        for (plans) |maybe| if (maybe) |plan| {
+            if (plan.checked) RunCounts.add(if (plan.skip) &run_counts.skipped else &run_counts.stale);
+            if (plan.skip) continue;
+            try entries.append(c.arena, .{ .path = plan.spec, .fuzz = true });
+            try running.append(c.arena, plan);
+        };
+        if (entries.items.len == 0) return;
         // The sweep's fifty seeds of sixty steps are a hundred times the
         // gates' one of thirty: the time a run may take grows with them.
         const sweep = c.cfg.fuzz_seeds != null or c.cfg.fuzz_steps != null;
         const timeout_ms = if (sweep) c.cfg.timeout_ms * 10 else c.cfg.timeout_ms;
-        const shown = browser.driveAll(c.w, h, chrome_endpoint, &.{.{ .path = FuzzPlan.spec, .fuzz = true }}, script.name, timeout_ms) catch |err| {
+        const shown = browser.driveAll(c.w, h, chrome_endpoint, entries.items, script.name, timeout_ms) catch |err| {
             detail("{s}: cannot run the page fuzzer ({t}); is node on PATH?\n", .{ c.fixture.name, err });
             return err;
         };
-        try c.fuzzVerdict(plan, shown.run, if (shown.pages.len != 0) shown.pages[0] else null);
-        if (plan.checked) try run_hash.record(testing.io, plan.digest);
+        // Each spec's verdict, and the record of each that agreed, before
+        // the first failure is returned.
+        var failed: ?anyerror = null;
+        for (running.items, 0..) |plan, k| {
+            c.fuzzVerdict(plan, shown.run, if (k < shown.pages.len) shown.pages[k] else null) catch |err| {
+                if (failed == null) failed = err;
+                continue;
+            };
+            if (plan.checked) try run_hash.record(testing.io, plan.digest);
+        }
+        if (failed) |err| return err;
+    }
+
+    /// The run against `browser-reference` (`browser-reference.md` §7):
+    /// side a is `pair`'s development `--fuzz` build of `browser-inline`,
+    /// side b a development `--fuzz` build of the same sources by the
+    /// compiler that carries the reference (`BENI_REFERENCE_EXE`, §2), for
+    /// `browser-reference` or, for a project with a platform layer of its
+    /// own, for a copy of that layer that names `browser-reference` where
+    /// it names `browser-inline` (§7.1). The message types are side a's
+    /// dump; `ignore` the page's log patterns (§7.5).
+    fn oraclePlan(c: Case, pair: browser.Fuzz, ignore: []const []const u8, h: browser.Harness, sources: []const []const u8) !FuzzPlan {
+        const exe_path = std.testing.environ.getAlloc(c.arena, "BENI_REFERENCE_EXE") catch return error.NoReferenceCompiler;
+        if (exe_path.len == 0) return error.NoReferenceCompiler;
+        const exe = try Io.Dir.cwd().realPathFileAlloc(testing.io, exe_path, c.arena);
+        var platform_arg: []const u8 = "--platform=" ++ reference_platform;
+        if (c.fixture.project and hasPlatformDir(try c.fixturePath())) {
+            const layer = "platform-reference";
+            try c.w.tmp.dir.deleteTree(c.w.io, layer);
+            try c.w.copyTreeInto(try std.fs.path.join(c.arena, &.{ try c.fixturePath(), "platform" }), layer, "_expected.");
+            const manifest = try std.fs.path.join(c.arena, &.{ layer, "beni.json" });
+            const named = try c.w.read(manifest);
+            const inline_name = "\"browser-inline\"";
+            if (std.mem.indexOf(u8, named, inline_name) == null) {
+                detail("{s} [oracle]: its platform layer names no `browser-inline` to put `browser-reference` in the place of: list it in {s} with why it cannot be retargeted (browser-reference.md §7.1)\n", .{ c.fixture.name, no_oracle });
+                return error.OracleLayerNotRetargeted;
+            }
+            try c.w.write(manifest, try std.mem.replaceOwned(u8, c.arena, named, inline_name, "\"" ++ reference_platform ++ "\""));
+            platform_arg = "--platform=" ++ layer;
+        }
+        const out = "fuzz-reference";
+        var args: std.ArrayList([]const u8) = .empty;
+        try args.appendSlice(c.arena, &.{ "build", platform_arg, "--fuzz", "--out=" ++ out });
+        try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
+        const built = try c.w.runWith(try c.argv(args.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .exe = exe });
+        if (built.exit_code != 0) {
+            detail("{s} [oracle]: the browser-reference build failed\n{s}\n", .{ c.fixture.name, built.stderr });
+            because("[oracle] build exit {d}: {s}", .{ built.exit_code, summarize(c.arena, built.stderr) });
+            return error.BuildFailed;
+        }
+        var oracle = pair;
+        oracle.b = out;
+        oracle.label_a = "browser-inline";
+        oracle.label_b = reference_platform;
+        oracle.ignore = ignore;
+        oracle.crash = .own;
+        oracle.oracle = true;
+        var plan = try c.fuzzPlan(oracle, h, FuzzPlan.oracle_spec);
+        // Side a replays itself: the value fuzz beside it proves that of
+        // the same build, so the oracle does not play its seed twice.
+        plan.pair.replay = false;
+        try browser.writeFuzzSpec(c.arena, c.w, plan.pair, FuzzPlan.oracle_spec);
+        return plan;
     }
 
     var fuzz_flag_mutex: Io.Mutex = .init;
@@ -4115,13 +4313,17 @@ const Case = struct {
         /// recorded once the fuzz agreed).
         checked: bool,
 
-        /// The spec's file in the project (`browser.writeFuzzSpec`).
-        const spec = "_fuzz.json";
+        /// Its spec's file in the project (`browser.writeFuzzSpec`).
+        spec: []const u8,
+
+        /// The spec files: a pair's, and an oracle's (`oraclePlan`).
+        const pair_spec = "_fuzz.json";
+        const oracle_spec = "_oracle.json";
     };
 
     /// The fuzz of `gate`, at the gates' length unless `BENI_FUZZ_SEEDS`
     /// or `BENI_FUZZ_STEPS` asks for a longer one, which no digest covers.
-    fn fuzzPlan(c: Case, gate: browser.Fuzz, h: browser.Harness) !FuzzPlan {
+    fn fuzzPlan(c: Case, gate: browser.Fuzz, h: browser.Harness, spec: []const u8) !FuzzPlan {
         var pair = gate;
         if (c.cfg.fuzz_seeds) |s| pair.seeds = s;
         if (c.cfg.fuzz_steps) |n| pair.steps = n;
@@ -4130,9 +4332,9 @@ const Case = struct {
         // A verdict that may be recorded, or a sweep's, proves the page
         // replays itself first.
         pair.replay = checking or sweep;
-        try browser.writeFuzzSpec(c.arena, c.w, pair, FuzzPlan.spec);
+        try browser.writeFuzzSpec(c.arena, c.w, pair, spec);
         const digest = try browser.fuzzDigest(c.arena, c.w, h, pair);
-        return .{ .pair = pair, .digest = digest, .skip = checking and try run_hash.verified(testing.io, digest), .checked = checking };
+        return .{ .pair = pair, .digest = digest, .skip = checking and try run_hash.verified(testing.io, digest), .checked = checking, .spec = spec };
     }
 
     /// The fuzz's report (`report`, null when the driver's `run` stopped

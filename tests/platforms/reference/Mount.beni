@@ -83,9 +83,9 @@ drain ⊤ =
         drain ⊤
 
 
--- A throw ended a dispatch: the page stops, and the program's fibers and
--- subscriptions are released.
-defect : ⊤ → ⊤
+--| A throw ended a dispatch, or a worker's defect reached the page: the
+--| page stops, and the program's fibers and subscriptions are released.
+pub defect : ⊤ → ⊤
 defect ⊤ =
     if not (Js.read dead) then
         Js.write dead True
@@ -383,6 +383,13 @@ render view state root =
             count = Js.to (Js.get old "length")
             after = if count > 0 then Js.get (Js.at old (count - 1)) "nextSibling" else Js.at at 1
             _ = Js.call parent "insertBefore" [ fragment, after ]
+            -- happy-dom selects a `<select>`'s first option again when the
+            -- select enters the document, which the HTML standard does only
+            -- when an option is inserted: the value the view wrote is
+            -- written again, a write that changes nothing in a browser.
+            Js.each (Js.call nextElements "values" []) λel →
+                v = Js.get el "$refValue"
+                if not (Js.isUndefined v) then Js.set el "value" v
             Js.each old λn → Js.to (Js.call n "remove" [])
             Js.write shown top
             Js.setAt at 1 after
@@ -405,8 +412,12 @@ carry old next active = Js.each (Js.call old "entries" []) λpair →
             && Js.same (Js.get was "namespaceURI") (Js.get now "namespaceURI")
     then
         wrote = Js.get now "$$refWrote"
-        carryProperty was now wrote "value"
-        carryProperty was now wrote "checked"
+        -- A control's own: an `<output>`'s `value` is its text and an
+        -- `<option>`'s its label, which the view writes (§4: "the `value`
+        -- of a control whose view writes no `value`").
+        if control now then
+            carryProperty was now wrote "value"
+            carryProperty was now wrote "checked"
         if
             not (Js.to (Js.call wrote "has" [ Js.from "open" ]))
                 && Js.same (Js.get was "open") (Js.from True)
@@ -420,8 +431,31 @@ carry old next active = Js.each (Js.call old "entries" []) λpair →
         carryScroll was now "scrollTop"
         carryScroll was now "scrollLeft"
         if Js.same was active then
-            _ = Js.call now "focus" []
-            ⊤
+            -- A kept element that the view disables keeps the focus until
+            -- the host's focus fixup moves it; a new one cannot take the
+            -- focus while disabled, so it takes it first, as the kept one
+            -- had it, and is disabled again.
+            disabled = Js.call now "getAttribute" [ Js.from "disabled" ]
+            if not (Js.isNull disabled) then
+                _ = Js.call now "removeAttribute" [ Js.from "disabled" ]
+                _ = Js.call now "focus" []
+                _ = Js.call now "setAttribute" [ Js.from "disabled", disabled ]
+                ⊤
+            else
+                _ = Js.call now "focus" []
+                ⊤
+
+
+-- An HTML `<input>`, `<textarea>` or `<select>`: an element whose `value`
+-- (and an input's `checked`) the host holds as the user's state.
+control : V → Bool
+control el =
+    tag = Js.get el "localName"
+    Js.same (Js.get el "namespaceURI") (Js.at namespaces 0)
+        && (Js.same tag (Js.from "input")
+               || Js.same tag (Js.from "textarea")
+               || Js.same tag (Js.from "select")
+           )
 
 
 -- Only a `String` or `Bool` property the host holds goes over: the ones
@@ -572,9 +606,21 @@ attribute el wrote a =
     -- Whatever the view says of an attribute, absent included, is written:
     -- the host's state of it is not carried (`carry`).
     _ = Js.call wrote "add" [ name ]
-    if not (Js.isNull property) then
+    if
+        Js.same property (Js.from "value")
+            && Js.same (Js.get el "type") (Js.from "file")
+    then
+        -- A file control's `value` is the host's own: it shows no value
+        -- a page writes, and a write of one that is not empty throws
+        -- (#2020, `browser/inline/FileInputLiteral`).
+        ⊤
+    else if not (Js.isNull property) then
         _ = Js.call wrote "add" [ property ]
         Js.set el (Js.to property) value
+        if
+            Js.same property (Js.from "value") && Js.same (Js.get el "localName") (Js.from "select")
+        then
+            Js.set el "$refValue" value
     else if class == 1 then
         if Js.to value then
             _ = Js.call el "setAttribute" [ name, Js.from "" ]
@@ -611,13 +657,14 @@ scriptUrl =
 listen : V, String, V, V, V, V → ⊤
 listen el path tag taggers on spec =
     name = Js.at spec 0
-    _ = Js.call on "set" [ name, Js.call (Js.array [ taggers ]) "concat" [ spec ] ]
-    _ = Js.call el "addEventListener" [ name, Js.from λev → fire path tag name ev ]
+    built = Js.call (Js.array [ taggers ]) "concat" [ spec ]
+    _ = Js.call on "set" [ name, built ]
+    _ = Js.call el "addEventListener" [ name, Js.from λev → fire path tag name built ev ]
     ⊤
 
 
-fire : String, V, V, V → ⊤
-fire path tag name ev =
+fire : String, V, V, V, V → ⊤
+fire path tag name built ev =
     -- The `toggle` of a restored `open` is the runtime's whenever the host
     -- fires it, during the restore (happy-dom) or after it (Chrome).
     if
@@ -631,38 +678,44 @@ fire path tag name ev =
         ⊤
     else
         now = Js.call (Js.read elements) "get" [ Js.from path ]
-        if Js.isUndefined now || not (Js.same (Js.get now "localName") tag) then
+        -- An element the view no longer has, a row or an arm the same
+        -- dispatch removed, is delivered with the handler it showed
+        -- (`browser-direct.md` §4.2, Q1: "delivered, with the item the row
+        -- showed"; browser-reference.md §4, amended 2026-12-11).
+        gone = Js.isUndefined now || not (Js.same (Js.get now "localName") tag)
+        spec =
+            if gone then
+                built
+            else
+                Js.call (Js.call (Js.read handlers) "get" [ Js.from path ]) "get" [ name ]
+        if Js.isUndefined spec then
             ⊤
         else
-            spec = Js.call (Js.call (Js.read handlers) "get" [ Js.from path ]) "get" [ name ]
-            if Js.isUndefined spec then
+            if Js.to (Js.at spec 5) then
+                _ = Js.call ev "preventDefault" []
                 ⊤
-            else
-                if Js.to (Js.at spec 5) then
-                    _ = Js.call ev "preventDefault" []
-                    ⊤
-                if Js.to (Js.at spec 6) then
-                    _ = Js.call ev "stopPropagation" []
-                    ⊤
-                -- The payload is read while the event is dispatched, inside
-                -- the guard, even when the message waits behind a running
-                -- dispatch (`boundary.md` §9.8.20 (d)).
-                listenEntry λ⊤ →
-                    payload =
+            if Js.to (Js.at spec 6) then
+                _ = Js.call ev "stopPropagation" []
+                ⊤
+            -- The payload is read while the event is dispatched, inside
+            -- the guard, even when the message waits behind a running
+            -- dispatch (`boundary.md` §9.8.20 (d)).
+            listenEntry λ⊤ →
+                payload =
+                    if Js.to (Js.at spec 2) == 0 then
+                        Js.null
+                    else if Js.isNull (Js.at spec 4) then
+                        ev
+                    else
+                        Js.apply (Js.at spec 4) [ ev ]
+                enter λ⊤ →
+                    msg =
                         if Js.to (Js.at spec 2) == 0 then
-                            Js.null
-                        else if Js.isNull (Js.at spec 4) then
-                            ev
+                            Js.at spec 3
                         else
-                            Js.apply (Js.at spec 4) [ ev ]
-                    enter λ⊤ →
-                        msg =
-                            if Js.to (Js.at spec 2) == 0 then
-                                Js.at spec 3
-                            else
-                                Js.apply (Js.at spec 3) [ payload ]
-                        _ = Js.call (Js.read sendTo) "call" [ Js.null, tagged (Js.at spec 0) msg 0 ]
-                        ⊤
+                            Js.apply (Js.at spec 3) [ payload ]
+                    _ = Js.call (Js.read sendTo) "call" [ Js.null, tagged (Js.at spec 0) msg 0 ]
+                    ⊤
 
 
 -- The message under each `Html.map` around its element, innermost first.
