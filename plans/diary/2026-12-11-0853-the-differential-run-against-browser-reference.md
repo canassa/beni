@@ -7,10 +7,13 @@ the page's own script played on both builds before seed 1 (§7.2's groups; the k
 place are placed in an amendment), and the log patterns counted, a pattern that takes out no line
 a fault. `corpus_test.zig` builds side b with the toy compiler (`BENI_REFERENCE_EXE`), retargets a
 project's own platform layer, writes a second spec with a digest of its own and plays both specs
-in one Node process. `tests/corpus/browser/inline/no-oracle.txt` fails closed: a page with no
-value-fuzz case must be named there (§8, amended), a stale line or an unanchored pattern fails
-the walk. Of 615 pages, 587 are compared (37 of them with their `view`'s log lines taken out);
-27 are listed, 1 more is in `no-fuzz.txt`.
+in one Node process. `tests/corpus/browser/inline/no-oracle.txt` fails closed: a stale line
+or an unanchored pattern fails the walk. A page with no value-fuzz case gets a case of its own
+for the run, with no message as a value (§8). Of 615 pages, 592 are compared (36 of them with
+log lines their `view` writes taken out, one label per pattern); 22 are listed, 1 more is in
+`no-fuzz.txt`. The review made the script play on past a throw, as the driver does, and made a
+script step that cannot run on `browser-inline` a fault: the 51 Chrome-only `Worker` pages had
+every `click-wait` failing on both sides, so they play their seed alone.
 
 The first run of all 601 candidate pages found 148 differences. Most were the reference's own
 defects, each fixed under a normative point and written into §4 and §6 as amendments: the fuzz
@@ -32,4 +35,6 @@ happy-dom difference (`MathMarkup`).
 `browser-inline`: an oracle needs its own first run against the whole corpus before its
 differences mean anything. Triage outside `zig build` (the safe and toy compilers, the platform
 directory given by path, the driver run by hand) took minutes per pass where a locked gates run
-took most of an hour.
+took most of an hour. The whole gates' CPU moved by ±15% between two runs of one tree on the
+shared machine, so the run's cost was measured by timing its own work: 130 s for the 592 builds
+(warm, about 5%) and 193 s more for the plays (cold).

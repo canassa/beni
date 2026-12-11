@@ -4282,8 +4282,10 @@ const Case = struct {
             const manifest = try std.fs.path.join(c.arena, &.{ layer, "beni.json" });
             const named = try c.w.read(manifest);
             const inline_name = "\"browser-inline\"";
-            if (std.mem.indexOf(u8, named, inline_name) == null) {
-                detail("{s} [oracle]: its platform layer names no `browser-inline` to put `browser-reference` in the place of: list it in {s} with why it cannot be retargeted (browser-reference.md §7.1)\n", .{ c.fixture.name, no_oracle });
+            // Exactly once, the layer's `platforms`: a second mention would be
+            // rewritten too, unseen.
+            if (std.mem.count(u8, named, inline_name) != 1) {
+                detail("{s} [oracle]: its platform layer names `browser-inline` {d} times, and the run puts `browser-reference` in the place of the one its `platforms` names: list it in {s} with why it cannot be retargeted (browser-reference.md §7.1)\n", .{ c.fixture.name, std.mem.count(u8, named, inline_name), no_oracle });
                 return error.OracleLayerNotRetargeted;
             }
             try c.w.write(manifest, try std.mem.replaceOwned(u8, c.arena, named, inline_name, "\"" ++ reference_platform ++ "\""));
