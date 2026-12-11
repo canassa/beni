@@ -16,15 +16,15 @@
 
 blackbox/ownership-v2-known.txt | registry: 204 lines keyed by page path, for browser-tea pages (plan §2.3) | blocked C4
 corpus/browser/dedicated/RealmHostedHostSafe | its own platform layers on browser-base since A9 (it needed only Hosted), so it names no old platform | moved corpus/browser/dedicated/RealmHostedHostSafe
-corpus/browser/dom/BeniVia | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/dom/BeniVia | own platform, not run (layered on browser-tea or browser); C3: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox, the same transcript | moved corpus/browser/inline/BeniVia
 corpus/browser/dom/Blocks | builds since A5 (units of several nodes): the component's children of several nodes are a block of a kind of its own; the same page as browser/tea/Blocks but for its Browser.program, which the inline page writes Tea.sandbox; form only (comments, a text joined) | moved corpus/browser/inline/Blocks
 corpus/browser/dom/ClassStyle | refused (G6 controls and class lists) | blocked A6
-corpus/browser/dom/ClickModifiers | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/dom/ClickModifiers | own platform; C3: re-based on browser-inline, it stops at a write-set limit (class 4) that is not its subject: `update = λ(Clicked line) lines → lines ++ [ line ]`, a model that is a list, "lost track of what every message of the program writes"; A7's (#2792), which moves it | blocked A7
 corpus/browser/dom/ConstantWriteOnce | own platform, not run (layered on browser-tea or browser) | blocked A8
 corpus/browser/dom/ControlledCaret | passes; merged into inline/ControlledCaret, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/ControlledCaret
 corpus/browser/dom/ControlledEdits | differs; judged by C2 (b), a defect of browser-inline, #2857 (an input with no handler keeps the user's edit) and #2675 (the checkbox keeps its state after its parent's key) | blocked C2
 corpus/browser/dom/ControlledOptions | passes; copied as ControlledOptionsDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/ControlledOptionsDom
-corpus/browser/dom/ControlledPrograms | refused (G4 several programs) | blocked C3
+corpus/browser/dom/ControlledPrograms | refused (G4 several programs); its claim, a control's marks belong to the program whose mount node is nearest above it, needs two programs: retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/dom/ControlledRemoved | form-only difference; copied; golden blessed after reading its diff against the old one: form only | moved corpus/browser/inline/ControlledRemoved
 corpus/browser/dom/ControlledReset | refused (G6 controls and class lists) | blocked A6
 corpus/browser/dom/ControlledStrayEvents | passes; merged into inline/ControlledStrayEvents, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/ControlledStrayEvents
@@ -35,7 +35,7 @@ corpus/browser/dom/DefectInFiber | differs; judged by C2 (b), a defect of browse
 corpus/browser/dom/DefectInHandler | passes; merged into inline/DefectInHandler, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/DefectInHandler
 corpus/browser/dom/EmptyMarkup | form-only difference; merged into inline/EmptyMarkup, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/EmptyMarkup
 corpus/browser/dom/Events | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied, Browser.program written Tea.sandbox | moved corpus/browser/inline/Events
-corpus/browser/dom/EventWalk | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/dom/EventWalk | own platform; C3: re-based on browser-inline it builds, and differs: the disabled element's handler runs (the walk passes it over on browser), #2860 (owner's decision), as for dom/PointerNested and PointerButtons; its other differences are decided rules (a pass per message: writes are synchronous, plans/direct-rewrite.md §9 D3). The pull request that settles #2860 moves it | blocked C3
 corpus/browser/dom/EveryRenderNested | refused (G5 For shapes); after A5, a `let` of `view` whose value may have an effect read by a row (browser-inline.md §8.2; A7's limit) | blocked A7
 corpus/browser/dom/EveryRenderTop | passes; merged into inline/EveryRenderTop, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/EveryRenderTop
 corpus/browser/dom/FileInputLiteral | refused (G6 controls and class lists) | blocked A6
@@ -45,14 +45,14 @@ corpus/browser/dom/GroupedReads | differs; a decided rule, as the inline page of
 corpus/browser/dom/HelperSkip | differs in its log lines only; copied by A1 as HelperSkipDom, Browser.program written Tea.sandbox; golden blessed after reading its diff: a value hole runs in document order and at every key, the page the same | moved corpus/browser/inline/HelperSkipDom
 corpus/browser/dom/Holes | refused (G1 markup values); after A1, an escape attribute (a quoted name) and a class list held as a value (G6) | blocked A6
 corpus/browser/dom/HolesInPlace | refused (G6 controls and class lists) | blocked A6
-corpus/browser/dom/HostedRootReleases | refused (Browser.hosted or flush) | blocked C3
+corpus/browser/dom/HostedRootReleases | refused (Browser.hosted); C3: written Tea.element (its hosted `init` work a `Cmd.perform` body) it builds, and differs: the defect does not close the root scope the body opened, no release line and the timer stays, a defect of browser-inline, #2909 (boundary.md §9.8.14 (c), choice 6). The pull request that fixes it moves the page with this transcript | blocked C3
 corpus/browser/dom/IframeSrcdoc | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/IframeSrcdoc
-corpus/browser/dom/InPlaceAttributes | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/dom/InPlaceControl | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/dom/InPlaceIdentity | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/dom/InPlaceInputs | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/dom/InPlaceAttributes | own platform; C3: re-based on browser-inline, it stops at a class list and a style list held as values in the model (`class={model.classes}`), its subject: A6 (#2791), which moves it | blocked A6
+corpus/browser/dom/InPlaceControl | own platform; its subject is `Rt.control`, the `dom` runtime's control writer, which its platform calls through `Js.apply`; `Rt` retires with browser's renderer (plan §5 Q3). On browser-inline a hole refreshes because the write set names what it reads, never because a reference changed (CLAUDE.md rule 8); the in-place writes of the other InPlace pages are inline/InPlaceIdentity and InPlaceInputs | retired 966-port.md §5
+corpus/browser/dom/InPlaceIdentity | own platform; C3: its platform layer (test-only in-place writers) re-based on browser-inline and its Browser.program written Tea.sandbox, the same transcript | moved corpus/browser/inline/InPlaceIdentity
+corpus/browser/dom/InPlaceInputs | own platform; C3: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox; form only (no empty `<!---->` marker before a hole) | moved corpus/browser/inline/InPlaceInputs
 corpus/browser/dom/Keyed | passes; copied as KeyedDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/KeyedDom
-corpus/browser/dom/KeyedEnds | refused (ownership: v1, records in place) | blocked C3
+corpus/browser/dom/KeyedEnds | refused (ownership: v1, records in place); C3: on browser-inline the default checker (v1) still refuses it (`record_changed_while_in_use`, `record_may_be_shared`), and v2 and v3 accept it (its `prepend_in_loop` warning stays). v3 judges browser-inline only after E-inline (#2813, plan §5 Q1); the pull request that lands E-inline moves it | blocked C3
 corpus/browser/dom/KeyedInPlace | form-only difference; copied as KeyedInPlaceDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/KeyedInPlaceDom
 corpus/browser/dom/KeyedMoves | passes; merged into inline/KeyedMoves, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/KeyedMoves
 corpus/browser/dom/KeyedReplace | passes; merged into inline/KeyedReplace, which holds this page's source but for Browser.program written Tea.sandbox | moved corpus/browser/inline/KeyedReplace
@@ -71,17 +71,17 @@ corpus/browser/dom/PointerButtons | differs; judged by C2 (b), a defect of brows
 corpus/browser/dom/PointerEvents | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/PointerEvents
 corpus/browser/dom/PointerNested | differs; judged by C2 (b), a defect of browser-inline, #2860 (owner's decision): the disabled button's `pointerdown` handler runs, which no rule of browser-inline decides; the outer handler reading the inner one's count is a decided rule (browser-direct.md §15 Q1) | blocked C2
 corpus/browser/dom/PressMovesFocus | form-only difference; copied; golden blessed after reading its diff against the old one: form only | moved corpus/browser/inline/PressMovesFocus
-corpus/browser/dom/PrivateVia | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/dom/PrivateViaBlock | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/dom/PrivateViaInVocabulary | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/dom/PubViaInVocabulary | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/dom/PrivateVia | own platform; C3: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox, the same transcript | moved corpus/browser/inline/PrivateVia
+corpus/browser/dom/PrivateViaBlock | own platform; C3: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox, the same transcript | moved corpus/browser/inline/PrivateViaBlock
+corpus/browser/dom/PrivateViaInVocabulary | own platform; C3: re-based on browser-inline, it stops at its subject, a handler on the top element of the vocabulary module's markup (`Probe.button`): "an event on the top element of another module's markup", a lowering limit (class 1); A7 (#2792), which moves it | blocked A7
+corpus/browser/dom/PubViaInVocabulary | own platform; C3: re-based on browser-inline, it stops at its subject, a handler on the top element of the vocabulary module's markup (`Probe.button`): "an event on the top element of another module's markup", a lowering limit (class 1); A7 (#2792), which moves it | blocked A7
 corpus/browser/dom/RawHtml | own platform, not run (layered on browser-tea or browser) | blocked A8
-corpus/browser/dom/RenderLoop | steps use flush (the runtime exports no flush) | blocked C3
+corpus/browser/dom/RenderLoop | steps use flush; C3: its Browser.program written Tea.sandbox and its `flush` step a click. Its rows run only when the write set names what they read, as before; the render loop it also showed (five messages, one render) is gone by a decided rule: writes are synchronous and there is no render loop (plans/direct-rewrite.md §9 D3), so the view's hole is computed once per message. The header says so | moved corpus/browser/inline/RenderLoop
 corpus/browser/dom/RowItemOnly | passes; copied as RowItemOnlyDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/RowItemOnlyDom
 corpus/browser/dom/RowMountOrder | passes; copied as RowMountOrderDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/RowMountOrderDom
 corpus/browser/dom/SafeUrl | passes; copied as SafeUrlDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/SafeUrlDom
 corpus/browser/dom/SafeUrlConstant | passes; copied as SafeUrlConstantDom: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/SafeUrlConstantDom
-corpus/browser/dom/ScriptedFetch | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/dom/ScriptedFetch | own platform; C3: its platform layer re-based on browser-inline and its Browser.program written Tea.sandbox, the same transcript; no value-fuzz case (inline/no-value-fuzz.txt: its messages are the names of the driver's scripted requests) | moved corpus/browser/inline/ScriptedFetch
 corpus/browser/dom/Selector | differs; judged by C2 (a), a decided rule: no row is skipped on an identity or selector compare: a row runs when the write set names what it reads (CLAUDE.md rule 8, browser-inline.md §9 amended 2026-11-23); the inline page of the same source holds this transcript | moved corpus/browser/inline/Selector
 corpus/browser/dom/ShowAndBranches | differs; judged by C2 (b), a defect of browser-inline, #2530: a `Show` keyed by identity keeps its body after an in-place write of the record | blocked C2
 corpus/browser/dom/SkippedCallsLive | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied, Browser.program written Tea.sandbox | moved corpus/browser/inline/SkippedCallsLive
@@ -90,7 +90,7 @@ corpus/browser/dom/StatefulNested | refused (G6 controls and class lists) | bloc
 corpus/browser/dom/SvgDrawing | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied, Browser.program written Tea.sandbox; happy-dom now makes the foreignObject's p an HTML element as Chrome does, so the copy has no .chrome-expected | moved corpus/browser/inline/SvgDrawing
 corpus/browser/dom/TargetCheckedNoChecked | form-only difference; builds since A7 (an update whose first parameter is a pattern): copied, Browser.program written Tea.sandbox, its golden read against the old one: form only (an empty text node) | moved corpus/browser/inline/TargetCheckedNoChecked
 corpus/browser/dom/TargetValueNoValue | refused (G6 controls and class lists) | blocked A6
-corpus/browser/dom/TrustedMounts | refused (G4 several programs) | blocked C3
+corpus/browser/dom/TrustedMounts | refused (G4 several programs); its subject is two programs under a user's click (each renders once per turn), retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/dom/TrustedTurn | differs; judged by C2 (a), a decided rule: no render loop: each message writes the page as its handler runs, so the hole logs once per message (browser-direct.md §15 Q2, decided in §16; browser-inline.md §8.3, the write pass); the inline page of the same source holds this transcript | moved corpus/browser/inline/TrustedTurn
 corpus/browser/dom/TrustedTypesShapes | own platform, not run (layered on browser-tea or browser) | blocked A8
 corpus/browser/dom/UnitReadMount | passes; copied, its Browser.program written Tea.sandbox | moved corpus/browser/inline/UnitReadMount
@@ -249,7 +249,7 @@ corpus/browser/managed/ImportFinally | builds on browser-inline; copied, its Bro
 corpus/browser/managed/InvalidFrame | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerInvalidFrame
 corpus/browser/managed/InvalidGuestFrame | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerInvalidGuestFrame
 corpus/browser/managed/LateLoadError | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerLateLoadError
-corpus/browser/managed/LayeredDefectHook | its own platform layers a page program over `Browser.hosted` and `Rt.run` (`Page.program`); on browser-inline a platform that hosts a program layers through an `entry` constructor (plan §5 Q3), which does not exist yet | blocked C3
+corpus/browser/managed/LayeredDefectHook | its own platform layers a page program over `Browser.hosted` and `Rt.run` (`Page.program`); on browser-inline a platform that hosts a program layers through an `entry` constructor (plan §5 Q3), which does not exist yet: C3 opened #2906 for it (a spec first), and the pull request that builds it moves this page | blocked C3
 corpus/browser/managed/Lifecycle | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerLifecycle
 corpus/browser/managed/ListWire | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerListWire
 corpus/browser/managed/LoadFailure | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerLoadFailure
@@ -289,7 +289,7 @@ corpus/browser/tea/AnimationFrames | form-only difference; merged into inline/An
 corpus/browser/tea/AnimationFrameStops | form-only difference; merged into inline/AnimationFrameStops, which holds this page's source | moved corpus/browser/inline/AnimationFrameStops
 corpus/browser/tea/ApiItems | passes; merged into inline/ApiItems, which holds this page's source | moved corpus/browser/inline/ApiItems
 corpus/browser/tea/ApiLogin | passes; merged into inline/ApiLogin, which holds this page's source | moved corpus/browser/inline/ApiLogin
-corpus/browser/tea/ApplicationNotHttp | refused (a language rule) | blocked C3
+corpus/browser/tea/ApplicationNotHttp | refused by a language rule (class 3, browser-inline.md §3): its `onUrlRequest` and `onUrlChange` taggers give no message constructor; C3: inline/ApplicationNotHttp is this page with the two tagged by constructors, which its claim does not read (the page stops before `init`); the same transcript, development and release | moved corpus/browser/inline/ApplicationNotHttp
 corpus/browser/tea/ArmLetOnce | differs; judged by C2 (a), a decided rule: an arm's `let` is a memo node computed in the pass that writes what it reads, not at every render (browser-inline.md §8.2, amended 2026-11-23); a text of several parts is one node; the inline page of the same source holds this transcript | moved corpus/browser/inline/ArmLetOnce
 corpus/browser/tea/BakedList | passes; merged into inline/BakedList, which holds this page's source | moved corpus/browser/inline/BakedList
 corpus/browser/tea/BakedQuoting | passes; merged into inline/BakedQuoting, which holds this page's source | moved corpus/browser/inline/BakedQuoting
@@ -322,14 +322,14 @@ corpus/browser/tea/ControlledOptions | passes; merged into inline/ControlledOpti
 corpus/browser/tea/ControlledReset | refused (G6 controls and class lists) | blocked A6
 corpus/browser/tea/ControlledStrayEvents | passes; merged into inline/ControlledStrayEvents, which holds this page's source | moved corpus/browser/inline/ControlledStrayEvents
 corpus/browser/tea/ControlledUnseen | builds (measured for A5); differs by decided rules: every row's set runs (CLAUDE.md rule 8) and prop compares with the control's live value (browser-inline.md §8.3) | moved corpus/browser/inline/ControlledUnseen
-corpus/browser/tea/Counters | builds since A3 (components: Counter.view at two places); its steps use flush, which the runtime does not export | blocked C3
+corpus/browser/tea/Counters | builds since A3; its steps use flush. C3: its `flush` step a click; two instances under Html.map, each message to its own, as before; the view's `Debug.log` runs once per message, not once per task: writes are synchronous and there is no render loop (plans/direct-rewrite.md §9 D3); form otherwise (a text joined, no `<!---->`). The header says so | moved corpus/browser/inline/Counters
 corpus/browser/tea/CountersOneModule | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/CountersOneModule
 corpus/browser/tea/DateHereIsUtc | passes; merged into inline/DateHereIsUtc, which holds this page's source | moved corpus/browser/inline/DateHereIsUtc
 corpus/browser/tea/DebouncedSearch | differs; judged by C2 (a), a decided rule: the body is a fiber whose turn runs in one dispatch, so its send is queued behind that turn (browser-capability-base.md, *Dom — built 2026-11-10*; browser-inline.md §6; #2861 brings §4 in line), so `got` logs after the body's release; the inline page of the same source holds this transcript | moved corpus/browser/inline/DebouncedSearch
 corpus/browser/tea/DefectAfterRender | passes; merged into inline/DefectAfterRender, which holds this page's source | moved corpus/browser/inline/DefectAfterRender
 corpus/browser/tea/DefectAtLoad | passes; merged into inline/DefectAtLoad, which holds this page's source | moved corpus/browser/inline/DefectAtLoad
-corpus/browser/tea/DefectAtMount | refused (G4 several programs) | blocked C3
-corpus/browser/tea/DefectEveryProgram | refused (G4 several programs) | blocked C3
+corpus/browser/tea/DefectAtMount | refused (G4 several programs); C3: its claim, a mount that cannot happen stops the page as a defect before it renders, holds for one program and is inline/MissingRoot (a `mountAt` of an id no element has; the crash screen in development, the host's error alone in release). That the first of three programs rendered and the third never mounted needs `Browser.programs`, retired (plan §5 Q2, #2907) | moved corpus/browser/inline/MissingRoot
+corpus/browser/tea/DefectEveryProgram | refused (G4 several programs); its claim, one program's defect stops every program and closes every root scope in start order, needs two programs: `Browser.programs` is retired (plan §5 Q2; #2907 to build it when a program needs it). For one program, a defect running its fibers' releases is inline/DefectRunsReleases | retired 966-port.md §5
 corpus/browser/tea/DefectInAfterRender | passes; merged into inline/DefectInAfterRender, which holds this page's source | moved corpus/browser/inline/DefectInAfterRender
 corpus/browser/tea/DefectInDerived | passes; merged into inline/DefectInDerived, which holds this page's source | moved corpus/browser/inline/DefectInDerived
 corpus/browser/tea/DefectInFiber | passes; merged into inline/DefectInFiber, which holds this page's source | moved corpus/browser/inline/DefectInFiber
@@ -358,7 +358,7 @@ corpus/browser/tea/DispatchPrefixes | form-only difference; merged into inline/D
 corpus/browser/tea/DocumentHelper | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/DocumentHelper
 corpus/browser/tea/DocumentHelperBranch | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/DocumentHelperBranch
 corpus/browser/tea/DocumentHelperExternal | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/DocumentHelperExternal
-corpus/browser/tea/DocumentTitle | steps use flush (the runtime exports no flush) | blocked C3
+corpus/browser/tea/DocumentTitle | steps use flush; C3: inline/DocumentTitle is this page on browser-inline (its button shows the count alone), and its claim, the title and the body agree after the load and after each message, holds; the `flush` step and the title after it are dropped: writes are synchronous, so `flush` has nothing to do (plan §5 Q3; plans/direct-rewrite.md §9 D3) | moved corpus/browser/inline/DocumentTitle
 corpus/browser/tea/DomCapabilities | passes; merged into inline/DomCapabilities, which holds this page's source | moved corpus/browser/inline/DomCapabilities
 corpus/browser/tea/DomScrollIntoViewWith | passes; merged into inline/DomScrollIntoViewWith, which holds this page's source | moved corpus/browser/inline/DomScrollIntoViewWith
 corpus/browser/tea/DuplicateKeys | passes; merged into inline/DuplicateKeys, which holds this page's source | moved corpus/browser/inline/DuplicateKeys
@@ -368,9 +368,9 @@ corpus/browser/tea/EntryFreshTraversal | passes; merged into inline/EntryFreshTr
 corpus/browser/tea/EventReadsModel | differs; judged by C2 (a), a decided rule: a handler's message is read at the event (browser-direct.md §15 Q1, decided in §16); an empty text hole is no node; the inline page of the same source holds this transcript | moved corpus/browser/inline/EventReadsModel
 corpus/browser/tea/EveryRenderNested | differs; #2858 measured in A7: browser-inline draws the two values in source order (the if hole's arm, then the helper; browser/inline/EffectSourceOrder), browser-tea draws the helper first, so the inline page of the same source keeps its transcript, browser-tea's two draws swapped | moved corpus/browser/inline/EveryRenderNested
 corpus/browser/tea/EveryRenderTop | passes; merged into inline/EveryRenderTop, which holds this page's source | moved corpus/browser/inline/EveryRenderTop
-corpus/browser/tea/ExchangeRows | refused (ownership: v1, records in place) | blocked C3
+corpus/browser/tea/ExchangeRows | refused (ownership: v1, records in place); C3: on browser-inline the default checker (v1) still refuses it (`record_may_be_shared`), and v2 and v3 accept it. v3 judges browser-inline only after E-inline (#2813, plan §5 Q1: after a clean v3 round set); the pull request that lands E-inline moves it | blocked C3
 corpus/browser/tea/FilteredFor | passes; merged into inline/FilteredFor, which holds this page's source | moved corpus/browser/inline/FilteredFor
-corpus/browser/tea/FlushLatched | refused (Browser.hosted or flush) | blocked C3
+corpus/browser/tea/FlushLatched | refused (Browser.hosted or flush); its subject is `Browser.flush`, which retires with Rt (plan §5 Q3): writes are synchronous on browser-inline, so there is no render to latch | retired 966-port.md §5
 corpus/browser/tea/FocusInFlush | differs; judged by C2 (a), a decided rule: writes are synchronous, with no render loop (browser-direct.md §15 Q2, decided in §16), so the focus' message writes the page before the window's later listener, as `browser-tea` does in Chrome (FocusInFlush.chrome-expected); an empty text node; the inline page of the same source holds this transcript | moved corpus/browser/inline/FocusInFlush
 corpus/browser/tea/FoldRight | passes; merged into inline/FoldRight, which holds this page's source | moved corpus/browser/inline/FoldRight
 corpus/browser/tea/ForAtEnds | builds since A5 (a `view` of several top-level nodes, a `For` among them); passes | moved corpus/browser/inline/ForAtEnds
@@ -384,7 +384,7 @@ corpus/browser/tea/HelperTwoLists | form-only difference; merged into inline/Hel
 corpus/browser/tea/Holes | refused (G1 markup values); after A1, an escape attribute (a quoted name) and a class list held as a value (G6) | blocked A6
 corpus/browser/tea/HolesInPlace | refused (G6 controls and class lists) | blocked A6
 corpus/browser/tea/HttpCancel | passes; merged into inline/HttpCancel, which holds this page's source | moved corpus/browser/inline/HttpCancel
-corpus/browser/tea/HttpDefect | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/tea/HttpDefect | own platform; C3: its platform layer re-based on browser-inline, the same transcript, development and release | moved corpus/browser/inline/HttpDefect
 corpus/browser/tea/HttpFailures | passes; copied as HttpFailuresTea: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/HttpFailuresTea
 corpus/browser/tea/HttpJson | passes; merged into inline/HttpJson, which holds this page's source | moved corpus/browser/inline/HttpJson
 corpus/browser/tea/HttpJsonBody | passes; merged into inline/HttpJsonBody, which holds this page's source | moved corpus/browser/inline/HttpJsonBody
@@ -404,14 +404,14 @@ corpus/browser/tea/InlineHandlerFunction | form-only difference; merged into inl
 corpus/browser/tea/InlineNavigateCommands | form-only difference; merged into inline/InlineNavigateCommands, which holds this page's source | moved corpus/browser/inline/InlineNavigateCommands
 corpus/browser/tea/InlineRouter | form-only difference; merged into inline/Router (a project), which holds this page's source, steps and golden | moved corpus/browser/inline/Router
 corpus/browser/tea/Keyed | differs; judged by C2 (a), a decided rule: move order is not kept, only content and keyed identity (plans/direct-rewrite.md §8), so the focused row keeps its node and its focus when the rows move; the inline page of the same source holds this transcript | moved corpus/browser/inline/Keyed
-corpus/browser/tea/KeyedEnds | refused (ownership: v1, records in place) | blocked C3
+corpus/browser/tea/KeyedEnds | refused (ownership: v1, records in place); C3: on browser-inline the default checker (v1) still refuses it (`record_changed_while_in_use`, `record_may_be_shared`), and v2 and v3 accept it (its `prepend_in_loop` warning stays). v3 judges browser-inline only after E-inline (#2813, plan §5 Q1); the pull request that lands E-inline moves it | blocked C3
 corpus/browser/tea/KeyedInPlace | form-only difference; merged into inline/KeyedInPlace, which holds this page's source | moved corpus/browser/inline/KeyedInPlace
 corpus/browser/tea/KeyedInPlaceMap | form-only difference; merged into inline/KeyedInPlaceMap, which holds this page's source | moved corpus/browser/inline/KeyedInPlaceMap
 corpus/browser/tea/KeyedMoves | passes; merged into inline/KeyedMoves, which holds this page's source | moved corpus/browser/inline/KeyedMoves
 corpus/browser/tea/KeyedOriginal | passes; merged into inline/KeyedOriginal, which holds this page's source | moved corpus/browser/inline/KeyedOriginal
 corpus/browser/tea/KeyedReplace | passes; merged into inline/KeyedReplace, which holds this page's source | moved corpus/browser/inline/KeyedReplace
 corpus/browser/tea/KeyEvents | form-only difference; merged into inline/KeyEvents, which holds this page's source | moved corpus/browser/inline/KeyEvents
-corpus/browser/tea/KeyOrder | refused (a language rule) | blocked C3
+corpus/browser/tea/KeyOrder | refused by a language rule (class 3): its taggers give no message constructor. C3: its claim is that subscriptions start in their keys' order; on browser-inline keys arrive in the order of their first declarations (browser-inline.md §3, "browser-tea starts them in key order"), which reads no key's value, so no build can change it (development and release of every inline page share one golden; inline/SubscriptionQueuedStop starts three in order). Its record keys meet a limit, #2908 | retired browser-inline.md §3
 corpus/browser/tea/KeySubscription | passes; merged into inline/KeySubscription, which holds this page's source | moved corpus/browser/inline/KeySubscription
 corpus/browser/tea/LateResponse | form-only difference; merged into inline/LateResponse, which holds this page's source | moved corpus/browser/inline/LateResponse
 corpus/browser/tea/LatestTagger | passes; merged into inline/LatestTagger, which holds this page's source | moved corpus/browser/inline/LatestTagger
@@ -421,17 +421,17 @@ corpus/browser/tea/LetInMarkup | differs; judged by C2 (a), a decided rule: a br
 corpus/browser/tea/LetMarkupHandler | form-only difference; merged into inline/LetMarkupHandler, which holds this page's source | moved corpus/browser/inline/LetMarkupHandler
 corpus/browser/tea/LetOneOwner | passes; merged into inline/LetOneOwner, which holds this page's source | moved corpus/browser/inline/LetOneOwner
 corpus/browser/tea/LinkGuard | passes; copied as LinkGuardTea: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/LinkGuardTea
-corpus/browser/tea/LinkOutsideMount | refused (G4 several programs) | blocked C3
-corpus/browser/tea/ListenerOrder | steps use flush (the runtime exports no flush) | blocked C3
+corpus/browser/tea/LinkOutsideMount | refused (G4 several programs); C3: its claim holds for one program and is prerender/LinkOutsideMount, a program mounted at `#app` in a shell whose link outside the mount is the page's own (plan §5 Q2): a click on it and one on the program's link both reach `onUrlRequest`. Its requests are one text, since a prerendered page compiles no `For` yet | moved corpus/browser/prerender/LinkOutsideMount
+corpus/browser/tea/ListenerOrder | steps use flush; C3: moved with its `flush #on #off` two clicks, the steps' only way with no `flush`. Point 1 (a push by the subscribing pass's after-render work is heard by nobody) holds; point 2 differs by a decided rule, a push announces itself inside its dispatch (browser-inline.md §10.4), so the change lands before the push's answer; point 3 is that leaving removes the listener at once. The header says so | moved corpus/browser/inline/ListenerOrder
 corpus/browser/tea/ListFromMessage | form-only difference; merged into inline/ListFromMessage, which holds this page's source | moved corpus/browser/inline/ListFromMessage
 corpus/browser/tea/ListKeyRestart | passes; merged into inline/ListKeyRestart, which holds this page's source | moved corpus/browser/inline/ListKeyRestart
 corpus/browser/tea/ListValues | passes; merged into inline/ListValues, which holds this page's source | moved corpus/browser/inline/ListValues
-corpus/browser/tea/LocalMountedTwice | refused (G4 several programs) | blocked C3
+corpus/browser/tea/LocalMountedTwice | refused (G4 several programs); its claim, one program value placed twice is refused at run time, needs `Browser.programs`, retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/tea/LogBareBodyAfterReportedThrow | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/LogBareBodyAfterReportedThrowFiber | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/LogBareBodyAfterReportedThrowNested | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
 corpus/browser/tea/LogBareBodyAfterReportedThrowSlotted | differs; judged by C2 (b), a defect of browser-inline, #2616 item 1: the release of `Boom`'s `update` bracket does not run at the teardown (and, by rule, `Boom` is queued behind the body, browser-inline.md §6); the inline page of the same source pins it | blocked C2
-corpus/browser/tea/LogCommandContext | refused (G4 several programs) | blocked C3
+corpus/browser/tea/LogCommandContext | refused (G4 several programs); C3: its claims but one hold for one program, and inline/LogCommandContext is this page with its second program, its `focus-other` button and its last step left out (plan §5 Q2): every other log line is the same, in the same order. The header says so | moved corpus/browser/inline/LogCommandContext
 corpus/browser/tea/LogContext | passes; merged into inline/LogContext, which holds this page's source | moved corpus/browser/inline/LogContext
 corpus/browser/tea/LogContextAfterReportedThrow | passes; merged into inline/LogContextAfterReportedThrow, which holds this page's source | moved corpus/browser/inline/LogContextAfterReportedThrow
 corpus/browser/tea/LogContextAfterReportedThrowSoon | passes; merged into inline/LogContextAfterReportedThrowSoon, which holds this page's source | moved corpus/browser/inline/LogContextAfterReportedThrowSoon
@@ -448,7 +448,7 @@ corpus/browser/tea/MarkdownBodySkip | refused (G1 markup values) | blocked A2
 corpus/browser/tea/MarkdownSafety | refused (G1 markup values) | blocked A2
 corpus/browser/tea/MarkupPrimitives | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/MarkupPrimitives
 corpus/browser/tea/MessageKeys | form-only difference; merged into inline/MessageKeys, which holds this page's source | moved corpus/browser/inline/MessageKeys
-corpus/browser/tea/MountedPrograms | refused (G4 several programs) | blocked C3
+corpus/browser/tea/MountedPrograms | refused (G4 several programs); its subject is `Browser.programs` (nested lists, an empty one, hosted mounts), retired (plan §5 Q2, #2907); one program placed by `mountAt` is many inline pages (inline/ClassList) | retired 966-port.md §5
 corpus/browser/tea/NavigateCommands | passes; copied as NavigateCommandsTea: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/NavigateCommandsTea
 corpus/browser/tea/NavigateCommandsLeave | passes; merged into inline/NavigateCommandsLeave, which holds this page's source | moved corpus/browser/inline/NavigateCommandsLeave
 corpus/browser/tea/NavigateErrors | passes; merged into inline/NavigateErrors, which holds this page's source | moved corpus/browser/inline/NavigateErrors
@@ -456,25 +456,25 @@ corpus/browser/tea/NavigateFragment | passes; merged into inline/NavigateFragmen
 corpus/browser/tea/NavigatePush | differs; judged by C2 (a), a decided rule: `onUrlChange`'s value is sent while the push runs (browser-inline.md §10.4: a push announces itself synchronously inside the dispatch that runs the command), so each `changed to` line precedes its `push … ok`; the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/NavigatePush
 corpus/browser/tea/NestedFor | form-only difference; merged into inline/NestedFor, which holds this page's source | moved corpus/browser/inline/NestedFor
 corpus/browser/tea/NestedPageKeys | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/NestedPageKeys
-corpus/browser/tea/NestedPrograms | refused (G4 several programs) | blocked C3
+corpus/browser/tea/NestedPrograms | refused (G4 several programs); its claim, a program mounted in another's list row, needs two programs: retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/tea/NoOpEdits | differs; judged by C2 (a), a decided rule: no row is skipped because its item is the same object: every row runs on a write of what the For reads (CLAUDE.md rule 8, browser-inline.md §9 amended 2026-11-23); the inline page of the same source holds this transcript | moved corpus/browser/inline/NoOpEdits
 corpus/browser/tea/NullaryHelperSkip | form-only difference; merged into inline/NullaryHelperSkip, which holds this page's source | moved corpus/browser/inline/NullaryHelperSkip
 corpus/browser/tea/NullaryMethods | passes; merged into inline/NullaryMethods, which holds this page's source | moved corpus/browser/inline/NullaryMethods
 corpus/browser/tea/OpaquePageKeys | refused, class 3 since A7 reports it first: its update is forwardUpdate update, a value computed when the page runs (browser-inline.md §8.7), a language rule | blocked C3
-corpus/browser/tea/OpaqueUpdate | refused (a language rule) | blocked C3
+corpus/browser/tea/OpaqueUpdate | refused by a language rule (class 3): an `update` computed when the page runs (`withLogging update`); its claim, that such an `update` is never refused, is the opposite of browser-inline's rule (browser-inline.md §8.7), whose refusal is build/bad/inline/OpaqueUpdate | retired browser-inline.md §8.7
 corpus/browser/tea/OwnedByProgram | passes; merged into inline/OwnedByProgram, which holds this page's source | moved corpus/browser/inline/OwnedByProgram
 corpus/browser/tea/OwnedCommandSend | passes; merged into inline/OwnedCommandSend, which holds this page's source | moved corpus/browser/inline/OwnedCommandSend
-corpus/browser/tea/PairModelInPlace | refused (G1 markup values); after A1, a view computed when the page runs, a language rule (class 3) | blocked C3
-corpus/browser/tea/PlatformProgram | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/tea/PlatformRecord | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/tea/PlatformTwoLevels | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/tea/PairModelInPlace | refused (G1 markup values); after A1, a `view` computed when the page runs (`if wide then viewRows else viewCount`, `wide = True`), class 3 (build/bad/inline/ViewComputed). C3: its claim is ownership's (a pair model pushed in place); the page names `viewRows`, the one the old page chose, and keeps the same transcript. The header says so | moved corpus/browser/inline/PairModelInPlace
+corpus/browser/tea/PlatformProgram | own platform; C3: inline/PlatformProgram is this page with its platform layer re-based on browser-inline, the same source but for its header, and the same transcript | moved corpus/browser/inline/PlatformProgram
+corpus/browser/tea/PlatformRecord | own platform; C3: inline/PlatformRecord is this page with its platform layer re-based on browser-inline, the same source but for its header, and the same transcript | moved corpus/browser/inline/PlatformRecord
+corpus/browser/tea/PlatformTwoLevels | own platform; C3: inline/PlatformTwoLevels is this page with both layers re-based on browser-inline, the same source but for its header, and the same transcript | moved corpus/browser/inline/PlatformTwoLevels
 corpus/browser/tea/PointerButtons | passes; merged into inline/PointerButtons, which holds this page's source | moved corpus/browser/inline/PointerButtons
 corpus/browser/tea/PointerInput | form-only difference; merged into inline/PointerInput, which holds this page's source | moved corpus/browser/inline/PointerInput
 corpus/browser/tea/PointerSteer | passes (transcript only; parity net off) | moved corpus/browser/inline/PointerSteer
 corpus/browser/tea/Policies | passes; merged into inline/Policies, which holds this page's source | moved corpus/browser/inline/Policies
 corpus/browser/tea/PositionRows | form-only difference; merged into inline/PositionRows, which holds this page's source | moved corpus/browser/inline/PositionRows
-corpus/browser/tea/PrerenderedBlog | refused (a language rule) | blocked C3
-corpus/browser/tea/ProgramsByFunction | refused (G4 several programs) | blocked C3
+corpus/browser/tea/PrerenderedBlog | its main says `Browser.prerender`, a prerendering project on browser-inline; C3: prerender/Blog is this file byte for byte, and its transcript differs in form only (an empty text shown as nothing, not `""`) | moved corpus/browser/prerender/Blog
+corpus/browser/tea/ProgramsByFunction | refused (G4 several programs); its claim, a program built by a function has its state per mount, needs two mounts: retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/tea/ProgressValue | passes; merged into inline/ProgressValue, which holds this page's source | moved corpus/browser/inline/ProgressValue
 corpus/browser/tea/QueuedListSnapshot | form-only difference; merged into inline/QueuedListSnapshot, which holds this page's source | moved corpus/browser/inline/QueuedListSnapshot
 corpus/browser/tea/RaceTwoServices | passes; merged into inline/RaceTwoServices, which holds this page's source | moved corpus/browser/inline/RaceTwoServices
@@ -486,7 +486,7 @@ corpus/browser/tea/ReentrantSend | differs; judged by C2 (a), a decided rule: `v
 corpus/browser/tea/RekeyNaN | passes; merged into inline/RekeyNaN, which holds this page's source | moved corpus/browser/inline/RekeyNaN
 corpus/browser/tea/RemoveFocusedRow | form-only difference; merged into inline/RemoveFocusedRow, which holds this page's source | moved corpus/browser/inline/RemoveFocusedRow
 corpus/browser/tea/RenderedSends | passes; merged into inline/RenderedSends, which holds this page's source | moved corpus/browser/inline/RenderedSends
-corpus/browser/tea/RenderedWaiterCancelled | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/tea/RenderedWaiterCancelled | own platform; C3: its platform layer re-based on browser-inline, the same transcript, development and release | moved corpus/browser/inline/RenderedWaiterCancelled
 corpus/browser/tea/RespondSettlesEachChunk | passes; merged into inline/RespondSettlesEachChunk, which holds this page's source | moved corpus/browser/inline/RespondSettlesEachChunk
 corpus/browser/tea/RetryRequest | passes; merged into inline/RetryRequest, which holds this page's source | moved corpus/browser/inline/RetryRequest
 corpus/browser/tea/RootSelector | passes; merged into inline/RootSelector, which holds this page's source | moved corpus/browser/inline/RootSelector
@@ -511,15 +511,15 @@ corpus/browser/tea/ShowValueArms | passes; merged into inline/ShowValueArms, whi
 corpus/browser/tea/SleepBeyondTimerLimit | passes; merged into inline/SleepBeyondTimerLimit, which holds this page's source | moved corpus/browser/inline/SleepBeyondTimerLimit
 corpus/browser/tea/StatefulNested | refused (G1 markup values); after A1, a constant value of a control (G6) | blocked A6
 corpus/browser/tea/Sternhalma | passes; copied by B4: browser-tea's transcript, unchanged in both modes, and one step more (a second game starts on a fresh board); the tea/ page keeps the same sources | moved corpus/browser/inline/Sternhalma
-corpus/browser/tea/StopInRow | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/tea/StopInRow | own platform; C3: re-based on browser-inline, it stops at a write-set limit (class 4) that is not its subject: `<main onClick={"main"}>`, "a message written as a literal, which browser-inline cannot route to a key"; A7 (#2792), which moves it | blocked A7
 corpus/browser/tea/StorageBasics | passes; merged into inline/StorageBasics, which holds this page's source | moved corpus/browser/inline/StorageBasics
-corpus/browser/tea/StorageFaults | own platform, not run (layered on browser-tea or browser) | blocked C3
-corpus/browser/tea/StoredBranchPlacement | refused (ownership: v1, records in place) | blocked C3
+corpus/browser/tea/StorageFaults | own platform; C3: its platform layer re-based on browser-inline, the same transcript, development and release | moved corpus/browser/inline/StorageFaults
+corpus/browser/tea/StoredBranchPlacement | refused (ownership: v1, records in place); C3: under v2 and v3 it stops at a language rule, `Replace replacement → replacement`, a key that writes the whole model, a record of several fields, in one value (browser-inline.md §5, class 3, the owner's decision of 2026-10-17; build/bad/inline/StarNotReplace). That replacement is its subject (the fallback it enters) | retired browser-inline.md §5
 corpus/browser/tea/SubmitFromWrite | differs; judged by C2 (a), a decided rule: the form's message is read at the event (browser-direct.md §15 Q1, decided in §16); one text node per element, an empty text hole is no node; the inline page of the same source holds this transcript | moved corpus/browser/inline/SubmitFromWrite
 corpus/browser/tea/SubscriptionCapturedLet | passes; merged into inline/SubscriptionCapturedLet, which holds this page's source | moved corpus/browser/inline/SubscriptionCapturedLet
 corpus/browser/tea/SubscriptionTapAppend | refused (G5 For shapes); after A5, a pattern `let` of `view` that a row reads and whose value may throw (browser-inline.md §8.2; A7's limit) | blocked A7
 corpus/browser/tea/SubscriptionTapFold | passes; merged into inline/SubscriptionTapFold, which holds this page's source | moved corpus/browser/inline/SubscriptionTapFold
-corpus/browser/tea/SvgRoot | refused (G4 several programs) | blocked C3
+corpus/browser/tea/SvgRoot | refused (G4 several programs); C3: its `view`'s top element is `<g>`, mounted in an `<svg>` another program renders. With one program in a prerender shell's `<svg>`, browser-inline refuses a `view` whose top is an SVG element, since the mount's namespace is not known where it is compiled (build/bad/inline/SvgViewTop, browser-inline.md §8.2); an SVG top in a row or an arm is inline/SvgShapes. Its claim needs two programs: retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/tea/SvgRows | form-only difference; copied by A4; golden blessed after reading its diff: the `<text>`'s texts and hole are one text node, as an element of texts and text holes only is one binding | moved corpus/browser/inline/SvgRows
 corpus/browser/tea/SwapAndShow | passes; merged into inline/SwapAndShow, which holds this page's source | moved corpus/browser/inline/SwapAndShow
 corpus/browser/tea/SyncCommandOrder | differs; judged by C2 (a), a decided rule: a body that never waits runs in the dispatch, one that waits at the scheduler's next turn, and sends are queued behind the running dispatch (browser-inline.md §4, §6; a fiber's turn is one dispatch, browser-capability-base.md, *Dom — built 2026-11-10*, #2861); `view`'s `Log.info` runs once (§8.2); the same lines; the inline page of the same source holds this transcript | moved corpus/browser/inline/SyncCommandOrder
@@ -551,7 +551,7 @@ corpus/browser/tea/TodoPage | form-only difference (transcript only; parity net 
 corpus/browser/tea/TodoRouting | passes; merged into inline/TodoRouting, which holds this page's source | moved corpus/browser/inline/TodoRouting
 corpus/browser/tea/TrustedTurn | differs; judged by C2 (a), a decided rule: no render loop: each message writes the page as its handler runs, so the hole logs once per message (browser-direct.md §15 Q2, decided in §16; browser-inline.md §8.3, the write pass); the inline page of the same source holds this transcript | moved corpus/browser/inline/TrustedTurn
 corpus/browser/tea/TupleKeyRestart | passes; merged into inline/TupleKeyRestart, which holds this page's source | moved corpus/browser/inline/TupleKeyRestart
-corpus/browser/tea/TwoPrograms | refused (G4 several programs) | blocked C3
+corpus/browser/tea/TwoPrograms | refused (G4 several programs); its subject is two programs on one page (a message to the nearest mount node above), retired (plan §5 Q2, #2907). inline/TwoPrograms, of the same name, is another page | retired 966-port.md §5
 corpus/browser/tea/TypedInput | passes; merged into inline/TypedInput, which holds this page's source | moved corpus/browser/inline/TypedInput
 corpus/browser/tea/TypedKeys | passes since A7 (a fixed set made where the page runs); copied with its transcript | moved corpus/browser/inline/TypedKeys
 corpus/browser/tea/UnitHoles | passes; copied by A1 (run-time markup values, §8.2 amended 2026-12-10): browser-tea's transcript, unchanged | moved corpus/browser/inline/UnitHoles
@@ -561,7 +561,7 @@ corpus/browser/tea/ValueBlurOnRemoval | form-only difference; copied by A1; gold
 corpus/browser/tea/ValueCommands | passes; merged into inline/ValueCommands, which holds this page's source | moved corpus/browser/inline/ValueCommands
 corpus/browser/tea/ValueKeyRestart | passes; merged into inline/ValueKeyRestart, which holds this page's source | moved corpus/browser/inline/ValueKeyRestart
 corpus/browser/tea/ValuePath | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/ValuePath
-corpus/browser/tea/ValuePathEvents | own platform, not run (layered on browser-tea or browser) | blocked C3
+corpus/browser/tea/ValuePathEvents | own platform; C3: re-based on browser-inline, it stops at a write-set limit (class 4) that is not its subject: `<main onClick={"main"}>`, "a message written as a literal, which browser-inline cannot route to a key"; A7 (#2792), which moves it | blocked A7
 corpus/browser/tea/VerifyAttributeOrder | refused (G1 markup values); after A1, a class list held as a value (G6) | blocked A6
 corpus/browser/tea/VerifyQuiet | refused (G6 controls and class lists) | blocked A6
 corpus/browser/tea/VerifyQuietComponent | form-only difference; the page built since A3 (components), its golden blessed after reading its diff against the old one: form only; copied | moved corpus/browser/inline/VerifyQuietComponent
@@ -582,7 +582,7 @@ corpus/build/bad/DictCommandKey | its own platform layers on browser or browser-
 corpus/build/bad/DictSubscriptionKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DomMarkupRestructured | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DomSvgMisplaced | its own platform layers on browser or browser-tea (plan §2.3); its claim, an element where the parser gives it another namespace is markup_restructured, made of the inline lowering by A4 (its fourth case, SVG beside HTML at the top of one value, does not arise there: a value of several nodes is refused before its namespaces are looked at) | moved corpus/build/bad/inline/SvgMisplaced
-corpus/build/bad/everywhere/SuspendingInit | its program uses `Browser.programs`, which browser-inline has not, so it keeps its own platform/ on browser-tea (ownership-checker.md §28.10, amended 2026-12-10) | blocked C3
+corpus/build/bad/everywhere/SuspendingInit | its program uses `Browser.programs` on browser-tea (ownership-checker.md §28.10, amended 2026-12-10); C3: its claim, an `init` that may suspend in a program built by a function is `sync_boundary`, refused by the checker before any lowering, is build/bad/inline/SuspendingInit, one program built by the same function | moved corpus/build/bad/inline/SuspendingInit
 corpus/build/bad/inline/ConduitRetainedMarkup | its copying build (_expected.copying) is browser-tea: since A7 (#2870) the copying twin of browser-inline takes markup in the model and stops at a For in markup held as a value, class 1 (ownership-checker.md §28.10, amended 2026-12-10) | blocked A5
 corpus/build/bad/inline/OwnershipInitCapturedCarried | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses a view computed when the page runs, class 3 (ownership-checker.md §28.10, amended 2026-12-10) | blocked C4
 corpus/build/bad/inline/OwnershipInitCapturedRecord | its copying build (_expected.copying) is browser-tea: the copying twin of browser-inline refuses a program record computed when the page runs, class 3 (ownership-checker.md §28.10, amended 2026-12-10) | blocked C4
