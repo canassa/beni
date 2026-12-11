@@ -1,0 +1,34 @@
+-- The reference platform's first page (browser-reference.md §9): a
+-- counter. Each click is a dispatch; the page is built again after each
+-- from `view model`, and a text hole, an `Int` attribute and a `Bool`
+-- attribute show the model.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+    | Dec
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+        Dec →
+            n - 1
+
+
+view : Int → Html Msg
+view n =
+    <main>
+        <button id="dec" onClick={Dec} disabled={n == 0}>-</button>
+        <p id="n" tabindex={n}>Count: {n}</p>
+        <button id="inc" onClick={Inc}>+</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

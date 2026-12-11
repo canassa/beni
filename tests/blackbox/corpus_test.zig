@@ -723,9 +723,14 @@ fn copyingPlatform(arena: std.mem.Allocator, fixture: Fixture) !?[]const u8 {
 /// A platform is named by its spelling or by the `name` of its manifest, so
 /// a chain written as a path to `platforms/browser` is found too. A manifest
 /// that cannot be read is an error, never a platform that names neither.
+/// The test-only oracle platform (`docs/design/browser-reference.md`), which
+/// only the compiler `BENI_REFERENCE_EXE` names carries.
+const reference_platform = "browser-reference";
+
 fn chainNamesOld(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8, depth: u32) !bool {
     if (depth > 32) return error.PlatformChainTooDeep;
     if (std.mem.eql(u8, spelling, "browser") or std.mem.eql(u8, spelling, "browser-tea")) return true;
+    if (std.mem.eql(u8, spelling, reference_platform)) return false;
     const shipped = try std.fs.path.join(arena, &.{ "platforms", spelling });
     const embedded = std.mem.indexOfScalar(u8, spelling, '/') == null and
         if (Io.Dir.cwd().statFile(testing.io, try std.fs.path.join(arena, &.{ shipped, "beni.json" }), .{})) |_| true else |_| false;
@@ -1160,6 +1165,15 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         // A `browser/inline/` page is fuzzed as a `browser/tea/` one is
         // (`browser-inline.md` §8.3, amended 2026-12-10).
         if (kind == .browser) try fuzzCases(arena, cfg, inline_dir, &fixtures, start);
+    }
+    // `browser/reference/`: pages of the test-only oracle platform
+    // (`browser-reference.md` §9), built by the compiler that carries it and
+    // read against the normative sections, not against `browser-inline`.
+    if (kind == .browser) {
+        const reference_dir = try std.fs.path.join(arena, &.{ kind_dir, "reference" });
+        const start = fixtures.items.len;
+        try collect(arena, reference_dir, false, false, &fixtures, true);
+        for (fixtures.items[start..]) |*fixture| fixture.platform = reference_platform;
     }
     // `build/bad/tea/`: refusals of a program built for `browser-tea` itself,
     // so that what its re-exports hide is what is tested.
@@ -1848,7 +1862,7 @@ fn collect(arena: std.mem.Allocator, dir_path: []const u8, core: bool, required:
     const start = out.items.len;
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
-        if (entry.kind == .directory and projects and !std.mem.eql(u8, entry.name, "core") and !std.mem.eql(u8, entry.name, "gpu") and !std.mem.eql(u8, entry.name, "markup") and !std.mem.eql(u8, entry.name, "dom") and !std.mem.eql(u8, entry.name, "tea") and !std.mem.eql(u8, entry.name, "app") and !std.mem.eql(u8, entry.name, "split") and !std.mem.eql(u8, entry.name, "inline") and !std.mem.eql(u8, entry.name, "everywhere") and !std.mem.eql(u8, entry.name, "workers") and !std.mem.eql(u8, entry.name, "managed") and !std.mem.eql(u8, entry.name, "dedicated") and !std.mem.eql(u8, entry.name, "prerender")) {
+        if (entry.kind == .directory and projects and !std.mem.eql(u8, entry.name, "core") and !std.mem.eql(u8, entry.name, "gpu") and !std.mem.eql(u8, entry.name, "markup") and !std.mem.eql(u8, entry.name, "dom") and !std.mem.eql(u8, entry.name, "tea") and !std.mem.eql(u8, entry.name, "app") and !std.mem.eql(u8, entry.name, "split") and !std.mem.eql(u8, entry.name, "inline") and !std.mem.eql(u8, entry.name, "everywhere") and !std.mem.eql(u8, entry.name, "workers") and !std.mem.eql(u8, entry.name, "managed") and !std.mem.eql(u8, entry.name, "dedicated") and !std.mem.eql(u8, entry.name, "prerender") and !std.mem.eql(u8, entry.name, "reference")) {
             try refuseRecordsIn(try std.fs.path.join(arena, &.{ dir_path, entry.name }));
             try out.append(arena, .{ .dir = dir_path, .name = try arena.dupe(u8, entry.name), .core = core, .project = true });
             continue;
@@ -2249,7 +2263,18 @@ const Case = struct {
     /// Same as `compiler`, in the world's project directory (for files the
     /// case wrote itself).
     fn inProject(c: Case, args: []const []const u8) !world.Result {
-        return c.w.runWith(try c.argv(args), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms });
+        return c.w.runWith(try c.argv(args), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .exe = try c.referenceExe() });
+    }
+
+    /// The compiler that carries `tests/platforms/reference`, for a page
+    /// built for `browser-reference` (`browser-reference.md` §2), or null
+    /// for the compiler under test.
+    fn referenceExe(c: Case) !?[]const u8 {
+        const p = c.fixture.platform orelse return null;
+        if (!std.mem.eql(u8, p, reference_platform)) return null;
+        const exe = std.testing.environ.getAlloc(c.arena, "BENI_REFERENCE_EXE") catch return error.NoReferenceCompiler;
+        if (exe.len == 0) return error.NoReferenceCompiler;
+        return try Io.Dir.cwd().realPathFileAlloc(testing.io, exe, c.arena);
     }
 
     /// `args`, plus `--core` for a fixture under `core/`, plus `--no-cache`

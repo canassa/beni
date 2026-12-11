@@ -1,0 +1,806 @@
+--! The Elm Architecture on `browser-reference`
+--! (`docs/design/browser-reference.md` §5): `browser-tea`'s `Tea`, copied:
+--! its command table and subscription diff, beni over `Hosted` and core's
+--! `Task`, with `Browser.hosted` replaced by this platform's loop (`Mount`)
+--! and the five changes §5 there lists, each marked `browser-reference.md
+--! §5 (n)` where it is made. Where the documents are silent, it does what
+--! `browser-tea` did.
+--!
+--! One immutable model, a pure `update`, and a `view` of the model. A
+--! program with no effects is a `sandbox`; one with effects is an
+--! `element`, whose `update` returns the next model and a `Cmd`, and whose
+--! `subscriptions` says from the model what should keep running.
+
+import Browser exposing (UrlRequest)
+import Browser.Navigation as Navigation
+import Cmd exposing (After, Cancel, CancelAll, Cmd, Concurrent, Ignore, Item, Keyed, KeyedNow, Now, Perform, Policy, Queue, Restart)
+import Hosted exposing (Hears, Host, Job, Key, Kind, Outlet, Relay, Tap, Waits)
+import Html exposing (Html)
+import Js
+import Listen
+import Mount
+import Sub exposing (Sub)
+import Task exposing (Exit, Fiber, Scope)
+import Url exposing (Url)
+
+
+--| What `main` is: `Browser.Program` under this platform's name, so a
+--| program need not import `Browser` to write `main : Tea.Program`.
+--| `Browser.mountAt` places it.
+pub type alias Program =
+    Browser.Program
+
+
+--| A page with a model and no effects: `init ⊤` is called when the page
+--| mounts and rendered first, and each message a handler sends goes
+--| through `update`, the page built again after each.
+pub sandbox :
+      entry { init : ⊤ → model, update : msg, model → model, view : model → Html msg }
+    → Program
+sandbox app =
+    element
+        { init = λ⊤ → ( app.init ⊤, Cmd.none )
+        , update = λmsg model → ( app.update msg model, Cmd.none )
+        , view = app.view
+        , subscriptions = λ_ → Sub.none
+        }
+
+
+--| A page with a model and effects. `init ⊤`, called when the page mounts,
+--| is the first model and the work it asks for; each message goes through
+--| `update`, which returns the next model and the work that message asks
+--| for; and `subscriptions` says, from the model, what should keep
+--| running. Commands that may wait
+--| and subscriptions run in fibers in the program's scope, which the
+--| program owns: none outlives it, and none belongs to the body whose
+--| message started it. A command that never waits runs where its fiber
+--| would have started, with none.
+pub element :
+      entry { init : ⊤ → model × Cmd msg
+            , update : msg, model → model × Cmd msg
+            , view : model → Html msg
+            , subscriptions : model → Sub msg
+            }
+    → Program
+element app =
+    Mount.hosted
+        { init = λh → start (Js.to h) (app.init ⊤)
+        , update = λh msg state → step (Js.to h) (app.update msg state.model) state
+        , settle = λh state → settle (Js.to h) (app.subscriptions state.model) state
+        , view = λstate → app.view state.model
+        }
+
+
+--| What the `view` of a `document` or an `application` makes: the page's
+--| title and its body.
+pub type alias Document msg =
+    title : String
+    body : Html msg
+
+
+--| An `element` that owns the page's title: its `view` makes a `Document`,
+--| and the render that renders the body writes the title when it differs
+--| from the page's, so the two never disagree.
+pub document :
+      entry { init : ⊤ → model × Cmd msg
+            , update : msg, model → model × Cmd msg
+            , view : model → Document msg
+            , subscriptions : model → Sub msg
+            }
+    → Program
+document app =
+    element
+        { init = app.init
+        , update = app.update
+        , view = λmodel → titled (app.view model)
+        , subscriptions = app.subscriptions
+        }
+
+
+--| A `document` that owns the page's address (`docs/design/boundary.md`
+--| §9.8.13 (d)): `init` is handed the address the page was opened at and
+--| the page's navigation key, a click on a link the page should handle is
+--| sent through `onUrlRequest`, and every change of the address through
+--| `onUrlChange`. A page whose address is not `http` or `https` (opened
+--| from a file) stops at start: no route can be computed there.
+--|
+--|     main =
+--|         Tea.application
+--|             { init = λurl key → ( { key = key, route = toRoute url }, Cmd.none )
+--|             , update = update
+--|             , view = view
+--|             , subscriptions = λ_ → Sub.none
+--|             , onUrlRequest = ClickedLink
+--|             , onUrlChange = UrlChanged
+--|             }
+pub application :
+      entry { init : Url, Navigation.Key → model × Cmd msg
+            , update : msg, model → model × Cmd msg
+            , view : model → Document msg
+            , subscriptions : model → Sub msg
+            , onUrlRequest : UrlRequest → msg
+            , onUrlChange : Url → msg
+            }
+    → Program
+application app =
+    subscriptions =
+        λmodel →
+            Sub.batch
+                [ app.subscriptions model
+                , Navigation.onUrlRequest app.onUrlRequest
+                , Navigation.onUrlChange app.onUrlChange
+                ]
+    Mount.hosted
+        { init = λh → start (Js.to h) (app.init (address ⊤) (Navigation.key ⊤))
+        , update = λh msg state → step (Js.to h) (app.update msg state.model) state
+        , settle = λh state → settle (Js.to h) (subscriptions state.model) state
+        , view = λstate → titled (app.view state.model)
+        }
+
+
+-- The page's address, or the defect of an application that has none.
+address : ⊤ → Url
+address ⊤ =
+    case Navigation.currentUrl ⊤ of
+        Just url →
+            url
+
+        Nothing →
+            Hosted.defect
+                "Tea.application needs an http or https address, and this page has none: it was opened from a file. Serve it over HTTP, or use Tea.document and Browser.Navigation.currentUrl, whose Nothing such a page can handle."
+
+
+titled : Document msg → Html msg
+titled page =
+    Hosted.title page.title
+    page.body
+
+
+-- The program's own state beside the model: its scope, the bodies running
+-- under each key path, and the live subscriptions by key.
+type alias State model msg =
+    model : model
+    scope : Scope
+    jobs : Table (List Key) (List (Run msg))
+    live : Lives msg
+
+
+-- The live subscriptions: `Idle` until the first `Sub.Listen`. Only the
+-- diff of one makes a `Running`, so a program that never subscribes
+-- ships no code that cancels one (`docs/design/backend.md` §9, *A `case`
+-- arm on a constructor nothing builds*).
+type Lives msg
+    = Idle
+    | Running (Table Key (Live msg))
+
+
+-- A keyed body that has not been forgotten, and the outlet its `send` goes
+-- through: in a fiber, or queued to run with none (`boundary.md`
+-- §9.8.11). Only a `Keyed` command makes an `InFiber`, so a program whose
+-- keyed bodies never wait reaches none of what waits for or cancels a
+-- fiber: every such step is in an `InFiber` arm.
+type Run msg
+    = InFiber (Fiber ⊤) (Outlet msg)
+    | Queued Js.Value (Outlet msg)
+
+
+-- A live subscription: the relay its values go through, and what stops it
+-- when its key leaves — cancel the fiber that runs its body, or remove its
+-- listener (`boundary.md` §9.8.5). Only a `Hosted.Waits` declaration makes
+-- the first in a release build, so a program whose subscriptions all
+-- listen cancels no fiber.
+type alias Live msg =
+    relay : Relay msg
+    stop : Scope → ⊤
+
+
+start : Host msg, model × Cmd msg → State model msg
+start host ( model, cmd ) =
+    perform host cmd
+        { model = model, scope = Mount.scope (Js.from host), jobs = tableEmpty ⊤, live = Idle }
+
+
+step : Host msg, model × Cmd msg, State model msg → State model msg
+step host ( model, cmd ) state = perform host cmd { state | model = model }
+
+
+perform : Host msg, Cmd msg, State model msg → State model msg
+perform host cmd state = performItems host (Cmd.items cmd) state
+
+
+performItems : Host msg, List (Item msg), State model msg → State model msg
+performItems host pending state =
+    case pending of
+        [] →
+            state
+
+        [ it, …rest ] →
+            performItems host rest (item host it state)
+
+
+item : Host msg, Item msg, State model msg → State model msg
+item host it state =
+    case it of
+        Perform job →
+            _ = spawn host state.scope job
+            state
+
+        Now job →
+            _ = queue host job
+            state
+
+        -- An item's path is outermost segment first (`Cmd.Item`), so a
+        -- prefix is a component and those inside.
+        Keyed path policy job →
+            keyed host path policy job state
+
+        KeyedNow path policy job →
+            keyedNow host path policy job state
+
+        Cancel path →
+            stopped state.scope (runsAt state path) { state | jobs = tableRemove state.jobs path }
+
+        CancelAll prefix →
+            { state | jobs = tableCancelAll state.scope prefix state.jobs }
+
+        After work →
+            Hosted.afterRender host work
+            state
+
+
+-- A keyed body that may wait.
+keyed : Host msg, List Key, Policy, Job msg, State model msg → State model msg
+keyed host path policy job state =
+    old = List.filter (runsAt state path) running
+    case ( policy, old ) of
+        ( _, [] ) →
+            put state path [ spawn host state.scope job ]
+
+        ( Restart, _ ) →
+            closing old (put state path [ spawnAfter host state.scope (λ⊤ → stop old) job ])
+
+        ( Ignore, _ ) →
+            state
+
+        ( Queue, _ ) →
+            -- `browser-reference.md` §5 (1): the bodies it waits for stay under
+            -- the path beside it, so a later `Restart` or `Cmd.cancel` reaches them.
+            put state path [ …old, spawnAfter host state.scope (λ⊤ → waitFor old) job ]
+
+        ( Concurrent, _ ) →
+            put state path [ …old, spawn host state.scope job ]
+
+
+-- A keyed body that never waits: queued as a fiber would have been
+-- spawned, unless a body it must wait for is in a fiber.
+keyedNow : Host msg, List Key, Policy, Job msg, State model msg → State model msg
+keyedNow host path policy job state =
+    old = List.filter (runsAt state path) running
+    case ( policy, old ) of
+        ( _, [] ) →
+            put state path [ queue host job ]
+
+        ( Restart, _ ) →
+            closing old (put state path [ (starter policy old) host state.scope job ])
+
+        ( Ignore, _ ) →
+            state
+
+        ( Queue, _ ) →
+            -- `browser-reference.md` §5 (1), as in `keyed`.
+            put state path [ …old, (starter policy old) host state.scope job ]
+
+        ( Concurrent, _ ) →
+            put state path [ …old, queue host job ]
+
+
+-- How a body that never waits starts once `old` have ended (`Restart`
+-- having closed them): queued, when none is in a fiber — work queued
+-- before it runs, to its end, before it — and otherwise in a fiber that
+-- cancels them (`Restart`) or waits for them (`Queue`) first, since only a
+-- fiber can wait. The fiber is reached only through an `InFiber` arm.
+starter : Policy, List (Run msg) → (Host msg, Scope, Job msg → Run msg)
+starter policy old = List.foldr old (λhost _ job → queue host job) λr otherwise →
+    startAfter policy old r otherwise
+
+
+startAfter :
+      Policy
+    , List (Run msg)
+    , Run msg
+    , (Host msg, Scope, Job msg → Run msg)
+    → (Host msg, Scope, Job msg → Run msg)
+startAfter policy old r otherwise =
+    case r of
+        InFiber _ _ →
+            λhost scope job → spawnAfter host scope (λ⊤ → settleFirst policy old) job
+
+        Queued _ _ →
+            otherwise
+
+
+settleFirst : Policy, List (Run msg) → ⊤
+settleFirst policy old =
+    case policy of
+        Restart →
+            stop old
+
+        _ →
+            waitFor old
+
+
+-- Start a body in a fiber of the program's scope, with an outlet of its
+-- own as its `send`.
+spawn : Host msg, Scope, Job msg → Run msg
+spawn host scope job =
+    o = Hosted.outlet host
+    InFiber (Task.spawnIn scope λ⊤ → Hosted.runJob job (Hosted.emit o _)) o
+
+
+-- The same, once `first` has returned.
+spawnAfter : Host msg, Scope, (⊤ → ⊤), Job msg → Run msg
+spawnAfter host scope first job =
+    spawn host scope (Hosted.job λsend → after (first ⊤) (Hosted.runJob job send))
+
+
+-- Queue a body that never waits behind the running dispatch's view, to run
+-- in this dispatch (`browser-reference.md` §5 (3)), with an outlet of its
+-- own as its `send`.
+queue : Host msg, Job msg → Run msg
+queue host job =
+    o = Hosted.outlet host
+    Queued (Mount.queue λ⊤ → Hosted.callJob job (Hosted.emit o _)) o
+
+
+running : Run msg → Bool
+running r =
+    case r of
+        InFiber fiber _ →
+            Task.running fiber
+
+        Queued soon _ →
+            Mount.queued soon
+
+
+-- The bodies running at a key path, oldest first: a `Concurrent` body is
+-- added at the end, where a list grows, and every walk of the list below
+-- goes from its end, so the newest is closed, stopped and waited for first.
+runsAt : State model msg, List Key → List (Run msg)
+runsAt state path = Maybe.withDefault (tableGet state.jobs path) []
+
+
+put : State model msg, List Key, List (Run msg) → State model msg
+put state path runs = { state | jobs = tableInsert state.jobs path runs }
+
+
+-- Close the outlets of `runs` now, so nothing they send after this message
+-- lands, and cancel the fibers in one of the scope's own. A body still
+-- queued runs to its end, as a fiber not yet started runs to its first
+-- wait before its cancellation can reach it.
+stopped : Scope, List (Run msg), a → a
+stopped scope runs value =
+    closing runs ⊤
+    (cancelling runs) scope
+    value
+
+
+-- What cancels the fibers of `runs`: nothing when none is a fiber.
+cancelling : List (Run msg) → (Scope → ⊤)
+cancelling runs = List.foldr runs (λ_ → ⊤) λr k → canceller runs r k
+
+
+canceller : List (Run msg), Run msg, (Scope → ⊤) → (Scope → ⊤)
+canceller runs r k =
+    case r of
+        InFiber _ _ →
+            λscope →
+                _ = Task.spawnIn scope λ⊤ → stop runs
+                ⊤
+
+        Queued _ _ →
+            k
+
+
+closing : List (Run msg), a → a
+closing runs value = List.foldr runs value λr v → after (close r) v
+
+
+close : Run msg → ⊤
+close r =
+    case r of
+        InFiber _ o →
+            Hosted.close o
+
+        Queued _ o →
+            Hosted.close o
+
+
+-- Cancel each fiber and wait for its cleanup.
+stop : List (Run msg) → ⊤
+stop runs = List.foldr runs ⊤ λr _ → stopOne r
+
+
+stopOne : Run msg → ⊤
+stopOne r =
+    case r of
+        InFiber fiber _ →
+            Task.cancel fiber
+
+        Queued _ _ →
+            ⊤
+
+
+-- Wait for each fiber to end. Work queued before the fiber that waits runs
+-- before it.
+waitFor : List (Run msg) → ⊤
+waitFor runs = List.foldr runs ⊤ λr _ → waitOne r
+
+
+waitOne : Run msg → ⊤
+waitOne r =
+    case r of
+        InFiber fiber _ →
+            ended (Task.wait fiber)
+
+        Queued _ _ →
+            ⊤
+
+
+ended : Exit a → ⊤
+ended _ = ⊤
+
+
+after : ⊤, a → a
+after _ value = value
+
+
+startsWith : List Key, List Key → Bool
+startsWith path prefix =
+    case ( path, prefix ) of
+        ( _, [] ) →
+            True
+
+        ( [ p, …ps ], [ q, …qs ] ) →
+            if p == q then
+                startsWith ps qs
+            else
+                False
+
+        _ →
+            False
+
+
+-- The subscription diff, once per render: keys that left are cancelled,
+-- keys that stayed keep their fiber and take their new taggers, keys that
+-- arrived start. With no `Listen` and nothing running there is nothing to
+-- do, and a program that never subscribes reaches no more than that.
+settle : Host msg, Sub msg, State model msg → State model msg
+settle host sub state =
+    case sub of
+        Sub.Listen declared →
+            { state | live = Running (diff host state.scope declared (lives state.live)) }
+
+        Sub.None →
+            case state.live of
+                Idle →
+                    state
+
+                Running live →
+                    { state | live = Running (diff host state.scope [] live) }
+
+
+lives : Lives msg → Table Key (Live msg)
+lives l =
+    case l of
+        Idle →
+            tableEmpty ⊤
+
+        Running live →
+            live
+
+
+-- Each key's declarations: how the first runs, which decides whether a
+-- fiber runs it, and every one's tap, in order.
+type alias Wanted msg =
+    Table Key (Kind × List (Tap msg))
+
+
+diff : Host msg, Scope, List (Key × Kind × Tap msg), Table Key (Live msg) → Table Key (Live msg)
+diff host scope declared live =
+    wanted = declarations declared (tableEmpty ⊤)
+    kept = tableFoldl live (tableEmpty ⊤) λk l d → keep scope wanted k l d
+    -- `browser-reference.md` §5 (5): keys arrive in the order of their first
+    -- declarations, not in key order.
+    List.foldl declared kept λ( k, kind, _ ) d →
+        case tableGet wanted k of
+            Just ( _, taps ) →
+                arrive host scope k kind taps d
+
+            Nothing →
+                d
+
+
+declarations : List (Key × Kind × Tap msg), Wanted msg → Wanted msg
+declarations declared wanted =
+    case declared of
+        [] →
+            wanted
+
+        [ ( k, kind, t ), …rest ] →
+            declarations rest (want k kind t wanted)
+
+
+want : Key, Kind, Tap msg, Wanted msg → Wanted msg
+want k kind t (Table rows) =
+    i = tableLower rows k 0 (List.length rows)
+    case List.get rows i of
+        Just ( stored, _ ) →
+            if Hosted.compare stored k == EQ then
+                Table
+                    (List.update rows i λ( kept, ( first, taps ) ) →
+                        ( kept, ( first, List.push taps t ) )
+                    )
+            else
+                Table (List.insertAt rows i ( k, ( kind, [ t ] ) ))
+
+        Nothing →
+            Table (List.push rows ( k, ( kind, [ t ] ) ))
+
+
+keep : Scope, Wanted msg, Key, Live msg, Table Key (Live msg) → Table Key (Live msg)
+keep scope wanted k l d =
+    case tableGet wanted k of
+        Just ( _, taps ) →
+            Hosted.retap l.relay taps
+            tableInsert d k l
+
+        Nothing →
+            l.stop scope
+            d
+
+
+arrive : Host msg, Scope, Key, Kind, List (Tap msg), Table Key (Live msg) → Table Key (Live msg)
+arrive host scope k kind taps d =
+    case ( tableMember d k, taps ) of
+        ( False, [ first, …_ ] ) →
+            -- `browser-reference.md` §5 (5): a value queued behind the dispatch
+            -- that stopped its key is dropped when its turn comes.
+            cell = Js.ref Js.null
+            live = λ⊤ → Js.to (Js.get (Js.read cell) "open")
+            sends =
+                Js.object
+                    [ ( "send"
+                      , Js.from λmsg → Js.call (Js.from host) "sendIf" [ Js.from live, msg ]
+                      )
+                    ]
+            r = Hosted.relay (Js.to sends) first
+            Js.write cell (Js.from r)
+            Hosted.retap r taps
+            tableInsert d k { relay = r, stop = begin scope r kind }
+
+        _ →
+            d
+
+
+-- A body runs in a fiber spawned into the program's scope; a listener runs
+-- with none (`boundary.md` §9.8.5).
+begin : Scope, Relay msg, Kind → (Scope → ⊤)
+begin scope r kind =
+    case kind of
+        Waits →
+            inFiber scope r λ⊤ → Hosted.run r
+
+        Hears →
+            hear r
+
+
+-- When the key leaves, the relay is closed at once, so nothing the body
+-- sends after lands, and the fiber is cancelled from one of the scope's
+-- own.
+inFiber : Scope, Relay msg, (⊤ → ⊤) → (Scope → ⊤)
+inFiber scope r body =
+    fiber = Task.spawnIn scope body
+
+    λs →
+        Hosted.closeRelay r
+        _ = Task.spawnIn s λ⊤ → Task.cancel fiber
+        ⊤
+
+
+-- `browser-reference.md` §5 (5): the listener is added in a microtask the
+-- diff queues, inside the dispatch guard, so it never hears the event whose
+-- message made the set; each value it sends is applied at once, through
+-- every current tap, in a dispatch of its own or behind the running one.
+-- When the key leaves, the listener is removed at once; `stop` and a
+-- defect remove it too. The relay is `Hosted.relay`'s `{ b, h, open, t }`.
+hear : Relay msg → (Scope → ⊤)
+hear rl =
+    r = Js.from rl
+    remover = Js.ref Js.null
+    add =
+        λ⊤ →
+            Mount.enter λ⊤ →
+                if Js.to (Js.get r "open") then
+                    x = Listen.withEntry Mount.enter λ⊤ →
+                        Js.apply (Js.get r "b") [ Js.from λvalue → deliver r value ]
+                    Js.write remover x
+                    Mount.own λ⊤ → unhear r remover
+    _ = Js.call (Js.global "globalThis") "queueMicrotask" [ Js.from add ]
+    λ_ → unhear r remover
+
+
+unhear : Js.Value, Js.Ref Js.Value → ⊤
+unhear r remover =
+    Js.set r "open" (Js.from False)
+    x = Js.read remover
+    if not (Js.isNull x) then
+        Js.write remover Js.null
+        _ = Js.apply x [ Js.null ]
+        ⊤
+
+
+deliver : Js.Value, Js.Value → ⊤
+deliver r value =
+    if Js.to (Js.get r "open") then
+        taps : List Js.Value
+        taps = Js.to (Js.get r "t")
+        List.foldl taps ⊤ λtp _ → Mount.send (Js.get r "h") (Js.apply (Js.at tp 1) [ value ])
+
+
+-- Private sorted storage for command and subscription keys (boundary.md §9.8.3). These keys
+-- use their types' comparisons and cannot be stored in the scalar-key Dict.
+type Table k v
+    = Table (List (k × v))
+
+
+tableEmpty : ⊤ → Table k v
+tableEmpty ⊤ = Table []
+
+
+-- The first position whose stored key is not less than the requested key.
+tableLower : List (k × v), k, Int, Int → Int
+    where k.compare : k, k → Order
+tableLower rows key lo hi =
+    if lo < hi then
+        mid = (lo + hi) // 2
+        case List.get rows mid of
+            Just ( stored, _ ) →
+                if stored.compare key == LT then
+                    tableLower rows key (mid + 1) hi
+                else
+                    tableLower rows key lo mid
+
+            Nothing →
+                lo
+    else
+        lo
+
+
+tableGet : Table k v, k → Maybe v
+    where k.compare : k, k → Order
+tableGet (Table rows) key =
+    i = tableLower rows key 0 (List.length rows)
+    case List.get rows i of
+        Just ( stored, value ) →
+            if stored.compare key == EQ then Just value else Nothing
+
+        Nothing →
+            Nothing
+
+
+tableMember : Table k v, k → Bool
+    where k.compare : k, k → Order
+tableMember table key =
+    case tableGet table key of
+        Just _ →
+            True
+        Nothing →
+            False
+
+
+-- An equal key keeps the key already stored, including when distinct
+-- values of its type compare EQ.
+tableInsert : Table k v, k, v → Table k v
+    where k.compare : k, k → Order
+tableInsert (Table rows) key value =
+    i = tableLower rows key 0 (List.length rows)
+    case List.get rows i of
+        Just ( stored, _ ) →
+            if stored.compare key == EQ then
+                Table (List.update rows i λ( kept, _ ) → ( kept, value ))
+            else
+                Table (List.insertAt rows i ( key, value ))
+
+        Nothing →
+            Table (List.push rows ( key, value ))
+
+
+tableRemove : Table k v, k → Table k v
+    where k.compare : k, k → Order
+tableRemove (Table rows) key =
+    i = tableLower rows key 0 (List.length rows)
+    case List.get rows i of
+        Just ( stored, _ ) →
+            Table (if stored.compare key == EQ then List.removeAt rows i else rows)
+
+        Nothing →
+            Table rows
+
+
+tableFoldl : Table k v, a, (k, v, a → a) → a
+tableFoldl (Table rows) initial f = List.foldl rows initial λ( key, value ) acc → f key value acc
+
+
+tableCancelAll :
+      Scope
+    , List Key
+    , Table (List Key) (List (Run msg))
+    → Table (List Key) (List (Run msg))
+tableCancelAll scope prefix (Table rows) =
+    lower = tableLower rows prefix 0 (List.length rows)
+    -- `browser-reference.md` §5 (2): only the paths longer than the prefix,
+    -- never the parent's own key equal to the component's segment.
+    first = if isPath rows lower prefix then lower + 1 else lower
+    last = tablePrefixEnd rows prefix first
+    tableCancelFrom scope rows first last
+    Table (tableRemoveRange rows first last)
+
+
+tablePrefixEnd : List ((List Key) × v), List Key, Int → Int
+tablePrefixEnd rows prefix i =
+    case List.get rows i of
+        Just ( key, _ ) →
+            if startsWith key prefix then tablePrefixEnd rows prefix (i + 1) else i
+
+        Nothing →
+            i
+
+
+-- Path order, with the newest run at each path stopped first.
+tableCancelFrom : Scope, List (k × List (Run msg)), Int, Int → ⊤
+tableCancelFrom scope rows i end =
+    if i < end then
+        case List.get rows i of
+            Just ( _, runs ) →
+                stopped scope runs ⊤
+                tableCancelFrom scope rows (i + 1) end
+
+            Nothing →
+                ⊤
+
+
+-- Rotate the removed range to the tail, then pop it. Swaps preserve the
+-- values and their separation; no slot is duplicated during the move.
+tableRemoveRange : List a, Int, Int → List a
+tableRemoveRange rows first end =
+    if first ≥ end then
+        rows
+    else
+        n = List.length rows
+        a = tableReverseRange rows first (end - 1)
+        b = tableReverseRange a end (n - 1)
+        c = tableReverseRange b first (n - 1)
+        tablePop c (end - first)
+
+
+tableReverseRange : List a, Int, Int → List a
+tableReverseRange rows lo hi =
+    if lo < hi then
+        tableReverseRange (List.swap rows lo hi) (lo + 1) (hi - 1)
+    else
+        rows
+
+
+tablePop : List a, Int → List a
+tablePop rows count = if count > 0 then tablePop (List.pop rows) (count - 1) else rows
+
+
+-- Whether the row at `i` is the path `prefix` itself.
+isPath : List ((List Key) × v), Int, List Key → Bool
+isPath rows i prefix =
+    case List.get rows i of
+        Just ( key, _ ) →
+            List.length key == List.length prefix && startsWith key prefix
+
+        Nothing →
+            False

@@ -202,6 +202,31 @@ each point, never from `Inline.beni`.
 
 The runtime has no render loop and no microtask flush: one dispatch, one view.
 
+*Amended 2026-12-11 (the platform slice, #2804), six points of this section and §5 as built:*
+
+- **`stop` takes the program's nodes out of the page**, as `boundary.md` §9.4.5 says of every
+  runtime's `stop` ("the program's root node is removed from the document"); the point above,
+  "the page stays as it was shown", contradicted it and is withdrawn. A defect leaves the page as
+  it was shown.
+- **A queued event of the restore.** The second latch above is built narrower: the restore
+  remembers each `<details>` and `<dialog>` whose `open` it gave back, and drops the next
+  `toggle` of that element alone. `selectionchange` fires at the document, where the view has no
+  listener, so nothing needs to drop it.
+- **Links** are `Browser.Address`'s link listener (`requests`), which `Browser.Navigation`'s
+  `onUrlRequest` subscribes to, as on `browser`: shared, as §3 names `Browser.Address`; there is
+  no click listener of the reference's own.
+- **The listeners a subscription or a command adds** through `Listen` enter the reference's
+  guard: the runtime binds its entry (`Listen.withEntry`) while it makes the subscription set and
+  while a listener of `hear` is added, and fiber turns enter it through `Task.onTurn`.
+- **A selection goes over** when the control's value did not change, and, for the focused
+  control, when it did, clamped to the new value — the decided rule for a kept control
+  (`browser-inline.md` §8.2, `backend.md` §15.3, *The caret survives a write*). An unfocused
+  control whose value the view changes has its caret where the host puts it, at the end, as a
+  kept one would.
+- **§5 (5) includes the drop** that `browser-inline.md` §3 (amended 2026-11-23, *A value*) decides
+  with it: a subscription's value queued behind the dispatch that stopped its key is dropped when
+  its turn comes (`SubscriptionQueuedStop`); `browser-tea` delivered it.
+
 ## 5. The command and subscription table
 
 `browser-tea`'s `Tea.beni` table — `perform`, `keyed`, `keyedNow`, the four policies, `Cmd.map`'s
