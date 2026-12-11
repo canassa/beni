@@ -1,0 +1,18 @@
+-- A `<script>` in a project whose beni.json says `"trustedTypes": true`
+-- (the owner's decision, #2208; browser-inline.md §8.2, amended 2026-12-11,
+-- *templates under Trusted Types*), copied from `build/bad/TrustedTypesScript`.
+-- A script's content and `src` are Trusted Types sinks. `html` declares no
+-- `script` element, so the build stops at `unknown_element` before the
+-- lowering's own refusal, `trusted_types_sink`, is reached
+-- (`TrustedTypesEventAttribute/` reaches it with a vocabulary of its own);
+-- either way the build writes nothing.
+import Html exposing (Html)
+import Tea
+
+
+view : String → Html msg
+view code = <main><script>{code}</script></main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → "1", update = λ_ model → model, view = view }

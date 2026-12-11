@@ -1,0 +1,12 @@
+--! See Main.beni: elements whose content is a `raw` attribute's value,
+--! written in a platform package, where `innerHTML` is no warning.
+
+import Html exposing (Html)
+
+
+pub item : String → Html msg
+item markup = <li class="row" innerHTML={markup} />
+
+
+pub note : String → Html msg
+note markup = <p id="note" innerHTML={markup} />

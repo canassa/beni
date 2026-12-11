@@ -1,0 +1,18 @@
+--! A test vocabulary that declares an element and an attribute of any
+--! name, as a platform may: a program can write `<script>` and `onclick`
+--! with it.
+
+import Html exposing (Html)
+
+
+--| The event object a handler is handed.
+pub foreign type Event
+
+
+pub element "*"
+
+
+pub attribute "*" : String
+
+
+pub event "onClick" delegated : Event
