@@ -2816,6 +2816,25 @@ paths:
   of the declaration's own instructions, made with the parents of the body's instructions. No unit
   moved, and no row: the walk of that program takes 51 ms on ReleaseFast (before: 2.6 s), and
   100 000 rows 31 ms (0.66 s).
+- **The read of one location's leaves is one call** (`Frame.leaves`; #2746). `leaves` reads one
+  location of a value, and for a value of the walk (a part of a root, a construction, a join) it hands
+  the read to `leavesOwn`. Each of the two counted a call, so each such read cost 64 units. Now `leaves`
+  counts a call only where it does the read itself (a closure, a value of no claim). No answer
+  changes, and each walk counts at most the units that it counted. **The bound of what a walk holds
+  still counts the call that the budget lost** (`Frame.heldTick`, `Mod.held_extra`): that bound is
+  the units of the walk and 2^20 (*What a walk holds grows no faster than the work it counts*,
+  below), and an item is not always a unit today: a root has an entry for each location of its
+  type, and a new list of a type of 2 000 locations is one call. So a walk that counts fewer units
+  has less room there, and its test, at each 512th call, runs at other moments. The adversarial
+  review of this change made both into programs that were judged and became a limit (600 empty
+  lists of a wide type after the chain). With the count kept, the test of held items runs at the
+  same calls against the same count as before, so each walk that was judged is judged. A record of 250 list fields that
+  goes through ten calls of a function that pushes onto each field (`init n ▷ step ▷ … ▷ step`) made
+  15 500 such reads in the walk of the caller, 496 000 of its 2.90 million units, and passed its
+  budget of 2.54 million; it needs 2.40 million now and is judged. The same chain with a name for
+  each version was judged before: its walk does the same work, and the names earn 1.5 million units
+  more. *What stays: the reads themselves. The caller reads each of the 500 locations of the record
+  21 times (`allLeaves`), and the chain passes its budget from about 270 fields.*
 - **The state of a cell is made of its different atoms before it is put in order** (`Frame.cellAtoms`;
   #2711). The writers of a cell run to a fixed point at each switch point (§13 item 12, *A run of a
   writer*), and between two runs the state of each cell is read again: the atoms of its latest
@@ -2880,7 +2899,8 @@ paths:
     budget is about a million calls; `Frame.tick`): each expression the walk evaluates (`eval`; past
     the budget the walk goes no deeper, and a write it did not reach has no line, so it is not
     authorised); each call of `flow`, `resolve`, `answerOf`, `answerOfCode`, `leaves`, `leavesOwn`,
-    `reach`, `partsOf`, `ownSupply`, `answerOwn` and `expandSrcs`; each pair of a write and an escape
+    `reach`, `partsOf`, `ownSupply`, `answerOwn` and `expandSrcs` (a `leaves` that hands its read to
+    `leavesOwn` counts with it: the read of one location is one call, #2746); each pair of a write and an escape
     (`demand`) and of a write and a later read (`finishDemands`; but a later read that its root's
     facts settle is no step, below); in the entry (`entryCall`, rule 13),
     each entry of the contract's answer that a model location meets and each model location that a
