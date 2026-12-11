@@ -1,0 +1,72 @@
+-- What each attribute writes on `browser-inline` (browser-inline.md §8.2). A
+-- class list written in place is split when compiled: a constant `True`
+-- entry is in the mount's markup, a constant `False` one is dropped, and a
+-- dynamic one is a toggle of its own; a style list likewise, a dynamic entry
+-- one `style` write. A list held as a value goes through the runtime's
+-- `classes` or `styles`. A `property` attribute (`value`, `checked`) is a
+-- property write. A URL that changes goes through the runtime's URL check, a
+-- quoted `src` included. The claim `emit/dom/DomAttributes` makes of the
+-- `dom` lowering.
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    danger : Bool
+    color : String
+    classes : List (String × Bool)
+    styles : List (String × String)
+    text : String
+    on : Bool
+    url : String
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                { danger = False
+                , color = "red"
+                , classes = []
+                , styles = []
+                , text = ""
+                , on = False
+                , url = "#"
+                }
+        , update =
+            λ_ m →
+                { m
+                    | danger = not m.danger
+                    , color = m.color ++ "0"
+                    , classes = List.push m.classes ( "x", True )
+                    , styles = List.push m.styles ( "margin", "0" )
+                    , text = m.text ++ "a"
+                    , on = not m.on
+                    , url = m.url ++ "a"
+                }
+        , view =
+            λr →
+                <main onClick={⊤}>
+                    <table>
+                        <tbody>
+                            <tr
+                                class={[ ( "row", True )
+                                       , ( "gone", False )
+                                       , ( "danger", r.danger )
+                                       ]
+                                      }
+                                style={[ ( "font-size", "12px" ), ( "color", r.color ) ]}
+                            >
+                                <td>x</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p class={r.classes} style={r.styles}>x</p>
+                    <form action={r.url}>
+                        <input value={r.text} checked={r.on} />
+                        <a href={r.url}>link</a>
+                        <b "src"={r.url} />
+                    </form>
+                </main>
+        }
