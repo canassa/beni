@@ -1,7 +1,7 @@
 -- A page whose one `Http.send` has `tracker = Nothing` (boundary.md
 -- §9.8.19 (e)), on `browser-inline`. Under `--release` the tracked arm of
--- the command folds away, so the page ships no tracker table (no
--- `get("save")`), no chunked read (`getReader`) and no string tag of
+-- the command folds away, so the page ships no tracker table (the second
+-- `new Map` of the tracked page), no chunked read (`getReader`) and no string tag of
 -- `Progress` or `Maybe`. Its one `new Map` is the table of fiber scopes
 -- (`children`, `closed`, `finalizer`), which `HttpSendTracked` ships too.
 -- `HttpSendTracked` is the same page with a tracker name and a `track`.
