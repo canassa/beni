@@ -1,0 +1,148 @@
+-- load
+<body>
+  <main>
+    <ul>
+      <b id="picked">"1"</b>
+      <button id="pick2">"2"</button>
+      <button id="pick3">"3"</button>
+      <li>
+        "#1 "
+        "#2 "
+        "#3 "
+      </li>
+    </ul>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>
+-- click #pick2
+<body>
+  <main>
+    <ul>
+      <button id="pick1">"1"</button>
+      <b id="picked">"2"</b>
+      <button id="pick3">"3"</button>
+      <li>
+        "#1 "
+        "#2 "
+        "#3 "
+      </li>
+    </ul>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>
+-- click #pick3
+<body>
+  <main>
+    <ul>
+      <button id="pick1">"1"</button>
+      <button id="pick2">"2"</button>
+      <b id="picked">"3"</b>
+      <li>
+        "#1 "
+        "#2 "
+        "#3 "
+      </li>
+    </ul>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>
+-- click #grow
+<body>
+  <main>
+    <ul>
+      <button id="pick1">"1"</button>
+      <button id="pick2">"2"</button>
+      <b id="picked">"3"</b>
+      <button id="pick4">"4"</button>
+      <button id="pick5">"5"</button>
+      <li>
+        "#1 "
+        "#2 "
+        "#3 "
+        "#4 "
+        "#5 "
+      </li>
+    </ul>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>
+-- click #pick5
+<body>
+  <main>
+    <ul>
+      <button id="pick1">"1"</button>
+      <button id="pick2">"2"</button>
+      <button id="pick3">"3"</button>
+      <button id="pick4">"4"</button>
+      <b id="picked">"5"</b>
+      <li>
+        "#1 "
+        "#2 "
+        "#3 "
+        "#4 "
+        "#5 "
+      </li>
+    </ul>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>
+-- click #shrink
+<body>
+  <main>
+    <ul>
+      <button id="pick1">"1"</button>
+      <li>"#1 "</li>
+    </ul>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>
+-- click #hide
+<body>
+  <main>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>
+-- click #hide
+<body>
+  <main>
+    <ul>
+      <button id="pick1">"1"</button>
+      <li>"#1 "</li>
+    </ul>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>
+-- click #grow
+<body>
+  <main>
+    <ul>
+      <button id="pick1">"1"</button>
+      <button id="pick2">"2"</button>
+      <button id="pick3">"3"</button>
+      <li>
+        "#1 "
+        "#2 "
+        "#3 "
+      </li>
+    </ul>
+    <button id="grow">"grow"</button>
+    <button id="shrink">"shrink"</button>
+    <button id="hide">"hide"</button>
+  </main>
+</body>

@@ -1,0 +1,9 @@
+# A row event picks; a picked row changes kind; lists grow and shrink.
+click #pick2
+click #pick3
+click #grow
+click #pick5
+click #shrink
+click #hide
+click #hide
+click #grow

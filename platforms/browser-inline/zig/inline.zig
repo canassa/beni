@@ -2724,7 +2724,37 @@ const Page = struct {
         // handed the dispatcher the block's instance keeps as its `d`.
         if (pg.block) {
             if (pg.in_row != 0) return later(cx, n, "a `For` in a row of a `For`, in markup held as a value");
-            if (p.value_row) return later(cx, n, "a `For` whose rows are markup values, in markup held as a value");
+            // A row whose node is a markup value (§9, amended 2026-12-10;
+            // §8.2, amended 2026-12-11, A2): as below, its blocks handed
+            // the dispatcher the block's instance keeps, and a named row
+            // function one of the block's values.
+            if (p.value_row) {
+                const function: ?m.Name = if (row.kind == .function) function: {
+                    const name = try cx.fresh("row");
+                    try js.constant(blk, name, try pg.val(row.function.?));
+                    break :function name;
+                } else null;
+                pg.in_row += 1;
+                defer pg.in_row -= 1;
+                const st = try js.block();
+                const r = try cx.fresh("row");
+                const value_item = try cx.fresh("item");
+                const position = try cx.fresh("position");
+                const value = if (function) |fname| value: {
+                    var args: [2]m.Expr = .{ try js.name(value_item), try js.name(position) };
+                    break :value try cx.call(try js.name(fname), args[0..row.arity]);
+                } else (try cx.rowValues(st, f.row, value_item, if (row.arity == 2) position else null, captures)).?;
+                try js.expression(st, try js.call(try js.name(try cx.runtime("rowValue")), &.{ try js.name(r), value, try js.member(try js.name(pg.block_inst.?), "d") }));
+                try js.expression(blk, try js.call(try js.name(try cx.runtime("forRows")), &.{
+                    parent,
+                    end,
+                    each,
+                    key,
+                    try js.name(try cx.runtime("emptyRow")),
+                    try js.arrow(&.{ r, value_item, position }, st),
+                }));
+                return each;
+            }
             if (p.branch != null) return later(cx, n, "a `For` whose row is a branch, in markup held as a value");
             if (f.fallback != null) return later(cx, n, "a `For` with a `fallback`, in markup held as a value");
             pg.in_row += 1;
