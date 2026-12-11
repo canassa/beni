@@ -1,0 +1,54 @@
+-- A key whose `update` is `Maybe.withDefault (Maybe.map maybeKey f) model`, Bike Wars' `KeyDown`
+-- (write-sets.md §4.2, amended 2026-12-11). For `Press · Nothing` the write-set pass now decides
+-- `withDefault`'s `Just` alternative false, since `Maybe.map`'s result is `Nothing` under the
+-- key's facts, so the key writes nothing; it was a `*` key of lost precision, which
+-- `browser-inline` refused, class 4. `Press · Just` writes `x`, through the partial application. The
+-- `case` is in `step`, which `update` calls, as Bike Wars' `pureUpdate` is: the fact is decided
+-- when `step`'s summary is instantiated with the key's.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Press (Maybe Int)
+
+
+type alias Model =
+    x : Int
+    y : Int
+
+
+init : ⊤ → Model
+init ⊤ = { x = 0, y = 10 }
+
+
+turn : Model, Int → Model
+turn model k = { model | x = model.x + k }
+
+
+update : Msg, Model → Model
+update msg model = step msg model
+
+
+step : Msg, Model → Model
+step msg model =
+    case msg of
+        Press maybeKey →
+            maybeKey
+                ▷ Maybe.map (turn model _)
+                ▷ Maybe.withDefault model
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p id="x">{String.fromInt model.x}</p>
+        <p id="y">{String.fromInt model.y}</p>
+        <button id="nothing" onClick={Press Nothing}>nothing</button>
+        <button id="one" onClick={Press (Just 1)}>one</button>
+        <button id="five" onClick={Press (Just 5)}>five</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = init, update = update, view = view }

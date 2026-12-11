@@ -1,0 +1,45 @@
+-- A markup `let` that code reads is evaluated once, where it stands, and only in the passes that
+-- write what it reads (browser-inline.md §8.2, amended 2026-12-11, *the review of this slice*).
+-- `count` is put in a list, so it is a markup value. A click that writes `m` does not evaluate it
+-- and logs nothing; a click that writes `n` logs `count` once. It was evaluated in every binding
+-- function and before every handler, so it logged twice at load and at every click. The
+-- transcript is `browser-tea`'s.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = IncM
+    | IncN
+
+
+type alias Model =
+    n : Int
+    m : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncM →
+            { model | m = model.m + 1 }
+
+        IncN →
+            { model | n = model.n + 1 }
+
+
+view : Model → Html Msg
+view model =
+    count = <p>{String.fromInt (Debug.log "count" model.n)}</p>
+    items = [ count ]
+
+    <main>
+        <div id="items">{items}</div>
+        <div id="m">{String.fromInt model.m}</div>
+        <button id="m-inc" onClick={IncM}>m</button>
+        <button id="n-inc" onClick={IncN}>n</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, m = 0 }, update = update, view = view }

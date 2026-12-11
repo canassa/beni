@@ -17977,6 +17977,20 @@ pub const Lowerer = struct {
         const p = st.pos;
         const pc = l.program_now orelse return null;
         const function = (if (pc.update_inline) l.fieldFunction(pc, pc.update) else null) orelse {
+            // An `update` of another module, for a key of several steps:
+            // called with the message the key takes, or the one its fields
+            // make again through constructors of one field
+            // (`browser-inline.md` §8.4, amended 2026-12-11).
+            if (!pc.update_inline) {
+                const message = if (l.directKeys()[key].message) try l.ident(fields[0], p) else try l.rebuiltMessage(key, fields);
+                if (message) |msg| {
+                    const callee = update orelse {
+                        try l.report(.internal, @fromBackingInt(@intCast(pc.inst)), "A markup lowering wrote an arm of `update` without `update`.", .{});
+                        return try l.nullNode(p);
+                    };
+                    return try l.call(callee, &.{ msg, model }, p);
+                }
+            }
             try l.programReport(.update, .not_implemented,
                 \\A limit of the compiler: `browser-inline` writes each key's arm from `update`'s body, and
                 \\this program's `update` is another module's function, whose body this module cannot write
@@ -19825,6 +19839,9 @@ pub const Lowerer = struct {
         if (payload.params_end != payload.params_start) return null;
         const rhs: Inst.Index = @fromBackingInt(@intCast(d.rhs));
         if (l.bir.instTag(rhs) != .markup) return null;
+        // A `let` code reads as a value holds a markup value, evaluated
+        // where it stands (§8.2, amended 2026-12-11).
+        if (st.built.valueLet(def.int())) return null;
         return st.built.rootAt(rhs.int());
     }
 
@@ -20801,6 +20818,7 @@ pub const Lowerer = struct {
             .debug_module = if (l.in.graph.lookup(.core, InternPool.WellKnown.Debug.symbol())) |d| d.int() else null,
             .parameterised_templates = mk.lowering.parameterised_templates,
             .named_markup_lets = mk.lowering.no_markup_values != null,
+            .markup_value_lets = mk.lowering.markup_values,
         }) orelse blk: {
             // A module with no markup of its own may still call a program
             // constructor: the hook runs with an empty tree (§9.4.6, 1.6).

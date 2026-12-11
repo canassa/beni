@@ -1,0 +1,28 @@
+-- A view helper whose result is a markup `let`, called by code (browser-inline.md §8.2, amended
+-- 2026-12-11, *A markup `let` that code reads*, *What stays refused*): the `let` names the
+-- helper's root, entered where a hole calls the helper, and `List.map` calls it as a value.
+-- Class 1, with the text that no longer says the platform has no run-time markup value.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+cell : Int → Html Msg
+cell n =
+    c = <li>{String.fromInt n}</li>
+    c
+
+
+view : Int → Html Msg
+view n =
+    <main>
+        <ul>{List.map (List.range 1 n) cell}</ul>
+        <button onClick={Inc}>inc</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 1, update = λInc n → n + 1, view = view }

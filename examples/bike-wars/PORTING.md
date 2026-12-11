@@ -17,11 +17,11 @@ taken on it. It was written without regard to the ownership rule: every list
 operation is written the way the Elm program writes it. Any later repair is a
 separate commit and is counted separately.
 
-It builds for `browser-tea`: `beni build` in this directory, or
-`tests/corpus/browser/tea/BikeWars`, which plays a game on the page driver's
-virtual frames. It does not build for `browser-direct` yet. That platform
-refuses markup held as a value (every `view` helper that returns `Html`, its
-slice S4) and `Tea.document` (its slice S5).
+It builds for `browser-inline`: `beni build` in this directory, or
+`tests/corpus/browser/inline/BikeWars`, which plays a game on the page
+driver's virtual frames. The sources did not change for it. Until `browser-tea`
+is retired, `tests/corpus/browser/tea/BikeWars` builds the same sources for
+`browser-tea` and plays the same game to the same transcript.
 
 ## Packages ported
 

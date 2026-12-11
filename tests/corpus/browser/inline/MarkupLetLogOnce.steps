@@ -1,0 +1,5 @@
+# Writes m: count is not evaluated.
+click #m-inc
+# Writes n: count is evaluated once.
+click #n-inc
+click #m-inc

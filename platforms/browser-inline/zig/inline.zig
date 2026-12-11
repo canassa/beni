@@ -285,11 +285,15 @@ const RegionAt = union(enum) {
     refused: []const u8,
 };
 
+// The text of a read by code of a name for a markup root — a helper's
+// parameter whose argument is markup, or a helper's `let` that is its
+// result when code calls the helper (`browser-inline.md` §8.2, amended
+// 2026-12-11): markup values exist, and this read is not one yet.
 const no_markup_values =
-    \\A limit of the compiler: `browser-inline` has no run-time markup value yet; it compiles
-    \\markup written in place, and a `let`, a constant or a helper's argument that names markup
-    \\where a hole shows it (`docs/design/browser-inline.md` §8.2; §5, class 1). Show this markup
-    \\in a hole of the `view` or of a helper, or build this program with `--platform=browser-tea`.
+    \\A limit of the compiler: `browser-inline` writes this markup where a hole shows it, and here
+    \\code reads it as a value, which it does not compile yet (`docs/design/browser-inline.md`
+    \\§8.2; §5, class 1). Show this markup in a hole, or bind it to a `let` that code reads, or
+    \\build this program with `--platform=browser-tea`.
 ;
 
 fn module(cx: *m.Context, tree: *const m.Tree) m.Error!void {

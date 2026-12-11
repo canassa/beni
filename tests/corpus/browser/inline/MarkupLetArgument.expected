@@ -1,0 +1,27 @@
+-- load
+<body>
+  <main>
+    <section>
+      <p>"0"</p>
+    </section>
+    <button>"inc"</button>
+  </main>
+</body>
+-- click button
+<body>
+  <main>
+    <section>
+      <p>"1"</p>
+    </section>
+    <button>"inc"</button>
+  </main>
+</body>
+-- click button
+<body>
+  <main>
+    <section>
+      <p>"2"</p>
+    </section>
+    <button>"inc"</button>
+  </main>
+</body>

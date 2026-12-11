@@ -769,6 +769,32 @@ on what it closes over, and the call site has it. A lambda that escapes into a d
 (`Fun` stored in the model, or in a `Cmd`) is `Fresh` where it lands and `value` where it is
 written.
 
+*Amended 2026-12-11 (#2800, #966; slice B5 of `plans/966-port.md`): a fact on an argument chosen
+by control flow.* A tag fact `tag(πᵢ.s) = C` whose argument projects to an `Alt` was dropped,
+as for any shape that is not a `Con`, a `Lit` or a `Same`, so the alternative stayed. That lost
+`Maybe.withDefault (Maybe.map maybeKey f) model` for the key whose message holds `Nothing`:
+`Maybe.map`'s result is an `Alt` of `Just (f k)` under `tag(maybeKey) = Just` and `Nothing`
+under `tag(maybeKey) = Nothing`, so `withDefault`'s `Just` alternative stayed beside its
+`Nothing` one and the key wrote `value ρ`, a `*` key of lost precision that `browser-inline`
+refuses (Bike Wars' `KeyDown · Nothing`). Now such a fact is **read off the alternatives Γ
+leaves** — those whose facts do not contradict Γ (`gammaJoin`) — when every one of them is a
+`Con`: it is false (the alternative dropped) when none of them satisfies it, true when all do,
+and, when exactly one does, it is **replaced by that alternative's own facts**, which hold
+whenever the fact does; otherwise it is dropped as before. The last case is what a summary needs:
+inside `pureUpdate`'s summary, computed before any key, `withDefault`'s `Just` alternative
+then carries `tag(π₀.KeyDown#0) = Just`, which the key's fact `= Nothing` contradicts when the
+summary is instantiated at the program's `update`. All three are sound for the reason §3.1's
+selection is: the value is one of the alternatives whose facts hold, and Γ holds at the call.
+What is substituted under an alternative's facts is now a substitution of its own: `subst`'s memo
+is keyed by the instantiation and the term, and a term the alternative narrowed must not be
+reused where the same term stands outside it (*the review of this slice*: a shared `let` read in
+one arm and in a record field lost the field's write, and the page stayed stale; page
+`browser/inline/WriteSetAltMemo`). The same memo had held terms narrowed by `apply` under an
+arm's facts: Conduit's write-set dump (`writes/Conduit`) now gives nine holes one more read each,
+the tag of the `session` whose `case` chose their arm, and loses none. An explicit `case` on the
+same `Alt` was already exact (`caseOn` matches each alternative under its own facts); the two
+spellings now agree. Page: `browser/inline/WithDefaultOfMap`, which `browser-inline` refused before.
+
 ### 4.3 Recursion: the fixpoint
 
 Summaries are computed over the **call graph** of top-level functions (BIR `refs`, plus the

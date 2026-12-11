@@ -3871,6 +3871,15 @@ fn substGamma(a: *Writes, sub: *const Subst, g: u32) Error!?u32 {
                         const is = a.termWord(v, 1) == f.val;
                         if ((f.kind == .pos) != is) return null;
                     },
+                    // An argument chosen by control flow (write-sets.md
+                    // §4.2, amended 2026-12-11): decided by the alternatives
+                    // the context leaves when each is a `Con`, or replaced by
+                    // the facts of the one alternative that satisfies it.
+                    .alt => switch (try a.altFact(v, f.val, f.kind == .pos, sub.g)) {
+                        .false_ => return null,
+                        .true_, .unknown => {},
+                        .implied => |h| for (0..a.gammaLen(h)) |j| try facts.append(a.gpa, a.gammaFact(h, j)),
+                    },
                     else => {},
                 }
             },
@@ -3878,6 +3887,35 @@ fn substGamma(a: *Writes, sub: *const Subst, g: u32) Error!?u32 {
         }
     }
     return a.gammaAdd(0, facts.items);
+}
+
+/// What the alternatives of `v`, an `Alt`, that context `g` does not
+/// contradict say of the fact "the tag of `v` is `c`" (`pos`) or "is not
+/// `c`" (write-sets.md §4.2, amended 2026-12-11). When each is a `Con`:
+/// false when none satisfies it, true when every one does, and, when one
+/// alone does, the facts of that alternative, which hold whenever the fact
+/// does.
+const AltFact = union(enum) { false_, true_, implied: u32, unknown };
+
+fn altFact(a: *Writes, v: u32, c: u32, pos: bool, g: u32) Allocator.Error!AltFact {
+    var left: u32 = 0;
+    var satisfied: u32 = 0;
+    var last: u32 = 0;
+    for (0..a.altLen(v)) |i| {
+        const it = a.altItem(v, @intCast(i));
+        if ((try a.gammaJoin(g, it.gamma)) == null) continue;
+        if (a.termTag(it.term) != .con) return .unknown;
+        left += 1;
+        if ((a.termWord(it.term, 1) == c) == pos) {
+            satisfied += 1;
+            last = it.gamma;
+        }
+    }
+    if (left == 0) return .unknown;
+    if (satisfied == 0) return .false_;
+    if (satisfied == left) return .true_;
+    if (satisfied == 1) return .{ .implied = last };
+    return .unknown;
 }
 
 fn subst(a: *Writes, sub: *const Subst, t: u32) Error!u32 {
@@ -3998,7 +4036,15 @@ fn substNode(a: *Writes, sub: *const Subst, t: u32) Error!u32 {
                 const g2 = (try a.substGamma(sub, it.gamma)) orelse continue;
                 const joined = (try a.gammaJoin(sub.g, g2)) orelse continue;
                 if (a.ctx.mode == .key) try a.noteSplitGamma(g2, sub.g);
-                const sub2: Subst = .{ .id = sub.id, .fn_id = sub.fn_id, .args = sub.args, .g = joined };
+                // A narrower context is a substitution of its own: what is
+                // substituted under it depends on it (`altFact`, `apply`),
+                // and the memo is keyed by the substitution's id alone
+                // (write-sets.md §4.2, amended 2026-12-11).
+                var sub2: Subst = .{ .id = sub.id, .fn_id = sub.fn_id, .args = sub.args, .g = joined };
+                if (joined != sub.g) {
+                    sub2.id = a.next_inst_id;
+                    a.next_inst_id += 1;
+                }
                 try items.append(a.gpa, .{ .gamma = g2, .term = try a.subst(&sub2, it.term) });
             }
             return a.mkAlt(s2, a.termWord(t, 2) == 1, reads2, items.items);

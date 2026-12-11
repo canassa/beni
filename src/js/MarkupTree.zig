@@ -54,6 +54,15 @@ pub const Input = struct {
     /// is never moved into another root as a value it evaluates
     /// (`browser-inline.md` §8.2, amended 2026-11-23, *A markup value*).
     named_markup_lets: bool = false,
+    /// The lowering has run-time markup values too
+    /// (`Lowering.markup_values`): a `let` whose value is markup written in
+    /// place names its root only when every read of it shows or returns
+    /// that markup — a hole's whole value, the result of a branch's arm or
+    /// of a `let`'s body. A `let` with any other read (an element of a
+    /// list, an argument, a local function's result) is a markup value,
+    /// evaluated once where it stands (`browser-inline.md` §8.2, amended
+    /// 2026-12-11, *A markup `let` that code reads*).
+    markup_value_lets: bool = false,
 };
 
 /// How an `==` or `/=` compares (language.md §11.9, *a selector*).
@@ -195,6 +204,20 @@ pub const Built = struct {
     groupable: []const bool,
     /// The `let`s moved into a root, by `def`, ascending.
     moved_lets: []const MovedLet,
+    /// Ascending: the `let_def`s whose value is markup written in place
+    /// that hold a markup value rather than name their root
+    /// (`Input.markup_value_lets`).
+    value_lets: []const u32 = &.{},
+
+    /// Whether `let_def` `def` holds a markup value rather than naming its
+    /// root (`Input.markup_value_lets`).
+    pub fn valueLet(b: *const Built, def: u32) bool {
+        return std.sort.binarySearch(u32, b.value_lets, def, struct {
+            fn order(key: u32, item: u32) std.math.Order {
+                return std.math.order(key, item);
+            }
+        }.order) != null;
+    }
 
     /// The root a `let_def` was moved into, if any.
     pub fn movedLet(b: *const Built, def: u32) ?u32 {
@@ -263,6 +286,7 @@ pub fn build(arena: Allocator, input: Input) Allocator.Error!?Built {
     try b.sortRows();
     try b.findRoots();
     if (b.root_insts.items.len == 0) return null;
+    try b.findValueLets();
     // A markup root's slot in `roots` is its instruction's rank, fixed
     // before any is built, because a row finds its body's root by it.
     b.roots = try arena.alloc(m.Root, b.root_insts.items.len);
@@ -315,6 +339,7 @@ pub fn build(arena: Allocator, input: Input) Allocator.Error!?Built {
         .root_decls = reads.root_decls,
         .groupable = reads.groupable,
         .moved_lets = reads.moved_lets,
+        .value_lets = b.value_lets.items,
     };
 }
 
@@ -325,6 +350,8 @@ const Builder = struct {
     /// `Bir.extra` is unique in the module.
     by_node: []const Dispatch.Markup = &.{},
     root_insts: std.ArrayList(u32) = .empty,
+    /// `Built.value_lets`.
+    value_lets: std.ArrayList(u32) = .empty,
     /// Per root instruction that is the body of a row compiled in place,
     /// the row: marks it `row_markup`.
     row_bodies: std.ArrayList(u32) = .empty,
@@ -425,6 +452,62 @@ const Builder = struct {
             }
         }
         std.mem.sort(u32, b.root_insts.items, {}, std.sort.asc(u32));
+    }
+
+    /// The `let`s whose value is markup written in place and which code
+    /// reads as a value (`Input.markup_value_lets`): one read whose parent
+    /// is not markup (a hole), a branch (its arm's result) or a `let` (its
+    /// body's result) is enough.
+    fn findValueLets(b: *Builder) !void {
+        if (!b.in.named_markup_lets or !b.in.markup_value_lets) return;
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        for (b.in.live) |index| {
+            const d = bir_.decls[index];
+            if (!d.kind.isValue()) continue;
+            const start = d.inst_start.int();
+            const locals = bir_.declLocals(d);
+            for (locals, 0..) |local, li| {
+                if (local.kind != .let) continue;
+                const def = local.inst.int();
+                if (def < start or def >= d.inst_end.int() or tags[def] != .let_def) continue;
+                const payload = bir_.extraData(@fromBackingInt(@intCast(datas[def].lhs)), Bir.LetDef);
+                if (payload.params_end != payload.params_start) continue;
+                if (tags[datas[def].rhs] != .markup) continue;
+                const parents = try b.parentsOf(index);
+                const valued = for (start..d.inst_end.int()) |i| {
+                    if (tags[i] != .local or datas[i].lhs != li) continue;
+                    // Up through the results of branches and `let` bodies to
+                    // what takes the value: markup (a hole), or nothing (the
+                    // declaration's result) shows it; anything else is code.
+                    var cur: u32 = @intCast(i);
+                    const shown = while (true) {
+                        const at = parents[cur - start];
+                        if (at.inst == none) break true;
+                        switch (tags[at.inst]) {
+                            .markup => break true,
+                            .branch => if (at.pos != 1) break false,
+                            .case => if (at.pos == 0) break false,
+                            .let => if (datas[at.inst].rhs != cur) break false,
+                            else => break false,
+                        }
+                        cur = at.inst;
+                    };
+                    if (!shown) break true;
+                } else false;
+                if (valued) try b.value_lets.append(b.arena, def);
+            }
+        }
+        std.mem.sort(u32, b.value_lets.items, {}, std.sort.asc(u32));
+    }
+
+    fn isValueLet(b: *const Builder, def: u32) bool {
+        return std.sort.binarySearch(u32, b.value_lets.items, def, struct {
+            fn order(key: u32, item: u32) std.math.Order {
+                return std.math.order(key, item);
+            }
+        }.order) != null;
     }
 
     fn rootIndexOf(b: *const Builder, inst: u32) ?u32 {
@@ -1329,7 +1412,9 @@ const Builder = struct {
             if (payload.params_end != payload.params_start) continue;
             const rhs: Inst.Index = @fromBackingInt(@intCast(datas[def].rhs));
             if (tags[rhs.int()] == .lambda) continue;
-            if (b.in.named_markup_lets and tags[rhs.int()] == .markup) continue;
+            // A name for a markup root is never moved; a markup value is,
+            // as any `let` (`findValueLets`).
+            if (b.in.named_markup_lets and tags[rhs.int()] == .markup and !b.isValueLet(def)) continue;
             // Outside the root, and the root within its scope with no
             // function between.
             if (mine.isSet(def - start)) continue;

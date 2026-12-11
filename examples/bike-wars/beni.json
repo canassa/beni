@@ -1,4 +1,4 @@
 {
   "name": "bike-wars",
-  "build": { "platform": "browser-tea", "paths": ["src"], "out": "out" }
+  "build": { "platform": "browser-inline", "paths": ["src"], "out": "out" }
 }
