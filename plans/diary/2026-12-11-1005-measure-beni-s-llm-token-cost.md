@@ -17,13 +17,13 @@
 
 **What I learned**
 
-- beni costs 12 % fewer tokens than Elm on TodoMVC and 26 % fewer on RealWorld. Against
+- beni costs 7 % fewer tokens than Elm on TodoMVC and 26 % fewer on RealWorld. Against
   TypeScript it goes both ways: 0.62× the TypeScript-React TodoMVC, 1.18× the React RealWorld.
   The framework and the architecture move the count more than the language does.
 - The Unicode notation costs 0.7 % more tokens (o200k) to 2.6 % (cl100k, Llama 3) than ASCII.
   `⊤` is the dearest per use (+1.3–1.9 tokens over `()`); `→` costs 0.6 more than `->` with cl100k
   only, but there are 1 565 of them.
-- 132 of Conduit's 150 top-level annotations are optional (8 % of the tokens). The ones that are
+- 138 of Conduit's 150 top-level annotations are optional (8 % of the tokens). The ones that are
   not: a field of an unannotated record parameter in an interpolation or a markup hole, and
   `main`. Deleting an annotation can make a function more general, so it takes `eq` evidence
   instead of using `===` (`Feed.replaceArticle`).
@@ -31,3 +31,9 @@
   which makes exact comment stripping easy.
 - Llama 3's tokenizer gives cl100k's count on any text without the characters it added tokens
   for, so the two columns differ only on beni's Unicode.
+- The adversarial review found that Elm's TodoMVC renders the credits footer in code (the others
+  leave it to the page), which had made beni look 12 % cheaper than Elm instead of 7 %; that the
+  first "no types" TypeScript kept imports only types read; that an error is reported at the use,
+  so putting annotations back by error location also brings back callers' (a pruning pass now
+  removes them); and that a JavaScript comment stripper without regex literals eats `/^#\//`.
+  Each is fixed, and the strippers are now checked against TypeScript's own transpile.
