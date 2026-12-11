@@ -230,8 +230,8 @@ is an instance, and its messages reach its own `update`. Several nodes, `<>…</
 element does, but not on a page that prerenders. Still compiler limitations: a `Show`, a
 component, or a `For` with a fallback, value rows or in a row, in markup held as a value; a markup
 `let` passed to a helper; a helper argument with an effect that several binding functions read; a
-class or style list held as a value or with an empty, repeated or spaced name. Markup `view` reads
-from the model is refused.
+class or style list held as a value or with an empty, repeated or spaced name. Markup held in the
+model is shown as any other value.
 
 Keep the program as it is and report the limitation. Do not change its evaluation to make it
 compile. Only arm values that are proved pure and total are evaluated before their arm is shown.

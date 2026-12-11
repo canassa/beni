@@ -4637,7 +4637,7 @@ const Emitter = struct {
             const prog = &call.program;
             // A set that reads the model is evaluated where the page runs
             // (`browser-inline.md` §3, amended 2026-11-23): its field is not cut.
-            if (prog.subscriptions_inst != Writes.none and prog.subscriptions.class != .model) {
+            if (prog.subscriptions_inst != Writes.none and !runtimeSet(prog)) {
                 const b = e.writes_birs[prog.subscriptions_module];
                 try cuts.append(e.scratch, .{ .module = @fromBackingInt(@intCast(prog.subscriptions_module)), .lo = try Lift.low(b, e.scratch, prog.subscriptions_inst), .hi = prog.subscriptions_inst });
             }
@@ -4930,7 +4930,7 @@ const Emitter = struct {
                 out.commands = commands;
                 out.init_command = try command(e, a, prog.init_command);
                 const subs = prog.subscriptions;
-                switch (subs.class) {
+                if (runtimeSet(prog)) out.subscriptions = .model else switch (subs.class) {
                     .model => out.subscriptions = .model,
                     .unknown => out.subscriptions = .unknown,
                     .no_key => out.subscriptions = .{ .no_key = try where(e, a, subs.decls[subs.bad].module, subs.decls[subs.bad].inst) },
@@ -5446,6 +5446,24 @@ const Emitter = struct {
         if (prog.init_command.class != .none) return true;
         for (prog.keys) |k| if (k.command.class != .none) return true;
         return false;
+    }
+
+    /// Whether the program's subscription set is made where the page runs
+    /// and diffed (`browser-inline.md` §3, amended 2026-11-23): a set that
+    /// reads the model, and, amended 2026-12-10, a fixed set whose values
+    /// the pass cannot hand a key chosen when the program is built — a
+    /// tagger whose key splits on its payload, or a set the pass cannot
+    /// read as `Sub.on` declarations of constant keys. Every message of
+    /// such a set goes through the dispatcher, and the set is made again
+    /// only by a key whose writes conflict with what it reads. Not for an
+    /// application, whose set the pass alone gives its navigation
+    /// subscriptions (§10.3).
+    fn runtimeSet(prog: *const Writes.Program) bool {
+        return switch (prog.subscriptions.class) {
+            .model => true,
+            .limit, .unknown => prog.subscriptions_inst != Writes.none and prog.kind != .application,
+            else => false,
+        };
     }
 
     /// Whether key `k` is the handler of one of the program's

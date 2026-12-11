@@ -17124,6 +17124,41 @@ pub const Lowerer = struct {
 
     /// The message key `key`'s handler was given, as a value: its one
     /// constructor applied to the parameters, or the one parameter.
+    /// Key `key`'s message made again from its leaf's fields `fields`: the
+    /// leaf constructor applied to them, then each constructor of the
+    /// leaf's access around it, outermost last — or null when a step is a
+    /// default one, steps lie side by side, a part of the path is a record,
+    /// a tuple or a constructor of other than one field, or the key takes
+    /// the message itself (`browser-inline.md` §8.7, amended 2026-12-10).
+    fn rebuiltMessage(l: *Lowerer, key: u32, fields: []const JsIr.NameIndex) Allocator.Error!?Node.Index {
+        if (l.directKeys()[key].message) return null;
+        const steps = l.directSteps(key);
+        if (steps.len == 0) return null;
+        const leaf = steps[steps.len - 1];
+        if (!leaf.named) return null;
+        for (steps) |s| {
+            if (!s.named or s.access.len > leaf.access.len) return null;
+            for (s.access, leaf.access[0..s.access.len]) |a, b| if (!std.meta.eql(a, b)) return null;
+        }
+        const p = l.mk.?.pos;
+        const leaf_rt = l.directCtor(leaf.ctor) orelse return null;
+        const args = try l.scratch.alloc(Node.Index, fields.len);
+        for (args, fields) |*x, f| x.* = try l.ident(f, p);
+        var value = try l.ctorValue(leaf_rt[0], leaf_rt[1], args, p);
+        var i = leaf.access.len;
+        while (i > 0) {
+            i -= 1;
+            const a = switch (leaf.access[i]) {
+                .ctor => |c| c,
+                else => return null,
+            };
+            if (a.field != 0 or (l.directArity(a.ctor) orelse return null) != 1) return null;
+            const rt = l.directCtor(a.ctor) orelse return null;
+            value = try l.ctorValue(rt[0], rt[1], &.{value}, p);
+        }
+        return value;
+    }
+
     fn keyMessage(l: *Lowerer, key: u32, params: []const Node.Index, p: u32) !Node.Index {
         const steps = l.directSteps(key);
         if (steps.len == 1 and steps[0].named) {
@@ -17929,6 +17964,27 @@ pub const Lowerer = struct {
             );
             return null;
         };
+        // An `update` whose first parameter is a pattern — `λ(Got v) _ → …` —
+        // for a key whose message its fields make again, through
+        // constructors of one field: that message, bound to the pattern
+        // (`browser-inline.md` §8.7, amended 2026-12-10).
+        if (function.params.len == 2 and l.bir.instTag(function.params[0]) != .pat_var) {
+            if (try l.rebuiltMessage(key, fields)) |message| {
+                var stmts: StmtList = .empty;
+                const depth = l.case_depth;
+                l.case_depth = 0;
+                defer l.case_depth = depth;
+                const outer = l.enterFunction(false);
+                defer l.leaveFunction(outer);
+                const saved = try l.enterDecl(function.decl);
+                defer l.leaveDecl(saved);
+                try l.bindParam(&stmts, function.params[1], model);
+                try l.bindParam(&stmts, function.params[0], message);
+                const value = try l.expr(&stmts, function.body);
+                try st.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items);
+                return value;
+            }
+        }
         if (function.params.len != 2 or l.bir.instTag(function.params[0]) != .pat_var) {
             try l.programReport(.update, .not_implemented, "A limit of the compiler: `browser-inline` writes a key's arm from an `update` of two parameters whose first is a name.");
             return null;

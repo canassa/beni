@@ -2871,6 +2871,8 @@ tests/corpus/browser/inline/HttpResults.beni HttpResults 64:5 #0 :: entry HttpRe
 tests/corpus/browser/tea/HttpTrack.beni HttpTrack 168:5 #0 :: entry HttpTrack.update model.lines :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/HttpTrack.beni HttpTrack 168:5 #0 :: entry HttpTrack.update model.lines :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/HttpTrackInit.beni HttpTrackInit 109:5 #0 :: entry HttpTrackInit.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/HttpTrackInit.beni HttpTrackInit 113:5 #0 :: entry HttpTrackInit.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TaggerWraps.beni TaggerWraps 52:5 #0 :: entry TaggerWraps.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/KeyEvents.beni KeyEvents 71:5 #0 :: entry KeyEvents.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/KeyOrder.beni KeyOrder 66:5 #0 :: entry KeyOrder.update model.seen :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/KeySubscription.beni KeySubscription 73:5 #0 :: entry KeySubscription.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
@@ -2952,7 +2954,9 @@ tests/corpus/browser/inline/TodoMVC.beni TodoMVC 370:5 #0 :: entry TodoMVC.updat
 tests/corpus/browser/inline/TodoRouting.beni TodoRouting 255:5 #0 :: entry TodoRouting.update model.todos :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TypedInput.beni TypedInput 39:8 #0 :: entry TypedInput.update model.seen :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/TypedKeys Main 123:5 #0 :: entry Main.update model.heard :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/TypedKeys Main 127:5 #0 :: entry Main.update model.heard :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/UrlAddress.beni UrlAddress 105:5 #0 :: entry <update> model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/UrlAddress.beni UrlAddress 109:5 #0 :: entry <update> model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/ValueCommands.beni ValueCommands 98:5 #0 :: entry ValueCommands.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/ValueCommands.beni ValueCommands 98:5 #0 :: entry ValueCommands.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/ValuePath Main 143:5 #0 :: entry Main.update model.root#Tree.1 :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
@@ -4326,6 +4330,7 @@ tests/corpus/ownership/ParamLeafByNode.beni [node] ParamLeafByNode 27:10 #0 :: P
 #
 # v1-entry: 1
 tests/corpus/browser/tea/SendStatements.beni SendStatements 59:8 #0 :: entry SendStatements.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/SendStatements.beni SendStatements 64:8 #0 :: entry SendStatements.update model :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 #
 # v1-other: 6
 tests/corpus/check/good/RequirementBelowDepth512.beni RequirementBelowDepth512 40:12 #0 :: RequirementBelowDepth512.w5 x :: accepted :: absent  a demand v1 makes and v2 does not: v2 judges the write at its own position (§2.11)

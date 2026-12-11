@@ -268,15 +268,6 @@ const RegionAt = union(enum) {
     refused: []const u8,
 };
 
-/// The class-3 refusal of markup the `view` reads from the model (§8.7; §8.2,
-/// amended 2026-12-10).
-const model_markup =
-    \\This markup is held in the model, and `browser-inline` keeps markup out of the
-    \\model: the model holds the data a page shows, and `view` makes the markup from it
-    \\(`docs/design/browser-inline.md` §8.7; §5, class 3). Keep in the model the data the markup
-    \\shows, and write the markup in `view` or in a function `view` calls.
-;
-
 const no_markup_values =
     \\A limit of the compiler: `browser-inline` has no run-time markup value yet; it compiles
     \\markup written in place, and a `let`, a constant or a helper's argument that names markup
@@ -451,8 +442,6 @@ fn program(cx: *m.Context, tree: *const m.Tree, p: *const m.Program) m.Error!m.E
 /// prerenders it stays refused, with `prerendered`.
 fn valueView(cx: *m.Context, tree: *const m.Tree, p: *const m.Program, prerendered: []const u8) m.Error!m.Expr {
     if (cx.build.prerender != .none) return cx.programReport(.view, .not_implemented, prerendered);
-    // Markup the `view` returns from its model stays §8.7's language rule.
-    if (cx.programViewModel()) return cx.programReport(.view, .not_implemented, model_markup);
     var page: Page = .{ .cx = cx, .tree = tree, .p = p, .index = undefined, .rootless = true, .value_view = true };
     try page.ctxs.append(cx.arena, .{ .parent = null, .node = .none, .arm = 0, .root = undefined });
     const facts = cx.programHole(.{ .node = .none });
@@ -1583,7 +1572,6 @@ const RowBuild = struct {
     fn branchRow(pg: *Page, n: m.Node.Index, br: m.Program.Branch, scope: parser.Scope) m.Error!*const RowPlan {
         const cx = pg.cx;
         const tree = pg.tree;
-        if (br.selector_effect) return later(cx, n, "a branch whose choice of arm may have an effect, which `browser-tea` evaluates at every render,");
         const arms = try pg.a().alloc(?RegionUse.Arm, br.arms.len);
         var events = false;
         var stateful = false;
@@ -1995,7 +1983,6 @@ const RowBuild = struct {
         }
         defer if (helper) cx.programInlineLeave();
         if (b.under_control != 0) return later(cx, n, "a branch inside a control whose value changes");
-        if (br.selector_effect) return later(cx, n, "a branch whose choice of arm may have an effect, which `browser-tea` evaluates at every render,");
         // Before the element after it, at its element's end, or before an
         // empty comment of its own when anything else follows it (§9,
         // amended 2026-11-24).
@@ -3902,6 +3889,11 @@ const Page = struct {
         const br = cx.programBranch(n) orelse return pg.valueHole(n, pg.valueOuter(n, ctx), where);
         if (inPlaceRoot(br) == null) return pg.valueHole(n, pg.valueOuter(n, ctx), where);
         if (br.arms.len < 2) return pg.region(n, br, ctx, where, scope, known_facts);
+        // A choice that may have an effect other than `Debug`'s is a region's:
+        // one evaluation of it chooses the arm, where each eager `when` would
+        // choose again (§8.2, amended 2026-12-10, #2681). One whose only
+        // effect is `Debug`'s stays eager: its log lines differ in number.
+        if (br.selector_effect and (if (n == .none) br.effect else tree.everyRender(tree.hole(n).value))) return pg.region(n, br, ctx, where, scope, known_facts);
         // Each arm one element written in place, or `<></>`: one eager
         // `when` per element arm (§8.2, D-b; a `case`, amended 2026-10-19).
         var shown: std.ArrayList(u32) = .empty;
@@ -4000,10 +3992,8 @@ const Page = struct {
         while (c) |i| : (c = pg.ctxs.items[i].parent) {
             if (i != 0 and pg.ctxs.items[i].kind == .arm) return later(cx, n, "markup held as a value inside an `if` or a `case` written eagerly");
         }
-        // Markup held in the model stays a language rule (§8.7, class 3; the
-        // owner's decision for #966): a hole of the `view` that reads it
-        // from the model is refused.
-        if (ctx == 0 and !pg.rootless and pg.tree.kind(n) == .hole and cx.programModelValue(pg.ctxs.items[0].root, pg.tree.hole(n).value)) return cx.notImplemented(n, model_markup);
+        // Markup held in the model is a value like any other (§8.2, amended
+        // 2026-12-10, #2870): no rule refuses it.
         const facts = try pg.known(n, cx.programHole(.{ .node = n }));
         try pg.values.append(pg.a(), .{
             .node = n,
@@ -4078,7 +4068,6 @@ const Page = struct {
         // own around the region (§8.4, amended 2026-11-23).
         if (!pg.bareChain(ctx)) return pg.regionLater(n, "a branch whose arms read what it binds, inside an `if` or a `case` written eagerly or a helper's markup");
         if (cx.build.prerender != .none) return pg.regionLater(n, "a branch whose arms read what it binds, or a `view` whose body is an `if` or a `case`, on a page that prerenders");
-        if (br.selector_effect) return pg.regionLater(n, "a branch whose choice of arm may have an effect, which `browser-tea` evaluates at every render,");
         const arms = try pg.a().alloc(?RegionUse.Arm, br.arms.len);
         var any = false;
         for (br.arms, arms, 0..) |arm, *out, k| {
@@ -5404,6 +5393,18 @@ const Page = struct {
         return js.arrow(&.{route}, body);
     }
 
+    /// An `update` computed when the page runs has no arm to write (§8.7,
+    /// class 3); reported before any command of it, which the pass cannot
+    /// read either.
+    fn refuseComputed(pg: *Page) m.Error!void {
+        return pg.cx.programReport(.update, .program_shape,
+            \\This program's `update` is a value computed when the page runs, so `browser-inline`
+            \\cannot write each message's arm into the handler of its key: a handler is the arm itself,
+            \\with no message made (`docs/design/browser-inline.md` §8.7; §5, class 3). Name a function
+            \\of the program's modules as `update`, or write a lambda whose body chooses the arm.
+        );
+    }
+
     /// What a key's handler is refused by (§8.7): an `update` computed when
     /// the page runs has no arm to write (class 3); a `*` key, by its kind
     /// (§5, the owner, 2026-10-17) — lost precision is a limit of the
@@ -5412,12 +5413,7 @@ const Page = struct {
     /// written exactly and accepted, every binding called.
     fn refuseKey(pg: *Page, key: m.Program.Key) m.Error!void {
         const cx = pg.cx;
-        if (pg.p.update == .computed) return cx.programReport(.update, .program_shape,
-            \\This program's `update` is a value computed when the page runs, so `browser-inline`
-            \\cannot write each message's arm into the handler of its key: a handler is the arm itself,
-            \\with no message made (`docs/design/browser-inline.md` §8.7; §5, class 3). Name a function
-            \\of the program's modules as `update`, or write a lambda whose body chooses the arm.
-        );
+        if (pg.p.update == .computed) return pg.refuseComputed();
         // A key the depth limit or the rounds of a recursive function cut
         // (`Program.Key.cap`): what it writes below the cut is not known
         // (§8.7, class 4) until the pass folds paths precisely (#286).
@@ -5523,6 +5519,9 @@ const Page = struct {
     /// may suspend also runs; one the pass could not read is refused.
     fn command(pg: *Page, key: ?u32) m.Error!bool {
         const cx = pg.cx;
+        // An `update` computed when the page runs gives the pass no command to
+        // read: its class-3 refusal names the cause (§8.7).
+        if (pg.p.update == .computed) try pg.refuseComputed();
         switch (cx.programCommand(key)) {
             .none => return false,
             .runs, .suspends => return true,
@@ -5761,6 +5760,15 @@ const Page = struct {
         return pg.cx.js.array(args.items);
     }
 
+    /// Whether write `w` evaluates a value that may have an effect other
+    /// than `Debug`'s, which every message evaluates (`Tree.everyRender`).
+    fn writeEveryRender(pg: *Page, w: Write) m.Error!bool {
+        var reads: std.ArrayList(m.Value.Index) = .empty;
+        try pg.writeReads(w, &reads);
+        for (reads.items) |v| if (pg.tree.everyRender(v)) return true;
+        return false;
+    }
+
     fn writeReads(pg: *Page, w: Write, out: *std.ArrayList(m.Value.Index)) m.Error!void {
         switch (w.what) {
             .text => |parts| for (parts) |part| switch (part) {
@@ -5936,7 +5944,11 @@ const Page = struct {
         for (pg.writes.items, 0..) |w, i| {
             // A branch region is a binding function alone (§8.2, amended
             // 2026-11-23): it evaluates its branch once and writes its arm.
-            if (w.what == .region or w.what == .value) {
+            // So is a write of a value that may have an effect other than
+            // `Debug`'s (§8.2, *Evaluation order*, amended 2026-12-10, #2858):
+            // joined to an earlier function of its read sets, it would be
+            // evaluated before an effect written between the two.
+            if (w.what == .region or w.what == .value or try pg.writeEveryRender(w)) {
                 try pg.functions.append(pg.a(), .{ .groups = w.groups });
                 try pg.functions.items[pg.functions.items.len - 1].writes.append(pg.a(), @intCast(i));
                 continue;
@@ -6902,6 +6914,13 @@ const Page = struct {
         const kind: ?[]const u8 = if (std.mem.eql(u8, dom, "click")) null else dom;
         const v = switch (ev.item.value.kind) {
             .dynamic => ev.item.value.dynamic.?,
+            // A message written as a literal — a program whose message type
+            // is `Int`, `String` or `Bool` — is the value it sends, which
+            // the dispatcher takes, as in a block (§8.3, amended 2026-12-10).
+            .constant => {
+                const blk = try js.block();
+                return .{ .node = ev.node, .target = ev.target, .blk = blk, .event = null, .read = null, .key = null, .args = &.{}, .message = try constantValue(pg, ev.item.value.constant), .kind = kind, .flags = facts };
+            },
             else => return limit(cx, ev.node, "this event's handler is a message written as a literal, which `browser-inline` cannot route to a key"),
         };
         const blk = try js.block();

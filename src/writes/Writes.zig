@@ -3252,6 +3252,51 @@ fn leafOf(keys: []const Key, c: u32) union(enum) { key: u32, deeper, none } {
     return .none;
 }
 
+/// The number of fields of the model's type by `view`'s annotation — its
+/// one parameter, a record's fields or 0 for any other type — or null when
+/// `view` is not a function of the program's with an annotation
+/// (`browser-inline.md` §8.7, amended 2026-12-10). Read only for the count:
+/// `model_type` stays `update`'s, which the rest of the pass reads.
+fn viewModelFields(a: *Writes, fs: Fields) Allocator.Error!?u32 {
+    const vi = fs.view orelse return null;
+    const t = a.valueTarget(fs.m, vi) orelse return null;
+    const b = a.bir(t.m);
+    const ann = b.decls[t.d].annotation.unwrap() orelse return null;
+    if (b.instTag(ann) != .type_fn) return null;
+    const ps = b.extraSlice(b.subRange(@fromBackingInt(b.instData(ann).lhs)), Inst.Index);
+    if (ps.len != 1) return null;
+    const saved = a.model_type;
+    defer a.model_type = saved;
+    a.model_type = .{ .m = t.m, .inst = ps[0].int(), .env = &.{} };
+    return if (try a.fieldsAt(rho_path)) |model_fields| @intCast(model_fields.len) else 0;
+}
+
+/// Whether `init`, a lambda of `⊤` written in the program record, makes
+/// its model — the first of the pair for a program with commands — with a
+/// call of a `Basics` function whose annotation answers `number` (`a + b`,
+/// `negate n`, `max a b`), after any `let`s: the model is a number, one
+/// value (`browser-inline.md` §8.7, amended 2026-12-10). Read from the
+/// source, as the annotations are.
+fn initNumber(a: *Writes, fs: Fields, kind: ProgramKind) bool {
+    const b = a.bir(fs.m);
+    var at = a.unitLambdaBody(fs.m, fs.init orelse return false) orelse return false;
+    while (b.instTag(at) == .let) at = @fromBackingInt(b.instData(at).rhs);
+    if (kind.commands()) {
+        if (b.instTag(at) != .tuple) return false;
+        const parts = b.extraSlice(Bir.inlineRange(b.instData(at)), Inst.Index);
+        if (parts.len != 2) return false;
+        at = parts[0];
+    }
+    if (b.instTag(at) != .call) return false;
+    const target = a.valueTarget(fs.m, @fromBackingInt(b.instData(at).lhs)) orelse return false;
+    if (a.in.packages[target.m] != .core or !std.mem.eql(u8, a.in.module_names[target.m], "Basics")) return false;
+    const tb = a.bir(target.m);
+    const ann = tb.decls[target.d].annotation.unwrap() orelse return false;
+    if (tb.instTag(ann) != .type_fn) return false;
+    const result: Inst.Index = @fromBackingInt(tb.instData(ann).rhs);
+    if (tb.instTag(result) != .type_var) return false;
+    return std.mem.eql(u8, a.in.interner.slice(tb.symbol(@fromBackingInt(tb.instData(result).lhs))), "number");
+}
 fn samePrefix(x: []const KeyStep, y: []const KeyStep) bool {
     if (x.len != y.len) return false;
     for (x, y) |p, q| if (p.path != q.path or p.ctor != q.ctor) return false;
@@ -6397,10 +6442,14 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
         // guess: `browser-inline.md` §5).
         prog.model_fields = if (a.model_type != null)
             (if (try a.fieldsAt(rho_path)) |model_fields| @intCast(model_fields.len) else 0)
+        else if (try a.viewModelFields(fs)) |n|
+            n
         else switch (a.termTag(init_model)) {
             .rec => if (a.termWord(init_model, 1) == none and a.termWord(init_model, 2) == 0) (a.termLen(init_model) - 3) / 2 else none,
-            .lit, .con => 0,
-            else => none,
+            // *Amended 2026-12-10 (`browser-inline.md` §8.7):* a list, and a
+            // number `Basics` computes, are one value too.
+            .lit, .con, .lst, .lst_lit => 0,
+            else => if (a.initNumber(fs, kind)) 0 else none,
         };
     }
     // Subscription values include the captures of their taggers.

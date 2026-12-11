@@ -1,0 +1,47 @@
+-- Values that may have an effect are evaluated in source order (language.md
+-- §6, *Evaluation order*; browser-inline.md §8.2, amended 2026-12-10, #2858,
+-- the owner's decision): at the mount and in each message's pass, whatever
+-- read sets they are grouped by. `first` and `third` read nothing of the
+-- model, `second` reads `o`, `fourth` reads `n`, and the `if` hole's arm
+-- draws between `second` and `third`; each logs its draw. Before, the
+-- values of one read set were evaluated together, so `third` drew before
+-- `second`.
+import Html exposing (Html)
+import Random
+import Tea
+
+
+type Msg
+    = Other
+
+
+type alias Model =
+    n : Int
+    o : Int
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Other →
+            { m | o = m.o + 1 }
+
+
+draw : String, Int → Int
+draw name k = Debug.log name (k + Random.value (Random.int 1 1000))
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button id="other" onClick={Other}>other</button>
+        <p id="a">{draw "first" 0}</p>
+        <p id="b">{draw "second" m.o}</p>
+        {if m.n > 100 then <b>x</b> else <i id="arm">{draw "arm" 0}</i>}
+        <p id="c">{draw "third" 0}</p>
+        <p id="d">{draw "fourth" m.n}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, o = 0 }, update = update, view = view }

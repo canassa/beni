@@ -1282,6 +1282,33 @@ pub const Builder = struct {
             for (nodes.items) |node| try out.append(b.scratch, .{ .node = node });
         }
         try b.listEdges(m, bir, bir.decls[decl], &out);
+        // The suspendable bodies the piece's own code may take (#2682): a
+        // site in it that takes a callee's suspendable body writes that
+        // body's name, which the instruction stream does not hold, and so
+        // does evidence handed at a site that takes one. Kept whether or not
+        // the piece is written in its suspendable form, which only lowering
+        // decides: an edge too many costs bytes, never a program.
+        const dispatch_ = b.in.dispatchOf(m);
+        var protocol = false;
+        for (dispatch_.effectsIn(lo, hi + 1)) |s| {
+            if (s.own != .no) protocol = true;
+            if (s.body == .no) continue;
+            if (b.bodyTarget(m, s.inst)) |node| try out.append(b.scratch, .{ .node = node });
+        }
+        var twins: std.ArrayList(TwinEdge) = .empty;
+        for (dispatch_.sitesIn(lo, hi + 1)) |site| {
+            const choice = dispatch_.evidenceChoice(bir, site.inst);
+            if (choice == .no) continue;
+            try b.evidenceTwins(m, dispatch_.argsAt(site.evidence), decl, .yes, 0, &out, &twins);
+        }
+        if (protocol) if (b.in.graph.lookup(.core, InternPool.WellKnown.Task.symbol())) |task| {
+            const task_bir = b.in.birOf(task);
+            for (task_bir.decls, 0..) |td, i| {
+                const name = task_bir.symbol(td.name);
+                if (name != InternPool.WellKnown.andThen.symbol() and name != InternPool.WellKnown.isWaiting.symbol()) continue;
+                try out.append(b.scratch, .{ .node = .{ .module = task, .kind = .decl, .index = @intCast(i) } });
+            }
+        };
         return out.items;
     }
 
