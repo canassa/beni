@@ -1,0 +1,5 @@
+# The record form of run/KnownFnAnswerOtherEntryLive: a holder hands the function it runs a function that answers one new record at two entries that are not above or below each other (a pair it knows or is handed beside the function, a record of two fields, a Maybe beside the record), the function sends one entry to a Deferred and answers the other, and the caller updates a field of the holder's answer: each update is refused (ownership-v3-kernel.md §6 rule 2, *One cell, wherever that answer holds it*; #2892).
+77:22 record_still_used update
+87:22 record_still_used update
+93:22 record_still_used update
+99:22 record_still_used update

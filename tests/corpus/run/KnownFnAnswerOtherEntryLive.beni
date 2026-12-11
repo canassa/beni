@@ -1,0 +1,430 @@
+-- The live twin of `KnownFnAnswerOtherEntry`: a holder hands the function it
+-- runs, at a function parameter `k`, a function that answers one new list at
+-- two entries of its answer that are not above or below each other (a pair
+-- `( l, l )`, a record `{ a = l, b = l }`, `( Just l, l )`, a `Ref` of `l`
+-- beside `l`, a `Dict` of `l` beside `l`, `( ( l, 1 ), l )`, a constructor
+-- `P l l`, a record beside the list in its field), one the holder knows (or
+-- a join of two it knows), or one the caller hands beside the function, to
+-- a holder generic in both, or one that stores the answer in a cell. The
+-- function lets what `k` answers at one entry escape (a
+-- `Queue`, a top-level `Queue` or `Deferred`, a `Deferred`, a `Ref` it
+-- captured, a `Ref` the holder hands it, a top-level `Ref`, a fiber) and
+-- answers the other entry, which is the same list. The caller pushes the
+-- holder's answer and then reads what escaped: each push is refused
+-- (ownership-v3-kernel.md §6 rule 2, *One cell, wherever that answer holds
+-- it*; #2892).
+import Deferred exposing (Deferred)
+import Dict exposing (Dict)
+import Duration
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+gq : Queue (List Int)
+gq = Queue.unbounded ⊤
+
+
+gd : Deferred (List Int)
+gd = Deferred.make ⊤
+
+
+gr : Ref (List Int)
+gr = Ref.make []
+
+
+polled : ⊤ → String
+polled _ = ints (Maybe.withDefault (Queue.poll gq) [])
+
+
+type alias Two =
+    a : List Int
+    b : List Int
+
+
+type alias MaybeTwo =
+    a : Maybe (List Int)
+    b : List Int
+
+
+mk2 : ⊤ → List Int × List Int
+mk2 _ =
+    l = [ 5, 5 ]
+    ( l, l )
+
+
+mkR : ⊤ → Two
+mkR _ =
+    l = [ 6, 6 ]
+    { a = l, b = l }
+
+
+mkM : ⊤ → Maybe (List Int) × List Int
+mkM _ =
+    l = [ 4, 4 ]
+    ( Just l, l )
+
+
+mkC : ⊤ → Ref (List Int) × List Int
+mkC _ =
+    l = [ 3, 3 ]
+    ( Ref.make l, l )
+
+
+mkD : ⊤ → Dict Int (List Int) × List Int
+mkD _ =
+    l = [ 2, 2 ]
+    ( Dict.singleton 1 l, l )
+
+
+mkN : ⊤ → (List Int × Int) × List Int
+mkN _ =
+    l = [ 1, 1 ]
+    ( ( l, 1 ), l )
+
+
+mkRM : ⊤ → MaybeTwo
+mkRM _ =
+    l = [ 8, 8 ]
+    { a = Just l, b = l }
+
+
+runT : ((⊤ → List Int × List Int), ⊤ → List Int) → List Int
+runT f = f mk2 ⊤
+
+
+runUp : ((⊤ → List Int × List Int), ⊤ → List Int) → List Int
+runUp f = runT f
+
+
+applyT : ((⊤ → List Int × List Int), ⊤ → List Int), (⊤ → List Int × List Int) → List Int
+applyT f k = f k ⊤
+
+
+applyG : ((⊤ → a × a), ⊤ → a), (⊤ → a × a) → a
+applyG f k = f k ⊤
+
+
+runRec : ((⊤ → Two), ⊤ → List Int) → List Int
+runRec f = f mkR ⊤
+
+
+runM : ((⊤ → Maybe (List Int) × List Int), ⊤ → List Int) → List Int
+runM f = f mkM ⊤
+
+
+runC : ((⊤ → Ref (List Int) × List Int), ⊤ → List Int) → List Int
+runC f = f mkC ⊤
+
+
+runD : ((⊤ → Dict Int (List Int) × List Int), ⊤ → List Int) → List Int
+runD f = f mkD ⊤
+
+
+runN : ((⊤ → (List Int × Int) × List Int), ⊤ → List Int) → List Int
+runN f = f mkN ⊤
+
+
+runRM : ((⊤ → MaybeTwo), ⊤ → List Int) → List Int
+runRM f = f mkRM ⊤
+
+
+runRef : ((⊤ → List Int × List Int), Ref (List Int), ⊤ → List Int), Ref (List Int) → List Int
+runRef f r = f mk2 r ⊤
+
+
+cbT : (⊤ → List Int × List Int), ⊤ → List Int
+cbT k u =
+    ( x, y ) = k u
+    _ = Queue.offer gq x
+    y
+
+
+type alias Bag =
+    items : List Int
+
+
+type P
+    = P (List Int) (List Int)
+
+
+mkP : ⊤ → P
+mkP _ =
+    l = [ 9, 9 ]
+    P l l
+
+
+mkI : ⊤ → Bag × List Int
+mkI _ =
+    r = { items = [ 1 ] }
+    ( r, r.items )
+
+
+mk2b : ⊤ → List Int × List Int
+mk2b _ = ( [ 1 ], [ 2 ] )
+
+
+gb : Queue Bag
+gb = Queue.unbounded ⊤
+
+
+runP : ((⊤ → P), ⊤ → List Int) → List Int
+runP f = f mkP ⊤
+
+
+runI : ((⊤ → Bag × List Int), ⊤ → List Int) → List Int
+runI f = f mkI ⊤
+
+
+runJ : Bool, ((⊤ → List Int × List Int), ⊤ → List Int) → List Int
+runJ b f = f (if b then mk2 else mk2b) ⊤
+
+
+runV : ((⊤ → a), ⊤ → b), (⊤ → a) → b
+runV f k = f k ⊤
+
+
+runSt : ((⊤ → List Int × List Int), ⊤ → List Int), Ref (List Int) → ⊤
+runSt f r = Ref.set r (f mk2 ⊤)
+
+
+main : Program
+main = Io.run λ⊤ →
+    -- A top-level callback, the holder's own known function.
+    w1 = List.push (runT cbT) 7
+    s1 = [ ints w1, polled ⊤ ]
+    -- A lambda, through a holder above.
+    w2 =
+        List.push
+            (runUp λk u →
+                ( x, y ) = k u
+                _ = Queue.offer gq y
+                x
+            )
+            7
+    s2 = [ ints w2, polled ⊤ ]
+    -- The function handed beside the callback, and a generic holder.
+    w3 = List.push (applyT cbT mk2) 7
+    s3 = [ ints w3, polled ⊤ ]
+    w4 = List.push (applyG cbT mk2) 7
+    s4 = [ ints w4, polled ⊤ ]
+    -- A record of one list at two fields.
+    w5 =
+        List.push
+            (runRec λk u →
+                r = k u
+                _ = Queue.offer gq r.a
+                r.b
+            )
+            7
+    s5 = [ ints w5, polled ⊤ ]
+    -- A Deferred, a top-level Deferred.
+    d = Deferred.make ⊤
+    w6 =
+        List.push
+            (runT λk u →
+                ( x, y ) = k u
+                _ = Deferred.complete d x
+                y
+            )
+            7
+    s6 = [ ints w6, ints (Deferred.wait d) ]
+    w7 =
+        List.push
+            (runT λk u →
+                ( x, y ) = k u
+                _ = Deferred.complete gd x
+                y
+            )
+            7
+    s7 = [ ints w7, ints (Deferred.wait gd) ]
+    -- A Ref it captured, a Ref the holder hands it, a top-level Ref.
+    rr = Ref.make []
+    w8 =
+        List.push
+            (runT λk u →
+                ( x, y ) = k u
+                Ref.set rr x
+                y
+            )
+            7
+    s8 = [ ints w8, ints (Ref.get rr) ]
+    rp = Ref.make []
+    w9 =
+        List.push
+            (runRef
+                (λk r u →
+                    ( x, y ) = k u
+                    Ref.set r x
+                    y
+                )
+                rp
+            )
+            7
+    s9 = [ ints w9, ints (Ref.get rp) ]
+    w10 =
+        List.push
+            (runT λk u →
+                ( x, y ) = k u
+                Ref.set gr x
+                y
+            )
+            7
+    s10 = [ ints w10, ints (Ref.get gr) ]
+    -- A Maybe beside the list, either way round.
+    w11 =
+        List.push
+            (runM λk u →
+                ( mx, y ) = k u
+                _ = Queue.offer gq (Maybe.withDefault mx [])
+                y
+            )
+            7
+    s11 = [ ints w11, polled ⊤ ]
+    w12 =
+        List.push
+            (runM λk u →
+                ( mx, y ) = k u
+                _ = Queue.offer gq y
+                Maybe.withDefault mx []
+            )
+            7
+    s12 = [ ints w12, polled ⊤ ]
+    -- A cell beside its contents, either way round.
+    w13 =
+        List.push
+            (runC λk u →
+                ( c, y ) = k u
+                _ = Queue.offer gq y
+                Ref.get c
+            )
+            7
+    s13 = [ ints w13, polled ⊤ ]
+    w14 =
+        List.push
+            (runC λk u →
+                ( c, y ) = k u
+                _ = Queue.offer gq (Ref.get c)
+                y
+            )
+            7
+    s14 = [ ints w14, polled ⊤ ]
+    -- A Dict beside the list, a nested pair, a record of a Maybe.
+    w15 =
+        List.push
+            (runD λk u →
+                ( dd, y ) = k u
+                _ = Queue.offer gq (Maybe.withDefault (Dict.get dd 1) [])
+                y
+            )
+            7
+    s15 = [ ints w15, polled ⊤ ]
+    w16 =
+        List.push
+            (runN λk u →
+                ( ( x, _ ), y ) = k u
+                _ = Queue.offer gq x
+                y
+            )
+            7
+    s16 = [ ints w16, polled ⊤ ]
+    w17 =
+        List.push
+            (runRM λk u →
+                r = k u
+                _ = Queue.offer gq r.b
+                Maybe.withDefault r.a []
+            )
+            7
+    s17 = [ ints w17, polled ⊤ ]
+    -- A fiber that reads the other entry later.
+    out = Ref.make ""
+    w18 =
+        List.push
+            (runT λk u →
+                ( x, y ) = k u
+                _ = Task.spawn λ⊤ →
+                    Task.yieldNow ⊤
+                    Ref.set out (ints x)
+                y
+            )
+            7
+    Task.sleep (Duration.millis 5)
+    s18 = [ ints w18, Ref.get out ]
+    -- A constructor of two lists, a record beside its field's list, a
+    -- join of two known functions, a holder generic in both, and a holder
+    -- that stores the callback's answer in a cell.
+    w19 =
+        List.push
+            (runP λk u →
+                case k u of
+                    P x y →
+                        _ = Queue.offer gq x
+                        y
+            )
+            7
+    s19 = [ ints w19, polled ⊤ ]
+    w20 =
+        List.push
+            (runI λk u →
+                ( b, y ) = k u
+                _ = Queue.offer gb b
+                y
+            )
+            7
+    s20 = [ ints w20, ints (Maybe.withDefault (Queue.poll gb) { items = [] }).items ]
+    w21 =
+        List.push
+            (runJ True λk u →
+                ( x, y ) = k u
+                _ = Queue.offer gq x
+                y
+            )
+            7
+    s21 = [ ints w21, polled ⊤ ]
+    w22 = List.push (runV cbT mk2) 7
+    s22 = [ ints w22, polled ⊤ ]
+    rs = Ref.make []
+    runSt
+        (λk u →
+            ( x, y ) = k u
+            _ = Queue.offer gq x
+            y
+        )
+        rs
+    w23 = List.push (Ref.get rs) 7
+    s23 = [ ints w23, polled ⊤ ]
+    Node.printLines
+        (s1
+            ++ s2
+            ++ s3
+            ++ s4
+            ++ s5
+            ++ s6
+            ++ s7
+            ++ s8
+            ++ s9
+            ++ s10
+            ++ s11
+            ++ s12
+            ++ s13
+            ++ s14
+            ++ s15
+            ++ s16
+            ++ s17
+            ++ s18
+            ++ s19
+            ++ s20
+            ++ s21
+            ++ s22
+            ++ s23
+        )

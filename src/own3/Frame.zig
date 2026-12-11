@@ -18362,6 +18362,98 @@ fn ansEscapesAt(m: *Mod, lf: *const CMod.Fn, ae: u32) bool {
     return false;
 }
 
+/// Each entry of the answer of the function at parameter `ls.a` of the
+/// known function `code`, read at `use`, that `code`'s contract holds
+/// somewhere other than its own answer, as `answerHeldElsewhere` reads
+/// those facts: an escaped entry (`Fn.ans_escapes_at`), one a renewal
+/// stores in a cell (`storedInParam`'s cells), and one it hands to a
+/// function judged at another use (`handsSrcOn`'s). `held` has one item
+/// for each entry of that answer's layout. False where no entry is.
+fn heldEntries(f: *const Frame, code: Code, use: *const Use, ls: Src, held: []bool) bool {
+    const lc = code.contract;
+    @memset(held, false);
+    var any = false;
+    const lf = (if (ls.a < lc.arity) lc.fns[ls.a] else null) orelse return false;
+    if (lf.ans_escapes) {
+        if (lf.ans_escapes_at.len != held.len) {
+            @memset(held, true);
+            return true;
+        }
+        for (lf.ans_escapes_at, held) |x, *h| if (x) {
+            h.* = true;
+            any = true;
+        };
+    }
+    if (lc.renew.len != 0) for (0..lc.arity) |j| {
+        if (j >= code.own_params and f.followedCap(use.key, code, @intCast(j))) continue;
+        for (lc.off[j]..lc.off[j + 1]) |i| if (lc.renew[i]) |srcs| {
+            any = markAnswerEntries(srcs, ls.a, held) or any;
+        };
+    };
+    if (use.kind != .call or use.held != none) {
+        for (lc.fns) |lfo| if (lfo) |g| for (g.supply) |srcs| {
+            any = markAnswerEntries(srcs, ls.a, held) or any;
+        };
+        for (lc.held) |lfo| if (lfo) |g| for (g.supply) |srcs| {
+            any = markAnswerEntries(srcs, ls.a, held) or any;
+        };
+    }
+    return any;
+}
+
+/// Marks in `held` each entry at which `srcs` names the answer of the
+/// function at parameter `a`; an entry the layout has no item for marks
+/// every one (the pessimistic side).
+fn markAnswerEntries(srcs: []const Src, a: u32, held: []bool) bool {
+    var any = false;
+    for (srcs) |x| if (x.kind == .answer and x.a == a) {
+        any = true;
+        if (x.e < held.len) held[x.e] = true else @memset(held, true);
+    };
+    return any;
+}
+
+/// Each cell that the function at parameter `ls.a` of the known function
+/// `code`, read at `use`, answers at an entry `code`'s contract holds
+/// somewhere other than its own answer (`heldEntries`) escapes at the
+/// call, read off the same function as the entry `ls.e` the caller reads,
+/// under the same names (kernel §6 rule 2, *What the known function says
+/// of that answer*, *One cell, wherever that answer holds it*; #2892).
+/// The function there can answer one cell at two entries that are not
+/// above or below each other (`( l, l )`, `{ a = l, b = l }`, `( Just l, l
+/// )`, a `Ref` of `l` beside `l`), and `code`'s contract, which knows only
+/// the layout of that answer, names the entry, not the cell: so the cell
+/// the caller reads at `ls.e` is the one that escaped where it has the
+/// same name. Called where no held entry meets `ls.e`
+/// (`answerHeldElsewhere`), which escapes all of the read already.
+fn escapeHeldEntries(f: *Frame, code: Code, use: *const Use, ls: Src, depth: u32) Error!void {
+    const lc = code.contract;
+    if (ls.a >= lc.arity) return;
+    const lf = lc.fns[ls.a] orelse return;
+    const n = f.m.loc.layoutEntries(lf.layouts[lf.arity]).len;
+    const held = try f.gpa.alloc(bool, n);
+    defer f.gpa.free(held);
+    if (!f.heldEntries(code, use, ls, held)) return;
+    const own_param = ls.a < code.own_params;
+    if (!own_param and ls.a - code.own_params >= code.ncaps) return;
+    const start: u32 = @intCast(f.atoms.items.len);
+    for (held, 0..) |h, e| {
+        if (!h) continue;
+        // A question of its own, with the most names: no claim that a cell
+        // is outside, of a held function's (`held_level`) or of no location
+        // (`typed`), drops a name the read can have.
+        var st: SrcState = .{ .inst = use.site.inst, .whole = true };
+        if (own_param) {
+            try f.handedAnswer(use, code, ls.a, lf, @intCast(e), &st, depth + 1);
+        } else {
+            const inner = try f.innerUse(code, ls.a, lf, use);
+            try f.answerOf(try f.capVal(code, ls.a - code.own_params), &inner, @intCast(e), &st, depth + 1);
+        }
+    }
+    try f.noteEscape(start, use.site.inst);
+    f.atoms.shrinkRetainingCapacity(start);
+}
+
 /// Whether contract `lc` hands what its answer source `ls` names (a cell it
 /// made, or the answer of a function it is handed or captured) to a
 /// function it is handed or captured, or to one held in a value it is handed
@@ -19232,7 +19324,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                     st.suffix = outer;
                     st.whole = outer_whole;
                     st.below = outer_below;
-                    if (stored) try f.noteEscape(ans_start, use.site.inst);
+                    if (stored) try f.noteEscape(ans_start, use.site.inst) else try f.escapeHeldEntries(code, use, ls, depth);
                     continue;
                 }
                 // The answer of a function that the known function captured:
@@ -19256,7 +19348,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 st.suffix = outer;
                 st.whole = outer_whole;
                 st.below = outer_below;
-                if (stored) try f.noteEscape(ans_start, use.site.inst);
+                if (stored) try f.noteEscape(ans_start, use.site.inst) else try f.escapeHeldEntries(code, use, ls, depth);
             },
             .param => {
                 if (ls.a >= code.own_params) {
