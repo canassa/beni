@@ -1,0 +1,44 @@
+-- Copied from `browser/dom/MultiNodeKeyedSequence` (#966, port slice A5), its `Browser.program` written `Tea.sandbox` (both take `{ init, update, view }`).
+-- #1833: append, rotate, remove and reverse preserve every multi-node row.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Next
+
+
+update : Msg, List Int → List Int
+update Next rows =
+    case rows of
+        [ 0, 1, 2, 3 ] →
+            [ 0, 1, 2, 3, 4 ]
+
+        [ 0, 1, 2, 3, 4 ] →
+            [ 4, 0, 1, 2, 3 ]
+
+        [ 4, 0, 1, 2, 3 ] →
+            [ 4, 0, 2, 3 ]
+
+        _ →
+            [ 3, 2, 0, 4 ]
+
+
+view : List Int → Html Msg
+view rows =
+    <main>
+        <button id="next" onClick={Next}>next</button>
+        <section>
+            <For each={rows} keyed={identity}>
+                {λkey →
+                    <>
+                        <span>{String.fromInt key ++ "/0"}</span><span>{String.fromInt key ++ "/1"}</span>
+                    </>
+                }
+            </For>
+        </section>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [ 0, 1, 2, 3 ], update = update, view = view }

@@ -1,0 +1,326 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"0 0"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- input [data-role=text] "edited"
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"6 0"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- click [data-role=box]
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"6 1"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- input [data-role=pick] "a"
+(the DOM did not change)
+-- click [data-role=more]
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"6 1"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+        <option value="c">"c"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-c" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- click [data-role=row-c]
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"6 2"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+        <option value="c">"c"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-c" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- input [data-role=arm] "x"
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"1 2"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+        <option value="c">"c"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-c" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- click [data-role=flip]
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"1 2"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+        <option value="c">"c"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-c" .value="on" .checked=false>
+        </li>
+      </ul>
+      ""
+      <span></span>
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- click [data-role=flip]
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"1 2"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+        <option value="c">"c"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-c" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- input [data-role=held-x] "zz"
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"2 2"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+        <option value="c">"c"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-c" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- input [data-role=region] "zz"
+(the DOM did not change)

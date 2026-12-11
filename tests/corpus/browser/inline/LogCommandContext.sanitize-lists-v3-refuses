@@ -1,0 +1,2 @@
+# A safe page that v3 refuses, a precision gap (#2948): the program writes only `n` and `listening` of its model, and the later read at 132:13 is `model.kept` in `keep model.kept _`, which v3 reads as a read of the whole record. The page shows this golden under --ownership=v1 --sanitize-records.
+76:12 record_still_used update

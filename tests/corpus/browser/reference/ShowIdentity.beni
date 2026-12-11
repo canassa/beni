@@ -1,0 +1,58 @@
+-- On the reference platform (browser-reference.md §4, §6): a `Show` keyed by
+-- identity (`keyed`, language.md §11.18) remounts when its value is not
+-- identical to the last one. This platform copies records (no `"lists"`
+-- key, browser-reference.md §2), so an edit of the shown record is a new
+-- value and the note typed into the form goes; a message that leaves the
+-- record as it is keeps it.
+import Html exposing (Html)
+import Tea
+
+
+type alias Item =
+    name : String
+
+
+type Msg
+    = Rename
+    | Count
+
+
+type alias Model =
+    item : Maybe Item
+    n : Int
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Rename →
+            case m.item of
+                Just it →
+                    { m | item = Just { it | name = "${it.name}!" } }
+
+                Nothing →
+                    m
+
+        Count →
+            { m | n = m.n + 1 }
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button id="rename" onClick={Rename}>rename</button>
+        <button id="count" onClick={Count}>{m.n}</button>
+        <Show when={m.item} keyed>
+            {λit →
+                <form>
+                    <h2>{it.name}</h2>
+                    <input id="note" />
+                </form>
+            }
+        </Show>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox { init = λ⊤ → { item = Just { name = "a" }, n = 0 }, update = update, view = view }

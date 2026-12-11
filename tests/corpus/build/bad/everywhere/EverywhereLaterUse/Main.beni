@@ -1,9 +1,9 @@
 -- `list_still_used` under `--ownership-everywhere` (`ownership-checker.md`
--- §28.10, §30.7): the project is built for `browser-tea` with the hidden
--- flag, so the ownership checker enforces as on a platform that edits lists
--- in place, and `List.push xs n` followed by a read of `xs` is refused.
--- Without the flag nothing is edited in place on `browser-tea` and the
--- program builds, which the harness checks too.
+-- §28.10, §30.7): the project is built for the copying twin of
+-- `browser-inline`, which edits nothing in place, with the hidden flag, so
+-- the checker enforces as on a chain that does, and `List.push xs n`
+-- followed by a read of `xs` is refused. Without the flag the twin copies
+-- and the program builds, which the harness checks too.
 import Html exposing (Html)
 import Tea
 

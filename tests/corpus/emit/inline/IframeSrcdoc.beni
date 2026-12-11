@@ -1,0 +1,26 @@
+-- What `srcdoc` writes on `browser-inline` (#2016): a frame's document is an
+-- attribute value. A constant is written into the mount's markup with `&`,
+-- `<` and `"` escaped, so the parser reads it back as the program wrote it,
+-- and a value the model changes is one `setAttribute`. Neither becomes
+-- markup of the page. A constant `sandbox` is in the markup, so the frame
+-- has it before its document loads. The claim `emit/dom/DomIframeSrcdoc`
+-- makes of the `dom` lowering.
+import Html exposing (Html)
+import Tea
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → "<p>a</p>"
+        , update = λ_ page → page ++ "<p>b</p>"
+        , view =
+            λpage →
+                <main onClick={⊤}>
+                    <iframe
+                        sandbox=""
+                        srcdoc="<p title=\"a &amp; b\">x</p><script>alert(1)</script></iframe>"
+                    />
+                    <iframe sandbox="" srcdoc={page} />
+                </main>
+        }

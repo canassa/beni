@@ -1,0 +1,79 @@
+-- Subscriptions start in the order of their keys' first declarations on
+-- `browser-inline` (browser-inline.md §3: "keys arrive in the order of
+-- their first declarations"; `browser-tea` starts them in key order, by
+-- each key type's `compare`, boundary.md §9.8.3), and that order is the
+-- same in a development and a release build. `Spot`'s derived `compare`
+-- puts `{ first = 1, second = 2 }` before `{ first = 2, second = 1 }`, and
+-- the page declares them the other way, so the page shows which rule ran.
+-- The order reads no key's value, so a release build, which spells
+-- `Lane`'s tags as integers and `Spot`'s fields by how often they are
+-- named, starts them in the same order. Each body sends its name once, the
+-- moment it starts, and the page lists the names in arrival order.
+-- `browser/tea/KeyOrder` on `browser-inline` (plans/966-port.md §4, slice
+-- C3): its taggers are a constructor, `Started` (a tagger that gives none
+-- is class 3, browser-inline.md §3).
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+
+
+type Lane
+    = Zeta
+    | Alpha
+
+
+type alias Spot =
+    first : Int
+    second : Int
+
+
+type alias Model =
+    seen : List String
+
+
+type Msg
+    = Started String
+
+
+-- `second` is named more often than `first`.
+spotName : Spot → String
+spotName s =
+    "spot ${String.fromInt s.first}${String.fromInt s.second}${String.fromInt (s.second - s.second)}"
+
+
+hello : String, Cmd.Send String → ⊤
+hello name send = send name
+
+
+update : Msg, Model → Model × Cmd Msg
+update (Started name) model = ( { model | seen = model.seen ++ [ name ] }, Cmd.none )
+
+
+subscriptions : Model → Sub Msg
+subscriptions _ =
+    a = { first = 1, second = 2 }
+    b = { first = 2, second = 1 }
+    Sub.batch
+        [ Sub.listen Zeta (hello "zeta" _) Started
+        , Sub.listen Alpha (hello "alpha" _) Started
+        , Sub.listen b (hello (spotName b) _) Started
+        , Sub.listen a (hello (spotName a) _) Started
+        ]
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p>{String.join model.seen ", "}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { seen = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

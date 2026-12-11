@@ -615,6 +615,16 @@ stopped cut =
             )
 
 
+-- What a worker's defect calls on the page, through the emitter's bridge to
+-- `Browser.Worker` (`workers.md` §7): the page stops as for its own defect.
+workerStop : ⊤ → ⊤
+workerStop ⊤ = stop ⊤
+
+
+workerStopped : Int → ⊤
+workerStopped cut = stopped cut
+
+
 -- The crash screen's: what adds a line to it, and its `error` listener.
 screenLine : Js.Ref V
 screenLine = Js.ref Js.null

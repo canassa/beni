@@ -1536,6 +1536,15 @@ pub const Lowerer = struct {
     /// was lowered (`hoistedRead`, #2658), in this lowering: each must be
     /// bound by its placement before the lowering ends.
     hoist_pending: u32 = 0,
+    /// Each placement of a temporary is numbered (`HoistLive.seq`). While the
+    /// markup lowering emits code that it hoists out of the declaration (a
+    /// block kind's `s`, `browser-inline.md` §8.2, amended 2026-12-11),
+    /// `hoist_fence` is the number of the last placement before it, and a read
+    /// of a temporary placed at or before it sets `hoist_crossed`: that code
+    /// cannot see the temporary (`openFence`, `closeFence`).
+    hoist_seq: u32 = 0,
+    hoist_fence: ?u32 = null,
+    hoist_crossed: bool = false,
     /// Each read row's group: the row that stands for its source read.
     hoist_groups: []const u32 = &.{},
     /// The values of `let`s `directReachesDebug` found reach no `Debug`.
@@ -4023,7 +4032,7 @@ pub const Lowerer = struct {
         if (l.in.worker_host_client and std.mem.eql(u8, l.text(l.bir.symbol(d.name)), "installHostStop")) return true;
         if (l.in.worker_host) {
             const spelling = l.text(l.bir.symbol(d.name));
-            if (std.mem.eql(u8, spelling, "stop") or std.mem.eql(u8, spelling, "stopped")) return true;
+            if (std.mem.eql(u8, spelling, "workerStop") or std.mem.eql(u8, spelling, "workerStopped")) return true;
         }
         if (l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) != l.in.module) return false;
         if (!d.kind.isValue()) return false;
@@ -7148,7 +7157,9 @@ pub const Lowerer = struct {
     /// bound it, its temporary, and the lowering that bound it.
     /// `pending`: named by a lambda's body (`hoistedRead`) and not bound
     /// yet; its placement binds that name (#2658).
-    const HoistLive = struct { row: u32, name: JsIr.NameIndex, gen: u32, pending: bool = false };
+    /// `seq`: the placement's number in this lowering (`hoist_seq`), which
+    /// a fence (`hoist_fence`) compares with.
+    const HoistLive = struct { row: u32, name: JsIr.NameIndex, gen: u32, pending: bool = false, seq: u32 = 0 };
 
     const hoist_binding_key: u64 = 1 << 63;
 
@@ -7260,7 +7271,8 @@ pub const Lowerer = struct {
             if (pending) l.hoist_pending -= 1;
             const n = if (pending) was.name else try l.fresh(l.well.temp);
             try l.constDecl(out, n, value, p);
-            l.hoist_live[g] = .{ .row = ri, .name = n, .gen = l.hoist_gen };
+            l.hoist_seq += 1;
+            l.hoist_live[g] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .seq = l.hoist_seq };
         }
     }
 
@@ -7357,8 +7369,13 @@ pub const Lowerer = struct {
             if (!(live.gen == l.hoist_gen and live.pending) and t.reads[ri].phase == 2 and t.reads[ri].capture < l.bir.insts.len and
                 l.bir.instTag(@fromBackingInt(t.reads[ri].capture)) == .lambda)
             {
+                // A name made inside a fence (`openFence`) whose placement may
+                // be outside it: counted as a crossing, which refuses the code
+                // (the review of #2787). It may refuse a placement that would
+                // have been inside, never pass one that is not.
+                if (l.hoist_fence != null) l.hoist_crossed = true;
                 const n = try l.fresh(l.well.temp);
-                l.hoist_live[l.hoist_groups[ri]] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .pending = true };
+                l.hoist_live[l.hoist_groups[ri]] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .pending = true, .seq = l.hoist_seq + 1 };
                 l.hoist_pending += 1;
                 return try l.ident(n, p);
             }
@@ -7374,6 +7391,12 @@ pub const Lowerer = struct {
                 if (std.debug.runtime_safety and !live.pending) for (rows.items) |rj| {
                     if (l.hoist_groups[rj] == l.hoist_groups[ri] and l.hoist_seen[rj] != l.hoist_gen)
                         std.debug.panic("ownership: a hoisted record read is lowered before one of its placements (read rows {d} and {d})", .{ rj, live.row });
+                };
+                // A temporary placed before the open fence, read inside it
+                // (`openFence`, `browser-inline.md` §8.2, amended 2026-12-11):
+                // whichever placement bound it.
+                if (l.hoist_fence) |fence| if (live.seq <= fence) {
+                    l.hoist_crossed = true;
                 };
                 return try l.ident(live.name, p);
             }
@@ -8217,7 +8240,7 @@ pub const Lowerer = struct {
             // A markup primitive is the markup runtime's export of its name
             // (`boundary.md` §9.3), in its own module as in any other.
             .top => if (d.lhs < l.bir.decls.len and l.bir.decls[d.lhs].kind == .vocab_markup)
-                (if (try l.refuseMarkupValue(inst))
+                (if (try l.refuseMarkupRoot(inst))
                     try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused)
                 else
                     try l.ident(try l.primitiveName(l.module_name, l.bir.symbol(l.bir.decls[d.lhs].name)), p))
@@ -8228,7 +8251,7 @@ pub const Lowerer = struct {
                 if (module.int() < l.in.interfaces.len) {
                     const iface = &l.in.interfaces[module.int()];
                     if (d.rhs < iface.values.len and iface.values[d.rhs].is_markup_primitive) {
-                        if (try l.refuseMarkupValue(inst)) break :blk try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
+                        if (try l.refuseMarkupRoot(inst)) break :blk try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
                         const base = iface.symbols[@backingInt(iface.values[d.rhs].name)];
                         break :blk try l.ident(try l.primitiveName(l.in.graph.moduleName(module), base), p);
                     }
@@ -16274,12 +16297,17 @@ pub const Lowerer = struct {
                 break :blk try l.nullNode(st.pos);
             };
             break :blk try l.expr(&stmts, title);
+        } else if (field == .view) blk: {
+            // The `view` applied to the model, as code: its markup is blocks
+            // (`browser-inline.md` §8.2, amended 2026-12-10).
+            const f = try l.expr(&stmts, pc.view orelse break :blk try l.nullNode(st.pos));
+            break :blk try l.call(f, &.{model}, st.pos);
         } else blk: {
             const inst = switch (field) {
                 .subscriptions => pc.subscriptions,
                 .onUrlRequest => pc.on_url_request,
                 .onUrlChange => pc.on_url_change,
-                .title => unreachable,
+                .title, .view => unreachable,
             } orelse break :blk try l.nullNode(st.pos);
             const f = try l.expr(&stmts, inst);
             break :blk if (field == .subscriptions) try l.call(f, &.{model}, st.pos) else f;
@@ -17512,6 +17540,41 @@ pub const Lowerer = struct {
         return null;
     }
 
+    /// Key `key`'s message made again from its leaf's fields `fields`: the
+    /// leaf constructor applied to them, then each constructor of the
+    /// leaf's access around it, outermost last — or null when a step is a
+    /// default one, steps lie side by side, a part of the path is a record,
+    /// a tuple or a constructor of other than one field, or the key takes
+    /// the message itself (`browser-inline.md` §8.7, amended 2026-12-10).
+    fn rebuiltMessage(l: *Lowerer, key: u32, fields: []const JsIr.NameIndex) Allocator.Error!?Node.Index {
+        if (l.directKeys()[key].message) return null;
+        const steps = l.directSteps(key);
+        if (steps.len == 0) return null;
+        const leaf = steps[steps.len - 1];
+        if (!leaf.named) return null;
+        for (steps) |s| {
+            if (!s.named or s.access.len > leaf.access.len) return null;
+            for (s.access, leaf.access[0..s.access.len]) |a, b| if (!std.meta.eql(a, b)) return null;
+        }
+        const p = l.mk.?.pos;
+        const leaf_rt = l.directCtor(leaf.ctor) orelse return null;
+        const args = try l.scratch.alloc(Node.Index, fields.len);
+        for (args, fields) |*x, f| x.* = try l.ident(f, p);
+        var value = try l.ctorValue(leaf_rt[0], leaf_rt[1], args, p);
+        var i = leaf.access.len;
+        while (i > 0) {
+            i -= 1;
+            const a = switch (leaf.access[i]) {
+                .ctor => |c| c,
+                else => return null,
+            };
+            if (a.field != 0 or (l.directArity(a.ctor) orelse return null) != 1) return null;
+            const rt = l.directCtor(a.ctor) orelse return null;
+            value = try l.ctorValue(rt[0], rt[1], &.{value}, p);
+        }
+        return value;
+    }
+
     /// The message key `key`'s handler was given, as a value: its one
     /// constructor applied to the parameters, or the one parameter.
     fn keyMessage(l: *Lowerer, key: u32, params: []const Node.Index, p: u32) !Node.Index {
@@ -17606,6 +17669,12 @@ pub const Lowerer = struct {
             // parameter.
             if (dc.kind != .value) continue;
             if (l.in.public_roots and dc.is_pub) continue;
+            // With run-time markup values (`Lowering.markup_values`, version
+            // 1.47), another module may call an exposed one for its value: a
+            // module with no program call keeps it, and a piece of it is
+            // consumed only by `Direct.view_pieces` (`browser-inline.md` §8.2,
+            // amended 2026-12-10).
+            if (mk.lowering.markup_values and dc.is_pub and l.program_calls.len == 0) continue;
             var body = dc.body.unwrap() orelse continue;
             while (l.bir.instTag(body) == .let) body = @fromBackingInt(@intCast(l.bir.instData(body).rhs));
             // And one whose body is an `if` or a `case` with markup in an arm
@@ -18313,6 +18382,27 @@ pub const Lowerer = struct {
             );
             return null;
         };
+        // An `update` whose first parameter is a pattern — `λ(Got v) _ → …` —
+        // for a key whose message its fields make again, through
+        // constructors of one field: that message, bound to the pattern
+        // (`browser-inline.md` §8.7, amended 2026-12-10).
+        if (function.params.len == 2 and l.bir.instTag(function.params[0]) != .pat_var) {
+            if (try l.rebuiltMessage(key, fields)) |message| {
+                var stmts: StmtList = .empty;
+                const depth = l.case_depth;
+                l.case_depth = 0;
+                defer l.case_depth = depth;
+                const outer = l.enterFunction(false);
+                defer l.leaveFunction(outer);
+                const saved = try l.enterDecl(function.decl);
+                defer l.leaveDecl(saved);
+                try l.bindParam(&stmts, function.params[1], model);
+                try l.bindParam(&stmts, function.params[0], message);
+                const value = try l.expr(&stmts, function.body);
+                try st.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items);
+                return value;
+            }
+        }
         if (function.params.len != 2 or l.bir.instTag(function.params[0]) != .pat_var) {
             try l.programReport(.update, .not_implemented, "A limit of the compiler: `browser-inline` writes a key's arm from an `update` of two parameters whose first is a name.");
             return null;
@@ -18769,12 +18859,18 @@ pub const Lowerer = struct {
         while (stack.pop()) |at| {
             const d = l.bir.instData(at);
             switch (l.bir.instTag(at)) {
-                .local, .int, .float, .char, .string => {},
+                // A constructor alone (`Inc`) makes a value and does nothing
+                // else (`browser-inline.md` §8.2, *Evaluation order*, amended
+                // 2026-12-10, #2686).
+                .local, .int, .float, .char, .string, .ctor, .ext_ctor => {},
                 // A branch's markup arm: choosing the arm evaluates nothing of it.
                 .markup => {},
                 .field_access, .tuple_index, .case, .interp => l.instChildren(at, &stack) catch return false,
                 .call => {
-                    if (l.operatorOf(@fromBackingInt(@intCast(d.lhs)))) |op| {
+                    const callee_tag = l.bir.instTag(@fromBackingInt(@intCast(d.lhs)));
+                    // A constructor applied (`Go 1`): pure and total when its
+                    // arguments are.
+                    if (callee_tag == .ctor or callee_tag == .ext_ctor) {} else if (l.operatorOf(@fromBackingInt(@intCast(d.lhs)))) |op| {
                         if (total) {
                             if (!l.callsOperator(at)) return false;
                             if (!op.pureTotal()) return false;
@@ -21062,6 +21158,15 @@ pub const Lowerer = struct {
         return true;
     }
 
+    /// `refuseMarkupValue` for a root that is a value or a primitive, which
+    /// a lowering with run-time markup values (`Lowering.markup_values`,
+    /// version 1.47) compiles: refused only by one without them.
+    fn refuseMarkupRoot(l: *Lowerer, inst: Inst.Index) !bool {
+        const mk = l.in.markup orelse return false;
+        if (mk.lowering.markup_values) return false;
+        return l.refuseMarkupValue(inst);
+    }
+
     // ---- Markup (backend.md §15.1; boundary.md §9.4) ----------------------
     //
     // The compiler's part around the build's markup lowering: the tree is
@@ -21153,7 +21258,7 @@ pub const Lowerer = struct {
         const p = l.pos(inst);
         const st = l.mk orelse return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         const index = st.built.rootAt(inst.int()) orelse return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
-        if (try l.refuseMarkupValue(inst)) return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
+        if (try l.refuseMarkupRoot(inst)) return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         const root = st.built.tree.root(index);
         // A grouped root's values are the lowering's to evaluate, inside
         // its own functions (`boundary.md` §9.4.6, 1.5).
@@ -21742,6 +21847,14 @@ pub const Lowerer = struct {
     /// module's — the runtime module's value when it supplies the
     /// primitive (§9.2, *A runtime module*).
     fn primitiveName(l: *Lowerer, module: Symbol, base: Symbol) Allocator.Error!JsIr.NameIndex {
+        // A primitive the lowering binds to an export of another name
+        // (`Lowering.primitives`, version 1.47).
+        if (l.in.markup) |mk| for (mk.lowering.primitives) |x| {
+            if (!std.mem.eql(u8, x.name, l.interner.slice(base))) continue;
+            if (try l.suppliedName(x.runtime)) |n| return n;
+            const export_name = try l.interner.getOrPut(l.gpa, x.runtime);
+            return l.markupImport(export_name, JsIr.Name.qualified(module, export_name));
+        };
         if (try l.suppliedName(l.interner.slice(base))) |n| return n;
         return l.markupImport(base, JsIr.Name.qualified(module, base));
     }
@@ -21975,6 +22088,27 @@ const markup_vtable: beni_markup.VTable = struct {
 
     fn bindLet(impl: *anyopaque, r: M.Root.Index, k: u32, bound_to: M.Name) E!void {
         return lowerer(impl).markupBindLet(r, k, bound_to);
+    }
+
+    /// `cx.openFence`: a fence at the last placement so far, and what it
+    /// replaces.
+    fn openFence(impl: *anyopaque) M.Fence {
+        const l = lowerer(impl);
+        const saved: M.Fence = .{ .set = l.hoist_fence != null, .number = l.hoist_fence orelse 0, .crossed = l.hoist_crossed };
+        l.hoist_fence = l.hoist_seq;
+        l.hoist_crossed = false;
+        return saved;
+    }
+
+    /// `cx.closeFence`: the fence `saved` restored. A crossing of this fence
+    /// stays a crossing of the one around it, since it reads from outside
+    /// that one too or that one's own code refuses it already.
+    fn closeFence(impl: *anyopaque, saved: M.Fence) bool {
+        const l = lowerer(impl);
+        const crossed = l.hoist_crossed;
+        l.hoist_fence = if (saved.set) saved.number else null;
+        l.hoist_crossed = crossed or saved.crossed;
+        return crossed;
     }
 
     fn rootValues(impl: *anyopaque, into: M.Block, r: M.Root.Index, values: []const M.Value.Index) E!void {
@@ -22407,6 +22541,50 @@ const markup_vtable: beni_markup.VTable = struct {
         return lowerer(impl).directShowEffect(n);
     }
 
+    fn programViewModel(impl: *anyopaque) bool {
+        const l = lowerer(impl);
+        const pc = l.program_now orelse return false;
+        const function = l.fieldFunction(pc, pc.view) orelse return false;
+        if (function.params.len == 0) return false;
+        var walk = function.body;
+        while (l.bir.instTag(walk) == .let) walk = @fromBackingInt(@intCast(l.bir.instData(walk).rhs));
+        while (l.bir.instTag(walk) == .field_access or l.bir.instTag(walk) == .tuple_index) walk = @fromBackingInt(@intCast(l.bir.instData(walk).lhs));
+        if (l.bir.instTag(walk) != .local) return false;
+        const locals = l.bir.declLocals(l.bir.decls[function.decl]);
+        const local = l.bir.instData(walk).lhs;
+        return local < locals.len and locals[local].inst == function.params[0];
+    }
+
+    fn programRecordField(impl: *anyopaque, e: M.Expr, field: []const u8) E!M.Expr {
+        const l = lowerer(impl);
+        const symbol = try l.interner.getOrPut(l.gpa, field);
+        return expr(try l.fieldMember(node(e), symbol, l.mk.?.pos));
+    }
+
+    fn programModelValue(impl: *anyopaque, r: M.Root.Index, v: M.Value.Index) bool {
+        const l = lowerer(impl);
+        const st = l.mk orelse return false;
+        const decl = st.built.root_decls[@backingInt(r)];
+        if (decl >= l.bir.decls.len) return false;
+        const locals = l.bir.declLocals(l.bir.decls[decl]);
+        const local: u32 = switch (st.built.values[@backingInt(v)]) {
+            .input => |x| l.bir.extraData(x, Bir.MarkupInput).local,
+            .read => |x| x.local,
+            .capture => |x| x,
+            // A field or tuple path written in the root, down to a local.
+            .inst => |i| blk: {
+                var walk = i;
+                while (true) switch (l.bir.instTag(walk)) {
+                    .field_access, .tuple_index => walk = @fromBackingInt(@intCast(l.bir.instData(walk).lhs)),
+                    .local => break :blk l.bir.instData(walk).lhs,
+                    else => return false,
+                };
+            },
+            else => return false,
+        };
+        return local < locals.len and locals[local].kind == .param;
+    }
+
     fn programShowFallbackText(impl: *anyopaque, into: M.Block, n: M.Node.Index) E!M.Expr {
         return expr(try lowerer(impl).directShowFallbackText(into, n));
     }
@@ -22735,6 +22913,8 @@ const markup_vtable: beni_markup.VTable = struct {
         .bind_inputs = bindInputs,
         .unbind_inputs = unbindInputs,
         .bind_let = bindLet,
+        .open_fence = openFence,
+        .close_fence = closeFence,
         .root_values = rootValues,
         .component_call = componentCall,
         .extractor = extractor,
@@ -22804,6 +22984,9 @@ const markup_vtable: beni_markup.VTable = struct {
         .program_show_fallback = programShowFallback,
         .program_show_fallback_is_text = programShowFallbackIsText,
         .program_show_effect = programShowEffect,
+        .program_model_value = programModelValue,
+        .program_record_field = programRecordField,
+        .program_view_model = programViewModel,
         .program_show_fallback_text = programShowFallbackText,
         .program_nested_enter = programNestedEnter,
         .program_branch_eager = programBranchEager,

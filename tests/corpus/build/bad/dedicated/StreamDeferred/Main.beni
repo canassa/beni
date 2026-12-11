@@ -1,6 +1,7 @@
 -- Response streaming is deferred to #2186. The former field is refused.
 import Browser
 import Browser.Worker as Worker
+import Tea
 
 
 worker : Worker.Program ⊤ ⊤ (Worker.Protocol ⊤ ⊤ ⊥ String ⊥ ⊥)
@@ -14,4 +15,4 @@ worker =
 
 
 main : Browser.Program
-main = Browser.program { init = λ⊤ → ⊤, update = λ_ model → model, view = λ_ → <main /> }
+main = Tea.sandbox { init = λ⊤ → ⊤, update = λ_ model → model, view = λ_ → <main /> }

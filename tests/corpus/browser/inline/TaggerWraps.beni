@@ -1,0 +1,57 @@
+-- Subscriptions whose values no key chosen when the program is built can
+-- take (#966, A7; browser-inline.md §3, amended 2026-12-10): one tagger wraps
+-- the value in a constructor of its own (`Pressed (Box …)`), and `update`
+-- splits on what the box holds; another tags it with a constructor of two
+-- fields, one a constant (`Heard "up" _`). The set does not read the model,
+-- so it is made once, at the mount, where the page runs, and every value goes
+-- through the dispatcher as the message its tagger makes. It was
+-- `build/bad/inline/TaggerNoKey`, a limit of the compiler.
+import Browser.Events
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+
+
+type Box
+    = Box String
+
+
+type Msg
+    = Pressed Box
+    | Heard String String
+
+
+update : Msg, List String → List String × Cmd Msg
+update msg lines =
+    case msg of
+        Pressed (Box "Escape") →
+            ( [], Cmd.none )
+
+        Pressed (Box key) →
+            ( [ …lines, "down ${key}" ], Cmd.none )
+
+        Heard what key →
+            ( [ …lines, "${what} ${key}" ], Cmd.none )
+
+
+subscriptions : List String → Sub Msg
+subscriptions _ =
+    Sub.batch
+        [ Browser.Events.onKeyDown λevent → Pressed (Box (Html.key event))
+        , Browser.Events.onKeyUp λevent → Heard "up" (Html.key event)
+        ]
+
+
+view : List String → Html Msg
+view lines = <p id="log">{String.join lines ", "}</p>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [ "start" ], Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

@@ -137,7 +137,7 @@ callText result =
 
 exercise : ⊤ → String
 exercise _ = Task.scope λowner →
-    case Worker.open owner worker "cfg" Worker.options of
+    case Worker.open owner worker "cfg" (Worker.options ⊤) of
         Err _ →
             "open failed"
         Ok handle →

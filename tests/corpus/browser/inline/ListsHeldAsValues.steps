@@ -1,0 +1,10 @@
+element "root"
+# Two classes turn on and one off in one message, in the computed list,
+# the list with repeated names and the row.
+click [data-role=toggle]
+click [data-role=grow]
+# The model's lists edited in place: a class and a property come.
+click [data-role=push]
+# Replaced: every class and property only the old lists named goes.
+click [data-role=replace]
+click [data-role=toggle]

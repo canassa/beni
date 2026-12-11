@@ -75,6 +75,11 @@ is already occupied and must not be repurposed for new runtime glue.
 | Existing packages, unchanged placement | `html` vocabulary and parser table; core `Binary`, `Clock`, `Date`, `Duration`, `Task`, generated `Browser.Host.*` types |
 | Outside this extraction | Worker entry/runtime/wire/stream modules and new worker capability work |
 
+*Amended 2026-12-10 (#2794):* the last row no longer holds for the four worker
+modules and the `entryKinds` row: they moved to the base in slice A9 of
+`plans/966-port.md` (`workers.md` §1, amended the same day). New worker
+capability work stays outside this document.
+
 `Hosted` moves only after removing its `import Browser exposing (Host)`.
 It owns a renderer-independent opaque host and `Send` alias; the renderer
 may expose compatible aliases under its existing names. Host operations

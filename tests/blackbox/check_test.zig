@@ -1050,7 +1050,7 @@ test "ownership words: flipping Debug's words is noticed" {
 // `browser-inline` and `Page` have no test that runs them (#1118).
 
 test "ownership words: flipping Task's words is noticed" {
-    try expectFlips("ownership/TaskWords.beni", &.{ "--platform=browser-tea", "--ownership-everywhere" });
+    try expectFlips("ownership/TaskWords.beni", &.{"--platform=browser-inline"});
 }
 
 // ---------------------------------------------------------------------------
@@ -1664,7 +1664,7 @@ test "ownership words: the browser platform's are catalogued" {
 }
 
 test "ownership words: the html platform's are catalogued" {
-    try expectSurface("html", &.{ "dump", "--stage=ownership", "--platform=browser-tea", "platforms/html" });
+    try expectSurface("html", &.{ "dump", "--stage=ownership", "--platform=browser-inline", "platforms/html" });
 }
 
 test "ownership words: the node platform's are catalogued" {
@@ -1872,8 +1872,38 @@ fn expectRendererIndependentEntry(platform: []const u8, path: []const u8) !void 
     try testing.expectEqualStrings(universal.stdout, ordinary.stdout);
 }
 
+// `browser-inline`'s `Tea` row reports the same on its copying twin, a
+// copy of the platform whose manifest has no `"lists"` key
+// (`ownership-checker.md` §28.10, amended 2026-12-10), where the check does
+// not enforce: the enforcing and the copying mode of one renderer, which
+// `browser-tea` without and with `--ownership-everywhere` stood for until
+// #966's C4.
 test "ownership entry: renderer mode does not change Tea's row" {
-    try expectRendererIndependentEntry("--platform=browser-tea", "tests/corpus/ownership/EntryPush.beni");
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    try w.copyTreeInto("platforms/browser-inline", "_copying/browser-inline", null);
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(testing.io, "platforms/browser-inline/beni.json", arena, .limited(64 * 1024));
+    var manifest = try std.json.parseFromSliceLeaky(std.json.Value, arena, bytes, .{});
+    try testing.expect(manifest == .object and manifest.object.orderedRemove("lists"));
+    try w.write("_copying/browser-inline/beni.json", try std.json.Stringify.valueAlloc(arena, manifest, .{ .whitespace = .indent_2 }));
+    const twin = try std.fmt.allocPrint(arena, "--platform={s}", .{try w.projectSubPath(arena, "_copying/browser-inline")});
+    // `EntryPush` is accepted `entry`; `EntryTakenElement` is refused,
+    // so its check fails where the platform enforces and passes on the twin.
+    for ([_][]const u8{ "tests/corpus/ownership/EntryPush.beni", "tests/corpus/ownership/EntryTakenElement.beni" }, [_]bool{ false, true }) |path, refused| {
+        const copying = try w.runWith(&.{ "dump", "--stage=ownership", twin, path }, .{ .cwd = .inherit, .raw_diagnostics = true });
+        const in_place = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=browser-inline", path }, .{ .cwd = .inherit, .raw_diagnostics = true });
+        try testing.expectEqual(@as(u8, 0), copying.exit_code);
+        try testing.expectEqual(@as(u8, 0), in_place.exit_code);
+        try testing.expectEqualStrings("", copying.stderr);
+        try testing.expectEqualStrings("", in_place.stderr);
+        if (!refused) try testing.expect(std.mem.indexOf(u8, in_place.stdout, "accepted entry") != null);
+        try testing.expectEqualStrings(in_place.stdout, copying.stdout);
+        const on_twin = try w.runWith(&.{ "check", twin, path }, .{ .cwd = .inherit });
+        try testing.expectEqual(@as(u8, 0), on_twin.exit_code);
+        const enforced = try w.runWith(&.{ "check", "--platform=browser-inline", path }, .{ .cwd = .inherit });
+        try testing.expectEqual(@as(u8, if (refused) 1 else 0), enforced.exit_code);
+    }
 }
 
 test "ownership entry: renderer mode does not change Browser's row" {
@@ -5456,10 +5486,10 @@ test "ownership v3: the entry's siblings and markup's inputs are refused" {
         \\main : Page.Program
         \\main = mk λl → Ref.set cell l
         },
-        .{ .name = "Cached", .platform = "--platform=browser", .line = "entry Main.update model.items: rejected", .text =
-        \\import Browser
+        .{ .name = "Cached", .platform = "--platform=browser-inline", .line = "entry Main.update model.items: rejected", .text =
         \\import Html exposing (Html)
         \\import List
+        \\import Tea
         \\
         \\
         \\type Msg
@@ -5497,15 +5527,15 @@ test "ownership v3: the entry's siblings and markup's inputs are refused" {
         \\    </main>
         \\
         \\
-        \\main : Browser.Program
-        \\main = Browser.program { init = λ⊤ → { items = [ 1, 2 ], cached = <p>none</p>, n = 3 }, update = update, view = view }
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → { items = [ 1, 2 ], cached = <p>none</p>, n = 3 }, update = update, view = view }
         },
         // `xs` reads a list of the model, so the root makes it again on each
         // render and keeps none (kernel §6.14): the refusal is the hole's.
-        .{ .name = "Inputs", .platform = "--platform=browser", .line = "List.push xs: rejected later-use", .text =
-        \\import Browser
+        .{ .name = "Inputs", .platform = "--platform=browser-inline", .line = "List.push xs: rejected later-use", .text =
         \\import Html exposing (Html)
         \\import List
+        \\import Tea
         \\
         \\
         \\helper : { n : Int, items : List Int } → Html Int
@@ -5516,8 +5546,8 @@ test "ownership v3: the entry's siblings and markup's inputs are refused" {
         \\    <div><button id="add" onClick={1}>add</button>{m}<p id="b">{List.length ys}</p></div>
         \\
         \\
-        \\main : Browser.Program
-        \\main = Browser.program { init = λ⊤ → { n = 3, items = [] }, update = λd model → { model | n = model.n + d }, view = helper }
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → { n = 3, items = [] }, update = λd model → { model | n = model.n + d }, view = helper }
         },
     };
     for (cases) |c| {
@@ -5549,6 +5579,11 @@ test "ownership v3: the faults of the review of report 120 are refused" {
     const a = w.arena.allocator();
     const Case = struct { name: []const u8, platform: []const u8, text: []const u8, line: []const u8 };
     const cases = [_]Case{
+        // On `browser`'s `dom` lowering, which keeps a handler's closure from
+        // the render that made it. `browser-inline` reads such a handler where
+        // the event fires (`Lowering.reads_handler_at_event`, `boundary.md`
+        // §9.4.8), so there v3 accepts this program: the fault is the `dom`
+        // lowering's, and the case stays on `browser` until #966 retires it.
         .{ .name = "Burst", .platform = "--platform=browser", .line = "entry Main.update model: rejected", .text =
         \\import Browser
         \\import Html exposing (Html)
@@ -5581,8 +5616,9 @@ test "ownership v3: the faults of the review of report 120 are refused" {
         \\main : Browser.Program
         \\main = Browser.program { init = λ⊤ → [ 5 ], update = update, view = view }
         },
-        .{ .name = "Listen", .platform = "--platform=browser-tea", .line = "entry Main.update model.items: rejected", .text =
-        \\import Browser
+        // On `browser-inline` since #966's C4: `body`'s `send` is typed
+        // `(Int → ⊤)`, where it named `browser`'s `Browser.Send` (plan §5, Q3).
+        .{ .name = "Listen", .platform = "--platform=browser-inline", .line = "entry Main.update model.items: rejected", .text =
         \\import Cmd exposing (Cmd)
         \\import Html exposing (Html)
         \\import List
@@ -5616,7 +5652,7 @@ test "ownership v3: the faults of the review of report 120 are refused" {
         \\    Sub.listen "k" (λsend → body send m.items) Seen
         \\
         \\
-        \\body : Browser.Send Int, List Int → ⊤
+        \\body : (Int → ⊤), List Int → ⊤
         \\body send xs =
         \\    Time.sleep (Time.millis 10)
         \\    send (List.length xs)

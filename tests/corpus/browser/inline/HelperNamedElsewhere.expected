@@ -1,0 +1,18 @@
+-- load
+<body>
+  <div>
+    <p>"head 1"</p>
+    <!---->
+    <p>"cups 0"</p>
+    <button data-role="cup">"Cup"</button>
+  </div>
+</body>
+-- click [data-role=cup]
+<body>
+  <div>
+    <p>"head 1"</p>
+    <!---->
+    <p>"cups 1"</p>
+    <button data-role="cup">"Cup"</button>
+  </div>
+</body>

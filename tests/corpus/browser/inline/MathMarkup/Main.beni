@@ -1,0 +1,70 @@
+-- MathML on `browser-inline` (browser-inline.md §8.2, amended 2026-12-10,
+-- *SVG and MathML*), with a vocabulary of the page's own platform, since
+-- `html` declares no MathML element. The page's markup is parsed where it
+-- stands: inside the `<math>` every element is MathML's, and the `<b>` in
+-- the `<mtext>`, a token element, is HTML again. A `For`'s row whose top is
+-- an `<mn>`, and each `<mi>` of the list a function returns as markup
+-- values, is parsed alone inside a `<math>` and taken out of it, so that
+-- Chrome's parser makes it in the MathML namespace (`.chrome-expected`).
+-- happy-dom's parser knows no MathML: it makes those parsed alone HTML
+-- elements (no `math:` in `.expected`), while the page's own markup, which
+-- the driver parses with parse5, is MathML in both. A hole in an `<mn>` and
+-- in the `<b>` is written in place, and a row's attribute that changes is
+-- `setAttribute`. A row that is an `<svg>`, in an `<annotation-xml>`, opens
+-- its own namespace and is parsed with no wrapper, so it is SVG's.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Step
+
+
+type alias Model =
+    n : Int
+    terms : List Int
+
+
+names : Int → List (Html Msg)
+names n = List.map (List.range 1 n) λk → <mi id="name${String.fromInt k}">x</mi>
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <math id="formula">
+            <mrow id="sum">
+                <For each={model.terms}>
+                    {λt →
+                        <mn id="t${String.fromInt t}" title="${String.fromInt model.n}">
+                            {String.fromInt t}
+                        </mn>
+                    }
+                </For>
+            </mrow>
+            <mfrac>
+                <mn>{String.fromInt model.n}</mn>
+                <mrow id="names">{names model.n}</mrow>
+            </mfrac>
+            <semantics>
+                <mi>y</mi>
+                <annotation-xml id="drawn">
+                    <For each={model.terms}>
+                        {λt → <svg id="s${String.fromInt t}"><circle r="1" /></svg>}
+                    </For>
+                </annotation-xml>
+            </semantics>
+            <mtext><b id="bold">n = {String.fromInt model.n}</b></mtext>
+        </math>
+        <button id="step" onClick={Step}>step</button>
+    </main>
+
+
+main : Browser.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { n = 1, terms = [ 1 ] }
+        , update = λStep model → { n = model.n + 1, terms = List.push model.terms (model.n + 1) }
+        , view = view
+        }

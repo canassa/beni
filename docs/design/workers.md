@@ -85,6 +85,30 @@ The proposed modules and every public signature are in
 That audit distinguishes today's code from needed migration: for example,
 Http and WebSocket currently read `document.baseURI` while preparing URLs.
 
+**Amended 2026-12-10 — where the worker modules live (#2794, slice A9 of
+[`plans/966-port.md`](../../plans/966-port.md)).** `Browser.Worker`,
+`Browser.WorkerStream`, `Browser.WorkerRuntime` and `Browser.WorkerWire`, and
+the `entryKinds` row that registers `Browser.Worker.program`, are modules and a
+manifest row of the capability base, `platforms/browser-base/`, not of `browser`.
+A module lives in one package of a chain (`boundary.md` §9.1), so they exist
+once; the chain reads `entryKinds` from every layer, so the row serves each
+platform above the base. `browser`, `browser-tea` and
+`browser-inline` list `Browser.Worker` and `Browser.WorkerStream` in
+`"reexports"`; the runtime and the wire stay private to the base. A
+`browser-inline` program starts a worker from a command body
+(`Cmd.perform`, `Cmd.task`) of `Tea.element`, as a `browser` program did from a
+hosted task. The privilege of `CorePrivate.zig` names the modules, not their
+package, and is unchanged. `Browser.Worker.options` becomes `options ⊤`
+([workers-api.md](workers-api.md) §1, amended the same day). This amends
+`browser-capability-base.md` §3's "outside this extraction" row: workers
+are now part of the base. A worker's defect reaches the page's fatal path
+(§7) through the emitter's bridge, which hands `Browser.Worker` the
+lowering runtime's `workerStop` and `workerStopped`: each renderer declares
+them as its own defect stop (the crash screen over the page in development)
+and its report of cleanups cut short. The bridge took `stop` and `stopped`
+before; on `browser-inline` `stop` is the unmount, which would empty the
+page.
+
 ## 2. Programs and discovering their entries
 
 **There is no app `workers` manifest list and no Program-to-Entry coercion.**

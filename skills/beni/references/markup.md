@@ -136,11 +136,10 @@ done />` is `TodoItem.view { todo = t, done = True }`. `<Card.header title="x" /
   `String`, `Int`, `Float`, `Char`, `Bool` or `Order`. For any other item (a record, a list, a tuple,
   a custom type) write a key or `keyed={False}`: no `keyed` is `unkeyed_for`, and `keyed={True}` is
   `for_keyed_by_reference`. `fallback` shows when the list is empty.
-- `Show` renders a `Maybe`. `when : Maybe a`; the child is `a → Html msg`; `keyed` remounts when
-  the identity (or the key `keyed={f}`) changes: a record or a list that `update` changed is a new
-  value, also where the build changed it in place. `fallback` shows on `Nothing`. A `fallback` runs only while it shows.
+- `Show` renders a `Maybe`. `when : Maybe a`; the child is `a → Html msg`; `keyed` remounts when the identity
+  (or the key `keyed={f}`) changes: a record or a list that `update` changed is a new value, also where the build
+  changed it in place. `fallback` shows on `Nothing`, and runs only while it shows.
 - A row function whose body is markup is compiled in place; any other function is called per row.
-
 - Items that are not simple values need a key or a position:
 
 ```beni platform=html refused=unkeyed_for
@@ -222,28 +221,31 @@ nothing. Build the model with updates, and keep an untouched list as the same va
 
 ## Helpers on `browser-inline`
 
-On `browser-inline`, a view can call a function of its own module that returns markup. The
-compiler writes that markup at the call, and writes a `let`, a constant or a helper argument
-whose value is markup at each hole that shows it. These are still compiler limitations:
-
-- markup held in the model, a list or a `Maybe`, and a markup `let` passed to a helper;
-- a helper argument that has an effect and that more than one binding function reads;
-- a class or style list held as a value, or with a name that is empty, repeats or has spaces.
+A view helper's markup, and a markup `let`, constant or argument, is written where a hole shows it.
+`Html msg` is also an ordinary value, as in Elm: a hole can show markup a function returns, a
+`Maybe (Html msg)`, a `List (Html msg)`, `Html.map` or `Html.text`; a `For` row or `view` can
+return such markup. It is compiled to templates, and only values that differ are written. Another
+module's `view` can be shown at many places, with `Html.map` or as a tag (`<Card />`): each place
+is an instance, and its messages reach its own `update`. Several nodes, `<>…</>`, compile where one
+element does, but not on a page that prerenders. Still compiler limitations: a `Show`, a
+component, or a `For` with a fallback, a branch row or in a row, in markup held as a value; a markup
+`let` passed to a helper; a helper argument with an effect that several binding functions read; a
+class or style list held as a value, on a page that prerenders; a constant `value` or `checked` in
+another module's markup that is not a component. Markup held in the model is an ordinary value.
 
 Keep the program as it is and report the limitation. Do not change its evaluation to make it
 compile. Only arm values that are proved pure and total are evaluated before their arm is shown.
 Other values are evaluated in the selected arm, from the current model. An argument that has an
 effect and that only an event reads is evaluated when its binding is refreshed, and a click does
-not evaluate it again. A `pub` helper in a `--library` build is refused as a markup value.
+not evaluate it again.
 
 `view` can have `let`s and statements before its markup. A `let` that more holes, an event or a
 branch read is computed one time when a value that it reads changes. A statement runs at the start
 and when a value that it reads changes. A pattern `let` must be pure and total.
 
 The body of `view`, a hole, or a helper body that a hole calls can be an `if` or a `case` of arms
-that are one element, `<></>` or a one-element helper call. Limits: a choice with an effect, an unused
-arm `let`, a `let` before a helper's branch, and a branch in an eager arm.
-A `Show` among the children of an element compiles: a body as a `For`'s row function below, and a fallback of one element or `Html.text`. A text hole can stand beside elements, `<p><b>{n}</b> left</p>`, except on a page that prerenders.
+that are one element, several nodes, `<></>` or a helper call of such markup. Limits: a choice with an effect, an unused arm `let`, a `let` before a helper's branch, and a branch in an eager arm.
+A `Show` among the children of an element compiles: a body as a `For`'s row function below, and a fallback of one element, several nodes or `Html.text`. A text hole can stand beside elements, `<p><b>{n}</b> left</p>`, except on a page that prerenders.
 
 ## `For` on `browser-inline`
 
@@ -252,14 +254,12 @@ On `browser-inline`, a `For` over a `List` compiles, keyed by a key function, by
 made to agree with the list by key: a row keeps its node while its key stays. The `set` of every
 row runs again. A row's `Debug.log` thus logs one time for each row.
 
-- The row function is a lambda, or a function of the module, whose body is one element, or an `if` or a `case` whose arms are each one element or `<></>`. An `if` or a `case` in it is chosen at each `set`. A `fallback` shows while the list is empty, in a row too.
+- The row function is a lambda, or a function of the module, whose body is one element, several nodes (`<><dt>{k}</dt><dd>{v}</dd></>`), or an `if` or a `case` whose arms are each one element, several nodes or `<></>`. A row of several nodes moves and goes as one row. An `if` or a `case` in it is chosen at each `set`. A `fallback` shows while the list is empty, in a row too.
 - Elements, text, holes, branches, a `Show` or another `For` can stand after a `For`, and in a row text can stand after a `For` or a branch.
 - A row's event can send the row's key: `onClick={Remove row.id}`.
 
-These are still compiler limitations: another module's function as a row function; a `For`
-beside other children of a control whose value changes; a markup hole that is no branch, a
-component or a `Show` in a row; a `For` in another module's markup; a `For` in a prerendered page;
-a `For` over a `Dict`.
+These are still compiler limitations: a `For` beside other children of a control whose value
+changes; a `Show` in a row; a `For` in a prerendered page or over a `Dict`.
 
 ```beni platform=browser-inline
 import Browser

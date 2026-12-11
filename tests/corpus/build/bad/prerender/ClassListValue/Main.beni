@@ -1,0 +1,23 @@
+-- A class list held as a value, on a page that prerenders
+-- (docs/design/browser-inline.md §8.2, amended 2026-12-11): the string
+-- form has no such list, so it is a limit of the compiler, class 1 (§5,
+-- §8.7), at the element.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+classesOf : Int → List (String × Bool)
+classesOf n = [ ( "big", n > 2 ), ( "small", n ≤ 2 ) ]
+
+
+view : Int → Html Int
+view n =
+    <main>
+        <p class={classesOf n}>{n}</p>
+        <button onClick={n + 1}>+</button>
+    </main>
+
+
+main : Tea.Program
+main = Browser.prerender (Tea.sandbox { init = λ⊤ → 0, update = λn _ → n, view = view }) [ "/" ]

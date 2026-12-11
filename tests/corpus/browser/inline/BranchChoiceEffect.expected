@@ -1,0 +1,104 @@
+-- load
+console.log: page: 0
+console.log: row a: 1
+console.log: row b: 1
+console.log: in a: 1
+console.log: in b: 1
+<body>
+  <main>
+    <button id="other">"other 0"</button>
+    <b id="page">"heads"</b>
+    <ul>
+      <li>"a tails"</li>
+      <li>"b tails"</li>
+    </ul>
+    <ol>
+      <li>
+        <i>"tails"</i>
+        <span>"a"</span>
+      </li>
+      <li>
+        <i>"tails"</i>
+        <span>"b"</span>
+      </li>
+    </ol>
+  </main>
+</body>
+-- click #other
+console.log: page: 1
+console.log: row a: 1
+console.log: row b: 1
+console.log: in a: 1
+console.log: in b: 1
+<body>
+  <main>
+    <button id="other">"other 1"</button>
+    <i id="page">"tails"</i>
+    <ul>
+      <li>"a tails"</li>
+      <li>"b tails"</li>
+    </ul>
+    <ol>
+      <li>
+        <i>"tails"</i>
+        <span>"a"</span>
+      </li>
+      <li>
+        <i>"tails"</i>
+        <span>"b"</span>
+      </li>
+    </ol>
+  </main>
+</body>
+-- click #other
+console.log: page: 1
+console.log: row a: 0
+console.log: row b: 1
+console.log: in a: 0
+console.log: in b: 0
+<body>
+  <main>
+    <button id="other">"other 2"</button>
+    <i id="page">"tails"</i>
+    <ul>
+      <li>"a heads"</li>
+      <li>"b tails"</li>
+    </ul>
+    <ol>
+      <li>
+        <b>"heads"</b>
+        <span>"a"</span>
+      </li>
+      <li>
+        <b>"heads"</b>
+        <span>"b"</span>
+      </li>
+    </ol>
+  </main>
+</body>
+-- click #other
+console.log: page: 0
+console.log: row a: 1
+console.log: row b: 0
+console.log: in a: 0
+console.log: in b: 1
+<body>
+  <main>
+    <button id="other">"other 3"</button>
+    <b id="page">"heads"</b>
+    <ul>
+      <li>"a tails"</li>
+      <li>"b heads"</li>
+    </ul>
+    <ol>
+      <li>
+        <b>"heads"</b>
+        <span>"a"</span>
+      </li>
+      <li>
+        <i>"tails"</i>
+        <span>"b"</span>
+      </li>
+    </ol>
+  </main>
+</body>

@@ -22,7 +22,7 @@ This also applies to a variable inside a List or a tagged type.
 
 Trusted Types policies are owned: validate a name with `Worker.policyName`,
 create its policy with `Worker.policy`, and pass it through
-`Worker.options.policy`. `open` makes the worker's script URL with that
+the `policy` field of the options. `open` makes the worker's script URL with that
 policy, and a default policy on the page is not used. With no policy in the
 options, a default Trusted Types policy that beni did not make returns
 `PolicyRefused` without calling it, even if it would return an empty string.

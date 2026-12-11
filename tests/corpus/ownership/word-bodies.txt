@@ -329,9 +329,9 @@ platforms/node/Http/Server.beni                  Http.Server.receive            
 platforms/node/Http/Server.beni                  Http.Server.takeUpgrade          1825577fb408e1e152d476265dfc2b56d70b94a91e379c7b399e35fabd41f12e
 platforms/node/Io.beni                           Io.run                           f78afb0cabb1e257ebdf30547b22bd81f41099db323c79cfef0fba9fe2786f14
 platforms/node/WebSocket.beni                    WebSocket.fromUpgrade            e6582f92cf20d97bc533cfb2802d513d5f75beb72e5452d2580b2d8f5858296b
-platforms/browser/Browser/Worker.beni Browser.Worker.listen e88211e8be765e11de2a2b898f74e3d88d96cba5efe71306778a6ac8edf11b39
-platforms/browser/Browser/Worker.beni Browser.Worker.installFatal c3b108ee115718986d307c19d16740d5f189f2b225dfd6d3c027926058159b6b
-platforms/browser/Browser/Worker.beni Browser.Worker.runDefinition b95f3e5501c78096d7f8a63c77c30143add183977c64c7438c0da36d9fc2a07d
+platforms/browser-base/Browser/Worker.beni Browser.Worker.listen e88211e8be765e11de2a2b898f74e3d88d96cba5efe71306778a6ac8edf11b39
+platforms/browser-base/Browser/Worker.beni Browser.Worker.installFatal c3b108ee115718986d307c19d16740d5f189f2b225dfd6d3c027926058159b6b
+platforms/browser-base/Browser/Worker.beni Browser.Worker.runDefinition b95f3e5501c78096d7f8a63c77c30143add183977c64c7438c0da36d9fc2a07d
 core/Js.beni                    Js.entryWindow      08f81b7e42b0d7af28376e83e95549f17491d5fbb371fed98aaad2adeba2900b
 src/js/Lower.zig                Js.entryWindow      a706f857621de12a7bf8c9485e34a314c7533d3ddc404c494b5e7f87d07dc209
 core/Record.js                  Record.copy         8bd145ef71b742f4432ecff0c553ffeb09bef78a63efbed0d06d7c0661cb658c
@@ -376,3 +376,7 @@ core/Dict.beni                Dict.partitionFrom  fbf9ee0f008cbd77b73af61ac26f09
 core/Dict.beni                Dict.unionFrom      8c42caa14f22d612ac4364d93cfdac7626e3d103f6976e6f8e9b6d11487cf7af
 core/Dict.beni                Dict.valuesFrom     c83706691b2681ae82ce4d9eb4a15922dda741c724f1b6e35c81c654c2bbe2a8
 core/Dict.beni                Dict.toListFrom     6e7aea5753ed1b7bdd6c63fdec0ea51107f567b61f841a10358aa4ec1f0bb436
+tests/platforms/reference/Tea.beni Tea.sandbox              1c6ce1f757606aa4931d6a471de29353ad24b805600a77040904f81b29400aa1
+tests/platforms/reference/Tea.beni Tea.element              aa9801ff5683be5914183848eb2fb7bba8b56e036faedb120fb51a6aafa0d93e
+tests/platforms/reference/Tea.beni Tea.document             1f37469ef95b2ebf4b679547bdc80d9432c4ea5b6169438bd44bb70b6aa58c29
+tests/platforms/reference/Tea.beni Tea.application          75d91ac96596f19237dcd655e1e185c19e27d9e8f1ae767f925555f0fa213975

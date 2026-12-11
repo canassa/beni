@@ -1,0 +1,22 @@
+-- Another module's markup whose top element is an HTML element that the
+-- parser makes SVG's where it stands, an `<a>` inside an `<svg>`, is a
+-- limit of `browser-inline` (browser-inline.md §8.2, amended 2026-12-10,
+-- *SVG and MathML*): its module compiled it at an HTML root, with the
+-- writes of HTML elements, and here it is SVG's (15:13).
+import Html exposing (Html)
+import Link
+import Tea
+
+
+view : Int → Html Int
+view n =
+    <main>
+        <svg>
+            {Link.view n}
+        </svg>
+        <button onClick={n + 1}>next</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = λm _ → m, view = view }

@@ -1,6 +1,7 @@
--- Copied from `browser/tea/EveryRenderNested` (#966): the transcript the header below describes:
--- the two draws are made in this platform's order, so the two lines show `browser-tea`'s draws
--- swapped; the `if` hole stands after an empty text node.
+-- Copied from `browser/tea/EveryRenderNested` (#966): the header below describes it. Its two
+-- draws are made in source order (`language.md` §6, *Evaluation order*): the `if` hole's arm,
+-- then the helper after it (#2858, measured in A7 with `EffectSourceOrder`). `browser-tea` draws
+-- the helper first, so its transcript shows the same two draws swapped.
 -- `browser/dom/EveryRenderNested` on `browser-direct` (§5.3; S4's
 -- amendment, item 3): a value that may have an effect is evaluated on
 -- every message wherever it stands — here in an `if` hole's arm —

@@ -5291,6 +5291,104 @@ from the shipped manifests under `platforms/` or a test platform's own, or the h
   and must be refused with the same diagnostics and nothing written. `--allow-debug` is there because `Debug`'s
   own refusal is `build/bad-release/`'s claim.
 
+*Amended 2026-12-10 (#966's port, slice D3, issue #2805; `plans/966-port.md` §2.5 item 3):* `browser-tea` is
+retired, so no check uses it as the build where nothing is edited in place. **The copying build** of a program
+written for an in-place platform is that platform's **copying twin**: a copy of `platforms/<name>/` whose
+manifest has no `"lists"` key. Its chain does not enforce (§28.2), so the same lowering copies every list and
+record it writes. The harness or the script that needs a twin writes it from the platform as the checkout has
+it and never keeps it, so the twin cannot drift from the platform; a platform with no `"lists"` key, or a twin
+whose chain still says `"in-place"`, is an error, never a build that quietly enforces. Hence:
+
+- **The cross-build** of the first bullet and of the amendment of 2026-10-19 is made on the copying twin of the
+  project's platform (`browser-inline` under `build/bad/inline/` and `build/bad/prerender/`), not on
+  `browser-tea`. Its claim is the same: the project is refused because something would be edited in place, and
+  for nothing else. The claim is stronger than before: `browser-tea` showed that another lowering takes the
+  program, and the twin is the lowering the refusal stands in front of. A project whose own `platform/` is on an
+  in-place chain has no twin, and a golden there that holds only §28.6's codes fails the harness.
+- **A finding.** On 2026-12-10 the twin refused seven `build/bad/inline/` ownership projects for another
+  reason, which the `browser-tea` cross-build had hidden: their ownership refusal stands in front of a
+  lowering refusal. Four break a rule of `browser-inline` (class 3: markup held in the model in
+  `ConduitRetainedMarkup`; a `view` or a program record computed at run time in `OwnershipInitCapturedCarried`
+  and `OwnershipInitCapturedRecord`; an arm that writes the whole model in `RootsPayloadRecord`) and three meet
+  a limit (class 4, a handler that is a message written as a literal: `OwnershipBorrowedAppend`,
+  `OwnershipResetSeed`, `OwnershipTopLevel`). Each carries an `_expected.copying` that names `browser-tea` as
+  its copying build, with the reason, and a port-ledger line: C4 rewrites the four as programs `browser-inline`
+  takes, and A7 lifts the limit of the three. The file names a platform whose chain must not enforce, and
+  F2 cannot delete `browser-tea` while one names it. The harness builds such a project on the twin too, and
+  the twin must still refuse it with a code that is not the ownership checker's, so a stale file fails.
+  *Amended 2026-12-10 (#2792, slice A7):* A7 lifted that limit (`browser-inline.md` §8.3, amended
+  2026-12-10): the twin builds the three clean, so their `_expected.copying` files and port-ledger lines go,
+  and their cross-build is the twin.
+  `ConduitRetainedMarkup` is no longer refused for markup in the model (#2870); its twin now stops at a
+  `For` in markup held as a value, class 1, which A5 lifts.
+  *Amended 2026-12-11 (#2784, slice C4):* the other three (`OwnershipInitCapturedCarried`,
+  `OwnershipInitCapturedRecord`, `RootsPayloadRecord`) break a class-3 rule of `browser-inline`, which no
+  slice lifts, so the twin will never take them. Their copying build is `browser-reference`, the test-only
+  oracle platform (`browser-reference.md`): it has no `"lists"` key, builds the whole view again after
+  every dispatch, and builds the three clean, so the claim is the one `browser-tea` made, another lowering
+  that edits nothing in place takes the program. `_expected.copying` may name it; the harness builds it with
+  the compiler that carries it (`BENI_REFERENCE_EXE`), and the stale-file check on the twin is unchanged.
+- **Not moved here:** `check_test.zig`'s tests of `browser-tea`'s own ownership rows and words (`Tea`'s
+  entry row in both renderer modes, `TaskWords`' flips, the catalogued surfaces of `browser`, `html` and
+  `browser-tea` dumped with `--platform=browser-tea`, the clean `Tea` key tables). Their subject is the
+  platform's own modules and registries, which C4 moves with `word-bodies.txt` and F2 deletes; #2878 lists them.
+  *Amended 2026-12-11 (#2784, slice C4):* `TaskWords`' flips and the `html` surface are read on
+  `browser-inline`; the test that the renderer mode does not change `Tea`'s row compares `browser-inline`
+  with its copying twin, the enforcing and the copying mode of one renderer, on a fixture accepted `entry`
+  and on one refused, whose check passes on the twin and fails on `browser-inline`; the v3 cases `Listen`,
+  `Burst`, `Cached` and `Inputs` and `wasm_test.zig`'s TodoMVC builds run on `browser-inline`. What stays on
+  `browser` and `browser-tea` is of two kinds. Tests whose subject is their own modules (the `browser` and
+  `browser-tea` surfaces and clean dumps, `Browser`'s constructor and hosted rows, `Tea`'s private key
+  tables) go with them at F2, as do the rows of `trusted-surface.txt`, `p-sync.txt` and `word-bodies.txt`
+  that name them: each is still printed by its package's dump, which the registry tests require.
+  `browser-tea`'s `Tea.sandbox`, `element` and `application` rows lost the ownership fixtures that pinned them,
+  which read on `browser-inline` now; until F2 they are pinned, as `Tea.document` was already, by
+  `browser/tea/` pages that name them. The v3 tests that still build blind-round programs on `browser` or
+  `browser-tea` (the faults of the review of report 114, of the fifth blind test and its siblings) are
+  #2878's, with the rounds they come from.
+- **`build/bad/everywhere/`** projects are built for the copying twin of `browser-inline` with
+  `--ownership-everywhere`, and their cross-build is the same build without the flag. The flag's claim, that it
+  makes a chain which copies enforce, is unchanged. On 2026-12-10, 21 of the 24 projects gave their golden on
+  the twin unchanged, and those whose golden holds only §28.6's codes built clean without the flag. Three cannot
+  yet. Each keeps a `platform/` of its own layered on `browser-tea`, and its port-ledger line names the slice
+  that moves it: `ConduitMappedErrors` (the twin's lowering refuses a `For` in markup held as a value: A5),
+  `ConduitRowErrors` (a `For` as the arm of a branch: A5) and `SuspendingInit` (`Browser.programs`, which
+  `browser-inline` has not: C3, under Q2). Where §20 and §31 say that these fixtures are built for
+  `browser-tea`, read the twin.
+  *Amended 2026-12-10 (#2790, slice A5):* `ConduitMappedErrors` and `ConduitRowErrors` build on the
+  twin now that `browser-inline` compiles a `For` in markup held as a value and as the arm of a branch;
+  their own `platform/` is gone and their port-ledger lines with it, as for the 21 others. `SuspendingInit`
+  stays on `browser-tea` (C3).
+- **The scripts' dumps and checks** (`tests/records-lost.mjs`, `bench/ownership-everywhere.mjs`,
+  `bench/ownership-roots.mjs`) run under `--ownership-everywhere`, where every chain enforces. They never needed
+  a copying build. A program written for `browser-tea` is read on `browser-inline`: on 2026-12-10 every one of
+  the 390 such roots that checks on both platforms gave the same demand lines on both. An example is read on the
+  platform its `beni.json` names, and the platforms' own modules are those of every shipped platform. Twelve
+  programs use a name of `browser` that `browser-inline` does not have (`Browser.programs`, `program`,
+  `flush`): eleven `browser/tea/` pages (C3, under Q2 and Q3) and `bench/minify/empty-page` (F1). They stay on
+  `browser-tea`, named in one list (`bench/ownership-roots.mjs`, `teaOnly`), until their slice moves or retires
+  them. An ownership fixture is read on the tokens of its `.platform` file, which are C4's.
+  *Amended 2026-12-11 (#2784, slice C4):* a token `browser-tea+everywhere` is `browser-inline`, whose report
+  was the same for every such fixture; a `browser-tea` token beside a `browser-inline` one with the same
+  golden is dropped; `LaterUseEnforced`, a plain function, reads its copying chain on `node`; the nine
+  fixtures that declared several programs name one in `main` (one program per page), and the checker still
+  judges the entry of every program declared. The fixtures of `Browser.program`'s and `Browser.hosted`'s own
+  rows stay on `browser` until F2. `writes/` is read on `browser-inline`, its check on the copying twin.
+- **The blind sweeps** (`bench/ownership-sweeps/run.mjs`) judge a checked build (`--ownership-everywhere
+  --sanitize-lists`) against a plain build, which must copy. A round that judges `Tea` programs on
+  `browser-inline` builds them on the copying twin, which its generator writes beside the programs, as the
+  ownership v3 blind rounds already do. The three older rounds that name `browser-tea` (`blind5c.mjs`,
+  `blind5d.mjs`, `blind6e.mjs`, 894 programs, and 7 committed fault programs) stay on it, because they cannot
+  keep their claim on the twin: on 2026-12-10, under `--checker=v3`, 508 of the 894 do not build there (294 hand
+  `view` or the program's record over as a value computed at run time, which `browser-inline` refuses as a
+  rule, class 3; 184 meet a lowering limit, A1 and A5; 30 use `Browser.Send`, Q3), and 9 programs that trap
+  on `browser-tea` give 5 that do not build and 4 that pass. They test the entry rule through code the
+  checker cannot see, which only a renderer that takes such a `view` has. They retire with `browser-tea` at F2
+  unless C3 finds a form of their claim that `browser-inline` can build.
+- **After E5** (research report 166 §4.3) no copying build remains. The twin goes with it, the reference of a
+  differential run becomes the `--sanitize-lists` development build, and the default and `--release` builds are
+  compared against it. The cross-build's claim is stated again then; until then the twin is the copying build.
+
 ### 28.11 Open questions
 
 1. **The pass on the DAG, and the block in the interface.** §16.9 and §16.10 put the summaries in the interface

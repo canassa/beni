@@ -1,0 +1,34 @@
+-- `Counter.view` shown twice over one model, once a limit of the compiler
+-- (`build/bad/inline/PieceTwice/`): now a component, its module's own kind,
+-- one instance per place (browser-inline.md §8.4, amended 2026-12-10, A3).
+-- A message from the first instance shows in both.
+import Counter
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    c : Counter.Model
+
+
+type Msg
+    = CounterMsg Counter.Msg
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        CounterMsg sub →
+            { model | c = Counter.update sub model.c }
+
+
+view : Model → Html Msg
+view model =
+    <div data-role="app">
+        {Html.map (Counter.view model.c) CounterMsg}
+        {Html.map (Counter.view model.c) CounterMsg}
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { c = Counter.init ⊤ }, update = update, view = view }

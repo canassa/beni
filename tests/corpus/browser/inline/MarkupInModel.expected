@@ -1,0 +1,21 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <div>
+      <h1>"Hello"</h1>
+      <button id="swap">"swap"</button>
+    </div>
+  </div>
+</body>
+-- click #swap
+<body>
+  <div id="root">
+    <div>
+      <h2>"Swapped"</h2>
+      <button id="swap">"swap"</button>
+    </div>
+  </div>
+</body>
+-- click #swap
+(the DOM did not change)

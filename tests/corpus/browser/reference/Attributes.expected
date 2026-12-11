@@ -1,0 +1,39 @@
+-- load
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <p id="classes" class="row a b x">"classes"</p>
+    <p id="held" class="held">"held"</p>
+    <p id="styles" style="color: blue; padding: 2px;">"styles"</p>
+    <a id="escape" data-on="no" href="/ok">"escape"</a>
+    <div id="raw">
+      <i>"off"</i>
+    </div>
+  </main>
+</body>
+-- click #toggle
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <p id="classes" class="row on x">"classes"</p>
+    <p id="held" class="held lit">"held"</p>
+    <p id="styles" style="color: red; padding: 2px;">"styles"</p>
+    <a id="escape" data-on="yes" href="">"escape"</a>
+    <div id="raw">
+      <b>"on"</b>
+    </div>
+  </main>
+</body>
+-- click #toggle
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <p id="classes" class="row a b x">"classes"</p>
+    <p id="held" class="held">"held"</p>
+    <p id="styles" style="color: blue; padding: 2px;">"styles"</p>
+    <a id="escape" data-on="no" href="/ok">"escape"</a>
+    <div id="raw">
+      <i>"off"</i>
+    </div>
+  </main>
+</body>

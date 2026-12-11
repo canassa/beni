@@ -44,10 +44,13 @@ module Browser.Navigation
 module Inline
   opaque type NavigationKey
   value address : ⊤ → Url  -- impure
+  value armAgain : V → ⊤  -- impure
+  value armKept : V, V, V, V → ⊤  -- impure
   value armShown : V, V, V, V → ⊤  -- impure
   value arrived : Url → ⊤  -- impure
   value busy : ⊤ → Bool  -- impure
   value caught : V → ⊤  -- impure
+  value classes : V, V → ⊤  -- impure
   value commands : Cmd V, V → ⊤  -- impure
   value decoded : Schema e d, V → V  -- impure
   value deliver : V → ⊤  -- impure
@@ -59,6 +62,11 @@ module Inline
   value first : ⊤ → ⊤  -- impure
   value forRows : V, V, V, V, V, V → ⊤  -- impure
   value forTemplate : String → V  -- impure
+  value foreignClone : V → V  -- impure
+  value foreignTemplate : String → V  -- impure
+  value fragmentClone : V → V  -- impure
+  value fragmentTemplate : String, Bool → V  -- impure
+  value fuzzMount : V → ⊤  -- impure
   value keyShown : V, V, V, V, V → ⊤  -- impure
   value listen : V, V, V → ⊤  -- impure
   value liveSet : V → V  -- impure
@@ -75,7 +83,9 @@ module Inline
   value loadShapedConst : V, V, V, V, (V, V → Result V V) → ⊤  -- impure
   value loadShapedPlanned : V, V, V, V, (V, V → Result V V) → ⊤  -- impure
   value loadShapedPlannedConst : V, V, V, V, (V, V → Result V V) → ⊤  -- impure
+  value mountAll : V, V → ⊤  -- impure
   value navigationKey : ⊤ → NavigationKey
+  value nodesRange : V, V, V → Bool  -- impure
   value on : V, V, V, V → ⊤  -- impure
   value onArm : V, V, V, V, V → ⊤  -- impure
   value onArmTaken : V, V, V, V, V → ⊤  -- impure
@@ -86,6 +96,7 @@ module Inline
   value part : V → V  -- impure
   value pass : V → ⊤  -- impure
   value passes : V → ⊤  -- impure
+  value prefixed : V, V, V → ⊤  -- impure
   value prop : V, V, V → ⊤  -- impure
   value region : V, V, V → V  -- impure
   value renew : V → ⊤  -- impure
@@ -94,6 +105,7 @@ module Inline
   value routeUrl : String, String → Url  -- impure
   value rowArm : V, V, V, V → ⊤  -- impure
   value rowText : V, V, V → V  -- impure
+  value rowValue : V, V, V → ⊤  -- impure
   value run : V → ⊤  -- impure
   value safeUrl : V → V  -- impure
   value send : V, V, V → ⊤  -- impure
@@ -102,12 +114,21 @@ module Inline
   value stop : ⊤ → ⊤  -- impure
   value stopped : ⊤ → Bool  -- impure
   value style : V, V, V → ⊤  -- impure
+  value styles : V, V → ⊤  -- impure
   value subscribe : (⊤ → a) → a  -- impure
   value take : V, V, V, V → V  -- impure
   value text : V, V → ⊤  -- impure
   value title : String → ⊤  -- impure
   value toggle : V, V, Bool → ⊤  -- impure
   value update : (⊤ → ⊤) → ⊤  -- impure
+  value valueAgain : V → ⊤  -- impure
+  value valueClone : V → V  -- impure
+  value valueKept : V, V, Bool → ⊤  -- impure
+  value valueMap : V, V → V  -- impure
+  value valueNone : ⊤ → V
+  value valueShown : V, V, Bool → ⊤  -- impure
+  value valueSlot : V, V, V, V → V  -- impure
+  value valueText : V → V
   value when : V, Bool → ⊤  -- impure
 module Tea
   alias Document a

@@ -1,0 +1,7 @@
+# The copying twin of browser-inline refuses this program for another reason:
+# a program record computed when the page runs (browser-inline.md §5, class 3),
+# so its copying build (ownership-checker.md §28.10, amended 2026-12-10 and
+# 2026-12-11) is browser-reference, the test-only oracle platform
+# (browser-reference.md), which builds the whole view again after every
+# dispatch, takes this program, and edits nothing in place.
+browser-reference

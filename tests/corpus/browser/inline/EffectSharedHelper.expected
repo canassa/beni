@@ -1,0 +1,57 @@
+-- load
+console.log: arg: 269
+console.log: a2: 801
+console.log: a4: 747
+console.log: l2: 182
+console.log: l4: 408
+<body>
+  <main>
+    <button id="other">"other"</button>
+    <div>
+      <span id="a2">"801"</span>
+      <span id="a4">"747"</span>
+    </div>
+    <div>
+      <span id="l2">"182"</span>
+      <span id="l4">"408"</span>
+    </div>
+  </main>
+</body>
+-- click #other
+console.log: arg: 872
+console.log: a2: 1154
+console.log: a4: 1546
+console.log: l2: 462
+console.log: l4: 724
+<body>
+  <main>
+    <button id="other">"other"</button>
+    <div>
+      <span id="a2">"1154"</span>
+      <span id="a4">"1546"</span>
+    </div>
+    <div>
+      <span id="l2">"462"</span>
+      <span id="l4">"724"</span>
+    </div>
+  </main>
+</body>
+-- click #other
+console.log: arg: 924
+console.log: a2: 1241
+console.log: a4: 1828
+console.log: l2: 781
+console.log: l4: 115
+<body>
+  <main>
+    <button id="other">"other"</button>
+    <div>
+      <span id="a2">"1241"</span>
+      <span id="a4">"1828"</span>
+    </div>
+    <div>
+      <span id="l2">"781"</span>
+      <span id="l4">"115"</span>
+    </div>
+  </main>
+</body>

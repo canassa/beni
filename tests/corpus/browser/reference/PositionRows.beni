@@ -1,0 +1,47 @@
+-- On the reference platform (browser-reference.md §4, §6): a `For` keyed by
+-- position (`keyed={False}`, language.md §11.9) keeps the DOM at each
+-- position whatever item is there now; one keyed by reference over strings
+-- keys a row by its value. The text typed into the first field stays at
+-- position 1 after a reverse, and the text typed by "a" in the second
+-- list moves with "a" to the last row.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Reverse
+
+
+update : Msg, List String → List String
+update _ xs = List.reverse xs
+
+
+view : List String → Html Msg
+view xs =
+    <main>
+        <button id="reverse" onClick={Reverse}>reverse</button>
+        <ol id="position">
+            <For each={xs} keyed={False}>
+                {λx i →
+                    <li>
+                        {x} at {i}
+                        <input />
+                    </li>
+                }
+            </For>
+        </ol>
+        <ol id="value">
+            <For each={xs}>
+                {λx →
+                    <li>
+                        {x}
+                        <input />
+                    </li>
+                }
+            </For>
+        </ol>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [ "a", "b", "c" ], update = update, view = view }

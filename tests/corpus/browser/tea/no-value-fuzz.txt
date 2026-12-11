@@ -2,5 +2,9 @@
 # 2026-10-28, #881): every page not named here is fuzzed with messages as
 # values in the gates. One line per page, `<page>: <reason>`, a project by
 # its directory's name. The walk fails on a line that names no page, or
-# gives no reason. Every page passes its value fuzz today, so the file
-# names none.
+# gives no reason.
+LocalMountedTwice: #2872, the message types dump lists no program held in a local; the page also stops at the load by design, before any program renders
+PlatformProgram: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+PlatformRecord: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+PlatformTwoLevels: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+ImportedEntryViewLive: #2872, the message types dump lists no program built by a function of another module (`main = App.program view`), so no message can be sent

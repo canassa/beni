@@ -1,0 +1,181 @@
+-- load
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <button id="twice">"twice"</button>
+    <button id="clear">"clear"</button>
+    <button id="restore">"restore"</button>
+    <ul>
+      <li>
+        <span>"one"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"two"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"three"</span>
+        <input .value="">
+      </li>
+    </ul>
+  </main>
+</body>
+-- set li:nth-child(1)>input "first"
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <button id="twice">"twice"</button>
+    <button id="clear">"clear"</button>
+    <button id="restore">"restore"</button>
+    <ul>
+      <li>
+        <span>"one"</span>
+        <input .value="first">
+      </li>
+      <li>
+        <span>"two"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"three"</span>
+        <input .value="">
+      </li>
+    </ul>
+  </main>
+</body>
+-- focus li:nth-child(1)>input
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <button id="twice">"twice"</button>
+    <button id="clear">"clear"</button>
+    <button id="restore">"restore"</button>
+    <ul>
+      <li>
+        <span>"one"</span>
+        <input .value="first" :focus>
+      </li>
+      <li>
+        <span>"two"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"three"</span>
+        <input .value="">
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #reverse
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <button id="twice">"twice"</button>
+    <button id="clear">"clear"</button>
+    <button id="restore">"restore"</button>
+    <ul>
+      <li>
+        <span>"three"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"two"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"one"</span>
+        <input .value="first" :focus>
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #twice
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <button id="twice">"twice"</button>
+    <button id="clear">"clear"</button>
+    <button id="restore">"restore"</button>
+    <ul>
+      <li>
+        <span>"three"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"two"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"one"</span>
+        <input .value="first" :focus>
+      </li>
+      <li>
+        <span>"one again"</span>
+        <input .value="">
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #reverse
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <button id="twice">"twice"</button>
+    <button id="clear">"clear"</button>
+    <button id="restore">"restore"</button>
+    <ul>
+      <li>
+        <span>"one again"</span>
+        <input .value="first" :focus>
+      </li>
+      <li>
+        <span>"one"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"two"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"three"</span>
+        <input .value="">
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #clear
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <button id="twice">"twice"</button>
+    <button id="clear">"clear"</button>
+    <button id="restore">"restore"</button>
+    <ul>
+      <li>"empty"</li>
+    </ul>
+  </main>
+</body>
+-- click #restore
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <button id="twice">"twice"</button>
+    <button id="clear">"clear"</button>
+    <button id="restore">"restore"</button>
+    <ul>
+      <li>
+        <span>"one"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"two"</span>
+        <input .value="">
+      </li>
+      <li>
+        <span>"three"</span>
+        <input .value="">
+      </li>
+    </ul>
+  </main>
+</body>

@@ -1,0 +1,24 @@
+-- A URL attribute written as a literal is checked when it is compiled, as
+-- the runtime's URL check would check it at the mount, and written into the
+-- mount's markup like any other constant attribute: a plain URL as it is, a
+-- script URL as an empty attribute. A literal whose answer turns on a
+-- character outside ASCII (a no-break space, which `\s` may match) is left
+-- out of the markup and written at the mount through the check. The claim
+-- `emit/dom/DomConstantUrl` makes of the `dom` lowering, on `browser-inline`.
+import Html exposing (Html)
+import Tea
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → ⊤
+        , update = λ_ m → m
+        , view =
+            λ_ →
+                <nav>
+                    <a href="#/">All</a>
+                    <a href="javascript:void(0)">none</a>
+                    <a href="\u{00A0}javascript:x">nbsp</a>
+                </nav>
+        }

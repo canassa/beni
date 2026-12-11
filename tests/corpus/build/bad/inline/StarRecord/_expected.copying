@@ -1,0 +1,9 @@
+# The copying twin of browser-inline refuses this program for another reason:
+# the key `Run` writes the whole model with a record of a type the write-set
+# pass cannot read (browser-inline.md §8.7; §5, class 4), master's golden. On
+# this branch v3 refuses it first, at its entry, so its golden is ownership's
+# alone, and its copying build (ownership-checker.md §28.10, amended
+# 2026-12-10 and 2026-12-11) is browser-reference, the test-only oracle
+# platform (browser-reference.md), which builds the whole view again after
+# every dispatch, takes this program, and edits nothing in place.
+browser-reference

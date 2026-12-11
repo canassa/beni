@@ -1,0 +1,125 @@
+-- On the reference platform (browser-reference.md §9): the four policies
+-- and `Cmd.cancel` for keyed bodies that never wait, which run with no
+-- fiber in the dispatch that asked for them (boundary.md §9.8.11;
+-- browser-reference.md §5 (3)), so the second click of a `d` pair finds no
+-- body running. An `f` button's bodies wait on a branch no run takes, so
+-- each runs in a fiber, and a fiber's messages wait behind its turn. Each
+-- button asks twice; `update` logs what arrives.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub
+import Task
+import Tea
+import Time
+
+
+type Msg
+    = Twice Cmd.Policy
+    | TwiceInFibers Cmd.Policy
+    | Cancelled Bool
+    | Sleep
+    | Replace Bool
+    | Said String
+
+
+update : Msg, Int → Int × Cmd Msg
+update msg n =
+    case msg of
+        Twice policy →
+            ( n + 1, keyed False (name policy) policy "${name policy} ${String.fromInt (n + 1)}" )
+
+        TwiceInFibers policy →
+            ( n + 1, keyed True (name policy) policy "${name policy} ${String.fromInt (n + 1)}" )
+
+        Cancelled fibers →
+            ( n + 1
+            , Cmd.batch
+                [ keyed fibers "cancel" Cmd.Concurrent "cancelled ${String.fromInt (n + 1)}"
+                , Cmd.cancel "cancel"
+                ]
+            )
+
+        Sleep →
+            ( n + 1, Cmd.keyed "replace" Cmd.Restart sleeper )
+
+        Replace fibers →
+            ( n + 1, keyed fibers "replace" Cmd.Restart "replacement ${String.fromInt (n + 1)}" )
+
+        Said what →
+            Log.info "update: ${what}"
+            ( n, Cmd.none )
+
+
+-- The body under `key`: one that never waits, or the same one with a wait
+-- no run takes, which makes it one that may.
+keyed : Bool, String, Cmd.Policy, String → Cmd Msg
+keyed fibers key policy what =
+    if fibers then
+        Cmd.keyed key policy λsend → say send (λ⊤ → pause False) what
+    else
+        Cmd.keyed key policy λsend → say send (λ⊤ → ⊤) what
+
+
+name : Cmd.Policy → String
+name policy =
+    case policy of
+        Cmd.Restart →
+            "restart"
+
+        Cmd.Ignore →
+            "ignore"
+
+        Cmd.Queue →
+            "queue"
+
+        Cmd.Concurrent →
+            "concurrent"
+
+
+-- Waits only when asked to, which no run does.
+pause : Bool → ⊤
+pause yes =
+    if yes then
+        Task.yieldNow ⊤
+
+
+say : Cmd.Send Msg, (⊤ → ⊤), String → ⊤
+say send hold what =
+    hold ⊤
+    Log.info "body: ${what}"
+    send (Said what)
+
+
+sleeper : Cmd.Send Msg → ⊤
+sleeper _ = Task.bracket (λ⊤ → Log.info "sleeper starts") (λ_ _ → Log.info "sleeper cleans up") λ_ →
+    Time.sleep (Time.millis 1000)
+
+
+view : Int → Html Msg
+view _ =
+    <main>
+        <button id="restart-d" onClick={Twice Cmd.Restart}>restart</button>
+        <button id="restart-f" onClick={TwiceInFibers Cmd.Restart}>restart</button>
+        <button id="ignore-d" onClick={Twice Cmd.Ignore}>ignore</button>
+        <button id="ignore-f" onClick={TwiceInFibers Cmd.Ignore}>ignore</button>
+        <button id="queue-d" onClick={Twice Cmd.Queue}>queue</button>
+        <button id="queue-f" onClick={TwiceInFibers Cmd.Queue}>queue</button>
+        <button id="concurrent-d" onClick={Twice Cmd.Concurrent}>concurrent</button>
+        <button id="concurrent-f" onClick={TwiceInFibers Cmd.Concurrent}>concurrent</button>
+        <button id="cancel-d" onClick={Cancelled False}>cancel</button>
+        <button id="cancel-f" onClick={Cancelled True}>cancel</button>
+        <button id="sleep" onClick={Sleep}>sleep</button>
+        <button id="replace-d" onClick={Replace False}>replace</button>
+        <button id="replace-f" onClick={Replace True}>replace</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

@@ -269,13 +269,12 @@ tests/pending/ownership/PushTagger exit=0 platform.ownership-differs
 # arms are joined; the fresh `ChangedUrl` address is refused `escaped`
 # (approx); the form moved between `status` variants is refused `disjoint`
 # (#410, CK-292); R-5.8.9, R-5.8.10, R-4.8.15.
-tests/pending/ownership/ConduitEntryRecords exit=0 browser-tea+everywhere.ownership-differs
+tests/pending/ownership/ConduitEntryRecords exit=0 browser-inline.ownership-differs
 
 # CK-305 (#976): a send gives up its record objects unchecked: a top-level
 # record sent (from a function and from a lambda) and a model record sent
 # while the arm keeps the model are accepted; R-5.9.3.
 tests/pending/ownership/SendRecordObjects.beni exit=0 browser-inline.ownership-differs
-tests/pending/ownership/SendRecordObjects.beni#browser-tea+everywhere exit=0 browser-tea+everywhere.ownership-differs
 
 # CK-306 (#440): browser-inline's `Listen.on` has no send row, so a top-level
 # start handing its send to it is refused `supply` (approx); R-5.9.9.

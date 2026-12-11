@@ -126,6 +126,27 @@ defect ⊤ =
         crashScreen ⊤
 
 
+-- What a worker's defect calls on the page, through the emitter's bridge to
+-- `Browser.Worker` (`workers.md` §7, the page's fatal path): the page stops
+-- as for a defect of its own, its view left in place under the crash
+-- screen. `stop` is not it: that unmounts the page.
+workerStop : ⊤ → ⊤
+workerStop ⊤ = defect ⊤
+
+
+-- Every fiber has ended after a worker's defect: cleanups the deadline cut
+-- short are a line of the log, as on `browser`.
+workerStopped : Int → ⊤
+workerStopped cut =
+    if cut == 0 then
+        ⊤
+    else
+        Js.to
+            (Js.call (Js.global "console") "warn"
+                [ Js.from "Cleanups cut short while stopping:", Js.from cut ]
+            )
+
+
 --| What a development entry calls when a module of the program throws
 --| while it loads, a top-level value that crashed: the page stops, as for
 --| a throw while it mounts. The throw goes on to the host, which reports
@@ -1120,6 +1141,40 @@ nothing : ⊤ → ⊤
 nothing ⊤ = ⊤
 
 
+-- ---- `--fuzz` (`browser-inline.md` §8.3, amended 2026-12-10) -----------
+
+--| `(dispatch)`: a `--fuzz` build's mount hands its dispatcher here, first
+--| thing, and the page has `globalThis.__beniFuzz`, whose `send(program,
+--| msg)` dispatches the message value `msg`, in the development
+--| representation, to the page's program, index 0 — a page has one
+--| (`browser-inline.md` §1) — through the dispatch guard (`send`): to the
+--| handler of its key, its write pass done when `send` returns, a throw
+--| stopping the page as one out of a listener does (`browser-direct.md`
+--| §8.3, the contract's item 3). Any other index throws. `programs` is 1,
+--| the count the fuzzer compares with the message types it dumped; a
+--| second mount on the page throws here rather than be half fuzzed. A
+--| build without `--fuzz` never calls it.
+pub fuzzMount : V → ⊤
+fuzzMount dispatch =
+    if not (Js.isUndefined (Js.get (Js.global "globalThis") "__beniFuzz")) then
+        fault "__beniFuzz: a second program mounted on this page"
+    else
+        Js.set
+            (Js.global "globalThis")
+            "__beniFuzz"
+            (Js.object
+                [ ( "send"
+                  , Js.from λprogram msg →
+                      if Js.same program (Js.from 0) then
+                          send dispatch msg Js.undefined
+                      else
+                          fault "__beniFuzz.send: no program has this index"
+                  )
+                , ( "programs", Js.from 1 )
+                ]
+            )
+
+
 -- ---- Bindings (`browser-inline.md` §8.2) --------------------------------
 
 --| `(node, shown)`: a text binding — the node's text, written when it
@@ -1203,14 +1258,98 @@ toggle node name flag =
 
 --| `(node, name, value)`: a style list entry's binding (`browser-inline.md`
 --| §8.2, *A class or style list*) — the CSS property `name` set to `value`,
---| an empty value removing it (`style.setProperty`), written when the value
---| the node reads back differs.
+--| written when the value the node reads back differs; an empty value is
+--| `removeProperty`, made at each call (§8.2, amended 2026-12-11).
 pub style : V, V, V → ⊤
 style node name value =
     declaration = Js.get node "style"
-    if not (Js.same (Js.call declaration "getPropertyValue" [ name ]) value) then
+    -- An empty value removes the property, whatever the node reads back: a
+    -- shorthand of which only some longhands are set reads `""` too.
+    if Js.same value (Js.from "") then
+        _ = Js.call declaration "removeProperty" [ name ]
+        ⊤
+    else if not (Js.same (Js.call declaration "getPropertyValue" [ name ]) value) then
         _ = Js.call declaration "setProperty" [ name, value ]
         ⊤
+
+
+--| `(node, name, value)`: an attribute whose name has a prefix and no
+--| namespace — an escape on an HTML element, `"xlink:href"`, the attribute
+--| the HTML parser makes of the same constant name (`browser-inline.md`
+--| §8.2, amended 2026-12-11) — written with `setAttribute` when the
+--| attribute of that qualified name differs. It is found in the node's
+--| list by its `name`: happy-dom's `getAttribute` gives a stale value for a
+--| prefixed name once it was set.
+pub prefixed : V, V, V → ⊤
+prefixed node name value =
+    found =
+        Js.call (Js.call (Js.global "Array") "from" [ Js.get node "attributes" ]) "find"
+            [ Js.from λa → Js.same (Js.get a "name") name ]
+    if Js.isUndefined found || not (Js.same (Js.get found "value") value) then
+        Js.to (Js.call node "setAttribute" [ name, value ])
+
+
+--| `(node, list)`: a class list held as a value (`browser-inline.md` §8.2,
+--| amended 2026-12-11) — the node holds exactly the classes the list
+--| names: the names of each entry whose flag is `True`, a name holding
+--| HTML's whitespace being several. A class the node holds and the list
+--| does not name is removed, then each name the node lacks is added, in
+--| list order. The compare is with the DOM alone: the list is read while
+--| the binding runs and kept nowhere.
+pub classes : V, V → ⊤
+classes node list =
+    names = classNames list
+    held = Js.get node "classList"
+    Js.each (Js.call (Js.global "Array") "from" [ held ]) λname →
+        if not (Js.to (Js.call names "has" [ name ])) then
+            _ = Js.call held "remove" [ name ]
+            ⊤
+    Js.each names λname →
+        if not (Js.to (Js.call held "contains" [ name ])) then
+            _ = Js.call held "add" [ name ]
+            ⊤
+
+
+-- The names a class list turns on, in list order, each once.
+classNames : V → V
+classNames list =
+    names = Js.construct (Js.global "Set") []
+    Js.each (listItems list) λpair →
+        if Js.to (Js.get pair "b") then
+            Js.each (Js.call (Js.get pair "a") "split" [ classSpaces ]) λname →
+                if not (Js.same name (Js.from "")) then
+                    _ = Js.call names "add" [ name ]
+                    ⊤
+    names
+
+
+-- HTML's whitespace, which separates class names.
+classSpaces : V
+classSpaces = Js.regExp "[\t\n\u{000C}\r ]+" ""
+
+
+--| `(node, list)`: a style list held as a value (`browser-inline.md` §8.2,
+--| amended 2026-12-11) — each property set to its last value in the list,
+--| an empty value removing it, written when the value the node reads back
+--| differs, as `style` writes one. A property the node shows cannot say
+--| which list set it, so the node keeps the names of the list written last
+--| (`$y`, an array this function makes), and a name only that list held is
+--| removed first.
+pub styles : V, V → ⊤
+styles node list =
+    values = Js.construct (Js.global "Map") []
+    Js.each (listItems list) λpair →
+        _ = Js.call values "set" [ Js.get pair "a", Js.get pair "b" ]
+        ⊤
+    declaration = Js.get node "style"
+    previous = Js.get node "$y"
+    if not (Js.isUndefined previous) then
+        Js.each previous λname →
+            if not (Js.to (Js.call values "has" [ name ])) then
+                _ = Js.call declaration "removeProperty" [ name ]
+                ⊤
+    Js.set node "$y" (Js.call (Js.global "Array") "from" [ Js.call values "keys" [] ])
+    Js.each values λpair → style node (Js.at pair 0) (Js.at pair 1)
 
 
 --| `(url)`: the value a URL binding writes (`browser-inline.md` §10.5,
@@ -1310,6 +1449,149 @@ allShown arms i =
         False
 
 
+-- ---- Units of several nodes (`browser-inline.md` §8.2, amended 2026-12-10)
+--
+-- A row, an arm's row or a block's instance is an object whose `n` is its
+-- node. A unit of several nodes is a range of siblings, from its first node
+-- `n` to its last `l`, each a node the unit writes in place, and every node
+-- between them is the unit's; it carries `x`, `nodesRange`, which does with
+-- the range what one node's own methods do. A page with no such unit ships
+-- no `nodesRange`, and its units have no `x`.
+
+-- The nodes of `u` put before `before` in `parent`.
+nodesPut : V, V, V → ⊤
+nodesPut parent u before =
+    x = Js.get u "x"
+    _ =
+        if Js.isUndefined x then
+            Js.call parent "insertBefore" [ Js.get u "n", before ]
+        else
+            Js.apply x [ u, parent, before ]
+    ⊤
+
+
+-- The nodes of `u` out of the page.
+nodesDrop : V → ⊤
+nodesDrop u =
+    x = Js.get u "x"
+    _ =
+        if Js.isUndefined x then
+            Js.call (Js.get u "n") "remove" []
+        else
+            Js.apply x [ u, Js.null, Js.null ]
+    ⊤
+
+
+-- `made`'s nodes in the place of `old`'s, as `replaceWith` puts one node:
+-- nothing when `old`'s first node is in no parent.
+nodesSwap : V, V → ⊤
+nodesSwap old made =
+    if Js.isUndefined (Js.get old "x") && Js.isUndefined (Js.get made "x") then
+        _ = Js.call (Js.get old "n") "replaceWith" [ Js.get made "n" ]
+        ⊤
+    else
+        parent = Js.get (Js.get old "n") "parentNode"
+        if not (Js.isNull parent) then
+            nodesPut parent made (Js.get old "n")
+            nodesDrop old
+
+
+-- Whether a node of `u` holds `node`.
+nodesHave : V, V → Bool
+nodesHave u node =
+    x = Js.get u "x"
+    if Js.isUndefined x then
+        Js.to (Js.call (Js.get u "n") "contains" [ node ])
+    else
+        Js.to (Js.apply x [ u, Js.undefined, node ])
+
+
+--| `(u, parent, before)`: a unit of several nodes' `x`, which does with its
+--| range, `n` to `l` in order, what one node's methods do: puts it before
+--| `before` in `parent`; with `parent` null, takes it out of the page; with
+--| `parent` undefined, says whether one of its nodes holds `before`.
+pub nodesRange : V, V, V → Bool
+nodesRange u parent before = rangeFrom (Js.get u "n") (Js.get u "l") parent before
+
+
+rangeFrom : V, V, V, V → Bool
+rangeFrom node last parent before =
+    if Js.isUndefined parent && Js.to (Js.call node "contains" [ before ]) then
+        True
+    else
+        next = Js.get node "nextSibling"
+        if Js.isNull parent then
+            _ = Js.call node "remove" []
+            ⊤
+        else if not (Js.isUndefined parent) then
+            _ = Js.call parent "insertBefore" [ node, before ]
+            ⊤
+        if Js.same node last then False else rangeFrom next last parent before
+
+
+-- What stands at a unit's top level is made with no parent, which the
+-- unit has only once it is in the page: it is the parent of the node it
+-- stands before, which is the unit's own.
+parentOf : V, V → V
+parentOf parent before = if Js.isNull parent then Js.get before "parentNode" else parent
+
+
+--| `(html, wrapped)`: the template of a unit of several nodes, a document
+--| fragment that each instance clones whole: `html` parsed in a `template`
+--| element, or, `wrapped`, inside the `<svg>` or `<math>` it holds, whose
+--| children are taken out of it into a fragment of their own.
+pub fragmentTemplate : String, Bool → V
+fragmentTemplate html wrapped =
+    t = Js.call (Js.global "document") "createElement" [ Js.from "template" ]
+    Js.set t "innerHTML" (Js.from html)
+    content = Js.get t "content"
+    if wrapped then
+        f = Js.call (Js.global "document") "createDocumentFragment" []
+        moveChildren (Js.get content "firstChild") f
+        f
+    else
+        content
+
+
+moveChildren : V, V → ⊤
+moveChildren from into =
+    child = Js.get from "firstChild"
+    if not (Js.isNull child) then
+        _ = Js.call into "appendChild" [ child ]
+        moveChildren from into
+
+
+--| `(holder)`: `valueClone` for a block kind of several nodes: a clone of
+--| its fragment template, `fragmentTemplate(h, w)` kept as its `t`.
+pub fragmentClone : V → V
+fragmentClone holder =
+    held = Js.get holder "t"
+    template =
+        if Js.isUndefined held then
+            t = fragmentTemplate (Js.to (Js.get holder "h")) (Js.to (Js.get holder "w"))
+            Js.set holder "t" t
+            t
+        else
+            held
+    Js.call template "cloneNode" [ Js.from True ]
+
+
+--| `(root, fragment)`: a `view` of several top-level nodes put at the end
+--| of the mount node, its elements found and its texts made in `fragment`
+--| first; `stop` takes out every node from its first to its last, and
+--| whatever its rows, arms and values put between them.
+pub mountAll : V, V → ⊤
+mountAll mount fragment =
+    u =
+        Js.object
+            [ ( "n", Js.get fragment "firstChild" )
+            , ( "l", Js.get fragment "lastChild" )
+            , ( "x", Js.from nodesRange )
+            ]
+    _ = Js.call mount "appendChild" [ fragment ]
+    own (Js.from λ⊤ → nodesDrop u)
+
+
 -- ---- Rows: `For` (`browser-inline.md` §9, the simple form) --------------
 
 --| `(html)`: a `For`'s row template: `html` parsed once in a `template`
@@ -1320,6 +1602,15 @@ forTemplate html =
     t = Js.call (Js.global "document") "createElement" [ Js.from "template" ]
     Js.set t "innerHTML" (Js.from html)
     Js.get (Js.get t "content") "firstChild"
+
+
+--| `(html)`: `forTemplate` for a template whose top element is SVG's or
+--| MathML's other than `<svg>` or `<math>`: `html` holds it inside that
+--| root, which the parser needs to give it its namespace, and the node is
+--| the root's child, as Solid's flag 2 takes it (`browser-inline.md` §8.2,
+--| amended 2026-12-10, *SVG and MathML*).
+pub foreignTemplate : String → V
+foreignTemplate html = Js.get (forTemplate html) "firstChild"
 
 
 --| `(parent, end, list, key, make, set)`: the rows of a `For`, children of
@@ -1340,8 +1631,9 @@ forTemplate html =
 --| or as the `$r` of `parent` when they are its last children: an element
 --| may be one `For`'s end and another's parent.
 pub forRows : V, V, V, V, V, V → ⊤
-forRows parent end list key make set =
+forRows within end list key make set =
     items = listItems list
+    parent = parentOf within end
     holder = if Js.isNull end then parent else end
     slot = if Js.isNull end then "$r" else "$s"
     held = Js.get holder slot
@@ -1365,8 +1657,7 @@ forRows parent end list key make set =
     -- What no item took: the rows of keys that left.
     _ =
         Js.call index "forEach"
-            [ Js.from λplaces →
-                Js.each places λj → Js.to (Js.call (Js.get (Js.at old (Js.to j)) "n") "remove" [])
+            [ Js.from λplaces → Js.each places λj → nodesDrop (Js.at old (Js.to j))
             ]
     holdFocus next from count
     placeRows parent next (longest from count) (count - 1) end
@@ -1414,11 +1705,30 @@ armShown regionState k make set =
         if not (Js.isNull make) then
             row = Js.apply make []
             Js.set regionState "r" row
-            _ =
-                Js.call (Js.get regionState "p") "insertBefore"
-                    [ Js.get row "n", Js.get regionState "b" ]
-            ⊤
+            before = Js.get regionState "b"
+            nodesPut (parentOf (Js.get regionState "p") before) row before
     if not (Js.isNull set) then
+        _ = Js.apply set [ Js.get regionState "r" ]
+        ⊤
+
+
+--| `(state, k, make, set)`: `armShown` for a branch region that reads
+--| nothing, which no key's pass reaches: the state keeps the arm's `set`,
+--| whose values are already evaluated, for `armAgain` (`browser-inline.md`
+--| §8.3, amended 2026-12-11).
+pub armKept : V, V, V, V → ⊤
+armKept regionState k make set =
+    Js.set regionState "ks" set
+    armShown regionState k make set
+
+
+--| `(state)`: the shown arm `armKept` set, set again, so that a control the
+--| user edited in it shows its value (§8.3, amended 2026-12-11). Every
+--| handler runs it after its pass.
+pub armAgain : V → ⊤
+armAgain regionState =
+    set = Js.get regionState "ks"
+    if not (Js.isNullish set) then
         _ = Js.apply set [ Js.get regionState "r" ]
         ⊤
 
@@ -1473,8 +1783,10 @@ rowArm row k make set =
     if not (Js.same (Js.get row "a") k) then
         Js.set row "a" k
         made = if Js.isNull make then emptyRow ⊤ else Js.apply make []
-        _ = Js.call (Js.get row "n") "replaceWith" [ Js.get made "n" ]
+        nodesSwap row made
         Js.set row "n" (Js.get made "n")
+        Js.set row "l" (Js.get made "l")
+        Js.set row "x" (Js.get made "x")
         Js.set row "r" made
     if not (Js.isNull set) then
         _ = Js.apply set [ Js.get row "r" ]
@@ -1486,8 +1798,249 @@ dropArm : V → ⊤
 dropArm regionState =
     row = Js.get regionState "r"
     if not (Js.isUndefined row) then
-        _ = Js.call (Js.get row "n") "remove" []
+        nodesDrop row
         Js.set regionState "r" Js.undefined
+
+
+-- ---- Markup values (`browser-inline.md` §8.2, amended 2026-12-10) -------
+--
+-- A markup value at run time is a block `{ k, v }`: its kind `k`, one per
+-- markup root the compiler writes as a value, and the values of the root's
+-- holes, attributes and events `v`, evaluated where the markup is. A kind
+-- is `{ m, s }`: `m(d)` makes an instance, an object whose `n` is its one
+-- node, its events wired to hand their message to the dispatcher `d`, and
+-- `s(i, v)` writes `v` into instance `i`, each write guarded by a compare
+-- with what the node shows. An instance keeps its kind as its `k`.
+
+-- `Html.text s`: a text node.
+textKind : V
+textKind =
+    Js.object
+        [ ( "m"
+          , Js.from λd →
+              Js.object [ ( "n", Js.call (Js.global "document") "createTextNode" [ Js.from "" ] ) ]
+          )
+        , ( "s", Js.from λi v → text (Js.get i "n") v )
+        ]
+
+
+-- `<></>`: an empty comment, as an empty arm's row is (`emptyRow`).
+noneKind : V
+noneKind =
+    Js.object
+        [ ( "m", Js.from λd → emptyRow ⊤ )
+        , ( "s", Js.from λi v → ⊤ )
+        ]
+
+
+-- `Html.map html f`: the instance of `html`, its messages handed to `d`
+-- through `f`, the `f` its last `s` kept. Its node is its inner instance's,
+-- which `s` reads again each time it may have been replaced.
+mapKind : V
+mapKind =
+    Js.object
+        [ ( "m"
+          , Js.from λd →
+              i = Js.object [ ( "n", Js.null ), ( "j", Js.null ), ( "f", Js.null ) ]
+              Js.set i "e" (Js.from λx → Js.apply d [ Js.apply (Js.get i "f") [ x ] ])
+              i
+          )
+        , ( "s"
+          , Js.from λi v →
+              Js.set i "f" (Js.at v 1)
+              j = blockShown (Js.get i "e") (Js.get i "j") (Js.at v 0)
+              Js.set i "j" j
+              Js.set i "n" (Js.get j "n")
+              Js.set i "l" (Js.get j "l")
+              Js.set i "x" (Js.get j "x")
+          )
+        ]
+
+
+--| `(holder)`: a clone of a block kind's template, whose HTML is the
+--| holder's `h`: parsed at the first clone and kept as its `t`, so a module
+--| that only declares markup values touches no DOM as it loads.
+pub valueClone : V → V
+valueClone holder =
+    held = Js.get holder "t"
+    template =
+        if Js.isUndefined held then
+            t = forTemplate (Js.to (Js.get holder "h"))
+            Js.set holder "t" t
+            t
+        else
+            held
+    Js.call template "cloneNode" [ Js.from True ]
+
+
+--| `(holder)`: `valueClone` for a block kind whose template is parsed by
+--| `foreignTemplate`.
+pub foreignClone : V → V
+foreignClone holder =
+    held = Js.get holder "t"
+    template =
+        if Js.isUndefined held then
+            t = foreignTemplate (Js.to (Js.get holder "h"))
+            Js.set holder "t" t
+            t
+        else
+            held
+    Js.call template "cloneNode" [ Js.from True ]
+
+
+--| `(s)`: `Html.text s`, a block.
+pub valueText : V → V
+valueText s = Js.object [ ( "k", textKind ), ( "v", s ) ]
+
+
+--| `(html, f)`: `Html.map html f`, a block.
+pub valueMap : V, V → V
+valueMap html f = Js.object [ ( "k", mapKind ), ( "v", Js.array [ html, f ] ) ]
+
+
+--| `()`: `<></>`, a block.
+pub valueNone : ⊤ → V
+valueNone ⊤ = Js.object [ ( "k", noneKind ), ( "v", Js.null ) ]
+
+
+-- The instance that shows block `b`: `old`, written with `b`'s values when
+-- it is of `b`'s kind, else a new one, made with the dispatcher `d` and
+-- written, and put in `old`'s place in the page when `old` is in it. No
+-- instance is kept because a value is the same object: `s` writes what
+-- differs from the page (`browser-inline.md` §8.2, rule 8).
+blockShown : V, V, V → V
+blockShown d old b =
+    k = Js.get b "k"
+    if not (Js.isNull old) && Js.same (Js.get old "k") k then
+        _ = Js.apply (Js.get k "s") [ old, Js.get b "v" ]
+        old
+    else
+        i = Js.apply (Js.get k "m") [ d ]
+        Js.set i "k" k
+        _ = Js.apply (Js.get k "s") [ i, Js.get b "v" ]
+        if not (Js.isNull old) then nodesSwap old i
+        i
+
+
+--| `(parent, before, owned, dispatch)`: a hole of `parent` whose value is
+--| markup, a `Maybe` of markup or a list of markup, before the node `before`
+--| — the element after it, or an empty comment of its own — or at its end
+--| when that is null: its state, which holds the instance it shows, `i`, or
+--| a list's instances, `u`. What it shows at `stop` is taken out of the page
+--| when `owned`: a hole at the mount node; one in an element goes with it.
+pub valueSlot : V, V, V, V → V
+valueSlot parent before owned dispatch =
+    slot =
+        Js.object
+            [ ( "p", parent )
+            , ( "b", before )
+            , ( "d", dispatch )
+            , ( "i", Js.null )
+            , ( "u", Js.array [] )
+            ]
+    if Js.to owned then own (Js.from λ⊤ → valueDrop slot)
+    slot
+
+
+valueDrop : V → ⊤
+valueDrop slot =
+    i = Js.get slot "i"
+    if not (Js.isNull i) then
+        nodesDrop i
+        Js.set slot "i" Js.null
+    dropFrom (Js.get slot "u") 0
+
+
+-- The instances of `u` from `k` on, out of the page and the array.
+dropFrom : V, Int → ⊤
+dropFrom u k =
+    if Js.to (Js.get u "length") > k then
+        nodesDrop (Js.call u "pop" [])
+        dropFrom u k
+
+
+--| `(slot, value, list)`: the hole's value shown — a block, or null for
+--| `Nothing`, or with `list`, a list of blocks matched by position: each
+--| instance written with its block when the kinds agree, replaced when they
+--| do not, made at the end for a block past the instances, and the
+--| instances past the list removed (`browser-inline.md` §8.2, amended
+--| 2026-12-10).
+pub valueShown : V, V, Bool → ⊤
+valueShown slot value list =
+    d = Js.get slot "d"
+    if list then
+        items = listItems value
+        u = Js.get slot "u"
+        showFrom slot d u items 0 (Js.to (Js.get items "length"))
+        dropFrom u (Js.to (Js.get items "length"))
+    else
+        old = Js.get slot "i"
+        if Js.isNull value then
+            if not (Js.isNull old) then
+                nodesDrop old
+                Js.set slot "i" Js.null
+        else
+            i = blockShown d old value
+            if Js.isNull old then slotPut slot i
+            Js.set slot "i" i
+
+
+--| `(slot, value, list)`: `valueShown` for a hole whose value reads
+--| nothing, which no key's pass reaches: the slot keeps what it shows, for
+--| `valueAgain` (`browser-inline.md` §8.3, amended 2026-12-11).
+pub valueKept : V, V, Bool → ⊤
+valueKept slot value list =
+    Js.set slot "kv" value
+    Js.set slot "kl" (Js.from list)
+    valueShown slot value list
+
+
+--| `(slot)`: the blocks of a hole `valueKept` showed set again with the
+--| value they show, which is not evaluated again — it reads nothing — so
+--| that a control the user edited in one shows its value (§8.3, amended
+--| 2026-12-11). Every handler runs it after its pass.
+pub valueAgain : V → ⊤
+valueAgain slot =
+    value = Js.get slot "kv"
+    if not (Js.isUndefined value) then valueShown slot value (Js.to (Js.get slot "kl"))
+
+
+--| `(row, block, dispatch)`: a `For`'s row whose node is a markup value
+--| (`browser-inline.md` §9, amended 2026-12-10): the instance that shows
+--| `block`, kept as the row's `i`, is the row's node, in the place of the
+--| empty comment the row was made as (`emptyRow`), or of the instance it
+--| replaces when the kinds differ; `forRows` moves and removes it.
+pub rowValue : V, V, V → ⊤
+rowValue row block dispatch =
+    held = Js.get row "i"
+    old = if Js.isUndefined held then Js.null else held
+    i = blockShown dispatch old block
+    if Js.isNull old then nodesSwap row i
+    Js.set row "n" (Js.get i "n")
+    Js.set row "l" (Js.get i "l")
+    Js.set row "x" (Js.get i "x")
+    Js.set row "i" i
+
+
+-- Instance `i` put where the hole stands.
+slotPut : V, V → ⊤
+slotPut slot i =
+    before = Js.get slot "b"
+    nodesPut (parentOf (Js.get slot "p") before) i before
+
+
+showFrom : V, V, V, V, Int, Int → ⊤
+showFrom slot d u items k count =
+    if k < count then
+        old = if k < Js.to (Js.get u "length") then Js.at u k else Js.null
+        i = blockShown d old (Js.at items k)
+        if Js.isNull old then
+            slotPut slot i
+            _ = Js.call u "push" [ i ]
+            ⊤
+        else
+            Js.setAt u k i
+        showFrom slot d u items (k + 1) count
 
 
 -- A list's elements: the array itself, or a view's plain copy (`backend.md`
@@ -1541,7 +2094,7 @@ focusedRow next from active i count =
         -1
     else if
         Js.to (Js.at from i) >= 0
-            && Js.to (Js.call (Js.get (Js.at next i) "n") "contains" [ active ])
+            && nodesHave (Js.at next i) active
     then
         i
     else
@@ -1564,11 +2117,9 @@ dropAround from f v i count =
 placeRows : V, V, V, Int, V → ⊤
 placeRows parent next keep i anchor =
     if i >= 0 then
-        node = Js.get (Js.at next i) "n"
-        if not (Js.to (Js.at keep i)) then
-            _ = Js.call parent "insertBefore" [ node, anchor ]
-            ⊤
-        placeRows parent next keep (i - 1) node
+        row = Js.at next i
+        if not (Js.to (Js.at keep i)) then nodesPut parent row anchor
+        placeRows parent next keep (i - 1) (Js.get row "n")
 
 
 -- The places of a longest increasing subsequence of `from`'s old places,

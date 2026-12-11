@@ -1,23 +1,43 @@
 -- A late lowering error must fail even when earlier warnings sort before it.
 -- frontend.md §1: exit 1 for any error; the complete diagnostic list is golden.
 -- Ported from `build/bad/direct/`: the lowering's error is `browser-inline`'s
--- markup held in a record (docs/design/browser-inline.md §5, class 1).
--- A helper alone builds since view helpers are written in place (#436).
+-- `update` computed when the page runs, `build/bad/inline/OpaqueUpdate`'s shape
+-- (docs/design/browser-inline.md §8.7, class 3; it was markup the `view` reads
+-- from its model until #2870 made that a value, and markup held in a record
+-- before 2026-12-10). A helper alone builds since view helpers are written in
+-- place (#436).
 import Html exposing (Html)
 import Tea
+
+
+type Msg
+    = Inc
+
+
+type alias Model =
+    count : Int
 
 
 values : List Int
 values = List.foldr [ 1, 2 ] [] λx acc → [ x, …acc ]
 
 
-count : Int → Html ⊤
-count n = <b>{n}</b>
+updates : Bool → (Msg, Model → Model)
+updates byOne =
+    if byOne then
+        λ_ model → { Record.copy model | count = model.count + 1 }
+    else
+        λ_ model → { Record.copy model | count = model.count + 2 }
 
 
-view : Int → Html ⊤
-view _ = <p>{{ html = count (List.length values) }.html}</p>
+count : Int → Html Msg
+count n = <button onClick={Inc}>{n}</button>
+
+
+view : Model → Html Msg
+view model = <p>{count model.count}</p>
 
 
 main : Tea.Program
-main = Tea.sandbox { init = λ⊤ → 0, update = λ_ model → model, view = view }
+main =
+    Tea.sandbox { init = λ⊤ → { count = List.length values }, update = updates True, view = view }

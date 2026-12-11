@@ -1,0 +1,194 @@
+-- load
+<body>
+  <main>
+    <button id="other">"other 0"</button>
+    <section id="left">
+      <button id="left-dec">"-"</button>
+      <input id="left-count" .value="0">
+      <button id="left-inc">"+"</button>
+      <ol></ol>
+    </section>
+    <!---->
+    <section id="right">
+      <button id="right-dec">"-"</button>
+      <input id="right-count" .value="0">
+      <button id="right-inc">"+"</button>
+      <ol></ol>
+    </section>
+    <!---->
+    <section id="mirror">
+      <button id="mirror-dec">"-"</button>
+      <input id="mirror-count" .value="0">
+      <button id="mirror-inc">"+"</button>
+      <ol></ol>
+    </section>
+  </main>
+</body>
+-- click #left-inc
+<body>
+  <main>
+    <button id="other">"other 0"</button>
+    <section id="left">
+      <button id="left-dec">"-"</button>
+      <input id="left-count" .value="1">
+      <button id="left-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="right">
+      <button id="right-dec">"-"</button>
+      <input id="right-count" .value="0">
+      <button id="right-inc">"+"</button>
+      <ol></ol>
+    </section>
+    <!---->
+    <section id="mirror">
+      <button id="mirror-dec">"-"</button>
+      <input id="mirror-count" .value="1">
+      <button id="mirror-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+      </ol>
+    </section>
+  </main>
+</body>
+-- click #right-dec
+<body>
+  <main>
+    <button id="other">"other 0"</button>
+    <section id="left">
+      <button id="left-dec">"-"</button>
+      <input id="left-count" .value="1">
+      <button id="left-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="right">
+      <button id="right-dec">"-"</button>
+      <input id="right-count" .value="-1">
+      <button id="right-inc">"+"</button>
+      <ol>
+        <li>"dec"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="mirror">
+      <button id="mirror-dec">"-"</button>
+      <input id="mirror-count" .value="1">
+      <button id="mirror-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+      </ol>
+    </section>
+  </main>
+</body>
+-- click #mirror-inc
+<body>
+  <main>
+    <button id="other">"other 0"</button>
+    <section id="left">
+      <button id="left-dec">"-"</button>
+      <input id="left-count" .value="2">
+      <button id="left-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+        <li>"inc"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="right">
+      <button id="right-dec">"-"</button>
+      <input id="right-count" .value="-1">
+      <button id="right-inc">"+"</button>
+      <ol>
+        <li>"dec"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="mirror">
+      <button id="mirror-dec">"-"</button>
+      <input id="mirror-count" .value="2">
+      <button id="mirror-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+        <li>"inc"</li>
+      </ol>
+    </section>
+  </main>
+</body>
+-- input #right-count "7"
+<body>
+  <main>
+    <button id="other">"other 0"</button>
+    <section id="left">
+      <button id="left-dec">"-"</button>
+      <input id="left-count" .value="2">
+      <button id="left-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+        <li>"inc"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="right">
+      <button id="right-dec">"-"</button>
+      <input id="right-count" .value="7">
+      <button id="right-inc">"+"</button>
+      <ol>
+        <li>"dec"</li>
+        <li>"7"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="mirror">
+      <button id="mirror-dec">"-"</button>
+      <input id="mirror-count" .value="2">
+      <button id="mirror-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+        <li>"inc"</li>
+      </ol>
+    </section>
+  </main>
+</body>
+-- input #mirror-count "x"
+(the DOM did not change)
+-- click #other
+<body>
+  <main>
+    <button id="other">"other 1"</button>
+    <section id="left">
+      <button id="left-dec">"-"</button>
+      <input id="left-count" .value="2">
+      <button id="left-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+        <li>"inc"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="right">
+      <button id="right-dec">"-"</button>
+      <input id="right-count" .value="7">
+      <button id="right-inc">"+"</button>
+      <ol>
+        <li>"dec"</li>
+        <li>"7"</li>
+      </ol>
+    </section>
+    <!---->
+    <section id="mirror">
+      <button id="mirror-dec">"-"</button>
+      <input id="mirror-count" .value="2">
+      <button id="mirror-inc">"+"</button>
+      <ol>
+        <li>"inc"</li>
+        <li>"inc"</li>
+      </ol>
+    </section>
+  </main>
+</body>

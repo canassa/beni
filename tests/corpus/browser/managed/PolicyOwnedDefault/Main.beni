@@ -30,7 +30,7 @@ exercise ⊤ = Task.scope λowner →
                                 True
                             _ →
                                 False
-                    defaults = Worker.options
+                    defaults = Worker.options ⊤
                     case Worker.open owner worker "config" { defaults | policy = Nothing } of
                         Err _ →
                             "open failed"

@@ -22,6 +22,11 @@
 //     "seeds": [1, 2], "steps": 15,              the sequences
 //     "shrink": true }                           shrink a difference
 //
+// Every page is first set up as the fixture's script sets it up before its
+// program loads — its `element`, `url`, `store` and other setup steps, which
+// the driver hands the fuzzer as `host.setup` — so a program that mounts at
+// an element the script makes mounts there.
+//
 // Each seed is one sequence of `steps` actions, drawn by a generator seeded
 // with it, so a seed names its sequence on every machine:
 //
@@ -47,7 +52,7 @@
 //     the report says which and why. A value is in the development
 //     representation (backend.md §4); a build takes it through its mount's
 //     `$$root` (`browser-tea`) or the dispatcher a `--fuzz` build emits,
-//     `globalThis.__beniFuzz.send(program, msg)` (`browser-direct`).
+//     `globalThis.__beniFuzz.send(program, msg)` (`browser-inline`).
 //
 // Now and then a message, or a click, is a **burst**: sent 33 to 40 times
 // in one action, each its own task, so a list a program pushes to or
@@ -120,6 +125,28 @@ function fuzzInstall() {
       },
     });
   }
+  // A `browser-inline` page listens on its elements themselves
+  // (`Inline.on`), with no `$$pointerdown` for the walk to read: an element
+  // given a pointer listener is marked, so it offers `pointer` steps as a
+  // `dom` runtime's element does (`serialise`). The `dom` runtime's own
+  // element listeners are on elements that hold a `$$` handler already, so
+  // its pages offer what they offered before.
+  // The marker is the element's own: a clone of a marked node is not marked
+  // until it is given a listener of its own, as an `Inline` row is, and a
+  // listener on the window or the document marks nothing (no pointer step
+  // targets them).
+  if (Element.prototype.addEventListener.__beniFuzzMarks === undefined) {
+    const add = Element.prototype.addEventListener;
+    const pointers = ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerenter", "pointerleave"];
+    const marking = function (type, ...rest) {
+      if (pointers.includes(type) && this instanceof Element) {
+        Object.defineProperty(this, "$$fuzzPointer", { value: true, writable: true, configurable: true, enumerable: false });
+      }
+      return add.call(this, type, ...rest);
+    };
+    marking.__beniFuzzMarks = true;
+    Object.defineProperty(Element.prototype, "addEventListener", { value: marking, writable: true, configurable: true, enumerable: false });
+  }
   let s = 1;
   Math.random = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -146,14 +173,14 @@ function fuzzInstall() {
   return null;
 }
 
-// How many programs the page mounted, or null when the direct platform's
-// dispatcher numbers them itself.
+// How many programs the page mounted: as `browser-inline`'s dispatcher
+// counts them (`__beniFuzz.programs`), or as the mounts recorded.
 function fuzzMounts() {
-  return globalThis.__beniFuzz !== undefined ? null : globalThis.__beniFuzzMounts.length;
+  return globalThis.__beniFuzz !== undefined ? globalThis.__beniFuzz.programs : globalThis.__beniFuzzMounts.length;
 }
 
-// Send message `value` to program `program` (mount order): the direct
-// platform's fuzz dispatcher, or — on `browser-tea` — the mount's
+// Send message `value` to program `program` (mount order): `browser-inline`'s
+// fuzz dispatcher (`Inline.fuzzMount`), or — on `browser-tea` — the mount's
 // `$$root` called through the runtime's guard (`Rt.fuzzInstall`), so a
 // throw in `update` stops the page as one from a click does. Null, or why
 // not.
@@ -161,7 +188,14 @@ function fuzzMounts() {
 // synchronously: a throw it lets out is reported to the page's `error`
 // listeners by the DOM, exactly as one out of a click's listener is, and
 // the step that sent it throws as a click step that throws does.
-function fuzzSend({ program, value }) {
+function fuzzSend({ program, value: drawn }) {
+  // A fresh copy at each send, as a program's own message is a value made
+  // for that send: an `update` may write a record of its message in place
+  // (`ownership-v3-kernel.md` §6 rule 13), and the drawn value is sent
+  // again by a burst, a replay and the other build. In Chrome the argument
+  // is a copy already; under happy-dom it is the drawn object itself. A
+  // drawn value is plain data (`generator`), which `structuredClone` copies.
+  const value = structuredClone(drawn);
   let send;
   const direct = globalThis.__beniFuzz;
   if (direct !== undefined) {
@@ -812,6 +846,11 @@ export async function fuzz(spec, host) {
   const ignore = (spec.ignore ?? []).map((source) => new RegExp(source));
   const crash = spec.crash ?? "own";
   const answers = spec.script ? scriptAnswers(readFileSync(spec.script, "utf8")) : [];
+  // Messages as values with a dump that lists no program would send none
+  // and pass as a second fuzz of view events: a fault, never a pass.
+  if (spec.values && types.length === 0) {
+    return { code: 2, stdout: "", stderr: `fuzz: the message types dump (${spec.types}) lists no program, so no message could be sent\n` };
+  }
 
   // Run `actions` on a fresh page of `entry`; or, with `draw`, draw
   // `steps` actions as the page goes and run those. What each step showed.
@@ -850,6 +889,13 @@ export async function fuzz(spec, host) {
     };
     try {
       await p.run(inPage(fuzzInstall));
+      // The page as the fixture's script sets it up before the program
+      // loads (`driver.mjs`, `runFuzz`): without the element a program
+      // mounts at, both builds would only throw at the load.
+      for (const s of host.setup ?? []) {
+        const why = await p.run(host.step, s);
+        if (why !== null) throw new Error(`${s.where}: ${s.line}: ${why}`);
+      }
       await p.run(host.load, { url: p.url, runtime: null });
       shown.push(await look(null, draw !== null && steps !== 0));
       if (draw !== null && sent.some((t) => t !== null)) {

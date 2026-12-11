@@ -63,11 +63,32 @@ pub const Scope = struct {
     /// rule of HTML's below applies and every element it makes is an SVG
     /// element (boundary.md §9.9).
     svg: bool = false,
+    /// Inside a `<math>` and not inside one of its text integration points
+    /// (`mi`, `mo`, `mn`, `ms`, `mtext`): MathML's foreign content, where
+    /// every element the parser makes is a MathML element (boundary.md
+    /// §9.9 (g), amended 2026-12-10).
+    math: bool = false,
 
     /// The scope of an element in the SVG namespace written at a root: a
     /// template wraps it in an `<svg>` for its parser (backend.md §15.3),
     /// and a server render places it inside one.
     pub const svg_root: Scope = .{ .svg = true };
+
+    /// `svg_root`'s MathML counterpart: a template wraps a MathML element
+    /// other than `<math>` at its top in a `<math>`.
+    pub const math_root: Scope = .{ .math = true };
+
+    /// The scope of the top element of a template parsed alone, whose
+    /// namespace is `ns`: a foreign element other than its namespace's own
+    /// root is parsed inside that root (`browser-inline.md` §8.2, amended
+    /// 2026-12-10, *SVG and MathML*).
+    pub fn root(ns: Namespace) Scope {
+        return switch (ns) {
+            .html => .{},
+            .svg => svg_root,
+            .mathml => math_root,
+        };
+    }
 
     /// The scope an element declared in the SVG namespace (`svg`) or
     /// HTML's is written in, given the scope it stands in: at a root, an
@@ -80,6 +101,19 @@ pub const Scope = struct {
     pub fn enter(outer: Scope, name: []const u8) Scope {
         var s = outer;
         s.parent = name;
+        if (outer.math) {
+            // A text integration point: its child elements are HTML again
+            // (but `mglyph` and `malignmark`, which no vocabulary declares).
+            if (among(name, &.{ "mi", "mo", "mn", "ms", "mtext" })) {
+                s.math = false;
+                s.in_p = false;
+            } else if (std.mem.eql(u8, name, "svg") and isAnnotation(outer.parent)) {
+                // An `<svg>` in an `<annotation-xml>` is SVG's.
+                s.math = false;
+                s.svg = true;
+            }
+            return s;
+        }
         if (outer.svg) {
             // An HTML integration point: its children are HTML again, and
             // it bounds the scope a `<p>` is closed in.
@@ -91,6 +125,10 @@ pub const Scope = struct {
         }
         if (std.mem.eql(u8, name, "svg")) {
             s.svg = true;
+            return s;
+        }
+        if (std.mem.eql(u8, name, "math")) {
+            s.math = true;
             return s;
         }
         if (std.mem.eql(u8, name, "p")) s.in_p = true;
@@ -107,7 +145,7 @@ pub const Scope = struct {
 pub fn misnested(scope: Scope, child: []const u8) ?[]const u8 {
     // Foreign content: none of HTML's rules below apply. Which elements may
     // be written there is `misplaced`'s.
-    if (scope.svg) return null;
+    if (scope.svg or scope.math) return null;
     if (scope.parent) |parent| {
         if (isVoid(parent)) return "a void element has no end tag, so the parser makes its children its siblings";
         if (content(parent) != .normal) return "the parser reads this element's content as text, so a child element would be text";
@@ -150,11 +188,46 @@ pub fn misplaced(scope: Scope, child: []const u8, svg: bool) ?[]const u8 {
     return null;
 }
 
+/// The namespace a vocabulary declares an element in (`language.md`
+/// §11.14's `svg` and `mathml` facts).
+pub const Namespace = enum { html, svg, mathml };
+
+/// `misplaced` for an element declared in any of the three namespaces
+/// (boundary.md §9.9 (d), and (g) as amended 2026-12-10 for MathML): an
+/// element is the one its declaration says only where the parser gives it
+/// that namespace. A MathML element is one only inside a `<math>` and not
+/// in the HTML its token elements hold; inside a `<math>` the parser makes
+/// a MathML element of any other name, or ends the `<math>` before one of
+/// HTML's; an `<svg>` is SVG's there only in an `<annotation-xml>`.
+/// `misplaced` keeps the rules the `dom` and `ssr` lowerings were built
+/// with, which do not look inside a `<math>`.
+pub fn misplacedIn(scope: Scope, child: []const u8, ns: Namespace) ?[]const u8 {
+    if (scope.math) return switch (ns) {
+        .mathml => null,
+        .svg => if (std.mem.eql(u8, child, "svg") and isAnnotation(scope.parent)) null else "inside a `<math>`, the parser makes a MathML element of an SVG element's name; a drawing inside a formula is an `<svg>` in an `<annotation-xml>`",
+        .html => "inside a `<math>`, the parser makes a MathML element of an HTML element's name, or ends the `<math>` before it; HTML inside a formula is written in a token element such as `<mtext>`",
+    };
+    return switch (ns) {
+        .html, .svg => misplaced(scope, child, ns == .svg),
+        .mathml => if (scope.svg)
+            "inside an `<svg>`, the parser makes an SVG element of a MathML element's name; a formula inside a drawing is written in a `<foreignObject>`"
+        else if (!std.mem.eql(u8, child, "math"))
+            "a MathML element is one only inside a `<math>`, and not in the HTML its token elements hold; elsewhere the parser makes an element of its name in the namespace around it, which shows nothing"
+        else
+            null,
+    };
+}
+
 /// How the parser reads the content of `name` written in `scope`: inside
 /// an `<svg>`, a `<style>` or a `<title>` is the SVG element, whose content
-/// is ordinary.
+/// is ordinary, and so is every element's inside a `<math>`.
 pub fn contentIn(scope: Scope, name: []const u8) Content {
-    return if (scope.svg) .normal else content(name);
+    return if (scope.svg or scope.math) .normal else content(name);
+}
+
+fn isAnnotation(parent: ?[]const u8) bool {
+    const p = parent orelse return false;
+    return std.mem.eql(u8, p, "annotation-xml");
 }
 
 /// `foreignObject`, `desc` and `title`: the SVG elements whose content the
@@ -228,4 +301,26 @@ test "inside an svg, HTML's rules give way to the namespace's" {
     try t.expect(misnested(html, "div") == null);
     try t.expect(misplaced(.{}, "rect", true) != null);
     try t.expect(misplaced(Scope.svg_root, "rect", true) == null);
+}
+
+test "inside a math, MathML's rules: token elements hold HTML, annotation-xml an svg" {
+    const t = std.testing;
+    const math = Scope.enter(Scope.enter(.{}, "p"), "math");
+    try t.expect(misnested(math, "div") == null);
+    try t.expect(misplacedIn(math, "mi", .mathml) == null);
+    try t.expect(misplacedIn(math, "div", .html) != null);
+    try t.expect(misplacedIn(math, "rect", .svg) != null);
+    try t.expect(misplacedIn(math, "svg", .svg) != null);
+    try t.expect(misplacedIn(Scope.enter(math, "annotation-xml"), "svg", .svg) == null);
+    try t.expect(Scope.enter(Scope.enter(math, "annotation-xml"), "svg").svg);
+    try t.expectEqual(Content.normal, contentIn(math, "style"));
+    const text = Scope.enter(math, "mtext");
+    try t.expect(misplacedIn(text, "span", .html) == null);
+    try t.expect(misplacedIn(text, "mi", .mathml) != null);
+    try t.expect(misplacedIn(.{}, "mi", .mathml) != null);
+    try t.expect(misplacedIn(.{}, "math", .mathml) == null);
+    try t.expect(misplacedIn(Scope.enter(.{}, "svg"), "math", .mathml) != null);
+    try t.expect(misplacedIn(Scope.root(.mathml), "mi", .mathml) == null);
+    try t.expect(misplacedIn(Scope.root(.svg), "rect", .svg) == null);
+    try t.expect(misplacedIn(Scope.root(.html), "rect", .svg) != null);
 }

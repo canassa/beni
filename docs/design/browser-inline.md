@@ -18,6 +18,12 @@ it refuses, with what. It grows one section per slice; section numbers are never
 program is compiled whole where its constructor is called, and there is no run-time renderer to
 fall back on.
 
+*Amended 2026-12-10 (#2804, the owner's Q4 on #966):* the platform's pages are checked against an
+independent oracle, the test-only platform `browser-reference`, which shares nothing of this
+platform's lowering or runtime: [`browser-reference.md`](browser-reference.md). From then on a
+slice that teaches this lowering a construct teaches the reference too, or lists the pages that
+hold it (§9 there).
+
 | Module | What a program may use |
 |---|---|
 | `Browser` | `Program`, `mountAt` |
@@ -148,6 +154,35 @@ the set reads ρ (`Program.Subscriptions.model`), the lowering compiles `subscri
   A `Tea.application` whose set depends on the model is refused, class 1: its set also holds the
   navigation subscriptions `onUrlRequest` and `onUrlChange` (§10.3), which only the pass adds to a
   fixed set, and `Browser.Navigation` imports the runtime, so the runtime cannot add them.
+
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): a fixed set whose values no key
+chosen when the program is built can take is made where the page runs.* The rule above that keeps
+two refusals of §5 for a fixed set is narrowed. A set that does not read the model and that the
+pass answers as one of these two is compiled as a set that depends on the model is, with the same
+meaning (`Emit.runtimeSet`): `subscriptions` is compiled as code, its field is not cut, and every
+value goes through the dispatcher as the message its tagger makes of it.
+
+- **A tagger whose key the pass decides only from the value** (`Subscriptions.limit`): it wraps
+  the value in a constructor of its own (`λv → Pushed (Box v)`), or tags it with a constructor
+  of more than one field (`Heard "alpha" _`, `Http.track "boot" (Progressed "boot" _)`). The
+  tagger is the program's own code, applied to the value at run time; no handler is chosen when
+  the program is built, so §3's rules for a tagger (one key, one field) do not apply.
+- **A set the pass cannot read** as `Sub.on` declarations of constant keys
+  (`Subscriptions.unknown`): a key that is not a constant (`WebSocket.listen "/a" [] A`, whose key
+  holds a list), or a set the pass's caps cut. The set is the value `subscriptions` gives, made at
+  run time, whatever its shape.
+
+The set is made at the mount, after the first pass, and again only by a key whose writes conflict
+with what `subscriptions` reads (`programSettles`): a set that reads nothing of the model is never
+made again, and its listeners and fibers live until the page stops; a set whose reads the pass
+could not anchor reads the model, and every key makes it again. The difference from a fixed
+set is the run-time set's (above): a listener is added in a microtask, not at the mount. A page
+pays the diff only when it has such a set; every page that built before builds to the same bytes.
+What stays refused: a tagger that gives no constructor of the program's message (§5, class 3,
+`TaggerChooses/`), and either shape in a `Tea.application`, whose set the pass alone gives its
+navigation subscriptions (§10.3): its class-4 texts are unchanged. `build/bad/inline/TaggerNoKey/`
+builds and is withdrawn into the page `browser/inline/TaggerWraps`. Pages copied from
+`browser/tea/` with their transcripts: `HttpTrackInit`, `TypedKeys`, `WebSocketEquality`.
 
 ## 4. Commands
 
@@ -372,6 +407,8 @@ The existing read-set/write guards, initialization and source evaluation order
 remain in force. `raw`, style attributes carrying `styles`, and actual
 `.class_list` values remain their separate existing compiler limits. This adds
 no grammar, vocabulary, runtime escape or alternative class semantics.
+*Amended 2026-12-10 (#2789):* the SVG and MathML refusal is lifted (§8.2, *SVG and MathML*); a
+scalar `class` on an SVG element is the same `setAttribute` binding, never `className`.
 
 ## 6. The release ledger (`plans/direct-rewrite.md` §8, as the owner decided for S0)
 
@@ -429,6 +466,16 @@ and the **view pieces** of a markup root another module's program uses, its HTML
 `<Module>$<declaration>$$bind$<n>$<k>` and its event wiring `<Module>$<declaration>$$on$<n>`
 (§8.4, amended 2026-10-18). The program site knows an arm piece by its name and parameters and a view piece by the
 facts `programPiece` gives (§8.4), never by its body.
+
+*Amended 2026-12-10 (#2682, #2792):* a piece reaches the suspendable bodies its code may take
+too. A site in the piece that takes a callee's suspendable body (its `name$s`, `transparent-effects-proposal.md`
+§16) writes that body's name, which the piece's instructions do not hold, and so does evidence handed
+at a site that takes one; the piece's targets (`Reach.liftTargets`) now hold both bodies of each
+such callee, and core's `Task.andThen` and `isWaiting` when a site in it may suspend, whichever
+form the piece is written in. Before, `browser/tea/SendStatements` — a `Sub.listen` start whose
+`Task.scope λ_ → …` suspends — stopped with an internal error, a reference to `Task.scope`'s
+body that the build had eliminated; it builds now, and is copied to `browser/inline/`. An edge too
+many costs a page bytes, never a program.
 
 **Rejected: writing the other module's code at the program site** (option 1). It specialises code
 per program instance, the first platform's cause 3 (`plans/direct-rewrite.md` §1), and it makes a
@@ -635,6 +682,54 @@ beni over `Js` in `Inline.beni`:
   `AttributeNoProperty`, `ListsInRows`, each also built on `browser-tea` as its oracle;
   `emit/release/inline/ListsInPlace`. The vocabulary of `html` declares no attribute of a
   `Float`, so that branch of an attribute that is no property is reached by no page.
+  *Amended 2026-12-11 (#2791, slice A6 of `plans/966-port.md`): a class or style list held as a
+  value, and the untyped escape.* Three shapes that were limits of the compiler compile:
+  - **A class list held as a value** — `class={model.classes}`, `class={classesOf model.on}`, a
+    list a function computes — and a list written in place whose names the split cannot take
+    (an empty name, a name an earlier entry has, a class name holding whitespace) are one
+    binding of the whole list, the runtime's `classes(E[n], list)`, in the attribute's group (the
+    write-set pass's one hole), at the page's level, in a `For`'s row, an arm and a block alike.
+    It makes the element hold **exactly** the classes the list names (`language.md` §11.19): the
+    names of every entry whose flag is `True`, a name holding HTML's whitespace being several and
+    a name listed twice present when any of its entries is `True`. It compares with the DOM and
+    with nothing else, as `toggle` does: each class on the node that the list does not name is
+    removed, then each name the list holds that the node lacks is added, in list order, so a class
+    that turns on is appended, as `browser`'s runtime appends it. It keeps no record of an earlier
+    list: the `class` attribute of such an element is the list's alone, and a list the program
+    edited in place is read only while the binding runs (rule 8; `boundary.md` §9.4.8).
+  - **A style list held as a value**, and one written in place whose names are empty or repeat,
+    is one binding of the whole list, the runtime's `styles(E[n], list)`, placed as `classes`
+    is. Each property takes its last value in the list, an empty value removing it; it is written
+    with `setProperty` when the value the node reads back differs, as `style` writes one. A
+    property the node shows cannot say which list set it — `margin` shows as its four longhands —
+    so the binding keeps, on the node, the names the list it wrote last held (`$y`, a plain array
+    the runtime made, never the program's list), and a name only that one held is removed
+    first. Both bindings read the list with the runtime's list protocol, so a pattern's `rest`
+    view is read as its array is (`backend.md` §4). *Corrected the same day (the review of
+    #2791):* an empty value is `removeProperty` at every write, for `styles` and for an
+    entry's `style` alike, with no compare: a shorthand of which only some longhands are still
+    set reads back `""` in every DOM, so the compare would keep those longhands
+    (`margin-left` gone, `margin` then `""`).
+  - **The untyped escape** (`language.md` §11.5, `"hx-get"={url}`) is an attribute with no
+    vocabulary row: a constant one is in the markup, one `init` bakes too, and one whose value
+    changes is the `setAttribute` binding of an attribute that is no DOM property, above. A
+    prefixed name (`"xlink:href"`) on an HTML element is written by that qualified name with
+    `setAttribute`, in no namespace, which is the attribute the HTML parser makes of the same
+    constant name — the runtime's `prefixed`, which compares with the attribute of that
+    qualified name in the node's attribute list (happy-dom's `getAttribute` answers a stale value
+    for a prefixed name once a script set it; the DOM Standard and Chrome answer the attribute's
+    value, and the list is right in both); on an SVG or MathML element the prefix's namespace is used, as for a
+    vocabulary attribute (*SVG and MathML*). `browser`'s runtime gives a changing prefixed one
+    its namespace (`attrNS`) on an HTML element too; the transcripts do not show the namespace.
+    Its URL and `on…` rules are the checker's and §10.5's, unchanged.
+  What stays a limit of the compiler, class 1 at the element: a class or style list held as a
+  value on a page that prerenders (the string form would have to give the list's classes and the
+  CSS parser's serialisation; `build/bad/prerender/ClassListValue/`, `StyleListValue/`, beside `StyleList/`), and a
+  `Bool` or `Maybe String` escape whose value changes (`AttributeChanges/`'s row).
+  `ClassListValue/`, `StyleListValue/` and `ClassListNames/` build and are withdrawn into the
+  page `browser/inline/ListsHeldAsValues`, built on `browser-tea` too with the same transcript;
+  the ported pages are `ClassStyle`, `Holes`, `HolesDom`, `HolesInPlaceTea`, `HolesInPlaceDom`,
+  `VerifyAttributeOrder` and `VerifyQuiet` (ledger: `tests/corpus/browser/ported.txt`).
 - **An eager `when`** (the owner's D-b) is an `html` hole whose value is an `if` — a `case` of two
   arms — one arm of which is one element written in place and the other `<></>`, and whose markup
   arm reads no variable the branch binds (`Program.Arm.eager`): the arm's element is in the markup
@@ -787,6 +882,28 @@ beni over `Js` in `Inline.beni`:
     *Amended 2026-11-23 (#2498):* a view helper whose body is the branch is not a region inside
     a helper's markup: the helper has no markup around the branch, and the region stands at the
     hole that calls it (§8.4, *A view helper whose body is a branch*).
+    *Amended 2026-12-10 (#2681, the owner's decision of 2026-12-03; #2792): a branch whose
+    choice may have an effect is compiled.* The first row of *What stays refused* is withdrawn,
+    for a region of the page, a branch at the top of a `For`'s row and a branch inside a unit.
+    A branch whose arms would be eager `when`s (D-b) and whose choice has an effect other than
+    `Debug`'s is a region too: each `when` evaluates the choice again, so two `when`s would draw
+    twice and could show both arms.
+    The choice is evaluated once per message, in the group every handler passes: a value that
+    may have an effect other than `Debug`'s reads the host input ω (`write-sets.md`,
+    *Host-dependent parameter values, 2026-10-15*), which every dispatch conflicts with, so the
+    region's entry — or the `For`'s write, whose units choose their arms in `set` — is in every
+    key's pass, as a hole value that may have an effect already is
+    (`browser/inline/EveryRenderNested`, `GroupedReads`). Each pass evaluates the choice once, as
+    `browser-tea`'s render does, and `armShown` (`rowArm` in a unit) makes an arm again only when
+    the number it is handed is not the one shown; a choice that keeps its arm writes the arm in
+    place. `language.md` §11.11 and §6 stay as written: every message draws, and no draw is
+    memoised. A choice whose only effect is `Debug`'s reads no ω and is evaluated when what it
+    reads is written, a difference of when (above). `build/bad/inline/RegionSelectorEffect/`, such
+    a choice, builds and is withdrawn into the page `browser/inline/RegionChoiceLog`;
+    `Branch.selector_effect` is still given (interface 1.31) and no longer read. Pages:
+    `browser/inline/BranchOnce`, copied from `browser/tea/` with its transcript but for form, and
+    `BranchChoiceEffect` (the three places, a message that writes nothing the branches read, one
+    draw logged per branch and message).
 - **A `Show`** (*amended 2026-11-23, #2636, #966*; `language.md` §11.18). A `Show` among the
   children of an element of the `view`'s own markup is a branch region of two arms — the
   fallback, and the body with `v` bound — that also remounts the body when its key changes.
@@ -974,6 +1091,233 @@ beni over `Js` in `Inline.beni`:
     *Amended 2026-11-23 (#2498):* markup a helper returns through an `if` or a `case` is
     compiled where a hole calls the helper (§8.4, *A view helper whose body is a branch*);
     markup it returns through a call stays refused.
+- **A markup value at run time** (*amended 2026-12-10, #2786, #966; slice A1*). `Html msg` is an
+  ordinary value, as in Elm: markup a program holds in a record, a list or a `Maybe`, returns
+  from a function the walk cannot enter, or builds with `Html.text` and `Html.map`, is compiled.
+  Markup written in place, and every name for a root above, are still entered in place: the
+  template stays the architecture, and a value is the fallback where no walk can say which
+  markup a hole shows. A value is a **block** of a compiled kind, never a tree compared with
+  another (rule 8: no virtual DOM).
+  - **A block** is `{ k, v }`. `k` is its **kind**, one per markup root the compiler writes as a
+    value, hoisted once in the root's module: the root's template, parsed once (`forTemplate`);
+    `m(d)`, which clones it, finds its elements and wires its events as a row's `make` does
+    (§9), each event handing its message to the dispatcher `d`; and `s(i, v)`, which writes `v`
+    into instance `i` as a row's `set` does, every write guarded by a compare with what the node
+    shows (`text`, `prop`, the attribute and list writes above). `v` holds the values of the
+    root's holes, attributes and events, evaluated where the markup is, in `language.md` §6's
+    order, as Elm evaluates a `view`; a root whose values the lowering evaluates
+    (`cx.grouped`) is evaluated in a function called there, its inputs and `let`s bound first.
+    A hole whose value is a call of a top-level function (`Hole.call`) is called after the root's
+    other values, since the compiler makes the call where the value is read: a difference of
+    order that only a `Debug.log` shows (`browser/inline/HelperSkip`).
+    An instance is an object whose `n` is its one node. `Html.text s` is a block of a text node;
+    `<></>` one of an empty comment, as a row of an empty arm is (§9); and `Html.map html f` one
+    whose instance shows `html`'s, its messages handed to the dispatcher through the `f` its last
+    `s` kept. The two primitives bind to the runtime's `valueText` and `valueMap`
+    (`Lowering.primitives`, interface 1.43), since `text` is the runtime's text binding.
+  - **A value hole.** An `html` hole that no walk enters in place — a call of a function that
+    returns markup it computes, of a view helper that calls itself, has `let`s no hole reads or is
+    under `Html.map`, of another module's function that is not written as pieces, or a branch with
+    an arm that is markup computed at run time — and every `Maybe (Html msg)` and `List (Html msg)`
+    hole is a **value hole**. Its state, the runtime's `valueSlot`, stands where a branch region
+    would (before the element after it, before an empty comment of its own, or at its parent's
+    end); one binding entry in the hole's read set (`programHole`) evaluates the value and hands it
+    to `valueShown`. A block is written into the instance shown when their kinds are the same, and
+    replaces it otherwise; `Nothing` removes the instance; a list is matched by position, each
+    instance written with the block at its place, replaced when the kind differs, made past the
+    end and removed past the list. The kind compared is a hoisted constant of the compiler, which
+    no program can write: nothing is skipped because a value is the same object, since `s` writes
+    every value and each write compares with the page (rule 8). A hole in a `For`'s row, in an
+    arm, or in a block, whose value is markup that is not a branch the unit writes in place, is a
+    value hole of the unit (`RowOp.value`): `make` keeps its state as the row's `g<slot>`, and
+    `set` shows the value. A helper call that becomes a value hole runs its statements where it is
+    evaluated, at each pass of its read set, where `browser-tea` runs them at every render and
+    skips a call whose arguments are the same: a difference of when, not of what.
+  - **A row whose node is a value** (§9). A `For` whose row function's result is markup computed
+    at run time — a lambda whose body is a call or a branch with an arm that is, a named function
+    that is another module's or returns such markup — has rows made as an empty comment
+    (`emptyRow`), whose `set` evaluates the row function's result and shows it as the row's node
+    (`rowValue`), in the comment's place or the replaced instance's; `forRows` moves and removes
+    that node.
+  - **A `view` that computes its markup.** A `view` whose body is a call, or a branch with an arm
+    that is markup computed at run time (`Program.view_branch`), is one value hole at the mount
+    node, in the read set of the whole `view` (`programHole` of no node), whose value is `view
+    model` evaluated as code (`programField(.view)`, interface 1.43). A document's (§10.2) is
+    evaluated once per pass: its `body` shown and its `title` written from the one value
+    (`programRecordField`), so a `let` of the helper that makes both runs once.
+  - **Events and controls.** A block's events go through the dispatcher with the message `s` last
+    kept, as a row's (§9); a page with a value hole has its dispatcher, and every key reaches it.
+    The page cannot see which kinds a hole will show, so a value hole, and a value row, is written
+    back by every key's handler, as a region whose arm holds a control is (§8.3, *Controlled
+    inputs*).
+  - **What the compiler emits.** Under run-time values, an exposed declaration whose body is
+    markup, in a module with no program call, is lowered as code, since another module may call
+    it for its value; a root another module writes as pieces is consumed only while the program's
+    `view` names its function as the callee of a hole's call alone (`Emit.markConsumed`), and any
+    other name of it there — an argument of `List.map`, a partial application — keeps it.
+  - **Measured** (rule 8; `bench/ui`'s table benchmark, script ms, median of 6, throttled, a
+    loaded 16-core host, 2026-12-10). The value path is the fallback, not the architecture: the
+    table app with its rows as `{List.map model.rows (viewRow model _)}` against the same app with
+    a keyed `For`, and Solid 2. Create 1k: values 7.29, `For` 7.20, Solid 2 6.73; update every
+    10th: 5.83, 8.12, 3.50; select: 7.23, 10.6, 3.63; swap: 5.17, 6.56, 3.02; remove one: 11.0,
+    4.37, 2.16; clear: 29.8, 24.4, 21.4. A list of values is matched by position, as Elm's
+    `Html` is without `Html.Keyed`: a removal rewrites every row after it, so it is the one
+    operation where values trail the `For` by more than noise. Neither inline path reaches Solid 2
+    on this host; the `For`'s gap is #302's, and a keyed list of values is not built — write a
+    keyed `For` where rows move.
+  - **What stays refused.** Markup that the `view` reads from its model — a hole of the `view`'s
+    own markup whose value is the model parameter or a path through it, `{model.header}`, or a
+    `view` whose body is one (`programModelValue`, `programViewModel`, interface 1.43) — is §8.7's
+    language rule, class 3 (the owner's decision for #966): keep in the model the data the markup
+    shows, and write the markup in `view`. Markup that reaches the model through `update` and is
+    read through a call (`Maybe.withDefault none model.picture`) is not told apart from any other
+    value and is a block: the rule protects no guarantee the runtime needs, and refusing every
+    such read would take the model's type, which the lowering does not have. A class-1 limit: a
+    `For`, a `Show` or a component in a block's markup; markup of more than one node held as a
+    value (a fragment of several); a value hole inside an eager arm, in another module's markup
+    written as pieces, inside a control whose value changes, or on a page that prerenders; a
+    `view` that computes its markup on a page that prerenders. A read of a `let` or a parameter
+    that names a root, by code, stays refused as above (*A markup value*). Whether the class-3 rule stays is
+    the owner's (#2870); a throw in a later binding leaves a value hole written, as a region (#2868).
+    *Amended 2026-12-10 (#2870, the owner's decision of 2026-12-10): markup in the model is a
+    value.* The class-3 rule above is withdrawn: it protects no guarantee (CLAUDE.md rule 7), and
+    markup that reaches the model works at run time as any other markup value does. A hole of the
+    `view`'s own markup whose value is the model or a path through it (`{model.header}`), and a
+    `view` whose body is one, are value holes like any other: written when the key's writes name
+    the path they read, never on an identity check (rule 8). `programModelValue` and
+    `programViewModel` (interface 1.43) are still given and no longer read. §8.7's row and the
+    plan's "markup in the model stays class 3" go with it. `build/bad/inline/MarkupInModel/`
+    builds and is withdrawn into the page `browser/inline/MarkupInModel`;
+    `browser/tea/TemplateMixedValue` and `TemplateRootValue` move with their transcripts but for
+    form, and `TemplateValue` now stops at a `*` key of lost precision, a function its message
+    carries applied to the model (§8.7, class 4; #2886).
+  - **A `Bool` hole** is a text hole: its text is `String(b)`, `true` or `false`, as `browser-tea`
+    writes it (*amended 2026-12-10*).
+  - **Fixtures.** `build/bad/inline/HelperBranchLet/`, `HelperBranchValue/`, `HelperNamedElsewhere/`
+    and `MarkupArgumentReadsLet/` build and are withdrawn, each now the page of its name in
+    `browser/inline/`; `ForRowFunction/` and `ForRowOtherModule/` build too (§9, *A row whose
+    node is a value*); `OwnershipWarningBeforeLowering/` now ends at the class-3 refusal of markup
+    the `view` reads from its model. The new page `browser/inline/MarkupValues` holds the shapes:
+    a record of markup shown twice, a list whose kinds change by position, a `Maybe` that flips,
+    `Html.map` of a value, an event in a list, and a control in a block written back.
+- **A unit of several nodes** (*amended 2026-12-10, #2790, #966; slice A5 of `plans/966-port.md`*).
+  Markup of more than one top-level node — a fragment, `<><dt>{k}</dt><dd>{v}</dd></>` — is
+  compiled wherever one element was: as a `For`'s row, as an arm of a branch region (an `if` or a
+  `case` in a hole, a row whose top is a branch, a `Show`'s body, a fallback), as a markup value
+  (a block, a component's children written between its tags), and as the `view` itself. Elm has no
+  fragment (`Html msg` is one node, and `Html.Keyed.node` keys one node per child); `browser-tea`
+  and Solid have them, Solid as a list of nodes that a `For` or a parent moves together. So does
+  `browser-inline`: such a unit is a **range of sibling nodes**.
+  Markup whose one node is a `For`, a text, a hole or a component — an arm of a `case` that is a
+  `For` (`build/bad/everywhere/ConduitRowErrors`) — is a unit of that one node, the same way.
+  - **The template.** The unit's top-level nodes are serialised as one string and parsed in a
+    `template` element, whose content — a document fragment — every instance clones whole
+    (`fragmentTemplate(html, wrapped)`; for a block kind `fragmentClone`, which parses at the
+    first clone as `valueClone` does). A unit of SVG or MathML elements other than `<svg>` or
+    `<math>` is parsed inside that root (*SVG and MathML*, below), and its children are taken out
+    of it into a fragment (`wrapped`). Every element of the unit, each top-level one too, has its
+    place in document order and is found by the clone's `querySelectorAll("*")` before the clone
+    is put anywhere; its texts are made and its comments found in the clone, as a row's are.
+  - **Its ends.** An instance is `{ n, l }`: its first and its last top-level node. Both are nodes
+    the unit writes in place and keeps for the instance's life — an element, a text, a text a
+    text hole writes, or an empty comment of its own. A unit whose first or last top-level child
+    is a `For`, a branch region, a value hole, a component or a `Show` gets an empty comment there
+    (`<!>`, as *What follows a `For`, a region or a `Show`* writes one), so its ends never change
+    while its rows, arms and values do. A `For`, a region or a value hole at the unit's top level
+    stands before the node after it — an element, or a comment — which is then always the unit's.
+    Every node between the two ends is the unit's.
+  - **What the runtime does with it.** A unit of one node keeps its `n` alone and is moved as
+    before. One of several also carries `l` and `x`, the runtime's `nodesRange`, and is moved,
+    removed and replaced by every node from `n` to `l` in order: the runtime's `nodesPut`,
+    `nodesDrop`, `nodesSwap` and `nodesHave` call a unit's `x` when it has one, and otherwise do
+    what they did with its one node, so a page with no unit of several nodes ships no
+    `nodesRange`. So `forRows` moves a row of several nodes as one row, by the same longest
+    increasing subsequence, and a row holds the focus when one of its nodes does; `armShown` and `rowArm` show an arm of several nodes; `valueShown` and
+    `rowValue` a block of several nodes; `Html.map` of one is one too. What stands at a unit's top
+    level is made before the unit is in the page, so it is made with no parent, and the runtime
+    reads the parent from the node it stands before (`before.parentNode`), the unit's own.
+  - **A `view` of several top-level nodes.** The page's string is parsed into a fragment
+    (`fragmentTemplate`), its elements found, its comments found and its texts made there, and the
+    fragment appended to the mount node (`mountAll`), which registers what takes it out: every node
+    from the view's first top-level node to its last, and so every row, arm and value between
+    them. A `For`, a region, a `Show` or a value hole at the `view`'s top level stands before the
+    node after it, as in an element, its parent the mount node; the view's first and last nodes
+    get comments as above. Before, such a `view` was refused (*a `view` of more than one top-level
+    node*), and a `For` at its top level too. A `view` whose body is one node, or a branch, builds
+    to the same bytes.
+  - **Measured** (rule 8). A unit of one node runs the code it ran, but that each move, removal
+    and replacement reads its `x` first. A page with none pays for those four small functions and for
+    `parentOf`, the parent read above: 29 to 125 bytes of brotli on the twelve
+    `emit/release/inline/` goldens that hold a `For` or a region, about 2 to 9% of those small
+    pages and nothing that grows with the page. Time, `bench/ui`'s table benchmark (its keyed `For` of
+    one-element rows on `browser-inline`, release, script ms, median of 6, a loaded 16-core host,
+    2026-12-10), master against this slice against Solid 2: create 1k 7.39, 5.36, 7.19; swap 6.47,
+    5.85, 2.09; remove one 2.52, 2.57, 1.01; clear 20.1, 19.6, 19.1. The slice is within the noise
+    of master on every operation; the gap to Solid 2 on swap and remove is #302's, as before.
+  - **What stays refused** (class 1): a unit of several nodes on a page that prerenders (the
+    string form and the takeover read one top element); a `Show` at a unit's top level, as in a
+    row (§9); a `view` of several top-level nodes that holds another module's markup written as
+    pieces at its top level. A fragment inside a fragment is read as its children, as HTML reads
+    it. `build/bad/inline/ForRowFragment/`, `RowTopBranchFragment/` and `ShowBodyFragment/` build
+    and are withdrawn into pages of their names, each checked against `browser-tea`'s transcript
+    of the same source; `browser/inline/FragmentUnits` and `FragmentView` hold the other shapes.
+    *The review of this slice* found three shapes refused that this text compiles, now compiled: a
+    `view` whose body is one `For` or `Show` (not written in a fragment), an arm of a hole's
+    branch that is one `For`, and a view helper whose body is a fragment with a `For`, a `Show` or a
+    text hole at its top level, called in an element: no element's walk holds such a fragment in
+    place, so the call is a value (*A markup value at run time*). Pages `browser/inline/ViewFor`
+    and `HelperFragments`.
+- **Markup built from data** (*amended 2026-12-11, #2787, #966; slice A2 of `plans/966-port.md`*).
+  `Html.Markdown` (`markdown.md` §5) is markup a program builds from data it has only at run
+  time: a `For` over a document's blocks whose rows each choose their markup with a `case`, and
+  call the renderer again for a block quote's or a list item's blocks. Elm's model is
+  `elm-explorations/markdown`'s `toHtml`, a function from a `String` to an `Html msg` like any
+  other. On `browser-inline` it is A1's markup value and nothing new: the program's hole
+  `{Html.Markdown.fromString body}` calls another module's function, so it is a value hole; each
+  root of the renderer is a block of its module's kind; a `For` in a block's markup is written
+  by the block's `s` (§8.4, *A `For` in a block's markup*). What was missing was a `For` in a
+  block whose row's node is itself a value (§9, *A row whose node is a value*) — here the row
+  `λb → block b tight` and the row function `inline` — which was class 1. It is compiled as it is
+  in the page's own markup: the row is made as an empty comment, and its `set` evaluates the row
+  function's result and shows it with `rowValue`, each block made with the dispatcher the block's
+  instance keeps as its `d`. A named row function is one of the block's values, evaluated where
+  the block is.
+  - **Safety** is the renderer's and the vocabulary's, and needs nothing of the lowering
+    (`markdown.md` §6): every string of the text reaches the page as a text node, written with
+    `data`, or as an attribute value, written with `setAttribute`; raw HTML in the text is a
+    text; an `href` or a `src` goes through `safeUrl` as every `url` attribute does (§10.5), so a
+    `javascript:` link is `href=""`. No template is made from the text: every kind's HTML is a
+    constant of the compiler, parsed once.
+  - **A document that changes.** The hole is in the read set of what its call reads, so a
+    message that writes something else does not call the renderer, and does not parse the text
+    again (`browser/inline/MarkdownBodySkip`). When it does, its blocks are shown by position,
+    as A1's values are: a block of the same kind as the one shown is written into its instance,
+    every write compared with the page; one of another kind replaces it; a row past the new list
+    is removed with all its nodes. Nothing of the old document stays (`browser/inline/
+    MarkdownDocuments`). A document re-rendered by every message therefore parses and walks the
+    whole text, as Elm's `toHtml` does at every `view`; a page that shows a large text beside
+    an input keeps the text out of what the input writes, as `MarkdownBodySkip` does. This holds
+    for a value hole and for a `For` in a block; a `For` of value rows in the page's own markup
+    is still run again by every key (*Events and controls*), so Markdown in its rows is parsed
+    again at every key, which #2899 narrows as A3 did for value holes.
+  - **Measured** (rule 8): no runtime function was added and no runtime shape changed: the
+    renderer's rows use `emptyRow`, `rowValue` and `forRows`, measured against Solid 2 in
+    *A markup value at run time* above. No `emit/` golden moved.
+  - **What stays refused** (class 1): a `For` in a block whose row is a branch written in place,
+    that has a `fallback`, or that stands in a row of another `For` (§8.4). *The review of this
+    slice* found two shapes of a `For` in a block that built and then threw, from before this
+    slice and now reachable through value rows too, and both are refused now: a row function
+    that is a named function of the program's module whose body is written in place (the
+    block's `s` does not enter its call; a lambda, or a function whose result is a value, builds),
+    and rows that read a record field an enclosing row read first. The second is a read
+    `ownership-checker.md` §31.6 binds to a temporary at the start of the enclosing row's
+    function, since records are written in place; the block's `s` is hoisted out of that
+    function and cannot see it. The lowering asks the compiler whether the code it emitted for
+    the rows read such a temporary (`Context.openFence`, `closeFence`, interface 1.44), and
+    refuses the `For` when it did (`build/bad/inline/BlockRowsOuterRead/`,
+    `BlockRowsNamedFunction/`). A temporary the rows name before the item that binds it is
+    lowered (#2658) counts as such a read, wherever it is placed: the check may refuse a row
+    that would have built, and never passes one that reads out of scope.
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator
@@ -1041,10 +1385,99 @@ beni over `Js` in `Inline.beni`:
   only `on`, so dead-export removal leaves out `onArm` and its arm walk, and its `on` is the one it
   had before the step above, byte for byte (`emit/release/inline/CounterLocal`). A handler
   inside an arm keeps the test above unchanged.
+  *Amended 2026-12-10 (#2858, the owner's decision of 2026-12-10; #2792): values that may have
+  an effect are evaluated in source order across binding functions.* `language.md` §6,
+  *Evaluation order*, orders markup's values in source order, and the order above held only
+  within one binding function. Writes of one read-set group share a function, made at the first
+  of them, so a value that may have an effect other than `Debug`'s, written after another one of
+  another group, was evaluated before it when an earlier write of its own group came first: with
+  three holes that draw, the first and the third reading nothing of the model and the second
+  reading a field, the third drew before the second, at the mount and in every pass. Now such a
+  write (`Tree.everyRender` of a value it evaluates) joins its group's function only when no
+  function made after that one evaluates such a value; otherwise it starts a function of its own.
+  The runtime's passes run functions in the order they were made — document order — so every
+  pass evaluates those values in source order, and writes of one group with no other effect
+  between them still share a function, so a helper's argument or `let` that they read is still
+  evaluated once (`argsOnce`, `letsOnce`). A page whose effects do not interleave across groups
+  builds to the same bytes. A value whose only effect is `Debug`'s is not moved by this: its log line may come
+  in another order or number than on `browser-tea`, as above, never with another value. Page:
+  `browser/inline/EffectSourceOrder`. Measured with it: `browser-inline` already evaluated
+  `browser/tea/EveryRenderNested`'s two values in source order — the `if` hole's arm, then the
+  helper after it — and it is `browser-tea` that draws the helper first (its order of first
+  writes), so that page moves with `browser-inline`'s transcript, its two draws `browser-tea`'s
+  swapped.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
 tea-inline's, and the S0 goldens move with it.
+
+*Amended 2026-12-10 (#2789, slice A4 of `plans/966-port.md`): **SVG and MathML**.* An element
+the vocabulary declares `svg` or `mathml` (`language.md` §11.14) compiles; until now it was a
+limit of the compiler (class 1). Elm's model is `elm/svg`: a drawing is `Html msg`, written with
+the same holes, events, `For`s, branches and values as HTML (`boundary.md` §9.9 (a)). The
+namespace is the parser's, as `boundary.md` §9.9 (d) says for every lowering, and this lowering
+creates nothing by name: no `createElementNS`, no namespace argument.
+
+- **Where an element is checked.** Every element of a unit is checked against the place it
+  stands in with the parser table's `misplacedIn` (`platforms/html/zig/parser_table.zig`), which
+  is `misplaced` (`boundary.md` §9.9 (d)) with MathML's foreign content added: an SVG element outside an `<svg>`
+  or in the HTML of a `<foreignObject>`, an HTML element inside an `<svg>` (but `a`, `title`,
+  `style` and `script`, names of both), a MathML element outside a `<math>` or in the HTML of a
+  token element (`mi`, `mo`, `mn`, `ms`, `mtext`), any HTML or SVG element inside a `<math>` (but
+  an `<svg>` in an `<annotation-xml>`) is `markup_restructured` at the element
+  (`build/bad/inline/SvgMisplaced`). The content of an element is read with `contentIn`, so a
+  `<style>` or a `<title>` inside an `<svg>` holds text like any SVG element; HTML's tree rules
+  (`misnested`) do not apply in foreign content. The `view`'s own markup is parsed into the mount
+  node, an HTML element, so a `view` whose top is an SVG element other than `<svg>` is
+  `markup_restructured` (`build/bad/inline/SvgViewTop`), as `browser-direct`'s is (`boundary.md` §9.9 (f)): a
+  mount node that is an `<svg>` waits for a program that needs one.
+- **The page's markup** (the one HTML string, a piece's string) is written as HTML is: the
+  parser gives each element in an `<svg>` or a `<math>` its namespace, restores the case of
+  `viewBox` and `linearGradient`, and puts a constant `xlink:href` in the XLink namespace. The end
+  tags left out (above) are none of foreign content's: the rules name HTML elements only, and a
+  run left out at the end of a string closes as well in foreign content.
+- **A template parsed alone** — a `For`'s row, a branch region's or a `Show`'s arm, a markup
+  value's kind (*A markup value at run time*) — whose top element is in a foreign namespace and is
+  not `<svg>` or `<math>` is written inside that root, `<svg><rect …>`, and its node is the root's
+  child: the runtime's `foreignTemplate(html)` is `forTemplate(html).firstChild`, and
+  `foreignClone(holder)` is `valueClone` over it. This is Solid's flag 2
+  (dom-expressions' `create`, `t.content.firstChild.firstChild`; `backend.md` §15.3), with no
+  other cost: one more property read when the template is parsed, none per clone. Which namespace
+  a unit's top is in is decided by where the unit stands, as the parser decides it: a row or an arm
+  inside an `<svg>` is SVG's, an `<a>` or a `<title>` among them too; a markup value is parsed at a
+  root, in its declaration's namespace, so an `<a>` value is HTML's wherever it is shown
+  (`boundary.md` §9.9 (d)). A value keeps the namespace its template gave it in whatever slot shows it, an HTML
+  block in an SVG slot included, as an Elm `Svg` node keeps its own. An `<svg>` or a `<math>` at a
+  template's top opens its own namespace and is never wrapped (an `<svg>` row in an
+  `<annotation-xml>`). Another module's markup (§8.4) is compiled at an HTML or a foreign root by
+  its top element's declaration; one whose top is HTML's but stands where the parser makes it SVG's or
+  MathML's (an `<a>` in an `<svg>`) is a limit of the compiler (class 1, `build/bad/inline/SvgPieceTop`),
+  its writes being an HTML element's.
+- **Attributes are attributes** (`boundary.md` §9.9 (e)). No SVG attribute is a property: an attribute whose
+  value changes is the `setAttribute` binding of a scalar String (above), and a class or style list
+  is written with `classList` and `style`, which SVG elements have. A scalar `class` is never
+  `className`, an `SVGAnimatedString` on an SVG element. An attribute of an SVG or MathML element
+  that the HTML standard's table of adjusted foreign attributes puts in a namespace
+  (`xlink:href` and the other `xlink:` names it lists, `xml:lang`, `xml:space`, `xmlns:xlink`) is compared with `getAttributeNS(namespace, local name)`
+  and written with `setAttributeNS(namespace, qualified name, value)`, so a value that changes is
+  the attribute the parser makes of a constant; a URL among them goes through `safeUrl` as any
+  URL does (§10.5, whose class-1 line for a prefixed URL this lifts). A `Bool` attribute whose
+  value changes is written through the property of its name on HTML (`hidden`), which an SVG or
+  MathML element does not have, so on one it stays a limit of the compiler (class 1,
+  `build/bad/inline/SvgBoolAttribute`), as a `Bool` that is no reflected property is on HTML.
+- **The string form** (`prerender.md` §4.1) writes the drawing as the first pass leaves it, every
+  end tag written, and the takeover keeps every node: its list of the elements it takes over names
+  an SVG element in the case the parser restores (`foreignObject`), not lower-cased as an HTML name is (`browser/prerender/SvgTakeover`).
+- **MathML** is declared by no vocabulary of this repository's platforms (`boundary.md` §9.9 (g)): a platform
+  that declares `mathml` elements gets the same rules, `<math>` in place of `<svg>`
+  (`browser/inline/MathMarkup`, with a vocabulary of its own). happy-dom's parser makes no MathML
+  element in a template it parses alone, so that page's `.expected` shows its rows as HTML
+  elements and its `.chrome-expected` the MathML ones Chrome makes.
+
+A page without SVG or MathML does not move a byte: `foreignTemplate` and `foreignClone` ship
+only on a page that parses such a template, and no `emit/` golden moved. Pages:
+`browser/inline/SvgShapes`, `SvgRows` (copied from `browser/tea/`), `MathMarkup`;
+`emit/release/inline/SvgTemplates` pins the shapes.
 
 ### 8.3 Handlers and the write pass
 
@@ -1102,6 +1535,41 @@ one `value` only, the empty string. An assignment of another value throws `Inval
 and the input keeps what it shows (`backend.md` §15.3, *Controlled inputs*). `prop` writes `""` as
 on each control, which removes the chosen files. `Inline.deliver` leaves a file input's state alone
 for the same reason (`prerender.md` §6.5). `browser/inline/FileInputValue`.
+
+*Amended 2026-12-11 (#2791, slice A6 of `plans/966-port.md`): a constant value of a control.* A
+`stateful` attribute whose value is a constant — `value="b"` on a `select`, `checked={True}`,
+`value="locked"` on an input the user can type into — is a control the program holds at that
+value, so it is a binding like one whose value changes, never markup: in the markup it would be
+the control's default, which the user's edit leaves behind and a form's reset puts back, not what
+the control shows. The first pass writes it with `prop`. It reads nothing, so no bucket holds it;
+instead the handler of every key one of its own element's events reaches writes it back after
+its pass, as it runs the buckets of a control whose value changes (the same rule: per element,
+whatever the key writes), and an event whose message goes through the dispatcher writes it back
+in every key's handler. `prop` compares with the live value, so a control the edit left at its
+constant is not written. In a `For`'s row, a branch region's arm and a block it is an op of the
+unit's `set`, which runs at each pass that writes back the unit's controls, as every control's
+there. A non-empty constant `value` of a file input is a `value` `prop` does not write (above), so
+the input shows what HTML shows for the same tag: no file. The string form writes it as it writes
+a control's value that `init` gives (`prerender.md` §4.1). What stays a limit of the compiler,
+class 1 at the element: a constant value of a control in another module's markup written as
+pieces (§8.4), whose handlers write back buckets only. A control with no handler of its own, and
+a form's `reset`, are not this amendment's: such a control is written back only by the keys its
+element's events reach (#2857, #2915; `ControlledNoHandler` and both `ControlledReset` pages build
+and stay blocked on them), and a constant control whose change comes by another element's event —
+a checkbox whose click reaches only its parent's key, an `<option selected={True}>` chosen
+through its `select` (the per-element rule, *noted 2026-10-18* above) — is not written back, as a
+control whose value changes is not (#2675). *Corrected the same day (the review of #2791):* a
+value hole, and a branch region an arm of which holds a control, whose binding reads nothing has
+no bucket a key's pass reaches, so a control a block or an arm shows there was never written
+back, a constant one or one whose value its call's constant arguments give. Every handler now
+sets such a hole's blocks, or such a region's shown arm, again after its pass with what they
+show (the runtime's `valueKept` and `armKept` keep it, `valueAgain` and `armAgain` show it
+again): nothing they show is evaluated again, so a `Debug.log` in it runs once, as before. This
+bucket is passed by every handler, not by the keys that reach the control alone, as a constant
+control's write is: a block's kinds, and so its controls, are not known when the page is built;
+each pass of it writes nothing where the controls already show their values. Pages: the ported `FileInputLiteral`, `StatefulNested`,
+`StatefulNestedDom`, `SkippedMarkupLive`, `TargetValueNoValue`, and
+`browser/inline/ConstantControls`, built on `browser-tea` too with the same page but for form.
 
 **An event** is `on(E[n], f, type)`: `f` is the key's handler when the handler value is a
 constructor with no fields, and otherwise a function of the event that reads the payload through
@@ -1172,6 +1640,62 @@ Where the pass cannot follow a write — an unknown callee, a `foreign` with no 
 recursion cut, the work cap — the write is `Fresh` or `value ρ` at its path, and `conflicts` matches
 every read at or below it: every hole under that path refreshes (`Writes.freshCall`, `mkFresh`,
 `Emit.sparseConflicts`). A key the pass cut short is refused (§5). Nothing is skipped on a guess.
+
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): a handler written as a literal.* An
+event of the program's own markup whose handler value is a literal — `onClick={0}`,
+`onClick={True}`, `onClick={"bread"}`, for a program whose message type is `Int`, `Bool` or
+`String` — is compiled: the literal is the message, and it goes through the dispatcher as above,
+with `make` a function of no parameter that gives it, as a block's event of a literal already did
+(§8.2, *A markup value at run time*), and the dispatcher hands it to its key as any message
+value it reads. One of another module's markup stays refused, class 4, at the event. A page
+with no such event builds to the same bytes. Its copying twin no longer refuses
+`build/bad/inline/OwnershipBorrowedAppend/`, `OwnershipResetSeed/` and `OwnershipTopLevel/`, whose
+`_expected.copying` files go (`ownership-checker.md` §28.10, amended 2026-12-10). Page:
+`browser/inline/LiteralMessage`.
+
+*Amended 2026-12-10 (#2803, slice D1 of `plans/966-port.md`): `--fuzz`, and the page fuzzer on
+this platform.* `browser-direct.md` §8.3's amendment of 2026-10-09 is the fuzzer's contract; this
+platform meets it as `browser-direct` did, and `browser-direct`'s part of it holds here:
+
+- **Items 1 and 2**, every constructor rooted and the message types kept as JavaScript sees them in
+  release, are the emitter's, for every platform: nothing of this lowering changes for them.
+- **Item 3, the dispatcher.** A `--fuzz` build's mount has the dispatcher whatever its events and
+  commands need: every key has its named handler with its write pass and its command, as when a
+  command runs (§4). The mount's first statement hands it to `Inline.fuzzMount`, before `root` or
+  anything else of the mount can throw, and `fuzzMount` sets `globalThis.__beniFuzz`, whose
+  `send(program, msg)` sends the value `msg`, in the development representation, through the
+  dispatch guard (`Inline.send`) to the page's one program, index 0: the handler of its key runs,
+  its write pass is done when `send` returns, a send made while a dispatch runs waits for it, and a
+  throw stops the page as one out of a listener does. Any other index throws, and its
+  `programs`, 1, is the mount count the fuzzer compares with the dump; a second `fuzzMount` on one
+  page throws rather than leave a program half fuzzed. A build without
+  `--fuzz` calls none of it, and its JavaScript does not change by one byte (the runtime's
+  source map moves with `Inline.beni`'s lines).
+- **Which pairs the gates fuzz.** Every `browser/inline/` page is fuzzed as a `browser/tea/` page
+  is (`browser-direct.md` §8.3, *Which pairs the gates fuzz*): its page case fuzzes its development
+  build against its release build on view and host events, one seed of thirty steps; and it is a
+  value-fuzz case of its own, the same pair built with `--fuzz`, messages as values, unless
+  `tests/corpus/browser/inline/no-value-fuzz.txt` names it with its reason. The pages of
+  `browser/prerender/` are not fuzzed.
+- **Pointer steps.** This platform listens on its elements themselves (`Inline.on`), with no
+  `$$pointerdown` for the fuzzer's walk to read; the fuzzer marks an element given a pointer
+  listener (`fuzz.mjs`, `fuzzInstall`), so a page with a pointer handler draws `pointer` steps as a
+  `browser-tea` page does.
+- **The page set up as its script sets it up.** 98 pages mount at an element their `.steps`
+  script makes before the load (`element "root"`). The fuzzer now runs a fixture's setup steps
+  (`element`, `url`, `store`, `selection`, `inject`, `retag`, `remove`, `retext`) on every page
+  it makes, before the program loads, as the driver does; without them both builds of such a page
+  only threw at the load, differently by §6's decision, and nothing was fuzzed. This holds for
+  `browser/tea/` pages too, whose 16 scripts with setup steps were fuzzed on an empty body before.
+  A `file` page, and a prerendered page's `fresh` and `early` steps, are the page the build wrote,
+  which the fuzzer does not open.
+- **Not fuzzed:** `tests/corpus/browser/inline/no-fuzz.txt` names the pages with neither fuzz,
+  each with its reason, and fails closed as `no-value-fuzz.txt` does. Its one page,
+  `MissingRoot`, pins the load at which §6 makes the two builds differ by decision.
+- **A value fuzz that could send nothing fails.** A value-fuzz case whose message types dump lists
+  no program sent no message and passed as a second fuzz of view events; it is now a fault of the
+  fuzzer (code 2), on both directories, and such a page is listed in `no-value-fuzz.txt` with the
+  issue that makes the dump find its program.
 
 ### 8.4 Pieces: another module's view and arms
 
@@ -2204,6 +2728,97 @@ payload once, folding the binding into its use is the release optimiser's (`back
 which `on` reads through the extractor it is handed (§8.3): `a=>{b.a=a;p(d[0])}`, with `t` the
 last argument of `on`.
 
+*Amended 2026-12-10 (#2788, slice A3 of `plans/966-port.md`): **components**.* Elm's model is
+`Html.map` and nested TEA: a module with a model, messages, an `update` and a `view`, its `view`
+shown wherever the page calls it. Solid's model (rule 8, Solid by default) is a component whose
+template its own module compiles once and clones at each place it is used, its props evaluated
+where it is called (dom-expressions' `template` and `createComponent`). Until now another module's
+markup was written only as pieces, for one place, and every other shape of it was a limit of the
+compiler. Now:
+
+- **A component.** Another module's markup root that the pieces pre-pass (`Emit.findViewPieces`)
+  finds shown at more than one place, or that holds what its pieces do not write — a `For`, a
+  `Show`, a hole whose value is a `Maybe` or a list of markup, or markup another module's function
+  makes (`Html.map`, `Html.text`, a third module's view) — or whose function the program hands an
+  argument that is neither a path of the model nor a constant (`heldArguments`, the case
+  `RootComputedArg/` refused), is a **component**: it is not written as pieces, its declaration
+  stays code (`Emit.markConsumed` does not consume it), and its root is a markup value of its own
+  module's kind (§8.2, *A markup value at run time*). Each hole that shows it is a value hole, in
+  the hole's read set, its call evaluated there; each place is an instance of its own, made by the
+  kind's `m` and written by its `s`, so two places share nothing but the kind, and two instances
+  over one model show the same values because each reads the model. Its events go through the
+  dispatcher with the message the instance's `s` last kept, under the `Html.map`s around the call
+  (`valueMap`), so a message reaches the `update` of the instance that sent it. A root shown at one
+  place, with none of the above, is still written as pieces: they are the faster form, and a
+  component pays a value hole's costs (below). A component node in another module's markup leaves
+  the root pieces, which refuse it (class 1): a component node in a block's markup is not compiled
+  either (below).
+- **A component node** (`<Card title={…} />`, `language.md` §11.8) of the page's markup or a row's
+  is a value hole whose value is the component's call (`cx.componentCall`), its props evaluated
+  where the node stands, in `language.md` §6's order. Children written between its tags that are
+  one element are a block of a kind of their own, made where the call is and handed to the
+  component as its `children`; one hole is that hole's value; one text is `Html.text`. In a branch,
+  an arm that is a component node with no children is a value, its call made where the arm is
+  chosen (`componentRootValue`), and an arm that holds one is a branch region, whose unit shows it
+  as a value (`holdsComponent`), in a helper whose body is the branch too
+  (`browser/inline/ComponentArms`). A component node in a block's markup, an arm that is a
+  component with children, children of more than one node (a fragment held as a value, the same
+  limit as §8.2's), and one inside a control whose value changes stay limits of the compiler,
+  class 1.
+- **A `For` in a block's markup** — a component's rows — is written by the block's `s`: `forRows`
+  over the list the block holds, each row's `make` handed the dispatcher the instance keeps as its
+  `d` (only a kind whose markup holds a `For` keeps one), each row's `set` evaluating the row's
+  values as §9's rows do. A `For` there whose rows are markup values or branches, that has a
+  `fallback`, or that stands in a row of another `For` (whose captures the block's `s` cannot read
+  where they are bound; `build/bad/inline/ForNestedInComponent/`), stays class 1. *Amended
+  2026-12-11 (#2787, A2):* one whose rows are markup values is compiled (§8.2, *Markup built from
+  data*).
+- **Which keys write a value hole back** (*amending §8.2, *Events and controls**). A block's
+  control is written back by every message the dispatcher hands a handler, which a block's own
+  events are, and by the key of each listener of the page's own markup on an element around the
+  hole, which a click on the block's control reaches as it bubbles (`elementWithin`;
+  `browser/inline/ComponentControlBubble`, from the review of #2882). A listener elsewhere on the
+  page cannot edit that control, so its handler runs only its key's pass. Before, every key's
+  handler ran every value hole, and a component whose function logs logged at every message
+  (`browser/tea/VerifyQuietComponent`).
+- **A constructor is pure and total** (*amending §8.2, *Evaluation order**, #2686): a constructor
+  alone (`Inc`) or applied to values that are (`Go 1`) is classified as a literal is
+  (`Lowerer.instSafeMode`), so a view helper's argument that is one keeps nothing for the handler,
+  and in another module's markup it is not refused (`browser/inline/PieceHelperCtor`).
+- **`Html.map` in a branch's arm** (#2869): a hole of an arm's markup whose value is markup under
+  `Html.map` is a value hole of the arm, as at the page's own hole (`Page.helper`), not a branch
+  region; `view model = box model` with `Html.map` in `box`'s markup builds
+  (`browser/inline/MapInViewHelper`).
+- **Measured** (rule 8): a component is A1's markup value and nothing new at run time: the same
+  block, kind, `valueSlot`, `valueShown` and `forRows`, measured against Solid 2 in §8.2
+  (*Measured*), so no runtime function was added and no new shape needs a new measurement. Its
+  template is parsed once, cloned once per instance, and each pass of its read set calls the
+  function and runs the kind's `s`, every write compared with the page. What it costs over pieces
+  is the dispatcher (a page with a value hole has one) and the call per pass, so a root shown at
+  one place with none of the shapes above stays pieces. No `emit/` golden moved.
+- **Pages.** Moved from `browser/tea/` and `browser/dom/` (`browser/ported.txt`), each with the old
+  page's transcript but for form: `MapLambda`, `CountersOneModule`, `Events`, `SkippedCallsLive`,
+  `SvgDrawing`, `TemplateCalls`, `TemplateChildren`, `TemplateClock`, `TemplateClockRows`,
+  `TemplateControlLists`, `ValuePath`, `VerifyQuietComponent`; and two whose transcripts differ by
+  decided rules their headers name: `GroupedReadsDom` (holes run when their reads are written, a
+  handler's message is read at the event, §8.3) and `TemplateOwnedRows` (a moved row keeps its
+  focus, `language.md` §11.9). New, each with `browser-tea`'s transcript of the same source but for
+  form: `ComponentPlaces` (two instances over two models and a third over the first's model, a
+  controlled input and a `For` in the component), `ComponentArms`, `ComponentControlBubble`,
+  `ComponentRowValues`,
+  `PieceHelperCtor`, `MapInViewHelper`, and the withdrawn `build/bad/inline/` fixtures that build
+  now, each a page of its name with steps: `PieceTwice`, `ForInPiece`, `PieceInPiece`,
+  `RowComponent`, `RootComputedArg` (without their `Browser.mountAt`, since a page has no
+  `#root`). `browser/tea/Counters` builds and waits for C3 (its steps use `flush`); `Blocks` stops
+  at children of several nodes. `browser/inline/HelperSkip` and `HelperSkipDom` log fewer lines
+  than before, closer to `browser-tea`'s: a listener of the page's own markup that stands around no
+  value hole no longer runs it.
+- **Not done here**: a handler of another module's markup that reads a `let` of its `view`, or sits
+  in a view helper's call with an argument not proved pure and total (`PieceEventLet/`,
+  `PieceEventHelperArg/`, #2688), stays class 4: the pre-pass cannot see either, so such a root is
+  still pieces. A constructor applied to values in another module's markup still goes through the
+  dispatcher (#2687).
+
 ### 8.5 Per-path passes
 
 A key's write set joins what every path through its arm writes (`write-sets.md` §4.4): a host
@@ -2262,6 +2877,14 @@ page `browser/inline/RegionEmptyArm`. What a region refuses is §8.2's list, in
 too*):* `RowBranchBeforeText/` builds and is withdrawn, as `RegionBeforeText/` was. *Amended
 2026-11-24 (§8.2, *An arm's statements*):* `RegionArmStatements/` builds and is withdrawn.
 
+*Amended 2026-12-10 (§8.2, *A markup value at run time*, #2786):* the row *markup held as a
+value* now holds only for markup the `view` reads from its model — a hole whose value is the
+model parameter or a path through it — at that hole, with the text *"This markup is held
+in the model … Keep in the model the data the markup shows, and write the markup in `view` or in
+a function `view` calls."* (`MarkupInModel/`). Markup held in a record, a list or a `Maybe`, and
+markup a function returns, is a block. The row *an `if` or `case` in markup that is not an eager
+`when`* no longer holds for an arm that is a markup value: the hole is a value hole.
+
 *Amended 2026-11-23 (§8.2, *A class or style list, …*, #2499, #2635):* the row *an attribute
 that changes and is not a DOM property* now holds only for a value that is not a `String` or a
 number (`AttributeChanges/`, a `readonly` of a `Bool`). The row *an attribute written as raw
@@ -2270,6 +2893,13 @@ element: a class or style list held as a value (`ClassListValue/`, `StyleListVal
 whose names repeat, are empty or (a class's) hold whitespace (`ClassListNames/`), and a style
 list whose value changes on a page that prerenders (`build/bad/prerender/StyleList/`).
 `StringClassList/`, whose list was constant, compiles and is withdrawn.
+
+*Amended 2026-12-11 (§8.2 and §8.3, #2791):* the rows *a class or style list held as a value* and
+*a list whose names repeat, are empty or hold whitespace* now hold only on a page that
+prerenders, in one row of class 1 at the element (`build/bad/prerender/ClassListValue/`);
+`ClassListValue/`, `StyleListValue/` and `ClassListNames/` compile and are withdrawn. The class-1
+texts *a constant value of a control* and *an escape attribute* are withdrawn; *a constant value of
+a control in another module's markup* (a piece, §8.4) is added, class 1, at the element.
 
 *Amended 2026-11-24 (§8.2, *A text hole*, #2650):* the row *a text hole beside an element* is
 withdrawn: such an element is compiled, each text a node of its own. Its class-1 rows in its place,
@@ -2336,6 +2966,43 @@ part of the message the arm never binds: the eager read hoisted to the closure's
 their headers name. `ListenerOrder` builds, and its page is not copied: it pins `browser-tea`'s
 queueing of a listener's value, and its `flush` step needs a runtime export this platform does
 not have. `ArmWideWrapper` builds and moved from `build/bad/inline/` to `browser/inline/`.
+
+*Amended 2026-12-10 (§8.4, *components*, #2788):* the rows *another module's markup shown at more than one
+place* (`PieceTwice/`) and *a component in a `For` row* (`RowComponent/`) are withdrawn, and so
+are the class-1 refusals of a `For`, markup held as a value, or a component in another module's
+markup (`ForInPiece/`, `PieceInPiece/`) and the class-4 refusal of an argument that is neither a
+path of the model nor a constant (`RootComputedArg/`): each such root is a component (§8.4, the
+amendment of this date). A new class-1 row, at the `For`: a `For` in a row of a `For` in markup held
+as a value (`ForNestedInComponent/`).
+
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): two more limits lifted, one
+refusal reordered.*
+
+- **A model of one value, known without `update`'s annotation.** A `*` key of a model whose type
+  the pass could not read was a limit of the compiler, class 4, even where the model is one
+  value. The pass now reads the model's type from `update`'s annotation, else from `view`'s (its
+  one parameter), else from what `init` makes: a record literal of every field, a literal, a
+  constructor, a list — literal or computed — or, after `init`'s `let`s, a call of a `Basics`
+  function whose annotation answers `number` (`a + b`, `negate n`, `max a b`), read from the
+  source as the annotations are (`Writes.viewModelFields`, `initNumber`). A model that is not a
+  record of several fields is one value, written whole and exactly (`single_value`): its pass is
+  the groups the write-set pass found for the whole write. `browser/tea/ConcurrentJobs` (`init`
+  makes the model with `+`) and `UrlAddress` (`view : List String → Html Msg`) move with their
+  transcripts. A record model whose type nothing gives keeps the class-4 text.
+- **An `update` whose first parameter is a pattern** — `update = λ(Got v) _ → show v` — for a key
+  whose message its leaf's fields make again: the leaf constructor applied to them, inside the
+  constructors of one field its path passes (`Lower.rebuiltMessage`). The handler makes that
+  message and binds it to the pattern; the arm is `update`'s body, its `case`s decided at run time.
+  One whose path passes a record, a tuple, a constructor of other than one field or a default
+  step, or whose steps lie side by side, stays refused, class 4. Page: `browser/dom/TargetCheckedNoChecked`,
+  copied with `Browser.program` written `Tea.sandbox`.
+- **An `update` computed when the page runs** is refused by its class-3 text before the pass's
+  answer for any command is read: the pass cannot read the command of an `update` it cannot see,
+  and the class-4 text *"could not read this command"* named the wrong cause
+  (`browser/tea/OpaquePageKeys`, whose `update` is `forwardUpdate update`).
+- **Markup in the model** (#2870, the owner's decision of 2026-12-10): the row *markup held as a
+  value*, as amended 2026-12-10 to markup the `view` reads from its model, is withdrawn (§8.2, *A
+  markup value at run time*, the amendment of this date). `MarkupInModel/` builds and is a page.
 
 ### 8.8 Release
 
@@ -2550,6 +3217,18 @@ The simple form is S2c's row unit with none of S2d's edits:
   an arm, or only by a fallback, unbound: a `ReferenceError` in development, a wrong text in
   release). Pages `browser/inline/NamedRows` (checked against `browser-tea` for
   the same source) and `browser/tea/ApiItems` copied beside it.
+- **A row whose node is a value** (*amended 2026-12-10, #2786, #2637, #966*; §8.2, *A markup
+  value at run time*). A `For` whose row function's result is markup the walk cannot write in
+  place — a lambda whose body is a call or a branch with an arm that is a markup value; a named
+  function that is another module's, calls itself, is under `Html.map`, has `let`s no hole reads
+  or returns such markup — has a **value row**: made as an empty comment (`emptyRow`), and its
+  `set` evaluates the row function's result with the item and the position — a lambda's with the
+  row's values (`rowValues`), a named function applied to them — and shows that block as the
+  row's node (`rowValue`): written into the row's instance when the kinds agree, else a new
+  instance in the old node's place. `forRows` moves and removes the row's node as any row's; the
+  key is the `For`'s. A value row's events go through the dispatcher and its controls are written
+  back by every key, as a value hole's. `ForRowOtherModule/` builds and is withdrawn; pages
+  `browser/inline/TemplateMappedRows`, `TemplateRowChoices`, `TemplatePrimitiveRows`.
 - **A `fallback` in a row** (*amended 2026-11-24, #2637, #966*). A `For` in a row, in a region's
   arm or in a `Show`'s body may have a `fallback`, planned as the page's is: a region of the unit
   whose state `make` keeps as the row's `g<slot>`, made where the rows stand, and shown by the
@@ -2561,6 +3240,21 @@ The simple form is S2c's row unit with none of S2d's edits:
   `browser-tea` skips a row whose item is the same object: a difference of when, listed in
   `browser/inline/RowFallback`, whose pages agree with `browser-tea`'s. A fallback of more than one
   element stays class 1, as the page's.
+- **A row of several nodes** (*amended 2026-12-10, #2790, #966; slice A5*). A row function whose
+  result is a fragment of several nodes (`λs → <><dt>{s}</dt><dd>{s}</dd></>`), an arm of a row
+  whose top is a branch that is one, and a value row whose block is one, are compiled: the row is
+  a range of sibling nodes from its first top-level node to its last (§8.2, *A unit of several
+  nodes*), which `forRows` makes, moves and removes as one row. A `For` at the top level of a
+  unit of several nodes — a row, an arm, a block such as a component's markup — stands before the
+  node after it or before a comment of its own, and its rows' parent is read from that node.
+  Elm's model is `Html.Keyed.node`, one keyed node per child; `browser-tea` and Solid move a
+  row's nodes together, and so does this lowering. `build/bad/inline/ForRowFragment/` builds and
+  is withdrawn; pages `browser/inline/MultiNodeKeyedSequence`, `MultiNodeKeyedSwap`. *And a hole
+  of markup in a row:* a hole of a row, an arm or a block whose value is markup computed at run
+  time — `{Html.text i.label}`, or a branch with an arm that is such markup, `{if i.done then
+  Html.text "done" else <b>open</b>}` — which A1 left refused in a unit (the lowering read it as a
+  branch and refused its arm), is a value hole of the unit, as at the page's own hole (§8.2, *A
+  markup value at run time*); `build/bad/inline/RowMarkupHole/` builds and is withdrawn.
 - **Another module's markup in a row** stays refused (`build/bad/inline/ForRowOtherModule/`,
   `browser/tea/TemplateMappedRows`, `TemplateRowChoices`): a piece (§8.4) is lifted with its
   binding functions taking `E` and the facts of one call path, and a row has no path of its own
@@ -3084,6 +3778,16 @@ The mount's call after the first pass stays. The read set is ρ, so that every h
 function, when the pass cannot give it: a view whose walk was cut short, a result that is not the
 record the view wrote, and a program whose keys the pass did not recognise.
 
+*Amended 2026-12-10 (§8.2, *A markup value at run time*, #2786, #2628):* a `view` whose body
+computes the record — a call of a helper, of this module or another, that returns the
+`Document` — is compiled as a `view` that computes its markup: `view model` is evaluated once per
+pass of the whole `view`'s read set, its `body` shown at the mount node as a value hole's block
+and its `title` written by the same entry, so a helper's `let`s run once per pass and the title
+and the body never disagree. Such a `view` has no title function of its own; its entry runs
+after a key's write pass when the key writes what the `view` reads, and at every key whose
+handler writes a control back (§8.2), as a value hole's does. Pages `browser/inline/
+DocumentHelper`, `DocumentHelperBranch` and `DocumentHelperExternal`.
+
 ### 10.3 `Tea.application`
 
 `Tea.application` is `document` with two more fields and an `init` of two parameters.
@@ -3197,6 +3901,10 @@ not §15.10's.)
 - **Still class 1:** a URL attribute that changes, or a constant the build cannot decide, whose name
   has a namespace prefix (`xlink:href`) or whose class is not `String`. `html` declares every URL
   attribute `String`.
+  *Amended 2026-12-10 (#2789):* the prefix is lifted on an SVG or MathML element, where the
+  parser gives `xlink:href` its namespace: the binding compares with `getAttributeNS` and writes
+  with `setAttributeNS` (§8.2, *SVG and MathML*). On an HTML element, where the parser gives a
+  prefixed name no namespace, it stays class 1.
 
 A page with no such binding ships no byte of `safeUrl` or `scriptUrl`: the runtime module is
 reached only from a URL binding (`boundary.md` §9.2, *A runtime module*). The `emit/inline/` and

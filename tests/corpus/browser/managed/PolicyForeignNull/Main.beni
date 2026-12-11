@@ -18,7 +18,7 @@ worker =
 exercise : ⊤ → String
 exercise ⊤ = Task.scope λowner →
     Probe.arm "null"
-    case Worker.open owner worker "config" Worker.options of
+    case Worker.open owner worker "config" (Worker.options ⊤) of
         Ok handle →
             _ = Worker.close handle
             "unexpected open;" ++ Probe.observation ⊤

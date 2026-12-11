@@ -2075,7 +2075,9 @@ function serialise(also) {
   const offering = fuzzing && also.offer === true;
   const props = [];
   const targets = [];
-  const pointerKeys = ["$$pointerdown", "$$pointermove", "$$pointerup", "$$pointercancel", "$$pointerenter", "$$pointerleave"];
+  // `$$fuzzPointer`: an element the fuzzer saw given a pointer listener
+  // (`fuzz.mjs`, `fuzzInstall`), as a `browser-inline` page's are.
+  const pointerKeys = ["$$pointerdown", "$$pointermove", "$$pointerup", "$$pointercancel", "$$pointerenter", "$$pointerleave", "$$fuzzPointer"];
   const strings = new Set();
   const ints = new Set();
   const take = (text) => {
@@ -3079,7 +3081,17 @@ async function runFuzz(specPath) {
     const page = await chromePage(options.chrome);
     return { run: page.run, mouse: page.mouse, close: page.close, url: entryUrl };
   };
-  return fuzz(JSON.parse(readFileSync(specPath, "utf8")), { open, load, step, released, settle, drain, serialise });
+  // The steps of the fixture's script that set the page up before its
+  // program loads, as `runPage` runs them: an element a program mounts at,
+  // an address, a storage. A `file` page and a prerendered page's
+  // `fresh` and `early` steps are the page the build wrote, which the
+  // fuzzer does not open: it mounts on an empty body.
+  const setup = [];
+  for (const s of steps.slice(steps.length !== 0 && steps[0].command === "file" ? 1 : 0)) {
+    if (s.early || s.throws || !setupCommands.includes(s.command)) break;
+    if (s.command !== "fresh" && s.command !== "file") setup.push(s);
+  }
+  return fuzz(JSON.parse(readFileSync(specPath, "utf8")), { open, load, step, released, settle, drain, serialise, setup });
 }
 
 // `--parser=<parse5.mjs>`: under happy-dom, the tree an `insertAdjacentHTML`

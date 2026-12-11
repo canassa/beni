@@ -1,0 +1,719 @@
+--! The program loop of `browser-reference` (`docs/design/browser-reference.md`
+--! §4): the page's one program, its dispatch guard, and the view it builds
+--! again after every dispatch. Written from `boundary.md` §9.8 and
+--! `browser-inline.md` §3, §4 and §6, never from `browser-inline`'s runtime.
+--! `Tea` is written over `hosted`; `Reference`, the markup runtime, over the
+--! rest.
+
+import Browser
+import Html exposing (Html)
+import Js
+import Listen
+import Task
+
+
+type alias V =
+    Js.Value
+
+
+-- ---- The guard (`boundary.md` §9.8.4, §9.8.14; `browser-inline.md` §6) ----
+
+-- The page has stopped: by `stop`, or by a defect.
+dead : Js.Ref Bool
+dead = Js.ref False
+
+
+-- A dispatch is running: an entry made now waits behind it.
+running : Js.Ref Bool
+running = Js.ref False
+
+
+-- The entries made while a dispatch ran, in order.
+inbox : Js.Ref V
+inbox = Js.ref (Js.array [])
+
+
+-- The work a dispatch runs after its view: bodies that never wait and
+-- after-render work, in the order they were queued, each a cell
+-- `[work, done]`.
+later : Js.Ref V
+later = Js.ref (Js.array [])
+
+
+-- What `stop` and a defect undo, the last registered first.
+undo : Js.Ref V
+undo = Js.ref (Js.array [])
+
+
+--| Whether the page has stopped.
+pub stopped : ⊤ → Bool
+stopped ⊤ = Js.read dead
+
+
+--| One entry into program code. A throw passes on to the host and stops
+--| the page; there is no `catch`.
+pub enter : sync (⊤ → ⊤) → ⊤
+enter work =
+    if Js.read dead then
+        ⊤
+    else if Js.read running then
+        _ = Js.call (Js.read inbox) "push" [ Js.from work ]
+        ⊤
+    else
+        Js.write running True
+        ok = Js.ref False
+        Js.finally
+            (λ⊤ →
+                work ⊤
+                drain ⊤
+                Js.write ok True
+            )
+            λ⊤ →
+                Js.write running False
+                Js.write inbox (Js.array [])
+                if Js.read ok then ⊤ else defect ⊤
+
+
+drain : ⊤ → ⊤
+drain ⊤ =
+    q = Js.read inbox
+    if Js.to (Js.get q "length") > 0 && not (Js.read dead) then
+        next = Js.call q "shift" []
+        _ = Js.apply next [ Js.null ]
+        drain ⊤
+
+
+-- A throw ended a dispatch: the page stops, and the program's fibers and
+-- subscriptions are released.
+defect : ⊤ → ⊤
+defect ⊤ =
+    if not (Js.read dead) then
+        Js.write dead True
+        release False
+
+
+--| The page's unmount (`boundary.md` §9.4.5): nothing of the program runs
+--| after it, what it registered is released, and its nodes leave the page.
+pub stop : ⊤ → ⊤
+stop ⊤ =
+    if not (Js.read started) then
+        ⊤
+    else if Js.read released then
+        ⊤
+    else
+        Js.write dead True
+        Js.write inbox (Js.array [])
+        release True
+
+
+started : Js.Ref Bool
+started = Js.ref False
+
+
+released : Js.Ref Bool
+released = Js.ref False
+
+
+release : Bool → ⊤
+release removeNodes =
+    Js.write released True
+    fs = Js.read undo
+    Js.write undo (Js.array [])
+    runBack fs (Js.to (Js.get fs "length") - 1)
+    if removeNodes then
+        Js.each (Js.read shown) λn → Js.to (Js.call n "remove" [])
+        Js.write shown (Js.array [])
+
+
+runBack : V, Int → ⊤
+runBack fs i =
+    if i ≥ 0 then
+        _ = Js.apply (Js.at fs i) []
+        runBack fs (i - 1)
+
+
+--| Register what `stop` and a defect undo.
+pub own : sync (⊤ → ⊤) → ⊤
+own f =
+    _ = Js.call (Js.read undo) "push" [ Js.from f ]
+    ⊤
+
+
+--| Queue work behind the running dispatch's view: it runs in this
+--| dispatch, after the view and the subscriptions, in the order queued.
+--| The cell says whether it has run.
+pub queue : sync (⊤ → ⊤) → V
+queue work =
+    cell = Js.array [ Js.from work, Js.from False ]
+    _ = Js.call (Js.read later) "push" [ cell ]
+    cell
+
+
+--| Whether queued work has yet to run.
+pub queued : V → Bool
+queued cell = not (Js.to (Js.at cell 1))
+
+
+runLater : ⊤ → ⊤
+runLater ⊤ =
+    q = Js.read later
+    if Js.to (Js.get q "length") > 0 && not (Js.read dead) then
+        cell = Js.call q "shift" []
+        Js.setAt cell 1 (Js.from True)
+        _ = Js.apply (Js.at cell 0) [ Js.null ]
+        runLater ⊤
+
+
+-- ---- The program ----------------------------------------------------------
+
+--| What `Tea` hands the loop, as `browser`'s `hosted` took it: `init` makes
+--| the first state, `update` handles a message, `settle` makes the
+--| subscription set again, `view` makes the page.
+pub hosted :
+      { init : sync (V → state)
+      , update : sync (V, msg, state → state)
+      , settle : sync (V, state → state)
+      , view : sync (state → Html msg)
+      }
+    → Browser.Program
+hosted p = Js.to (Js.array [ Js.from λroot → launch p root, Js.undefined ])
+
+
+--| The scope of the program's fibers: opened at the mount, closed by `stop`
+--| and by a defect.
+pub scope : V → Task.Scope
+scope host = Js.to (Js.get host "s")
+
+
+--| A message to the running program.
+pub send : V, msg → ⊤
+send host msg = Js.to (Js.call host "send" [ Js.from msg ])
+
+
+-- The nodes the program shows at the top, in order, and the node after the
+-- last of them when they were put in place.
+shown : Js.Ref V
+shown = Js.ref (Js.array [])
+
+
+launch :
+      { init : sync (V → state)
+      , update : sync (V, msg, state → state)
+      , settle : sync (V, state → state)
+      , view : sync (state → Html msg)
+      }
+    , V
+    → ⊤
+launch p root =
+    Js.write started True
+    sc = Task.openRoot ⊤
+    own λ⊤ → Task.closeRoot sc
+    -- A turn of the fiber scheduler is an entry: inside the running
+    -- dispatch it runs at once, as a listener's work does, and after the
+    -- page stopped it still runs, so cancelled fibers run their finalizers
+    -- (`boundary.md` §9.4.5: a call after a defect "still runs the
+    -- disposers"; §9.8.14).
+    Task.onTurn λwork → if Js.read dead then work ⊤ else listenEntry work
+    Task.onDefect defect
+    state = Js.ref (Js.to Js.null)
+    host = Js.object [ ( "s", Js.from sc ) ]
+    Js.set host "send" (Js.from λmsg → enter λ⊤ → apply p host state (Js.to msg))
+    -- A message of a subscription key: applied only if the key is still live
+    -- when its turn comes (`browser-inline.md` §3, amended 2026-11-23).
+    Js.set
+        host
+        "sendIf"
+        (Js.from λlive msg →
+            enter λ⊤ → if Js.to (Js.apply live [ Js.null ]) then apply p host state (Js.to msg)
+        )
+    Js.set host "after" (Js.from λf → queue λ⊤ → Js.to (Js.apply f [ Js.null ]))
+    Js.write sendTo (Js.from λmsg → apply p host state (Js.to msg))
+    if fuzzing ⊤ then
+        Js.set
+            (Js.global "globalThis")
+            "__beniFuzz"
+            (Js.object
+                [ ( "send"
+                  , Js.from λprogram msg →
+                      if Js.same program (Js.from 0) then
+                          Js.to (Js.call host "send" [ msg ])
+                      else
+                          Js.throw
+                              (Js.construct (Js.global "Error")
+                                  [ Js.from "__beniFuzz.send: no program has this index" ]
+                              )
+                  )
+                , ( "programs", Js.from 1 )
+                ]
+            )
+    enter λ⊤ →
+        Js.write state (p.init host)
+        render p.view (Js.read state) root
+        Js.write state (installing λ⊤ → p.settle host (Js.read state))
+        runLater ⊤
+
+
+apply :
+      { init : sync (V → state)
+      , update : sync (V, msg, state → state)
+      , settle : sync (V, state → state)
+      , view : sync (state → Html msg)
+      }
+    , V
+    , Js.Ref state
+    , msg
+    → ⊤
+apply p host state msg =
+    mark = Task.beginUpdate ⊤
+    next = Js.finally (λ⊤ → p.update host msg (Js.read state)) λ⊤ → Task.endUpdate mark
+    Js.write state next
+    -- A `stop` the update made (a page's own code, from inside a handler it
+    -- wrapped) ends the dispatch here: the page shows nothing more
+    -- (`boundary.md` §9.4.5: the running function finishes, what is queued
+    -- behind it is dropped).
+    if not (Js.read dead) then
+        render p.view (Js.read state) Js.null
+        Js.write state (installing λ⊤ → p.settle host (Js.read state))
+        runLater ⊤
+
+
+-- Listeners a capability module adds while `work` runs enter this guard.
+installing : sync (⊤ → a) → a
+installing work = Listen.withEntry listenEntry work
+
+
+--| The entry a `Listen` listener runs in (`Listen.callback`: "the entry
+--| runs them synchronously, or drops them when its program has stopped"):
+--| inside a running dispatch its work runs at once — it reads its event
+--| while the event is dispatched — and the message it sends waits behind
+--| the dispatch; otherwise it is a dispatch of its own.
+pub listenEntry : sync (⊤ → ⊤) → ⊤
+listenEntry work =
+    if Js.read dead then
+        ⊤
+    else if Js.read running then
+        guarded work
+    else
+        enter work
+
+
+-- Work run inside a running dispatch, whose throw stops the page as one
+-- in the dispatch does (`boundary.md` §9.8.20 (d): an event's `via` reader
+-- that throws stops the page, even when the send waits).
+guarded : sync (⊤ → ⊤) → ⊤
+guarded work =
+    ok = Js.ref False
+    Js.finally
+        (λ⊤ →
+            work ⊤
+            Js.write ok True
+        )
+        λ⊤ → if Js.read ok then ⊤ else defect ⊤
+
+
+-- ---- The fuzz hook (browser-reference.md §4) -----------------------------
+
+fuzz : Js.Ref Bool
+fuzz = Js.ref False
+
+
+fuzzing : ⊤ → Bool
+fuzzing ⊤ = Js.read fuzz
+
+
+--| The start data of the lowering: `{ fuzz: ["1"] }` in a `--fuzz` build.
+pub startWith : V → ⊤
+startWith data = if not (Js.isUndefined (Js.get data "fuzz")) then Js.write fuzz True
+
+
+-- ---- The view (browser-reference.md §4) -----------------------------------
+
+-- The element each identity path names in the tree shown now, the
+-- handlers of each, and the properties the view wrote on each.
+elements : Js.Ref V
+elements = Js.ref (Js.construct (Js.global "Map") [])
+
+
+handlers : Js.Ref V
+handlers = Js.ref (Js.construct (Js.global "Map") [])
+
+
+-- Set while the runtime puts a tree in place and gives the host's state
+-- back: every event a listener hears then is the runtime's own.
+latch : Js.Ref Bool
+latch = Js.ref False
+
+
+-- The `<details>` and `<dialog>` whose `open` was given back: the `toggle`
+-- the host queues for each is the runtime's too.
+toggled : V
+toggled = Js.construct (Js.global "Set") []
+
+
+-- Where the program's nodes go: the mount element, and the node its nodes
+-- stand before (null: the end).
+place : Js.Ref V
+place = Js.ref Js.null
+
+
+render : sync (state → Html msg), state, V → ⊤
+render view state root =
+    tree = Js.from (view state)
+    if not (Js.isNull root) then
+        Js.write place (Js.array [ root, Js.null ])
+    oldElements = Js.read elements
+    nextElements = Js.construct (Js.global "Map") []
+    nextHandlers = Js.construct (Js.global "Map") []
+    fragment = Js.call (Js.global "document") "createDocumentFragment" []
+    build tree "" 0 (Js.array []) fragment nextElements nextHandlers
+    top = Js.call (Js.global "Array") "from" [ Js.get fragment "childNodes" ]
+    active = Js.get (Js.global "document") "activeElement"
+    Js.write latch True
+    Js.finally
+        (λ⊤ →
+            Js.write elements nextElements
+            Js.write handlers nextHandlers
+            at = Js.read place
+            parent = Js.at at 0
+            old = Js.read shown
+            -- The node after the program's own: read before the old nodes
+            -- leave, so a view that shows nothing still knows where to put
+            -- the next one.
+            count : Int
+            count = Js.to (Js.get old "length")
+            after = if count > 0 then Js.get (Js.at old (count - 1)) "nextSibling" else Js.at at 1
+            _ = Js.call parent "insertBefore" [ fragment, after ]
+            Js.each old λn → Js.to (Js.call n "remove" [])
+            Js.write shown top
+            Js.setAt at 1 after
+            carry oldElements nextElements active
+        )
+        λ⊤ → Js.write latch False
+
+
+-- Give each element of the new tree the host's state of the element of
+-- its path in the old one: its value and `checked` where the view writes
+-- none, its selection, its scroll, its `open`, and the focus.
+carry : V, V, V → ⊤
+carry old next active = Js.each (Js.call old "entries" []) λpair →
+    path = Js.at pair 0
+    was = Js.at pair 1
+    now = Js.call next "get" [ path ]
+    if
+        not (Js.isUndefined now)
+            && Js.same (Js.get was "localName") (Js.get now "localName")
+            && Js.same (Js.get was "namespaceURI") (Js.get now "namespaceURI")
+    then
+        wrote = Js.get now "$$refWrote"
+        carryProperty was now wrote "value"
+        carryProperty was now wrote "checked"
+        if
+            not (Js.to (Js.call wrote "has" [ Js.from "open" ]))
+                && Js.same (Js.get was "open") (Js.from True)
+                && not (Js.same (Js.get now "open") (Js.from True))
+        then
+            -- Its `toggle` is the next event the host fires on it: at once
+            -- (happy-dom), or in a task before any user input (Chrome).
+            _ = Js.call toggled "add" [ now ]
+            Js.set now "open" (Js.from True)
+        carrySelection was now (Js.same was active)
+        carryScroll was now "scrollTop"
+        carryScroll was now "scrollLeft"
+        if Js.same was active then
+            _ = Js.call now "focus" []
+            ⊤
+
+
+-- Only a `String` or `Bool` property the host holds goes over: the ones
+-- a control keeps (`value`, `checked`); a number such as `selectedIndex`
+-- follows from them, and is not written twice.
+carryProperty : V, V, V, String → ⊤
+carryProperty was now wrote name =
+    if Js.to (Js.call wrote "has" [ Js.from name ]) then
+        ⊤
+    else if Js.same (Js.get now "type") (Js.from "file") then
+        -- A file control's `value` is the host's own and cannot be written.
+        ⊤
+    else if Js.typeIs (Js.get was name) "string" || Js.typeIs (Js.get was name) "boolean" then
+        if not (Js.same (Js.get was name) (Js.get now name)) then
+            Js.set now name (Js.get was name)
+
+
+-- The selection goes over when the value did not change, and, for the
+-- focused control, when it did (`backend.md` §15.3, *The caret survives a
+-- write*; `browser-inline.md` §8.2): a kept control whose value the page
+-- writes otherwise has its caret where the host puts it, at the end, as a
+-- new one has.
+carrySelection : V, V, Bool → ⊤
+carrySelection was now focused =
+    start = Js.get was "selectionStart"
+    kept = focused || Js.same (Js.get was "value") (Js.get now "value")
+    if kept && Js.typeIs start "number" && Js.typeIs (Js.get now "selectionStart") "number" then
+        _ =
+            Js.call now "setSelectionRange"
+                [ start, Js.get was "selectionEnd", Js.get was "selectionDirection" ]
+        ⊤
+
+
+carryScroll : V, V, String → ⊤
+carryScroll was now name =
+    v = Js.get was name
+    if Js.typeIs v "number" && not (Js.same v (Js.from 0)) then
+        Js.set now name v
+
+
+-- The namespaces of a tree's elements, by its `ns`.
+namespaces : V
+namespaces =
+    Js.array
+        [ Js.from "http://www.w3.org/1999/xhtml"
+        , Js.from "http://www.w3.org/2000/svg"
+        , Js.from "http://www.w3.org/1998/Math/MathML"
+        ]
+
+
+-- One node of a tree at `path`, under the taggers of the `Html.map`s around
+-- it (innermost first), appended to `parent`.
+build : V, String, Int, V, V, V, V → ⊤
+build node path step taggers parent els hs =
+    kind : Int
+    kind = Js.to (Js.at node 0)
+    case kind of
+        0 →
+            text : String
+            text = Js.to (Js.at node 1)
+            _ =
+                Js.call parent "appendChild"
+                    [ Js.call (Js.global "document") "createTextNode" [ Js.from "${text}" ] ]
+            ⊤
+
+        1 →
+            here = "${path}/${String.fromInt step}"
+            ns : Int
+            ns = Js.to (Js.at node 1)
+            el =
+                if ns == 0 then
+                    Js.call (Js.global "document") "createElement" [ Js.at node 2 ]
+                else
+                    Js.call (Js.global "document") "createElementNS"
+                        [ Js.at namespaces ns, Js.at node 2 ]
+            wrote = Js.construct (Js.global "Set") []
+            Js.set el "$$refWrote" wrote
+            Js.each (Js.at node 3) λa → if Js.isNull (Js.at a 1) then attribute el wrote a
+            on = Js.construct (Js.global "Map") []
+            Js.each (Js.at node 4) λspec → listen el here (Js.at node 2) taggers on spec
+            _ = Js.call els "set" [ Js.from here, el ]
+            _ = Js.call hs "set" [ Js.from here, on ]
+            children el here (Js.at node 5) 0 taggers els hs
+            -- A property after the children: a `<select>`'s `value` names one
+            -- of its options.
+            Js.each (Js.at node 3) λa → if Js.isNull (Js.at a 1) then ⊤ else attribute el wrote a
+            _ = Js.call parent "appendChild" [ el ]
+            ⊤
+
+        2 →
+            items = Js.at node 1
+            keys = Js.at node 2
+            many items keys "${path}/${String.fromInt step}" 0 taggers parent els hs
+
+        3 →
+            build
+                (Js.at node 1)
+                path
+                step
+                (Js.call (Js.array [ Js.at node 2 ]) "concat" [ taggers ])
+                parent
+                els
+                hs
+
+        _ →
+            arm : String
+            arm = Js.to (Js.call (Js.global "String") "call" [ Js.null, Js.at node 1 ])
+            build (Js.at node 2) "${path}/${String.fromInt step}#${arm}" 0 taggers parent els hs
+
+
+children : V, String, V, Int, V, V, V → ⊤
+children el path kids i taggers els hs =
+    if i < Js.to (Js.get kids "length") then
+        build (Js.at kids i) path i taggers el els hs
+        children el path kids (i + 1) taggers els hs
+
+
+-- The nodes of a fragment, each its own step: its key, or its index.
+many : V, V, String, Int, V, V, V, V → ⊤
+many items keys path i taggers parent els hs =
+    if i < Js.to (Js.get items "length") then
+        at =
+            if Js.isNull keys then
+                path
+            else
+                -- A key is an `Int` or a `String`: its type and its text, so
+                -- `1` and `"1"` are two keys and `NaN` is one of its own.
+                key = Js.at keys i
+                kind : String
+                kind = Js.to (Js.typeOf key)
+                text : String
+                text = Js.to (Js.call (Js.global "String") "call" [ Js.null, key ])
+                k = "${kind}=${text}"
+                "${path}:${k}"
+        build (Js.at items i) at (if Js.isNull keys then i else 0) taggers parent els hs
+        many items keys path (i + 1) taggers parent els hs
+
+
+-- `[name, property, class, value, url]`.
+attribute : V, V, V → ⊤
+attribute el wrote a =
+    name = Js.at a 0
+    property = Js.at a 1
+    class : Int
+    class = Js.to (Js.at a 2)
+    raw = Js.at a 3
+    value = if Js.to (Js.at a 4) && not (Js.isNull raw) then safeUrl raw else raw
+    -- Whatever the view says of an attribute, absent included, is written:
+    -- the host's state of it is not carried (`carry`).
+    _ = Js.call wrote "add" [ name ]
+    if not (Js.isNull property) then
+        _ = Js.call wrote "add" [ property ]
+        Js.set el (Js.to property) value
+    else if class == 1 then
+        if Js.to value then
+            _ = Js.call el "setAttribute" [ name, Js.from "" ]
+            ⊤
+    else if class == 2 && Js.isNull value then
+        ⊤
+    else if class == 3 then
+        classList el value
+    else if class == 4 then
+        styleList el value
+    else
+        shownValue : String
+        shownValue = Js.to (Js.call (Js.global "String") "call" [ Js.null, value ])
+        _ = Js.call el "setAttribute" [ name, Js.from shownValue ]
+        ⊤
+
+
+safeUrl : V → V
+safeUrl url = if Js.to (Js.call scriptUrl "test" [ url ]) then Js.from "" else url
+
+
+-- A URL that would run script: `javascript:` or an HTML `data:` URL
+-- (`backend.md` §15's `safeUrl`).
+scriptUrl : V
+scriptUrl =
+    Js.regExp
+        "^[\\s\\x00-\\x20]*(j\\s*a\\s*v\\s*a\\s*s\\s*c\\s*r\\s*i\\s*p\\s*t\\s*:|d\\s*a\\s*t\\s*a\\s*:\\s*t\\s*e\\s*x\\s*t\\s*/\\s*h\\s*t\\s*m\\s*l\\s*[,;])"
+        "i"
+
+
+-- `[name, form, handler, extractor, preventDefault, stopPropagation]`: the
+-- element's handler for the event is kept by its path, and its listener
+-- finds the handler of that path in the tree shown when the event comes.
+listen : V, String, V, V, V, V → ⊤
+listen el path tag taggers on spec =
+    name = Js.at spec 0
+    _ = Js.call on "set" [ name, Js.call (Js.array [ taggers ]) "concat" [ spec ] ]
+    _ = Js.call el "addEventListener" [ name, Js.from λev → fire path tag name ev ]
+    ⊤
+
+
+fire : String, V, V, V → ⊤
+fire path tag name ev =
+    -- The `toggle` of a restored `open` is the runtime's whenever the host
+    -- fires it, during the restore (happy-dom) or after it (Chrome).
+    if
+        Js.same name (Js.from "toggle")
+            && Js.to (Js.call toggled "delete" [ Js.get ev "currentTarget" ])
+    then
+        ⊤
+    else if Js.read dead then
+        ⊤
+    else if Js.read latch then
+        ⊤
+    else
+        now = Js.call (Js.read elements) "get" [ Js.from path ]
+        if Js.isUndefined now || not (Js.same (Js.get now "localName") tag) then
+            ⊤
+        else
+            spec = Js.call (Js.call (Js.read handlers) "get" [ Js.from path ]) "get" [ name ]
+            if Js.isUndefined spec then
+                ⊤
+            else
+                if Js.to (Js.at spec 5) then
+                    _ = Js.call ev "preventDefault" []
+                    ⊤
+                if Js.to (Js.at spec 6) then
+                    _ = Js.call ev "stopPropagation" []
+                    ⊤
+                -- The payload is read while the event is dispatched, inside
+                -- the guard, even when the message waits behind a running
+                -- dispatch (`boundary.md` §9.8.20 (d)).
+                listenEntry λ⊤ →
+                    payload =
+                        if Js.to (Js.at spec 2) == 0 then
+                            Js.null
+                        else if Js.isNull (Js.at spec 4) then
+                            ev
+                        else
+                            Js.apply (Js.at spec 4) [ ev ]
+                    enter λ⊤ →
+                        msg =
+                            if Js.to (Js.at spec 2) == 0 then
+                                Js.at spec 3
+                            else
+                                Js.apply (Js.at spec 3) [ payload ]
+                        _ = Js.call (Js.read sendTo) "call" [ Js.null, tagged (Js.at spec 0) msg 0 ]
+                        ⊤
+
+
+-- The message under each `Html.map` around its element, innermost first.
+tagged : V, V, Int → V
+tagged taggers msg i =
+    if i < Js.to (Js.get taggers "length") then
+        tagged taggers (Js.apply (Js.at taggers i) [ msg ]) (i + 1)
+    else
+        msg
+
+
+-- The running program's `send`, which the mount sets.
+sendTo : Js.Ref V
+sendTo = Js.ref Js.null
+
+
+-- A class list (`language.md` §11.19): exactly the classes whose entry is
+-- `True`, a name with whitespace in it being several, each once, in the
+-- order first listed; no `class` attribute when there is none.
+classList : V, V → ⊤
+classList el entries =
+    names = Js.array []
+    Js.each entries λentry →
+        if Js.to (Js.at entry 1) then
+            Js.each
+                (Js.call (Js.call (Js.at entry 0) "split" [ Js.regExp "\\s+" "" ]) "filter"
+                    [ Js.from nonEmpty ]
+                )
+                λn →
+                    if not (Js.to (Js.call names "includes" [ n ])) then
+                        _ = Js.call names "push" [ n ]
+                        ⊤
+    if Js.to (Js.get names "length") > 0 then
+        _ = Js.call el "setAttribute" [ Js.from "class", Js.call names "join" [ Js.from " " ] ]
+        ⊤
+
+
+nonEmpty : V → Bool
+nonEmpty s = not (Js.same s (Js.from ""))
+
+
+-- A style list (`language.md` §11.19): each entry sets one property, as
+-- `style.setProperty` does; an empty value removes it; the later of two
+-- entries for one property wins.
+styleList : V, V → ⊤
+styleList el entries =
+    style = Js.get el "style"
+    Js.each entries λentry →
+        if Js.same (Js.at entry 1) (Js.from "") then
+            _ = Js.call style "removeProperty" [ Js.at entry 0 ]
+            ⊤
+        else
+            _ = Js.call style "setProperty" [ Js.at entry 0, Js.at entry 1 ]
+            ⊤

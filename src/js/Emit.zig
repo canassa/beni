@@ -1586,7 +1586,11 @@ const Emitter = struct {
 
     // Browser workers share the page's existing private fatal path. Keep the
     // bridge in worker-bearing entries, so Rt's source (including source maps)
-    // and every ordinary page remain byte-for-byte unchanged.
+    // and every ordinary page remain byte-for-byte unchanged. The lowering's
+    // runtime module names that path `workerStop` (stop the page as a defect
+    // does) and `workerStopped` (handed how many cleanups were cut short): its
+    // `stop` is not it on every platform — `browser-inline`'s unmounts the
+    // page (#2794).
     fn workerHostModule(e: *const Emitter) ?Graph.Index {
         if (e.worker_runtime != null or e.worker_entries.len == 0) return null;
         if (!std.mem.eql(u8, e.options.platform.program orelse return null, "Browser.Program")) return null;
@@ -1603,7 +1607,7 @@ const Emitter = struct {
         const b = e.bir(module);
         for (b.decls, 0..) |d, di| {
             const name = e.session.interner.slice(b.symbol(d.name));
-            if (std.mem.eql(u8, name, "stop") or std.mem.eql(u8, name, "stopped"))
+            if (std.mem.eql(u8, name, "workerStop") or std.mem.eql(u8, name, "workerStopped"))
                 try out.append(e.scratch, .{ .module = module, .kind = .decl, .index = @intCast(di) });
         }
         if (e.workerHostClient()) |client| for (e.bir(client).decls, 0..) |d, di| {
@@ -1616,8 +1620,8 @@ const Emitter = struct {
         const module = e.workerHostModule() orelse return;
         const client = e.workerHostClient() orelse return;
         const install = try e.moduleSpelling(client, "installHostStop");
-        const stop = try e.moduleSpelling(module, "stop");
-        const stopped = try e.moduleSpelling(module, "stopped");
+        const stop = try e.moduleSpelling(module, "workerStop");
+        const stopped = try e.moduleSpelling(module, "workerStopped");
         if (hoisted) {
             try text.print(e.scratch, "{s}({s},{s});", .{ install, stop, stopped });
         } else {
@@ -2750,8 +2754,10 @@ const Emitter = struct {
         if (runs) try expected.append(e.scratch, .{ .name = "run", .arity = 1 });
         // A lowering with no run-time value of the markup type refuses
         // every use of a primitive (§9.4.6, version 1.6), so its runtime
-        // implements none.
-        if (e.graph().markup.vocabulary) |vocabulary| if (lowering != null and lowering.?.no_markup_values == null) {
+        // implements none — unless it has run-time markup values after all
+        // (`Lowering.markup_values`, version 1.47), each primitive then the
+        // export `Lowering.primitives` names for it.
+        if (e.graph().markup.vocabulary) |vocabulary| if (lowering != null and (lowering.?.no_markup_values == null or lowering.?.markup_values)) {
             const b = e.bir(vocabulary);
             const file = e.graph().moduleFile(vocabulary);
             const dispatch = e.dispatchOf(vocabulary);
@@ -2760,7 +2766,11 @@ const Emitter = struct {
                 // A copy: `supplied` keeps the name past `Lower.internFixedNames`,
                 // which grows the pool, and a slice of it would then point at
                 // the pool's old storage — a primitive no lowering finds.
-                const name = try e.scratch.dupe(u8, e.session.interner.slice(b.symbol(d.name)));
+                const own_name = e.session.interner.slice(b.symbol(d.name));
+                const renamed = for (lowering.?.primitives) |x| {
+                    if (std.mem.eql(u8, x.name, own_name)) break x.runtime;
+                } else own_name;
+                const name = try e.scratch.dupe(u8, renamed);
                 // A primitive named like one of the lowering's own exports
                 // would be two exports of one name.
                 var clash = false;
@@ -4647,7 +4657,7 @@ const Emitter = struct {
             const prog = &call.program;
             // A set that reads the model is evaluated where the page runs
             // (`browser-inline.md` §3, amended 2026-11-23): its field is not cut.
-            if (prog.subscriptions_inst != Writes.none and prog.subscriptions.class != .model) {
+            if (prog.subscriptions_inst != Writes.none and !runtimeSet(prog)) {
                 const b = e.writes_birs[prog.subscriptions_module];
                 try cuts.append(e.scratch, .{ .module = @fromBackingInt(@intCast(prog.subscriptions_module)), .lo = try Lift.low(b, e.scratch, prog.subscriptions_inst), .hi = prog.subscriptions_inst });
             }
@@ -4940,7 +4950,7 @@ const Emitter = struct {
                 out.commands = commands;
                 out.init_command = try command(e, a, prog.init_command);
                 const subs = prog.subscriptions;
-                switch (subs.class) {
+                if (runtimeSet(prog)) out.subscriptions = .model else switch (subs.class) {
                     .model => out.subscriptions = .model,
                     .unknown => out.subscriptions = .unknown,
                     .no_key => out.subscriptions = .{ .no_key = try where(e, a, subs.decls[subs.bad].module, subs.decls[subs.bad].inst) },
@@ -5182,7 +5192,7 @@ const Emitter = struct {
         e.direct = .{ .programs = programs, .source_roots = roots.items, .lifts = e.lifts, .arm_order = try armOrder(a, e.lifts) };
         // Only a lowering that writes pieces has them (`Lowering.piece`).
         const pieces = if (e.options.platform.lowering) |name| (if (findLowering(name)) |lw| lw.piece != null else false) else false;
-        if (pieces) e.direct.?.view_pieces = try e.findViewPieces(programs, birs);
+        if (pieces) e.direct.?.view_pieces = try e.findViewPieces(w, calls, programs, birs);
         if (pieces) try e.buildPlans(w, calls, programs, @constCast(e.direct.?.view_pieces), plan_groups, plan_writes, birs);
         if (!e.options.release) try e.debugReach();
     }
@@ -5458,6 +5468,24 @@ const Emitter = struct {
         return false;
     }
 
+    /// Whether the program's subscription set is made where the page runs
+    /// and diffed (`browser-inline.md` §3, amended 2026-11-23): a set that
+    /// reads the model, and, amended 2026-12-10, a fixed set whose values
+    /// the pass cannot hand a key chosen when the program is built — a
+    /// tagger whose key splits on its payload, or a set the pass cannot
+    /// read as `Sub.on` declarations of constant keys. Every message of
+    /// such a set goes through the dispatcher, and the set is made again
+    /// only by a key whose writes conflict with what it reads. Not for an
+    /// application, whose set the pass alone gives its navigation
+    /// subscriptions (§10.3).
+    fn runtimeSet(prog: *const Writes.Program) bool {
+        return switch (prog.subscriptions.class) {
+            .model => true,
+            .limit, .unknown => prog.subscriptions_inst != Writes.none and prog.kind != .application,
+            else => false,
+        };
+    }
+
     /// Whether key `k` is the handler of one of the program's
     /// subscriptions.
     fn subscribed(prog: *const Writes.Program, k: u32) bool {
@@ -5664,8 +5692,10 @@ const Emitter = struct {
     /// function the program's `view` calls — written as pieces by its own
     /// module. Serial, before any module is lowered; the facts are the
     /// owner's to write when it is lowered (`emitModules`' first wave).
-    fn findViewPieces(e: *Emitter, programs: []const Lower.Direct.Program, birs: []const *const Bir) ![]const Lower.Direct.ViewPiece {
+    fn findViewPieces(e: *Emitter, w: *const Writes, calls: []const Writes.Call, programs: []const Lower.Direct.Program, birs: []const *const Bir) ![]const Lower.Direct.ViewPiece {
         const a = e.scratch;
+        // A lowering with run-time markup values writes a component as one.
+        const values = if (e.options.platform.lowering) |name| (if (findLowering(name)) |l| l.markup_values else false) else false;
         var out: std.ArrayList(Lower.Direct.ViewPiece) = .empty;
         for (programs, 0..) |prog, pi| {
             const first = out.items.len;
@@ -5712,6 +5742,20 @@ const Emitter = struct {
                     if (path == null or !std.mem.eql(u64, path.?, into)) paths += 1;
                     path = into;
                 }
+                // A root shown at more than one place, or one that holds
+                // what pieces do not write, is a component: its own kind,
+                // made once per place it is shown, as a markup value is
+                // (`browser-inline.md` §8.4, amended 2026-12-10, A3). Its
+                // declaration stays code, and each hole that shows it is a
+                // value hole.
+                // The root's `markup` instruction: the body past its `let`s,
+                // which the search above found (so the body is there).
+                var root_body = b.decls[decl].body.unwrap().?;
+                while (b.instTag(root_body) == .let) root_body = @fromBackingInt(b.instData(root_body).rhs);
+                const component = values and (!site_.unique or paths > 1 or
+                    componentRoot(b, e.dispatchOf(@fromBackingInt(site_.module)), root_body) or
+                    !try heldArguments(a, w, calls[pi].program.view_params, site_.module, b, b.decls[decl], path orelse &.{}));
+                if (component) continue;
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
                     \\A limit of the compiler: this program shows another module's markup at more than one
                     \\place, and `browser-inline` writes another module's markup as pieces for one place only
@@ -5773,6 +5817,69 @@ const Emitter = struct {
         return out.items;
     }
 
+    /// Whether every argument the program hands the function of another
+    /// module's root, `d`, on call path `path`, is a path of the model or a
+    /// constant, which its pieces read where the model holds it
+    /// (`buildPlans`). One that is neither — a value a call computes, such
+    /// as the time — makes the root a component (`browser-inline.md` §8.4,
+    /// amended 2026-12-10, A3).
+    fn heldArguments(a: std.mem.Allocator, w: *const Writes, view_params: []const Writes.ViewParam, module: u32, b: *const Bir, d: Bir.Decl, path: []const u64) !bool {
+        const params = b.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Bir.Inst.Index);
+        var at = path;
+        // A root with no hole has no call path from its holes: the view
+        // walk's one call of its function gives it, as `buildPlans` reads.
+        if (at.len == 0 and params.len != 0) {
+            var seen: u32 = 0;
+            for (view_params) |x| if (x.module == module and x.param == params[0].int()) {
+                at = x.path;
+                seen += 1;
+            };
+            // Not one call: the holes' path stays, and a parameter with no
+            // fact there makes the root a component below, which is always
+            // correct, only slower.
+            if (seen != 1) at = path;
+        }
+        for (params) |param| {
+            const fact = viewParam(view_params, module, param.int(), at) orelse return false;
+            if (fact.exact != Writes.none and try fieldSteps(a, w, Writes.rho_path, fact.exact) != null) continue;
+            if (fact.constant) continue;
+            return false;
+        }
+        return true;
+    }
+
+    /// Whether markup root `body` (a `markup` instruction) of another
+    /// module holds what that module's pieces do not write: a `For`, a
+    /// `Show`, a hole whose value is a `Maybe` or a list of
+    /// markup, or one whose markup another module's function makes
+    /// (`browser-inline.md` §8.4, amended 2026-12-10, A3). Such a
+    /// root is a component: its own kind, shown as a value.
+    fn componentRoot(b: *const Bir, dispatch: *const Dispatch, body: Bir.Inst.Index) bool {
+        for (dispatch.markup) |mk| {
+            if (mk.root != body) continue;
+            switch (mk.kind) {
+                .@"for", .show => return true,
+                .hole => switch (@as(Dispatch.Markup.Hole, @fromBackingInt(@intCast(mk.detail)))) {
+                    .maybe_html, .list_html => return true,
+                    // Markup another module's function makes — `Html.map`,
+                    // `Html.text`, a component of a third module — is a
+                    // value in the root.
+                    // The match is syntactic: markup another module makes
+                    // through a `let` or a helper of this module leaves the
+                    // root pieces, which refuse it (class 4, #2688).
+                    .html => {
+                        const value = b.extraData(@fromBackingInt(mk.node), Bir.MarkupHole).value;
+                        const callee = if (b.instTag(value) == .call) @as(Bir.Inst.Index, @fromBackingInt(@intCast(b.instData(value).lhs))) else value;
+                        if (b.instTag(callee) == .ext_value) return true;
+                    },
+                    else => {},
+                },
+                else => {},
+            }
+        }
+        return false;
+    }
+
     /// Mark each of `pieces`, program `prog`'s, consumed when no code but
     /// the program's markup functions names its declaration: what the
     /// program site writes in place, so nothing evaluates the declaration
@@ -5781,6 +5888,7 @@ const Emitter = struct {
     fn markConsumed(e: *Emitter, birs: []const *const Bir, prog: Lower.Direct.Program, pieces: []Lower.Direct.ViewPiece) !void {
         if (pieces.len == 0) return;
         const a = e.scratch;
+        const values = if (e.options.platform.lowering) |name| (if (findLowering(name)) |l| l.markup_values else false) else false;
         // The pieces by (module, value) and by (module, decl).
         const by_value = try a.alloc(u32, pieces.len);
         const by_decl = try a.alloc(u32, pieces.len);
@@ -5839,6 +5947,9 @@ const Emitter = struct {
                 // Whether this declaration holds one of the program's
                 // roots, decided the first time it names a piece.
                 var holder: ?bool = null;
+                // The hole callees of the declaration, when the holder names
+                // a piece in it and the lowering has run-time markup values.
+                var callees: ?[]const u32 = null;
                 for (d.inst_start.int()..d.inst_end.int()) |i| {
                     const hits = switch (tags[i]) {
                         .ext_value => lookup(pieces, by_value, data[i].lhs, data[i].rhs, true),
@@ -5860,13 +5971,57 @@ const Emitter = struct {
                             if (lo < sites.len and sites[lo].module == want.module and sites[lo].token == want.token) break true;
                         } else false;
                     }
-                    if (!holder.?) for (hits) |h| {
+                    // With run-time markup values (`Lowering.markup_values`,
+                    // `browser-inline.md` §8.2, amended 2026-12-10), the
+                    // holder names a piece as a value too, unless the name is
+                    // the callee of a call that is a value of its markup: a
+                    // hole the program writes the piece at.
+                    if (values and holder.? and callees == null) callees = try e.holeCallees(a, b, d);
+                    const as_value = values and holder.? and std.sort.binarySearch(u32, callees.?, @as(u32, @intCast(i)), struct {
+                        fn order(x: u32, y: u32) std.math.Order {
+                            return std.math.order(x, y);
+                        }
+                    }.order) == null;
+                    if (!holder.? or as_value) for (hits) |h| {
                         named_elsewhere[h] = true;
                     };
                 }
             }
         }
         for (pieces, named_elsewhere) |*vp, named| vp.consumed = !named;
+    }
+
+    /// The instructions of declaration `d` that are the callee of a call
+    /// that is a value of one of `d`'s markup roots — a hole's call — or the
+    /// callee of an argument of such a call of a markup primitive —
+    /// `{Html.map (W.view m) Wrap}`, whose piece the hole writes too — sorted:
+    /// computed once per declaration.
+    fn holeCallees(e: *Emitter, a: std.mem.Allocator, b: *const Bir, d: Bir.Decl) ![]const u32 {
+        const tags = b.insts.items(.tag);
+        const data = b.insts.items(.data);
+        var out: std.ArrayList(u32) = .empty;
+        var values: std.ArrayList(Bir.Inst.Index) = .empty;
+        var operands: std.ArrayList(Bir.Inst.Index) = .empty;
+        for (d.inst_start.int()..d.inst_end.int()) |j| {
+            if (tags[j] != .markup) continue;
+            values.clearRetainingCapacity();
+            try Bir.markupValues(b, a, @fromBackingInt(data[j].lhs), &values);
+            for (values.items) |v| {
+                if (tags[v.int()] != .call) continue;
+                const callee = data[v.int()].lhs;
+                try out.append(a, callee);
+                if (tags[callee] != .ext_value) continue;
+                const module = data[callee].lhs;
+                if (module >= e.session.resolution.interfaces.len) continue;
+                const iface = &e.session.resolution.interfaces[module];
+                if (data[callee].rhs >= iface.values.len or !iface.values[data[callee].rhs].is_markup_primitive) continue;
+                operands.clearRetainingCapacity();
+                try Bir.operands(b, a, v, &operands);
+                for (operands.items) |o| if (tags[o.int()] == .call) try out.append(a, data[o.int()].lhs);
+            }
+        }
+        std.mem.sort(u32, out.items, {}, std.sort.asc(u32));
+        return out.items;
     }
 
     fn emitDirectPlan(e: *Emitter) !void {
@@ -7795,7 +7950,7 @@ const Emitter = struct {
         if (e.runtime_module) |module| {
             var names: std.ArrayList([]const u8) = .empty;
             try names.appendSlice(e.scratch, e.program_uses);
-            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "stop", "stopped" });
+            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "workerStop", "workerStopped" });
             for ([_][]const u8{ "start", "flush", "stop" }) |w| {
                 if (e.suppliedAs(w) != null) try names.append(e.scratch, w);
             }
@@ -9552,7 +9707,7 @@ const Emitter = struct {
         if (e.runtime_module) |module| {
             var names: std.ArrayList([]const u8) = .empty;
             try names.appendSlice(e.scratch, e.program_uses);
-            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "stop", "stopped" });
+            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "workerStop", "workerStopped" });
             if (entry != null) for ([_][]const u8{ "run", "start", "flush", "stop" }) |w| {
                 if (e.suppliedAs(w) != null) try names.append(e.scratch, w);
             };

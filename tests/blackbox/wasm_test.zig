@@ -164,13 +164,13 @@ test "a build with no threads builds a project and a printing program as the thr
 test "a build with no threads builds browser pages as the threaded build does" {
     try expectBuilds(&.{
         &.{ "build", "--jobs=8", "--platform=browser-inline", "--out=form", "FormLocal.beni" },
-        &.{ "build", "--jobs=8", "--platform=browser-tea", "--ownership-everywhere", "--out=todo", "Sandbox.beni" },
+        &.{ "build", "--jobs=8", "--platform=browser-inline", "--ownership-everywhere", "--out=todo", "Sandbox.beni" },
     });
 }
 
 test "a build with no threads builds TodoMVC with --release as the threaded build does" {
     try expectBuilds(&.{
-        &.{ "build", "--jobs=8", "--platform=browser-tea", "--ownership-everywhere", "--release", "--out=todo-release", "Sandbox.beni" },
+        &.{ "build", "--jobs=8", "--platform=browser-inline", "--ownership-everywhere", "--release", "--out=todo-release", "Sandbox.beni" },
     });
 }
 

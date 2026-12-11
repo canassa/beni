@@ -25,7 +25,7 @@ exercise _ = Task.scope λowned →
     Probe.install ⊤
     case
         Worker.open owned worker ⊤
-            { Worker.options
+            { Worker.options ⊤
                 | cleanupWithin = Duration.millis 20
                 , readyWithin = Duration.millis 20
             }

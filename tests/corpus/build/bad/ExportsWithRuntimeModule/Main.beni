@@ -1,11 +1,11 @@
 -- `unknown_exports_mode` for a chain whose runtime is a module (boundary.md
--- §9.12 (c); §9.2, amended 2026-10-02): `browser`'s runtime is its `Rt`
+-- §9.12 (c); §9.2, amended 2026-10-02): `browser-inline`'s runtime is its `Inline`
 -- module, and the entry file of a runtime module exports nothing of `run`'s
 -- result yet. The chain declares `"exports": "program"` and is refused
 -- against the manifest that declared it, in `check`, in a development
 -- build and in a release build alike, before anything is built.
-import Browser
 import Html exposing (Html)
+import Tea
 
 
 type Msg
@@ -16,5 +16,5 @@ view : Int → Html Msg
 view count = <p id="count">{String.fromInt count}</p>
 
 
-main : Browser.Program
-main = Browser.program { init = λ⊤ → 0, update = λInc count → count + 1, view = view }
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = λInc count → count + 1, view = view }

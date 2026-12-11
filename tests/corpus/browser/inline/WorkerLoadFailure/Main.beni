@@ -1,0 +1,56 @@
+-- Copied from `browser/managed/LoadFailure` (#966, port slice A9), its `Browser.hosted` written `Tea.element`: the hosted task that started the work is a `Cmd.perform` body, and `Hosted.emit outlet` is the body's `send`.
+-- A native generic Event before Ready is a load failure. A missing peer never
+-- acknowledges Closed; finite observation reports Unconfirmed, not Confirmed.
+import Browser
+import Browser.Worker as Worker
+import Cmd
+import Duration
+import Probe
+import Sub
+import Task
+import Tea
+
+
+worker : Worker.Program ⊤ ⊤ (Worker.Protocol ⊤ ⊤ ⊥ String ⊥ ⊥)
+worker =
+    Worker.program
+        { init = λ_ _ → Ok ⊤, start = λ_ _ → ⊤, handle = λ_ _ _ → Ok ⊤ }
+
+
+type Msg
+    = Launch
+    | Finished String
+
+
+exercise : ⊤ → String
+exercise _ = Task.scope λowned →
+    Probe.install ⊤
+    case Worker.open owned worker ⊤ { Worker.options ⊤ | cleanupWithin = Duration.millis 20 } of
+        Err { reason, cleanup } →
+            case ( reason, cleanup ) of
+                ( Worker.WorkerLoadFailed, Worker.Unconfirmed Worker.ConnectionLost ) →
+                    "load failure unconfirmed"
+                _ →
+                    "wrong failure"
+        Ok _ →
+            "unexpected ready"
+
+
+main : Browser.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "idle", Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Launch →
+                        ( "opening", Cmd.perform λoutlet → outlet (Finished (exercise ⊤)) )
+                    Finished text →
+                        ( text, Cmd.none )
+        , view =
+            λmodel →
+                <main>
+                    <button onClick={Launch}>launch</button><output>{model}</output><p id="stage">waiting</p>
+                </main>
+        , subscriptions = λ_ → Sub.none
+        }
