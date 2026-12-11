@@ -1,0 +1,61 @@
+-- A branch whose choice may have an effect (#2681, the owner's decision
+-- of 2026-12-03; browser-inline.md §8.2, amended 2026-12-10): its choice is
+-- evaluated once per message, in the group every handler passes, also when
+-- the message writes nothing the branch reads, and an arm is made again
+-- only when the choice changes. Each draw logs, so a choice evaluated twice
+-- for one message, or skipped, shows. The page holds three such branches:
+-- a region of the page, the top of a `For`'s row, and a branch inside a
+-- row's element.
+import Html exposing (Html)
+import Random
+import Tea
+
+
+type Msg
+    = Other
+
+
+type alias Model =
+    other : Int
+    rows : List String
+
+
+pick : String → Int
+pick name = Debug.log name (Random.value (Random.int 0 1))
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="other" onClick={Other}>other {model.other}</button>
+        {if pick "page" == 0 then <b id="page">heads</b> else <i id="page">tails</i>}
+        <ul>
+            <For each={model.rows} keyed={False}>
+                {λrow →
+                    if pick "row ${row}" == 0 then
+                        <li>{row} heads</li>
+                    else
+                        <li>{row} tails</li>
+                }
+            </For>
+        </ul>
+        <ol>
+            <For each={model.rows} keyed={False}>
+                {λrow →
+                    <li>
+                        {if pick "in ${row}" == 0 then <b>heads</b> else <i>tails</i>}
+                        <span>{row}</span>
+                    </li>
+                }
+            </For>
+        </ol>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { other = 0, rows = [ "a", "b" ] }
+        , update = λOther m → { m | other = m.other + 1 }
+        , view = view
+        }
