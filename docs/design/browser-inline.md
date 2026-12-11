@@ -1532,9 +1532,11 @@ a checkbox whose click reaches only its parent's key, an `<option selected={True
 through its `select` (the per-element rule, *noted 2026-10-18* above) — is not written back, as a
 control whose value changes is not (#2675). *Corrected the same day (the review of #2791):* a
 value hole, and a branch region an arm of which holds a control, whose binding reads nothing has
-no bucket a key's pass reaches, so the control a block or an arm shows in it was never written
-back, a constant one or one whose value its call's constant arguments give. Such bindings are
-entries of one bucket of their own, which every handler passes after its own pass. Pages: the ported `FileInputLiteral`, `StatefulNested`,
+no bucket a key's pass reaches, so a control a block or an arm shows there was never written
+back, a constant one or one whose value its call's constant arguments give. Every handler now
+sets such a hole's blocks, or such a region's shown arm, again after its pass with what they
+show (the runtime's `valueKept` and `armKept` keep it, `valueAgain` and `armAgain` show it
+again): nothing they show is evaluated again, so a `Debug.log` in it runs once, as before. Pages: the ported `FileInputLiteral`, `StatefulNested`,
 `StatefulNestedDom`, `SkippedMarkupLive`, `TargetValueNoValue`, and
 `browser/inline/ConstantControls`, built on `browser-tea` too with the same page but for form.
 

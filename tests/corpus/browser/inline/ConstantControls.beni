@@ -4,9 +4,9 @@
 -- control's own events reach writes it back after its pass, whatever the
 -- key writes. A text input the user types into, a checkbox the user clicks,
 -- a `select` whose options a `For` makes, a checkbox in a `For`'s row,
--- an input in a branch arm, and an input in markup a function returns,
--- shown in a hole that reads nothing, each show their constant again after
--- the edit.
+-- an input in a branch arm, and an input in markup a function returns or
+-- in a region, shown where nothing is read, each show their constant again
+-- after the edit.
 -- Built on `browser-tea` too, which gives the same transcript.
 import Browser
 import Html exposing (Html)
@@ -47,6 +47,11 @@ update msg model =
             { model | open = not model.open }
 
 
+-- A branch region whose choice reads nothing, written back in the same way.
+kind : String
+kind = "x"
+
+
 -- Markup a function returns, shown in a hole that reads nothing: a value
 -- hole no key's pass reaches, written back after every handler's pass.
 held : String → Html Msg
@@ -84,6 +89,16 @@ view model =
         </ul>
         {if model.open then <input data-role="arm" value="arm" onInput={Typed} /> else <span />}
         {Html.map (held "x") identity}
+        {case kind of
+            "x" →
+                <div><input data-role="region" value="region" onInput={Typed} /></div>
+
+            _ →
+                <>
+                    <b>{kind}</b>
+                    <i>y</i>
+                </>
+        }
         <button data-role="more" onClick={More}>more</button>
         <button data-role="flip" onClick={Flip}>flip</button>
     </main>

@@ -191,6 +191,16 @@ pub const lowering: m.Lowering = .{
         .{ .name = "valueNone", .arity = 1 },
         .{ .name = "valueSlot", .arity = 4 },
         .{ .name = "valueShown", .arity = 3 },
+        // `(slot, value, list)`: `valueShown` that keeps what it shows, and
+        // `(slot)`: that shown again, for a value hole that reads nothing
+        // (§8.3, amended 2026-12-11).
+        .{ .name = "valueAgain", .arity = 1 },
+        .{ .name = "valueKept", .arity = 3 },
+        // `(state, k, make, set)`: `armShown` that keeps its `set`, and
+        // `(state)`: that `set` again, for a branch region that reads nothing
+        // (§8.3, amended 2026-12-11).
+        .{ .name = "armKept", .arity = 4 },
+        .{ .name = "armAgain", .arity = 1 },
         // `(holder)`: a clone of a block kind's template, `{ h }`, its HTML
         // parsed at the first clone and kept as its `t`.
         .{ .name = "valueClone", .arity = 1 },
@@ -2348,9 +2358,13 @@ const Page = struct {
     constant_controls: []std.ArrayList(u32) = &.{},
     /// The bucket of the value holes and branch regions that read nothing
     /// and may show a control: no key's pass reaches them, so every handler
-    /// runs it after its pass (§8.3, amended 2026-12-11). Made with the first
-    /// such entry.
+    /// passes it after its own pass, which sets their blocks or arm again
+    /// with what they show (`valueAgain`, `armAgain`; §8.3, amended
+    /// 2026-12-11). Made with the first such binding.
     value_rerun: ?m.Name = null,
+    /// The binding being written is one of `value_rerun`'s: `valueKept`,
+    /// `armKept`.
+    keep_value: bool = false,
     /// The buckets of the value holes: every message the dispatcher hands a
     /// handler writes them back (§8.2, amended 2026-12-10, A3).
     value_controls: std.ArrayList(m.Program.BucketRef) = .empty,
@@ -3343,7 +3357,7 @@ const Page = struct {
     fn writeArm(pg: *Page, blk: m.Block, u: *const RegionUse, k: u32, choice: m.Expr) m.Error!void {
         const js = pg.cx.js;
         const shown = try pg.prepareArm(blk, u.node, u.arms[k], k, choice);
-        try js.expression(blk, try js.call(try js.name(try pg.cx.runtime("armShown")), &.{ try js.name(u.state), shown[0], shown[1], shown[2] }));
+        try js.expression(blk, try js.call(try js.name(try pg.cx.runtime(if (pg.keep_value) "armKept" else "armShown")), &.{ try js.name(u.state), shown[0], shown[1], shown[2] }));
     }
 
     /// Arm `k` of the branch at `node` into `blk`, the branch's value
@@ -4145,7 +4159,7 @@ const Page = struct {
         if (pg.tree.kind(u.node) == .component) {
             const entered = try pg.enter(blk, w.ctx, null, try pg.componentReads(u.node));
             const shown = try pg.componentValue(blk, w.ctx, u.node);
-            try js.expression(blk, try js.call(try js.name(try cx.runtime("valueShown")), &.{ try js.name(u.state), shown, try js.literal(.false) }));
+            try js.expression(blk, try js.call(try js.name(try cx.runtime(if (pg.keep_value) "valueKept" else "valueShown")), &.{ try js.name(u.state), shown, try js.literal(.false) }));
             pg.leave(entered);
             return;
         }
@@ -4155,7 +4169,7 @@ const Page = struct {
         try pg.holeEvaluated(u.node, &reads);
         try cx.rootValues(blk, pg.ctxs.items[w.ctx].root, reads.items);
         const v = try cx.value(h.value);
-        try js.expression(blk, try js.call(try js.name(try cx.runtime("valueShown")), &.{
+        try js.expression(blk, try js.call(try js.name(try cx.runtime(if (pg.keep_value) "valueKept" else "valueShown")), &.{
             try js.name(u.state),
             if (h.kind == .maybe_html) try cx.maybe(v) else v,
             try js.literal(if (h.kind == .list_html) .true else .false),
@@ -6293,23 +6307,35 @@ const Page = struct {
     /// Binding function `f` made a binding entry into `blk` (§8.4, amended
     /// 2026-10-22): the runtime's `entry` gives it its ordinal and adds it to
     /// each bucket of what it reads. One that reads no bucket runs in the
-    /// first pass alone — but a value hole or a branch region that may show
-    /// a control, which is in `value_rerun`, every handler's bucket (§8.3,
-    /// amended 2026-12-11).
+    /// first pass alone; a value hole that reads nothing is set again by
+    /// every handler (`value_rerun`; §8.3, amended 2026-12-11).
     fn writeEntry(pg: *Page, blk: m.Block, f: *const Function) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
         const fbody = try js.block();
-        try pg.writeFunction(fbody, f);
         const refs = try pg.functionBuckets(f);
-        if (refs.len == 0 and pg.mayShowControl(f)) {
+        const again_too = refs.len == 0 and pg.mayShowControl(f);
+        pg.keep_value = again_too;
+        defer pg.keep_value = false;
+        try pg.writeFunction(fbody, f);
+        if (again_too) {
             const rerun = pg.value_rerun orelse made: {
                 const n = try cx.fresh("rerun");
                 try js.constant(blk, n, try js.array(&.{}));
                 pg.value_rerun = n;
                 break :made n;
             };
-            try js.expression(blk, try js.call(try js.name(try cx.runtime("entry")), &.{ try js.arrow(&.{}, fbody), try js.name(rerun) }));
+            // The first pass shows it; each handler sets its blocks again
+            // with the value they show, which reads nothing and so is not
+            // evaluated again (§8.3, amended 2026-12-11).
+            try js.expression(blk, try js.call(try js.name(try cx.runtime("entry")), &.{ try js.arrow(&.{}, fbody), try js.array(&.{}) }));
+            const again = try js.block();
+            switch (pg.writes.items[f.writes.items[0]].what) {
+                .value => |i| try js.expression(again, try js.call(try js.name(try cx.runtime("valueAgain")), &.{try js.name(pg.values.items[i].state)})),
+                .region => |i| try js.expression(again, try js.call(try js.name(try cx.runtime("armAgain")), &.{try js.name(pg.regions.items[i].state)})),
+                else => unreachable,
+            }
+            try js.expression(blk, try js.call(try js.member(try js.name(rerun), "push"), &.{try js.arrow(&.{}, again)}));
             return;
         }
         // One bucket, or an array of the buckets: `entry` adds `f` to each.
@@ -6321,10 +6347,10 @@ const Page = struct {
         try js.expression(blk, try js.call(try js.name(try cx.runtime("entry")), &.{ try js.arrow(&.{}, fbody), buckets }));
     }
 
-    /// Whether binding function `f` shows markup whose controls no bucket
-    /// writes back: a value hole, whose kinds the page cannot see, or a
-    /// branch region an arm of which holds a control (§8.3, amended
-    /// 2026-12-11). Not in a piece, whose handlers are its program's.
+    /// Whether binding function `f` is a value hole, whose blocks may show a
+    /// control and whose kinds the page cannot see, or a branch region an
+    /// arm of which holds a control (§8.3, amended 2026-12-11). Not in a
+    /// piece, whose handlers are its program's.
     fn mayShowControl(pg: *Page, f: *const Function) bool {
         if (pg.piece or f.kind != .writes or f.writes.items.len == 0) return false;
         return switch (pg.writes.items[f.writes.items[0]].what) {
@@ -6358,8 +6384,8 @@ const Page = struct {
     fn writeConstantControls(pg: *Page, blk: m.Block, k: u32) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
-        // The value holes and regions that read nothing: no key's pass
-        // reaches them (`writeEntry`).
+        // The value holes that read nothing: no key's pass reaches them
+        // (`writeEntry`).
         if (pg.value_rerun) |rerun| try js.expression(blk, try js.call(try js.name(try cx.runtime("pass")), &.{try js.name(rerun)}));
         if (pg.constant_controls.len == 0) return;
         const writes = pg.constant_controls[k].items;

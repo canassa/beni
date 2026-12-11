@@ -23,6 +23,10 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -52,6 +56,10 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -81,6 +89,10 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -116,6 +128,10 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -149,6 +165,10 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -182,6 +202,10 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -215,6 +239,10 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -248,6 +276,10 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -281,8 +313,14 @@
       <p>
         <input data-role="held-x" .value="held">
       </p>
+      <!---->
+      <div>
+        <input data-role="region" .value="region">
+      </div>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
   </div>
 </body>
+-- input [data-role=region] "zz"
+(the DOM did not change)
