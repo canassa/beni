@@ -18273,6 +18273,38 @@ fn partBelow(f: *Frame, fl: u32, le: u32, ul: u32, fe: u32, suffix: []const u64,
     return f.gpa.dupe(u64, labels.items);
 }
 
+/// The part asked of what the holder hands at its parameter entry `fe` of
+/// layout `ul`, where the function's wide parameter entry `le` of layout `fl`
+/// is answered as it is (`answerSrcs`' `as_is`): the labels `rel` then
+/// `suffix` below the function's entry, read from the holder's entry. Null
+/// where the holder's entry is not on that path (no part is named: the
+/// caller reads every cell below, as before).
+fn partAsked(f: *Frame, fl: u32, le: u32, ul: u32, fe: u32, rel: []const u64, suffix: []const u64) Error!?[]const u64 {
+    const m = f.m;
+    if (fe == none) return null;
+    const floc = m.loc.layoutEntries(fl)[le].loc;
+    const uloc = m.loc.layoutEntries(ul)[fe].loc;
+    var full: std.ArrayList(u64) = .empty;
+    defer full.deinit(f.gpa);
+    try full.appendSlice(f.gpa, rel);
+    try full.appendSlice(f.gpa, suffix);
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
+    if (m.loc.isPrefix(uloc, floc)) {
+        // The holder's entry at or above the function's: the path down to
+        // the function's entry, then the part asked.
+        try f.suffixOf(floc, uloc, &labels);
+        try labels.appendSlice(f.gpa, full.items);
+        return try f.gpa.dupe(u64, labels.items);
+    }
+    if (!m.loc.isPrefix(floc, uloc)) return null;
+    // The holder's entry below the function's: on the path asked, the rest
+    // of it below the holder's entry.
+    try f.suffixOf(uloc, floc, &labels);
+    if (labels.items.len > full.items.len or !std.mem.eql(u64, labels.items, full.items[0..labels.items.len])) return null;
+    return try f.gpa.dupe(u64, full.items[labels.items.len..]);
+}
+
 /// The answer of the function in the location of `level`, at entry `e`,
 /// comes back to it, and it is written then. So the answer must be `own`:
 /// made by the function, or a parameter that it was handed as its own and
@@ -19789,12 +19821,39 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                     continue;
                 }
                 var sink: FlatSink = .{ .st = st, .depth = depth };
-                const wide = m.loc.layoutEntries(lc.layouts[ls.a])[ls.e].kind.wide();
+                const pent = m.loc.layoutEntries(lc.layouts[ls.a])[ls.e];
+                const wide = pent.kind.wide();
+                // A wide parameter location answered at the same location,
+                // as it is (`Src.same_place`), by code that does not cast,
+                // whose instance at the call reads the parameter's place and
+                // the answer's as one type (`instanceReadsSame`): the answer
+                // at a part below the place is what the holder hands at the
+                // same part, not every cell below it (kernel §3.4, *The part asked*).
+                // `identity` handed to `List.filterMap` at
+                // `Maybe E → Maybe E`, read at `.size=`, is the handed
+                // record's `size` slot, not its `ticksLeft` slot too.
+                // Where the question is every part (`whole` without
+                // `below`), the part asked is no fact, as before.
+                const as_is = wide and (!st.whole or st.below) and ls.same_place and !lc.casts and
+                    pent.loc == m.loc.layoutEntries(lc.layouts[lc.arity])[k].loc and
+                    try f.instanceReadsSame(use, ls.a, pent.loc, pent.loc);
+                // The labels from the function's result entry down to the
+                // holder's answer entry asked (`ae`), whatever the call map
+                // says of the wide entry: the part asked starts there.
+                var as_rel: std.ArrayList(u64) = .empty;
+                defer as_rel.deinit(f.gpa);
+                const as_on = as_is and if (ae) |ae_| blk: {
+                    const aloc = m.loc.layoutEntries(fnc.layouts[fnc.arity])[ae_].loc;
+                    if (!m.loc.isPrefix(pent.loc, aloc)) break :blk false;
+                    try f.suffixOf(aloc, pent.loc, &as_rel);
+                    break :blk true;
+                } else false;
                 for (slots.items) |slot| {
                     // The holder can hand one cell to two calls: two answers can be that cell.
                     if (!slot.free) st.twice = true;
                     // The part of what is handed that the function's parameter entry is.
-                    const part = try f.partBelow(lc.layouts[ls.a], ls.e, fnc.layouts[ls.a], slot.fe, &.{}, psuffix);
+                    const at_part = if (as_on) try f.partAsked(lc.layouts[ls.a], ls.e, fnc.layouts[ls.a], slot.fe, as_rel.items, st.suffix) else null;
+                    const part = at_part orelse try f.partBelow(lc.layouts[ls.a], ls.e, fnc.layouts[ls.a], slot.fe, &.{}, psuffix);
                     // The parameter's entry is at that part, or below it: what is
                     // handed at that place, not every cell below it (kernel §13 item 2).
                     const exact = !wide and slot.fe != none and blk: {
@@ -19807,7 +19866,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                         // source it marks (`Src.same_place`, kernel §3.4).
                         f.resolve_exact = exact and (fnc.once or ss.same_place);
                         defer f.resolve_exact = false;
-                        try f.resolve(use, ss, part, wide, &sink, 0);
+                        try f.resolve(use, ss, part, if (at_part != null) st.whole else wide, &sink, 0);
                     }
                 }
             },
