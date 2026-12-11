@@ -16,7 +16,7 @@ outputs: stdout, the JSON diagnostics on stderr, and the exit code.
 | `fmt/` | `fmt --stdout` | `<name>.expected` | formatter output; `.expected` must be a fixed point and parse to the same AST as the input |
 | `bir/` | `dump --stage=bir` | `<name>.bir` | lowering golden: resolution, desugaring, interface skeleton |
 | `check/good/` | `check`, then `dump --stage=interface` | `<name>.iface` | resolves clean against the project and core; the golden is the module's public face |
-| `writes/` | `check`, then `dump --stage=writes`, both `--platform=browser-tea` | `<name>.writes` | the write-set pass (`write-sets.md` §8.1): per message key its write set and class, per view hole its class and reads; a project may name its sources elsewhere (`_expected.sources`), carry the hidden `--writes-work` cap (`.writes-work`), and be the gate of §8.2 (`.gate`: its `keys` lines must show two thirds bounded) |
+| `writes/` | `check` on the copying twin of `browser-inline`, then `dump --stage=writes --platform=browser-inline` | `<name>.writes` | the write-set pass (`write-sets.md` §8.1): per message key its write set and class, per view hole its class and reads; a project may name its sources elsewhere (`_expected.sources`), carry the hidden `--writes-work` cap (`.writes-work`), and be the gate of §8.2 (`.gate`: its `keys` lines must show two thirds bounded) |
 | `ownership/` | `check`, then `dump --stage=ownership` | `<name>.ownership` | the ownership checker's report (`ownership-checker.md` §9): one line per demand with its verdict and cause; a project takes `_expected.ownership`. Beside a `.platform` file, one platform per line, the fixture is a case per platform (`<name> [<platform>]`), checked and dumped under it, with one golden per platform (`<name>.<platform>.ownership`, the last part of a path); a token `<platform>+everywhere` is that platform with the hidden `--ownership-everywhere`. Where the chain edits lists in place (its first `"lists"`, read from the manifests) or the token says `+everywhere`, the `check` must fail, with the ownership codes alone, exactly when the report has a rejected or pending line or a `limit` line, and elsewhere it must pass (§28.10, §16.7). With a `.cached` file (its reason), each such `check` is run twice more with a cache directory of its own — writing every cache entry and summary block, then installing them — and both must agree with the `--no-cache` one (§28.4). With a `.v2` file (its reason), `dump --stage=ownership --ownership=v2` must give the golden's verdict and count lines (`module`, demand, `demands`, `total`, `records`, `limits`, `cause`; R-7.15), or those of a `<name>.v2.ownership` where v2 differs on purpose (`ownership-v2.md` §8); the other lines of a v2 golden (`summary`, `hoist`, `limit` and block lines) are not compared, on purpose: R-7.15 (`ownership-requirements.md`) makes them v2's own, not required of a checker, so a `.v2.ownership` holds them only as the output of its last blessing and they may drift while the verdicts hold; a `<name>.v2.diag` pins the diagnostics of that fixture's `check --ownership=v2` whole, for a code only v2 raises (`comparison_changes_value`); a `<name>.v2-short` (its reason) runs that dump again with the hidden `--ownership-short-candidates`, every recursive group (not a single non-recursive declaration) validated from ⊥ with no inference round, and it must give the same verdict lines and an `inference defects` count (`ownership-v2.md` §2.12 step 3, §8 S4) |
 | `typekeys/` | `check`, then `dump --stage=typekeys` | `<name>.typekeys` | the checker's type-key artifact (`checker-v2.md` §36): every node, the keys the module adds to the wild set, each local's key and each allocating instruction's; a project takes `_expected.typekeys`; the fixture must check clean, and a `core/` fixture is checked with `--core` |
 | `repkeys/` | `build --release --rep-keys` (hidden) | `<name>.repkeys` | the representation keys a release build lowers with (`js/RepKeys.zig`, `backend.md` §9): the build's table of canonical closed types, each with what it is at run time and whether it is in the wild set, then per module every name and node lowering keyed; a project takes `_expected.repkeys` and may carry a `platform/` of its own; `repkeys/inline/` builds for `browser-inline`; the build must say nothing |
@@ -1102,8 +1102,8 @@ separate, DOM-free comparison of template strings and walks:
 
 **The `direct` lowering was retired on 2026-10-19** (issue #423) with the `browser-direct`
 platform; git history is the reference. Its pages are `browser/tea/` pages, built for
-`browser-tea` alone; its ownership fixtures read on `browser-inline` or
-`browser-tea+everywhere`; its refusals that are not the lowering's are under
+`browser-tea` alone; its ownership fixtures read on `browser-inline` (on
+`browser-tea+everywhere` too until #966's C4); its refusals that are not the lowering's are under
 `build/bad/inline/`, `build/bad/everywhere/` and `check/bad/inline/`.
 
 **The `inline` lowering's fixtures** (`docs/design/browser-inline.md`) are
@@ -1234,8 +1234,10 @@ place: under `everywhere/` the same build without the flag, and under
 `inline/` and `prerender/` on the copying twin of `browser-inline`, the same
 lowering. A project whose program the twin refuses for another reason names
 its copying build in `_expected.copying`: `#` lines say why, the first other
-word is a platform whose chain must not edit in place (today `browser-tea`,
-with a port-ledger line). The harness also builds such a project on the twin,
+word is a platform whose chain must not edit in place: `browser-reference`,
+the test-only oracle platform (`docs/design/browser-reference.md`), which
+the harness builds with the compiler that carries it (`BENI_REFERENCE_EXE`),
+or a platform the port retires, with a port-ledger line. The harness also builds such a project on the twin,
 which must still refuse it with a code that is not the ownership checker's:
 once the twin takes it, the file must go. A project with its own `platform/` on an in-place
 chain has no copying build, so such a golden there fails the harness.
@@ -1313,7 +1315,6 @@ whose line still says `blocked`. A fixture "names" one when:
   manifests (`browser/gpu/` is on `tests/platforms/gpu`, `tests/oracle/dom/`
   on `tests/platforms/oracle`, a project's own `platform/`);
 - an ownership fixture's `.platform` file has a token that does;
-- it is in `writes/`, whose fixtures the write-set dump reads on `browser-tea`;
 - it is a `build/bad/` project whose `_expected.copying` names it;
 - it is a `build/bad/` golden that tells the developer to build for
   `browser-tea` (slice F0 changes the text). `Browser.Worker` is a module of

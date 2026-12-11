@@ -1,1 +1,1 @@
-{ "platform": true, "name": "net", "platforms": ["browser"], "reexports": ["Browser", "Html"] }
+{ "platform": true, "name": "net", "platforms": ["browser-inline"], "reexports": ["Tea", "Html"] }

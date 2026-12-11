@@ -97,4 +97,8 @@ seeds = Tea.sandbox { init = initial, update = update, view = seeding }
 
 
 main : Tea.Program
-main = Browser.programs [ plain, keeps, seeds ]
+main = plain
+
+
+-- One program per page (plans/966-port.md §5, Q2): `main` names the first,
+-- and the ownership checker judges the entry of every program declared here.

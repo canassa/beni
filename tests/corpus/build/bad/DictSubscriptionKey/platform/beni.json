@@ -1,1 +1,1 @@
-{ "platform": true, "name": "key-refusal", "platforms": ["browser-tea"], "reexports": ["Cmd", "Sub"] }
+{ "platform": true, "name": "key-refusal", "platforms": ["browser-inline"], "reexports": ["Cmd", "Sub"] }
