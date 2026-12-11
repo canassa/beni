@@ -294,3 +294,10 @@ zig build
 ```
 
 `serve` rebuilds and reloads the page on every save.
+
+## License
+
+beni is under the [MIT License](LICENSE). The core library and the platforms
+(`core/` and `platforms/`), the code beni compiles into or ships beside the
+programs it builds, are under the [MIT No Attribution License](LICENSE-RUNTIME),
+so a program built with beni needs to carry no notice for them.
