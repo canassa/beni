@@ -63,7 +63,7 @@ const tokenizers = [
   { name: "llama3", count: (s) => llama.encode(s, { add_special_tokens: false }).length },
 ];
 const claudeKey = process.env.ANTHROPIC_API_KEY;
-// A current model: Claude's tokenizer changed with Opus 4.7, and every later model uses the new one.
+// A current model (checked 2026-12-11): Claude's tokenizer changed with Opus 4.7, and every later model uses the new one.
 const claudeModel = process.env.CLAUDE_TOKENS_MODEL ?? "claude-opus-5-5";
 if (claudeKey) {
   // count_tokens prices a whole message, so a fixed envelope is subtracted: the
@@ -160,7 +160,7 @@ function stripC(src) {
   while (i < src.length) {
     const c = src[i];
     const d = src[i + 1];
-    if (c === "/" && d !== "/" && d !== "*" && /(^|[(,=:[!&|?{};]|\breturn)\s*$/.test(out.slice(-12))) {
+    if (c === "/" && d !== "/" && d !== "*" && /(^|[(,=:[!&|?{};]|\breturn)$/.test(out.trimEnd().slice(-6))) {
       // A `/` where an operand starts opens a regular expression.
       let j = i + 1;
       let cls = false;
@@ -315,7 +315,7 @@ const asciiOf = {
 };
 
 function beniTokens(path) {
-  const r = spawnSync("timeout", ["60", beni, "dump", "--stage=tokens", path], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const r = spawnSync(beni, ["dump", "--stage=tokens", path], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 60_000 });
   if (r.status !== 0) throw new Error(`beni dump --stage=tokens ${path}: ${r.stderr}`);
   // The tokens, then a `-- comments` line and each comment's start (a comment
   // runs to the end of its line).
@@ -365,7 +365,7 @@ function toAscii(text, tokens, only) {
   return lines.map((l) => l.join("")).join("\n");
 }
 
-const run = (args, cwd) => spawnSync("timeout", ["300", beni, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
+const run = (args, cwd) => spawnSync(beni, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, timeout: 300_000 });
 
 // The twin check: the AST dump of each ASCII file equals its Unicode file's,
 // and, for an app, `beni check` says the same and `beni build` writes the same
@@ -546,9 +546,11 @@ function fewestAnnotations(app, files, original) {
 // left a comment, fails here.
 function checkStripped(text, stripped, path) {
   const name = path.replace(/\.d\.ts$/, ".ts");
-  const js = (src) => ts.transpileModule(src, { fileName: name, compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve, verbatimModuleSyntax: true, removeComments: true } }).outputText.replace(/\s+/g, " ").replace(/ ?([^\w$ ]) ?/g, "$1");
+  const js = (src, removeComments = true) => ts.transpileModule(src, { fileName: name, compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve, verbatimModuleSyntax: true, removeComments } }).outputText.replace(/\s+/g, " ").replace(/ ?([^\w$ ]) ?/g, "$1");
   if (path.endsWith(".d.ts")) return;
   if (js(text) !== js(stripped)) throw new Error(`${path}: removing comments changed the code`);
+  // And none is left: TypeScript keeps a comment it finds unless told not to.
+  if (js(stripped, false) !== js(stripped)) throw new Error(`${path}: a comment is left in the code-only text`);
 }
 
 // A program whose types cannot be taken out without rewriting its code.

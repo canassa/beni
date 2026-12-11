@@ -47,6 +47,8 @@ fewer-annotations variants to `<cache>/twins/`, so each number can be checked by
   `beni check` result, and `beni build` writes the same bytes from either.
 - Each TypeScript-without-types text transpiles, through TypeScript, to the same JavaScript
   as the original (comments and whitespace aside), and parses as JavaScript.
+- The code-only text of each JavaScript and TypeScript file transpiles, through TypeScript, to
+  the same code as the original with comments removed, and has no comment left.
 - The beni-with-fewer-annotations variant passes `beni check` and `beni build`; the script
   reports which emitted modules differ.
 
