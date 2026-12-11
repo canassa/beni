@@ -1,0 +1,2 @@
+# A holder of another module runs a function held in a record and hands it a function it knows; the caller reads the list it pushed onto through the answer: refused (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+33:10 list_still_used List.push

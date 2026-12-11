@@ -733,9 +733,6 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         if (g.supply.len != gn or g.free.len != gn) return false;
         if (g.ans_escapes_at.len != 0 and g.ans_escapes_at.len != (entriesOf(p, g.layouts[g.arity]) orelse return false)) return false;
         if (g.hands.len != 0 and g.hands.len != g.arity) return false;
-        for (g.hands) |xo| if (xo) |xs| for (xs) |x| {
-            if (!contractValid(p, x.contract, depth + 1)) return false;
-        };
     };
     for (c.res) |srcs| if (!srcsValid(p, c, srcs)) return false;
     for ([_][]const ?*const Contract.Fn{ c.fns, c.held }) |fs| for (fs) |fo| {
@@ -747,13 +744,10 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         if (path.writes.len != 0 and path.writes.len != c.flags.len) return false;
         if (!renewValid(p, c, path.renew)) return false;
     }
-    if (c.answers) |xs| for (xs) |x| {
-        if (!contractValid(p, x.contract, depth + 1)) return false;
-    };
     if (c.answers_at.len != 0 and c.answers_at.len != c.res.len) return false;
-    for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| {
-        if (!contractValid(p, x.contract, depth + 1)) return false;
-    };
+    // Every contract it holds (`Contract.nested`).
+    var it = Contract.nested(c);
+    while (it.next()) |xs| for (xs) |x| if (!contractValid(p, x.contract, depth + 1)) return false;
     return true;
 }
 

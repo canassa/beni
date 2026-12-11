@@ -1,0 +1,24 @@
+-- load
+<body>
+  <section>
+    <button id="go">"go"</button>
+    <button id="again">"again"</button>
+    <p>"1 | 2 | 3"</p>
+  </section>
+</body>
+-- click #go
+<body>
+  <section>
+    <button id="go">"go"</button>
+    <button id="again">"again"</button>
+    <p>"0 | 2 | 1,7"</p>
+  </section>
+</body>
+-- click #again
+<body>
+  <section>
+    <button id="go">"go"</button>
+    <button id="again">"again"</button>
+    <p>"0 | 2 | 0,8"</p>
+  </section>
+</body>

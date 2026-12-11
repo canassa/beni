@@ -446,6 +446,121 @@ pub const Made = struct {
     caps: []const u32,
 };
 
+/// Each list of known codes that contract `c` names at its own level:
+/// `answers`, each entry's `answers_at`, and the `Fn.hands` of each `fns`
+/// and `held`. It is the one list of the places where a contract holds
+/// another (kernel §7): the export and the import of layouts
+/// (`eachLayout`), the cache block's index checks (`Block.valid`) and
+/// `Enforce.madeFits` reach the nested contracts through it, so a place
+/// added here is walked by each. Before, each kept its own list, and the
+/// import's had no `Fn.hands` (#2920).
+pub const Nested = struct {
+    c: *const Contract,
+    stage: u8 = 0,
+    i: usize = 0,
+    j: usize = 0,
+
+    pub fn next(it: *Nested) ?[]const Made {
+        while (true) switch (it.stage) {
+            0 => {
+                it.stage = 1;
+                if (it.c.answers) |xs| return xs;
+            },
+            1 => {
+                while (it.i < it.c.answers_at.len) {
+                    const x = it.c.answers_at[it.i];
+                    it.i += 1;
+                    if (x) |xs| return xs;
+                }
+                it.stage = 2;
+                it.i = 0;
+            },
+            2, 3 => {
+                const fs = if (it.stage == 2) it.c.fns else it.c.held;
+                while (it.i < fs.len) {
+                    if (fs[it.i]) |g| while (it.j < g.hands.len) {
+                        const x = g.hands[it.j];
+                        it.j += 1;
+                        if (x) |xs| return xs;
+                    };
+                    it.i += 1;
+                    it.j = 0;
+                }
+                it.stage += 1;
+                it.i = 0;
+                it.j = 0;
+            },
+            else => return null,
+        };
+    }
+};
+
+pub fn nested(c: *const Contract) Nested {
+    return .{ .c = c };
+}
+
+/// The type below the slices, optionals and pointers of `T`.
+fn Base(comptime T: type) type {
+    return switch (@typeInfo(T)) {
+        .optional => |o| Base(o.child),
+        .pointer => |p| Base(p.child),
+        else => T,
+    };
+}
+
+/// The fields of `T` that hold a contract, a function contract or a known
+/// code are exactly `names`.
+fn nestingFields(comptime T: type, comptime names: []const []const u8) void {
+    var got: []const []const u8 = &.{};
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types) |name, F| {
+        const B = Base(F);
+        if (B == Contract or B == Fn or B == Made) got = got ++ &[_][]const u8{name};
+    }
+    const text = "own3/Contract.zig: a field of " ++ @typeName(T) ++ " that holds another contract changed. Walk it in `Nested` and `eachLayout`, then correct this list (kernel §7, *A contract crosses a module whole*).";
+    if (got.len != names.len) @compileError(text);
+    for (got, names) |g, n| if (!std.mem.eql(u8, g, n)) @compileError(text);
+}
+
+/// The fields of `T` that are lists of numbers (`[]const u32`) are exactly
+/// `names`: a layout number is one of them, and a new one is a choice of
+/// whether `eachLayout` converts it.
+fn numberFields(comptime T: type, comptime names: []const []const u8) void {
+    var got: []const []const u8 = &.{};
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types) |name, F| {
+        if (F == []const u32) got = got ++ &[_][]const u8{name};
+    }
+    const text = "own3/Contract.zig: a list of numbers of " ++ @typeName(T) ++ " changed. If it holds layout numbers, `eachLayout` converts it; then correct this list (kernel §7, *A contract crosses a module whole*).";
+    if (got.len != names.len) @compileError(text);
+    for (got, names) |g, n| if (!std.mem.eql(u8, g, n)) @compileError(text);
+}
+
+comptime {
+    // `Nested` and `eachLayout` walk these; `eachLayout` converts the
+    // `layouts` of `Contract` and `Fn`, and no other list of numbers.
+    nestingFields(Contract, &.{ "fns", "held", "answers", "answers_at" });
+    nestingFields(Fn, &.{"hands"});
+    nestingFields(Made, &.{"contract"});
+    nestingFields(Path, &.{});
+    numberFields(Contract, &.{ "layouts", "off" });
+    numberFields(Fn, &.{ "layouts", "off" });
+    numberFields(Made, &.{"caps"});
+    numberFields(Path, &.{});
+}
+
+/// Every slice of layout numbers that contract `c` holds, at every depth:
+/// its own, those of each `Fn` of `fns` and `held`, and those of each
+/// contract that `nested` names, each handed once to `ctx.layouts`. A
+/// layout number is of the module that made the contract (`Loc.Table`), so
+/// whatever moves a contract to another module's table walks this.
+pub fn eachLayout(c: *const Contract, ctx: anytype) Allocator.Error!void {
+    try ctx.layouts(c.layouts);
+    for ([_][]const ?*const Fn{ c.fns, c.held }) |fs| for (fs) |fo| if (fo) |g| try ctx.layouts(g.layouts);
+    var it = nested(c);
+    while (it.next()) |xs| for (xs) |x| try eachLayout(x.contract, ctx);
+}
+
 fn madeEql(ao: ?[]const Made, bo: ?[]const Made) bool {
     const a = ao orelse return bo == null;
     const b = bo orelse return false;
@@ -876,14 +991,17 @@ fn dupContract(a: Allocator, c: *const Contract) Allocator.Error!*Contract {
     return out;
 }
 
-/// Every layout `c` names, those of the contracts it answers among them.
+/// Every layout `c` names, at every depth (`eachLayout`).
 fn exportLayouts(p: *Published, loc: *const Loc.Table, gpa: Allocator, c: *const Contract) Allocator.Error!void {
-    for (c.layouts) |l| try exportLayout(p, loc, gpa, l);
-    for (c.fns) |f| if (f) |g| for (g.layouts) |l| try exportLayout(p, loc, gpa, l);
-    for (c.held) |f| if (f) |g| for (g.layouts) |l| try exportLayout(p, loc, gpa, l);
-    for ([_][]const ?*const Fn{ c.fns, c.held }) |fs| for (fs) |fo| if (fo) |g| for (g.hands) |xo| if (xo) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
-    if (c.answers) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
-    for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
+    const Ex = struct {
+        p: *Published,
+        loc: *const Loc.Table,
+        gpa: Allocator,
+        fn layouts(e: @This(), ls: []const u32) Allocator.Error!void {
+            for (ls) |l| try exportLayout(e.p, e.loc, e.gpa, l);
+        }
+    };
+    try eachLayout(c, Ex{ .p = p, .loc = loc, .gpa = gpa });
 }
 
 /// What code that a walk does not follow can do with what it is handed: a
@@ -977,6 +1095,10 @@ pub const Reader = struct {
     layouts: []u32,
     contracts: []?*const Contract,
     tried: []bool,
+    /// Safe builds: each layout of this module's table that `layout` gave,
+    /// which `importLayouts` checks the imported contracts against.
+    made: std.DynamicBitSetUnmanaged = .{},
+    arena: Allocator,
 
     pub fn init(arena: Allocator, from: *const Published) Allocator.Error!Reader {
         const layouts = try arena.alloc(u32, from.layouts.len);
@@ -985,7 +1107,7 @@ pub const Reader = struct {
         @memset(contracts, null);
         const tried = try arena.alloc(bool, from.contracts.len);
         @memset(tried, false);
-        return .{ .from = from, .layouts = layouts, .contracts = contracts, .tried = tried };
+        return .{ .from = from, .layouts = layouts, .contracts = contracts, .tried = tried, .arena = arena };
     }
 
     fn layout(r: *Reader, gpa: Allocator, loc: *Loc.Table, id: u32) Allocator.Error!u32 {
@@ -1015,6 +1137,10 @@ pub const Reader = struct {
         }
         const got = if (out.items.len == 0) loc.empty_layout else try loc.addLayout(out.items);
         r.layouts[id] = got;
+        if (std.debug.runtime_safety) {
+            if (got >= r.made.bit_length) try r.made.resize(r.arena, @max(got + 1, 2 * r.made.bit_length), false);
+            r.made.set(got);
+        }
         return got;
     }
 
@@ -1030,19 +1156,32 @@ pub const Reader = struct {
         return c;
     }
 
-    /// `c`'s layouts, and those of the contracts it answers, in this module's table.
+    /// Every layout of `c`, at every depth (`eachLayout`), in this module's
+    /// table. `c` is the reader's own copy (`dupContract`), a tree, so each
+    /// slice is converted once. A safe build checks that each layout the
+    /// contract then names is one this reader gave (`made`): a number that no
+    /// walk converted is caught unless it happens to equal one of those.
+    /// Before, the layouts of `Fn.hands` kept the exporter's numbers, which
+    /// indexed this module's table (#2920).
     fn importLayouts(r: *Reader, gpa: Allocator, loc: *Loc.Table, c: *const Contract) Allocator.Error!void {
-        const ls = @constCast(c.layouts);
-        for (ls) |*l| l.* = try r.layout(gpa, loc, l.*);
-        for (c.fns) |f| if (f) |g| {
-            const gl = @constCast(g.layouts);
-            for (gl) |*l| l.* = try r.layout(gpa, loc, l.*);
+        const Im = struct {
+            r: *Reader,
+            gpa: Allocator,
+            loc: *Loc.Table,
+            fn layouts(e: @This(), ls: []const u32) Allocator.Error!void {
+                for (@constCast(ls)) |*l| l.* = try e.r.layout(e.gpa, e.loc, l.*);
+            }
         };
-        for (c.held) |f| if (f) |g| {
-            const gl = @constCast(g.layouts);
-            for (gl) |*l| l.* = try r.layout(gpa, loc, l.*);
-        };
-        if (c.answers) |xs| for (xs) |x| try r.importLayouts(gpa, loc, x.contract);
-        for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| try r.importLayouts(gpa, loc, x.contract);
+        try eachLayout(c, Im{ .r = r, .gpa = gpa, .loc = loc });
+        if (std.debug.runtime_safety) {
+            const Ck = struct {
+                made: *const std.DynamicBitSetUnmanaged,
+                fn layouts(e: @This(), ls: []const u32) Allocator.Error!void {
+                    for (ls) |l| if (l >= e.made.bit_length or !e.made.isSet(l))
+                        std.debug.panic("own3: an imported contract names layout {d}, which its reader did not make", .{l});
+                }
+            };
+            try eachLayout(c, Ck{ .made = &r.made });
+        }
     }
 };

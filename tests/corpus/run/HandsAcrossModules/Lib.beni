@@ -1,0 +1,32 @@
+-- Holders that hand the function they run a function they know themselves,
+-- which answers a record whose last field holds what the first one did, so
+-- their contracts name it (`Fn.hands`).
+pub runRec :
+      (({ a : List Int, b : List Int, c : List Int } → { a : List Int, b : List Int, c : List Int })
+       , { a : List Int, b : List Int, c : List Int }
+       → { a : List Int, b : List Int, c : List Int }
+      )
+    , { a : List Int, b : List Int, c : List Int }
+    → { a : List Int, b : List Int, c : List Int }
+runRec f r = f (λx → { a = x.a, b = x.b, c = x.a }) r
+
+
+pub runNames :
+      (({ first : List String, last : List String } → { first : List String, last : List String })
+       , { first : List String, last : List String }
+       → { first : List String, last : List String }
+      )
+    , { first : List String, last : List String }
+    → { first : List String, last : List String }
+runNames f r = f (λx → { first = x.first, last = x.first }) r
+
+
+pub maker :
+      ⊤
+    → (({ a : List Int, b : List Int, c : List Int } → { a : List Int, b : List Int, c : List Int })
+       , { a : List Int, b : List Int, c : List Int }
+       → { a : List Int, b : List Int, c : List Int }
+      )
+    , { a : List Int, b : List Int, c : List Int }
+    → { a : List Int, b : List Int, c : List Int }
+maker _ = λf r → f (λx → { a = x.a, b = x.b, c = x.a }) r

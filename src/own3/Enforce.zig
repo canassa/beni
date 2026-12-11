@@ -381,9 +381,8 @@ fn inDecl(bir: *const Bir, decl: u32, inst: u32) bool {
 /// the build (`Contract.Made`; `Frame.madeVal` makes a code of each).
 fn madeFits(birs: []const *const Bir, mi: u32, c: *const Contract.Contract, depth: u32) bool {
     if (depth > 64) return false;
-    if (c.answers) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
-    for (c.answers_at) |xo| if (xo) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
-    for ([_][]const ?*const Contract.Fn{ c.fns, c.held }) |fs| for (fs) |fo| if (fo) |g| for (g.hands) |xo| if (xo) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
+    var it = Contract.nested(c);
+    while (it.next()) |xs| if (!madesFit(birs, mi, xs, depth)) return false;
     return true;
 }
 
