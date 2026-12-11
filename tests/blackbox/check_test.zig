@@ -1050,7 +1050,7 @@ test "ownership words: flipping Debug's words is noticed" {
 // `browser-inline` and `Page` have no test that runs them (#1118).
 
 test "ownership words: flipping Task's words is noticed" {
-    try expectFlips("ownership/TaskWords.beni", &.{ "--platform=browser-tea", "--ownership-everywhere" });
+    try expectFlips("ownership/TaskWords.beni", &.{"--platform=browser-inline"});
 }
 
 // ---------------------------------------------------------------------------
@@ -1664,7 +1664,7 @@ test "ownership words: the browser platform's are catalogued" {
 }
 
 test "ownership words: the html platform's are catalogued" {
-    try expectSurface("html", &.{ "dump", "--stage=ownership", "--platform=browser-tea", "platforms/html" });
+    try expectSurface("html", &.{ "dump", "--stage=ownership", "--platform=browser-inline", "platforms/html" });
 }
 
 test "ownership words: the node platform's are catalogued" {
@@ -1872,8 +1872,35 @@ fn expectRendererIndependentEntry(platform: []const u8, path: []const u8) !void 
     try testing.expectEqualStrings(universal.stdout, ordinary.stdout);
 }
 
+// `browser-inline`'s `Tea` row reports the same on its copying twin, a
+// copy of the platform whose manifest has no `"lists"` key
+// (`ownership-checker.md` §28.10, amended 2026-12-10), where the check does
+// not enforce: the enforcing and the copying mode of one renderer, which
+// `browser-tea` without and with `--ownership-everywhere` stood for until
+// #966's C4.
 test "ownership entry: renderer mode does not change Tea's row" {
-    try expectRendererIndependentEntry("--platform=browser-tea", "tests/corpus/ownership/EntryPush.beni");
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    try w.copyTreeInto("platforms/browser-inline", "_copying/browser-inline", null);
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(testing.io, "platforms/browser-inline/beni.json", arena, .limited(64 * 1024));
+    var manifest = try std.json.parseFromSliceLeaky(std.json.Value, arena, bytes, .{});
+    try testing.expect(manifest == .object and manifest.object.orderedRemove("lists"));
+    try w.write("_copying/browser-inline/beni.json", try std.json.Stringify.valueAlloc(arena, manifest, .{ .whitespace = .indent_2 }));
+    const twin = try std.fmt.allocPrint(arena, "--platform={s}", .{try w.projectSubPath(arena, "_copying/browser-inline")});
+    const path = "tests/corpus/ownership/EntryPush.beni";
+    const copying = try w.runWith(&.{ "dump", "--stage=ownership", twin, path }, .{ .cwd = .inherit, .raw_diagnostics = true });
+    const in_place = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=browser-inline", path }, .{ .cwd = .inherit, .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), copying.exit_code);
+    try testing.expectEqual(@as(u8, 0), in_place.exit_code);
+    try testing.expectEqualStrings("", copying.stderr);
+    try testing.expectEqualStrings("", in_place.stderr);
+    try testing.expect(std.mem.indexOf(u8, in_place.stdout, "accepted entry") != null);
+    try testing.expectEqualStrings(in_place.stdout, copying.stdout);
+    // The twin does not enforce and `browser-inline` does: the same report,
+    // and the copying build's check is silent.
+    const checked = try w.runWith(&.{ "check", twin, path }, .{ .cwd = .inherit });
+    try testing.expectEqual(@as(u8, 0), checked.exit_code);
 }
 
 test "ownership entry: renderer mode does not change Browser's row" {
@@ -4850,8 +4877,9 @@ test "ownership v3: the faults of the review of report 120 are refused" {
         \\main : Browser.Program
         \\main = Browser.program { init = λ⊤ → [ 5 ], update = update, view = view }
         },
-        .{ .name = "Listen", .platform = "--platform=browser-tea", .line = "entry Main.update model.items: rejected", .text =
-        \\import Browser
+        // On `browser-inline` since #966's C4: the body is a lambda, because
+        // its `send`'s type, `Browser.Send`, is `browser`'s (plan §5, Q3).
+        .{ .name = "Listen", .platform = "--platform=browser-inline", .line = "entry Main.update model.items: rejected", .text =
         \\import Cmd exposing (Cmd)
         \\import Html exposing (Html)
         \\import List
@@ -4882,13 +4910,14 @@ test "ownership v3: the faults of the review of report 120 are refused" {
         \\
         \\subscriptions : Model → Sub Msg
         \\subscriptions m =
-        \\    Sub.listen "k" (λsend → body send m.items) Seen
-        \\
-        \\
-        \\body : Browser.Send Int, List Int → ⊤
-        \\body send xs =
-        \\    Time.sleep (Time.millis 10)
-        \\    send (List.length xs)
+        \\    Sub.listen
+        \\        "k"
+        \\        (λsend →
+        \\            xs = m.items
+        \\            Time.sleep (Time.millis 10)
+        \\            send (List.length xs)
+        \\        )
+        \\        Seen
         \\
         \\
         \\view : Model → Html Msg

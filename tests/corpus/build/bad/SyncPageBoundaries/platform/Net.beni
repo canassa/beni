@@ -1,4 +1,4 @@
---! A platform layered on `browser` with one primitive that may park its
+--! A platform layered on `browser-inline` with one primitive that may park its
 --! fiber, so a page can be written that would suspend where the page cannot
 --! wait.
 

@@ -1,15 +1,15 @@
-import Browser
 import Html
 import List
+import Tea
 
 
 update : Int, List Int → List Int
 update n state = List.push state n
 
 
-main : Browser.Program
+main : Tea.Program
 main =
-    Browser.program
+    Tea.sandbox
         { init = λ_ → []
         , update = update
         , view = λstate → <button onClick={λ_ → List.length state}>step</button>

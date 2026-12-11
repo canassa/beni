@@ -1,0 +1,69 @@
+-- SVG in markup values and rows on `browser-inline` (browser-inline.md §8.2,
+-- amended 2026-12-10, *SVG and MathML*). The mount's markup writes SVG as
+-- written, its names' case kept (`viewBox`, `linearGradient`), and the
+-- parser gives everything inside the `<svg>` its namespace. A dynamic
+-- attribute of an SVG element is `setAttribute` with the name as declared,
+-- never a property, and `xlink:href` is written with `setAttributeNS` in the
+-- XLink namespace. A value whose top is one SVG element (`dot`), one of
+-- several nodes (`pair`) and a `For`'s row whose top is a `<rect>` are each
+-- parsed inside an `<svg>` and taken out of it. The claim `emit/dom/DomSvg`
+-- makes of the `dom` lowering; `SvgTemplates` is the same page in brief.
+import Html exposing (Html)
+import Tea
+
+
+picture : String, String → Html msg
+picture box link =
+    <svg viewBox={box}>
+        <linearGradient id="fade"><stop offset="0" stop-color="white" /></linearGradient>
+        <use xlink:href={link} />
+    </svg>
+
+
+dot : String → Html msg
+dot x = <circle cx={x} r="2" />
+
+
+pair : Html msg
+pair =
+    <>
+        <line x2="10" y2="10" />
+        <text font-size="3">pair</text>
+    </>
+
+
+bars : List Int → Html msg
+bars ns = <g><For each={ns} keyed={λn → n}>{λn → <rect height={String.fromInt n} />}</For></g>
+
+
+type alias Model =
+    box : String
+    link : String
+    x : String
+    ns : List Int
+    on : Bool
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { box = "0 0 1 1", link = "#a", x = "1", ns = [ 1 ], on = True }
+        , update =
+            λ_ m →
+                { m
+                    | box = m.box ++ "0"
+                    , link = m.link ++ "a"
+                    , x = m.x ++ "1"
+                    , on = not m.on
+                    , ns = List.push m.ns (List.length m.ns + 1)
+                }
+        , view =
+            λm →
+                <main onClick={⊤}>
+                    {picture m.box m.link}
+                    <svg>
+                        {if m.on then dot m.x else pair}
+                        {bars m.ns}
+                    </svg>
+                </main>
+        }

@@ -293,7 +293,8 @@ test "corpus: repkeys" {
 // The write-set pass's dump (`write-sets.md` §8.1): per message key the
 // write set, per view hole its class. Its own kind for `dispatch/`'s reason:
 // an output of a pass, printed with no ids, and the contract R3 and R4 will
-// read. Every fixture is built for `browser-tea`, whose programs it reads.
+// read. Every fixture is read on `browser-inline`, whose lowering reads
+// the write sets.
 test "corpus: writes" {
     try walk(.writes);
 }
@@ -726,6 +727,16 @@ fn copyingPlatform(arena: std.mem.Allocator, fixture: Fixture) !?[]const u8 {
 /// The test-only oracle platform (`docs/design/browser-reference.md`), which
 /// only the compiler `BENI_REFERENCE_EXE` names carries.
 const reference_platform = "browser-reference";
+/// Its directory, where `chainLists` reads its manifest.
+const reference_platform_dir = "tests/platforms/reference";
+
+/// The compiler that carries `browser-reference` (`BENI_REFERENCE_EXE`),
+/// which the build hands the corpus walker.
+fn referenceCompiler(arena: std.mem.Allocator) ![]const u8 {
+    const exe = std.testing.environ.getAlloc(arena, "BENI_REFERENCE_EXE") catch return error.NoReferenceCompiler;
+    if (exe.len == 0) return error.NoReferenceCompiler;
+    return try Io.Dir.cwd().realPathFileAlloc(testing.io, exe, arena);
+}
 
 fn chainNamesOld(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8, depth: u32) !bool {
     if (depth > 32) return error.PlatformChainTooDeep;
@@ -786,10 +797,9 @@ fn platformFileNamesOld(arena: std.mem.Allocator, text: []const u8) !bool {
 
 /// Whether `fixture` is built for, or layered on, `browser` or `browser-tea`:
 /// the platform its directory names, its own `platform/`, an ownership
-/// fixture's `.platform` file, or any `writes/` fixture (the write-set dump
-/// reads `browser-tea`'s programs).
+/// fixture's `.platform` file. A `writes/` fixture is read on
+/// `browser-inline` since C4 (`writeSets`).
 fn namesOldPlatform(arena: std.mem.Allocator, kind: Kind, fixture: Fixture) !bool {
-    if (kind == .writes) return true;
     if (fixture.platform) |p| {
         if (p.len != 0 and try chainNamesOld(arena, p, null, 0)) return true;
     }
@@ -2612,6 +2622,9 @@ const Case = struct {
         // alone: the lowering it stops in front of takes the program.
         if (enforcing and ownershipOnly(built.stderr)) {
             var copying: std.ArrayList([]const u8) = .empty;
+            // The compiler of the copying build: the one under test, or for
+            // `browser-reference` the one that carries it.
+            var copying_exe: ?[]const u8 = null;
             if (c.fixture.everywhere) {
                 for (args.items[0..head_len]) |arg| {
                     if (!std.mem.eql(u8, arg, "--ownership-everywhere")) try copying.append(c.arena, arg);
@@ -2623,7 +2636,12 @@ const Case = struct {
                 // `_expected.copying`: the twin's lowering refuses this
                 // program for another reason, so its copying build is the
                 // platform the file names, which must not edit in place.
-                if (try chainInPlace(c.arena, named)) {
+                // `browser-reference`, the test-only oracle platform
+                // (`browser-reference.md`), is the copying build of a program
+                // that `browser-inline` refuses by a rule of its own (C4).
+                const reference = std.mem.eql(u8, named, reference_platform);
+                if (reference) copying_exe = try referenceCompiler(c.arena);
+                if (try chainInPlace(c.arena, if (reference) reference_platform_dir else named)) {
                     detail("{s}: _expected.copying names {s}, which edits lists in place: it is no copying build\n", .{ c.fixture.name, named });
                     return error.NoCopyingBuild;
                 }
@@ -2646,7 +2664,7 @@ const Case = struct {
             }
             try copying.append(c.arena, "--out=copying");
             try copying.appendSlice(c.arena, sources.items);
-            const ok = try w.runWith(try c.argv(copying.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .path = path });
+            const ok = try w.runWith(try c.argv(copying.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .path = path, .exe = copying_exe });
             if (ok.exit_code != 0 or ok.stderr.len != 0) {
                 detail(
                     "{s}: an ownership fixture must build CLEAN on its copying build, where nothing is edited in place; it exited {d}\n--- stderr ---\n{s}\n",
@@ -4871,8 +4889,14 @@ const Case = struct {
     }
 
     /// The write sets of a program (`write-sets.md` §8.1): the fixture must
-    /// check clean for `browser-tea`, and `dump --stage=writes` is the
-    /// golden. A project may take its modules from elsewhere
+    /// check clean on the copying twin of `browser-inline`, and
+    /// `dump --stage=writes` on `browser-inline`, whose lowering reads the
+    /// write sets, is the golden. The check is the twin's so that it asks
+    /// what the dump reads, a program that type-checks with no warning, and
+    /// not whether the ownership checker would let it edit in place there:
+    /// `browser-tea`, where these were checked until the port (#966, C4),
+    /// edited nothing in place either (`ownership-checker.md` §28.10,
+    /// amended 2026-12-10). A project may take its modules from elsewhere
     /// (`_expected.sources`, Conduit's gate) and may carry a `.writes-work`
     /// holding the hidden `--writes-work` cap (§6.1, N6). A fixture with a
     /// `.gate` is the gate of §8.2: its `keys` lines must show two thirds
@@ -4880,14 +4904,15 @@ const Case = struct {
     /// precision fails even when the golden is re-blessed.
     fn writeSets(c: Case) !void {
         const path = try c.oneSourceDir();
-        const checked = try c.compiler(&.{ "check", "--platform=browser-tea", path });
+        const twin = try c.w.projectSubPath(c.arena, try writeCopyingTwin(c.arena, c.w, "browser-inline"));
+        const checked = try c.compiler(&.{ "check", try std.fmt.allocPrint(c.arena, "--platform={s}", .{twin}), path });
         try expectExit(0, checked);
         if (!try c.warningsAccounted(checked.stderr)) {
             detail("{s}: a writes fixture must produce no diagnostics but those of its .diag\n--- stderr ---\n{s}\n", .{ c.fixture.name, checked.stderr });
             return error.GoodFixtureHasDiagnostics;
         }
         var args: std.ArrayList([]const u8) = .empty;
-        try args.appendSlice(c.arena, &.{ "dump", "--stage=writes", "--platform=browser-tea" });
+        try args.appendSlice(c.arena, &.{ "dump", "--stage=writes", "--platform=browser-inline" });
         if (c.goldenExists("writes-work")) {
             const n = std.mem.trim(u8, try Io.Dir.cwd().readFileAlloc(testing.io, try c.goldenPath("writes-work"), c.arena, .limited(64)), " \t\r\n");
             try args.append(c.arena, try std.fmt.allocPrint(c.arena, "--writes-work={s}", .{n}));

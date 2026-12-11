@@ -1,5 +1,7 @@
 # The copying twin of browser-inline refuses this program for another reason:
 # an `update` arm that writes the whole model in one value (browser-inline.md §8.7; §5, class 3),
-# so its copying build (ownership-checker.md §28.10, amended 2026-12-10) is
-# browser-tea until the port moves it (tests/corpus/browser/ported.txt).
-browser-tea
+# so its copying build (ownership-checker.md §28.10, amended 2026-12-10 and
+# 2026-12-11) is browser-reference, the test-only oracle platform
+# (browser-reference.md), which builds the whole view again after every
+# dispatch, takes this program, and edits nothing in place.
+browser-reference

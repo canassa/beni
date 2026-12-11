@@ -1,7 +1,7 @@
 {
   "platform": true,
   "name": "probe",
-  "platforms": ["browser"],
-  "reexports": ["Html", "Browser"],
+  "platforms": ["browser-inline"],
+  "reexports": ["Html", "Tea"],
   "markup": { "vocabulary": "Probe", "type": "Html.Html" }
 }

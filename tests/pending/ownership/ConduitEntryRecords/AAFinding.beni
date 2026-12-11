@@ -1,5 +1,5 @@
 -- CK-303: R-5.8.9 (#957) and, as CK-304, R-5.8.10 (#412): Conduit's entry,
--- unchanged (`_expected.sources`), on browser-tea with enforcement.
+-- unchanged (`_expected.sources`), on browser-inline, which enforces.
 -- R-5.8.9: `update`'s arms are told apart, and Conduit's view events carry
 -- only `Cred` and strings, so the four model records at `Main.beni:254`
 -- (`model#Article.0.article#Loaded.0`, the two `feed#Loaded.0#Model.0`,
