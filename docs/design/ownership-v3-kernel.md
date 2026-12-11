@@ -374,7 +374,15 @@ at a type variable of its own, a value of another type than the variable (not a 
 caller cast, so its own caller reads it (`λ⊤ → fm (Just ( x, x ))` with `fm : Maybe a → b`). A function value of that
 shape that meets a holder which reads its wide answer location at a location that is not wide lets what
 it holds escape, unless the holder's parameter and answer are one layout and the two locations one place (`List.reverse` held as `List Int → List Int`)
-(`escapeUnplacedAnswer`). At a call of a callee that casts, the escape of a
+(`escapeUnplacedAnswer`), or, for a function handed whole as a call's argument, its own type at that call
+(the instance the call site gives it) reads the parameter's place and the answer's as places of which
+neither hides a cell from the other (`hides`, both ways, as `escapeWide` reads a call;
+`instanceReadsSame`) (*amended 2026-12-11*): the holder hands values of that parameter type and reads
+the answer at that answer type, so the argument as it is names its cells at the type it is read at.
+*Before, `List.filterMap [ redShot, greenShot ] identity` let every cell of the shots escape (the
+holder's `a → Maybe b` is two layouts, though its instance is `Maybe Explosion → Maybe Explosion`),
+and Bike Wars' `update` wrote no explosion in place (`run/IdentityHandedAtInstance` and its live twin,
+a function that answers its argument as it is at another type).* At a call of a callee that casts, the escape of a
 wide location covers every cell of a parameter at its entry (`allSrcs`), not the part a reading would
 take: where the body cast, the part is not where the types say. *What this did not cover* (research report 150 §11): a
 path that no place step names (a deep level of a cycle, a row, the inside of a `Dict`), an argument of

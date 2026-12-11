@@ -1,0 +1,1 @@
+`identity` handed to `List.filterMap` at `Maybe E → Maybe E` answers the element as it is, read at its own type: no cell escapes, and the update of the record the answer holds is accepted and runs in place (ownership-v3-kernel.md §3.4, *A wide parameter answered at a wide result location*).

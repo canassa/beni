@@ -16121,6 +16121,13 @@ fn escapeUnplacedAnswer(f: *Frame, code: Code, use: *const Use) Error!void {
             // the function answers the value where it was (`identity` handed
             // to `Model → Model`, `List.reverse` to `List Int → List Int`).
             if (pe.loc == les[k].loc and ls.a < use.fnc.arity and use.fnc.layouts[ls.a] == ul) continue;
+            // The function's own type where the holder is handed it (its
+            // instance at the call) reads the parameter's place and the
+            // answer's as one type, with no cell the one hides from the
+            // other (`hides`, as `escapeWide` reads a call): `identity`
+            // handed to `List.filterMap`'s `a → Maybe b` at `Maybe E →
+            // Maybe E`.
+            if (try f.instanceReadsSame(use, ls.a, pe.loc, les[k].loc)) continue;
             break true;
         } else false;
         if (!unplaced and !hidden and !wide_param) continue;
@@ -16134,6 +16141,29 @@ fn escapeUnplacedAnswer(f: *Frame, code: Code, use: *const Use) Error!void {
         try f.answerSrcs(code, use, k, cv, null, &st, 0, &psuffix);
         try f.noteEscape(start, use.site.inst);
     }
+}
+
+/// Whether the function value of `use`, a call's argument handed whole to
+/// the callee's function parameter, has at the call an instance type whose
+/// parameter `pa` at `ploc` and answer at `rloc` are places of which
+/// neither hides a cell from the other (`hides`, both ways): the answer is
+/// the argument as it is, read at the type it has (kernel §3.4, *A wide
+/// parameter answered at a wide result location*). False where no fact
+/// says: a function held below a parameter, a use of no call, or a place
+/// the instance does not name.
+fn instanceReadsSame(f: *Frame, use: *const Use, pa: u32, ploc: u32, rloc: u32) Error!bool {
+    const m = f.m;
+    if (use.kind != .call or use.held != none or use.j == none) return false;
+    if (use.j >= use.site.arg_insts.len) return false;
+    const ft = m.fnType(m.typeOfInst(use.site.arg_insts[use.j].int())) orelse return false;
+    const pvars = m.in.store.vars(ft.params);
+    if (pa >= pvars.len) return false;
+    const pp = try m.placeOf(pvars[pa].toOptional());
+    const rp = try m.placeOf(ft.result.toOptional());
+    const own = (try m.loc.placeAt(pp, ploc)) orelse return false;
+    const view = (try m.loc.placeAt(rp, rloc)) orelse return false;
+    if (m.places.kind(own) == .@"var" or m.places.kind(view) == .@"var") return own == view;
+    return !try f.hides(own, view) and !try f.hides(view, own);
 }
 
 /// Whether every source of the function's result location `k` names no cell a

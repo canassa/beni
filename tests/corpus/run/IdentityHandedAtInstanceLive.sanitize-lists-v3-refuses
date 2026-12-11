@@ -1,0 +1,2 @@
+# The answer of `List.filterMap xs identity` holds the records of `xs` as they are, and `xs` is read after the update of one of them: in place the read would see the new `n`. The answer's records are `xs`'s, so the read is a later read of the written cell, and the update is refused (ownership-v3-kernel.md §3.4, *A wide parameter answered at a wide result location*; §5 test 4).
+25:20 record_still_used update

@@ -1,0 +1,29 @@
+-- `identity` handed to `List.filterMap`, whose function parameter is
+-- `a → Maybe b`: at this call its type is `Maybe E → Maybe E`, so the answer
+-- is the element as it is, read at its own type, and no cell of it escapes.
+-- The update of the record the answer holds is accepted and runs in place
+-- (ownership-v3-kernel.md §3.4, *A wide parameter answered at a wide result
+-- location*). Bike Wars' `handleInput` and `stepGame` make their shots so.
+-- Its live twin is IdentityHandedAtInstanceLive.
+import List
+import Node exposing (Program)
+import String
+
+
+type alias E =
+    n : Int
+
+
+first : List (Maybe E) → Int
+first xs =
+    case List.filterMap xs identity of
+        [ first0, …_ ] →
+            next = { first0 | n = first0.n + 1 }
+            next.n
+
+        [] →
+            0
+
+
+main : Program
+main = Node.printLines [ String.fromInt (first [ Just { n = 1 }, Nothing ]) ]
