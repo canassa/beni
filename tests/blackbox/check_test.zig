@@ -2800,6 +2800,24 @@ fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists
     return out.items;
 }
 
+/// A fiber that only reads a cell captures a handle that is one of several
+/// cells, through four `if` and `case` in a row; two of the cells hold `m`
+/// lists each (the adversarial review of #2847). The walk of values of the
+/// handle keeps 48 bytes for each of the 2 `m` lists at once, and the list
+/// of what the reader holds has repeats of one cell until the walk removes
+/// them.
+fn readerBehindJoins(a: std.mem.Allocator, m: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nints : List Int → String\nints xs = String.join (List.map xs String.fromInt) \",\"\n\n\nshowAll : List (List Int) → String\nshowAll xs = String.join (List.map xs ints) \";\"\n\n\ngo : Int → String\ngo k =\n    r = Ref.make [ [ 1 ] ]\n    s = Ref.make [ [ 2 ] ]\n    w = Ref.make [ [ 4 ] ]\n");
+    for (0..2 * m) |i| try out.print(a, "    l{d} = [ {d} ]\n", .{ i, i });
+    try out.appendSlice(a, "    u = Ref.make [ ");
+    for (0..m) |i| try out.print(a, "{s}l{d}", .{ if (i == 0) "" else ", ", i });
+    try out.appendSlice(a, " ]\n    v = Ref.make [ ");
+    for (m..2 * m) |i| try out.print(a, "{s}l{d}", .{ if (i == m) "" else ", ", i });
+    try out.appendSlice(a, " ]\n    c1 = if k > 0 then r else s\n    c2 = if k > 1 then c1 else c1\n    cu = if k > 5 then u else v\n    c3 =\n        case k of\n            0 →\n                c2\n\n            1 →\n                c2\n\n            _ →\n                cu\n    c4 = if k > 3 then c3 else w\n    g = Task.spawn λ⊤ → showAll (Ref.get c4)\n    Task.yieldNow ⊤\n    Task.join g\n\n\nmain : Program\nmain = Io.run λ⊤ →\n    Node.printLines [ go 1 ]\n");
+    return out.items;
+}
+
 /// A record of `n` lists, `grow` that pushes onto each field in one update,
 /// and `main` that hands it a new record.
 fn recordOfLists(a: std.mem.Allocator, n: u32) ![]const u8 {
@@ -8202,18 +8220,43 @@ test "ownership v3: a record of 230 lists through 10 calls in a pipe is judged" 
     }
 }
 
+test "ownership v3: what a reader holds is trimmed by the read that makes it, and the walk is judged" {
+    // The adversarial review of #2847. The bytes that a walk holds never
+    // get smaller, and a safe build tests that for each store of a frame
+    // (kernel §9, `Frame.heldGrew`). One store did get shorter: the list of
+    // what the readers of a frame hold is the list that a walk of values
+    // appends to, and that walk removes the repeats of its own atoms at its
+    // end. Here the walk keeps 67 200 bytes at once for the 1 400 lists of
+    // two cells, which is a test of the bound while the list still has the
+    // repeats of `c2`; the next test found it shorter, and the compiler of
+    // the gates stopped. That list counts at the largest length that it has
+    // at a moment of the count now, as the list of atoms does. The program
+    // is judged, as before #2847.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try readerBehindJoins(w.arena.allocator(), 700));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 0: … pending 0, rejected 0` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr[0..@min(r.stderr.len, 800)] });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
 test "ownership v3: a walk that holds many items is judged as before where a read of a location counts one call" {
-    // The adversarial review of #2746. A walk may hold no more items than
-    // its units and 2^20 (kernel §8), tested at each 512th call. Each of the
-    // 600 empty lists of `h` is a root with an entry for each of the 2 000
-    // locations of its type, for one call: 2.4 million items in all. The
-    // read of one location's leaves counts one call for the budget now, not
-    // two, so `h` counts fewer units. The bound of held items still counts
-    // the call that the budget lost (`Frame.heldTick`); else the walk has
-    // less room there, and its test runs at other calls. Both programs are
-    // judged, as before #2746. In the first, the chain is large (230 lists,
-    // 8 calls) and the walk lost half of its units. In the second, the
-    // chain is small and only the calls at which the test runs moved.
+    // The adversarial review of #2746. Before #2847 a walk could hold no
+    // more items than the units that it had counted and 2^20, tested at
+    // each 512th call. Each of the 600 empty lists of `h` is a root with an
+    // entry for each of the 2 000 locations of its type, for one call: 2.4
+    // million items in all. The read of one location's leaves counts one
+    // call for the budget now, not two, so `h` counts fewer units, and with
+    // that bound the walk had less room and its test ran at other calls.
+    // The bound of what a walk holds is 2^28 bytes now, one number for each
+    // walk (kernel §8, *What a walk holds has a bound of its own*): it does
+    // not read the units, and the 600 lists are 14 MB of it. Both programs
+    // are judged, as before #2746. In the first, the chain is large (230
+    // lists, 8 calls) and the walk lost half of its units. In the second,
+    // the chain is small and only the calls at which the old test ran
+    // moved.
     const cases = [_]struct { nw: u32, calls: u32, pad: u32, lists: u32, more: u32, want: []const u8 }{
         .{ .nw = 230, .calls = 8, .pad = 0, .lists = 600, .more = 600, .want = "total 3911: accepted 3911 (fresh 0, call 3680, param 231," },
         .{ .nw = 6, .calls = 3, .pad = 224, .lists = 600, .more = 0, .want = "total 43: accepted 43 (fresh 0, call 36, param 7," },

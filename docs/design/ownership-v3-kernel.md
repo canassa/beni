@@ -2821,14 +2821,11 @@ paths:
   the read to `leavesOwn`. Each of the two counted a call, so each such read cost 64 units. Now `leaves`
   counts a call only where it does the read itself (a closure, a value of no claim). No answer
   changes, and each walk counts at most the units that it counted. **The bound of what a walk holds
-  still counts the call that the budget lost** (`Frame.heldTick`, `Mod.held_extra`): that bound is
-  the units of the walk and 2^20 (*What a walk holds grows no faster than the work it counts*,
-  below), and an item is not always a unit today: a root has an entry for each location of its
-  type, and a new list of a type of 2 000 locations is one call. So a walk that counts fewer units
-  has less room there, and its test, at each 512th call, runs at other moments. The adversarial
-  review of this change made both into programs that were judged and became a limit (600 empty
-  lists of a wide type after the chain). With the count kept, the test of held items runs at the
-  same calls against the same count as before, so each walk that was judged is judged. A record of 250 list fields that
+  does not read the units** (*What a walk holds has a bound of its own*, below; #2847), so a walk
+  that counts fewer units has the same room. Before #2847 that bound was the units that the walk
+  had counted and 2^20, and its test ran at each 512th call: the adversarial review of this change
+  made programs that were judged and became a limit with one call less for each read (600 empty
+  lists of a wide type after the chain). They are a test. A record of 250 list fields that
   goes through ten calls of a function that pushes onto each field (`init n ▷ step ▷ … ▷ step`) made
   15 500 such reads in the walk of the caller, 496 000 of its 2.90 million units, and passed its
   budget of 2.54 million; it needs 2.40 million now and is judged. The same chain with a name for
@@ -3146,21 +3143,66 @@ paths:
   110 MB each. The limits it meets are the pairs of a write and a later read (above), which are
   counted: depth 10 has 2 046 writes, each paired with the reads after it.
 
-  **What a walk holds grows no faster than the work it counts** (`Frame.heldItems`, #2599). Each
-  element of each list and map of the frame (`quiet_parts`: values, the arms and parts of joins and
-  constructions, roots and their entries, atoms, reads, escapes, demands, contexts, memo entries), of
-  the frames it is in and of the frames of the walk that ended, is an **item**. At every 512th call
-  unit of the walk (`Frame.tick`, `held_every`: the test reads each store of each frame of the chain,
-  and at every unit it made a walk of lambdas nested 199 deep ten times slower) the walk holds at most as many items as the units its declaration has counted, and
-  `decl_floor`: an item is at least a unit. Past it the declaration is past its budget, and its limit
-  line says so ("the walk held `N` items …, more than the units of work it counted and 1048576"). A
-  count of lengths, not of bytes, so it is the same on every target and at any `--jobs`. Over the 2 510
-  ownership roots the most a walk holds is 0.21 of what it may (`platforms/browser`'s and
-  `tests/platforms/gpu`'s modules of `Gpu`); depth 8 of the shape above held 100 million items for 11
-  million units. It bounds what a walk holds to within what 512 call units make; a loop that makes items
-  with no call unit between them is bounded only by its own count. A mutation that adds 65 536
-  uncounted items to each join `reroot` makes ends in this limit in 0.4 s at 86 MB. So each builder of a structure that grows
-  with arms, joins, runs or renewals counts what it makes:
+  **What a walk holds has a bound of its own** (`Frame.heldBytes`, `Frame.heldTest`; #2599, #2847). The
+  walk of one declaration holds at most **2²⁸ bytes** (`Check.held_limit`, 256 MB): one number for
+  each walk, whatever the declaration earns. It is not the units that the walk has counted and not
+  its budget, so a change of what a step counts changes no test of this bound, and the budget of
+  work does not read the bytes. Past it the declaration is past its budget, and its limit line says
+  so ("the walk holds more than 268435456 bytes …"). The line names no measured number: that number
+  is the count at the test that found it.
+
+  *What is counted.* Each element of each store that a frame keeps (`quiet_parts`: values, the arms
+  and parts of joins and constructions, roots, their entries and their run facts, kept atoms, reads,
+  escapes, demands, contexts, memo entries), of the frame, of the frames it is in and of the frames
+  of the walk that ended, **at a fixed size for each store** (`Frame.held_sizes`: the bytes of one
+  element in a 64-bit release build, written out). And the frame's list of atoms (48 bytes an atom),
+  at the largest length that it had at a moment when the frame made something that is counted: that
+  list holds the runs of the entries of roots and the atoms of demands, and the atoms of a step
+  while the step runs. The list of what the readers of a frame hold counts the same way: a walk of
+  values appends to it and removes its own repeats at its end. A store that a step empties again
+  (the memo of one walk of values and its two buffers, the memo of flows and its arguments, the
+  list scratch, the roots of cells) counts at its largest length, because its memory stays. And
+  the two columns of the instructions that a frame makes where it asks for the parents of its
+  body's instructions (`ensureParents`; #2769, #2843) count 4 bytes an element: they are as long
+  as the declaration's instructions for each frame that asks. The atoms that the answer of a
+  function parameter was handed (`Answer.base`) are in a list behind the answer, and the sources
+  and the given atoms of each slot of a function's draft (`FnDraft.supply`, `FnDraft.given`; 8 and
+  52 bytes) are in lists behind the draft: the frame counts them by itself. The sizes are written
+  out, and are not what the build of the compiler gives: a pointer is 4 bytes in the playground's
+  build, and a safe build adds a tag to two of the element types, so the count would differ between
+  two builds of one compiler, and a safe build reaches a release build's limits (§9).
+
+  *When it is tested.* The count never gets smaller in a walk, and it is tested when the walk of
+  the declaration ends. So whether a walk is a limit does not depend on the moments of the other
+  tests; they only stop a walk near the bound and not at its end. The bytes are counted where they
+  are made, in a counter of their own (`Mod.held_new`, `Frame.heldNew`): a value with its arms or
+  parts (a value of no arm and no part at each 4 096 of them), a root with its entries, the run
+  facts, the two columns, the atoms of an escape, of a kept read, of the run of a root's entry, of
+  a demand and of what an answer was handed. A source that made no byte counts nothing: the run
+  of an entry of a new root is empty, and the count for each entry of each of 1 000 wide roots
+  cost 6.8 % of that walk. At each 2¹⁶ of them for each frame of the chain
+  (`held_every`), the test reads each store of each frame of the chain. A safe build also checks
+  that no store of a frame counts fewer elements than at the test before (§9).
+
+  *What it is not.* It is not the memory of the process. The frames of a walk allocate in the
+  walk's arena, which frees nothing before the walk ends: each time a list grows, its old buffer
+  stays (#2855). The other lists behind an element (the indexes of a pair of layouts, of a
+  construction's parts, of the cells of a layout) are not counted: each is filled by work that the
+  budget of units counts, so that budget bounds them, and not this one. And a
+  loop that makes other items than the ones above (a read, a memo entry) with nothing
+  counted between them is bounded by its own count of units and by the test at the end of the
+  walk.
+
+  *History.* Before #2847 the bound was the units counted so far and `decl_floor`, with the reason
+  "an item is at least a unit". That is not so: a root has an entry for each location of its type,
+  and its run facts as many, with no unit for either. Each change that lowered the units of a walk
+  took room from it, and each change that removed a call moved the test, which ran at each 512th
+  call. The first form of #2847 bounded the count of items by the declaration's budget and
+  `decl_floor`: a walk of little work and many wide roots then held 34 million items in 1.8 GB.
+  The owner's decision of 2026-12-09: the bytes, and one fixed limit.
+
+  *The units of what grows.* Each builder of a structure that grows with arms, joins, runs or
+  renewals counts what it makes:
   - `joinCells`: each root and arm it joins, and each root it looks up among the keys;
   - `joinVal`: its callers count the arms (a `case`'s arms are evaluated, `projectJoin` is a call and
     its arms, `joinCells` above, the returns of `finish`);
@@ -3373,8 +3415,8 @@ lists in its literals, **a module at most the sum over its declarations and its 
 than 2²⁷, and a build at most the sum over its modules**: linear in the size of the program and of the
 layouts its instructions walk, and at most 2²⁷ for any one module, whatever the shape of its types or the
 number of its declarations, and the same at any `--jobs` (a module's budget and its count depend on its own source
-and the contracts of its imports only). **What a walk holds is bounded the same way** (#2599): at
-most the units its declaration counted and 2²⁰ items, so at most 2²⁵ + 2²⁰ items for one walk.
+and the contracts of its imports only). **What a walk holds has a bound of its own** (#2599, #2847): at
+most 2²⁸ bytes of kept values, roots and atoms for the walk of one declaration, whatever it earns.
 **A unit tracks time** (research report 135): over the 101
 programs of 307 measured (the shapes of research reports 130, 131, 134 and 135, the corpus programs
 nearest their budgets, and every fault folder of the sweeps) that do more than 5 million units, a unit
@@ -3505,6 +3547,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
 | the atoms of an indexed write are in the order of root and entry after `orderByKey` put them so; the order of the atoms of one root and entry is not checked here (the unit test of `orderByKey` compares it with the sort alone) | `Frame.indexWrite` | §8 |
+| no store of a frame counts fewer elements for the bound of what a walk holds than at the test of that bound before, so the bytes of a walk never get smaller; the check counts no work | `Frame.heldGrew` | §8 |
 | two contracts of one arity that a round joins have one set of layouts, or the first has no fact: a join of two others would drop facts the rounds need. A contract of another arity (a local function whose walk found a capture an earlier walk did not) is replaced, and the rounds walk again at the new one | `Contract.join` | §6.9 |
 | each check of this table that counts no work restores every count it could change (the declaration's steps, the module's units, `Loc.Table.units`, the walk's give-up), and builds nothing that a later step reads by key or by index: no entry of the location table (a location, a layout, a projection, a path, a map, a memo's answer; `Loc.Table.no_fill`), no place, and no node, root or memo entry of the frame: each list and map of `Frame.quiet_parts` keeps its length (an answer a check could write into a slot made before it is not compared; no check reaches one today). A walk of leaves inside such a check tags no atom with the context of a join's arm, so it builds no meeting of two arms (`meet`, an entry of `Frame.ctxs`); no check reads an atom's context. Nor does it keep a closure's atoms for the reads after `finish` (`Frame.whole_at`). A check that reads again what a step read walks it by that step's route: `Frame.checkMadeEscaped` reads a join arm by arm, each at its own place, as the escape it checks did (`Frame.madeLeaves`). Before, it read the join whole, at the join's place: where a `Js.Value` was made in two `if`s in a row it built the meeting of their arms, and where an arm was a list (`if c then Js.from [ x ] else Js.null`) a map of the two layouts, and safe builds panicked (`run/JsJoinAtVar`, `run/JsJoinOfList`; master's `browser-inline` code reaches the first in every build). A later lookup of an entry a check built would be free in the safe build and counted in a release build, so the two would read the budget differently. So a safe build reaches a release build's verdicts, limits included; a check that would build such an entry panics | `Check.Mod.quiet`, `Frame.quiet`, `Loc.Table.building` | §8 |
 
