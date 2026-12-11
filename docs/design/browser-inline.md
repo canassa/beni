@@ -724,7 +724,7 @@ beni over `Js` in `Inline.beni`:
     Its URL and `on…` rules are the checker's and §10.5's, unchanged.
   What stays a limit of the compiler, class 1 at the element: a class or style list held as a
   value on a page that prerenders (the string form would have to give the list's classes and the
-  CSS parser's serialisation; `build/bad/prerender/ClassListValue/`, beside `StyleList/`), and a
+  CSS parser's serialisation; `build/bad/prerender/ClassListValue/`, `StyleListValue/`, beside `StyleList/`), and a
   `Bool` or `Maybe String` escape whose value changes (`AttributeChanges/`'s row).
   `ClassListValue/`, `StyleListValue/` and `ClassListNames/` build and are withdrawn into the
   page `browser/inline/ListsHeldAsValues`, built on `browser-tea` too with the same transcript;
@@ -1536,7 +1536,10 @@ no bucket a key's pass reaches, so a control a block or an arm shows there was n
 back, a constant one or one whose value its call's constant arguments give. Every handler now
 sets such a hole's blocks, or such a region's shown arm, again after its pass with what they
 show (the runtime's `valueKept` and `armKept` keep it, `valueAgain` and `armAgain` show it
-again): nothing they show is evaluated again, so a `Debug.log` in it runs once, as before. Pages: the ported `FileInputLiteral`, `StatefulNested`,
+again): nothing they show is evaluated again, so a `Debug.log` in it runs once, as before. This
+bucket is passed by every handler, not by the keys that reach the control alone, as a constant
+control's write is: a block's kinds, and so its controls, are not known when the page is built;
+each pass of it writes nothing where the controls already show their values. Pages: the ported `FileInputLiteral`, `StatefulNested`,
 `StatefulNestedDom`, `SkippedMarkupLive`, `TargetValueNoValue`, and
 `browser/inline/ConstantControls`, built on `browser-tea` too with the same page but for form.
 
