@@ -1,0 +1,40 @@
+-- load
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <button id="other">"other"</button>
+    <p id="count">"0"</p>
+    <p id="got">"0"</p>
+    <p id="o">"0"</p>
+  </main>
+</body>
+-- click #go
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <button id="other">"other"</button>
+    <p id="count">"1"</p>
+    <p id="got">"100"</p>
+    <p id="o">"0"</p>
+  </main>
+</body>
+-- click #other
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <button id="other">"other"</button>
+    <p id="count">"1"</p>
+    <p id="got">"100"</p>
+    <p id="o">"1"</p>
+  </main>
+</body>
+-- click #go
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <button id="other">"other"</button>
+    <p id="count">"2"</p>
+    <p id="got">"101"</p>
+    <p id="o">"1"</p>
+  </main>
+</body>

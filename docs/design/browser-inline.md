@@ -906,7 +906,11 @@ beni over `Js` in `Inline.beni`:
     have any effect, which was evaluated in every entry unrefused before and is now refused, with
     one class-1 text for both (`build/bad/inline/BranchViewLetEffect`); and, at the `view`, such a `let`
     beside another module's markup at the mount, whose factory enters the `view` before the first
-    pass. Pages: `browser/dom/LetInMarkup`, moved as `browser/inline/LetInMarkupDom` with
+    pass. A `view` whose markup is computed when the page runs (*A markup value at run time*:
+    a branch with an arm computed at run time) has one entry that enters it and gets no slot; a
+    statement there would be a second entry, and is refused, class 1, at the `view`
+    (`build/bad/inline/ValueViewStatement`; it crashed the compiler before, with pure `let`s too).
+    Pages: `browser/dom/LetInMarkup`, moved as `browser/inline/LetInMarkupDom` with
     `browser`'s transcript, unchanged; `browser/inline/BranchViewLetOnce`, a
     `Debug.log` `let` read by a statement and by the branch, checked against `browser-tea`'s
     transcript of the same source, whose extra lines are the renders that write nothing it reads.

@@ -3498,7 +3498,9 @@ fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Ins
     // as `update` is: its summary, made before any call, holds the command
     // it builds from a parameter as `Fresh`, which the command reader cannot
     // read (write-sets.md, amended 2026-12-11).
-    if (a.in.effects != null and a.isOwn(m)) {
+    // A recursive call of one walked so keeps the summary, whose fixpoint
+    // holds the command it is handed (`direct` would make it `Fresh`).
+    if (a.in.effects != null and a.isOwn(m) and std.mem.indexOfScalar(u64, a.active.items, directKey(m, d)) == null) {
         for (args) |x| if (a.holdsCommand(x, 4)) return a.direct(m, d, args, g);
     }
     const s = try a.summary(m, d);

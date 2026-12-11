@@ -2652,7 +2652,10 @@ in a key and every function of the program is in the `view`, never through its s
 command it builds is then built from the command it was handed, and read as any other. It is
 the same analysis the summary approximates — a summary over-approximates its walk with the
 arguments (§5.3) — so nothing is lost, and the walk's recursion and depth guards are the
-summary's (`active`, D). Functions handed no command keep their summaries, so every program
+summary's (`active`, D); a recursive call of a function so walked keeps its summary, whose
+fixpoint holds the command its parameter is handed (`direct` would make it `Fresh`; the review of
+this slice, `browser/inline/CommandThroughRecursion`).
+Functions handed no command keep their summaries, so every program
 whose commands were read before is read the same, and its write sets are the same. Pages:
 `browser/inline/CommandThroughHelper` (a page's `init` and `update` whose commands go through
 such a helper, each mapped, checked against `browser-tea`'s transcript of the same source).

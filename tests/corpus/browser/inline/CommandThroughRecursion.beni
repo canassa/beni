@@ -1,0 +1,65 @@
+-- A recursive function of the program handed a command (write-sets.md,
+-- amended 2026-12-11, *a function of the program handed a command*): the
+-- first call is walked with its arguments, and the recursive one keeps the
+-- summary, whose fixpoint holds the command it is handed, so `update`'s
+-- command is read. Walking the recursive call too made it `Fresh`, and the
+-- program was refused (the review of slice A11). Checked against
+-- `browser-tea`'s transcript of the same source.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type Msg
+    = Go
+    | Got Int
+    | Other
+
+
+type alias Model =
+    count : Int
+    got : Int
+    other : Int
+
+
+retry : Int, Model, Cmd Msg → Model × Cmd Msg
+retry k model cmd =
+    if k <= 0 then
+        ( { model | count = model.count + 1 }, cmd )
+    else
+        retry (k - 1) model cmd
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            retry 2 model (Cmd.task (λ⊤ → model.count + 100) Got)
+
+        Got n →
+            ( { model | got = n }, Cmd.none )
+
+        Other →
+            ( { model | other = model.other + 1 }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+        <button id="other" onClick={Other}>other</button>
+        <p id="count">{model.count}</p>
+        <p id="got">{model.got}</p>
+        <p id="o">{model.other}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { count = 0, got = 0, other = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
