@@ -1264,6 +1264,13 @@ A handler is the arm of its key, called directly with the key's fields: no messa
 no dispatcher. The program module's own `update` is written in place, its top-level `case`'s arm
 for the key's constructor taken (`programArm`); another module's arm is a piece (§8.4).
 
+*Amended 2026-12-10 (#2860), the owner's decision:* a listener does not call the handler of an
+element whose `disabled` property is true when the event reaches it, nor its declared
+`preventDefault` or `stopPropagation` (`boundary.md` §9.8.20 (d), amended the same day). The test
+is the listener's first statement: in the runtime's `on`, `onArm`, `onTaken` and `onArmTaken`, and
+written in place in a listener that declares `preventDefault` or `stopPropagation`
+(`browser/inline/PointerNestedDom`, `PointerButtonsDom`, `DisabledHandlers`).
+
 **The write pass** (D3, the owner, synchronous): at the end of the handler, inside the guard, the
 binding functions of the page whose groups the key's writes reach (`programCalls`, or for a tail
 `programCallsAt`, §8.5), each once — deduplicated when the program is built, not at run time — in
