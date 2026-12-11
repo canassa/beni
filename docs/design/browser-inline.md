@@ -409,6 +409,8 @@ remain in force. `raw`, style attributes carrying `styles`, and actual
 no grammar, vocabulary, runtime escape or alternative class semantics.
 *Amended 2026-12-10 (#2789):* the SVG and MathML refusal is lifted (§8.2, *SVG and MathML*); a
 scalar `class` on an SVG element is the same `setAttribute` binding, never `className`.
+*Amended 2026-12-11 (#2793):* `raw` compiles (§8.2, *raw HTML*), and so do templates under
+Trusted Types (§8.2, *templates under Trusted Types*).
 
 ## 6. The release ledger (`plans/direct-rewrite.md` §8, as the owner decided for S0)
 
@@ -678,7 +680,8 @@ beni over `Js` in `Inline.beni`:
     value it last wrote, skips the longhand and loses it. Both are pinned with the difference
     listed (`browser/inline/ClassListEagerArm`, `StyleShorthand`). A class name in the string
     form is escaped as a baked one is.
-  Raw HTML stays a limit of the compiler. Pages: `browser/inline/ClassList`, `StyleList`,
+  Raw HTML stays a limit of the compiler (*amended 2026-12-11:* it compiles, *raw HTML* at the
+  end of this section). Pages: `browser/inline/ClassList`, `StyleList`,
   `AttributeNoProperty`, `ListsInRows`, each also built on `browser-tea` as its oracle;
   `emit/release/inline/ListsInPlace`. The vocabulary of `html` declares no attribute of a
   `Float`, so that branch of an attribute that is no property is reached by no page.
@@ -1450,6 +1453,112 @@ A page without SVG or MathML does not move a byte: `foreignTemplate` and `foreig
 only on a page that parses such a template, and no `emit/` golden moved. Pages:
 `browser/inline/SvgShapes`, `SvgRows` (copied from `browser/tea/`), `MathMarkup`;
 `emit/release/inline/SvgTemplates` pins the shapes.
+
+*Amended 2026-12-11 (#2793, slice A8 of `plans/966-port.md`): **raw HTML**.* Elm has no raw HTML;
+beni's `raw` attribute (`html`'s `innerHTML`; `language.md` §11) writes its value into the page as
+the element's content, parsed as markup, unescaped, as `browser` writes it (`backend.md` §15.3,
+the runtime's `rawHtml`). It was a limit of the compiler here (class 1). It compiles, with
+`browser`'s meaning and its guarantee, no more and no less:
+
+- **A binding of its own.** The attribute is one write, the runtime's `rawHtml(node, value)`: it
+  sets `innerHTML` to the value, a `String` or a number as `String(value)` writes it, when the
+  value differs from the one this binding last wrote, which it keeps on the node (`$h`). It is
+  compared with that value and never with the DOM, whose serialisation of parsed markup is not the
+  text the program gave. Comparing two strings is comparing values, so rule 8 is kept: no write
+  is skipped because a value the program can write is the same object. It is written in the
+  attribute's group (the write-set pass's one hole), at the page's level, in a `For`'s row, an arm
+  and a block alike; in a row, an arm and a block every `set` runs it, and the kept value makes
+  each `set` after the first write nothing while the value is the same.
+- **A constant is written once.** A constant value reads nothing: the first pass writes it (a
+  row's, an arm's or a block's first `set`), and nothing writes it again, so the markup it made —
+  an `<input>` the user typed in — stays, even when it stands between two attributes of its element
+  that change (`browser/inline/RawConstantOnce`, `browser/dom/ConstantWriteOnce`'s claim; that page
+  itself waits for a binding of the top element of another module's markup, #2924). A number
+  constant is written as the number, so `innerHTML` holds the text `String` gives it
+  (`browser/inline/NumberConstants`).
+- **The content is not the unit's.** The value is written after the unit's elements are found
+  (`E[n]`, a row's table) and its comments and texts made, so the elements the markup makes are not
+  numbered, and nothing of the lowering refers to them: they carry no listener, no binding and no
+  row. The element holds no other children: one written with children and a `raw` attribute is
+  `markup_restructured` at the element, the content written in it being replaced, as on `browser`
+  (`build/bad/inline/RawWithChildren`).
+- **In the root package it is the warning `raw_markup_attribute`**, as everywhere (the checker's,
+  unchanged): only markup the program built itself is safe to give it. A platform package writes
+  it without the warning (`browser/inline/RawHtml`).
+- **What stays a limit** (class 1, at the element): a `raw` attribute on a page that prerenders.
+  The string form would write the markup into the page, and the takeover's element table
+  (`prerender.md` §6.2) would meet elements the program does not make
+  (`build/bad/prerender/RawHtml`).
+- **Under Trusted Types it is refused**, below.
+
+`raw` ships only on a page that writes one; no `emit/` golden moved.
+
+*Amended 2026-12-11 (#2793, slice A8 of `plans/966-port.md`): **templates under Trusted
+Types**.* `browser-inline` declares `Lowering.trusted_types` (`boundary.md` §9.4.7, amended the
+same day): a build whose project says `"trustedTypes": true` (`frontend.md` §10.1) writes no
+HTML-parsing sink into the page, the guarantee `browser`'s `dom` lowering gives (#2208;
+`backend.md` §15.3, *Templates under Trusted Types*), with the same rules:
+
+- **Nothing is parsed.** Every string the lowering would hand the HTML parser is handed as the
+  nodes the parser makes of it, `backend.md` §15.3's descriptor: a string is a text node, `0` an
+  empty comment, `[name, attributes, …children]` an element, its attributes `0` or a flat list
+  `[name, value, …]` in written order. That is the page's string (the mount, a `view` of several
+  top-level nodes, the takeover's fresh mount and the hidden arms it makes), a piece's string, and
+  every template parsed alone: a `For`'s row, a region's or a `Show`'s arm, a markup value's kind,
+  a unit of several nodes. The descriptor is made from the lowering's own tree of the markup, the
+  one the string is written from, so it is the tree the parser would make: adjacent texts are one
+  node, references are decoded, an empty text is no node, a newline that begins the text of a
+  `pre`, a `listing` or a `textarea` is dropped as the parser drops it, and an attribute the
+  parser puts in a namespace on an SVG or MathML element (`xlink:href`, the table *SVG and MathML*
+  names) is `[namespace, name]` in place of its name. A piece's export is its one node's
+  descriptor, and the page's descriptor holds it where the string held its mark.
+- **The runtime builds it** by DOM calls — `createElement`, `createElementNS`, `setAttribute`,
+  `setAttributeNS`, `createTextNode`, `createComment` — with the parser's namespaces: `svg` opens
+  SVG's and `math` MathML's, and a child of `foreignObject`, `desc` or `title` in SVG, or of `mi`,
+  `mo`, `mn`, `ms` or `mtext` in MathML, is HTML again. `built(desc, ns)` makes a fragment of the
+  nodes in namespace `ns` (null: HTML's; a template written inside an `<svg>` or a `<math>` is built
+  in that namespace, with no wrapper); `builtNode(desc, ns)` is its first node, where
+  `forTemplate` and `foreignTemplate` would parse; `builtClone(holder)` and
+  `builtFragmentClone(holder)` are `valueClone`'s and `fragmentClone`'s steps over a block kind's
+  descriptor; the mount appends `built(desc, null)` where it called `insertAdjacentHTML`; and
+  `takeBuilt(at, desc, arms, tags)` is `take` with the unit built where `take` parses it. From
+  then on every clone, walk, path and binding is the one an ordinary build runs.
+- **What would still be a sink is refused when it is built**, `trusted_types_sink` at the markup,
+  from the lowering (`boundary.md` §9.4.7), with the `dom` lowering's texts: a `raw` attribute (it
+  writes `innerHTML`), `srcdoc` (a `TrustedHTML` sink) and a `<script>` element in any namespace (its
+  content and its URL are sinks; `html` declares none, so a program meets `unknown_element` first,
+  but a platform's vocabulary may declare one). And one the `dom` lowering does not name: an
+  attribute whose name begins with `on`, which a vocabulary with an attribute of any name may let a
+  program write, is an event handler's content attribute, a `TrustedScript` sink
+  (`build/bad/inline/TrustedTypesEventAttribute`). None takes a trusted value instead, and no policy
+  is created, so the page's CSP may say `trusted-types 'none'`; a page that opens workers names
+  the one policy it gives `Browser.Worker` (`workers.md` §6).
+
+**Cost.** A build without the key writes what it wrote before: the choice is made per template
+when the program is built, and the builder ships only in a build with the key. The one change to
+such a build is `take`, which now hands its unit's string to the step that makes the nodes
+(`emit/release/prerender/HydratingMount`). A build with the key ships the builder, the same DOM
+calls as `browser`'s `Rt.built` (233 B of brotli measured there), and a descriptor a little larger
+than the HTML it replaces; the first build of a template is no slower than its parse and a clone
+is the same `cloneNode` (`backend.md` §15.3's measurements, which this builder repeats). Pages:
+`browser/inline/TrustedTypesShapes` (a page that puts itself under
+`require-trusted-types-for 'script'; trusted-types 'none'` and renders every shape: text and
+attribute references, a textarea, a custom element, SVG alone and among other nodes, a drawing
+with a `foreignObject` and an `xlink:href`, a table), `WorkerPolicyMarkupPage` (a page that opens a
+worker under the owned policy `beni-workers`, Chrome only), `browser/prerender/TrustedTypesHiddenArm`
+and `TrustedTypesTampered` (the takeover, a hidden arm made and a page mounted fresh), and the refusals `build/bad/inline/TrustedTypesRaw`,
+`TrustedTypesScript`, `TrustedTypesScriptElement`, `TrustedTypesSrcdoc`,
+`TrustedTypesEventAttribute`; `emit/release/inline/TrustedTypesTemplates` pins the shapes and that
+no `innerHTML` or `insertAdjacentHTML` is written.
+
+*Amended 2026-12-11 (#2793): a constant text in a `textarea` or a `title`.* The content of an
+element whose content the parser reads as text was a limit of the compiler (class 1). Where the
+parser reads it as escapable text — a `textarea`, an HTML `title` — and the content is constant
+text, it compiles: the text `escapeText` writes is read back as the text there, since references
+decode and no tag opens, so it is in the markup as any constant text is. A `textarea`'s text is
+its default value, as the parser makes it. A hole, an element or a `For` in such an element, and
+any content of a raw text element (`style`, `xmp`, …), stay limits of the compiler. Page:
+`browser/inline/TrustedTypesShapes`, whose `textarea` holds `a &lt; b`.
 
 ### 8.3 Handlers and the write pass
 
@@ -2850,6 +2959,13 @@ prerenders, in one row of class 1 at the element (`build/bad/prerender/ClassList
 `ClassListValue/`, `StyleListValue/` and `ClassListNames/` compile and are withdrawn. The class-1
 texts *a constant value of a control* and *an escape attribute* are withdrawn; *a constant value of
 a control in another module's markup* (a piece, §8.4) is added, class 1, at the element.
+
+*Amended 2026-12-11 (§8.2, *raw HTML*, #2793):* the row *an attribute written as raw HTML* now
+holds only on a page that prerenders, class 1 at the element (`build/bad/prerender/RawHtml/`);
+`build/bad/inline/RawHtml/` compiles and is withdrawn into `browser/inline/RawHtml`. An element
+written with a `raw` attribute and children is `markup_restructured` (`RawWithChildren/`). Under
+Trusted Types, a `raw` attribute, `srcdoc`, a `<script>` and an attribute whose name begins with
+`on` are `trusted_types_sink` (§8.2, *templates under Trusted Types*).
 
 *Amended 2026-11-24 (§8.2, *A text hole*, #2650):* the row *a text hole beside an element* is
 withdrawn: such an element is compiled, each text a node of its own. Its class-1 rows in its place,
