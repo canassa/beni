@@ -202,6 +202,8 @@ fn attribute(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, it: m.Item) m
         .entries => blk: {
             class = if (it.class == .class_list) 3 else 4;
             var pairs: std.ArrayList(m.Expr) = .empty;
+            // The checker types a class entry `String × Bool` and a style entry
+            // `String × String` (§11.19): a constant is a `Bool` or a string.
             for (tree.entriesOf(it.value.entries)) |entry| {
                 const v = switch (entry.value.kind) {
                     .constant => switch (entry.value.constant.kind) {
@@ -246,7 +248,9 @@ fn event(cx: *m.Context, tree: *const m.Tree, it: m.Item, item: u32) m.Error!m.E
 }
 
 /// A quoted attribute name, the untyped escape (language.md §11.5): a plain
-/// attribute with a `String` value, made safe when it is a URL.
+/// attribute with a `String` value, made safe when it is a URL. The checker
+/// types its value `String` (§11.5), so a constant is a string or the number
+/// a literal wrote and no other kind reaches here.
 fn escape(cx: *m.Context, tree: *const m.Tree, it: m.Item) m.Error!m.Expr {
     const value: m.Expr = switch (it.value.kind) {
         .constant => switch (it.value.constant.kind) {
