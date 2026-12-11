@@ -48,6 +48,7 @@ module Inline
   value arrived : Url → ⊤  -- impure
   value busy : ⊤ → Bool  -- impure
   value caught : V → ⊤  -- impure
+  value classes : V, V → ⊤  -- impure
   value commands : Cmd V, V → ⊤  -- impure
   value decoded : Schema e d, V → V  -- impure
   value deliver : V → ⊤  -- impure
@@ -93,6 +94,7 @@ module Inline
   value part : V → V  -- impure
   value pass : V → ⊤  -- impure
   value passes : V → ⊤  -- impure
+  value prefixed : V, V, V → ⊤  -- impure
   value prop : V, V, V → ⊤  -- impure
   value region : V, V, V → V  -- impure
   value root : V → V  -- impure
@@ -109,6 +111,7 @@ module Inline
   value stop : ⊤ → ⊤  -- impure
   value stopped : ⊤ → Bool  -- impure
   value style : V, V, V → ⊤  -- impure
+  value styles : V, V → ⊤  -- impure
   value subscribe : (⊤ → a) → a  -- impure
   value take : V, V, V, V → V  -- impure
   value text : V, V → ⊤  -- impure

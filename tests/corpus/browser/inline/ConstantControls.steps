@@ -1,0 +1,15 @@
+element "root"
+# Typed into: the key writes `typed`, and the input shows its constant again.
+input [data-role=text] "edited"
+# Clicked: the box is checked again.
+click [data-role=box]
+# Chosen by the user: the select shows "b" again.
+input [data-role=pick] "a"
+# An option comes; the select still shows "b".
+click [data-role=more]
+# A row's box, clicked: unchecked again.
+click [data-role=row-c]
+# The arm's input, typed into, then the arm hidden and shown again.
+input [data-role=arm] "x"
+click [data-role=flip]
+click [data-role=flip]

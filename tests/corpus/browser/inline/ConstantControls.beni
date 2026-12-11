@@ -1,0 +1,86 @@
+-- Constant values of controls (docs/design/browser-inline.md §8.3, amended
+-- 2026-12-11, #2791): each is a binding, never markup, so a form's reset
+-- would not find it as the default, and the handler of each key the
+-- control's own events reach writes it back after its pass, whatever the
+-- key writes. A text input the user types into, a checkbox the user clicks,
+-- a `select` whose options a `For` makes, a checkbox in a `For`'s row, and
+-- an input in a branch arm each show their constant again after the edit.
+-- Built on `browser-tea` too, which gives the same transcript.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    typed : Int
+    clicks : Int
+    options : List String
+    open : Bool
+
+
+type Msg
+    = Typed String
+    | Clicked
+    | Picked String
+    | More
+    | Flip
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Typed s →
+            { model | typed = String.length s }
+
+        Clicked →
+            { model | clicks = model.clicks + 1 }
+
+        Picked _ →
+            model
+
+        More →
+            { model | options = List.push model.options "c" }
+
+        Flip →
+            { model | open = not model.open }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p data-role="out">{model.typed} {model.clicks}</p>
+        <input data-role="text" value="fixed" onInput={Typed} />
+        <input data-role="box" type="checkbox" checked={True} onClick={Clicked} />
+        <select data-role="pick" value="b" onInput={Picked}>
+            <For each={model.options} keyed={identity}>{λo → <option value={o}>{o}</option>}</For>
+        </select>
+        <ul>
+            <For each={model.options} keyed={identity}>
+                {λo →
+                    <li>
+                        <input
+                            type="checkbox"
+                            data-role="row-${o}"
+                            checked={False}
+                            onClick={Clicked}
+                        />
+                    </li>
+                }
+            </For>
+        </ul>
+        {if model.open then <input data-role="arm" value="arm" onInput={Typed} /> else <span />}
+        <button data-role="more" onClick={More}>more</button>
+        <button data-role="flip" onClick={Flip}>flip</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox
+            { init = λ⊤ → { typed = 0, clicks = 0, options = [ "a", "b" ], open = True }
+            , update = update
+            , view = view
+            }
+        )
+        "root"
