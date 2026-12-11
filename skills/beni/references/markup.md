@@ -230,12 +230,8 @@ is an instance, and its messages reach its own `update`. Several nodes, `<>…</
 element does, but not on a page that prerenders. Still compiler limitations: a `Show`, a
 component, or a `For` with a fallback, a branch row or in a row, in markup held as a value; a markup
 `let` passed to a helper; a helper argument with an effect that several binding functions read; a
-class or style list held as a value, or with an empty, repeated or spaced name, on a page that
-prerenders; a constant `value` or `checked` in another module's markup that is not a component.
-Markup held in the model is shown as any other value. A class or style list held as a value
-(`class={model.classes}`) makes the element show exactly what the list says. A constant `value` or
-`checked` of a control (`<select value="b">`) is held: after the user edits the control, a message
-from its own events puts the constant back.
+class or style list held as a value, on a page that prerenders; a constant `value` or `checked` in
+another module's markup that is not a component. Markup held in the model is an ordinary value.
 
 Keep the program as it is and report the limitation. Do not change its evaluation to make it
 compile. Only arm values that are proved pure and total are evaluated before their arm is shown.
