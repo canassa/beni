@@ -112,7 +112,9 @@ gives; Elm's `--` and nested `{- -}`; JavaScript's and TypeScript's `//` and `/*
 `<!-- -->`; OCaml's nested `(* *)`; each outside string literals), then trailing whitespace and
 blank lines. For every JavaScript and TypeScript file the script checks the result: TypeScript's
 own transpile, with comments removed, gives the same code from the stripped text as from the
-original. Indentation stays: it is syntax in beni and Elm, and a model writes it. The
+original, and the stripped text transpiles the same with comments kept, so none is left. A
+failure stops the run; it cannot miscount silently. Comments inside Vue and Svelte markup and
+Elm and OCaml files are not checked this way. Indentation stays: it is syntax in beni and Elm, and a model writes it. The
 as-written count is reported too. The exact texts counted are written to `<cache>/counted/`.
 
 ### 2.4 Tokenizers
