@@ -141,7 +141,7 @@ pub concurrent : Concurrency, Definition config state call reply error event
 
 -- pure
 pub concurrency : Int → Result ConfigError Concurrency
-pub options : Options
+pub options : ⊤ → Options  -- a function since 2026-12-10 (see below)
 -- suspends; argument 1 is the generic entry edge, config is serialized.
 pub open : Scope, Program config state (Protocol call reply streamRequest error event chunk), config, Options
     → Result (OpenError error) (Handle (Protocol call reply streamRequest error event chunk))
@@ -198,6 +198,15 @@ and `PolicyError`'s `NotTrustedScriptUrl` are withdrawn from the built surface: 
 the compiled entry's URL, so nothing consumed them. They return with `openExternal` below, the first
 operation that takes a `ScriptUrl` (`workers.md` §6). `policyName`, `policy` and `Options.policy`
 stay; an owned policy in the options is used before any default policy is looked at.
+
+*Amended 2026-12-10 (#2794, slice A9 of `plans/966-port.md`).* `options` is a function,
+`pub options : ⊤ → Options`, called `Worker.options ⊤`: a fresh record at each call. On
+`browser-inline` a record is written in place, so a top-level record that programs update,
+`{ Worker.options | queuedEvents = 8 }`, would change the one value every part of the program
+shares; the checker refuses that (`top_level_record_changed`), and the decided fix is a function
+(`language.md`, the record codes; `ownership-checker.md`'s `Schema.defaultOptions`). `open` never
+writes the options it is handed: the peer keeps a record of its own. `SharedWorker.options` (§2)
+takes the same form when it is built.
 
 `options` supplies name empty, same-origin credentials, 30 s ready deadline,
 5 s cleanup observation, 5 s heartbeat, 30 s lease, 64 queued requests,
