@@ -17122,8 +17122,6 @@ pub const Lowerer = struct {
         return null;
     }
 
-    /// The message key `key`'s handler was given, as a value: its one
-    /// constructor applied to the parameters, or the one parameter.
     /// Key `key`'s message made again from its leaf's fields `fields`: the
     /// leaf constructor applied to them, then each constructor of the
     /// leaf's access around it, outermost last — or null when a step is a
@@ -17159,6 +17157,8 @@ pub const Lowerer = struct {
         return value;
     }
 
+    /// The message key `key`'s handler was given, as a value: its one
+    /// constructor applied to the parameters, or the one parameter.
     fn keyMessage(l: *Lowerer, key: u32, params: []const Node.Index, p: u32) !Node.Index {
         const steps = l.directSteps(key);
         if (steps.len == 1 and steps[0].named) {
