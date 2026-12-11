@@ -63,16 +63,22 @@ const tokenizers = [
   { name: "llama3", count: (s) => llama.encode(s, { add_special_tokens: false }).length },
 ];
 const claudeKey = process.env.ANTHROPIC_API_KEY;
-const claudeModel = "claude-sonnet-4-5";
+// A current model: Claude's tokenizer changed with Opus 4.7, and every later model uses the new one.
+const claudeModel = process.env.CLAUDE_TOKENS_MODEL ?? "claude-opus-5-5";
 if (claudeKey) {
   // count_tokens prices a whole message, so a fixed envelope is subtracted: the
   // count of the same request with an empty-ish text ("x"), plus that text's one token.
-  const raw = async (text) => {
+  const raw = async (text, tries = 0) => {
     const r = await fetch("https://api.anthropic.com/v1/messages/count_tokens", {
       method: "POST",
       headers: { "x-api-key": claudeKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: claudeModel, messages: [{ role: "user", content: text }] }),
     });
+    if (r.status === 429 && tries < 6) {
+      // Rate limited: wait as long as the API asks, then try again.
+      await new Promise((ok) => setTimeout(ok, 1000 * Number(r.headers.get("retry-after") ?? 2 ** tries)));
+      return raw(text, tries + 1);
+    }
     if (!r.ok) throw new Error(`count_tokens: HTTP ${r.status}`);
     return (await r.json()).input_tokens;
   };
@@ -129,6 +135,11 @@ async function loadFile(subject, f) {
     if (!m) throw new Error(`${spec.path}: extract matched nothing`);
     text = m[0] + "\n";
   }
+  for (const o of spec.omit ?? []) {
+    const re = new RegExp(o, "g");
+    if (!re.test(text)) throw new Error(`${spec.path}: omit matched nothing: ${o}`);
+    text = text.replace(re, "");
+  }
   const file = { path: spec.path, kind: spec.as ?? langOf(spec.path), text };
   if (file.kind === "beni") file.tokens = beniTokens(join(repo, spec.path));
   return file;
@@ -141,14 +152,27 @@ async function loadFile(subject, f) {
 // whitespace and blank lines removed. Indentation stays: it is syntax in beni
 // and Elm, and a model writes it.
 
-function stripC(src, { jsx = false } = {}) {
-  // JavaScript and TypeScript: // and /* */ outside '…', "…" and `…`.
+function stripC(src) {
+  // JavaScript and TypeScript: // and /* */ outside '…', "…", `…` and a
+  // regular expression literal. `checkStripped` checks the result.
   let out = "";
   let i = 0;
   while (i < src.length) {
     const c = src[i];
     const d = src[i + 1];
-    if (c === "/" && d === "/") {
+    if (c === "/" && d !== "/" && d !== "*" && /(^|[(,=:[!&|?{};]|\breturn)\s*$/.test(out.slice(-12))) {
+      // A `/` where an operand starts opens a regular expression.
+      let j = i + 1;
+      let cls = false;
+      while (j < src.length && src[j] !== "\n" && (cls || src[j] !== "/")) {
+        if (src[j] === "\\") j++;
+        else if (src[j] === "[") cls = true;
+        else if (src[j] === "]") cls = false;
+        j++;
+      }
+      out += src.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === "/" && d === "/") {
       while (i < src.length && src[i] !== "\n") i++;
     } else if (c === "/" && d === "*") {
       const end = src.indexOf("*/", i + 2);
@@ -258,7 +282,7 @@ function codeOnly(file) {
   switch (file.kind) {
     case "beni": s = stripBeni(s, file.tokens.comments); break;
     case "elm": s = stripElm(s); break;
-    case "js": case "ts": s = stripC(s); break;
+    case "js": case "ts": s = stripC(s); checkStripped(file.text, s, file.path); break;
     case "sfc": s = stripSfc(s); break;
     case "html": s = stripHtml(s).replace(/(<script[^>]*>)([\s\S]*?)(<\/script>)/g, (_, a, b, c) => a + stripC(b) + c); break;
     case "ocaml": s = stripOcaml(s); break;
@@ -405,8 +429,10 @@ function sameBuild(label, u, a) {
 // does. Inference makes most of them optional: delete every top-level
 // annotation (`[pub] name : T` at column 1, up to the definition), then put
 // back, one round at a time, each one whose declaration `beni check` reports
-// an error in, until the app checks. What is left is the fewest annotations
-// this procedure finds, not a proven minimum. A `pub` moves to the definition.
+// an error in, until the app checks; then delete each kept one alone again
+// and leave it out if the app still checks. What is left is the fewest
+// annotations this procedure finds, not a proven minimum. A `pub` moves to
+// the definition.
 
 function topAnnotations(tokens) {
   const out = [];
@@ -445,45 +471,65 @@ function dropAnnotations(text, anns, keep) {
 function fewestAnnotations(app, files, original) {
   const anns = files.map((f) => topAnnotations(f.tokens));
   const keep = files.map(() => new Set());
-  for (let round = 0; round < 50; round++) {
-    const variants = files.map((f, i) => ({ ...f, ...dropAnnotations(f.text, anns[i], keep[i]), keptBefore: new Set(keep[i]) }));
+  // One try: the files with every annotation not in `keep` deleted; `check`,
+  // then `build`, which also asks `main` for its annotation.
+  const attempt = () => {
+    const variants = files.map((f, i) => ({ ...f, ...dropAnnotations(f.text, anns[i], keep[i]) }));
     const t = writeTwin(app, "fewest-annotations", variants);
-    // `check`, then `build`, which also asks `main` for its annotation.
     let r = run(["check", "--no-cache", "--diagnostics=json", ...t.check], t.cwd);
     if (r.status === 0) r = run(["build", "--no-cache", "--no-source-maps", "--out=out", "--diagnostics=json", ...t.build], t.cwd);
-    if (r.status === 0) {
-      // The two builds' modules, with generated names (`M$p656`, numbered by
-      // syntax node) renumbered in order of appearance, since deleted lines
-      // shift those numbers.
-      checkAndBuild(original, app);
-      checkAndBuild(t, `${app} fewest annotations`);
-      const renumber = (s) => {
-        const m = new Map();
-        return s.replace(/\$([a-z])(\d+)\b/g, (x, a) => (m.has(x) ? m.get(x) : (m.set(x, `$${a}#${m.size}`), m.get(x))));
-      };
-      const modules = readdirSync(join(original.cwd, "out")).filter((f) => f.endsWith(".mjs") && !f.startsWith("_"));
-      const differ = modules.filter((f) => renumber(readFileSync(join(original.cwd, "out", f), "utf8")) !== renumber(readFileSync(join(t.cwd, "out", f), "utf8")));
-      const total = anns.reduce((n, a) => n + a.length, 0);
-      const kept = keep.reduce((n, k) => n + k.size, 0);
-      for (const v of variants) delete v.map, delete v.keptBefore;
-      return {
-        files: variants.map((v) => ({ ...v, tokens: beniTokens(join(t.root, v.path)) })),
-        annotations: { total, kept, modules: modules.length, modulesDiffer: differ },
-        note: `${total - kept} of ${total} top-level annotations deleted, ${kept} kept because check or build needs them; ${differ.length} of ${modules.length} emitted modules differ (${differ.join(", ") || "none"})`,
-      };
-    }
-    const diags = JSON.parse(r.stdout || r.stderr).filter((d) => d.severity === "error");
+    return { ok: r.status === 0, r, variants, t };
+  };
+  // Put back, round by round, each annotation whose declaration has an error.
+  // An error is reported where a value is used, so a caller's annotation can
+  // come back with the one it needed; the pruning below takes those out.
+  let res;
+  for (let round = 0; ; round++) {
+    if (round === 50) throw new Error(`${app}: fewest annotations did not converge`);
+    res = attempt();
+    if (res.ok) break;
+    const before = keep.map((k) => new Set(k));
+    const diags = JSON.parse(res.r.stdout || res.r.stderr).filter((d) => d.severity === "error");
     if (!diags.length) throw new Error(`${app}: check fails with no error diagnostic`);
     for (const d of diags) {
       const i = files.findIndex((f) => f.path.endsWith(d.span.file));
-      const line = i < 0 ? undefined : variants[i].map[d.span.start.line - 1];
+      const line = i < 0 ? undefined : res.variants[i].map[d.span.start.line - 1];
       const a = i < 0 ? -1 : anns[i].findIndex((x) => x.def <= line && line <= x.defEnd);
       // An error inside a declaration whose annotation is already back is not one an annotation fixes.
-      if (a < 0 || variants[i].keptBefore.has(a)) throw new Error(`${app}: ${d.code} at ${d.span.file}:${d.span.start.line} is in no deleted annotation's declaration`);
+      if (a < 0 || before[i].has(a)) throw new Error(`${app}: ${d.code} at ${d.span.file}:${d.span.start.line} is in no deleted annotation's declaration`);
       keep[i].add(a);
     }
   }
-  throw new Error(`${app}: fewest annotations did not converge`);
+  // Pruning: delete each kept annotation alone again, and leave it out if the
+  // app still checks and builds.
+  for (const [i, k] of keep.entries()) {
+    for (const a of [...k].sort((x, y) => x - y)) {
+      k.delete(a);
+      if (!attempt().ok) k.add(a);
+    }
+  }
+  res = attempt();
+  if (!res.ok) throw new Error(`${app}: the pruned annotations do not check`);
+  const { variants, t } = res;
+  // The two builds' modules, with generated names (`M$p656`, numbered by
+  // syntax node) renumbered in order of appearance, since deleted lines
+  // shift those numbers.
+  checkAndBuild(original, app);
+  checkAndBuild(t, `${app} fewest annotations`);
+  const renumber = (s) => {
+    const m = new Map();
+    return s.replace(/\$([a-z])(\d+)\b/g, (x, a) => (m.has(x) ? m.get(x) : (m.set(x, `$${a}#${m.size}`), m.get(x))));
+  };
+  const modules = readdirSync(join(original.cwd, "out")).filter((f) => f.endsWith(".mjs") && !f.startsWith("_"));
+  const differ = modules.filter((f) => renumber(readFileSync(join(original.cwd, "out", f), "utf8")) !== renumber(readFileSync(join(t.cwd, "out", f), "utf8")));
+  const total = anns.reduce((n, a) => n + a.length, 0);
+  const keptNames = keep.flatMap((k, i) => [...k].map((a) => `${files[i].path.replace(/^.*\//, "").replace(/\.beni$/, "")}:${files[i].text.split("\n")[anns[i][a].def - 1].replace(/^pub /, "").split(" ")[0]}`));
+  for (const v of variants) delete v.map;
+  return {
+    files: variants.map((v) => ({ ...v, tokens: beniTokens(join(t.root, v.path)) })),
+    annotations: { total, kept: keptNames.length, keptNames, modules: modules.length, modulesDiffer: differ },
+    note: `${total - keptNames.length} of ${total} top-level annotations deleted; the ${keptNames.length} kept (${keptNames.join(", ")}) each fail check or build when deleted alone; ${differ.length} of ${modules.length} emitted modules differ (${differ.join(", ") || "none"})`,
+  };
 }
 
 // ------------------------------------------- TypeScript without annotations
@@ -495,6 +541,16 @@ function fewestAnnotations(app, files, original) {
 // The check: TypeScript's own transpile of the original and of the stripped
 // text give the same JavaScript, whitespace aside.
 
+// The code-only text of a JavaScript or TypeScript file must transpile to
+// what the file does, comments aside: a comment stripper that took code, or
+// left a comment, fails here.
+function checkStripped(text, stripped, path) {
+  const name = path.replace(/\.d\.ts$/, ".ts");
+  const js = (src) => ts.transpileModule(src, { fileName: name, compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve, verbatimModuleSyntax: true, removeComments: true } }).outputText.replace(/\s+/g, " ").replace(/ ?([^\w$ ]) ?/g, "$1");
+  if (path.endsWith(".d.ts")) return;
+  if (js(text) !== js(stripped)) throw new Error(`${path}: removing comments changed the code`);
+}
+
 // A program whose types cannot be taken out without rewriting its code.
 class NotSeparable extends Error {}
 
@@ -504,7 +560,10 @@ function stripTypes(text, path) {
   const kind = path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
   const cut = [];
-  const del = (a, b) => cut.push([a, b]);
+  const del = (a, b, repl = "") => cut.push([a, b, repl]);
+  // Names read as values; a name an import brings in and no value reads is a type.
+  const used = new Set();
+  const imports = [];
   const colonBefore = (node) => {
     // Delete from the `:` (and a `?` before it) to the type's end.
     let p = node.getFullStart() - 1;
@@ -524,6 +583,8 @@ function stripTypes(text, path) {
     }
   };
   const visit = (n) => {
+    // JSX reads `React` (the classic runtime TypeScript compiles it for).
+    if (n.kind === SK.JsxElement || n.kind === SK.JsxSelfClosingElement || n.kind === SK.JsxFragment) used.add("React");
     switch (n.kind) {
       case SK.InterfaceDeclaration:
       case SK.TypeAliasDeclaration:
@@ -531,16 +592,10 @@ function stripTypes(text, path) {
         return;
       case SK.ImportDeclaration:
         if (n.importClause?.isTypeOnly) return del(n.getStart(), n.end);
-        break;
-      case SK.ImportSpecifier:
-        if (n.isTypeOnly) {
-          const els = n.parent.elements;
-          const i = els.indexOf(n);
-          if (i < els.length - 1) return del(n.getStart(), els[i + 1].getStart());
-          if (i > 0) return del(els[i - 1].end, n.end);
-          throw new Error(`${path}: an import of one type-only name`);
-        }
-        break;
+        return imports.push(n);
+      case SK.Identifier:
+        used.add(n.text);
+        return;
       case SK.ExportDeclaration:
         if (n.isTypeOnly) return del(n.getStart(), n.end);
         break;
@@ -591,24 +646,59 @@ function stripTypes(text, path) {
     });
   };
   visit(sf);
-  cut.sort((a, b) => b[0] - a[0]);
+  // An import keeps the names some value reads; one that keeps none goes.
+  for (const n of imports) {
+    const c = n.importClause;
+    if (!c) continue; // `import "x"` runs the module
+    const keepDefault = c.name && used.has(c.name.text);
+    const nb = c.namedBindings;
+    let named = "";
+    let keepNamed = false;
+    if (nb && ts.isNamespaceImport(nb)) keepNamed = used.has(nb.name.text);
+    else if (nb) {
+      const kept = nb.elements.filter((e) => !e.isTypeOnly && used.has(e.name.text));
+      keepNamed = kept.length > 0;
+      if (kept.length < nb.elements.length) {
+        const parts = kept.map((e) => e.getText());
+        const multi = /\n/.test(nb.getText());
+        const indent = multi ? text.slice(text.lastIndexOf("\n", nb.elements[0].getStart()) + 1, nb.elements[0].getStart()) : "";
+        named = multi ? `{\n${parts.map((p) => indent + p).join(",\n")},\n}` : `{ ${parts.join(", ")} }`;
+        if (keepNamed) del(nb.getStart(), nb.end, named);
+      }
+    }
+    if (!keepDefault && !keepNamed) del(n.getStart(), n.end);
+    else if (!keepDefault && c.name) del(c.name.getStart(), nb.getStart());
+    else if (!keepNamed && nb) del(c.name.end, nb.end);
+  }
+  cut.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
   let out = text;
   let last = Infinity;
-  for (const [a, b] of cut) {
+  for (const [a, b, repl] of cut) {
     const e = Math.min(b, last);
-    if (e > a) out = out.slice(0, a) + out.slice(e);
+    if (e > a || repl) {
+      out = out.slice(0, a) + repl + out.slice(Math.max(e, a));
+      // A deletion that leaves `(x )` or `x ;` takes the space too.
+      if (!repl && /[),;\]]/.test(out[a] ?? "")) {
+        let s0 = a;
+        while (out[s0 - 1] === " ") s0--;
+        if (s0 < a && out[s0 - 1] !== "\n") out = out.slice(0, s0) + out.slice(a);
+      }
+    }
     last = Math.min(last, a);
   }
   // A declaration deleted whole leaves its line blank; the code-only text drops it.
   // Comments and whitespace aside: TypeScript drops a deleted declaration's
   // comment with it, which the code-only text drops anyway.
-  const options = { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve, verbatimModuleSyntax: true, experimentalDecorators: true, useDefineForClassFields: true };
-  const js = (src) => stripC(ts.transpileModule(src, { fileName: path, compilerOptions: options }).outputText).replace(/\s+/g, " ").replace(/ ?([^\w$ ]) ?/g, "$1");
-  if (js(text) !== js(out)) {
+  // The original is transpiled as TypeScript normally is, which drops the
+  // imports only types read; the stripped text with every import kept
+  // (verbatimModuleSyntax), so an import it keeps or drops wrongly shows.
+  const options = { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve, experimentalDecorators: true, useDefineForClassFields: true, removeComments: true };
+  const js = (src, verbatim = false) => ts.transpileModule(src, { fileName: path, compilerOptions: { ...options, verbatimModuleSyntax: verbatim } }).outputText.replace(/\s+/g, " ").replace(/ ?([^\w$ ]) ?/g, "$1");
+  if (js(text) !== js(out, true)) {
     if (process.env.TOKENS_DEBUG) {
       writeFileSync(join(process.env.TOKENS_DEBUG, "stripped.txt"), out);
       writeFileSync(join(process.env.TOKENS_DEBUG, "a.js"), js(text).replace(/;/g, ";\n"));
-      writeFileSync(join(process.env.TOKENS_DEBUG, "b.js"), js(out).replace(/;/g, ";\n"));
+      writeFileSync(join(process.env.TOKENS_DEBUG, "b.js"), js(out, true).replace(/;/g, ";\n"));
     }
     throw new Error(`${path}: the stripped TypeScript transpiles differently`);
   }
