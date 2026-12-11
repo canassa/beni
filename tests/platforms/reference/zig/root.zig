@@ -49,8 +49,12 @@ pub const lowerings = [_]m.Lowering{.{
 /// fails on a public name it does not place.
 pub const allowed = .{
     .lowering_fields = .{ "name", "targets", "runtime", "module", "root", "trusted_types" },
-    .tree = .{ "root", "kind", "element", "fragment", "text", "hole", "component", "for_", "show", "childrenOf", "itemsOf", "entriesOf", "string", "elementFacts", "attributeFacts", "eventFacts", "row" },
-    .context = .{ "at", "fresh", "hoist", "hoistFunction", "hoisted", "runtime", "value", "rowValues", "componentCall", "extractor", "maybe", "isJust", "start", "report", "notImplemented", "call" },
+    // Beyond §3's list: `itemsOf`, an element's own attributes and events.
+    .tree = .{ "root", "kind", "element", "fragment", "text", "hole", "component", "for_", "show", "childrenOf", "itemsOf", "string", "elementFacts", "attributeFacts", "eventFacts" },
+    // Beyond §3's list: `extractor`, the vocabulary's `via` reader of an
+    // event's payload, the payload the program's type names; `start`, the
+    // start data that tells the runtime a build is `--fuzz`.
+    .context = .{ "at", "fresh", "hoist", "hoistFunction", "hoisted", "runtime", "value", "rowValues", "componentCall", "extractor", "maybe", "isJust", "start", "report", "notImplemented" },
 };
 
 fn module(cx: *m.Context, tree: *const m.Tree) m.Error!void {
@@ -60,8 +64,14 @@ fn module(cx: *m.Context, tree: *const m.Tree) m.Error!void {
     if (cx.build.fuzz) try cx.start("fuzz", "1");
 }
 
+/// A root's nodes are an arm of their own, named by the root's site: two
+/// roots that yield the same element at one place are two elements
+/// (browser-reference.md §4, *identity path*: the steps of the root that made
+/// them).
 fn root(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index) m.Error!m.Expr {
-    return node(cx, tree, tree.root(index).node);
+    const r = tree.root(index);
+    const site = try std.fmt.allocPrint(cx.arena, "m{d}.{d}", .{ r.site.module, r.site.inst });
+    return cx.js.array(&.{ try int(cx, 4), try cx.js.string(site), try node(cx, tree, r.node) });
 }
 
 fn int(cx: *m.Context, n: u32) m.Error!m.Expr {
@@ -148,7 +158,10 @@ fn attribute(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, it: m.Item) m
     const value: m.Expr = switch (it.value.kind) {
         .constant => switch (it.value.constant.kind) {
             .string => try cx.js.string(tree.string(it.value.constant.text)),
-            .number => try cx.js.string(try m.numberText(cx.arena, tree.string(it.value.constant.text))),
+            // The number as a literal, which the runtime prints with
+            // `String`, as it prints a dynamic one: not the compiler's own
+            // `numberText`, which `inline` uses.
+            .number => try cx.js.number(tree.string(it.value.constant.text)),
             .bool => blk: {
                 class = 1;
                 break :blk try cx.js.literal(if (it.value.constant.bool) .true else .false);

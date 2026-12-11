@@ -1,11 +1,8 @@
--- The source of `browser/inline/SubscriptionSameEvent`, on the reference platform
--- (browser-reference.md §9): its golden is read against the sections the
--- header below names, not against `browser-inline`.
--- A listener a message adds never hears the event that sent the message
--- (browser-inline.md §3, amended 2026-11-23; boundary.md §9.8.5 point 1).
--- A keydown on the input turns on a document keydown subscription while
--- that keydown is still bubbling; the listener is added after the event's
--- dispatch, so only the next keydown reaches it.
+-- On the reference platform (browser-reference.md §9, §5 (5)): a listener
+-- a message adds never hears the event that sent the message
+-- (browser-inline.md §3, amended 2026-11-23; boundary.md §9.8.5 point 1):
+-- it is added in a microtask the diff queues, so only the next keydown
+-- reaches it.
 import Browser.Events
 import Cmd exposing (Cmd)
 import Html exposing (Event, Html)

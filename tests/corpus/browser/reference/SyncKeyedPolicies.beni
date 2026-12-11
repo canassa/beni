@@ -1,35 +1,10 @@
--- The source of `browser/inline/SyncKeyedPolicies`, on the reference platform
--- (browser-reference.md §9): its golden is read against the sections the
--- header below names, not against `browser-inline`.
--- A copy of `browser/tea/SyncKeyedPolicies` on `browser-inline` (browser-inline.md §4,
--- amended 2026-11-23), with `Twice Bool Cmd.Policy` written as two messages,
--- `Twice` and `TwiceInFibers`: `browser-inline` does not split one message at two
--- places side by side (§8.4; §5, class 4). Its transcript is that page's but for
--- two differences. A body that never waits runs in the dispatch of the click that
--- asked for it (browser-inline.md §4), so the second click of a `d` pair finds no
--- body running: `Restart`'s first message lands, and `Ignore` runs both. And a
--- message that bodies in fibers send is queued behind the scheduler's turn that
--- runs them (§6), so `Queue`'s and `Concurrent`'s `f` pairs log both bodies before
--- either `update`. `browser/inline/KeyedBatch` asks twice in one `update`, where
--- the bodies that never wait are still queued.
---
--- The four policies and `Cmd.cancel` for keyed bodies that never wait,
--- which run with no fiber (boundary.md §9.8.11), do what they did when
--- each had a fiber. Each button asks twice in one task, so the second
--- message arrives while the first body is still queued — running, as a
--- fiber not yet started is. A `d` button's bodies never wait; an `f`
--- button's are the same bodies with a wait on a branch no run takes, so
--- each runs in a fiber. A body logs, then sends; `update` logs what
--- arrives. Each pair logs one thing:
---
---   - `Restart`: the first body still runs, since nothing can stop a body
---     before it first waits, but its message is dropped; then the second;
---   - `Ignore`: only the first;
---   - `Queue` and `Concurrent`: both, in order, with their messages;
---   - a body cancelled in the update that asked for it runs, and its
---     message is dropped;
---   - a body that never waits, under `Restart` of a key whose body waits
---     in a fiber, starts after that body's cleanup.
+-- On the reference platform (browser-reference.md §9): the four policies
+-- and `Cmd.cancel` for keyed bodies that never wait, which run with no
+-- fiber in the dispatch that asked for them (boundary.md §9.8.11;
+-- browser-reference.md §5 (3)), so the second click of a `d` pair finds no
+-- body running. An `f` button's bodies wait on a branch no run takes, so
+-- each runs in a fiber, and a fiber's messages wait behind its turn. Each
+-- button asks twice; `update` logs what arrives.
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Log

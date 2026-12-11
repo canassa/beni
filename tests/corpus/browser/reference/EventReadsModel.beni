@@ -1,18 +1,9 @@
--- The source of `browser/inline/EventReadsModel`, on the reference platform
--- (browser-reference.md §9): its golden is read against the sections the
--- header below names, not against `browser-inline`.
--- Copied from `browser/tea/EventReadsModel` (#966): the transcript the header below describes:
--- the section's message is read at the event, so it carries the model the button's message made
--- (`browser-tea` reports the value before the click), and an empty text hole is no text node.
--- A view event's payload is read when the event fires, not captured when
--- the view was last shown (browser-direct.md §4.2, the owner's Q1). A click
--- on the button runs its handler, which writes the model, and then bubbles
--- to the section, whose message `Saw model.n` is read now: it carries the
--- model the button's message made. `browser-tea` captured it at the last
--- render, so its section reports the value before the click
--- (`EventReadsModel.tea-expected`) — the one difference Q1 names, reached in
--- slice S1 by bubbling; the shape that removes the focused input, a `blur`
--- a handler's own write fires, needs branches and is slice S4's.
+-- On the reference platform (browser-reference.md §9, §4 *Events*): a view
+-- event's message is read when the event comes (browser-direct.md §15 Q1,
+-- decided in §16). A click on the button runs its handler, whose dispatch
+-- builds the view again, and then bubbles through the old nodes to the
+-- section, whose handler is looked up by its path in the view shown now:
+-- `Saw model.n` carries the model the button's message made.
 import Html exposing (Html)
 import Tea
 

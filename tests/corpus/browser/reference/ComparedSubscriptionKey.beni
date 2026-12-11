@@ -1,10 +1,7 @@
--- The source of `browser/inline/ComparedSubscriptionKey`, on the reference platform
--- (browser-reference.md §9): its golden is read against the sections the
--- header below names, not against `browser-inline`.
--- A copy of `browser/tea/ComparedSubscriptionKey` on `browser-inline` (browser-inline.md §3, amended
--- 2026-11-23, a set of subscriptions that depends on the model). Its transcript is that page's.
---
--- Distinct values that compare EQ keep the same live subscription.
+-- On the reference platform (browser-reference.md §9): two subscription
+-- keys of one type that compare EQ are one live subscription
+-- (boundary.md §9.8.3, §9.8.5): the set made again after a message keeps
+-- the running one and starts no second.
 import Cmd
 import Html exposing (Html)
 import Sub

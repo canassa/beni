@@ -344,3 +344,7 @@ platforms/browser-base/Listen.beni               Listen.withEntry               
 platforms/browser-base/Listen.beni               Listen.direct                   40db7e59b6b53586657d04de30d3dc693bd1a941deb7db245b2d8a3028806af7
 platforms/browser-inline/Inline.beni             Inline.subscribe d9c7373da3d53fd382c54a683fdc3b25130741477f7793d0be275db3253d7462
 platforms/browser-inline/Inline.beni             Inline.eventEntry e037867648728040ff8f1bfa1f5b542496749da2f23981b54cde6a3cbe90f56e
+tests/platforms/reference/Tea.beni Tea.sandbox              1c6ce1f757606aa4931d6a471de29353ad24b805600a77040904f81b29400aa1
+tests/platforms/reference/Tea.beni Tea.element              aa9801ff5683be5914183848eb2fb7bba8b56e036faedb120fb51a6aafa0d93e
+tests/platforms/reference/Tea.beni Tea.document             1f37469ef95b2ebf4b679547bdc80d9432c4ea5b6169438bd44bb70b6aa58c29
+tests/platforms/reference/Tea.beni Tea.application          75d91ac96596f19237dcd655e1e185c19e27d9e8f1ae767f925555f0fa213975

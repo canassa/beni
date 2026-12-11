@@ -1,24 +1,11 @@
--- The source of `browser/inline/KeyedBatch`, on the reference platform
--- (browser-reference.md §9): its golden is read against the sections the
--- header below names, not against `browser-inline`.
--- Keyed bodies that never wait, asked for in one `update` (browser-inline.md
--- §4, amended 2026-11-23). The table is changed where the command is read,
--- item by item, so a later item of one batch sees the body an earlier one
--- queued as running, as `browser-tea` does:
---
---   - `Ignore`: the second body is dropped; a click after both ended starts
---     the key again;
---   - `Restart`: the first body still runs, since nothing stops a body that
---     never waits, but its message is dropped;
---   - `Queue`: both, in order;
---   - `Cmd.cancelAll`: every key's body runs, and its message is dropped;
---   - `Cmd.map`: a key under a segment is not the same key outside it, so
---     the mapped `Ignore` drops only the mapped second body.
---
--- `browser-tea` runs the same bodies and logs the same lines, but for one
--- order: a body's message here is queued behind the dispatch, after the
--- bodies queued with it (§6), so `Queue` and `Cmd.map` log both bodies
--- before either `update`.
+-- On the reference platform (browser-reference.md §9): keyed bodies that
+-- never wait, asked for in one `update` (boundary.md §9.8.2, §9.8.11;
+-- browser-reference.md §5 (3)). The table changes item by item, so a later
+-- item sees the body an earlier one queued as running: `Ignore` drops the
+-- second; under `Restart` the first still runs, its message dropped;
+-- `Queue` runs both in order; `Cmd.cancelAll` drops every message; under
+-- `Cmd.map` a key under a segment is not the key outside it. A body's
+-- message waits behind the dispatch, after the bodies queued with it.
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Log

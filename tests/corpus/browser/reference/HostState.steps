@@ -1,0 +1,6 @@
+set #free "typed"
+focus #free
+click #count
+click #toggle
+click #toggle
+click #count
