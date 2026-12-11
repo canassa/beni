@@ -18,10 +18,8 @@
 -- path, which is `dom`'s to its leaves; the last case is the order inside
 -- one value slot.
 --
--- `browser/tea/ValuePathEvents` on `browser-inline` (plans/966-port.md §4, slice C3): its
--- platform layer re-based, and its messages, which were strings written as
--- literals, are `Hit` of the same strings, since `browser-inline` cannot route a
--- literal message to a key (#2792).
+-- `browser/tea/ValuePathEvents` on `browser-inline` (plans/966-port.md §4, slice C3):
+-- its platform layer re-based.
 import Box
 import Html exposing (Html)
 import Other
@@ -33,35 +31,22 @@ type alias Model =
     log : List String
 
 
-type Msg
-    = Hit String
-
-
-update : Msg, Model → Model
-update msg model =
-    case msg of
-        Hit what →
-            hit what model
-
-
 hit : String, Model → Model
 hit what model = { model | log = List.push model.log what }
 
 
-view : Model → Html Msg
+view : Model → Html String
 view model =
-    <main onClick={Hit "main"}>
-        <div id="outer" onClick={Hit "outer"}>
-            {Other.button "inner" (Hit "inner")}
-            {Other.stopper "vstop" (Hit "value stopper")}
+    <main onClick={"main"}>
+        <div id="outer" onClick={"outer"}>
+            {Other.button "inner" "inner"}
+            {Other.stopper "vstop" "value stopper"}
         </div>
-        <div id="dstop" onClickStop={Hit "direct stopper"}>
-            {Other.button "below" (Hit "below")}
-        </div>
-        <Box msg={Hit "box"}><button id="child" onClick={Hit "child"}>child</button></Box>
+        <div id="dstop" onClickStop={"direct stopper"}>{Other.button "below" "below"}</div>
+        <Box msg={"box"}><button id="child" onClick={"child"}>child</button></Box>
         <p id="log">{String.join model.log ", "}</p>
     </main>
 
 
 main : Tea.Program
-main = Tea.sandbox { init = λ⊤ → { log = [] }, update = update, view = view }
+main = Tea.sandbox { init = λ⊤ → { log = [] }, update = hit, view = view }
