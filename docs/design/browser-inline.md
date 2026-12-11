@@ -391,10 +391,11 @@ scalar `class` on an SVG element is the same `setAttribute` binding, never `clas
   both builds: the guard's cleanup sets `dead`, shows the development crash screen and calls
   `Task.shutdown deadline` (1 000 ms), which runs nothing then; core's teardown, a macrotask after
   the host has reported the throw, closes every root scope, runs the finalisers a throw left outside
-  any fiber (`update`'s, §9.8.14 (d) step 4) and cuts cleanup that waits past the deadline. A cut
-  is one `console.warn` line, *Cleanups cut short while stopping:*, and in development a line of
-  the crash screen, which also lists each cleanup that throws under *While stopping, cleanup also
-  threw:* until the teardown ends (§9.8.14 (f), (g)). Before, the guard closed the program's own
+  any fiber (`update`'s, §9.8.14 (d) step 4) and cuts cleanup that waits past the deadline. A cut,
+  in a release build as in development, is one `console.warn` line, *Cleanups cut short while
+  stopping:*, and in development also a line of the crash screen, which also lists each
+  cleanup that throws under *While stopping, cleanup also threw:* until the teardown ends
+  (§9.8.14 (f), (g)). Before, the guard closed the program's own
   roots at once and nothing else, so those three were missing. A build that makes no fiber and
   queues no `soon` work keeps nothing of it.
 - **The mount fault is development's.** A development build marks the mount node (`$$root`) and

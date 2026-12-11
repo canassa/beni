@@ -215,8 +215,10 @@ screenReport = Js.ref Js.null
 -- error's text arrives with the host's report of the throw, which reaches
 -- the window after the guard's `finally`. Each later throw — a cleanup's,
 -- while the runtime tears down (`boundary.md` §9.8.14 (g)) — is listed
--- beneath it until the teardown ends; a page with no teardown listens for
--- the first throw only.
+-- beneath it until the teardown ends: when `Task.cleansUp` holds, the runtime
+-- has something to tear down, and `Task.shutdown` calls `tornDown` once
+-- every fiber has ended, which removes the listener. A page with no
+-- teardown listens for the first throw only.
 crashScreen : ⊤ → ⊤
 crashScreen ⊤ =
     document = Js.global "document"
