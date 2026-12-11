@@ -1,0 +1,3 @@
+set #note "draft"
+click #count
+click #rename

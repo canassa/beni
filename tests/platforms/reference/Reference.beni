@@ -98,7 +98,10 @@ pub show : Js.Value, Js.Value, Js.Value, Js.Value, Js.Value → Js.Value
 show shown value body key fallback =
     if Js.to shown then
         k = if Js.isNull key then value else Js.apply key [ value ]
-        Js.array [ Js.from 4, Js.from "show:${keyText k}", Js.apply body [ value, Js.undefined ] ]
+        -- `NaN` is not identical to itself, so a `Show` keyed by it remounts
+        -- at every render (`language.md` §11.18: "not identical (`===`)").
+        step = if Js.typeIs k "number" && not (Js.same k k) then fresh ⊤ else keyText k
+        Js.array [ Js.from 4, Js.from "show:${step}", Js.apply body [ value, Js.undefined ] ]
     else
         orNothing "fallback" fallback
 
@@ -111,7 +114,7 @@ keyText k =
         known = Js.call identities "get" [ k ]
         if Js.isUndefined known then
             n : Int
-            n = Js.to (Js.get identities "size") + 1
+            n = count ⊤
             _ = Js.call identities "set" [ k, Js.from n ]
             "object:${String.fromInt n}"
         else
@@ -126,8 +129,24 @@ keyText k =
         "${kind}:${spelled}"
 
 
+-- Weakly held: an object no longer shown is no longer counted.
 identities : Js.Value
-identities = Js.construct (Js.global "Map") []
+identities = Js.construct (Js.global "WeakMap") []
+
+
+counter : Js.Ref Int
+counter = Js.ref 0
+
+
+count : ⊤ → Int
+count ⊤ =
+    Js.write counter (Js.read counter + 1)
+    Js.read counter
+
+
+-- A step no other render gives.
+fresh : ⊤ → String
+fresh ⊤ = "fresh:${String.fromInt (count ⊤)}"
 
 
 -- A node, or nothing, under an arm named `name`.

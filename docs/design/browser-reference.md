@@ -318,6 +318,15 @@ When the run lands, it compiles every construct a `browser/inline/` page holds t
   through its property (`innerHTML`) after the element's children. The lowering does not claim
   Trusted Types, so a project that sets `"trustedTypes"` is refused for it, and its pages are
   listed (§7.5).
+- **What the reference does not do: a fallback evaluated only while shown.** `language.md` §11.18
+  (amended 2026-11-24) evaluates a `For`'s or a `Show`'s `fallback` only while it is shown. A value
+  lowering receives every value of a root already evaluated (`Context.value`), and the interface
+  gives laziness only through the program hook §3 denies. So the reference evaluates the fallback
+  at every render. A page whose fallback has an effect or a defect when it is not shown
+  (`ShowFallbackThrows`, `FallbackShownOnly`) is listed in `no-oracle.txt` with this reason, until
+  the interface gives a value lowering a lazy value.
+- **`NaN` as a `Show` key** remounts at every render, as §11.18's "not identical (`===`)" says. As
+  a `For` key it is one key, ranked as any other (`RekeyNaN`).
 
 ## 7. The differential run
 
@@ -379,6 +388,19 @@ Those three are how a lowering writes the page (`<!---->` anchors, the split tex
 holes, the order a template's attributes are written in), not what the page is: the plan's
 *form only* comparison (`plans/966-port.md` §2.2, §6). Nothing else is normalised. The focus, the
 selection and a control's `value` and `checked` are compared, because §4 carries them by identity.
+
+*Amended 2026-12-11 (the lowering slice, #2804): two more rules of form, from the language's own
+words.* `language.md` §11.19 says a class list's "order carries no meaning" and that an element
+"has exactly the classes whose entry is `True`", and a style list sets properties one by one. So
+the normal form also:
+
+- compares a `class` attribute as the set of its names, and a `class` with no name as no
+  attribute (a kept element whose classes were all toggled off keeps `class=""`, a new one has
+  none);
+- compares a `style` attribute as the map from each property to its value, and an empty one as no
+  attribute.
+
+Nothing else is added: a class name or a property's value that differs is still a difference.
 
 ### 7.4 What is not compared, and why
 

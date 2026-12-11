@@ -1,5 +1,7 @@
 -- On the reference platform (browser-reference.md §6): a class list and a
--- style list, written in place and held as values (language.md §11.19); a
+-- style list, written in place and held as values (language.md §11.19):
+-- a class listed twice is present when any entry is `True`, and of two
+-- entries for one property the later wins; a
 -- quoted attribute, the untyped escape, with a URL made safe (§11.5); and
 -- a `raw` attribute, its value written as the element's markup (§11.14).
 import Html exposing (Html)
@@ -14,9 +16,28 @@ view : Bool → Html Msg
 view on =
     <main>
         <button id="toggle" onClick={Toggle}>toggle</button>
-        <p id="classes" class={[ ( "row", True ), ( "on", on ), ( "a b", not on ) ]}>classes</p>
+        <p
+            id="classes"
+            class={[ ( "row", True )
+                   , ( "on", on )
+                   , ( "a b", not on )
+                   , ( "x", False )
+                   , ( "x", True )
+                   ]
+                  }
+        >
+            classes
+        </p>
         <p id="held" class={classes on}>held</p>
-        <p id="styles" style={[ ( "color", if on then "red" else "blue" ), ( "margin", "" ) ]}>
+        <p
+            id="styles"
+            style={[ ( "color", if on then "red" else "blue" )
+                   , ( "margin", "" )
+                   , ( "padding", "1px" )
+                   , ( "padding", "2px" )
+                   ]
+                  }
+        >
             styles
         </p>
         <a
