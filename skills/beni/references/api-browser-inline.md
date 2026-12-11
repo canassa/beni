@@ -44,6 +44,8 @@ module Browser.Navigation
 module Inline
   opaque type NavigationKey
   value address : ⊤ → Url  -- impure
+  value armAgain : V → ⊤  -- impure
+  value armKept : V, V, V, V → ⊤  -- impure
   value armShown : V, V, V, V → ⊤  -- impure
   value arrived : Url → ⊤  -- impure
   value busy : ⊤ → Bool  -- impure
@@ -118,7 +120,9 @@ module Inline
   value title : String → ⊤  -- impure
   value toggle : V, V, Bool → ⊤  -- impure
   value update : (⊤ → ⊤) → ⊤  -- impure
+  value valueAgain : V → ⊤  -- impure
   value valueClone : V → V  -- impure
+  value valueKept : V, V, Bool → ⊤  -- impure
   value valueMap : V, V → V  -- impure
   value valueNone : ⊤ → V
   value valueShown : V, V, Bool → ⊤  -- impure
