@@ -165,7 +165,7 @@ after the first, which also downloads about 1 MB of sources.
 
 ## 3. Results
 
-Measured with beni at commit `6365e1fb60`. Tools: node v24.19.0; js-tiktoken 1.0.21; @huggingface/transformers 3.8.1; typescript 5.9.3; llama3 tokenizer.json sha256 c05a3c2174e9edd5be19dc5a0748c42a9037bec2811ce062728bfd71f8702d78; claude not measured: ANTHROPIC_API_KEY is not set.
+Measured with beni at commit `c965b2a08a`. Tools: node v24.19.0; js-tiktoken 1.0.21; @huggingface/transformers 3.8.1; typescript 5.9.3; llama3 tokenizer.json sha256 c05a3c2174e9edd5be19dc5a0748c42a9037bec2811ce062728bfd71f8702d78; claude not measured: ANTHROPIC_API_KEY is not set.
 
 ### TodoMVC
 
