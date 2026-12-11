@@ -1239,7 +1239,9 @@ beni over `Js` in `Inline.beni`:
     function and cannot see it. The lowering asks the compiler whether the code it emitted for
     the rows read such a temporary (`Context.openFence`, `closeFence`, interface 1.44), and
     refuses the `For` when it did (`build/bad/inline/BlockRowsOuterRead/`,
-    `BlockRowsNamedFunction/`).
+    `BlockRowsNamedFunction/`). A temporary the rows name before the item that binds it is
+    lowered (#2658) counts as such a read, wherever it is placed: the check may refuse a row
+    that would have built, and never passes one that reads out of scope.
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator

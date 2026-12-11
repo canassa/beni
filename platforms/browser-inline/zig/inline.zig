@@ -2731,8 +2731,10 @@ const Page = struct {
             // reads a temporary the declaration bound before it, a record
             // field read early (§8.2, amended 2026-12-11), cannot see it.
             const fence = cx.openFence();
-            errdefer _ = cx.closeFence(fence);
-            const rows = try pg.blockRows(blk, n, p, parent, end, each, key, captures);
+            const rows = pg.blockRows(blk, n, p, parent, end, each, key, captures) catch |err| {
+                _ = cx.closeFence(fence);
+                return err;
+            };
             if (cx.closeFence(fence)) return later(cx, n, "a `For` whose rows read a field of a record that an enclosing row read first, in markup held as a value");
             return rows;
         }
@@ -2861,6 +2863,9 @@ const Page = struct {
         // the dispatcher the block's instance keeps, and a named row
         // function one of the block's values.
         if (p.value_row) {
+            // A row function takes the item, and the position when it has two
+            // parameters (`Row.arity`).
+            std.debug.assert(row.arity == 1 or row.arity == 2);
             const function: ?m.Name = if (row.kind == .function) function: {
                 const name = try cx.fresh("row");
                 try js.constant(blk, name, try pg.val(row.function.?));
