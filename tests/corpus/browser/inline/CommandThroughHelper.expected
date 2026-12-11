@@ -1,0 +1,27 @@
+-- load
+console.info: loaded 2
+<body>
+  <main>
+    <button id="ask">"ask"</button>
+    <p id="shown">"2"</p>
+    <p id="loads">"2"</p>
+  </main>
+</body>
+-- click #ask
+console.info: loaded 12
+<body>
+  <main>
+    <button id="ask">"ask"</button>
+    <p id="shown">"12"</p>
+    <p id="loads">"4"</p>
+  </main>
+</body>
+-- click #ask
+console.info: loaded 22
+<body>
+  <main>
+    <button id="ask">"ask"</button>
+    <p id="shown">"22"</p>
+    <p id="loads">"6"</p>
+  </main>
+</body>

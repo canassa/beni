@@ -2,7 +2,9 @@
 -- parameter is lost precision, and the limit of the compiler names that call,
 -- `g m` in `apply`, at its span (docs/design/browser-inline.md §5, §8.7; the
 -- owner, 2026-10-18: the message is what the author acts on). The key is
--- named as written, `Run`.
+-- named as written, `Run`. The function `Run` carries is no lambda and no
+-- top-level function but a call, `twice bump`, so the write-set pass cannot
+-- list what it is (write-sets.md §4.2, amended 2026-12-11).
 import Browser
 import Html exposing (Html)
 import Tea
@@ -33,10 +35,18 @@ view model =
     <div>
         <output>{model.count}</output>
         <p>{model.label}</p>
-        <button data-role="run" onClick={Run λm → { Record.copy m | count = m.count + 1 }}>
+        <button data-role="run" onClick={Run (twice bump)}>
             +1
         </button>
     </div>
+
+
+bump : Model → Model
+bump m = { Record.copy m | count = m.count + 1 }
+
+
+twice : (Model → Model) → (Model → Model)
+twice f = λm → f (f m)
 
 
 main : Tea.Program

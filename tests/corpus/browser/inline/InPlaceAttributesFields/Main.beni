@@ -1,0 +1,45 @@
+-- Removed class names and style properties must come from the last write,
+-- even when both input lists are changed in place before the next render.
+--
+-- `browser/dom/InPlaceAttributes` on `browser-inline` (plans/966-port.md §3,
+-- slice A11), with its `update` writing each field with its own `foreign`
+-- call: that page's `update` writes the whole model, a record of two fields,
+-- as one `foreign`'s result, which hides which fields changed
+-- (browser-inline.md §8.7, amended 2026-12-11; §5, class 3). Both calls edit
+-- their list in place and return it, as that page's one call did, and the
+-- transcript is that page's.
+import Html exposing (Html)
+import Mutate
+import Tea
+
+
+type Msg
+    = Change
+
+
+type alias Model =
+    classes : List (String × Bool)
+    styles : List (String × String)
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="change" onClick={Change}>change</button>
+        <p id="target" class={model.classes} style={model.styles}>value</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ → { classes = [ ( "before", True ) ], styles = [ ( "background-color", "red" ) ] }
+        , update =
+            λ_ model →
+                { model
+                    | classes = Mutate.classes model.classes
+                    , styles = Mutate.styles model.styles
+                }
+        , view = view
+        }

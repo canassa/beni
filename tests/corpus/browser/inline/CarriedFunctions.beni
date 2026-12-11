@@ -1,0 +1,71 @@
+-- A message that carries a function `update` applies to the model
+-- (write-sets.md §4.2, amended 2026-12-11): the key's write set is the
+-- join of what each function the program puts in `Apply` writes, so each
+-- hole that shows a field one of them writes refreshes, and the one only
+-- `Bump` writes is in no pass of `Apply`'s: its `Debug.log` logs at the
+-- load and at `bump` alone. One lambda closes over a value of the `view`,
+-- `step`, which the message holds as the `view` computed it; one is a
+-- top-level function; one changes nothing. Each function makes a record of
+-- every field, so no field it keeps is a write. Checked against
+-- `browser-tea`'s transcript of the same source, which is this one but for
+-- its empty texts, written `""` there.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Apply (Model → Model)
+    | Bump
+
+
+type alias Model =
+    count : Int
+    label : String
+    other : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Apply f →
+            f model
+
+        Bump →
+            { count = model.count, label = model.label, other = model.other + 1 }
+
+
+reset : Model → Model
+reset m = { count = 0, label = "reset", other = m.other }
+
+
+view : Model → Html Msg
+view model =
+    step = model.count + 10
+
+    <main>
+        <button
+            id="count"
+            onClick={Apply λm → { count = m.count + 1, label = m.label, other = m.other }}
+        >
+            count
+        </button>
+        <button
+            id="label"
+            onClick={Apply λm →
+                        { count = m.count, label = "step ${String.fromInt step}", other = m.other }
+                    }
+        >
+            label
+        </button>
+        <button id="reset" onClick={Apply reset}>reset</button>
+        <button id="same" onClick={Apply λm → m}>same</button>
+        <button id="bump" onClick={Bump}>bump</button>
+        <p id="count-value">{model.count}</p>
+        <p id="label-value">{model.label}</p>
+        <p id="other-value">{Debug.log "other" model.other}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox { init = λ⊤ → { count = 0, label = "", other = 0 }, update = update, view = view }

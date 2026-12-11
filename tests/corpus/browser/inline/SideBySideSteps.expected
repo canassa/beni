@@ -1,0 +1,105 @@
+-- load
+<body>
+  <main>
+    <button id="left-right">"left right"</button>
+    <button id="right-right">"right right"</button>
+    <button id="right-left">"right left"</button>
+    <button id="red-quiet">"red quiet"</button>
+    <button id="blue-loud">"blue loud"</button>
+    <button id="swap">"swap"</button>
+    <p id="from"></p>
+    <p id="to"></p>
+    <p id="tag"></p>
+    <p id="moves">"0"</p>
+  </main>
+</body>
+-- click #left-right
+<body>
+  <main>
+    <button id="left-right">"left right"</button>
+    <button id="right-right">"right right"</button>
+    <button id="right-left">"right left"</button>
+    <button id="red-quiet">"red quiet"</button>
+    <button id="blue-loud">"blue loud"</button>
+    <button id="swap">"swap"</button>
+    <p id="from">"left"</p>
+    <p id="to">"right"</p>
+    <p id="tag"></p>
+    <p id="moves">"1"</p>
+  </main>
+</body>
+-- click #right-right
+<body>
+  <main>
+    <button id="left-right">"left right"</button>
+    <button id="right-right">"right right"</button>
+    <button id="right-left">"right left"</button>
+    <button id="red-quiet">"red quiet"</button>
+    <button id="blue-loud">"blue loud"</button>
+    <button id="swap">"swap"</button>
+    <p id="from">"right"</p>
+    <p id="to">"right"</p>
+    <p id="tag"></p>
+    <p id="moves">"2"</p>
+  </main>
+</body>
+-- click #red-quiet
+<body>
+  <main>
+    <button id="left-right">"left right"</button>
+    <button id="right-right">"right right"</button>
+    <button id="right-left">"right left"</button>
+    <button id="red-quiet">"red quiet"</button>
+    <button id="blue-loud">"blue loud"</button>
+    <button id="swap">"swap"</button>
+    <p id="from">"right"</p>
+    <p id="to">"right"</p>
+    <p id="tag">"red"</p>
+    <p id="moves">"2"</p>
+  </main>
+</body>
+-- click #blue-loud
+<body>
+  <main>
+    <button id="left-right">"left right"</button>
+    <button id="right-right">"right right"</button>
+    <button id="right-left">"right left"</button>
+    <button id="red-quiet">"red quiet"</button>
+    <button id="blue-loud">"blue loud"</button>
+    <button id="swap">"swap"</button>
+    <p id="from">"right"</p>
+    <p id="to">"right"</p>
+    <p id="tag">"BLUE"</p>
+    <p id="moves">"2"</p>
+  </main>
+</body>
+-- click #right-left
+<body>
+  <main>
+    <button id="left-right">"left right"</button>
+    <button id="right-right">"right right"</button>
+    <button id="right-left">"right left"</button>
+    <button id="red-quiet">"red quiet"</button>
+    <button id="blue-loud">"blue loud"</button>
+    <button id="swap">"swap"</button>
+    <p id="from">"right"</p>
+    <p id="to">"left"</p>
+    <p id="tag">"BLUE"</p>
+    <p id="moves">"3"</p>
+  </main>
+</body>
+-- click #swap
+<body>
+  <main>
+    <button id="left-right">"left right"</button>
+    <button id="right-right">"right right"</button>
+    <button id="right-left">"right left"</button>
+    <button id="red-quiet">"red quiet"</button>
+    <button id="blue-loud">"blue loud"</button>
+    <button id="swap">"swap"</button>
+    <p id="from">"blue"</p>
+    <p id="to">"left"</p>
+    <p id="tag">"BLUE"</p>
+    <p id="moves">"3"</p>
+  </main>
+</body>

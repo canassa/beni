@@ -136,7 +136,11 @@ const std = @import("std");
 /// Version 1.44 adds `Context.openFence` and `closeFence`: whether code a
 /// lowering hoists out of the declaration reads a temporary the
 /// declaration bound (`browser-inline.md` §8.2, amended 2026-12-11).
-pub const version: Version = .{ .major = 1, .minor = 44 };
+/// Version 1.45 adds `Context.programViewLetSlots` and
+/// `programViewLetsEnter`: the `let`s of a `view` whose body is a branch
+/// that may have an effect of `Debug`'s, computed once per pass into slots
+/// (`browser-inline.md` §8.2, amended 2026-12-11).
+pub const version: Version = .{ .major = 1, .minor = 45 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -504,7 +508,10 @@ pub const Program = struct {
         pub const Lost = struct {
             /// `local`: a call of a function a local holds — a pattern
             /// variable, a `let` — which the compiler knows only as a value.
-            kind: enum(u8) { call, parameter, record, local, _ },
+            /// 1.45, `foreign`: a call of a `foreign` value, whose result no
+            /// pass can see into (`browser-inline.md` §8.7, amended
+            /// 2026-12-11).
+            kind: enum(u8) { call, parameter, record, local, foreign, _ },
             /// Where it is, `Main.beni:27:13`, and its source text when that
             /// is one short line (`f model`), else empty.
             where: []const u8,
@@ -1722,6 +1729,26 @@ pub const Context = struct {
         cx.vtable.program_view_leave(cx.impl);
     }
 
+    /// 1.45, inside `Lowering.program` only, for a `view` whose body is an
+    /// `if` or a `case` (`Program.view_branch`): one slot declared in
+    /// `block` for each of its `let`s that binds a value that may have an
+    /// effect — `Debug`'s alone, since the compiler refuses any other — and
+    /// whether there is one. From then on `programViewEnter` binds each such
+    /// `let` to its slot and computes none of them; the lowering computes
+    /// them in one entry of their own, opened with `programViewLetsEnter`,
+    /// that runs before every other entry that enters the `view`
+    /// (`browser-inline.md` §8.2, amended 2026-12-11).
+    pub fn programViewLetSlots(cx: *Context, block: Block) Error!bool {
+        return cx.vtable.program_view_let_slots(cx.impl, block);
+    }
+
+    /// 1.45: `programViewEnter`, which computes the `let`s
+    /// `programViewLetSlots` gave slots, in the order they are written, and
+    /// writes each into its slot. Leave with `programViewLeave`.
+    pub fn programViewLetsEnter(cx: *Context, block: Block, model: Expr) Error!void {
+        return cx.vtable.program_view_lets_enter(cx.impl, block, model);
+    }
+
     /// 1.7, inside `programViewEnter`: an event's handler value `value`,
     /// with the event's `payload` for a payload-form handler, as what it
     /// sends — the key and its handler's arguments when the value is a
@@ -2408,6 +2435,8 @@ pub const VTable = struct {
     program_arm_fields: *const fn (impl: *anyopaque, key: u32, block: Block, fields: []const Name, model: Expr, update: ?Expr) Error!Expr,
     program_view_enter: *const fn (impl: *anyopaque, block: Block, model: Expr) Error!void,
     program_view_leave: *const fn (impl: *anyopaque) void,
+    program_view_let_slots: *const fn (impl: *anyopaque, block: Block) Error!bool,
+    program_view_lets_enter: *const fn (impl: *anyopaque, block: Block, model: Expr) Error!void,
     program_message: *const fn (impl: *anyopaque, block: Block, handler: Value.Index, payload: ?Expr) Error!Program.Message,
     program_message_fields: *const fn (impl: *anyopaque, block: Block, handler: Value.Index, payload: ?Expr) Error!Program.Message,
     piece_event_ctor: *const fn (impl: *anyopaque, handler: Value.Index, payload: bool) ?Context.PieceEvent,

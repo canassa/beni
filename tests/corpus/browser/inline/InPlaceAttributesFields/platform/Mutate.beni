@@ -1,0 +1,5 @@
+-- Test-only writers: each array keeps its identity as its entries change.
+pub foreign impure classes : List (String × Bool) → List (String × Bool)
+
+
+pub foreign impure styles : List (String × String) → List (String × String)

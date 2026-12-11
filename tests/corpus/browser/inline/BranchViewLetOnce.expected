@@ -1,0 +1,32 @@
+-- load
+console.log: label: "few"
+console.log: seen: "few"
+<body>
+  <main>
+    <button id="tick">"tick"</button>
+    <button id="other">"other"</button>
+    <p id="few">"few"</p>
+  </main>
+</body>
+-- click #tick
+console.log: label: "few"
+console.log: seen: "few"
+(the DOM did not change)
+-- click #other
+(the DOM did not change)
+-- click #tick
+console.log: label: "many"
+console.log: seen: "many"
+<body>
+  <main>
+    <button id="tick">"tick"</button>
+    <button id="other">"other"</button>
+    <p id="many">"many"</p>
+  </main>
+</body>
+-- click #tick
+console.log: label: "many"
+console.log: seen: "many"
+(the DOM did not change)
+-- click #other
+(the DOM did not change)
