@@ -5280,8 +5280,7 @@ const Emitter = struct {
                         \\neither a path of the model nor a constant, and `browser-inline` writes that markup's
                         \\bindings to read each argument where the model holds it
                         \\(`docs/design/browser-inline.md` §8.4; §5, class 4). Hand the function a field of the
-                        \\model, and compute the value in it. The program is valid: it builds with
-                        \\`--platform=browser-tea`.
+                        \\model, and compute the value in it.
                     ;
                 }
                 vp.args = args;
@@ -5739,8 +5738,7 @@ const Emitter = struct {
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
                     \\A limit of the compiler: this program shows another module's markup at more than one
                     \\place, and `browser-inline` writes another module's markup as pieces for one place only
-                    \\(`docs/design/browser-inline.md` §8.4; §5, class 1). The program is valid: it builds
-                    \\with `--platform=browser-tea`.
+                    \\(`docs/design/browser-inline.md` §8.4; §5, class 1). Show that markup at one place.
                 else
                     null;
                 const arena = try a.create(std.heap.ArenaAllocator);
