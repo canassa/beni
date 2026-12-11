@@ -436,12 +436,15 @@ test "a browser/inline page is fuzzed three times, its page fuzz, its value fuzz
     try testing.expectEqual(unfuzzed + 3, (try digests(&w)).len);
 }
 
-test "no-oracle.txt fails closed: a page with no value-fuzz case it does not name, a stale line and an unanchored pattern each fail the walk" {
+test "a page with no value-fuzz case is played on browser-reference in a case of its own, and no-oracle.txt fails on a stale line and an unanchored pattern" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // `browser-reference.md` §7.5, §8 (amended 2026-12-11). Each is refused
-    // while the walk collects its cases, before any page is built.
+    // `browser-reference.md` §7.5, §8 (amended 2026-12-11). A page that
+    // `no-value-fuzz.txt` names has its page fuzz and a run against the
+    // reference with no message as a value: two digests more than the page
+    // that `no-fuzz.txt` names. A stale line and an unanchored pattern are
+    // refused while the walk collects its cases.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     for ([_][]const u8{ "beni", "steps", "expected" }) |ext| {
@@ -453,9 +456,13 @@ test "no-oracle.txt fails closed: a page with no value-fuzz case it does not nam
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
+    try w.write("corpus/browser/inline/no-fuzz.txt", "Hello: a static page\n");
+    const excluded = try walker(&w);
+    const unfuzzed = (try digests(&w)).len;
+    try w.tmp.dir.deleteFile(w.io, "corpus/browser/inline/no-fuzz.txt");
     try w.write("corpus/browser/inline/no-value-fuzz.txt", "Hello: no message type\n");
-    const unlisted = try walker(&w);
-    try w.tmp.dir.deleteFile(w.io, "corpus/browser/inline/no-value-fuzz.txt");
+    const alone = try walker(&w);
+    const played = (try digests(&w)).len;
     try w.write("corpus/browser/inline/no-oracle.txt", "Gone: it left\n");
     const stale = try walker(&w);
     try w.write("corpus/browser/inline/no-oracle.txt", "Hello (log view: ): a view line\n");
@@ -464,12 +471,17 @@ test "no-oracle.txt fails closed: a page with no value-fuzz case it does not nam
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
-    try expectExit(1, unlisted);
-    try expectReported(unlisted, "corpus/browser/inline/no-oracle.txt: `Hello` has no value-fuzz case, in which the run against browser-reference is played: name it with its reason");
+    try expectExit(0, excluded);
+    try expectExit(0, alone);
     try expectExit(1, stale);
     try expectReported(stale, "corpus/browser/inline/no-oracle.txt:1: `Gone` names no page of browser/inline that the run against browser-reference would play: delete the line");
     try expectExit(1, unanchored);
     try expectReported(unanchored, "corpus/browser/inline/no-oracle.txt:1: `Hello (log view: ): a view line`: a line is");
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(unfuzzed + 2, played);
 }
 
 /// The part of `plans/966-port.md` the port ledger reads: the first column of
