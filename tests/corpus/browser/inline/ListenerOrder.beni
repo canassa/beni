@@ -8,7 +8,7 @@
 -- 2. A push announces itself inside the dispatch that runs it (§10.4): the
 --    address change the push of `#order` made lands before the push's answer
 --    and the body queued behind it. `browser-tea` landed both first.
--- 3. A key that leaves removes its listener at once (`#on`, then `#off`).
+-- 3. `#on` adds the listener and `#off` removes it at once.
 --    The two clicks are two tasks: with no `flush`, the steps cannot click
 --    twice in one task, and writes are synchronous (plans/direct-rewrite.md
 --    §9 D3).

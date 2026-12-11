@@ -1,0 +1,8 @@
+-- load
+<body>
+  <main>
+    <p>"alpha, zeta"</p>
+  </main>
+</body>
+-- advance 10
+(the DOM did not change)

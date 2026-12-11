@@ -65,6 +65,9 @@
 (the DOM did not change)
 -- click #on
 (the DOM did not change)
+-- listeners window popstate
+(listeners: 1)
+(the DOM did not change)
 -- click #off
 (the DOM did not change)
 -- listeners window popstate
