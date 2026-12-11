@@ -357,6 +357,10 @@ pub const Fuzz = struct {
     /// form, its script played on both before the seeds, and every pattern
     /// of `ignore` counted and required to take out a line.
     oracle: bool = false,
+    /// An oracle run plays the page's script (`oracle`): false for a page
+    /// whose page case runs in Chrome only, whose steps wait for what
+    /// happy-dom cannot do (browser-reference.md §7.2, amended 2026-12-11).
+    play_script: bool = true,
     /// The seeds, `1,2,…`, and the steps of each sequence.
     seeds: []const u8 = gate_seeds,
     steps: u32 = gate_steps,
@@ -390,6 +394,7 @@ pub fn fuzzSpec(arena: Allocator, f: Fuzz) ![]const u8 {
     try w.writeAll(",\"note\":");
     if (f.note) |n| try w.print("{f}", .{std.json.fmt(n, .{})}) else try w.writeAll("null");
     if (f.oracle) try w.writeAll(",\"oracle\":true");
+    if (!f.play_script) try w.writeAll(",\"playScript\":false");
     try w.print(",\"seeds\":[{s}],\"steps\":{d},\"shrink\":true}}\n", .{ f.seeds, f.steps });
     return out.written();
 }

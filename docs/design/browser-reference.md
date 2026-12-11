@@ -254,9 +254,12 @@ reference, each point a normative document's.*
   `<select>`, as the point above says ("the `value` of a control"). An `<output>`'s `value` is
   its text and an `<option>`'s its label, which the view writes; carrying them showed the old
   text (`browser/inline/Counter`).
-- **The focus goes to a disabled element too.** A kept element that the view disables keeps the
-  focus until the host's focus fixup moves it; a new one cannot take the focus while disabled, so
-  it takes it with `disabled` lifted for the call and given back.
+- **The focus goes to a disabled element too**, as §4's carry says of every element: the focus
+  goes from the old element to the new one of the same path. A host refuses `focus()` on a
+  disabled element, so the new one takes it with `disabled` lifted for the call and given back;
+  it is then where the kept element of `browser-inline` is, and whatever the host's focus fixup
+  does to the one it does to the other. Not a change of meaning: an implementation of §4's carry
+  that the first run found incomplete (`browser/inline/Counter`).
 - **A file control's `value` is not written**: the host shows none a page writes, and a write of
   one that is not empty throws (#2020, `browser/inline/FileInputLiteral`).
 - **A `<select>`'s `value` is written again once the select is in the page.** happy-dom selects
@@ -427,6 +430,13 @@ groups, in this document.
   run.
 - **`type`** is played as the driver plays it, one task per character, the page settling after
   each but the last.
+- **The steps after a `throws` step are played**, as the driver plays them: once both sides
+  threw, the body is each side's own (§7.4's crash screen) and is not compared again, and the rest
+  is. **A step that cannot run on the `browser-inline` side is a fault of the run**, never an
+  agreement of two sides that both skipped it.
+- **A page whose page case runs in Chrome only** (`_expected.chrome-only`: happy-dom has no
+  `Worker`) has its script not played: its steps wait for what happy-dom cannot do. Its seed is
+  played, as D1's value fuzz plays it.
 
 ### 7.3 What is compared
 
@@ -499,15 +509,11 @@ its two builds' output, its spec and the Node version, as every fuzz case's is, 
 builds both sides and runs no Node; a change to the platform, the lowering or the runtime runs
 every page once.
 
-*Amended 2026-12-11 (the run slice, #2804): a page with no value-fuzz case is listed.* The
-sentence above gave such a page a case of its own for the oracle. The run slice lists it in
-`no-oracle.txt` instead, with the reason that keeps it from the value fuzz: the run sends the
-messages as values that the value fuzz sends, from the same dump, so what stops one stops the
-other — a dump that lists no program (#2872: `PlatformElement`, `PlatformProgram`,
-`PlatformRecord`, `PlatformTwoLevels`, `TwoPrograms`) or a message no button sends that throws
-a host error (`ScriptedFetch`). The list fails closed on these: a page with no value-fuzz case
-that `no-oracle.txt` does not name fails the walk, so none is left out unseen, and the pull
-request that gives such a page its value-fuzz case deletes its line here.
+*Amended 2026-12-11 (the run slice, #2804): the case of a page with no value-fuzz case.* It builds
+side a (the development `--fuzz` build) and side b, and plays the page's script and seed 1 with no
+message as a value: what keeps such a page from the value fuzz is a dump that lists no program
+(#2872) or a message no button sends that throws a host error (`ScriptedFetch`), and a run of view
+and host events meets neither. Its report names it `[oracle]`.
 
 D1 measured the value-fuzz case's two builds and dump at +100 to +126 s of CPU over the gates; the
 oracle adds about half of that again. The run slice measures `zig build gates -j2` before and

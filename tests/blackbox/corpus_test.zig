@@ -1832,6 +1832,11 @@ const Fixture = struct {
     /// the log lines not compared, from its `no-oracle.txt` lines. Null for
     /// every other case and for a page `no-oracle.txt` leaves out.
     oracle: ?[]const []const u8 = null,
+    /// A `browser/inline/` page that `no-value-fuzz.txt` names: its case
+    /// is the run against `browser-reference` alone, with no messages as
+    /// values (`browser-reference.md` §8: "a case of its own for the
+    /// oracle").
+    oracle_only: bool = false,
     /// Under `build/bad/everywhere/`: built with the hidden
     /// `--ownership-everywhere`, so the ownership checker enforces on a
     /// platform that edits no list in place (`ownership-checker.md` §30.7).
@@ -1860,7 +1865,7 @@ const Fixture = struct {
     /// What a report names the case by after its path: which of a page's
     /// two cases failed, or which platform an ownership case read.
     fn suffix(fixture: Fixture) []const u8 {
-        return if (fixture.values) " [value fuzz]" else if (fixture.release_case) " [release]" else fixture.label;
+        return if (fixture.oracle_only) " [oracle]" else if (fixture.values) " [value fuzz]" else if (fixture.release_case) " [release]" else fixture.label;
     }
 
     /// Whether `text` is in the fixture's repo-relative path, the path
@@ -1953,9 +1958,10 @@ fn reportRecord(dir_path: []const u8, name: []const u8) void {
 ///
 /// With `oracle` (`browser/inline/`), each value-fuzz case also plays the
 /// page on `browser-reference` (`Fixture.oracle`) unless `no-oracle.txt`
-/// leaves it out. A page with no value-fuzz case must be named there; a
-/// page in `no-fuzz.txt` is out for the reason given there, so a line that
-/// names one is stale (`browser-reference.md` §7.5, §8).
+/// leaves it out. A page with no value-fuzz case gets a case of its own
+/// for the run (`Fixture.oracle_only`, §8); a page in `no-fuzz.txt` is
+/// out for the reason given there, so a line that names one is stale
+/// (`browser-reference.md` §7.5, §8).
 fn fuzzCases(arena: std.mem.Allocator, cfg: *const Config, dir: []const u8, fixtures: *std.ArrayList(Fixture), start: usize, oracle: bool) !void {
     const end = fixtures.items.len;
     var unfuzzed = try exclusions(arena, dir, no_fuzz);
@@ -1964,27 +1970,20 @@ fn fuzzCases(arena: std.mem.Allocator, cfg: *const Config, dir: []const u8, fixt
     if (cfg.mode != .strict or cfg.chrome != null) return;
     var excluded = try exclusions(arena, dir, no_value_fuzz);
     var unchecked: OracleExcluded = if (oracle) try oracleExclusions(arena, dir) else .{ .path = "", .entries = &.{} };
-    var unlisted = false;
     for (start..end) |i| {
         const fixture = fixtures.items[i];
         const page = pageKey(fixture);
         const no_values = excluded.use(page);
         if (!fixture.fuzzed) continue;
         const out_of_oracle = oracle and unchecked.out(page);
-        if (no_values) {
-            if (oracle and !out_of_oracle) {
-                std.debug.print("{s}: `{s}` has no value-fuzz case, in which the run against browser-reference is played: name it with its reason (browser-reference.md §8)\n", .{ unchecked.path, page });
-                unlisted = true;
-            }
-            continue;
-        }
+        if (no_values and (!oracle or out_of_oracle)) continue;
         var values = fixture;
         values.values = true;
+        values.oracle_only = no_values;
         if (oracle and !out_of_oracle) values.oracle = try unchecked.patterns(arena, page);
         try fixtures.append(arena, values);
     }
     try excluded.checkUsed(dir);
-    if (unlisted) return error.OracleUnlisted;
     if (oracle) try unchecked.checkUsed(dir);
 }
 
@@ -4201,11 +4200,38 @@ const Case = struct {
     /// on `browser-reference` (`Fixture.oracle`, `oraclePlan`): a second
     /// spec with a digest of its own, in the same Node process.
     fn valueFuzz(c: Case, h: browser.Harness, script: Script, sources: []const []const u8, platform_arg: []const u8) !void {
+        if (c.fixture.oracle_only) return c.oracleOnly(h, script, sources, platform_arg);
         const pair = try c.fuzzPair(@splat(null), script, sources, platform_arg) orelse return;
-        const plans = [2]?FuzzPlan{
+        return c.fuzzSpecs(h, script, .{
             try c.fuzzPlan(pair, h, FuzzPlan.pair_spec),
             if (c.fixture.oracle) |ignore| try c.oraclePlan(pair, ignore, h, sources) else null,
-        };
+        });
+    }
+
+    /// The case of a page with no value-fuzz case (`Fixture.oracle_only`):
+    /// its development `--fuzz` build, side a, and the run against
+    /// `browser-reference` alone, on view and host events and the page's
+    /// script, with no message as a value (`browser-reference.md` §8).
+    fn oracleOnly(c: Case, h: browser.Harness, script: Script, sources: []const []const u8, platform_arg: []const u8) !void {
+        if (c.cfg.chrome != null) return;
+        var args: std.ArrayList([]const u8) = .empty;
+        try args.appendSlice(c.arena, &.{ "build", platform_arg });
+        if (try fuzzFlag(c)) try args.append(c.arena, "--fuzz");
+        try args.append(c.arena, "--out=fuzz-a");
+        try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
+        const built = try c.inProject(args.items);
+        if (built.exit_code != 0) {
+            detail("{s} [oracle]: the fuzz build failed\n{s}\n", .{ c.fixture.name, built.stderr });
+            because("[oracle] build exit {d}: {s}", .{ built.exit_code, summarize(c.arena, built.stderr) });
+            return error.BuildFailed;
+        }
+        const pair: browser.Fuzz = .{ .a = "fuzz-a", .b = "fuzz-a", .label_a = "development", .label_b = "development", .script = script.name };
+        return c.fuzzSpecs(h, script, .{ null, try c.oraclePlan(pair, c.fixture.oracle orelse &.{}, h, sources) });
+    }
+
+    /// Play the specs of `plans` that the cache does not hold in one Node
+    /// process, and record each that agreed.
+    fn fuzzSpecs(c: Case, h: browser.Harness, script: Script, plans: [2]?FuzzPlan) !void {
         var entries: std.ArrayList(browser.Entry) = .empty;
         var running: std.ArrayList(FuzzPlan) = .empty;
         for (plans) |maybe| if (maybe) |plan| {
@@ -4280,6 +4306,10 @@ const Case = struct {
         oracle.ignore = ignore;
         oracle.crash = .own;
         oracle.oracle = true;
+        // A page whose page case runs in Chrome only (happy-dom has no
+        // `Worker`): its script waits for what happy-dom cannot do, so only
+        // its seed is played (§7.2, amended 2026-12-11).
+        oracle.play_script = !c.goldenExists("chrome-only");
         var plan = try c.fuzzPlan(oracle, h, FuzzPlan.oracle_spec);
         // Side a replays itself: the value fuzz beside it proves that of
         // the same build, so the oracle does not play its seed twice.
