@@ -1269,7 +1269,8 @@ element whose `disabled` property is true when the event reaches it, nor its dec
 `preventDefault` or `stopPropagation` (`boundary.md` §9.8.20 (d), amended the same day). The test
 is the listener's first statement: in the runtime's `on`, `onArm`, `onTaken` and `onArmTaken`, and
 written in place in a listener that declares `preventDefault` or `stopPropagation`
-(`browser/inline/PointerNestedDom`, `PointerButtonsDom`, `DisabledHandlers`).
+(`browser/inline/PointerNestedDom`, `PointerButtonsDom`, `DisabledHandlers`, `DisabledGuarded`;
+`browser/prerender/EarlyDisabled`).
 
 **The write pass** (D3, the owner, synchronous): at the end of the handler, inside the guard, the
 binding functions of the page whose groups the key's writes reach (`programCalls`, or for a tail

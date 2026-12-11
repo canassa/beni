@@ -1,0 +1,3 @@
+early input [data-role=on] "a"
+early input [data-role=off] "b"
+input [data-role=off] "c"

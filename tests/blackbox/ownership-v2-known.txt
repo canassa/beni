@@ -9521,3 +9521,4 @@ tests/corpus/browser/inline/DisabledHandlers.beni DisabledHandlers 106:5 #0 :: e
 tests/corpus/browser/inline/PointerButtonsDom.beni PointerButtonsDom 109:8 #0 :: entry PointerButtonsDom.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/PointerButtonsDom.beni PointerButtonsDom 109:8 #0 :: entry PointerButtonsDom.update model.rows :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/PointerNestedDom.beni PointerNestedDom 86:8 #0 :: entry PointerNestedDom.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/DisabledGuarded Main 58:8 #0 :: entry Main.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none

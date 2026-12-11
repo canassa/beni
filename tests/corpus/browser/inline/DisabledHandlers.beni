@@ -71,8 +71,8 @@ view model =
             <button id="act" disabled={model.off} onPointerDown={λ_ → Act}>act</button>
         </div>
         <input id="field" disabled={model.off} onKeyDown={λevent → Key (Html.key event)} />
-        {if model.off then
-            <button id="armed" disabled={True} onPointerDown={λ_ → Armed}>armed</button>
+        {if not model.hostOff then
+            <button id="armed" disabled={model.off} onPointerDown={λ_ → Armed}>armed</button>
          else
             <span />
         }

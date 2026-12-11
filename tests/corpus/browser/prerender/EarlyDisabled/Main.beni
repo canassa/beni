@@ -1,0 +1,47 @@
+-- Input recorded on a prerendered page before its program runs reaches no
+-- handler of a control that is disabled at the takeover (boundary.md
+-- §9.8.20 (d), amended 2026-12-10, #2860; prerender.md §6.5). The capture
+-- script records an `input` on each of two text fields; the mount hands
+-- each to its listener. The enabled field's handler runs; the disabled
+-- one's is passed over, as it would be for an event after the takeover.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    log : String
+
+
+type Msg
+    = Typed String
+    | TypedOff String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Typed s →
+            { model | log = model.log ++ " on:${s}" }
+
+        TypedOff s →
+            { model | log = model.log ++ " off:${s}" }
+
+
+view : Model → Html Msg
+view model =
+    <section data-role="app">
+        <input data-role="on" onInput={Typed} />
+        <input data-role="off" disabled={True} onInput={TypedOff} />
+        <output data-role="log">{model.log}</output>
+    </section>
+
+
+main : Tea.Program
+main =
+    Browser.prerender
+        (Browser.mountAt
+            (Tea.sandbox { init = λ⊤ → { log = "" }, update = update, view = view })
+            "root"
+        )
+        [ "/" ]

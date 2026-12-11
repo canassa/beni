@@ -1,0 +1,58 @@
+-- A handler on a disabled control does not run, nor its declared
+-- `preventDefault` (boundary.md §9.8.20 (d), amended 2026-12-10, #2860), in
+-- the three listeners the lowering writes in place: the page's own, a `For`
+-- row's, and another module's markup under `Html.map` (a piece). `onPress`
+-- is a `pointerdown` that declares `preventDefault`, so a press that runs
+-- logs the prevented default and one that is passed over does not. Each
+-- button is disabled by the model, so each is pressed disabled and enabled.
+import Html exposing (Html)
+import Probe
+import Tea
+import Widget
+
+
+type Msg
+    = Toggle
+    | Own
+    | Row Int
+    | Child Widget.Msg
+
+
+type alias Model =
+    off : Bool
+    log : List String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Toggle →
+            { model | off = not model.off }
+
+        Own →
+            { model | log = model.log ++ [ "own" ] }
+
+        Row n →
+            { model | log = model.log ++ [ "row ${String.fromInt n}" ] }
+
+        Child Widget.Pressed →
+            { model | log = model.log ++ [ "piece" ] }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="toggle" onClick={Toggle}>toggle</button>
+        <button id="own" disabled={model.off} onPress={Own}>own</button>
+        <ul>
+            <For each={[ 1 ]} keyed={False}>
+                {λn → <li><button id="row" disabled={model.off} onPress={Row n}>row</button></li>}
+            </For>
+        </ul>
+        {Html.map (Widget.view model.off) Child}
+        <ol><For each={model.log} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { off = True, log = [] }, update = update, view = view }

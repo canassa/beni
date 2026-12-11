@@ -22,3 +22,8 @@ the rest: an ancestor's handler, a key, a handler in an arm, a row that reads it
 - Writes on `browser-inline` are synchronous. So an inner handler that disables its ancestor
   control makes the same event pass over that control's handler. That fits the Q1 rule
   (messages read at the event).
+- The review found three tests missing. No page drove the listeners that `inline.zig` writes in
+  place for a `For` row or a piece, and no page drove the prerendered takeover. `DisabledGuarded`
+  (its own vocabulary, with a `pointerdown` that declares `preventDefault`) and
+  `prerender/EarlyDisabled` add them. With the test changed to a property nothing has, both
+  fail, and every one of the three in-place sites runs its handler.

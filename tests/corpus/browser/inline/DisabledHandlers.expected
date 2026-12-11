@@ -66,8 +66,8 @@
       <button id="act">"act"</button>
     </div>
     <input id="field" .value="">
+    <button id="armed">"armed"</button>
     ""
-    <span></span>
     <ul>
       <li>
         <button id="row1">"row"</button>
@@ -96,8 +96,8 @@
       <button id="act">"act"</button>
     </div>
     <input id="field" .value="">
+    <button id="armed">"armed"</button>
     ""
-    <span></span>
     <ul>
       <li>
         <button id="row1">"row"</button>
@@ -128,8 +128,8 @@
       <button id="act">"act"</button>
     </div>
     <input id="field" .value="">
+    <button id="armed">"armed"</button>
     ""
-    <span></span>
     <ul>
       <li>
         <button id="row1">"row"</button>
@@ -150,6 +150,40 @@
       <li>"act"</li>
       <li>"outer"</li>
       <li>"key b"</li>
+    </ol>
+  </main>
+</body>
+-- pointer #armed pointerdown 1 1
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act">"act"</button>
+    </div>
+    <input id="field" .value="">
+    <button id="armed">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+      <li>"key b"</li>
+      <li>"armed"</li>
     </ol>
   </main>
 </body>
@@ -183,6 +217,7 @@
       <li>"act"</li>
       <li>"outer"</li>
       <li>"key b"</li>
+      <li>"armed"</li>
       <li>"toggle"</li>
     </ol>
   </main>
@@ -217,6 +252,7 @@
       <li>"act"</li>
       <li>"outer"</li>
       <li>"key b"</li>
+      <li>"armed"</li>
       <li>"toggle"</li>
       <li>"outer"</li>
     </ol>
@@ -252,6 +288,7 @@
       <li>"act"</li>
       <li>"outer"</li>
       <li>"key b"</li>
+      <li>"armed"</li>
       <li>"toggle"</li>
       <li>"outer"</li>
       <li>"picked 1"</li>
@@ -290,6 +327,7 @@
       <li>"act"</li>
       <li>"outer"</li>
       <li>"key b"</li>
+      <li>"armed"</li>
       <li>"toggle"</li>
       <li>"outer"</li>
       <li>"picked 1"</li>
@@ -305,8 +343,8 @@
       <button id="act" disabled="">"act"</button>
     </div>
     <input id="field" disabled="" .value="">
-    <button id="armed" disabled="">"armed"</button>
     ""
+    <span></span>
     <ul>
       <li>
         <button id="row1">"row"</button>
@@ -327,6 +365,7 @@
       <li>"act"</li>
       <li>"outer"</li>
       <li>"key b"</li>
+      <li>"armed"</li>
       <li>"toggle"</li>
       <li>"outer"</li>
       <li>"picked 1"</li>
@@ -365,6 +404,7 @@
       <li>"act"</li>
       <li>"outer"</li>
       <li>"key b"</li>
+      <li>"armed"</li>
       <li>"toggle"</li>
       <li>"outer"</li>
       <li>"picked 1"</li>

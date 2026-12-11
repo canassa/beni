@@ -1,0 +1,26 @@
+-- early input [data-role=on] "a"
+-- early input [data-role=off] "b"
+-- load
+<body>
+  "\n    "
+  <div id="root">
+    <section data-role="app">
+      <input data-role="on" .value="a">
+      <input data-role="off" disabled="" .value="b">
+      <output data-role="log">" on:a"</output>
+    </section>
+  </div>
+  "\n  "
+</body>
+-- input [data-role=off] "c"
+<body>
+  "\n    "
+  <div id="root">
+    <section data-role="app">
+      <input data-role="on" .value="a">
+      <input data-role="off" disabled="" .value="c">
+      <output data-role="log">" on:a"</output>
+    </section>
+  </div>
+  "\n  "
+</body>

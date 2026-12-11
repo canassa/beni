@@ -7,6 +7,7 @@ pointer #armed pointerdown 1 1
 click #toggle
 pointer #act pointerdown 1 1
 key #field b
+pointer #armed pointerdown 1 1
 # Disabled again.
 click #toggle
 pointer #act pointerdown 1 1

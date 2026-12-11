@@ -6138,7 +6138,9 @@ over the disabled node; `browser-inline`'s ancestor listener hears the bubbling 
 Solid's choice (dom-expressions `packages/runtime/src/client.js`, `eventHandler`: `if (handler &&
 !node.disabled)`), and what `browser` and `browser-direct.md` §16 did. Four consequences:
 
-- The property is the element's own, read when the event reaches it. An element that only a
+- The property is the element's own, read when the event reaches it, and tested as JavaScript
+  tests a value, as Solid's `!node.disabled` does: a host or custom element whose `disabled` is a
+  truthy value that is not `true` is passed over too. An element that only a
   disabled `fieldset` disables has `disabled` false: its handler runs for an event that the
   browser dispatches to it (the browser itself dispatches no `click` to it). An element that has
   no `disabled` property (a `div`) is never passed over.
