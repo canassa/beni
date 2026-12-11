@@ -1,0 +1,107 @@
+-- A handler on a disabled control does not run (boundary.md §9.8.20 (d),
+-- amended 2026-12-10, #2860, the owner's decision; Solid's
+-- `!node.disabled`). The test is the element's own `disabled` property,
+-- read when the event reaches it, for every event and every listener: a
+-- pointer event (the runtime's `on`), a key, a handler in an arm (`onArm`), a
+-- row's handler that reads its item. A handler on an
+-- ancestor still runs. A button that only a disabled `fieldset` disables
+-- has `disabled` false, so its handler runs for an event that reaches it.
+-- `#act` is disabled and enabled by the model. Inside `#host`, the inner
+-- handler of a `pointerdown` toggles `#host`'s `disabled`; the write is
+-- synchronous, so the same event, bubbling on, finds `#host` disabled the
+-- first time and enabled the second.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Toggle
+    | Act
+    | Outer
+    | Key String
+    | Armed
+    | Picked Int
+    | Fielded
+    | Flip
+    | Host
+
+
+type alias Model =
+    off : Bool
+    hostOff : Bool
+    log : List String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Toggle →
+            { model | off = not model.off, log = model.log ++ [ "toggle" ] }
+
+        Act →
+            { model | log = model.log ++ [ "act" ] }
+
+        Outer →
+            { model | log = model.log ++ [ "outer" ] }
+
+        Key k →
+            { model | log = model.log ++ [ "key ${k}" ] }
+
+        Armed →
+            { model | log = model.log ++ [ "armed" ] }
+
+        Picked n →
+            { model | log = model.log ++ [ "picked ${String.fromInt n}" ] }
+
+        Fielded →
+            { model | log = model.log ++ [ "fielded" ] }
+
+        Flip →
+            { model | hostOff = not model.hostOff, log = model.log ++ [ "flip" ] }
+
+        Host →
+            { model | log = model.log ++ [ "host" ] }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="toggle" onClick={Toggle}>toggle</button>
+        <div id="around" onPointerDown={λ_ → Outer}>
+            <button id="act" disabled={model.off} onPointerDown={λ_ → Act}>act</button>
+        </div>
+        <input id="field" disabled={model.off} onKeyDown={λevent → Key (Html.key event)} />
+        {if model.off then
+            <button id="armed" disabled={True} onPointerDown={λ_ → Armed}>armed</button>
+         else
+            <span />
+        }
+        <ul>
+            <For each={[ 1, 2 ]} keyed={False}>
+                {λn →
+                    <li>
+                        <button
+                            id="row${String.fromInt n}"
+                            disabled={n == 2}
+                            onPointerDown={λ_ → Picked n}
+                        >
+                            row
+                        </button>
+                    </li>
+                }
+            </For>
+        </ul>
+        <fieldset disabled={True}>
+            <button id="fielded" onPointerDown={λ_ → Fielded}>fielded</button>
+        </fieldset>
+        <button id="host" disabled={model.hostOff} onPointerDown={λ_ → Host}>
+            <span id="flip" onPointerDown={λ_ → Flip}>flip</span>
+        </button>
+        <ol><For each={model.log} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { off = True, hostOff = False, log = [] }, update = update, view = view }

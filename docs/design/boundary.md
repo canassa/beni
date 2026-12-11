@@ -6126,6 +6126,37 @@ its element, as before):
 - Every `pointermove` that reaches the document is a walk from its target up, also where no element
   has a handler. The *As built* note below has the measurement.
 
+*Amended 2026-12-10 (#2860), the owner's decision: **a handler on a disabled control does not run
+on `browser-inline` either.** The sentence above said what `browser-inline` does, not what it
+must do, and its listener called a handler on a disabled button for each event that the browser
+dispatched to it. The rule now holds for every renderer, on every event, delegated or not: **when an
+event reaches an element whose `disabled` property is true, the handler on that element does not
+run**: no message is made, no `update` runs, and the event's `preventDefault` and
+`stopPropagation` that the handler declares do not happen. The event goes on as the browser
+dispatches it: a handler on an ancestor that is not disabled runs as before (`dom`'s walk passes
+over the disabled node; `browser-inline`'s ancestor listener hears the bubbling event). It is
+Solid's choice (dom-expressions `packages/runtime/src/client.js`, `eventHandler`: `if (handler &&
+!node.disabled)`), and what `browser` and `browser-direct.md` §16 did. Four consequences:
+
+- The property is the element's own, read when the event reaches it. An element that only a
+  disabled `fieldset` disables has `disabled` false: its handler runs for an event that the
+  browser dispatches to it (the browser itself dispatches no `click` to it). An element that has
+  no `disabled` property (a `div`) is never passed over.
+- On `browser-inline` writes are synchronous, so a handler that disables or enables a control
+  takes effect for the next listener that the same event reaches: an outer control that an inner
+  handler of the same event disabled does not run its handler, as the outer handler's message is
+  read at the event too (`browser-direct.md` §15 Q1).
+- A prerendered page's takeover hands the events it recorded to the same listeners
+  (`prerender.md` §6.5): a handler on a control that is disabled at the takeover does not run.
+- What the browser dispatches to a disabled control is the browser's, and the two DOMs of the
+  tests differ. Measured with `zig build test-browser` (headless Chrome) on 2026-12-11, with the
+  check taken out of the runtime: a `pointerdown` and a `contextmenu` that a script dispatches reach
+  a disabled button in Chrome as in happy-dom, and the button's handler ran
+  (`browser/inline/PointerNestedDom`, `PointerButtonsDom`, `DisabledHandlers`); a `keydown` that a
+  script dispatches to a disabled input ran its handler in happy-dom and not in Chrome; happy-dom
+  dispatched no scripted `click` to a disabled button at all. With the check, both DOMs give the same
+  transcript for every one of these pages.
+
 The position is taken by `pointer`, the events' extractor and a `foreign` of `Html` (§9.3), while
 the event is dispatched. After the dispatch `currentTarget` is null and the box can have moved, so
 a reader that ran later — in `update`, on a `Pointer` that a message carries — would read nothing,

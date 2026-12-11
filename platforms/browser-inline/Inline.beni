@@ -1318,22 +1318,32 @@ part node = Js.call node "querySelectorAll" [ Js.from "*" ]
 
 --| `(node, f, kind, read)`: a listener of event `kind`, `click` when not
 --| given, whose event enters the dispatch guard with `f` — through `read`,
---| the event's `via` extractor, when it has one (`send`).
+--| the event's `via` extractor, when it has one (`send`). Not while
+--| `node` is disabled (`off`).
 pub on : V, V, V, V → ⊤
 on node f kind read =
     _ =
         Js.call node "addEventListener"
             [ if Js.isUndefined kind then Js.from "click" else kind
-            , Js.from λevent → send f event read
+            , Js.from λevent → if not (off node) then send f event read
             ]
     ⊤
+
+
+-- Whether `node`'s handler is passed over: its `disabled` property is
+-- true when the event reaches it (`boundary.md` §9.8.20 (d), amended
+-- 2026-12-10, #2860; Solid's `!node.disabled`). An element with no such
+-- property never is.
+off : V → Bool
+off node = Js.to (Js.get node "disabled")
 
 
 --| `(node, f, kind, arms, read)`: `on` for a handler inside eager arms, `kind`
 --| always given. `arms` are the elements of those arms, outermost first, one
 --| bare or an array: while one of them is hidden — its `when` anchor stands in
 --| the page in its place — the event does nothing, not even enter the guard
---| (`browser-inline.md` §8.2, #466: an inactive arm has no active handler).
+--| (`browser-inline.md` §8.2, #466: an inactive arm has no active handler),
+--| nor while `node` is disabled (`off`).
 --| The outermost is asked first: an arm inside a hidden arm may never have
 --| been written. It is apart from `on` so that a page with no handler in an
 --| arm ships neither it nor the arm walk (#874).
@@ -1341,7 +1351,7 @@ pub onArm : V, V, V, V, V → ⊤
 onArm node f kind arms read =
     _ =
         Js.call node "addEventListener"
-            [ kind, Js.from λevent → if armsShown arms then send f event read ]
+            [ kind, Js.from λevent → if armsShown arms && not (off node) then send f event read ]
     ⊤
 
 
@@ -2389,13 +2399,13 @@ onTaken node f kind read =
     listen
         node
         (if Js.isUndefined kind then Js.from "click" else kind)
-        (Js.from λevent → send f event read)
+        (Js.from λevent → if not (off node) then send f event read)
 
 
 --| `onArm`, in the client of a prerendering build: wired through `listen`.
 pub onArmTaken : V, V, V, V, V → ⊤
 onArmTaken node f kind arms read =
-    listen node kind (Js.from λevent → if armsShown arms then send f event read)
+    listen node kind (Js.from λevent → if armsShown arms && not (off node) then send f event read)
 
 
 --| `(top)`: the records `caught` kept whose target is inside `top`, the

@@ -1,0 +1,377 @@
+-- load
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act" disabled="">"act"</button>
+    </div>
+    <input id="field" disabled="" .value="">
+    <button id="armed" disabled="">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol></ol>
+  </main>
+</body>
+-- pointer #act pointerdown 1 1
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act" disabled="">"act"</button>
+    </div>
+    <input id="field" disabled="" .value="">
+    <button id="armed" disabled="">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+    </ol>
+  </main>
+</body>
+-- key #field a
+(the DOM did not change)
+-- pointer #armed pointerdown 1 1
+(the DOM did not change)
+-- click #toggle
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act">"act"</button>
+    </div>
+    <input id="field" .value="">
+    ""
+    <span></span>
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+    </ol>
+  </main>
+</body>
+-- pointer #act pointerdown 1 1
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act">"act"</button>
+    </div>
+    <input id="field" .value="">
+    ""
+    <span></span>
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+    </ol>
+  </main>
+</body>
+-- key #field b
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act">"act"</button>
+    </div>
+    <input id="field" .value="">
+    ""
+    <span></span>
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+      <li>"key b"</li>
+    </ol>
+  </main>
+</body>
+-- click #toggle
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act" disabled="">"act"</button>
+    </div>
+    <input id="field" disabled="" .value="">
+    <button id="armed" disabled="">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+      <li>"key b"</li>
+      <li>"toggle"</li>
+    </ol>
+  </main>
+</body>
+-- pointer #act pointerdown 1 1
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act" disabled="">"act"</button>
+    </div>
+    <input id="field" disabled="" .value="">
+    <button id="armed" disabled="">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+      <li>"key b"</li>
+      <li>"toggle"</li>
+      <li>"outer"</li>
+    </ol>
+  </main>
+</body>
+-- pointer #row1 pointerdown 1 1
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act" disabled="">"act"</button>
+    </div>
+    <input id="field" disabled="" .value="">
+    <button id="armed" disabled="">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+      <li>"key b"</li>
+      <li>"toggle"</li>
+      <li>"outer"</li>
+      <li>"picked 1"</li>
+    </ol>
+  </main>
+</body>
+-- pointer #row2 pointerdown 1 1
+(the DOM did not change)
+-- pointer #fielded pointerdown 1 1
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act" disabled="">"act"</button>
+    </div>
+    <input id="field" disabled="" .value="">
+    <button id="armed" disabled="">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+      <li>"key b"</li>
+      <li>"toggle"</li>
+      <li>"outer"</li>
+      <li>"picked 1"</li>
+      <li>"fielded"</li>
+    </ol>
+  </main>
+</body>
+-- pointer #flip pointerdown 1 1
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act" disabled="">"act"</button>
+    </div>
+    <input id="field" disabled="" .value="">
+    <button id="armed" disabled="">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host" disabled="">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+      <li>"key b"</li>
+      <li>"toggle"</li>
+      <li>"outer"</li>
+      <li>"picked 1"</li>
+      <li>"fielded"</li>
+      <li>"flip"</li>
+    </ol>
+  </main>
+</body>
+-- pointer #flip pointerdown 1 1
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="around">
+      <button id="act" disabled="">"act"</button>
+    </div>
+    <input id="field" disabled="" .value="">
+    <button id="armed" disabled="">"armed"</button>
+    ""
+    <ul>
+      <li>
+        <button id="row1">"row"</button>
+      </li>
+      <li>
+        <button id="row2" disabled="">"row"</button>
+      </li>
+    </ul>
+    <fieldset disabled="">
+      <button id="fielded">"fielded"</button>
+    </fieldset>
+    <button id="host">
+      <span id="flip">"flip"</span>
+    </button>
+    <ol>
+      <li>"outer"</li>
+      <li>"toggle"</li>
+      <li>"act"</li>
+      <li>"outer"</li>
+      <li>"key b"</li>
+      <li>"toggle"</li>
+      <li>"outer"</li>
+      <li>"picked 1"</li>
+      <li>"fielded"</li>
+      <li>"flip"</li>
+      <li>"flip"</li>
+      <li>"host"</li>
+    </ol>
+  </main>
+</body>

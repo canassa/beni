@@ -1,0 +1,21 @@
+# Disabled: the browser dispatches a pointer event to a disabled control,
+# and its handler does not run; the ancestor's does. The key's neither.
+pointer #act pointerdown 1 1
+key #field a
+pointer #armed pointerdown 1 1
+# Enabled: they run.
+click #toggle
+pointer #act pointerdown 1 1
+key #field b
+# Disabled again.
+click #toggle
+pointer #act pointerdown 1 1
+# A row's handler that reads its item: the enabled row runs, the disabled one does not.
+pointer #row1 pointerdown 1 1
+pointer #row2 pointerdown 1 1
+# Only the fieldset disables this button: its own `disabled` is false.
+pointer #fielded pointerdown 1 1
+# The inner handler disables `#host`, so the bubbling event passes it over;
+# the second time it enables it, and `#host`'s handler runs.
+pointer #flip pointerdown 1 1
+pointer #flip pointerdown 1 1

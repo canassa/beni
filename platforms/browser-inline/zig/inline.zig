@@ -3030,6 +3030,7 @@ const Page = struct {
             }
             const e = try cx.fresh("event");
             const lb = try js.block();
+            try passDisabled(js, lb, if (op.target) |t| try js.index(try js.name(elements.?), try pg.num(t)) else try js.name(node));
             const stopped = try js.block();
             try js.@"return"(stopped, null);
             try js.@"if"(lb, try js.call(try js.name(try cx.runtime("stopped")), &.{}), stopped, null);
@@ -5113,6 +5114,7 @@ const Page = struct {
             try js.constant(body, listener, f);
             const ev = try cx.fresh("event");
             const dom = try js.block();
+            try passDisabled(js, dom, try pg.ref(pl.target));
             if (pl.flags.prevent_default or pl.flags.stop_propagation) {
                 const stopped = try js.block();
                 try js.@"return"(stopped, null);
@@ -5704,6 +5706,16 @@ const Page = struct {
         const which = if (arms.len == 1) arms[0] else try js.array(arms);
         if (read) |rd| return js.call(on_arm, &.{ node, f, try js.string(kind orelse "click"), which, rd });
         return js.call(on_arm, &.{ node, f, try js.string(kind orelse "click"), which });
+    }
+
+    /// A listener written in place passes over a disabled element first:
+    /// `if (node.disabled) return;`, before its `preventDefault`,
+    /// `stopPropagation` and `send` (`boundary.md` §9.8.20 (d), amended
+    /// 2026-12-10, #2860), as the runtime's `on` does with `off`.
+    fn passDisabled(js: anytype, blk: m.Block, node: m.Expr) m.Error!void {
+        const skip = try js.block();
+        try js.@"return"(skip, null);
+        try js.@"if"(blk, try js.member(node, "disabled"), skip, null);
     }
 
     /// A listener written in place: `node.addEventListener(kind, f)`, or in
@@ -6871,6 +6883,7 @@ const Page = struct {
         const active = try pg.armActivity(ev.ctx);
         const evn = try cx.fresh("event");
         const dom_blk = try js.block();
+        try passDisabled(js, dom_blk, try pg.ref(ev.target));
         if (facts.prevent_default or facts.stop_propagation) {
             const stopped = try js.block();
             try js.@"return"(stopped, null);
