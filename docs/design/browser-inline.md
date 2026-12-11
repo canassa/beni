@@ -1220,12 +1220,26 @@ beni over `Js` in `Inline.beni`:
     is removed with all its nodes. Nothing of the old document stays (`browser/inline/
     MarkdownDocuments`). A document re-rendered by every message therefore parses and walks the
     whole text, as Elm's `toHtml` does at every `view`; a page that shows a large text beside
-    an input keeps the text out of what the input writes, as `MarkdownBodySkip` does.
+    an input keeps the text out of what the input writes, as `MarkdownBodySkip` does. This holds
+    for a value hole and for a `For` in a block; a `For` of value rows in the page's own markup
+    is still run again by every key (*Events and controls*), so Markdown in its rows is parsed
+    again at every key, which #2899 narrows as A3 did for value holes.
   - **Measured** (rule 8): no runtime function was added and no runtime shape changed: the
     renderer's rows use `emptyRow`, `rowValue` and `forRows`, measured against Solid 2 in
     *A markup value at run time* above. No `emit/` golden moved.
   - **What stays refused** (class 1): a `For` in a block whose row is a branch written in place,
-    that has a `fallback`, or that stands in a row of another `For` (§8.4).
+    that has a `fallback`, or that stands in a row of another `For` (§8.4). *The review of this
+    slice* found two shapes of a `For` in a block that built and then threw, from before this
+    slice and now reachable through value rows too, and both are refused now: a row function
+    that is a named function of the program's module whose body is written in place (the
+    block's `s` does not enter its call; a lambda, or a function whose result is a value, builds),
+    and rows that read a record field an enclosing row read first. The second is a read
+    `ownership-checker.md` §31.6 binds to a temporary at the start of the enclosing row's
+    function, since records are written in place; the block's `s` is hoisted out of that
+    function and cannot see it. The lowering asks the compiler whether the code it emitted for
+    the rows read such a temporary (`Context.openFence`, `closeFence`, interface 1.44), and
+    refuses the `For` when it did (`build/bad/inline/BlockRowsOuterRead/`,
+    `BlockRowsNamedFunction/`).
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator

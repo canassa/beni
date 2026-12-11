@@ -133,7 +133,10 @@ const std = @import("std");
 /// Version 1.43 adds run-time markup values beside `no_markup_values`
 /// (`Lowering.markup_values`, `Lowering.primitives`; `browser-inline.md`
 /// §8.2, amended 2026-12-10, *A markup value at run time*).
-pub const version: Version = .{ .major = 1, .minor = 43 };
+/// Version 1.44 adds `Context.openFence` and `closeFence`: whether code a
+/// lowering hoists out of the declaration reads a temporary the
+/// declaration bound (`browser-inline.md` §8.2, amended 2026-12-11).
+pub const version: Version = .{ .major = 1, .minor = 44 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -1469,6 +1472,23 @@ pub const Context = struct {
         return cx.vtable.bind_let(cx.impl, r, k, name);
     }
 
+    /// 1.44: from here until `closeFence`, the code the lowering emits runs in
+    /// a function hoisted out of the declaration being lowered (a block
+    /// kind's `s`, `browser-inline.md` §8.2), where a temporary the
+    /// declaration's code bound before is out of scope. Returns what
+    /// `closeFence` restores.
+    pub fn openFence(cx: *Context) u64 {
+        return cx.vtable.open_fence(cx.impl);
+    }
+
+    /// 1.44: ends `openFence`: whether the code emitted since read a
+    /// temporary bound before it — a record field read early because the
+    /// declaration writes records in place (`ownership-checker.md` §31.6) —
+    /// which the hoisted function cannot see. The lowering refuses such code.
+    pub fn closeFence(cx: *Context, saved: u64) bool {
+        return cx.vtable.close_fence(cx.impl, saved);
+    }
+
     pub fn unbindInputs(cx: *Context, r: Root.Index) void {
         cx.vtable.unbind_inputs(cx.impl, r);
     }
@@ -2349,6 +2369,8 @@ pub const VTable = struct {
     bind_inputs: *const fn (impl: *anyopaque, r: Root.Index, names: []const Name) Error!void,
     unbind_inputs: *const fn (impl: *anyopaque, r: Root.Index) void,
     bind_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32, name: Name) Error!void,
+    open_fence: *const fn (impl: *anyopaque) u64,
+    close_fence: *const fn (impl: *anyopaque, saved: u64) bool,
     root_values: *const fn (impl: *anyopaque, block: Block, r: Root.Index, values: []const Value.Index) Error!void,
     component_call: *const fn (impl: *anyopaque, node: Node.Index, children: ?Expr) Error!Expr,
     extractor: *const fn (impl: *anyopaque, item: u32) Error!?Expr,
