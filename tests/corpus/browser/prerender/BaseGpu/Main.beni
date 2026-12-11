@@ -90,8 +90,8 @@ clearAndCopy t v out enc =
 paint : Buffer, Frame → Result Error.Error ⊤
 paint out frame =
     t = Frame.getCurrentTexture frame?
-    v = Batch.createView (Frame.batch frame) t Types.textureViewDescriptor?
-    encoded = Frame.encode frame Types.commandEncoderDescriptor (clearAndCopy t v out _)?
+    v = Batch.createView (Frame.batch frame) t (Types.textureViewDescriptor ⊤)?
+    encoded = Frame.encode frame (Types.commandEncoderDescriptor ⊤) (clearAndCopy t v out _)?
     _ = Frame.submitCommands frame [ encoded.commands ]?
     Ok ⊤
 
@@ -106,12 +106,12 @@ firstWord mapping =
 draw : ⊤ → List String
 draw ⊤ =
     device =
-        case Gpu.requestAdapter Types.adapterOptions of
+        case Gpu.requestAdapter (Types.adapterOptions ⊤) of
             Err _ →
                 Nothing
 
             Ok adapter →
-                Result.toMaybe (Gpu.Adapter.requestDevice adapter Types.deviceDescriptor)
+                Result.toMaybe (Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤))
 
     case device of
         Nothing →

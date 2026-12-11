@@ -15,14 +15,14 @@ import Tea
 run : ⊤ → List String
 run ⊤ =
     GpuHost.inject "none"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
             GpuHost.inject "lost-controlled,requests-held"
             pending = Task.spawn λ⊤ →
-                GpuShow.result (Gpu.Adapter.requestDevice adapter Types.deviceDescriptor) λ_ →
+                GpuShow.result (Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤)) λ_ →
                     "device"
             Task.yieldNow ⊤
             Task.cancel pending

@@ -84,7 +84,7 @@ commands : ⊤ → List String
 commands ⊤ = GpuKit.with "none" λd →
     source = must (Gpu.Device.createBuffer d (buffer 16 [ CopySrc ]))
     texture = rgba d [ Flags.TextureCopyDst ]
-    toTexture = Encode.run d Types.commandEncoderDescriptor λencoder →
+    toTexture = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
         CommandEncoder.copyBufferToTexture
             encoder
             (Types.texelCopyBufferInfo source)
@@ -93,14 +93,17 @@ commands ⊤ = GpuKit.with "none" λd →
     storage = must (Gpu.Device.createBuffer d (buffer 16 [ Storage ]))
     k = kernel d storage
     args = must (Gpu.Device.createBuffer d (buffer 12 [ Indirect, CopyDst ]))
-    dispatched = Encode.run d Types.commandEncoderDescriptor λencoder →
-        ComputePass.with encoder Types.computePassDescriptor (indirect k.pipeline k.group args _)
-    queries = must (Gpu.Device.createQuerySet d (Types.querySetDescriptor Types.Occlusion (u32 2)))
-    QuerySet.destroy queries
-    timestamps = Encode.run d Types.commandEncoderDescriptor λencoder →
+    dispatched = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
         ComputePass.with
             encoder
-            { (Types.computePassDescriptor)
+            (Types.computePassDescriptor ⊤)
+            (indirect k.pipeline k.group args _)
+    queries = must (Gpu.Device.createQuerySet d (Types.querySetDescriptor Types.Occlusion (u32 2)))
+    QuerySet.destroy queries
+    timestamps = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
+        ComputePass.with
+            encoder
+            { (Types.computePassDescriptor ⊤)
                 | timestampWrites = Types.Value (Types.computePassTimestampWrites queries)
             }
             λ_ → Ok ⊤
@@ -114,7 +117,7 @@ commands ⊤ = GpuKit.with "none" λd →
 uses : Buffer, ComputePipeline, BindGroup, Gpu.Handle.CommandEncoder → Result Error.InputError ⊤
 uses b pipeline group encoder =
     CommandEncoder.clearBuffer encoder b 0 Nothing?
-    ComputePass.with encoder Types.computePassDescriptor (binding pipeline group _)
+    ComputePass.with encoder (Types.computePassDescriptor ⊤) (binding pipeline group _)
 
 
 binding : ComputePipeline, BindGroup, Gpu.Handle.ComputePass → Result Error.InputError ⊤
@@ -130,11 +133,11 @@ submits ⊤ = GpuKit.with "none" λd →
     bound = must (Gpu.Device.createBuffer d (buffer 16 [ Storage ]))
     k = kernel d bound
     destroyedDirect =
-        must (Encode.run d Types.commandEncoderDescriptor (uses cleared k.pipeline k.group _))
+        must (Encode.run d (Types.commandEncoderDescriptor ⊤) (uses cleared k.pipeline k.group _))
     mappedLater =
-        must (Encode.run d Types.commandEncoderDescriptor (uses cleared k.pipeline k.group _))
+        must (Encode.run d (Types.commandEncoderDescriptor ⊤) (uses cleared k.pipeline k.group _))
     throughGroup =
-        must (Encode.run d Types.commandEncoderDescriptor (uses cleared k.pipeline k.group _))
+        must (Encode.run d (Types.commandEncoderDescriptor ⊤) (uses cleared k.pipeline k.group _))
     before = GpuHost.calls "submit"
     _ = Gpu.Buffer.map cleared Gpu.Buffer.mapRead
     mapped = Gpu.Queue.submit queue [ mappedLater.commands ]
@@ -159,7 +162,7 @@ writes ⊤ = GpuKit.with "none" λd →
         theirs = rgba other [ Flags.TextureCopyDst ]
         gone = rgba d [ Flags.TextureCopyDst ]
         Gpu.Texture.destroy gone
-        layout = Types.texelCopyBufferLayout
+        layout = Types.texelCopyBufferLayout ⊤
         data = Binary.WholeBuffer (zeros 16)
         write =
             λt source →
@@ -181,8 +184,8 @@ writes ⊤ = GpuKit.with "none" λd →
 
 immediates : ⊤ → List String
 immediates ⊤ = GpuKit.with "immediates-missing" λd →
-    run = Encode.run d Types.commandEncoderDescriptor λencoder →
-        ComputePass.with encoder Types.computePassDescriptor λpass →
+    run = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
+        ComputePass.with encoder (Types.computePassDescriptor ⊤) λpass →
             ComputePass.setImmediates pass 0 (Binary.WholeBuffer (zeros 4)) 0 Nothing
     [ "a host without setImmediates: " ++ GpuShow.checked run (λ_ → "commands") ++ missing run ]
 
@@ -217,12 +220,12 @@ internalPipeline ⊤ = GpuKit.with "pipeline-internal" λd →
 formats : ⊤ → List String
 formats ⊤ =
     GpuHost.inject "adapter-bc,texture-type-error"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
-            base = Types.deviceDescriptor
+            base = Types.deviceDescriptor ⊤
             descriptor =
                 { base | requiredFeatures = Types.Value [ Types.FeatureTextureCompressionBc ] }
             case Gpu.Adapter.requestDevice adapter descriptor of

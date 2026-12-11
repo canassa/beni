@@ -18,7 +18,7 @@ entries scenario =
     [ scenario ++ ": available " ++ GpuShow.availability (Gpu.available ⊤)
     , scenario
         ++ ": requestAdapter "
-        ++ GpuShow.result (Gpu.requestAdapter Types.adapterOptions) λ_ → "adapter"
+        ++ GpuShow.result (Gpu.requestAdapter (Types.adapterOptions ⊤)) λ_ → "adapter"
     , scenario
         ++ ": preferredCanvasFormat "
         ++ GpuShow.result (Gpu.preferredCanvasFormat ⊤) λ_ → "format"

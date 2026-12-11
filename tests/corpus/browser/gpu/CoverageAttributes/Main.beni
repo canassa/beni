@@ -107,7 +107,7 @@ wgslAgree set =
 snapshots : ⊤ → List String
 snapshots ⊤ =
     GpuHost.inject "none"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
@@ -115,7 +115,7 @@ snapshots ⊤ =
             info = Gpu.Adapter.info adapter
             adapterLimits = Gpu.Adapter.limits adapter
             adapterFeatures = Gpu.Adapter.features adapter
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err problem →
                     [ "device: " ++ GpuShow.initError problem ]
 

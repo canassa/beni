@@ -106,7 +106,7 @@ colorTarget d = texture d Types.Rgba8unorm 1 [ Flags.RenderAttachment, Flags.Tex
 
 
 view : Texture → TextureView
-view t = must (Gpu.Texture.createView t Types.textureViewDescriptor)
+view t = must (Gpu.Texture.createView t (Types.textureViewDescriptor ⊤))
 
 
 shader : Device → Shader
@@ -140,7 +140,8 @@ describe module entry targets depthState samples =
     { base
         | fragment = Types.Value fragment
         , depthStencil = depthState
-        , multisample = Types.Value { (Types.multisampleState) | count = Types.Value (u32 samples) }
+        , multisample =
+            Types.Value { (Types.multisampleState ⊤) | count = Types.Value (u32 samples) }
     }
 
 
@@ -194,7 +195,7 @@ render :
     → Result Error.Error (List (List Int))
 render d targets body =
     outs = List.map targets λ_ → must (Gpu.Device.createBuffer d (buffer 1024 [ MapRead, CopyDst ]))
-    encoded = (Encode.run d Types.commandEncoderDescriptor (encodeAndCopy targets outs body _))?
+    encoded = (Encode.run d (Types.commandEncoderDescriptor ⊤) (encodeAndCopy targets outs body _))?
     receipt = (Gpu.Queue.submit (Gpu.Device.queue d) [ encoded.commands ])?
     Gpu.Submission.done receipt?
     GpuKit.collect
@@ -326,7 +327,7 @@ depth ⊤ = GpuKit.with "none" λd →
 
 stencilFace : Types.CompareFunction, Types.StencilOperation → Types.StencilFaceState
 stencilFace test op =
-    { (Types.stencilFaceState) | compare = Types.Value test, passOp = Types.Value op }
+    { (Types.stencilFaceState ⊤) | compare = Types.Value test, passOp = Types.Value op }
 
 
 stencilState : Types.CompareFunction, Types.StencilOperation → Types.DepthStencilState
@@ -345,7 +346,7 @@ stencil ⊤ = GpuKit.with "none" λd →
     v = view t
     dv = view (texture d Types.Depth24plusStencil8 1 [ Flags.RenderAttachment ])
     module = shader d
-    silent = { rgba | writeMask = Types.Value (Flags.colorWrites []) }
+    silent = { Record.copy rgba | writeMask = Types.Value (Flags.colorWrites []) }
     mark =
         pipeline
             d
@@ -475,9 +476,9 @@ inBatch : Device, Shader, Buffer, Gpu.Handle.Batch → Result Error.Error Gpu.Ha
 inBatch d module out b =
     usages = Flags.texture [ Flags.RenderAttachment, Flags.TextureCopySrc ]
     t = Batch.createTexture b (Types.textureDescriptor side Types.Rgba8unorm usages)?
-    v = Batch.createView b t Types.textureViewDescriptor?
+    v = Batch.createView b t (Types.textureViewDescriptor ⊤)?
     p = Batch.createRenderPipeline b (describe module "fs" [ rgba ] Types.Default 1)?
-    encoded = Batch.encode b Types.commandEncoderDescriptor (drawAndCopy t v p out _)?
+    encoded = Batch.encode b (Types.commandEncoderDescriptor ⊤) (drawAndCopy t v p out _)?
     Batch.submit b (Gpu.Device.queue d) [ encoded.commands ]
 
 

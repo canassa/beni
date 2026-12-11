@@ -28,12 +28,12 @@ import Tea
 device : String → Result String Device
 device scenarios =
     GpuHost.inject scenarios
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             Err ("adapter: " ++ GpuShow.initError problem)
 
         Ok adapter →
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err problem →
                     Err ("device: " ++ GpuShow.initError problem)
 
@@ -52,21 +52,25 @@ f32 x =
 
 
 valid : Types.SamplerDescriptor
-valid = Types.samplerDescriptor
+valid = Types.samplerDescriptor ⊤
 
 
 labelled : Types.SamplerDescriptor
-labelled = { valid | label = Types.Value "nearest" }
+labelled = { Record.copy valid | label = Types.Value "nearest" }
 
 
 -- `lodMinClamp` above `lodMaxClamp`: refused by the device.
 invalid : Types.SamplerDescriptor
-invalid = { valid | lodMinClamp = Types.Value (f32 10.0), lodMaxClamp = Types.Value (f32 1.0) }
+invalid =
+    { Record.copy valid
+        | lodMinClamp = Types.Value (f32 10.0)
+        , lodMaxClamp = Types.Value (f32 1.0)
+    }
 
 
 -- Anisotropy with a nearest filter: refused by the device.
 anisotropic : Types.SamplerDescriptor
-anisotropic = { valid | maxAnisotropy = Types.Value 4 }
+anisotropic = { Record.copy valid | maxAnisotropy = Types.Value 4 }
 
 
 sampler : Device, Types.SamplerDescriptor → String

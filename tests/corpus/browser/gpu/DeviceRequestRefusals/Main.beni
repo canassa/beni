@@ -15,12 +15,12 @@ import Tea
 twice : String → List String
 twice scenario =
     GpuHost.inject scenario
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
-            base = Types.deviceDescriptor
+            base = Types.deviceDescriptor ⊤
             descriptor = { base | requiredFeatures = Types.Value [ Types.FeatureDepthClipControl ] }
             first = GpuShow.result (Gpu.Adapter.requestDevice adapter descriptor) λ_ → "device"
             second = GpuShow.result (Gpu.Adapter.requestDevice adapter descriptor) λ_ → "device"

@@ -1038,11 +1038,16 @@ fn typesModule(m: *Model) (Error || Writer.Error)![]const u8 {
         const lower = try lowerFirst(m.arena, d.name);
         var required: std.ArrayList(Field) = .empty;
         for (fields) |f| if (f.required) try required.append(m.arena, f);
+        // One with no required member is a function of `⊤` too, a fresh
+        // record at each call: a program updates it, and a top-level record
+        // updated in place would change for every reader
+        // (`top_level_record_changed`; `webgpu.md` §4, amended 2026-12-11).
         try w.print("\n\n--| A `{s}` with the required members given and every optional\n--| member `Default`.\npub {s} : ", .{ d.name, lower });
         for (required.items, 0..) |f, i| try w.print("{s}{s}", .{ if (i == 0) "" else ", ", try fieldType(m, f, "") });
-        if (required.items.len > 0) try w.writeAll(" → ");
+        try w.writeAll(if (required.items.len > 0) " → " else "⊤ → ");
         try w.print("{s}\n{s}", .{ d.name, lower });
         for (required.items) |f| try w.print(" {s}", .{f.name});
+        if (required.items.len == 0) try w.writeAll(" ⊤");
         try w.writeAll(" =\n");
         if (fields.len == 0) {
             try w.writeAll("    {}\n");

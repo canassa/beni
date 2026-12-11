@@ -10,8 +10,8 @@ const Native = @import("native_bindings");
 const Gpu = Native.Gpu;
 
 pub const coverage_path = "docs/design/research/webgpu/coverage.md";
-/// The modules a user can import: what `browser-tea` re-exports.
-pub const public_manifest = "platforms/browser-tea/beni.json";
+/// The modules a user can import: what `browser-inline` re-exports.
+pub const public_manifest = "platforms/browser-inline/beni.json";
 /// Where a fixture's test-platform imports live.
 pub const test_platform_dir = "tests/platforms/gpu";
 const max_file = 4 * 1024 * 1024;
@@ -714,7 +714,7 @@ pub fn check(a: std.mem.Allocator, io: std.Io, c: Native.Catalogue, text: []cons
             const name = declaration[dot + 1 ..];
             const quoted = try std.fmt.allocPrint(a, "\"{s}\"", .{module});
             if (!std.mem.startsWith(u8, module, "Gpu") or std.mem.find(u8, manifest, quoted) == null) {
-                problem(quiet, &count, row, "`{s}` is not a public module (browser-tea re-exports it not)", .{module});
+                problem(quiet, &count, row, "`{s}` is not a public module (browser-inline re-exports it not)", .{module});
                 continue;
             }
             const relative = try a.dupe(u8, module);

@@ -20,12 +20,12 @@ import Tea
 with : String, (Device → List String) → List String
 with scenarios run =
     GpuHost.inject scenarios
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err problem →
                     [ "device: " ++ GpuShow.initError problem ]
 
@@ -34,7 +34,7 @@ with scenarios run =
 
 
 sampler : Device → String
-sampler d = GpuShow.checked (Gpu.Device.createSampler d Types.samplerDescriptor) λ_ → "sampler"
+sampler d = GpuShow.checked (Gpu.Device.createSampler d (Types.samplerDescriptor ⊤)) λ_ → "sampler"
 
 
 channels : Int → String

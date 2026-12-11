@@ -7,5 +7,6 @@ PlatformElement: #2872, the message types dump lists no program built in the pro
 PlatformProgram: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
 PlatformRecord: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
 PlatformTwoLevels: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+ProgramInSuspendingHelper: #2872, the message types dump lists no program built in a function of the project's own platform layer, so no message can be sent
 TwoPrograms: #2872, the message types dump lists no program chosen by an `if` between two modules' programs, so no message can be sent
 ScriptedFetch: its messages are the names of the driver's scripted requests, which its platform's sibling looks up as functions; a value no button sends throws the host's `TypeError`, whose text names the sibling's variable, minified in release, so the two builds differ by that name alone

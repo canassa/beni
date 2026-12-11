@@ -18,19 +18,20 @@ import Tea
 run : ⊤ → List String
 run ⊤ =
     GpuHost.inject "pops-held,pop-rejected"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err problem →
                     [ "device: " ++ GpuShow.initError problem ]
 
                 Ok device →
                     op = Task.spawn λ⊤ →
-                        GpuShow.checked (Gpu.Device.createSampler device Types.samplerDescriptor) λ_ →
-                            "sampler"
+                        GpuShow.checked
+                            (Gpu.Device.createSampler device (Types.samplerDescriptor ⊤))
+                            λ_ → "sampler"
                     Task.yieldNow ⊤
                     GpuHost.releasePop "internal"
                     GpuHost.drain ⊤
