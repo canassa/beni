@@ -705,7 +705,11 @@ beni over `Js` in `Inline.beni`:
     so the binding keeps, on the node, the names the list it wrote last held (`$y`, a plain array
     the runtime made, never the program's list), and a name only that one held is removed
     first. Both bindings read the list with the runtime's list protocol, so a pattern's `rest`
-    view is read as its array is (`backend.md` §4).
+    view is read as its array is (`backend.md` §4). *Corrected the same day (the review of
+    #2791):* an empty value is `removeProperty` at every write, for `styles` and for an
+    entry's `style` alike, with no compare: a shorthand of which only some longhands are still
+    set reads back `""` in every DOM, so the compare would keep those longhands
+    (`margin-left` gone, `margin` then `""`).
   - **The untyped escape** (`language.md` §11.5, `"hx-get"={url}`) is an attribute with no
     vocabulary row: a constant one is in the markup, one `init` bakes too, and one whose value
     changes is the `setAttribute` binding of an attribute that is no DOM property, above. A
@@ -1523,7 +1527,14 @@ class 1 at the element: a constant value of a control in another module's markup
 pieces (§8.4), whose handlers write back buckets only. A control with no handler of its own, and
 a form's `reset`, are not this amendment's: such a control is written back only by the keys its
 element's events reach (#2857, #2915; `ControlledNoHandler` and both `ControlledReset` pages build
-and stay blocked on them). Pages: the ported `FileInputLiteral`, `StatefulNested`,
+and stay blocked on them), and a constant control whose change comes by another element's event —
+a checkbox whose click reaches only its parent's key, an `<option selected={True}>` chosen
+through its `select` (the per-element rule, *noted 2026-10-18* above) — is not written back, as a
+control whose value changes is not (#2675). *Corrected the same day (the review of #2791):* a
+value hole, and a branch region an arm of which holds a control, whose binding reads nothing has
+no bucket a key's pass reaches, so the control a block or an arm shows in it was never written
+back, a constant one or one whose value its call's constant arguments give. Such bindings are
+entries of one bucket of their own, which every handler passes after its own pass. Pages: the ported `FileInputLiteral`, `StatefulNested`,
 `StatefulNestedDom`, `SkippedMarkupLive`, `TargetValueNoValue`, and
 `browser/inline/ConstantControls`, built on `browser-tea` too with the same page but for form.
 

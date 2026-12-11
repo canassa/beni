@@ -13,3 +13,5 @@ click [data-role=row-c]
 input [data-role=arm] "x"
 click [data-role=flip]
 click [data-role=flip]
+# Typed into the input a hole that reads nothing shows: shown again.
+input [data-role=held-x] "zz"

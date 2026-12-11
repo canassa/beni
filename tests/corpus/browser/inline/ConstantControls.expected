@@ -20,6 +20,9 @@
       </ul>
       <input data-role="arm" .value="arm">
       ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -46,6 +49,9 @@
       </ul>
       <input data-role="arm" .value="arm">
       ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -72,6 +78,9 @@
       </ul>
       <input data-role="arm" .value="arm">
       ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -104,6 +113,9 @@
       </ul>
       <input data-role="arm" .value="arm">
       ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -134,6 +146,9 @@
       </ul>
       <input data-role="arm" .value="arm">
       ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -164,6 +179,9 @@
       </ul>
       <input data-role="arm" .value="arm">
       ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -194,6 +212,9 @@
       </ul>
       ""
       <span></span>
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
@@ -224,6 +245,42 @@
       </ul>
       <input data-role="arm" .value="arm">
       ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
+      <button data-role="more">"more"</button>
+      <button data-role="flip">"flip"</button>
+    </main>
+  </div>
+</body>
+-- input [data-role=held-x] "zz"
+<body>
+  <div id="root">
+    <main>
+      <p data-role="out">"2 2"</p>
+      <input data-role="text" .value="fixed">
+      <input data-role="box" type="checkbox" .value="on" .checked=true>
+      <select data-role="pick" .value="b">
+        <option value="a">"a"</option>
+        <option value="b">"b"</option>
+        <option value="c">"c"</option>
+      </select>
+      <ul>
+        <li>
+          <input type="checkbox" data-role="row-a" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-b" .value="on" .checked=false>
+        </li>
+        <li>
+          <input type="checkbox" data-role="row-c" .value="on" .checked=false>
+        </li>
+      </ul>
+      <input data-role="arm" .value="arm">
+      ""
+      <p>
+        <input data-role="held-x" .value="held">
+      </p>
       <button data-role="more">"more"</button>
       <button data-role="flip">"flip"</button>
     </main>
