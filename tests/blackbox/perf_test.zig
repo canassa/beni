@@ -1686,6 +1686,37 @@ fn capturedPaths(arena: std.mem.Allocator, count: usize) ![]const u8 {
     return out.toOwnedSlice(arena);
 }
 
+// #2776: fifteen helpers of two arms, `nilI k = if k > I then nil(I-1)
+// (k + 1) else nil(I-1) k`, a fresh list at the bottom, and `run` pushes onto
+// `nil15 i` at 150 call sites. The location of each call's answer has many
+// parts and few answers, and the test of its parts in pairs scanned every
+// pair and skipped the ones with no answer with no unit: the square of the
+// parts, uncounted. The pairs with an answer are enumerated now, with the
+// same units (ownership-v3-kernel.md §8). Calibration (ReleaseFast, the
+// whole `check`): before, 19.6 s and 396 G instructions to the limit of
+// `run`; after, 1.0 s and 4.0 G. The bound is 3 s of CPU time.
+test "a chain of two-arm helpers read at many call sites reaches its v3 limit within 3 s" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Main.beni", try helperChain(s.arena(), 15, 150));
+    const verdict = try s.bounded(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, 3_000, "ownership_limit");
+    try s.finish("a chain of two-arm helpers at many call sites", verdict);
+}
+
+/// `depth` helpers of two arms over a fresh list, and `run` that pushes onto
+/// the answer of the top one at `sites` call sites.
+fn helperChain(arena: std.mem.Allocator, depth: usize, sites: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import List\nimport Node\n\n\nnil0 : Int → List Int\nnil0 k = [ k ]\n\n\n");
+    for (1..depth + 1) |i| try out.print(arena, "nil{d} : Int → List Int\nnil{d} k = if k > {d} then nil{d} (k + 1) else nil{d} k\n\n\n", .{ i, i, i, i - 1, i - 1 });
+    try out.appendSlice(arena, "run : Int → Int\nrun i =\n");
+    for (0..sites) |j| try out.print(arena, "    a{d} = List.push (nil{d} (i + {d})) {d}\n", .{ j, depth, j, j });
+    try out.appendSlice(arena, "    ");
+    for (0..sites) |j| try out.print(arena, "{s}List.length a{d}", .{ if (j == 0) "" else " + ", j });
+    try out.appendSlice(arena, "\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (run 1))\n");
+    return out.items;
+}
+
 /// One function with a chain of `updates` record updates of `p.a`, and then
 /// `reads` reads of `p.a.g0`: each read reaches each update and is read
 /// first, a row for each pair.
