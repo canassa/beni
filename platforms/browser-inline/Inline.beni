@@ -1677,7 +1677,9 @@ buildAll document parent list at ns =
 
 
 -- One node: the parser's namespaces — `svg` opens SVG's and `math`
--- MathML's, and the children of an integration point are HTML again.
+-- MathML's, and the children of an integration point of its own namespace
+-- (SVG's `foreignObject`, `desc`, `title`; MathML's `mi`, `mo`, `mn`, `ms`,
+-- `mtext`) are HTML again.
 buildOne : V, V, V → V
 buildOne document d ns =
     if Js.typeIs d "string" then
@@ -1702,22 +1704,21 @@ buildOne document d ns =
         attributes = Js.at d 1
         if not (Js.typeIs attributes "number") then
             buildAttributes el attributes 0
-        inner =
-            if
-                name == "foreignObject"
-                    || name == "desc"
-                    || name == "title"
-                    || name == "mi"
-                    || name == "mo"
-                    || name == "mn"
-                    || name == "ms"
-                    || name == "mtext"
-            then
-                Js.null
-            else
-                space
+        inner = if integrationPoint space name then Js.null else space
         buildAll document el d 2 inner
         el
+
+
+-- Whether element `name` of namespace `space` is an integration point,
+-- whose children the parser makes HTML's.
+integrationPoint : V, String → Bool
+integrationPoint space name =
+    if Js.same space (Js.from "http://www.w3.org/2000/svg") then
+        name == "foreignObject" || name == "desc" || name == "title"
+    else if Js.same space (Js.from "http://www.w3.org/1998/Math/MathML") then
+        name == "mi" || name == "mo" || name == "mn" || name == "ms" || name == "mtext"
+    else
+        False
 
 
 -- Set the attributes `[name, value, …]` from index `at` on: a name

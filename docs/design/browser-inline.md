@@ -1530,11 +1530,16 @@ HTML-parsing sink into the page, the guarantee `browser`'s `dom` lowering gives 
   declares none, so a program meets `unknown_element` first, but a platform's vocabulary may
   declare one, `build/bad/inline/TrustedTypesScriptElement`). And two the `dom` lowering does not
   name: an attribute whose name begins with `on`, which a vocabulary with an attribute of any name
-  may let a program write, is an event handler's content attribute, a `TrustedScript` sink
-  (`build/bad/inline/TrustedTypesEventAttribute`); and an attribute a vocabulary writes through the
-  property `innerHTML`, `outerHTML` or `srcdoc`, whatever its own name, whose setter parses markup
-  (`TrustedTypesPropertySink`). None takes a trusted value instead, and no policy
-  is created, so the page's CSP may say `trusted-types 'none'`; a page that opens workers names
+  may let a program write, may be an event handler's content attribute, a `TrustedScript` sink
+  (`build/bad/inline/TrustedTypesEventAttribute`). It is refused by its prefix, not by a list:
+  the browser decides which `on` names are handlers, from its own list of events, which grows
+  (measured in Chromium 153: `onsearch`, `onmousewheel`, `onscrollend` and
+  `onbeforexrselect` are refused by the policy, `onfoo`, `online` and `once` are not), so a list
+  here would let a name through that a later browser makes a handler and the page would stop;
+  the prefix costs a program only attributes a vocabulary of any name gives it, and only under
+  the key. And an attribute a vocabulary writes through the property `innerHTML`, `outerHTML` or
+  `srcdoc`, whatever its own name, whose setter parses markup (`TrustedTypesPropertySink`). None
+  takes a trusted value instead, and no policy is created, so the page's CSP may say `trusted-types 'none'`; a page that opens workers names
   the one policy it gives `Browser.Worker` (`workers.md` §6).
 
 **Cost.** A build without the key writes what it wrote before: the choice is made per template

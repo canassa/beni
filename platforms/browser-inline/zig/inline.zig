@@ -431,8 +431,10 @@ fn elementSinks(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, name: []co
         };
         // An event handler's content attribute, which a vocabulary with an
         // attribute of any name lets a program write: a `TrustedScript` sink.
+        // By its prefix, since the browser decides which `on` names are
+        // handlers and adds new ones (`onscrollend`); §8.2, amended 2026-12-11.
         if (written.len >= 2 and std.ascii.eqlIgnoreCase(written[0..2], "on"))
-            return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the attribute `{s}` is an event handler's content attribute, whose text runs as script, a Trusted Types sink", .{written}));
+            return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the attribute `{s}` begins with `on`, as an event handler's content attribute does, whose text runs as script, a Trusted Types sink; the browser's list of events decides which such names are handlers, and it grows", .{written}));
     }
     if (raw and tree.childrenOf(e.children).len != 0)
         return cx.report(n, "its content is written by a raw attribute, which replaces the children written in it");
