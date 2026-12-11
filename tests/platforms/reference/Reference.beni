@@ -129,7 +129,9 @@ keyText k =
         "${kind}:${spelled}"
 
 
--- Weakly held: an object no longer shown is no longer counted.
+-- Weakly held: an object no longer shown is no longer counted. A number is
+-- only ever compared with the step of the same `Show` at the next render, so
+-- the order numbers are given in, across a page, carries no meaning.
 identities : Js.Value
 identities = Js.construct (Js.global "WeakMap") []
 
