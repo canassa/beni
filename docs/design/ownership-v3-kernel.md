@@ -1282,6 +1282,18 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    held every location of the model, none was `update`'s own (rule 13), and every write of `update`
    was refused (`browser/tea/NavigatePush`; `run/ClosureFieldInPlace` and its live twin).*
 
+   **A later read of a closure is a read through its runs** (*added 2026-12-11, #2948*;
+   `Frame.useReaches`, `reach_later`). The later-read test (§5 test 4) reads a closure so too: a
+   holder that reads a closure after a write (a callee that runs it, `Log.withSink`'s sink, a
+   function that keeps it) observes the write only where a run of it reaches the written cells, so
+   the read reaches the closure's leaves above, not each capture whole. A run's own reads are
+   reads of the run (rule 2, rule 8); this is the read of the closure value. Only the test of
+   another operand (§5 test 2) still reads each capture whole. *Before, `keep model.kept _`
+   handed to `Log.withSink` after `next = { model | n = … }` read `model` whole, though the run
+   reads the slot `kept=` alone, and the update of `n` was refused (`later-use`;
+   `browser/inline/LogCommandContext`, `run/ClosureReadsOtherField` and its live twin, a closure
+   that reads the written field).*
+
    **A field path a closure captures** (*added 2026-11-27, #2657*; `Frame.eagerLocal`,
    `eagerCapture`, `eagerSlot`, `eagerRead`). A read in a code of a chain of field reads `l.f₁.….fₖ`
    (k ≥ 1, field reads alone) whose local `l` is a capture of the code, and which the code's text

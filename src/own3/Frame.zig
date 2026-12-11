@@ -772,6 +772,11 @@ w_ix: WIndex = .{},
 /// its entries are made (`runEntries`).
 run_ents: std.ArrayList(?RunEntries) = .empty,
 reach_nest: u32 = 0,
+/// `reach` is the later-read test's (`useReaches`, kernel §5 test 4): a
+/// closure is read through its runs, at the locations its contract reaches
+/// (kernel §6 rule 3, *Every holder of a closure observes it only through
+/// its runs*), not each capture whole as the test of another operand reads it.
+reach_later: bool = false,
 flow_active: std.ArrayList(struct { key: FlowKey, args: []const Val }) = .empty,
 /// The lowest depth of a use whose context the judgments in work read: the
 /// use above it, or its key (`upOf`, `freshAtom`).
@@ -2795,6 +2800,16 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
             return false;
         },
         .closure => {
+            // A later read of a closure observes it through its runs
+            // alone: the cells its contract reaches, and every cell of a
+            // capture it holds whole (a captured function, a contract that
+            // casts, a draft), as `leaves` reads it (kernel §6 rule 3).
+            if (f.reach_later) {
+                var own: std.ArrayList(Atom) = .empty;
+                defer own.deinit(f.gpa);
+                _ = try f.allLeaves(v, &own);
+                return f.atomsReach(own.items, w);
+            }
             const c = f.codes.items[n.a];
             for (0..c.ncaps) |ki| if (try f.reach(try f.capVal(c, ki), w)) return true;
             return false;
@@ -3664,16 +3679,73 @@ fn readCapsIn(f: *Frame, v: Val, point: u32, seen: *std.ArrayList(Val), depth: u
             if (std.mem.indexOfScalar(Val, seen.items, v) != null) return;
             try seen.append(f.gpa, v);
             const c = f.codes.items[n.a];
+            // A closure is read through its runs (kernel §6 rule 3, *A later
+            // read of a closure is a read through its runs*): each capture
+            // at the locations its contract reaches, as `closureReached`
+            // reads them, and whole where `closureReached` holds it whole.
+            const runs = closureRunsKnown(f.m, c);
             for (0..c.ncaps) |k| {
                 if (!f.capBound(c, k)) continue;
                 const cv = try f.capVal(c, k);
                 if (cv == v_none or cv == v_outside) continue;
-                if (try f.holdsTracked(cv, 0)) try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = cv, .ctx = f.cur_ctx });
+                if (try f.holdsTracked(cv, 0)) {
+                    if (runs) try f.readCapReached(c, k, cv, point) else try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = cv, .ctx = f.cur_ctx });
+                }
                 try f.readCapsIn(cv, point, seen, depth + 1);
             }
         },
         .later => unreachable, // read through `capVal` only
     }
+}
+
+/// Whether `closureReached` reads the captures of `code` at the locations
+/// its contract reaches: not a draft, a contract that casts, one of another
+/// arity, or one with a captured function.
+fn closureRunsKnown(m: *Mod, code: Code) bool {
+    const lc = code.contract;
+    if (m.isDraft(lc) or lc.casts or code.own_params + code.ncaps > lc.arity) return false;
+    for (0..code.ncaps) |k| if (lc.fns[code.own_params + k] != null) return false;
+    return true;
+}
+
+/// Capture `k` of `code`, whose value now is `cv`, read at `point` at
+/// the locations its contract reaches (`capHeld`'s): a masked read of
+/// `cv`, whole where its tag is read whole.
+fn readCapReached(f: *Frame, code: Code, k: usize, cv: Val, point: u32) Error!void {
+    const lc = code.contract;
+    const j: u32 = @intCast(code.own_params + k);
+    const n = lc.off[j + 1] - lc.off[j];
+    const cn = f.nodes.items[cv];
+    if (whole(cn.tag)) return f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = cv, .ctx = f.cur_ctx });
+    // The scan of the capture's flags, of the answer's sources, of the
+    // renewals and of the map is work (kernel §8).
+    _ = f.charge(Loc.scanUnits(n) + Loc.scanUnits(lc.flags.len));
+    const touched = try f.gpa.alloc(bool, n);
+    const recv = receiverAt(lc, j);
+    for (0..n) |e| {
+        var t = recv or lc.flags[lc.off[j] + e] != 0 or handsOn(lc, j, @intCast(e));
+        if (!t) for (lc.res) |srcs| for (srcs) |s| if (s.kind == .param and s.a == j and s.e == e) {
+            t = true;
+        };
+        if (!t) for (0..lc.arity) |a| if (a != j) for (lc.off[a]..lc.off[a + 1]) |i| if (lc.renewAt(i)) |srcs| for (srcs) |s| if (s.kind == .param and s.a == j and s.e == e) {
+            t = true;
+        };
+        touched[e] = t;
+    }
+    const own = try f.m.loc.layoutOf(cn.place);
+    const cov = try f.m.loc.cover(lc.layouts[j], own);
+    _ = f.charge(cov.len);
+    var any = false;
+    for (touched) |t| any = any or t;
+    const start: u32 = @intCast(f.lists.items.len);
+    var all = true;
+    for (cov, 0..) |c, e| {
+        const read = if (c == none) true else if (c == Loc.all) any else touched[c];
+        if (read) try f.lists.append(f.gpa, @intCast(e)) else all = false;
+    }
+    const nmask: u32 = @intCast(f.lists.items.len - start);
+    if (nmask == 0) return;
+    try f.uses.append(f.gpa, .{ .point = point, .at = f.timeOf(point), .val = cv, .ctx = f.cur_ctx, .mask = start, .nmask = nmask, .all = all });
 }
 
 /// Whether capture `k` of `code` is bound now: `capVal` reads it with no
@@ -3909,7 +3981,12 @@ fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom, said: bool, spent: u64)
 }
 
 fn useReaches(f: *Frame, u: Read, ws: []const Atom) Error!bool {
-    if (u.all) return f.reach(u.val, ws);
+    if (u.all) {
+        const outer = f.reach_later;
+        f.reach_later = true;
+        defer f.reach_later = outer;
+        return f.reach(u.val, ws);
+    }
     const n = f.nodes.items[u.val];
     for (0..u.nmask) |i| {
         const k = f.lists.items[u.mask + i];
@@ -4118,9 +4195,7 @@ fn closureHeld(f: *Frame, v: Val, out: *std.ArrayList(Atom)) Error!bool {
 fn closureReached(f: *Frame, v: Val, out: *std.ArrayList(Atom)) Error!bool {
     const m = f.m;
     const code = f.codes.items[f.nodes.items[v].a];
-    const lc = code.contract;
-    if (m.isDraft(lc) or lc.casts or code.own_params + code.ncaps > lc.arity) return false;
-    for (0..code.ncaps) |k| if (lc.fns[code.own_params + k] != null) return false;
+    if (!closureRunsKnown(m, code)) return false;
     for (0..code.ncaps) |k| try f.capHeld(code, k, out);
     return true;
 }

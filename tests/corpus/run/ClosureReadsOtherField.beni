@@ -1,0 +1,37 @@
+-- A closure that reads one field of a record, handed to a callee that runs it
+-- after `update`'s write of another field: the field holds a `Ref`, so the
+-- closure reads it where it runs, not where it is made. A later read of a
+-- closure is a read through its runs, which read the slot `kept=` alone, so
+-- the update of `n` is accepted and runs in place (ownership-v3-kernel.md §6
+-- rule 3, *A later read of a closure is a read through its runs*; #2948).
+-- Its live twin is ClosureReadsOtherFieldLive.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+type alias M =
+    n : Int
+    kept : Ref (List String)
+
+
+keep : Ref (List String), String → ⊤
+keep kept s = Ref.update kept λlines → [ …List.copy lines, s ]
+
+
+hand : (String → ⊤) → ⊤
+hand g = g "x"
+
+
+run : M → M
+run model =
+    next = { model | n = model.n + 1 }
+    hand (keep model.kept _)
+    next
+
+
+main : Program
+main =
+    m = run { n = 1, kept = Ref.make [ "a" ] }
+    Node.printLines [ String.fromInt m.n, String.join (Ref.get m.kept) "," ]
