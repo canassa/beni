@@ -48,7 +48,8 @@ const denied = .{
         "programBranchValue",         "programBranchChoose", "programBranchChooseAll",     "programBranchBind",            "programBranchStatements", "programShowFallback",
         "programShowFallbackIsText",  "programShowEffect",   "programModelValue",          "programShowFallbackText",      "programNestedEnter",      "programBranchEager",
         "programViewStatements",      "programLet",          "programViewStatementGroups", "programBranchStatementGroups", "programSubscriptions",    "programSubscriptionStart",
-        "programSubscriptionMessage", "programCommand",      "programPure",                "programDataSchema",            "programDataBind",
+        "programSubscriptionMessage", "programCommand",      "programPure",                "programDataSchema",            "programDataBind",         "openFence",
+        "closeFence",
     },
 };
 
