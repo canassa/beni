@@ -228,9 +228,14 @@ function inlineEntries(statement, holders) {
   for (const m of statement.matchAll(new RegExp(String.raw`const (\$fragment\$\d+) = Inline\$fragmentTemplate\((${stringLiteral}), (true|false)\);`, "g"))) {
     roots.set(m[1], unit(JSON.parse(m[2]), m[3] === "true", "first", true));
   }
+  // Read with the string literals blanked: a literal's text is not code.
+  const code = statement.replace(new RegExp(stringLiteral, "g"), (lit) => `"${" ".repeat(lit.length - 2)}"`);
   const known = units.length;
-  const parses = (statement.match(/insertAdjacentHTML|Template\(|Clone\(|cloneNode/g) ?? []).length;
+  const parses = (code.match(/insertAdjacentHTML|Template\(|Clone\(|cloneNode/g) ?? []).length;
   if (parses !== known) throw new Error(`a template parsed or cloned in a shape this reader does not know:\n${statement}`);
+  // Nodes made at run time are in no template, so none of their uses could
+  // be compared: a statement that makes one fails until the reader learns it.
+  if (/createElement|createTextNode|createComment|innerHTML|Inline\$rowText\(/.test(code)) throw new Error(`a node made at run time, which this reader does not know:\n${statement}`);
   if (units.length === 0) return [];
 
   const lists = new Map(); // variable → unit, for `querySelectorAll("*")`
@@ -280,8 +285,11 @@ function inlineEntries(statement, holders) {
   // Every occurrence, in order: a definition binds a variable, any other
   // occurrence that names a node is a use of it. The instance's `n` and `l`
   // are its own nodes, not walks.
-  for (const m of statement.matchAll(nodeExpression)) {
-    const before = statement.slice(Math.max(0, m.index - 40), m.index);
+  // `before` is the text just ahead of an occurrence: 40 characters hold
+  // `const ` and the longest name the lowering makes (`$attributeNode$NNN`)
+  // with room to spare, and the instance's `{ n: ` or `, l: `.
+  for (const m of code.matchAll(nodeExpression)) {
+    const before = code.slice(Math.max(0, m.index - 40), m.index);
     const definition = before.match(/const (\$[A-Za-z]+\$\d+) = $/);
     const r = resolve(m[1], m[2]);
     if (definition) {
