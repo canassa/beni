@@ -2064,6 +2064,9 @@ pub const Lowerer = struct {
     // is a `ReferenceError` at load or a wrong answer at a call, where
     // under-elimination is only bytes.
 
+    /// Whether declaration `index`'s direct body survived: the question for
+    /// writing or naming that body. A scan for what a declaration's code
+    /// holds asks `liveBody`, which also counts a surviving suspendable twin.
     pub fn liveDecl(l: *Lowerer, index: u32) bool {
         const r = l.in.live orelse {
             l.askSelf(.decl, true, 0, index);
