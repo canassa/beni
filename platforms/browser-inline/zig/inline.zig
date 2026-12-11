@@ -4819,8 +4819,8 @@ const Page = struct {
                     \\handler the write-set pass decides only from the value itself — the constructor wraps
                     \\the value, or `update` matches on what the value holds — and `browser-inline` calls a
                     \\handler chosen when the program is built (`docs/design/browser-inline.md` §3; §5,
-                    \\class 4). Tag the value with a constructor of the message that takes it as it is, and match on what it holds in a helper that
-                    \\`update` calls.
+                    \\class 4). Tag the value with a constructor of the message that takes it as it is,
+                    \\and match on what it holds in a helper that `update` calls.
                 , .{where})),
                 else => return cx.programReport(.call, .not_implemented,
                     \\A limit of the compiler: the write-set pass could not read this program's
@@ -5771,8 +5771,8 @@ const Page = struct {
             .none, _ => return cx.programReport(.update, .not_implemented,
                 \\A limit of the compiler: the write-set pass did not analyse this program, so
                 \\`browser-inline` cannot say which bindings a message reaches
-                \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: this is a
-                \\defect of the compiler: report it with the program.
+                \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid; this is a
+                \\defect of the compiler. Report it with the program.
             ),
         }
     }
@@ -7445,8 +7445,8 @@ const Page = struct {
         _ = pg.cx.programGroupsOf(k) orelse return pg.cx.programReport(.update, .not_implemented,
             \\A limit of the compiler: the write-set pass did not analyse this program, so
             \\`browser-inline` cannot say which bindings a message reaches
-            \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: this is a
-            \\defect of the compiler: report it with the program.
+            \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid; this is a
+            \\defect of the compiler. Report it with the program.
         );
         var out: std.ArrayList(m.Program.BucketRef) = .empty;
         try addRefs(pg.a(), &out, pg.cx.keyBuckets(k));
