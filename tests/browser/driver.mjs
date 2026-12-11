@@ -1583,6 +1583,11 @@ function step(s) {
   switch (s.command) {
     case "click":
       for (let n = 0; n < (s.count ?? 1); n++) {
+        // A user's click on a disabled control reaches nothing, and happy-dom
+        // delivers none; Chrome delivers a dispatched one to the listeners
+        // of the ancestors (a delegated handler), so the step does what the
+        // user does.
+        if (target.matches(":disabled")) continue;
         // A link nothing prevented would take Chrome off the page (happy-dom
         // follows none): the driver's own listener, added after every
         // listener of the page, stops it and logs that the host would have

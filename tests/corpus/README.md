@@ -1033,6 +1033,13 @@ compares instead of `.expected`. The differences known today:
   `275.75128869403574px` is `275.751289px` in happy-dom and `275.751px`
   in Chrome). Chrome writes a large number with an exponent:
   `1234567.5px` is `1.23457e+06px`, and happy-dom keeps it;
+- the `style` attribute: Chrome makes it from the element's inline style
+  declaration when the attribute is read, so it is last in the attribute list
+  when the page set `class` after `style` (`browser/inline/Holes`: the
+  `class` is listed first), and `removeProperty` leaves `style=""` on an
+  element that has no declaration (`browser/inline/StyleList`,
+  `ListsInRows`, `ListsHeldAsValues`). happy-dom lists the attributes in the
+  order the page wrote them and keeps no empty `style`;
 - leaving the page: happy-dom sees only a navigation through `location`,
   so a form's submission, `window.open(url, "_self")`, a link activated
   outside the `click` step (a `press`, a script's `a.click()`) and
