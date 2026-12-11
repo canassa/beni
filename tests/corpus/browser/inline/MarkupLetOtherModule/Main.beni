@@ -1,0 +1,47 @@
+-- A `let` of markup passed to another module's helper (browser-inline.md §8.2, amended
+-- 2026-12-11, *A markup `let` that code reads*): `summary` is an argument, so it holds a
+-- markup value, and `Card.link` is a component (§8.4) that shows it in its hole. Conduit's
+-- `{Article.link article summary}` in `Feed.viewPreview` is this shape. The count in the
+-- summary changes; the title, read by the same `let`, changes with a rename.
+import Card
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+    | Rename
+
+
+type alias Model =
+    n : Int
+    title : String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | n = model.n + 1 }
+
+        Rename →
+            { model | title = "${model.title}!" }
+
+
+view : Model → Html Msg
+view model =
+    summary =
+        <>
+            <h1>{model.title}</h1>
+            <span>{model.n}</span>
+        </>
+
+    <main>
+        {Card.link "#/article" summary}
+        <button id="inc" onClick={Inc}>inc</button>
+        <button id="rename" onClick={Rename}>rename</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, title = "ada" }, update = update, view = view }

@@ -626,6 +626,7 @@ core Result 271:21 #1 :: Result.partitionHelp <literal> :: absent :: accepted  v
 # Slice 4d: a group solved since its port keeps no round that its last round covers.
 tests/corpus/run/TailModConsMerge.beni TailModConsMerge 27:18 #1 :: TailModConsMerge.split <literal> :: absent :: accepted  v2 finds the second accumulator written too (`split` swaps the two); v1's summary writes only the first
 tests/corpus/browser/tea/BikeWars Helpers 27:13 #1 :: Helpers.joinLines <literal> :: absent :: accepted  v2 finds the second accumulator written too (`joinLines` writes `done` and `current`); v1's summary writes only the first
+tests/corpus/browser/inline/BikeWars Helpers 27:13 #1 :: Helpers.joinLines <literal> :: absent :: accepted  v2 finds the second accumulator written too (`joinLines` writes `done` and `current`); v1's summary writes only the first
 # WriteOneLevel (R-4.7.8, moved from tests/pending by slice 4a).
 tests/corpus/ownership/WriteOneLevel.beni [node] WriteOneLevel 28:10 #0 :: WriteOneLevel.f <Node …>#Node.0⟨Tree⟩#Node.1 :: rejected :: absent  R-4.7.8: f writes one level of the left child and returns the right subtree, so the write is safe (the fixture's point)
 tests/corpus/ownership/WriteOneLevel.beni [node] WriteOneLevel 34:5 #0 :: WriteOneLevel.f <Node …>#Node.0⟨Tree⟩#Node.1 :: rejected :: absent  R-4.7.8: f writes one level of the left child and returns the right subtree, so the write is safe (the fixture's point)
@@ -2581,6 +2582,8 @@ examples/bike-wars Game 232:9 #0 :: ++ <literal> :: accepted :: rejected  v2 ref
 platforms/browser-tea Tea 280:26 #0 :: Tea.put state.jobs#Table.0 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 platforms/browser-tea Tea 286:13 #0 :: Tea.put state.jobs#Table.0 :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/browser/tea/BikeWars Game 232:9 #0 :: ++ <literal> :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
+tests/corpus/browser/inline/BikeWars Game 232:9 #0 :: ++ <literal> :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
+tests/corpus/browser/inline/MarkupLetInList.beni MarkupLetInList 40:22 #0 :: ++ <literal> :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713); Bike Wars' `Game.svgView` `++`, the same shape
 tests/corpus/ownership/CallOtherPathsKeys.beni [node] CallOtherPathsKeys 22:5 #0 :: CallOtherPathsKeys.two <record>.z :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/ownership/CallbackChain.beni [browser-inline] CallbackChain 74:7 #0 :: List.push xs :: accepted :: rejected  v2 refuses where v1 accepted: the slot domain is less precise here (#1713)
 tests/corpus/ownership/CallbackKeeps.beni [browser-inline] CallbackKeeps 104:14 #0 :: CallbackKeeps.keepThenHand <literal> :: accepted :: rejected  v2 refuses at the call, as §2.11.3 specifies (the callee's write is a `callsite` demand); v1 refused at the callback's write; the program's verdict is the same in both

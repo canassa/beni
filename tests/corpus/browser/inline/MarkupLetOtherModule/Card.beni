@@ -1,0 +1,6 @@
+-- A link around markup its caller makes: Conduit's `Article.link`.
+import Html exposing (Html)
+
+
+pub link : String, Html msg → Html msg
+link href content = <a class="preview-link" href={href}>{content}</a>

@@ -1,6 +1,7 @@
--- A `let` of markup passed to a helper (browser-inline.md §8.2, amended 2026-11-23, *A markup
--- value*): the `let`'s root was walked where the `let` is bound, not at the call, so the
--- helper's hole cannot enter it, and the argument is a markup value, refused at its read.
+-- A `let` of markup passed to a helper (browser-inline.md §8.2, amended 2026-12-11, *A markup
+-- `let` that code reads*): an argument is a read by code, so `count` holds a markup value,
+-- evaluated once where it stands, and the helper's hole is a value hole that shows it. It was
+-- `build/bad/inline/MarkupLetArgument`, refused at the argument, class 1, before.
 import Html exposing (Html)
 import Tea
 

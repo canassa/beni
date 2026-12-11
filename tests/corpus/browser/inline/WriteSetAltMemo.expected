@@ -1,0 +1,40 @@
+-- load
+<body>
+  <main>
+    <p id="a">"0"</p>
+    <p id="b">"10"</p>
+    <button id="tick">"tick"</button>
+    <button id="toggle">"toggle"</button>
+  </main>
+</body>
+-- click #tick
+<body>
+  <main>
+    <p id="a">"10"</p>
+    <p id="b">"10"</p>
+    <button id="tick">"tick"</button>
+    <button id="toggle">"toggle"</button>
+  </main>
+</body>
+-- click #toggle
+(the DOM did not change)
+-- click #tick
+<body>
+  <main>
+    <p id="a">"10"</p>
+    <p id="b">"110"</p>
+    <button id="tick">"tick"</button>
+    <button id="toggle">"toggle"</button>
+  </main>
+</body>
+-- click #toggle
+(the DOM did not change)
+-- click #tick
+<body>
+  <main>
+    <p id="a">"110"</p>
+    <p id="b">"110"</p>
+    <button id="tick">"tick"</button>
+    <button id="toggle">"toggle"</button>
+  </main>
+</body>

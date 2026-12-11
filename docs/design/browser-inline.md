@@ -1293,6 +1293,45 @@ beni over `Js` in `Inline.beni`:
     `BlockRowsNamedFunction/`). A temporary the rows name before the item that binds it is
     lowered (#2658) counts as such a read, wherever it is placed: the check may refuse a row
     that would have built, and never passes one that reads out of scope.
+- **A markup `let` that code reads** (*amended 2026-12-11, #2800, #966; slice B5 of
+  `plans/966-port.md`*). *A markup value* above makes a `let` whose value is markup written in
+  place a name for its root, and refused, class 1, every read of it that is not a hole: a `let`
+  passed to a helper, put in a list, or returned by a local function. Bike Wars stopped there
+  (`translucentRect`, in a list `makeOverlay` returns, in `Game.svgView`), and so did Conduit
+  (`summary`, passed to another module's helper in `{Article.link article summary}`). It is one
+  cause: since A1 the platform has run-time markup values, and such a `let` is one.
+  - **The rule.** Under a lowering with run-time markup values (`Lowering.markup_values`), a
+    `let` of markup written in place is a name for its root only while every read of it shows or
+    returns that markup where it stands: followed up through the results of branches' arms and of
+    `let` bodies, it reaches a hole's whole value or the declaration's result. One other read — an
+    element of a list, an argument of a call (`{frame (if c then x else x)}` too), a local
+    function's or a lambda's result, an operand, a `case`'s subject — makes it a **markup value**
+    (`MarkupTree.Built.value_lets`): it is evaluated once where it stands, in `language.md` §6's
+    order, as Elm evaluates it, to a block of its root's kind (*A markup value at run time*), and
+    every read of it, a hole's too, reads that value. In a `view` it is a `let` like any other:
+    the root whose holes read it evaluates it, in the passes that write what it reads (`Root.lets`),
+    and no binding function or handler that does not read it evaluates it (*the review of this
+    slice*: it was evaluated as a statement, in every binding function and before every handler). A hole that shows it is a value hole; each
+    place that shows it makes its own instance, as one `Html` value shown twice is two copies in
+    `browser-tea`. A `let` every read of which is a hole stays a name and is entered in place, so
+    no page that built before changes by one byte.
+  - **What it costs.** A block where the template could have been entered: the fallback of *A
+    markup value at run time*, its shapes measured there against Solid 2. No runtime function
+    was added and no runtime shape changed.
+  - **What stays refused** (class 1, with a new text: *"… writes this markup where a hole shows it,
+    and here code reads it as a value, which it does not compile yet …"*). A name that is the
+    result of a view helper (*A markup value*, (d)) when code, not a hole, calls the helper; and a
+    parameter that names a root (`markupParamRead`). The old text said the platform had no
+    run-time markup value, which is no longer so.
+  - **Fixtures.** `build/bad/inline/MarkupLetArgument/` (a `let` passed to a helper of the same
+    module) and `MarkupLetRead/` (a `let` a `Debug.log` statement reads) build and are withdrawn
+    into the pages of their names. New pages: `browser/inline/MarkupLetInList` (Bike Wars' shape:
+    the `let` in a list a local function returns and in the list of the body, its event through
+    the dispatcher) and `MarkupLetOtherModule` (Conduit's shape: the `let` an argument of another
+    module's helper, a component), `MarkupLetBranchArgument` (a read through an `if` that is an
+    argument) and `MarkupLetLogOnce` (a `Debug.log` in the value runs once per pass that writes
+    what it reads), each checked against `browser-tea`'s transcript of the same source; and
+    `build/bad/inline/MarkupLetHelperResult/` for the text that stays.
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator
@@ -1835,6 +1874,28 @@ program site by name (option 2 of §7, extended to `update` and `view`).
   is still a limit of the compiler (`ArmWideWrapper/`); `deep_split` is no longer a refusal.
   *Amended 2026-11-23 (#2640):* no longer a limit; such a key's handler takes the message, and
   the arm reads its parts from it (§8.7, the amendment of that date).
+- **An `update` of another module** (*amended 2026-12-11, #2800, #966; slice B5 of
+  `plans/966-port.md`*). A program whose `update` is another module's function —
+  `Tea.document { update = Game.update, … }`, as Bike Wars writes it — has no body this module can
+  write in place. A key of one step was already handled: its handler calls that `update` with the
+  message its constructor makes (`keyMessage`). A key of several steps, or of one step that reads
+  a part of the message (`KeyDown (Just ArrowLeft)`, split by `update` and again by a function
+  `update` calls), was a limit of the compiler, class 4, at the record's `update`. It is lifted
+  with no new machinery: the handler calls the other module's `update` with **the whole message**
+  — the message itself when the key takes it (`Program.Key.message`, #2640: a path through a
+  constructor of several fields, a record or a tuple), or else the message its leaf's fields make
+  again through the constructors of one field its path passes (`Lower.rebuiltMessage`, A7) — and
+  the old model, and the page's writes are the key's, from the write-set pass, which reads the
+  other module's `update` as it reads any function the program's calls. Elm's model is the same
+  call: `update msg model`. What it costs: the other module's `update` runs its own `case`s on
+  the message at each event, where an `update` of the program's module has them resolved when
+  the program is built; a `case` on a tag is a compare, and no runtime function or shape is
+  added, so there is nothing new to measure against Solid 2. Still refused, class 4, with the same
+  text: a key whose message neither the key takes nor its fields make again — steps side by side
+  or a default step (`write-sets.md`), where the handler is handed less than the message. Page:
+  `browser/inline/UpdateOtherModule` (a split three levels deep through `Maybe.map` and a function
+  of its own, a constructor of two fields then its direction, a key of no fields), checked
+  against `browser-tea`'s transcript of the same source.
 - **A cross-module reader** (D-c) — `W2.view` reading `W1.Model` — is a binding piece of `W2`
   whose groups `W1`'s keys reach: the handler of each such key calls it in its write pass, from the
   program site, by name. There is no registration at mount and no rule about which widget is above

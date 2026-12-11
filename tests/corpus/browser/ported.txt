@@ -295,7 +295,7 @@ corpus/browser/tea/BakedList | passes; merged into inline/BakedList, which holds
 corpus/browser/tea/BakedQuoting | passes; merged into inline/BakedQuoting, which holds this page's source | moved corpus/browser/inline/BakedQuoting
 corpus/browser/tea/BakedValues | form-only difference; merged into inline/BakedValues, which holds this page's source | moved corpus/browser/inline/BakedValues
 corpus/browser/tea/BallMachine | refused (ownership: v1, records in place) | blocked B7
-corpus/browser/tea/BikeWars | refused (G1 markup values) | blocked B5
+corpus/browser/tea/BikeWars | passes; copied by B5: browser-tea's transcript, unchanged in both modes; the tea/ page keeps the same sources | moved corpus/browser/inline/BikeWars
 corpus/browser/tea/Blocks | builds since A5 (units of several nodes); form only (comments, a text joined) | moved corpus/browser/inline/Blocks
 corpus/browser/tea/BlurBetweenHandlers | form-only difference; merged into inline/BlurBetweenHandlers, which holds this page's source | moved corpus/browser/inline/BlurBetweenHandlers
 corpus/browser/tea/BodyReleaseOnceAfterReportedThrow | passes; merged into inline/BodyReleaseOnceAfterReportedThrow, which holds this page's source | moved corpus/browser/inline/BodyReleaseOnceAfterReportedThrow
@@ -613,8 +613,9 @@ corpus/build/bad/inline/HelperBranchValue | builds since A1 (run-time markup val
 corpus/build/bad/inline/HelperNamedElsewhere | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/HelperNamedElsewhere | retired browser-inline.md §8.2
 corpus/build/bad/inline/MarkupArgumentReadsLet | builds since A1 (run-time markup values); withdrawn, now the page browser/inline/MarkupArgumentReadsLet | retired browser-inline.md §8.2
 corpus/build/bad/inline/MarkupInModel | builds since A7 (#2870: markup in the model is a value); withdrawn, now the page browser/inline/MarkupInModel | retired browser-inline.md §8.2
-corpus/build/bad/inline/MarkupLetArgument | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
-corpus/build/bad/inline/MarkupLetRead | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/MarkupLetArgument | builds since B5 (a markup `let` that code reads is a markup value); withdrawn, now the page browser/inline/MarkupLetArgument | retired browser-inline.md §8.2
+corpus/build/bad/inline/MarkupLetHelperResult | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/MarkupLetRead | builds since B5 (a markup `let` that code reads is a markup value); withdrawn, now the page browser/inline/MarkupLetRead | retired browser-inline.md §8.2
 corpus/build/bad/inline/OwnershipWarningBeforeLowering | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/PieceEventHelperArg | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/PieceEventLet | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

@@ -1,0 +1,80 @@
+-- The program's `update`, declared here and not where `Tea.sandbox` is called: Bike Wars'
+-- `Game.update`. It splits a message at several levels: `Press`, then the `Maybe`, then the
+-- key, in a function of its own; and `Scaled`, a constructor of two fields, then its
+-- direction.
+import Html exposing (Html)
+
+
+pub type Key
+    = Left
+    | Right
+    | Letter String
+
+
+pub type Dir
+    = Up
+    | Down
+
+
+pub type Msg
+    = Press (Maybe Key)
+    | Scaled Int Dir
+    | Reset
+
+
+pub type alias Model =
+    x : Int
+    y : Int
+    log : String
+
+
+pub init : ⊤ → Model
+init ⊤ = { x = 0, y = 0, log = "" }
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        Press maybeKey →
+            maybeKey
+                ▷ Maybe.map (turn model _)
+                ▷ Maybe.withDefault model
+
+        Scaled k dir →
+            case dir of
+                Up →
+                    { model | y = model.y + k }
+
+                Down →
+                    { model | y = model.y - k }
+
+        Reset →
+            init ⊤
+
+
+turn : Model, Key → Model
+turn model key =
+    case key of
+        Left →
+            { model | x = model.x - 1 }
+
+        Right →
+            { model | x = model.x + 1 }
+
+        Letter s →
+            { model | log = model.log ++ s }
+
+
+pub view : Model → Html Msg
+view model =
+    <main>
+        <p id="pos">{String.fromInt model.x}, {String.fromInt model.y}</p>
+        <p id="log">{model.log}</p>
+        <button id="left" onClick={Press (Just Left)}>left</button>
+        <button id="right" onClick={Press (Just Right)}>right</button>
+        <button id="letter" onClick={Press (Just (Letter "a"))}>a</button>
+        <button id="none" onClick={Press Nothing}>none</button>
+        <button id="up" onClick={Scaled 3 Up}>up</button>
+        <button id="down" onClick={Scaled 2 Down}>down</button>
+        <button id="reset" onClick={Reset}>reset</button>
+    </main>

@@ -1,0 +1,44 @@
+-- load
+<body>
+  <main>
+    <a class="preview-link" href="#/article">
+      <h1>"ada"</h1>
+      <span>"0"</span>
+    </a>
+    <button id="inc">"inc"</button>
+    <button id="rename">"rename"</button>
+  </main>
+</body>
+-- click #inc
+<body>
+  <main>
+    <a class="preview-link" href="#/article">
+      <h1>"ada"</h1>
+      <span>"1"</span>
+    </a>
+    <button id="inc">"inc"</button>
+    <button id="rename">"rename"</button>
+  </main>
+</body>
+-- click #rename
+<body>
+  <main>
+    <a class="preview-link" href="#/article">
+      <h1>"ada!"</h1>
+      <span>"1"</span>
+    </a>
+    <button id="inc">"inc"</button>
+    <button id="rename">"rename"</button>
+  </main>
+</body>
+-- click #inc
+<body>
+  <main>
+    <a class="preview-link" href="#/article">
+      <h1>"ada!"</h1>
+      <span>"2"</span>
+    </a>
+    <button id="inc">"inc"</button>
+    <button id="rename">"rename"</button>
+  </main>
+</body>
