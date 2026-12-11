@@ -2877,6 +2877,7 @@ tests/corpus/browser/tea/LetInArm.beni LetInArm 71:5 #0 :: entry LetInArm.update
 tests/corpus/browser/inline/LetInArm.beni LetInArm 71:5 #0 :: entry LetInArm.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/LetInMarkup.beni LetInMarkup 57:8 #0 :: entry LetInMarkup.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/LetInMarkup.beni LetInMarkup 63:8 #0 :: entry LetInMarkup.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
+tests/corpus/browser/inline/LetInMarkupDom.beni LetInMarkupDom 64:8 #0 :: entry LetInMarkupDom.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/RegionInMarkup.beni RegionInMarkup 73:5 #0 :: entry RegionInMarkup.update model.items :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/inline/Routes.beni Routes 111:5 #0 :: entry Routes.update model.log :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none
 tests/corpus/browser/tea/LetMarkupHandler.beni LetMarkupHandler 46:5 #0 :: entry LetMarkupHandler.update model.sent :: accepted :: absent  v1's entry and send demands: initialization transfer is S7, v2 makes none

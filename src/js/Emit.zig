@@ -5115,6 +5115,13 @@ const Emitter = struct {
                         const oi: Bir.Inst.Index = @fromBackingInt(origin.inst);
                         if (b.instTag(oi) != .call) break :kind .call;
                         const callee: Bir.Inst.Index = @fromBackingInt(b.instData(oi).lhs);
+                        // Version 1.45: a call of a `foreign` value, which no
+                        // pass can see into (`browser-inline.md` §8.7,
+                        // amended 2026-12-11).
+                        if (e.valueDeclOf(b, origin.module, callee)) |md| {
+                            const cb = e.bir(@fromBackingInt(@intCast(md[0])));
+                            if (md[1] < cb.decls.len and cb.decls[md[1]].kind == .foreign_value) break :kind .foreign;
+                        }
                         if (b.instTag(callee) != .local) break :kind .call;
                         const decl = for (b.decls) |dd| {
                             if (origin.inst >= dd.inst_start.int() and origin.inst < dd.inst_end.int()) break dd;

@@ -1,0 +1,73 @@
+-- A command that goes through a function of the program that maps it —
+-- `withPage`, as Conduit's `updateWith` — is read when `init` and `update`
+-- return it (write-sets.md, amended 2026-12-11, *a function of the program
+-- handed a command*): the helper is walked with the command it is handed,
+-- not through its summary, which held the command as unread. `init` asks
+-- the page to load, and each click asks again; each body sends a message
+-- that the page's `update` takes. Checked against `browser-tea`'s
+-- transcript of the same source.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub
+import Tea
+
+
+type PageMsg
+    = Loaded Int
+    | Ask
+
+
+type Msg
+    = Page PageMsg
+
+
+type alias Model =
+    loads : Int
+    shown : String
+
+
+pageInit : Int → Int × Cmd PageMsg
+pageInit n = ( n, Cmd.task (λ⊤ → n + 1) Loaded )
+
+
+pageUpdate : PageMsg, Int → Int × Cmd PageMsg
+pageUpdate msg n =
+    case msg of
+        Loaded k →
+            Log.info "loaded ${String.fromInt k}"
+            ( k, Cmd.none )
+
+        Ask →
+            ( n, Cmd.task (λ⊤ → n + 10) Loaded )
+
+
+withPage : Model, (pm → Msg), Int × Cmd pm → Model × Cmd Msg
+withPage model toMsg ( n, cmd ) =
+    ( { model | loads = model.loads + 1, shown = String.fromInt n }, Cmd.map cmd ⊤ toMsg )
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Page sub →
+            withPage model Page (pageUpdate sub (Maybe.withDefault (String.toInt model.shown) 0))
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="ask" onClick={Page Ask}>ask</button>
+        <p id="shown">{model.shown}</p>
+        <p id="loads">{model.loads}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → withPage { loads = 0, shown = "" } Page (pageInit 1)
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

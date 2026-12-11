@@ -1,0 +1,6 @@
+click #left-right
+click #right-right
+click #red-quiet
+click #blue-loud
+click #right-left
+click #swap

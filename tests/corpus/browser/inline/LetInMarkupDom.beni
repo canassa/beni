@@ -1,0 +1,64 @@
+-- `browser/dom/LetInMarkup` on `browser-inline` (plans/966-port.md §3, slice A11), its
+-- `Browser.program` written `Tea.sandbox`, and its transcript. Its `view`'s body is an `if`,
+-- and its two `let`s log with `Debug.log` (browser-inline.md §8.2, *A branch region*, amended
+-- 2026-12-11): `label` is computed once per pass, in an entry of its own before the region's,
+-- and `shown`, which the arm's markup takes, with that arm's values in the region's entry; so
+-- each message logs each once, `label` first, as `browser`'s render does.
+-- `browser/inline/LetInMarkup` is the `browser/tea` twin, whose branch stands in a fragment
+-- and whose `shown` is a memo node.
+--
+-- A `let` read only by markup is one of its values (language.md §11.11,
+-- the `let` rule; backend.md §15.4). `shown`, the items sorted, is used
+-- only inside the root. It is recomputed on every render because it reads
+-- a List (backend.md §15.5, O3): a tick logs "sorted" as does an added item.
+-- `label` is used to choose between
+-- two roots, outside either, so it is computed on every render, as
+-- before. `Debug.log` shows each computation; it is written in the `let`
+-- itself, as a call of a helper that logs would be a call that may have
+-- an effect, which is never moved.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Tick
+    | Add
+
+
+type alias Model =
+    items : List Int
+    ticks : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Tick →
+            { model | ticks = model.ticks + 1 }
+
+        Add →
+            { model | items = List.push model.items (10 - List.length model.items) }
+
+
+view : Model → Html Msg
+view model =
+    shown = Debug.log "sorted" (List.sort model.items)
+    label = Debug.log "label" (if model.ticks > 1 then "many" else "few")
+
+    if label == "many" then
+        <main>
+            <button id="tick" onClick={Tick}>tick</button>
+            <button id="add" onClick={Add}>add</button>
+            <p>{model.ticks}</p>
+            <ul><For each={shown} keyed={False}>{λi → <li>{i}</li>}</For></ul>
+        </main>
+    else
+        <main>
+            <button id="tick" onClick={Tick}>tick</button>
+            <button id="add" onClick={Add}>add</button>
+            <p>{label}</p>
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { items = [ 3, 1, 2 ], ticks = 2 }, update = update, view = view }

@@ -1,0 +1,28 @@
+-- A `let` of a `view` whose body is a branch, whose value may have an
+-- effect other than `Debug`'s, is a limit of the compiler, class 1, at the
+-- `let`: every entry that enters such a `view` binds its `let`s, so the
+-- draw would run more often than once per render
+-- (docs/design/browser-inline.md §8.2, *A branch region*, amended
+-- 2026-12-11). A `let` whose effect is `Debug`'s alone is computed once per
+-- pass instead (`browser/inline/LetInMarkupDom`).
+import Html exposing (Html)
+import Random
+import Tea
+
+
+type Msg
+    = Tick
+
+
+view : Int → Html Msg
+view n =
+    roll = Random.value (Random.int 0 1)
+
+    if n > 1 then
+        <main><button id="tick" onClick={Tick}>{roll}</button></main>
+    else
+        <main><p>{n}</p></main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = λ_ n → n + 1, view = view }

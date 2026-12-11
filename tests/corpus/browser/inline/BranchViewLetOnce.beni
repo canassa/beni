@@ -1,0 +1,56 @@
+-- A `let` of a `view` whose body is an `if`, whose value logs with
+-- `Debug.log`, is computed once per pass, in an entry of its own before
+-- the `view`'s statement and its region, which both read it from its slot
+-- (browser-inline.md §8.2, *A branch region*, amended 2026-12-11). `label`
+-- is read by the statement and by the branch's choice and an arm: each
+-- message that writes `ticks` logs "label" once, never once per entry, and
+-- "seen" once. `Other` writes a field nothing in the `view` reads, so it
+-- logs nothing. Checked against `browser-tea`'s transcript of the same
+-- source, which renders the whole `view` at each message, so it logs both
+-- lines at `Other` too: a line here prints fewer times, never more
+-- (language.md §11.11).
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Tick
+    | Other
+
+
+type alias Model =
+    ticks : Int
+    other : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Tick →
+            { model | ticks = model.ticks + 1 }
+
+        Other →
+            { model | other = model.other + 1 }
+
+
+view : Model → Html Msg
+view model =
+    label = Debug.log "label" (if model.ticks > 1 then "many" else "few")
+    _ = Debug.log "seen" label
+
+    if label == "many" then
+        <main>
+            <button id="tick" onClick={Tick}>tick</button>
+            <button id="other" onClick={Other}>other</button>
+            <p id="many">{label}</p>
+        </main>
+    else
+        <main>
+            <button id="tick" onClick={Tick}>tick</button>
+            <button id="other" onClick={Other}>other</button>
+            <p id="few">{label}</p>
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { ticks = 0, other = 0 }, update = update, view = view }

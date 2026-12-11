@@ -1,0 +1,27 @@
+-- load
+console.log: label: "start"
+<body>
+  <div>
+    <output id="count">"0"</output>
+    <p id="label">"start"</p>
+    <button data-role="run">"+1"</button>
+  </div>
+</body>
+-- click [data-role=run]
+console.log: label: "start"
+<body>
+  <div>
+    <output id="count">"1"</output>
+    <p id="label">"start"</p>
+    <button data-role="run">"+1"</button>
+  </div>
+</body>
+-- click [data-role=run]
+console.log: label: "start"
+<body>
+  <div>
+    <output id="count">"2"</output>
+    <p id="label">"start"</p>
+    <button data-role="run">"+1"</button>
+  </div>
+</body>

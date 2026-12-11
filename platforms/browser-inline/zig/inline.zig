@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 44 },
+    .targets = .{ .major = 1, .minor = 45 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -1244,7 +1244,9 @@ const Function = struct {
     /// An entry with no write (§8.2, amended 2026-11-23): the `view`'s
     /// statements, or the memo node of the view root's `let` `memo`, which
     /// evaluates it into its slot.
-    kind: enum { writes, statements, memo } = .writes,
+    /// Or, for a `view` whose body is a branch, its `let`s computed into
+    /// their slots (`view_lets`).
+    kind: enum { writes, statements, memo, view_lets } = .writes,
     memo: u32 = 0,
 };
 
@@ -5742,6 +5744,18 @@ const Page = struct {
                     \\itself, a message per change, each writing its fields.
                 , .{ name, capOf(key.cap) }));
                 const what = if (lost.text.len != 0) try std.fmt.allocPrint(cx.arena, "`{s}`", .{lost.text}) else try std.fmt.allocPrint(cx.arena, "the expression at {s}", .{lost.where});
+                // A `foreign` value's result: no analysis can see into it,
+                // so the write hides which fields changed for good — the
+                // language rule of an inferred whole write, class 3 (§8.7,
+                // amended 2026-12-11).
+                if (lost.kind == .foreign and key.cap == .none) return cx.programReportAt(lost.site, .program_shape, try std.fmt.allocPrint(cx.arena,
+                    \\{s} writes the whole model, a record of several fields, with {s}, the result of
+                    \\a `foreign` function, which no analysis of the compiler sees into, so no binding of the
+                    \\page can be chosen for it: `browser-inline` writes only the bindings a key's writes
+                    \\reach, and never checks the whole page again (`docs/design/browser-inline.md` §8.7; §5,
+                    \\class 3). Write the fields the arm changes, as a record update of the model —
+                    \\`{{ model | field = … }}` — each from a call that takes that field.
+                , .{ try capital(cx.arena, name), what }));
                 // The function called, as the text spells it: its first word.
                 const callee = lost.text[0 .. std.mem.indexOfAny(u8, lost.text, " (") orelse lost.text.len];
                 const why = switch (lost.kind) {
@@ -6664,7 +6678,21 @@ const Page = struct {
         // memo nodes (`programViewEnter` binds them), only its statements
         // (§8.2, amended 2026-11-23).
         if (pg.rootless) {
-            if (pg.statements) |groups| try pg.functions.insert(pg.a(), 0, .{ .groups = try sorted(pg.a(), groups), .kind = .statements });
+            var front: std.ArrayList(Function) = .empty;
+            // Its `let`s that may have an effect — `Debug`'s alone, the
+            // compiler refuses any other — computed once per pass, in an
+            // entry of their own before every entry that enters the `view`,
+            // in each pass of any of them; every other entry reads their
+            // slots (§8.2, amended 2026-12-11).
+            if (!pg.value_view and try pg.cx.programViewLetSlots(pg.body)) {
+                if (pg.pieces.items.len != 0) return later(pg.cx, pg.tree.root(pg.index).node, "another module's markup in a `view` whose body is an `if` or a `case` with a `let` that may have an effect");
+                var all: std.ArrayList(u32) = .empty;
+                for (pg.functions.items) |f| try all.appendSlice(pg.a(), f.groups);
+                if (pg.statements) |groups| try all.appendSlice(pg.a(), groups);
+                try front.append(pg.a(), .{ .groups = try sorted(pg.a(), all.items), .kind = .view_lets });
+            }
+            if (pg.statements) |groups| try front.append(pg.a(), .{ .groups = try sorted(pg.a(), groups), .kind = .statements });
+            if (front.items.len != 0) try pg.functions.insertSlice(pg.a(), 0, front.items);
             return;
         }
         const cx = pg.cx;
@@ -7040,6 +7068,13 @@ const Page = struct {
                 try cx.rootValues(blk, pg.index, &.{lv});
                 try js.assign(blk, try js.name(pg.memo[f.memo].?), try cx.value(lv));
                 pg.leave(arms);
+                return;
+            },
+            // A branch's `view`'s `let`s, each computed into its slot
+            // (§8.2, amended 2026-12-11).
+            .view_lets => {
+                try cx.programViewLetsEnter(blk, try pg.modelRef());
+                cx.programViewLeave();
                 return;
             },
         }

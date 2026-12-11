@@ -1,0 +1,99 @@
+-- An `update` that splits one message at places side by side
+-- (browser-inline.md §8.4, amended 2026-12-11, *Steps side by side*): the
+-- key takes the message, and its arm reads each part a step lies under
+-- from it. `Move from to` is split on both fields by one function, `label`,
+-- written in place twice, once for each field: each call reads its own
+-- field, never the other's. `Tag color loud` is split on its first field by
+-- `paint`, a `case`, and on its second by `shout`, an `if`. `Swap` splits a
+-- pair, a tuple, at both components. Each key writes other fields, so a
+-- hole that shows a field a key does not write keeps what it showed.
+-- Checked against `browser-tea`'s transcript of the same source: the
+-- same but for its empty texts, written `""` there.
+import Html exposing (Html)
+import Tea
+
+
+type Side
+    = Left
+    | Right
+
+
+type Color
+    = Red
+    | Blue
+
+
+type Msg
+    = Move Side Side
+    | Tag Color Bool
+    | Swap (Side × Color)
+
+
+type alias Model =
+    from : String
+    to : String
+    tag : String
+    moves : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Move from to →
+            { model | from = label from, to = label to, moves = model.moves + 1 }
+
+        Tag color loud →
+            { model | tag = shout loud (paint color) }
+
+        Swap ( side, color ) →
+            { model | from = paint color, to = label side }
+
+
+label : Side → String
+label side =
+    case side of
+        Left →
+            "left"
+
+        Right →
+            "right"
+
+
+paint : Color → String
+paint color =
+    case color of
+        Red →
+            "red"
+
+        Blue →
+            "blue"
+
+
+shout : Bool, String → String
+shout loud text =
+    if loud then
+        String.toUpper text
+    else
+        text
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="left-right" onClick={Move Left Right}>left right</button>
+        <button id="right-right" onClick={Move Right Right}>right right</button>
+        <button id="right-left" onClick={Move Right Left}>right left</button>
+        <button id="red-quiet" onClick={Tag Red False}>red quiet</button>
+        <button id="blue-loud" onClick={Tag Blue True}>blue loud</button>
+        <button id="swap" onClick={Swap ( Left, Blue )}>swap</button>
+        <p id="from">{model.from}</p>
+        <p id="to">{model.to}</p>
+        <p id="tag">{model.tag}</p>
+        <p id="moves">{model.moves}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { from = "", to = "", tag = "", moves = 0 }, update = update, view = view }

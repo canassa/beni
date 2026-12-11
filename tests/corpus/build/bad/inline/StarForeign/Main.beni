@@ -1,0 +1,37 @@
+-- A `*` key whose whole-model write is a `foreign` function's result is the
+-- language rule, class 3, not a limit of the compiler: no analysis reads a
+-- `foreign`'s JavaScript, so the write hides which of the record's fields
+-- changed for good (docs/design/browser-inline.md §8.7, amended 2026-12-11;
+-- §5, the owner, 2026-10-17). The message names the call at its span and
+-- says to write the fields the arm changes. `browser/dom/InPlaceAttributes`
+-- was this program.
+import Html exposing (Html)
+import Mutate
+import Tea
+
+
+type Msg
+    = Change
+
+
+type alias Model =
+    classes : List (String × Bool)
+    styles : List (String × String)
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="change" onClick={Change}>change</button>
+        <p id="target" class={model.classes} style={model.styles}>value</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ → { classes = [ ( "before", True ) ], styles = [ ( "background-color", "red" ) ] }
+        , update = λ_ model → Mutate.attributes model
+        , view = view
+        }
