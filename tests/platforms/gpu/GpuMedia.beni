@@ -63,14 +63,14 @@ imageData ⊤ = dataOver (pixels ⊤)
 pub dataOver : Binary.Buffer → Browser.Image.Data
 dataOver storage =
     view = must (Binary.view (Binary.Local storage) Binary.U8Clamped Binary.whole)
-    must (Browser.Image.dataFromView view side Nothing Browser.Image.settings)
+    must (Browser.Image.dataFromView view side Nothing (Browser.Image.settings ⊤))
 
 
 --| The test image as a bitmap, with no change of its colours or alpha.
 pub bitmap : ⊤ → Browser.Image.Bitmap
 bitmap ⊤ =
     options =
-        { Browser.Image.bitmapOptions
+        { (Browser.Image.bitmapOptions ⊤)
             | alpha = Browser.Image.Straight
             , conversion = Browser.Image.NoConversion
         }
@@ -82,7 +82,7 @@ pub frame : ⊤ → Browser.Video.Frame
 frame ⊤ =
     must
         (Browser.Video.frame (Browser.Source.FromBitmap (bitmap ⊤))
-            { Browser.Video.frameOptions | timestamp = Just 0 }
+            { (Browser.Video.frameOptions ⊤) | timestamp = Just 0 }
         )
 
 
@@ -178,7 +178,7 @@ readAt d texture n =
     out = Gpu.Device.createBuffer d (buffer (256 * side * n) [ Flags.MapRead, Flags.CopyDst ])?
     layout = { (Types.texelCopyBufferInfo out) | bytesPerRow = Types.Value (u32 256) }
 
-    encoded = Encode.run d Types.commandEncoderDescriptor (copyOut texture layout n _)?
+    encoded = Encode.run d (Types.commandEncoderDescriptor ⊤) (copyOut texture layout n _)?
     receipt = Gpu.Queue.submit (Gpu.Device.queue d) [ encoded.commands ]?
     Gpu.Submission.done receipt?
     words = GpuKit.readU32s out (64 * side * n)?
@@ -345,7 +345,7 @@ group b r texture =
 --| what it wrote into the read-back buffer; submit it on `queue`.
 pub sample : Batch, Gpu.Handle.Queue, Reader, Gpu.Handle.BindGroup → Result Error.Error ⊤
 sample b queue r bound =
-    encoded = Batch.encode b Types.commandEncoderDescriptor (passes r bound _)?
+    encoded = Batch.encode b (Types.commandEncoderDescriptor ⊤) (passes r bound _)?
     _ = Batch.submit b queue [ encoded.commands ]?
     Ok ⊤
 
@@ -353,7 +353,7 @@ sample b queue r bound =
 --| The commands of a sampling: the dispatch, and the copy of what it wrote.
 pub passes : Reader, Gpu.Handle.BindGroup, Gpu.Handle.CommandEncoder → Result Error.InputError ⊤
 passes r bound encoder =
-    ComputePass.with encoder Types.computePassDescriptor (dispatch r bound _)?
+    ComputePass.with encoder (Types.computePassDescriptor ⊤) (dispatch r bound _)?
     CommandEncoder.copyBuffer encoder r.texels r.readback (Just (4 * side * side))
 
 

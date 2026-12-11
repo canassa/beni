@@ -79,3 +79,5 @@ browser-inline Tea.application    ownership/EntryUrlTaggers.beni   1:entry>-
 # document delegates to element with the same protocol; no further ownership promise.
 browser-inline Tea.document       browser/inline/DocumentTitle.beni     -
 page       Page.sandbox           browser/Counter.beni             1:entry>-
+# the sibling returns `splice(0)`, an array nothing else holds; fresh is the top for a result, and the ⊤ argument carries no list
+gpu-test   GpuHost.notes          browser/gpu/DiagnosticsLease/Main.beni -

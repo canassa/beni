@@ -18,12 +18,12 @@ import Tea
 later : ⊤ → List String
 later ⊤ =
     GpuHost.inject "lost-controlled"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err problem →
                     [ "device: " ++ GpuShow.initError problem ]
 
@@ -43,12 +43,12 @@ later ⊤ =
 destroyed : ⊤ → List String
 destroyed ⊤ =
     GpuHost.inject "none"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err problem →
                     [ "device: " ++ GpuShow.initError problem ]
 
@@ -69,16 +69,16 @@ destroyed ⊤ =
 atBirth : ⊤ → List String
 atBirth ⊤ =
     GpuHost.inject "device-lost-at-birth"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
             [ "lost at birth: "
-                ++ GpuShow.result (Gpu.Adapter.requestDevice adapter Types.deviceDescriptor) λ_ →
+                ++ GpuShow.result (Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤)) λ_ →
                     "device"
             , "its adapter again: "
-                ++ GpuShow.result (Gpu.Adapter.requestDevice adapter Types.deviceDescriptor) λ_ →
+                ++ GpuShow.result (Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤)) λ_ →
                     "device"
             ]
 

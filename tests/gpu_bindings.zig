@@ -326,12 +326,12 @@ test "the generator refuses a WebGPU declaration exposed other than (Window, Wor
     try std.testing.expect(ok.failure.code != .exposure_mismatch);
 }
 
-test "no public signature of the public Gpu modules names Js, and browser-tea hides the engine" {
+test "no public signature of the public Gpu modules names Js, and browser-inline hides the engine" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     // `Gpu.Engine` and `Gpu.Native` are the engine's own: their signatures
-    // name `Js.Value`, and `browser-tea` re-exports neither.
+    // name `Js.Value`, and `browser-inline` re-exports neither.
     const internal = [_][]const u8{ "Engine.beni", "Native.beni" };
     var files: std.ArrayList([]const u8) = .empty;
     try files.append(a, "platforms/browser-base/Gpu.beni");
@@ -356,10 +356,10 @@ test "no public signature of the public Gpu modules names Js, and browser-tea hi
             }
         }
     }
-    const tea = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "platforms/browser-tea/beni.json", a, .limited(64 * 1024));
-    try std.testing.expect(std.mem.find(u8, tea, "\"Gpu.Engine\"") == null);
-    try std.testing.expect(std.mem.find(u8, tea, "\"Gpu.Native\"") == null);
-    try std.testing.expect(std.mem.find(u8, tea, "\"Gpu.Types\"") != null);
+    const manifest = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "platforms/browser-inline/beni.json", a, .limited(64 * 1024));
+    try std.testing.expect(std.mem.find(u8, manifest, "\"Gpu.Engine\"") == null);
+    try std.testing.expect(std.mem.find(u8, manifest, "\"Gpu.Native\"") == null);
+    try std.testing.expect(std.mem.find(u8, manifest, "\"Gpu.Types\"") != null);
 }
 
 // The coverage gate (docs/design/webgpu.md §10.1) shares this module's

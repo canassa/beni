@@ -1969,6 +1969,10 @@ test "ownership entry: Page's word is catalogued" {
     try expectSurface("page", &.{ "dump", "--stage=ownership", "--platform=tests/platforms/page", "tests/platforms/page" });
 }
 
+test "ownership words: the gpu test platform's are catalogued" {
+    try expectSurface("gpu-test", &.{ "dump", "--stage=ownership", "--platform=tests/platforms/gpu", "tests/platforms/gpu" });
+}
+
 test "ownership entry: an unsupported settle shape leaves its writer pending" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();

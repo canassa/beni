@@ -1,0 +1,25 @@
+-- A program built in a function of a platform layer, whose parameter holds
+-- callbacks that may suspend (`browser-inline.md` §1, amended 2026-12-11):
+-- `main`'s caller may suspend, so `Page.program` keeps only its suspendable
+-- body, and its `Tea.element` call there is the program's site. Each button
+-- runs its scenario as a command and appends the lines it returns; `slow`
+-- waits 10 ms first. Before, the build stopped with an internal error (it
+-- called the constructor the build had eliminated), and once past that the
+-- page called a `view` it never wrote.
+import Page
+import Tea
+import Time
+
+
+slow : ⊤ → List String
+slow ⊤ =
+    Time.sleep (Time.millis 10)
+    [ "slow: slept" ]
+
+
+quick : ⊤ → List String
+quick ⊤ = [ "quick: at once" ]
+
+
+main : Tea.Program
+main = Page.program [ ( "slow", slow ), ( "quick", quick ) ]

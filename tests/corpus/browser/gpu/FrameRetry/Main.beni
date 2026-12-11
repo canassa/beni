@@ -26,7 +26,7 @@ import Tea
 failing : Frame → Result Error.Error ⊤
 failing frame =
     t = Frame.getCurrentTexture frame?
-    v = Batch.createView (Frame.batch frame) t Types.textureViewDescriptor?
+    v = Batch.createView (Frame.batch frame) t (Types.textureViewDescriptor ⊤)?
     GpuProbe.keepView v
     Err (Error.InvalidInput Error.SessionStopped)
 
@@ -35,7 +35,7 @@ failing frame =
 retry : Frame → Result Error.Error String
 retry frame =
     t = Frame.getCurrentTexture frame?
-    fresh = Batch.createView (Frame.batch frame) t Types.textureViewDescriptor
+    fresh = Batch.createView (Frame.batch frame) t (Types.textureViewDescriptor ⊤)
     Ok (GpuShow.checked fresh λ_ → "view")
 
 
@@ -65,7 +65,7 @@ run ⊤ = GpuKit.with "none" λd →
                     (Types.AttachmentTextureView old)
                     Types.Clear
                     Types.Store
-            stale = Encode.run d Types.commandEncoderDescriptor λenc →
+            stale = Encode.run d (Types.commandEncoderDescriptor ⊤) λenc →
                 RenderPass.with enc (Types.renderPassDescriptor [ Just attachment ]) nothing
             [ "first frame: " ++ GpuShow.checked first λ_ → "drawn"
             , "second frame's view: " ++ GpuShow.checked second λr → r.value

@@ -51,7 +51,7 @@ target d =
                     (Flags.texture [ Flags.RenderAttachment ])
                 )
             )
-    must (Gpu.Texture.createView texture Types.textureViewDescriptor)
+    must (Gpu.Texture.createView texture (Types.textureViewDescriptor ⊤))
 
 
 attachment : TextureView → Types.RenderPassColorAttachment
@@ -66,7 +66,9 @@ pass v = Types.renderPassDescriptor [ Just (attachment v) ]
 -- One encoding run, shown.
 encoded : String, Device, (CommandEncoder → Result InputError ⊤) → String
 encoded name d body =
-    name ++ ": " ++ GpuShow.checked (Encode.run d Types.commandEncoderDescriptor body) λ_ → "made"
+    name
+        ++ ": "
+        ++ GpuShow.checked (Encode.run d (Types.commandEncoderDescriptor ⊤) body) λ_ → "made"
 
 
 -- A pass `body` runs in, on a fresh device after `scenarios`.
@@ -180,7 +182,7 @@ destroyedView ⊤ = GpuKit.with "none" λd →
                     (Flags.texture [ Flags.RenderAttachment ])
                 )
             )
-    v = must (Gpu.Texture.createView texture Types.textureViewDescriptor)
+    v = must (Gpu.Texture.createView texture (Types.textureViewDescriptor ⊤))
     Gpu.Texture.destroy texture
     [ encoded "destroyed view" d λenc → RenderPass.with enc (pass v) λ_ → Ok ⊤ ]
 
@@ -223,7 +225,7 @@ afterFinish ⊤ = GpuKit.with "none" λd →
 
 finished : RenderBundleEncoder → Result InputError ⊤
 finished b =
-    BundleEncoder.finish b Types.renderBundleDescriptor?
+    BundleEncoder.finish b (Types.renderBundleDescriptor ⊤)?
     BundleEncoder.draw b (RenderPass.vertices (u32 3))
 
 
@@ -261,7 +263,7 @@ commands ⊤ = GpuKit.with "none" λd →
         must (Gpu.Device.createBuffer d { (buffer 16 [ Index ]) | label = Types.Value "indices" })
     args =
         must (Gpu.Device.createBuffer d { (buffer 32 [ Indirect ]) | label = Types.Value "args" })
-    result = Encode.run d Types.commandEncoderDescriptor λenc →
+    result = Encode.run d (Types.commandEncoderDescriptor ⊤) λenc →
         RenderPass.with enc (pass v) (every vertices indices args _)
     [ "commands: " ++ GpuShow.checked result λ_ → "made", …GpuHost.commands ⊤ ]
 

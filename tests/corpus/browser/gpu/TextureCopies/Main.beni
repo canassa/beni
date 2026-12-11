@@ -55,9 +55,9 @@ run ⊤ = GpuKit.with "none" λd →
         must (Gpu.Device.createTexture d (Types.textureDescriptor extent Types.Rgba8unorm usage))
     target = must (Gpu.Device.createBuffer d (buffer 512 [ MapRead, CopyDst ]))
     queue = Gpu.Device.queue d
-    layout = { (Types.texelCopyBufferLayout) | bytesPerRow = Types.Value (u32 16) }
+    layout = { (Types.texelCopyBufferLayout ⊤) | bytesPerRow = Types.Value (u32 16) }
     wrote = Gpu.Queue.writeTexture queue (Types.texelCopyTextureInfo first) (texels ⊤) layout extent
-    encoded = must (Encode.run d Types.commandEncoderDescriptor (copies first second target _))
+    encoded = must (Encode.run d (Types.commandEncoderDescriptor ⊤) (copies first second target _))
     receipt = must (Gpu.Queue.submit queue [ encoded.commands ])
     _ = Gpu.Submission.done receipt
     words = GpuKit.readU32s target 65

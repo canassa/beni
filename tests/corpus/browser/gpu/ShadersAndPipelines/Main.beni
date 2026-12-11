@@ -123,9 +123,9 @@ destroyed ⊤ = GpuKit.with "none" λd →
     QuerySet.destroy queries
     QuerySet.destroy queries
     Texture.destroy texture
-    resolve = Encode.run d Types.commandEncoderDescriptor λencoder →
+    resolve = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
         CommandEncoder.resolveQuerySet encoder queries (u32 0) (u32 2) target 0
-    copy = Encode.run d Types.commandEncoderDescriptor λencoder →
+    copy = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
         CommandEncoder.copyTextureToBuffer
             encoder
             (Types.texelCopyTextureInfo texture)

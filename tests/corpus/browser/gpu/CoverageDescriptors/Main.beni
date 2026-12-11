@@ -52,17 +52,17 @@ bindings ⊤ = GpuKit.with "none" λd →
                 [ { (entry (u32 0) compute)
                     | buffer =
                         Types.Value
-                            { (Types.bufferBindingLayout) | type_ = Types.Value Types.Uniform }
+                            { (Types.bufferBindingLayout ⊤) | type_ = Types.Value Types.Uniform }
                   }
                 , { (entry (u32 1) compute)
                     | sampler =
                         Types.Value
-                            { (Types.samplerBindingLayout) | type_ = Types.Value Types.Filtering }
+                            { (Types.samplerBindingLayout ⊤) | type_ = Types.Value Types.Filtering }
                   }
                 , { (entry (u32 2) compute)
                     | texture =
                         Types.Value
-                            { (Types.textureBindingLayout)
+                            { (Types.textureBindingLayout ⊤)
                                 | sampleType = Types.Value Types.Float
                                 , viewDimension = Types.Value Types.View2D
                             }
@@ -87,7 +87,7 @@ bindings ⊤ = GpuKit.with "none" λd →
             sampler =
                 must
                     (Gpu.Device.createSampler d
-                        { (Types.samplerDescriptor)
+                        { (Types.samplerDescriptor ⊤)
                             | addressModeU = Types.Value Types.Repeat
                             , addressModeV = Types.Value Types.MirrorRepeat
                             , magFilter = Types.Value Types.Linear
@@ -119,7 +119,7 @@ bindings ⊤ = GpuKit.with "none" λd →
                 λt →
                     must
                         (Gpu.Texture.createView t
-                            { (Types.textureViewDescriptor)
+                            { (Types.textureViewDescriptor ⊤)
                                 | dimension = Types.Value Types.View2D
                                 , aspect = Types.Value Types.All
                             }
@@ -198,12 +198,12 @@ renderDescriptor module entry =
         }
     blend =
         Types.blendState
-            { (Types.blendComponent)
+            { (Types.blendComponent ⊤)
                 | operation = Types.Value Types.Add
                 , srcFactor = Types.Value Types.SrcAlpha
                 , dstFactor = Types.Value Types.OneMinusSrcAlpha
             }
-            Types.blendComponent
+            (Types.blendComponent ⊤)
     target = { (Types.colorTargetState Types.Rgba8unorm) | blend = Types.Value blend }
     base =
         Types.renderPipelineDescriptor Types.Auto
@@ -215,13 +215,13 @@ renderDescriptor module entry =
         | fragment = Types.Value (Types.fragmentState module [ Just target ])
         , primitive =
             Types.Value
-                { (Types.primitiveState)
+                { (Types.primitiveState ⊤)
                     | topology = Types.Value Types.TriangleStrip
                     , stripIndexFormat = Types.Value Types.IndexUint32
                     , frontFace = Types.Value Types.Cw
                     , cullMode = Types.Value Types.Back
                 }
-        , multisample = Types.Value { (Types.multisampleState) | count = Types.Value (u32 4) }
+        , multisample = Types.Value { (Types.multisampleState ⊤) | count = Types.Value (u32 4) }
     }
 
 
@@ -264,8 +264,8 @@ copies ⊤ = GpuKit.with "none" λd →
             )
     origin =
         Types.Origin3DFields
-            { (Types.origin3DDict) | x = Types.Value (u32 4), y = Types.Value (u32 4) }
-    copied = Encode.run d Types.commandEncoderDescriptor λencoder →
+            { (Types.origin3DDict ⊤) | x = Types.Value (u32 4), y = Types.Value (u32 4) }
+    copied = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
         CommandEncoder.copyBufferToTexture
             encoder
             { (Types.texelCopyBufferInfo source) | bytesPerRow = Types.Value (u32 256) }
@@ -284,7 +284,7 @@ copies ⊤ = GpuKit.with "none" λd →
                 "Err " ++ GpuShow.error problem
     imageOrigin =
         Types.Origin2DFields
-            { (Types.origin2DDict) | x = Types.Value (u32 2), y = Types.Value (u32 2) }
+            { (Types.origin2DDict ⊤) | x = Types.Value (u32 2), y = Types.Value (u32 2) }
     image =
         Gpu.Queue.copyExternalImageToTexture
             (Gpu.Device.queue d)
@@ -302,7 +302,7 @@ canvas : ⊤ → List String
 canvas ⊤ = GpuKit.with "none" λd →
     surface = must (Surface.fromCanvas (must (Canvas.create 4 4)))
     toneMapping : Types.CanvasToneMapping
-    toneMapping = { (Types.canvasToneMapping) | mode = Types.Value Types.Standard }
+    toneMapping = { (Types.canvasToneMapping ⊤) | mode = Types.Value Types.Standard }
     configured =
         Surface.configure surface
             { (Types.canvasConfiguration d Types.Rgba8unorm)
@@ -346,10 +346,10 @@ showConfiguration found =
 bases : ⊤ → List String
 bases ⊤ =
     labelled : Types.ObjectDescriptorBase
-    labelled = { (Types.objectDescriptorBase) | label = Types.Value "base" }
+    labelled = { (Types.objectDescriptorBase ⊤) | label = Types.Value "base" }
     pipeline : Types.PipelineDescriptorBase
     pipeline = Types.pipelineDescriptorBase Types.Auto
-    [ "object base, default: " ++ GpuProbe.objectDescriptorBase Types.objectDescriptorBase
+    [ "object base, default: " ++ GpuProbe.objectDescriptorBase (Types.objectDescriptorBase ⊤)
     , "object base, labelled: " ++ GpuProbe.objectDescriptorBase labelled
     , "pipeline base: " ++ GpuProbe.pipelineDescriptorBase pipeline
     , "pipeline base, labelled: "

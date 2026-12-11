@@ -76,7 +76,7 @@ texture d format samples =
 
 
 view : Texture → TextureView
-view t = must (Gpu.Texture.createView t Types.textureViewDescriptor)
+view t = must (Gpu.Texture.createView t (Types.textureViewDescriptor ⊤))
 
 
 color : TextureView → Types.RenderPassColorAttachment
@@ -100,7 +100,7 @@ group d p =
 -- One encoding run, shown.
 encoded : String, Device, (CommandEncoder → Result InputError ⊤) → String
 encoded name d body =
-    name ++ ": " ++ GpuShow.checked (Encode.run d Types.commandEncoderDescriptor body) λ_ → "Ok"
+    name ++ ": " ++ GpuShow.checked (Encode.run d (Types.commandEncoderDescriptor ⊤) body) λ_ → "Ok"
 
 
 inPass :
@@ -135,14 +135,14 @@ batchRender p b =
                 Types.Rgba8unorm
                 (Flags.texture [ Flags.RenderAttachment ])
             )?
-    v = Batch.createView b t Types.textureViewDescriptor?
+    v = Batch.createView b t (Types.textureViewDescriptor ⊤)?
     made =
         Batch.encodeBundle b (Types.renderBundleEncoderDescriptor [ Just Types.Rgba8unorm ]) marker?
     _ = Batch.getRenderBindGroupLayout b p (u32 0)?
     _ =
         Batch.encode
             b
-            Types.commandEncoderDescriptor
+            (Types.commandEncoderDescriptor ⊤)
             (inPass
                 (Types.renderPassDescriptor [ Just (color v) ])
                 (λrp → RenderPass.executeBundles rp [ made.bundle ])
@@ -221,9 +221,9 @@ bundleCommands ⊤ = GpuKit.with "none" λd →
 timestamps : ⊤ → List String
 timestamps ⊤ =
     GpuHost.inject "none"
-    adapter = must (Gpu.requestAdapter Types.adapterOptions)
+    adapter = must (Gpu.requestAdapter (Types.adapterOptions ⊤))
     descriptor =
-        { (Types.deviceDescriptor)
+        { (Types.deviceDescriptor ⊤)
             | requiredFeatures = Types.Value [ Types.FeatureTimestampQuery ]
         }
     case Gpu.Adapter.requestDevice adapter descriptor of

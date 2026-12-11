@@ -56,7 +56,7 @@ work d b =
     target = Batch.createBuffer b (buffer 8 [ MapRead, CopyDst ])?
     fill source?
     encoded =
-        (Batch.encode b Types.commandEncoderDescriptor λencoder →
+        (Batch.encode b (Types.commandEncoderDescriptor ⊤) λencoder →
             CommandEncoder.copyBuffer encoder source target Nothing
         )?
     receipt = Batch.submit b (Gpu.Device.queue d) [ encoded.commands ]?
@@ -96,11 +96,11 @@ everything d b =
     queue = Gpu.Device.queue d
     storage = Batch.createBuffer b (buffer 16 [ Storage, CopyDst ])?
     Batch.writeBuffer b queue storage (Gpu.Queue.bufferWrite 0 (Binary.WholeBuffer (zeros 8)))?
-    _ = Batch.createSampler b Types.samplerDescriptor?
+    _ = Batch.createSampler b (Types.samplerDescriptor ⊤)?
     entry =
         { (Types.bindGroupLayoutEntry (u32 0) (Flags.shaderStages [ Flags.ComputeStage ]))
             | buffer =
-                Types.Value { (Types.bufferBindingLayout) | type_ = Types.Value Types.Storage }
+                Types.Value { (Types.bufferBindingLayout ⊤) | type_ = Types.Value Types.Storage }
         }
     layout = Batch.createBindGroupLayout b (Types.bindGroupLayoutDescriptor [ entry ])?
     _ =
@@ -133,7 +133,7 @@ everything d b =
         queue
         (Types.texelCopyTextureInfo texture)
         (Binary.WholeBuffer (zeros 16))
-        Types.texelCopyBufferLayout
+        (Types.texelCopyBufferLayout ⊤)
         extent?
     Ok [ "every batch form: Ok" ]
 

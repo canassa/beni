@@ -47,7 +47,7 @@ extent =
 
 
 leased : Device → String
-leased d = GpuShow.checked (Gpu.Device.createSampler d Types.samplerDescriptor) λ_ → "sampler"
+leased d = GpuShow.checked (Gpu.Device.createSampler d (Types.samplerDescriptor ⊤)) λ_ → "sampler"
 
 
 mapState : Buffer → String
@@ -246,7 +246,7 @@ destroyed ⊤ = GpuKit.with "none" λd →
         GpuHost.note
             ("forwarding after destroy: "
                 ++ GpuShow.checked
-                    (Gpu.Diagnostics.Device.createSampler session d Types.samplerDescriptor)
+                    (Gpu.Diagnostics.Device.createSampler session d (Types.samplerDescriptor ⊤))
                     λ_ → "sampler"
             )
         "⊤"

@@ -66,8 +66,10 @@ re-export them. They give the browser's WebGPU API with types. Only the main thr
    `unknown_method`.
 2. **A descriptor field that is optional is an `Option`.** `Default` leaves the field out, and the
    browser uses its default. `Value x` sends `x`. Each descriptor has a constructor that takes the
-   required fields and sets all other fields to `Default`: `Gpu.Types.deviceDescriptor`. Change a
-   field with a record update.
+   required fields and sets all other fields to `Default`: `Gpu.Types.bufferDescriptor size usages`.
+   A descriptor with no required field has a constructor that takes `⊤`:
+   `Gpu.Types.deviceDescriptor ⊤`. Each call makes a new record. Change a field with a record
+   update: `{ Gpu.Types.deviceDescriptor ⊤ | label = Value "main" }`.
 3. **A number in a descriptor is a scalar.** Make it with `Gpu.Scalar.u32`, `size64`, `finiteF32`
    and the others. Each returns `Err` for a value outside the IDL type. A constructor with
    `Truncating` in its name removes the fraction first. A `Size64` is at most 2⁵³ − 1, as
@@ -192,7 +194,7 @@ Copies of images, videos and canvases into textures, and external textures, are 
    session waits for it, and the session never ends. Send that work through the session, or do
    it after the session.
 
-```beni platform=browser-tea
+```beni platform=browser-inline
 import Gpu.Diagnostics as Diagnostics
 import Gpu.Diagnostics.Device
 import Gpu.Error as Error
@@ -224,7 +226,7 @@ refuses device descriptor =
 
 ## Example
 
-```beni platform=browser-tea
+```beni platform=browser-inline
 import Cmd exposing (Cmd)
 import Gpu
 import Gpu.Adapter
@@ -245,8 +247,8 @@ type Msg
 
 start : ⊤ → Result Error.InitError Device
 start ⊤ =
-    adapter = (Gpu.requestAdapter Types.adapterOptions)?
-    base = Types.deviceDescriptor
+    adapter = (Gpu.requestAdapter (Types.adapterOptions ⊤))?
+    base = Types.deviceDescriptor ⊤
     descriptor =
         case Scalar.size64 4 of
             Ok four →

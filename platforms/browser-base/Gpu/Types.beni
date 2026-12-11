@@ -2756,8 +2756,8 @@ pub type alias ObjectDescriptorBase =
 
 --| A `ObjectDescriptorBase` with the required members given and every optional
 --| member `Default`.
-pub objectDescriptorBase : ObjectDescriptorBase
-objectDescriptorBase =
+pub objectDescriptorBase : ⊤ → ObjectDescriptorBase
+objectDescriptorBase ⊤ =
     { label = Default
     }
 
@@ -2772,8 +2772,8 @@ pub type alias AdapterOptions =
 
 --| A `AdapterOptions` with the required members given and every optional
 --| member `Default`.
-pub adapterOptions : AdapterOptions
-adapterOptions =
+pub adapterOptions : ⊤ → AdapterOptions
+adapterOptions ⊤ =
     { featureLevel = Default
     , powerPreference = Default
     , forceFallbackAdapter = Default
@@ -2791,8 +2791,8 @@ pub type alias DeviceDescriptor =
 
 --| A `DeviceDescriptor` with the required members given and every optional
 --| member `Default`.
-pub deviceDescriptor : DeviceDescriptor
-deviceDescriptor =
+pub deviceDescriptor : ⊤ → DeviceDescriptor
+deviceDescriptor ⊤ =
     { label = Default
     , requiredFeatures = Default
     , requiredLimits = Default
@@ -2864,8 +2864,8 @@ pub type alias TextureViewDescriptor =
 
 --| A `TextureViewDescriptor` with the required members given and every optional
 --| member `Default`.
-pub textureViewDescriptor : TextureViewDescriptor
-textureViewDescriptor =
+pub textureViewDescriptor : ⊤ → TextureViewDescriptor
+textureViewDescriptor ⊤ =
     { label = Default
     , format = Default
     , dimension = Default
@@ -2913,8 +2913,8 @@ pub type alias SamplerDescriptor =
 
 --| A `SamplerDescriptor` with the required members given and every optional
 --| member `Default`.
-pub samplerDescriptor : SamplerDescriptor
-samplerDescriptor =
+pub samplerDescriptor : ⊤ → SamplerDescriptor
+samplerDescriptor ⊤ =
     { label = Default
     , addressModeU = Default
     , addressModeV = Default
@@ -2978,8 +2978,8 @@ pub type alias BufferBindingLayout =
 
 --| A `BufferBindingLayout` with the required members given and every optional
 --| member `Default`.
-pub bufferBindingLayout : BufferBindingLayout
-bufferBindingLayout =
+pub bufferBindingLayout : ⊤ → BufferBindingLayout
+bufferBindingLayout ⊤ =
     { type_ = Default
     , hasDynamicOffset = Default
     , minBindingSize = Default
@@ -2993,8 +2993,8 @@ pub type alias SamplerBindingLayout =
 
 --| A `SamplerBindingLayout` with the required members given and every optional
 --| member `Default`.
-pub samplerBindingLayout : SamplerBindingLayout
-samplerBindingLayout =
+pub samplerBindingLayout : ⊤ → SamplerBindingLayout
+samplerBindingLayout ⊤ =
     { type_ = Default
     }
 
@@ -3008,8 +3008,8 @@ pub type alias TextureBindingLayout =
 
 --| A `TextureBindingLayout` with the required members given and every optional
 --| member `Default`.
-pub textureBindingLayout : TextureBindingLayout
-textureBindingLayout =
+pub textureBindingLayout : ⊤ → TextureBindingLayout
+textureBindingLayout ⊤ =
     { sampleType = Default
     , viewDimension = Default
     , multisampled = Default
@@ -3040,8 +3040,8 @@ pub type alias ExternalTextureBindingLayout =
 
 --| A `ExternalTextureBindingLayout` with the required members given and every optional
 --| member `Default`.
-pub externalTextureBindingLayout : ExternalTextureBindingLayout
-externalTextureBindingLayout =
+pub externalTextureBindingLayout : ⊤ → ExternalTextureBindingLayout
+externalTextureBindingLayout ⊤ =
     {}
 
 
@@ -3228,8 +3228,8 @@ pub type alias PrimitiveState =
 
 --| A `PrimitiveState` with the required members given and every optional
 --| member `Default`.
-pub primitiveState : PrimitiveState
-primitiveState =
+pub primitiveState : ⊤ → PrimitiveState
+primitiveState ⊤ =
     { topology = Default
     , stripIndexFormat = Default
     , frontFace = Default
@@ -3247,8 +3247,8 @@ pub type alias MultisampleState =
 
 --| A `MultisampleState` with the required members given and every optional
 --| member `Default`.
-pub multisampleState : MultisampleState
-multisampleState =
+pub multisampleState : ⊤ → MultisampleState
+multisampleState ⊤ =
     { count = Default
     , mask = Default
     , alphaToCoverageEnabled = Default
@@ -3315,8 +3315,8 @@ pub type alias BlendComponent =
 
 --| A `BlendComponent` with the required members given and every optional
 --| member `Default`.
-pub blendComponent : BlendComponent
-blendComponent =
+pub blendComponent : ⊤ → BlendComponent
+blendComponent ⊤ =
     { operation = Default
     , srcFactor = Default
     , dstFactor = Default
@@ -3364,8 +3364,8 @@ pub type alias StencilFaceState =
 
 --| A `StencilFaceState` with the required members given and every optional
 --| member `Default`.
-pub stencilFaceState : StencilFaceState
-stencilFaceState =
+pub stencilFaceState : ⊤ → StencilFaceState
+stencilFaceState ⊤ =
     { compare = Default
     , failOp = Default
     , depthFailOp = Default
@@ -3435,8 +3435,8 @@ pub type alias TexelCopyBufferLayout =
 
 --| A `TexelCopyBufferLayout` with the required members given and every optional
 --| member `Default`.
-pub texelCopyBufferLayout : TexelCopyBufferLayout
-texelCopyBufferLayout =
+pub texelCopyBufferLayout : ⊤ → TexelCopyBufferLayout
+texelCopyBufferLayout ⊤ =
     { offset = Default
     , bytesPerRow = Default
     , rowsPerImage = Default
@@ -3528,8 +3528,8 @@ pub type alias CommandBufferDescriptor =
 
 --| A `CommandBufferDescriptor` with the required members given and every optional
 --| member `Default`.
-pub commandBufferDescriptor : CommandBufferDescriptor
-commandBufferDescriptor =
+pub commandBufferDescriptor : ⊤ → CommandBufferDescriptor
+commandBufferDescriptor ⊤ =
     { label = Default
     }
 
@@ -3541,8 +3541,8 @@ pub type alias CommandEncoderDescriptor =
 
 --| A `CommandEncoderDescriptor` with the required members given and every optional
 --| member `Default`.
-pub commandEncoderDescriptor : CommandEncoderDescriptor
-commandEncoderDescriptor =
+pub commandEncoderDescriptor : ⊤ → CommandEncoderDescriptor
+commandEncoderDescriptor ⊤ =
     { label = Default
     }
 
@@ -3572,8 +3572,8 @@ pub type alias ComputePassDescriptor =
 
 --| A `ComputePassDescriptor` with the required members given and every optional
 --| member `Default`.
-pub computePassDescriptor : ComputePassDescriptor
-computePassDescriptor =
+pub computePassDescriptor : ⊤ → ComputePassDescriptor
+computePassDescriptor ⊤ =
     { label = Default
     , timestampWrites = Default
     }
@@ -3697,8 +3697,8 @@ pub type alias RenderBundleDescriptor =
 
 --| A `RenderBundleDescriptor` with the required members given and every optional
 --| member `Default`.
-pub renderBundleDescriptor : RenderBundleDescriptor
-renderBundleDescriptor =
+pub renderBundleDescriptor : ⊤ → RenderBundleDescriptor
+renderBundleDescriptor ⊤ =
     { label = Default
     }
 
@@ -3733,8 +3733,8 @@ pub type alias QueueDescriptor =
 
 --| A `QueueDescriptor` with the required members given and every optional
 --| member `Default`.
-pub queueDescriptor : QueueDescriptor
-queueDescriptor =
+pub queueDescriptor : ⊤ → QueueDescriptor
+queueDescriptor ⊤ =
     { label = Default
     }
 
@@ -3763,8 +3763,8 @@ pub type alias CanvasToneMapping =
 
 --| A `CanvasToneMapping` with the required members given and every optional
 --| member `Default`.
-pub canvasToneMapping : CanvasToneMapping
-canvasToneMapping =
+pub canvasToneMapping : ⊤ → CanvasToneMapping
+canvasToneMapping ⊤ =
     { mode = Default
     }
 
@@ -3821,8 +3821,8 @@ pub type alias Origin2DDict =
 
 --| A `Origin2DDict` with the required members given and every optional
 --| member `Default`.
-pub origin2DDict : Origin2DDict
-origin2DDict =
+pub origin2DDict : ⊤ → Origin2DDict
+origin2DDict ⊤ =
     { x = Default
     , y = Default
     }
@@ -3837,8 +3837,8 @@ pub type alias Origin3DDict =
 
 --| A `Origin3DDict` with the required members given and every optional
 --| member `Default`.
-pub origin3DDict : Origin3DDict
-origin3DDict =
+pub origin3DDict : ⊤ → Origin3DDict
+origin3DDict ⊤ =
     { x = Default
     , y = Default
     , z = Default

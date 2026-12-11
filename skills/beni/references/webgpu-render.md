@@ -25,7 +25,7 @@ Read `references/webgpu.md` first: its rules hold here too.
 
 This module encodes a clear and submits it, then does the same work in a batch:
 
-```beni platform=browser-tea
+```beni platform=browser-inline
 import Cmd exposing (Cmd)
 import Gpu
 import Gpu.Adapter
@@ -59,7 +59,7 @@ clearOnce device =
             device
             (Types.bufferDescriptor size (Flags.buffer [ Flags.CopyDst ]))?
     encoded =
-        (Encode.run device Types.commandEncoderDescriptor λencoder →
+        (Encode.run device (Types.commandEncoderDescriptor ⊤) λencoder →
             CommandEncoder.clearBuffer encoder buffer 0 Nothing
         )?
     receipt = Gpu.Queue.submit (Gpu.Device.queue device) [ encoded.commands ]?
@@ -72,7 +72,7 @@ clearInBatch device b =
     size = (Result.mapError (Scalar.size64 16) λd → Error.InvalidInput (Error.atPath "size" d))?
     buffer = Batch.createBuffer b (Types.bufferDescriptor size (Flags.buffer [ Flags.CopyDst ]))?
     encoded =
-        (Batch.encode b Types.commandEncoderDescriptor λencoder →
+        (Batch.encode b (Types.commandEncoderDescriptor ⊤) λencoder →
             CommandEncoder.clearBuffer encoder buffer 0 Nothing
         )?
     _ = Batch.submit b (Gpu.Device.queue device) [ encoded.commands ]?
@@ -81,12 +81,12 @@ clearInBatch device b =
 
 start : ⊤ → Result String ⊤
 start ⊤ =
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err _ →
             Err "no adapter"
 
         Ok adapter →
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err _ →
                     Err "no device"
 
@@ -150,7 +150,7 @@ main =
 8. **An occlusion query ends before its pass.** A pass that ends with an open query gives
    `QueryActive`. An index used a second time in one pass gives `QueryReused`.
 
-```beni platform=browser-tea
+```beni platform=browser-inline
 import Gpu.Device
 import Gpu.Encode as Encode
 import Gpu.Error as Error exposing (InputError)
@@ -190,7 +190,7 @@ draw device target =
         Types.renderPassColorAttachment (Types.AttachmentTextureView target) Types.Clear Types.Store
     pass = Types.renderPassDescriptor [ Just color ]
     encoded =
-        (Encode.run device Types.commandEncoderDescriptor λencoder →
+        (Encode.run device (Types.commandEncoderDescriptor ⊤) λencoder →
             RenderPass.with encoder pass (triangle p _)
         )?
     Ok encoded.commands
@@ -205,7 +205,10 @@ the program is compiled (`project.md`, *Text files*). The compiler does not chec
    `Gpu.Types.CopyExternalImageSource`: `Bitmap`, `ImageData`, `ImageElement`, `VideoElement`,
    `VideoFrame`, `CanvasElement` or `OffscreenCanvas`. Get it from `Browser.Image`,
    `Browser.Video` or `Browser.Canvas`. The texture needs the usages `RenderAttachment` and
-   `TextureCopyDst`. A video copies its current frame.
+   `TextureCopyDst`. A video copies its current frame. The option records of `Browser.Image` and
+   `Browser.Video` are functions that take `⊤` and make a new record at each call:
+   `{ Browser.Image.bitmapOptions ⊤ | resizeWidth = Just 64 }`, `Browser.Image.settings ⊤`,
+   `Browser.Video.frameOptions ⊤`.
 2. **Colours change only as you ask.** `flipY`, `origin`, `colorSpace` and `premultipliedAlpha`
    are fields of the two info records. Nothing is flipped for you.
 3. **A source that the browser cannot use is refused before the call.** The error is
@@ -224,7 +227,7 @@ the program is compiled (`project.md`, *Text files*). The compiler does not chec
    and the bind groups, command buffers and bundles that use it give `ResourceExpired`. Import
    the video again in each frame.
 
-```beni platform=browser-tea
+```beni platform=browser-inline
 import Browser.Image
 import Gpu.Device
 import Gpu.Error as Error

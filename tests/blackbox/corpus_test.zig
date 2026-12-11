@@ -728,7 +728,8 @@ fn copyingPlatform(arena: std.mem.Allocator, fixture: Fixture) !?[]const u8 {
 
 /// Whether the platform chain `spelling` names `browser` or `browser-tea`
 /// anywhere, as `chainLists` walks it: the two platforms #966 retires, and
-/// every test platform layered on either (`tests/platforms/gpu`, `oracle`).
+/// every test platform layered on either (`tests/platforms/oracle`; `gpu`
+/// was until A10 of `plans/966-port.md` re-based it on `browser-inline`).
 /// A platform is named by its spelling or by the `name` of its manifest, so
 /// a chain written as a path to `platforms/browser` is found too. A manifest
 /// that cannot be read is an error, never a platform that names neither.

@@ -27,7 +27,7 @@ outputs: stdout, the JSON diagnostics on stderr, and the exit code.
 | `run/` | `build --platform=node`, then `node out/_main.mjs` | `<name>.expected` | **the second boundary**: the emitted program's stdout |
 | `run/`, with `<name>.requests` | `build --platform=node`, then `node tests/serve/driver.mjs out/_main.mjs <name>.requests` | `<name>.expected` | a server program driven by the script: the transcript of its answers, then its streams and exit (*A server program*) |
 | `browser/` | `build --platform=tests/platforms/page`, then the program in a page, driven by `<name>.steps` | `<name>.expected` | the second boundary in a DOM: the page after the load and after each step |
-| `browser/gpu/<Dir>/` | `build --platform=tests/platforms/gpu` (`gpu-test`, over `browser-tea`), then the page as above | `_expected.expected`, a defect's `_expected.release-expected` | WebGPU (`docs/design/webgpu.md` §10): the gates run each page on the platform's fake host, whose `GpuHost.inject` injects the faults the ledger names; `zig build test-webgpu` runs the same pages in Chrome on a real adapter (SwiftShader), with `_expected.webgpu-expected` where Chrome's page differs and `_expected.webgpu-skip` (its reason) for a page it cannot run, and counts `passed`, `unsupported` and `skipped` apart |
+| `browser/gpu/<Dir>/` | `build --platform=tests/platforms/gpu` (`gpu-test`, over `browser-inline` since A10 of `plans/966-port.md`), then the page as above | `_expected.expected`, a defect's `_expected.release-expected` | WebGPU (`docs/design/webgpu.md` §10): the gates run each page on the platform's fake host, whose `GpuHost.inject` injects the faults the ledger names; `zig build test-webgpu` runs the same pages in Chrome on a real adapter (SwiftShader), with `_expected.webgpu-expected` where Chrome's page differs and `_expected.webgpu-skip` (its reason) for a page it cannot run, and counts `passed`, `unsupported` and `skipped` apart |
 | `browser/prerender/<Dir>/` | `build --platform=browser-inline`, with and without the hidden `--no-prerender`, each in both modes, then each page opened on the file it wrote that a host answers the script's address with | `_expected/<page>.html`, `_expected.expected` | a prerendered page (`prerender.md`): the page the build writes, and one transcript for the page with no view and the prerendered one (*Prerendered pages*) |
 | `browser/reference/` | `build --platform=browser-reference` by the compiler that carries `tests/platforms/reference` (`BENI_REFERENCE_EXE`, the toy compiler), then the page as above | `<name>.expected` | the test-only oracle for `browser-inline` (`docs/design/browser-reference.md`): its own pages, each golden read against the normative section its header names, never against `browser-inline`; never shipped, so no other compiler builds them |
 | `workers/` | `build --platform=cloudflare`, then `node tests/workers/driver.mjs out _expected.steps` under Miniflare | `_expected.expected` | a Worker (`boundary.md` §9.12 (k)): the transcript of each request's answer and the Worker's console; a fixture's `host-faults.mjs` makes a host call fail (*A host fault*); projects only, two cases each (the development build, and `--release --allow-debug`, each with a digest of its own); not a gate — `zig build test-workers` in `nix develop .#workers` (*A Worker*) |
@@ -1312,8 +1312,9 @@ whose line still says `blocked`. A fixture "names" one when:
   `emit/release/dom/`, `emit/release/tea/`, `emit/release/split/`,
   `build/bad/tea/`, `build/bad/managed/`);
 - its platform layers on it, through the chain of `platforms` in the
-  manifests (`browser/gpu/` is on `tests/platforms/gpu`, `tests/oracle/dom/`
-  on `tests/platforms/oracle`, a project's own `platform/`);
+  manifests (`tests/oracle/dom/` is on `tests/platforms/oracle`, a project's
+  own `platform/`; `browser/gpu/` was on `tests/platforms/gpu` until A10
+  re-based that platform on `browser-inline`);
 - an ownership fixture's `.platform` file has a token that does;
 - it is a `build/bad/` project whose `_expected.copying` names it;
 - it is a `build/bad/` golden that tells the developer to build for
@@ -1340,8 +1341,9 @@ net turned off, so C1 measures that item again with it on. For the fixtures of
   also be the item's own key: the item stays where it is, and the check holds that it is there and
   that it no longer names an old platform (a slice re-based its
   platform, or moved what it named, as A9 did for the worker fixtures). A
-  slice that rebases a whole directory where it is, such as A10 for
-  `browser/gpu/`, changes the check in the same pull request.
+  slice that rebases a whole directory where it is, as A10 did for
+  `browser/gpu/` (its platform, `tests/platforms/gpu`), moves each item to
+  itself in the same pull request; the check needs no change for it.
 - `blocked <slice>`: one slice that moves fixtures, an id in the first column
   of a table in `plans/966-port.md`: `A1`–`A10`, `B1`–`B7`, `C1`–`C5` or `F0`.
   `C0`, `D1`–`D3` and `F1`–`F3` move nothing and are refused.

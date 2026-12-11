@@ -28,7 +28,7 @@ refused : ⊤ → List String
 refused ⊤ = GpuKit.with "none" λd →
     a = must (Gpu.Device.createBuffer d (buffer 16 [ CopySrc, CopyDst ]))
     b = must (Gpu.Device.createBuffer d (buffer 16 [ CopySrc, CopyDst ]))
-    run = Encode.run d Types.commandEncoderDescriptor λencoder →
+    run = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
         CommandEncoder.copyBuffer encoder a b (Just 6)
     [ "copy 6 bytes: " ++ GpuShow.checked run λ_ → "commands" ]
 
@@ -37,9 +37,9 @@ submits : ⊤ → List String
 submits ⊤ = GpuKit.with "none" λd →
     GpuKit.with "none" λother →
         queue = Gpu.Device.queue d
-        first = must (Encode.run d Types.commandEncoderDescriptor λ_ → Ok ⊤)
-        second = must (Encode.run d Types.commandEncoderDescriptor λ_ → Ok ⊤)
-        theirs = must (Encode.run other Types.commandEncoderDescriptor λ_ → Ok ⊤)
+        first = must (Encode.run d (Types.commandEncoderDescriptor ⊤) λ_ → Ok ⊤)
+        second = must (Encode.run d (Types.commandEncoderDescriptor ⊤) λ_ → Ok ⊤)
+        theirs = must (Encode.run other (Types.commandEncoderDescriptor ⊤) λ_ → Ok ⊤)
         once = Gpu.Queue.submit queue [ first.commands ]
         before = GpuHost.calls "submit"
         again = Gpu.Queue.submit queue [ first.commands ]
@@ -78,7 +78,7 @@ cleared ⊤ = GpuKit.with "none" λd →
     source = must (Gpu.Device.createBuffer d (buffer 16 [ CopySrc, CopyDst ]))
     target = must (Gpu.Device.createBuffer d (buffer 16 [ MapRead, CopyDst ]))
     must (Gpu.Queue.writeBuffer queue source (Gpu.Queue.bufferWrite 0 (payload ⊤)))
-    run = must (Encode.run d Types.commandEncoderDescriptor (copies _ source target))
+    run = must (Encode.run d (Types.commandEncoderDescriptor ⊤) (copies _ source target))
     receipt = must (Gpu.Queue.submit queue [ run.commands ])
     _ = Gpu.Submission.done receipt
     [ "copied, then cleared 4+8: "

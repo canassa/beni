@@ -5,8 +5,8 @@
 --!     doubled : Gpu.Handle.Device, Gpu.Handle.ComputePipeline, Gpu.Handle.BindGroup
 --!         → Result Gpu.Error.Error { value : ⊤, commands : Gpu.Handle.CommandBuffer }
 --!     doubled device pipeline group =
---!         Gpu.Encode.run device Gpu.Types.commandEncoderDescriptor λencoder →
---!             Gpu.ComputePass.with encoder Gpu.Types.computePassDescriptor (dispatch pipeline group _)
+--!         Gpu.Encode.run device (Gpu.Types.commandEncoderDescriptor ⊤) λencoder →
+--!             Gpu.ComputePass.with encoder (Gpu.Types.computePassDescriptor ⊤) (dispatch pipeline group _)
 --!
 --!     dispatch : Gpu.Handle.ComputePipeline, Gpu.Handle.BindGroup, Gpu.Handle.ComputePass
 --!         → Result Gpu.Error.InputError ⊤

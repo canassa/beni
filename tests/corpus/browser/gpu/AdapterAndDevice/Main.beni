@@ -23,7 +23,7 @@ import Tea
 
 adapter : ⊤ → Result String Adapter
 adapter ⊤ =
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Ok a →
             Ok a
 
@@ -33,7 +33,7 @@ adapter ⊤ =
 
 withLimit : Limits.LimitName, Int → Types.DeviceDescriptor
 withLimit name value =
-    base = Types.deviceDescriptor
+    base = Types.deviceDescriptor ⊤
     case Scalar.size64 value of
         Ok s →
             { base | requiredLimits = Types.Value [ ( name, s ) ] }
@@ -67,7 +67,7 @@ scenario ⊤ =
             limits = Gpu.Adapter.limits a
             info = Gpu.Adapter.info a
             features = Gpu.Adapter.features a
-            granted = Gpu.Adapter.requestDevice a Types.deviceDescriptor
+            granted = Gpu.Adapter.requestDevice a (Types.deviceDescriptor ⊤)
 
             first =
                 case granted of
@@ -89,7 +89,7 @@ scenario ⊤ =
             , "has an unlisted name: "
                 ++ (if Gpu.Feature.hasName features "x-not-a-feature" then "yes" else "no")
             , first
-            , "again on the same adapter: " ++ device a Types.deviceDescriptor
+            , "again on the same adapter: " ++ device a (Types.deviceDescriptor ⊤)
             , "preferred canvas format: "
                 ++ GpuShow.result (Gpu.preferredCanvasFormat ⊤) λ_ → "a format of the pin"
             , "wgsl features: " ++ GpuShow.result (Gpu.wgslLanguageFeatures ⊤) λ_ → "read"
@@ -104,7 +104,7 @@ refusals ⊤ =
             [ "adapter: " ++ problem ]
 
         Ok a →
-            base = Types.deviceDescriptor
+            base = Types.deviceDescriptor ⊤
             [ "shader-f16: "
                 ++ device a { base | requiredFeatures = Types.Value [ Types.FeatureShaderF16 ] }
             , "maxBindGroups 1000000: " ++ device a (withLimit Limits.MaxBindGroups 1000000)
@@ -124,8 +124,8 @@ race ⊤ =
             [ "adapter: " ++ problem ]
 
         Ok a →
-            ( one, two ) = Task.par (λ⊤ → device a Types.deviceDescriptor) λ⊤ →
-                device a Types.deviceDescriptor
+            ( one, two ) = Task.par (λ⊤ → device a (Types.deviceDescriptor ⊤)) λ⊤ →
+                device a (Types.deviceDescriptor ⊤)
             [ "two fibers, one adapter: " ++ one ++ " / " ++ two ]
 
 

@@ -2074,6 +2074,18 @@ pub const Lowerer = struct {
         return answer;
     }
 
+    /// Whether either body of declaration `index` survived: its direct one,
+    /// or — a declaration with two (transparent-effects-proposal.md §16.2)
+    /// — its suspendable twin. A scan for what a lowered body holds (a
+    /// program constructor's call, a placement, a name) reads every
+    /// declaration this one is true of: a function that only a caller which
+    /// may suspend calls keeps only its twin, and its program call is
+    /// lowered there (`browser-inline.md` §7, amended 2026-12-11).
+    fn liveBody(l: *Lowerer, index: u32) bool {
+        if (l.liveDecl(index)) return true;
+        return l.in.dispatch.effectDecl(index).twin and l.liveTwin(index);
+    }
+
     // ---- Schemas (`schema.md` §6; `SchemaLower` writes the declarations) --
 
     /// Whether member `member` of schema declaration `ref` survived.
@@ -2469,6 +2481,11 @@ pub const Lowerer = struct {
         if (!l.suspendsHere(body) or !l.in.dispatch.effectDecl(decl).twin) return l.topName(decl);
         const base = l.bir.symbol(l.bir.decls[decl].name);
         try l.requireLive(l.liveTwin(decl), l.text(base));
+        // A declaration the program hook consumed, named after all through
+        // its suspendable body — a `view` a program built in a function
+        // that may suspend calls (`browser-inline.md` §1, amended
+        // 2026-12-11) — is emitted, as `topName` has it.
+        if (decl < l.wanted.len) l.wanted[decl] = true;
         return l.twinName(l.module_name, base);
     }
 
@@ -14942,7 +14959,7 @@ pub const Lowerer = struct {
             @memset(callee, false);
             var calls: std.ArrayList(ProgramCall) = .empty;
             for (l.bir.decls, 0..) |d, di| {
-                if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+                if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
                 var at = d.inst_start.int();
                 while (at < d.inst_end.int()) : (at += 1) {
                     if (tags[at] != .call) continue;
@@ -14964,7 +14981,7 @@ pub const Lowerer = struct {
             // program it makes is known only at run time, and so is its
             // `view`, which this lowering cannot render (§11.1).
             for (l.bir.decls, 0..) |d, di| {
-                if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+                if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
                 var at = d.inst_start.int();
                 while (at < d.inst_end.int()) : (at += 1) {
                     if (callee[at] or (tags[at] != .ext_value and tags[at] != .top)) continue;
@@ -15132,7 +15149,7 @@ pub const Lowerer = struct {
             else => {},
         };
         for (decls, 0..) |d, di| {
-            if (!l.liveDecl(@intCast(di))) continue;
+            if (!l.liveBody(@intCast(di))) continue;
             var at = d.inst_start.int();
             while (at < d.inst_end.int()) : (at += 1) {
                 if (tags[at] != .top or field_refs.isSet(at)) continue;
@@ -15157,7 +15174,7 @@ pub const Lowerer = struct {
             var helper = try l.scratch.alloc(bool, decls.len);
             @memset(helper, false);
             for (decls, 0..) |d, di| {
-                if (candidate[di] or !l.liveDecl(@intCast(di)) or d.kind != .value or d.params == 0 or d.is_pub) continue;
+                if (candidate[di] or !l.liveBody(@intCast(di)) or d.kind != .value or d.params == 0 or d.is_pub) continue;
                 if (l.entryDecl()) |entry| if (entry == di) continue;
                 var body = l.bodyOf(@intCast(di));
                 while (l.bir.instTag(body) == .let) body = @fromBackingInt(@intCast(l.bir.instData(body).rhs));
@@ -15176,7 +15193,7 @@ pub const Lowerer = struct {
                     if (!is_helper or candidate[hi]) continue;
                     // Every name of it is in a consumed declaration.
                     const all = for (decls, 0..) |d, di| {
-                        if (!l.liveDecl(@intCast(di))) continue;
+                        if (!l.liveBody(@intCast(di))) continue;
                         var at = d.inst_start.int();
                         const named = while (at < d.inst_end.int()) : (at += 1) {
                             if (tags[at] == .top and data[at].lhs == hi) break true;
@@ -15216,7 +15233,7 @@ pub const Lowerer = struct {
         const tree = l.in.markup.?.build.prerender == .tree;
         var placed: std.ArrayList(u32) = .empty;
         for (l.bir.decls, 0..) |d, di| {
-            if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+            if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
             var at = d.inst_start.int();
             while (at < d.inst_end.int()) : (at += 1) {
                 if (tags[at] != .call) continue;
@@ -15299,7 +15316,7 @@ pub const Lowerer = struct {
         const data = l.bir.insts.items(.data);
         var calls: std.ArrayList(PrerenderCall) = .empty;
         for (l.bir.decls, 0..) |d, di| {
-            if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+            if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
             var at = d.inst_start.int();
             while (at < d.inst_end.int()) : (at += 1) {
                 if (tags[at] != .call) continue;
@@ -15314,7 +15331,7 @@ pub const Lowerer = struct {
         // program constructor used as a value is. `Browser.prerenderData`
         // likewise (§8.4).
         for (l.bir.decls, 0..) |d, di| {
-            if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+            if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
             var at = d.inst_start.int();
             while (at < d.inst_end.int()) : (at += 1) {
                 if (tags[at] != .ext_value and tags[at] != .top) continue;

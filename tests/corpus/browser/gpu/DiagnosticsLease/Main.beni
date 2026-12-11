@@ -26,7 +26,7 @@ sampler : Device → String
 sampler d =
     before = GpuHost.calls "createSampler"
     GpuHost.armMicrotask ⊤
-    got = GpuShow.checked (Gpu.Device.createSampler d Types.samplerDescriptor) λ_ → "sampler"
+    got = GpuShow.checked (Gpu.Device.createSampler d (Types.samplerDescriptor ⊤)) λ_ → "sampler"
     waited = GpuHost.microtaskHasRun ⊤
     got
         ++ ", native calls "
@@ -48,7 +48,7 @@ lease ⊤ = GpuKit.with "none" λd →
         Task.join child
         again = Gpu.Diagnostics.run d λ_ → ⊤
         GpuHost.note ("second session: " ++ GpuShow.sessionReport again λ_ → "⊤")
-        forwarded = Gpu.Diagnostics.Device.createSampler session d Types.samplerDescriptor
+        forwarded = Gpu.Diagnostics.Device.createSampler session d (Types.samplerDescriptor ⊤)
         GpuHost.note ("forwarded: " ++ GpuShow.checked forwarded λ_ → "sampler")
         "done"
     Task.join other
@@ -70,7 +70,8 @@ twoDevices ⊤ = GpuKit.with "none" λd →
 
                 inner = Gpu.Diagnostics.run e2 λsession →
                     GpuShow.checked
-                        (Gpu.Diagnostics.Device.createSampler session e2 Types.samplerDescriptor)
+                        (Gpu.Diagnostics.Device.createSampler session e2 (Types.samplerDescriptor ⊤)
+                        )
                         λ_ → "sampler"
                 [ "other device, ordinary: " ++ ordinary
                 , "other device, a session: " ++ GpuShow.sessionReport inner λv → v

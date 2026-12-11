@@ -1,0 +1,4 @@
+# A quick scenario, then a slow one, which answers after 10 ms.
+click #quick
+click #slow
+advance 10

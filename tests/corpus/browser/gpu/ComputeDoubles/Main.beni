@@ -74,7 +74,7 @@ encode :
     , CommandEncoder
     → Result Error.InputError ⊤
 encode pipeline group queries output readback resolved queryReadback encoder =
-    ComputePass.with encoder Types.computePassDescriptor (dispatch pipeline group _)?
+    ComputePass.with encoder (Types.computePassDescriptor ⊤) (dispatch pipeline group _)?
     CommandEncoder.copyBufferToBuffer encoder output 0 readback 0 (Just 32)?
     CommandEncoder.resolveQuerySet encoder queries (u32 0) (u32 2) resolved 0?
     CommandEncoder.copyBuffer encoder resolved queryReadback (Just 16)
@@ -110,7 +110,7 @@ run d pipeline =
     encoded =
         Encode.run
             d
-            Types.commandEncoderDescriptor
+            (Types.commandEncoderDescriptor ⊤)
             (encode pipeline group queries output readback resolved queryReadback _)?
     receipt = Gpu.Queue.submit queue [ encoded.commands ]?
     Gpu.Submission.done receipt?

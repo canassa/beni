@@ -27,7 +27,7 @@ run ⊤ = GpuKit.with "view-type-error" λd →
                     (Flags.texture [ Flags.RenderAttachment ])
                 )
             )
-    view = Gpu.Texture.createView texture Types.textureViewDescriptor
+    view = Gpu.Texture.createView texture (Types.textureViewDescriptor ⊤)
     [ "view: " ++ GpuShow.checked view λ_ → "view" ]
 
 

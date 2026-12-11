@@ -1,0 +1,31 @@
+-- load
+<body>
+  <main>
+    <button id="slow">"slow"</button>
+    <button id="quick">"quick"</button>
+    <ol></ol>
+  </main>
+</body>
+-- click #quick
+<body>
+  <main>
+    <button id="slow">"slow"</button>
+    <button id="quick">"quick"</button>
+    <ol>
+      <li>"quick: at once"</li>
+    </ol>
+  </main>
+</body>
+-- click #slow
+(the DOM did not change)
+-- advance 10
+<body>
+  <main>
+    <button id="slow">"slow"</button>
+    <button id="quick">"quick"</button>
+    <ol>
+      <li>"quick: at once"</li>
+      <li>"slow: slept"</li>
+    </ol>
+  </main>
+</body>
