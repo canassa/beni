@@ -1578,7 +1578,11 @@ const Emitter = struct {
 
     // Browser workers share the page's existing private fatal path. Keep the
     // bridge in worker-bearing entries, so Rt's source (including source maps)
-    // and every ordinary page remain byte-for-byte unchanged.
+    // and every ordinary page remain byte-for-byte unchanged. The lowering's
+    // runtime module names that path `workerStop` (stop the page as a defect
+    // does) and `workerStopped` (handed how many cleanups were cut short): its
+    // `stop` is not it on every platform — `browser-inline`'s unmounts the
+    // page (#2794).
     fn workerHostModule(e: *const Emitter) ?Graph.Index {
         if (e.worker_runtime != null or e.worker_entries.len == 0) return null;
         if (!std.mem.eql(u8, e.options.platform.program orelse return null, "Browser.Program")) return null;
@@ -1595,7 +1599,7 @@ const Emitter = struct {
         const b = e.bir(module);
         for (b.decls, 0..) |d, di| {
             const name = e.session.interner.slice(b.symbol(d.name));
-            if (std.mem.eql(u8, name, "stop") or std.mem.eql(u8, name, "stopped"))
+            if (std.mem.eql(u8, name, "workerStop") or std.mem.eql(u8, name, "workerStopped"))
                 try out.append(e.scratch, .{ .module = module, .kind = .decl, .index = @intCast(di) });
         }
         if (e.workerHostClient()) |client| for (e.bir(client).decls, 0..) |d, di| {
@@ -1608,8 +1612,8 @@ const Emitter = struct {
         const module = e.workerHostModule() orelse return;
         const client = e.workerHostClient() orelse return;
         const install = try e.moduleSpelling(client, "installHostStop");
-        const stop = try e.moduleSpelling(module, "stop");
-        const stopped = try e.moduleSpelling(module, "stopped");
+        const stop = try e.moduleSpelling(module, "workerStop");
+        const stopped = try e.moduleSpelling(module, "workerStopped");
         if (hoisted) {
             try text.print(e.scratch, "{s}({s},{s});", .{ install, stop, stopped });
         } else {
@@ -7902,7 +7906,7 @@ const Emitter = struct {
         if (e.runtime_module) |module| {
             var names: std.ArrayList([]const u8) = .empty;
             try names.appendSlice(e.scratch, e.program_uses);
-            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "stop", "stopped" });
+            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "workerStop", "workerStopped" });
             for ([_][]const u8{ "start", "flush", "stop" }) |w| {
                 if (e.suppliedAs(w) != null) try names.append(e.scratch, w);
             }
@@ -9646,7 +9650,7 @@ const Emitter = struct {
         if (e.runtime_module) |module| {
             var names: std.ArrayList([]const u8) = .empty;
             try names.appendSlice(e.scratch, e.program_uses);
-            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "stop", "stopped" });
+            if (e.workerHostModule() == module) try names.appendSlice(e.scratch, &.{ "workerStop", "workerStopped" });
             if (entry != null) for ([_][]const u8{ "run", "start", "flush", "stop" }) |w| {
                 if (e.suppliedAs(w) != null) try names.append(e.scratch, w);
             };
