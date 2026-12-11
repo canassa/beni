@@ -1,0 +1,59 @@
+--! The runtime of `browser-reference` (`docs/design/browser-reference.md`
+--! §4, §6): the program runtime the entry file hands `main` to, with the
+--! page's `stop`, and the markup runtime of the `reference` lowering — its
+--! two exports and the `html` vocabulary's two primitives. A markup value is
+--! the plain tree `zig/root.zig` describes; `Mount` builds the page from it.
+
+import Js
+import Mount
+
+
+--| `(program)`: mount `main` at the element its `mountAt` names, or after
+--| the nodes `document.body` holds.
+pub run : Js.Value → ⊤
+run program =
+    id = Js.at program 1
+    at =
+        if Js.isUndefined id then
+            Js.get (Js.global "document") "body"
+        else
+            Js.call (Js.global "document") "getElementById" [ id ]
+    if Js.isNull at then
+        shown : String
+        shown = Js.to id
+        Js.throw
+            (Js.construct (Js.global "Error")
+                [ Js.from "cannot mount at ${shown}: no element has that id" ]
+            )
+    else
+        Js.to (Js.apply (Js.at program 0) [ at ])
+
+
+--| The page's unmount (`boundary.md` §9.4.5).
+pub stop : ⊤ → ⊤
+stop ⊤ = Mount.stop ⊤
+
+
+--| The start data of the lowering (`boundary.md` §9.4.5).
+pub start : Js.Value → ⊤
+start data = Mount.startWith data
+
+
+--| `(list)`: a list of markup in a hole, each value a step of its own.
+pub nodes : Js.Value → Js.Value
+nodes values =
+    items : List Js.Value
+    items = Js.to values
+    out = Js.array []
+    List.foldl items ⊤ λx _ → Js.to (Js.call out "push" [ x ])
+    Js.array [ Js.from 2, out, Js.null ]
+
+
+--| `Html.text`.
+pub text : Js.Value → Js.Value
+text s = Js.array [ Js.from 0, s ]
+
+
+--| `Html.map`.
+pub map : Js.Value, Js.Value → Js.Value
+map node f = Js.array [ Js.from 3, node, f ]

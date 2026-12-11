@@ -99,6 +99,9 @@ const safe_llvm_bin_dir = "safe-llvm/bin";
 /// is installed under the prefix.
 const toy_platform_dir = "tests/platforms/toy";
 const toy_bin_dir = "toy/bin";
+/// The test-only reference platform (`docs/design/browser-reference.md`
+/// §2), compiled into the toy compiler and into no other.
+const reference_platform_dir = "tests/platforms/reference";
 
 /// Where the compiler with a variant core is installed under the prefix,
 /// and the module that is its whole difference (`variant_core`).
@@ -183,6 +186,7 @@ const blackbox_suites = [_]struct { []const u8, u32 }{
     .{ "tests/blackbox/iface_test.zig", 1 },
     .{ "tests/blackbox/ordering_test.zig", 2 },
     .{ "tests/blackbox/platform_test.zig", 1 },
+    .{ "tests/blackbox/reference_test.zig", 1 },
     .{ "tests/blackbox/oracle_test.zig", 2 },
     .{ "tests/blackbox/page_fuzz_test.zig", 1 },
     .{ "tests/blackbox/playground_page_test.zig", 1 },
@@ -611,7 +615,9 @@ pub fn build(b: *std.Build) void {
     // `-Dplatform=tests/platforms/toy` would compile it
     // (`docs/design/boundary.md` §9.5), at `zig-out/toy/bin/beni`: the
     // external path, which one black-box scenario builds a program through.
-    const toy = compiler(b, target, .safe, .self_hosted, .default, shipped_core, platformSources(b, &.{toy_platform_dir}));
+    // It also carries `tests/platforms/reference`, the oracle the corpus
+    // walker builds `browser-reference` pages with (`BENI_REFERENCE_EXE`).
+    const toy = compiler(b, target, .safe, .self_hosted, .default, shipped_core, platformSources(b, &.{ toy_platform_dir, reference_platform_dir }));
     const toy_install = b.addInstallArtifact(toy.exe, .{ .dest_dir = .{ .override = .{ .custom = toy_bin_dir } } });
     // The same compiler with one more core module embedded, at
     // `zig-out/variant/bin/beni`: a binary that differs from the safe one in
@@ -2638,6 +2644,10 @@ const Blackbox = struct {
             .fast => bb.perf_install,
             .toy => bb.toy_install,
         });
+        // Every walker may build a page for `browser-reference`, which only
+        // the toy compiler carries (`browser-reference.md` §2).
+        r.step.dependOn(bb.toy_install);
+        r.setEnvironmentVariable("BENI_REFERENCE_EXE", installPath(bb.b, bb.b.fmt("{s}/beni", .{toy_bin_dir})));
         if (env.variant) r.step.dependOn(bb.variant_install);
         r.setEnvironmentVariable("BENI_VARIANT_EXE", if (env.variant) installPath(bb.b, bb.b.fmt("{s}/beni", .{variant_bin_dir})) else "");
         switch (env.wasm) {

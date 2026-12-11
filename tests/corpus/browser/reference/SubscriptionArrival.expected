@@ -1,0 +1,36 @@
+-- load
+<body>
+  <main>
+    <section>
+      <button id="on">"on"</button>
+    </section>
+    <p id="log">""</p>
+  </main>
+</body>
+-- click #on
+<body>
+  <main>
+    <section>
+      <button id="on">"on"</button>
+    </section>
+    <p id="log">" saw:on b a"</p>
+  </main>
+</body>
+-- click #on
+<body>
+  <main>
+    <section>
+      <button id="on">"on"</button>
+    </section>
+    <p id="log">" saw:on b a saw:off"</p>
+  </main>
+</body>
+-- click #on
+<body>
+  <main>
+    <section>
+      <button id="on">"on"</button>
+    </section>
+    <p id="log">" saw:on b a saw:off saw:on b a"</p>
+  </main>
+</body>

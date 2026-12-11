@@ -1,0 +1,74 @@
+-- Keys arrive in the order of their first declarations, not in key order
+-- (browser-reference.md §5 (5); browser-inline.md §3, amended 2026-11-23:
+-- `browser-tea` starts them in key order). Two subscriptions whose keys
+-- order "a" before "b" are declared "b" first; each start sends its key's
+-- name at once, so the log shows which started first: "b a". And
+-- `Html.map` and a click that bubbles to a handler around the button
+-- (browser-reference.md §4, *Events*): the click on `on` turns the set on,
+-- and the `<section>` around it sees the model that message wrote.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+
+
+type Msg
+    = Toggle
+    | Saw Bool
+    | Started String
+
+
+type alias Model =
+    on : Bool
+    log : String
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg m =
+    case msg of
+        Toggle →
+            ( { m | on = not m.on }, Cmd.none )
+
+        Saw on →
+            state = if on then "on" else "off"
+            ( { m | log = "${m.log} saw:${state}" }, Cmd.none )
+
+        Started name →
+            ( { m | log = "${m.log} ${name}" }, Cmd.none )
+
+
+starts : String → ((String → ⊤) → (⊤ → ⊤))
+starts name =
+    λsend →
+        send name
+        λ⊤ → ⊤
+
+
+subscriptions : Model → Sub Msg
+subscriptions m =
+    if m.on then
+        Sub.batch [ Sub.on "b" (starts "b") Started, Sub.on "a" (starts "a") Started ]
+    else
+        Sub.none
+
+
+button : Html ⊤
+button = <button id="on" onClick={⊤}>on</button>
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <section onClick={Saw m.on}>{Html.map button λ_ → Toggle}</section>
+        <p id="log">{m.log}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { on = False, log = "" }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }
