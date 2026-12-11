@@ -1,0 +1,231 @@
+-- One arm of an `if` or a `case` gives a cell's handle another holder
+-- (`Queue.offer`, a fiber that offers it, answers it or stores into it, a
+-- record stored in another cell or offered), and a sibling arm stores a
+-- list in the cell, reads it back and writes it in place. Nothing reads
+-- the list after, so each write is accepted under v3 and prints what the
+-- copying program prints (`ownership-v3-kernel.md` §13 item 6, amended
+-- 2026-12-11; #2964). Its live twin is `CellSharedInSiblingArmLive`.
+import Io
+import List
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+gq : Queue (Ref (List Int))
+gq = Queue.unbounded ⊤
+
+
+type alias Holder =
+    h : Ref (List Int)
+
+
+grec : Ref (List Holder)
+grec = Ref.make []
+
+
+type Way
+    = Share
+    | Skip
+    | Store
+
+
+way : ⊤ → Way
+way _ = if dyn ⊤ then Share else Store
+
+
+dyn : ⊤ → Bool
+dyn _ = List.length (List.drop [ 5 ] 1) ≠ 0
+
+
+nodyn : ⊤ → Bool
+nodyn _ = List.length (List.drop [ 5 ] 1) == 0
+
+
+ifQueue : ⊤ → String
+ifQueue _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        if dyn ⊤ then
+            _ = Queue.offer gq r
+            "q"
+        else
+            Ref.set r l2
+            ys = List.push (Ref.get r) 9
+            ints ys
+    out
+
+
+caseShareFirst : ⊤ → String
+caseShareFirst _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        case way ⊤ of
+            Share →
+                _ = Queue.offer gq r
+                "q"
+
+            Skip →
+                "s"
+
+            Store →
+                Ref.set r l2
+                ys = List.push (Ref.get r) 9
+                ints ys
+    out
+
+
+caseShareMiddle : ⊤ → String
+caseShareMiddle _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        case way ⊤ of
+            Skip →
+                "s"
+
+            Share →
+                _ = Queue.offer gq r
+                "q"
+
+            Store →
+                Ref.set r l2
+                ys = List.push (Ref.get r) 9
+                ints ys
+    out
+
+
+caseStoreFirst : ⊤ → String
+caseStoreFirst _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        case way ⊤ of
+            Store →
+                Ref.set r l2
+                ys = List.push (Ref.get r) 9
+                ints ys
+
+            Share →
+                _ = Queue.offer gq r
+                "q"
+
+            Skip →
+                "s"
+    out
+
+
+ifSwapped : ⊤ → String
+ifSwapped _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        if nodyn ⊤ then
+            Ref.set r l2
+            ys = List.push (Ref.get r) 9
+            ints ys
+        else
+            _ = Queue.offer gq r
+            "q"
+    out
+
+
+fiberOffers : ⊤ → String
+fiberOffers _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        if dyn ⊤ then
+            _ = Task.spawn λ⊤ → Queue.offer gq r
+            "q"
+        else
+            Ref.set r l2
+            ys = List.push (Ref.get r) 9
+            ints ys
+    out
+
+
+fiberAnswers : ⊤ → String
+fiberAnswers _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        if dyn ⊤ then
+            f = Task.spawn λ⊤ → r
+            _ = Task.join f
+            "q"
+        else
+            Ref.set r l2
+            ys = List.push (Ref.get r) 9
+            ints ys
+    out
+
+
+fiberStores : ⊤ → String
+fiberStores _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        if dyn ⊤ then
+            _ = Task.spawn λ⊤ → Ref.set r [ 7 ]
+            "q"
+        else
+            Ref.set r l2
+            ys = List.push (Ref.get r) 9
+            ints ys
+    out
+
+
+recordStored : ⊤ → String
+recordStored _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        if dyn ⊤ then
+            Ref.set grec [ { h = r } ]
+            "q"
+        else
+            Ref.set r l2
+            ys = List.push (Ref.get r) 9
+            ints ys
+    out
+
+
+recordOffered : ⊤ → String
+recordOffered _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    out =
+        if dyn ⊤ then
+            hd = { h = r }
+            _ = Queue.offer gq hd.h
+            "q"
+        else
+            Ref.set r l2
+            ys = List.push (Ref.get r) 9
+            ints ys
+    out
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ ifQueue ⊤
+        , caseShareFirst ⊤
+        , caseShareMiddle ⊤
+        , caseStoreFirst ⊤
+        , ifSwapped ⊤
+        , fiberOffers ⊤
+        , fiberAnswers ⊤
+        , fiberStores ⊤
+        , recordStored ⊤
+        , recordOffered ⊤
+        ]
