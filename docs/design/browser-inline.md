@@ -682,6 +682,50 @@ beni over `Js` in `Inline.beni`:
   `AttributeNoProperty`, `ListsInRows`, each also built on `browser-tea` as its oracle;
   `emit/release/inline/ListsInPlace`. The vocabulary of `html` declares no attribute of a
   `Float`, so that branch of an attribute that is no property is reached by no page.
+  *Amended 2026-12-11 (#2791, slice A6 of `plans/966-port.md`): a class or style list held as a
+  value, and the untyped escape.* Three shapes that were limits of the compiler compile:
+  - **A class list held as a value** — `class={model.classes}`, `class={classesOf model.on}`, a
+    list a function computes — and a list written in place whose names the split cannot take
+    (an empty name, a name an earlier entry has, a class name holding whitespace) are one
+    binding of the whole list, the runtime's `classes(E[n], list)`, in the attribute's group (the
+    write-set pass's one hole), at the page's level, in a `For`'s row, an arm and a block alike.
+    It makes the element hold **exactly** the classes the list names (`language.md` §11.19): the
+    names of every entry whose flag is `True`, a name holding HTML's whitespace being several and
+    a name listed twice present when any of its entries is `True`. It compares with the DOM and
+    with nothing else, as `toggle` does: each class on the node that the list does not name is
+    removed, then each name the list holds that the node lacks is added, in list order, so a class
+    that turns on is appended, as `browser`'s runtime appends it. It keeps no record of an earlier
+    list: the `class` attribute of such an element is the list's alone, and a list the program
+    edited in place is read only while the binding runs (rule 8; `boundary.md` §9.4.8).
+  - **A style list held as a value**, and one written in place whose names are empty or repeat,
+    is one binding of the whole list, the runtime's `styles(E[n], list)`, placed as `classes`
+    is. Each property takes its last value in the list, an empty value removing it; it is written
+    with `setProperty` when the value the node reads back differs, as `style` writes one. A
+    property the node shows cannot say which list set it — `margin` shows as its four longhands —
+    so the binding keeps, on the node, the names the list it wrote last held (`$y`, a plain array
+    the runtime made, never the program's list), and a name only that one held is removed
+    first. Both bindings read the list with the runtime's list protocol, so a pattern's `rest`
+    view is read as its array is (`backend.md` §4).
+  - **The untyped escape** (`language.md` §11.5, `"hx-get"={url}`) is an attribute with no
+    vocabulary row: a constant one is in the markup, one `init` bakes too, and one whose value
+    changes is the `setAttribute` binding of an attribute that is no DOM property, above. A
+    prefixed name (`"xlink:href"`) on an HTML element is written by that qualified name with
+    `setAttribute`, in no namespace, which is the attribute the HTML parser makes of the same
+    constant name — the runtime's `prefixed`, which compares with the attribute of that
+    qualified name in the node's attribute list (happy-dom's `getAttribute` answers a stale value
+    for a prefixed name once a script set it; the DOM Standard and Chrome answer the attribute's
+    value, and the list is right in both); on an SVG or MathML element the prefix's namespace is used, as for a
+    vocabulary attribute (*SVG and MathML*). `browser`'s runtime gives a changing prefixed one
+    its namespace (`attrNS`) on an HTML element too; the transcripts do not show the namespace.
+    Its URL and `on…` rules are the checker's and §10.5's, unchanged.
+  What stays a limit of the compiler, class 1 at the element: a class or style list held as a
+  value on a page that prerenders (the string form would have to give the list's classes and the
+  CSS parser's serialisation; `build/bad/prerender/ClassListValue/`, beside `StyleList/`), and a
+  `Bool` or `Maybe String` escape whose value changes (`AttributeChanges/`'s row).
+  `ClassListValue/`, `StyleListValue/` and `ClassListNames/` build and are withdrawn into the
+  page `browser/inline/ListsHeldAsValues`, built on `browser-tea` too with the same transcript;
+  the ported pages are `ClassStyle`, `Holes`, `HolesDom`, `HolesInPlaceTea`, `HolesInPlaceDom`,
+  `VerifyAttributeOrder` and `VerifyQuiet` (ledger: `tests/corpus/browser/ported.txt`).
 - **An eager `when`** (the owner's D-b) is an `html` hole whose value is an `if` — a `case` of two
   arms — one arm of which is one element written in place and the other `<></>`, and whose markup
   arm reads no variable the branch binds (`Program.Arm.eager`): the arm's element is in the markup
@@ -1459,6 +1503,29 @@ one `value` only, the empty string. An assignment of another value throws `Inval
 and the input keeps what it shows (`backend.md` §15.3, *Controlled inputs*). `prop` writes `""` as
 on each control, which removes the chosen files. `Inline.deliver` leaves a file input's state alone
 for the same reason (`prerender.md` §6.5). `browser/inline/FileInputValue`.
+
+*Amended 2026-12-11 (#2791, slice A6 of `plans/966-port.md`): a constant value of a control.* A
+`stateful` attribute whose value is a constant — `value="b"` on a `select`, `checked={True}`,
+`value="locked"` on an input the user can type into — is a control the program holds at that
+value, so it is a binding like one whose value changes, never markup: in the markup it would be
+the control's default, which the user's edit leaves behind and a form's reset puts back, not what
+the control shows. The first pass writes it with `prop`. It reads nothing, so no bucket holds it;
+instead the handler of every key one of its own element's events reaches writes it back after
+its pass, as it runs the buckets of a control whose value changes (the same rule: per element,
+whatever the key writes), and an event whose message goes through the dispatcher writes it back
+in every key's handler. `prop` compares with the live value, so a control the edit left at its
+constant is not written. In a `For`'s row, a branch region's arm and a block it is an op of the
+unit's `set`, which runs at each pass that writes back the unit's controls, as every control's
+there. A non-empty constant `value` of a file input is a `value` `prop` does not write (above), so
+the input shows what HTML shows for the same tag: no file. The string form writes it as it writes
+a control's value that `init` gives (`prerender.md` §4.1). What stays a limit of the compiler,
+class 1 at the element: a constant value of a control in another module's markup written as
+pieces (§8.4), whose handlers write back buckets only. A control with no handler of its own, and
+a form's `reset`, are not this amendment's: such a control is written back only by the keys its
+element's events reach (#2857, #2915; `ControlledNoHandler` and both `ControlledReset` pages build
+and stay blocked on them). Pages: the ported `FileInputLiteral`, `StatefulNested`,
+`StatefulNestedDom`, `SkippedMarkupLive`, `TargetValueNoValue`, and
+`browser/inline/ConstantControls`, built on `browser-tea` too with the same page but for form.
 
 **An event** is `on(E[n], f, type)`: `f` is the key's handler when the handler value is a
 constructor with no fields, and otherwise a function of the event that reads the payload through
@@ -2760,6 +2827,13 @@ element: a class or style list held as a value (`ClassListValue/`, `StyleListVal
 whose names repeat, are empty or (a class's) hold whitespace (`ClassListNames/`), and a style
 list whose value changes on a page that prerenders (`build/bad/prerender/StyleList/`).
 `StringClassList/`, whose list was constant, compiles and is withdrawn.
+
+*Amended 2026-12-11 (§8.2 and §8.3, #2791):* the rows *a class or style list held as a value* and
+*a list whose names repeat, are empty or hold whitespace* now hold only on a page that
+prerenders, in one row of class 1 at the element (`build/bad/prerender/ClassListValue/`);
+`ClassListValue/`, `StyleListValue/` and `ClassListNames/` compile and are withdrawn. The class-1
+texts *a constant value of a control* and *an escape attribute* are withdrawn; *a constant value of
+a control in another module's markup* (a piece, §8.4) is added, class 1, at the element.
 
 *Amended 2026-11-24 (§8.2, *A text hole*, #2650):* the row *a text hole beside an element* is
 withdrawn: such an element is compiled, each text a node of its own. Its class-1 rows in its place,
