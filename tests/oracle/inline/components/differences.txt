@@ -1,0 +1,37 @@
+# dom-expressions' `components` client fixture, in beni: every component a
+# module whose `view` takes its children, and every root a `view` of its
+# own (`Root*.beni`), since a component in a block is a limit of the
+# compiler on `browser-inline` (`docs/design/browser-inline.md` §8.2, *A
+# markup value at run time*). A literal text hole between components
+# (`{" | "}`) is written as the text it is. Left out: the roots that use
+# `ref`, a spread, `this` or a component named by a member of `this`, the
+# builtins' `For` and `Show` over values dom-expressions leaves untyped,
+# and the component roots that make no template.
+- 0 "<div> | <!> |  |  | <!> | " firstChild.nextSibling firstChild.nextSibling.nextSibling.nextSibling  # template12: the text between the holes is folded into one run with three spaces kept
+- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div><!><!><!>" firstChild firstChild.nextSibling firstChild.nextSibling.nextSibling  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>From Parent"  # left out: a root with `ref`, a spread or `this`
+- 0 "<div>Hello "  # left out: a root with `ref`, a spread or `this`
+- 0 "<span>1"  # template17, template18: dom-expressions makes a component's children an array, each element a template
+- 0 "<span>1"  # template17, template18: dom-expressions makes a component's children an array, each element a template
+- 0 "<span>2"  # template17, template18: dom-expressions makes a component's children an array, each element a template
+- 0 "<span>2"  # template17, template18: dom-expressions makes a component's children an array, each element a template
+- 0 "<span>3"  # template17, template18: dom-expressions makes a component's children an array, each element a template
+- 0 "<span>3"  # template17, template18: dom-expressions makes a component's children an array, each element a template
++ 0 "<div> | <!> | | | <!> | " firstChild.nextSibling firstChild.nextSibling.nextSibling.nextSibling  # template12: the same text written bare collapses its whitespace, as JSX text does
+
+- 0 "<div> | <!> | <!> | <!> | <!> | <!>" firstChild firstChild.nextSibling firstChild.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling  # dom-expressions inserts each component before the node after it, the first before the text that follows it
+- 0 "<div> | <!><!> | <!><!> | <!>" firstChild firstChild.nextSibling firstChild.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling  # dom-expressions inserts each component before the node after it, the first before the text that follows it
++ 0 "<div><!> | <!> | <!> | <!> | <!> | " firstChild firstChild.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling  # the `view`'s string: each component is a value hole before an empty comment of its own, the last at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): as many comments as dom-expressions, at other places
++ 0 "<div><!> | <!><!> | <!><!> | " firstChild firstChild.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling firstChild.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling.nextSibling  # the `view`'s string: each component is a value hole before an empty comment of its own, the last at its parent's end (`browser-inline.md` §8.2, *A markup value at run time*): as many comments as dom-expressions, at other places
++ 0 "<span>1</span> <span>2</span> <span>3"  # a component's children written as markup are one block, a unit of several nodes (`browser-inline.md` §8.2, *A unit of several nodes*); dom-expressions makes them an array, each element a template
++ 0 "<span>1</span><span>2</span><span>3"  # a component's children written as markup are one block, a unit of several nodes (`browser-inline.md` §8.2, *A unit of several nodes*); dom-expressions makes them an array, each element a template
++ 0 "<div></div><div></div><div></div>After"  # a component's children written as markup are one block, a unit of several nodes (`browser-inline.md` §8.2, *A unit of several nodes*); dom-expressions makes them an array, each element a template
++ 0 "<div></div><!>" firstChild.nextSibling  # a component's children written as markup are one block, a unit of several nodes (`browser-inline.md` §8.2, *A unit of several nodes*); dom-expressions makes them an array, each element a template, whose last node, a value hole, is an empty comment so that the unit's end never changes (*Its ends*)

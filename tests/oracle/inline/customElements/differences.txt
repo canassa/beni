@@ -1,0 +1,8 @@
+- 1 "<a is=my-element>"  # dom-expressions imports a template that holds a custom element (flag 1)
+- 1 "<my-element>"  # dom-expressions imports a template that holds a custom element (flag 1)
+- 1 "<my-element>"  # dom-expressions imports a template that holds a custom element (flag 1)
+- 1 "<my-element><header slot=head>Title"  # dom-expressions imports a template that holds a custom element (flag 1)
++ 0 "<a is=my-element>"  # beni clones it from the template's document (#2932)
++ 0 "<my-element>"  # beni clones it from the template's document (#2932)
++ 0 "<my-element>"  # beni clones it from the template's document (#2932)
++ 0 "<my-element><header slot=head>Title"  # beni clones it from the template's document (#2932)

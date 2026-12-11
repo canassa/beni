@@ -8,6 +8,14 @@
 //! its reason, or the case fails — and so does a listed difference that no
 //! longer occurs.
 //!
+//! The same oracle for the `inline` lowering of `browser-inline`
+//! (docs/design/browser-inline.md §8.2; plans/966-port.md, slice C5): the
+//! fixtures again under `tests/oracle/inline/<fixture>/`, built for
+//! `tests/platforms/oracle-inline`. Each root is a block kind, or, where a
+//! block cannot hold it, the `view` of a program of its own in a module
+//! `Root<name>.beni`; the entries are read from `Main` and those modules.
+//! The `dom` half goes with the `dom` lowering (slice F2).
+//!
 //! The gates read no submodule: `expected.txt` is checked in. The one test
 //! that looks at `references/dom-expressions` asks whether its fixtures are
 //! still the ones extracted, and passes when it is not checked out.
@@ -18,9 +26,17 @@ const world = @import("world.zig");
 const World = world.World;
 const Io = std.Io;
 
-const oracle_dir = "tests/oracle/dom";
 const extractor = "tests/oracle/extract.mjs";
-const platform_dir = "tests/platforms/oracle";
+
+/// A lowering the oracle compares: where its fixtures are, the platform
+/// they build for and the `extract.mjs` mode that reads its modules.
+const Lowering = struct {
+    dir: []const u8,
+    platform: []const u8,
+    mode: []const u8,
+};
+const dom: Lowering = .{ .dir = "tests/oracle/dom", .platform = "tests/platforms/oracle", .mode = "check" };
+const inline_: Lowering = .{ .dir = "tests/oracle/inline", .platform = "tests/platforms/oracle-inline", .mode = "check-inline" };
 const fixtures_dir = "references/dom-expressions/packages/babel-plugin-jsx/test/__dom_fixtures__";
 
 fn realPath(arena: std.mem.Allocator, rel: []const u8) ![]const u8 {
@@ -37,14 +53,14 @@ fn node(w: *World, args: []const []const u8) !world.Result {
 /// Build one fixture's modules and compare what the build emitted with
 /// dom-expressions' output. A fixture none of whose roots beni can write has
 /// no `Main.beni`, and is compared as no entries.
-fn check(fixture: []const u8) !void {
+fn check(lowering: Lowering, fixture: []const u8) !void {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const arena = w.arena.allocator();
-    const dir = try std.fs.path.join(arena, &.{ oracle_dir, fixture });
+    const dir = try std.fs.path.join(arena, &.{ lowering.dir, fixture });
     try w.copyTree(dir, "_");
     var sources: std.ArrayList([]const u8) = .empty;
     var it = (try Io.Dir.cwd().openDir(testing.io, dir, .{ .iterate = true })).iterate();
@@ -60,16 +76,25 @@ fn check(fixture: []const u8) !void {
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    var module: []const u8 = "-";
+    // The modules whose templates are the fixture's roots: `Main`, and on
+    // `inline` each `Root<name>` too; the others are its components.
+    var modules: std.ArrayList([]const u8) = .empty;
     if (sources.items.len != 0) {
-        const platform = try std.fmt.allocPrint(arena, "--platform={s}", .{try realPath(arena, platform_dir)});
+        const platform = try std.fmt.allocPrint(arena, "--platform={s}", .{try realPath(arena, lowering.platform)});
         const args = try std.mem.concat(arena, []const u8, &.{ &.{ "build", "--library", platform, "--out=out" }, sources.items });
         const built = try w.run(args);
         if (built.exit_code != 0) std.debug.print("{s}: the build failed\n{s}\n", .{ fixture, built.stderr });
         try testing.expectEqual(@as(u8, 0), built.exit_code);
-        module = "out/Main.mjs";
+        for (sources.items) |source| {
+            const stem = source[0 .. source.len - ".beni".len];
+            if (std.mem.eql(u8, stem, "Main") or std.mem.startsWith(u8, stem, "Root")) {
+                try modules.append(arena, try std.fmt.allocPrint(arena, "out/{s}.mjs", .{stem}));
+            }
+        }
     }
-    const compared = try node(&w, &.{ try realPath(arena, extractor), "check", try realPath(arena, dir), module });
+    if (modules.items.len == 0) try modules.append(arena, "-");
+    const head = [_][]const u8{ try realPath(arena, extractor), lowering.mode, try realPath(arena, dir) };
+    const compared = try node(&w, try std.mem.concat(arena, []const u8, &.{ &head, modules.items }));
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -79,68 +104,132 @@ fn check(fixture: []const u8) !void {
     try testing.expectEqualStrings("", compared.stderr);
 }
 
-test "adjacentSlots: beni's templates and walks against dom-expressions'" {
-    try check("adjacentSlots");
+test "adjacentSlots: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "adjacentSlots");
 }
 
-test "attributeExpressions: beni's templates and walks against dom-expressions'" {
-    try check("attributeExpressions");
+test "adjacentSlots: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "adjacentSlots");
 }
 
-test "components: beni's templates and walks against dom-expressions'" {
-    try check("components");
+test "attributeExpressions: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "attributeExpressions");
 }
 
-test "conditionalExpressions: beni's templates and walks against dom-expressions'" {
-    try check("conditionalExpressions");
+test "attributeExpressions: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "attributeExpressions");
 }
 
-test "customElements: beni's templates and walks against dom-expressions'" {
-    try check("customElements");
+test "components: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "components");
 }
 
-test "eventExpressions: beni's templates and walks against dom-expressions'" {
-    try check("eventExpressions");
+test "components: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "components");
 }
 
-test "fragments: beni's templates and walks against dom-expressions'" {
-    try check("fragments");
+test "conditionalExpressions: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "conditionalExpressions");
 }
 
-test "insertChildren: beni's templates and walks against dom-expressions'" {
-    try check("insertChildren");
+test "conditionalExpressions: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "conditionalExpressions");
 }
 
-test "jsxAttributeValues: beni's templates and walks against dom-expressions'" {
-    try check("jsxAttributeValues");
+test "customElements: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "customElements");
 }
 
-test "keyedElements: beni's templates and walks against dom-expressions'" {
-    try check("keyedElements");
+test "customElements: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "customElements");
 }
 
-test "multipleClassAttributes: beni's templates and walks against dom-expressions'" {
-    try check("multipleClassAttributes");
+test "eventExpressions: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "eventExpressions");
 }
 
-test "namespaceElements: beni's templates and walks against dom-expressions'" {
-    try check("namespaceElements");
+test "eventExpressions: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "eventExpressions");
 }
 
-test "simpleElements: beni's templates and walks against dom-expressions'" {
-    try check("simpleElements");
+test "fragments: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "fragments");
 }
 
-test "SVG: beni's templates and walks against dom-expressions'" {
-    try check("SVG");
+test "fragments: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "fragments");
 }
 
-test "SVGComponentPartial: beni's templates and walks against dom-expressions'" {
-    try check("SVGComponentPartial");
+test "insertChildren: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "insertChildren");
 }
 
-test "textInterpolation: beni's templates and walks against dom-expressions'" {
-    try check("textInterpolation");
+test "insertChildren: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "insertChildren");
+}
+
+test "jsxAttributeValues: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "jsxAttributeValues");
+}
+
+test "jsxAttributeValues: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "jsxAttributeValues");
+}
+
+test "keyedElements: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "keyedElements");
+}
+
+test "keyedElements: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "keyedElements");
+}
+
+test "multipleClassAttributes: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "multipleClassAttributes");
+}
+
+test "multipleClassAttributes: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "multipleClassAttributes");
+}
+
+test "namespaceElements: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "namespaceElements");
+}
+
+test "namespaceElements: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "namespaceElements");
+}
+
+test "simpleElements: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "simpleElements");
+}
+
+test "simpleElements: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "simpleElements");
+}
+
+test "SVG: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "SVG");
+}
+
+test "SVG: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "SVG");
+}
+
+test "SVGComponentPartial: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "SVGComponentPartial");
+}
+
+test "SVGComponentPartial: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "SVGComponentPartial");
+}
+
+test "textInterpolation: the dom lowering's templates and walks against dom-expressions'" {
+    try check(dom, "textInterpolation");
+}
+
+test "textInterpolation: the inline lowering's templates and walks against dom-expressions'" {
+    try check(inline_, "textInterpolation");
 }
 
 test "the extracted expectations are dom-expressions' current fixtures, when they are checked out" {
@@ -157,11 +246,43 @@ test "the extracted expectations are dom-expressions' current fixtures, when the
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try node(&w, &.{ try realPath(arena, extractor), "stale", fixtures, try realPath(arena, oracle_dir) });
+    for ([_]Lowering{ dom, inline_ }) |lowering| {
+        const r = try node(&w, &.{ try realPath(arena, extractor), "stale", fixtures, try realPath(arena, lowering.dir) });
+
+        // ┌─────────────────────────────────────────┐
+        // │ VERIFY OUTPUT                           │
+        // └─────────────────────────────────────────┘
+        if (r.exit_code != 0) std.debug.print("{s}", .{r.stderr});
+        try testing.expectEqual(@as(u8, 0), r.exit_code);
+    }
+}
+
+test "the inline fixtures compare with the expectations the dom ones do" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var names: std.ArrayList([]const u8) = .empty;
+    var it = (try Io.Dir.cwd().openDir(testing.io, dom.dir, .{ .iterate = true })).iterate();
+    while (try it.next(testing.io)) |entry| {
+        if (entry.kind == .directory) try names.append(arena, try arena.dupe(u8, entry.name));
+    }
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
-    if (r.exit_code != 0) std.debug.print("{s}", .{r.stderr});
-    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    // Every fixture of one is a fixture of the other, and `expected.txt` and
+    // `extracted-from.txt` are the same bytes: `extract.mjs refresh` writes
+    // both trees from the one pin of `references/dom-expressions`.
+    try testing.expectEqual(@as(usize, 16), names.items.len);
+    for (names.items) |name| {
+        const a = try Io.Dir.cwd().readFileAlloc(testing.io, try std.fs.path.join(arena, &.{ dom.dir, name, "expected.txt" }), arena, .limited(1 << 20));
+        const b = try Io.Dir.cwd().readFileAlloc(testing.io, try std.fs.path.join(arena, &.{ inline_.dir, name, "expected.txt" }), arena, .limited(1 << 20));
+        try testing.expectEqualStrings(a, b);
+    }
+    const a = try Io.Dir.cwd().readFileAlloc(testing.io, dom.dir ++ "/extracted-from.txt", arena, .limited(1 << 20));
+    const b = try Io.Dir.cwd().readFileAlloc(testing.io, inline_.dir ++ "/extracted-from.txt", arena, .limited(1 << 20));
+    try testing.expectEqualStrings(a, b);
 }
