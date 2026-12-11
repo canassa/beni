@@ -1709,6 +1709,27 @@ armShown regionState k make set =
         ⊤
 
 
+--| `(state, k, make, set)`: `armShown` for a branch region that reads
+--| nothing, which no key's pass reaches: the state keeps the arm's `set`,
+--| whose values are already evaluated, for `armAgain` (`browser-inline.md`
+--| §8.3, amended 2026-12-11).
+pub armKept : V, V, V, V → ⊤
+armKept regionState k make set =
+    Js.set regionState "ks" set
+    armShown regionState k make set
+
+
+--| `(state)`: the shown arm `armKept` set, set again, so that a control the
+--| user edited in it shows its value (§8.3, amended 2026-12-11). Every
+--| handler runs it after its pass.
+pub armAgain : V → ⊤
+armAgain regionState =
+    set = Js.get regionState "ks"
+    if not (Js.isNullish set) then
+        _ = Js.apply set [ Js.get regionState "r" ]
+        ⊤
+
+
 --| `(state, k, key, make, set)`: `armShown` for a keyed `Show`
 --| (`browser-inline.md` §8.2, amended 2026-11-23, *A `Show`*): arm `k` — 0
 --| the fallback, 1 the body — shown and `set`, and made afresh, the shown
@@ -1943,6 +1964,26 @@ valueShown slot value list =
             i = blockShown d old value
             if Js.isNull old then slotPut slot i
             Js.set slot "i" i
+
+
+--| `(slot, value, list)`: `valueShown` for a hole whose value reads
+--| nothing, which no key's pass reaches: the slot keeps what it shows, for
+--| `valueAgain` (`browser-inline.md` §8.3, amended 2026-12-11).
+pub valueKept : V, V, Bool → ⊤
+valueKept slot value list =
+    Js.set slot "kv" value
+    Js.set slot "kl" (Js.from list)
+    valueShown slot value list
+
+
+--| `(slot)`: the blocks of a hole `valueKept` showed set again with the
+--| value they show, which is not evaluated again — it reads nothing — so
+--| that a control the user edited in one shows its value (§8.3, amended
+--| 2026-12-11). Every handler runs it after its pass.
+pub valueAgain : V → ⊤
+valueAgain slot =
+    value = Js.get slot "kv"
+    if not (Js.isUndefined value) then valueShown slot value (Js.to (Js.get slot "kl"))
 
 
 --| `(row, block, dispatch)`: a `For`'s row whose node is a markup value

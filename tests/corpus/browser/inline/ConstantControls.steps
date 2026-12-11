@@ -15,3 +15,5 @@ click [data-role=flip]
 click [data-role=flip]
 # Typed into the input a hole that reads nothing shows: shown again.
 input [data-role=held-x] "zz"
+# Typed into the input of a region whose choice reads nothing: shown again.
+input [data-role=region] "zz"
