@@ -4355,6 +4355,13 @@ body, since the `inline` lowering compiles each call as the program's mount. The
 again: a body that keeps and writes nothing of its record meets the entry protocol, so the `entry`
 words stand, and word-bodies.txt pins the new bodies.
 
+*Amended 2026-12-11 (#2795):* the WebGPU test platform's `GpuHost.notes : ⊤ → fresh List String`.
+Its sibling returns `noted.splice(0)`: the array `splice` makes, which holds the lines kept since
+the last call and which nothing else holds — the module's `noted` keeps none of them, and `note`
+pushes onto `noted` only. A `List` result that is a fresh array nothing else holds is what `fresh`
+claims (`boundary.md` §4, *What a sibling returns*); the argument is `⊤` and carries no list.
+word-bodies.txt pins the sibling and `trusted-surface.txt` catalogues the row under `gpu-test`.
+
 ### 24.9 The decoder in `Expect`
 
 `Http.request r` calls the function `r.expect` holds — `transfer`'s pattern `(Expect accept read)` binds it and
