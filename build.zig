@@ -2644,10 +2644,12 @@ const Blackbox = struct {
             .fast => bb.perf_install,
             .toy => bb.toy_install,
         });
-        // The corpus walker builds `browser/reference/` pages with the
-        // compiler that carries `browser-reference`, the toy one
-        // (`browser-reference.md` §2); no other suite needs it.
-        const walker = std.mem.eql(u8, t.name, "corpus_test");
+        // The corpus walker builds `browser/reference/` pages, and side b
+        // of every `browser/inline/` page's run against the reference, with
+        // the compiler that carries `browser-reference`, the toy one
+        // (`browser-reference.md` §2, §7.1); `browser_test` runs the walker
+        // on pages of its own. No other suite needs it.
+        const walker = std.mem.eql(u8, t.name, "corpus_test") or std.mem.eql(u8, t.name, "browser_test");
         if (walker) r.step.dependOn(bb.toy_install);
         r.setEnvironmentVariable("BENI_REFERENCE_EXE", if (walker) installPath(bb.b, bb.b.fmt("{s}/beni", .{toy_bin_dir})) else "");
         if (env.variant) r.step.dependOn(bb.variant_install);

@@ -352,6 +352,11 @@ pub const Fuzz = struct {
     /// A line the report begins with: why this pair's fuzz is what it is
     /// (a pair whose value fuzz runs in the sweep only).
     note: ?[]const u8 = null,
+    /// An oracle run (`fuzz.mjs`, browser-reference.md §7): `a` and `b`
+    /// are two platforms' builds of one page, its body compared in normal
+    /// form, its script played on both before the seeds, and every pattern
+    /// of `ignore` counted and required to take out a line.
+    oracle: bool = false,
     /// The seeds, `1,2,…`, and the steps of each sequence.
     seeds: []const u8 = gate_seeds,
     steps: u32 = gate_steps,
@@ -384,6 +389,7 @@ pub fn fuzzSpec(arena: Allocator, f: Fuzz) ![]const u8 {
     try w.print(",\"ignore\":{f},\"crash\":\"{t}\",\"replay\":{}", .{ std.json.fmt(f.ignore, .{}), f.crash, f.replay });
     try w.writeAll(",\"note\":");
     if (f.note) |n| try w.print("{f}", .{std.json.fmt(n, .{})}) else try w.writeAll("null");
+    if (f.oracle) try w.writeAll(",\"oracle\":true");
     try w.print(",\"seeds\":[{s}],\"steps\":{d},\"shrink\":true}}\n", .{ f.seeds, f.steps });
     return out.written();
 }
@@ -398,7 +404,7 @@ pub fn writeFuzzSpec(arena: Allocator, w: *World, f: Fuzz, name: []const u8) !vo
 pub fn fuzz(w: *World, h: Harness, chrome: ?[]const u8, f: Fuzz, timeout_ms: i64) !world.Result {
     const arena = w.arena.allocator();
     try writeFuzzSpec(arena, w, f, "_fuzz.json");
-    const r = try driveAll(w, h, chrome, &.{.{ .path = "_fuzz.json", .fuzz = true }}, null, timeout_ms);
+    const r = try driveAll(w, h, chrome, &.{.{ .path = "_fuzz.json", .fuzz = true }}, f.script, timeout_ms);
     if (r.pages[0]) |report| return report;
     std.debug.print("the page fuzzer's driver stopped before its report\n--- stdout ---\n{s}\n--- stderr ---\n{s}\n", .{ r.run.stdout, r.run.stderr });
     return error.FuzzReportMissing;

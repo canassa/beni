@@ -241,6 +241,34 @@ The runtime has no render loop and no microtask flush: one dispatch, one view.
 - **A root's nodes are a step of their own**, named by the root's site, so two roots that yield the
   same element at one place are two elements.
 
+*Amended 2026-12-11 (the run slice, #2804): what the first run of every page found in the
+reference, each point a normative document's.*
+
+- **An event on an element the view no longer has is delivered**, with the handler that element
+  was built with: `browser-direct.md` §4.2 decides it ("a row's event reaching a row the same
+  dispatch detached ... is **delivered**, with the item the row showed ... as Elm delivers it"),
+  and `browser/inline/DetachedRowEvent`, `DetachedArmEvent` and `BlurBetweenHandlers` pin it.
+  The point above that dropped such an event is withdrawn. An element of the path that is still
+  shown answers with its current handler, as before.
+- **Only a control's `value` and `checked` go over**: an HTML `<input>`, `<textarea>` or
+  `<select>`, as the point above says ("the `value` of a control"). An `<output>`'s `value` is
+  its text and an `<option>`'s its label, which the view writes; carrying them showed the old
+  text (`browser/inline/Counter`).
+- **The focus goes to a disabled element too.** A kept element that the view disables keeps the
+  focus until the host's focus fixup moves it; a new one cannot take the focus while disabled, so
+  it takes it with `disabled` lifted for the call and given back.
+- **A file control's `value` is not written**: the host shows none a page writes, and a write of
+  one that is not empty throws (#2020, `browser/inline/FileInputLiteral`).
+- **A `<select>`'s `value` is written again once the select is in the page.** happy-dom selects
+  a select's first option when the select enters the document, which the HTML standard does only
+  when an option is inserted; the second write changes nothing in a browser.
+- **A worker's defect** stops the page through the emitter's bridge to `Browser.Worker`: the
+  runtime declares `workerStop` (the defect stop) and `workerStopped` (the line for cleanups cut
+  short), as `browser-inline`'s does (`workers.md` §7).
+- **The fuzz hook's start data reaches every `--fuzz` build.** The emitter calls the runtime's
+  `start` only for a build whose markup imports the runtime, which markup of elements and text
+  alone does not; a `--fuzz` build's lowering imports `start` itself.
+
 ## 5. The command and subscription table
 
 `browser-tea`'s `Tea.beni` table — `perform`, `keyed`, `keyedNow`, the four policies, `Cmd.map`'s
@@ -325,6 +353,15 @@ When the run lands, it compiles every construct a `browser/inline/` page holds t
   at every render. A page whose fallback has an effect or a defect when it is not shown
   (`ShowFallbackThrows`, `FallbackShownOnly`) is listed in `no-oracle.txt` with this reason, until
   the interface gives a value lowering a lazy value.
+- **An element's namespace is the one the HTML parser gives it where it stands** (`boundary.md`
+  §9.9 (f), (g)), as a `browser-inline` template is parsed: inside an `<svg>` an element is SVG's
+  but in a `<foreignObject>`, `<desc>` or `<title>`; inside `<math>` it is MathML's but in a
+  text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) or an `<annotation-xml>` whose
+  `encoding` is HTML's, where it is HTML's; an `<svg>` or `<math>` starts its own. The top of a
+  root takes its row's namespace, as a template parsed alone does. *Amended 2026-12-11 (the run
+  slice): the row's namespace alone made an SVG `<title>` an HTML one (`SvgShapes`).*
+- **A handler written as a literal** (`onClick={5}`) is a constant of the tree, its message that
+  value. *Amended 2026-12-11 (the run slice).*
 - **`NaN` as a `Show` key** remounts at every render, as §11.18's "not identical (`===`)" says. As
   a `For` key it is one key, ranked as any other (`RekeyNaN`).
 
@@ -372,6 +409,24 @@ setup today; the run slice adds this mode. Of the script's steps (`tests/corpus/
 
 A step kind the list does not name fails the run until the run slice places it in one of these
 groups, in this document.
+
+*Amended 2026-12-11 (the run slice, #2804): the kinds the list above did not name, placed.*
+
+- **`click-wait`** is an action, a click whose step waits until a selector's text is the one it
+  names (the `Worker` pages), as the driver plays it.
+- **A setup step after the load** (`element`, `url`, `store`, `selection` and the prerender
+  edits `inject`, `retag`, `remove`, `retext`) is an action: the driver plays it as a step of
+  its own there, so the run does too.
+- **`early` and `fresh`** are not played: they act on the page the build wrote, which the fuzzer
+  does not open (it mounts on an empty body, as D1's fuzz does). No `browser/inline/` page has
+  one.
+- **`throws load`** is an expectation: not played; the load's errors are compared as every step's
+  are.
+- **`flush`** is in no group: `browser-inline` has no render loop to flush (`plans/966-port.md`
+  §5, Q3), and no `browser/inline/` page has one, so a page that brought one back would fail its
+  run.
+- **`type`** is played as the driver plays it, one task per character, the page settling after
+  each but the last.
 
 ### 7.3 What is compared
 
@@ -443,6 +498,16 @@ process. A page in `no-value-fuzz.txt` gets a case of its own for the oracle. A 
 its two builds' output, its spec and the Node version, as every fuzz case's is, so a warm gate
 builds both sides and runs no Node; a change to the platform, the lowering or the runtime runs
 every page once.
+
+*Amended 2026-12-11 (the run slice, #2804): a page with no value-fuzz case is listed.* The
+sentence above gave such a page a case of its own for the oracle. The run slice lists it in
+`no-oracle.txt` instead, with the reason that keeps it from the value fuzz: the run sends the
+messages as values that the value fuzz sends, from the same dump, so what stops one stops the
+other — a dump that lists no program (#2872: `PlatformElement`, `PlatformProgram`,
+`PlatformRecord`, `PlatformTwoLevels`, `TwoPrograms`) or a message no button sends that throws
+a host error (`ScriptedFetch`). The list fails closed on these: a page with no value-fuzz case
+that `no-oracle.txt` does not name fails the walk, so none is left out unseen, and the pull
+request that gives such a page its value-fuzz case deletes its line here.
 
 D1 measured the value-fuzz case's two builds and dump at +100 to +126 s of CPU over the gates; the
 oracle adds about half of that again. The run slice measures `zig build gates -j2` before and

@@ -752,3 +752,190 @@ test "a page that mounted another number of programs than the dump lists is a fa
         \\
     );
 }
+
+/// A page whose markup has a class list, a style and a text, for the
+/// oracle's normal form (browser-reference.md §7.3, amended 2026-12-11).
+const forms =
+    \\import Html exposing (Html)
+    \\import Tea
+    \\
+    \\
+    \\type Msg
+    \\    = Inc
+    \\
+    \\
+    \\update : Msg, Int → Int
+    \\update msg n =
+    \\    case msg of
+    \\        Inc →
+    \\            n + 1
+    \\
+    \\
+    \\view : Int → Html Msg
+    \\view n =
+    \\    <main>
+    \\        <p id="c" class="x y" style="color: red; margin: 0px">one</p>
+    \\        <i id="e">{n}</i>
+    \\        <button id="inc" onClick={Inc}>inc</button>
+    \\    </main>
+    \\
+    \\
+    \\main : Tea.Program
+    \\main =
+    \\    Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
+    \\
+;
+
+/// Write `b/Main.mjs` with every pair of `edits` (the text, its
+/// replacement) made once: a build that writes the page another way.
+fn editB(w: *World, edits: []const [2][]const u8) !void {
+    const arena = w.arena.allocator();
+    var js = try w.read("b/Main.mjs");
+    for (edits) |e| {
+        if (std.mem.count(u8, js, e[0]) != 1) {
+            std.debug.print("b/Main.mjs holds `{s}` {d} times, not once: the emitted template this test edits moved\n", .{ e[0], std.mem.count(u8, js, e[0]) });
+            return error.NoTemplateToEdit;
+        }
+        js = try std.mem.replaceOwned(u8, arena, js, e[0], e[1]);
+    }
+    try w.write("b/Main.mjs", js);
+}
+
+/// The oracle's spec between `a` and `b`, two builds of one program.
+fn oracleOf(ignore: []const []const u8, script: ?[]const u8) browser.Fuzz {
+    return .{ .a = "a", .b = "b", .label_a = "browser-inline", .label_b = "other", .types = "types.jsonl", .oracle = true, .ignore = ignore, .script = script };
+}
+
+test "oracle: two ways of writing one page agree in normal form" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, forms, inline_platform);
+    // What a lowering may write otherwise (§7.3): the attributes in
+    // another order, the class names in another order and one twice, the
+    // style's declarations in another order and spaced, an empty class, a
+    // text split by a comment and an empty text.
+    try editB(&w, &.{
+        .{ "<p id=c class=\\\"x y\\\" style=\\\"color: red; margin: 0px\\\">one", "<p style=\\\"margin:0px;color: red;\\\" class=\\\" y x  y\\\" id=c>o<!--hole-->ne" },
+        .{ "<i id=e>", "<i class=\\\"\\\" id=e>" },
+    });
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, oracleOf(&.{}, null), 0,
+        \\the program: 1 constructor sent
+        \\the script: 0 steps agree
+        \\seed 1: 15 steps agree (6 view events, 5 messages, 4 host steps)
+        \\seed 2: 15 steps agree (9 view events, 4 messages, 2 host steps)
+        \\
+    );
+}
+
+test "oracle: a class name the other build lacks still differs" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, forms, inline_platform);
+    try editB(&w, &.{.{ "class=\\\"x y\\\"", "class=\\\"y z\\\"" }});
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, oracleOf(&.{}, null), 1,
+        \\the program: 1 constructor sent
+        \\browser-inline and other differ: the script, step 0 of 0 (the load)
+        \\  (none: the pages differ once loaded)
+        \\once loaded, the body differs:
+        \\--- browser-inline ---
+        \\    <p class="x y" id="c" style="color: red; margin: 0px">"one"</p>
+        \\--- other ---
+        \\    <p class="y z" id="c" style="color: red; margin: 0px">"one"</p>
+        \\
+    );
+}
+
+test "oracle: a property's other value still differs" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, forms, inline_platform);
+    try editB(&w, &.{.{ "margin: 0px", "margin: 1px" }});
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, oracleOf(&.{}, null), 1,
+        \\the program: 1 constructor sent
+        \\browser-inline and other differ: the script, step 0 of 0 (the load)
+        \\  (none: the pages differ once loaded)
+        \\once loaded, the body differs:
+        \\--- browser-inline ---
+        \\    <p class="x y" id="c" style="color: red; margin: 0px">"one"</p>
+        \\--- other ---
+        \\    <p class="x y" id="c" style="color: red; margin: 1px">"one"</p>
+        \\
+    );
+}
+
+test "oracle: the page's script is played on both builds before the seeds" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, document, inline_platform);
+    try breakAfterMount(&w, "b/Main.mjs", "setAttribute(\"class\"");
+    // An action, a probe (not played) and an expectation (played as its
+    // step; the errors are compared, and none is thrown here).
+    try w.write("page.steps",
+        \\listeners window
+        \\throws click main>button:nth-of-type(2)
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, oracleOf(&.{}, "page.steps"), 1,
+        \\the program: 5 constructors sent
+        \\browser-inline and other differ: the script, step 1 of 1, click main>button:nth-of-type(2)
+        \\  click main>button:nth-of-type(2)
+        \\after click main>button:nth-of-type(2), the body differs:
+        \\--- browser-inline ---
+        \\    <p class="on" id="mark">"mark"</p>
+        \\--- other ---
+        \\    <p class="off" id="mark">"mark"</p>
+        \\
+    );
+}
+
+test "oracle: a log pattern that takes out no line of either build is a fault" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, forms, inline_platform);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzzReport(&w, oracleOf(&.{"^view drew"}, null), 2,
+        \\the program: 1 constructor sent
+        \\the script: 0 steps agree
+        \\seed 1: 15 steps agree (6 view events, 5 messages, 4 host steps)
+        \\seed 2: 15 steps agree (9 view events, 4 messages, 2 host steps)
+        \\ignored /^view drew/: 0 lines of browser-inline, 0 lines of other
+        \\
+    ,
+        \\fuzz: the pattern /^view drew/ took out no log line of either build, so nothing needs it: delete it
+        \\
+    );
+}

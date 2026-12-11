@@ -1,0 +1,89 @@
+# The browser/inline pages left out of the differential run against
+# browser-reference (docs/design/browser-reference.md §7), and why. A line
+# is `<page>: <reason>`, which takes the page out of the run, or
+# `<page> (log ^<pattern>): <reason>`, which takes out only the page's log
+# lines the pattern matches (a JavaScript regular expression, anchored at
+# the start; a pattern that matches no line of either build's run fails
+# the case). Every reason names a decision, a section or an issue. A page
+# in `no-fuzz.txt` is out of the run for the reason given there; every
+# page with no value-fuzz case is named here (§8, amended 2026-12-11), and
+# every other page is in the run. The walk fails on a line that names no
+# page the run would play, or gives no reason.
+
+# No value-fuzz case, in which the run is played (§8, amended 2026-12-11).
+PlatformElement: no value-fuzz case (#2872: the message types dump lists no program built in the project's own platform layer), §8 as amended 2026-12-11
+PlatformProgram: no value-fuzz case (#2872: the message types dump lists no program built in the project's own platform layer), §8 as amended 2026-12-11
+PlatformRecord: no value-fuzz case (#2872: the message types dump lists no program built in the project's own platform layer), §8 as amended 2026-12-11
+PlatformTwoLevels: no value-fuzz case (#2872: the message types dump lists no program built in the project's own platform layer), §8 as amended 2026-12-11
+TwoPrograms: no value-fuzz case (#2872: the message types dump lists no program chosen by an `if` between two modules' programs), §8 as amended 2026-12-11
+ScriptedFetch: no value-fuzz case (`no-value-fuzz.txt`: a message no button sends throws a host `TypeError` that names the sibling's variable), §8 as amended 2026-12-11
+
+# Layers that cannot be retargeted (§7.1).
+ArmListenerHidden: its `Probe` layer wraps `insertAdjacentHTML`, which is how `Inline` writes the page, not how the reference does (§7.1)
+HelperEventDetached: its `Probe` layer wraps `insertAdjacentHTML`, which is how `Inline` writes the page, not how the reference does (§7.1)
+HelperEventHidden: its `Probe` layer wraps `insertAdjacentHTML`, which is how `Inline` writes the page, not how the reference does (§7.1)
+HelperEventInner: its `Probe` layer wraps `insertAdjacentHTML`, which is how `Inline` writes the page, not how the reference does (§7.1)
+StopMidDispatch: its layer imports `Inline` (`Stopper.beni` calls `Inline.stop`), so it cannot be retargeted (§7.1)
+
+# A fallback evaluated only while shown, which a value lowering cannot do
+# yet (§6, amended 2026-12-11; #2914).
+FallbackShownOnly: #2914, the reference evaluates a `For`'s or `Show`'s fallback at every render, and this page's fallback has an effect when it is not shown (§6, amended 2026-12-11)
+ShowFallbackThrows: #2914, the reference evaluates a `Show`'s fallback at every render, and this page's fallback throws when it is not shown (§6, amended 2026-12-11)
+
+# Differences the run found (§7.4): each an issue, Part of #966, naming
+# the page and where its run differs.
+ControlledEdits: #2675, a controlled checkbox whose click reaches only its parent's key keeps the user's state on browser-inline (the script, step 4, press #box)
+ShowAndBranches: #2530, a `Show` keyed by identity keeps its body across an in-place record update on browser-inline (the script, step 5, click #rename)
+SyncCommandOrder: #2925, a body that never waits, asked for by a queued message, runs after the next message's update on browser-inline (the script, step 1, click #direct)
+HttpTrack: #2926, a subscription key that arrives in a dispatch hears that dispatch's values on browser-inline only (the script, step 1, click #upload)
+HttpTrackInit: #2926, a subscription key that arrives in a dispatch hears that dispatch's values on browser-inline only (the script, the load)
+ReadDuringDispatch: #2926, a subscription key that arrives in a dispatch hears that dispatch's values on browser-inline only (the script, the load)
+KeySubscription: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 2, a key's keyup)
+TaggerWraps: #2927, a step that acts on one element twice finds the reference's element replaced (seed 1, step 3, a key's keyup)
+PressMovesFocus: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 1, press #field)
+SubmitFromWrite: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 1, a click's submit)
+RowBlur: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 2, focus #in2)
+VerifyAttributeOrder: #2928, a constant `open` the user closed: browser-inline keeps it closed, the reference opens it again (the script, step 3, click #next)
+ReleaseKeepsMessageArgEffect: #2929, the reference makes a handler's message when its `view` runs, so an effect in its argument runs at every render (the script, the load)
+
+# A difference of the DOM the gates run (§10).
+MathMarkup: happy-dom's template parser makes HTML elements of the MathML rows that `browser-inline` parses alone, where Chrome makes MathML ones as the reference does (`browser-inline.md` §8.2, *SVG and MathML*; the page's `.chrome-expected`)
+
+# Log lines a page's `view` writes (§7.4): the rest of the page and its
+# log are compared.
+AnimationFrames (log ^console\.log: view: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ArmEffectOnce (log ^console\.log: label: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ArmLetOnce (log ^console\.log: total: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ArmStatements (log ^console\.log: (badge|loud|picked|none|row|statement|first|inner|ticks in a row): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ControlledNoWrite (log ^console\.log: w1: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+FocusInFlush (log ^console\.log: view: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+GroupedReads (log ^console\.log: (message|a|a\+b|case|x|total): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference; `message` is a handler's message, which the reference makes when its `view` runs
+GroupedReadsDom (log ^console\.log: (message|a|a\+b|case|x|total|scaled|card|row): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference; `message` is a handler's message, which the reference makes when its `view` runs
+HelperArgContexts (log ^console\.log: (outer|nested|sibling): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperArgOnce (log ^console\.log: label: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperBranchStatement (log ^console\.log: loud: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperCaseArmLet (log ^console\.log: (zero|one): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperEventBinding (log ^console\.log: argument: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperEventRefresh (log ^console\.log: (first|second): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperEventThrows (log ^console\.log: first: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperSkip (log ^console\.log: (card called|counted|tag|fixed|boxed called|boxed): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperSkipDom (log ^console\.log: (card called|counted|tag|fixed|boxed called|boxed|local): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+HelperStaticBoolEffects (log ^console\.log: (inside argument|outside argument|selector): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+LetInMarkup (log ^console\.log: (label|sorted): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+LetOneOwner (log ^console\.log: title: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+MarkdownBodySkip (log ^console\.log: parse: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+MarkdownDocuments (log ^console\.log: parse: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+MarkupValueLetTwice (log ^console\.log: label: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+NoOpEdits (log ^console\.log: row: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+NullaryHelperSkip (log ^console\.log: (button|maybeText): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+PieceLetGroups (log ^console\.log: (cups|coins): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ReentrantSend (log ^console\.log: render: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+RenderLoop (log ^console\.log: (view|row): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+RowFallback (log ^console\.log: empty: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+Selector (log ^console\.log: (row|id) [0-9]+: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+SyncCommandOrder (log ^console\.info: view$): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+VerifyQuiet (log ^console\.log: (fallback|n|deeper): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+VerifyQuietComponent (log ^console\.log: component: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetEvent (log ^console\.log: (label|sum): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetHelper (log ^console\.log: s: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetMemo (log ^console\.log: (sum|statement): ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference

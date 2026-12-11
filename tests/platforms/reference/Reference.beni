@@ -34,6 +34,26 @@ pub stop : ⊤ → ⊤
 stop ⊤ = Mount.stop ⊤
 
 
+-- What a worker's defect calls on the page, through the emitter's bridge to
+-- `Browser.Worker` (`workers.md` §7, the page's fatal path): the page stops
+-- as for a defect of its own. `stop` is not it: that unmounts the page.
+workerStop : ⊤ → ⊤
+workerStop ⊤ = Mount.defect ⊤
+
+
+-- Every fiber has ended after a worker's defect: cleanups the deadline cut
+-- short are a line of the log (`workers.md` §7).
+workerStopped : Int → ⊤
+workerStopped cut =
+    if cut == 0 then
+        ⊤
+    else
+        Js.to
+            (Js.call (Js.global "console") "warn"
+                [ Js.from "Cleanups cut short while stopping:", Js.from cut ]
+            )
+
+
 --| The start data of the lowering (`boundary.md` §9.4.5).
 pub start : Js.Value → ⊤
 start data = Mount.startWith data

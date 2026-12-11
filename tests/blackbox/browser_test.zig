@@ -82,6 +82,9 @@ fn walkerWith(w: *World, root: std.process.Child.Cwd, bless: bool) !world.Result
     // The walker finds Node on `PATH`, as the build's own runs of it do.
     try env.put("PATH", try testing.environ.getAlloc(arena, "PATH"));
     try env.put("BENI_EXE", w.exe);
+    // The compiler that builds side b of a `browser/inline/` page's run
+    // against `browser-reference` (`browser-reference.md` §7.1).
+    try env.put("BENI_REFERENCE_EXE", try testing.environ.getAlloc(arena, "BENI_REFERENCE_EXE"));
     try env.put("BENI_CORPUS_ROOT", try std.fmt.allocPrint(arena, "{s}/corpus", .{project}));
     try env.put("BENI_CORPUS_PART", "browser");
     try env.put("BENI_PORT_PLAN", try std.fmt.allocPrint(arena, "{s}/plans/966-port.md", .{project}));
@@ -389,15 +392,17 @@ test "a no-value-fuzz.txt line that names no page, or gives no reason, fails the
     try testing.expect(!w.exists("cache"));
 }
 
-test "a browser/inline page is fuzzed twice, its page fuzz and its value fuzz, unless no-fuzz.txt names it, and a stale line fails the walk" {
+test "a browser/inline page is fuzzed three times, its page fuzz, its value fuzz and its run against browser-reference, unless no-fuzz.txt names it, and a stale line fails the walk" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
     // `browser-inline.md` §8.3, amended 2026-12-10: a `browser/inline/`
     // page is fuzzed as a `browser/tea/` one is. Named in `no-fuzz.txt` it
     // is neither fuzzed in its page case nor a value-fuzz case: each fuzz
-    // that runs leaves a digest of its own, so the page fuzzed leaves two
-    // more than the page named.
+    // that runs leaves a digest of its own, so the page fuzzed leaves three
+    // more than the page named — the third its run against
+    // `browser-reference` (`browser-reference.md` §8), a spec of its own in
+    // the value-fuzz case.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     for ([_][]const u8{ "beni", "steps", "expected" }) |ext| {
@@ -428,7 +433,43 @@ test "a browser/inline page is fuzzed twice, its page fuzz and its value fuzz, u
     // ┌─────────────────────────────────────────┐
     // │ VERIFY SIDE EFFECTS                     │
     // └─────────────────────────────────────────┘
-    try testing.expectEqual(unfuzzed + 2, (try digests(&w)).len);
+    try testing.expectEqual(unfuzzed + 3, (try digests(&w)).len);
+}
+
+test "no-oracle.txt fails closed: a page with no value-fuzz case it does not name, a stale line and an unanchored pattern each fail the walk" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `browser-reference.md` §7.5, §8 (amended 2026-12-11). Each is refused
+    // while the walk collects its cases, before any page is built.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    for ([_][]const u8{ "beni", "steps", "expected" }) |ext| {
+        const name = try std.fmt.allocPrint(w.arena.allocator(), "tests/corpus/browser/inline/Hello.{s}", .{ext});
+        const text = try Io.Dir.cwd().readFileAlloc(w.io, name, w.arena.allocator(), .limited(world.max_stream_bytes));
+        try w.write(try std.fmt.allocPrint(w.arena.allocator(), "corpus/browser/inline/Hello.{s}", .{ext}), text);
+    }
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    try w.write("corpus/browser/inline/no-value-fuzz.txt", "Hello: no message type\n");
+    const unlisted = try walker(&w);
+    try w.tmp.dir.deleteFile(w.io, "corpus/browser/inline/no-value-fuzz.txt");
+    try w.write("corpus/browser/inline/no-oracle.txt", "Gone: it left\n");
+    const stale = try walker(&w);
+    try w.write("corpus/browser/inline/no-oracle.txt", "Hello (log view: ): a view line\n");
+    const unanchored = try walker(&w);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectExit(1, unlisted);
+    try expectReported(unlisted, "corpus/browser/inline/no-oracle.txt: `Hello` has no value-fuzz case, in which the run against browser-reference is played: name it with its reason");
+    try expectExit(1, stale);
+    try expectReported(stale, "corpus/browser/inline/no-oracle.txt:1: `Gone` names no page of browser/inline that the run against browser-reference would play: delete the line");
+    try expectExit(1, unanchored);
+    try expectReported(unanchored, "corpus/browser/inline/no-oracle.txt:1: `Hello (log view: ): a view line`: a line is");
 }
 
 /// The part of `plans/966-port.md` the port ledger reads: the first column of
