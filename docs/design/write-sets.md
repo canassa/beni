@@ -795,6 +795,33 @@ the tag of the `session` whose `case` chose their arm, and loses none. An explic
 same `Alt` was already exact (`caseOn` matches each alternative under its own facts); the two
 spellings now agree. Page: `browser/inline/WithDefaultOfMap`, which `browser-inline` refused before.
 
+*Amended 2026-12-11 (#2886, #966; slice A11 of `plans/966-port.md`): a function the message
+carries.* A call through a local that is not `Fun` is `Fresh` (§3.3), and a message's payload is
+`Same(μ.s)`, never `Fun`: so an arm that applies a function its message carries to the model —
+`Transform transform → transform model`, with `onClick={Transform λm → m}` — wrote the whole model
+as an approximation, a `*` key of lost precision that `browser-inline` refuses (`browser/tea/
+TemplateValue`). Now a call whose callee is `Same(μ.s.C#i)` — field `i` of constructor `C` of the
+message — is the `Alt` of the calls of **every function the program puts in that field**, each
+an alternative under no fact, when the pass can list them all (`carriedFunctions`): `C` is a
+constructor of the program's own modules, every naming of `C` in them is the callee of a call of
+all its fields, and the argument in field `i` of each such call is a lambda or a top-level
+function. A lambda is `Fun(λ)` closed over **nothing**: each local it reads from where it was
+written is `Fresh` of nothing, since the message was made in another walk — a `view`, a command —
+whose values this one does not have. Anything else, and `C` handed on as a function anywhere
+(`List.map Transform fs`, `Cmd.map … Transform`), keeps the call `Fresh`, as before.
+It is sound because the message is one of the values the program makes: a value of `C` is made
+only where the program names `C`, and only in its own modules, since no other module can name
+it; each such place is a call of all its fields, so the function in field `i` is one of the listed
+ones; each alternative over-approximates its call by §5.2's rules, a `Fresh` of nothing for a
+local over-approximating any value it held; and an `Alt` of them over-approximates whichever one
+the message holds. A write the pass could not see — a listed function whose own result is
+`Fresh` — stays an approximation, and the key stays refused. The list is made once per constructor
+and field, on demand, and costs one pass over the program's instructions. Pages:
+`browser/tea/TemplateValue`, moved with `browser-tea`'s transcript; `browser/inline/CarriedFunctions`,
+checked against `browser-tea`'s transcript of the same source (two lambdas that write different
+fields of one constructor, one of them closing over a value of the `view`, and a top-level
+function). `build/bad/inline/StarOpaque` builds and is withdrawn into the page of its name.
+
 ### 4.3 Recursion: the fixpoint
 
 Summaries are computed over the **call graph** of top-level functions (BIR `refs`, plus the
@@ -2609,3 +2636,25 @@ substitution lost: a `Lst(none, replaced)` with no element at `[*]` is still unr
 (`indexedMap`, `concatMap`, the folds) are unchanged, and a batch of them stays unread
 (`build/bad/inline/CommandFolded`). Pinned: `browser/inline/CommandsOverModelList`,
 `SettlesManyFibers`, `RespondSettlesEachChunk`.
+
+### *Amended 2026-12-11 (slice A11 of `plans/966-port.md`):* a function of the program handed a command
+
+A command a function of the program builds from a **parameter** was unread. Conduit's
+`updateWith toModel toMsg ( subModel, subCmd ) = ( toModel subModel, Cmd.map subCmd ⊤ toMsg )`
+is summarised once, before any call, with `subCmd ↦ Same(π₂.1)`; `Cmd.map` of a value that is no
+command is `Fresh` (its row is read only from a command term), so the summary's command is
+`Fresh` at every call, and `Tea.application`'s `init` — `changeRouteTo`, whose every page arm is
+`updateWith … (Page.init session)` — was a class-4 refusal of `browser-inline`, *"could not read
+this command"*, even with `Cmd.none` as the page's command. Now a call of a function of the
+program's own modules **whose argument is a command, or holds one in a tuple's component or an
+alternative** (four levels down at most), is walked with its arguments (`direct`), as `update` is
+in a key and every function of the program is in the `view`, never through its summary; the
+command it builds is then built from the command it was handed, and read as any other. It is
+the same analysis the summary approximates — a summary over-approximates its walk with the
+arguments (§5.3) — so nothing is lost, and the walk's recursion and depth guards are the
+summary's (`active`, D). Functions handed no command keep their summaries, so every program
+whose commands were read before is read the same, and its write sets are the same. Pages:
+`browser/inline/CommandThroughHelper` (a page's `init` and `update` whose commands go through
+such a helper, each mapped, checked against `browser-tea`'s transcript of the same source).
+Conduit's `init` is read: what still stops Conduit on `browser-inline` is `plans/966-port.md`'s
+B6 note of slice A11.

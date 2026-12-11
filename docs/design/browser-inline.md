@@ -883,6 +883,33 @@ beni over `Js` in `Inline.beni`:
     values. On `browser-tea`, which renders the whole `view` per message, a `let` with a
     `Debug.log` logs at every render; here it logs when what it reads is written, a difference of
     when, not of what (`browser/inline/ArmLetOnce`, `LetInMarkup`).
+    *Amended 2026-12-11 (#2884, slice A11 of `plans/966-port.md`): a `let` of a branch's `view`
+    whose effect is `Debug`'s is computed once per pass.* Every entry that enters such a `view`
+    binds its `let`s — the region's entry, the statements' entry — so a `let` that may have an
+    effect would run once per entry in a pass, more often than `browser-tea`'s once per render,
+    which `language.md` §11.11 (*amended 2026-10-04*) does not allow: a `Debug` line may print fewer
+    times or in another order, never more. It was refused, `Debug.log` included
+    (`browser/dom/LetInMarkup`). Now a `let` of such a `view` that binds a value — no parameters,
+    no lambda — and may have an effect of `Debug`'s alone is computed in **one entry of its own**
+    (`Function.view_lets`), placed before every other entry, whose read sets are the union of
+    every entry's that enters the `view`: it evaluates the `view`'s `let`s in the order they are
+    written and writes each such `let` into a slot of the mount (`programViewLetSlots`,
+    `programViewLetsEnter`, interface 1.45), and every other entry binds that `let` to its slot
+    and evaluates none of it (its pure `let`s are still evaluated where they are read, as before).
+    A `let` an arm's markup root takes (`markupMovedLet`) is not one of them: it is evaluated with
+    that arm's values, in the region's entry alone.
+    So each such `let` runs at the mount and at most once in a pass, and only in a pass that runs
+    some entry that reads the `view` — never more often than `browser-tea`'s render, which
+    evaluates it at every message. The entry is made only for a page that has such a `let`; every
+    other page is written as before, byte for byte. What stays refused, class 1, at the `let`: a
+    `let` that may have an effect other than `Debug`'s, and a pattern (`( a, b ) = …`) that may
+    have any effect, which was evaluated in every entry unrefused before and is now refused, with
+    one class-1 text for both (`build/bad/inline/BranchViewLetEffect`); and, at the `view`, such a `let`
+    beside another module's markup at the mount, whose factory enters the `view` before the first
+    pass. Pages: `browser/dom/LetInMarkup`, moved as `browser/inline/LetInMarkupDom` with
+    `browser`'s transcript, unchanged; `browser/inline/BranchViewLetOnce`, a
+    `Debug.log` `let` read by a statement and by the branch, checked against `browser-tea`'s
+    transcript of the same source, whose extra lines are the renders that write nothing it reads.
   - **What stays refused** (class 1, at the hole or the `view`): a branch whose choice of arm may
     have an effect (`Branch.selector_effect`, version 1.31), which `browser-tea` evaluates at
     every render and the region at a pass of its read set; an arm that is any other markup value
@@ -1909,6 +1936,30 @@ program site by name (option 2 of §7, extended to `update` and `view`).
   `browser/inline/UpdateOtherModule` (a split three levels deep through `Maybe.map` and a function
   of its own, a constructor of two fields then its direction, a key of no fields), checked
   against `browser-tea`'s transcript of the same source.
+- **Steps side by side** (*amended 2026-12-11, #2883; slice A11 of `plans/966-port.md`*). An
+  `update` that splits one message at two places neither of which is under the other —
+  `Twice fibers policy → keyed fibers (name policy) …`, where `keyed` splits on `fibers` and
+  `name` on `policy`, key `Twice#1 · Restart · True` — was a limit of the compiler, class 4, at
+  the record's `update`: the arm was written by tracking each local that holds a part of the
+  message by how many steps of the **leaf's** path it had passed, so a `case` on a part off that
+  path could not be resolved. Such a key always takes the message (§8.7, the amendment of
+  2026-11-23): two places side by side lie below a constructor of several fields, a record or a
+  tuple, which its path passes. So the arm can read every part from the message, and the
+  tracking now holds each such local by its **access from the message's root** (`MsgTrack.held`):
+  a `case` on a part at access `a` takes the branch of the step whose access is `a` — the
+  catch-all for a default step — or, for a step that lies further under `a`, the branch of the
+  constructor that step's path passes at `a`; a variable a taken branch binds is held at `a` and
+  that field when a step lies under it, and is read from the message where it is read. What
+  holds what ends with the call of the function written in place that bound it, so a function
+  written in place twice for two parts reads each from its own. An `if` and any other read of
+  such a part stay the ordinary code over the part read from the message, decided at run time,
+  where the dispatcher already chose the key by the same tags. A key whose handler is handed only
+  its leaf's fields never has steps side by side; for it nothing changed, and every page that
+  built before builds to the same bytes. Page: `browser/tea/SyncKeyedPolicies`, moved with
+  `browser/inline/SyncKeyedPolicies`'s transcript, the same program with `Twice` written as two
+  messages, which it now holds; `browser/inline/SideBySideSteps`, checked against
+  `browser-tea`'s transcript of the same source, splits one message at three places side by side,
+  through a function written in place twice.
 - **A cross-module reader** (D-c) — `W2.view` reading `W1.Model` — is a binding piece of `W2`
   whose groups `W1`'s keys reach: the handler of each such key calls it in its write pass, from the
   program site, by name. There is no registration at mount and no rule about which widget is above
@@ -3154,6 +3205,40 @@ refusal reordered.*
 - **Markup in the model** (#2870, the owner's decision of 2026-12-10): the row *markup held as a
   value*, as amended 2026-12-10 to markup the `view` reads from its model, is withdrawn (§8.2, *A
   markup value at run time*, the amendment of this date). `MarkupInModel/` builds and is a page.
+
+*Amended 2026-12-11 (slice A11 of `plans/966-port.md`): the limits A7 left.*
+
+- **Steps side by side** compile (§8.4, the amendment of this date): the sentence *"What stays
+  refused: a `update` that splits one message at two places side by side"* above no longer
+  holds for a key that takes the message, which every such key is.
+- **A `let` of a branch's `view` whose effect is `Debug`'s** compiles (§8.2, *A branch region*,
+  the amendment of this date); one with another effect, or a pattern with any, is refused with
+  the class-1 text at the `let` (`BranchViewLetEffect/`).
+- **A function the message carries, applied to the model** (#2886): the write-set pass follows
+  it to every function the program puts in that field (`write-sets.md` §4.2, amended
+  2026-12-11), so the key's write set is exact where each of those functions' is. The `*` row's
+  `StarOpaque/` (`Run f → f model`) builds and is withdrawn into the page `browser/inline/StarOpaque`;
+  a function the pass cannot list keeps the class-4 text: `StarParameter/`, whose
+  message now carries `twice bump`, a call, which its `apply g m` applies.
+  No pass calls every binding of the page (§8.3, amended 2026-10-18): the
+  decision this issue offered the owner instead is not needed.
+- **A whole write by a `foreign` function is the language rule, class 3** (#2917). The `*` row's
+  *"a `*` of lost precision … an opaque call's result"* named every call the pass could not see
+  into a limit of the compiler, to be closed. A call of a `foreign` value is not one: no analysis
+  of the compiler reads a `foreign`'s JavaScript, so a key whose arm writes the whole model, a
+  record of several fields, as a `foreign`'s result — `update = λ_ model → Mutate.attributes
+  model` — hides which fields changed for good, which is what the class-3 rule of 2026-10-17
+  forbids, and no slice could close it. It is reported at the call with the class-3 text, as a
+  `*` key that is no declared `replace` is: *"Key `Change` writes the whole model, a record of
+  several fields, with `Mutate.attributes model`, the result of a `foreign` function, which no
+  analysis of the compiler sees into … Write the fields the arm changes, as a record update of the
+  model"* (`StarForeign/`; `Program.Key.Lost.kind` `foreign`, interface 1.45). A model of one value
+  written by a `foreign` stays accepted, as any whole write of one is, and a `foreign` result
+  written to one field is a write of that field. `browser/dom/InPlaceAttributes`, whose test
+  platform's `foreign` edits both lists of the model in place and returns it, is retired with this
+  section; its claim — the classes and style properties a list held in place removes come from
+  the last write — is pinned by `browser/inline/InPlaceAttributesFields`, whose `update` writes each
+  field with its own `foreign` call, with that page's transcript.
 
 ### 8.8 Release
 
