@@ -302,6 +302,23 @@ What it does not compile yet is refused at the construct with the text *"the ref
 does not compile … yet"*, and the page that holds it is listed (§7.5) with the construct named.
 When the run lands, it compiles every construct a `browser/inline/` page holds that day.
 
+*Amended 2026-12-11 (the lowering slice, #2804), as built:*
+
+- **`For`** (`language.md` §11.9): the runtime's `rows` makes each row a step of its own. By
+  position, the step is the row's index. By key or by reference, the step is the key's type and
+  text and its rank among the items whose key is equal, so two items of one key are two rows,
+  matched by rank as §11.9 says. An empty list shows the fallback, which is an arm of its own.
+- **A keyed `Show`** (`language.md` §11.18): the body is an arm whose step is the key — the key
+  function's answer, or the value itself by identity, where an object's identity is a number given
+  the first time it is seen. So a new key is a new body, and the fallback is an arm of its own.
+- **A class list** gives the element exactly the classes whose entry is `True`, each once, in the
+  order first listed, and no `class` attribute when there is none. **A style list** sets each
+  property with `style.setProperty`, and an empty value removes it (§11.19). **A quoted attribute**
+  is a plain attribute, made safe when it is a URL (§11.5). **A `raw` attribute** is written
+  through its property (`innerHTML`) after the element's children. The lowering does not claim
+  Trusted Types, so a project that sets `"trustedTypes"` is refused for it, and its pages are
+  listed (§7.5).
+
 ## 7. The differential run
 
 ### 7.1 The builds

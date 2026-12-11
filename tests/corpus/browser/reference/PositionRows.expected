@@ -1,0 +1,200 @@
+-- load
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <ol id="position">
+      <li>
+        "a"
+        " at "
+        "0"
+        <input .value="">
+      </li>
+      <li>
+        "b"
+        " at "
+        "1"
+        <input .value="">
+      </li>
+      <li>
+        "c"
+        " at "
+        "2"
+        <input .value="">
+      </li>
+    </ol>
+    <ol id="value">
+      <li>
+        "a"
+        <input .value="">
+      </li>
+      <li>
+        "b"
+        <input .value="">
+      </li>
+      <li>
+        "c"
+        <input .value="">
+      </li>
+    </ol>
+  </main>
+</body>
+-- set #position>li:nth-child(1)>input "kept"
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <ol id="position">
+      <li>
+        "a"
+        " at "
+        "0"
+        <input .value="kept">
+      </li>
+      <li>
+        "b"
+        " at "
+        "1"
+        <input .value="">
+      </li>
+      <li>
+        "c"
+        " at "
+        "2"
+        <input .value="">
+      </li>
+    </ol>
+    <ol id="value">
+      <li>
+        "a"
+        <input .value="">
+      </li>
+      <li>
+        "b"
+        <input .value="">
+      </li>
+      <li>
+        "c"
+        <input .value="">
+      </li>
+    </ol>
+  </main>
+</body>
+-- set #value>li:nth-child(2)>input "b"
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <ol id="position">
+      <li>
+        "a"
+        " at "
+        "0"
+        <input .value="kept">
+      </li>
+      <li>
+        "b"
+        " at "
+        "1"
+        <input .value="">
+      </li>
+      <li>
+        "c"
+        " at "
+        "2"
+        <input .value="">
+      </li>
+    </ol>
+    <ol id="value">
+      <li>
+        "a"
+        <input .value="">
+      </li>
+      <li>
+        "b"
+        <input .value="b">
+      </li>
+      <li>
+        "c"
+        <input .value="">
+      </li>
+    </ol>
+  </main>
+</body>
+-- click #reverse
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <ol id="position">
+      <li>
+        "c"
+        " at "
+        "0"
+        <input .value="kept">
+      </li>
+      <li>
+        "b"
+        " at "
+        "1"
+        <input .value="">
+      </li>
+      <li>
+        "a"
+        " at "
+        "2"
+        <input .value="">
+      </li>
+    </ol>
+    <ol id="value">
+      <li>
+        "c"
+        <input .value="">
+      </li>
+      <li>
+        "b"
+        <input .value="b">
+      </li>
+      <li>
+        "a"
+        <input .value="">
+      </li>
+    </ol>
+  </main>
+</body>
+-- click #reverse
+<body>
+  <main>
+    <button id="reverse">"reverse"</button>
+    <ol id="position">
+      <li>
+        "a"
+        " at "
+        "0"
+        <input .value="kept">
+      </li>
+      <li>
+        "b"
+        " at "
+        "1"
+        <input .value="">
+      </li>
+      <li>
+        "c"
+        " at "
+        "2"
+        <input .value="">
+      </li>
+    </ol>
+    <ol id="value">
+      <li>
+        "a"
+        <input .value="">
+      </li>
+      <li>
+        "b"
+        <input .value="b">
+      </li>
+      <li>
+        "c"
+        <input .value="">
+      </li>
+    </ol>
+  </main>
+</body>
