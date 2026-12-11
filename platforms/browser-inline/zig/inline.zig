@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 43 },
+    .targets = .{ .major = 1, .minor = 44 },
     .runtime = &.{
         // `(f, x, read)`: the dispatch guard, which every entry into program
         // code goes through; `read`, an event's `via` extractor, is called
@@ -2724,60 +2724,17 @@ const Page = struct {
         // handed the dispatcher the block's instance keeps as its `d`.
         if (pg.block) {
             if (pg.in_row != 0) return later(cx, n, "a `For` in a row of a `For`, in markup held as a value");
-            // A row whose node is a markup value (§9, amended 2026-12-10;
-            // §8.2, amended 2026-12-11, A2): as below, its blocks handed
-            // the dispatcher the block's instance keeps, and a named row
-            // function one of the block's values.
-            if (p.value_row) {
-                const function: ?m.Name = if (row.kind == .function) function: {
-                    const name = try cx.fresh("row");
-                    try js.constant(blk, name, try pg.val(row.function.?));
-                    break :function name;
-                } else null;
-                pg.in_row += 1;
-                defer pg.in_row -= 1;
-                const st = try js.block();
-                const r = try cx.fresh("row");
-                const value_item = try cx.fresh("item");
-                const position = try cx.fresh("position");
-                const value = if (function) |fname| value: {
-                    var args: [2]m.Expr = .{ try js.name(value_item), try js.name(position) };
-                    break :value try cx.call(try js.name(fname), args[0..row.arity]);
-                } else (try cx.rowValues(st, f.row, value_item, if (row.arity == 2) position else null, captures)).?;
-                try js.expression(st, try js.call(try js.name(try cx.runtime("rowValue")), &.{ try js.name(r), value, try js.member(try js.name(pg.block_inst.?), "d") }));
-                try js.expression(blk, try js.call(try js.name(try cx.runtime("forRows")), &.{
-                    parent,
-                    end,
-                    each,
-                    key,
-                    try js.name(try cx.runtime("emptyRow")),
-                    try js.arrow(&.{ r, value_item, position }, st),
-                }));
-                return each;
-            }
-            if (p.branch != null) return later(cx, n, "a `For` whose row is a branch, in markup held as a value");
-            if (f.fallback != null) return later(cx, n, "a `For` with a `fallback`, in markup held as a value");
-            pg.in_row += 1;
-            defer pg.in_row -= 1;
-            const template = try cx.hoist("template", try js.object(&.{.{ .key = "h", .value = try js.string(p.html) }}));
-            const mk = try pg.makeRow(p, template);
-            const st = try js.block();
-            const r = try cx.fresh("row");
-            const value_item = try cx.fresh("item");
-            const position = try cx.fresh("position");
-            _ = try cx.rowValues(st, f.row, value_item, if (row.arity == 2) position else null, captures);
-            try pg.setRow(st, r, p, try pg.prepareRegions(st, p));
-            const made = try js.block();
-            try js.@"return"(made, try js.call(mk, &.{try js.member(try js.name(pg.block_inst.?), "d")}));
-            try js.expression(blk, try js.call(try js.name(try cx.runtime("forRows")), &.{
-                parent,
-                end,
-                each,
-                key,
-                try js.arrow(&.{}, made),
-                try js.arrow(&.{ r, value_item, position }, st),
-            }));
-            return each;
+            // A row function of the program's module entered in place, which
+            // the block's `s` does not enter (the review of #2787).
+            if (p.named != null) return later(cx, n, "a `For` whose row function is a named function written in place, in markup held as a value");
+            // The block's `s` is hoisted out of the declaration: a row that
+            // reads a temporary the declaration bound before it, a record
+            // field read early (§8.2, amended 2026-12-11), cannot see it.
+            const fence = cx.openFence();
+            errdefer _ = cx.closeFence(fence);
+            const rows = try pg.blockRows(blk, n, p, parent, end, each, key, captures);
+            if (cx.closeFence(fence)) return later(cx, n, "a `For` whose rows read a field of a record that an enclosing row read first, in markup held as a value");
+            return rows;
         }
 
         // A row whose node is a markup value (§9, amended 2026-12-10): made
@@ -2887,6 +2844,69 @@ const Page = struct {
             each,
             key,
             mk,
+            try js.arrow(&.{ r, value_item, position }, st),
+        }));
+        return each;
+    }
+
+    /// The rows of `For` `n` in a block's markup, written by the block's
+    /// `s` (§8.2, amended 2026-12-10, A3; amended 2026-12-11, A2).
+    fn blockRows(pg: *Page, blk: m.Block, n: m.Node.Index, p: *const RowPlan, parent: m.Expr, end: m.Expr, each: m.Expr, key: m.Expr, captures: []const m.Name) m.Error!m.Expr {
+        const cx = pg.cx;
+        const js = cx.js;
+        const f = pg.tree.for_(n);
+        const row = pg.tree.row(f.row);
+        // A row whose node is a markup value (§9, amended 2026-12-10;
+        // §8.2, amended 2026-12-11, A2): as below, its blocks handed
+        // the dispatcher the block's instance keeps, and a named row
+        // function one of the block's values.
+        if (p.value_row) {
+            const function: ?m.Name = if (row.kind == .function) function: {
+                const name = try cx.fresh("row");
+                try js.constant(blk, name, try pg.val(row.function.?));
+                break :function name;
+            } else null;
+            pg.in_row += 1;
+            defer pg.in_row -= 1;
+            const st = try js.block();
+            const r = try cx.fresh("row");
+            const value_item = try cx.fresh("item");
+            const position = try cx.fresh("position");
+            const value = if (function) |fname| value: {
+                var args: [2]m.Expr = .{ try js.name(value_item), try js.name(position) };
+                break :value try cx.call(try js.name(fname), args[0..row.arity]);
+            } else (try cx.rowValues(st, f.row, value_item, if (row.arity == 2) position else null, captures)).?;
+            try js.expression(st, try js.call(try js.name(try cx.runtime("rowValue")), &.{ try js.name(r), value, try js.member(try js.name(pg.block_inst.?), "d") }));
+            try js.expression(blk, try js.call(try js.name(try cx.runtime("forRows")), &.{
+                parent,
+                end,
+                each,
+                key,
+                try js.name(try cx.runtime("emptyRow")),
+                try js.arrow(&.{ r, value_item, position }, st),
+            }));
+            return each;
+        }
+        if (p.branch != null) return later(cx, n, "a `For` whose row is a branch, in markup held as a value");
+        if (f.fallback != null) return later(cx, n, "a `For` with a `fallback`, in markup held as a value");
+        pg.in_row += 1;
+        defer pg.in_row -= 1;
+        const template = try cx.hoist("template", try js.object(&.{.{ .key = "h", .value = try js.string(p.html) }}));
+        const mk = try pg.makeRow(p, template);
+        const st = try js.block();
+        const r = try cx.fresh("row");
+        const value_item = try cx.fresh("item");
+        const position = try cx.fresh("position");
+        _ = try cx.rowValues(st, f.row, value_item, if (row.arity == 2) position else null, captures);
+        try pg.setRow(st, r, p, try pg.prepareRegions(st, p));
+        const made = try js.block();
+        try js.@"return"(made, try js.call(mk, &.{try js.member(try js.name(pg.block_inst.?), "d")}));
+        try js.expression(blk, try js.call(try js.name(try cx.runtime("forRows")), &.{
+            parent,
+            end,
+            each,
+            key,
+            try js.arrow(&.{}, made),
             try js.arrow(&.{ r, value_item, position }, st),
         }));
         return each;

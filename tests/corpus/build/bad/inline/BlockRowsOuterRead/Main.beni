@@ -1,0 +1,38 @@
+-- A `For` in markup held as a value, made in a row of another `For`, whose
+-- rows read `model.picked` (found by the review of #2787): the enclosing
+-- row reads that field into a temporary at its start, since records are
+-- written in place (ownership-checker.md §31.6), and the block's `set` is
+-- hoisted out of that row and cannot see it. The page built and threw, and
+-- `--release` stopped with an internal error. A limit of the compiler,
+-- class 1 (browser-inline.md §8.2, amended 2026-12-11).
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    picked : Int
+    items : List Int
+
+
+view : Model → Html ()
+view model =
+    <main>
+        <For each={model.items} keyed={False}>
+            {λk →
+                if k == 0 then
+                    Html.text "z"
+                else
+                    <ul>
+                        <For each={model.items} keyed={False}>
+                            {λj → Html.text (if j == model.picked then "p" else "q")}
+                        </For>
+                    </ul>
+            }
+        </For>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { picked = 1, items = [ 0, 1 ] }, update = λm model → model, view = view }

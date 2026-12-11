@@ -1493,6 +1493,15 @@ pub const Lowerer = struct {
     /// was lowered (`hoistedRead`, #2658), in this lowering: each must be
     /// bound by its placement before the lowering ends.
     hoist_pending: u32 = 0,
+    /// Each placement of a temporary is numbered (`HoistLive.seq`). While the
+    /// markup lowering emits code that it hoists out of the declaration (a
+    /// block kind's `s`, `browser-inline.md` §8.2, amended 2026-12-11),
+    /// `hoist_fence` is the number of the last placement before it, and a read
+    /// of a temporary placed at or before it sets `hoist_crossed`: that code
+    /// cannot see the temporary (`openFence`, `closeFence`).
+    hoist_seq: u32 = 0,
+    hoist_fence: ?u32 = null,
+    hoist_crossed: bool = false,
     /// Each read row's group: the row that stands for its source read.
     hoist_groups: []const u32 = &.{},
     /// The values of `let`s `directReachesDebug` found reach no `Debug`.
@@ -6899,7 +6908,9 @@ pub const Lowerer = struct {
     /// bound it, its temporary, and the lowering that bound it.
     /// `pending`: named by a lambda's body (`hoistedRead`) and not bound
     /// yet; its placement binds that name (#2658).
-    const HoistLive = struct { row: u32, name: JsIr.NameIndex, gen: u32, pending: bool = false };
+    /// `seq`: the placement's number in this lowering (`hoist_seq`), which
+    /// a fence (`hoist_fence`) compares with.
+    const HoistLive = struct { row: u32, name: JsIr.NameIndex, gen: u32, pending: bool = false, seq: u32 = 0 };
 
     const hoist_binding_key: u64 = 1 << 63;
 
@@ -6978,7 +6989,8 @@ pub const Lowerer = struct {
             if (pending) l.hoist_pending -= 1;
             const n = if (pending) was.name else try l.fresh(l.well.temp);
             try l.constDecl(out, n, value, p);
-            l.hoist_live[g] = .{ .row = ri, .name = n, .gen = l.hoist_gen };
+            l.hoist_seq += 1;
+            l.hoist_live[g] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .seq = l.hoist_seq };
         }
     }
 
@@ -7075,12 +7087,17 @@ pub const Lowerer = struct {
                 l.bir.instTag(@fromBackingInt(t.reads[ri].capture)) == .lambda)
             {
                 const n = try l.fresh(l.well.temp);
-                l.hoist_live[l.hoist_groups[ri]] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .pending = true };
+                l.hoist_live[l.hoist_groups[ri]] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .pending = true, .seq = l.hoist_seq + 1 };
                 l.hoist_pending += 1;
                 return try l.ident(n, p);
             }
             if (live.gen != l.hoist_gen) std.debug.panic("ownership: a hoisted record read is lowered before its placement (read row {d})", .{ri});
-            if (live.row == ri) return try l.ident(live.name, p);
+            if (live.row == ri) {
+                if (l.hoist_fence) |fence| if (live.seq <= fence) {
+                    l.hoist_crossed = true;
+                };
+                return try l.ident(live.name, p);
+            }
             if (t.reads[live.row].prefix_len >= t.reads[ri].prefix_len)
                 std.debug.panic("ownership: a hoisted record read was bound at a target its lowering does not reach (read rows {d} and {d})", .{ ri, live.row });
         }
@@ -21672,6 +21689,25 @@ const markup_vtable: beni_markup.VTable = struct {
         return lowerer(impl).markupBindLet(r, k, bound_to);
     }
 
+    /// `cx.openFence`: the fence and the crossing flag it replaces, packed:
+    /// bit 33 the flag, bit 32 whether a fence was set, the low bits its number.
+    fn openFence(impl: *anyopaque) u64 {
+        const l = lowerer(impl);
+        const saved: u64 = (if (l.hoist_crossed) @as(u64, 1) << 33 else 0) |
+            (if (l.hoist_fence) |f| (@as(u64, 1) << 32) | f else 0);
+        l.hoist_fence = l.hoist_seq;
+        l.hoist_crossed = false;
+        return saved;
+    }
+
+    fn closeFence(impl: *anyopaque, saved: u64) bool {
+        const l = lowerer(impl);
+        const crossed = l.hoist_crossed;
+        l.hoist_fence = if (saved & (@as(u64, 1) << 32) != 0) @truncate(saved) else null;
+        l.hoist_crossed = crossed or saved & (@as(u64, 1) << 33) != 0;
+        return crossed;
+    }
+
     fn rootValues(impl: *anyopaque, into: M.Block, r: M.Root.Index, values: []const M.Value.Index) E!void {
         return lowerer(impl).markupRootValues(into, r, values);
     }
@@ -22474,6 +22510,8 @@ const markup_vtable: beni_markup.VTable = struct {
         .bind_inputs = bindInputs,
         .unbind_inputs = unbindInputs,
         .bind_let = bindLet,
+        .open_fence = openFence,
+        .close_fence = closeFence,
         .root_values = rootValues,
         .component_call = componentCall,
         .extractor = extractor,

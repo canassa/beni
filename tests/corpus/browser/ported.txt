@@ -590,6 +590,8 @@ corpus/build/bad/inline/RootsPayloadRecord | its copying build (_expected.copyin
 corpus/build/bad/ExportsWithRuntimeModule | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/inline/ApplicationModelSubscriptions | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/AttributeChanges | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/BlockRowsNamedFunction | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
+corpus/build/bad/inline/BlockRowsOuterRead | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/CapFired | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ClassListNames | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0
 corpus/build/bad/inline/ClassListValue | its diagnostic says "build this program with --platform=browser-tea" (plan §2.3) | blocked F0

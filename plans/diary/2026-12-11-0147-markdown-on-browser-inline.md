@@ -16,3 +16,11 @@ Solid 2. Conduit's markdown body no longer stops it. What Conduit still needs fo
 `Tea.application`'s `init` command, and the ownership refusals at its entry (Q1/E-inline).
 `Markdown.parse` leaves an empty `Text ""` before a hard break after an image (#2897). The HTML
 is still right.
+
+**The review.** A read-only reviewer found two older shapes of a `For` in a value that built and
+then threw: a named row function whose body is markup, and rows that read a record field an
+enclosing row read first. The second is the §31.6 early read: its temporary is bound in the
+enclosing row's function, and the block kind's `s` is hoisted out of it. Both are clean class-1
+refusals now. The second uses a new interface call, `openFence`/`closeFence` (1.44), so the
+lowering can ask whether the rows read such a temporary. A `For` of value rows in the page's own
+markup still runs again at every key, so Markdown rows re-parse on unrelated input (#2899).
