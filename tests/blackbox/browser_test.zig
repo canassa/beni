@@ -525,6 +525,7 @@ test "the port ledger fails the walk on every line and every item that breaks it
         \\corpus/emit/inline/Four | passes | retired browser-inline.md §1
         \\corpus/emit/inline/Five | passes | moved corpus/emit/inline/Six
         \\corpus/emit/Gone | passes | moved corpus/emit/inline/Six
+        \\corpus/emit/inline/Seven | passes | moved corpus/emit/inline/Seven
         \\
     );
     const kept = try walker(&w);
@@ -533,6 +534,11 @@ test "the port ledger fails the walk on every line and every item that breaks it
     const missing = try walker(&w);
     try expectExit(1, missing);
     try expectReported(missing, "corpus/browser/ported.txt: `corpus/browser/tea/Hello` has no line");
+    // Moved where it is holds only for an item that names no old platform.
+    try w.write("corpus/browser/ported.txt", "corpus/browser/tea/Hello | passes | moved corpus/browser/tea/Hello\n");
+    const itself = try walker(&w);
+    try expectExit(1, itself);
+    try expectReported(itself, "corpus/browser/ported.txt:1: `corpus/browser/tea/Hello` is `moved` to itself, but it still names `browser` or `browser-tea`");
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY SIDE EFFECTS                     │

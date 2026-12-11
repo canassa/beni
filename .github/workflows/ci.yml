@@ -437,11 +437,14 @@ jobs:
         env:
           CORPUS: ${{ needs.browser-plan.outputs.corpus }}
         run: |
-          args=()
           if [ "$CORPUS" = managed ]; then
-            args=(-Dcorpus=browser/managed)
+            # The worker pages: `browser/managed/` on `browser`, and their
+            # ports to `browser-inline`, `browser/inline/Worker*` (#2794).
+            nix develop .#browser --command zig build test-browser -Dcorpus=browser/managed --summary all
+            nix develop .#browser --command zig build test-browser -Dcorpus=browser/inline/Worker --summary all
+          else
+            nix develop .#browser --command zig build test-browser --summary all
           fi
-          nix develop .#browser --command zig build test-browser "${args[@]}" --summary all
       # The examples' site as GitHub Pages serves it (issue #244): built
       # with the beni of the step above, served on 127.0.0.1 with Pages'
       # 404 rule, and loaded in Chrome with no host but 127.0.0.1. 404.html

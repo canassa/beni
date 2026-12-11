@@ -1,0 +1,55 @@
+-- Copied from `browser/managed/TypeOfCells` (#966, port slice A9), its `Browser.hosted` written `Tea.element`: the hosted task that started the work is a `Cmd.perform` body, and `Hosted.emit outlet` is the body's `send`.
+import Browser
+import Browser.Worker as Worker
+import Cmd
+import Html exposing (Html)
+import Probe
+import Sub
+import Task
+import Tea
+
+
+worker : Worker.Program ⊤ String (Worker.Protocol ⊤ String ⊥ String ⊥ ⊥)
+worker =
+    Worker.program
+        { init = λ_ _ → Ok (Probe.snapshot ⊤)
+        , start = λ_ _ → ⊤
+        , handle = λ_ state _ → Ok state
+        }
+
+
+type Msg
+    = Launch
+    | Finished String
+
+
+exercise : ⊤ → String
+exercise _ = Task.scope λowned →
+    case Worker.open owned worker ⊤ (Worker.options ⊤) of
+        Err _ →
+            "open failed"
+        Ok handle →
+            result = Worker.call handle ⊤
+            _ = Worker.close handle
+            case result of
+                Ok text →
+                    text
+                Err _ →
+                    "call failed"
+
+
+main : Browser.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "idle", Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Launch →
+                        ( model, Cmd.perform λoutlet → outlet (Finished (exercise ⊤)) )
+                    Finished text →
+                        ( text, Cmd.none )
+        , view =
+            λmodel → <main><button onClick={Launch}>launch</button><output>{model}</output></main>
+        , subscriptions = λ_ → Sub.none
+        }

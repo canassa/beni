@@ -79,7 +79,7 @@ reply result =
 
 exercise : ⊤ → String
 exercise _ = Task.scope λowner →
-    case Worker.open owner worker ⊤ { Worker.options | queuedEvents = 5, queuedBytes = 4096 } of
+    case Worker.open owner worker ⊤ { Worker.options ⊤ | queuedEvents = 5, queuedBytes = 4096 } of
         Err _ →
             "open failed"
         Ok handle →

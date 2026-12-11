@@ -1315,7 +1315,8 @@ whose line still says `blocked`. A fixture "names" one when:
 - it is in `writes/`, whose fixtures the write-set dump reads on `browser-tea`;
 - it is a `build/bad/` project whose `_expected.copying` names it;
 - it is a `build/bad/` golden that tells the developer to build for
-  `browser-tea` (slice F0 changes the text), or names `Browser.Worker` (A9);
+  `browser-tea` (slice F0 changes the text). `Browser.Worker` is a module of
+  `browser-base` since A9, so a golden that names it no longer counts;
 - it is a fixture of `tests/pending/ownership/` with such a platform, a golden of
   `tests/pending/build/` that says so in its text, one of `tests/oracle/dom/`,
   or one of the four registries `port_registries` names in `corpus_test.zig`.
@@ -1333,9 +1334,12 @@ net turned off, so C1 measures that item again with it on. For the fixtures of
   builds. The target is a path from `tests/` to a `.beni` stem or a project of
   the same kind as the item (the same `corpus/<kind>`), under an `inline`
   directory (a page's, also `prerender`), with no `..`. A page's target needs
-  its `.expected` golden too (`corpus/browser/inline/Hello`). A slice that
-  rebases a fixture where it is, such as A10 for `browser/gpu/`, changes the
-  check in the same pull request.
+  its `.expected` golden too (`corpus/browser/inline/Hello`). The target may
+  also be the item's own key: the item stays where it is, and the check
+  holds that it no longer names an old platform (a slice re-based its
+  platform, or moved what it named, as A9 did for the worker fixtures). A
+  slice that rebases a whole directory where it is, such as A10 for
+  `browser/gpu/`, changes the check in the same pull request.
 - `blocked <slice>`: one slice that moves fixtures, an id in the first column
   of a table in `plans/966-port.md`: `A1`–`A10`, `B1`–`B7`, `C1`–`C5` or `F0`.
   `C0`, `D1`–`D3` and `F1`–`F3` move nothing and are refused.

@@ -24,7 +24,7 @@ exercise _ = Task.scope λowner →
         , extra = page.a ++ page.c ++ page.e ++ page.g
         , more = page.b ++ page.d ++ page.f ++ page.h
         }
-    case Worker.open owner Workers.rowv ⊤ Worker.options of
+    case Worker.open owner Workers.rowv ⊤ (Worker.options ⊤) of
         Err _ →
             "open failed"
         Ok handle →

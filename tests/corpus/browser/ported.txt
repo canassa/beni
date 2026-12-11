@@ -15,7 +15,7 @@
 # fails on a `blocked` line whose item is gone.
 
 blackbox/ownership-v2-known.txt | registry: 204 lines keyed by page path, for browser-tea pages (plan §2.3) | blocked C4
-corpus/browser/dedicated/RealmHostedHostSafe | its own platform layers on browser (plan §2.3; not run on browser-inline) | blocked A9
+corpus/browser/dedicated/RealmHostedHostSafe | its own platform layers on browser-base since A9 (it needed only Hosted), so it names no old platform | moved corpus/browser/dedicated/RealmHostedHostSafe
 corpus/browser/dom/BeniVia | own platform, not run (layered on browser-tea or browser) | blocked C3
 corpus/browser/dom/Blocks | builds since A5 (units of several nodes): the component's children of several nodes are a block of a kind of its own; the same page as browser/tea/Blocks but for its Browser.program, which the inline page writes Tea.sandbox; form only (comments, a text joined) | moved corpus/browser/inline/Blocks
 corpus/browser/dom/ClassStyle | refused (G6 controls and class lists) | blocked A6
@@ -229,60 +229,60 @@ corpus/browser/gpu/ViewFormatUnlisted | 134 of 135 fail on browser-inline with t
 corpus/browser/gpu/WorkDoneRejected | 134 of 135 fail on browser-inline with the platform re-based (plan §2.3, measured as a group; the one that passes is not recorded) | blocked A10
 corpus/browser/gpu/WriteSpoofed | 134 of 135 fail on browser-inline with the platform re-based (plan §2.3, measured as a group; the one that passes is not recorded) | blocked A10
 corpus/browser/gpu/WriteUnlisted | 134 of 135 fail on browser-inline with the platform re-based (plan §2.3, measured as a group; the one that passes is not recorded) | blocked A10
-corpus/browser/managed/AbortClosing | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/AbsentEventAck | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/AwaitInterrupted | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/Bootstrap | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/BootstrapOverflow | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/Cancellation | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/CloneFailure | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/CloseUnresponsive | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/DirectWire | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/ErrorEvent | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/ErrorNameDigits | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/ErrorNameDollar | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/EventLimits | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/EventQueue | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/GenericWire | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/HandlerDefect | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/ImportFinally | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/InvalidFrame | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/InvalidGuestFrame | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/LateLoadError | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/LayeredDefectHook | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/Lifecycle | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/ListWire | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/LoadFailure | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/MessageError | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/MixedBuilds | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/MixedWire | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/NestedDefect | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/NestedDescriptors | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/Network | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/OpenRowNames | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/Options | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/Parked | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/PolicyBesideForeignDefault | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/PolicyForeignEmpty | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/PolicyForeignNull | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/PolicyMarkupPage | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/PolicyNamed | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/PolicyOwnedDefault | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/PrivateEncoding | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/Protocol | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/Ready | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/ReadyDeadline | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/SelfInterrupted | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/ThirdPartyError | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/TwinLaunch | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/TypeOfCells | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/UnfixedRoles | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/UnmatchedConstructor | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/UnmatchedPost | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/ViewByteLimit | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/WindowMutation | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/WorkerMessageError | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
-corpus/browser/managed/WorkerTypeError | not buildable on browser-inline: no Browser.Worker, no hosted (plan §2.3, measured as a group) | blocked A9
+corpus/browser/managed/AbortClosing | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerAbortClosing
+corpus/browser/managed/AbsentEventAck | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerAbsentEventAck
+corpus/browser/managed/AwaitInterrupted | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerAwaitInterrupted
+corpus/browser/managed/Bootstrap | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerBootstrap
+corpus/browser/managed/BootstrapOverflow | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerBootstrapOverflow
+corpus/browser/managed/Cancellation | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerCancellation
+corpus/browser/managed/CloneFailure | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerCloneFailure
+corpus/browser/managed/CloseUnresponsive | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerCloseUnresponsive
+corpus/browser/managed/DirectWire | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerDirectWire
+corpus/browser/managed/ErrorEvent | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerErrorEvent
+corpus/browser/managed/ErrorNameDigits | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerErrorNameDigits
+corpus/browser/managed/ErrorNameDollar | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerErrorNameDollar
+corpus/browser/managed/EventLimits | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerEventLimits
+corpus/browser/managed/EventQueue | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerEventQueue
+corpus/browser/managed/GenericWire | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerGenericWire
+corpus/browser/managed/HandlerDefect | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerHandlerDefect
+corpus/browser/managed/ImportFinally | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerImportFinally
+corpus/browser/managed/InvalidFrame | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerInvalidFrame
+corpus/browser/managed/InvalidGuestFrame | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerInvalidGuestFrame
+corpus/browser/managed/LateLoadError | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerLateLoadError
+corpus/browser/managed/LayeredDefectHook | its own platform layers a page program over `Browser.hosted` and `Rt.run` (`Page.program`); on browser-inline a platform that hosts a program layers through an `entry` constructor (plan §5 Q3), which does not exist yet | blocked C3
+corpus/browser/managed/Lifecycle | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerLifecycle
+corpus/browser/managed/ListWire | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerListWire
+corpus/browser/managed/LoadFailure | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerLoadFailure
+corpus/browser/managed/MessageError | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerPageMessageError
+corpus/browser/managed/MixedBuilds | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerMixedBuilds
+corpus/browser/managed/MixedWire | builds on browser-inline but for one refusal of the default checker (v1): a record update of `request` in a worker handler, `record_may_be_shared` (the handler is stored in the program's record); v2 and v3 accept it. The switch to v3 on browser-inline is E-inline (#2813, plan §5 Q1) | blocked C3
+corpus/browser/managed/NestedDefect | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerNestedDefect
+corpus/browser/managed/NestedDescriptors | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerNestedDescriptors
+corpus/browser/managed/Network | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerNetwork
+corpus/browser/managed/OpenRowNames | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerOpenRowNames
+corpus/browser/managed/Options | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerOptions
+corpus/browser/managed/Parked | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerParked
+corpus/browser/managed/PolicyBesideForeignDefault | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerPolicyBesideForeignDefault
+corpus/browser/managed/PolicyForeignEmpty | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerPolicyForeignEmpty
+corpus/browser/managed/PolicyForeignNull | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerPolicyForeignNull
+corpus/browser/managed/PolicyMarkupPage | its beni.json says "trustedTypes": true, which the inline lowering refuses (Trusted Types for the templates are A8's) | blocked A8
+corpus/browser/managed/PolicyNamed | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerPolicyNamed
+corpus/browser/managed/PolicyOwnedDefault | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerPolicyOwnedDefault
+corpus/browser/managed/PrivateEncoding | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerPrivateEncoding
+corpus/browser/managed/Protocol | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerProtocol
+corpus/browser/managed/Ready | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerReady
+corpus/browser/managed/ReadyDeadline | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerReadyDeadline
+corpus/browser/managed/SelfInterrupted | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerSelfInterrupted
+corpus/browser/managed/ThirdPartyError | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerThirdPartyError
+corpus/browser/managed/TwinLaunch | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerTwinLaunch
+corpus/browser/managed/TypeOfCells | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerTypeOfCells
+corpus/browser/managed/UnfixedRoles | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerUnfixedRoles
+corpus/browser/managed/UnmatchedConstructor | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerUnmatchedConstructor
+corpus/browser/managed/UnmatchedPost | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerUnmatchedPost
+corpus/browser/managed/ViewByteLimit | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerViewByteLimit
+corpus/browser/managed/WindowMutation | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerWindowMutation
+corpus/browser/managed/WorkerMessageError | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerMessageError
+corpus/browser/managed/WorkerTypeError | builds on browser-inline; copied, its Browser.hosted written Tea.element (plan §5 Q3) and Worker.options written Worker.options ⊤; its transcript is the old golden, run in Chrome | moved corpus/browser/inline/WorkerTypeError
 corpus/browser/tea/AdvanceSettlesEachTimer | passes; merged into inline/AdvanceSettlesEachTimer, which holds this page's source | moved corpus/browser/inline/AdvanceSettlesEachTimer
 corpus/browser/tea/AfterRenderFocus | form-only difference; merged into inline/AfterRenderFocus, which holds this page's source | moved corpus/browser/inline/AfterRenderFocus
 corpus/browser/tea/AnimationFrames | form-only difference; merged into inline/AnimationFrames, which holds this page's source | moved corpus/browser/inline/AnimationFrames
@@ -574,10 +574,10 @@ corpus/browser/tea/WebSocketFailures | passes; merged into inline/WebSocketFailu
 corpus/browser/tea/WebSocketLifetime | passes; merged into inline/WebSocketLifetime, which holds this page's source | moved corpus/browser/inline/WebSocketLifetime
 corpus/browser/tea/WholeFor | form-only difference; merged into inline/WholeFor, which holds this page's source | moved corpus/browser/inline/WholeFor
 corpus/browser/tea/WindowEvents | form-only difference; merged into inline/WindowEvents, which holds this page's source | moved corpus/browser/inline/WindowEvents
-corpus/build/bad/dedicated/PrivateRunMethod | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A9
-corpus/build/bad/dedicated/PrivateRunName | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A9
-corpus/build/bad/dedicated/RealmHostedHost | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A9
-corpus/build/bad/dedicated/StreamDeferred | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A9
+corpus/build/bad/dedicated/PrivateRunMethod | its own platform layers on browser-inline since A9, its Browser.program written Tea.sandbox; the same diagnostic | moved corpus/build/bad/dedicated/PrivateRunMethod
+corpus/build/bad/dedicated/PrivateRunName | its own platform layers on browser-inline since A9, its Browser.program written Tea.sandbox; the same diagnostic | moved corpus/build/bad/dedicated/PrivateRunName
+corpus/build/bad/dedicated/RealmHostedHost | its own platform layers on browser-base since A9 (it needed only Hosted); the same diagnostic | moved corpus/build/bad/dedicated/RealmHostedHost
+corpus/build/bad/dedicated/StreamDeferred | its own platform layers on browser-inline since A9, its Browser.program written Tea.sandbox; the same diagnostic | moved corpus/build/bad/dedicated/StreamDeferred
 corpus/build/bad/DictCommandKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DictSubscriptionKey | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
 corpus/build/bad/DomMarkupRestructured | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
@@ -663,7 +663,7 @@ corpus/build/bad/TrustedTypesRaw | its own platform layers on browser or browser
 corpus/build/bad/TrustedTypesScript | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A8
 corpus/build/bad/TrustedTypesSrcdoc | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked A8
 corpus/build/bad/VocabRefusedRow | its own platform layers on browser or browser-tea (plan §2.3; no browser-inline run) | blocked C4
-corpus/build/bad/WorkerDefectPrivate | its diagnostic names Browser.Worker (plan §2.3) | blocked A9
+corpus/build/bad/WorkerDefectPrivate | a node program; its diagnostic names Browser.Worker, a module of browser-base since A9, so it names no old platform | moved corpus/build/bad/WorkerDefectPrivate
 corpus/emit/dom/DomAttributes | shape golden of a lowering that goes (plan §2.3; no browser-inline run) | blocked C4
 corpus/emit/dom/DomChildren | shape golden of a lowering that goes (plan §2.3; no browser-inline run) | blocked C4
 corpus/emit/dom/DomComponents | shape golden of a lowering that goes (plan §2.3; no browser-inline run) | blocked C4
@@ -723,7 +723,7 @@ corpus/ownership/NavigationCommands | ownership fixture read on an old platform 
 corpus/ownership/NeedEntry | ownership fixture read on an old platform (plan §2.3; no browser-inline run) | blocked C4
 corpus/ownership/NestedLambdaSend | ownership fixture read on an old platform (plan §2.3; no browser-inline run) | blocked C4
 corpus/ownership/OwnedSend | ownership fixture read on an old platform (plan §2.3; no browser-inline run) | blocked C4
-corpus/ownership/p-sync.txt | registry: Rt.* rows and Browser.Worker.listen; the worker rows are A9's (plan §2.3) | blocked C4
+corpus/ownership/p-sync.txt | registry: Rt.* rows (plan §2.3); its Browser.Worker rows are browser-base's since A9 | blocked C4
 corpus/ownership/RandomGenerate | ownership fixture read on an old platform (plan §2.3; no browser-inline run) | blocked C4
 corpus/ownership/RecordCallbackEntry | ownership fixture read on an old platform (plan §2.3; no browser-inline run) | blocked C4
 corpus/ownership/RecordCapture | ownership fixture read on an old platform (plan §2.3; no browser-inline run) | blocked C4

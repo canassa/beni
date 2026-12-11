@@ -14,7 +14,7 @@ worker =
 
 pub run : String → String
 run request = Task.scope λscope →
-    case Worker.open scope worker ⊤ Worker.options of
+    case Worker.open scope worker ⊤ (Worker.options ⊤) of
         Err _ →
             "child open failed"
         Ok handle →

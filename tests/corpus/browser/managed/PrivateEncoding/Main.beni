@@ -54,7 +54,7 @@ type Msg
 exercise : ⊤ → String
 exercise _ = Task.scope λowned →
     Probe.arm ⊤
-    case Worker.open owned worker packet { Worker.options | name = "Ready" } of
+    case Worker.open owned worker packet { Worker.options ⊤ | name = "Ready" } of
         Err _ →
             "open failed"
         Ok handle →
@@ -72,7 +72,7 @@ exercise _ = Task.scope λowned →
                         False
             closed = Worker.close handle
             scalarGood =
-                case Worker.open owned scalar "Ready" { Worker.options | name = "Ready" } of
+                case Worker.open owned scalar "Ready" { Worker.options ⊤ | name = "Ready" } of
                     Err _ →
                         False
                     Ok scalarHandle →
