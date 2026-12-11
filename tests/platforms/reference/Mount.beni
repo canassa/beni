@@ -267,9 +267,14 @@ apply p host state msg =
     mark = Task.beginUpdate ⊤
     next = Js.finally (λ⊤ → p.update host msg (Js.read state)) λ⊤ → Task.endUpdate mark
     Js.write state next
-    render p.view (Js.read state) Js.null
-    Js.write state (installing λ⊤ → p.settle host (Js.read state))
-    runLater ⊤
+    -- A `stop` the update made (a page's own code, from inside a handler it
+    -- wrapped) ends the dispatch here: the page shows nothing more
+    -- (`boundary.md` §9.4.5: the running function finishes, what is queued
+    -- behind it is dropped).
+    if not (Js.read dead) then
+        render p.view (Js.read state) Js.null
+        Js.write state (installing λ⊤ → p.settle host (Js.read state))
+        runLater ⊤
 
 
 -- Listeners a capability module adds while `work` runs enter this guard.
@@ -407,6 +412,8 @@ carry old next active = Js.each (Js.call old "entries" []) λpair →
                 && Js.same (Js.get was "open") (Js.from True)
                 && not (Js.same (Js.get now "open") (Js.from True))
         then
+            -- Its `toggle` is the next event the host fires on it: at once
+            -- (happy-dom), or in a task before any user input (Chrome).
             _ = Js.call toggled "add" [ now ]
             Js.set now "open" (Js.from True)
         carrySelection was now (Js.same was active)
@@ -417,6 +424,9 @@ carry old next active = Js.each (Js.call old "entries" []) λpair →
             ⊤
 
 
+-- Only a `String` or `Bool` property the host holds goes over: the ones
+-- a control keeps (`value`, `checked`); a number such as `selectedIndex`
+-- follows from them, and is not written twice.
 carryProperty : V, V, V, String → ⊤
 carryProperty was now wrote name =
     if Js.to (Js.call wrote "has" [ Js.from name ]) then
@@ -537,8 +547,14 @@ many items keys path i taggers parent els hs =
             if Js.isNull keys then
                 path
             else
-                k : String
-                k = Js.to (Js.call (Js.global "JSON") "stringify" [ Js.at keys i ])
+                -- A key is an `Int` or a `String`: its type and its text, so
+                -- `1` and `"1"` are two keys and `NaN` is one of its own.
+                key = Js.at keys i
+                kind : String
+                kind = Js.to (Js.typeOf key)
+                text : String
+                text = Js.to (Js.call (Js.global "String") "call" [ Js.null, key ])
+                k = "${kind}=${text}"
                 "${path}:${k}"
         build (Js.at items i) at (if Js.isNull keys then i else 0) taggers parent els hs
         many items keys path (i + 1) taggers parent els hs
