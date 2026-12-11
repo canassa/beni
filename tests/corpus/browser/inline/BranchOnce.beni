@@ -1,6 +1,6 @@
 -- Copied from `browser/tea/BranchOnce` (#966, A7; #2681, decided 2026-12-03). The choice of a
 -- branch whose scrutinee may have an effect is evaluated once per message, in the group every
--- handler passes (browser-inline.md §8.2, amended 2026-12-10). The transcript is `browser-tea`'s.
+-- handler passes (browser-inline.md §8.2, amended 2026-12-10). The transcript is `browser-tea`'s but for form.
 
 -- A branch's value is evaluated once for each choice of its arm (§5.5; S4's
 -- review): its scrutinee, the `let`s around it and the arm's own `let`s

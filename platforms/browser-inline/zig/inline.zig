@@ -4066,7 +4066,7 @@ const Page = struct {
         if (pg.piece) return pg.regionLater(n, not_when);
         // A helper whose body is the branch is entered with no markup of its
         // own around the region (§8.4, amended 2026-11-23).
-        if (!pg.bareChain(ctx)) return pg.regionLater(n, "a branch whose arms read what it binds, inside an `if` or a `case` written eagerly or a helper's markup");
+        if (!pg.bareChain(ctx)) return pg.regionLater(n, if (br.selector_effect and br.arms.len > 1 and armsEager(br)) "a branch whose choice of arm may have an effect, inside an `if` or a `case` written eagerly or a helper's markup," else "a branch whose arms read what it binds, inside an `if` or a `case` written eagerly or a helper's markup");
         if (cx.build.prerender != .none) return pg.regionLater(n, "a branch whose arms read what it binds, or a `view` whose body is an `if` or a `case`, on a page that prerenders");
         const arms = try pg.a().alloc(?RegionUse.Arm, br.arms.len);
         var any = false;
@@ -5941,26 +5941,34 @@ const Page = struct {
     /// the order of their first write: the page's document order.
     fn group(pg: *Page) m.Error!void {
         var by: std.StringHashMapUnmanaged(u32) = .empty;
+        // The last function that evaluates a value that may have an effect
+        // other than `Debug`'s, or null.
+        var last_effect: ?u32 = null;
         for (pg.writes.items, 0..) |w, i| {
+            const effect = try pg.writeEveryRender(w);
             // A branch region is a binding function alone (§8.2, amended
             // 2026-11-23): it evaluates its branch once and writes its arm.
-            // So is a write of a value that may have an effect other than
-            // `Debug`'s (§8.2, *Evaluation order*, amended 2026-12-10, #2858):
-            // joined to an earlier function of its read sets, it would be
-            // evaluated before an effect written between the two.
-            if (w.what == .region or w.what == .value or try pg.writeEveryRender(w)) {
+            if (w.what == .region or w.what == .value) {
                 try pg.functions.append(pg.a(), .{ .groups = w.groups });
                 try pg.functions.items[pg.functions.items.len - 1].writes.append(pg.a(), @intCast(i));
+                if (effect) last_effect = @intCast(pg.functions.items.len - 1);
                 continue;
             }
             const key = std.mem.sliceAsBytes(w.groups);
             const slot = try by.getOrPut(pg.a(), key);
-            if (!slot.found_existing) {
+            // A write of a value that may have an effect other than `Debug`'s
+            // joins its group's function only when no later function has
+            // such a value (§8.2, *Evaluation order*, amended 2026-12-10,
+            // #2858): joined to it, it would be evaluated before an effect
+            // written between the two.
+            const joins = slot.found_existing and !(effect and last_effect != null and last_effect.? > slot.value_ptr.*);
+            if (!joins) {
                 slot.value_ptr.* = @intCast(pg.functions.items.len);
                 try pg.functions.append(pg.a(), .{ .groups = w.groups });
             }
             const f = &pg.functions.items[slot.value_ptr.*];
             try f.writes.append(pg.a(), @intCast(i));
+            if (effect) last_effect = slot.value_ptr.*;
         }
     }
 
@@ -8009,4 +8017,20 @@ fn capital(a: std.mem.Allocator, s: []const u8) ![]const u8 {
     const out = try a.dupe(u8, s);
     if (out.len != 0) out[0] = std.ascii.toUpper(out[0]);
     return out;
+}
+
+/// Whether every arm of branch `br` would be an eager `when` but for its
+/// choice: each one that is shown is markup that reads nothing the branch
+/// binds and has no statements. Such a branch is a region only because its
+/// choice may have an effect (§8.2, amended 2026-12-10), which a refusal
+/// then names.
+fn armsEager(br: m.Program.Branch) bool {
+    for (br.arms) |arm| {
+        if (arm.dead) continue;
+        switch (arm.what) {
+            .markup => if (!arm.eager or arm.statements) return false,
+            else => return false,
+        }
+    }
+    return true;
 }
