@@ -1,0 +1,40 @@
+-- The live twin of WriteThenHost: the caller hands the platform's `install`
+-- a record it keeps, and writes its `step` again after the call. The host
+-- holds the record `install` wrote: in place it would run the new `step`,
+-- where the copying program runs the one `install` wrote. The escape is
+-- noted after the call's write and before every later one, so the second
+-- update is refused (ownership-v3-kernel.md §6 rule 2, *A write before the
+-- escape*; §5 test 3; #2949).
+import Hook
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Install
+
+
+type alias Model =
+    out : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Install →
+            def = { step = λk → k + 1, count = 3 }
+            n = Hook.install def 5
+            again = { def | step = λk → k * 100 }
+            { model | out = n + Hook.call 10 + again.count }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <output>{model.out}</output>
+        <button data-role="install" onClick={Install}>install</button>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { out = 0 }, update = update, view = view }

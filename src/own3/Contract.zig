@@ -129,11 +129,18 @@ pub const flag_m: u8 = 32;
 /// fiber can hold too refuses the call, and a holder that is itself a
 /// parameter or a capture says so in its own contract.
 pub const flag_p: u8 = 64;
+/// The body lets the location escape before a write of it, on a run that
+/// makes both (kernel §6 rule 2, *A write before the escape*): a demand of
+/// the body met an escape of its cells that can be on its run, or the
+/// demand was refused. A location with `flag_w` and `flag_e` and no
+/// `flag_b` escapes only after each write of it, so the caller notes its
+/// escape after the call's writes. No read at the call.
+pub const flag_b: u8 = 128;
 
 /// Whether the flags `x` of a location say the body reads it at the call:
 /// any flag but the answer's and the marks.
 pub fn reads(x: u8) bool {
-    return x & ~(flag_a | flag_m | flag_p) != 0;
+    return x & ~(flag_a | flag_m | flag_p | flag_b) != 0;
 }
 
 /// What a body does with a function parameter: the use of that location

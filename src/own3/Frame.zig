@@ -4153,6 +4153,15 @@ fn capHeld(f: *Frame, code: Code, k: usize, out: *std.ArrayList(Atom)) Error!voi
     }
 }
 
+/// Whether the callee lets location `i` escape only after each write of it
+/// (kernel §6 rule 2, *A write before the escape*): a walked body's write
+/// that no escape of its cells came before, on a run that makes both
+/// (`flag_b`, set in `demand`). A contract of words states no order.
+fn escapesAfterWrite(c: *const Contract, worded: bool, i: usize) bool {
+    const x = c.flags[i];
+    return !worded and x & flag_w != 0 and x & CMod.flag_b == 0;
+}
+
 /// The atoms `f.atoms[start..]` escape at `point`: they are held by something
 /// the walk does not follow, so no later write of them is accepted (`demand`).
 fn noteEscape(f: *Frame, start: u32, point: u32) Error!void {
@@ -5081,6 +5090,12 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
     if (f.parked.items.len != 0) try f.parkedWrite(f.atoms.items[w..][0..wn], d.at);
     // The contract asks the caller for what the body writes of a parameter.
     if (in.op != .supply) try f.markAtoms(f.atoms.items[w..][0..wn], flag_w);
+    // A write that an escape of its cells came before, on a run that can
+    // make both, or that is refused for any cause: the caller notes the
+    // location's escape before the call's writes (kernel §6 rule 2, *A
+    // write before the escape*). A write that passed every escape so far
+    // marks nothing: each escape of its cells is noted after it.
+    if (in.op != .supply and d.refused != null) try f.markAtoms(f.atoms.items[w..][0..wn], CMod.flag_b);
     // A write of a cell that a function parameter was handed before: a function that keeps it reads the edit.
     // Each answer compared is work (kernel §8).
     if (in.op != .supply and wn != 0 and !f.charge(f.answers.items.len)) for (f.answers.items) |an| {
@@ -13044,6 +13059,8 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // The flags of the contract are scanned three times below, for what it
     // lets escape, writes and reads (kernel §8).
     _ = f.charge(3 * Loc.scanUnits(c.flags.len / 4));
+    // A contract of words states no order of a write and an escape.
+    const worded = code.decl[0] != none and m.isWorded(code.decl);
     const others = try f.gpa.alloc(Other, c.arity);
     for (others, 0..) |*o, j| o.* = .{ .v = args[j], .sig = c.layouts[j], .flags = c.flags[c.off[j]..c.off[j + 1]] };
     // What the callee lets escape, and the functions it is handed (each
@@ -13082,6 +13099,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             }
         }
         for (0..n) |se| if (c.flags[c.off[j] + se] & flag_e != 0) {
+            // Written first in every run of the body: noted after the
+            // writes below (kernel §6 rule 2, *A write before the escape*).
+            if (c.fns[j] == null and escapesAfterWrite(c, worded, c.off[j] + se)) continue;
             const start: u32 = @intCast(f.atoms.items.len);
             _ = try f.argLeaves(args[j], sig, @intCast(se), &.{}, false, &f.atoms);
             try f.noteEscape(start, inst);
@@ -13210,6 +13230,19 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         // A call with no index put nothing in it: only a call that has one
         // pays to clear it, so the small calls after a wide call do not.
         if (f.apart.on) f.apart.clear();
+    }
+    // What the body lets escape only after it wrote it (kernel §6 rule 2,
+    // *A write before the escape*): after the writes above, before every
+    // later write of the frame.
+    for (0..c.arity) |j| {
+        const sig = c.layouts[j];
+        const n = c.off[j + 1] - c.off[j];
+        if (c.fns[j] != null) continue;
+        for (0..n) |se| if (c.flags[c.off[j] + se] & flag_e != 0 and escapesAfterWrite(c, worded, c.off[j] + se)) {
+            const start: u32 = @intCast(f.atoms.items.len);
+            _ = try f.argLeaves(args[j], sig, @intCast(se), &.{}, false, &f.atoms);
+            try f.noteEscape(start, inst);
+        };
     }
     // What it reads.
     for (0..c.arity) |j| try f.readBy(args[j], inst, c.layouts[j], c.flags[c.off[j]..c.off[j + 1]]);

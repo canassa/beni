@@ -937,6 +937,25 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    124 F2 and report 125: a function that hands a list to its callback and then writes it was judged
    only where it was called directly, and never where a holder runs it.*
 
+   **A write before the escape** (*added 2026-12-11, #2949*; `Contract.flag_b`, `Frame.demand`,
+   `escapesAfterWrite`). The order above, every escape of a call before its writes, is the
+   pessimistic side: it reads a callee that writes a location and then lets it escape as one that
+   lets it escape first. A walked body says which of the two it does. A demand of the body that an
+   escape of its cells came before, on a run that can make both (§5 test 3, which refuses the write
+   there), marks each parameter location it writes `B`, and so does a demand refused for any other
+   cause. So a location with `W`, `E` and no `B` escapes, on every run of the body that writes it,
+   only after each write of it: a run that let it escape first would have made the escape before
+   the demand, compatible with it, and marked `B`; a recursive call is a demand of the body, after
+   its earlier escapes. The caller notes the escape of such a location after the call's writes, not
+   before. The escaped holder then holds the written cells, which the copying program hands it too
+   (the callee's write made them, and the holder took them after), and every write of the caller
+   after the call meets the escape as before (§5 test 3). A contract of words states no order: a
+   row's locations are read in the order above. *Before, `Browser.Worker.program`, which wrote
+   `{ definition | start = … }` and then handed the record to the host in a closure, refused every
+   caller (`escaped`), and the platform built a record of its own (#2949;
+   `browser/inline/WriteThenHost` and its live twin, a caller that writes the record after the
+   call).*
+
    **A holder that loses it** (*added 2026-12-10, #2862*; `Frame.rewritesLost`). A holder that
    loses the function (`Fn.lost`), or holds it at another arity, and writes a cell after it handed
    the cell there (`Fn.rewrites`, or a holder above it that does, `Use.up_rewrites`) asks of the

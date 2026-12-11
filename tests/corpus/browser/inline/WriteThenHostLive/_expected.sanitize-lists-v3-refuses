@@ -1,0 +1,2 @@
+# The caller keeps the record it hands the platform's `install` and writes its `step` again after the call: the host holds the record `install` wrote, so in place it would run the new `step`. The escape is noted after the call's write and before every later write, so the second update is refused, and the call is accepted (ownership-v3-kernel.md §6 rule 2, *A write before the escape*; §5 test 3; #2949).
+27:21 record_still_used update

@@ -1,0 +1,38 @@
+-- A function of the platform writes a field of the record it is handed and
+-- then hands the record to the host, as `Worker.program` did. Its escape
+-- comes after its write, so the caller hands it a record of its own: the
+-- record literal's `step` is written in place and the host holds the
+-- written record, which the copying program hands it too
+-- (ownership-v3-kernel.md §6 rule 2, *A write before the escape*; #2949).
+-- Its live twin is WriteThenHostLive.
+import Hook
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Install
+
+
+type alias Model =
+    out : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Install →
+            n = Hook.install { step = λk → k + 1, count = 3 } 5
+            { model | out = n + Hook.call 10 }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <output>{model.out}</output>
+        <button data-role="install" onClick={Install}>install</button>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { out = 0 }, update = update, view = view }
