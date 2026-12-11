@@ -386,7 +386,9 @@ render view state root =
             -- happy-dom selects a `<select>`'s first option again when the
             -- select enters the document, which the HTML standard does only
             -- when an option is inserted: the value the view wrote is
-            -- written again, a write that changes nothing in a browser.
+            -- written again, a write that changes nothing in a browser. Not
+            -- redundant: the gates' DOM is happy-dom (browser-reference.md
+            -- §4, amended 2026-12-11; §10).
             Js.each (Js.call nextElements "values" []) λel →
                 v = Js.get el "$refValue"
                 if not (Js.isUndefined v) then Js.set el "value" v
