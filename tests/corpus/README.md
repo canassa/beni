@@ -1335,8 +1335,8 @@ net turned off, so C1 measures that item again with it on. For the fixtures of
   the same kind as the item (the same `corpus/<kind>`), under an `inline`
   directory (a page's, also `prerender`), with no `..`. A page's target needs
   its `.expected` golden too (`corpus/browser/inline/Hello`). The target may
-  also be the item's own key: the item stays where it is, and the check
-  holds that it no longer names an old platform (a slice re-based its
+  also be the item's own key: the item stays where it is, and the check holds that it is there and
+  that it no longer names an old platform (a slice re-based its
   platform, or moved what it named, as A9 did for the worker fixtures). A
   slice that rebases a whole directory where it is, such as A10 for
   `browser/gpu/`, changes the check in the same pull request.
