@@ -1,4 +1,4 @@
--- inject [data-role=inc] "<i>ad</i>"
+-- retag [data-role=inc] span
 -- fresh
 -- load
 <body>
@@ -9,6 +9,8 @@
       <button data-role="inc">"+"</button>
     </div>
   </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
   "\n  "
 </body>
 -- click [data-role=inc]
@@ -20,6 +22,8 @@
       <button data-role="inc">"+"</button>
     </div>
   </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
   "\n  "
 </body>
 -- click [data-role=inc]
@@ -31,5 +35,7 @@
       <button data-role="inc">"+"</button>
     </div>
   </div>
+  "\n    "
+  <script>"document.head.append(Object.assign(document.createElement(\"meta\"), { httpEquiv: \"Content-Security-Policy\", content: \"require-trusted-types-for 'script'; trusted-types 'none'\" }))"</script>
   "\n  "
 </body>

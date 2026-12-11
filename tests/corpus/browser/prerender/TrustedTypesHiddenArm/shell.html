@@ -5,5 +5,5 @@
     <title>Hidden arm</title>
     <script type="module" src="{{entry}}"></script>
   </head>
-  <body><div id="root">{{view}}</div></body>
+  <body><div id="root">{{view}}</div><script>document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "Content-Security-Policy", content: "require-trusted-types-for 'script'; trusted-types 'none'" }))</script></body>
 </html>
