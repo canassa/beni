@@ -87,7 +87,10 @@ fn check(lowering: Lowering, fixture: []const u8) !void {
         try testing.expectEqual(@as(u8, 0), built.exit_code);
         for (sources.items) |source| {
             const stem = source[0 .. source.len - ".beni".len];
-            if (std.mem.eql(u8, stem, "Main") or std.mem.startsWith(u8, stem, "Root")) {
+            // `Root` and an upper-case letter is reserved for these modules: no
+            // component of a fixture may be named so.
+            const root = stem.len > 4 and std.mem.startsWith(u8, stem, "Root") and std.ascii.isUpper(stem[4]);
+            if (std.mem.eql(u8, stem, "Main") or root) {
                 try modules.append(arena, try std.fmt.allocPrint(arena, "out/{s}.mjs", .{stem}));
             }
         }
@@ -276,6 +279,8 @@ test "the inline fixtures compare with the expectations the dom ones do" {
     // Every fixture of one is a fixture of the other, and `expected.txt` and
     // `extracted-from.txt` are the same bytes: `extract.mjs refresh` writes
     // both trees from the one pin of `references/dom-expressions`.
+    // dom-expressions' client fixtures at the pin; a pin that adds one adds
+    // its directory to both trees (`extract.mjs refresh`) and this count.
     try testing.expectEqual(@as(usize, 16), names.items.len);
     for (names.items) |name| {
         const a = try Io.Dir.cwd().readFileAlloc(testing.io, try std.fs.path.join(arena, &.{ dom.dir, name, "expected.txt" }), arena, .limited(1 << 20));
