@@ -78,7 +78,7 @@
     </ol>
   </main>
 </body>
--- set #value>li:nth-child(2)>input "b"
+-- set #value>li:nth-child(1)>input "a"
 <body>
   <main>
     <button id="reverse">"reverse"</button>
@@ -105,11 +105,11 @@
     <ol id="value">
       <li>
         "a"
-        <input .value="">
+        <input .value="a">
       </li>
       <li>
         "b"
-        <input .value="b">
+        <input .value="">
       </li>
       <li>
         "c"
@@ -149,11 +149,11 @@
       </li>
       <li>
         "b"
-        <input .value="b">
+        <input .value="">
       </li>
       <li>
         "a"
-        <input .value="">
+        <input .value="a">
       </li>
     </ol>
   </main>
@@ -185,11 +185,11 @@
     <ol id="value">
       <li>
         "a"
-        <input .value="">
+        <input .value="a">
       </li>
       <li>
         "b"
-        <input .value="b">
+        <input .value="">
       </li>
       <li>
         "c"

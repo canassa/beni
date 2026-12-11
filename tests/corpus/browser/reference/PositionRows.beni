@@ -2,7 +2,8 @@
 -- position (`keyed={False}`, language.md §11.9) keeps the DOM at each
 -- position whatever item is there now; one keyed by reference over strings
 -- keys a row by its value. The text typed into the first field stays at
--- position 1 after a reverse, and stays with "b" in the second list.
+-- position 1 after a reverse, and the text typed by "a" in the second
+-- list moves with "a" to the last row.
 import Html exposing (Html)
 import Tea
 

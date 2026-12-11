@@ -206,7 +206,7 @@ test "the reference lowering uses only what browser-reference.md §3 allows" {
         std.debug.print("{s}: `m.{s}` calls a function of the interface module itself (browser-reference.md §3)\n", .{ lowering_path, name });
         bad = true;
     }
-    for ([_][]const u8{ "m.Context.", "m.Tree.", "&cx", "&tree" }) |pattern| {
+    for ([_][]const u8{ "m.Context.", "m.Tree.", "&cx", "&tree", "@field(" }) |pattern| {
         if (std.mem.indexOf(u8, source, pattern) != null) {
             std.debug.print("{s}: `{s}` reaches the interface around the checked names (browser-reference.md §3)\n", .{ lowering_path, pattern });
             bad = true;

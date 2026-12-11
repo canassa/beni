@@ -1,0 +1,22 @@
+-- The source of `browser/inline/ForRowFunction`, on the reference platform
+-- (browser-reference.md §9): its golden is read against the sections the
+-- header below names, not against `browser-inline`.
+-- Was `build/bad/inline/ForRowFunction`, refused until a row whose node is a value
+-- (#2786; `browser-inline.md` §9, amended 2026-12-10): the local row function is
+-- applied at each row's `set`, and its markup shown as the row's node.
+-- A `For` whose row function is a local, not a lambda written in place or
+-- a function of the program's own module: the lowering cannot see which
+-- markup a row is (browser-inline.md §9, amended 2026-11-24), class 1 (§5).
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+view : List String → Html ⊤
+view items =
+    row = λs → <li>{String.toUpper s}</li>
+    <ul><For each={items}>{row}</For></ul>
+
+
+main : Browser.Program
+main = Tea.sandbox { init = λ⊤ → [ "a" ], update = λ_ m → m, view = view }
