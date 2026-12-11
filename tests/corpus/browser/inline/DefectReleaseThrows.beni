@@ -1,7 +1,5 @@
 -- A copy of `browser/tea/DefectReleaseThrows` on `browser-inline` (browser-inline.md §4,
--- amended 2026-11-23). Its transcript is that page's but for one difference: the crash
--- screen does not name the cleanup that threw (the console does), a defect of
--- `browser-inline`'s teardown, #2616.
+-- amended 2026-11-23). Its transcript is that page's.
 --
 -- A release that throws during a defect's teardown is reported on its own,
 -- and never replaces the defect (boundary.md §9.8.14 (g), choice 4). Three

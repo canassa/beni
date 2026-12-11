@@ -4964,6 +4964,9 @@ runs, closed or not ((d) step 5).)*
 
 `deadline` is a constant of the `browser` platform, **1 000 ms** (choice 3 below), as W3's slice
 and budget are the platform's.
+*(Amended 2026-12-10, #2616: `browser-inline` takes the same path. Its dispatch guard, the one
+entry into program code there, calls `Task.shutdown` with the same 1 000 ms at every defect, and
+`Inline.beni` writes the same warning and crash-screen lines; `browser-inline.md` §6.)*
 
 *Amended 2026-10-22 (#596):* `Task.stopScheduler` is `shutdown` for one scheduler of
 `transparent-effects-proposal.md` §17.5's amendment of that date — the same three phases, for the

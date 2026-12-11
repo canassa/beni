@@ -16,10 +16,12 @@ console.info: second inner release starts
 console.info: first release ends
 (the DOM did not change)
 -- timers
-(timers: 1)
+(timers: 2)
 (the DOM did not change)
 -- advance 800
+console.info: second outer released
+console.warn: Cleanups cut short while stopping: 1
 (the DOM did not change)
 -- timers
-(timers: 1)
+(timers: 0)
 (the DOM did not change)

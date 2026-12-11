@@ -15,7 +15,7 @@ console.info: body 1 release starts
 (threw: Error: TODO: update threw)
 (the DOM did not change)
 -- timers
-(timers: 1)
+(timers: 2)
 (the DOM did not change)
 -- advance 300
 console.info: body 1 release ends

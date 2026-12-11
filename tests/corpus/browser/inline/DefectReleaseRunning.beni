@@ -1,7 +1,5 @@
 -- A copy of `browser/tea/DefectReleaseRunning` on `browser-inline` (browser-inline.md
--- §4, amended 2026-11-23). Its transcript is that page's but for one difference: the
--- teardown sets no deadline, so after the defect one timer is left, the release's
--- sleep, where `browser-tea` has two: a defect of `browser-inline`'s teardown, #2616.
+-- §4, amended 2026-11-23). Its transcript is that page's.
 --
 -- A release already running when a defect strikes runs once, not twice
 -- (boundary.md §9.8.14 (d), *Each finaliser runs exactly once*). A keyed
