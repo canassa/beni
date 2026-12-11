@@ -1191,6 +1191,41 @@ beni over `Js` in `Inline.beni`:
     text hole at its top level, called in an element: no element's walk holds such a fragment in
     place, so the call is a value (*A markup value at run time*). Pages `browser/inline/ViewFor`
     and `HelperFragments`.
+- **Markup built from data** (*amended 2026-12-11, #2787, #966; slice A2 of `plans/966-port.md`*).
+  `Html.Markdown` (`markdown.md` §5) is markup a program builds from data it has only at run
+  time: a `For` over a document's blocks whose rows each choose their markup with a `case`, and
+  call the renderer again for a block quote's or a list item's blocks. Elm's model is
+  `elm-explorations/markdown`'s `toHtml`, a function from a `String` to an `Html msg` like any
+  other. On `browser-inline` it is A1's markup value and nothing new: the program's hole
+  `{Html.Markdown.fromString body}` calls another module's function, so it is a value hole; each
+  root of the renderer is a block of its module's kind; a `For` in a block's markup is written
+  by the block's `s` (§8.4, *A `For` in a block's markup*). What was missing was a `For` in a
+  block whose row's node is itself a value (§9, *A row whose node is a value*) — here the row
+  `λb → block b tight` and the row function `inline` — which was class 1. It is compiled as it is
+  in the page's own markup: the row is made as an empty comment, and its `set` evaluates the row
+  function's result and shows it with `rowValue`, each block made with the dispatcher the block's
+  instance keeps as its `d`. A named row function is one of the block's values, evaluated where
+  the block is.
+  - **Safety** is the renderer's and the vocabulary's, and needs nothing of the lowering
+    (`markdown.md` §6): every string of the text reaches the page as a text node, written with
+    `data`, or as an attribute value, written with `setAttribute`; raw HTML in the text is a
+    text; an `href` or a `src` goes through `safeUrl` as every `url` attribute does (§10.5), so a
+    `javascript:` link is `href=""`. No template is made from the text: every kind's HTML is a
+    constant of the compiler, parsed once.
+  - **A document that changes.** The hole is in the read set of what its call reads, so a
+    message that writes something else does not call the renderer, and does not parse the text
+    again (`browser/inline/MarkdownBodySkip`). When it does, its blocks are shown by position,
+    as A1's values are: a block of the same kind as the one shown is written into its instance,
+    every write compared with the page; one of another kind replaces it; a row past the new list
+    is removed with all its nodes. Nothing of the old document stays (`browser/inline/
+    MarkdownDocuments`). A document re-rendered by every message therefore parses and walks the
+    whole text, as Elm's `toHtml` does at every `view`; a page that shows a large text beside
+    an input keeps the text out of what the input writes, as `MarkdownBodySkip` does.
+  - **Measured** (rule 8): no runtime function was added and no runtime shape changed: the
+    renderer's rows use `emptyRow`, `rowValue` and `forRows`, measured against Solid 2 in
+    *A markup value at run time* above. No `emit/` golden moved.
+  - **What stays refused** (class 1): a `For` in a block whose row is a branch written in place,
+    that has a `fallback`, or that stands in a row of another `For` (§8.4).
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator
@@ -2586,7 +2621,9 @@ compiler. Now:
   `d` (only a kind whose markup holds a `For` keeps one), each row's `set` evaluating the row's
   values as §9's rows do. A `For` there whose rows are markup values or branches, that has a
   `fallback`, or that stands in a row of another `For` (whose captures the block's `s` cannot read
-  where they are bound; `build/bad/inline/ForNestedInComponent/`), stays class 1.
+  where they are bound; `build/bad/inline/ForNestedInComponent/`), stays class 1. *Amended
+  2026-12-11 (#2787, A2):* one whose rows are markup values is compiled (§8.2, *Markup built from
+  data*).
 - **Which keys write a value hole back** (*amending §8.2, *Events and controls**). A block's
   control is written back by every message the dispatcher hands a handler, which a block's own
   events are, and by the key of each listener of the page's own markup on an element around the
