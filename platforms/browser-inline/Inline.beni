@@ -1258,12 +1258,17 @@ toggle node name flag =
 
 --| `(node, name, value)`: a style list entry's binding (`browser-inline.md`
 --| §8.2, *A class or style list*) — the CSS property `name` set to `value`,
---| an empty value removing it (`style.setProperty`), written when the value
---| the node reads back differs.
+--| written when the value the node reads back differs; an empty value is
+--| `removeProperty`, made at each call (§8.2, amended 2026-12-11).
 pub style : V, V, V → ⊤
 style node name value =
     declaration = Js.get node "style"
-    if not (Js.same (Js.call declaration "getPropertyValue" [ name ]) value) then
+    -- An empty value removes the property, whatever the node reads back: a
+    -- shorthand of which only some longhands are set reads `""` too.
+    if Js.same value (Js.from "") then
+        _ = Js.call declaration "removeProperty" [ name ]
+        ⊤
+    else if not (Js.same (Js.call declaration "getPropertyValue" [ name ]) value) then
         _ = Js.call declaration "setProperty" [ name, value ]
         ⊤
 

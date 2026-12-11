@@ -3,8 +3,10 @@
 -- would not find it as the default, and the handler of each key the
 -- control's own events reach writes it back after its pass, whatever the
 -- key writes. A text input the user types into, a checkbox the user clicks,
--- a `select` whose options a `For` makes, a checkbox in a `For`'s row, and
--- an input in a branch arm each show their constant again after the edit.
+-- a `select` whose options a `For` makes, a checkbox in a `For`'s row,
+-- an input in a branch arm, and an input in markup a function returns,
+-- shown in a hole that reads nothing, each show their constant again after
+-- the edit.
 -- Built on `browser-tea` too, which gives the same transcript.
 import Browser
 import Html exposing (Html)
@@ -45,6 +47,18 @@ update msg model =
             { model | open = not model.open }
 
 
+-- Markup a function returns, shown in a hole that reads nothing: a value
+-- hole no key's pass reaches, written back after every handler's pass.
+held : String → Html Msg
+held id =
+    case id of
+        "x" →
+            <p><input data-role="held-${id}" value="held" onInput={Typed} /></p>
+
+        _ →
+            <b>{id}</b>
+
+
 view : Model → Html Msg
 view model =
     <main>
@@ -69,6 +83,7 @@ view model =
             </For>
         </ul>
         {if model.open then <input data-role="arm" value="arm" onInput={Typed} /> else <span />}
+        {Html.map (held "x") identity}
         <button data-role="more" onClick={More}>more</button>
         <button data-role="flip" onClick={Flip}>flip</button>
     </main>

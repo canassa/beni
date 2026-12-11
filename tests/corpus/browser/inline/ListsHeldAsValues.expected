@@ -6,6 +6,8 @@
       <p data-role="model" class="start" style="color: red; padding: 2px;">"model"</p>
       <p data-role="computed" class="c">"computed"</p>
       <p data-role="names" class="on">"names"</p>
+      <p data-role="shorthand">"shorthand"</p>
+      <p data-role="split">"split"</p>
       <ul>
         <li class="c">"0"</li>
       </ul>
@@ -23,6 +25,8 @@
       <p data-role="model" class="start" style="color: red; padding: 2px;">"model"</p>
       <p data-role="computed" class="a b">"computed"</p>
       <p data-role="names" class="on big" style="color: green;">"names"</p>
+      <p data-role="shorthand" style="margin: 3px;">"shorthand"</p>
+      <p data-role="split" style="margin: 3px;">"split"</p>
       <ul>
         <li class="a b">"0"</li>
       </ul>
@@ -40,6 +44,8 @@
       <p data-role="model" class="start" style="color: red; padding: 2px;">"model"</p>
       <p data-role="computed" class="a b">"computed"</p>
       <p data-role="names" class="on big" style="color: green;">"names"</p>
+      <p data-role="shorthand" style="margin: 3px;">"shorthand"</p>
+      <p data-role="split" style="margin: 3px;">"split"</p>
       <ul>
         <li class="a b">"0"</li>
         <li class="c">"1"</li>
@@ -58,6 +64,8 @@
       <p data-role="model" class="start pushed" style="color: red; padding: 2px; margin: 1px;">"model"</p>
       <p data-role="computed" class="a b">"computed"</p>
       <p data-role="names" class="on big" style="color: green;">"names"</p>
+      <p data-role="shorthand" style="margin: 3px;">"shorthand"</p>
+      <p data-role="split" style="margin: 3px;">"split"</p>
       <ul>
         <li class="a b">"0"</li>
         <li class="c">"1"</li>
@@ -76,6 +84,8 @@
       <p data-role="model" class="fresh" style="color: blue;">"model"</p>
       <p data-role="computed" class="a b">"computed"</p>
       <p data-role="names" class="on big" style="color: green;">"names"</p>
+      <p data-role="shorthand" style="margin: 3px;">"shorthand"</p>
+      <p data-role="split" style="margin: 3px;">"split"</p>
       <ul>
         <li class="a b">"0"</li>
         <li class="c">"1"</li>
@@ -94,6 +104,8 @@
       <p data-role="model" class="fresh" style="color: blue;">"model"</p>
       <p data-role="computed" class="c">"computed"</p>
       <p data-role="names" class="on">"names"</p>
+      <p data-role="shorthand">"shorthand"</p>
+      <p data-role="split">"split"</p>
       <ul>
         <li class="c">"0"</li>
         <li class="a b">"1"</li>

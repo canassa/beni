@@ -2346,6 +2346,11 @@ const Page = struct {
     /// are on, which no bucket holds: its handler makes them after its pass
     /// (§8.3, amended 2026-12-11).
     constant_controls: []std.ArrayList(u32) = &.{},
+    /// The bucket of the value holes and branch regions that read nothing
+    /// and may show a control: no key's pass reaches them, so every handler
+    /// runs it after its pass (§8.3, amended 2026-12-11). Made with the first
+    /// such entry.
+    value_rerun: ?m.Name = null,
     /// The buckets of the value holes: every message the dispatcher hands a
     /// handler writes them back (§8.2, amended 2026-12-10, A3).
     value_controls: std.ArrayList(m.Program.BucketRef) = .empty,
@@ -6288,13 +6293,25 @@ const Page = struct {
     /// Binding function `f` made a binding entry into `blk` (§8.4, amended
     /// 2026-10-22): the runtime's `entry` gives it its ordinal and adds it to
     /// each bucket of what it reads. One that reads no bucket runs in the
-    /// first pass alone.
+    /// first pass alone — but a value hole or a branch region that may show
+    /// a control, which is in `value_rerun`, every handler's bucket (§8.3,
+    /// amended 2026-12-11).
     fn writeEntry(pg: *Page, blk: m.Block, f: *const Function) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
         const fbody = try js.block();
         try pg.writeFunction(fbody, f);
         const refs = try pg.functionBuckets(f);
+        if (refs.len == 0 and pg.mayShowControl(f)) {
+            const rerun = pg.value_rerun orelse made: {
+                const n = try cx.fresh("rerun");
+                try js.constant(blk, n, try js.array(&.{}));
+                pg.value_rerun = n;
+                break :made n;
+            };
+            try js.expression(blk, try js.call(try js.name(try cx.runtime("entry")), &.{ try js.arrow(&.{}, fbody), try js.name(rerun) }));
+            return;
+        }
         // One bucket, or an array of the buckets: `entry` adds `f` to each.
         const buckets = if (refs.len == 0) try js.array(&.{}) else if (refs.len == 1) try pg.bucketExpr(refs[0]) else array: {
             const list = try pg.a().alloc(m.Expr, refs.len);
@@ -6302,6 +6319,21 @@ const Page = struct {
             break :array try js.array(list);
         };
         try js.expression(blk, try js.call(try js.name(try cx.runtime("entry")), &.{ try js.arrow(&.{}, fbody), buckets }));
+    }
+
+    /// Whether binding function `f` shows markup whose controls no bucket
+    /// writes back: a value hole, whose kinds the page cannot see, or a
+    /// branch region an arm of which holds a control (§8.3, amended
+    /// 2026-12-11). Not in a piece, whose handlers are its program's.
+    fn mayShowControl(pg: *Page, f: *const Function) bool {
+        if (pg.piece or f.kind != .writes or f.writes.items.len == 0) return false;
+        return switch (pg.writes.items[f.writes.items[0]].what) {
+            .value => true,
+            .region => |i| for (pg.regions.items[i].arms) |x| {
+                if (x) |arm| if (arm.plan.stateful) break true;
+            } else false,
+            else => false,
+        };
     }
 
     /// A write pass of `refs` into `blk`: the runtime's `pass` of one
@@ -6324,9 +6356,12 @@ const Page = struct {
     /// in document order (§8.3, amended 2026-12-11): `prop` writes one only
     /// where the control no longer shows it.
     fn writeConstantControls(pg: *Page, blk: m.Block, k: u32) m.Error!void {
-        if (pg.constant_controls.len == 0) return;
         const cx = pg.cx;
         const js = cx.js;
+        // The value holes and regions that read nothing: no key's pass
+        // reaches them (`writeEntry`).
+        if (pg.value_rerun) |rerun| try js.expression(blk, try js.call(try js.name(try cx.runtime("pass")), &.{try js.name(rerun)}));
+        if (pg.constant_controls.len == 0) return;
         const writes = pg.constant_controls[k].items;
         std.mem.sort(u32, writes, {}, std.sort.asc(u32));
         for (writes) |wi| {

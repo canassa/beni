@@ -6,7 +6,8 @@
 -- binding of the whole list, the runtime's `classes` or `styles`: the
 -- element holds exactly the classes the list names, two of which turn on
 -- and one off in one message, and a style property only the previous list
--- named is removed. The same lists stand in a `For`'s row. Built on
+-- named is removed, as is a shorthand only partly set when its value is
+-- empty. The same lists stand in a `For`'s row. Built on
 -- `browser-tea` too, which gives the same transcript.
 import Browser
 import Html exposing (Html)
@@ -64,6 +65,25 @@ view model =
             style={[ ( "color", "red" ), ( "color", if model.on then "green" else "" ) ]}
         >
             names
+        </p>
+        <p
+            data-role="shorthand"
+            style={if model.on then
+                      [ ( "margin-left", "1px" ), ( "margin", "3px" ) ]
+                   else
+                      [ ( "margin", "" ) ]
+                  }
+        >
+            shorthand
+        </p>
+        <p
+            data-role="split"
+            style={[ ( "margin-left", if model.on then "1px" else "" )
+                   , ( "margin", if model.on then "3px" else "" )
+                   ]
+                  }
+        >
+            split
         </p>
         <ul>
             <For each={model.rows} keyed={String.fromInt}>
