@@ -3297,6 +3297,7 @@ fn initNumber(a: *Writes, fs: Fields, kind: ProgramKind) bool {
     if (tb.instTag(result) != .type_var) return false;
     return std.mem.eql(u8, a.in.interner.slice(tb.symbol(@fromBackingInt(tb.instData(result).lhs))), "number");
 }
+
 fn samePrefix(x: []const KeyStep, y: []const KeyStep) bool {
     if (x.len != y.len) return false;
     for (x, y) |p, q| if (p.path != q.path or p.ctor != q.ctor) return false;
