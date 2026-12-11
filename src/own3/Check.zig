@@ -304,9 +304,10 @@ pub const Mod = struct {
     /// leaves is one call*): those of the declaration, in every round, as
     /// `steps` is.
     held_extra: u64 = 0,
-    /// The set of atoms that `Frame.uniqueTail` keeps while it removes the
-    /// repeats of a run: one table for the module, cleared for each run.
-    uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
+    /// The names of cells that `Frame.uniqueTail` keeps while it removes the
+    /// repeats of a run, each at its place in the run: one table for the
+    /// module, cleared for each run.
+    uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, u32) = .empty,
     /// The set of atoms that `Frame.cellAtoms` keeps while it removes the
     /// repeats of a cell's state: a table of its own, so that it and
     /// `uniq_seen` do not let go of each other's.

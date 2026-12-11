@@ -2075,13 +2075,19 @@ fn atomEql(a: Atom, b: Atom) bool {
 }
 
 /// Remove from `list.items[from..]` each atom that an earlier atom of the run
-/// equals. The first of each stays, at its place in the order.
+/// equals, or that another name of the same cell covers (`nameCovers`).
+/// The first of each stays, at its place in the order; where a later name
+/// covers it, the later one takes its place.
 ///
 /// A run of atoms is a set: each test over it asks whether one atom of it
 /// does something. The readers of a root copy the atoms of its entries, and a
 /// cover can give one entry for each location of a type. So without this a
 /// chain of calls over a type of many locations holds each atom many times,
-/// and the tests in pairs of `finish` cost the square of that.
+/// and the tests in pairs of `finish` cost the square of that. A name of a
+/// cell that a later write made old is kept once, as the newest of its names
+/// (kernel §8, *A run keeps each name of a cell once*): a chain of calls that
+/// each write a value in one arm and answer it in another held each cell
+/// once for each later write (#2962).
 fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     const run = list.items[from..];
     if (run.len < 2) return;
@@ -2089,32 +2095,72 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     _ = f.charge(run.len);
     var n: usize = 1;
     if (run.len <= 16) {
-        for (run[1..]) |a| {
-            const seen = for (run[0..n]) |b| {
-                if (atomEql(a, b)) break true;
-            } else false;
-            if (seen) continue;
+        next: for (run[1..]) |a| {
+            for (run[0..n]) |*b| if (sameName(a, b.*)) {
+                if (nameCovers(b.*, a)) continue :next;
+                if (nameCovers(a, b.*)) {
+                    b.* = a;
+                    continue :next;
+                }
+            };
             run[n] = a;
             n += 1;
         }
         list.shrinkRetainingCapacity(from + n);
         return;
     }
-    // A larger run: a set of the atoms seen, so the cost is the run and not
-    // a sort of it. Each atom is a lookup in a hash table (kernel §8). The
-    // module keeps one table; one far larger than the run is let go, so that
-    // clearing it costs about the run.
+    // A larger run: a table of the names seen, so the cost is the run and
+    // not a sort of it. Each atom is a lookup in a hash table (kernel §8).
+    // The module keeps one table; one far larger than the run is let go, so
+    // that clearing it costs about the run. Of two names of one cell that
+    // neither covers, both stay, and the table holds the first.
     _ = f.charge(run.len * Loc.lookup_units);
     const seen = &f.m.uniq_seen;
     if (seen.capacity() > 64 * run.len) seen.clearAndFree(f.m.gpa) else seen.clearRetainingCapacity();
     try seen.ensureTotalCapacity(f.m.gpa, @intCast(run.len));
     n = 0;
     for (run) |a| {
-        if (seen.getOrPutAssumeCapacity(a).found_existing) continue;
+        const got = seen.getOrPutAssumeCapacity(nameKey(a));
+        if (got.found_existing) {
+            const b = &run[got.value_ptr.*];
+            if (nameCovers(b.*, a)) continue;
+            if (nameCovers(a, b.*)) {
+                b.* = a;
+                continue;
+            }
+        } else got.value_ptr.* = @intCast(n);
         run[n] = a;
         n += 1;
     }
     list.shrinkRetainingCapacity(from + n);
+}
+
+/// Atom `a` with no time at which its name became old (`dead`, `ren`):
+/// what two names of one cell in one run have alike (`uniqueTail`).
+fn nameKey(a: Atom) Atom {
+    var k = a;
+    k.dead = none;
+    k.ren = none;
+    return k;
+}
+
+/// Whether `a` and `b` are one atom but for the times their names became old.
+fn sameName(a: Atom, b: Atom) bool {
+    return atomEql(nameKey(a), nameKey(b));
+}
+
+/// Whether atom `a` is a holder of its cell wherever `b`, another name of
+/// it (`sameName`), is (kernel §8, *A run keeps each name of a cell
+/// once*): `isOld` reads each as old for the writes at or before its time,
+/// so the one whose name became old no later, at `dead` and at `ren`, is
+/// old for no write that the other is not. A name never made old (`none`)
+/// covers every other.
+fn nameCovers(a: Atom, b: Atom) bool {
+    return timeCovers(a.dead, b.dead) and timeCovers(a.ren, b.ren);
+}
+
+fn timeCovers(a: u32, b: u32) bool {
+    return a == none or (b != none and a <= b);
 }
 
 /// The atoms of root `root` at entry `re` of its layout, at or below `path`.
@@ -10268,9 +10314,11 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 tested[k] = !by_claim;
             }
             if (!strong or (maybe and !selfRenew(c, j, cr))) _ = try f.leavesAs(v, r.place, k, &f.atoms);
+            // Before the repeats go: a name of a cell that another name of it
+            // covers goes too (`nameCovers`), and that one is not old.
+            if (st.written) f.checkOldNames(start, st.olds, false);
             try f.uniqueTail(&f.atoms, start);
             f.rents.items[ent0 + k] = .{ .kind = if (st.written) .version else .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xes[k].single and (st.twice or !strong or f.curTwice(v, k)) };
-            if (st.written) f.checkOldNames(start, st.olds, false);
         }
         // Two entries of the version at one wide location of the callee (a
         // type variable) are one location to it, which says nothing of
@@ -13585,6 +13633,8 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         var kind: EKind = .alias;
         if (st.written) kind = .version;
         if (c.taken) kind = .taken;
+        // Before the repeats go, as in `renewHandleOf`.
+        if (kind == .version) f.checkOldNames(start, st.olds, false);
         try f.uniqueTail(&f.atoms, start);
         const single = es[e].single;
         // One cell at two places of a summary location: it keeps its claim,
@@ -13596,7 +13646,6 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const tainted = !args_apart and (!dups_known or f.holdsDuplicated(f.atoms.items[start..], dups.items));
         const twice = !single and (st.twice or (tainted and (sources > 1 or (answers and st.handed))));
         f.rents.items[ent0 + e] = .{ .kind = kind, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = twice };
-        if (kind == .version) f.checkOldNames(start, st.olds, false);
         // An entry that can hold such a cell is tested by its atoms, as an
         // answer's is: the callee's claim does not cover it.
         has_answer[e] = answers or tainted;

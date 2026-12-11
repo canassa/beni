@@ -1617,6 +1617,42 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     return out.items;
 }
 
+// #2962: a chain of calls that each write a record in one arm of a callee
+// and answer it as it was in the other, `rᵢ = Maybe.withDefault
+// (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` (ownership-v3-kernel.md §6 rule 7, *A
+// callee's arms*), held each cell once for each later write that made its
+// name old: the n-th line's value held about n²/2 atoms, and the walk grew
+// as n³. A run keeps each name of a cell once now (§8, *A run keeps each
+// name of a cell once*). The control is the same chain with no arms,
+// `rᵢ = bump rᵢ₋₁ i`. Calibration (ReleaseFast, the `ownership3_module`
+// event, 240 lines): before, the walk passed its budget (712 ms, a limit)
+// against 14 ms of the control; after, 110 ms against 15 ms, a ratio of
+// 7.3. At 120 lines: 409 ms before, 31 ms after.
+test "the v3 ownership check of a chain of calls applied by their arms is not cubic in its length" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("A.beni", try armsChain(s.arena(), 240, true));
+    try s.w.write("B.beni", try armsChain(s.arena(), 240, false));
+    try s.finish("v3 on a chain of 240 calls applied by their arms", try s.eventAgainst(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" }, "A.beni", "B.beni", "ownership3_module", 20));
+}
+
+/// A function of `lines` lines, each of which writes the record of the
+/// line before: through `Maybe.map` and `Maybe.withDefault`, whose arms
+/// the caller applies (`arms`), or by a direct call.
+fn armsChain(arena: std.mem.Allocator, lines: usize, arms: bool) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Maybe\nimport Node exposing (Program)\nimport String\n\n\ntype alias R =\n    n : Int\n    xs : List Int\n\n\nbump : R, Int → R\nbump r k = { r | n = r.n + k }\n\n\nstep : Maybe Int, R → R\nstep k r0 =\n");
+    for (1..lines + 1) |i| {
+        if (arms) {
+            try out.print(arena, "    r{d} = Maybe.withDefault (Maybe.map k (bump r{d} _)) r{d}\n", .{ i, i - 1, i - 1 });
+        } else {
+            try out.print(arena, "    r{d} = bump r{d} {d}\n", .{ i, i - 1, i });
+        }
+    }
+    try out.print(arena, "    r{d}\n\n\nmain : Program\nmain = Node.printLines [ String.fromInt (step (Just 2) {{ n = 1, xs = [ 1 ] }}).n ]\n", .{lines});
+    return out.toOwnedSlice(arena);
+}
+
 // #2769: each frame that asked for the parents of its body's instructions
 // (a read that is read first, a captured field path, a constant read once,
 // markup in an arm) made a column as long as the module's instructions, so
