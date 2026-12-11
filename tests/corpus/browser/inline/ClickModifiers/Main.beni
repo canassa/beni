@@ -5,10 +5,8 @@
 -- nothing. The handler shows the four modifiers and the button of each
 -- click it is handed.
 --
--- `browser/dom/ClickModifiers` on `browser-inline` (plans/966-port.md §4, slice
--- C3): its `Browser.program` written `Tea.sandbox`, its platform layer re-based,
--- and its `update` a named function, since `browser-inline` loses track of the
--- writes of an `update` lambda whose first parameter is a pattern (#2792).
+-- `browser/dom/ClickModifiers` on `browser-inline` (plans/966-port.md §4, slice C3):
+-- its `Browser.program` written `Tea.sandbox` and its platform layer re-based.
 import Browser
 import Html exposing (Event, Html)
 import Mouse
@@ -44,13 +42,6 @@ prevented event =
     describe "prevented" event
 
 
-update : Msg, List String → List String
-update msg lines =
-    case msg of
-        Clicked line →
-            lines ++ [ line ]
-
-
 view : List String → Html Msg
 view lines =
     <main>
@@ -64,6 +55,6 @@ main : Tea.Program
 main =
     Tea.sandbox
         { init = λ⊤ → []
-        , update = update
+        , update = λ(Clicked line) lines → lines ++ [ line ]
         , view = view
         }

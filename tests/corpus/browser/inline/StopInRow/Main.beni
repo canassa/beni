@@ -6,10 +6,8 @@
 -- declaration says `preventDefault` prevents the link's default as the
 -- walk passes it.
 --
--- `browser/tea/StopInRow` on `browser-inline` (plans/966-port.md §4, slice C3): its
--- platform layer re-based, and its messages, which were strings written as
--- literals, are `Hit` of the same strings, since `browser-inline` cannot route a
--- literal message to a key (#2792).
+-- `browser/tea/StopInRow` on `browser-inline` (plans/966-port.md §4, slice C3):
+-- its platform layer re-based.
 import Browser
 import Html exposing (Html)
 import Stop exposing (Event)
@@ -21,35 +19,24 @@ type alias Model =
     rows : List Int
 
 
-type Msg
-    = Hit String
-
-
-update : Msg, Model → Model
-update msg model =
-    case msg of
-        Hit what →
-            hit what model
-
-
 hit : String, Model → Model
 hit what model = { model | log = List.push model.log what }
 
 
-view : Model → Html Msg
+view : Model → Html String
 view model =
-    <main onClick={Hit "main"}>
+    <main onClick={"main"}>
         <ul>
             <For each={model.rows} keyed={λn → n}>
                 {λn →
-                    <li id="row${String.fromInt n}" onClick={Hit "row ${String.fromInt n}"}>
+                    <li id="row${String.fromInt n}" onClick={"row ${String.fromInt n}"}>
                         <span
                             id="stop${String.fromInt n}"
-                            onClickStop={Hit "stopper ${String.fromInt n}"}
+                            onClickStop={"stopper ${String.fromInt n}"}
                         >
                             <button
                                 id="button${String.fromInt n}"
-                                onClick={Hit "button ${String.fromInt n}"}
+                                onClick={"button ${String.fromInt n}"}
                             >
                                 go
                             </button>
@@ -57,7 +44,7 @@ view model =
                         <a
                             id="link${String.fromInt n}"
                             href="#elsewhere"
-                            onClickPrevent={Hit "link ${String.fromInt n}"}
+                            onClickPrevent={"link ${String.fromInt n}"}
                         >
                             link
                         </a>
@@ -70,4 +57,4 @@ view model =
 
 
 main : Tea.Program
-main = Tea.sandbox { init = λ⊤ → { log = [], rows = [ 1, 2 ] }, update = update, view = view }
+main = Tea.sandbox { init = λ⊤ → { log = [], rows = [ 1, 2 ] }, update = hit, view = view }

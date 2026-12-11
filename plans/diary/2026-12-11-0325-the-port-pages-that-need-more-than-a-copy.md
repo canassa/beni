@@ -2,17 +2,18 @@
 
 **What I did**
 
-Slice C3 of the #966 port (#2783): the 53 ledger items left `blocked C3` — own-platform pages,
+Slice C3 of the #966 port (#2783): the 51 ledger items left `blocked C3` — own-platform pages,
 `flush` steps, language-rule pages, `Browser.hosted` and `Browser.programs` pages, the ownership
 pages that are not examples, and what A1, A3 and A9 left here. Each was copied to
 `browser/inline/` (two to `browser/prerender/`), re-based on `browser-inline`, built, and its
-transcript read against the old golden. 27 moved, 13 retired under the owner's decisions of
-2026-12-10 (`plans/966-port.md` §5 Q2, Q3) or a decided rule of `browser-inline.md`, 13 blocked,
+transcript read against the old golden. 27 moved, 14 retired under the owner's decisions of
+2026-12-10 (`plans/966-port.md` §5 Q2, Q3) or a decided rule of `browser-inline.md`, 10 blocked,
 each naming its slice or issue. The `C3, as built` paragraph of the plan has the list.
 
 Issues opened: #2906 (the `entry` constructor Q3 names, which `LayeredDefectHook` needs; a spec
 first), #2907 (`Browser.programs`, when a program needs it, as Q2 asked, with what the retired
-pages held), #2908 (a subscription keyed by a record literal is refused, class 4) and #2909 (a
+pages held), #2908 (a subscription keyed by a record literal is refused; A7 fixed it, closed),
+#2912 (an event on the top element of another module's markup) and #2909 (a
 defect on `browser-inline` does not close a root scope the program opened with `Task.openRoot`).
 
 **What I learned**
