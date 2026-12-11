@@ -3511,7 +3511,10 @@ fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Ins
 /// an alternative, `depth` levels down at most.
 fn holdsCommand(a: *Writes, t: u32, depth: u32) bool {
     if (depth == 0) return false;
-    // An effect term is a tuple headed by its marker (`effectTerm`).
+    // An effect term is a tuple headed by its marker (`effectTerm`), so it
+    // is asked first; any other tuple's components are its words `1 ..
+    // termLen` (word 0 is the tag), the first included: `( cmd, model )`
+    // holds a command.
     if (a.effectParts(t, .cmd) != null) return true;
     return switch (a.termTag(t)) {
         .tup => for (1..a.termLen(t)) |i| {
