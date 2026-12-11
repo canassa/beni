@@ -4224,7 +4224,15 @@ contents of a cell are locations, and that a call can change what a location of 
    versions. So in an arm that made no share, a renewal of the cell is followed (item 5) and the
    version names what the arm stored; after the `case` the join holds `outside` in the context of
    each arm that shared, and a later renewal is one of an argument the frame does not follow, as
-   before. The same holds for the arms of a callee that a caller applies (`applyArms`, §6 rule 7,
+   before. A mark the arms put back says that the handle is shared on some way, not on every way
+   (`cell_shared` against `cell_shared_all`): what the other arms left in the cell did not escape,
+   and their versions hold no `outside`. So a later share, on every way, is made again on the join
+   (`shareCell`): the contents escape and the version holds `outside` on each way; and a check that
+   passes over a shared handle because its contents escaped already (a probe at a switch point,
+   the stored contents at a render) passes over only one shared on every way. Before (the
+   fix's own adversarial reviewer), the second share found the mark and did nothing: an `if` that
+   offered the `Ref` in one arm and stored `l2` in the other, then `Ref.set grec [ { h = r } ]`,
+   let `List.push l2 9` be accepted while `grec`'s holder read the cell after. The same holds for the arms of a callee that a caller applies (`applyArms`, §6 rule 7,
    *What a caller does with them*), and for a part that may not run (`alwaysRuns`), whose marks
    stay since its join holds the shared version. Where the walk runs code on the versions before a
    call and then goes on from the versions after it (`runEnd`, item 12), a share the runs made is

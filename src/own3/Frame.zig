@@ -844,12 +844,21 @@ meet_index: std.AutoHashMapUnmanaged([2]u32, *const MeetIndex) = .empty,
 cover_index: std.AutoHashMapUnmanaged([2]u32, *const CoverIndex) = .empty,
 /// Kernel §13. The tracked roots that a call renewed (`Root.latest`), each once.
 cell_roots: std.ArrayList(u32) = .empty,
-/// The handles with another holder, by the tracked root and its entry.
+/// The handles with another holder on some way to here, by the tracked
+/// root and its entry: a renewal of one is of an argument the frame does
+/// not follow (kernel §13 item 8).
 cell_shared: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
-/// Each key of `cell_shared`, `(root, entry, point)`, in the order it was
-/// put there: the shares an arm made are those after its start, taken off
-/// where the next arm starts (`takeShares`, kernel §13 item 6).
-shared_log: std.ArrayList([3]u32) = .empty,
+/// Those of `cell_shared` with another holder on every way to here: the
+/// latest version holds `outside` on each, and what the contents held at the
+/// share escaped. A handle shared in one arm of a `case` alone is shared
+/// again by a later share, on every way (`shareCell`, kernel §13 item 6).
+cell_shared_all: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
+/// Each key put in `cell_shared` or `cell_shared_all`, `(root, entry,
+/// point, sets)` (`sets`: 1 where it was new in `cell_shared`, 2 where in
+/// `cell_shared_all`), in the order it was put there: the shares an arm
+/// made are those after its start, taken off where the next arm starts
+/// (`takeShares`, kernel §13 item 6).
+shared_log: std.ArrayList([4]u32) = .empty,
 /// Per layout, by its number: for each entry, whether it is in a cell's
 /// contents (`innerOf`), once made.
 cell_inner: std.ArrayList(?[]const bool) = .empty,
@@ -1882,7 +1891,7 @@ fn atomsShare(f: *const Frame, x: Atom, y: Atom, comptime charged: bool) bool {
 /// which runs no check, counts for building it.
 const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize };
 
-const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "shared_log", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
+const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "parked", "writers", "reader_held", "defect_codes" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -8209,7 +8218,7 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     // those before the `case`, and after it they are every arm's (kernel
     // §13 item 6, *A share is of the arm it is in*).
     const shares0 = f.shared_log.items.len;
-    var arm_shares: std.ArrayList([3]u32) = .empty;
+    var arm_shares: std.ArrayList([4]u32) = .empty;
     defer arm_shares.deinit(f.gpa);
     for (branches, 0..) |br, k| {
         // A walk of one arm of the body (kernel §6 rule 7, *A callee's
@@ -10003,9 +10012,13 @@ fn shareHeld(f: *Frame, root: u32, only: ?[]const u32, point: u32) Error!void {
 /// them at any later time, and from now on they hold `outside` too, since it
 /// can store into them where the frame does not see.
 fn shareCell(f: *Frame, o: u32, e: u32, point: u32) Error!void {
-    const got = try f.cell_shared.getOrPut(f.gpa, .{ o, e });
+    // Shared on some way only (an arm of a `case` before): this share is
+    // on every way, so the contents now escape and the version holds
+    // `outside` on each (kernel §13 item 6, *A share is of the arm it is in*).
+    const got = try f.cell_shared_all.getOrPut(f.gpa, .{ o, e });
     if (got.found_existing) return;
-    try f.shared_log.append(f.gpa, .{ o, e, point });
+    const some = try f.cell_shared.getOrPut(f.gpa, .{ o, e });
+    try f.shared_log.append(f.gpa, .{ o, e, point, @as(u32, if (some.found_existing) 0 else 1) | 2 });
     const r = f.roots.items[o];
     const cur = f.latestOf(o) orelse try f.rootVal(o);
     var ks: std.ArrayList(u32) = .empty;
@@ -11034,22 +11047,25 @@ fn restoreCells(f: *Frame, saved: []const [2]u32) Error!void {
 /// taken off the frame and kept in `into` (kernel §13 item 6, *A share is
 /// of the arm it is in*): the next arm starts from the marks before the
 /// `case`, as from its versions.
-fn takeShares(f: *Frame, mark0: usize, into: *std.ArrayList([3]u32)) Error!void {
+fn takeShares(f: *Frame, mark0: usize, into: *std.ArrayList([4]u32)) Error!void {
     for (f.shared_log.items[mark0..]) |x| {
-        _ = f.cell_shared.remove(.{ x[0], x[1] });
+        if (x[3] & 1 != 0) _ = f.cell_shared.remove(.{ x[0], x[1] });
+        if (x[3] & 2 != 0) _ = f.cell_shared_all.remove(.{ x[0], x[1] });
         try into.append(f.gpa, x);
     }
     _ = f.charge(f.shared_log.items.len - mark0);
     f.shared_log.shrinkRetainingCapacity(mark0);
 }
 
-/// After the arms: the marks are the union of every arm's, beside the join
-/// of their versions, which holds each shared version in its arm.
-fn putShares(f: *Frame, xs: []const [3]u32) Error!void {
+/// After the arms: the handles shared on some way are the union of every
+/// arm's, beside the join of their versions, which holds each shared
+/// version in its arm. None is shared on every way: a later share makes the
+/// share again on the join (`shareCell`).
+fn putShares(f: *Frame, xs: []const [4]u32) Error!void {
     _ = f.charge(xs.len);
     for (xs) |x| {
         const got = try f.cell_shared.getOrPut(f.gpa, .{ x[0], x[1] });
-        if (!got.found_existing) try f.shared_log.append(f.gpa, x);
+        if (!got.found_existing) try f.shared_log.append(f.gpa, .{ x[0], x[1], x[2], 1 });
     }
 }
 
@@ -11058,7 +11074,7 @@ fn putShares(f: *Frame, xs: []const [3]u32) Error!void {
 /// other holder holds the handle on every way on (kernel §13 item 6).
 fn reshare(f: *Frame, mark0: usize) Error!void {
     if (f.shared_log.items.len == mark0) return;
-    var xs: std.ArrayList([3]u32) = .empty;
+    var xs: std.ArrayList([4]u32) = .empty;
     defer xs.deinit(f.gpa);
     try f.takeShares(mark0, &xs);
     for (xs.items) |x| try f.shareCell(x[0], x[1], x[2]);
@@ -11252,7 +11268,7 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
             const cur = f.latestOf(root) orelse try f.rootVal(root);
             for (f.m.loc.layoutEntries(r.layout), 0..) |he, h| if (he.kind == .cell) {
                 f.pflags.items[r.ent + h] |= CMod.flag_m;
-                if (f.cell_shared.contains(.{ root, @intCast(h) })) continue;
+                if (f.cell_shared_all.contains(.{ root, @intCast(h) })) continue;
                 // What the body stored there escapes, as at any switch point.
                 var ks: std.ArrayList(u32) = .empty;
                 defer ks.deinit(f.gpa);
@@ -11505,7 +11521,8 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
         for (es, 0..) |he, h| {
             if (he.kind != .cell) continue;
             // A shared handle's contents escaped already: the contract says so.
-            if (f.cell_shared.contains(.{ root, @intCast(h) })) continue;
+            // Shared in an arm alone, those of the other arms did not.
+            if (f.cell_shared_all.contains(.{ root, @intCast(h) })) continue;
             var ks: std.ArrayList(u32) = .empty;
             defer ks.deinit(f.gpa);
             try f.contentsAt(r.layout, @intCast(h), &ks);
@@ -13268,7 +13285,7 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     defer arm_cells.deinit(f.gpa);
     // The marks of shared handles, as the versions (`caseOf`).
     const shares0 = f.shared_log.items.len;
-    var arm_shares: std.ArrayList([3]u32) = .empty;
+    var arm_shares: std.ArrayList([4]u32) = .empty;
     defer arm_shares.deinit(f.gpa);
     for (0..n) |k| {
         var parent = f.cur_ctx;
