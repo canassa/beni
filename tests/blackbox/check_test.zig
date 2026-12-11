@@ -1888,19 +1888,22 @@ test "ownership entry: renderer mode does not change Tea's row" {
     try testing.expect(manifest == .object and manifest.object.orderedRemove("lists"));
     try w.write("_copying/browser-inline/beni.json", try std.json.Stringify.valueAlloc(arena, manifest, .{ .whitespace = .indent_2 }));
     const twin = try std.fmt.allocPrint(arena, "--platform={s}", .{try w.projectSubPath(arena, "_copying/browser-inline")});
-    const path = "tests/corpus/ownership/EntryPush.beni";
-    const copying = try w.runWith(&.{ "dump", "--stage=ownership", twin, path }, .{ .cwd = .inherit, .raw_diagnostics = true });
-    const in_place = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=browser-inline", path }, .{ .cwd = .inherit, .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 0), copying.exit_code);
-    try testing.expectEqual(@as(u8, 0), in_place.exit_code);
-    try testing.expectEqualStrings("", copying.stderr);
-    try testing.expectEqualStrings("", in_place.stderr);
-    try testing.expect(std.mem.indexOf(u8, in_place.stdout, "accepted entry") != null);
-    try testing.expectEqualStrings(in_place.stdout, copying.stdout);
-    // The twin does not enforce and `browser-inline` does: the same report,
-    // and the copying build's check is silent.
-    const checked = try w.runWith(&.{ "check", twin, path }, .{ .cwd = .inherit });
-    try testing.expectEqual(@as(u8, 0), checked.exit_code);
+    // `EntryPush` is accepted `entry`; `EntryTakenElement` is refused,
+    // so its check fails where the platform enforces and passes on the twin.
+    for ([_][]const u8{ "tests/corpus/ownership/EntryPush.beni", "tests/corpus/ownership/EntryTakenElement.beni" }, [_]bool{ false, true }) |path, refused| {
+        const copying = try w.runWith(&.{ "dump", "--stage=ownership", twin, path }, .{ .cwd = .inherit, .raw_diagnostics = true });
+        const in_place = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=browser-inline", path }, .{ .cwd = .inherit, .raw_diagnostics = true });
+        try testing.expectEqual(@as(u8, 0), copying.exit_code);
+        try testing.expectEqual(@as(u8, 0), in_place.exit_code);
+        try testing.expectEqualStrings("", copying.stderr);
+        try testing.expectEqualStrings("", in_place.stderr);
+        if (!refused) try testing.expect(std.mem.indexOf(u8, in_place.stdout, "accepted entry") != null);
+        try testing.expectEqualStrings(in_place.stdout, copying.stdout);
+        const on_twin = try w.runWith(&.{ "check", twin, path }, .{ .cwd = .inherit });
+        try testing.expectEqual(@as(u8, 0), on_twin.exit_code);
+        const enforced = try w.runWith(&.{ "check", "--platform=browser-inline", path }, .{ .cwd = .inherit });
+        try testing.expectEqual(@as(u8, if (refused) 1 else 0), enforced.exit_code);
+    }
 }
 
 test "ownership entry: renderer mode does not change Browser's row" {
@@ -4754,10 +4757,10 @@ test "ownership v3: the entry's siblings and markup's inputs are refused" {
         \\main : Page.Program
         \\main = mk λl → Ref.set cell l
         },
-        .{ .name = "Cached", .platform = "--platform=browser", .line = "entry Main.update model.items: rejected", .text =
-        \\import Browser
+        .{ .name = "Cached", .platform = "--platform=browser-inline", .line = "entry Main.update model.items: rejected", .text =
         \\import Html exposing (Html)
         \\import List
+        \\import Tea
         \\
         \\
         \\type Msg
@@ -4795,13 +4798,13 @@ test "ownership v3: the entry's siblings and markup's inputs are refused" {
         \\    </main>
         \\
         \\
-        \\main : Browser.Program
-        \\main = Browser.program { init = λ⊤ → { items = [ 1, 2 ], cached = <p>none</p>, n = 3 }, update = update, view = view }
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → { items = [ 1, 2 ], cached = <p>none</p>, n = 3 }, update = update, view = view }
         },
-        .{ .name = "Inputs", .platform = "--platform=browser", .line = "List.push xs: rejected later-use", .text =
-        \\import Browser
+        .{ .name = "Inputs", .platform = "--platform=browser-inline", .line = "List.push xs: rejected later-use", .text =
         \\import Html exposing (Html)
         \\import List
+        \\import Tea
         \\
         \\
         \\helper : Int → Html Int
@@ -4812,8 +4815,8 @@ test "ownership v3: the entry's siblings and markup's inputs are refused" {
         \\    <div><button id="add" onClick={1}>add</button>{m}<p id="b">{List.length ys}</p></div>
         \\
         \\
-        \\main : Browser.Program
-        \\main = Browser.program { init = λ⊤ → 3, update = λd n → n + d, view = helper }
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → 3, update = λd n → n + d, view = helper }
         },
     };
     for (cases) |c| {
@@ -4845,10 +4848,10 @@ test "ownership v3: the faults of the review of report 120 are refused" {
     const a = w.arena.allocator();
     const Case = struct { name: []const u8, platform: []const u8, text: []const u8, line: []const u8 };
     const cases = [_]Case{
-        .{ .name = "Burst", .platform = "--platform=browser", .line = "entry Main.update model: rejected", .text =
-        \\import Browser
+        .{ .name = "Burst", .platform = "--platform=browser-inline", .line = "entry Main.update model: rejected", .text =
         \\import Html exposing (Html)
         \\import List
+        \\import Tea
         \\
         \\
         \\type Msg
@@ -4874,11 +4877,11 @@ test "ownership v3: the faults of the review of report 120 are refused" {
         \\    </main>
         \\
         \\
-        \\main : Browser.Program
-        \\main = Browser.program { init = λ⊤ → [ 5 ], update = update, view = view }
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → [ 5 ], update = update, view = view }
         },
-        // On `browser-inline` since #966's C4: the body is a lambda, because
-        // its `send`'s type, `Browser.Send`, is `browser`'s (plan §5, Q3).
+        // On `browser-inline` since #966's C4: `body`'s `send` is typed
+        // `(Int → ⊤)`, where it named `browser`'s `Browser.Send` (plan §5, Q3).
         .{ .name = "Listen", .platform = "--platform=browser-inline", .line = "entry Main.update model.items: rejected", .text =
         \\import Cmd exposing (Cmd)
         \\import Html exposing (Html)
@@ -4910,14 +4913,13 @@ test "ownership v3: the faults of the review of report 120 are refused" {
         \\
         \\subscriptions : Model → Sub Msg
         \\subscriptions m =
-        \\    Sub.listen
-        \\        "k"
-        \\        (λsend →
-        \\            xs = m.items
-        \\            Time.sleep (Time.millis 10)
-        \\            send (List.length xs)
-        \\        )
-        \\        Seen
+        \\    Sub.listen "k" (λsend → body send m.items) Seen
+        \\
+        \\
+        \\body : (Int → ⊤), List Int → ⊤
+        \\body send xs =
+        \\    Time.sleep (Time.millis 10)
+        \\    send (List.length xs)
         \\
         \\
         \\view : Model → Html Msg

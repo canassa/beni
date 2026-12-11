@@ -5331,12 +5331,18 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   platform's own modules and registries, which C4 moves with `word-bodies.txt` and F2 deletes; #2878 lists them.
   *Amended 2026-12-11 (#2784, slice C4):* `TaskWords`' flips and the `html` surface are read on
   `browser-inline`; the test that the renderer mode does not change `Tea`'s row compares `browser-inline`
-  with its copying twin, the enforcing and the copying mode of one renderer; the v3 entry case `Listen` and
-  `wasm_test.zig`'s TodoMVC builds run on `browser-inline`. What stays on `browser` and `browser-tea` has
-  their own modules for its subject (the `browser` and `browser-tea` surfaces and clean dumps, `Browser`'s
-  constructor and hosted rows, `Tea`'s private key tables), and goes with them at F2, as do the rows of
-  `trusted-surface.txt`, `p-sync.txt` and `word-bodies.txt` that name them: each is still printed by its
-  package's dump, which the registry tests require.
+  with its copying twin, the enforcing and the copying mode of one renderer, on a fixture accepted `entry`
+  and on one refused, whose check passes on the twin and fails on `browser-inline`; the v3 cases `Listen`,
+  `Burst`, `Cached` and `Inputs` and `wasm_test.zig`'s TodoMVC builds run on `browser-inline`. What stays on
+  `browser` and `browser-tea` is of two kinds. Tests whose subject is their own modules (the `browser` and
+  `browser-tea` surfaces and clean dumps, `Browser`'s constructor and hosted rows, `Tea`'s private key
+  tables) go with them at F2, as do the rows of `trusted-surface.txt`, `p-sync.txt` and `word-bodies.txt`
+  that name them: each is still printed by its package's dump, which the registry tests require.
+  `browser-tea`'s `Tea.sandbox`, `element` and `application` rows lost the ownership fixtures that pinned them,
+  which read on `browser-inline` now; until F2 they are pinned, as `Tea.document` was already, by
+  `browser/tea/` pages that name them. The v3 tests that still build blind-round programs on `browser` or
+  `browser-tea` (the faults of the review of report 114, of the fifth blind test and its siblings) are
+  #2878's, with the rounds they come from.
 - **`build/bad/everywhere/`** projects are built for the copying twin of `browser-inline` with
   `--ownership-everywhere`, and their cross-build is the same build without the flag. The flag's claim, that it
   makes a chain which copies enforce, is unchanged. On 2026-12-10, 21 of the 24 projects gave their golden on
