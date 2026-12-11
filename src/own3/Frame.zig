@@ -11230,7 +11230,9 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
 /// parked, so a writer runs again on each version of its cell that another
 /// writer's run made, until no run changes the cell of any writer (the
 /// atoms of its latest version, `cellAtoms`). Each run keeps the old
-/// contents beside its renewal (`maybe`), so a version only grows, and a
+/// contents beside its renewal (`maybe`), so a version only grows (in its
+/// cells: of two names of one cell a run keeps the one that covers the
+/// other, `nameCovers`), and a
 /// writer whose run renewed its cell runs again on the version it made, a
 /// step of its renewal a round: the versions reach the closure of the
 /// renewal (`renewReach`) and stop there. `first`: the writers that run whatever

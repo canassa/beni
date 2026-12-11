@@ -2802,7 +2802,12 @@ paths:
   reads `dead` and `ren` only through `isOld` or the earliest `dead` of the run (`runReaches`), which
   the kept atom gives as the two did: each verdict is the one the whole run gives, and only the work
   changes. A safe build checks that a version entry holds its old names before their repeats go
-  (`checkOldNames`). *Before, a value read through a chain of calls that each write it in one arm and
+  (`checkOldNames`). Two readers see the run itself, and neither loses a verdict: the writers' fixed point
+  (§13 item 12, `runWritersFix`) compares the states of the cells name by name, so it can take a round
+  more or fewer to settle, and each round is judged as before (`run/CellFixedPointRunsLive` and
+  `run/CellOneCellTwoPlacesLive` run a writer once or twice more, each of its writes judged as the earlier
+  runs' were); and a handle a callee answers is followed only where its entry holds one atom
+  (`cellResult`), which two names of one fresh handle are, since they are one handle. *Before, a value read through a chain of calls that each write it in one arm and
   answer it as it was in another held each cell once for each later write that made its name old
   (`r₂ = Maybe.withDefault (Maybe.map k (bump r₁ _)) r₁`, §6 rule 7, *A callee's arms*): the n-th
   line's value held about n²/2 atoms, and 120 lines took 4 s (`test-perf`).*
