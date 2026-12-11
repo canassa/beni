@@ -231,7 +231,10 @@ fn attribute(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, it: m.Item) m
     _ = n;
     const facts = tree.attributeFacts(it.attribute);
     const name = tree.string(it.name);
-    const property: m.Expr = if (facts.property) |p| try cx.js.string(tree.string(p)) else try cx.js.literal(.null);
+    // A `raw` attribute is the element's content, written through
+    // `innerHTML` after its children (§6, amended 2026-12-11), whatever the
+    // vocabulary names it.
+    const property: m.Expr = if (facts.raw) try cx.js.string("innerHTML") else if (facts.property) |p| try cx.js.string(tree.string(p)) else try cx.js.literal(.null);
     var class: u32 = 0;
     const value: m.Expr = switch (it.value.kind) {
         .constant => switch (it.value.constant.kind) {

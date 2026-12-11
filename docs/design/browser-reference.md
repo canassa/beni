@@ -467,6 +467,13 @@ the normal form also:
 
 Nothing else is added: a class name or a property's value that differs is still a difference.
 
+*Amended 2026-12-11 (the run slice, #2804): the style map is the host's.* A `style` is compared
+as the declaration the host parsed from it, each property the element's `style` lists with the
+value and priority the host gives it, not as its text: one value written two ways — `margin: 0
+auto` as attribute text by a template, through `style.setProperty` by the reference, which the
+host keeps as `0px auto` — is one value (`browser/inline/BikeWars`). A value the host parses
+otherwise is still a difference.
+
 ### 7.4 What is not compared, and why
 
 - **Move order** (`direct-rewrite.md` §8, D7: LIS replaces `browser-tea`'s move order). The

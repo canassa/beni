@@ -9,9 +9,9 @@ a fault. `corpus_test.zig` builds side b with the toy compiler (`BENI_REFERENCE_
 project's own platform layer, writes a second spec with a digest of its own and plays both specs
 in one Node process. `tests/corpus/browser/inline/no-oracle.txt` fails closed: a stale line
 or an unanchored pattern fails the walk. A page with no value-fuzz case gets a case of its own
-for the run, with no message as a value (§8). Of 615 pages, 592 are compared (36 of them with
-log lines their `view` writes taken out, one label per pattern); 22 are listed, 1 more is in
-`no-fuzz.txt`. The review made the script play on past a throw, as the driver does, and made a
+for the run, with no message as a value (§8). Of 631 pages (after a rebase onto A8), 603 are compared (37
+of them with log lines their `view` writes taken out, one label per pattern); 27 are listed, 1
+more is in `no-fuzz.txt`. The review made the script play on past a throw, as the driver does, and made a
 script step that cannot run on `browser-inline` a fault: the 51 Chrome-only `Worker` pages had
 every `click-wait` failing on both sides, so they play their seed alone.
 
@@ -27,8 +27,9 @@ document selects its first option again. 37 pages differed only in the lines the
 writes. Five differences are findings, each an issue: #2925 (`browser-inline` runs a command
 body after the next queued update), #2926 (a subscription key that arrives in a dispatch hears
 its values on `browser-inline` only), #2927 (a step that acts on one element twice meets the
-reference's new element), #2928 (a constant `open` the user closed) and #2929 (a message
-argument's effect at every render). Two pages are known defects (#2675, #2530) and one a
+reference's new element), #2928 (a constant `open` the user closed), #2929 (a message
+argument's effect at every render) and, after the rebase onto A8, #2952 (the markup a `raw`
+attribute made is made again on the reference). Two pages are known defects (#2675, #2530) and one a
 happy-dom difference (`MathMarkup`).
 
 **What I learned.** Most of the first run's differences were in the oracle, not in
