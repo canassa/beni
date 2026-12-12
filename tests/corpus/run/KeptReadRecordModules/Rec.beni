@@ -1,0 +1,19 @@
+import List
+import String
+
+
+pub type alias R =
+    n : Int
+    xs : List Int
+
+
+pub ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pub showR : R → String
+showR r = "{${String.fromInt r.n}|${ints r.xs}}"
+
+
+pub bumpR : R, Int → R
+bumpR r k = if k > 3 then { r | xs = List.push r.xs k } else r

@@ -1,0 +1,46 @@
+-- `KeptReadRecordCases` with the record and the function with arms that
+-- updates it in a module of their own: the call keeps its read across a
+-- module, and a safe beni checks it without a panic (#2972, blind round
+-- GM's six-module instance).
+import Io
+import List
+import Node exposing (Program)
+import Rec exposing (R, bumpR, showR)
+
+
+step : Int → String
+step n =
+    x3 = { n = 7, xs = [ 3 ] }
+    x4 = { x3 | n = 2 }
+    x6 = bumpR x4 1
+    x8 = { x6 | xs = List.push x6.xs 3 }
+    x10 = if n > 5 then bumpR x8 9 else x8
+    x11 = if n > 1 then { x10 | xs = List.push x10.xs 1 } else x10
+    x12 = if n > 0 then { x11 | n = 3 } else { n = 0, xs = [ 0 ] }
+    x13 = { x12 | n = 3 }
+    x14 =
+        case n of
+            1 →
+                bumpR x13 8
+
+            4 →
+                x13
+
+            _ →
+                bumpR x13 4
+    x15 = if n > 5 then { x14 | n = 9 } else x14
+    x16 =
+        case n of
+            1 →
+                bumpR x15 5
+
+            4 →
+                x15
+
+            _ →
+                bumpR x15 7
+    showR x16
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ step 1, step 4, step 6 ]
