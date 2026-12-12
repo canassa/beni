@@ -914,6 +914,24 @@ beni over `Js` in `Inline.beni`:
     `browser`'s transcript, unchanged; `browser/inline/BranchViewLetOnce`, a
     `Debug.log` `let` read by a statement and by the branch, checked against `browser-tea`'s
     transcript of the same source, whose extra lines are the renders that write nothing it reads.
+    *Amended 2026-12-12 (#2975, code reader CR39): a memo node and a slot are kept, and the
+    ownership checker is told.* A memo node is computed only in a pass that writes what it reads,
+    and a slot once for every entry of a pass, so each holds a value that a later pass, or another
+    entry of the same pass, reads; and every entry evaluates the `view`'s other `let`s again, from
+    the slot. Before, `inline` told the checker it kept no `let` (`keepsNoLet`), and an in-place
+    update of a memo node or a slot — `zs = { ys | n = ys.n + model.a + 1 }`, `List.push ys
+    model.a` — was accepted and written again into the kept value in each pass or each entry: the
+    build users get showed another page than the copying one. Now `keeps_let` is `keepsSharedLet`
+    (every `let` of a root that may be the program's `view` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`); `Tree.mayBeProgramView`, interface 1.50, `Tree.letReaders`; `memos` checks each memo node
+    against it in a safe build), and the checker reads each slot's `let` as kept
+    (`ownership-v3-kernel.md` §6.14), so such a write is refused, and the program writes a copy or
+    makes the `let` anew from the model. A `let` that one plain write reads is no
+    memo node, but a `const` of the one binding function that reads it, and a write of it still runs
+    in place; one that several values read is read as kept whether or not their binding functions
+    are one, which only costs a refusal where they are. Pages: the `browser/inline`
+    pairs `MemoNodeRecordLive`/`Dead`, `MemoNodeListLive`/`Dead`, `MemoNodeForCaptureLive`/`Dead`,
+    `MemoNodeShowCaptureLive`/`Dead`, `ViewLetSlotRecordLive`/`Dead`,
+    `ViewLetSlotListLive`/`Dead` and `ViewLetSlotStatementLive`/`Dead`.
   - **What stays refused** (class 1, at the hole or the `view`): a branch whose choice of arm may
     have an effect (`Branch.selector_effect`, version 1.31), which `browser-tea` evaluates at
     every render and the region at a pass of its read set; an arm that is any other markup value

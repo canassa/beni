@@ -2899,6 +2899,20 @@ that says only that each is written against an interface that has `numberText`: 
 between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
 what those versions add.
 
+**Version 1.50** (*added 2026-12-12*, additive, gated on nothing; #2975): `Tree.letReaders(v)`, for a
+value that is a root's `let` (`Root.lets`), the root's values (`Root.values`) that read it, directly
+or through a later `let` of the root, in ascending order; null where the tree does not say, which a
+lowering reads as "several". The compiler finds them with the analysis that moved the `let` into the
+root (every use of a moved `let` is in a value of the root or in another moved `let`; a value
+with no instruction of its own, such as a row's capture, counts as reading every `let`, and a hole's
+call is read through its arguments), so a
+lowering's `keeps_let` can answer from the reads that decide what it keeps (§9.4.8, *What a lowering
+keeps*); and `Tree.mayBeProgramView(r)`, false only for a root that is no program's `view` markup
+(the body past its `let`s of the function a record's `view` field names, of a record that is a call's one
+argument); and `Tree.valueShape(v)`, whether a value's expression holds an `if` or a `case`, a
+lambda, and, for a hole's call, a callee that is a top-level function of the root's own module. `inline` targets 1.50 and keeps a `let` of a root that may be a program's `view` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`), its memo nodes among them (`browser-inline.md` §8.2, amended
+2026-12-12).
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source
@@ -3070,6 +3084,21 @@ on every call, before anything reads it, is not kept: the `dom` root makes a `le
 when it reads a path whose value is not identity-safe. The test is `browser/dom/KeptLetInPlace` and
 `browser/tea/KeptLetInPlace` (a `.sanitize-lists-v3-refuses` page: the push of a kept `let` is refused),
 and `browser/dom/KeptLetRemade` (its safe twin, written in place under the sanitiser).
+
+*Amended 2026-12-12 (#2975, code reader CR39): what `inline` keeps.* `inline` said it kept no `let`
+(`keepsNoLet`) from 2026-11-14, and since 2026-11-23 it keeps a memo node: a `let` of the program's
+`view` root that several binding functions, an event's handler or a branch region read, computed into
+a slot when what it reads is written and read from the slot in every pass after. It now says so
+(`keepsSharedLet`: every `let` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`), over `Tree.letReaders`, version 1.50; a safe build checks that each memo node is
+one). The compiler's slot of a branch `view`'s `let` (`programViewLetSlots`, version 1.49), computed
+once per pass and read by every other binding entry of the pass, is kept as well; it is in no root,
+so no `keeps_let` is asked of it, and the checker reads every such slot that a lowering targeting
+1.49 can ask for as kept (`ownership-v3-kernel.md` §6.14). The tests are the `browser/inline` pairs
+`MemoNodeRecordLive`/`MemoNodeRecordDead`, `MemoNodeListLive`/`MemoNodeListDead`,
+`MemoNodeForCaptureLive`/`MemoNodeForCaptureDead`, `MemoNodeShowCaptureLive`/`MemoNodeShowCaptureDead`,
+`ViewLetSlotRecordLive`/`ViewLetSlotRecordDead`, `ViewLetSlotListLive`/`ViewLetSlotListDead` and
+`ViewLetSlotStatementLive`/`ViewLetSlotStatementDead`: each live page is refused, and each dead twin
+shows the same page in every build.
 
 **A handler read at the event** (*added 2026-11-27*, #2657). The rule above lets a runtime keep an
 event's function and call it after `update` ran; then what the function captured is read late, and the
