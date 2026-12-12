@@ -308,6 +308,11 @@ pub const Mod = struct {
     /// repeats of a run, each at its place in the run: one table for the
     /// module, cleared for each run.
     uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, u32) = .empty,
+    /// The groups of readings of one name that `Frame.fewReadings` keeps
+    /// while it thins a run: one table for the module, cleared for each run.
+    read_groups: std.AutoHashMapUnmanaged(Frame.Atom, u32) = .empty,
+    read_states: std.ArrayList(Frame.ReadGroup) = .empty,
+    read_class_states: std.ArrayList(Frame.ReadClass) = .empty,
     /// The set of atoms that `Frame.cellAtoms` keeps while it removes the
     /// repeats of a cell's state: a table of its own, so that it and
     /// `uniq_seen` do not let go of each other's.
@@ -4983,6 +4988,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.builds_fresh.deinit(gpa);
     defer m.typed_at.deinit(gpa);
     defer m.uniq_seen.deinit(gpa);
+    defer m.read_groups.deinit(gpa);
+    defer m.read_states.deinit(gpa);
+    defer m.read_class_states.deinit(gpa);
     defer m.cell_seen.deinit(gpa);
     defer m.share.deinit(gpa);
     defer m.places.deinit(gpa);

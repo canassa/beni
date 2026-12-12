@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measures this text's implementation. The
@@ -2817,6 +2817,25 @@ paths:
 - **A walk of values** (`leaves`, `leavesOwn`, `reach`) walks each value once for each set of entries
   in one walk, and copies what it found, without repeats, where it reaches the value again. The atoms of
   a value are a set and its `dup` is its own, so the copy is what a second walk would find.
+- **A join is walked once** (*added 2026-12-12*, #2965; `join_memo`, `joinKeeps`). A join below the
+  value a walk of values started at is walked once in the frame for each set of entries and each
+  context of the write in judgement, and copied where a later walk reaches it: it never changes once
+  it is made (the runs of the roots it holds are made with them), and the one fact
+  of the walk it is read in that its atoms depend on is the context of the write in judgement, which
+  selects the arms walked (`armLive`), and which is in the key. It is not kept where the write has a
+  set of paths (`judge_set`), inside a check (`quiet_n`, whose walk tags no atom with an arm, §9),
+  past the budget, or where the walk met a function value or a value of no claim (`leaf_wide`: what
+  such a value holds can grow while the walk runs). What it keeps is the copy that the walk kept and
+  counted (`leafKeep`), and each later copy of it is counted.
+  *A chain of value-giving `if`s (`e₂ = if c then List.push e₁ 1 else e₁`) walked, at each line,
+  each join before it again: each value is a join of the line before.*
+- **The later reads of a write walk each value once** (*added 2026-12-12*, #2965; `reach_no`). While
+  the later reads of one write are judged (`finishDemands`), a value that a walk of `reach` found to
+  reach none of the write's atoms is passed over by the walks of the reads after it: the write, its
+  time, its context and `reach_later` are the same for each, and `reach` reads nothing else, as a
+  value met again within one walk is passed over already (`reach_seen`). A walk that found an atom
+  keeps nothing, and a check keeps nothing (§9). *In the chain above, each later line's read walked
+  every join of the chain again for each write before it: n³ steps.*
 - **A run keeps each name of a cell once** (*added 2026-12-11*, #2962; `uniqueTail`, `nameCovers`).
   Two atoms of a run that differ only in the times at which their names became old (`Atom.dead`, and
   `Atom.ren` while a probe is judged) are one atom for every test but `isOld`, which reads each as a
@@ -2836,6 +2855,39 @@ paths:
   answer it as it was in another held each cell once for each later write that made its name old
   (`r₂ = Maybe.withDefault (Maybe.map k (bump r₁ _)) r₁`, §6 rule 7, *A callee's arms*): the n-th
   line's value held about n²/2 atoms, and 120 lines took 4 s (`test-perf`).*
+- **A run keeps few readings of a name** (*added 2026-12-12*, #2965; `fewReadings`, `ReadGroup`,
+  `ReadClass`). Atoms that differ only in the roots they were read through (`via`, `via_path`,
+  `via_e`, `via2`, `via2_e`) and in the times their names became old are **readings** of one name. In a
+  chain of value-giving `if`s that each write the value in one arm and answer it as it was in the
+  other (`e₂ = if c then List.push e₁ 1 else e₁`, or a record update), the n-th line's value reached
+  each older name through each later version on some way, and its runs held a reading for each pair
+  of them: about n³/3 atoms, and the budget refused a safe module of 40 such lines (20 of records).
+  The roots are read by the duplicate tests alone (§4.4: `viaApart`, and `runsShare`, which answers
+  as the test in pairs), and each asks whether some atom of one run is one cell with an atom `y` of
+  another: a reading is apart from `y` only where `y` was read through the reading's own `via`, or
+  through its own `via2` at another entry, and `y` has one of each. So a run of 32 atoms or more that a
+  join, a version or a call's answer gathers (`uniqueThin`: where one name comes in by many ways)
+  keeps, of the readings of a name:
+  - where no pair of roots meets each reading at one of its two roots, a few **witnesses**: the first
+    reading and, for each of its two roots, one or two readings that no pair meeting the first one at
+    that root meets too (`ReadCase`). Whatever `y` is, one witness is not apart from it, as one
+    reading of the name was not;
+  - else, of the readings read last through one part of one root (one `via2` and `via2_e`, a
+    `ReadClass`, each apart from the same atoms by that root), the first and one whose `via` is
+    another root (or the first alone where it was read through no root): `y` has one `via`, so one
+    of the two is apart from `y` by its `via` only where every reading of the class is (of the first
+    four classes of a name; a reading of another class is kept);
+  - the readings that no other covers in time (`nameCovers`, as above), which the tests that read
+    times (`isOld`, `runReaches`) read, and which read no root;
+  - one reading of the highest ground (`ownGround`, the line's ground, §5.2), one old name (§9's
+    check of a version's old names), and three readings at least where the name had three: a run
+    never goes below three atoms where it had more, so the one reader that counts the atoms of an
+    entry (`cellResult`, a handle of one atom) reads it as before.
+
+  Every test over the run gives the answer the whole run gives, and only the work changes; a name with
+  more than eight readings that no other covers in time keeps every reading. With the two rules above
+  (*A join is walked once*, *The later reads of a write walk each value once*), *the chain of 40 lists
+  checks in … ms and is accepted, of 160 in … ms; of 40 records in … ms (`test-perf`).*
 - **A call reads each location of an operand once for all the locations that it writes**
   (`Frame.otherLeaves`; #2567). Each write of a call is tested against each other location of each
   operand (§5, test 2), and the test read that location's atoms again for each write: a callee that
@@ -4186,8 +4238,12 @@ contents of a cell are locations, and that a call can change what a location of 
    tracked root (`readCapsNow`): a read of its own, of the whole capture as the judgment reads a
    closure's captures, at the read's time and context. The read through the closure at the
    judgment stays (the pessimistic side). A capture not bound at the read (`later`) is read at the
-   judgment only: no run of the closure comes before lowering binds it. A value nested deeper
-   than the walk follows (`caps_depth_max`) gives the walk up (§3.3): no read is dropped. These
+   judgment only: no run of the closure comes before lowering binds it. The walk reads each value
+   once, at no depth bound (*amended 2026-12-12*, #2965): what it does at a value is the same wherever
+   it meets it. Before, a value nested deeper than 64 gave the walk up (§3.3), and a chain of 65
+   `if`s that each store into a cell in one arm (`if k > i then Ref.set r [ i ] else ⊤`), whose
+   version after the chain is a join as deep as the chain, refused a safe module (blind round GG,
+   `ifStoreChainSlow`). These
    reads are reads like any other: the contract says that the body reads each part of a parameter
    they reach, so a helper that runs such a closure over its parameter's cell and then stores into
    the cell reads the contents at its entry (`π1◆`), and its caller judges a write made before the
