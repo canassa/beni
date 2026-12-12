@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 49 },
+    .targets = .{ .major = 1, .minor = 50 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -243,10 +243,12 @@ pub const lowering: m.Lowering = .{
     .root = root,
     .groups = true,
     // A `let` of a root is a `const` of each binding function that reads it,
-    // made again whenever that function runs (`bindLets`, D-d); one that two
-    // functions would read is refused (`letsOnce`). No `let` is kept from one
-    // pass to the next (`boundary.md` §9.4.8, *What a lowering keeps*).
-    .keeps_let = m.keepsNoLet,
+    // made again whenever that function runs (`bindLets`, D-d), except a
+    // memo node of the program's `view`, kept in a slot from one pass to the
+    // next (`memos`): every `let` that may be one is said to be kept
+    // (`keepsSharedLet`; `boundary.md` §9.4.8, *What a lowering keeps*,
+    // amended 2026-12-12).
+    .keeps_let = keepsSharedLet,
     // A handler of an element of a `view`'s own markup, reached through
     // elements alone, is read at the event (`readsHandlerAtEvent`).
     .reads_handler_at_event = readsHandlerAtEvent,
@@ -361,6 +363,74 @@ fn evaluatesHoleOnce(tree: *const m.Tree, index: m.Root.Index, node: m.Node.Inde
     const r = tree.root(index);
     if (r.kind != .expression or r.lets.len != 0) return false;
     return holeReached(tree, r.node, node);
+}
+
+/// `Lowering.keeps_let` (`boundary.md` §9.4.8, *What a lowering keeps*,
+/// amended 2026-12-12): whether `let` `k` of root `index` may be a memo
+/// node (`memos`), kept in a slot of the mount from the pass that computed
+/// it to every later one. A memo node is read by several binding functions,
+/// directly or through another `let`, or by an event's handler (or a
+/// helper's argument the event is in), or by a branch region: so a `let`
+/// whose readers (`Tree.letReaders`) are all values of one plain write
+/// (`plainSite`) is written by one function in one context and is none;
+/// and only the program's own `view` root (`Tree.mayBeProgramView`) has
+/// memo nodes. Every other `let` is said to be kept. A safe build checks
+/// each memo node against this (`memos`).
+fn keepsSharedLet(tree: *const m.Tree, index: m.Root.Index, k: u32) bool {
+    const r = tree.root(index);
+    if (k >= r.lets.len) return true;
+    // Only the program's own `view` root has memo nodes (`memoOf`): every
+    // other root's `let`s are `const`s of the functions that read them.
+    if (!tree.mayBeProgramView(index)) return false;
+    if (r.kind != .expression) return true;
+    const readers = tree.letReaders(r.lets.at(k)) orelse return true;
+    if (readers.len == 0) return true;
+    // Every reader is a value of one plain write.
+    const site = plainSite(tree, r.node, readers[0]) orelse return true;
+    for (readers[1..]) |v| if (plainSite(tree, r.node, v) != site) return true;
+    return false;
+}
+
+/// The one write of the page that reads value `v`, in the context of the
+/// root's own markup, when no event, region or helper's markup reads it:
+/// a dynamic attribute (its item), a text hole, an `html` hole that holds
+/// no branch and no lambda (a value written whole, never a region), or a
+/// hole's call of another module's function (a piece or a value, never a
+/// context of the page), whose callee and arguments are read by that one
+/// write — of
+/// a node `n` reaches through elements and fragments alone. Null: none.
+fn plainSite(tree: *const m.Tree, n: m.Node.Index, v: m.Value.Index) ?u64 {
+    switch (tree.kind(n)) {
+        .element => {
+            const e = tree.element(n);
+            for (tree.itemsOf(e.items), 0..) |it, i| {
+                if (it.kind == .attribute and it.value.kind == .dynamic and it.value.dynamic == v) return (@as(u64, 1) << 32) | @as(u64, e.items.start + i);
+            }
+            for (tree.childrenOf(e.children)) |c| if (plainSite(tree, c, v)) |site| return site;
+            return null;
+        },
+        .fragment => {
+            for (tree.childrenOf(tree.fragment(n).children)) |c| if (plainSite(tree, c, v)) |site| return site;
+            return null;
+        },
+        .hole => {
+            const h = tree.hole(n);
+            const site: u64 = @backingInt(n);
+            if (h.call) |call| {
+                if (tree.valueShape(h.value).own_call) return null;
+                if (call.callee == v) return site;
+                for (0..call.args.len) |i| if (call.args.at(@intCast(i)) == v) return site;
+                return null;
+            }
+            if (h.value != v) return null;
+            return switch (h.kind) {
+                .text_string, .text_number, .text_char, .text_bool => site,
+                .html, .maybe_html, .list_html => if (!tree.valueShape(v).branch and !tree.valueShape(v).lambda) site else null,
+                _ => null,
+            };
+        },
+        else => return null,
+    }
 }
 
 /// Whether hole `hole` is a child that `n` reaches through elements and
@@ -6902,6 +6972,8 @@ const Page = struct {
         for (mask, 0..) |is, k| if (is) {
             const facts = cx.programLet(r, @intCast(k));
             if (facts.group == std.math.maxInt(u32)) return limit(cx, pg.tree.root(r).node, "the write-set pass gave no read set for a `let` of this `view` that several binding functions read, and `browser-inline` computes such a `let` again when what it reads is written");
+            // `keeps_let` says so of it: the checker reads it as kept.
+            if (std.debug.runtime_safety) std.debug.assert(keepsSharedLet(pg.tree, r, @intCast(k)));
             const slot = try cx.fresh("memo");
             try js.let(pg.body, slot, null);
             pg.memo[k] = slot;

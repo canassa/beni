@@ -159,7 +159,12 @@ const std = @import("std");
 /// they merged in after this branch's 1.43–1.46 (1.49 in the merge of
 /// 2026-12-12); the amendments of `browser-inline.md` name them by master's
 /// numbers.
-pub const version: Version = .{ .major = 1, .minor = 49 };
+/// Version 1.50 adds `Tree.letReaders`: per `let` of a root, the root's
+/// values that read it, directly or through a later `let`, so a lowering's
+/// `keeps_let` answers from the reads that decide what it keeps
+/// (`boundary.md` §9.4.6, §9.4.8, *What a lowering keeps*, amended
+/// 2026-12-12).
+pub const version: Version = .{ .major = 1, .minor = 50 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -988,6 +993,46 @@ pub const Tree = struct {
     /// read — a local read through its fields and nothing more — and 0
     /// otherwise. Empty: none is known to be.
     value_paths: []const u32 = &.{},
+    /// 1.50: per value that is a root's `let` (`Root.lets`), a range of
+    /// `let_reader_values`: the values of the root (`Root.values`) that
+    /// read it, directly or through a later `let` of the root, ascending.
+    /// Shorter than the values: unknown (`letReaders` answers null).
+    let_readers: []const Range = &.{},
+    let_reader_values: []const Value.Index = &.{},
+    /// 1.50: per root, whether it may be the markup of a program's `view`:
+    /// the body past its `let`s of the function a record's `view` field
+    /// names, of a record that is a call's one argument (a document's
+    /// `body`, a `let` that names it). False: it is none. Shorter than the
+    /// roots: unknown (`mayBeProgramView` answers true).
+    program_views: []const bool = &.{},
+    /// 1.50: per value of a root, what its expression holds (`ValueShape`).
+    /// Shorter than the values: unknown (`valueShape` answers the worst).
+    value_shapes: []const ValueShape = &.{},
+
+    /// What value `v`'s expression holds (`value_shapes`); where the
+    /// tree does not say, every flag set.
+    pub fn valueShape(t: *const Tree, v: Value.Index) ValueShape {
+        const at = @backingInt(v);
+        if (at >= t.value_shapes.len) return .{ .branch = true, .lambda = true, .own_call = true };
+        return t.value_shapes[at];
+    }
+
+    /// Whether root `r` may be the markup of a program's `view`
+    /// (`program_views`); true where the tree does not say.
+    pub fn mayBeProgramView(t: *const Tree, r: Root.Index) bool {
+        const at = @backingInt(r);
+        return at >= t.program_views.len or t.program_views[at];
+    }
+
+    /// The values of its root that read `let` value `v`, directly or
+    /// through a later `let` (`let_readers`); null where the tree does not
+    /// say, which a lowering reads as read by several.
+    pub fn letReaders(t: *const Tree, v: Value.Index) ?[]const Value.Index {
+        const at = @backingInt(v);
+        if (at >= t.let_readers.len) return null;
+        const r = t.let_readers[at];
+        return t.let_reader_values[r.start..][0..r.len];
+    }
 
     /// The position in its root's `reads` of the path value `v` is
     /// exactly, if it is one (`value_paths`).
@@ -1404,6 +1449,19 @@ pub const Value = struct {
 };
 
 pub const Range = struct { start: u32, len: u32 };
+
+/// 1.50: what a value's expression holds, as far as a lowering's choice of
+/// what to keep cares (`Tree.valueShape`, `boundary.md` §9.4.8).
+pub const ValueShape = packed struct(u8) {
+    /// An `if` or a `case` anywhere in it.
+    branch: bool = false,
+    /// A lambda anywhere in it.
+    lambda: bool = false,
+    /// A hole's helper call (`Hole.call`) of a top-level function of the
+    /// root's own module, whose markup a lowering may write in place.
+    own_call: bool = false,
+    _: u5 = 0,
+};
 
 pub const Strings = struct {
     bytes: []const u8,

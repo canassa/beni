@@ -30,7 +30,7 @@ const platform_dir = "tests/platforms/reference";
 /// program hook's whole surface (browser-reference.md §3).
 const denied = .{
     .lowering_fields = .{ "parameterised_templates", "groups", "programs", "program", "piece", "placements", "places", "constructs", "arm_fields", "effects", "no_markup_values", "markup_values", "primitives", "prerenders", "keeps_let", "reads_handler_at_event", "evaluates_hole_once" },
-    .tree = .{ "pathOf", "identitySafe", "isConstant", "everyRender", "readsOf", "itemOnly", "propsOf" },
+    .tree = .{ "pathOf", "identitySafe", "isConstant", "everyRender", "readsOf", "itemOnly", "propsOf", "letReaders", "mayBeProgramView", "valueShape" },
     .context = .{
         "rowValuesApart",           "grouped",                    "bindInputs",                 "bindLet",                      "unbindInputs",
         "rootValues",               "reportTrustedTypes",         "rowTemplate",                "templatePlan",                 "templateHoles",
