@@ -1,0 +1,44 @@
+-- load
+<body>
+  <main>
+    <p>"0"</p>
+    <!---->
+    <section>
+      <p>"0"</p>
+    </section>
+    <button>"inc"</button>
+  </main>
+</body>
+-- click button
+<body>
+  <main>
+    <p>"1"</p>
+    <!---->
+    <section>
+      <p>"1"</p>
+    </section>
+    <button>"inc"</button>
+  </main>
+</body>
+-- click button
+<body>
+  <main>
+    <p>"2"</p>
+    <!---->
+    <section>
+      <p>"2"</p>
+    </section>
+    <button>"inc"</button>
+  </main>
+</body>
+-- click button
+<body>
+  <main>
+    <p>"3"</p>
+    <!---->
+    <section>
+      <p>"3"</p>
+    </section>
+    <button>"inc"</button>
+  </main>
+</body>

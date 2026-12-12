@@ -1,0 +1,46 @@
+-- load
+console.log: count: 0
+<body>
+  <main>
+    <div id="items">
+      <p>"0"</p>
+    </div>
+    <div id="m">"0"</div>
+    <button id="m-inc">"m"</button>
+    <button id="n-inc">"n"</button>
+  </main>
+</body>
+-- click #m-inc
+<body>
+  <main>
+    <div id="items">
+      <p>"0"</p>
+    </div>
+    <div id="m">"1"</div>
+    <button id="m-inc">"m"</button>
+    <button id="n-inc">"n"</button>
+  </main>
+</body>
+-- click #n-inc
+console.log: count: 1
+<body>
+  <main>
+    <div id="items">
+      <p>"1"</p>
+    </div>
+    <div id="m">"1"</div>
+    <button id="m-inc">"m"</button>
+    <button id="n-inc">"n"</button>
+  </main>
+</body>
+-- click #m-inc
+<body>
+  <main>
+    <div id="items">
+      <p>"1"</p>
+    </div>
+    <div id="m">"2"</div>
+    <button id="m-inc">"m"</button>
+    <button id="n-inc">"n"</button>
+  </main>
+</body>

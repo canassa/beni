@@ -221,15 +221,15 @@ nothing. Build the model with updates, and keep an untouched list as the same va
 
 ## Helpers on `browser-inline`
 
-A view helper's markup, and a markup `let`, constant or argument, is written where a hole shows it.
-`Html msg` is also an ordinary value, as in Elm: a hole can show markup a function returns, a
-`Maybe (Html msg)`, a `List (Html msg)`, `Html.map` or `Html.text`; a `For` row or `view` can
-return such markup. It is compiled to templates, and only values that differ are written. Another
-module's `view` can be shown at many places, with `Html.map` or as a tag (`<Card />`): each place
-is an instance, and its messages reach its own `update`. Several nodes, `<>…</>`, compile where one
-element does, but not on a page that prerenders. Still compiler limitations: a `Show`, a
-component, or a `For` with a fallback, a branch row or in a row, in markup held as a value; a markup
-`let` passed to a helper; a helper argument with an effect that several binding functions read; a
+A view helper's markup, and a markup `let`, constant or argument, is written where a hole shows it,
+and a markup `let` that code reads is a value. `Html msg` is an ordinary value, as in Elm: a hole
+can show markup a function returns, a `Maybe (Html msg)`, a `List (Html msg)`, `Html.map` or
+`Html.text`; a `For` row or `view` can return such markup. It is compiled to templates, and only
+values that differ are written. Another module's `view` can be shown at many places, with `Html.map`
+or as a tag (`<Card />`): each place is an instance, and its messages reach its own `update`.
+Several nodes, `<>…</>`, compile where one element does, but not on a page that prerenders. Still
+compiler limitations: a `Show`, a component, or a `For` with a fallback, a branch row or in a row,
+in markup held as a value; a helper argument with an effect that several binding functions read; a
 class or style list held as a value, on a page that prerenders; a constant `value` or `checked` in
 another module's markup that is not a component. Markup held in the model is an ordinary value.
 

@@ -41,7 +41,7 @@ pipeline d samples =
                 Types.Value
                     (Types.fragmentState module [ Just (Types.colorTargetState Types.Rgba8unorm) ])
             , multisample =
-                Types.Value { (Types.multisampleState) | count = Types.Value (u32 samples) }
+                Types.Value { (Types.multisampleState ⊤) | count = Types.Value (u32 samples) }
         }
     must (Gpu.Device.createRenderPipeline d descriptor)
 
@@ -57,7 +57,7 @@ target d usages =
                 d
                 (Types.textureDescriptor extent Types.Rgba8unorm (Flags.texture usages))
             )
-    must (Gpu.Texture.createView t Types.textureViewDescriptor)
+    must (Gpu.Texture.createView t (Types.textureViewDescriptor ⊤))
 
 
 pass : TextureView → Types.RenderPassDescriptor
@@ -83,7 +83,7 @@ indirect p args rp =
 
 encoded : String, Device, (CommandEncoder → Result InputError ⊤) → String
 encoded name d body =
-    name ++ ": " ++ GpuShow.checked (Encode.run d Types.commandEncoderDescriptor body) λ_ → "Ok"
+    name ++ ": " ++ GpuShow.checked (Encode.run d (Types.commandEncoderDescriptor ⊤) body) λ_ → "Ok"
 
 
 run : ⊤ → List String

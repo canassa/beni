@@ -1,0 +1,7 @@
+# Just: a = b, b unchanged.
+click #tick
+# Nothing: b = b + 100, which the page must show.
+click #toggle
+click #tick
+click #toggle
+click #tick

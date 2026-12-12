@@ -94,8 +94,9 @@ pub foreign impure resizableWords : Int → Uint32Array
 pub foreign impure note : String → ⊤
 
 
---| Every line kept since the last call, in order.
-pub foreign impure notes : ⊤ → List String
+--| Every line kept since the last call, in order: a fresh array (its
+--| sibling's `splice(0)`), which nothing else holds.
+pub foreign impure notes : ⊤ → fresh List String
 
 
 --| Keep a buffer for `kept`, past the callback that made it.

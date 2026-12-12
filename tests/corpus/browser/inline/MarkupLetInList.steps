@@ -1,0 +1,8 @@
+# The badge at the end of the list: its listener goes through the dispatcher.
+click #shapes>button
+# The overlay: two instances of the one badge value, both showing the count.
+click #toggle
+click #shapes>button:nth-child(2)
+# The overlay goes; the last badge is written back in its place.
+click #toggle
+click #shapes>button

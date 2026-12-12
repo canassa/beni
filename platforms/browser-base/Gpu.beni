@@ -7,8 +7,8 @@
 --!
 --!     start : ⊤ → Result Gpu.Error.InitError Gpu.Handle.Device
 --!     start ⊤ =
---!         adapter = (Gpu.requestAdapter Gpu.Types.adapterOptions)?
---!         Gpu.Adapter.requestDevice adapter Gpu.Types.deviceDescriptor
+--!         adapter = (Gpu.requestAdapter (Gpu.Types.adapterOptions ⊤))?
+--!         Gpu.Adapter.requestDevice adapter (Gpu.Types.deviceDescriptor ⊤)
 --!
 --! The browser's main thread only, for now (§2).
 

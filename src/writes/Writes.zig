@@ -991,6 +991,9 @@ spread_seen: bool = false,
 /// instruction`: what `eval` writes as a copy into the old object.
 route_sites: std.AutoHashMapUnmanaged(u64, RouteSite) = .empty,
 route_rows: []const RouteRow = &.{},
+/// `carriedFunctions`: per constructor and field, the functions the program
+/// puts there, or null (write-sets.md §4.2, amended 2026-12-11).
+carried: std.AutoHashMapUnmanaged(u64, ?[]const u32) = .empty,
 
 /// `Maybe` and `Basics` constructors the rows build.
 ctor_just: u32 = none,
@@ -1087,6 +1090,7 @@ pub fn deinit(a: *Writes) void {
     a.view_args.deinit(gpa);
     a.map_ctor_acc.deinit(gpa);
     a.route_sites.deinit(gpa);
+    a.carried.deinit(gpa);
     a.view_arms.deinit(gpa);
     a.active.deinit(gpa);
     a.split_ctors.deinit(gpa);
@@ -3489,8 +3493,38 @@ fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Ins
         (a.in.packages[m] != .core or std.mem.eql(u8, a.in.module_names[m], "Duration")))
         return a.direct(m, d, args, g);
     if (a.ctx.mode == .view and a.isOwn(m)) return a.direct(m, d, args, g);
+    // A function of the program handed a command — `updateWith toModel
+    // toMsg ( sub, cmd )`, which maps `cmd` — is walked with its arguments,
+    // as `update` is: its summary, made before any call, holds the command
+    // it builds from a parameter as `Fresh`, which the command reader cannot
+    // read (write-sets.md, amended 2026-12-11).
+    // A recursive call of one walked so keeps the summary, whose fixpoint
+    // holds the command it is handed (`direct` would make it `Fresh`).
+    if (a.in.effects != null and a.isOwn(m) and std.mem.indexOfScalar(u64, a.active.items, directKey(m, d)) == null) {
+        for (args) |x| if (a.holdsCommand(x, 4)) return a.direct(m, d, args, g);
+    }
     const s = try a.summary(m, d);
     return a.instantiate(s, a.fnId(m, d), args, g);
+}
+
+/// Whether term `t` is a command, or holds one in a tuple's component or
+/// an alternative, `depth` levels down at most.
+fn holdsCommand(a: *Writes, t: u32, depth: u32) bool {
+    if (depth == 0) return false;
+    // An effect term is a tuple headed by its marker (`effectTerm`), so it
+    // is asked first; any other tuple's components are its words `1 ..
+    // termLen` (word 0 is the tag), the first included: `( cmd, model )`
+    // holds a command.
+    if (a.effectParts(t, .cmd) != null) return true;
+    return switch (a.termTag(t)) {
+        .tup => for (1..a.termLen(t)) |i| {
+            if (a.holdsCommand(a.termWord(t, @intCast(i)), depth - 1)) break true;
+        } else false,
+        .alt => for (0..a.altLen(t)) |i| {
+            if (a.holdsCommand(a.altItem(t, @intCast(i)).term, depth - 1)) break true;
+        } else false,
+        else => false,
+    };
 }
 
 /// Opaque impure host results vary independently of model writes.
@@ -3538,10 +3572,24 @@ fn apply(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
             return a.mkAlt(a.termWord(fun, 1), a.termWord(fun, 2) == 1, a.termWord(fun, 3), items.items);
         },
         .same => {
-            const r = a.rootOf(a.termWord(fun, 1));
+            const p = a.termWord(fun, 1);
+            const r = a.rootOf(p);
             if (a.pathKind(r) == .pi) {
                 if (a.command_probe) |probe| probe.suspends = true;
                 return a.mkApp(fun, args);
+            }
+            // A function the message carries, in field `i` of constructor
+            // `C`: each function the program puts there, applied, one
+            // alternative each (write-sets.md §4.2, amended 2026-12-11).
+            if (a.pathKind(r) == .mu and a.pathKind(p) == .ctor) {
+                if (try a.carriedFunctions(a.pathA(p), a.pathB(p))) |funs| {
+                    if (a.ctx.mode == .key) try a.noteMu(fun);
+                    var items: std.ArrayList(AltItem) = .empty;
+                    defer items.deinit(a.gpa);
+                    for (funs) |x| try items.append(a.gpa, .{ .gamma = 0, .term = try a.apply(x, args, g) });
+                    if (items.items.len == 1) return items.items[0].term;
+                    return a.mkAlt(none, false, none, items.items);
+                }
             }
         },
         else => {},
@@ -3551,6 +3599,87 @@ fn apply(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
     all[0] = fun;
     @memcpy(all[1..], args);
     return a.freshCall(all);
+}
+
+/// The functions the program puts in field `field` of constructor `c`, each
+/// a `Fun` closed over nothing — what it closes over is `Fresh` of nothing
+/// where its body reads it — or null when the program puts there anything
+/// else, or uses `c` other than applied to all its fields
+/// (write-sets.md §4.2, amended 2026-12-11). Every place a value of `c` is
+/// made is in the program's own modules, since only they can name `c`;
+/// none is if `c` is not the program's.
+fn carriedFunctions(a: *Writes, c: u32, field: u32) Error!?[]const u32 {
+    const key = (@as(u64, c) << 32) | field;
+    if (a.carried.get(key)) |known| return known;
+    const found = try a.findCarried(c, field);
+    try a.carried.put(a.gpa, key, found);
+    return found;
+}
+
+fn findCarried(a: *Writes, c: u32, field: u32) Error!?[]const u32 {
+    if (!a.isOwn(a.ctor_module[c]) or field >= a.ctorArity(c)) return null;
+    var out: std.ArrayList(u32) = .empty;
+    defer out.deinit(a.gpa);
+    const n = a.in.graph.count();
+    for (0..n) |mi| {
+        const m: u32 = @intCast(mi);
+        if (!a.isOwn(m)) continue;
+        const b = a.bir(m);
+        const tags = b.insts.items(.tag);
+        // Every naming of `c` must be the callee of a call of all its
+        // fields: one handed on as a function, a constructor of a value
+        // nothing here sees.
+        var named: usize = 0;
+        var applied: usize = 0;
+        // A pattern names its constructor too, and makes no value.
+        var patterns: usize = 0;
+        for (tags, 0..) |tag, ii| {
+            const inst: Inst.Index = @fromBackingInt(@intCast(ii));
+            switch (tag) {
+                .ctor, .ext_ctor => if (a.ctorTarget(m, inst) == c) {
+                    named += 1;
+                },
+                .pat_ctor => if (a.ctorTarget(m, @fromBackingInt(b.instData(inst).lhs)) == c) {
+                    patterns += 1;
+                },
+                .call => {
+                    const data = b.instData(inst);
+                    const callee: Inst.Index = @fromBackingInt(data.lhs);
+                    if (a.ctorTarget(m, callee) != c) continue;
+                    const args = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index);
+                    if (args.len != a.ctorArity(c)) return null;
+                    applied += 1;
+                    const arg = args[field];
+                    switch (b.instTag(arg)) {
+                        .lambda => {
+                            const d = a.declAt(m, arg) orelse return null;
+                            try out.append(a.gpa, try a.mkFun(.lambda, m, d, arg.int(), &.{}));
+                        },
+                        .top, .ext_value => {
+                            const t = a.valueTarget(m, arg) orelse return null;
+                            const decl = a.bir(t.m).decls[t.d];
+                            if (decl.params == 0 or (decl.kind != .value and decl.kind != .foreign_value)) return null;
+                            try out.append(a.gpa, try a.mkFun(.top, t.m, t.d, none, &.{}));
+                        },
+                        else => return null,
+                    }
+                },
+                else => {},
+            }
+        }
+        if (named != applied + patterns) return null;
+    }
+    if (out.items.len == 0) return null;
+    return try a.arena().dupe(u32, out.items);
+}
+
+/// The declaration of module `m` whose instructions hold `inst`.
+fn declAt(a: *const Writes, m: u32, inst: Inst.Index) ?u32 {
+    const b = a.bir(m);
+    for (b.decls, 0..) |d, i| {
+        if (inst.int() >= d.inst_start.int() and inst.int() < d.inst_end.int()) return @intCast(i);
+    }
+    return null;
 }
 
 fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
@@ -3871,6 +4000,15 @@ fn substGamma(a: *Writes, sub: *const Subst, g: u32) Error!?u32 {
                         const is = a.termWord(v, 1) == f.val;
                         if ((f.kind == .pos) != is) return null;
                     },
+                    // An argument chosen by control flow (write-sets.md
+                    // §4.2, amended 2026-12-11): decided by the alternatives
+                    // the context leaves when each is a `Con`, or replaced by
+                    // the facts of the one alternative that satisfies it.
+                    .alt => switch (try a.altFact(v, f.val, f.kind == .pos, sub.g)) {
+                        .false_ => return null,
+                        .true_, .unknown => {},
+                        .implied => |h| for (0..a.gammaLen(h)) |j| try facts.append(a.gpa, a.gammaFact(h, j)),
+                    },
                     else => {},
                 }
             },
@@ -3878,6 +4016,35 @@ fn substGamma(a: *Writes, sub: *const Subst, g: u32) Error!?u32 {
         }
     }
     return a.gammaAdd(0, facts.items);
+}
+
+/// What the alternatives of `v`, an `Alt`, that context `g` does not
+/// contradict say of the fact "the tag of `v` is `c`" (`pos`) or "is not
+/// `c`" (write-sets.md §4.2, amended 2026-12-11). When each is a `Con`:
+/// false when none satisfies it, true when every one does, and, when one
+/// alone does, the facts of that alternative, which hold whenever the fact
+/// does.
+const AltFact = union(enum) { false_, true_, implied: u32, unknown };
+
+fn altFact(a: *Writes, v: u32, c: u32, pos: bool, g: u32) Allocator.Error!AltFact {
+    var left: u32 = 0;
+    var satisfied: u32 = 0;
+    var last: u32 = 0;
+    for (0..a.altLen(v)) |i| {
+        const it = a.altItem(v, @intCast(i));
+        if ((try a.gammaJoin(g, it.gamma)) == null) continue;
+        if (a.termTag(it.term) != .con) return .unknown;
+        left += 1;
+        if ((a.termWord(it.term, 1) == c) == pos) {
+            satisfied += 1;
+            last = it.gamma;
+        }
+    }
+    if (left == 0) return .unknown;
+    if (satisfied == 0) return .false_;
+    if (satisfied == left) return .true_;
+    if (satisfied == 1) return .{ .implied = last };
+    return .unknown;
 }
 
 fn subst(a: *Writes, sub: *const Subst, t: u32) Error!u32 {
@@ -3998,7 +4165,15 @@ fn substNode(a: *Writes, sub: *const Subst, t: u32) Error!u32 {
                 const g2 = (try a.substGamma(sub, it.gamma)) orelse continue;
                 const joined = (try a.gammaJoin(sub.g, g2)) orelse continue;
                 if (a.ctx.mode == .key) try a.noteSplitGamma(g2, sub.g);
-                const sub2: Subst = .{ .id = sub.id, .fn_id = sub.fn_id, .args = sub.args, .g = joined };
+                // A narrower context is a substitution of its own: what is
+                // substituted under it depends on it (`altFact`, `apply`),
+                // and the memo is keyed by the substitution's id alone
+                // (write-sets.md §4.2, amended 2026-12-11).
+                var sub2: Subst = .{ .id = sub.id, .fn_id = sub.fn_id, .args = sub.args, .g = joined };
+                if (joined != sub.g) {
+                    sub2.id = a.next_inst_id;
+                    a.next_inst_id += 1;
+                }
                 try items.append(a.gpa, .{ .gamma = g2, .term = try a.subst(&sub2, it.term) });
             }
             return a.mkAlt(s2, a.termWord(t, 2) == 1, reads2, items.items);

@@ -123,7 +123,7 @@ module Browser.Image
     Settings
   value bitmap : Input, Maybe Crop, BitmapOptions → Result Error Bitmap  -- suspends
   value bitmapFromBytes : Source, String, Maybe Crop, BitmapOptions → Result Error Bitmap  -- suspends
-  value bitmapOptions : BitmapOptions
+  value bitmapOptions : ⊤ → BitmapOptions
   value byId : String → Result Error Element  -- impure
   value close : Bitmap → ⊤  -- impure
   value data : Int, Int, Settings → Result Error Data  -- impure
@@ -131,7 +131,7 @@ module Browser.Image
   value decodeElement : Element → Result Error ⊤  -- suspends
   value load : String, CrossOrigin → Result Error Element  -- suspends
   value pixels : Data → Result Error View  -- impure
-  value settings : Settings
+  value settings : ⊤ → Settings
 module Browser.Source
   alias Info
     Info
@@ -181,7 +181,7 @@ module Browser.Video
   value close : Frame → ⊤  -- impure
   value closed : Frame → Bool  -- impure
   value frame : Input, FrameOptions → Result Error Frame  -- impure
-  value frameOptions : FrameOptions
+  value frameOptions : ⊤ → FrameOptions
   value info : Frame → { closed : Bool, codedHeight : Int, codedWidth : Int, displayHeight : Int, displayWidth : Int, duration : Maybe Int, flip : Bool, rotation : Float, timestamp : Int }  -- impure
 module Browser.Worker
   type CallError a
@@ -1811,7 +1811,7 @@ module Gpu.Types
   type VertexStepMode
     Vertex
     Instance
-  value adapterOptions : AdapterOptions
+  value adapterOptions : ⊤ → AdapterOptions
   value addressModeFromString : String → Maybe AddressMode
   value addressModeToString : AddressMode → String
   value autoLayoutModeFromString : String → Maybe AutoLayoutMode
@@ -1820,14 +1820,14 @@ module Gpu.Types
   value bindGroupEntry : U32, BindingResource → BindGroupEntry
   value bindGroupLayoutDescriptor : List BindGroupLayoutEntry → BindGroupLayoutDescriptor
   value bindGroupLayoutEntry : U32, ShaderStages → BindGroupLayoutEntry
-  value blendComponent : BlendComponent
+  value blendComponent : ⊤ → BlendComponent
   value blendFactorFromString : String → Maybe BlendFactor
   value blendFactorToString : BlendFactor → String
   value blendOperationFromString : String → Maybe BlendOperation
   value blendOperationToString : BlendOperation → String
   value blendState : BlendComponent, BlendComponent → BlendState
   value bufferBinding : Buffer → BufferBinding
-  value bufferBindingLayout : BufferBindingLayout
+  value bufferBindingLayout : ⊤ → BufferBindingLayout
   value bufferBindingTypeFromString : String → Maybe BufferBindingType
   value bufferBindingTypeToString : BufferBindingType → String
   value bufferDescriptor : Size64, BufferUsages → BufferDescriptor
@@ -1836,20 +1836,20 @@ module Gpu.Types
   value canvasAlphaModeFromString : String → Maybe CanvasAlphaMode
   value canvasAlphaModeToString : CanvasAlphaMode → String
   value canvasConfiguration : Device, TextureFormat → CanvasConfiguration
-  value canvasToneMapping : CanvasToneMapping
+  value canvasToneMapping : ⊤ → CanvasToneMapping
   value canvasToneMappingModeFromString : String → Maybe CanvasToneMappingMode
   value canvasToneMappingModeToString : CanvasToneMappingMode → String
   value colorDict : FiniteF64, FiniteF64, FiniteF64, FiniteF64 → ColorDict
   value colorList : List FiniteF64 → Maybe ColorList
   value colorListValues : ColorList → List FiniteF64
   value colorTargetState : TextureFormat → ColorTargetState
-  value commandBufferDescriptor : CommandBufferDescriptor
-  value commandEncoderDescriptor : CommandEncoderDescriptor
+  value commandBufferDescriptor : ⊤ → CommandBufferDescriptor
+  value commandEncoderDescriptor : ⊤ → CommandEncoderDescriptor
   value compareFunctionFromString : String → Maybe CompareFunction
   value compareFunctionToString : CompareFunction → String
   value compilationMessageTypeFromString : String → Maybe CompilationMessageType
   value compilationMessageTypeToString : CompilationMessageType → String
-  value computePassDescriptor : ComputePassDescriptor
+  value computePassDescriptor : ⊤ → ComputePassDescriptor
   value computePassTimestampWrites : QuerySet → ComputePassTimestampWrites
   value computePipelineDescriptor : PipelineLayoutMode, ProgrammableStage → ComputePipelineDescriptor
   value copyExternalImageDestInfo : Texture → CopyExternalImageDestInfo
@@ -1857,7 +1857,7 @@ module Gpu.Types
   value cullModeFromString : String → Maybe CullMode
   value cullModeToString : CullMode → String
   value depthStencilState : TextureFormat → DepthStencilState
-  value deviceDescriptor : DeviceDescriptor
+  value deviceDescriptor : ⊤ → DeviceDescriptor
   value deviceLostReasonFromString : String → Maybe DeviceLostReason
   value deviceLostReasonToString : DeviceLostReason → String
   value errorFilterFromString : String → Maybe ErrorFilter
@@ -1865,7 +1865,7 @@ module Gpu.Types
   value extent3DDict : U32 → Extent3DDict
   value extent3DList : List U32 → Maybe Extent3DList
   value extent3DListValues : Extent3DList → List U32
-  value externalTextureBindingLayout : ExternalTextureBindingLayout
+  value externalTextureBindingLayout : ⊤ → ExternalTextureBindingLayout
   value externalTextureDescriptor : ExternalTextureSource → ExternalTextureDescriptor
   value featureNameFromString : String → Maybe FeatureName
   value featureNameToString : FeatureName → String
@@ -1880,12 +1880,12 @@ module Gpu.Types
   value loadOpToString : LoadOp → String
   value mipmapFilterModeFromString : String → Maybe MipmapFilterMode
   value mipmapFilterModeToString : MipmapFilterMode → String
-  value multisampleState : MultisampleState
-  value objectDescriptorBase : ObjectDescriptorBase
-  value origin2DDict : Origin2DDict
+  value multisampleState : ⊤ → MultisampleState
+  value objectDescriptorBase : ⊤ → ObjectDescriptorBase
+  value origin2DDict : ⊤ → Origin2DDict
   value origin2DList : List U32 → Maybe Origin2DList
   value origin2DListValues : Origin2DList → List U32
-  value origin3DDict : Origin3DDict
+  value origin3DDict : ⊤ → Origin3DDict
   value origin3DList : List U32 → Maybe Origin3DList
   value origin3DListValues : Origin3DList → List U32
   value pipelineDescriptorBase : PipelineLayoutMode → PipelineDescriptorBase
@@ -1896,15 +1896,15 @@ module Gpu.Types
   value powerPreferenceToString : PowerPreference → String
   value predefinedColorSpaceFromString : String → Maybe PredefinedColorSpace
   value predefinedColorSpaceToString : PredefinedColorSpace → String
-  value primitiveState : PrimitiveState
+  value primitiveState : ⊤ → PrimitiveState
   value primitiveTopologyFromString : String → Maybe PrimitiveTopology
   value primitiveTopologyToString : PrimitiveTopology → String
   value programmableStage : Shader → ProgrammableStage
   value querySetDescriptor : QueryType, U32 → QuerySetDescriptor
   value queryTypeFromString : String → Maybe QueryType
   value queryTypeToString : QueryType → String
-  value queueDescriptor : QueueDescriptor
-  value renderBundleDescriptor : RenderBundleDescriptor
+  value queueDescriptor : ⊤ → QueueDescriptor
+  value renderBundleDescriptor : ⊤ → RenderBundleDescriptor
   value renderBundleEncoderDescriptor : List (Maybe TextureFormat) → RenderBundleEncoderDescriptor
   value renderPassColorAttachment : AttachmentView, LoadOp, StoreOp → RenderPassColorAttachment
   value renderPassDepthStencilAttachment : AttachmentView → RenderPassDepthStencilAttachment
@@ -1912,13 +1912,13 @@ module Gpu.Types
   value renderPassLayout : List (Maybe TextureFormat) → RenderPassLayout
   value renderPassTimestampWrites : QuerySet → RenderPassTimestampWrites
   value renderPipelineDescriptor : PipelineLayoutMode, VertexState → RenderPipelineDescriptor
-  value samplerBindingLayout : SamplerBindingLayout
+  value samplerBindingLayout : ⊤ → SamplerBindingLayout
   value samplerBindingTypeFromString : String → Maybe SamplerBindingType
   value samplerBindingTypeToString : SamplerBindingType → String
-  value samplerDescriptor : SamplerDescriptor
+  value samplerDescriptor : ⊤ → SamplerDescriptor
   value shaderModuleCompilationHint : String → ShaderModuleCompilationHint
   value shaderModuleDescriptor : String → ShaderModuleDescriptor
-  value stencilFaceState : StencilFaceState
+  value stencilFaceState : ⊤ → StencilFaceState
   value stencilOperationFromString : String → Maybe StencilOperation
   value stencilOperationToString : StencilOperation → String
   value storageTextureAccessFromString : String → Maybe StorageTextureAccess
@@ -1927,11 +1927,11 @@ module Gpu.Types
   value storeOpFromString : String → Maybe StoreOp
   value storeOpToString : StoreOp → String
   value texelCopyBufferInfo : Buffer → TexelCopyBufferInfo
-  value texelCopyBufferLayout : TexelCopyBufferLayout
+  value texelCopyBufferLayout : ⊤ → TexelCopyBufferLayout
   value texelCopyTextureInfo : Texture → TexelCopyTextureInfo
   value textureAspectFromString : String → Maybe TextureAspect
   value textureAspectToString : TextureAspect → String
-  value textureBindingLayout : TextureBindingLayout
+  value textureBindingLayout : ⊤ → TextureBindingLayout
   value textureDescriptor : Extent3D, TextureFormat, TextureUsages → TextureDescriptor
   value textureDimensionFromString : String → Maybe TextureDimension
   value textureDimensionToString : TextureDimension → String
@@ -1939,7 +1939,7 @@ module Gpu.Types
   value textureFormatToString : TextureFormat → String
   value textureSampleTypeFromString : String → Maybe TextureSampleType
   value textureSampleTypeToString : TextureSampleType → String
-  value textureViewDescriptor : TextureViewDescriptor
+  value textureViewDescriptor : ⊤ → TextureViewDescriptor
   value textureViewDimensionFromString : String → Maybe TextureViewDimension
   value textureViewDimensionToString : TextureViewDimension → String
   value vertexAttribute : VertexFormat, Size64, U32 → VertexAttribute

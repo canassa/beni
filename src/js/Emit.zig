@@ -5135,6 +5135,13 @@ const Emitter = struct {
                         const oi: Bir.Inst.Index = @fromBackingInt(origin.inst);
                         if (b.instTag(oi) != .call) break :kind .call;
                         const callee: Bir.Inst.Index = @fromBackingInt(b.instData(oi).lhs);
+                        // Version 1.49: a call of a `foreign` value, which no
+                        // pass can see into (`browser-inline.md` §8.7,
+                        // amended 2026-12-11).
+                        if (e.valueDeclOf(b, origin.module, callee)) |md| {
+                            const cb = e.bir(@fromBackingInt(@intCast(md[0])));
+                            if (md[1] < cb.decls.len and cb.decls[md[1]].kind == .foreign_value) break :kind .foreign;
+                        }
                         if (b.instTag(callee) != .local) break :kind .call;
                         const decl = for (b.decls) |dd| {
                             if (origin.inst >= dd.inst_start.int() and origin.inst < dd.inst_end.int()) break dd;
@@ -5300,8 +5307,7 @@ const Emitter = struct {
                         \\neither a path of the model nor a constant, and `browser-inline` writes that markup's
                         \\bindings to read each argument where the model holds it
                         \\(`docs/design/browser-inline.md` §8.4; §5, class 4). Hand the function a field of the
-                        \\model, and compute the value in it. The program is valid: it builds with
-                        \\`--platform=browser-tea`.
+                        \\model, and compute the value in it.
                     ;
                 }
                 vp.args = args;
@@ -5759,8 +5765,7 @@ const Emitter = struct {
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
                     \\A limit of the compiler: this program shows another module's markup at more than one
                     \\place, and `browser-inline` writes another module's markup as pieces for one place only
-                    \\(`docs/design/browser-inline.md` §8.4; §5, class 1). The program is valid: it builds
-                    \\with `--platform=browser-tea`.
+                    \\(`docs/design/browser-inline.md` §8.4; §5, class 1). Show that markup at one place.
                 else
                     null;
                 const arena = try a.create(std.heap.ArenaAllocator);

@@ -20,7 +20,20 @@
 //     "crash": "same" | "own",                   whether a crash screen is compared
 //     "replay": false,                           replay the first seed on `a` too
 //     "seeds": [1, 2], "steps": 15,              the sequences
-//     "shrink": true }                           shrink a difference
+//     "shrink": true,                            shrink a difference
+//     "oracle": false,                           an oracle run (below)
+//     "playScript": true }                       an oracle plays the script
+//
+// An **oracle run** (`"oracle": true`, browser-reference.md §7) plays a
+// page on `browser-inline` and on the reference platform, two programs
+// and not two builds of one: it compares the body in normal form
+// (`serialise`'s `normal`: no comments or empty texts, texts joined,
+// attributes sorted, `class` a set and `style` a map), plays the
+// fixture's own script on both as a sequence of its own before the
+// seeds (§7.2: its actions; not its probes or expectations; a step of a
+// kind §7.2 does not place is a fault), and counts the log lines each
+// `ignore` pattern takes out of each build's plays — a pattern that
+// takes out none is a fault, so it cannot outlive what it was for.
 //
 // Every page is first set up as the fixture's script sets it up before its
 // program loads — its `element`, `url`, `store` and other setup steps, which
@@ -654,6 +667,38 @@ function actions(rng, types, answers, bursts) {
 }
 
 // ---------------------------------------------------------------------------
+// The script an oracle plays (browser-reference.md §7.2).
+// ---------------------------------------------------------------------------
+
+// The steps of a fixture's script an oracle run plays on both builds: the
+// view events, the host and `stop`. A setup step after the load is played
+// as `runPage` plays it, a step of its own.
+const scriptActions = [
+  "click", "dblclick", "press", "input", "set", "type", "insert", "select", "key", "focus", "blur", "pointer", "drag", "mouse", "event", "detail", "click-wait",
+  "advance", "frame", "respond", "fail", "socket", "hash", "back", "forward", "fullscreen", "posted",
+  "stop",
+  "url", "store", "element", "selection", "inject", "retag", "remove", "retext",
+];
+// Probes of an implementation, and what §7.3 compares anyway: not played.
+const scriptProbes = ["listeners", "timers", "sockets", "frames", "location", "title", "storage"];
+
+// The fixture's script after its setup (`runFuzz`), as actions: each
+// action step as the fuzzer writes one, a `throws` step played as its step
+// (the errors are compared, §7.2's expectations), `throws load` and an
+// `early` step (the page the build wrote, which the fuzzer does not open)
+// left out with the probes. A step of a kind no group names: an error.
+function scriptSequence(steps) {
+  const out = [];
+  for (const s of steps) {
+    if (s.early || s.command === "load" || scriptProbes.includes(s.command)) continue;
+    if (!scriptActions.includes(s.command)) throw new Error(`${s.where}: \`${s.line}\`: browser-reference.md §7.2 places no step \`${s.command}\` in a group, so an oracle cannot play it`);
+    const line = s.throws ? s.line.replace(/^throws\s+/, "") : s.line;
+    out.push({ line, s: { ...s, throws: false } });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Comparing.
 // ---------------------------------------------------------------------------
 
@@ -671,10 +716,13 @@ const parts = [
 
 // Which part of two views of a step differs, or null. When both threw,
 // the body is compared only when the crash screens are the same (`crash`).
-function differs(x, y, crash) {
+// `stopped`: both pages threw at an earlier step, and a script's play went
+// on (`play`'s `through`): the body is each page's own from then on, a
+// crash screen or none, as at the step that threw.
+function differs(x, y, crash, stopped = false) {
   if (x === undefined || y === undefined) return x === y ? null : "steps";
   for (const [part] of parts) {
-    if (part === "dom" && x.threw !== "" && crash !== "same") continue;
+    if (part === "dom" && (x.threw !== "" || stopped) && crash !== "same") continue;
     if (x[part] !== y[part]) return part;
   }
   return null;
@@ -683,9 +731,12 @@ function differs(x, y, crash) {
 // The first step at which two runs differ, and how, or null.
 function firstDifference(a, b, crash) {
   const n = Math.max(a.shown.length, b.shown.length);
+  let stopped = false;
   for (let i = 0; i < n; i++) {
-    const kind = differs(a.shown[i], b.shown[i], crash);
+    const kind = differs(a.shown[i], b.shown[i], crash, stopped);
     if (kind !== null) return { at: i, kind };
+    // Both threw here (the errors agree, or `threw` would differ).
+    if (a.shown[i].threw !== "") stopped = true;
   }
   return null;
 }
@@ -844,6 +895,11 @@ export async function fuzz(spec, host) {
     : readFileSync(spec.types, "utf8").split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l).msg);
   const sent = spec.values ? types : types.map(() => null);
   const ignore = (spec.ignore ?? []).map((source) => new RegExp(source));
+  const oracle = spec.oracle === true;
+  // An oracle's count of the log lines each `ignore` pattern took out of
+  // each build's plays (the script's and the seeds', not a shrink's).
+  const ignored = ignore.map(() => [0, 0]);
+  let counting = null;
   const crash = spec.crash ?? "own";
   const answers = spec.script ? scriptAnswers(readFileSync(spec.script, "utf8")) : [];
   // Messages as values with a dump that lists no program would send none
@@ -854,7 +910,11 @@ export async function fuzz(spec, host) {
 
   // Run `actions` on a fresh page of `entry`; or, with `draw`, draw
   // `steps` actions as the page goes and run those. What each step showed.
-  const play = async (entry, given, draw = null, steps = given.length) => {
+  // `through`: a script's play, which goes on past a step that threw, as
+  // `runPage` plays a script past a `throws` step (browser-reference.md
+  // §7.2): what a stopped page does after its defect is compared too.
+  const play = async (entry, given, draw = null, steps = given.length, side = null, through = false) => {
+    counting = side;
     const p = await host.open(pagePath(entry));
     const shown = [];
     const taken = [];
@@ -875,14 +935,20 @@ export async function fuzz(spec, host) {
         log.push(...more.log);
         errors.push(...more.errors);
       }
-      const body = await p.run(host.serialise, { offer });
+      const body = await p.run(host.serialise, { offer, normal: oracle });
       const { pending, ...state } = await p.run(inPage(fuzzState));
       offered = offer ? { ...body.offer, pending } : null;
       return {
         ...state,
         dom: body.dom,
         props: body.props,
-        log: log.filter((l) => !ignore.some((r) => r.test(l))).join("\n"),
+        log: log
+          .filter((l) => {
+            const k = ignore.findIndex((r) => r.test(l));
+            if (k >= 0 && counting !== null) ignored[k][counting]++;
+            return k < 0;
+          })
+          .join("\n"),
         threw: errors.map((e) => e.split("\n")[0]).join("\n"),
         fault: fault ?? "",
       };
@@ -905,7 +971,7 @@ export async function fuzz(spec, host) {
           throw new Error(`${entry} mounted ${mounts} program${mounts === 1 ? "" : "s"}, and the message types list ${sent.length}`);
         }
       }
-      for (let i = 0; i < steps && shown[shown.length - 1].threw === ""; i++) {
+      for (let i = 0; i < steps && (through || shown[shown.length - 1].threw === ""); i++) {
         const action = draw === null ? given[i] : draw(offered);
         taken.push(action);
         let fault = null;
@@ -917,8 +983,15 @@ export async function fuzz(spec, host) {
           if (action.message !== undefined) {
             fault = await p.run(inPage(fuzzSend), action.message);
           } else {
-            const why = await p.run(host.step, action.s);
-            fault = why !== null && typeof why === "object" ? await host.released(p, action.s, why) : why;
+            // A `type` step of a script is one task per character, the
+            // page settling after each but the last (`runPage`).
+            const tasks = action.s.command === "type" ? [...action.s.text].map((ch) => ({ ...action.s, text: ch })) : [action.s];
+            for (const [k, t] of tasks.entries()) {
+              if (k !== 0) await p.run(host.settle);
+              const why = await p.run(host.step, t);
+              fault = why !== null && typeof why === "object" ? await host.released(p, t, why) : why;
+              if (fault !== null) break;
+            }
           }
         }
         shown.push(await look(fault, draw !== null && i + 1 < steps));
@@ -982,8 +1055,32 @@ export async function fuzz(spec, host) {
     lines.push(`${name}: ${plural(sendable.length, "constructor")} sent${not.length === 0 ? "" : `; not sent: ${not.join(", ")}`}`);
   });
   try {
+    // An oracle plays the fixture's own script first, on both builds, as a
+    // sequence of its own (browser-reference.md §7.2).
+    if (oracle && spec.playScript === false) lines.push("the script: not played (its page runs in Chrome only)");
+    if (oracle && spec.playScript !== false) {
+      const script = scriptSequence(host.script ?? []);
+      const a = await play(spec.a, script, null, script.length, 0, true);
+      const b = await play(spec.b, script, null, script.length, 1, true);
+      // Every step of the script runs on `browser-inline`, as its page
+      // case runs it: one that cannot is played otherwise here than there,
+      // and two sides that both skip it would agree on nothing.
+      const cannot = a.shown.findIndex((v) => v.fault !== "");
+      if (cannot > 0) {
+        return { code: 2, stdout: `${lines.join("\n")}\n`, stderr: `fuzz: the script's step ${cannot}, ${script[cannot - 1].line}, could not run on ${spec.labelA}: ${a.shown[cannot].fault}\n` };
+      }
+      const d = firstDifference(a, b, crash);
+      if (d !== null) {
+        const out = [`${spec.labelA} and ${spec.labelB} differ: the script, step ${d.at} of ${script.length}${d.at === 0 ? " (the load)" : `, ${script[d.at - 1].line}`}`];
+        out.push(...difference(script.slice(0, d.at), { a, b, ...d }, spec.labelA, spec.labelB));
+        lines.push(...out);
+        return { code: 1, stdout: `${lines.join("\n")}\n`, stderr: "" };
+      }
+      const threw = a.shown.findIndex((v) => v.threw !== "");
+      lines.push(`the script: ${plural(script.length, "step")} agree${threw < 0 ? "" : `, both threw at ${threw === 0 ? "the load" : `step ${threw}, ${script[threw - 1].line}`}: ${a.shown[threw].threw.split("\n")[0]}`}`);
+    }
     for (const [index, seed] of spec.seeds.entries()) {
-      const a = await play(spec.a, [], actions(random(seed), sent, answers, random(seed ^ 0x5bd1e995)), spec.steps);
+      const a = await play(spec.a, [], actions(random(seed), sent, answers, random(seed ^ 0x5bd1e995)), spec.steps, 0);
       // The first seed again on build `a`, when the run may be recorded
       // (`replay`): a page that does not replay itself would make every
       // verdict below a coin, and a recorded verdict is not run again.
@@ -999,7 +1096,7 @@ export async function fuzz(spec, host) {
           return { code: 2, stdout: `${lines.join("\n")}\n`, stderr: `${out.join("\n")}\n` };
         }
       }
-      const b = await play(spec.b, a.taken);
+      const b = await play(spec.b, a.taken, null, a.taken.length, 1);
       const d = firstDifference(a, b, crash);
       if (d === null) {
         const counts = (pred) => a.taken.filter(pred).length;
@@ -1035,6 +1132,15 @@ export async function fuzz(spec, host) {
       lines.push(...out);
       return { code: 1, stdout: `${lines.join("\n")}\n`, stderr: "" };
     }
+    // How many lines each pattern took out of each build; one that took
+    // none is stale (browser-reference.md §7.5).
+    const stale = [];
+    ignore.forEach((r, k) => {
+      if (!oracle) return;
+      lines.push(`ignored ${r}: ${plural(ignored[k][0], "line")} of ${spec.labelA}, ${plural(ignored[k][1], "line")} of ${spec.labelB}`);
+      if (ignored[k][0] + ignored[k][1] === 0) stale.push(`fuzz: the pattern ${r} took out no log line of either build, so nothing needs it: delete it`);
+    });
+    if (stale.length !== 0) return { code: 2, stdout: `${lines.join("\n")}\n`, stderr: `${stale.join("\n")}\n` };
     return { code: 0, stdout: `${lines.join("\n")}\n`, stderr: "" };
   } catch (error) {
     return { code: 2, stdout: lines.length === 0 ? "" : `${lines.join("\n")}\n`, stderr: `fuzz: ${error?.stack ?? error}\n` };
