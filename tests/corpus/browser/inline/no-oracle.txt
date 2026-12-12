@@ -49,6 +49,10 @@ RawConstantOnce: #2952, the markup a `raw` attribute made is made again on the r
 RawRows: #2952, the markup a `raw` attribute made is made again on the reference, losing what the user typed (the script, step 2, click #add)
 ReleaseKeepsMessageArgEffect: #2929, the reference makes a handler's message when its `view` runs, so an effect in its argument runs at every render (the script, the load)
 
+# A `Show` keyed by identity over a record, which the write set renews on the
+# ownership v3 branch, where the reference keeps its body by `===`
+# (`browser-inline.md` §8.2, amended 2026-11-27, #2729).
+ShowIdentityWrites: browser-inline.md §8.2, amended 2026-11-27 (#2729): a `Show` keyed by identity over a record makes a new body when the write set may make the record another object, where the reference compares it by `===` and keeps it, as `browser-tea` does; the page lists this difference (the script, step 6, click #rewrap)
 # A difference of the DOM the gates run (§10).
 MathMarkup: happy-dom's template parser makes HTML elements of the MathML rows that `browser-inline` parses alone, where Chrome makes MathML ones as the reference does (`browser-inline.md` §8.2, *SVG and MathML*; the page's `.chrome-expected`)
 
