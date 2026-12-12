@@ -12210,38 +12210,16 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     var vals: std.ArrayList(Val) = .empty;
     defer vals.deinit(f.gpa);
     // A later argument of a callee that the lowering can short-circuit (`&&`,
-    // `||`: `shortCircuits`) may not run: what it renews is joined with the
-    // cells as they were (kernel §13 item 6). Every other call runs each of
-    // its arguments (`language.md` §6, *Evaluation order*).
-    var cells_before: ?[]const [2]u32 = null;
-    const all_run = !f.shortCircuits(callee);
-    // The marks of shared handles, as the versions: the operand is one arm,
-    // whose sibling is the way it does not run, so a share in it is a share
-    // on some way after it (kernel §13 item 6, *A part that may not run is
-    // one arm*).
-    var shares0: usize = 0;
-    for (args, 0..) |a, k| {
-        if (k == 1 and !all_run) {
-            cells_before = try f.saveCells();
-            try f.flushShare();
-            shares0 = f.shared_log.items.len;
-        }
+    // `||`: `shortCircuits`) may not run (`shortCircuitArgs`). Every other
+    // call runs each of its arguments (`language.md` §6, *Evaluation
+    // order*). Each argument is walked here, with no frame of its own: a
+    // chain of calls as long as the parser accepts recurses through this
+    // frame once per term (#1780).
+    if (f.shortCircuits(callee)) try f.shortCircuitArgs(code, args, &vals) else for (args, 0..) |a, k| {
         // An argument at a function parameter flows to that parameter's
         // contract (`apply`). The argument of an identity is the call's value.
         const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c)) else false;
         try vals.append(f.gpa, try f.eval(a.int(), if (is_fn) .fn_arg else .value, false));
-    }
-    if (cells_before) |before| {
-        try f.flushShare();
-        const after = (try f.saveCells()).?;
-        try f.joinCells(&.{ after, before }, &.{});
-    }
-    if (!all_run and args.len > 1) {
-        try f.flushShare();
-        var shares: std.ArrayList([4]u32) = .empty;
-        defer shares.deinit(f.gpa);
-        try f.takeShares(shares0, &shares);
-        try f.putShares(shares.items);
     }
     // A decoding run whose schema is a value, not `S.schema ⊤` written at
     // the call (kernel §6 rule 14, *A schema value that decodes to new
@@ -12307,6 +12285,36 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     const named = m.tags[callee] == .top or m.tags[callee] == .ext_value;
     try f.noteJsSite(.{ if (named) callee else none, inst }, vals.items, result, f.casts and !casts_before);
     return f.schemaResult(if (code) |*c| c else null, inst, vals.items, result);
+}
+
+/// The arguments of a call of `&&` or `||` (`shortCircuits`): the later one
+/// may not run, so what it renews is joined with the cells as they were
+/// (kernel §13 item 6), and it is one arm, whose sibling is the way it does
+/// not run: a share in it is a share on some way after it (*A part that may
+/// not run is one arm*). Apart from `call`, whose frame a long chain of
+/// other calls recurses through.
+noinline fn shortCircuitArgs(f: *Frame, code: ?Code, args: []const Inst.Index, vals: *std.ArrayList(Val)) Error!void {
+    var cells_before: ?[]const [2]u32 = null;
+    var shares0: usize = 0;
+    for (args, 0..) |a, k| {
+        if (k == 1) {
+            cells_before = try f.saveCells();
+            try f.flushShare();
+            shares0 = f.shared_log.items.len;
+        }
+        const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c)) else false;
+        try vals.append(f.gpa, try f.eval(a.int(), if (is_fn) .fn_arg else .value, false));
+    }
+    if (args.len < 2) return;
+    try f.flushShare();
+    if (cells_before) |before| {
+        const after = (try f.saveCells()).?;
+        try f.joinCells(&.{ after, before }, &.{});
+    }
+    var shares: std.ArrayList([4]u32) = .empty;
+    defer shares.deinit(f.gpa);
+    try f.takeShares(shares0, &shares);
+    try f.putShares(shares.items);
 }
 
 /// A call of known code whose contract is `c` that can park this fiber
