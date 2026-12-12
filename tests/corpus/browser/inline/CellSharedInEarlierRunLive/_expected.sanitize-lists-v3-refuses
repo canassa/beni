@@ -1,0 +1,2 @@
+# The record form: a function that List.map runs twice offers a captured cell's handle to a queue in its first run, and in its second stores a fresh record, yields and updates a field of it while the fiber that took the handle keeps a loan of it: the call is refused (ownership-v3-kernel.md §13 item 12, *What the body stored*, amended 2026-12-12; #2967).
+52:9 list_still_used value

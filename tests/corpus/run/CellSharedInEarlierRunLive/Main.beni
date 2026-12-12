@@ -1,0 +1,197 @@
+-- The live twin of `CellSharedInEarlierRun`: a function that a call runs
+-- more than once gives a captured cell's handle another holder in one run
+-- (a queue, a fiber that reads the cell, a `Deferred`, a record in a
+-- queue) and, in a later run, stores a fresh list in the cell, parks (a
+-- yield, a sleep) and pushes onto the stored list in place, while the
+-- other holder keeps a loan of it across the park. The runners are
+-- `List.map`, `List.foldl`, `Dict.map`, a runner that calls it twice and a
+-- recursive one, the last two and a step applied in part from another
+-- module (`Runs`); the sharing way comes first in the source, and once
+-- last. Last, the first run answers the handle, and the runner hands it to
+-- another function it runs, which offers it to a queue. Each call is
+-- refused (`ownership-v3-kernel.md` §13 item 12, *What the body stored*,
+-- amended 2026-12-12; #2967). Before, the caller judged the parked write
+-- against the handle as it was before the call, and each was wholly
+-- accepted: in place the holder printed `7,9` where copying prints `7`.
+import Deferred exposing (Deferred)
+import Dict
+import Duration
+import Io
+import List
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import Runs exposing (Holder)
+import Task
+
+
+-- `List.map`, a queue, a yield.
+mapQueue : ⊤ → String
+mapQueue _ =
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ → Runs.takeHold q
+    r = Ref.make [ 1, 2 ]
+    _ = List.map [ 1, 2 ] λi →
+        if i == 1 then
+            _ = Queue.offer q r
+            0
+        else
+            l3 = [ 7 ]
+            Ref.set r l3
+            Task.yieldNow ⊤
+            Ref.update r λl → List.push l 9
+            1
+    Runs.after r
+
+
+-- The same with the storing way first in the source.
+mapQueueSwapped : ⊤ → String
+mapQueueSwapped _ =
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ → Runs.takeHold q
+    r = Ref.make [ 1, 2 ]
+    _ = List.map [ 1, 2 ] λi →
+        if i == 2 then
+            l3 = [ 7 ]
+            Ref.set r l3
+            Task.yieldNow ⊤
+            Ref.update r λl → List.push l 9
+            1
+        else
+            _ = Queue.offer q r
+            0
+    Runs.after r
+
+
+-- `List.foldl`, a fiber that reads the cell, a sleep.
+foldFiber : ⊤ → String
+foldFiber _ =
+    r = Ref.make [ 1, 2 ]
+    _ = List.foldl [ 1, 2 ] 0 λi acc →
+        if i == 1 then
+            _ = Task.spawn λ⊤ → Runs.hold r
+            acc
+        else
+            l3 = [ 7 ]
+            Ref.set r l3
+            Task.sleep (Duration.millis 1)
+            Ref.update r λl → List.push l 9
+            acc + 1
+    Runs.after r
+
+
+-- `Dict.map`, a `Deferred`, a yield.
+dictDeferred : ⊤ → String
+dictDeferred _ =
+    d : Deferred (Ref (List Int))
+    d = Deferred.make ⊤
+    _ = Task.spawn λ⊤ → Runs.hold (Deferred.wait d)
+    r = Ref.make [ 1, 2 ]
+    _ = Dict.map (Dict.fromList [ ( 1, 1 ), ( 2, 2 ) ]) λi _ →
+        if i == 1 then
+            _ = Deferred.complete d r
+            0
+        else
+            l3 = [ 7 ]
+            Ref.set r l3
+            Task.yieldNow ⊤
+            Ref.update r λl → List.push l 9
+            1
+    Runs.after r
+
+
+-- A runner of another module that calls it twice, a record in a queue, a
+-- sleep.
+runnerRecord : ⊤ → String
+runnerRecord _ =
+    q : Queue Holder
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ →
+        case Queue.take q of
+            Just x →
+                Runs.hold x.h
+
+            Nothing →
+                ⊤
+    r = Ref.make [ 1, 2 ]
+    Runs.twiceRun λi →
+        if i == 1 then
+            _ = Queue.offer q { h = r }
+            0
+        else
+            l3 = [ 7 ]
+            Ref.set r l3
+            Task.sleep (Duration.millis 1)
+            Ref.update r λl → List.push l 9
+            1
+    Runs.after r
+
+
+-- A recursive runner of another module, a queue, a yield, the ways in a
+-- `case`.
+recursiveCase : ⊤ → String
+recursiveCase _ =
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ → Runs.takeHold q
+    r = Ref.make [ 1, 2 ]
+    Runs.loopRun 1 λi →
+        case i of
+            1 →
+                _ = Queue.offer q r
+                0
+
+            _ →
+                l3 = [ 7 ]
+                Ref.set r l3
+                Task.yieldNow ⊤
+                Ref.update r λl → List.push l 9
+                1
+    Runs.after r
+
+
+-- A step of another module, applied in part and run by `List.map`.
+partialStep : ⊤ → String
+partialStep _ =
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ → Runs.takeHold q
+    r = Ref.make [ 1, 2 ]
+    _ = List.map [ 1, 2 ] (Runs.step q r _)
+    Runs.after r
+
+
+-- A runner of another module that hands what the first run answers to
+-- another function it runs, which offers it to a queue.
+answerToSibling : ⊤ → String
+answerToSibling _ =
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ → Runs.takeHold q
+    r = Ref.make [ 1, 2 ]
+    Runs.both
+        (λi →
+            if i == 1 then
+                r
+            else
+                l3 = [ 7 ]
+                Ref.set r l3
+                Task.yieldNow ⊤
+                Ref.update r λl → List.push l 9
+                Ref.make [ 0 ]
+        )
+        λc →
+            _ = Queue.offer q c
+            ⊤
+    Runs.after r
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ mapQueue ⊤
+        , mapQueueSwapped ⊤
+        , foldFiber ⊤
+        , dictDeferred ⊤
+        , runnerRecord ⊤
+        , recursiveCase ⊤
+        , partialStep ⊤
+        , answerToSibling ⊤
+        ]

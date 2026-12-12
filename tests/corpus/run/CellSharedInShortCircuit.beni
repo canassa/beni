@@ -1,0 +1,243 @@
+-- A later operand of `&&` or `||` that may not run stores a list in a
+-- cell and gives the cell's handle another holder (`Queue.offer`, a record
+-- stored in another cell, a fiber that offers it), nested, with a `case`
+-- in it or in a `case`, and an `if` without `else` of the same shape. The
+-- list the cell held before is written in place after, and no other holder
+-- is made on every way, so each write is accepted under v3 and prints what
+-- the copying program prints (`ownership-v3-kernel.md` §13 item 6, amended
+-- 2026-12-12; #2966). Its live twin is `CellSharedInShortCircuitLive`.
+import Duration
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import Schedule
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+gq : Queue (Ref (List Int))
+gq = Queue.unbounded ⊤
+
+
+type alias Holder =
+    h : Ref (List Int)
+
+
+grec : Ref (List Holder)
+grec = Ref.make []
+
+
+dyn : ⊤ → Bool
+dyn _ = List.length (List.drop [ 5 ] 1) ≠ 0
+
+
+offerB : Ref (List Int) → Bool
+offerB r =
+    _ = Queue.offer gq r
+    True
+
+
+both : ⊤, Bool → Bool
+both _ b = b
+
+
+rd : ⊤ → String
+rd _ =
+    case List.head (Ref.get grec) of
+        Just x →
+            ints (Ref.get x.h)
+
+        Nothing →
+            "none"
+
+
+nodyn : ⊤ → Bool
+nodyn _ = List.length (List.drop [ 5 ] 1) == 0
+
+
+none : ⊤ → List Int
+none _ = List.drop [ 5 ] 1
+
+
+offerU : Ref (List Int) → ⊤
+offerU r =
+    _ = Queue.offer gq r
+    ⊤
+
+
+grec2 : Ref (List Holder)
+grec2 = Ref.make []
+
+
+storeRec : Ref (List Int) → Bool
+storeRec r =
+    Ref.set grec2 [ { h = r } ]
+    True
+
+
+spawnB : Ref (List Int) → Bool
+spawnB r =
+    _ = Task.spawn λ⊤ → offerB r
+    True
+
+
+andIn : Ref (List Int) → Bool
+andIn r = dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)
+
+
+and2 : ⊤ → String
+and2 _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+or2 : ⊤ → String
+or2 _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = nodyn ⊤ || both (Ref.set r [ 7 ]) (offerB r)
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+andNest : ⊤ → String
+andNest _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = nodyn ⊤ && (dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r))
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+orNest : ⊤ → String
+orNest _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = (dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)) || dyn ⊤
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+orInAnd : ⊤ → String
+orInAnd _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && (nodyn ⊤ || both (Ref.set r [ 7 ]) (offerB r))
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+andOfferInline : ⊤ → String
+andOfferInline _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (Queue.offer gq r)
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+andRec : ⊤ → String
+andRec _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (storeRec r)
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+andFiber : ⊤ → String
+andFiber _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (spawnB r)
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+caseInAnd : ⊤ → String
+caseInAnd _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b =
+        dyn ⊤
+            && (case List.head (none ⊤) of
+                   Just _ →
+                       False
+                   Nothing →
+                       both (Ref.set r [ 7 ]) (offerB r)
+               )
+    out = if b then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+andInCase : ⊤ → String
+andInCase _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    out =
+        case List.head (none ⊤) of
+            Just _ →
+                "j"
+            Nothing →
+                if dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r) then "t" else "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+ifNoElse : ⊤ → String
+ifNoElse _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    if dyn ⊤ then
+        Ref.set r [ 7 ]
+        offerU r
+    out = "f"
+    ys = List.push l2 9
+    out ++ ints ys
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ and2 ⊤
+        , or2 ⊤
+        , andNest ⊤
+        , orNest ⊤
+        , orInAnd ⊤
+        , andOfferInline ⊤
+        , andRec ⊤
+        , andFiber ⊤
+        , caseInAnd ⊤
+        , andInCase ⊤
+        , ifNoElse ⊤
+        ]
