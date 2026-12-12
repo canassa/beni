@@ -1,0 +1,5 @@
+# An arm of a callee applied by its arms answers Ok or Just around a ? of the declaration and writes the record it is handed; a later call answers that record in its other arm, read after: each write is refused (ownership-v3-kernel.md §6 rule 7, The argument, amended 2026-12-12).
+115:18 record_still_used call
+122:19 record_still_used call
+129:18 record_still_used call
+136:18 record_still_used call

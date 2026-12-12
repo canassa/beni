@@ -1,0 +1,1 @@
+Nothing gives the cell's handle another holder on every way after the operand of && or || that may not run, so the list the cell held is written in place under v3 and the program prints what the copying program prints (ownership-v3-kernel.md §13 item 6, amended 2026-12-12; #2966). Its live twin is CellSharedInShortCircuitLive.
