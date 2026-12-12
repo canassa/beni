@@ -34,7 +34,6 @@ ShowFallbackThrows: #2914, the reference evaluates a `Show`'s fallback at every 
 # Differences the run found (§7.4): each an issue, Part of #966, naming
 # the page and where its run differs.
 ControlledEdits: #2675, a controlled checkbox whose click reaches only its parent's key keeps the user's state on browser-inline (the script, step 4, press #box)
-ShowAndBranches: #2530, a `Show` keyed by identity keeps its body across an in-place record update on browser-inline (the script, step 5, click #rename)
 SyncCommandOrder: #2925, a body that never waits, asked for by a queued message, runs after the next message's update on browser-inline (the script, step 1, click #direct)
 HttpTrack: #2926, a subscription key that arrives in a dispatch hears that dispatch's values on browser-inline only (the script, step 1, click #upload)
 HttpTrackInit: #2926, a subscription key that arrives in a dispatch hears that dispatch's values on browser-inline only (the script, the load)
