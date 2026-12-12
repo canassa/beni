@@ -1,0 +1,9 @@
+# A function that a call runs more than once gives a captured cell's handle another holder in one run (a queue, a reading fiber, a Deferred, a record in a queue) and, in a later run, stores a fresh list, parks (a yield, a sleep) and pushes onto it in place while the other holder keeps a loan of it across the park: each call is refused, under List.map in both orders of the ways, List.foldl, Dict.map, a runner and a recursive runner of another module, a step of another module applied in part, and a runner that hands what the first run answers to another function it runs, which offers it to a queue (ownership-v3-kernel.md §13 item 12, *What the body stored*, amended 2026-12-12; #2967).
+34:9 list_still_used value
+53:9 list_still_used value
+70:9 list_still_used value
+90:9 list_still_used value
+117:5 list_still_used value
+137:5 list_still_used value
+158:9 list_still_used value
+169:5 list_still_used value

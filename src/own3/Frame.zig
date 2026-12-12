@@ -286,6 +286,9 @@ const Code = struct {
     }
 };
 
+/// One entry of `Frame.parked_runs`.
+const ParkedRun = struct { code: Code, inst: u32 };
+
 /// One point of `Frame.sights`.
 const Sight = struct { di: u32, inst: u32, at: u32, within: bool };
 
@@ -915,6 +918,12 @@ cell_marked: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
 probes: std.ArrayList(Probe) = .empty,
 parked: std.ArrayList(Parked) = .empty,
 parked_atoms: std.ArrayList(Atom) = .empty,
+/// Kernel §13 item 12, *What the body stored*, amended 2026-12-12 (#2967):
+/// each known function that a call runs within it and can run again, with
+/// `flag_p` on a handle of a capture (`flowCode`), and the call: judged
+/// again once every operand of the call has flowed and its renewals are
+/// made (`applyAt`, `parkedRunsAfter`).
+parked_runs: std.ArrayList(ParkedRun) = .empty,
 /// The functions that write the contents of a cell the frame made and run
 /// where the walk does not follow them, a spawned fiber's among them.
 writers: std.ArrayList(Writer) = .empty,
@@ -13469,6 +13478,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         };
     }
     const site: Site = .{ .inst = inst, .callee = callee, .arg_insts = arg_insts, .others = others };
+    const parked0 = f.parked_runs.items.len;
     for (0..c.arity) |j| {
         const fnc = c.fns[j] orelse continue;
         const use: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .fnc = fnc, .j = @intCast(j), .args = args, .site = &site };
@@ -13634,6 +13644,11 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // answer, is `twice`; nor is a renewal's claim (§13 item 5).
     const args_apart = if (es.len == 0 and !c.renews()) false else try f.argsApartAt(args, c, arg_insts) and !try f.argsSplit(args, c);
     if (c.renews()) try f.renewCells(&base, c, args, args_apart, casts, inst, path_ctx);
+    // A function the call can run again that writes in place what it stored
+    // before a switch point: judged against the shares of every operand of
+    // the call (kernel §13 item 12, *What the body stored*, amended
+    // 2026-12-12; #2967).
+    if (f.cells_any) try f.parkedRunsAfter(parked0);
     // An answer of a type with no location holds `outside` (`rootVal`).
     if (es.len == 0) return v_outside;
     // A function the callee answers that a fact names: the closure it is,
@@ -16310,6 +16325,74 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
     try f.captureSlots(code, &use);
     try f.flowRenews(code, &use, true);
     try f.flowCaptures(code, &use);
+    // A call that can run the code again: a share one run makes is a holder
+    // for a later run's parked write (kernel §13 item 12, *What the body
+    // stored*, amended 2026-12-12; #2967). Judged here, after the shares
+    // this use made, and again where the call has flowed its every operand
+    // (`parkedRunsAfter`): another function the call runs can share what
+    // a run of this one answered or stored.
+    if (f.cells_any and runsWithin(&use) != null and !runsOnce(&use) and storesParked(code)) {
+        if (try f.parkedAgain(code)) {
+            try f.refuse(&use, .escaped, parked_held_cap);
+        } else try f.parked_runs.append(f.gpa, .{ .code = code, .inst = use.site.inst });
+    }
+}
+
+/// The functions `flowCode` noted in `parked_runs` from `mark` on, judged
+/// again by `parkedAgain` now that the call has flowed every operand and
+/// made its renewals (kernel §13 item 12, *What the body stored*, amended
+/// 2026-12-12; #2967), and taken off the list.
+fn parkedRunsAfter(f: *Frame, mark: usize) Error!void {
+    var i = mark;
+    while (i < f.parked_runs.items.len) : (i += 1) {
+        const p = f.parked_runs.items[i];
+        if (try f.parkedAgain(p.code)) try f.m.addRefusal(f, p.inst, .escaped, parked_held_cap);
+    }
+    f.parked_runs.shrinkRetainingCapacity(mark);
+}
+
+const parked_held_cap = "the function writes in place a value it stored in a cell it captured before another fiber could run, and the cell has another holder";
+
+/// Kernel §13 item 12, *What the body stored*, amended 2026-12-12 (#2967):
+/// the known function `code`, which a call runs within it and can run again,
+/// writes in place a value it stored in a cell it captured before another
+/// fiber could run (`flag_p`). `captureCells` judged the handle as it was
+/// before the call; a run can give it another holder (an escape of the
+/// capture, a renewal the frame does not follow, what the code hands on),
+/// and a later run parks with the stored value in the cell. So once the
+/// call's own shares are made, each such handle is judged again: true where
+/// a root of it is no longer followed, or has another holder.
+fn parkedAgain(f: *Frame, code: Code) Error!bool {
+    const m = f.m;
+    const lc = code.contract;
+    try f.flushShare();
+    var os: std.ArrayList([3]u32) = .empty;
+    defer os.deinit(f.gpa);
+    for (0..code.ncaps) |k| {
+        const j = code.own_params + k;
+        if (j >= lc.arity) break;
+        const sig = lc.layouts[j];
+        for (m.loc.layoutEntries(sig), 0..) |he, h| if (he.kind == .cell and lc.flags[lc.off[j] + h] & CMod.flag_p != 0) {
+            const v = try f.capVal(code, k);
+            if (v == v_none) continue;
+            if (v == v_outside) return true;
+            const start = f.atoms.items.len;
+            defer f.atoms.shrinkRetainingCapacity(start);
+            _ = try f.argLeaves(v, sig, @intCast(h), &.{}, false, &f.atoms);
+            const hs = try f.gpa.dupe(Atom, f.atoms.items[start..]);
+            defer f.gpa.free(hs);
+            for (hs) |a| {
+                os.clearRetainingCapacity();
+                try f.cellOrigins(a, &os);
+                if (os.items.len == 0) return true;
+                for (os.items) |o| {
+                    const r = f.roots.items[o[0]];
+                    if (!r.tracked or f.cell_shared.contains(.{ o[0], o[1] })) return true;
+                }
+            }
+        };
+    }
+    return false;
 }
 
 /// Kernel §13 item 12, *A defect*, (d), *Up*: a known function whose
@@ -16686,7 +16769,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
                 for (use.site.others, 0..) |o, i| if (i != rt.j) try others.append(f.gpa, o.v);
                 break :blk try f.parkedHeld(try f.capVal(code, k), sig, @intCast(h), others.items);
             }) {
-                try f.refuse(use, .escaped, "the function writes in place a value it stored in a cell it captured before another fiber could run, and the cell has another holder");
+                try f.refuse(use, .escaped, parked_held_cap);
             }
         };
     };

@@ -4793,6 +4793,50 @@ contents of a cell are locations, and that a call can change what a location of 
       It is the pessimistic side: a body that parks with a top-level value in its parameter's cell, or
       with two of its parts swapped, marks the handle even where it puts them back before the caller
       sees the cell (`cells.mjs`' `park.*` dead twins with a writer fiber).
+      *Amended 2026-12-12 (#2967): a share one run makes is a holder for every later run's parked
+      write.* The holder judges the parked write (`parkedHeld`) against the handle as it is before
+      the call: that is every holder a run can meet only where the code runs once. A call that runs
+      the code within it can run it again (no holder on the way runs it once, `Fn.once`:
+      `runsOnce`), and a run can give the handle another holder — a queue, a fiber, a `Deferred`, a
+      record stored where the walk does not follow it, any share of item 8 that the code's contract
+      carries — on one way, while a later run, on another way or after the share on the same way,
+      stores a value, parks, and writes the value in place: the other holder takes a loan of the
+      stored value across the park, and the write changes it. Item 11's fixed point carries what a run
+      leaves in the cell (the renewal, (a); a write left under its old name, (d); a cell it made and
+      let escape, a cell at two places) but not who holds the handle: in the code's own walk each way
+      starts from the capture as it came, unshared (item 6, *A share is of the arm it is in*). So at
+      such a call the holder judges each such handle again once the call's own shares are made (the
+      capture's escapes, `captureEscapes`; a renewal it does not follow, `captureCells`; what the code
+      hands on, `flowRenews` and `flowCaptures`): where one of them shared it, the call is refused
+      (`parkedAgain`). And once more where the call has flowed every operand and made its renewals
+      (`parked_runs`, `parkedRunsAfter` in `applyAt`): the callee can hand what one run answered or
+      stored to another function it runs, which shares it, before the next run (`both f g = (x = f
+      1; g x; f 2)` with `f` answering the handle in its first run and `g` offering it to a queue; the
+      lane's adversarial reviewer, wholly accepted while `f` flowed before `g`, refused in the other
+      order). Before, `List.map [ 1, 2 ] λi → if i == 1 then (_ = Queue.offer gq r; 0) else
+      (Ref.set r l3; Task.yieldNow ⊤; Ref.update r λl → List.push l 9; 1)` was wholly accepted, and a
+      consumer that took the handle from the queue in the first run read `l3` across the park of the
+      second and saw the push (blind round GF: `List.map`, `foldl`, `filterMap`, `indexedMap`,
+      `Dict.map`, a user runner, recursion, `Task.repeat`, `Task.retry`; a queue, a fiber, a
+      `Deferred`, a record, `Maybe.map`, a pair; a yield, a sleep, a join; TRAP under
+      `--sanitize-lists`). With the sharing way first in the source, the frame-wide share mark hid
+      it until item 6's amendment of 2026-12-11 (#2964); with the other order it was accepted since
+      this bullet's amendment of 2026-11-21 (#2592). The other facts a run makes that a later run's
+      judgment needs are each carried already: a renewal, a write left in the cell, a cell made and
+      let escape, one cell at two places (item 11, (a), (d), (e)); a mark, which is a fact of the
+      contract on every way and marks the holder at each use (*Marks reach the frame*); a value
+      stored and parked on in one run and written in a later one, which the later run writes through
+      the renewal, where the sharing run's `outside` stands (shareCell's version) and refuses it; a
+      writer or a reader, which no run of such code registers, since its capture is no root the frame
+      made (`registerWriter`), so its fork is a share and this rule. It is the pessimistic side: a
+      function that shares the cell on one way and stores, parks and writes on another is refused at
+      a holder that runs it once but is not known to (`runIt f = f ⊤`, `Maybe.map`), as item 11 (d)
+      refuses a write left in the cell there; and one whose later run writes the stored value before
+      its park (`Ref.set r l3; Ref.update r push; Task.yieldNow ⊤`) is refused too, since the
+      `Ref.update` is itself a switch point (*A switch point*) with the stored value in the cell, as
+      the same run is refused where the handle was shared before the call (#2968).
+      `run/CellSharedInEarlierRun` and its live twin, `browser/inline/CellSharedInEarlierRun` and
+      its live twin.
     - **Marks reach the frame** (`applyMarks`, `markHandles`): a callee's or a closure's mark on a handle
       it is handed or captured marks the holder: a parameter's or a capture's in the frame's contract,
       a root the frame made in `cell_marked`. So does a call whose contract hands a cell's contents to a

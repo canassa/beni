@@ -1,0 +1,14 @@
+-- load
+<body>
+  <main>
+    <button id="go">"g"</button>
+    <p id="o"></p>
+  </main>
+</body>
+-- click #go
+<body>
+  <main>
+    <button id="go">"g"</button>
+    <p id="o">"0 9"</p>
+  </main>
+</body>
