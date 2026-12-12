@@ -4128,6 +4128,22 @@ contents of a cell are locations, and that a call can change what a location of 
    record or a call's answer reads what any holder of the handle may have stored. A capture's cells
    are followed as a parameter's are (item 11); an answer's and a top-level handle's contents are no
    cell of the frame (§5, test 1).
+   *Amended 2026-12-12 (#2969).* **A list holds its items as they are where it is made.** A record, a
+   tuple and a constructor keep their parts as values and read them where they are read, each at its
+   latest version (item 5). A list does not: it is a root the frame makes at once, whose element
+   locations copy the atoms of its items there (`Frame.listOf`: a literal `[ r ]`, a spread `[ r, …xs
+   ]`, an append `xs ++ ys`). So it reads each item and each spread now (`cellsNow`), as a call reads
+   its arguments: a handle whose root has a version is copied at its latest, and the list holds, below
+   the handle, the contents the version names, beside `outside`. Before, an item was read at its own
+   root, the version before the first renewal: after `Ref.set r [ 5, 6 ]` and a write in place of
+   `Ref.get r`, `[ r ]`, `[ { h = r } ]` or `[ [ r ] ]` held the contents from before the store, so
+   the write had no later reader at the read through the list and was accepted while the list read
+   the cell after it (copying `5,6 5,6,9`, in place `5,6,9 5,6,9`). A list's storage, its base's or a
+   prepend's, is no item: it is the spread's own, read with it. A value of no claim (`unknownOf`) keeps
+   its parts, and `cellsNow` does not read them again, so it reads them where it is made, as a list
+   does; no source form was found that reached it with a stale part, so this is the same rule kept
+   where a later path could need it. `run/CellHandleInListLiteral` and its live twin,
+   `browser/inline/CellHandleInListLiteral` and its live twin.
 5. **A version** (`Frame.renewHandle`, `versionOf`). A call that renews the contents of an argument
    that is a tracked root whole (`ref` of the root, a version of it, or a join of them) makes a new
    root of the same place, a **version**: each location of the renewed contents holds the renewal's

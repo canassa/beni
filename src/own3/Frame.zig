@@ -2792,8 +2792,19 @@ fn unknownOf(f: *Frame, place: PlaceId, vs: []const Val) Error!Val {
     // A value of no claim is a holder the walk does not follow: each handle
     // it can hold has another holder (kernel §13).
     for (vs) |v| try f.shareVal(v, none);
+    // Its parts are read where it is made, each at its latest version, as a
+    // list's items are (`listOf`; kernel §13 item 4, amended 2026-12-12):
+    // `cellsNow` does not read a value of no claim again, so a part kept as
+    // it was would name a cell's contents from before a renewal. They are
+    // read before the run of `f.lists` starts, since a join read now is
+    // made there, and with no share (`cellsNowIn`), since a caller may be
+    // making a run of `f.atoms`: the shares noted above are made at the
+    // next reading.
+    const now = try f.gpa.alloc(Val, vs.len);
+    defer f.gpa.free(now);
+    for (vs, now) |v, *n| n.* = try f.cellsNowIn(v);
     const start: u32 = @intCast(f.lists.items.len);
-    for (vs) |v| if (v != v_none and v != v_outside) try f.lists.append(f.gpa, v);
+    for (now) |v| if (v != v_none and v != v_outside) try f.lists.append(f.gpa, v);
     const count: u32 = @intCast(f.lists.items.len - start);
     if (count == 0) return v_outside;
     // A value of no claim made of parts can hold any of their cells at any
@@ -7567,8 +7578,21 @@ fn built(f: *Frame, place: PlaceId, kids: []const Kid) Error!Val {
 /// `front` is the spread of a prepend `[ x, …xs ]`: the result can be the
 /// array that `xs` is a view of (`List.cons` puts back the element that a
 /// pattern took off), so its storage is the spread's too.
-fn listOf(f: *Frame, place: PlaceId, inst: u32, elems: []const Val, spreads: []const Val, base: Val, front: Val) Error!Val {
+fn listOf(f: *Frame, place: PlaceId, inst: u32, elems_in: []const Val, spreads_in: []const Val, base: Val, front: Val) Error!Val {
     const m = f.m;
+    // The list copies the elements its items hold where it is made, so each
+    // item is read now: a handle at its root's latest version (kernel §13
+    // item 4, amended 2026-12-12; #2969). A record or a tuple keeps its
+    // parts and reads them where it is read; a list did not, and after a
+    // store `[ r ]` held the contents before it, so a write in place of the
+    // stored contents had no later reader through the list. `base` and
+    // `front` give the storage only, which the spreads give again.
+    const elems = try f.gpa.dupe(Val, elems_in);
+    defer f.gpa.free(elems);
+    for (elems) |*v| v.* = try f.cellsNow(v.*);
+    const spreads = try f.gpa.dupe(Val, spreads_in);
+    defer f.gpa.free(spreads);
+    for (spreads) |*v| v.* = try f.cellsNow(v.*);
     // Past the budget (kernel §8) the walk builds nothing more: the
     // declaration gave up. The projection below is work of the location
     // table, and a list nested 400 deep made one for each level on the way

@@ -1,0 +1,12 @@
+# A cell's contents are renewed (Ref.set, Ref.update, Ref.modify, a callee that stores, both arms of an if), Ref.get r is written in place (List.push, List.set, a record update, a push onto a record's list field, Dict.insert), and then a list literal holds the handle ([ r ], [ q, r ], [ { h = r } ], [ [ r ] ], case [ r ] of, a spread, a list stored in a local or a top-level cell) and the cell is read through it: the literal reads the handle at its latest version, so each write is refused (ownership-v3-kernel.md §13 item 4, amended 2026-12-12; #2969).
+53:10 list_still_used List.push
+64:10 list_still_used List.set
+73:10 list_still_used List.push
+83:10 list_still_used List.push
+92:10 list_still_used List.push
+110:10 list_still_used List.push
+119:10 list_still_used List.push
+129:10 list_still_used List.push
+139:10 record_still_used update
+153:10 list_still_used List.push
+167:10 list_still_used Dict.insert

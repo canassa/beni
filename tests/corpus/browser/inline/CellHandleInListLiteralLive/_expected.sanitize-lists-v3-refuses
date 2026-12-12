@@ -1,0 +1,3 @@
+# The record form as a page: a cell's record is renewed by a store or an update, the record read back is updated in place (a field, or a push onto its list field), and then a list literal holds the handle and the cell is read through it: each write is refused (ownership-v3-kernel.md §13 item 4, amended 2026-12-12; #2969).
+35:10 record_still_used update
+45:10 list_still_used List.push
