@@ -1653,6 +1653,72 @@ fn armsChain(arena: std.mem.Allocator, lines: usize, arms: bool) ![]const u8 {
     return out.toOwnedSlice(arena);
 }
 
+// #2965: a chain of value-giving `if`s that each write the value in one arm
+// and answer it as it was in the other, `eᵢ = if k > i then List.push eᵢ₋₁ i
+// else eᵢ₋₁` (or a record update in the arm), read each older name through
+// each later version on some way, and walked each join of the chain again at
+// each line and for each write: the walk grew about 2× every 4 lines, and 40
+// lines of lists (20 of records) passed the budget. A run keeps few readings
+// of a name, a join is walked once, and the later reads of a write walk each
+// value once now (ownership-v3-kernel.md §8). And a chain of `if k > i then
+// Ref.set r [ i ] else ⊤` statements, whose version of the cell after the
+// chain is a join as deep as the chain, gave the walk up at 65 lines
+// (`readCapsNow`, §13 item 5): it reads each value once at no depth bound
+// now. Each control is the same chain with no `if`. Calibration
+// (ReleaseFast, the `ownership3_module` event): CALIBRATION.
+test "the v3 ownership check of a chain of value-giving ifs that write is not exponential in its length" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("L.beni", try ifChain(s.arena(), .list, 160, true));
+    try s.w.write("LD.beni", try ifChain(s.arena(), .list, 160, false));
+    try s.w.write("R.beni", try ifChain(s.arena(), .record, 40, true));
+    try s.w.write("L40.beni", try ifChain(s.arena(), .list, 40, true));
+    try s.w.write("S.beni", try ifChain(s.arena(), .store, 80, true));
+    // `check` exits 1 at a limit or a refusal: each chain must be judged and accepted.
+    const args: []const []const u8 = &.{ "check", "--no-cache", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" };
+    try s.finish("v3 on a chain of 160 ifs that push", try s.eventAgainst(args, "L.beni", "LD.beni", "ownership3_module", 40));
+    try s.finish("v3 on a chain of 40 ifs that update a record", try s.eventAgainst(args, "R.beni", "L40.beni", "ownership3_module", 30));
+    try s.finish("v3 on a chain of 80 ifs that store into a cell", try s.eventAgainst(args, "S.beni", "L40.beni", "ownership3_module", 20));
+}
+
+/// A function of `lines` lines, each of which writes the value of the line
+/// before in one arm of an `if` and answers it as it was in the other
+/// (`arms`), or writes it with no `if`: a push onto a list, an update of a
+/// record, or a store into a cell (a statement; the value is the cell).
+fn ifChain(arena: std.mem.Allocator, kind: enum { list, record, store }, lines: usize, arms: bool) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\n\n\ntype alias E =\n    size : Int\n    t : Int\n\n\nt : Int → String\nt k =\n");
+    switch (kind) {
+        .list => try out.appendSlice(arena, "    e0 = [ k ]\n"),
+        .record => try out.appendSlice(arena, "    e0 = { size = 1, t = k }\n"),
+        .store => try out.appendSlice(arena, "    r = Ref.make [ 1, 2 ]\n"),
+    }
+    for (1..lines + 1) |i| switch (kind) {
+        .list => if (arms) {
+            try out.print(arena, "    e{d} = if k > {d} then List.push e{d} {d} else e{d}\n", .{ i, i, i - 1, i, i - 1 });
+        } else {
+            try out.print(arena, "    e{d} = List.push e{d} {d}\n", .{ i, i - 1, i });
+        },
+        .record => if (arms) {
+            try out.print(arena, "    e{d} = if k > {d} then {{ e{d} | t = e{d}.t + 1 }} else e{d}\n", .{ i, i, i - 1, i - 1, i - 1 });
+        } else {
+            try out.print(arena, "    e{d} = {{ e{d} | t = e{d}.t + 1 }}\n", .{ i, i - 1, i - 1 });
+        },
+        .store => if (arms) {
+            try out.print(arena, "    if k > {d} then Ref.set r [ {d} ] else ⊤\n", .{ i, i });
+        } else {
+            try out.print(arena, "    Ref.set r [ {d} ]\n", .{i});
+        },
+    };
+    switch (kind) {
+        .list => try out.print(arena, "    String.fromInt (List.length e{d})\n", .{lines}),
+        .record => try out.print(arena, "    String.fromInt e{d}.t\n", .{lines}),
+        .store => try out.appendSlice(arena, "    String.fromInt (List.length (Ref.get r))\n"),
+    }
+    try out.appendSlice(arena, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.printLines [ t 3, t 200 ]\n");
+    return out.toOwnedSlice(arena);
+}
+
 // #2769: each frame that asked for the parents of its body's instructions
 // (a read that is read first, a captured field path, a constant read once,
 // markup in an arm) made a column as long as the module's instructions, so
