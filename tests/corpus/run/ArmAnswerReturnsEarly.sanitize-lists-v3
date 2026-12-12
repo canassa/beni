@@ -1,0 +1,1 @@
+Nothing reads the answer of the later call, so the write of the record in the arm that can leave at its ? is accepted under v3 and prints what the copying program prints (ownership-v3-kernel.md §6 rule 7, The argument, amended 2026-12-12). Its live twin is ArmAnswerReturnsEarlyLive.

@@ -1,0 +1,510 @@
+-- The live twin of `CellSharedInShortCircuit`: after the operand that may
+-- not run, the handle is stored in another cell (a share on every way), and
+-- the list the cell held on the way where the operand did not run is
+-- written in place and read through that cell. Each write is refused
+-- (`ownership-v3-kernel.md` §13 item 6, amended 2026-12-12; #2966). Before,
+-- the share in the operand stayed a share on every way after the join, the
+-- later share found the mark and did nothing, and the write was accepted:
+-- in place `f5,6,9 5,6,9`, copying `f5,6,9 5,6`. The other parts that may
+-- run zero times or more than once (a share twice, a store after, a lambda,
+-- a callee, a callee of two arms, the callbacks of `List.foldl`,
+-- `List.map`, `List.any` and `Maybe.map`, a local loop, the rest after a
+-- `?`, the losers of `Task.race` and `Task.timeout`, `Task.retry`'s work)
+-- were refused before too.
+import Duration
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import Schedule
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+gq : Queue (Ref (List Int))
+gq = Queue.unbounded ⊤
+
+
+type alias Holder =
+    h : Ref (List Int)
+
+
+grec : Ref (List Holder)
+grec = Ref.make []
+
+
+dyn : ⊤ → Bool
+dyn _ = List.length (List.drop [ 5 ] 1) ≠ 0
+
+
+offerB : Ref (List Int) → Bool
+offerB r =
+    _ = Queue.offer gq r
+    True
+
+
+both : ⊤, Bool → Bool
+both _ b = b
+
+
+rd : ⊤ → String
+rd _ =
+    case List.head (Ref.get grec) of
+        Just x →
+            ints (Ref.get x.h)
+
+        Nothing →
+            "none"
+
+
+nodyn : ⊤ → Bool
+nodyn _ = List.length (List.drop [ 5 ] 1) == 0
+
+
+none : ⊤ → List Int
+none _ = List.drop [ 5 ] 1
+
+
+offerU : Ref (List Int) → ⊤
+offerU r =
+    _ = Queue.offer gq r
+    ⊤
+
+
+grec2 : Ref (List Holder)
+grec2 = Ref.make []
+
+
+storeRec : Ref (List Int) → Bool
+storeRec r =
+    Ref.set grec2 [ { h = r } ]
+    True
+
+
+spawnB : Ref (List Int) → Bool
+spawnB r =
+    _ = Task.spawn λ⊤ → offerB r
+    True
+
+
+andIn : Ref (List Int) → Bool
+andIn r = dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)
+
+
+shareOrStore : Ref (List Int), List Int → ⊤
+shareOrStore r l =
+    if dyn ⊤ then
+        offerU r
+    else
+        Ref.set r l
+
+
+storeOrShare : Ref (List Int), List Int → Bool
+storeOrShare r l =
+    if nodyn ⊤ then
+        Ref.set r l
+        False
+    else
+        offerB r
+
+
+andStore : Ref (List Int), List Int → Bool
+andStore r l = dyn ⊤ && offerB r || both (Ref.set r l) False
+
+
+and2 : ⊤ → String
+and2 _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+or2 : ⊤ → String
+or2 _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = nodyn ⊤ || both (Ref.set r [ 7 ]) (offerB r)
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+andNest : ⊤ → String
+andNest _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = nodyn ⊤ && (dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r))
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+orNest : ⊤ → String
+orNest _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = (dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)) || dyn ⊤
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+orInAnd : ⊤ → String
+orInAnd _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && (nodyn ⊤ || both (Ref.set r [ 7 ]) (offerB r))
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+andOfferInline : ⊤ → String
+andOfferInline _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (Queue.offer gq r)
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+andRec : ⊤ → String
+andRec _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (storeRec r)
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+andFiber : ⊤ → String
+andFiber _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (spawnB r)
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+caseInAnd : ⊤ → String
+caseInAnd _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b =
+        dyn ⊤
+            && (case List.head (none ⊤) of
+                   Just _ →
+                       False
+                   Nothing →
+                       both (Ref.set r [ 7 ]) (offerB r)
+               )
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+andInCase : ⊤ → String
+andInCase _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    out =
+        case List.head (none ⊤) of
+            Just _ →
+                "j"
+            Nothing →
+                if dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r) then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+ifNoElse : ⊤ → String
+ifNoElse _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    if dyn ⊤ then
+        Ref.set r [ 7 ]
+        offerU r
+    out = "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+andTwice : ⊤ → String
+andTwice _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)
+    c = dyn ⊤ && offerB r
+    out = if b || c then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+andStoreAfter : ⊤ → String
+andStoreAfter _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)
+    Ref.set r l2
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+andInLambda : ⊤ → String
+andInLambda _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    g = λ⊤ → dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)
+    out = if g ⊤ then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+callee : ⊤ → String
+callee _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = andIn r
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+calleeArms : ⊤ → String
+calleeArms _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    shareOrStore r l2
+    out = "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+calleeArms2 : ⊤ → String
+calleeArms2 _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = storeOrShare r l2
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+calleeAnd : ⊤ → String
+calleeAnd _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = andStore r l2
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+foldCb : ⊤ → String
+foldCb _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = List.foldl (none ⊤) False λx acc → both (Ref.set r [ 7 ]) (offerB r)
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+mapCb : ⊤ → String
+mapCb _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    bs = List.map (none ⊤) λx → both (Ref.set r [ 7 ]) (offerB r)
+    out = if List.isEmpty bs then "f" else "t"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+anyCb : ⊤ → String
+anyCb _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    b = List.any (none ⊤) λx → both (Ref.set r [ 7 ]) (offerB r)
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+maybeMap : ⊤ → String
+maybeMap _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    mb = Maybe.map (List.head (none ⊤)) λx → both (Ref.set r [ 7 ]) (offerB r)
+    out = if mb == Nothing then "f" else "t"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+localLoop : ⊤ → String
+localLoop _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    loop n = if n > 0 then both (Ref.set r [ 7 ]) (offerB r) && loop (n - 1) else False
+    b = loop (List.length (none ⊤))
+    out = if b then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+tryShare : ⊤ → String
+tryShare _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    step x =
+        _ = (if dyn ⊤ then Ok x else Err "e")?
+        Ref.set r [ 7 ]
+        offerU r
+        Ok "s"
+    out =
+        case step 0 of
+            Ok s →
+                s
+            Err s →
+                s
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+raceLoser : ⊤ → String
+raceLoser _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    v = Task.race (λ⊤ → False) λ⊤ →
+        Io.sleep 5
+        both (Ref.set r [ 7 ]) (offerB r)
+    out = if v then "t" else "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+timeoutLoser : ⊤ → String
+timeoutLoser _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    v = Task.timeout (Duration.millis 1) λ⊤ →
+        Io.sleep 50
+        both (Ref.set r [ 7 ]) (offerB r)
+    out = if v == Nothing then "f" else "t"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+retryCb : ⊤ → String
+retryCb _ =
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    v = Task.retry (Schedule.recurs 0) λ⊤ →
+        if dyn ⊤ then Ok (both (Ref.set r [ 7 ]) (offerB r)) else Err "e"
+    out =
+        case v of
+            Ok _ →
+                "t"
+            Err _ →
+                "f"
+    Ref.set grec [ { h = r } ]
+    ys = List.push l2 9
+    out ++ ints ys ++ " " ++ rd ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ and2 ⊤
+        , or2 ⊤
+        , andNest ⊤
+        , orNest ⊤
+        , orInAnd ⊤
+        , andOfferInline ⊤
+        , andRec ⊤
+        , andFiber ⊤
+        , caseInAnd ⊤
+        , andInCase ⊤
+        , ifNoElse ⊤
+        , andTwice ⊤
+        , andStoreAfter ⊤
+        , andInLambda ⊤
+        , callee ⊤
+        , calleeArms ⊤
+        , calleeArms2 ⊤
+        , calleeAnd ⊤
+        , foldCb ⊤
+        , mapCb ⊤
+        , anyCb ⊤
+        , maybeMap ⊤
+        , localLoop ⊤
+        , tryShare ⊤
+        , raceLoser ⊤
+        , timeoutLoser ⊤
+        , retryCb ⊤
+        ]
