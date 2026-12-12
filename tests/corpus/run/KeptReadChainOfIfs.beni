@@ -1,0 +1,173 @@
+-- A chain of value-giving `if`s, each pushing onto the list in one arm and
+-- answering it as it was in the other, then a call that writes two of its
+-- operands and reads the third, the chain. The call keeps its read of the
+-- third operand for its second write (`Frame.otherLeaves`), and a safe build
+-- reads it again and compares (`ownership-v3-kernel.md` §9). The kept read
+-- tagged the atoms of each arm with the arm's context and kept a few readings
+-- of each name for each context; the re-read tagged none and kept others, so
+-- from six lines on every safe beni panicked (#2972). `r20` reads the third
+-- operand as two fields of a record. Each write is accepted
+-- under v3 and prints what the copying program prints (§8, *A run keeps few
+-- readings of a name*).
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+dyn : Int → Int
+dyn k = List.length (List.repeat 0 k)
+
+
+two : List Int, List Int, List Int → List Int
+two a b c = List.append (List.push a (List.length c)) (List.push b 1)
+
+
+type alias R =
+    a : List Int
+    b : List Int
+
+
+twoR : List Int, List Int, R → List Int
+twoR a b c = List.append (List.push a (List.length c.a)) (List.push b (List.length c.b))
+
+
+t6 : Int → String
+t6 k =
+    e0 = [ k ]
+    e1 = if k > 1 then List.push e0 1 else e0
+    e2 = if k > 2 then List.push e1 2 else e1
+    e3 = if k > 3 then List.push e2 3 else e2
+    e4 = if k > 4 then List.push e3 4 else e3
+    e5 = if k > 5 then List.push e4 5 else e4
+    e6 = if k > 6 then List.push e5 6 else e5
+    x = two [ 1 ] [ 2 ] e6
+    ints x
+
+
+t20 : Int → String
+t20 k =
+    e0 = [ k ]
+    e1 = if k > 1 then List.push e0 1 else e0
+    e2 = if k > 2 then List.push e1 2 else e1
+    e3 = if k > 3 then List.push e2 3 else e2
+    e4 = if k > 4 then List.push e3 4 else e3
+    e5 = if k > 5 then List.push e4 5 else e4
+    e6 = if k > 6 then List.push e5 6 else e5
+    e7 = if k > 7 then List.push e6 7 else e6
+    e8 = if k > 8 then List.push e7 8 else e7
+    e9 = if k > 9 then List.push e8 9 else e8
+    e10 = if k > 10 then List.push e9 10 else e9
+    e11 = if k > 11 then List.push e10 11 else e10
+    e12 = if k > 12 then List.push e11 12 else e11
+    e13 = if k > 13 then List.push e12 13 else e12
+    e14 = if k > 14 then List.push e13 14 else e13
+    e15 = if k > 15 then List.push e14 15 else e14
+    e16 = if k > 16 then List.push e15 16 else e15
+    e17 = if k > 17 then List.push e16 17 else e16
+    e18 = if k > 18 then List.push e17 18 else e17
+    e19 = if k > 19 then List.push e18 19 else e18
+    e20 = if k > 20 then List.push e19 20 else e19
+    x = two [ 1 ] [ 2 ] e20
+    ints x
+
+
+t60 : Int → String
+t60 k =
+    e0 = [ k ]
+    e1 = if k > 1 then List.push e0 1 else e0
+    e2 = if k > 2 then List.push e1 2 else e1
+    e3 = if k > 3 then List.push e2 3 else e2
+    e4 = if k > 4 then List.push e3 4 else e3
+    e5 = if k > 5 then List.push e4 5 else e4
+    e6 = if k > 6 then List.push e5 6 else e5
+    e7 = if k > 7 then List.push e6 7 else e6
+    e8 = if k > 8 then List.push e7 8 else e7
+    e9 = if k > 9 then List.push e8 9 else e8
+    e10 = if k > 10 then List.push e9 10 else e9
+    e11 = if k > 11 then List.push e10 11 else e10
+    e12 = if k > 12 then List.push e11 12 else e11
+    e13 = if k > 13 then List.push e12 13 else e12
+    e14 = if k > 14 then List.push e13 14 else e13
+    e15 = if k > 15 then List.push e14 15 else e14
+    e16 = if k > 16 then List.push e15 16 else e15
+    e17 = if k > 17 then List.push e16 17 else e16
+    e18 = if k > 18 then List.push e17 18 else e17
+    e19 = if k > 19 then List.push e18 19 else e18
+    e20 = if k > 20 then List.push e19 20 else e19
+    e21 = if k > 21 then List.push e20 21 else e20
+    e22 = if k > 22 then List.push e21 22 else e21
+    e23 = if k > 23 then List.push e22 23 else e22
+    e24 = if k > 24 then List.push e23 24 else e23
+    e25 = if k > 25 then List.push e24 25 else e24
+    e26 = if k > 26 then List.push e25 26 else e25
+    e27 = if k > 27 then List.push e26 27 else e26
+    e28 = if k > 28 then List.push e27 28 else e27
+    e29 = if k > 29 then List.push e28 29 else e28
+    e30 = if k > 30 then List.push e29 30 else e29
+    e31 = if k > 31 then List.push e30 31 else e30
+    e32 = if k > 32 then List.push e31 32 else e31
+    e33 = if k > 33 then List.push e32 33 else e32
+    e34 = if k > 34 then List.push e33 34 else e33
+    e35 = if k > 35 then List.push e34 35 else e34
+    e36 = if k > 36 then List.push e35 36 else e35
+    e37 = if k > 37 then List.push e36 37 else e36
+    e38 = if k > 38 then List.push e37 38 else e37
+    e39 = if k > 39 then List.push e38 39 else e38
+    e40 = if k > 40 then List.push e39 40 else e39
+    e41 = if k > 41 then List.push e40 41 else e40
+    e42 = if k > 42 then List.push e41 42 else e41
+    e43 = if k > 43 then List.push e42 43 else e42
+    e44 = if k > 44 then List.push e43 44 else e43
+    e45 = if k > 45 then List.push e44 45 else e44
+    e46 = if k > 46 then List.push e45 46 else e45
+    e47 = if k > 47 then List.push e46 47 else e46
+    e48 = if k > 48 then List.push e47 48 else e47
+    e49 = if k > 49 then List.push e48 49 else e48
+    e50 = if k > 50 then List.push e49 50 else e49
+    e51 = if k > 51 then List.push e50 51 else e50
+    e52 = if k > 52 then List.push e51 52 else e51
+    e53 = if k > 53 then List.push e52 53 else e52
+    e54 = if k > 54 then List.push e53 54 else e53
+    e55 = if k > 55 then List.push e54 55 else e54
+    e56 = if k > 56 then List.push e55 56 else e55
+    e57 = if k > 57 then List.push e56 57 else e56
+    e58 = if k > 58 then List.push e57 58 else e57
+    e59 = if k > 59 then List.push e58 59 else e58
+    e60 = if k > 60 then List.push e59 60 else e59
+    x = two [ 1 ] [ 2 ] e60
+    ints x
+
+
+r20 : Int → String
+r20 k =
+    e0 = [ k ]
+    e1 = if k > 1 then List.push e0 1 else e0
+    e2 = if k > 2 then List.push e1 2 else e1
+    e3 = if k > 3 then List.push e2 3 else e2
+    e4 = if k > 4 then List.push e3 4 else e3
+    e5 = if k > 5 then List.push e4 5 else e4
+    e6 = if k > 6 then List.push e5 6 else e5
+    e7 = if k > 7 then List.push e6 7 else e6
+    e8 = if k > 8 then List.push e7 8 else e7
+    e9 = if k > 9 then List.push e8 9 else e8
+    e10 = if k > 10 then List.push e9 10 else e9
+    e11 = if k > 11 then List.push e10 11 else e10
+    e12 = if k > 12 then List.push e11 12 else e11
+    e13 = if k > 13 then List.push e12 13 else e12
+    e14 = if k > 14 then List.push e13 14 else e13
+    e15 = if k > 15 then List.push e14 15 else e14
+    e16 = if k > 16 then List.push e15 16 else e15
+    e17 = if k > 17 then List.push e16 17 else e16
+    e18 = if k > 18 then List.push e17 18 else e17
+    e19 = if k > 19 then List.push e18 19 else e18
+    e20 = if k > 20 then List.push e19 20 else e19
+    x = twoR [ 1 ] [ 2 ] { a = e20, b = e20 }
+    ints x
+
+
+main : Program
+main = Node.printLines [ t6 (dyn 3), t6 (dyn 50), t20 (dyn 9), t60 (dyn 41), r20 (dyn 12) ]

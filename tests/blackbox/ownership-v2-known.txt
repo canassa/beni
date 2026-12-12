@@ -4554,6 +4554,10 @@ tests/corpus/run/RecursiveTypeOfCellsWalked.beni RecursiveTypeOfCellsWalked limi
 tests/corpus/run/RecursiveTypeOfCellsWalked.beni RecursiveTypeOfCellsWalked limit shapeOf  #2832: a recursive type that holds core `Ref` cells in a record; v2's summary of it passes its size, and the fixture is about v3's work (ownership-v3-kernel.md §8)
 tests/corpus/run/RecursiveTypeOfCellsWalked.beni RecursiveTypeOfCellsWalked limit shapesOf  #2832: a recursive type that holds core `Ref` cells in a record; v2's summary of it passes its size, and the fixture is about v3's work (ownership-v3-kernel.md §8)
 tests/corpus/run/RecursiveTypeOfCellsWalked.beni RecursiveTypeOfCellsWalked limit main  #2832: a recursive type that holds core `Ref` cells in a record; v2's summary of it passes its size, and the fixture is about v3's work (ownership-v3-kernel.md §8)
+tests/corpus/run/KeptReadChainOfIfs.beni KeptReadChainOfIfs limit t20  #2972: a chain of value-giving ifs of 20 and 60 lines; v2's summary of it passes its size, and the fixture is about v3's safe-build check (ownership-v3-kernel.md §9)
+tests/corpus/run/KeptReadChainOfIfs.beni KeptReadChainOfIfs limit t60  #2972: a chain of value-giving ifs of 20 and 60 lines; v2's summary of it passes its size, and the fixture is about v3's safe-build check (ownership-v3-kernel.md §9)
+tests/corpus/run/KeptReadChainOfIfs.beni KeptReadChainOfIfs limit r20  #2972: a chain of value-giving ifs of 20 and 60 lines; v2's summary of it passes its size, and the fixture is about v3's safe-build check (ownership-v3-kernel.md §9)
+tests/corpus/run/KeptReadChainOfIfs.beni KeptReadChainOfIfs 47:9 #1 :: KeptReadChainOfIfs.two <literal> :: absent :: accepted  v1 makes one demand for the two literals that `two` writes; v2 judges each, and accepts both (#2972)
 #
 # SubscriptionTapFold, refused at 15:18 as before #1772 (the fold accumulator's other slots; #1713).
 #

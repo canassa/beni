@@ -729,10 +729,16 @@ join_memo: std.AutoHashMapUnmanaged(JoinKey, LeafHit) = .empty,
 join_buf: std.ArrayList(Atom) = .empty,
 join_ks: std.ArrayList(u32) = .empty,
 /// Safe builds: how many checks that count no work are in work
-/// (`quiet`). A walk of leaves inside one tags no atom with a context
-/// (`meet`), since a meeting it would build is an entry of `ctxs` that a
-/// later step reads by index (kernel §9).
+/// (`quiet`). A walk of leaves inside one tags an atom with the context of
+/// a join's arm only by a meeting the frame has made (`meet`), since a
+/// meeting it would build is an entry of `ctxs` that a later step reads by
+/// index (kernel §9).
 quiet_n: u32 = 0,
+/// Safe builds: a walk inside a check met an atom and an arm whose meeting
+/// the frame has not made, and left the atom's context as it was
+/// (`quietMiss`). A check that compares what it read with a run a step kept
+/// reads none such (kernel §9).
+quiet_missed: bool = false,
 reach_seen: std.AutoHashMapUnmanaged(Val, void) = .empty,
 /// While the later reads of one write are judged (`finishDemands`): the
 /// values that a walk of `reach` found to reach none of its atoms, each
@@ -2978,9 +2984,12 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
                 // What the arm holds, it holds on a run through the arm (kernel §6 rule 7).
                 // Found through an arm of a join inside this arm, it is on a
                 // run through both, and keeps both (`meet`). A check that
-                // counts no work reads no context, and builds none (kernel §9).
+                // counts no work tags as a step does, by the meetings the
+                // frame has, and builds none (kernel §9): so the readings
+                // that a join's run keeps of each name in each context
+                // (`fewReadings`) are the ones the step kept.
                 const ctx = f.lists.items[n.a + 2 * ki + 1];
-                if (ctx != none and f.quiet_n == 0) for (out.items[before..]) |*a| {
+                if (ctx != none) for (out.items[before..]) |*a| {
                     if (a.root != 0) a.ctx = try f.meet(a.ctx, ctx);
                 };
             }
@@ -3560,6 +3569,8 @@ fn ctxAround(f: *const Frame, a: u32, c0: u32) bool {
 /// The arms of calls' paths an atom has are kept apart from these (kernel
 /// §13 item 13, `splitCtx`): a `case`'s arm meets the other arms only, as
 /// it did before calls had paths, and the paths' chain stays as it is.
+/// Inside a check that counts no work it looks the meeting up and builds
+/// none (`quietMiss`, kernel §9).
 fn meet(f: *Frame, had: u32, ctx: u32) Error!u32 {
     const h = f.splitCtx(had);
     const c = f.splitCtx(ctx);
@@ -3602,6 +3613,7 @@ fn meetArms(f: *Frame, had: u32, ctx: u32) Error!u32 {
     if (f.ctxAround(ctx, had)) return had;
     const key: [2]u32 = .{ had, ctx };
     if (f.both_memo.get(key)) |hit| return hit;
+    if (f.quiet_n != 0) return f.quietMiss(had);
     _ = f.charge(1);
     try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = 0, .both = key });
     const id: u32 = @intCast(f.ctxs.items.len - 1);
@@ -3637,11 +3649,22 @@ fn joinParts(f: *Frame, p: u32, r: u32) Error!u32 {
     if (r == none) return p;
     const key: [2]u32 = .{ p, r };
     if (f.mixed_memo.get(key)) |hit| return hit;
+    if (f.quiet_n != 0) return f.quietMiss(r);
     _ = f.charge(1);
     try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = mixed_depth, .both = key });
     const id: u32 = @intCast(f.ctxs.items.len - 1);
     try f.mixed_memo.put(f.gpa, key, id);
     return id;
+}
+
+/// Inside a check that counts no work (kernel §9): the meeting that `meet`
+/// needs is not one the frame has made, and the check builds none. The
+/// atom keeps context `c`, and the miss is noted (`quiet_missed`): a check
+/// that compares its read with what a step kept fails on it, since the
+/// step made each meeting of its own walk.
+fn quietMiss(f: *Frame, c: u32) u32 {
+    f.quiet_missed = true;
+    return c;
 }
 
 /// The context of an atom that a version holds on a run through path `p`
@@ -3661,6 +3684,7 @@ fn meetPath(f: *Frame, had: u32, p: u32) Error!u32 {
         if (len >= path_chain_max) break :blk chain;
         const key: [2]u32 = .{ chain, p };
         if (f.path_memo.get(key)) |hit| break :blk hit;
+        if (f.quiet_n != 0) break :blk f.quietMiss(chain);
         _ = f.charge(1);
         try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = len + 1, .both = key });
         const id: u32 = @intCast(f.ctxs.items.len - 1);
@@ -4930,31 +4954,24 @@ fn otherLeaves(f: *Frame, v: Val, k: u32) Error!bool {
     return dup;
 }
 
-/// Whether `kept` and `again` hold the same atoms, as sets, contexts apart:
-/// what a check that counts no work compares a kept run with (kernel §9).
-/// Runs of at most 16 atoms are compared in pairs, larger runs in one pass
-/// over each with a table of the kept atoms.
-fn sameButCtx(f: *Frame, kept: []const Atom, again: []const Atom) Error!bool {
+/// Whether `kept` and `again` hold the same atoms, as sets, with their
+/// contexts: what a check that counts no work compares a kept run with
+/// (kernel §9). Its walk tags each atom as the step's did (`meet`), so
+/// `fewReadings` groups the readings of a name as the step's walk did and
+/// keeps the same ones. Runs of at most 16 atoms are compared in pairs,
+/// larger runs in one pass over each with a table of the kept atoms.
+fn sameAtoms(f: *Frame, kept: []const Atom, again: []const Atom) Error!bool {
     var same = true;
     if (kept.len <= 16 and again.len <= 16) {
-        const sameBut = struct {
-            fn ctx(x: Atom, y: Atom) bool {
-                var a = x;
-                var b = y;
-                a.ctx = none;
-                b.ctx = none;
-                return atomEql(a, b);
-            }
-        }.ctx;
         for (kept) |x| {
             const found = for (again) |y| {
-                if (sameBut(x, y)) break true;
+                if (atomEql(x, y)) break true;
             } else false;
             if (!found) same = false;
         }
         for (again) |y| {
             const found = for (kept) |x| {
-                if (sameBut(x, y)) break true;
+                if (atomEql(x, y)) break true;
             } else false;
             if (!found) same = false;
         }
@@ -4963,15 +4980,9 @@ fn sameButCtx(f: *Frame, kept: []const Atom, again: []const Atom) Error!bool {
     var seen: std.AutoHashMapUnmanaged(Atom, bool) = .empty;
     defer seen.deinit(f.gpa);
     try seen.ensureTotalCapacity(f.gpa, @intCast(kept.len + again.len));
-    for (kept) |x| {
-        var a = x;
-        a.ctx = none;
-        seen.putAssumeCapacity(a, false);
-    }
+    for (kept) |x| seen.putAssumeCapacity(x, false);
     for (again) |y| {
-        var b = y;
-        b.ctx = none;
-        if (seen.getPtr(b)) |met| met.* = true else same = false;
+        if (seen.getPtr(y)) |met| met.* = true else same = false;
     }
     var it = seen.valueIterator();
     while (it.next()) |met| {
@@ -5213,9 +5224,12 @@ const other_checks_max = 256;
 
 /// In safe builds: the read that `otherLeaves` kept (`hit`, now in
 /// `f.scratch`) is what a new read of `v` at `k` finds (kernel §9). The
-/// check counts no work, so its read meets no context of an arm (`leaves`,
-/// `quiet_n`) and can keep one of two atoms that differ in their contexts
-/// alone: the two reads are compared as sets of atoms without contexts.
+/// check counts no work, so its read builds no meeting of two arms
+/// (`meet`, `quiet_n`): it tags each atom by the meetings that the kept
+/// read made, and a meeting it does not find is a read that differs. The
+/// two reads are compared as sets of atoms with their contexts: a run that
+/// keeps few readings of a name (`fewReadings`) keeps them for each
+/// context, so a read that tagged none kept others (#2972).
 /// No budget bounds a check, so it has a bound of its own: the first
 /// `other_checks_max` copies of a call are read again, and two large runs
 /// are compared in one pass over each. Without the two, a call that writes
@@ -5229,13 +5243,16 @@ fn checkOtherLeaves(f: *Frame, v: Val, k: u32, hit: OtherHit) Error!void {
     defer f.loud(q);
     const wide = f.leaf_wide;
     defer f.leaf_wide = wide;
+    const missed = f.quiet_missed;
+    f.quiet_missed = false;
+    defer f.quiet_missed = missed;
     var again: std.ArrayList(Atom) = .empty;
     defer again.deinit(f.gpa);
     const dup = try f.leaves(v, k, &again);
     // A check that passed the budget read nothing to compare.
     if (f.m.steps_over) return;
-    var same = dup == hit.dup;
-    if (same) same = try f.sameButCtx(f.scratch.items, again.items);
+    var same = dup == hit.dup and !f.quiet_missed;
+    if (same) same = try f.sameAtoms(f.scratch.items, again.items);
     if (!same) std.debug.panic("own3: the atoms that a call kept for an operand's location are not what a new read finds (kernel §8)", .{});
 }
 
@@ -14308,12 +14325,17 @@ const shared_checks_max = 16;
 /// and `handed`, and that expansion reads nothing of `e` (kernel §9). It
 /// counts no work, and a check that passed the budget read nothing to
 /// compare. The caller runs it for the first `shared_checks_max` locations
-/// that take a run. The two runs are compared as sets of atoms without
-/// contexts (`sameButCtx`).
+/// that take a run. The two runs are compared as sets of atoms with their
+/// contexts (`sameAtoms`): the expansion tags each atom by the meetings
+/// that the kept run's expansion made, and one it does not find is an
+/// expansion that differs.
 fn checkSharedRun(f: *Frame, base: *const Use, cr: u32, layout: u32, e: u32, typed: bool, inst: u32, sr: SharedRun) Error!void {
     if (!safety or f.m.steps_over) return;
     const q = f.quiet();
     defer f.loud(q);
+    const missed = f.quiet_missed;
+    f.quiet_missed = false;
+    defer f.quiet_missed = missed;
     const c = base.c;
     const start = f.atoms.items.len;
     defer f.atoms.shrinkRetainingCapacity(start);
@@ -14325,11 +14347,9 @@ fn checkSharedRun(f: *Frame, base: *const Use, cr: u32, layout: u32, e: u32, typ
     if (f.m.steps_over) return;
     const again = f.atoms.items[start..];
     const kept = f.atoms.items[sr.start..][0..sr.len];
-    // As sets of atoms without contexts: a walk that counts no work meets
-    // no context of an arm (`leaves`, `quiet_n`), so of two atoms that
-    // differ in their contexts alone it keeps one (`checkOtherLeaves`).
-    var same = !st.entry_read and !st.held_walk and !st.written and st.twice == sr.twice and st.handed == sr.handed;
-    if (same) same = try f.sameButCtx(kept, again);
+    // As sets of atoms with their contexts (`checkOtherLeaves`).
+    var same = !f.quiet_missed and !st.entry_read and !st.held_walk and !st.written and st.twice == sr.twice and st.handed == sr.handed;
+    if (same) same = try f.sameAtoms(kept, again);
     if (!same) std.debug.panic("own3: the run that a location of a call's result took from another location is not what its own expansion makes (kernel §8)", .{});
 }
 
