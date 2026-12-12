@@ -1475,6 +1475,15 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      with. So that arm of this call is in that arm of the earlier one, and two arms of one `case`
      are on no run together (`compatible`). Where no arm of the earlier call answers such a
      constructor, no run takes this arm, and nothing of it is a read, an escape or a write.
+     *Amended 2026-12-12 (#2966, its adversarial reviewer).* **A `?` in the answer is another
+     answer.** A run through an arm that answers `Ok (second (bump m 5) ((mayFail ⊤)?))` can leave
+     the body at the `?` with the failure, an `Err`: the arm does not answer the constructor it
+     applies on every run. So an arm whose answer holds a `?` of the declaration (a `try` with no
+     target; a local function's is its own) answers no fact (`madeCtor`, `returnsEarly`). Before,
+     `pick`'s arm `A` was read as answering `Ok`, the `Err` arm of a later `withDef (pick s model)
+     model` was placed in `pick`'s arm `B` alone, and `A`'s write of `model` in place was accepted
+     while that arm answered `model` (in place `a 6`, copying `a 1`). It was so since the answers were
+     first published (adf5181160). `run/ArmAnswerReturnsEarly` and its live twin.
    *Before, Bike Wars' `pureUpdate` (`Maybe.withDefault model (Maybe.map maybeKey (handleInput
    model _))`) was refused five times (`later-use`; `run/ArmsOfTwoCalls` and its live twin, a
    default written on the `Nothing` path).*

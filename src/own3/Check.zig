@@ -4426,8 +4426,11 @@ pub const Mod = struct {
 
     /// The ordinal of the constructor that `inst` is made with, where it is
     /// a constructor applied or one of no argument (not a record alias's),
-    /// or `arm_any`.
-    fn madeCtor(m: *Mod, inst: u32) u16 {
+    /// or `arm_any`. An argument that holds a `?` of the declaration can
+    /// leave it with the failure instead (kernel §6 rule 7, *The argument*,
+    /// amended 2026-12-12): `arm_any`.
+    fn madeCtor(m: *Mod, inst: u32) Allocator.Error!u16 {
+        if (try m.returnsEarly(inst)) return Contract.arm_any;
         const ref = switch (m.tags[inst]) {
             .call => m.datas[inst].lhs,
             .ctor, .ext_ctor => inst,
@@ -4441,6 +4444,20 @@ pub const Mod = struct {
         const info = m.ctorInfo(ref) orelse return Contract.arm_any;
         if (info.ordinal >= Contract.arm_any) return Contract.arm_any;
         return @intCast(info.ordinal);
+    }
+
+    /// Whether the expression at `inst` holds a `?` that leaves the
+    /// declaration itself (a `try` with no target; one of a local function
+    /// names it). The scan is of an arm that its walk counted (kernel §8).
+    fn returnsEarly(m: *Mod, inst: u32) Allocator.Error!bool {
+        var stack: std.ArrayList(Inst.Index) = .empty;
+        defer stack.deinit(m.gpa);
+        try stack.append(m.gpa, @fromBackingInt(inst));
+        while (stack.pop()) |x| {
+            if (m.tags[x.int()] == .@"try" and m.datas[x.int()].rhs == none) return true;
+            try m.bir.operands(m.gpa, x, &stack);
+        }
+        return false;
     }
 
     /// What the module's walk keeps of a declaration that a walk of one arm
@@ -4523,7 +4540,7 @@ pub const Mod = struct {
             arms[k] = .{ .contract = a, .inst = none, .decl = .{ none, none }, .own_params = c.arity, .caps = &.{} };
             const pat = m.datas[br.int()].lhs;
             sel[k] = if (m.tags[pat] == .pat_ctor) @intCast(m.ctorInfo(m.datas[pat].lhs).?.ordinal) else Contract.arm_any;
-            ans[k] = m.madeCtor(m.datas[br.int()].rhs);
+            ans[k] = try m.madeCtor(m.datas[br.int()].rhs);
             if (!Contract.eql(a, c)) differs = true;
             if (ans[k] == Contract.arm_any) tells = false;
             for (ans[0..k]) |b| if (b == ans[k]) {
