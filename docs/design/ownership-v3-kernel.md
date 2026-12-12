@@ -2896,7 +2896,9 @@ paths:
   Every test over the run gives the answer the whole run gives, and only the work changes; a name with
   more than eight readings that no other covers in time keeps every reading. With the two rules above
   (*A join is walked once*, *The later reads of a write walk each value once*), *the chain of 40 lists
-  checks in … ms and is accepted, of 160 in … ms; of 40 records in … ms (`test-perf`).*
+  checks in 8 ms and is accepted, of 160 in 134 ms, and of 40 records in 97 ms (ReleaseFast); before,
+  a chain of 40 lists or 20 records passed the budget (`test-perf`). A chain of 80 records or more
+  still passes it (#2971).*
 - **A call reads each location of an operand once for all the locations that it writes**
   (`Frame.otherLeaves`; #2567). Each write of a call is tested against each other location of each
   operand (§5, test 2), and the test read that location's atoms again for each write: a callee that

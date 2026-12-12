@@ -1664,8 +1664,11 @@ fn armsChain(arena: std.mem.Allocator, lines: usize, arms: bool) ![]const u8 {
 // Ref.set r [ i ] else ⊤` statements, whose version of the cell after the
 // chain is a join as deep as the chain, gave the walk up at 65 lines
 // (`readCapsNow`, §13 item 5): it reads each value once at no depth bound
-// now. Each control is the same chain with no `if`. Calibration
-// (ReleaseFast, the `ownership3_module` event): CALIBRATION.
+// now. The control is a list chain of 40 lines, and `check` exits 1 at a
+// limit, so each chain must be judged and accepted. Calibration (ReleaseFast,
+// the `ownership3_module` event): before, each passed its budget (160 lists
+// 463 ms, 40 records 185 ms, 80 stores 272 ms); after, 112 ms, 101 ms and
+// 39 ms against 6 ms of the control.
 test "the v3 ownership check of a chain of value-giving ifs that write is not exponential in its length" {
     var s = try Perf.init(.alone);
     defer s.deinit();
