@@ -12215,8 +12215,17 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     // its arguments (`language.md` §6, *Evaluation order*).
     var cells_before: ?[]const [2]u32 = null;
     const all_run = !f.shortCircuits(callee);
+    // The marks of shared handles, as the versions: the operand is one arm,
+    // whose sibling is the way it does not run, so a share in it is a share
+    // on some way after it (kernel §13 item 6, *A part that may not run is
+    // one arm*).
+    var shares0: usize = 0;
     for (args, 0..) |a, k| {
-        if (k == 1 and !all_run) cells_before = try f.saveCells();
+        if (k == 1 and !all_run) {
+            cells_before = try f.saveCells();
+            try f.flushShare();
+            shares0 = f.shared_log.items.len;
+        }
         // An argument at a function parameter flows to that parameter's
         // contract (`apply`). The argument of an identity is the call's value.
         const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c)) else false;
@@ -12226,6 +12235,13 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         try f.flushShare();
         const after = (try f.saveCells()).?;
         try f.joinCells(&.{ after, before }, &.{});
+    }
+    if (!all_run and args.len > 1) {
+        try f.flushShare();
+        var shares: std.ArrayList([4]u32) = .empty;
+        defer shares.deinit(f.gpa);
+        try f.takeShares(shares0, &shares);
+        try f.putShares(shares.items);
     }
     // A decoding run whose schema is a value, not `S.schema ⊤` written at
     // the call (kernel §6 rule 14, *A schema value that decodes to new

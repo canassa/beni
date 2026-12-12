@@ -4233,8 +4233,8 @@ contents of a cell are locations, and that a call can change what a location of 
    fix's own adversarial reviewer), the second share found the mark and did nothing: an `if` that
    offered the `Ref` in one arm and stored `l2` in the other, then `Ref.set grec [ { h = r } ]`,
    let `List.push l2 9` be accepted while `grec`'s holder read the cell after. The same holds for the arms of a callee that a caller applies (`applyArms`, §6 rule 7,
-   *What a caller does with them*), and for a part that may not run (`alwaysRuns`), whose marks
-   stay since its join holds the shared version. Where the walk runs code on the versions before a
+   *What a caller does with them*), and for a part that may not run (`&&`, `||`), which is one arm
+   (amended 2026-12-12, below). Where the walk runs code on the versions before a
    call and then goes on from the versions after it (`runEnd`, item 12), a share the runs made is
    made again on the versions after (`reshare`): another holder that got the handle holds it on
    every way on. Before, the mark was frame-wide while the versions were restored for each arm:
@@ -4245,6 +4245,29 @@ contents of a cell are locations, and that a call can change what a location of 
    renewal of a marked cell in an arm as the contents plus `outside`, is sound too and loses more:
    every write in the arm that did not share would be refused. `run/CellSharedInSiblingArm` and its
    live twins, `browser/inline/CellSharedInSiblingArm` and its live twin.
+   *Amended 2026-12-12 (#2966).* **A part that may not run is one arm.** A later operand of `&&` or
+   `||` (`shortCircuits`) is an arm whose sibling is the way it does not run: its versions are joined
+   with those before it, and its shares are taken off where it ends and put back as shares on some
+   way (`takeShares`, `putShares`), as after the arms of a `case`. The amendment of 2026-12-11 said
+   that the marks of such a part stay since its join holds the shared version: true of the share on
+   some way, false of the share on every way, since on the way where the operand did not run nothing
+   escaped. A later share on every way found the mark and did nothing, so what the cell held on that
+   way never escaped: `Ref.set r l2`, then `dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)`, then
+   `Ref.set grec [ { h = r } ]`, and `List.push l2 9` was accepted while `grec`'s holder read the
+   cell after (in place `5,6,9`, copying `5,6`; code reader CR35). It was so since cells were first
+   written in place (0940798446). Now the later share is made again on the join and `l2` escapes.
+   The frame joins versions at three places, the arms of a `case`, the arms of a callee it applies
+   (`applyArms`) and this operand, and each now takes the shares as it restores the versions; the
+   writers run on the versions before a call (`runEnd`) share again on the versions after. An
+   `if` without `else` is a `case` whose other arm is `⊤`. Every other part that runs zero times or
+   more than once is no part of the frame's own walk: the rest of a body after a `?` is a return
+   point, not a join; a callee, a callee of two arms applied whole, a local loop, a function a holder
+   runs (the callbacks of `List.foldl`, `List.map`, `List.any` and `Maybe.map`, the losers of
+   `Task.race` and `Task.timeout`, `Task.retry`'s work) are read at the call through their
+   contracts, and what such a call shares is shared on the versions at the call, which hold the
+   contents of every way to it. `run/CellSharedInShortCircuitLive` refuses each of these forms with
+   a later share, `run/CellSharedInShortCircuit` accepts the short-circuit forms with none;
+   `browser/inline/CellSharedInShortCircuit` and its live twin are the record form.
 7. **What a call leaves in a renewed parameter's cells is read where the frame answers**
    (`noteReturnCells`, `cellReads`), at every return point, each early return and the end: the caller
    reads it after the call, as it reads the answer. So a body that stores a value in its parameter's
