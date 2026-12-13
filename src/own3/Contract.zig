@@ -99,15 +99,19 @@ pub const Src = struct {
     }
 };
 
+/// The flags of a location (`Contract.flags`). Eight bits were not enough
+/// once `flag_q` came (kernel §13 item 12, amended 2026-12-13, #2977).
+pub const Flags = u16;
+
 /// The body writes the location: the caller must hand it `own`.
-pub const flag_w: u8 = 1;
+pub const flag_w: Flags = 1;
 /// The body lets the location escape.
-pub const flag_e: u8 = 2;
+pub const flag_e: Flags = 2;
 /// The body reads the location, answers it or hands it on. A location with
 /// no flag is one that the body does not look at.
-pub const flag_r: u8 = 4;
+pub const flag_r: Flags = 4;
 /// The body hands the location to a function parameter that can write it.
-pub const flag_s: u8 = 8;
+pub const flag_s: Flags = 8;
 /// The body answers the location: its cells are in the result. Another
 /// operand of a call that writes is every location the callee reads or
 /// answers (kernel §5, test 2): an answered cell that the callee writes
@@ -116,7 +120,7 @@ pub const flag_s: u8 = 8;
 /// its cells where it reads them (`reads`). That holds of a record's field
 /// slot (kernel §11); every other location the body answers is read as well
 /// (`flag_r`), as v3 has judged lists from the start.
-pub const flag_a: u8 = 16;
+pub const flag_a: Flags = 16;
 /// On a cell's handle (kernel §13 item 12): the body holds a value taken out
 /// of the cell's contents across a call where another fiber can run (a read
 /// of it after such a call, an escape of it, or an answer of it that a later
@@ -124,26 +128,34 @@ pub const flag_a: u8 = 16;
 /// other fibers while it holds them. No read at the call: the caller marks
 /// its own holder of the handle, and a function that writes the contents in
 /// another fiber is refused where a holder of the cell has the mark.
-pub const flag_m: u8 = 32;
+pub const flag_m: Flags = 32;
 /// On a cell's handle (kernel §13 item 12, *What the body stored is in the
 /// cell while another fiber runs*): the body writes in place, at or after a
 /// call where another fiber can run, a value it stored in the cell before
 /// that call. No read at the call: a holder of the handle that another
 /// fiber can hold too refuses the call, and a holder that is itself a
 /// parameter or a capture says so in its own contract.
-pub const flag_p: u8 = 64;
+pub const flag_p: Flags = 64;
 /// The body lets the location escape before a write of it, on a run that
 /// makes both (kernel §6 rule 2, *A write before the escape*): a demand of
 /// the body met an escape of its cells that can be on its run, or the
 /// demand was refused. A location with `flag_w` and `flag_e` and no
 /// `flag_b` escapes only after each write of it, so the caller notes its
 /// escape after the call's writes. No read at the call.
-pub const flag_b: u8 = 128;
+pub const flag_b: Flags = 128;
+/// The body writes the location in place and then reaches a call where
+/// another fiber can run, while a cell of its parameters or captures holds
+/// old contents no write reached (a value of the caller can be there, the
+/// written one among them), and renews that cell after it (kernel §13 item
+/// 12, *A write the callee parks after*, #2977). No read at the call: the
+/// caller runs its writers and readers there, after the call's writes, on
+/// its cells as they were before the call (`Frame.parkedRuns`).
+pub const flag_q: Flags = 256;
 
 /// Whether the flags `x` of a location say the body reads it at the call:
 /// any flag but the answer's and the marks.
-pub fn reads(x: u8) bool {
-    return x & ~(flag_a | flag_m | flag_p | flag_b) != 0;
+pub fn reads(x: Flags) bool {
+    return x & ~(flag_a | flag_m | flag_p | flag_b | flag_q) != 0;
 }
 
 /// What a body does with a function parameter: the use of that location
@@ -261,7 +273,7 @@ pub const Contract = struct {
     layouts: []const u32,
     /// Per parameter, where its entries start in `flags`; one more for the end.
     off: []const u32,
-    flags: []const u8,
+    flags: []const Flags,
     /// Per result entry.
     res: []const []const Src,
     /// Per parameter: its function contract. Each parameter of a function
@@ -788,7 +800,7 @@ fn joinDup(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.E
 
 pub fn eql(a: *const Contract, b: *const Contract) bool {
     if (a.arity != b.arity or a.entry != b.entry or a.taken != b.taken or a.nonlinear != b.nonlinear or !std.mem.eql(bool, a.dup_at, b.dup_at) or a.old_result != b.old_result or a.record_copy != b.record_copy or a.casts != b.casts or a.exact != b.exact or a.switches != b.switches or a.runs_on != b.runs_on or a.hosts != b.hosts or a.hosts_forked != b.hosts_forked or a.cell_row != b.cell_row or a.renew_shared != b.renew_shared) return false;
-    if (!std.mem.eql(u32, a.layouts, b.layouts) or !std.mem.eql(u8, a.flags, b.flags)) return false;
+    if (!std.mem.eql(u32, a.layouts, b.layouts) or !std.mem.eql(Flags, a.flags, b.flags)) return false;
     if (a.res.len != b.res.len) return false;
     for (a.res, b.res) |s, t| if (!srcsEql(s, t)) return false;
     for (a.fns, b.fns) |f, g| if (!fnEql(f, g)) return false;
@@ -881,7 +893,7 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
         }
         return b;
     }
-    const flags = try arena.alloc(u8, a.flags.len);
+    const flags = try arena.alloc(Flags, a.flags.len);
     for (flags, a.flags, b.flags) |*f, x, y| f.* = x | y;
     const res = try arena.alloc([]const Src, a.res.len);
     for (res, a.res, b.res) |*r, x, y| r.* = try union2(arena, x, y);
@@ -1018,7 +1030,7 @@ fn dupContract(a: Allocator, c: *const Contract) Allocator.Error!*Contract {
         o.* = ys;
     }
     const out = try a.create(Contract);
-    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(u8, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema, .arms = try dupMades(a, c.arms), .arm_sel = try a.dupe(u16, c.arm_sel), .arm_ans = try a.dupe(u16, c.arm_ans), .arm_param = c.arm_param };
+    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(Flags, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema, .arms = try dupMades(a, c.arms), .arm_sel = try a.dupe(u16, c.arm_sel), .arm_ans = try a.dupe(u16, c.arm_ans), .arm_param = c.arm_param };
     return out;
 }
 

@@ -81,8 +81,9 @@ pub const magic = "OWN3BLK\x00";
 /// the version is for a reader of the bytes. 2: the digest, and an entry's
 /// labels after those it shares with the entry before. 3: `Published.views`,
 /// and the calls that write a record argument. 4: `Contract.dup_at`. 5:
-/// `Fn.ans_escapes_at`. 6: `Fn.hands`.
-pub const version: u32 = 6;
+/// `Fn.ans_escapes_at`. 6: `Fn.hands`. 7: a contract's flags are 16 bits
+/// (`Contract.Flags`, two bytes each).
+pub const version: u32 = 7;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -961,7 +962,7 @@ fn testModule(arena: Allocator) Allocator.Error!Module {
         .arity = 2,
         .layouts = try arena.dupe(u32, &.{ 0, 2, 2 }),
         .off = try arena.dupe(u32, &.{ 0, 2, 3 }),
-        .flags = try arena.dupe(u8, &.{ Contract.flag_w | Contract.flag_r, 0, Contract.flag_e }),
+        .flags = try arena.dupe(Contract.Flags, &.{ Contract.flag_w | Contract.flag_r, 0, Contract.flag_e }),
         .res = try arena.dupe([]const Contract.Src, &.{try arena.dupe(Contract.Src, &.{ .outside, Contract.Src.fresh(3, true), .{ .kind = .answer, .a = 1, .e = 0 }, .{ .kind = .param, .a = 0, .e = 1, .p = Contract.Src.posOf(1, 1), .same_place = true }, .{ .kind = .held, .a = 2, .e = 0 } })}),
         .fns = try arena.dupe(?*const Contract.Fn, &.{ null, g }),
         .nonlinear = true,

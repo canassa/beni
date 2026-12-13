@@ -2499,7 +2499,7 @@ pub const Mod = struct {
         }
         off[arity] = total;
         layouts[arity] = try m.loc.layoutOf(result);
-        const flags = try m.arena.alloc(u8, total);
+        const flags = try m.arena.alloc(Contract.Flags, total);
         @memset(flags, 0);
         const res = try m.arena.alloc([]const Src, m.loc.layouts.items[layouts[arity]].len);
         @memset(res, &.{});
@@ -4734,7 +4734,7 @@ pub const Mod = struct {
             for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| {
                 const fl = c.flags[c.off[j] + k];
                 if (fl == 0) continue;
-                w.print(" π{d}{s} {s}{s}{s}{s}", .{ j + 1, try m.locText(e.loc), if (fl & Contract.flag_w != 0) "W" else "", if (fl & Contract.flag_e != 0) "E" else "", if (fl & Contract.flag_m != 0) "M" else "", if (fl & Contract.flag_p != 0) "P" else "" }) catch return error.OutOfMemory;
+                w.print(" π{d}{s} {s}{s}{s}{s}{s}", .{ j + 1, try m.locText(e.loc), if (fl & Contract.flag_w != 0) "W" else "", if (fl & Contract.flag_e != 0) "E" else "", if (fl & Contract.flag_m != 0) "M" else "", if (fl & Contract.flag_p != 0) "P" else "", if (fl & Contract.flag_q != 0) "Q" else "" }) catch return error.OutOfMemory;
             }
             // What the call leaves in the parameter's cells (kernel §13).
             for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| if (c.renewAt(c.off[j] + k)) |srcs| {
