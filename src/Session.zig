@@ -257,6 +257,7 @@ pub const Options = struct {
     migrate_cons: bool = false,
     /// Convert accepted ASCII notation to Unicode while formatting.
     to_unicode: bool = false,
+    /// Convert Unicode notation to ASCII while formatting.
     to_ascii: bool = false,
     /// Drop redundant unit else branches and the unit discards named by `--discards`.
     migrate_top: bool = false,
