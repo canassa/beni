@@ -5580,6 +5580,10 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
                 if (!atomEql(x, y)) break false;
             } else true;
             if (!same) continue;
+            // A way whose code parks after the write makes the one demand
+            // one that parks (kernel §13 item 12, *A write the callee parks
+            // after*).
+            if (d.parks) f.demands.items[i].parks = true;
             f.atoms.shrinkRetainingCapacity(w);
             return;
         }
@@ -11896,10 +11900,11 @@ fn parkedRuns(f: *Frame, inst: u32, before: []const [2]u32, ops: []const Val, fo
 fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_render: bool) Error!void {
     f.switched = true;
     if (at_render) f.markup_switched = true;
-    // Each write before this point: a switch point follows it (kernel §13
-    // item 12, *A write the callee parks after*).
-    try f.parkedAfter(f.timeOf(inst), null);
     if (!f.cells_any) return;
+    // Each write before this point: a switch point follows it (kernel §13
+    // item 12, *A write the callee parks after*). Its time is the one the
+    // probes and the runs below read here.
+    try f.parkedAfter(f.timeOf(inst), null);
     try f.flushShare();
     // A call in a hole of markup can run where the markup renders, after
     // what the walk sees next (kernel §6.12): every holder of a cell there

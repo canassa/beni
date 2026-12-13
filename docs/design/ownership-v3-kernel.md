@@ -4901,7 +4901,8 @@ contents of a cell are locations, and that a call can change what a location of 
       call, where the caller's later reads and runs see it. A write is the body's own, a callee's,
       a closure's run within, or a function's handed the location, and a callee's, a closure's or a
       handed function's write of a location that has the flag in its own contract is followed by a
-      switch point inside that code (`Demand.parks`). **At a call that is a switch point where a
+      switch point inside that code (`Demand.parks`; one write reached two ways is one write that
+      parks where either way does). **At a call that is a switch point where a
       write made in the call has `parks`** (`runEnd`), the callee can park after its write and
       before its store, while the frame's cells are as they were before the call: that is a switch
       point of the frame's own, at a time after the call's writes (`parkedRuns`): `parkedAfter`
