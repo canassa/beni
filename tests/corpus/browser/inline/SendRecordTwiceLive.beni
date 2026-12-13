@@ -1,0 +1,64 @@
+-- A command makes a record and sends it in two messages: the second
+-- message still holds it when update writes the first in place, so the
+-- record is not update's own and the write is refused (ownership-v3-kernel.md
+-- §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-13).
+import Cmd
+import Html exposing (Html)
+import String
+import Sub
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+type alias Model =
+    r : R
+    s : R
+
+
+type Msg
+    = Start
+    | Got R
+    | GotM (Maybe R)
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Start →
+            ( model
+            , Cmd.perform λsend →
+                r = { n = 1 }
+                send (Got r)
+                send (Got r)
+            )
+
+        Got x →
+            ( { model | s = { x | n = x.n + 10 } }, Cmd.none )
+
+        GotM mx →
+            case mx of
+                Just x →
+                    ( { model | s = { x | n = x.n + 10 } }, Cmd.none )
+
+                Nothing →
+                    ( model, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="start" onClick={Start}>start</button><p>{String.fromInt model.r.n} {String.fromInt model.s.n}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { r = { n = 1 }, s = { n = 0 } }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

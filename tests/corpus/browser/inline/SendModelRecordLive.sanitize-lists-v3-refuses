@@ -1,0 +1,2 @@
+# A command sends the model's record in its message, which the model still holds: the record is not update's own, so the write of its field in place is refused (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-13).
+46:5 list_still_used entry

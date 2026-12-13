@@ -21324,8 +21324,6 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
     const r0 = f.roots.items[root];
     const sender = held == none and r0.index < f.param_ty.items.len and m.isSender(f.param_ty.items[r0.index]);
     const before_demands = f.demands.items.len;
-    // The demands of slots handed on: a message that only they are in is a send of no cell asked for.
-    var slot_demands: usize = 0;
     for (vals, 0..) |v, k| {
         const layout = f.drafts.items[di].layouts[k];
         const n = m.loc.layouts.items[layout].len;
@@ -21338,33 +21336,34 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
         };
         for (0..n) |e| {
             const slot = f.drafts.items[di].off[k] + @as(u32, @intCast(e));
-            // A send asks for the cells that a write can edit: a list, or what a type variable stands for.
+            // A send asks for the cells that a write of `update` can edit: a
+            // list, a record's field slot, or what a type variable stands for
+            // (kernel §6.13, *A message a command builds*, fact 2; §11 item 6).
             const ek = m.loc.layoutEntries(layout)[e].kind;
-            const asks = sender and (ek == .list or ek == .@"var");
+            const asks = sender and (ek == .list or ek == .field or ek == .@"var");
             const base_inst = if (asks and k < arg_insts.len) arg_insts[k].int() else none;
-            // A record's field slots in a message are handed on, not asked
-            // for (kernel §11): `update` never writes a message, and a write
-            // of them after the send is a write of what the runtime holds
-            // (`Fn.rewrites`). The message's own type says which cells are
-            // slots.
+            // A record's field slots in a message are asked for as its lists
+            // are: `update` writes them in place where the message is its own
+            // (kernel §6.13, *A message a command builds*, fact 2, amended
+            // 2026-12-13; §11 item 6), so each must be a cell this function
+            // made, asked again at publication (`sendsBuilt`). They are a
+            // supply of their own, whose duplicates are a slot's (a record
+            // at two rows of a list). The message's own type says which
+            // cells are slots.
             if (asks and ek == .@"var") if (try f.sendSlots(v, f.drafts.items[di].places[k], @intCast(e))) |split| {
                 const w: u32 = @intCast(f.atoms.items.len);
                 if (split.lists.len != 0) {
                     const dup = try f.leavesSet(v, split.place, split.lists, &f.atoms);
                     try f.supplyAtomsSend(di, slot, w, inst, rest, std.math.maxInt(usize), none, dup, callee, base_inst);
                 }
-                const d0 = f.demands.items.len;
                 const w2: u32 = @intCast(f.atoms.items.len);
                 const dup2 = try f.leavesSet(v, split.place, split.slots, &f.atoms);
-                try f.supplyAtomsSend(di, slot, w2, inst, rest, std.math.maxInt(usize), none, dup2 and !m.loc.layoutEntries(layout)[e].single, none, none);
-                slot_demands += f.demands.items.len - d0;
+                try f.supplyAtomsSend(di, slot, w2, inst, rest, std.math.maxInt(usize), none, dup2 and !m.loc.layoutEntries(layout)[e].single, callee, base_inst);
                 continue;
             };
             const w: u32 = @intCast(f.atoms.items.len);
             const dup = try f.leavesAs(v, f.drafts.items[di].places[k], @intCast(e), &f.atoms);
-            const d1 = f.demands.items.len;
             try f.supplyAtomsSend(di, slot, w, inst, rest, std.math.maxInt(usize), none, dup and !m.loc.layoutEntries(layout)[e].single, if (asks) callee else none, base_inst);
-            if (ek == .field) slot_demands += f.demands.items.len - d1;
         }
     }
     // A construction sent here is given up only where no cell of it is at
@@ -21400,8 +21399,14 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
         };
         if (twice) try f.noteCmdSite(ai, false);
     };
-    // A message of no cell asked for is a send too: its line says so.
-    if (sender and f.demands.items.len - slot_demands == before_demands) {
+    // A message of no cell asked for is a send too: its line says so. Every
+    // demand above that a send made is one (its lists and its slots alike),
+    // so this one is made only where the message holds no cell a write of
+    // `update` could edit (kernel §6.13, fact 2, amended 2026-12-13). Before,
+    // a message whose only cells were record slots, handed on unasked, came
+    // here, and its construction was given up with no test: `send (Got
+    // model.r)` (`browser/inline/SendModelRecordLive`).
+    if (sender and f.demands.items.len == before_demands) {
         try f.demand(@intCast(f.atoms.items.len), .{ .point = inst, .op = .supply, .kind = .send, .callee_inst = callee, .base_inst = if (arg_insts.len != 0) arg_insts[0].int() else none, .send = true });
     }
     // The function reads what it is handed, and its own cells can be in its answer.
