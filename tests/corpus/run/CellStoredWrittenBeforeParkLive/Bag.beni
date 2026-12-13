@@ -1,0 +1,30 @@
+-- A bag of numbers whose method `grow` pushes onto its list in place, and
+-- whose method `nap` yields.
+import List
+import Task
+
+
+pub type Bag
+    = Bag (List Int)
+
+
+pub make : List Int → Bag
+make xs = Bag xs
+
+
+pub grow : Bag, Int → Bag
+grow b n =
+    case b of
+        Bag xs →
+            Bag (List.push xs n)
+
+
+pub items : Bag → List Int
+items b =
+    case b of
+        Bag xs →
+            xs
+
+
+pub nap : Bag, ⊤ → ⊤
+nap b u = Task.yieldNow u

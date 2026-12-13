@@ -4951,6 +4951,49 @@ contents of a cell are locations, and that a call can change what a location of 
       the same run is refused where the handle was shared before the call (#2968).
       `run/CellSharedInEarlierRun` and its live twin, `browser/inline/CellSharedInEarlierRun` and
       its live twin.
+      *Amended 2026-12-13 (#2976): a write between the store and the switch point.* **A switch
+      point reads what the body stored in each handle of a tracked parameter or capture, as a later
+      read reads a written value (§5 test 4).** A value the body stored and then wrote in place
+      before the switch point is in the cell there under its old name: a fiber that holds the
+      handle and reads the cell at the switch point reads the written value where the copying
+      program reads the stored one, and where the body is cancelled there (a lost race, a timeout,
+      a scope's exit, `Task.cancel`) its later store never runs and the cell keeps the written
+      value for good. So where a write earlier in the walk, on a run that reaches the switch point,
+      reaches a value the cell holds there under a name that write did not make old, the handle has
+      `flag_p` (`parkedBefore`, at every switch point where `probeCells` reads what the body
+      stored, and at a call in a hole of markup), and the holder judges it as it judges a write at
+      or after the switch point (`parkedHeld`, `storesParked`, `paramsParked`): a spawned closure,
+      a race branch, a `Task.par` half, a timeout body and `Task.spawnIn` are refused where they go
+      out of sight, and a helper called directly while its caller's cell has no other holder is
+      accepted. A value written and then stored under the write's new name (`l2 = List.push l 5;
+      Ref.set r l2; Task.yieldNow ⊤`) is no read of the old one: the write gave the old name its
+      `dead` time, and `isOld` passes it over. Before, only a write at or after the switch point
+      put `flag_p` on the handle (`parkedWrite`), and a write between the store and the switch
+      point was judged in the body's frame alone, where the stored value is a cell the body made,
+      named to the holder by the renewal (item 11), and nothing after the write read the cell. So
+      it was since item 11 let a closure write a captured cell's contents (2026-11-20); before,
+      the store let the value escape, and the write was refused. `f = Task.spawn λ⊤ → (l = [ 1, 2
+      ]; Ref.set r l; l2 = List.push l 5; Task.yieldNow ⊤; Ref.set r l2)` was wholly accepted, and
+      the frame that read `r` at its own yield printed `1,2,5` in place where copying prints `1,2`
+      (blind round GW: `Task.spawn`, a spawned helper over its parameter's cell, a race branch, a
+      `Task.par` half, a timeout body, `Task.spawnIn`; stores by `Ref.set`, `Ref.update`,
+      `Ref.modify`; writes of a list, a record, a field's list, a `Dict` and a method; switch
+      points yield, sleep, `Log.span`, `Log.annotate`, `Task.scope`, `Semaphore.withPermit`,
+      `uninterruptible`, a method that yields, `Task.timeout`; readers the frame, a reader fiber,
+      the frame after a cancel; and a `browser-inline` page). The other orders of a store (S), a
+      write in place of the stored value (W), a switch point (P), a renewal (R) and a cancel (C)
+      in one body are each read by this rule or one before it: W S P stores the write's new name,
+      no read of the old, and a store of the old name after W reads a written value (§5 test 4);
+      S P W is `parkedWrite`; S W P is this rule; S W R P, where R stores the write's new name or
+      another value, is this rule at R, since every `Ref` operation is a switch point (*A switch
+      point*) and the cell holds the written value under its old name there; S R P, where R is a
+      `Ref.update` or `Ref.modify` that writes the stored value, is the update's own switch point
+      (#2968); and C at P is P, since what reads the cell after a cancel reads what the cell held
+      at P. It is the pessimistic side: a spawned body that stores, writes and parks is refused
+      though no other fiber reads the cell while it is parked, as one that stores, parks and
+      writes is, and so is one that stores the write's new name over it at once.
+      `run/CellStoredWrittenBeforePark` and its live twin,
+      `browser/inline/CellStoredWrittenBeforePark` and its live twin.
     - **Marks reach the frame** (`applyMarks`, `markHandles`): a callee's or a closure's mark on a handle
       it is handed or captured marks the holder: a parameter's or a capture's in the frame's contract,
       a root the frame made in `cell_marked`. So does a call whose contract hands a cell's contents to a

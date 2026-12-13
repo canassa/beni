@@ -11728,6 +11728,7 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
                     try f.storedAt(root, es, k, f.atoms.items[w..], &stored);
                     f.atoms.shrinkRetainingCapacity(w);
                 }
+                try f.parkedBefore(root, @intCast(h), stored.items, f.timeOf(inst));
                 try f.escapeStored(stored.items, inst);
             };
         };
@@ -12017,6 +12018,10 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             // the body was handed or captured, another cell it stored it in,
             // its answer) sees the write: the holder's writers of the cell are
             // refused (the mark).
+            // A write in place between the store and this switch point left
+            // the written value in the cell under its old name, where another
+            // fiber reads it now (`parkedBefore`).
+            try f.parkedBefore(root, @intCast(h), stored.items, at);
             if (ops_hit) {
                 try f.escapeStored(stored.items, inst);
             } else if (try f.noteParked(root, @intCast(h), stored.items, at)) {
@@ -12053,6 +12058,50 @@ fn parkedWrite(f: *Frame, ws: []const Atom, at: u32) Error!void {
         if (!f.overlapWrite(f.parked_atoms.items[p.start..][0..p.len], ws)) continue;
         const r = f.roots.items[p.root];
         f.pflags.items[r.ent + p.h] |= CMod.flag_p;
+    }
+}
+
+/// At a switch point at time `at`: what the body stored in handle `h` of
+/// tracked parameter or capture `root` (`stored`, from `storedAt`) is read
+/// there by any other fiber that holds the handle, as a later read reads a
+/// written value (kernel §5 test 4). Where a write in place earlier in the
+/// walk reaches a stored value under a name that write did not make old
+/// (`isOld`: a value stored again under the write's new name is no read of
+/// the old one), the cell holds the written value under its old name while
+/// another fiber runs, and for good after a cancel at this point: the
+/// handle has `flag_p`, and the holder judges it as a write after the
+/// switch point (`parkedHeld`; kernel §13 item 12, *What the body stored*,
+/// amended 2026-12-13). Before, only a write at or after the switch point
+/// was noted (`parkedWrite`), and a write between the store and the switch
+/// point was judged in the body's frame alone, where nothing read the cell.
+fn parkedBefore(f: *Frame, root: u32, h: u32, stored: []const Atom, at: u32) Error!void {
+    if (stored.len == 0 or f.demands.items.len == 0) return;
+    const r = f.roots.items[root];
+    // Each write compared is work (kernel §8): past the budget the walk has
+    // given up, and the handle has the flag.
+    if (f.charge(f.demands.items.len)) {
+        f.pflags.items[r.ent + h] |= CMod.flag_p;
+        return;
+    }
+    f.ctx_filter = true;
+    defer {
+        f.ctx_filter = false;
+        f.judge_ctx = none;
+        f.judge_at = none;
+        f.judge_set = &.{};
+        f.skip_answer = none;
+    }
+    for (f.demands.items) |d| {
+        if (d.at >= at) continue;
+        if (!f.compatible(d.ctx, f.cur_ctx)) continue;
+        f.judge_ctx = d.ctx;
+        f.judge_at = d.at;
+        f.judge_set = d.paths;
+        f.skip_answer = d.skip;
+        if (f.atomsReach(stored, f.atoms.items[d.w..][0..d.wn])) {
+            f.pflags.items[r.ent + h] |= CMod.flag_p;
+            return;
+        }
     }
 }
 
