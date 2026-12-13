@@ -1,0 +1,76 @@
+-- A tag fact read off an argument's alternatives must not leak out of the alternative (write-sets.md
+-- §4.2, amended 2026-12-11, *the review of this slice*). `t` is read in an arm of `case k` and in
+-- the field `b`; under `Tick` with `sel = Nothing`, `b` becomes `b + 100`. A substitution under
+-- the arm's facts once reused its narrowed term for `b`, so the key wrote no `b` and the page
+-- kept the old number. The transcript is `browser-tea`'s.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Tick
+    | Toggle
+
+
+type alias Model =
+    sel : Maybe Int
+    a : Int
+    b : Int
+
+
+init : ⊤ → Model
+init ⊤ = { sel = Just 1, a = 0, b = 10 }
+
+
+inc : Int → Int
+inc n = n + 1
+
+
+step : Maybe Int, Model → Model
+step k model =
+    t =
+        case k of
+            Just _ →
+                model.b
+            Nothing →
+                model.b + 100
+    { model
+        | a =
+            case k of
+                Just _ →
+                    t
+                Nothing →
+                    model.a
+        , b = t
+    }
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Toggle →
+            { model
+                | sel =
+                    case model.sel of
+                        Just _ →
+                            Nothing
+                        Nothing →
+                            Just 1
+            }
+
+        Tick →
+            step (Maybe.map model.sel inc) model
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p id="a">{String.fromInt model.a}</p>
+        <p id="b">{String.fromInt model.b}</p>
+        <button id="tick" onClick={Tick}>tick</button>
+        <button id="toggle" onClick={Toggle}>toggle</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = init, update = update, view = view }

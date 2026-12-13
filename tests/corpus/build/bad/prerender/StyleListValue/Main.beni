@@ -1,0 +1,23 @@
+-- A style list held as a value, on a page that prerenders
+-- (docs/design/browser-inline.md §8.2, amended 2026-12-11): the string
+-- form would have to be the CSS parser's serialisation, so it is a limit
+-- of the compiler, class 1 (§5, §8.7), at the element.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+stylesOf : Int → List (String × String)
+stylesOf n = [ ( "width", "${String.fromInt n}px" ) ]
+
+
+view : Int → Html Int
+view n =
+    <main>
+        <p style={stylesOf n}>{n}</p>
+        <button onClick={n + 1}>+</button>
+    </main>
+
+
+main : Tea.Program
+main = Browser.prerender (Tea.sandbox { init = λ⊤ → 0, update = λn _ → n, view = view }) [ "/" ]

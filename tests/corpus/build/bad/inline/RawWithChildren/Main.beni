@@ -1,0 +1,18 @@
+-- An element written with a `raw` attribute and children
+-- (docs/design/browser-inline.md §8.2, amended 2026-12-11, *raw HTML*): the
+-- raw content replaces the children, so the page would not hold the markup
+-- written, `markup_restructured` at the element, as on `browser`.
+import Html exposing (Html)
+import Tea
+
+
+view : String → Html String
+view s =
+    <main>
+        <div innerHTML={s}><b>kept?</b></div>
+        <button onClick={"${s}<i>x</i>"}>more</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → "", update = λm _ → m, view = view }

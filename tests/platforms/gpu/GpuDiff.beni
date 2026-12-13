@@ -296,7 +296,7 @@ step d run i text =
             case ( at run (n 1), at run (n 2) ) of
                 ( Just a, Just b ) →
                     case
-                        Gpu.Encode.run d Types.commandEncoderDescriptor λencoder →
+                        Gpu.Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
                             Gpu.CommandEncoder.copyBufferToBuffer
                                 encoder
                                 a
@@ -359,7 +359,7 @@ withSlot run k f =
 
 encoded : Device, sync (CommandEncoder → Result Gpu.Error.InputError ⊤) → String
 encoded d body =
-    case Gpu.Encode.run d Types.commandEncoderDescriptor body of
+    case Gpu.Encode.run d (Types.commandEncoderDescriptor ⊤) body of
         Ok ran →
             token (Gpu.Queue.submit (Gpu.Device.queue d) [ ran.commands ])
 
@@ -377,8 +377,8 @@ readAll mapping =
 --| The outcomes of `ops` through beni's wrappers, on a device of its own.
 pub runBeni : String → String
 runBeni ops =
-    adapter = must (Gpu.requestAdapter Types.adapterOptions)
-    d = must (Gpu.Adapter.requestDevice adapter Types.deviceDescriptor)
+    adapter = must (Gpu.requestAdapter (Types.adapterOptions ⊤))
+    d = must (Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤))
     texts = if ops == "" then [] else String.split ops ";"
     run =
         List.foldl

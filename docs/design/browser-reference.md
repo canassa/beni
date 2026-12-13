@@ -202,6 +202,76 @@ each point, never from `Inline.beni`.
 
 The runtime has no render loop and no microtask flush: one dispatch, one view.
 
+*Amended 2026-12-11 (the platform slice, #2804), points of §3, this section and §5 as built:*
+
+- **`stop` takes the program's nodes out of the page**, as `boundary.md` §9.4.5 says of every
+  runtime's `stop` ("the program's root node is removed from the document"); the point above,
+  "the page stays as it was shown", contradicted it and is withdrawn. A defect leaves the page as
+  it was shown.
+- **A queued event of the restore.** The second latch above is built narrower: the restore
+  remembers each `<details>` and `<dialog>` whose `open` it gave back, and drops the next
+  `toggle` of that element alone. `selectionchange` fires at the document, where the view has no
+  listener, so nothing needs to drop it.
+- **Links** are `Browser.Address`'s link listener (`requests`), which `Browser.Navigation`'s
+  `onUrlRequest` subscribes to, as on `browser`: shared, as §3 names `Browser.Address`; there is
+  no click listener of the reference's own.
+- **The listeners a subscription or a command adds** through `Listen` enter the reference's
+  guard: the runtime binds its entry (`Listen.withEntry`) while it makes the subscription set and
+  while a listener of `hear` is added, and fiber turns enter it through `Task.onTurn`.
+- **A selection goes over** when the control's value did not change, and, for the focused
+  control, when it did, clamped to the new value — the decided rule for a kept control
+  (`browser-inline.md` §8.2, `backend.md` §15.3, *The caret survives a write*). An unfocused
+  control whose value the view changes has its caret where the host puts it, at the end, as a
+  kept one would.
+- **§5 (5) includes the drop** that `browser-inline.md` §3 (amended 2026-11-23, *A value*) decides
+  with it: a subscription's value queued behind the dispatch that stopped its key is dropped when
+  its turn comes (`SubscriptionQueuedStop`); `browser-tea` delivered it.
+- **§3's lists, as built** (`tests/platforms/reference/zig/root.zig`, `allowed`): three names
+  beyond §3's — `Tree.itemsOf`, an element's own attributes and events; `Context.extractor`, the
+  vocabulary's `via` reader, which reads an event's payload as the program's type names it; and
+  `Context.start`, the start data that tells the runtime a build is `--fuzz`. The check also
+  refuses a call through the interface's types or through a name bound to `cx` or `tree`, the
+  interface module's own functions (`numberText`, so a number constant is printed by the
+  runtime's `String`, as a dynamic one is), and a read of a field that carries an analysis fact
+  (`reads`, `inputs`, `lets`, `captures`, `selector`, a hole's `call`, `impure`, …).
+- **What is shared on purpose, named:** `safeUrl`'s pattern is `backend.md` §15's definition (Elm's
+  rule), not a mechanism, so the reference writes that pattern; and a turn of the fiber scheduler
+  enters the guard as a `Listen` listener does, running at once inside a dispatch and running
+  after a stop so that finalizers run (`boundary.md` §9.4.5, §9.8.14).
+- **A root's nodes are a step of their own**, named by the root's site, so two roots that yield the
+  same element at one place are two elements.
+
+*Amended 2026-12-11 (the run slice, #2804): what the first run of every page found in the
+reference, each point a normative document's.*
+
+- **An event on an element the view no longer has is delivered**, with the handler that element
+  was built with: `browser-direct.md` §4.2 decides it ("a row's event reaching a row the same
+  dispatch detached ... is **delivered**, with the item the row showed ... as Elm delivers it"),
+  and `browser/inline/DetachedRowEvent`, `DetachedArmEvent` and `BlurBetweenHandlers` pin it.
+  The point above that dropped such an event is withdrawn. An element of the path that is still
+  shown answers with its current handler, as before.
+- **Only a control's `value` and `checked` go over**: an HTML `<input>`, `<textarea>` or
+  `<select>`, as the point above says ("the `value` of a control"). An `<output>`'s `value` is
+  its text and an `<option>`'s its label, which the view writes; carrying them showed the old
+  text (`browser/inline/Counter`).
+- **The focus goes to a disabled element too**, as §4's carry says of every element: the focus
+  goes from the old element to the new one of the same path. A host refuses `focus()` on a
+  disabled element, so the new one takes it with `disabled` lifted for the call and given back;
+  it is then where the kept element of `browser-inline` is, and whatever the host's focus fixup
+  does to the one it does to the other. Not a change of meaning: an implementation of §4's carry
+  that the first run found incomplete (`browser/inline/Counter`).
+- **A file control's `value` is not written**: the host shows none a page writes, and a write of
+  one that is not empty throws (#2020, `browser/inline/FileInputLiteral`).
+- **A `<select>`'s `value` is written again once the select is in the page.** happy-dom selects
+  a select's first option when the select enters the document, which the HTML standard does only
+  when an option is inserted; the second write changes nothing in a browser.
+- **A worker's defect** stops the page through the emitter's bridge to `Browser.Worker`: the
+  runtime declares `workerStop` (the defect stop) and `workerStopped` (the line for cleanups cut
+  short), as `browser-inline`'s does (`workers.md` §7).
+- **The fuzz hook's start data reaches every `--fuzz` build.** The emitter calls the runtime's
+  `start` only for a build whose markup imports the runtime, which markup of elements and text
+  alone does not; a `--fuzz` build's lowering imports `start` itself.
+
 ## 5. The command and subscription table
 
 `browser-tea`'s `Tea.beni` table — `perform`, `keyed`, `keyedNow`, the four policies, `Cmd.map`'s
@@ -263,6 +333,41 @@ What it does not compile yet is refused at the construct with the text *"the ref
 does not compile … yet"*, and the page that holds it is listed (§7.5) with the construct named.
 When the run lands, it compiles every construct a `browser/inline/` page holds that day.
 
+*Amended 2026-12-11 (the lowering slice, #2804), as built:*
+
+- **`For`** (`language.md` §11.9): the runtime's `rows` makes each row a step of its own. By
+  position, the step is the row's index. By key or by reference, the step is the key's type and
+  text and its rank among the items whose key is equal, so two items of one key are two rows,
+  matched by rank as §11.9 says. An empty list shows the fallback, which is an arm of its own.
+- **A keyed `Show`** (`language.md` §11.18): the body is an arm whose step is the key — the key
+  function's answer, or the value itself by identity, where an object's identity is a number given
+  the first time it is seen. So a new key is a new body, and the fallback is an arm of its own.
+- **A class list** gives the element exactly the classes whose entry is `True`, each once, in the
+  order first listed, and no `class` attribute when there is none. **A style list** sets each
+  property with `style.setProperty`, and an empty value removes it (§11.19). **A quoted attribute**
+  is a plain attribute, made safe when it is a URL (§11.5). **A `raw` attribute** is written
+  through its property (`innerHTML`) after the element's children. The lowering does not claim
+  Trusted Types, so a project that sets `"trustedTypes"` is refused for it, and its pages are
+  listed (§7.5).
+- **What the reference does not do: a fallback evaluated only while shown.** `language.md` §11.18
+  (amended 2026-11-24) evaluates a `For`'s or a `Show`'s `fallback` only while it is shown. A value
+  lowering receives every value of a root already evaluated (`Context.value`), and the interface
+  gives laziness only through the program hook §3 denies. So the reference evaluates the fallback
+  at every render. A page whose fallback has an effect or a defect when it is not shown
+  (`ShowFallbackThrows`, `FallbackShownOnly`) is listed in `no-oracle.txt` with this reason, until
+  the interface gives a value lowering a lazy value.
+- **An element's namespace is the one the HTML parser gives it where it stands** (`boundary.md`
+  §9.9 (f), (g)), as a `browser-inline` template is parsed: inside an `<svg>` an element is SVG's
+  but in a `<foreignObject>`, `<desc>` or `<title>`; inside `<math>` it is MathML's but in a
+  text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) or an `<annotation-xml>` whose
+  `encoding` is HTML's, where it is HTML's; an `<svg>` or `<math>` starts its own. The top of a
+  root takes its row's namespace, as a template parsed alone does. *Amended 2026-12-11 (the run
+  slice): the row's namespace alone made an SVG `<title>` an HTML one (`SvgShapes`).*
+- **A handler written as a literal** (`onClick={5}`) is a constant of the tree, its message that
+  value. *Amended 2026-12-11 (the run slice).*
+- **`NaN` as a `Show` key** remounts at every render, as §11.18's "not identical (`===`)" says. As
+  a `For` key it is one key, ranked as any other (`RekeyNaN`).
+
 ## 7. The differential run
 
 ### 7.1 The builds
@@ -308,6 +413,31 @@ setup today; the run slice adds this mode. Of the script's steps (`tests/corpus/
 A step kind the list does not name fails the run until the run slice places it in one of these
 groups, in this document.
 
+*Amended 2026-12-11 (the run slice, #2804): the kinds the list above did not name, placed.*
+
+- **`click-wait`** is an action, a click whose step waits until a selector's text is the one it
+  names (the `Worker` pages), as the driver plays it.
+- **A setup step after the load** (`element`, `url`, `store`, `selection` and the prerender
+  edits `inject`, `retag`, `remove`, `retext`) is an action: the driver plays it as a step of
+  its own there, so the run does too.
+- **`early` and `fresh`** are not played: they act on the page the build wrote, which the fuzzer
+  does not open (it mounts on an empty body, as D1's fuzz does). No `browser/inline/` page has
+  one.
+- **`throws load`** is an expectation: not played; the load's errors are compared as every step's
+  are.
+- **`flush`** is in no group: `browser-inline` has no render loop to flush (`plans/966-port.md`
+  §5, Q3), and no `browser/inline/` page has one, so a page that brought one back would fail its
+  run.
+- **`type`** is played as the driver plays it, one task per character, the page settling after
+  each but the last.
+- **The steps after a `throws` step are played**, as the driver plays them: once both sides
+  threw, the body is each side's own (§7.4's crash screen) and is not compared again, and the rest
+  is. **A step that cannot run on the `browser-inline` side is a fault of the run**, never an
+  agreement of two sides that both skipped it.
+- **A page whose page case runs in Chrome only** (`_expected.chrome-only`: happy-dom has no
+  `Worker`) has its script not played: its steps wait for what happy-dom cannot do. Its seed is
+  played, as D1's value fuzz plays it.
+
 ### 7.3 What is compared
 
 After the load and after every action, the fuzzer's views (`fuzz.mjs`, *Comparing*): the errors
@@ -323,6 +453,26 @@ Those three are how a lowering writes the page (`<!---->` anchors, the split tex
 holes, the order a template's attributes are written in), not what the page is: the plan's
 *form only* comparison (`plans/966-port.md` §2.2, §6). Nothing else is normalised. The focus, the
 selection and a control's `value` and `checked` are compared, because §4 carries them by identity.
+
+*Amended 2026-12-11 (the lowering slice, #2804): two more rules of form, from the language's own
+words.* `language.md` §11.19 says a class list's "order carries no meaning" and that an element
+"has exactly the classes whose entry is `True`", and a style list sets properties one by one. So
+the normal form also:
+
+- compares a `class` attribute as the set of its names, and a `class` with no name as no
+  attribute (a kept element whose classes were all toggled off keeps `class=""`, a new one has
+  none);
+- compares a `style` attribute as the map from each property to its value, and an empty one as no
+  attribute.
+
+Nothing else is added: a class name or a property's value that differs is still a difference.
+
+*Amended 2026-12-11 (the run slice, #2804): the style map is the host's.* A `style` is compared
+as the declaration the host parsed from it, each property the element's `style` lists with the
+value and priority the host gives it, not as its text: one value written two ways — `margin: 0
+auto` as attribute text by a template, through `style.setProperty` by the reference, which the
+host keeps as `0px auto` — is one value (`browser/inline/BikeWars`). A value the host parses
+otherwise is still a difference.
 
 ### 7.4 What is not compared, and why
 
@@ -365,6 +515,12 @@ process. A page in `no-value-fuzz.txt` gets a case of its own for the oracle. A 
 its two builds' output, its spec and the Node version, as every fuzz case's is, so a warm gate
 builds both sides and runs no Node; a change to the platform, the lowering or the runtime runs
 every page once.
+
+*Amended 2026-12-11 (the run slice, #2804): the case of a page with no value-fuzz case.* It builds
+side a (the development `--fuzz` build) and side b, and plays the page's script and seed 1 with no
+message as a value: what keeps such a page from the value fuzz is a dump that lists no program
+(#2872) or a message no button sends that throws a host error (`ScriptedFetch`), and a run of view
+and host events meets neither. Its report names it `[oracle]`.
 
 D1 measured the value-fuzz case's two builds and dump at +100 to +126 s of CPU over the gates; the
 oracle adds about half of that again. The run slice measures `zig build gates -j2` before and

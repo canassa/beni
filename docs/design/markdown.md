@@ -183,6 +183,10 @@ attribute name (`language.md` §11.5). Its only attribute values that come from 
 "start" on "ol" : Int`). `node`, `browser`, `browser-tea` and `browser-inline` re-export
 `Html.Markdown` beside `Html`.
 
+*Amended 2026-12-11 (#2787):* `browser-inline` compiles the renderer, as markup values
+(`browser-inline.md` §8.2, *Markup built from data*); before, it refused a `For` in a value whose
+rows are values. `browser/inline/MarkdownSafety`, `MarkdownBodySkip` and `MarkdownDocuments`.
+
 ## 6. Safety
 
 ### 6.1 Raw HTML is parsed, and becomes text

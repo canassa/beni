@@ -1464,6 +1464,12 @@ pub const Lowerer = struct {
     /// `cx.programArmFields` (version 1.15): while a key's arm is written
     /// from its fields, the locals that hold the message or a part of it.
     msg_track: ?*MsgTrack = null,
+    /// `cx.programViewLetSlots` (version 1.45): the `let`s of a `view` whose
+    /// body is a branch that are computed once per pass, each into its slot
+    /// (`browser-inline.md` §8.2, amended 2026-12-11); while
+    /// `view_lets_compute`, `programViewEnter` computes them.
+    view_let_slots: ?[]const ViewLetSlot = null,
+    view_lets_compute: bool = false,
     /// The `let`s that lowering leaves out: an arm's statements, outside
     /// the mount of its markup.
     let_skip: []const Inst.Index = &.{},
@@ -1493,6 +1499,15 @@ pub const Lowerer = struct {
     /// was lowered (`hoistedRead`, #2658), in this lowering: each must be
     /// bound by its placement before the lowering ends.
     hoist_pending: u32 = 0,
+    /// Each placement of a temporary is numbered (`HoistLive.seq`). While the
+    /// markup lowering emits code that it hoists out of the declaration (a
+    /// block kind's `s`, `browser-inline.md` §8.2, amended 2026-12-11),
+    /// `hoist_fence` is the number of the last placement before it, and a read
+    /// of a temporary placed at or before it sets `hoist_crossed`: that code
+    /// cannot see the temporary (`openFence`, `closeFence`).
+    hoist_seq: u32 = 0,
+    hoist_fence: ?u32 = null,
+    hoist_crossed: bool = false,
     /// Each read row's group: the row that stands for its source read.
     hoist_groups: []const u32 = &.{},
     /// The values of `let`s `directReachesDebug` found reach no `Debug`.
@@ -2055,6 +2070,9 @@ pub const Lowerer = struct {
     // is a `ReferenceError` at load or a wrong answer at a call, where
     // under-elimination is only bytes.
 
+    /// Whether declaration `index`'s direct body survived: the question for
+    /// writing or naming that body. A scan for what a declaration's code
+    /// holds asks `liveBody`, which also counts a surviving suspendable twin.
     pub fn liveDecl(l: *Lowerer, index: u32) bool {
         const r = l.in.live orelse {
             l.askSelf(.decl, true, 0, index);
@@ -2063,6 +2081,18 @@ pub const Lowerer = struct {
         const answer = r.decl(l.in.module, index);
         l.askSelf(.decl, answer, 0, index);
         return answer;
+    }
+
+    /// Whether either body of declaration `index` survived: its direct one,
+    /// or — a declaration with two (transparent-effects-proposal.md §16.2)
+    /// — its suspendable twin. A scan for what a lowered body holds (a
+    /// program constructor's call, a placement, a name) reads every
+    /// declaration this one is true of: a function that only a caller which
+    /// may suspend calls keeps only its twin, and its program call is
+    /// lowered there (`browser-inline.md` §7, amended 2026-12-11).
+    fn liveBody(l: *Lowerer, index: u32) bool {
+        if (l.liveDecl(index)) return true;
+        return l.in.dispatch.effectDecl(index).twin and l.liveTwin(index);
     }
 
     // ---- Schemas (`schema.md` §6; `SchemaLower` writes the declarations) --
@@ -2460,6 +2490,11 @@ pub const Lowerer = struct {
         if (!l.suspendsHere(body) or !l.in.dispatch.effectDecl(decl).twin) return l.topName(decl);
         const base = l.bir.symbol(l.bir.decls[decl].name);
         try l.requireLive(l.liveTwin(decl), l.text(base));
+        // A declaration the program hook consumed, named after all through
+        // its suspendable body — a `view` a program built in a function
+        // that may suspend calls (`browser-inline.md` §1, amended
+        // 2026-12-11) — is emitted, as `topName` has it.
+        if (decl < l.wanted.len) l.wanted[decl] = true;
         return l.twinName(l.module_name, base);
     }
 
@@ -6899,7 +6934,9 @@ pub const Lowerer = struct {
     /// bound it, its temporary, and the lowering that bound it.
     /// `pending`: named by a lambda's body (`hoistedRead`) and not bound
     /// yet; its placement binds that name (#2658).
-    const HoistLive = struct { row: u32, name: JsIr.NameIndex, gen: u32, pending: bool = false };
+    /// `seq`: the placement's number in this lowering (`hoist_seq`), which
+    /// a fence (`hoist_fence`) compares with.
+    const HoistLive = struct { row: u32, name: JsIr.NameIndex, gen: u32, pending: bool = false, seq: u32 = 0 };
 
     const hoist_binding_key: u64 = 1 << 63;
 
@@ -6978,7 +7015,8 @@ pub const Lowerer = struct {
             if (pending) l.hoist_pending -= 1;
             const n = if (pending) was.name else try l.fresh(l.well.temp);
             try l.constDecl(out, n, value, p);
-            l.hoist_live[g] = .{ .row = ri, .name = n, .gen = l.hoist_gen };
+            l.hoist_seq += 1;
+            l.hoist_live[g] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .seq = l.hoist_seq };
         }
     }
 
@@ -7008,13 +7046,13 @@ pub const Lowerer = struct {
         // (`MsgTrack.held`) is read as every read of it is, from the
         // message (`trackedExpr`'s `.local`), never by its name.
         var value = held: {
-            if (l.msg_track) |mt| for (mt.held.items) |h| if (h[0] == r.decl and h[1] == r.holder) {
-                break :held (try l.heldValue(mt, h[2], p)) orelse try l.trackFail(mt, @fromBackingInt(r.inst),
+            if (l.msg_track) |mt| for (mt.held.items) |h| if (h.decl == r.decl and h.local == r.holder) {
+                break :held (try l.heldValue(mt, h.access, p)) orelse try l.trackFail(mt, @fromBackingInt(r.inst),
                     \\A limit of the compiler: this program's `update` reads its message, or a part of it, whole,
                     \\and the key's handler is handed only the fields of the message's innermost constructor:
                     \\`browser-inline` builds the message from them only through constructors of one field
-                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). The program is valid: it
-                    \\builds with `--platform=browser-tea`.
+                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). Read the message in `update`
+                    \\through such constructors, or read its fields one by one.
                 , .{});
             };
             break :held try l.ident(try l.localName(r.holder), p);
@@ -7074,13 +7112,23 @@ pub const Lowerer = struct {
             if (!(live.gen == l.hoist_gen and live.pending) and t.reads[ri].phase == 2 and t.reads[ri].capture < l.bir.insts.len and
                 l.bir.instTag(@fromBackingInt(t.reads[ri].capture)) == .lambda)
             {
+                // A name made inside a fence (`openFence`) whose placement may
+                // be outside it: counted as a crossing, which refuses the code
+                // (the review of #2787). It may refuse a placement that would
+                // have been inside, never pass one that is not.
+                if (l.hoist_fence != null) l.hoist_crossed = true;
                 const n = try l.fresh(l.well.temp);
-                l.hoist_live[l.hoist_groups[ri]] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .pending = true };
+                l.hoist_live[l.hoist_groups[ri]] = .{ .row = ri, .name = n, .gen = l.hoist_gen, .pending = true, .seq = l.hoist_seq + 1 };
                 l.hoist_pending += 1;
                 return try l.ident(n, p);
             }
             if (live.gen != l.hoist_gen) std.debug.panic("ownership: a hoisted record read is lowered before its placement (read row {d})", .{ri});
-            if (live.row == ri) return try l.ident(live.name, p);
+            if (live.row == ri) {
+                if (l.hoist_fence) |fence| if (live.seq <= fence) {
+                    l.hoist_crossed = true;
+                };
+                return try l.ident(live.name, p);
+            }
             if (t.reads[live.row].prefix_len >= t.reads[ri].prefix_len)
                 std.debug.panic("ownership: a hoisted record read was bound at a target its lowering does not reach (read rows {d} and {d})", .{ ri, live.row });
         }
@@ -14920,7 +14968,7 @@ pub const Lowerer = struct {
             @memset(callee, false);
             var calls: std.ArrayList(ProgramCall) = .empty;
             for (l.bir.decls, 0..) |d, di| {
-                if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+                if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
                 var at = d.inst_start.int();
                 while (at < d.inst_end.int()) : (at += 1) {
                     if (tags[at] != .call) continue;
@@ -14942,7 +14990,7 @@ pub const Lowerer = struct {
             // program it makes is known only at run time, and so is its
             // `view`, which this lowering cannot render (§11.1).
             for (l.bir.decls, 0..) |d, di| {
-                if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+                if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
                 var at = d.inst_start.int();
                 while (at < d.inst_end.int()) : (at += 1) {
                     if (callee[at] or (tags[at] != .ext_value and tags[at] != .top)) continue;
@@ -14958,8 +15006,7 @@ pub const Lowerer = struct {
                         \\
                         \\The markup lowering `{s}` compiles each program where its constructor is called
                         \\(`docs/design/browser-direct.md` §11.1), and has no renderer to hand a `view` it
-                        \\did not compile. Call `{s}.{s}` with the program's record here, or build for
-                        \\`--platform=browser-tea`, which renders any `view`.
+                        \\did not compile. Call `{s}.{s}` with the program's record here.
                     , .{ named.module, named.name, lowering.name, named.module, named.name });
                 }
             }
@@ -15111,7 +15158,7 @@ pub const Lowerer = struct {
             else => {},
         };
         for (decls, 0..) |d, di| {
-            if (!l.liveDecl(@intCast(di))) continue;
+            if (!l.liveBody(@intCast(di))) continue;
             var at = d.inst_start.int();
             while (at < d.inst_end.int()) : (at += 1) {
                 if (tags[at] != .top or field_refs.isSet(at)) continue;
@@ -15136,7 +15183,7 @@ pub const Lowerer = struct {
             var helper = try l.scratch.alloc(bool, decls.len);
             @memset(helper, false);
             for (decls, 0..) |d, di| {
-                if (candidate[di] or !l.liveDecl(@intCast(di)) or d.kind != .value or d.params == 0 or d.is_pub) continue;
+                if (candidate[di] or !l.liveBody(@intCast(di)) or d.kind != .value or d.params == 0 or d.is_pub) continue;
                 if (l.entryDecl()) |entry| if (entry == di) continue;
                 var body = l.bodyOf(@intCast(di));
                 while (l.bir.instTag(body) == .let) body = @fromBackingInt(@intCast(l.bir.instData(body).rhs));
@@ -15155,7 +15202,7 @@ pub const Lowerer = struct {
                     if (!is_helper or candidate[hi]) continue;
                     // Every name of it is in a consumed declaration.
                     const all = for (decls, 0..) |d, di| {
-                        if (!l.liveDecl(@intCast(di))) continue;
+                        if (!l.liveBody(@intCast(di))) continue;
                         var at = d.inst_start.int();
                         const named = while (at < d.inst_end.int()) : (at += 1) {
                             if (tags[at] == .top and data[at].lhs == hi) break true;
@@ -15195,7 +15242,7 @@ pub const Lowerer = struct {
         const tree = l.in.markup.?.build.prerender == .tree;
         var placed: std.ArrayList(u32) = .empty;
         for (l.bir.decls, 0..) |d, di| {
-            if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+            if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
             var at = d.inst_start.int();
             while (at < d.inst_end.int()) : (at += 1) {
                 if (tags[at] != .call) continue;
@@ -15278,7 +15325,7 @@ pub const Lowerer = struct {
         const data = l.bir.insts.items(.data);
         var calls: std.ArrayList(PrerenderCall) = .empty;
         for (l.bir.decls, 0..) |d, di| {
-            if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+            if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
             var at = d.inst_start.int();
             while (at < d.inst_end.int()) : (at += 1) {
                 if (tags[at] != .call) continue;
@@ -15293,7 +15340,7 @@ pub const Lowerer = struct {
         // program constructor used as a value is. `Browser.prerenderData`
         // likewise (§8.4).
         for (l.bir.decls, 0..) |d, di| {
-            if (!d.kind.isValue() or !l.liveDecl(@intCast(di))) continue;
+            if (!d.kind.isValue() or !l.liveBody(@intCast(di))) continue;
             var at = d.inst_start.int();
             while (at < d.inst_end.int()) : (at += 1) {
                 if (tags[at] != .ext_value and tags[at] != .top) continue;
@@ -15676,19 +15723,80 @@ pub const Lowerer = struct {
     }
 
     /// The first `let` of a `view` body that is a branch that may have an
-    /// effect, a statement left out (it runs where the page is made).
+    /// effect other than `Debug`'s, a statement left out (it runs where the
+    /// page is made). One whose effect is `Debug`'s alone — a value, not a
+    /// pattern — is computed once per pass into a slot
+    /// (`programViewLetSlots`; `browser-inline.md` §8.2, amended
+    /// 2026-12-11).
     fn effectfulBranchViewLet(l: *Lowerer, pc: *const ProgramCall) Allocator.Error!?Inst.Index {
         const function = l.fieldFunction(pc, pc.view) orelse return null;
         const saved = try l.enterDecl(function.decl);
         defer l.leaveDecl(saved);
+        var verdicts = try l.newVerdicts();
         var at = function.body;
         while (l.bir.instTag(at) == .let) : (at = @fromBackingInt(@intCast(l.bir.instData(at).rhs))) {
             for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(at).lhs))), Inst.Index)) |def| {
-                if (l.bir.instTag(def) != .let_def) continue;
-                if (l.mayHaveEffect(@fromBackingInt(@intCast(l.bir.instData(def).rhs)))) return def;
+                const rhs: Inst.Index = @fromBackingInt(@intCast(l.bir.instData(def).rhs));
+                switch (l.bir.instTag(def)) {
+                    .let_def => {
+                        if (!l.mayHaveEffect(rhs)) continue;
+                        if (l.viewLetValue(def)) switch (try l.effectOf(l.ownFrame(), rhs, &verdicts)) {
+                            .none, .debug => continue,
+                            else => {},
+                        };
+                        return def;
+                    },
+                    // A statement runs in an entry of its own.
+                    .let_pattern => if (l.bir.instTag(@fromBackingInt(@intCast(l.bir.instData(def).lhs))) != .pat_wild and l.mayHaveEffect(rhs)) return def,
+                    else => {},
+                }
             }
         }
         return null;
+    }
+
+    /// Whether `let` `def` binds a value, not a function: no parameters,
+    /// and no lambda.
+    fn viewLetValue(l: *Lowerer, def: Inst.Index) bool {
+        const d = l.bir.instData(def);
+        const payload = l.bir.extraData(@fromBackingInt(@intCast(d.lhs)), Bir.LetDef);
+        return payload.params_end == payload.params_start and l.bir.instTag(@fromBackingInt(@intCast(d.rhs))) != .lambda;
+    }
+
+    const ViewLetSlot = struct { def: Inst.Index, local: u32, slot: JsIr.NameIndex };
+
+    /// `cx.programViewLetSlots` (version 1.45): for a `view` whose body is a
+    /// branch, one slot declared in `block` per `let` of a value that may
+    /// have an effect — `Debug`'s alone, past `effectfulBranchViewLet` — and
+    /// whether there is one. From then on `programViewEnter` reads each from
+    /// its slot, and only the entry that `programViewLetsEnter` opens
+    /// computes them (`browser-inline.md` §8.2, amended 2026-12-11).
+    fn directViewLetSlots(l: *Lowerer, block: beni_markup.Block) Allocator.Error!bool {
+        const st = l.mk.?;
+        const pc = l.program_now orelse return false;
+        _, const root = l.programShape(pc.view);
+        if (root != null or l.viewBranchValue() == null) return false;
+        const function = l.fieldFunction(pc, pc.view) orelse return false;
+        const saved = try l.enterDecl(function.decl);
+        defer l.leaveDecl(saved);
+        var slots: std.ArrayList(ViewLetSlot) = .empty;
+        var at = function.body;
+        while (l.bir.instTag(at) == .let) : (at = @fromBackingInt(@intCast(l.bir.instData(at).rhs))) {
+            for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(at).lhs))), Inst.Index)) |def| {
+                if (l.bir.instTag(def) != .let_def or !l.viewLetValue(def)) continue;
+                if (!l.mayHaveEffect(@fromBackingInt(@intCast(l.bir.instData(def).rhs)))) continue;
+                // One an arm's markup root takes is evaluated with that
+                // arm's values, in the region's entry alone.
+                if (l.markupMovedLet(def) or l.namedMarkupLet(def) != null) continue;
+                const local = l.bir.extraData(@fromBackingInt(@intCast(l.bir.instData(def).lhs)), Bir.LetDef).local;
+                const slot = try l.fresh(l.well.temp);
+                try slots.append(l.scratch, .{ .def = def, .local = local, .slot = slot });
+                try st.blocks.items[@backingInt(block)].append(l.scratch, try l.add(.let_decl, st.pos, @backingInt(slot), @backingInt(Node.OptionalIndex.none)));
+            }
+        }
+        if (slots.items.len == 0) return false;
+        l.view_let_slots = slots.items;
+        return true;
     }
 
     /// The first `let` of `view`'s body that its root does not take, that
@@ -15753,10 +15861,12 @@ pub const Lowerer = struct {
             .data = pc.data != null,
         };
         // A `view` whose body is a branch evaluates its `let`s wherever the
-        // values of its arms are: one that may have an effect is refused, as
-        // above.
+        // values of its arms are, but a value whose effect is `Debug`'s
+        // alone, computed once per pass (`programViewLetSlots`): one that
+        // may have another effect, or a pattern that may have one, is
+        // refused (`browser-inline.md` §8.2, amended 2026-12-11).
         if (program.view_branch) if (try l.effectfulBranchViewLet(pc)) |def| {
-            try l.report(.not_implemented, def, "This `let` of `view` may have an effect: `{s}` evaluates the `let`s of a `view` whose body is an `if` or a `case` wherever the values of its arms are evaluated, which is not once per message (`docs/design/browser-direct.md` §5.4, §8.4). Write the call where the markup reads it, or build this program with `--platform=browser-tea`.", .{st.lowering.name});
+            try l.report(.not_implemented, def, "A limit of the compiler: this `let` of `view` may have an effect other than `Debug`'s, or is a pattern that may have one: `{s}` evaluates the `let`s of a `view` whose body is an `if` or a `case` wherever the values of its arms are evaluated, which is not once per message (`docs/design/browser-inline.md` §8.2; §5, class 1). Write the call where the markup reads it.", .{st.lowering.name});
             return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         };
         // Version 1.10: a `let` of `view`'s body its markup reads that the
@@ -15764,7 +15874,7 @@ pub const Lowerer = struct {
         // wherever the root's values are, so as many times as the lowering
         // evaluates them; refused rather than drawn again by each.
         if (program.view_lets) if (try l.effectfulViewLet(pc)) |def| {
-            try l.report(.not_implemented, def, "A limit of the compiler: this `let` of `view` is a pattern, or a binding that something besides the markup's holes reads — a statement, a `For`'s row, another such `let` — and its value may have an effect or throw: `{s}` evaluates such a `let` in every binding function that enters the `view`, which is not once per pass (`docs/design/browser-inline.md` §8.2; §5, class 1). Bind the value with a plain `let` the markup reads, or write the call where the markup reads it, or build this program with `--platform=browser-tea`.", .{st.lowering.name});
+            try l.report(.not_implemented, def, "A limit of the compiler: this `let` of `view` is a pattern, or a binding that something besides the markup's holes reads — a statement, a `For`'s row, another such `let` — and its value may have an effect or throw: `{s}` evaluates such a `let` in every binding function that enters the `view`, which is not once per pass (`docs/design/browser-inline.md` §8.2; §5, class 1). Bind the value with a plain `let` the markup reads, or write the call where the markup reads it.", .{st.lowering.name});
             return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
         };
         // Each lowering of the call evaluates `init` once: a declaration
@@ -15773,6 +15883,9 @@ pub const Lowerer = struct {
         const saved_now = l.program_now;
         l.program_now = pc;
         defer l.program_now = saved_now;
+        const saved_slots = l.view_let_slots;
+        l.view_let_slots = null;
+        defer l.view_let_slots = saved_slots;
         const saved_pos = st.pos;
         st.pos = p;
         defer st.pos = saved_pos;
@@ -17122,6 +17235,41 @@ pub const Lowerer = struct {
         return null;
     }
 
+    /// Key `key`'s message made again from its leaf's fields `fields`: the
+    /// leaf constructor applied to them, then each constructor of the
+    /// leaf's access around it, outermost last — or null when a step is a
+    /// default one, steps lie side by side, a part of the path is a record,
+    /// a tuple or a constructor of other than one field, or the key takes
+    /// the message itself (`browser-inline.md` §8.7, amended 2026-12-10).
+    fn rebuiltMessage(l: *Lowerer, key: u32, fields: []const JsIr.NameIndex) Allocator.Error!?Node.Index {
+        if (l.directKeys()[key].message) return null;
+        const steps = l.directSteps(key);
+        if (steps.len == 0) return null;
+        const leaf = steps[steps.len - 1];
+        if (!leaf.named) return null;
+        for (steps) |s| {
+            if (!s.named or s.access.len > leaf.access.len) return null;
+            for (s.access, leaf.access[0..s.access.len]) |a, b| if (!std.meta.eql(a, b)) return null;
+        }
+        const p = l.mk.?.pos;
+        const leaf_rt = l.directCtor(leaf.ctor) orelse return null;
+        const args = try l.scratch.alloc(Node.Index, fields.len);
+        for (args, fields) |*x, f| x.* = try l.ident(f, p);
+        var value = try l.ctorValue(leaf_rt[0], leaf_rt[1], args, p);
+        var i = leaf.access.len;
+        while (i > 0) {
+            i -= 1;
+            const a = switch (leaf.access[i]) {
+                .ctor => |c| c,
+                else => return null,
+            };
+            if (a.field != 0 or (l.directArity(a.ctor) orelse return null) != 1) return null;
+            const rt = l.directCtor(a.ctor) orelse return null;
+            value = try l.ctorValue(rt[0], rt[1], &.{value}, p);
+        }
+        return value;
+    }
+
     /// The message key `key`'s handler was given, as a value: its one
     /// constructor applied to the parameters, or the one parameter.
     fn keyMessage(l: *Lowerer, key: u32, params: []const Node.Index, p: u32) !Node.Index {
@@ -17303,7 +17451,8 @@ pub const Lowerer = struct {
                     \\A limit of the compiler: this statement of another module's `view` runs each time the
                     \\`view` does, and `browser-inline` writes that markup as binding functions, each run when
                     \\what it reads changes, so it has no place to run it (`docs/design/browser-inline.md` §8.4;
-                    \\§5, class 1). The program is valid: it builds with `--platform=browser-tea`.
+                    \\§5, class 1). Move the statement out of that `view`: compute its value in `update` and
+                    \\keep it in the model.
                 });
                 continue;
             }
@@ -17894,17 +18043,43 @@ pub const Lowerer = struct {
         /// The message itself, for a key that takes it from its root
         /// (`Program.Key.message`): a part read whole is read from it.
         root: ?Node.Index = null,
-        /// `(declaration, local, depth)`: the local of that declaration
-        /// holds the message's part at the leaf path's first `depth`
-        /// accesses — 0 the message, `leaf.access.len` the leaf's value.
-        held: std.ArrayList([3]u32) = .empty,
+        /// The locals that hold a part of the message: each by its
+        /// declaration, its local and the part's access from the message's
+        /// root — a prefix of the leaf's path, or, for a key that takes the
+        /// message (`root`), a place a step lies under (steps side by side,
+        /// `browser-inline.md` §8.4, amended 2026-12-11).
+        held: std.ArrayList(Held) = .empty,
         /// The functions being written in place, against recursion.
         open: std.ArrayList(u32) = .empty,
         /// What stopped it, a refusal's text, and the expression of
         /// `update`'s that it stopped at.
         failed: ?[]const u8 = null,
         failed_at: Inst.Index = undefined,
+
+        const Held = struct { decl: u32, local: u32, access: []const Direct.Access };
     };
+
+    /// Whether access `a` is a prefix of access `b`.
+    fn accessPrefix(a: []const Direct.Access, b: []const Direct.Access) bool {
+        if (a.len > b.len) return false;
+        for (a, b[0..a.len]) |x, y| if (!std.meta.eql(x, y)) return false;
+        return true;
+    }
+
+    /// The first of a key's steps that lies under the message's part at
+    /// `access`: whose own access has it as a prefix.
+    fn stepUnder(steps: []const Direct.Step, access: []const Direct.Access) ?Direct.Step {
+        for (steps) |s| if (accessPrefix(access, s.access)) return s;
+        return null;
+    }
+
+    /// `access` and one more step: field `field` of constructor `ctor`.
+    fn accessField(l: *Lowerer, access: []const Direct.Access, ctor: Direct.Ctor, field: u32) Allocator.Error![]const Direct.Access {
+        const out = try l.scratch.alloc(Direct.Access, access.len + 1);
+        @memcpy(out[0..access.len], access);
+        out[access.len] = .{ .ctor = .{ .ctor = ctor, .field = field } };
+        return out;
+    }
 
     /// `cx.programArmFields`: key `key`'s arm, `update`'s result, written
     /// from its fields `fields` and the old model `model`; null, with a
@@ -17920,15 +18095,49 @@ pub const Lowerer = struct {
         const p = st.pos;
         const pc = l.program_now orelse return null;
         const function = (if (pc.update_inline) l.fieldFunction(pc, pc.update) else null) orelse {
+            // An `update` of another module, for a key of several steps:
+            // called with the message the key takes, or the one its fields
+            // make again through constructors of one field
+            // (`browser-inline.md` §8.4, amended 2026-12-11).
+            if (!pc.update_inline) {
+                const message = if (l.directKeys()[key].message) try l.ident(fields[0], p) else try l.rebuiltMessage(key, fields);
+                if (message) |msg| {
+                    const callee = update orelse {
+                        try l.report(.internal, @fromBackingInt(@intCast(pc.inst)), "A markup lowering wrote an arm of `update` without `update`.", .{});
+                        return try l.nullNode(p);
+                    };
+                    return try l.call(callee, &.{ msg, model }, p);
+                }
+            }
             try l.programReport(.update, .not_implemented,
                 \\A limit of the compiler: `browser-inline` writes each key's arm from `update`'s body, and
                 \\this program's `update` is another module's function, whose body this module cannot write
                 \\(`docs/design/browser-inline.md` §8.4; §5, class 4). Write `update` in the module that
-                \\calls the program's constructor, calling the other module's, or build this program with
-                \\`--platform=browser-tea`.
+                \\calls the program's constructor, calling the other module's.
             );
             return null;
         };
+        // An `update` whose first parameter is a pattern — `λ(Got v) _ → …` —
+        // for a key whose message its fields make again, through
+        // constructors of one field: that message, bound to the pattern
+        // (`browser-inline.md` §8.7, amended 2026-12-10).
+        if (function.params.len == 2 and l.bir.instTag(function.params[0]) != .pat_var) {
+            if (try l.rebuiltMessage(key, fields)) |message| {
+                var stmts: StmtList = .empty;
+                const depth = l.case_depth;
+                l.case_depth = 0;
+                defer l.case_depth = depth;
+                const outer = l.enterFunction(false);
+                defer l.leaveFunction(outer);
+                const saved = try l.enterDecl(function.decl);
+                defer l.leaveDecl(saved);
+                try l.bindParam(&stmts, function.params[1], model);
+                try l.bindParam(&stmts, function.params[0], message);
+                const value = try l.expr(&stmts, function.body);
+                try st.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items);
+                return value;
+            }
+        }
         if (function.params.len != 2 or l.bir.instTag(function.params[0]) != .pat_var) {
             try l.programReport(.update, .not_implemented, "A limit of the compiler: `browser-inline` writes a key's arm from an `update` of two parameters whose first is a name.");
             return null;
@@ -17959,25 +18168,25 @@ pub const Lowerer = struct {
             for (out, fields) |*n, f| n.* = try l.ident(f, p);
             break :nodes out;
         };
-        for (steps) |s| {
-            const prefix = s.access.len <= leaf.access.len and for (s.access, leaf.access[0..s.access.len]) |a, b| {
-                if (!std.meta.eql(a, b)) break false;
-            } else true;
-            if (!prefix) {
+        // Steps side by side need the message, which a key whose path passes
+        // a constructor of several fields takes (`Program.Key.message`): its
+        // arm reads each part a step lies under from it (§8.4, amended
+        // 2026-12-11).
+        if (root == null) for (steps) |s| {
+            if (!accessPrefix(s.access, leaf.access)) {
                 try l.programReport(.update, .not_implemented,
                     \\A limit of the compiler: this program's `update` splits one message at two places side by
                     \\side, and `browser-inline` hands a handler one constructor's fields
-                    \\(`docs/design/browser-inline.md` §8.4; §5, class 4). The program is valid: it builds with
-                    \\`--platform=browser-tea`.
+                    \\(`docs/design/browser-inline.md` §8.4; §5, class 4). Match the message in one `case`.
                 );
                 return null;
             }
-        }
+        };
         var mt: MsgTrack = .{ .steps = steps, .leaf = leaf, .fields = nodes, .root = root };
         const saved = try l.enterDecl(function.decl);
         defer l.leaveDecl(saved);
         try l.bindParam(&stmts, function.params[1], model);
-        try mt.held.append(l.scratch, .{ function.decl, l.bir.instData(function.params[0]).lhs, 0 });
+        try mt.held.append(l.scratch, .{ .decl = function.decl, .local = l.bir.instData(function.params[0]).lhs, .access = &.{} });
         const was = l.msg_track;
         l.msg_track = &mt;
         defer l.msg_track = was;
@@ -18003,17 +18212,23 @@ pub const Lowerer = struct {
         return value;
     }
 
-    /// The depth local `local` of the current declaration holds, if any.
-    fn heldDepth(l: *const Lowerer, mt: *const MsgTrack, local: u32) ?u32 {
+    /// The access of the message's part that local `local` of the current
+    /// declaration holds, if any.
+    fn heldAccess(l: *const Lowerer, mt: *const MsgTrack, local: u32) ?[]const Direct.Access {
         const decl = l.decl_index orelse return null;
-        for (mt.held.items) |h| if (h[0] == decl and h[1] == local) return h[2];
+        var i = mt.held.items.len;
+        while (i > 0) {
+            i -= 1;
+            const h = mt.held.items[i];
+            if (h.decl == decl and h.local == local) return h.access;
+        }
         return null;
     }
 
-    /// The tracked local instruction `inst` reads, and its depth.
-    fn heldRead(l: *const Lowerer, mt: *const MsgTrack, inst: Inst.Index) ?u32 {
+    /// The tracked local instruction `inst` reads, and its part's access.
+    fn heldRead(l: *const Lowerer, mt: *const MsgTrack, inst: Inst.Index) ?[]const Direct.Access {
         if (l.bir.instTag(inst) != .local) return null;
-        return l.heldDepth(mt, l.bir.instData(inst).lhs);
+        return l.heldAccess(mt, l.bir.instData(inst).lhs);
     }
 
     fn trackFail(l: *Lowerer, mt: *MsgTrack, inst: Inst.Index, comptime fmt: []const u8, args: anytype) Allocator.Error!Node.Index {
@@ -18024,12 +18239,20 @@ pub const Lowerer = struct {
         return l.nullNode(l.pos(inst));
     }
 
-    /// The message's part from step `depth` on, built from the fields: what
-    /// a branch that reads it whole is handed (D-e).
-    fn heldValue(l: *Lowerer, mt: *MsgTrack, depth: u32, p: u32) Allocator.Error!?Node.Index {
-        const path = mt.leaf.access;
+    /// The message's part at `access`, read from the message the handler
+    /// takes, or else built from the fields: what a branch that reads it
+    /// whole is handed (D-e).
+    fn heldValue(l: *Lowerer, mt: *MsgTrack, access: []const Direct.Access, p: u32) Allocator.Error!?Node.Index {
         // The message the handler was handed: the part is read from it.
-        if (mt.root) |msg| return try l.dispatchSubject(msg, path[0..depth]);
+        if (mt.root) |msg| return try l.dispatchSubject(msg, access);
+        std.debug.assert(accessPrefix(access, mt.leaf.access));
+        return l.heldBuilt(mt, @intCast(access.len), p);
+    }
+
+    /// The message's part from the leaf path's step `depth` on, built from
+    /// the fields.
+    fn heldBuilt(l: *Lowerer, mt: *MsgTrack, depth: u32, p: u32) Allocator.Error!?Node.Index {
+        const path = mt.leaf.access;
         if (depth == path.len) {
             if (!mt.leaf.named) return if (mt.fields.len == 1) mt.fields[0] else null;
             const rt = l.directCtor(mt.leaf.ctor) orelse return null;
@@ -18041,7 +18264,7 @@ pub const Lowerer = struct {
         };
         if (l.directArity(c.ctor) != 1) return null;
         const rt = l.directCtor(c.ctor) orelse return null;
-        const inner = (try l.heldValue(mt, depth + 1, p)) orelse return null;
+        const inner = (try l.heldBuilt(mt, depth + 1, p)) orelse return null;
         return try l.ctorValue(rt[0], rt[1], &.{inner}, p);
     }
 
@@ -18087,27 +18310,43 @@ pub const Lowerer = struct {
         const d = l.bir.instData(inst);
         switch (l.bir.instTag(inst)) {
             .local => {
-                const depth = l.heldDepth(mt, d.lhs) orelse return null;
-                return (try l.heldValue(mt, depth, p)) orelse try l.trackFail(mt, inst,
+                const access = l.heldAccess(mt, d.lhs) orelse return null;
+                return (try l.heldValue(mt, access, p)) orelse try l.trackFail(mt, inst,
                     \\A limit of the compiler: this program's `update` reads its message, or a part of it, whole,
                     \\and the key's handler is handed only the fields of the message's innermost constructor:
                     \\`browser-inline` builds the message from them only through constructors of one field
-                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). The program is valid: it
-                    \\builds with `--platform=browser-tea`.
+                    \\each (`docs/design/browser-inline.md` §8.4, D-e; §5, class 4). Read the message in `update`
+                    \\through such constructors, or read its fields one by one.
                 , .{});
             },
             .case => {
                 const scrutinee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
-                const depth = l.heldRead(mt, scrutinee) orelse return null;
+                const access = l.heldRead(mt, scrutinee) orelse return null;
+                const depth: u32 = @intCast(access.len);
                 const path = mt.leaf.access;
-                const leaf = depth == path.len;
+                // A part off the leaf's path: a key that takes the message
+                // splits it at places side by side (§8.4, amended
+                // 2026-12-11), and its arm reads every part from it.
+                const off = !accessPrefix(access, path);
+                if (off and mt.root == null) return null;
+                const leaf = !off and depth == path.len;
                 // The constructor this part has, and the field the leaf path
                 // goes on through; at the leaf, none when its step is a
-                // default one, whose branch is the catch-all. A path through
-                // a tuple or a record is the ordinary lowering's.
+                // default one, whose branch is the catch-all. Off the leaf's
+                // path, the constructor the step that lies under the part
+                // names, or none at that step's own place when it is a
+                // default one. A path through a tuple or a record is the
+                // ordinary lowering's.
                 const want: ?Direct.Ctor, const next_field: ?u32 = if (leaf)
                     .{ if (mt.leaf.named) mt.leaf.ctor else null, null }
-                else switch (path[depth]) {
+                else if (off) off_want: {
+                    const s = stepUnder(mt.steps, access) orelse return null;
+                    if (s.access.len == access.len) break :off_want @as(struct { ?Direct.Ctor, ?u32 }, .{ if (s.named) s.ctor else null, null });
+                    break :off_want switch (s.access[access.len]) {
+                        .ctor => |c| @as(struct { ?Direct.Ctor, ?u32 }, .{ c.ctor, null }),
+                        else => return null,
+                    };
+                } else switch (path[depth]) {
                     .ctor => |c| .{ c.ctor, c.field },
                     else => return null,
                 };
@@ -18130,24 +18369,37 @@ pub const Lowerer = struct {
                             for (subs, 0..) |sub, i| switch (l.bir.instTag(sub)) {
                                 .pat_var => if (leaf) {
                                     if (i >= mt.fields.len) return null;
+                                } else if (off) {
+                                    if (l.directCtor(ctor) == null) return null;
                                 } else if (i != next_field.? and (mt.root == null or l.directCtor(ctor) == null)) return null,
                                 .pat_wild, .pat_unit => {},
                                 else => return null,
                             };
                             for (subs, 0..) |sub, i| if (l.bir.instTag(sub) == .pat_var) {
+                                const local = l.bir.instData(sub).lhs;
                                 if (leaf) {
                                     try l.bindParam(out, sub, mt.fields[i]);
-                                } else if (i != next_field.?) {
+                                } else if (!off and i == next_field.?) {
+                                    try mt.held.append(l.scratch, .{ .decl = l.decl_index.?, .local = local, .access = path[0 .. depth + 1] });
+                                } else {
+                                    // A field read from the message: held
+                                    // when a step lies under it, so a `case`
+                                    // on it takes that step's branch.
+                                    const field = try l.accessField(access, ctor, @intCast(i));
+                                    if (off or stepUnder(mt.steps, field) != null) {
+                                        try mt.held.append(l.scratch, .{ .decl = l.decl_index.?, .local = local, .access = field });
+                                        continue;
+                                    }
                                     const rt = l.directCtor(ctor).?;
-                                    const part = (try l.heldValue(mt, depth, l.pos(sub))).?;
+                                    const part = (try l.heldValue(mt, access, l.pos(sub))).?;
                                     try l.bindParam(out, sub, try l.ctorField(part, rt[0], @intCast(i), l.pos(sub)));
-                                } else try mt.held.append(l.scratch, .{ l.decl_index.?, l.bir.instData(sub).lhs, depth + 1 });
+                                }
                             };
                             return try l.expr(out, body);
                         },
                         .pat_wild => return try l.expr(out, body),
                         .pat_var => {
-                            try mt.held.append(l.scratch, .{ l.decl_index.?, l.bir.instData(pattern).lhs, depth });
+                            try mt.held.append(l.scratch, .{ .decl = l.decl_index.?, .local = l.bir.instData(pattern).lhs, .access = access });
                             return try l.expr(out, body);
                         },
                         else => return null,
@@ -18158,15 +18410,15 @@ pub const Lowerer = struct {
             .call => {
                 const callee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
                 const args = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
-                var held: ?u32 = null;
+                var held: ?[]const Direct.Access = null;
                 var at: usize = 0;
-                for (args, 0..) |arg, i| if (l.heldRead(mt, arg)) |depth| {
+                for (args, 0..) |arg, i| if (l.heldRead(mt, arg)) |access| {
                     // Handed on twice: the ordinary call, each read built.
                     if (held != null) return null;
-                    held = depth;
+                    held = access;
                     at = i;
                 };
-                const depth = held orelse return null;
+                const access = held orelse return null;
                 switch (l.bir.instTag(callee)) {
                     .top => {
                         // A function of this module: written in place, unless
@@ -18181,11 +18433,15 @@ pub const Lowerer = struct {
                         for (args, values, 0..) |arg, *v, i| v.* = if (i == at) null else try l.expr(out, arg);
                         try mt.open.append(l.scratch, decl);
                         defer _ = mt.open.pop();
+                        // What the function's locals hold ends with the
+                        // call: a second call of it may hold another part.
+                        const mark = mt.held.items.len;
+                        defer mt.held.shrinkRetainingCapacity(mark);
                         const saved = try l.enterDecl(decl);
                         defer l.leaveDecl(saved);
                         for (params, values, 0..) |param, v, i| {
                             if (i == at) {
-                                try mt.held.append(l.scratch, .{ decl, l.bir.instData(param).lhs, depth });
+                                try mt.held.append(l.scratch, .{ .decl = decl, .local = l.bir.instData(param).lhs, .access = access });
                             } else try l.bindParam(out, param, v.?);
                         }
                         return try l.expr(out, l.bodyOf(decl));
@@ -18197,7 +18453,7 @@ pub const Lowerer = struct {
                         const module = l.bir.instData(callee).lhs;
                         const row = l.bir.instData(callee).rhs;
                         const step = mt.leaf;
-                        if (depth != step.access.len or at != 0 or !step.named) return null;
+                        if (access.len != step.access.len or !accessPrefix(access, step.access) or at != 0 or !step.named) return null;
                         const piece = l.armPiece(module, row, step.ctor) orelse return null;
                         const arm = piece.arm.?;
                         // The piece's captures are its branch's variables and
@@ -19747,6 +20003,9 @@ pub const Lowerer = struct {
         if (payload.params_end != payload.params_start) return null;
         const rhs: Inst.Index = @fromBackingInt(@intCast(d.rhs));
         if (l.bir.instTag(rhs) != .markup) return null;
+        // A `let` code reads as a value holds a markup value, evaluated
+        // where it stands (§8.2, amended 2026-12-11).
+        if (st.built.valueLet(def.int())) return null;
         return st.built.rootAt(rhs.int());
     }
 
@@ -20254,7 +20513,26 @@ pub const Lowerer = struct {
             const saved_skip = l.let_skip;
             defer l.let_skip = saved_skip;
             l.let_skip = lets.statements;
+            // The `let`s of a branch's `view` computed once per pass, each in
+            // its slot (`programViewLetSlots`; `browser-inline.md` §8.2,
+            // amended 2026-12-11): the entry that computes them writes each
+            // slot after the `let`s, in the order they are written; every
+            // other entry reads the slots and computes none of them.
+            const slots: []const ViewLetSlot = if (root_index == null) l.view_let_slots orelse &.{} else &.{};
+            if (slots.len != 0 and !l.view_lets_compute) {
+                const skip = try l.scratch.alloc(Inst.Index, lets.statements.len + slots.len);
+                @memcpy(skip[0..lets.statements.len], lets.statements);
+                for (slots, skip[lets.statements.len..]) |s, *k| {
+                    k.* = s.def;
+                    if (s.local < l.local_names.len) l.local_names[s.local] = s.slot;
+                }
+                l.let_skip = skip;
+            }
             for (lets.groups) |g| try l.letBindings(&stmts, g);
+            if (l.view_lets_compute) for (slots) |s| {
+                const value = try l.ident(try l.localName(s.local), st.pos);
+                try stmts.append(l.scratch, try l.add(.assign_stmt, st.pos, (try l.ident(s.slot, st.pos)).int(), value.int()));
+            };
         }
         try st.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items);
         const index = root_index orelse {
@@ -20708,8 +20986,11 @@ pub const Lowerer = struct {
     fn beginMarkup(l: *Lowerer) Allocator.Error!void {
         const mk = l.in.markup orelse return;
         var live: std.ArrayList(u32) = .empty;
+        // Either body: a declaration of which only the suspendable twin
+        // survived writes its markup there (`browser-inline.md` §1, amended
+        // 2026-12-11).
         for (0..l.bir.decls.len) |i| {
-            if (l.liveDecl(@intCast(i))) try live.append(l.scratch, @intCast(i));
+            if (l.liveBody(@intCast(i))) try live.append(l.scratch, @intCast(i));
         }
         const built = try MarkupTree.build(l.scratch, .{
             .bir = l.bir,
@@ -20723,6 +21004,7 @@ pub const Lowerer = struct {
             .debug_module = if (l.in.graph.lookup(.core, InternPool.WellKnown.Debug.symbol())) |d| d.int() else null,
             .parameterised_templates = mk.lowering.parameterised_templates,
             .named_markup_lets = mk.lowering.no_markup_values != null,
+            .markup_value_lets = mk.lowering.markup_values,
         }) orelse blk: {
             // A module with no markup of its own may still call a program
             // constructor: the hook runs with an empty tree (§9.4.6, 1.6).
@@ -21616,6 +21898,27 @@ const markup_vtable: beni_markup.VTable = struct {
         return lowerer(impl).markupBindLet(r, k, bound_to);
     }
 
+    /// `cx.openFence`: a fence at the last placement so far, and what it
+    /// replaces.
+    fn openFence(impl: *anyopaque) M.Fence {
+        const l = lowerer(impl);
+        const saved: M.Fence = .{ .set = l.hoist_fence != null, .number = l.hoist_fence orelse 0, .crossed = l.hoist_crossed };
+        l.hoist_fence = l.hoist_seq;
+        l.hoist_crossed = false;
+        return saved;
+    }
+
+    /// `cx.closeFence`: the fence `saved` restored. A crossing of this fence
+    /// stays a crossing of the one around it, since it reads from outside
+    /// that one too or that one's own code refuses it already.
+    fn closeFence(impl: *anyopaque, saved: M.Fence) bool {
+        const l = lowerer(impl);
+        const crossed = l.hoist_crossed;
+        l.hoist_fence = if (saved.set) saved.number else null;
+        l.hoist_crossed = crossed or saved.crossed;
+        return crossed;
+    }
+
     fn rootValues(impl: *anyopaque, into: M.Block, r: M.Root.Index, values: []const M.Value.Index) E!void {
         return lowerer(impl).markupRootValues(into, r, values);
     }
@@ -21825,6 +22128,17 @@ const markup_vtable: beni_markup.VTable = struct {
 
     fn programViewLeave(impl: *anyopaque) void {
         lowerer(impl).directViewLeave();
+    }
+
+    fn programViewLetSlots(impl: *anyopaque, into: M.Block) E!bool {
+        return lowerer(impl).directViewLetSlots(into);
+    }
+
+    fn programViewLetsEnter(impl: *anyopaque, into: M.Block, model: M.Expr) E!void {
+        const l = lowerer(impl);
+        l.view_lets_compute = true;
+        defer l.view_lets_compute = false;
+        return l.directViewEnter(into, node(model));
     }
 
     fn programMessage(impl: *anyopaque, into: M.Block, v: M.Value.Index, payload: ?M.Expr) E!M.Program.Message {
@@ -22418,6 +22732,8 @@ const markup_vtable: beni_markup.VTable = struct {
         .bind_inputs = bindInputs,
         .unbind_inputs = unbindInputs,
         .bind_let = bindLet,
+        .open_fence = openFence,
+        .close_fence = closeFence,
         .root_values = rootValues,
         .component_call = componentCall,
         .extractor = extractor,
@@ -22449,6 +22765,8 @@ const markup_vtable: beni_markup.VTable = struct {
         .program_arm_fields = programArmFields,
         .program_view_enter = programViewEnter,
         .program_view_leave = programViewLeave,
+        .program_view_let_slots = programViewLetSlots,
+        .program_view_lets_enter = programViewLetsEnter,
         .program_message = programMessage,
         .program_message_fields = programMessageFields,
         .piece_event_ctor = pieceEventCtor,

@@ -1,0 +1,7 @@
+set li:nth-child(1)>input "first"
+focus li:nth-child(1)>input
+click #reverse
+click #twice
+click #reverse
+click #clear
+click #restore

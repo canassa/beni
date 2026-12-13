@@ -1,0 +1,5 @@
+click #one
+set #note "draft"
+click #rename
+click #two
+click #close

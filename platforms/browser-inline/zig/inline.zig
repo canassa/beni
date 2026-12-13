@@ -39,7 +39,10 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 43 },
+    .targets = .{ .major = 1, .minor = 45 },
+    // A project under Trusted Types gets its templates built and its
+    // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
+    .trusted_types = true,
     .runtime = &.{
         // `(f, x, read)`: the dispatch guard, which every entry into program
         // code goes through; `read`, an event's `via` extractor, is called
@@ -83,6 +86,13 @@ pub const lowering: m.Lowering = .{
         // 2026-11-23).
         .{ .name = "toggle", .arity = 3 },
         .{ .name = "style", .arity = 3 },
+        // `(node, list)`: a class or style list's whole value (§8.2,
+        // amended 2026-12-11).
+        .{ .name = "classes", .arity = 2 },
+        .{ .name = "styles", .arity = 2 },
+        // `(node, name, value)`: a prefixed attribute in no namespace
+        // (§8.2, amended 2026-12-11).
+        .{ .name = "prefixed", .arity = 3 },
         .{ .name = "on", .arity = 4 },
         // A `For`'s rows (§9, amended 2026-11-23): `(html)` its row's
         // template, and `(parent, end, list, key, make, set)` its rows made to
@@ -184,6 +194,16 @@ pub const lowering: m.Lowering = .{
         .{ .name = "valueNone", .arity = 1 },
         .{ .name = "valueSlot", .arity = 4 },
         .{ .name = "valueShown", .arity = 3 },
+        // `(slot, value, list)`: `valueShown` that keeps what it shows, and
+        // `(slot)`: that shown again, for a value hole that reads nothing
+        // (§8.3, amended 2026-12-11).
+        .{ .name = "valueAgain", .arity = 1 },
+        .{ .name = "valueKept", .arity = 3 },
+        // `(state, k, make, set)`: `armShown` that keeps its `set`, and
+        // `(state)`: that `set` again, for a branch region that reads nothing
+        // (§8.3, amended 2026-12-11).
+        .{ .name = "armKept", .arity = 4 },
+        .{ .name = "armAgain", .arity = 1 },
         // `(holder)`: a clone of a block kind's template, `{ h }`, its HTML
         // parsed at the first clone and kept as its `t`.
         .{ .name = "valueClone", .arity = 1 },
@@ -202,6 +222,18 @@ pub const lowering: m.Lowering = .{
         // `(u, parent, before)`: a unit of several nodes' `x`, which moves,
         // removes or searches its range; only such a unit names it.
         .{ .name = "nodesRange", .arity = 3 },
+        // Under Trusted Types (§8.2, amended 2026-12-11): `(desc, ns)` a
+        // fragment built by DOM calls and its first node, `(holder)` a block
+        // kind's clone of one, and `(root, desc, arms, tags)` the takeover
+        // with the unit built.
+        .{ .name = "built", .arity = 2 },
+        .{ .name = "builtNode", .arity = 2 },
+        .{ .name = "builtClone", .arity = 1 },
+        .{ .name = "builtFragmentClone", .arity = 1 },
+        .{ .name = "takeBuilt", .arity = 4 },
+        // `(node, markup)`: a `raw` attribute's value written as the
+        // element's content (§8.2, amended 2026-12-11, *raw HTML*).
+        .{ .name = "rawHtml", .arity = 2 },
     },
     .module = module,
     .root = root,
@@ -268,20 +300,14 @@ const RegionAt = union(enum) {
     refused: []const u8,
 };
 
-/// The class-3 refusal of markup the `view` reads from the model (§8.7; §8.2,
-/// amended 2026-12-10).
-const model_markup =
-    \\This markup is held in the model, and `browser-inline` keeps markup out of the
-    \\model: the model holds the data a page shows, and `view` makes the markup from it
-    \\(`docs/design/browser-inline.md` §8.7; §5, class 3). Keep in the model the data the markup
-    \\shows, and write the markup in `view` or in a function `view` calls.
-;
-
+// The text of a read by code of a name for a markup root — a helper's
+// parameter whose argument is markup, or a helper's `let` that is its
+// result when code calls the helper (`browser-inline.md` §8.2, amended
+// 2026-12-11): markup values exist, and this read is not one yet.
 const no_markup_values =
-    \\A limit of the compiler: `browser-inline` has no run-time markup value yet; it compiles
-    \\markup written in place, and a `let`, a constant or a helper's argument that names markup
-    \\where a hole shows it (`docs/design/browser-inline.md` §8.2; §5, class 1). Show this markup
-    \\in a hole of the `view` or of a helper, or build this program with `--platform=browser-tea`.
+    \\A limit of the compiler: `browser-inline` writes this markup where a hole shows it, and here
+    \\code reads it as a value, which it does not compile yet (`docs/design/browser-inline.md`
+    \\§8.2; §5, class 1). Show this markup in a hole, or bind it to a `let` that code reads.
 ;
 
 fn module(cx: *m.Context, tree: *const m.Tree) m.Error!void {
@@ -362,8 +388,7 @@ fn componentRootValue(cx: *m.Context, tree: *const m.Tree, index: m.Root.Index, 
 fn later(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
     const message = std.fmt.allocPrint(cx.arena,
         \\A limit of the compiler: `browser-inline` does not compile {s} yet
-        \\(`docs/design/browser-inline.md` §5, class 1). Write the `view` without it, or build this
-        \\program with `--platform=browser-tea`, which compiles it.
+        \\(`docs/design/browser-inline.md` §5, class 1). Write the `view` without it.
     , .{what}) catch return error.OutOfMemory;
     return cx.notImplemented(n, message);
 }
@@ -373,9 +398,66 @@ fn later(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
 fn limit(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
     const message = std.fmt.allocPrint(cx.arena,
         \\A limit of the compiler: {s} (`docs/design/browser-inline.md` §8.7; §5, class 4). The
-        \\program is valid: it builds with `--platform=browser-tea`.
+        \\program is valid: write the part this names another way.
     , .{what}) catch return error.OutOfMemory;
     return cx.notImplemented(n, message);
+}
+
+/// What an element `n` named `name` may not hold, refused before it is
+/// written (`browser-inline.md` §8.2, amended 2026-12-11): under Trusted
+/// Types, markup that would reach a sink however it were lowered —
+/// `trusted_types_sink`, with the `dom` lowering's texts (`boundary.md`
+/// §9.4.7) — and anywhere, a `raw` attribute beside children, which its
+/// content replaces (`markup_restructured`, as on `browser`).
+fn elementSinks(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index, name: []const u8, e: anytype) m.Error!void {
+    var raw = false;
+    // `createElement` lower-cases an HTML name, so `<sCript>` is a script.
+    if (cx.build.trusted_types and std.ascii.eqlIgnoreCase(name, "script"))
+        return trustedSink(cx, n, "a `<script>` element runs its content or its `src`, both Trusted Types sinks");
+    for (tree.itemsOf(e.items)) |it| {
+        if (it.kind != .attribute and it.kind != .escape) continue;
+        const written = tree.string(it.name);
+        const is_raw = it.kind == .attribute and it.attribute != .none and tree.attributeFacts(it.attribute).raw;
+        raw = raw or is_raw;
+        if (!cx.build.trusted_types) continue;
+        if (is_raw)
+            return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the raw attribute `{s}` writes its text into the page as markup, through `innerHTML`, a Trusted Types sink", .{written}));
+        if (std.ascii.eqlIgnoreCase(written, "srcdoc"))
+            return trustedSink(cx, n, "`srcdoc` hands the frame its document as markup text, a Trusted Types sink");
+        // A vocabulary may write any attribute through a property of another
+        // name: one whose setter is an HTML sink is one whatever its name.
+        if (it.kind == .attribute and it.attribute != .none) if (tree.attributeFacts(it.attribute).property) |p| {
+            const property = tree.string(p);
+            if (std.mem.eql(u8, property, "innerHTML") or std.mem.eql(u8, property, "outerHTML") or std.mem.eql(u8, property, "srcdoc"))
+                return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the attribute `{s}` is written through the property `{s}`, which parses its text as markup, a Trusted Types sink", .{ written, property }));
+        };
+        // An event handler's content attribute, which a vocabulary with an
+        // attribute of any name lets a program write: a `TrustedScript` sink.
+        // By its prefix, since the browser decides which `on` names are
+        // handlers and adds new ones (`onscrollend`); §8.2, amended 2026-12-11.
+        if (written.len >= 2 and std.ascii.eqlIgnoreCase(written[0..2], "on"))
+            return trustedSink(cx, n, try std.fmt.allocPrint(cx.arena, "the attribute `{s}` begins with `on`, as an event handler's content attribute does, whose text runs as script, a Trusted Types sink; the browser's list of events decides which such names are handlers, and it grows", .{written}));
+    }
+    if (raw and tree.childrenOf(e.children).len != 0)
+        return cx.report(n, "its content is written by a raw attribute, which replaces the children written in it");
+}
+
+/// Whether `children` of element `name` are constant texts the parser reads
+/// back as written, in an element whose content it reads as escapable text
+/// (a `textarea`, a `title`): references decode there and no tag opens, so
+/// the text `escapeText` writes is read back as the text (§8.2, amended
+/// 2026-12-11). Any other content of such an element, and of a raw text
+/// element, stays a limit of the compiler.
+fn constantText(tree: *const m.Tree, scope: parser.Scope, name: []const u8, children: []const m.Node.Index) bool {
+    if (parser.contentIn(scope, name) != .escapable_raw_text) return false;
+    for (children) |c| if (tree.kind(c) != .text) return false;
+    return true;
+}
+/// `trusted_types_sink` at `n` (`boundary.md` §9.4.7), the `dom` lowering's
+/// text around `what`.
+fn trustedSink(cx: *m.Context, n: m.Node.Index, what: []const u8) m.Error {
+    const message = std.fmt.allocPrint(cx.arena, "This project says `\"trustedTypes\": true` in its beni.json, and {s}. The page's Content Security Policy would refuse it, and the page would stop. Take it out, or take the key out if the page is not served under Trusted Types.", .{what}) catch return error.OutOfMemory;
+    return cx.reportTrustedTypes(n, message);
 }
 
 /// The program hook: the mount of a `Tea.sandbox` or a `Tea.element`.
@@ -397,13 +479,12 @@ fn program(cx: *m.Context, tree: *const m.Tree, p: *const m.Program) m.Error!m.E
         } else if (!p.view_lets) return valueView(cx, tree, p, computed_view) else if (cx.build.prerender != .none) return cx.programReport(.view, .not_implemented,
             \\A limit of the compiler: `browser-inline` does not compile a `view` with `let`s on a
             \\page that prerenders yet (`docs/design/browser-inline.md` §8.2; §5, class 1). Write
-            \\the values in the markup, or build this program with `--platform=browser-tea`.
+            \\the values in the markup.
         ),
         .other_module => return cx.programReport(.view, .not_implemented,
             \\A limit of the compiler: `browser-inline` compiles a `view` declared in the module that
             \\calls the program's constructor, and this one is another module's, which it does not compile yet
-            \\(`docs/design/browser-inline.md` §5, class 1). Declare `view` beside the program, or
-            \\build this program with `--platform=browser-tea`.
+            \\(`docs/design/browser-inline.md` §5, class 1). Declare `view` beside the program.
         ),
         else => return cx.programReport(.view, .view_not_compiled,
             \\This program's `view` is a value computed when the page runs, not a function whose
@@ -451,8 +532,6 @@ fn program(cx: *m.Context, tree: *const m.Tree, p: *const m.Program) m.Error!m.E
 /// prerenders it stays refused, with `prerendered`.
 fn valueView(cx: *m.Context, tree: *const m.Tree, p: *const m.Program, prerendered: []const u8) m.Error!m.Expr {
     if (cx.build.prerender != .none) return cx.programReport(.view, .not_implemented, prerendered);
-    // Markup the `view` returns from its model stays §8.7's language rule.
-    if (cx.programViewModel()) return cx.programReport(.view, .not_implemented, model_markup);
     var page: Page = .{ .cx = cx, .tree = tree, .p = p, .index = undefined, .rootless = true, .value_view = true };
     try page.ctxs.append(cx.arena, .{ .parent = null, .node = .none, .arm = 0, .root = undefined });
     const facts = cx.programHole(.{ .node = .none });
@@ -468,14 +547,14 @@ const computed_view =
     \\written in place, after any `let`s, and this one's computes its markup — an `if`, a
     \\`case` or a call — which it does not compile yet (`docs/design/browser-inline.md` §8.2;
     \\§5, class 1). Write the markup in place as the body of `view`, with the choice in a
-    \\hole, or build this program with `--platform=browser-tea`.
+    \\hole.
 ;
 
 const branch_no_markup =
     \\A limit of the compiler: `browser-inline` does not compile a `view` whose body is an `if`
     \\or a `case` none of whose arms is markup written in place or a call of a function whose
     \\body is markup yet (`docs/design/browser-inline.md` §8.2; §5, class 1). Write the markup in
-    \\place in the arms, or build this program with `--platform=browser-tea`.
+    \\place in the arms.
 ;
 
 /// The mount of a program whose `view`'s body, past its `let`s, is an `if`
@@ -790,7 +869,15 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
     var html: std.ArrayList(u8) = .empty;
     try serialise(cx.arena, &html, pg.top_nodes, null, false);
     const html_base = try std.fmt.allocPrint(a, "{s}$$html${d}", .{ req.decl, req.ordinal });
-    try cx.pieceExport(html_base, try js.string(html.items));
+    // Under Trusted Types, its one node as data, which the program's
+    // descriptor holds where its string held the mark (§8.2, amended
+    // 2026-12-11).
+    if (cx.build.trusted_types) {
+        var node: std.ArrayList(m.Expr) = .empty;
+        try describeInto(cx, null, &node, pg.top_nodes, namespaceOf(tree.elementFacts(tree.element(r.node).row).namespace), null);
+        if (node.items.len != 1) return limit(cx, r.node, "`browser-inline` writes another module's markup as pieces when it is one element, and this is not");
+        try cx.pieceExport(html_base, node.items[0]);
+    } else try cx.pieceExport(html_base, try js.string(html.items));
     data.* = .{
         .html = html_base,
         .top = try a.dupe(u8, pg.top_nodes[0].name),
@@ -843,6 +930,11 @@ fn addRefs(a: std.mem.Allocator, into: *std.ArrayList(m.Program.BucketRef), refs
             if (x.row == ref.row and x.bucket == ref.bucket) break;
         } else try into.append(a, ref);
     }
+}
+
+/// `writes` added to `into`, each once, in the order first met.
+fn addWrites(a: std.mem.Allocator, into: *std.ArrayList(u32), writes: []const u32) !void {
+    for (writes) |w| if (std.mem.indexOfScalar(u32, into.items, w) == null) try into.append(a, w);
 }
 
 /// A deep copy of `nodes` into `a`, which outlives the lowering that made
@@ -995,8 +1087,13 @@ const Dynamic = struct { at: u32, write: u32 };
 /// One entry of a class or style list whose value changes, written in place
 /// (§8.2, *A class or style list*, amended 2026-11-23): a class `name` on
 /// or off as the `Bool` `value` says, or with `style`, the CSS property
-/// `name` set to the `String` `value`.
-const Entry = struct { name: []const u8, value: m.Value.Index, style: bool };
+/// `name` set to the `String` `value`. `whole` (§8.2, amended 2026-12-11):
+/// the list's whole value — held as a value, or written with names the split
+/// cannot take — written by the runtime's `classes` or `styles`; `name` is
+/// then empty.
+/// `parts`: a `whole` list written in place, the values of its entries whose
+/// value changes, which `value` is rebuilt from and which are evaluated first.
+const Entry = struct { name: []const u8, value: m.Value.Index, style: bool, whole: bool = false, parts: []const m.Value.Index = &.{} };
 
 /// Where a binding's or an event's values are evaluated: the `view`'s root
 /// (context 0), or an eager arm of a branch in an enclosing context.
@@ -1030,7 +1127,7 @@ const Part = union(enum) { text: []const u8, value: m.Value.Index };
 /// constant — a URL whose check turns on a character outside ASCII, which
 /// the runtime's `safeUrl` decides (§10.5, amended 2026-11-05). A constant
 /// reads nothing and evaluates nothing.
-const Operand = union(enum) { value: m.Value.Index, text: []const u8 };
+const Operand = union(enum) { value: m.Value.Index, text: []const u8, literal: m.Constant };
 
 /// One write of the page (§8.2), on an element: `null` is the unit's top
 /// element, any other number its descendant of that place in document
@@ -1051,7 +1148,9 @@ const Write = struct {
         /// binding and the string form write `safeUrl(value)` (§10.5,
         /// amended 2026-11-05).
         /// `number` (with `attribute_only`): a number, written as a string.
-        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8 = "", boolean: bool = false, attribute_only: bool = false, url: bool = false, number: bool = false, namespace: ?[]const u8 = null },
+        /// `raw`: a `raw` attribute, written by the runtime's `rawHtml` (§8.2,
+        /// amended 2026-12-11, *raw HTML*).
+        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8 = "", boolean: bool = false, attribute_only: bool = false, url: bool = false, number: bool = false, namespace: ?[]const u8 = null, raw: bool = false },
         /// One entry of a class or style list whose value changes (§8.2,
         /// *A class or style list*, 2026-11-23): `toggle(node, name, flag)`,
         /// or with `style`, `style(node, name, value)`.
@@ -1145,7 +1244,9 @@ const Function = struct {
     /// An entry with no write (§8.2, amended 2026-11-23): the `view`'s
     /// statements, or the memo node of the view root's `let` `memo`, which
     /// evaluates it into its slot.
-    kind: enum { writes, statements, memo } = .writes,
+    /// Or, for a `view` whose body is a branch, its `let`s computed into
+    /// their slots (`view_lets`).
+    kind: enum { writes, statements, memo, view_lets } = .writes,
     memo: u32 = 0,
 };
 
@@ -1225,6 +1326,11 @@ const RegionUse = struct {
 /// `null` is the row's top element, `n` its `n`-th descendant.
 const RowPlan = struct {
     html: []const u8,
+    /// The nodes `html` is written from, and the namespace its top level
+    /// stands in once the wrapper is taken off: what `describe` reads
+    /// under Trusted Types (§8.2, amended 2026-12-11).
+    nodes: []const Html = &.{},
+    ns: parser.Namespace = .html,
     /// Some op refers to a descendant of the row's top element.
     elements: bool,
     ops: []const RowOp,
@@ -1279,7 +1385,8 @@ const RowOp = struct {
         /// as a scalar `String` class is (§8.2) — in a row, also any other
         /// attribute of a `String` or a number that is no DOM property,
         /// its value written as a string.
-        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8, attribute_only: bool, url: bool, number: bool = false, namespace: ?[]const u8 = null },
+        /// `raw`: a `raw` attribute, written by the runtime's `rawHtml`.
+        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8, attribute_only: bool, url: bool, number: bool = false, namespace: ?[]const u8 = null, raw: bool = false },
         /// A class or style list's entry whose value changes (§8.2, *A
         /// class or style list*, 2026-11-23), written at each `set`.
         entry: Entry,
@@ -1338,7 +1445,7 @@ const RowMarker = struct { parent: ?u32, index: u32 };
 fn forEnd(pg: *Page, e: m.Element, children: []const m.Node.Index, i: usize, next: u32) m.Error!?u32 {
     const tree = pg.tree;
     for (tree.itemsOf(e.items)) |it| {
-        if (it.kind != .attribute or it.attribute == .none or it.value.kind != .dynamic) continue;
+        if (it.kind != .attribute or it.attribute == .none or (it.value.kind != .dynamic and it.value.kind != .constant)) continue;
         if (tree.attributeFacts(it.attribute).stateful) return later(pg.cx, children[i], "a `For` beside other children of a control whose value changes");
     }
     if (i + 1 == children.len) return null;
@@ -1346,14 +1453,34 @@ fn forEnd(pg: *Page, e: m.Element, children: []const m.Node.Index, i: usize, nex
     return next;
 }
 
-/// Whether element `e` is a control whose value changes: an attribute of
-/// it the user edits (`value`, `checked`) has a value the model gives.
+/// Whether element `e` is a control the program holds: an attribute of it
+/// the user edits (`value`, `checked`) has a value the model gives, or a
+/// constant (§8.3, amended 2026-12-11).
 fn controlled(tree: *const m.Tree, e: m.Element) bool {
     for (tree.itemsOf(e.items)) |it| {
-        if (it.kind != .attribute or it.attribute == .none or it.value.kind != .dynamic) continue;
+        if (it.kind != .attribute or it.attribute == .none or (it.value.kind != .dynamic and it.value.kind != .constant)) continue;
         if (tree.attributeFacts(it.attribute).stateful) return true;
     }
     return false;
+}
+
+/// Element `n`'s class or style list `it` as one binding of its whole value,
+/// the runtime's `classes` or `styles` (§8.2, amended 2026-12-11). The string
+/// form has no such list, so on a page that prerenders it is a limit of the
+/// compiler.
+fn wholeList(pg: *Page, n: m.Node.Index, it: m.Item) m.Error![]const Entry {
+    const style = it.class == .style_list;
+    if (pg.cx.build.prerender != .none) return later(pg.cx, n, if (style) "a style list held as a value, or one whose names repeat or are empty, on a page that prerenders" else "a class list held as a value, or one whose names repeat, are empty or hold whitespace, on a page that prerenders");
+    const v = it.value.dynamic orelse return later(pg.cx, n, if (style) "this style list" else "this class list");
+    var parts: std.ArrayList(m.Value.Index) = .empty;
+    if (it.value.kind == .entries) for (pg.tree.entriesOf(it.value.entries)) |e| switch (e.value.kind) {
+        .constant => {},
+        .dynamic => try parts.append(pg.a(), e.value.dynamic.?),
+        else => return later(pg.cx, n, if (style) "this style list" else "this class list"),
+    };
+    const one = try pg.a().alloc(Entry, 1);
+    one[0] = .{ .name = "", .value = v, .style = style, .whole = true, .parts = parts.items };
+    return one;
 }
 
 /// A class or style list written in place on element `n` (§8.2, *A class
@@ -1361,16 +1488,16 @@ fn controlled(tree: *const m.Tree, e: m.Element) bool {
 /// it: each constant entry baked into `out` as the markup's attribute, in
 /// entry order — a class whose flag is `True`, a style property whose value
 /// is not empty — and each entry whose value changes returned, in entry
-/// order. A list held as a value, and one whose names the `dom` lowering
-/// hands its runtime (empty, repeated, a class's holding whitespace), are
-/// limits of the compiler.
+/// order. A list held as a value, and one whose names the split cannot take
+/// (empty, repeated, a class's holding whitespace), is one `whole` entry
+/// (`wholeList`; §8.2, amended 2026-12-11).
 fn listEntries(pg: *Page, n: m.Node.Index, it: m.Item, out: *std.ArrayList(u8)) m.Error![]const Entry {
     const tree = pg.tree;
     const cx = pg.cx;
     const style = it.class == .style_list;
     switch (it.value.kind) {
         .entries => {},
-        .dynamic => return later(cx, n, if (style) "a style list held as a value" else "a class list held as a value"),
+        .dynamic => return wholeList(pg, n, it),
         else => return later(cx, n, if (style) "this style list" else "this class list"),
     }
     const entries = tree.entriesOf(it.value.entries);
@@ -1380,7 +1507,7 @@ fn listEntries(pg: *Page, n: m.Node.Index, it: m.Item, out: *std.ArrayList(u8)) 
             if (std.mem.eql(u8, tree.string(earlier.name), name)) break true;
         } else false;
         if (name.len == 0 or repeated or (!style and std.mem.indexOfAny(u8, name, "\t\n\x0c\r ") != null))
-            return later(cx, n, if (style) "a style list whose names repeat or are empty" else "a class list whose names repeat, are empty or hold whitespace");
+            return wholeList(pg, n, it);
     }
     var baked: std.ArrayList(u8) = .empty;
     var changing: std.ArrayList(Entry) = .empty;
@@ -1583,7 +1710,6 @@ const RowBuild = struct {
     fn branchRow(pg: *Page, n: m.Node.Index, br: m.Program.Branch, scope: parser.Scope) m.Error!*const RowPlan {
         const cx = pg.cx;
         const tree = pg.tree;
-        if (br.selector_effect) return later(cx, n, "a branch whose choice of arm may have an effect, which `browser-tea` evaluates at every render,");
         const arms = try pg.a().alloc(?RegionUse.Arm, br.arms.len);
         var events = false;
         var stateful = false;
@@ -1650,7 +1776,7 @@ const RowBuild = struct {
             }
         } else false;
         const p = try pg.a().create(RowPlan);
-        p.* = .{ .html = out.items, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null };
+        p.* = .{ .html = out.items, .nodes = try pg.a().dupe(Html, &.{html}), .ns = if (wrapper != null) placed else .html, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null };
         return p;
     }
 
@@ -1769,7 +1895,7 @@ const RowBuild = struct {
             }
         } else false;
         const p = try pg.a().create(RowPlan);
-        p.* = .{ .html = html.items, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null, .fragment = true };
+        p.* = .{ .html = html.items, .nodes = out.items, .ns = placed, .elements = elements, .ops = b.ops.items, .events = b.events, .stateful = b.stateful, .markers = b.markers.items, .wrapped = wrapper != null, .fragment = true };
         return p;
     }
 
@@ -1784,6 +1910,7 @@ const RowBuild = struct {
         const ns = namespaceOf(facts.namespace);
         if (parser.misplacedIn(scope, name, ns)) |why| return cx.report(n, why);
         if (parser.misnested(scope, name)) |why| return cx.report(n, why);
+        try elementSinks(cx, tree, n, name, e);
         const target: ?u32 = if (top) null else blk: {
             b.count += 1;
             break :blk b.count - 1;
@@ -1816,7 +1943,7 @@ const RowBuild = struct {
         }
         const inner = scope.enter(name);
         const children = tree.childrenOf(e.children);
-        if (parser.contentIn(scope, name) != .normal and children.len != 0) return later(cx, n, "the content of an element whose content the parser reads as text");
+        if (parser.contentIn(scope, name) != .normal and children.len != 0 and !constantText(tree, scope, name, children)) return later(cx, n, "the content of an element whose content the parser reads as text");
         if (rows) return base;
         // Texts and text holes only, a hole among them: the element's text
         // is one write, as a unit's (§8.2).
@@ -1995,7 +2122,6 @@ const RowBuild = struct {
         }
         defer if (helper) cx.programInlineLeave();
         if (b.under_control != 0) return later(cx, n, "a branch inside a control whose value changes");
-        if (br.selector_effect) return later(cx, n, "a branch whose choice of arm may have an effect, which `browser-tea` evaluates at every render,");
         // Before the element after it, at its element's end, or before an
         // empty comment of its own when anything else follows it (§9,
         // amended 2026-11-24).
@@ -2072,7 +2198,8 @@ const RowBuild = struct {
                 b.events = true;
                 return;
             },
-            else => return later(cx, n, "an escape attribute"),
+            .escape => {},
+            else => return later(cx, n, "this attribute"),
         }
         const name = tree.string(it.name);
         // An attribute of an SVG or MathML element whose prefix the parser
@@ -2084,7 +2211,19 @@ const RowBuild = struct {
         var property: ?[]const u8 = null;
         if (it.attribute != .none) {
             const f = tree.attributeFacts(it.attribute);
-            if (f.raw) return later(cx, n, "an attribute written as raw HTML");
+            // A `raw` attribute: one write of its own, the runtime's `rawHtml`,
+            // which writes the content when the value differs from the one
+            // it last wrote (§8.2, amended 2026-12-11, *raw HTML*).
+            if (f.raw) {
+                if (cx.build.prerender != .none) return later(cx, n, "an attribute written as raw HTML, on a page that prerenders,");
+                const operand: Operand = switch (it.value.kind) {
+                    .constant => .{ .literal = it.value.constant },
+                    .dynamic => .{ .value = it.value.dynamic.? },
+                    else => return later(cx, n, "this attribute's value"),
+                };
+                try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = operand, .key = null, .attribute = name, .attribute_only = false, .url = false, .raw = true } } });
+                return;
+            }
             // A class or style list in place: its entries that change are
             // written at each `set` (§8.2, *A class or style list*).
             if ((f.classes and it.class == .class_list) or (f.styles and it.class == .style_list)) {
@@ -2098,7 +2237,7 @@ const RowBuild = struct {
         }
         // A URL, as a unit's (§10.5, amended 2026-11-05).
         if (it.url) {
-            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null;
+            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null or !foreign;
             switch (it.value.kind) {
                 .constant => {
                     const c = it.value.constant;
@@ -2125,7 +2264,15 @@ const RowBuild = struct {
         }
         switch (it.value.kind) {
             .constant => {
-                if (stateful) return later(cx, n, "a constant value of a control");
+                // A constant value of a control: an op of `set`, which runs
+                // whenever the unit's controls are written back (§8.3,
+                // amended 2026-12-11).
+                if (stateful) {
+                    const key: ?[]const u8 = if (property) |prop| (if (std.mem.eql(u8, prop, "value")) null else prop) else return later(cx, n, "a constant value of a control");
+                    b.stateful = true;
+                    try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .literal = it.value.constant }, .key = key, .attribute = name, .attribute_only = false, .url = false } } });
+                    return;
+                }
                 return writeAttribute(pg.a(), out, name, it.value.constant, tree);
             },
             .dynamic => {},
@@ -2139,7 +2286,7 @@ const RowBuild = struct {
             (if (std.mem.eql(u8, prop, "value")) null else prop)
         else if (it.class == .bool and isBoolProperty(name))
             name
-        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null) and (it.class == .string or it.class == .int or it.class == .float)) {
+        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null or !foreign) and (it.class == .string or it.class == .int or it.class == .float)) {
             // No DOM property: the attribute itself, its value a string.
             try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .attribute_only = true, .url = false, .number = it.class != .string, .namespace = ns_uri } } });
             return;
@@ -2309,6 +2456,19 @@ const Page = struct {
     handlers: []?m.Name = &.{},
     /// Per key, the buckets of the stateful controls its events are on.
     controls: []std.ArrayList(m.Program.BucketRef) = &.{},
+    /// Per key, the writes of the constant values of controls its events
+    /// are on, which no bucket holds: its handler makes them after its pass
+    /// (§8.3, amended 2026-12-11).
+    constant_controls: []std.ArrayList(u32) = &.{},
+    /// The bucket of the value holes and branch regions that read nothing
+    /// and may show a control: no key's pass reaches them, so every handler
+    /// passes it after its own pass, which sets their blocks or arm again
+    /// with what they show (`valueAgain`, `armAgain`; §8.3, amended
+    /// 2026-12-11). Made with the first such binding.
+    value_rerun: ?m.Name = null,
+    /// The binding being written is one of `value_rerun`'s: `valueKept`,
+    /// `armKept`.
+    keep_value: bool = false,
     /// The buckets of the value holes: every message the dispatcher hands a
     /// handler writes them back (§8.2, amended 2026-12-10, A3).
     value_controls: std.ArrayList(m.Program.BucketRef) = .empty,
@@ -2439,6 +2599,9 @@ const Page = struct {
     /// it is wrapped (`fragmentClone`; §8.2, amended 2026-12-10).
     fn holder(pg: *Page, p: *const RowPlan) m.Error!m.Expr {
         const js = pg.cx.js;
+        // Under Trusted Types: its nodes as data and their namespace (§8.2,
+        // amended 2026-12-11), which `builtClone` builds at the first clone.
+        if (pg.cx.build.trusted_types) return js.object(&.{ .{ .key = "h", .value = try describe(pg.cx, null, p.nodes, p.ns, null) }, .{ .key = "w", .value = try nsValue(pg.cx, p.ns) } });
         if (!p.fragment) return js.object(&.{.{ .key = "h", .value = try js.string(p.html) }});
         return js.object(&.{ .{ .key = "h", .value = try js.string(p.html) }, .{ .key = "w", .value = try js.literal(if (p.wrapped) .true else .false) } });
     }
@@ -2737,30 +2900,19 @@ const Page = struct {
         // handed the dispatcher the block's instance keeps as its `d`.
         if (pg.block) {
             if (pg.in_row != 0) return later(cx, n, "a `For` in a row of a `For`, in markup held as a value");
-            if (p.value_row) return later(cx, n, "a `For` whose rows are markup values, in markup held as a value");
-            if (p.branch != null) return later(cx, n, "a `For` whose row is a branch, in markup held as a value");
-            if (f.fallback != null) return later(cx, n, "a `For` with a `fallback`, in markup held as a value");
-            pg.in_row += 1;
-            defer pg.in_row -= 1;
-            const template = try cx.hoist("template", try js.object(&.{.{ .key = "h", .value = try js.string(p.html) }}));
-            const mk = try pg.makeRow(p, template);
-            const st = try js.block();
-            const r = try cx.fresh("row");
-            const value_item = try cx.fresh("item");
-            const position = try cx.fresh("position");
-            _ = try cx.rowValues(st, f.row, value_item, if (row.arity == 2) position else null, captures);
-            try pg.setRow(st, r, p, try pg.prepareRegions(st, p));
-            const made = try js.block();
-            try js.@"return"(made, try js.call(mk, &.{try js.member(try js.name(pg.block_inst.?), "d")}));
-            try js.expression(blk, try js.call(try js.name(try cx.runtime("forRows")), &.{
-                parent,
-                end,
-                each,
-                key,
-                try js.arrow(&.{}, made),
-                try js.arrow(&.{ r, value_item, position }, st),
-            }));
-            return each;
+            // A row function of the program's module entered in place, which
+            // the block's `s` does not enter (the review of #2787).
+            if (p.named != null) return later(cx, n, "a `For` whose row function is a named function written in place, in markup held as a value");
+            // The block's `s` is hoisted out of the declaration: a row that
+            // reads a temporary the declaration bound before it, a record
+            // field read early (§8.2, amended 2026-12-11), cannot see it.
+            const fence = cx.openFence();
+            const rows = pg.blockRows(blk, n, p, parent, end, each, key, captures) catch |err| {
+                _ = cx.closeFence(fence);
+                return err;
+            };
+            if (cx.closeFence(fence)) return later(cx, n, "a `For` whose rows read a field of a record that an enclosing row read first, in markup held as a value");
+            return rows;
         }
 
         // A row whose node is a markup value (§9, amended 2026-12-10): made
@@ -2875,6 +3027,72 @@ const Page = struct {
         return each;
     }
 
+    /// The rows of `For` `n` in a block's markup, written by the block's
+    /// `s` (§8.2, amended 2026-12-10, A3; amended 2026-12-11, A2).
+    fn blockRows(pg: *Page, blk: m.Block, n: m.Node.Index, p: *const RowPlan, parent: m.Expr, end: m.Expr, each: m.Expr, key: m.Expr, captures: []const m.Name) m.Error!m.Expr {
+        const cx = pg.cx;
+        const js = cx.js;
+        const f = pg.tree.for_(n);
+        const row = pg.tree.row(f.row);
+        // A row whose node is a markup value (§9, amended 2026-12-10;
+        // §8.2, amended 2026-12-11, A2): as below, its blocks handed
+        // the dispatcher the block's instance keeps, and a named row
+        // function one of the block's values.
+        if (p.value_row) {
+            // A row function takes the item, and the position when it has two
+            // parameters (`Row.arity`).
+            std.debug.assert(row.arity == 1 or row.arity == 2);
+            const function: ?m.Name = if (row.kind == .function) function: {
+                const name = try cx.fresh("row");
+                try js.constant(blk, name, try pg.val(row.function.?));
+                break :function name;
+            } else null;
+            pg.in_row += 1;
+            defer pg.in_row -= 1;
+            const st = try js.block();
+            const r = try cx.fresh("row");
+            const value_item = try cx.fresh("item");
+            const position = try cx.fresh("position");
+            const value = if (function) |fname| value: {
+                var args: [2]m.Expr = .{ try js.name(value_item), try js.name(position) };
+                break :value try cx.call(try js.name(fname), args[0..row.arity]);
+            } else (try cx.rowValues(st, f.row, value_item, if (row.arity == 2) position else null, captures)).?;
+            try js.expression(st, try js.call(try js.name(try cx.runtime("rowValue")), &.{ try js.name(r), value, try js.member(try js.name(pg.block_inst.?), "d") }));
+            try js.expression(blk, try js.call(try js.name(try cx.runtime("forRows")), &.{
+                parent,
+                end,
+                each,
+                key,
+                try js.name(try cx.runtime("emptyRow")),
+                try js.arrow(&.{ r, value_item, position }, st),
+            }));
+            return each;
+        }
+        if (p.branch != null) return later(cx, n, "a `For` whose row is a branch, in markup held as a value");
+        if (f.fallback != null) return later(cx, n, "a `For` with a `fallback`, in markup held as a value");
+        pg.in_row += 1;
+        defer pg.in_row -= 1;
+        const template = try cx.hoist("template", if (cx.build.trusted_types) try pg.holder(p) else try js.object(&.{.{ .key = "h", .value = try js.string(p.html) }}));
+        const mk = try pg.makeRow(p, template);
+        const st = try js.block();
+        const r = try cx.fresh("row");
+        const value_item = try cx.fresh("item");
+        const position = try cx.fresh("position");
+        _ = try cx.rowValues(st, f.row, value_item, if (row.arity == 2) position else null, captures);
+        try pg.setRow(st, r, p, try pg.prepareRegions(st, p));
+        const made = try js.block();
+        try js.@"return"(made, try js.call(mk, &.{try js.member(try js.name(pg.block_inst.?), "d")}));
+        try js.expression(blk, try js.call(try js.name(try cx.runtime("forRows")), &.{
+            parent,
+            end,
+            each,
+            key,
+            try js.arrow(&.{}, made),
+            try js.arrow(&.{ r, value_item, position }, st),
+        }));
+        return each;
+    }
+
     /// The call of `For` or `Show` `n`'s named row function entered into
     /// `blk`, its parameters bound to `item` and `position` (§9, amended
     /// 2026-11-24). The caller leaves with `programInlineLeave`.
@@ -2896,6 +3114,10 @@ const Page = struct {
     fn parsed(pg: *Page, p: *const RowPlan) m.Error!m.Expr {
         const cx = pg.cx;
         const js = cx.js;
+        // Under Trusted Types the template is built, not parsed (§8.2,
+        // amended 2026-12-11): its nodes as data, in the namespace the
+        // wrapper would have given them.
+        if (cx.build.trusted_types) return js.call(try js.name(try cx.runtime(if (p.fragment) "built" else "builtNode")), &.{ try describe(cx, null, p.nodes, p.ns, null), try nsValue(cx, p.ns) });
         // A unit of several nodes: its fragment (§8.2, amended 2026-12-10).
         if (p.fragment) return js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try js.string(p.html), try js.literal(if (p.wrapped) .true else .false) });
         return js.call(try js.name(try cx.runtime(if (p.wrapped) "foreignTemplate" else "forTemplate")), &.{try js.string(p.html)});
@@ -2913,7 +3135,7 @@ const Page = struct {
         // A block's template is parsed at its kind's first instance, so a
         // module that only declares markup values touches no DOM as it loads
         // (§8.2, amended 2026-12-10).
-        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
+        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (cx.build.trusted_types) (if (p.fragment) "builtFragmentClone" else "builtClone") else if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
         try js.constant(mk, node, clone);
         const elements: ?m.Name = if (p.elements) blk: {
             const e = try cx.fresh("elements");
@@ -3073,8 +3295,11 @@ const Page = struct {
                     const value = switch (x.value) {
                         .value => |v| try pg.val(v),
                         .text => |t| try js.string(t),
+                        .literal => |c| try constantValue(pg, c),
                     };
-                    if (x.attribute_only) {
+                    if (x.raw) {
+                        try js.expression(st, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ at, value }));
+                    } else if (x.attribute_only) {
                         try pg.writeStringAttribute(st, at, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
                     } else if (x.key) |k| {
                         try js.expression(st, try js.call(try js.name(try cx.runtime("prop")), &.{ at, value, try js.string(k) }));
@@ -3148,11 +3373,14 @@ const Page = struct {
             },
             .prop => |x| switch (x.value) {
                 .value => |v| try out.append(pg.a(), v),
-                .text => {},
+                .text, .literal => {},
             },
             .child_text => |x| if (x.value) |v| try out.append(pg.a(), v),
             .event => |x| if (x.item.value.dynamic) |v| try out.append(pg.a(), v),
-            .entry => |x| try out.append(pg.a(), x.value),
+            .entry => |x| {
+                try out.append(pg.a(), x.value);
+                try out.appendSlice(pg.a(), x.parts);
+            },
             .rows => |x| try pg.forValues(x.node, out),
             // A branch region's value is evaluated by its preparation; the
             // arguments of a helper whose body is the branch are values here.
@@ -3242,7 +3470,7 @@ const Page = struct {
     fn writeArm(pg: *Page, blk: m.Block, u: *const RegionUse, k: u32, choice: m.Expr) m.Error!void {
         const js = pg.cx.js;
         const shown = try pg.prepareArm(blk, u.node, u.arms[k], k, choice);
-        try js.expression(blk, try js.call(try js.name(try pg.cx.runtime("armShown")), &.{ try js.name(u.state), shown[0], shown[1], shown[2] }));
+        try js.expression(blk, try js.call(try js.name(try pg.cx.runtime(if (pg.keep_value) "armKept" else "armShown")), &.{ try js.name(u.state), shown[0], shown[1], shown[2] }));
     }
 
     /// Arm `k` of the branch at `node` into `blk`, the branch's value
@@ -3530,6 +3758,7 @@ const Page = struct {
         const ns = namespaceOf(facts.namespace);
         if (parser.misplacedIn(scope, name, ns)) |why| return pg.cx.report(n, why);
         if (parser.misnested(scope, name)) |why| return pg.cx.report(n, why);
+        try elementSinks(pg.cx, tree, n, name, e);
         // The top element is the unit's node; every other has its place.
         const target: ?u32 = if (top and ctx == 0) null else blk: {
             pg.count += 1;
@@ -3591,7 +3820,7 @@ const Page = struct {
         }
         const inner = scope.enter(name);
         const children = tree.childrenOf(e.children);
-        if (parser.contentIn(scope, name) != .normal and children.len != 0) return later(pg.cx, n, "the content of an element whose content the parser reads as text");
+        if (parser.contentIn(scope, name) != .normal and children.len != 0 and !constantText(tree, scope, name, children)) return later(pg.cx, n, "the content of an element whose content the parser reads as text");
         if (rows) return base;
         // Texts and text holes only, a hole among them: the element's text
         // is one binding, mixed or alone.
@@ -3902,6 +4131,11 @@ const Page = struct {
         const br = cx.programBranch(n) orelse return pg.valueHole(n, pg.valueOuter(n, ctx), where);
         if (inPlaceRoot(br) == null) return pg.valueHole(n, pg.valueOuter(n, ctx), where);
         if (br.arms.len < 2) return pg.region(n, br, ctx, where, scope, known_facts);
+        // A choice that may have an effect other than `Debug`'s is a region's:
+        // one evaluation of it chooses the arm, where each eager `when` would
+        // choose again (§8.2, amended 2026-12-10, #2681). One whose only
+        // effect is `Debug`'s stays eager: its log lines differ in number.
+        if (br.selector_effect and (if (n == .none) br.effect else tree.everyRender(tree.hole(n).value))) return pg.region(n, br, ctx, where, scope, known_facts);
         // Each arm one element written in place, or `<></>`: one eager
         // `when` per element arm (§8.2, D-b; a `case`, amended 2026-10-19).
         var shown: std.ArrayList(u32) = .empty;
@@ -4000,10 +4234,8 @@ const Page = struct {
         while (c) |i| : (c = pg.ctxs.items[i].parent) {
             if (i != 0 and pg.ctxs.items[i].kind == .arm) return later(cx, n, "markup held as a value inside an `if` or a `case` written eagerly");
         }
-        // Markup held in the model stays a language rule (§8.7, class 3; the
-        // owner's decision for #966): a hole of the `view` that reads it
-        // from the model is refused.
-        if (ctx == 0 and !pg.rootless and pg.tree.kind(n) == .hole and cx.programModelValue(pg.ctxs.items[0].root, pg.tree.hole(n).value)) return cx.notImplemented(n, model_markup);
+        // Markup held in the model is a value like any other (§8.2, amended
+        // 2026-12-10, #2870): no rule refuses it.
         const facts = try pg.known(n, cx.programHole(.{ .node = n }));
         try pg.values.append(pg.a(), .{
             .node = n,
@@ -4041,7 +4273,7 @@ const Page = struct {
         if (pg.tree.kind(u.node) == .component) {
             const entered = try pg.enter(blk, w.ctx, null, try pg.componentReads(u.node));
             const shown = try pg.componentValue(blk, w.ctx, u.node);
-            try js.expression(blk, try js.call(try js.name(try cx.runtime("valueShown")), &.{ try js.name(u.state), shown, try js.literal(.false) }));
+            try js.expression(blk, try js.call(try js.name(try cx.runtime(if (pg.keep_value) "valueKept" else "valueShown")), &.{ try js.name(u.state), shown, try js.literal(.false) }));
             pg.leave(entered);
             return;
         }
@@ -4051,7 +4283,7 @@ const Page = struct {
         try pg.holeEvaluated(u.node, &reads);
         try cx.rootValues(blk, pg.ctxs.items[w.ctx].root, reads.items);
         const v = try cx.value(h.value);
-        try js.expression(blk, try js.call(try js.name(try cx.runtime("valueShown")), &.{
+        try js.expression(blk, try js.call(try js.name(try cx.runtime(if (pg.keep_value) "valueKept" else "valueShown")), &.{
             try js.name(u.state),
             if (h.kind == .maybe_html) try cx.maybe(v) else v,
             try js.literal(if (h.kind == .list_html) .true else .false),
@@ -4076,9 +4308,8 @@ const Page = struct {
         if (pg.piece) return pg.regionLater(n, not_when);
         // A helper whose body is the branch is entered with no markup of its
         // own around the region (§8.4, amended 2026-11-23).
-        if (!pg.bareChain(ctx)) return pg.regionLater(n, "a branch whose arms read what it binds, inside an `if` or a `case` written eagerly or a helper's markup");
+        if (!pg.bareChain(ctx)) return pg.regionLater(n, if (br.selector_effect and br.arms.len > 1 and armsEager(br)) "a branch whose choice of arm may have an effect, inside an `if` or a `case` written eagerly or a helper's markup," else "a branch whose arms read what it binds, inside an `if` or a `case` written eagerly or a helper's markup");
         if (cx.build.prerender != .none) return pg.regionLater(n, "a branch whose arms read what it binds, or a `view` whose body is an `if` or a `case`, on a page that prerenders");
-        if (br.selector_effect) return pg.regionLater(n, "a branch whose choice of arm may have an effect, which `browser-tea` evaluates at every render,");
         const arms = try pg.a().alloc(?RegionUse.Arm, br.arms.len);
         var any = false;
         for (br.arms, arms, 0..) |arm, *out, k| {
@@ -4131,7 +4362,7 @@ const Page = struct {
         if (cx.build.prerender != .none) return later(cx, n, "a `Show` on a page that prerenders");
         const statements_from = pg.statement_groups.items.len;
         const s = tree.show(n);
-        const effect = "a `Show` whose `when` or key function may have an effect, which `browser-tea` evaluates at every render,";
+        const effect = "a `Show` whose `when` or key function may have an effect, which would run at every render,";
         if (cx.programShowEffect(n)) return later(cx, n, effect);
         // The body: a lambda whose result is one element, planned as a row.
         const row = tree.row(s.body);
@@ -4182,7 +4413,7 @@ const Page = struct {
             if (parser.movesText(scope.parent)) return cx.report(n, "the parser moves text written here out of the table");
             const p = try pg.a().create(RowPlan);
             // A text node, its text written by `set` (`text`).
-            p.* = .{ .html = " ", .elements = false, .ops = &.{}, .events = false, .stateful = false };
+            p.* = .{ .html = " ", .nodes = &.{.{ .kind = .text, .name = " " }}, .elements = false, .ops = &.{}, .events = false, .stateful = false };
             // `root` is unused for a text: the row's body stands in.
             const body = if (tree.kind(n) == .show) tree.row(tree.show(n).body).body else tree.row(tree.for_(n).row).body;
             return .{ .plan = p, .root = body, .text = true };
@@ -4344,8 +4575,7 @@ const Page = struct {
         if (n != .none) return later(pg.cx, n, what);
         const message = std.fmt.allocPrint(pg.a(),
             \\A limit of the compiler: `browser-inline` does not compile {s} yet
-            \\(`docs/design/browser-inline.md` §8.2; §5, class 1). Write the `view` without it, or
-            \\build this program with `--platform=browser-tea`, which compiles it.
+            \\(`docs/design/browser-inline.md` §8.2; §5, class 1). Write the `view` without it.
         , .{what}) catch return error.OutOfMemory;
         return pg.cx.programReport(.view, .not_implemented, message);
     }
@@ -4355,7 +4585,7 @@ const Page = struct {
         if (n != .none) return limit(pg.cx, n, what);
         const message = std.fmt.allocPrint(pg.a(),
             \\A limit of the compiler: {s} (`docs/design/browser-inline.md` §8.7; §5, class 4). The
-            \\program is valid: it builds with `--platform=browser-tea`.
+            \\program is valid: write the part this names another way.
         , .{what}) catch return error.OutOfMemory;
         return pg.cx.programReport(.view, .not_implemented, message);
     }
@@ -4394,7 +4624,8 @@ const Page = struct {
                 if (captures.items.len != 0) try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), groups.items), .what = .{ .event = ei } });
                 return null;
             },
-            else => return later(cx, n, "an escape attribute"),
+            .escape => {},
+            else => return later(cx, n, "this attribute"),
         }
         const name = tree.string(it.name);
         // An attribute of an SVG or MathML element whose prefix the parser
@@ -4406,7 +4637,22 @@ const Page = struct {
         var property: ?[]const u8 = null;
         if (it.attribute != .none) {
             const f = tree.attributeFacts(it.attribute);
-            if (f.raw) return later(cx, n, "an attribute written as raw HTML");
+            // A `raw` attribute: one write of its own, the runtime's `rawHtml`,
+            // after the elements are found; a constant reads nothing, so the
+            // first pass alone writes it (§8.2, amended 2026-12-11, *raw
+            // HTML*).
+            if (f.raw) {
+                if (cx.build.prerender != .none) return later(cx, n, "an attribute written as raw HTML, on a page that prerenders,");
+                switch (it.value.kind) {
+                    .constant => try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = &.{}, .what = .{ .prop = .{ .value = .{ .literal = it.value.constant }, .key = null, .attribute = name, .raw = true } } }),
+                    .dynamic => {
+                        const facts = try pg.known(n, cx.programHole(.{ .item = index }));
+                        try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = try sorted(pg.a(), &.{facts.group}), .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = null, .attribute = name, .raw = true } } });
+                    },
+                    else => return later(cx, n, "this attribute's value"),
+                }
+                return null;
+            }
             // A class or style list in place: each entry that changes a
             // write of its own, in the list's group (§8.2, *A class or
             // style list*, amended 2026-11-23).
@@ -4433,7 +4679,7 @@ const Page = struct {
         // which `\s` may match — the runtime decides it, as `browser`'s does.
         if (it.url) {
             // `setAttribute` gives no attribute a namespace (`xlink:href`).
-            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null;
+            const plain = std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null or !foreign;
             switch (it.value.kind) {
                 .constant => {
                     const c = it.value.constant;
@@ -4473,8 +4719,17 @@ const Page = struct {
         switch (it.value.kind) {
             .constant => {
                 // A control's value in the markup would be its default, not
-                // what it shows: a constant one is a write too.
-                if (stateful) return later(cx, n, "a constant value of a control");
+                // what it shows: a constant one is a write too, which reads
+                // nothing — the first pass writes it, and the handlers of the
+                // keys its element's events reach write it back (§8.3,
+                // amended 2026-12-11).
+                if (stateful) {
+                    if (pg.piece) return later(cx, n, "a constant value of a control in another module's markup");
+                    const c = it.value.constant;
+                    const key: ?[]const u8 = if (property) |prop| (if (std.mem.eql(u8, prop, "value")) null else prop) else return later(cx, n, "a constant value of a control");
+                    try pg.writes.append(pg.a(), .{ .target = target, .ctx = ctx, .groups = &.{}, .what = .{ .prop = .{ .value = .{ .literal = c }, .key = key, .attribute = name, .boolean = it.class == .bool } }, .stateful = true });
+                    return null;
+                }
                 try writeAttribute(pg.a(), out, name, it.value.constant, tree);
                 const c = it.value.constant;
                 return if (std.mem.eql(u8, name, "value") and c.kind == .string) tree.string(c.text) else null;
@@ -4498,7 +4753,7 @@ const Page = struct {
             (if (std.mem.eql(u8, prop, "value")) null else prop)
         else if (it.class == .bool and isBoolProperty(name))
             name
-        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null) and (it.class == .string or it.class == .int or it.class == .float)) {
+        else if ((std.mem.indexOfScalar(u8, name, ':') == null or ns_uri != null or !foreign) and (it.class == .string or it.class == .int or it.class == .float)) {
             // No DOM property: the attribute itself, its value a string, as
             // a row writes it (§8.2, *A class or style list, … an attribute
             // that is not a property*, amended 2026-11-23).
@@ -4549,7 +4804,7 @@ const Page = struct {
                     \\A limit of the compiler: this application's subscriptions depend on its model, and
                     \\`browser-inline` does not compile such a set for `Tea.application` yet, whose set
                     \\also holds the page's navigation subscriptions (`docs/design/browser-inline.md` §3;
-                    \\§5, class 1). The program is valid: it builds with `--platform=browser-tea`.
+                    \\§5, class 1). Give `Tea.application` a set of subscriptions that does not read the model.
                 ) else {
                     pg.live = try cx.fresh("live");
                 },
@@ -4566,7 +4821,8 @@ const Page = struct {
                     \\handler the write-set pass decides only from the value itself — the constructor wraps
                     \\the value, or `update` matches on what the value holds — and `browser-inline` calls a
                     \\handler chosen when the program is built (`docs/design/browser-inline.md` §3; §5,
-                    \\class 4). The program is valid: it builds with `--platform=browser-tea`.
+                    \\class 4). Tag the value with a constructor of the message that takes it as it is,
+                    \\and match on what it holds in a helper that `update` calls.
                 , .{where})),
                 else => return cx.programReport(.call, .not_implemented,
                     \\A limit of the compiler: the write-set pass could not read this program's
@@ -4726,7 +4982,7 @@ const Page = struct {
             var html: std.ArrayList(u8) = .empty;
             try serialise(pg.a(), &html, pg.top_nodes, null, true);
             pg.frag = try cx.fresh("fragment");
-            try js.constant(body, pg.frag.?, try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) }));
+            try js.constant(body, pg.frag.?, if (cx.build.trusted_types) try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) }) else try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) }));
             pg.node = pg.frag;
             pg.mount_at = at;
         } else if (pg.top_nodes.len == 1) {
@@ -4735,7 +4991,12 @@ const Page = struct {
             // The whole string the parser reads: nothing is appended after
             // it, so the end of the input may close the last node's path.
             try serialise(pg.a(), &html, pg.top_nodes, null, true);
-            try js.expression(body, try js.call(try js.member(try js.name(at), "insertAdjacentHTML"), &.{ try js.string("beforeend"), try pg.htmlValue(html.items) }));
+            // Under Trusted Types its nodes are built and appended (§8.2,
+            // amended 2026-12-11).
+            if (cx.build.trusted_types)
+                try js.expression(body, try js.call(try js.member(try js.name(at), "appendChild"), &.{try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) })}))
+            else
+                try js.expression(body, try js.call(try js.member(try js.name(at), "insertAdjacentHTML"), &.{ try js.string("beforeend"), try pg.htmlValue(html.items) }));
             pg.node = try cx.fresh("node");
             try js.constant(body, pg.node.?, try js.member(try js.name(at), "lastChild"));
             // Each piece registers what removes it as it is added, so a mount
@@ -4916,6 +5177,18 @@ const Page = struct {
             if (!slot.found_existing) slot.value_ptr.* = .empty;
             try addRefs(pg.a(), slot.value_ptr, try pg.functionBuckets(f));
         };
+        // A constant value of a control reads nothing, so no bucket holds
+        // it: the handlers write it back themselves (§8.3, amended
+        // 2026-12-11).
+        pg.constant_controls = try pg.a().alloc(std.ArrayList(u32), keys.len);
+        @memset(pg.constant_controls, .empty);
+        var constant_at: std.AutoHashMapUnmanaged(?u32, std.ArrayList(u32)) = .empty;
+        for (pg.writes.items, 0..) |w, wi| {
+            if (!w.stateful or w.groups.len != 0 or w.what != .prop or w.what.prop.value != .literal) continue;
+            const slot = try constant_at.getOrPut(pg.a(), w.target);
+            if (!slot.found_existing) slot.value_ptr.* = .empty;
+            try slot.value_ptr.append(pg.a(), @intCast(wi));
+        }
         // A control in a `For`'s row is written back by every key: its
         // event goes through the dispatcher, which may reach any (§8.3,
         // *Controlled inputs*; §9, amended 2026-11-23).
@@ -4969,16 +5242,19 @@ const Page = struct {
         };
         for (plans.items, 0..) |pl, i| {
             const fs = stateful_at.get(pg.events.items[i].target);
+            const cs = constant_at.get(pg.events.items[i].target);
             const k = pl.key orelse {
                 // Its message may be any key's, through the dispatcher: every
                 // key is then reached, and each writes the control back
                 // (§8.3, amended 2026-11-05).
                 runs = true;
                 if (fs) |s| for (pg.controls) |*c| try addRefs(pg.a(), c, s.items);
+                if (cs) |s| for (pg.constant_controls) |*c| try addWrites(pg.a(), c, s.items);
                 continue;
             };
             refs[k] += 1;
             if (fs) |s| try addRefs(pg.a(), &pg.controls[k], s.items);
+            if (cs) |s| try addWrites(pg.a(), &pg.constant_controls[k], s.items);
             for (pg.values.items, value_buckets) |u, bs| {
                 if (u.at_mount or !elementWithin(element_parent, u.parent, pg.events.items[i].target)) continue;
                 try addRefs(pg.a(), &pg.controls[k], bs.items);
@@ -5340,9 +5616,12 @@ const Page = struct {
             try tags.appendSlice(pg.a(), name);
         }
         pg.elements = try cx.fresh("elements");
-        try js.constant(pg.body, pg.elements.?, try js.call(try js.name(try cx.runtime("take")), &.{
+        // Under Trusted Types the unit is built where `take` parses its
+        // string (§8.2, amended 2026-12-11).
+        const tt = cx.build.trusted_types;
+        try js.constant(pg.body, pg.elements.?, try js.call(try js.name(try cx.runtime(if (tt) "takeBuilt" else "take")), &.{
             try js.name(at),
-            try pg.htmlValue(html),
+            if (tt) try describe(cx, pg, pg.top_nodes, .html, null) else try pg.htmlValue(html),
             try js.array(arms),
             try js.string(tags.items),
         }));
@@ -5404,6 +5683,18 @@ const Page = struct {
         return js.arrow(&.{route}, body);
     }
 
+    /// An `update` computed when the page runs has no arm to write (§8.7,
+    /// class 3); reported before any command of it, which the pass cannot
+    /// read either.
+    fn refuseComputed(pg: *Page) m.Error!void {
+        return pg.cx.programReport(.update, .program_shape,
+            \\This program's `update` is a value computed when the page runs, so `browser-inline`
+            \\cannot write each message's arm into the handler of its key: a handler is the arm itself,
+            \\with no message made (`docs/design/browser-inline.md` §8.7; §5, class 3). Name a function
+            \\of the program's modules as `update`, or write a lambda whose body chooses the arm.
+        );
+    }
+
     /// What a key's handler is refused by (§8.7): an `update` computed when
     /// the page runs has no arm to write (class 3); a `*` key, by its kind
     /// (§5, the owner, 2026-10-17) — lost precision is a limit of the
@@ -5412,23 +5703,18 @@ const Page = struct {
     /// written exactly and accepted, every binding called.
     fn refuseKey(pg: *Page, key: m.Program.Key) m.Error!void {
         const cx = pg.cx;
-        if (pg.p.update == .computed) return cx.programReport(.update, .program_shape,
-            \\This program's `update` is a value computed when the page runs, so `browser-inline`
-            \\cannot write each message's arm into the handler of its key: a handler is the arm itself,
-            \\with no message made (`docs/design/browser-inline.md` §8.7; §5, class 3). Name a function
-            \\of the program's modules as `update`, or write a lambda whose body chooses the arm.
-        );
+        if (pg.p.update == .computed) return pg.refuseComputed();
         // A key the depth limit or the rounds of a recursive function cut
         // (`Program.Key.cap`): what it writes below the cut is not known
         // (§8.7, class 4) until the pass folds paths precisely (#286).
         if (!key.star and (key.cap == .depth or key.cap == .rounds)) {
             const spelled_ = if (key.spelled.len != 0) key.spelled else key.name;
             const where = if (key.cap == .depth) "at its depth limit, 8 steps below the model" else "where a recursive function needs more than the pass's 4 rounds";
-            const fix = if (key.cap == .depth) "a model nested less deeply builds here" else "a function that recurses over a smaller structure builds here";
+            const fix = if (key.cap == .depth) "nest the model less deeply to build it" else "make the function recurse over a smaller structure to build it";
             return cx.programReport(.update, .not_implemented, try std.fmt.allocPrint(cx.arena,
                 \\A limit of the compiler: the write-set pass cut what key `{s}` writes {s}, so it cannot
                 \\say which bindings those writes reach (`docs/design/browser-inline.md` §8.7; §5, class 4).
-                \\The program is valid: it builds with `--platform=browser-tea`, and {s}.
+                \\The program is valid: {s}.
             , .{ spelled_, where, fix }));
         }
         if (!key.star) return;
@@ -5454,10 +5740,22 @@ const Page = struct {
                 const lost = key.lost orelse return cx.programReport(.update, .not_implemented, try std.fmt.allocPrint(cx.arena,
                     \\A limit of the compiler: the write-set pass lost track of what {s} writes{s}, and
                     \\says it writes the whole model, so it cannot tell which of the model's fields change
-                    \\(`docs/design/browser-inline.md` §8.7; §5, class 4). The program is valid: it builds
-                    \\with `--platform=browser-tea`.
+                    \\(`docs/design/browser-inline.md` §8.7; §5, class 4). Write each change in `update`
+                    \\itself, a message per change, each writing its fields.
                 , .{ name, capOf(key.cap) }));
                 const what = if (lost.text.len != 0) try std.fmt.allocPrint(cx.arena, "`{s}`", .{lost.text}) else try std.fmt.allocPrint(cx.arena, "the expression at {s}", .{lost.where});
+                // A `foreign` value's result: no analysis can see into it,
+                // so the write hides which fields changed for good — the
+                // language rule of an inferred whole write, class 3 (§8.7,
+                // amended 2026-12-11).
+                if (lost.kind == .foreign and key.cap == .none) return cx.programReportAt(lost.site, .program_shape, try std.fmt.allocPrint(cx.arena,
+                    \\{s} writes the whole model, a record of several fields, with {s}, the result of
+                    \\a `foreign` function, which no analysis of the compiler sees into, so no binding of the
+                    \\page can be chosen for it: `browser-inline` writes only the bindings a key's writes
+                    \\reach, and never checks the whole page again (`docs/design/browser-inline.md` §8.7; §5,
+                    \\class 3). Write the fields the arm changes, as a record update of the model —
+                    \\`{{ model | field = … }}` — each from a call that takes that field.
+                , .{ try capital(cx.arena, name), what }));
                 // The function called, as the text spells it: its first word.
                 const callee = lost.text[0 .. std.mem.indexOfAny(u8, lost.text, " (") orelse lost.text.len];
                 const why = switch (lost.kind) {
@@ -5469,16 +5767,14 @@ const Page = struct {
                 if (key.cap != .none) return cx.programReportAt(lost.site, .not_implemented, try std.fmt.allocPrint(cx.arena,
                     \\A limit of the compiler: the write-set pass stopped following what {s} writes at
                     \\{s}{s}, so it cannot tell which of the model's fields change
-                    \\(`docs/design/browser-inline.md` §8.7; §5, class 4). Write the arm with less nesting, or
-                    \\build this program with `--platform=browser-tea`, where the program is valid.
+                    \\(`docs/design/browser-inline.md` §8.7; §5, class 4). Write the arm with less nesting.
                 , .{ name, what, capOf(key.cap) }));
                 const more = if (lost.more == 0) "" else try std.fmt.allocPrint(cx.arena, " (and {d} more place{s})", .{ lost.more, if (lost.more == 1) "" else "s" });
                 return cx.programReportAt(lost.site, .not_implemented, try std.fmt.allocPrint(cx.arena,
                     \\A limit of the compiler: {s} writes the whole model with {s}{s}, {s}, so the
                     \\compiler cannot tell which of the model's fields change (`docs/design/browser-inline.md`
                     \\§8.7; §5, class 4). Write each change in `update` itself — a message per change, each
-                    \\writing its fields — and the bindings it reaches follow. The program is valid: it
-                    \\builds with `--platform=browser-tea`.
+                    \\writing its fields — and the bindings it reaches follow.
                 , .{ name, what, more, why }));
             },
             // A model of one value: its one write is the model, exactly.
@@ -5489,8 +5785,8 @@ const Page = struct {
             .none, _ => return cx.programReport(.update, .not_implemented,
                 \\A limit of the compiler: the write-set pass did not analyse this program, so
                 \\`browser-inline` cannot say which bindings a message reaches
-                \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: it builds
-                \\with `--platform=browser-tea`.
+                \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid; this is a
+                \\defect of the compiler. Report it with the program.
             ),
         }
     }
@@ -5523,6 +5819,9 @@ const Page = struct {
     /// may suspend also runs; one the pass could not read is refused.
     fn command(pg: *Page, key: ?u32) m.Error!bool {
         const cx = pg.cx;
+        // An `update` computed when the page runs gives the pass no command to
+        // read: its class-3 refusal names the cause (§8.7).
+        if (pg.p.update == .computed) try pg.refuseComputed();
         switch (cx.programCommand(key)) {
             .none => return false,
             .runs, .suspends => return true,
@@ -5530,8 +5829,7 @@ const Page = struct {
                 \\A limit of the compiler: the write-set pass could not read this command as
                 \\`Cmd.none`, `Cmd.batch`, `Cmd.perform`, `Cmd.afterRender`, `Cmd.keyed`,
                 \\`Cmd.cancel`, `Cmd.cancelAll` or `Cmd.map` (`docs/design/browser-inline.md` §4;
-                \\§5, class 4). Write the command where `update` returns it, with those, or build
-                \\this program with `--platform=browser-tea`, which compiles it.
+                \\§5, class 4). Write the command where `update` returns it, with those.
             ),
         }
     }
@@ -5761,6 +6059,15 @@ const Page = struct {
         return pg.cx.js.array(args.items);
     }
 
+    /// Whether write `w` evaluates a value that may have an effect other
+    /// than `Debug`'s, which every message evaluates (`Tree.everyRender`).
+    fn writeEveryRender(pg: *Page, w: Write) m.Error!bool {
+        var reads: std.ArrayList(m.Value.Index) = .empty;
+        try pg.writeReads(w, &reads);
+        for (reads.items) |v| if (pg.tree.everyRender(v)) return true;
+        return false;
+    }
+
     fn writeReads(pg: *Page, w: Write, out: *std.ArrayList(m.Value.Index)) m.Error!void {
         switch (w.what) {
             .text => |parts| for (parts) |part| switch (part) {
@@ -5769,12 +6076,15 @@ const Page = struct {
             },
             .prop => |x| switch (x.value) {
                 .value => |v| try out.append(pg.a(), v),
-                .text => {},
+                .text, .literal => {},
             },
             .when => |x| try out.append(pg.a(), pg.tree.hole(x.node).value),
             .observe => |n| try out.append(pg.a(), pg.tree.hole(n).value),
             .event => {},
-            .entry => |x| try out.append(pg.a(), x.value),
+            .entry => |x| {
+                try out.append(pg.a(), x.value);
+                try out.appendSlice(pg.a(), x.parts);
+            },
             .rows => |i| try pg.forReads(pg.fors.items[i].node, out),
             .region => |i| if (pg.regions.items[i].node != .none) try pg.regionReads(pg.regions.items[i].node, pg.regions.items[i].arms, out),
             .value => |i| try pg.valueReads(pg.values.items[i].node, out),
@@ -5933,22 +6243,34 @@ const Page = struct {
     /// the order of their first write: the page's document order.
     fn group(pg: *Page) m.Error!void {
         var by: std.StringHashMapUnmanaged(u32) = .empty;
+        // The last function that evaluates a value that may have an effect
+        // other than `Debug`'s, or null.
+        var last_effect: ?u32 = null;
         for (pg.writes.items, 0..) |w, i| {
+            const effect = try pg.writeEveryRender(w);
             // A branch region is a binding function alone (§8.2, amended
             // 2026-11-23): it evaluates its branch once and writes its arm.
             if (w.what == .region or w.what == .value) {
                 try pg.functions.append(pg.a(), .{ .groups = w.groups });
                 try pg.functions.items[pg.functions.items.len - 1].writes.append(pg.a(), @intCast(i));
+                if (effect) last_effect = @intCast(pg.functions.items.len - 1);
                 continue;
             }
             const key = std.mem.sliceAsBytes(w.groups);
             const slot = try by.getOrPut(pg.a(), key);
-            if (!slot.found_existing) {
+            // A write of a value that may have an effect other than `Debug`'s
+            // joins its group's function only when no later function has
+            // such a value (§8.2, *Evaluation order*, amended 2026-12-10,
+            // #2858): joined to it, it would be evaluated before an effect
+            // written between the two.
+            const joins = slot.found_existing and !(effect and last_effect != null and last_effect.? > slot.value_ptr.*);
+            if (!joins) {
                 slot.value_ptr.* = @intCast(pg.functions.items.len);
                 try pg.functions.append(pg.a(), .{ .groups = w.groups });
             }
             const f = &pg.functions.items[slot.value_ptr.*];
             try f.writes.append(pg.a(), @intCast(i));
+            if (effect) last_effect = slot.value_ptr.*;
         }
     }
 
@@ -6131,13 +6453,37 @@ const Page = struct {
     /// Binding function `f` made a binding entry into `blk` (§8.4, amended
     /// 2026-10-22): the runtime's `entry` gives it its ordinal and adds it to
     /// each bucket of what it reads. One that reads no bucket runs in the
-    /// first pass alone.
+    /// first pass alone; a value hole that reads nothing is set again by
+    /// every handler (`value_rerun`; §8.3, amended 2026-12-11).
     fn writeEntry(pg: *Page, blk: m.Block, f: *const Function) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
         const fbody = try js.block();
-        try pg.writeFunction(fbody, f);
         const refs = try pg.functionBuckets(f);
+        const again_too = refs.len == 0 and pg.mayShowControl(f);
+        pg.keep_value = again_too;
+        defer pg.keep_value = false;
+        try pg.writeFunction(fbody, f);
+        if (again_too) {
+            const rerun = pg.value_rerun orelse made: {
+                const n = try cx.fresh("rerun");
+                try js.constant(blk, n, try js.array(&.{}));
+                pg.value_rerun = n;
+                break :made n;
+            };
+            // The first pass shows it; each handler sets its blocks again
+            // with the value they show, which reads nothing and so is not
+            // evaluated again (§8.3, amended 2026-12-11).
+            try js.expression(blk, try js.call(try js.name(try cx.runtime("entry")), &.{ try js.arrow(&.{}, fbody), try js.array(&.{}) }));
+            const again = try js.block();
+            switch (pg.writes.items[f.writes.items[0]].what) {
+                .value => |i| try js.expression(again, try js.call(try js.name(try cx.runtime("valueAgain")), &.{try js.name(pg.values.items[i].state)})),
+                .region => |i| try js.expression(again, try js.call(try js.name(try cx.runtime("armAgain")), &.{try js.name(pg.regions.items[i].state)})),
+                else => unreachable,
+            }
+            try js.expression(blk, try js.call(try js.member(try js.name(rerun), "push"), &.{try js.arrow(&.{}, again)}));
+            return;
+        }
         // One bucket, or an array of the buckets: `entry` adds `f` to each.
         const buckets = if (refs.len == 0) try js.array(&.{}) else if (refs.len == 1) try pg.bucketExpr(refs[0]) else array: {
             const list = try pg.a().alloc(m.Expr, refs.len);
@@ -6145,6 +6491,21 @@ const Page = struct {
             break :array try js.array(list);
         };
         try js.expression(blk, try js.call(try js.name(try cx.runtime("entry")), &.{ try js.arrow(&.{}, fbody), buckets }));
+    }
+
+    /// Whether binding function `f` is a value hole, whose blocks may show a
+    /// control and whose kinds the page cannot see, or a branch region an
+    /// arm of which holds a control (§8.3, amended 2026-12-11). Not in a
+    /// piece, whose handlers are its program's.
+    fn mayShowControl(pg: *Page, f: *const Function) bool {
+        if (pg.piece or f.kind != .writes or f.writes.items.len == 0) return false;
+        return switch (pg.writes.items[f.writes.items[0]].what) {
+            .value => true,
+            .region => |i| for (pg.regions.items[i].arms) |x| {
+                if (x) |arm| if (arm.plan.stateful) break true;
+            } else false,
+            else => false,
+        };
     }
 
     /// A write pass of `refs` into `blk`: the runtime's `pass` of one
@@ -6161,6 +6522,30 @@ const Page = struct {
         const list = try pg.a().alloc(m.Expr, refs.len);
         for (list, refs) |*x, b| x.* = try pg.bucketExpr(b);
         try js.expression(blk, try js.call(try js.name(try cx.runtime("passes")), &.{try js.array(list)}));
+    }
+
+    /// Key `k`'s constant values of controls, written back after its pass
+    /// in document order (§8.3, amended 2026-12-11): `prop` writes one only
+    /// where the control no longer shows it.
+    fn writeConstantControls(pg: *Page, blk: m.Block, k: u32) m.Error!void {
+        const cx = pg.cx;
+        const js = cx.js;
+        // The value holes that read nothing: no key's pass reaches them
+        // (`writeEntry`).
+        if (pg.value_rerun) |rerun| try js.expression(blk, try js.call(try js.name(try cx.runtime("pass")), &.{try js.name(rerun)}));
+        if (pg.constant_controls.len == 0) return;
+        const writes = pg.constant_controls[k].items;
+        // Document order: a write's index is its place in the walk.
+        std.mem.sort(u32, writes, {}, std.sort.asc(u32));
+        for (writes) |wi| {
+            const w = pg.writes.items[wi];
+            const x = w.what.prop;
+            const value = try constantValue(pg, x.value.literal);
+            const node = try pg.writeNode(w);
+            if (x.key) |key| {
+                try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value, try js.string(key) }));
+            } else try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value }));
+        }
     }
 
     /// Root `r`'s `let`s that `values` read, directly or through a later
@@ -6223,14 +6608,17 @@ const Page = struct {
                 },
                 .prop => |x| switch (x.value) {
                     .value => |v| try values.append(pg.a(), v),
-                    .text => {},
+                    .text, .literal => {},
                 },
                 .event => {},
                 .rows => |i| {
                     try pg.forValues(pg.fors.items[i].node, values);
                     if (pg.tree.for_(pg.fors.items[i].node).fallback) |fb| try reads.append(pg.a(), fb);
                 },
-                .entry => |x| try values.append(pg.a(), x.value),
+                .entry => |x| {
+                    try values.append(pg.a(), x.value);
+                    try values.appendSlice(pg.a(), x.parts);
+                },
                 .when => |x| try reads.append(pg.a(), pg.tree.hole(x.node).value),
                 .observe => |n| try reads.append(pg.a(), pg.tree.hole(n).value),
                 .region => |i| if (pg.regions.items[i].node != .none) try pg.regionReads(pg.regions.items[i].node, pg.regions.items[i].arms, &reads),
@@ -6290,7 +6678,31 @@ const Page = struct {
         // memo nodes (`programViewEnter` binds them), only its statements
         // (§8.2, amended 2026-11-23).
         if (pg.rootless) {
-            if (pg.statements) |groups| try pg.functions.insert(pg.a(), 0, .{ .groups = try sorted(pg.a(), groups), .kind = .statements });
+            // A `view` computed as one value — a call, or a branch with an
+            // arm computed at run time — has one entry that enters it; its
+            // statements would be a second, which binds its `let`s again
+            // and was never written (§8.2, amended 2026-12-11).
+            if (pg.value_view and pg.statements != null) return pg.cx.programReport(.view, .not_implemented,
+                \\A limit of the compiler: `browser-inline` does not compile a statement — `_ = …`, a `⊤`
+                \\line — in a `view` whose markup is computed when the page runs yet
+                \\(`docs/design/browser-inline.md` §8.2; §5, class 1). Write the markup in place in the
+                \\`view`'s arms, or drop the statement.
+            );
+            var front: std.ArrayList(Function) = .empty;
+            // Its `let`s that may have an effect — `Debug`'s alone, the
+            // compiler refuses any other — computed once per pass, in an
+            // entry of their own before every entry that enters the `view`,
+            // in each pass of any of them; every other entry reads their
+            // slots (§8.2, amended 2026-12-11).
+            if (!pg.value_view and try pg.cx.programViewLetSlots(pg.body)) {
+                if (pg.pieces.items.len != 0) return later(pg.cx, pg.tree.root(pg.index).node, "another module's markup in a `view` whose body is an `if` or a `case` with a `let` that may have an effect");
+                var all: std.ArrayList(u32) = .empty;
+                for (pg.functions.items) |f| try all.appendSlice(pg.a(), f.groups);
+                if (pg.statements) |groups| try all.appendSlice(pg.a(), groups);
+                try front.append(pg.a(), .{ .groups = try sorted(pg.a(), all.items), .kind = .view_lets });
+            }
+            if (pg.statements) |groups| try front.append(pg.a(), .{ .groups = try sorted(pg.a(), groups), .kind = .statements });
+            if (front.items.len != 0) try pg.functions.insertSlice(pg.a(), 0, front.items);
             return;
         }
         const cx = pg.cx;
@@ -6516,9 +6928,11 @@ const Page = struct {
                             break :value try cx.value(v);
                         },
                         .text => |t| try js.string(t),
+                        .literal => |c| try constantValue(pg, c),
                     },
                     .entry => |x| value: {
                         try cx.rootValues(into, r, &.{x.value});
+                        try cx.rootValues(into, r, x.parts);
                         break :value try cx.value(x.value);
                     },
                     .event => |ei| try pg.capturedArguments(ei, p.call_args.items),
@@ -6548,10 +6962,17 @@ const Page = struct {
     /// MathML element (`attributeNamespace`): read by its local name with
     /// `getAttributeNS` and written by its qualified name with
     /// `setAttributeNS`, so that it is the attribute the parser made of the
-    /// constant (§8.2, amended 2026-12-10, *SVG and MathML*).
+    /// constant (§8.2, amended 2026-12-10, *SVG and MathML*). A prefixed
+    /// name in no namespace — an escape on an HTML element, `"xlink:href"`
+    /// — is the runtime's `prefixed`, which finds the attribute by its
+    /// qualified name in the node's list (§8.2, amended 2026-12-11).
     fn writeStringAttribute(pg: *Page, blk: m.Block, target: m.Expr, attribute: []const u8, value: m.Expr, url: bool, namespace: ?[]const u8) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
+        if (namespace == null and std.mem.indexOfScalar(u8, attribute, ':') != null) {
+            const desired = if (url) try js.call(try js.name(try cx.runtime("safeUrl")), &.{value}) else value;
+            return js.expression(blk, try js.call(try js.name(try cx.runtime("prefixed")), &.{ target, try js.string(attribute), desired }));
+        }
         const node = try cx.fresh("attributeNode");
         const desired = try cx.fresh("attributeValue");
         try js.constant(blk, node, target);
@@ -6615,7 +7036,9 @@ const Page = struct {
                     }
                 },
                 .text => try js.expression(into, try js.call(try js.name(try cx.runtime("text")), &.{ node, ready.value })),
-                .prop => |x| if (x.attribute_only) {
+                .prop => |x| if (x.raw) {
+                    try js.expression(into, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ node, ready.value }));
+                } else if (x.attribute_only) {
                     try pg.writeStringAttribute(into, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = ready.value }}) else ready.value, x.url, x.namespace);
                 } else if (x.key) |key| {
                     try js.expression(into, try js.call(try js.name(try cx.runtime("prop")), &.{ node, ready.value, try js.string(key) }));
@@ -6655,6 +7078,13 @@ const Page = struct {
                 try cx.rootValues(blk, pg.index, &.{lv});
                 try js.assign(blk, try js.name(pg.memo[f.memo].?), try cx.value(lv));
                 pg.leave(arms);
+                return;
+            },
+            // A branch's `view`'s `let`s, each computed into its slot
+            // (§8.2, amended 2026-12-11).
+            .view_lets => {
+                try cx.programViewLetsEnter(blk, try pg.modelRef());
+                cx.programViewLeave();
                 return;
             },
         }
@@ -6716,9 +7146,12 @@ const Page = struct {
                     },
                     .prop => |x| switch (x.value) {
                         .value => |v| if (cx.valueSafe(v)) try own.append(pg.a(), v),
-                        .text => {},
+                        .text, .literal => {},
                     },
-                    .entry => |x| if (cx.valueSafe(x.value)) try own.append(pg.a(), x.value),
+                    .entry => |x| {
+                        if (cx.valueSafe(x.value)) try own.append(pg.a(), x.value);
+                        for (x.parts) |v| if (cx.valueSafe(v)) try own.append(pg.a(), v);
+                    },
                     .rows => |i| {
                         var all: std.ArrayList(m.Value.Index) = .empty;
                         try pg.forValues(pg.fors.items[i].node, &all);
@@ -6768,8 +7201,11 @@ const Page = struct {
                         const value = switch (x.value) {
                             .value => |v| try cx.value(v),
                             .text => |t| try js.string(t),
+                            .literal => |c| try constantValue(pg, c),
                         };
-                        if (x.attribute_only) {
+                        if (x.raw) {
+                            try js.expression(blk, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ node, value }));
+                        } else if (x.attribute_only) {
                             try pg.writeStringAttribute(blk, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
                         } else if (x.key) |key| {
                             try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value, try js.string(key) }));
@@ -6902,6 +7338,13 @@ const Page = struct {
         const kind: ?[]const u8 = if (std.mem.eql(u8, dom, "click")) null else dom;
         const v = switch (ev.item.value.kind) {
             .dynamic => ev.item.value.dynamic.?,
+            // A message written as a literal — a program whose message type
+            // is `Int`, `String` or `Bool` — is the value it sends, which
+            // the dispatcher takes, as in a block (§8.3, amended 2026-12-10).
+            .constant => {
+                const blk = try js.block();
+                return .{ .node = ev.node, .target = ev.target, .blk = blk, .event = null, .read = null, .key = null, .args = &.{}, .message = try constantValue(pg, ev.item.value.constant), .kind = kind, .flags = facts };
+            },
             else => return limit(cx, ev.node, "this event's handler is a message written as a literal, which `browser-inline` cannot route to a key"),
         };
         const blk = try js.block();
@@ -7001,6 +7444,7 @@ const Page = struct {
         if (kept and !commands) {
             if (next != before) try js.expression(blk, next);
             try pg.writePass(blk, pass);
+            try pg.writeConstantControls(blk, k);
             try pg.retitleAfter(blk, k);
             try pg.settleAfter(blk, k);
             return;
@@ -7020,6 +7464,7 @@ const Page = struct {
         // holds, for an element's pair too, and there is nothing to store.
         if (!kept and (element_ or next != before)) try js.assign(blk, try pg.modelRef(), if (element_) try js.member(result, "a") else result);
         try pg.writePass(blk, pass);
+        try pg.writeConstantControls(blk, k);
         try pg.retitleAfter(blk, k);
         try pg.settleAfter(blk, k);
         if (element_) switch (cx.programCommand(k)) {
@@ -7045,8 +7490,8 @@ const Page = struct {
         _ = pg.cx.programGroupsOf(k) orelse return pg.cx.programReport(.update, .not_implemented,
             \\A limit of the compiler: the write-set pass did not analyse this program, so
             \\`browser-inline` cannot say which bindings a message reaches
-            \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid: it builds
-            \\with `--platform=browser-tea`.
+            \\(`docs/design/browser-inline.md` §8.3; §5, class 4). The program is valid; this is a
+            \\defect of the compiler. Report it with the program.
         );
         var out: std.ArrayList(m.Program.BucketRef) = .empty;
         try addRefs(pg.a(), &out, pg.cx.keyBuckets(k));
@@ -7345,9 +7790,11 @@ const Render = struct {
                     break :v try cx.value(pv);
                 },
                 .text => |t| try js_.string(t),
+                .literal => |k| try constantValue(pg, k),
             },
             .entry => |x| v: {
                 try cx.rootValues(blk, root_, &.{x.value});
+                try cx.rootValues(blk, root_, x.parts);
                 break :v try cx.value(x.value);
             },
             else => unreachable,
@@ -7629,6 +8076,7 @@ test "a constant URL is checked as the browser runtime's safeUrl checks it" {
 /// runtime, which compares first.
 fn entryCall(cx: *m.Context, node: m.Expr, e: Entry, value: m.Expr) m.Error!m.Expr {
     const js = cx.js;
+    if (e.whole) return js.call(try js.name(try cx.runtime(if (e.style) "styles" else "classes")), &.{ node, value });
     return js.call(try js.name(try cx.runtime(if (e.style) "style" else "toggle")), &.{ node, try js.string(e.name), value });
 }
 
@@ -7680,6 +8128,164 @@ fn escapeAttribute(a: std.mem.Allocator, out: *std.ArrayList(u8), text: []const 
         '"' => try out.appendSlice(a, "&quot;"),
         '\r' => try out.appendSlice(a, "&#13;"),
         else => try out.append(a, c),
+    };
+}
+
+/// The nodes the parser makes of `nodes`' string, as the runtime's `built`
+/// takes them under Trusted Types (§8.2, amended 2026-12-11): a string a
+/// text node, `0` an empty comment, `[name, attributes, …children]` an
+/// element, its attributes `0` or `[name, value, …]`, a name the parser
+/// puts in a namespace on a foreign element `[namespace, name]`. Made from
+/// the tree `serialise` writes, so it is the tree the parser makes of that
+/// string: adjacent texts are one node, the references `escapeText` and
+/// `escapeAttribute` write are decoded, an empty text is no node, a newline
+/// that begins a `pre`'s, a `listing`'s or a `textarea`'s text is dropped,
+/// and an attribute written twice keeps its first value. `ns`: the
+/// namespace `nodes` stand in; `parent`: their parent's name, if any. A
+/// piece's node is its export, `pg`'s piece names.
+fn describe(cx: *m.Context, pg: ?*Page, nodes: []const Html, ns: parser.Namespace, parent: ?[]const u8) m.Error!m.Expr {
+    var out: std.ArrayList(m.Expr) = .empty;
+    try describeInto(cx, pg, &out, nodes, ns, parent);
+    return cx.js.array(out.items);
+}
+
+fn describeInto(cx: *m.Context, pg: ?*Page, out: *std.ArrayList(m.Expr), nodes: []const Html, ns: parser.Namespace, parent: ?[]const u8) m.Error!void {
+    const a = cx.arena;
+    const js = cx.js;
+    var text: std.ArrayList(u8) = .empty;
+    // Whether the text being read is the parent's first child.
+    var first = true;
+    var at_start = false;
+    for (nodes) |n| {
+        if (n.kind == .text) {
+            if (text.items.len == 0) at_start = first;
+            try decodeInto(a, &text, n.name);
+            if (text.items.len != 0) first = false;
+            continue;
+        }
+        try describeText(cx, out, &text, at_start, parent);
+        first = false;
+        switch (n.kind) {
+            .text => unreachable,
+            .marker => try out.append(a, try js.number("0")),
+            .piece => {
+                // Only the page's string holds a piece's mark.
+                const page = pg.?;
+                const u = page.pieces.items[n.piece];
+                try out.append(a, try js.name(try cx.programPieceName(u.node, u.data.html)));
+            },
+            .element => {
+                var items: std.ArrayList(m.Expr) = .empty;
+                try items.append(a, try js.string(n.name));
+                // The element's own namespace, as the parser gives it: `svg` and
+                // `math` open theirs, any other is its place's.
+                const own: parser.Namespace = if (std.mem.eql(u8, n.name, "svg")) .svg else if (std.mem.eql(u8, n.name, "math")) .mathml else ns;
+                try items.append(a, try describeAttributes(cx, n.attributes, own != .html));
+                if (!n.void) {
+                    // The children of an integration point are HTML's again.
+                    const inner: parser.Namespace = if (own == .svg and isAmong(n.name, &.{ "foreignObject", "desc", "title" }))
+                        .html
+                    else if (own == .mathml and isAmong(n.name, &.{ "mi", "mo", "mn", "ms", "mtext" }))
+                        .html
+                    else
+                        own;
+                    try describeInto(cx, pg, &items, n.children, inner, n.name);
+                }
+                try out.append(a, try js.array(items.items));
+            },
+        }
+    }
+    try describeText(cx, out, &text, at_start, parent);
+}
+
+/// The text read since the last node, as one text node, unless it is empty;
+/// a newline that begins the first child of a `pre`, a `listing` or a
+/// `textarea` is dropped, as the parser drops it.
+fn describeText(cx: *m.Context, out: *std.ArrayList(m.Expr), text: *std.ArrayList(u8), at_start: bool, parent: ?[]const u8) m.Error!void {
+    if (text.items.len == 0) return;
+    var t = text.items;
+    if (at_start and parent != null and isAmong(parent.?, &.{ "pre", "listing", "textarea" }) and t[0] == '\n') t = t[1..];
+    if (t.len != 0) try out.append(cx.arena, try cx.js.string(try cx.arena.dupe(u8, t)));
+    text.clearRetainingCapacity();
+}
+
+/// An element's written attributes (` name`, ` name=value`, ` name="value"`)
+/// as `built` takes them: `0` for none, or `[name, value, …]`, references
+/// decoded, a name the parser puts in a namespace on a `foreign` element
+/// `[namespace, name]`, and a name written again left out, as the parser
+/// leaves it.
+fn describeAttributes(cx: *m.Context, written: []const u8, foreign: bool) m.Error!m.Expr {
+    const a = cx.arena;
+    const js = cx.js;
+    var items: std.ArrayList(m.Expr) = .empty;
+    var seen: std.ArrayList([]const u8) = .empty;
+    var j: usize = 0;
+    while (j < written.len) {
+        if (written[j] == ' ') {
+            j += 1;
+            continue;
+        }
+        const start = j;
+        while (j < written.len and written[j] != '=' and written[j] != ' ') j += 1;
+        const name = written[start..j];
+        var value: std.ArrayList(u8) = .empty;
+        if (j < written.len and written[j] == '=') {
+            j += 1;
+            if (j < written.len and written[j] == '"') {
+                const close = std.mem.indexOfScalarPos(u8, written, j + 1, '"') orelse written.len;
+                try decodeInto(a, &value, written[j + 1 .. close]);
+                j = @min(close + 1, written.len);
+            } else {
+                const v = j;
+                while (j < written.len and written[j] != ' ') j += 1;
+                try decodeInto(a, &value, written[v..j]);
+            }
+        }
+        const again = for (seen.items) |s| {
+            if (std.ascii.eqlIgnoreCase(s, name)) break true;
+        } else false;
+        if (again) continue;
+        try seen.append(a, name);
+        const space: ?[]const u8 = if (foreign) attributeNamespace(name) else null;
+        try items.append(a, if (space) |uri| try js.array(&.{ try js.string(uri), try js.string(name) }) else try js.string(name));
+        try items.append(a, try js.string(value.items));
+    }
+    if (items.items.len == 0) return js.number("0");
+    return js.array(items.items);
+}
+
+/// `bytes` with the references `escapeText` and `escapeAttribute` write
+/// decoded.
+fn decodeInto(a: std.mem.Allocator, out: *std.ArrayList(u8), bytes: []const u8) !void {
+    var i: usize = 0;
+    while (i < bytes.len) {
+        if (bytes[i] == '&') {
+            const refs = [_]struct { []const u8, u8 }{ .{ "&amp;", '&' }, .{ "&lt;", '<' }, .{ "&quot;", '"' }, .{ "&#13;", '\r' } };
+            const found = for (refs) |r| {
+                if (std.mem.startsWith(u8, bytes[i..], r[0])) break r;
+            } else null;
+            if (found) |r| {
+                try out.append(a, r[1]);
+                i += r[0].len;
+                continue;
+            }
+        }
+        try out.append(a, bytes[i]);
+        i += 1;
+    }
+}
+
+fn isAmong(s: []const u8, names: []const []const u8) bool {
+    for (names) |x| if (std.mem.eql(u8, s, x)) return true;
+    return false;
+}
+
+/// The namespace `built` builds a template's top nodes in: null for HTML's.
+fn nsValue(cx: *m.Context, ns: parser.Namespace) m.Error!m.Expr {
+    return switch (ns) {
+        .html => cx.js.literal(.null),
+        .svg => cx.js.string("http://www.w3.org/2000/svg"),
+        .mathml => cx.js.string("http://www.w3.org/1998/Math/MathML"),
     };
 }
 
@@ -7990,4 +8596,20 @@ fn capital(a: std.mem.Allocator, s: []const u8) ![]const u8 {
     const out = try a.dupe(u8, s);
     if (out.len != 0) out[0] = std.ascii.toUpper(out[0]);
     return out;
+}
+
+/// Whether every arm of branch `br` would be an eager `when` but for its
+/// choice: each one that is shown is markup that reads nothing the branch
+/// binds and has no statements. Such a branch is a region only because its
+/// choice may have an effect (§8.2, amended 2026-12-10), which a refusal
+/// then names.
+fn armsEager(br: m.Program.Branch) bool {
+    for (br.arms) |arm| {
+        if (arm.dead) continue;
+        switch (arm.what) {
+            .markup => if (!arm.eager or arm.statements) return false,
+            else => return false,
+        }
+    }
+    return true;
 }

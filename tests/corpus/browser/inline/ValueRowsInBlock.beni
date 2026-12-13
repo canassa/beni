@@ -1,0 +1,83 @@
+-- A `For` in markup held as a value whose rows are themselves markup values
+-- (browser-inline.md §8.2, *Markup built from data*): the `<ul>` is a block,
+-- since a `Maybe` of markup is a value; its first `For`'s row is a call that
+-- chooses its markup with an `if`, capturing `model.picked`, and its second's
+-- is a named function that returns `Html.text`. A row's events reach
+-- `update` through the dispatcher the block keeps; a row whose kind changes
+-- is replaced, and the rows past a shorter list go. The transcript is
+-- browser-tea's of the same source but for form.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Pick Int
+    | Grow
+    | Shrink
+    | Hide
+
+
+type alias Model =
+    picked : Int
+    items : List Int
+    shown : Bool
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Pick k →
+            { model | picked = k }
+
+        Grow →
+            { model | items = List.range 1 (List.length model.items + 2) }
+
+        Shrink →
+            { model | items = List.range 1 1 }
+
+        Hide →
+            { model | shown = not model.shown }
+
+
+item : Int, Int → Html Msg
+item picked k =
+    if k == picked then
+        <b id="picked">{k}</b>
+    else
+        <button id="pick${String.fromInt k}" onClick={Pick k}>{k}</button>
+
+
+label : Int → Html Msg
+label k = Html.text "#${String.fromInt k} "
+
+
+panel : Model → Maybe (Html Msg)
+panel model =
+    if model.shown then
+        Just
+            (<ul>
+                 <For each={model.items} keyed={False}>{λk → item model.picked k}</For>
+                 <li><For each={model.items} keyed={False}>{label}</For></li>
+             </ul>
+            )
+    else
+        Nothing
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        {panel model}
+        <button id="grow" onClick={Grow}>grow</button>
+        <button id="shrink" onClick={Shrink}>shrink</button>
+        <button id="hide" onClick={Hide}>hide</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { picked = 1, items = [ 1, 2, 3 ], shown = True }
+        , update = update
+        , view = view
+        }

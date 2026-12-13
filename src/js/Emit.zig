@@ -4637,7 +4637,7 @@ const Emitter = struct {
             const prog = &call.program;
             // A set that reads the model is evaluated where the page runs
             // (`browser-inline.md` §3, amended 2026-11-23): its field is not cut.
-            if (prog.subscriptions_inst != Writes.none and prog.subscriptions.class != .model) {
+            if (prog.subscriptions_inst != Writes.none and !runtimeSet(prog)) {
                 const b = e.writes_birs[prog.subscriptions_module];
                 try cuts.append(e.scratch, .{ .module = @fromBackingInt(@intCast(prog.subscriptions_module)), .lo = try Lift.low(b, e.scratch, prog.subscriptions_inst), .hi = prog.subscriptions_inst });
             }
@@ -4930,7 +4930,7 @@ const Emitter = struct {
                 out.commands = commands;
                 out.init_command = try command(e, a, prog.init_command);
                 const subs = prog.subscriptions;
-                switch (subs.class) {
+                if (runtimeSet(prog)) out.subscriptions = .model else switch (subs.class) {
                     .model => out.subscriptions = .model,
                     .unknown => out.subscriptions = .unknown,
                     .no_key => out.subscriptions = .{ .no_key = try where(e, a, subs.decls[subs.bad].module, subs.decls[subs.bad].inst) },
@@ -5115,6 +5115,13 @@ const Emitter = struct {
                         const oi: Bir.Inst.Index = @fromBackingInt(origin.inst);
                         if (b.instTag(oi) != .call) break :kind .call;
                         const callee: Bir.Inst.Index = @fromBackingInt(b.instData(oi).lhs);
+                        // Version 1.45: a call of a `foreign` value, which no
+                        // pass can see into (`browser-inline.md` §8.7,
+                        // amended 2026-12-11).
+                        if (e.valueDeclOf(b, origin.module, callee)) |md| {
+                            const cb = e.bir(@fromBackingInt(@intCast(md[0])));
+                            if (md[1] < cb.decls.len and cb.decls[md[1]].kind == .foreign_value) break :kind .foreign;
+                        }
                         if (b.instTag(callee) != .local) break :kind .call;
                         const decl = for (b.decls) |dd| {
                             if (origin.inst >= dd.inst_start.int() and origin.inst < dd.inst_end.int()) break dd;
@@ -5280,8 +5287,7 @@ const Emitter = struct {
                         \\neither a path of the model nor a constant, and `browser-inline` writes that markup's
                         \\bindings to read each argument where the model holds it
                         \\(`docs/design/browser-inline.md` §8.4; §5, class 4). Hand the function a field of the
-                        \\model, and compute the value in it. The program is valid: it builds with
-                        \\`--platform=browser-tea`.
+                        \\model, and compute the value in it.
                     ;
                 }
                 vp.args = args;
@@ -5446,6 +5452,24 @@ const Emitter = struct {
         if (prog.init_command.class != .none) return true;
         for (prog.keys) |k| if (k.command.class != .none) return true;
         return false;
+    }
+
+    /// Whether the program's subscription set is made where the page runs
+    /// and diffed (`browser-inline.md` §3, amended 2026-11-23): a set that
+    /// reads the model, and, amended 2026-12-10, a fixed set whose values
+    /// the pass cannot hand a key chosen when the program is built — a
+    /// tagger whose key splits on its payload, or a set the pass cannot
+    /// read as `Sub.on` declarations of constant keys. Every message of
+    /// such a set goes through the dispatcher, and the set is made again
+    /// only by a key whose writes conflict with what it reads. Not for an
+    /// application, whose set the pass alone gives its navigation
+    /// subscriptions (§10.3).
+    fn runtimeSet(prog: *const Writes.Program) bool {
+        return switch (prog.subscriptions.class) {
+            .model => true,
+            .limit, .unknown => prog.subscriptions_inst != Writes.none and prog.kind != .application,
+            else => false,
+        };
     }
 
     /// Whether key `k` is the handler of one of the program's
@@ -5721,8 +5745,7 @@ const Emitter = struct {
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
                     \\A limit of the compiler: this program shows another module's markup at more than one
                     \\place, and `browser-inline` writes another module's markup as pieces for one place only
-                    \\(`docs/design/browser-inline.md` §8.4; §5, class 1). The program is valid: it builds
-                    \\with `--platform=browser-tea`.
+                    \\(`docs/design/browser-inline.md` §8.4; §5, class 1). Show that markup at one place.
                 else
                     null;
                 const arena = try a.create(std.heap.ArenaAllocator);

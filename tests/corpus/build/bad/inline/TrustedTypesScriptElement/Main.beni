@@ -1,0 +1,17 @@
+-- `trusted_types_sink` for a `<script>` (browser-inline.md §8.2, amended
+-- 2026-12-11, *templates under Trusted Types*): `html` declares no `script`
+-- element (`TrustedTypesScript/`), but a vocabulary that declares an
+-- element of any name lets a program write one, in any case: `createElement`
+-- lower-cases an HTML name, so `<sCript>` is a script, and one built by DOM
+-- calls would run; its content and its `src` are Trusted Types sinks. The
+-- build is refused at the element and writes nothing.
+import Html exposing (Html)
+import Tea
+
+
+view : String → Html msg
+view code = <main><sCript>{code}</sCript></main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → "1", update = λ_ model → model, view = view }

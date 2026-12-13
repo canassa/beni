@@ -133,7 +133,14 @@ const std = @import("std");
 /// Version 1.43 adds run-time markup values beside `no_markup_values`
 /// (`Lowering.markup_values`, `Lowering.primitives`; `browser-inline.md`
 /// §8.2, amended 2026-12-10, *A markup value at run time*).
-pub const version: Version = .{ .major = 1, .minor = 43 };
+/// Version 1.44 adds `Context.openFence` and `closeFence`: whether code a
+/// lowering hoists out of the declaration reads a temporary the
+/// declaration bound (`browser-inline.md` §8.2, amended 2026-12-11).
+/// Version 1.45 adds `Context.programViewLetSlots` and
+/// `programViewLetsEnter`: the `let`s of a `view` whose body is a branch
+/// that may have an effect of `Debug`'s, computed once per pass into slots
+/// (`browser-inline.md` §8.2, amended 2026-12-11).
+pub const version: Version = .{ .major = 1, .minor = 45 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -151,6 +158,12 @@ pub const Version = struct {
         return targets.major == requires.major and targets.minor >= requires.minor;
     }
 };
+
+/// 1.44: what `Context.openFence` replaces and `closeFence` restores: the
+/// fence around it, if one was open (`set`, the number of the last
+/// temporary placed before it), and whether code inside that fence had
+/// read a temporary from outside it already. Opaque to a lowering.
+pub const Fence = struct { set: bool, number: u32, crossed: bool };
 
 /// 1.43: markup primitive `name` binds to the runtime export `runtime`.
 pub const PrimitiveExport = struct { name: []const u8, runtime: []const u8 };
@@ -495,7 +508,10 @@ pub const Program = struct {
         pub const Lost = struct {
             /// `local`: a call of a function a local holds — a pattern
             /// variable, a `let` — which the compiler knows only as a value.
-            kind: enum(u8) { call, parameter, record, local, _ },
+            /// 1.45, `foreign`: a call of a `foreign` value, whose result no
+            /// pass can see into (`browser-inline.md` §8.7, amended
+            /// 2026-12-11).
+            kind: enum(u8) { call, parameter, record, local, foreign, _ },
             /// Where it is, `Main.beni:27:13`, and its source text when that
             /// is one short line (`f model`), else empty.
             where: []const u8,
@@ -1469,6 +1485,23 @@ pub const Context = struct {
         return cx.vtable.bind_let(cx.impl, r, k, name);
     }
 
+    /// 1.44: from here until `closeFence`, the code the lowering emits runs in
+    /// a function hoisted out of the declaration being lowered (a block
+    /// kind's `s`, `browser-inline.md` §8.2), where a temporary the
+    /// declaration's code bound before is out of scope. Returns what
+    /// `closeFence` restores.
+    pub fn openFence(cx: *Context) Fence {
+        return cx.vtable.open_fence(cx.impl);
+    }
+
+    /// 1.44: ends `openFence`: whether the code emitted since read a
+    /// temporary bound before it — a record field read early because the
+    /// declaration writes records in place (`ownership-checker.md` §31.6) —
+    /// which the hoisted function cannot see. The lowering refuses such code.
+    pub fn closeFence(cx: *Context, saved: Fence) bool {
+        return cx.vtable.close_fence(cx.impl, saved);
+    }
+
     pub fn unbindInputs(cx: *Context, r: Root.Index) void {
         cx.vtable.unbind_inputs(cx.impl, r);
     }
@@ -1694,6 +1727,26 @@ pub const Context = struct {
 
     pub fn programViewLeave(cx: *Context) void {
         cx.vtable.program_view_leave(cx.impl);
+    }
+
+    /// 1.45, inside `Lowering.program` only, for a `view` whose body is an
+    /// `if` or a `case` (`Program.view_branch`): one slot declared in
+    /// `block` for each of its `let`s that binds a value that may have an
+    /// effect — `Debug`'s alone, since the compiler refuses any other — and
+    /// whether there is one. From then on `programViewEnter` binds each such
+    /// `let` to its slot and computes none of them; the lowering computes
+    /// them in one entry of their own, opened with `programViewLetsEnter`,
+    /// that runs before every other entry that enters the `view`
+    /// (`browser-inline.md` §8.2, amended 2026-12-11).
+    pub fn programViewLetSlots(cx: *Context, block: Block) Error!bool {
+        return cx.vtable.program_view_let_slots(cx.impl, block);
+    }
+
+    /// 1.45: `programViewEnter`, which computes the `let`s
+    /// `programViewLetSlots` gave slots, in the order they are written, and
+    /// writes each into its slot. Leave with `programViewLeave`.
+    pub fn programViewLetsEnter(cx: *Context, block: Block, model: Expr) Error!void {
+        return cx.vtable.program_view_lets_enter(cx.impl, block, model);
     }
 
     /// 1.7, inside `programViewEnter`: an event's handler value `value`,
@@ -2349,6 +2402,8 @@ pub const VTable = struct {
     bind_inputs: *const fn (impl: *anyopaque, r: Root.Index, names: []const Name) Error!void,
     unbind_inputs: *const fn (impl: *anyopaque, r: Root.Index) void,
     bind_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32, name: Name) Error!void,
+    open_fence: *const fn (impl: *anyopaque) Fence,
+    close_fence: *const fn (impl: *anyopaque, saved: Fence) bool,
     root_values: *const fn (impl: *anyopaque, block: Block, r: Root.Index, values: []const Value.Index) Error!void,
     component_call: *const fn (impl: *anyopaque, node: Node.Index, children: ?Expr) Error!Expr,
     extractor: *const fn (impl: *anyopaque, item: u32) Error!?Expr,
@@ -2380,6 +2435,8 @@ pub const VTable = struct {
     program_arm_fields: *const fn (impl: *anyopaque, key: u32, block: Block, fields: []const Name, model: Expr, update: ?Expr) Error!Expr,
     program_view_enter: *const fn (impl: *anyopaque, block: Block, model: Expr) Error!void,
     program_view_leave: *const fn (impl: *anyopaque) void,
+    program_view_let_slots: *const fn (impl: *anyopaque, block: Block) Error!bool,
+    program_view_lets_enter: *const fn (impl: *anyopaque, block: Block, model: Expr) Error!void,
     program_message: *const fn (impl: *anyopaque, block: Block, handler: Value.Index, payload: ?Expr) Error!Program.Message,
     program_message_fields: *const fn (impl: *anyopaque, block: Block, handler: Value.Index, payload: ?Expr) Error!Program.Message,
     piece_event_ctor: *const fn (impl: *anyopaque, handler: Value.Index, payload: bool) ?Context.PieceEvent,

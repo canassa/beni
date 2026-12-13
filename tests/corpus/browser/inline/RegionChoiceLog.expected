@@ -1,0 +1,35 @@
+-- load
+console.log: big: False
+<body>
+  <section>
+    <button>"0"</button>
+  </section>
+</body>
+-- click button
+console.log: big: False
+<body>
+  <section>
+    <button>"1"</button>
+  </section>
+</body>
+-- click button
+console.log: big: False
+<body>
+  <section>
+    <button>"2"</button>
+  </section>
+</body>
+-- click button
+console.log: big: False
+<body>
+  <section>
+    <button>"3"</button>
+  </section>
+</body>
+-- click button
+console.log: big: True
+<body>
+  <main>
+    <p>"4"</p>
+  </main>
+</body>

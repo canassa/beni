@@ -1,0 +1,7 @@
+# Five messages from inside the left instance's map, in one task: five
+# updates, five passes, and the right instance untouched.
+click #left-inc 5
+# The right instance's message is written in its own dispatch.
+click #right-dec
+# One message, one pass.
+click #left-dec

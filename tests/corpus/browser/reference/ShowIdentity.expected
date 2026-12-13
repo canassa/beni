@@ -1,0 +1,44 @@
+-- load
+<body>
+  <main>
+    <button id="rename">"rename"</button>
+    <button id="count">"0"</button>
+    <form>
+      <h2>"a"</h2>
+      <input id="note" .value="">
+    </form>
+  </main>
+</body>
+-- set #note "draft"
+<body>
+  <main>
+    <button id="rename">"rename"</button>
+    <button id="count">"0"</button>
+    <form>
+      <h2>"a"</h2>
+      <input id="note" .value="draft">
+    </form>
+  </main>
+</body>
+-- click #count
+<body>
+  <main>
+    <button id="rename">"rename"</button>
+    <button id="count">"1"</button>
+    <form>
+      <h2>"a"</h2>
+      <input id="note" .value="draft">
+    </form>
+  </main>
+</body>
+-- click #rename
+<body>
+  <main>
+    <button id="rename">"rename"</button>
+    <button id="count">"1"</button>
+    <form>
+      <h2>"a!"</h2>
+      <input id="note" .value="">
+    </form>
+  </main>
+</body>

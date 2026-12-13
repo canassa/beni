@@ -41,7 +41,7 @@
 -- click #x2
 <body>
   <main>
-    <p id="log">" remove 1 row 2 blur 2"</p>
+    <p id="log">" remove 1 blur 2 row 2"</p>
     <ul>
       <li>
         <input id="in1" .value="">

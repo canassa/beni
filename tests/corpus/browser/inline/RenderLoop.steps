@@ -1,0 +1,7 @@
+# Five messages in one task: five updates, five passes of the hole, and
+# no row runs, since nothing a row reads changed.
+click #tick 5
+# Every row reads `selected`, so each runs again.
+click #select
+# A message is written in its own dispatch.
+click #tick

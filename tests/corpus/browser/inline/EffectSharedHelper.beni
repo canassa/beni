@@ -1,0 +1,54 @@
+-- Values with an effect in one read set, with no other such value between
+-- them, share a binding function (browser-inline.md §8.2, *Evaluation
+-- order*, amended 2026-12-10, #2858): so a helper's argument with an effect,
+-- and a helper's `let`, that two of its holes read are evaluated once per
+-- pass, as before. The review of A7 found a first version that gave each
+-- such value a function of its own and refused both helpers.
+import Html exposing (Html)
+import Random
+import Tea
+
+
+type Msg
+    = Other
+
+
+type alias Model =
+    n : Int
+    o : Int
+
+
+draw : String, Int → Int
+draw name k = Debug.log name (k + Random.value (Random.int 1 1000))
+
+
+argument : Int, Int → Html Msg
+argument k o =
+    <div>
+        <span id="a2">{draw "a2" k}</span>
+        <span id="a4">{draw "a4" k}</span>
+    </div>
+
+
+local : Int → Html Msg
+local k =
+    d = k * 2
+    <div>
+        <span id="l2">{draw "l2" d}</span>
+        <span id="l4">{draw "l4" d}</span>
+    </div>
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button id="other" onClick={Other}>other</button>
+        {argument (draw "arg" 0) m.o}
+        {local m.n}
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { n = 0, o = 0 }, update = λOther m → { m | o = m.o + 1 }, view = view }

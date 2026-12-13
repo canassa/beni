@@ -6,9 +6,9 @@
 -- String` (`type_mismatch` at each), `label` and `title` resolved to the
 -- first row of the tie (`type_mismatch`), and `<dialog>` was
 -- `unknown_element`, all printed before the platform's errors.
-import Browser
 import Html exposing (Html)
 import Probe
+import Tea
 
 
 view : String → Html String
@@ -21,9 +21,9 @@ view text =
     </main>
 
 
-main : Browser.Program
+main : Tea.Program
 main =
-    Browser.program
+    Tea.sandbox
         { init = λ⊤ → "none"
         , update = λnext _ → next
         , view = view

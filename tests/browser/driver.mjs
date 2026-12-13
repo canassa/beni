@@ -1583,6 +1583,11 @@ function step(s) {
   switch (s.command) {
     case "click":
       for (let n = 0; n < (s.count ?? 1); n++) {
+        // A user's click on a disabled control reaches nothing, and happy-dom
+        // delivers none; Chrome delivers a dispatched one to the listeners
+        // of the ancestors (a delegated handler), so the step does what the
+        // user does.
+        if (target.matches(":disabled")) continue;
         // A link nothing prevented would take Chrome off the page (happy-dom
         // follows none): the driver's own listener, added after every
         // listener of the page, stops it and logs that the host would have
@@ -2073,6 +2078,59 @@ function serialise(also) {
   const active = document.activeElement;
   const fuzzing = also !== undefined;
   const offering = fuzzing && also.offer === true;
+  // `normal`: the body in the oracle's normal form (browser-reference.md
+  // §7.3, amended 2026-12-11) — how a lowering writes the page, not what
+  // the page is. A comment and an empty text are dropped, adjacent texts
+  // joined and attributes sorted by name; a `class` is the set of its
+  // names and a `style` the map of its properties, each absent when
+  // empty. Nothing else is normalised.
+  const normal = fuzzing && also.normal === true;
+  const classSet = (value) => [...new Set(value.split(/[ \t\n\f\r]+/).filter((n) => n !== ""))].sort().join(" ");
+  // A declaration list, split at each `;` outside quotes and brackets; the
+  // last declaration of a property wins, as the host's parser takes it.
+  const styleMap = (value) => {
+    const map = new Map();
+    const declare = (text) => {
+      const colon = text.indexOf(":");
+      const name = (colon < 0 ? text : text.slice(0, colon)).trim();
+      if (name === "") return;
+      map.delete(name);
+      map.set(name, colon < 0 ? null : text.slice(colon + 1).trim());
+    };
+    let depth = 0;
+    let quoted = null;
+    let start = 0;
+    for (let i = 0; i < value.length; i++) {
+      const ch = value[i];
+      if (quoted !== null) {
+        if (ch === "\\") i++;
+        else if (ch === quoted) quoted = null;
+      } else if (ch === '"' || ch === "'") quoted = ch;
+      else if (ch === "(" || ch === "[") depth++;
+      else if ((ch === ")" || ch === "]") && depth > 0) depth--;
+      else if (ch === ";" && depth === 0) {
+        declare(value.slice(start, i));
+        start = i + 1;
+      }
+    }
+    declare(value.slice(start));
+    return [...map.keys()].sort().map((name) => (map.get(name) === null ? name : `${name}: ${map.get(name)}`)).join("; ");
+  };
+  // The style map as the host holds it: each property the element's
+  // declaration lists, with the value and priority the host parsed, so one
+  // value written two ways (`margin: 0 auto` as text, `0px auto` through
+  // `setProperty`) is one value (browser-reference.md §7.3, amended
+  // 2026-12-11). An element with no declaration is read from its text.
+  const hostStyle = (node, value) => {
+    const decl = node.style;
+    if (decl === undefined || decl === null || typeof decl.getPropertyValue !== "function") return styleMap(value);
+    const names = [];
+    for (let i = 0; i < decl.length; i++) names.push(decl[i]);
+    return [...new Set(names)].sort().map((name) => {
+      const priority = decl.getPropertyPriority(name);
+      return `${name}: ${decl.getPropertyValue(name)}${priority === "" ? "" : ` !${priority}`}`;
+    }).join("; ");
+  };
   const props = [];
   const targets = [];
   // `$$fuzzPointer`: an element the fuzzer saw given a pointer listener
@@ -2125,17 +2183,20 @@ function serialise(also) {
       if (offering && state !== null) take(data);
       return void lines.push(pad + quote(data));
     }
-    if (type === 8) return void (comments && lines.push(`${pad}<!--${node.data}-->`));
+    if (type === 8) return void (comments && !normal && lines.push(`${pad}<!--${node.data}-->`));
     if (type !== 1) return void lines.push(`${pad}<?node type ${type}?>`);
     const tag = node.localName;
     const gathered = state !== null && depth !== 0;
     if (gathered) gather(node, state, target);
     const name = (prefixes[node.namespaceURI] ?? "") + tag;
     let open = `<${name}`;
-    for (const a of node.attributes) {
+    const attributes = normal ? [...node.attributes].sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0)) : node.attributes;
+    for (const a of attributes) {
       if (prerendered && prerenderedState(tag, a.name)) continue;
       const value = a.value;
-      open += ` ${a.name}=${quote(value)}`;
+      const shown = normal && a.name === "class" ? classSet(value) : normal && a.name === "style" ? hostStyle(node, value) : value;
+      if (normal && (a.name === "class" || a.name === "style") && shown === "") continue;
+      open += ` ${a.name}=${quote(shown)}`;
       if (gathered && offering && (a.name === "id" || a.name === "value" || a.name === "href" || a.name.startsWith("data-"))) take(value);
     }
     if (tag === "input" || tag === "textarea" || tag === "select") {
@@ -2152,8 +2213,16 @@ function serialise(also) {
     for (let c = (template ? node.content : node).firstChild; c !== null; c = c.nextSibling) {
       if (prerendered && tag === "textarea") continue;
       if (prerendered && c.nodeType === 8 && /^[0-9]+$/.test(c.data)) children.push({ nodeType: 3, data: "" });
-      else if (comments || c.nodeType !== 8) children.push(c);
+      else if (normal) {
+        if (c.nodeType === 8) continue;
+        const last = children[children.length - 1];
+        if (c.nodeType !== 3) children.push(c);
+        else if (last !== undefined && last.nodeType === 3) children[children.length - 1] = { nodeType: 3, data: last.data + c.data };
+        else children.push({ nodeType: 3, data: c.data });
+      } else if (comments || c.nodeType !== 8) children.push(c);
     }
+    // A text empty once joined is dropped, as an empty one is.
+    if (normal) for (let i = children.length - 1; i >= 0; i--) if (children[i].nodeType === 3 && children[i].data === "") children.splice(i, 1);
     const close = `</${name}>`;
     if (children.length === 0) return void lines.push(pad + open + (voids.includes(name) ? "" : close));
     if (children.length === 1 && children[0].nodeType === 3) {
@@ -3087,11 +3156,16 @@ async function runFuzz(specPath) {
   // `fresh` and `early` steps are the page the build wrote, which the
   // fuzzer does not open: it mounts on an empty body.
   const setup = [];
-  for (const s of steps.slice(steps.length !== 0 && steps[0].command === "file" ? 1 : 0)) {
+  const after = steps.slice(steps.length !== 0 && steps[0].command === "file" ? 1 : 0);
+  while (after.length !== 0) {
+    const s = after[0];
     if (s.early || s.throws || !setupCommands.includes(s.command)) break;
+    after.shift();
     if (s.command !== "fresh" && s.command !== "file") setup.push(s);
   }
-  return fuzz(JSON.parse(readFileSync(specPath, "utf8")), { open, load, step, released, settle, drain, serialise, setup });
+  // The steps after the setup, which an oracle's spec plays on both of its
+  // builds as a sequence of their own (browser-reference.md §7.2).
+  return fuzz(JSON.parse(readFileSync(specPath, "utf8")), { open, load, step, released, settle, drain, serialise, setup, script: after });
 }
 
 // `--parser=<parse5.mjs>`: under happy-dom, the tree an `insertAdjacentHTML`

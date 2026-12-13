@@ -171,7 +171,7 @@ leased ⊤ = GpuKit.with "none" λd →
 probe : Frame → Result Error.Error Bool
 probe frame =
     GpuHost.armMicrotask ⊤
-    encoded = Frame.encode frame Types.commandEncoderDescriptor (λ_ → Ok ⊤)?
+    encoded = Frame.encode frame (Types.commandEncoderDescriptor ⊤) (λ_ → Ok ⊤)?
     _ = Frame.submitCommands frame [ encoded.commands ]?
     Ok (GpuHost.microtaskHasRun ⊤)
 

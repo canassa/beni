@@ -16,7 +16,7 @@ outputs: stdout, the JSON diagnostics on stderr, and the exit code.
 | `fmt/` | `fmt --stdout` | `<name>.expected` | formatter output; `.expected` must be a fixed point and parse to the same AST as the input |
 | `bir/` | `dump --stage=bir` | `<name>.bir` | lowering golden: resolution, desugaring, interface skeleton |
 | `check/good/` | `check`, then `dump --stage=interface` | `<name>.iface` | resolves clean against the project and core; the golden is the module's public face |
-| `writes/` | `check`, then `dump --stage=writes`, both `--platform=browser-tea` | `<name>.writes` | the write-set pass (`write-sets.md` §8.1): per message key its write set and class, per view hole its class and reads; a project may name its sources elsewhere (`_expected.sources`), carry the hidden `--writes-work` cap (`.writes-work`), and be the gate of §8.2 (`.gate`: its `keys` lines must show two thirds bounded) |
+| `writes/` | `check` on the copying twin of `browser-inline`, then `dump --stage=writes --platform=browser-inline` | `<name>.writes` | the write-set pass (`write-sets.md` §8.1): per message key its write set and class, per view hole its class and reads; a project may name its sources elsewhere (`_expected.sources`), carry the hidden `--writes-work` cap (`.writes-work`), and be the gate of §8.2 (`.gate`: its `keys` lines must show two thirds bounded) |
 | `ownership/` | `check`, then `dump --stage=ownership` | `<name>.ownership` | the ownership checker's report (`ownership-checker.md` §9): one line per demand with its verdict and cause; a project takes `_expected.ownership`. Beside a `.platform` file, one platform per line, the fixture is a case per platform (`<name> [<platform>]`), checked and dumped under it, with one golden per platform (`<name>.<platform>.ownership`, the last part of a path); a token `<platform>+everywhere` is that platform with the hidden `--ownership-everywhere`. Where the chain edits lists in place (its first `"lists"`, read from the manifests) or the token says `+everywhere`, the `check` must fail, with the ownership codes alone, exactly when the report has a rejected or pending line or a `limit` line, and elsewhere it must pass (§28.10, §16.7). With a `.cached` file (its reason), each such `check` is run twice more with a cache directory of its own — writing every cache entry and summary block, then installing them — and both must agree with the `--no-cache` one (§28.4). With a `.v2` file (its reason), `dump --stage=ownership --ownership=v2` must give the golden's verdict and count lines (`module`, demand, `demands`, `total`, `records`, `limits`, `cause`; R-7.15), or those of a `<name>.v2.ownership` where v2 differs on purpose (`ownership-v2.md` §8); the other lines of a v2 golden (`summary`, `hoist`, `limit` and block lines) are not compared, on purpose: R-7.15 (`ownership-requirements.md`) makes them v2's own, not required of a checker, so a `.v2.ownership` holds them only as the output of its last blessing and they may drift while the verdicts hold; a `<name>.v2.diag` pins the diagnostics of that fixture's `check --ownership=v2` whole, for a code only v2 raises (`comparison_changes_value`); a `<name>.v2-short` (its reason) runs that dump again with the hidden `--ownership-short-candidates`, every recursive group (not a single non-recursive declaration) validated from ⊥ with no inference round, and it must give the same verdict lines and an `inference defects` count (`ownership-v2.md` §2.12 step 3, §8 S4) |
 | `typekeys/` | `check`, then `dump --stage=typekeys` | `<name>.typekeys` | the checker's type-key artifact (`checker-v2.md` §36): every node, the keys the module adds to the wild set, each local's key and each allocating instruction's; a project takes `_expected.typekeys`; the fixture must check clean, and a `core/` fixture is checked with `--core` |
 | `repkeys/` | `build --release --rep-keys` (hidden) | `<name>.repkeys` | the representation keys a release build lowers with (`js/RepKeys.zig`, `backend.md` §9): the build's table of canonical closed types, each with what it is at run time and whether it is in the wild set, then per module every name and node lowering keyed; a project takes `_expected.repkeys` and may carry a `platform/` of its own; `repkeys/inline/` builds for `browser-inline`; the build must say nothing |
@@ -27,8 +27,9 @@ outputs: stdout, the JSON diagnostics on stderr, and the exit code.
 | `run/` | `build --platform=node`, then `node out/_main.mjs` | `<name>.expected` | **the second boundary**: the emitted program's stdout |
 | `run/`, with `<name>.requests` | `build --platform=node`, then `node tests/serve/driver.mjs out/_main.mjs <name>.requests` | `<name>.expected` | a server program driven by the script: the transcript of its answers, then its streams and exit (*A server program*) |
 | `browser/` | `build --platform=tests/platforms/page`, then the program in a page, driven by `<name>.steps` | `<name>.expected` | the second boundary in a DOM: the page after the load and after each step |
-| `browser/gpu/<Dir>/` | `build --platform=tests/platforms/gpu` (`gpu-test`, over `browser-tea`), then the page as above | `_expected.expected`, a defect's `_expected.release-expected` | WebGPU (`docs/design/webgpu.md` §10): the gates run each page on the platform's fake host, whose `GpuHost.inject` injects the faults the ledger names; `zig build test-webgpu` runs the same pages in Chrome on a real adapter (SwiftShader), with `_expected.webgpu-expected` where Chrome's page differs and `_expected.webgpu-skip` (its reason) for a page it cannot run, and counts `passed`, `unsupported` and `skipped` apart |
+| `browser/gpu/<Dir>/` | `build --platform=tests/platforms/gpu` (`gpu-test`, over `browser-inline` since A10 of `plans/966-port.md`), then the page as above | `_expected.expected`, a defect's `_expected.release-expected` | WebGPU (`docs/design/webgpu.md` §10): the gates run each page on the platform's fake host, whose `GpuHost.inject` injects the faults the ledger names; `zig build test-webgpu` runs the same pages in Chrome on a real adapter (SwiftShader), with `_expected.webgpu-expected` where Chrome's page differs and `_expected.webgpu-skip` (its reason) for a page it cannot run, and counts `passed`, `unsupported` and `skipped` apart |
 | `browser/prerender/<Dir>/` | `build --platform=browser-inline`, with and without the hidden `--no-prerender`, each in both modes, then each page opened on the file it wrote that a host answers the script's address with | `_expected/<page>.html`, `_expected.expected` | a prerendered page (`prerender.md`): the page the build writes, and one transcript for the page with no view and the prerendered one (*Prerendered pages*) |
+| `browser/reference/` | `build --platform=browser-reference` by the compiler that carries `tests/platforms/reference` (`BENI_REFERENCE_EXE`, the toy compiler), then the page as above | `<name>.expected` | the test-only oracle for `browser-inline` (`docs/design/browser-reference.md`): its own pages, each golden read against the normative section its header names, never against `browser-inline`; never shipped, so no other compiler builds them |
 | `workers/` | `build --platform=cloudflare`, then `node tests/workers/driver.mjs out _expected.steps` under Miniflare | `_expected.expected` | a Worker (`boundary.md` §9.12 (k)): the transcript of each request's answer and the Worker's console; a fixture's `host-faults.mjs` makes a host call fail (*A host fault*); projects only, two cases each (the development build, and `--release --allow-debug`, each with a digest of its own); not a gate — `zig build test-workers` in `nix develop .#workers` (*A Worker*) |
 | `regress/` | as above, by subdirectory | as above | named after the bug they pin, e.g. `Shadowing2.beni` |
 
@@ -1032,6 +1033,13 @@ compares instead of `.expected`. The differences known today:
   `275.75128869403574px` is `275.751289px` in happy-dom and `275.751px`
   in Chrome). Chrome writes a large number with an exponent:
   `1234567.5px` is `1.23457e+06px`, and happy-dom keeps it;
+- the `style` attribute: Chrome makes it from the element's inline style
+  declaration when the attribute is read, so it is last in the attribute list
+  when the page set `class` after `style` (`browser/inline/Holes`: the
+  `class` is listed first), and `removeProperty` leaves `style=""` on an
+  element that has no declaration (`browser/inline/StyleList`,
+  `ListsInRows`, `ListsHeldAsValues`). happy-dom lists the attributes in the
+  order the page wrote them and keeps no empty `style`;
 - leaving the page: happy-dom sees only a navigation through `location`,
   so a form's submission, `window.open(url, "_self")`, a link activated
   outside the `click` step (a `press`, a script's `a.click()`) and
@@ -1101,8 +1109,8 @@ separate, DOM-free comparison of template strings and walks:
 
 **The `direct` lowering was retired on 2026-10-19** (issue #423) with the `browser-direct`
 platform; git history is the reference. Its pages are `browser/tea/` pages, built for
-`browser-tea` alone; its ownership fixtures read on `browser-inline` or
-`browser-tea+everywhere`; its refusals that are not the lowering's are under
+`browser-tea` alone; its ownership fixtures read on `browser-inline` (on
+`browser-tea+everywhere` too until #966's C4); its refusals that are not the lowering's are under
 `build/bad/inline/`, `build/bad/everywhere/` and `check/bad/inline/`.
 
 **The `inline` lowering's fixtures** (`docs/design/browser-inline.md`) are
@@ -1233,8 +1241,10 @@ place: under `everywhere/` the same build without the flag, and under
 `inline/` and `prerender/` on the copying twin of `browser-inline`, the same
 lowering. A project whose program the twin refuses for another reason names
 its copying build in `_expected.copying`: `#` lines say why, the first other
-word is a platform whose chain must not edit in place (today `browser-tea`,
-with a port-ledger line). The harness also builds such a project on the twin,
+word is a platform whose chain must not edit in place: `browser-reference`,
+the test-only oracle platform (`docs/design/browser-reference.md`), which
+the harness builds with the compiler that carries it (`BENI_REFERENCE_EXE`),
+or a platform the port retires, with a port-ledger line. The harness also builds such a project on the twin,
 which must still refuse it with a code that is not the ownership checker's:
 once the twin takes it, the file must go. A project with its own `platform/` on an in-place
 chain has no copying build, so such a golden there fails the harness.
@@ -1309,10 +1319,10 @@ whose line still says `blocked`. A fixture "names" one when:
   `emit/release/dom/`, `emit/release/tea/`, `emit/release/split/`,
   `build/bad/tea/`, `build/bad/managed/`);
 - its platform layers on it, through the chain of `platforms` in the
-  manifests (`browser/gpu/` is on `tests/platforms/gpu`, `tests/oracle/dom/`
-  on `tests/platforms/oracle`, a project's own `platform/`);
+  manifests (`tests/oracle/dom/` is on `tests/platforms/oracle`, a project's
+  own `platform/`; `browser/gpu/` was on `tests/platforms/gpu` until A10
+  re-based that platform on `browser-inline`);
 - an ownership fixture's `.platform` file has a token that does;
-- it is in `writes/`, whose fixtures the write-set dump reads on `browser-tea`;
 - it is a `build/bad/` project whose `_expected.copying` names it;
 - it is a `build/bad/` golden that tells the developer to build for
   `browser-tea` (slice F0 changes the text). `Browser.Worker` is a module of
@@ -1338,8 +1348,9 @@ net turned off, so C1 measures that item again with it on. For the fixtures of
   also be the item's own key: the item stays where it is, and the check holds that it is there and
   that it no longer names an old platform (a slice re-based its
   platform, or moved what it named, as A9 did for the worker fixtures). A
-  slice that rebases a whole directory where it is, such as A10 for
-  `browser/gpu/`, changes the check in the same pull request.
+  slice that rebases a whole directory where it is, as A10 did for
+  `browser/gpu/` (its platform, `tests/platforms/gpu`), moves each item to
+  itself in the same pull request; the check needs no change for it.
 - `blocked <slice>`: one slice that moves fixtures, an id in the first column
   of a table in `plans/966-port.md`: `A1`–`A10`, `B1`–`B7`, `C1`–`C5` or `F0`.
   `C0`, `D1`–`D3` and `F1`–`F3` move nothing and are refused.

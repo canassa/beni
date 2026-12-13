@@ -1,0 +1,77 @@
+-- load
+<body>
+  <main>
+    <input id="free" .value="">
+    <button id="count">"0"</button>
+    <button id="toggle">"toggle"</button>
+    <details id="d">
+      <summary>"more"</summary>
+    </details>
+  </main>
+</body>
+-- set #free "typed"
+<body>
+  <main>
+    <input id="free" .value="typed">
+    <button id="count">"0"</button>
+    <button id="toggle">"toggle"</button>
+    <details id="d">
+      <summary>"more"</summary>
+    </details>
+  </main>
+</body>
+-- focus #free
+<body>
+  <main>
+    <input id="free" .value="typed" :focus>
+    <button id="count">"0"</button>
+    <button id="toggle">"toggle"</button>
+    <details id="d">
+      <summary>"more"</summary>
+    </details>
+  </main>
+</body>
+-- click #count
+<body>
+  <main>
+    <input id="free" .value="typed" :focus>
+    <button id="count">"1"</button>
+    <button id="toggle">"toggle"</button>
+    <details id="d">
+      <summary>"more"</summary>
+    </details>
+  </main>
+</body>
+-- click #toggle
+<body>
+  <main>
+    <input id="free" .value="typed" :focus>
+    <button id="count">"1"</button>
+    <button id="toggle">"toggle"</button>
+    <details id="d" open="">
+      <summary>"more"</summary>
+    </details>
+  </main>
+</body>
+-- click #toggle
+<body>
+  <main>
+    <input id="free" .value="typed" :focus>
+    <button id="count">"1"</button>
+    <button id="toggle">"toggle"</button>
+    <details id="d">
+      <summary>"more"</summary>
+    </details>
+  </main>
+</body>
+-- click #count
+<body>
+  <main>
+    <input id="free" .value="typed" :focus>
+    <button id="count">"2"</button>
+    <button id="toggle">"toggle"</button>
+    <details id="d">
+      <summary>"more"</summary>
+    </details>
+  </main>
+</body>

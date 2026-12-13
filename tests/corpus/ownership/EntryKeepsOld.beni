@@ -7,8 +7,8 @@
 -- `saved` shows — rejected `disjoint` on every platform, approximately,
 -- since update's arms are joined (§16.4 item 7) and the thesis counts it a
 -- limit (T41). `copied` saves `List.copy model.items` (Change 2), a list of
--- its own, and is accepted by the entry row on every platform, including
--- browser-tea.
+-- its own, and is accepted by the entry row of the platform it is read
+-- on, `browser-inline`, which enforces.
 import Browser
 import Html exposing (Html)
 import Tea
@@ -62,4 +62,8 @@ copied = Tea.sandbox { init = λ⊤ → { items = [], saved = [] }, update = sav
 
 
 main : Tea.Program
-main = Browser.programs [ kept, copied ]
+main = kept
+
+
+-- One program per page (plans/966-port.md §5, Q2): `main` names the first,
+-- and the ownership checker judges the entry of every program declared here.

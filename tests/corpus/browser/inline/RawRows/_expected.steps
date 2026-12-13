@@ -1,0 +1,6 @@
+# Typed into the first row's raw content, then rows added and the arm flipped.
+input #a "kept"
+click #add
+click #flip
+click #add
+click #flip

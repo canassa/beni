@@ -60,8 +60,8 @@ domain r f =
 
 descriptors : ⊤ → List String
 descriptors ⊤ =
-    adapter = Types.adapterOptions
-    device = Types.deviceDescriptor
+    adapter = Types.adapterOptions ⊤
+    device = Types.deviceDescriptor ⊤
     buffer =
         Types.bufferDescriptor
             (ok (Scalar.size64 1024))
@@ -74,9 +74,9 @@ descriptors ⊤ =
             Types.Rgba8unorm
             (Flags.texture [ Flags.RenderAttachment ])
     stages = Flags.shaderStages [ Flags.VertexStage, Flags.FragmentStage ]
-    sampler = Types.samplerDescriptor
+    sampler = Types.samplerDescriptor ⊤
     entry = Types.bindGroupLayoutEntry (ok (Scalar.u32 0)) stages
-    blend = Types.blendState Types.blendComponent Types.blendComponent
+    blend = Types.blendState (Types.blendComponent ⊤) (Types.blendComponent ⊤)
     target = Types.colorTargetState Types.Bgra8unorm
     depth = Types.depthStencilState Types.Depth24plus
     [ "adapter, all Default: " ++ GpuProbe.adapterOptions adapter
@@ -120,10 +120,10 @@ descriptors ⊤ =
     , "bind group layout: "
         ++ GpuProbe.bindGroupLayoutDescriptor
             (Types.bindGroupLayoutDescriptor
-                [ { entry | buffer = Types.Value Types.bufferBindingLayout }
+                [ { Record.copy entry | buffer = Types.Value (Types.bufferBindingLayout ⊤) }
                 , { entry
                     | binding = ok (Scalar.u32 1)
-                    , externalTexture = Types.Value Types.externalTextureBindingLayout
+                    , externalTexture = Types.Value (Types.externalTextureBindingLayout ⊤)
                   }
                 ]
             )
