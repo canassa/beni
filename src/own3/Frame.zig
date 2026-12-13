@@ -8825,7 +8825,12 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             if (child.failed) f.failed = true;
             caps[i] = try f.gpa.dupe(u32, child.cap_locals.items);
             const old = m.code_contract[mb.inst];
-            const joined = if (old) |o| try CMod.join(m.arena, o, c) else c;
+            // Two walks of the code at one arity and other layouts: no join
+            // (`Contract.join`), and the declaration gives up, loudly (#2979).
+            const joined = if (old) |o| (try CMod.join(m.arena, o, c)) orelse {
+                f.failed = true;
+                return vals;
+            } else c;
             if (if (old) |o| !CMod.eql(o, joined) else true) changed = true;
             if (m.only_arm[0] != none and old == null) try m.arm_codes.append(m.gpa, mb.inst);
             m.code_contract[mb.inst] = joined;

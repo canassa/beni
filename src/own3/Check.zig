@@ -4335,7 +4335,16 @@ pub const Mod = struct {
                 const old = m.contracts[di];
                 // A walk that gave up has no contract, whatever the rounds
                 // before found: a callee with no contract is unknown code.
-                const next: ?*const Contract.Contract = if (got) |g| (if (old) |o| try Contract.join(m.arena, o, g) else g) else null;
+                // Two rounds at one arity and other layouts have no join
+                // (`Contract.join`): the member gives up, as a walk that gave
+                // up does, and so does the group below (#2979).
+                const joined: ?*const Contract.Contract = if (got) |g| (if (old) |o| try Contract.join(m.arena, o, g) else g) else null;
+                if (got != null and joined == null) {
+                    over = true;
+                    m.failed_decl[di] = true;
+                    try m.declLimit(di, try std.fmt.allocPrint(m.arena, "limit {s}: two rounds of its walk had other layouts", .{m.names.declName(m.in.module, di)}));
+                }
+                const next = joined;
                 if ((old == null) != (next == null) or (old != null and !Contract.eql(old.?, next.?))) changed = true;
                 m.contracts[di] = next;
                 m.contractChanged(di);

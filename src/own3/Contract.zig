@@ -628,7 +628,8 @@ fn joinMade(arena: Allocator, ao: ?[]const Made, bo: ?[]const Made) Allocator.Er
         if (at) |i| {
             const x = out.items[i];
             if (x.own_params != y.own_params or !std.mem.eql(u32, x.caps, y.caps) or x.contract.arity != y.contract.arity) return null;
-            out.items[i].contract = try join(arena, x.contract, y.contract);
+            // Other layouts at one arity: no join, and no fact (#2979).
+            out.items[i].contract = (try join(arena, x.contract, y.contract)) orelse return null;
         } else try out.append(arena, y);
     }
     return out.items;
@@ -877,22 +878,26 @@ fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*cons
 }
 
 /// The join of two contracts of one signature: every flag and every source of both.
-pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.Error!*const Contract {
+/// Null where the two have one arity and other layouts: no join keeps the
+/// facts of both, and the caller gives the walk up, loudly, in every build
+/// (`Frame.solveCodes`, `Check.solveGroup`).
+pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.Error!?*const Contract {
     // Two contracts of one code have one set of layouts for one arity. A
     // local function's arity is its parameters and its captures, and a walk
     // can find a capture an earlier one did not (its bottom contract has
     // none; a function called before its binding): a contract of another
     // arity is of no use to the rounds, which walk again to a fixed point at
     // the new one. A join of two contracts of one arity and other layouts
-    // would drop facts the rounds need (research report 148, kernel §9).
+    // would drop facts the rounds need (research report 148, kernel §9). No
+    // program is known to reach it, and nothing rules it out by
+    // construction: a local function's captures are listed in the order its
+    // walk meets them. So it answers no contract, and the caller gives the
+    // walk up (#2979). Before, a safe build panicked where the first had a
+    // flag or a source (and dropped its other facts, a renewal, a function
+    // parameter's supply, `switches`, silently), and every other build
+    // answered the second and dropped the first's facts, `flag_q` among them.
     if (a.arity != b.arity) return b;
-    if (!std.mem.eql(u32, a.layouts, b.layouts)) {
-        if (std.debug.runtime_safety) {
-            for (a.flags) |x| if (x != 0) std.debug.panic("own3: a join of two contracts of one arity and other layouts drops a flag", .{});
-            for (a.res) |r| if (r.len != 0) std.debug.panic("own3: a join of two contracts of one arity and other layouts drops a source", .{});
-        }
-        return b;
-    }
+    if (!std.mem.eql(u32, a.layouts, b.layouts)) return null;
     const flags = try arena.alloc(Flags, a.flags.len);
     for (flags, a.flags, b.flags) |*f, x, y| f.* = x | y;
     const res = try arena.alloc([]const Src, a.res.len);
@@ -1228,3 +1233,27 @@ pub const Reader = struct {
         }
     }
 };
+
+// #2979: two contracts of one arity and other layouts have no join, in every
+// build; the first one's flag (`flag_q` here) is never dropped for the
+// second. No program is known to reach the case, so this test calls the
+// join itself.
+test "a join of two contracts of one arity and other layouts answers no contract" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const off = [_]u32{ 0, 1 };
+    const flags_a = [_]Flags{flag_q};
+    const flags_b = [_]Flags{0};
+    const fns = [_]?*const Fn{null};
+    const a: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags_a, .res = &.{}, .fns = &fns };
+    const b: Contract = .{ .arity = 1, .layouts = &.{ 2, 0 }, .off = &off, .flags = &flags_b, .res = &.{}, .fns = &fns };
+    try std.testing.expect((try join(arena, &a, &b)) == null);
+    // One set of layouts: the join keeps the first one's flag.
+    const c: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags_b, .res = &.{}, .fns = &fns };
+    const j = (try join(arena, &a, &c)).?;
+    try std.testing.expect(j.flags[0] & flag_q != 0);
+    // Another arity: the second, and the rounds walk again at it.
+    const d: Contract = .{ .arity = 0, .layouts = &.{0}, .off = &.{0}, .flags = &.{}, .res = &.{}, .fns = &.{} };
+    try std.testing.expect((try join(arena, &a, &d)).? == &d);
+}
