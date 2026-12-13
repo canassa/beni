@@ -1794,6 +1794,13 @@ A failed rewrite reports the first code as a file-level diagnostic in the origin
 file, leaves that file untouched, and allows other files in the command to finish.
 It must not escape as an internal Zig error.
 
+**`--to-ascii`** (amended 2026-12-13, language.md §12.7) shares `--to-unicode`'s
+pipeline: format, replace tokens, reparse, format again. It rewrites each `→ ← ≠ ≤ ≥ ▷ ◁ … × λ ⊤ ⊥`
+token by tag, to `-> <- /= <= >= |> <| ... * \ () Never`, and keeps a `⊥` where `Never` is shadowed.
+Literal text, comments and markup text are not tokens, so they keep their bytes. The flag
+is exclusive with the other conversion and migration flags (`beni: fmt's conversion and
+migration flags are mutually exclusive`, exit 2). `--check --to-ascii` checks both spelling and layout.
+
 The hidden `--migrate-unicode` and `--migrate-lambda` flags are retired.
 The following *As built* notes record the historical implementation, superseded
 by this amendment where they describe spelling refusal or retired flags.
