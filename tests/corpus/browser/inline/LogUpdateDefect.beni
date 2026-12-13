@@ -1,9 +1,16 @@
 -- A copy of `browser/tea/LogUpdateDefect` on `browser-inline` (browser-inline.md §4, amended
--- 2026-11-23). Its transcript is that page's but for two differences. `Boom`, sent
--- while the body runs, is queued behind it (browser-inline.md §6), so `Boom`'s `update`
--- logs after the body's lines. And the release of the `bracket` that `Boom`'s
--- `update` leaves when it throws does not run at the teardown: a defect of
--- `browser-inline`'s teardown, #2616.
+-- 2026-11-23). Its transcript is that page's but for one difference: `Boom`,
+-- sent while the body runs, is queued behind it (browser-inline.md §6), so `Boom`'s
+-- `update` logs after the body's lines.
+--
+-- What the text below says of the body after `Boom`'s throw is
+-- `browser-tea`'s. On `browser-inline` `Boom`'s `update` runs only once the
+-- dispatch that sent it has ended (the body, or its turn for a body in a
+-- fiber), so the paths of #1153 and #1154 it names, `send` putting back
+-- the caller's slots and taking `update`'s finalisers off the caller's
+-- list, are not reached here. What this page pins on `browser-inline` is
+-- the teardown (#2616): `Boom`'s release runs once, at the teardown, with
+-- the context it was opened in.
 --
 -- A message's `update` has the program's log context, whoever sends it
 -- (boundary.md §9.8.16 (b), amended 2026-10-23; #818), and a defect stops

@@ -1,7 +1,5 @@
 -- A copy of `browser/tea/DefectReleaseSuspends` on `browser-inline` (browser-inline.md §4,
--- amended 2026-11-23). Its transcript is that page's but for one difference: the
--- teardown has no deadline, so the inner release is not cut at 1 000 ms, the outer one
--- does not run, and no warning is written, a defect of `browser-inline`'s teardown, #2616.
+-- amended 2026-11-23). Its transcript is that page's.
 --
 -- A release that waits during a defect's teardown is bounded by the
 -- deadline, 1 000 ms (boundary.md §9.8.14 (f), choice 3). Two bodies run
