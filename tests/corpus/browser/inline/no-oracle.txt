@@ -145,3 +145,10 @@ ViewLetEvent (log ^console\.log: sum: ): §7.4: its `view` writes these lines, i
 ViewLetHelper (log ^console\.log: s: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ViewLetMemo (log ^console\.log: sum: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ViewLetMemo (log ^console\.log: statement: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetSlotListDead (log ^console\.log: zs: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetSlotStatementDead (log ^console\.log: zs: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetSlotRecordLive (log ^console\.log: ys: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetSlotListLive (log ^console\.log: ys: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetSlotListLive (log ^console\.log: zs: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetSlotStatementLive (log ^console\.log: ys: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewLetSlotStatementLive (log ^console\.log: zs: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference

@@ -843,12 +843,19 @@ fn keptByLowering(arena: Allocator, session: *const Session, d: *const Driver, m
     // default): no answer is asked of it.
     if (!lowering.groups) return .{};
     const mi = m.int();
+    // The slots the compiler keeps for a lowering that asks for them
+    // (`programViewLetSlots`, interface 1.49): a lowering written against
+    // an older interface cannot (kernel §6.14, amended 2026-12-12).
+    const slots: []const u32 = if (mi < d.dispatch.len and lowering.targets.major == 1 and lowering.targets.minor >= 49)
+        try MarkupTree.viewLetSlots(arena, bir, &d.dispatch[mi], &session.interner)
+    else
+        &.{};
     // No shortcut by the dispatch table: a component's call has no row in
     // it, and a root made of one is a root all the same. The tree finds
     // the roots as the emitter does, from the `markup` instructions.
-    if (mi >= d.dispatch.len) return .{};
-    const vocabulary = mk.vocabulary orelse return .{};
-    if (vocabulary.int() >= d.interfaces.len) return .{};
+    if (mi >= d.dispatch.len) return .{ .kept_lets = slots };
+    const vocabulary = mk.vocabulary orelse return .{ .kept_lets = slots };
+    if (vocabulary.int() >= d.interfaces.len) return .{ .kept_lets = slots };
     const live = try arena.alloc(u32, bir.decls.len);
     for (live, 0..) |*x, i| x.* = @intCast(i);
     const built = try MarkupTree.build(arena, .{
@@ -861,12 +868,47 @@ fn keptByLowering(arena: Allocator, session: *const Session, d: *const Driver, m
         .interfaces = d.interfaces,
         .debug_module = if (session.graph.lookup(.core, InternPool.WellKnown.Debug.symbol())) |x| x.int() else null,
         .parameterised_templates = lowering.parameterised_templates,
-    }) orelse return .{};
+    }) orelse return .{ .kept_lets = slots };
+    // What the lowering keeps is asked of the tree the emitter builds, with
+    // the lowering's own reading of a markup `let` (`Lower`'s
+    // `named_markup_lets`, `markup_value_lets`): the `let`s it moves into a
+    // root, and their readers (`Tree.letReaders`), are those the lowering
+    // decides its memo nodes from (kernel §6.14, amended 2026-12-12).
+    const emitted = try MarkupTree.build(arena, .{
+        .bir = bir,
+        .module = mi,
+        .dispatch = &d.dispatch[mi],
+        .vocabulary = &d.interfaces[vocabulary.int()],
+        .interner = &session.interner,
+        .live = live,
+        .interfaces = d.interfaces,
+        .debug_module = if (session.graph.lookup(.core, InternPool.WellKnown.Debug.symbol())) |x| x.int() else null,
+        .parameterised_templates = lowering.parameterised_templates,
+        .named_markup_lets = lowering.no_markup_values != null,
+        .markup_value_lets = lowering.markup_values,
+    }) orelse return .{ .kept_lets = slots };
     return .{
-        .kept_lets = try MarkupTree.keptLets(arena, &built, bir, lowering),
+        .kept_lets = try mergeSorted(arena, try MarkupTree.keptLets(arena, &emitted, bir, lowering), slots),
         .handlers_at_event = try MarkupTree.handlersAtEvent(arena, &built, lowering),
         .holes_once = try MarkupTree.holesOnce(arena, &built, lowering),
     };
+}
+
+/// The ascending union of two ascending lists.
+fn mergeSorted(arena: Allocator, a: []const u32, b: []const u32) Allocator.Error![]const u32 {
+    if (b.len == 0) return a;
+    if (a.len == 0) return b;
+    const out = try arena.alloc(u32, a.len + b.len);
+    @memcpy(out[0..a.len], a);
+    @memcpy(out[a.len..], b);
+    std.mem.sort(u32, out, {}, std.sort.asc(u32));
+    var n: usize = 0;
+    for (out) |x| {
+        if (n != 0 and out[n - 1] == x) continue;
+        out[n] = x;
+        n += 1;
+    }
+    return out[0..n];
 }
 
 const markup_lowerings = @import("markup_lowerings").all;

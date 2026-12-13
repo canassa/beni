@@ -16188,6 +16188,17 @@ pub const Lowerer = struct {
             }
         }
         if (slots.items.len == 0) return false;
+        // The ownership checker reads each slot's `let` as kept from the
+        // superset `MarkupTree.viewLetSlots` names (kernel §6.14, amended
+        // 2026-12-12): every slot is one of them.
+        if (std.debug.runtime_safety) {
+            const kept = try MarkupTree.viewLetSlots(l.scratch, l.bir, l.in.dispatch, l.interner);
+            for (slots.items) |s| std.debug.assert(std.sort.binarySearch(u32, kept, s.def.int(), struct {
+                fn order(x: u32, y: u32) std.math.Order {
+                    return std.math.order(x, y);
+                }
+            }.order) != null);
+        }
         l.view_let_slots = slots.items;
         return true;
     }

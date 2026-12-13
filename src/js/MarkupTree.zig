@@ -332,6 +332,10 @@ pub fn build(arena: Allocator, input: Input) Allocator.Error!?Built {
             .read_sets = reads.read_sets,
             .every_render = reads.every_render,
             .value_paths = reads.value_paths,
+            .let_readers = reads.let_readers,
+            .let_reader_values = reads.let_reader_values,
+            .program_views = try b.programViews(),
+            .value_shapes = try b.valueShapes(),
         },
         .root_insts = b.root_insts.items,
         .node_tokens = b.node_tokens.items,
@@ -372,6 +376,133 @@ pub fn keptLets(arena: Allocator, built: *const Built, bir: *const Bir, lowering
     }
     std.mem.sort(u32, out.items, {}, std.sort.asc(u32));
     return out.items;
+}
+
+/// The `let_def` instructions whose values the compiler may keep in a slot
+/// of the mount for a lowering that asks for them (`Context.programViewLetSlots`,
+/// interface 1.49, `browser-inline.md` §8.2, amended 2026-12-11): computed
+/// once per pass and read by every other binding entry of the pass, each of
+/// which evaluates the `view`'s other `let`s again. A superset of
+/// `Lower.directViewLetSlots`' choice, which a safe build checks at each
+/// slot: every `let` that binds a value (no parameters, no lambda) at the top
+/// of the function written as the `view` field of a record literal that is
+/// the one argument of a call, or the body of a top-level value that is, the
+/// function a lambda or a top-level of the module, whose body past its `let`s
+/// is no markup written in place, and whose value may have an effect or holds
+/// markup (`mayKeepEffect`). Ascending. The ownership checker reads each as
+/// kept (kernel §5.3, §6.14).
+pub fn viewLetSlots(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch, interner: anytype) Allocator.Error![]const u32 {
+    var out: std.ArrayList(u32) = .empty;
+    for (try viewBodies(arena, bir, interner)) |body| {
+        var end = body;
+        while (bir.instTag(end) == .let) end = @fromBackingInt(@intCast(bir.instData(end).rhs));
+        if (bir.instTag(end) == .markup) continue;
+        var let_at = body;
+        while (bir.instTag(let_at) == .let) : (let_at = @fromBackingInt(@intCast(bir.instData(let_at).rhs))) {
+            for (bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(bir.instData(let_at).lhs))), Inst.Index)) |def| {
+                if (bir.instTag(def) != .let_def) continue;
+                const payload = bir.extraData(@fromBackingInt(@intCast(bir.instData(def).lhs)), Bir.LetDef);
+                const rhs: Inst.Index = @fromBackingInt(@intCast(bir.instData(def).rhs));
+                if (payload.params_end != payload.params_start or bir.instTag(rhs) == .lambda) continue;
+                if (try mayKeepEffect(arena, bir, dispatch, rhs)) try out.append(arena, def.int());
+            }
+        }
+    }
+    std.mem.sort(u32, out.items, {}, std.sort.asc(u32));
+    return out.items;
+}
+
+/// The `markup` instructions that may be the root of a program's `view`
+/// (`Lower.programShape`'s root, which `browser-inline` makes a page of and
+/// keeps memo nodes for): of each function `viewBodies` names, the markup
+/// its body is past its `let`s, a field's value of a record it is (a
+/// document's `body`), and the value of each of those `let`s that is
+/// markup (a `let` that names the root). Ascending, a superset.
+fn programViewMarkup(arena: Allocator, bir: *const Bir, interner: anytype) Allocator.Error![]const u32 {
+    var out: std.ArrayList(u32) = .empty;
+    for (try viewBodies(arena, bir, interner)) |body| {
+        var at = body;
+        while (bir.instTag(at) == .let) : (at = @fromBackingInt(@intCast(bir.instData(at).rhs))) {
+            for (bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(bir.instData(at).lhs))), Inst.Index)) |def| {
+                if (bir.instTag(def) != .let_def) continue;
+                const rhs: Inst.Index = @fromBackingInt(@intCast(bir.instData(def).rhs));
+                if (bir.instTag(rhs) == .markup) try out.append(arena, rhs.int());
+            }
+        }
+        switch (bir.instTag(at)) {
+            .markup => try out.append(arena, at.int()),
+            .record => for (bir.extraSlice(Bir.inlineRange(bir.instData(at)), Bir.Field)) |f| {
+                if (bir.instTag(f.value) == .markup) try out.append(arena, f.value.int());
+            },
+            else => {},
+        }
+    }
+    std.mem.sort(u32, out.items, {}, std.sort.asc(u32));
+    return out.items;
+}
+
+/// The bodies of the functions written as the `view` field of a record
+/// literal that is the one argument of a call, or the body of a top-level
+/// value of no parameters that is: a lambda's body, or a top-level
+/// function's of this module (past its lambda). A superset of the `view`s
+/// of the program calls `Lower` finds (`programCallOf`, `fieldFunction`),
+/// which ask nothing of the callee. Each once.
+fn viewBodies(arena: Allocator, bir: *const Bir, interner: anytype) Allocator.Error![]const Inst.Index {
+    var out: std.ArrayList(Inst.Index) = .empty;
+    var done = try std.DynamicBitSetUnmanaged.initEmpty(arena, bir.insts.len);
+    for (0..bir.insts.len) |i| {
+        const at: Inst.Index = @fromBackingInt(@intCast(i));
+        if (bir.instTag(at) != .call) continue;
+        const args = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(bir.instData(at).rhs))), Inst.Index);
+        if (args.len != 1) continue;
+        var record = args[0];
+        if (bir.instTag(record) == .top) {
+            const target = bir.instData(record).lhs;
+            if (target >= bir.decls.len) continue;
+            const d = bir.decls[target];
+            if (d.kind != .value or d.params != 0) continue;
+            record = d.body.unwrap() orelse continue;
+        }
+        if (bir.instTag(record) != .record) continue;
+        for (bir.extraSlice(Bir.inlineRange(bir.instData(record)), Bir.Field)) |field| {
+            if (!std.mem.eql(u8, interner.slice(bir.symbol(field.name)), "view")) continue;
+            var body: Inst.Index = switch (bir.instTag(field.value)) {
+                .lambda => @fromBackingInt(@intCast(bir.instData(field.value).rhs)),
+                .top => blk: {
+                    const target = bir.instData(field.value).lhs;
+                    if (target >= bir.decls.len) continue;
+                    break :blk bir.decls[target].body.unwrap() orelse continue;
+                },
+                else => continue,
+            };
+            if (bir.instTag(body) == .lambda) body = @fromBackingInt(@intCast(bir.instData(body).rhs));
+            if (done.isSet(body.int())) continue;
+            done.set(body.int());
+            try out.append(arena, body);
+        }
+    }
+    return out.items;
+}
+
+/// Whether evaluating `inst` may have an effect or holds markup: an
+/// instruction below it (lambdas' bodies included) that is markup, or a
+/// call, a method call or a type dispatch that the dispatch table says may
+/// be impure or suspend (`Lower.mayHaveEffect`'s test, read over more).
+fn mayKeepEffect(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch, inst: Inst.Index) Allocator.Error!bool {
+    var stack: std.ArrayList(Inst.Index) = .empty;
+    try stack.append(arena, inst);
+    while (stack.pop()) |i| {
+        switch (bir.instTag(i)) {
+            .markup => return true,
+            .call, .method_call, .type_dispatch => {
+                const site = dispatch.effectAt(i);
+                if (site.impure or site.own != .no) return true;
+            },
+            else => {},
+        }
+        try bir.operands(arena, i, &stack);
+    }
+    return false;
 }
 
 /// The instructions of the handlers that `lowering` reads where their event
@@ -1232,6 +1363,8 @@ const Builder = struct {
         root_decls: []const u32,
         groupable: []const bool,
         moved_lets: []const MovedLet,
+        let_readers: []const m.Range,
+        let_reader_values: []const m.Value.Index,
     };
 
     /// A `let` moved into a root: its local, its `let_def`, its expression
@@ -1452,6 +1585,7 @@ const Builder = struct {
                 return x.def < y.def;
             }
         }.lessThan);
+        const let_readers, const let_reader_values = try b.letReaders(moved, root_decls);
         const value_paths = try b.arena.alloc(u32, b.values.items.len);
         @memset(value_paths, 0);
         @memcpy(value_paths[0..paths_at.len], paths_at);
@@ -1466,7 +1600,129 @@ const Builder = struct {
             .root_decls = root_decls,
             .groupable = groupable,
             .moved_lets = moved_lets.items,
+            .let_readers = let_readers,
+            .let_reader_values = let_reader_values,
         };
+    }
+
+    /// Per value, what its expression holds (`Tree.value_shapes`): an
+    /// instruction's or a call's run, a `case` or a lambda in it, and for a
+    /// call, whether its callee is a top-level function of this module.
+    fn valueShapes(b: *Builder) Allocator.Error![]const m.ValueShape {
+        const tags = b.bir().insts.items(.tag);
+        const out = try b.arena.alloc(m.ValueShape, b.values.items.len);
+        for (out, b.values.items) |*x, v| {
+            x.* = .{};
+            const top: Inst.Index = switch (v) {
+                .inst => |i| i,
+                .call => |c| blk: {
+                    x.own_call = switch (b.values.items[c.callee]) {
+                        .callee => |ci| tags[ci.int()] == .top,
+                        else => true,
+                    };
+                    break :blk c.inst;
+                },
+                else => continue,
+            };
+            for (try b.runStart(top)..top.int() + 1) |i| switch (tags[i]) {
+                .case => x.branch = true,
+                .lambda => x.lambda = true,
+                else => {},
+            };
+        }
+        return out;
+    }
+
+    /// Per root, whether it may be the markup of a program's `view`
+    /// (`Tree.program_views`, `programViewMarkup`).
+    fn programViews(b: *Builder) Allocator.Error![]const bool {
+        const marks = try programViewMarkup(b.arena, b.bir(), b.in.interner);
+        const out = try b.arena.alloc(bool, b.roots.len);
+        for (out, 0..) |*x, ri| {
+            const inst = b.root_insts.items[ri];
+            x.* = inst != none and containsSorted(marks, inst);
+        }
+        return out;
+    }
+
+    /// Per value that is a root's moved `let` (`Root.lets`), the values of
+    /// the root (`Root.values`) that read it, directly or through a later
+    /// moved `let` (`Tree.letReaders`, interface 1.50), as ranges of the
+    /// second list. Every use of a moved `let` is in a value of its root or
+    /// in another moved `let`'s expression (`movedLets`), so these are all
+    /// of its readers: a `.local` in a value's run, or a value that
+    /// captures the local whole. A hole's call is not one: its arguments
+    /// are (`Value.call`). A value with no instruction of its own reads
+    /// every `let`, as `Lower.valueReadsLet` answers.
+    fn letReaders(b: *Builder, moved: []const []Moved, root_decls: []const u32) Allocator.Error!struct { []const m.Range, []const m.Value.Index } {
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        const ranges = try b.arena.alloc(m.Range, b.values.items.len);
+        @memset(ranges, .{ .start = 0, .len = 0 });
+        var out: std.ArrayList(m.Value.Index) = .empty;
+        for (b.roots, 0..) |root, ri| {
+            const mv = moved[ri];
+            if (mv.len == 0 or root_decls[ri] == none) continue;
+            std.debug.assert(root.lets.len == mv.len);
+            const d = bir_.decls[root_decls[ri]];
+            const n_locals = d.locals_end - d.locals_start;
+            const of_local = try b.arena.alloc(u32, n_locals);
+            @memset(of_local, none);
+            for (mv, 0..) |x, k| of_local[x.local] = @intCast(k);
+            const nv = root.values.len;
+            const sets = try b.arena.alloc(std.DynamicBitSetUnmanaged, mv.len);
+            for (sets) |*set| set.* = try .initEmpty(b.arena, nv);
+            for (0..nv) |vk| {
+                const top: Inst.Index = switch (b.values.items[root.values.start + vk]) {
+                    .inst => |x| x,
+                    // A call's arguments are values of their own, which
+                    // read what it reads; its callee reads nothing.
+                    .call => continue,
+                    // A value of no instruction of its own (a capture, a
+                    // path, a probe, entries, a constant, a callee) reads
+                    // every `let`, as `Lower`'s `valueReadsLet` answers for
+                    // it: a superset of what a lowering asks.
+                    .let_value => continue,
+                    else => {
+                        for (sets) |*set| set.set(vk);
+                        continue;
+                    },
+                };
+                for (try b.runStart(top)..top.int() + 1) |i| {
+                    if (tags[i] != .local) continue;
+                    const local = datas[i].lhs;
+                    if (local < n_locals and of_local[local] != none) sets[of_local[local]].set(vk);
+                }
+            }
+            // A `let` reads only earlier ones: from the last, each one's
+            // readers are final before an earlier one takes them.
+            const order = try b.arena.alloc(u32, mv.len);
+            for (order, 0..) |*o, k| o.* = @intCast(k);
+            std.mem.sort(u32, order, mv, struct {
+                fn lessThan(f: []const Moved, x: u32, y: u32) bool {
+                    return f[x].def < f[y].def;
+                }
+            }.lessThan);
+            var j = order.len;
+            while (j > 0) {
+                j -= 1;
+                const at = order[j];
+                for (try b.runStart(mv[at].inst)..mv[at].inst.int() + 1) |i| {
+                    if (tags[i] != .local) continue;
+                    const local = datas[i].lhs;
+                    if (local >= n_locals or of_local[local] == none or of_local[local] == at) continue;
+                    sets[of_local[local]].setUnion(sets[at]);
+                }
+            }
+            for (sets, 0..) |set, k| {
+                const start: u32 = @intCast(out.items.len);
+                var it = set.iterator(.{});
+                while (it.next()) |vk| try out.append(b.arena, @fromBackingInt(@intCast(root.values.start + vk)));
+                ranges[root.lets.start + k] = .{ .start = start, .len = @as(u32, @intCast(out.items.len)) - start };
+            }
+        }
+        return .{ ranges, out.items };
     }
 
     /// Replace each read through a moved `let`'s local by what that `let`
