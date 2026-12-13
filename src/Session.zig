@@ -257,6 +257,7 @@ pub const Options = struct {
     migrate_cons: bool = false,
     /// Convert accepted ASCII notation to Unicode while formatting.
     to_unicode: bool = false,
+    to_ascii: bool = false,
     /// Drop redundant unit else branches and the unit discards named by `--discards`.
     migrate_top: bool = false,
     /// `beni fmt --migrate-init` (hidden): write the `init = e` of every
@@ -1986,8 +1987,10 @@ fn formatPhase(session: *Session, worker: *Worker, file: SourceStore.Index) anye
             try worker.report(session, file, found.code, at, at, message.written());
             return;
         }
-    } else if (session.options.to_unicode) {
-        const problem = Format.toUnicode(worker.arena.allocator(), tree, session.artifacts.tokens(file), session.artifacts.comments(file), text, session.store.lineStarts(file), &out.writer) catch |err| switch (err) {
+    } else if (session.options.to_unicode or session.options.to_ascii) {
+        const convert: *const @TypeOf(Format.toUnicode) = if (session.options.to_ascii) &Format.toAscii else &Format.toUnicode;
+        const flag = if (session.options.to_ascii) "--to-ascii" else "--to-unicode";
+        const problem = convert(worker.arena.allocator(), tree, session.artifacts.tokens(file), session.artifacts.comments(file), text, session.store.lineStarts(file), &out.writer) catch |err| switch (err) {
             error.SyntaxErrors => {
                 out.deinit();
                 return;
@@ -2000,7 +2003,7 @@ fn formatPhase(session: *Session, worker: *Worker, file: SourceStore.Index) anye
             const at = diagnostic.position(session.store.lineStarts(file), text, found.start);
             var message: Io.Writer.Allocating = .init(gpa);
             defer message.deinit();
-            try message.writer.print("`beni fmt --to-unicode` left this file alone: the rewritten text does not parse ({t}). Convert it by hand.", .{found.code});
+            try message.writer.print("`beni fmt {s}` left this file alone: the rewritten text does not parse ({t}). Convert it by hand.", .{ flag, found.code });
             try worker.report(session, file, found.code, at, at, message.written());
             return;
         }
