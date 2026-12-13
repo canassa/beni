@@ -1792,6 +1792,42 @@ test "the v3 ownership check of captured field paths that are read first is line
     try s.finish("v3 on captured field paths", try s.eventRatio("C.beni", "C2.beni", 4_000, "ownership3_module", own));
 }
 
+// #2986: a cell nested `n` deep in one expression, `Ref.make (Ref.make (…
+// [ 1 ]))`, has a layout for each level, up to `n` entries `n` deep, and
+// each entry climbed the location trie: to each handle above it for the
+// entries in a cell's contents (`Frame.innerOf`), and to the root for the
+// entry of the signature that covers it (`Loc.Table.cover`), and each kept a
+// copy of its path (`Loc.Table.reps`). The work grew as n³ and more beside
+// the units the walk counted. Each layout climbs each location once now
+// (ownership-v3-kernel.md §8, *A layout's locations are climbed once*). Both
+// files end as a limit. Calibration (ReleaseFast, the `ownership3_module`
+// event of `check`, 600 deep): before, 9 378 ms nested (the whole check of
+// the record form took 54 s, #2986); after, 400 to 700 ms each, up to 900 ms
+// on a loaded machine. The bound is 2 000 ms.
+test "the v3 ownership check of a cell nested deep in one expression is not cubic in its depth" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("N.beni", try nestedCells(s.arena(), 600, false));
+    try s.w.write("R.beni", try nestedCells(s.arena(), 600, true));
+    try s.finish("v3 on a cell nested 600 deep", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "N.beni" }, "N.beni", "ownership3_module", 2_000));
+    try s.finish("v3 on a cell nested 600 deep, each level in a record", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "R.beni" }, "R.beni", "ownership3_module", 2_000));
+}
+
+/// `c = Ref.make (Ref.make (… [ 1 ]))`, `depth` cells deep in one
+/// expression, or with each cell's value a record, `Ref.make { a = …, k = i }`
+/// (`record`).
+fn nestedCells(arena: std.mem.Allocator, depth: usize, record: bool) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport Node exposing (Program)\nimport Ref exposing (Ref)\n\n\nsession : ⊤ → String\nsession ⊤ =\n    c = ");
+    for (0..depth) |_| try out.appendSlice(arena, if (record) "Ref.make { a = " else "Ref.make (");
+    try out.appendSlice(arena, "[ 1 ]");
+    for (0..depth) |i| {
+        if (record) try out.print(arena, ", k = {d} }}", .{i}) else try out.append(arena, ')');
+    }
+    try out.appendSlice(arena, "\n    \"x\"\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.printLines [ session ⊤ ]\n");
+    return out.toOwnedSlice(arena);
+}
+
 /// One function: an update of a local record, then `count` closures that
 /// each capture the written field, and their calls.
 fn capturedPaths(arena: std.mem.Allocator, count: usize) ![]const u8 {

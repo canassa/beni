@@ -896,8 +896,9 @@ cell_shared_all: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
 /// (`takeShares`, kernel §13 item 6).
 shared_log: std.ArrayList([4]u32) = .empty,
 /// Per layout, by its number: for each entry, whether it is in a cell's
-/// contents (`innerOf`), once made.
-cell_inner: std.ArrayList(?[]const bool) = .empty,
+/// contents (`innerOf`), and what `contentsAt` reads, once made
+/// (`cellTree`).
+cell_inner: std.ArrayList(?*CellTree) = .empty,
 /// At each return point (each `?`, and the end of the walk): each tracked
 /// parameter's value there, `(root, value)`, and the read of its cells'
 /// contents there, which `cellReads` keeps where the parameter is renewed.
@@ -10083,31 +10084,156 @@ fn freshSrc(f: *Frame, a: Atom) Error!Src {
 /// handle; empty when the layout has no handle. A handle in the deep level
 /// of a cycle names its contents by no label path apart from the cycle's
 /// other members: each other entry of its layout is read as its contents
-/// (the pessimistic side). Made once for each layout; each pair of a handle
-/// and an entry is work (kernel §8).
+/// (the pessimistic side). Made once for each layout (`cellTree`).
 fn innerOf(f: *Frame, layout: u32) Error![]const bool {
+    const t = try f.cellTree(layout);
+    // The first reading for the cells counts the trie's work, as the test of
+    // each pair of a handle and an entry counted when it ran here (#2986). A
+    // check that counts no work leaves it to the next reading, which a
+    // release build, with no such check, counts too (kernel §9).
+    if (!t.charged and f.m.loc.no_fill == 0) {
+        t.charged = true;
+        _ = f.charge(t.cost);
+    }
+    return t.inner;
+}
+
+/// What `innerOf` and `contentsAt` read of a layout with a handle, made
+/// once for each layout: the trie of the locations of its entries and of
+/// the locations above them, each visited once. For each entry, whether it
+/// is in a cell's contents (`inner`), whether its location is in the deep
+/// level of a cycle (`deep`), and the span of the trie below its location
+/// in a walk of the trie in order (`pre`, `end`): location `a` is `b` or
+/// above it exactly where `pre[a] <= pre[b] < end[a]`. Each location of the
+/// trie is a lookup of work, never more than each pair of a handle and an
+/// entry (`cost`), which `innerOf` counts once (kernel §8). Before, each
+/// pair of a handle and an entry climbed the trie from the entry
+/// (`Loc.Table.isPrefix`) and each handle read its labels from the root, so
+/// a cell nested `n` deep in one expression cost about n⁴ on the way to its
+/// layouts (#2986).
+const CellTree = struct {
+    inner: []const bool,
+    deep: []const bool = &.{},
+    pre: []const u32 = &.{},
+    end: []const u32 = &.{},
+    cost: u64 = 0,
+    charged: bool = false,
+};
+
+fn cellTree(f: *Frame, layout: u32) Error!*CellTree {
     if (layout < f.cell_inner.items.len) if (f.cell_inner.items[layout]) |x| return x;
     if (layout >= f.cell_inner.items.len) try f.cell_inner.appendNTimes(f.gpa, null, layout + 1 - f.cell_inner.items.len);
     const m = f.m;
     const es = m.loc.layoutEntries(layout);
-    const any = for (es) |e| {
-        if (e.kind == .cell) break true;
-    } else false;
-    if (!any) {
-        f.cell_inner.items[layout] = &.{};
-        return &.{};
+    const t = try f.gpa.create(CellTree);
+    t.* = .{ .inner = &.{} };
+    var handles_n: u64 = 0;
+    for (es) |e| handles_n += @intFromBool(e.kind == .cell);
+    if (handles_n == 0) {
+        f.cell_inner.items[layout] = t;
+        return t;
     }
-    const out = try f.gpa.alloc(bool, es.len);
-    @memset(out, false);
-    for (es, 0..) |h, hi| if (h.kind == .cell) {
-        _ = f.charge(es.len);
-        const deep = try f.deepLoc(h.loc);
-        for (es, 0..) |e, k| if (k != hi and (deep or m.loc.isPrefix(h.loc, e.loc))) {
-            out[k] = true;
-        };
+    // What only the making reads is freed here; the walk's arena keeps the
+    // four columns by entry.
+    const gpa = m.loc.gpa;
+    // The trie: each location of an entry and each above it, once.
+    const node_of = &m.loc.tree_marks;
+    try node_of.begin(gpa, m.loc.loc_parent.items.len);
+    var locs: std.ArrayList(u32) = .empty;
+    defer locs.deinit(gpa);
+    for (es) |e| {
+        var x = e.loc;
+        while (true) {
+            if (node_of.get(x) != null) break;
+            node_of.put(x, @intCast(locs.items.len));
+            try locs.append(gpa, x);
+            if (x == 0) break;
+            x = m.loc.loc_parent.items[x];
+        }
+    }
+    const nn = locs.items.len;
+    // Children lists, and the handles at each location.
+    const first = try gpa.alloc(u32, nn);
+    defer gpa.free(first);
+    const next = try gpa.alloc(u32, nn);
+    defer gpa.free(next);
+    const handles = try gpa.alloc(u32, nn);
+    defer gpa.free(handles);
+    @memset(first, none);
+    @memset(next, none);
+    @memset(handles, 0);
+    for (locs.items, 0..) |x, k| {
+        if (x == 0) continue;
+        const p = node_of.get(m.loc.loc_parent.items[x]).?;
+        next[k] = first[p];
+        first[p] = @intCast(k);
+    }
+    for (es) |e| if (e.kind == .cell) {
+        handles[node_of.get(e.loc).?] += 1;
     };
-    f.cell_inner.items[layout] = out;
-    return out;
+    // A walk of the trie in order from the root: each location's span, its
+    // depth in a cycle, and the handles at it or above it.
+    const pre = try gpa.alloc(u32, nn);
+    defer gpa.free(pre);
+    const end = try gpa.alloc(u32, nn);
+    defer gpa.free(end);
+    const deep = try gpa.alloc(bool, nn);
+    defer gpa.free(deep);
+    const above = try gpa.alloc(u32, nn);
+    defer gpa.free(above);
+    var stack: std.ArrayList(u32) = .empty;
+    defer stack.deinit(gpa);
+    const root = node_of.get(0).?;
+    var count: u32 = 0;
+    deep[root] = false;
+    above[root] = handles[root];
+    pre[root] = count;
+    count += 1;
+    try stack.append(gpa, root);
+    // `first` is each location's next child to visit from here on.
+    while (stack.items.len != 0) {
+        const k = stack.items[stack.items.len - 1];
+        const c = first[k];
+        if (c == none) {
+            end[k] = count;
+            _ = stack.pop();
+            continue;
+        }
+        first[k] = next[c];
+        const l: Loc.Label = @bitCast(m.loc.loc_label.items[locs.items[c]]);
+        deep[c] = deep[k] or l.cyc;
+        above[c] = above[k] + handles[c];
+        pre[c] = count;
+        count += 1;
+        try stack.append(gpa, c);
+    }
+    // Per entry: its location's span and depth, and whether a handle of
+    // another entry is at its location or above it, or is deep.
+    const e_pre = try f.gpa.alloc(u32, es.len);
+    const e_end = try f.gpa.alloc(u32, es.len);
+    const e_deep = try f.gpa.alloc(bool, es.len);
+    const inner = try f.gpa.alloc(bool, es.len);
+    var deep_handles: u32 = 0;
+    var deep_at: usize = 0;
+    for (es, 0..) |e, k| {
+        const x = node_of.get(e.loc).?;
+        e_pre[k] = pre[x];
+        e_end[k] = end[x];
+        e_deep[k] = deep[x];
+        const own: u32 = @intFromBool(e.kind == .cell);
+        inner[k] = above[x] - own != 0;
+        if (e.kind == .cell and deep[x]) {
+            deep_handles += 1;
+            deep_at = k;
+        }
+    }
+    // A deep handle holds each other entry of the layout.
+    if (deep_handles != 0) for (inner, 0..) |*x, k| {
+        if (deep_handles > 1 or k != deep_at) x.* = true;
+    };
+    t.* = .{ .inner = inner, .deep = e_deep, .pre = e_pre, .end = e_end, .cost = @min(es.len + nn * Loc.lookup_units, handles_n * es.len) };
+    f.cell_inner.items[layout] = t;
+    return t;
 }
 
 /// Whether atom `a` of a capture root is in the contents of a cell the
@@ -10236,22 +10362,14 @@ fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize) Err
     held.shrinkRetainingCapacity(keep);
 }
 
-/// Whether the location `loc` is in the deep level of a cycle.
-fn deepLoc(f: *Frame, loc: u32) Error!bool {
-    var ls: std.ArrayList(u64) = .empty;
-    defer ls.deinit(f.gpa);
-    try f.m.loc.labels(loc, &ls, f.gpa);
-    for (ls.items) |w| if (@as(Loc.Label, @bitCast(w)).cyc) return true;
-    return false;
-}
-
 /// The entries of `layout` in the contents of the handle at entry `h`.
 fn contentsAt(f: *Frame, layout: u32, h: u32, out: *std.ArrayList(u32)) Error!void {
     const m = f.m;
     const es = m.loc.layoutEntries(layout);
-    const deep = try f.deepLoc(es[h].loc);
+    const t = try f.cellTree(layout);
+    const deep = t.deep[h];
     _ = f.charge(es.len);
-    for (es, 0..) |e, k| if (k != h and (deep or m.loc.isPrefix(es[h].loc, e.loc))) try out.append(f.gpa, @intCast(k));
+    for (0..es.len) |k| if (k != h and (deep or (t.pre[h] <= t.pre[k] and t.pre[k] < t.end[h]))) try out.append(f.gpa, @intCast(k));
 }
 
 /// The tracked root that root `root` is a version of, or itself.
