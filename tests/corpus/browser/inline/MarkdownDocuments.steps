@@ -1,0 +1,8 @@
+# Each document replaces the one before; typing parses nothing.
+click #next
+input #draft "a"
+click #next
+click #next
+click #next
+input #draft "ab"
+click #next

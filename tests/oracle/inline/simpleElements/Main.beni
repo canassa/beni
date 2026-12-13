@@ -1,0 +1,42 @@
+-- dom-expressions' `simpleElements` client fixture, in beni.
+-- On `browser-inline` (`tests/oracle/inline/`), left out: `template` and
+-- `template5`, a hole in a `<style>`, a limit of the compiler (#2934).
+import Html exposing (Html)
+
+
+pub template2 : Html msg
+template2 =
+    <div>
+        <span>
+            <a></a>
+        </span>
+        <span />
+    </div>
+
+
+pub template3 : Html msg
+template3 =
+    <div>
+        <div>
+            <table>
+                <tbody></tbody>
+            </table>
+        </div>
+        <div></div>
+    </div>
+
+
+pub template4 : Html msg
+template4 =
+    <div>
+        <div>
+            <footer>
+                <div />
+            </footer>
+        </div>
+        <div>
+            <button>
+                <span>{0}</span>
+            </button>
+        </div>
+    </div>

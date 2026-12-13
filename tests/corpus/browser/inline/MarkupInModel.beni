@@ -1,0 +1,32 @@
+-- Markup held in the model, shown by the `view` through a field read
+-- (browser-inline.md §8.2, amended 2026-12-10, #2870, the owner's decision):
+-- it was `build/bad/inline/MarkupInModel`, a class-3 refusal, and is a value
+-- hole like any other. `Swap` stores other markup in the field, and the
+-- hole shows it: its write set names `header`.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Swap
+
+
+type alias Model =
+    header : Html Msg
+
+
+view : Model → Html Msg
+view model = <div>{model.header}<button id="swap" onClick={Swap}>swap</button></div>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox
+            { init = λ⊤ → { header = <h1>Hello</h1> }
+            , update = λSwap m → { m | header = <h2>Swapped</h2> }
+            , view = view
+            }
+        )
+        "root"

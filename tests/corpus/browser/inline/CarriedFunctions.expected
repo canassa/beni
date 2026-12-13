@@ -1,0 +1,95 @@
+-- load
+console.log: other: 0
+<body>
+  <main>
+    <button id="count">"count"</button>
+    <button id="label">"label"</button>
+    <button id="reset">"reset"</button>
+    <button id="same">"same"</button>
+    <button id="bump">"bump"</button>
+    <p id="count-value">"0"</p>
+    <p id="label-value"></p>
+    <p id="other-value">"0"</p>
+  </main>
+</body>
+-- click #count
+<body>
+  <main>
+    <button id="count">"count"</button>
+    <button id="label">"label"</button>
+    <button id="reset">"reset"</button>
+    <button id="same">"same"</button>
+    <button id="bump">"bump"</button>
+    <p id="count-value">"1"</p>
+    <p id="label-value"></p>
+    <p id="other-value">"0"</p>
+  </main>
+</body>
+-- click #label
+<body>
+  <main>
+    <button id="count">"count"</button>
+    <button id="label">"label"</button>
+    <button id="reset">"reset"</button>
+    <button id="same">"same"</button>
+    <button id="bump">"bump"</button>
+    <p id="count-value">"1"</p>
+    <p id="label-value">"step 11"</p>
+    <p id="other-value">"0"</p>
+  </main>
+</body>
+-- click #count
+<body>
+  <main>
+    <button id="count">"count"</button>
+    <button id="label">"label"</button>
+    <button id="reset">"reset"</button>
+    <button id="same">"same"</button>
+    <button id="bump">"bump"</button>
+    <p id="count-value">"2"</p>
+    <p id="label-value">"step 11"</p>
+    <p id="other-value">"0"</p>
+  </main>
+</body>
+-- click #label
+<body>
+  <main>
+    <button id="count">"count"</button>
+    <button id="label">"label"</button>
+    <button id="reset">"reset"</button>
+    <button id="same">"same"</button>
+    <button id="bump">"bump"</button>
+    <p id="count-value">"2"</p>
+    <p id="label-value">"step 12"</p>
+    <p id="other-value">"0"</p>
+  </main>
+</body>
+-- click #same
+(the DOM did not change)
+-- click #bump
+console.log: other: 1
+<body>
+  <main>
+    <button id="count">"count"</button>
+    <button id="label">"label"</button>
+    <button id="reset">"reset"</button>
+    <button id="same">"same"</button>
+    <button id="bump">"bump"</button>
+    <p id="count-value">"2"</p>
+    <p id="label-value">"step 12"</p>
+    <p id="other-value">"1"</p>
+  </main>
+</body>
+-- click #reset
+<body>
+  <main>
+    <button id="count">"count"</button>
+    <button id="label">"label"</button>
+    <button id="reset">"reset"</button>
+    <button id="same">"same"</button>
+    <button id="bump">"bump"</button>
+    <p id="count-value">"0"</p>
+    <p id="label-value">"reset"</p>
+    <p id="other-value">"1"</p>
+  </main>
+</body>

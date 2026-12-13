@@ -1,0 +1,52 @@
+-- A `let` of markup that code reads (browser-inline.md §8.2, amended 2026-12-11, *A markup
+-- `let` that code reads*): `badge` is put in a list that a local function returns, and in a
+-- list of its own, so it holds a markup value, evaluated once where it stands, and each place
+-- that shows it makes its own instance. Bike Wars' `translucentRect` in `Game.svgView` is this
+-- shape. Its button's event goes through the dispatcher; the overlay chooses its list at run
+-- time, so a toggle replaces the instances past the first and keeps the first, of the same kind.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+    | Toggle
+
+
+type alias Model =
+    n : Int
+    over : Bool
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | n = model.n + 1 }
+
+        Toggle →
+            { model | over = not model.over }
+
+
+shapes : Model → List (Html Msg)
+shapes model =
+    badge = <button class="badge" onClick={Inc}>{String.fromInt model.n}</button>
+    overlay label = [ badge, <i>{String.fromInt label}</i> ]
+    tail =
+        if model.over then
+            overlay model.n
+        else
+            []
+    [ <p>count</p> ] ++ tail ++ [ badge ]
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="toggle" onClick={Toggle}>toggle</button>
+        <div id="shapes">{shapes model}</div>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, over = False }, update = update, view = view }

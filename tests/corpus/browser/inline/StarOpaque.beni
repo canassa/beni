@@ -1,0 +1,45 @@
+-- `build/bad/inline/StarOpaque` builds since slice A11 (plans/966-port.md §3):
+-- `Run f` applies the function its message carries to the model, and the
+-- write-set pass follows it to the one function the program puts there
+-- (write-sets.md §4.2, amended 2026-12-11), so the key is exact. That
+-- function copies the model with `Record.copy`, a new record each of whose
+-- fields is written, so the label's hole runs at each click and its
+-- `Debug.log` logs, where `browser-tea` skips a value that is `===` the
+-- last one (CLAUDE.md rule 8). It was the class-4 refusal of a `*` key of
+-- lost precision at `f model`; a function a parameter holds stays that
+-- refusal (`build/bad/inline/StarParameter`). Checked against
+-- `browser-tea`'s transcript of the same source: the same but for those
+-- log lines.
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    count : Int
+    label : String
+
+
+type Msg
+    = Run (Model → Model)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Run f →
+            f model
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <output id="count">{model.count}</output>
+        <p id="label">{Debug.log "label" model.label}</p>
+        <button data-role="run" onClick={Run λm → { Record.copy m | count = m.count + 1 }}>
+            +1
+        </button>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { count = 0, label = "start" }, update = update, view = view }

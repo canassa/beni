@@ -23,10 +23,10 @@ import Tea
 withFeature : String, (Device → List String) → List String
 withFeature fault run =
     GpuHost.inject ("more-features," ++ fault)
-    adapter = must (Gpu.requestAdapter Types.adapterOptions)
+    adapter = must (Gpu.requestAdapter (Types.adapterOptions ⊤))
 
     descriptor =
-        { (Types.deviceDescriptor)
+        { (Types.deviceDescriptor ⊤)
             | requiredFeatures = Types.Value [ Types.FeatureDepth32floatStencil8 ]
         }
     case Gpu.Adapter.requestDevice adapter descriptor of
@@ -77,7 +77,8 @@ view ⊤ = withFeature "view-type-error" λd →
                     (Flags.texture [ Flags.RenderAttachment ])
                 )
             )
-    descriptor = { (Types.textureViewDescriptor) | format = Types.Value Types.Depth32floatStencil8 }
+    descriptor =
+        { (Types.textureViewDescriptor ⊤) | format = Types.Value Types.Depth32floatStencil8 }
     [ "view: " ++ GpuShow.checked (Gpu.Texture.createView texture descriptor) λ_ → "made" ]
 
 

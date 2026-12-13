@@ -1,0 +1,22 @@
+-- The fixture's `trailingComponentAndSlot`, written as a program's `view`:
+-- a component in markup held as a value is a limit of `browser-inline`
+-- (`docs/design/browser-inline.md` §8.2, *A markup value at run time*, what
+-- stays refused), and a `view` writes it in place.
+import Comp
+import Html exposing (Html)
+import Tea
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { b = Html.text "b" }
+        , update = λ_ m → m
+        , view =
+            λs →
+                <div>
+                    <span>static</span>
+                    <Comp />
+                    {s.b}
+                </div>
+        }

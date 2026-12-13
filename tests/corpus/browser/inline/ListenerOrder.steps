@@ -1,0 +1,15 @@
+# 1. The render that subscribes pushes `#/early` after it renders: nobody
+#    has added the listener yet, so no change is heard.
+click #follow
+location
+# 2. The change lands first: a push announces itself inside its dispatch.
+click #order
+hash "#/later"
+click #unfollow
+listeners window popstate
+# 3. On adds the listener, and off removes it at once.
+click #on
+listeners window popstate
+click #off
+listeners window popstate
+hash "#/unheard"

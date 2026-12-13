@@ -56,8 +56,8 @@ clearAndCopy t v out enc =
 paint : Buffer, Frame → Result Error.Error ⊤
 paint out frame =
     t = Frame.getCurrentTexture frame?
-    v = Batch.createView (Frame.batch frame) t Types.textureViewDescriptor?
-    encoded = Frame.encode frame Types.commandEncoderDescriptor (clearAndCopy t v out _)?
+    v = Batch.createView (Frame.batch frame) t (Types.textureViewDescriptor ⊤)?
+    encoded = Frame.encode frame (Types.commandEncoderDescriptor ⊤) (clearAndCopy t v out _)?
     _ = Frame.submitCommands frame [ encoded.commands ]?
     Ok ⊤
 

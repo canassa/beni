@@ -24,6 +24,19 @@ platform's lowering or runtime: [`browser-reference.md`](browser-reference.md). 
 slice that teaches this lowering a construct teaches the reference too, or lists the pages that
 hold it (§9 there).
 
+*Amended 2026-12-11 (#2795, slice A10 of `plans/966-port.md`).* "Where its constructor is called"
+holds in a function too, a platform's helper among them: `tests/platforms/gpu`'s
+`GpuPage.program scenarios = Tea.element { … }` is compiled in `GpuPage`, and the function's
+parameters are values its mount and handlers capture, as any closure's. A function whose parameter
+holds a callback that may suspend has two bodies (`transparent-effects-proposal.md` §16.2), and a
+program whose caller may suspend keeps only the suspendable one; its constructor's call there is
+the program's site exactly as in the direct body. Before, the lowering looked for constructor calls
+in direct bodies alone: the suspendable body called `Tea.element` as a function, which the build
+had eliminated, and stopped with an internal error (108 of the 135 `browser/gpu/` pages); and a
+`view` named through its suspendable body was never written. A scan for what a body holds now reads
+every declaration either of whose bodies survived, and a declaration the program hook consumed that
+code names through its suspendable body is written, as one named through its direct body was.
+
 | Module | What a program may use |
 |---|---|
 | `Browser` | `Program`, `mountAt` |
@@ -154,6 +167,35 @@ the set reads ρ (`Program.Subscriptions.model`), the lowering compiles `subscri
   A `Tea.application` whose set depends on the model is refused, class 1: its set also holds the
   navigation subscriptions `onUrlRequest` and `onUrlChange` (§10.3), which only the pass adds to a
   fixed set, and `Browser.Navigation` imports the runtime, so the runtime cannot add them.
+
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): a fixed set whose values no key
+chosen when the program is built can take is made where the page runs.* The rule above that keeps
+two refusals of §5 for a fixed set is narrowed. A set that does not read the model and that the
+pass answers as one of these two is compiled as a set that depends on the model is, with the same
+meaning (`Emit.runtimeSet`): `subscriptions` is compiled as code, its field is not cut, and every
+value goes through the dispatcher as the message its tagger makes of it.
+
+- **A tagger whose key the pass decides only from the value** (`Subscriptions.limit`): it wraps
+  the value in a constructor of its own (`λv → Pushed (Box v)`), or tags it with a constructor
+  of more than one field (`Heard "alpha" _`, `Http.track "boot" (Progressed "boot" _)`). The
+  tagger is the program's own code, applied to the value at run time; no handler is chosen when
+  the program is built, so §3's rules for a tagger (one key, one field) do not apply.
+- **A set the pass cannot read** as `Sub.on` declarations of constant keys
+  (`Subscriptions.unknown`): a key that is not a constant (`WebSocket.listen "/a" [] A`, whose key
+  holds a list), or a set the pass's caps cut. The set is the value `subscriptions` gives, made at
+  run time, whatever its shape.
+
+The set is made at the mount, after the first pass, and again only by a key whose writes conflict
+with what `subscriptions` reads (`programSettles`): a set that reads nothing of the model is never
+made again, and its listeners and fibers live until the page stops; a set whose reads the pass
+could not anchor reads the model, and every key makes it again. The difference from a fixed
+set is the run-time set's (above): a listener is added in a microtask, not at the mount. A page
+pays the diff only when it has such a set; every page that built before builds to the same bytes.
+What stays refused: a tagger that gives no constructor of the program's message (§5, class 3,
+`TaggerChooses/`), and either shape in a `Tea.application`, whose set the pass alone gives its
+navigation subscriptions (§10.3): its class-4 texts are unchanged. `build/bad/inline/TaggerNoKey/`
+builds and is withdrawn into the page `browser/inline/TaggerWraps`. Pages copied from
+`browser/tea/` with their transcripts: `HttpTrackInit`, `TypedKeys`, `WebSocketEquality`.
 
 ## 4. Commands
 
@@ -380,6 +422,8 @@ remain in force. `raw`, style attributes carrying `styles`, and actual
 no grammar, vocabulary, runtime escape or alternative class semantics.
 *Amended 2026-12-10 (#2789):* the SVG and MathML refusal is lifted (§8.2, *SVG and MathML*); a
 scalar `class` on an SVG element is the same `setAttribute` binding, never `className`.
+*Amended 2026-12-11 (#2793):* `raw` compiles (§8.2, *raw HTML*), and so do templates under
+Trusted Types (§8.2, *templates under Trusted Types*).
 
 ## 6. The release ledger (`plans/direct-rewrite.md` §8, as the owner decided for S0)
 
@@ -437,6 +481,16 @@ and the **view pieces** of a markup root another module's program uses, its HTML
 `<Module>$<declaration>$$bind$<n>$<k>` and its event wiring `<Module>$<declaration>$$on$<n>`
 (§8.4, amended 2026-10-18). The program site knows an arm piece by its name and parameters and a view piece by the
 facts `programPiece` gives (§8.4), never by its body.
+
+*Amended 2026-12-10 (#2682, #2792):* a piece reaches the suspendable bodies its code may take
+too. A site in the piece that takes a callee's suspendable body (its `name$s`, `transparent-effects-proposal.md`
+§16) writes that body's name, which the piece's instructions do not hold, and so does evidence handed
+at a site that takes one; the piece's targets (`Reach.liftTargets`) now hold both bodies of each
+such callee, and core's `Task.andThen` and `isWaiting` when a site in it may suspend, whichever
+form the piece is written in. Before, `browser/tea/SendStatements` — a `Sub.listen` start whose
+`Task.scope λ_ → …` suspends — stopped with an internal error, a reference to `Task.scope`'s
+body that the build had eliminated; it builds now, and is copied to `browser/inline/`. An edge too
+many costs a page bytes, never a program.
 
 **Rejected: writing the other module's code at the program site** (option 1). It specialises code
 per program instance, the first platform's cause 3 (`plans/direct-rewrite.md` §1), and it makes a
@@ -639,10 +693,59 @@ beni over `Js` in `Inline.beni`:
     value it last wrote, skips the longhand and loses it. Both are pinned with the difference
     listed (`browser/inline/ClassListEagerArm`, `StyleShorthand`). A class name in the string
     form is escaped as a baked one is.
-  Raw HTML stays a limit of the compiler. Pages: `browser/inline/ClassList`, `StyleList`,
+  Raw HTML stays a limit of the compiler (*amended 2026-12-11:* it compiles, *raw HTML* at the
+  end of this section). Pages: `browser/inline/ClassList`, `StyleList`,
   `AttributeNoProperty`, `ListsInRows`, each also built on `browser-tea` as its oracle;
   `emit/release/inline/ListsInPlace`. The vocabulary of `html` declares no attribute of a
   `Float`, so that branch of an attribute that is no property is reached by no page.
+  *Amended 2026-12-11 (#2791, slice A6 of `plans/966-port.md`): a class or style list held as a
+  value, and the untyped escape.* Three shapes that were limits of the compiler compile:
+  - **A class list held as a value** — `class={model.classes}`, `class={classesOf model.on}`, a
+    list a function computes — and a list written in place whose names the split cannot take
+    (an empty name, a name an earlier entry has, a class name holding whitespace) are one
+    binding of the whole list, the runtime's `classes(E[n], list)`, in the attribute's group (the
+    write-set pass's one hole), at the page's level, in a `For`'s row, an arm and a block alike.
+    It makes the element hold **exactly** the classes the list names (`language.md` §11.19): the
+    names of every entry whose flag is `True`, a name holding HTML's whitespace being several and
+    a name listed twice present when any of its entries is `True`. It compares with the DOM and
+    with nothing else, as `toggle` does: each class on the node that the list does not name is
+    removed, then each name the list holds that the node lacks is added, in list order, so a class
+    that turns on is appended, as `browser`'s runtime appends it. It keeps no record of an earlier
+    list: the `class` attribute of such an element is the list's alone, and a list the program
+    edited in place is read only while the binding runs (rule 8; `boundary.md` §9.4.8).
+  - **A style list held as a value**, and one written in place whose names are empty or repeat,
+    is one binding of the whole list, the runtime's `styles(E[n], list)`, placed as `classes`
+    is. Each property takes its last value in the list, an empty value removing it; it is written
+    with `setProperty` when the value the node reads back differs, as `style` writes one. A
+    property the node shows cannot say which list set it — `margin` shows as its four longhands —
+    so the binding keeps, on the node, the names the list it wrote last held (`$y`, a plain array
+    the runtime made, never the program's list), and a name only that one held is removed
+    first. Both bindings read the list with the runtime's list protocol, so a pattern's `rest`
+    view is read as its array is (`backend.md` §4). *Corrected the same day (the review of
+    #2791):* an empty value is `removeProperty` at every write, for `styles` and for an
+    entry's `style` alike, with no compare: a shorthand of which only some longhands are still
+    set reads back `""` in every DOM, so the compare would keep those longhands
+    (`margin-left` gone, `margin` then `""`).
+  - **The untyped escape** (`language.md` §11.5, `"hx-get"={url}`) is an attribute with no
+    vocabulary row: a constant one is in the markup, one `init` bakes too, and one whose value
+    changes is the `setAttribute` binding of an attribute that is no DOM property, above. A
+    prefixed name (`"xlink:href"`) on an HTML element is written by that qualified name with
+    `setAttribute`, in no namespace, which is the attribute the HTML parser makes of the same
+    constant name — the runtime's `prefixed`, which compares with the attribute of that
+    qualified name in the node's attribute list (happy-dom's `getAttribute` answers a stale value
+    for a prefixed name once a script set it; the DOM Standard and Chrome answer the attribute's
+    value, and the list is right in both); on an SVG or MathML element the prefix's namespace is used, as for a
+    vocabulary attribute (*SVG and MathML*). `browser`'s runtime gives a changing prefixed one
+    its namespace (`attrNS`) on an HTML element too; the transcripts do not show the namespace.
+    Its URL and `on…` rules are the checker's and §10.5's, unchanged.
+  What stays a limit of the compiler, class 1 at the element: a class or style list held as a
+  value on a page that prerenders (the string form would have to give the list's classes and the
+  CSS parser's serialisation; `build/bad/prerender/ClassListValue/`, `StyleListValue/`, beside `StyleList/`), and a
+  `Bool` or `Maybe String` escape whose value changes (`AttributeChanges/`'s row).
+  `ClassListValue/`, `StyleListValue/` and `ClassListNames/` build and are withdrawn into the
+  page `browser/inline/ListsHeldAsValues`, built on `browser-tea` too with the same transcript;
+  the ported pages are `ClassStyle`, `Holes`, `HolesDom`, `HolesInPlaceTea`, `HolesInPlaceDom`,
+  `VerifyAttributeOrder` and `VerifyQuiet` (ledger: `tests/corpus/browser/ported.txt`).
 - **An eager `when`** (the owner's D-b) is an `html` hole whose value is an `if` — a `case` of two
   arms — one arm of which is one element written in place and the other `<></>`, and whose markup
   arm reads no variable the branch binds (`Program.Arm.eager`): the arm's element is in the markup
@@ -780,6 +883,37 @@ beni over `Js` in `Inline.beni`:
     values. On `browser-tea`, which renders the whole `view` per message, a `let` with a
     `Debug.log` logs at every render; here it logs when what it reads is written, a difference of
     when, not of what (`browser/inline/ArmLetOnce`, `LetInMarkup`).
+    *Amended 2026-12-11 (#2884, slice A11 of `plans/966-port.md`): a `let` of a branch's `view`
+    whose effect is `Debug`'s is computed once per pass.* Every entry that enters such a `view`
+    binds its `let`s — the region's entry, the statements' entry — so a `let` that may have an
+    effect would run once per entry in a pass, more often than `browser-tea`'s once per render,
+    which `language.md` §11.11 (*amended 2026-10-04*) does not allow: a `Debug` line may print fewer
+    times or in another order, never more. It was refused, `Debug.log` included
+    (`browser/dom/LetInMarkup`). Now a `let` of such a `view` that binds a value — no parameters,
+    no lambda — and may have an effect of `Debug`'s alone is computed in **one entry of its own**
+    (`Function.view_lets`), placed before every other entry, whose read sets are the union of
+    every entry's that enters the `view`: it evaluates the `view`'s `let`s in the order they are
+    written and writes each such `let` into a slot of the mount (`programViewLetSlots`,
+    `programViewLetsEnter`, interface 1.45), and every other entry binds that `let` to its slot
+    and evaluates none of it (its pure `let`s are still evaluated where they are read, as before).
+    A `let` an arm's markup root takes (`markupMovedLet`) is not one of them: it is evaluated with
+    that arm's values, in the region's entry alone.
+    So each such `let` runs at the mount and at most once in a pass, and only in a pass that runs
+    some entry that reads the `view` — never more often than `browser-tea`'s render, which
+    evaluates it at every message. The entry is made only for a page that has such a `let`; every
+    other page is written as before, byte for byte. What stays refused, class 1, at the `let`: a
+    `let` that may have an effect other than `Debug`'s, and a pattern (`( a, b ) = …`) that may
+    have any effect, which was evaluated in every entry unrefused before and is now refused, with
+    one class-1 text for both (`build/bad/inline/BranchViewLetEffect`); and, at the `view`, such a `let`
+    beside another module's markup at the mount, whose factory enters the `view` before the first
+    pass. A `view` whose markup is computed when the page runs (*A markup value at run time*:
+    a branch with an arm computed at run time) has one entry that enters it and gets no slot; a
+    statement there would be a second entry, and is refused, class 1, at the `view`
+    (`build/bad/inline/ValueViewStatement`; it crashed the compiler before, with pure `let`s too).
+    Pages: `browser/dom/LetInMarkup`, moved as `browser/inline/LetInMarkupDom` with
+    `browser`'s transcript, unchanged; `browser/inline/BranchViewLetOnce`, a
+    `Debug.log` `let` read by a statement and by the branch, checked against `browser-tea`'s
+    transcript of the same source, whose extra lines are the renders that write nothing it reads.
   - **What stays refused** (class 1, at the hole or the `view`): a branch whose choice of arm may
     have an effect (`Branch.selector_effect`, version 1.31), which `browser-tea` evaluates at
     every render and the region at a pass of its read set; an arm that is any other markup value
@@ -795,6 +929,28 @@ beni over `Js` in `Inline.beni`:
     *Amended 2026-11-23 (#2498):* a view helper whose body is the branch is not a region inside
     a helper's markup: the helper has no markup around the branch, and the region stands at the
     hole that calls it (§8.4, *A view helper whose body is a branch*).
+    *Amended 2026-12-10 (#2681, the owner's decision of 2026-12-03; #2792): a branch whose
+    choice may have an effect is compiled.* The first row of *What stays refused* is withdrawn,
+    for a region of the page, a branch at the top of a `For`'s row and a branch inside a unit.
+    A branch whose arms would be eager `when`s (D-b) and whose choice has an effect other than
+    `Debug`'s is a region too: each `when` evaluates the choice again, so two `when`s would draw
+    twice and could show both arms.
+    The choice is evaluated once per message, in the group every handler passes: a value that
+    may have an effect other than `Debug`'s reads the host input ω (`write-sets.md`,
+    *Host-dependent parameter values, 2026-10-15*), which every dispatch conflicts with, so the
+    region's entry — or the `For`'s write, whose units choose their arms in `set` — is in every
+    key's pass, as a hole value that may have an effect already is
+    (`browser/inline/EveryRenderNested`, `GroupedReads`). Each pass evaluates the choice once, as
+    `browser-tea`'s render does, and `armShown` (`rowArm` in a unit) makes an arm again only when
+    the number it is handed is not the one shown; a choice that keeps its arm writes the arm in
+    place. `language.md` §11.11 and §6 stay as written: every message draws, and no draw is
+    memoised. A choice whose only effect is `Debug`'s reads no ω and is evaluated when what it
+    reads is written, a difference of when (above). `build/bad/inline/RegionSelectorEffect/`, such
+    a choice, builds and is withdrawn into the page `browser/inline/RegionChoiceLog`;
+    `Branch.selector_effect` is still given (interface 1.31) and no longer read. Pages:
+    `browser/inline/BranchOnce`, copied from `browser/tea/` with its transcript but for form, and
+    `BranchChoiceEffect` (the three places, a message that writes nothing the branches read, one
+    draw logged per branch and message).
 - **A `Show`** (*amended 2026-11-23, #2636, #966*; `language.md` §11.18). A `Show` among the
   children of an element of the `view`'s own markup is a branch region of two arms — the
   fallback, and the body with `v` bound — that also remounts the body when its key changes.
@@ -1042,6 +1198,18 @@ beni over `Js` in `Inline.beni`:
     `view` that computes its markup on a page that prerenders. A read of a `let` or a parameter
     that names a root, by code, stays refused as above (*A markup value*). Whether the class-3 rule stays is
     the owner's (#2870); a throw in a later binding leaves a value hole written, as a region (#2868).
+    *Amended 2026-12-10 (#2870, the owner's decision of 2026-12-10): markup in the model is a
+    value.* The class-3 rule above is withdrawn: it protects no guarantee (CLAUDE.md rule 7), and
+    markup that reaches the model works at run time as any other markup value does. A hole of the
+    `view`'s own markup whose value is the model or a path through it (`{model.header}`), and a
+    `view` whose body is one, are value holes like any other: written when the key's writes name
+    the path they read, never on an identity check (rule 8). `programModelValue` and
+    `programViewModel` (interface 1.43) are still given and no longer read. §8.7's row and the
+    plan's "markup in the model stays class 3" go with it. `build/bad/inline/MarkupInModel/`
+    builds and is withdrawn into the page `browser/inline/MarkupInModel`;
+    `browser/tea/TemplateMixedValue` and `TemplateRootValue` move with their transcripts but for
+    form, and `TemplateValue` now stops at a `*` key of lost precision, a function its message
+    carries applied to the model (§8.7, class 4; #2886).
   - **A `Bool` hole** is a text hole: its text is `String(b)`, `true` or `false`, as `browser-tea`
     writes it (*amended 2026-12-10*).
   - **Fixtures.** `build/bad/inline/HelperBranchLet/`, `HelperBranchValue/`, `HelperNamedElsewhere/`
@@ -1118,6 +1286,96 @@ beni over `Js` in `Inline.beni`:
     text hole at its top level, called in an element: no element's walk holds such a fragment in
     place, so the call is a value (*A markup value at run time*). Pages `browser/inline/ViewFor`
     and `HelperFragments`.
+- **Markup built from data** (*amended 2026-12-11, #2787, #966; slice A2 of `plans/966-port.md`*).
+  `Html.Markdown` (`markdown.md` §5) is markup a program builds from data it has only at run
+  time: a `For` over a document's blocks whose rows each choose their markup with a `case`, and
+  call the renderer again for a block quote's or a list item's blocks. Elm's model is
+  `elm-explorations/markdown`'s `toHtml`, a function from a `String` to an `Html msg` like any
+  other. On `browser-inline` it is A1's markup value and nothing new: the program's hole
+  `{Html.Markdown.fromString body}` calls another module's function, so it is a value hole; each
+  root of the renderer is a block of its module's kind; a `For` in a block's markup is written
+  by the block's `s` (§8.4, *A `For` in a block's markup*). What was missing was a `For` in a
+  block whose row's node is itself a value (§9, *A row whose node is a value*) — here the row
+  `λb → block b tight` and the row function `inline` — which was class 1. It is compiled as it is
+  in the page's own markup: the row is made as an empty comment, and its `set` evaluates the row
+  function's result and shows it with `rowValue`, each block made with the dispatcher the block's
+  instance keeps as its `d`. A named row function is one of the block's values, evaluated where
+  the block is.
+  - **Safety** is the renderer's and the vocabulary's, and needs nothing of the lowering
+    (`markdown.md` §6): every string of the text reaches the page as a text node, written with
+    `data`, or as an attribute value, written with `setAttribute`; raw HTML in the text is a
+    text; an `href` or a `src` goes through `safeUrl` as every `url` attribute does (§10.5), so a
+    `javascript:` link is `href=""`. No template is made from the text: every kind's HTML is a
+    constant of the compiler, parsed once.
+  - **A document that changes.** The hole is in the read set of what its call reads, so a
+    message that writes something else does not call the renderer, and does not parse the text
+    again (`browser/inline/MarkdownBodySkip`). When it does, its blocks are shown by position,
+    as A1's values are: a block of the same kind as the one shown is written into its instance,
+    every write compared with the page; one of another kind replaces it; a row past the new list
+    is removed with all its nodes. Nothing of the old document stays (`browser/inline/
+    MarkdownDocuments`). A document re-rendered by every message therefore parses and walks the
+    whole text, as Elm's `toHtml` does at every `view`; a page that shows a large text beside
+    an input keeps the text out of what the input writes, as `MarkdownBodySkip` does. This holds
+    for a value hole and for a `For` in a block; a `For` of value rows in the page's own markup
+    is still run again by every key (*Events and controls*), so Markdown in its rows is parsed
+    again at every key, which #2899 narrows as A3 did for value holes.
+  - **Measured** (rule 8): no runtime function was added and no runtime shape changed: the
+    renderer's rows use `emptyRow`, `rowValue` and `forRows`, measured against Solid 2 in
+    *A markup value at run time* above. No `emit/` golden moved.
+  - **What stays refused** (class 1): a `For` in a block whose row is a branch written in place,
+    that has a `fallback`, or that stands in a row of another `For` (§8.4). *The review of this
+    slice* found two shapes of a `For` in a block that built and then threw, from before this
+    slice and now reachable through value rows too, and both are refused now: a row function
+    that is a named function of the program's module whose body is written in place (the
+    block's `s` does not enter its call; a lambda, or a function whose result is a value, builds),
+    and rows that read a record field an enclosing row read first. The second is a read
+    `ownership-checker.md` §31.6 binds to a temporary at the start of the enclosing row's
+    function, since records are written in place; the block's `s` is hoisted out of that
+    function and cannot see it. The lowering asks the compiler whether the code it emitted for
+    the rows read such a temporary (`Context.openFence`, `closeFence`, interface 1.44), and
+    refuses the `For` when it did (`build/bad/inline/BlockRowsOuterRead/`,
+    `BlockRowsNamedFunction/`). A temporary the rows name before the item that binds it is
+    lowered (#2658) counts as such a read, wherever it is placed: the check may refuse a row
+    that would have built, and never passes one that reads out of scope.
+- **A markup `let` that code reads** (*amended 2026-12-11, #2800, #966; slice B5 of
+  `plans/966-port.md`*). *A markup value* above makes a `let` whose value is markup written in
+  place a name for its root, and refused, class 1, every read of it that is not a hole: a `let`
+  passed to a helper, put in a list, or returned by a local function. Bike Wars stopped there
+  (`translucentRect`, in a list `makeOverlay` returns, in `Game.svgView`), and so did Conduit
+  (`summary`, passed to another module's helper in `{Article.link article summary}`). It is one
+  cause: since A1 the platform has run-time markup values, and such a `let` is one.
+  - **The rule.** Under a lowering with run-time markup values (`Lowering.markup_values`), a
+    `let` of markup written in place is a name for its root only while every read of it shows or
+    returns that markup where it stands: followed up through the results of branches' arms and of
+    `let` bodies, it reaches a hole's whole value or the declaration's result. One other read — an
+    element of a list, an argument of a call (`{frame (if c then x else x)}` too), a local
+    function's or a lambda's result, an operand, a `case`'s subject — makes it a **markup value**
+    (`MarkupTree.Built.value_lets`): it is evaluated once where it stands, in `language.md` §6's
+    order, as Elm evaluates it, to a block of its root's kind (*A markup value at run time*), and
+    every read of it, a hole's too, reads that value. In a `view` it is a `let` like any other:
+    the root whose holes read it evaluates it, in the passes that write what it reads (`Root.lets`),
+    and no binding function or handler that does not read it evaluates it (*the review of this
+    slice*: it was evaluated as a statement, in every binding function and before every handler). A hole that shows it is a value hole; each
+    place that shows it makes its own instance, as one `Html` value shown twice is two copies in
+    `browser-tea`. A `let` every read of which is a hole stays a name and is entered in place, so
+    no page that built before changes by one byte.
+  - **What it costs.** A block where the template could have been entered: the fallback of *A
+    markup value at run time*, its shapes measured there against Solid 2. No runtime function
+    was added and no runtime shape changed.
+  - **What stays refused** (class 1, with a new text: *"… writes this markup where a hole shows it,
+    and here code reads it as a value, which it does not compile yet …"*). A name that is the
+    result of a view helper (*A markup value*, (d)) when code, not a hole, calls the helper; and a
+    parameter that names a root (`markupParamRead`). The old text said the platform had no
+    run-time markup value, which is no longer so.
+  - **Fixtures.** `build/bad/inline/MarkupLetArgument/` (a `let` passed to a helper of the same
+    module) and `MarkupLetRead/` (a `let` a `Debug.log` statement reads) build and are withdrawn
+    into the pages of their names. New pages: `browser/inline/MarkupLetInList` (Bike Wars' shape:
+    the `let` in a list a local function returns and in the list of the body, its event through
+    the dispatcher) and `MarkupLetOtherModule` (Conduit's shape: the `let` an argument of another
+    module's helper, a component), `MarkupLetBranchArgument` (a read through an `if` that is an
+    argument) and `MarkupLetLogOnce` (a `Debug.log` in the value runs once per pass that writes
+    what it reads), each checked against `browser-tea`'s transcript of the same source; and
+    `build/bad/inline/MarkupLetHelperResult/` for the text that stays.
 - **Evaluation order** (*added 2026-10-19, the review of #398*). A binding function evaluates, per
   context: first the `let`s it reads; then every value that may throw — a hole's or an attribute's
   value, or a `when`'s branch value, holding any call that is not a basic operator
@@ -1185,6 +1443,27 @@ beni over `Js` in `Inline.beni`:
   only `on`, so dead-export removal leaves out `onArm` and its arm walk, and its `on` is the one it
   had before the step above, byte for byte (`emit/release/inline/CounterLocal`). A handler
   inside an arm keeps the test above unchanged.
+  *Amended 2026-12-10 (#2858, the owner's decision of 2026-12-10; #2792): values that may have
+  an effect are evaluated in source order across binding functions.* `language.md` §6,
+  *Evaluation order*, orders markup's values in source order, and the order above held only
+  within one binding function. Writes of one read-set group share a function, made at the first
+  of them, so a value that may have an effect other than `Debug`'s, written after another one of
+  another group, was evaluated before it when an earlier write of its own group came first: with
+  three holes that draw, the first and the third reading nothing of the model and the second
+  reading a field, the third drew before the second, at the mount and in every pass. Now such a
+  write (`Tree.everyRender` of a value it evaluates) joins its group's function only when no
+  function made after that one evaluates such a value; otherwise it starts a function of its own.
+  The runtime's passes run functions in the order they were made — document order — so every
+  pass evaluates those values in source order, and writes of one group with no other effect
+  between them still share a function, so a helper's argument or `let` that they read is still
+  evaluated once (`argsOnce`, `letsOnce`). A page whose effects do not interleave across groups
+  builds to the same bytes. A value whose only effect is `Debug`'s is not moved by this: its log line may come
+  in another order or number than on `browser-tea`, as above, never with another value. Page:
+  `browser/inline/EffectSourceOrder`. Measured with it: `browser-inline` already evaluated
+  `browser/tea/EveryRenderNested`'s two values in source order — the `if` hole's arm, then the
+  helper after it — and it is `browser-tea` that draws the helper first (its order of first
+  writes), so that page moves with `browser-inline`'s transcript, its two draws `browser-tea`'s
+  swapped.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
@@ -1258,6 +1537,123 @@ only on a page that parses such a template, and no `emit/` golden moved. Pages:
 `browser/inline/SvgShapes`, `SvgRows` (copied from `browser/tea/`), `MathMarkup`;
 `emit/release/inline/SvgTemplates` pins the shapes.
 
+*Amended 2026-12-11 (#2793, slice A8 of `plans/966-port.md`): **raw HTML**.* Elm has no raw HTML;
+beni's `raw` attribute (`html`'s `innerHTML`; `language.md` §11) writes its value into the page as
+the element's content, parsed as markup, unescaped, as `browser` writes it (`backend.md` §15.3,
+the runtime's `rawHtml`). It was a limit of the compiler here (class 1). It compiles, with
+`browser`'s meaning and its guarantee, no more and no less:
+
+- **A binding of its own.** The attribute is one write, the runtime's `rawHtml(node, value)`: it
+  sets `innerHTML` to the value, a `String` or a number as `String(value)` writes it, when the
+  value differs from the one this binding last wrote, which it keeps on the node (`$h`). It is
+  compared with that value and never with the DOM, whose serialisation of parsed markup is not the
+  text the program gave. Comparing two strings is comparing values, so rule 8 is kept: no write
+  is skipped because a value the program can write is the same object. It is written in the
+  attribute's group (the write-set pass's one hole), at the page's level, in a `For`'s row, an arm
+  and a block alike; in a row, an arm and a block every `set` runs it, and the kept value makes
+  each `set` after the first write nothing while the value is the same.
+- **A constant is written once.** A constant value reads nothing: the first pass writes it (a
+  row's, an arm's or a block's first `set`), and nothing writes it again, so the markup it made —
+  an `<input>` the user typed in — stays, even when it stands between two attributes of its element
+  that change (`browser/inline/RawConstantOnce`, `browser/dom/ConstantWriteOnce`'s claim; that page
+  itself waits for a binding of the top element of another module's markup, #2924). A number
+  constant is written as the number, so `innerHTML` holds the text `String` gives it
+  (`browser/inline/NumberConstants`).
+- **The content is not the unit's.** The value is written after the unit's elements are found
+  (`E[n]`, a row's table) and its comments and texts made, so the elements the markup makes are not
+  numbered, and nothing of the lowering refers to them: they carry no listener, no binding and no
+  row. The element holds no other children: one written with children and a `raw` attribute is
+  `markup_restructured` at the element, the content written in it being replaced, as on `browser`
+  (`build/bad/inline/RawWithChildren`).
+- **In the root package it is the warning `raw_markup_attribute`**, as everywhere (the checker's,
+  unchanged): only markup the program built itself is safe to give it. A platform package writes
+  it without the warning (`browser/inline/RawHtml`).
+- **What stays a limit** (class 1, at the element): a `raw` attribute on a page that prerenders.
+  The string form would write the markup into the page, and the takeover's element table
+  (`prerender.md` §6.2) would meet elements the program does not make
+  (`build/bad/prerender/RawHtml`).
+- **Under Trusted Types it is refused**, below.
+
+`raw` ships only on a page that writes one; no `emit/` golden moved.
+
+*Amended 2026-12-11 (#2793, slice A8 of `plans/966-port.md`): **templates under Trusted
+Types**.* `browser-inline` declares `Lowering.trusted_types` (`boundary.md` §9.4.7, amended the
+same day): a build whose project says `"trustedTypes": true` (`frontend.md` §10.1) writes no
+HTML-parsing sink into the page, the guarantee `browser`'s `dom` lowering gives (#2208;
+`backend.md` §15.3, *Templates under Trusted Types*), with the same rules:
+
+- **Nothing is parsed.** Every string the lowering would hand the HTML parser is handed as the
+  nodes the parser makes of it, `backend.md` §15.3's descriptor: a string is a text node, `0` an
+  empty comment, `[name, attributes, …children]` an element, its attributes `0` or a flat list
+  `[name, value, …]` in written order. That is the page's string (the mount, a `view` of several
+  top-level nodes, the takeover's fresh mount and the hidden arms it makes), a piece's string, and
+  every template parsed alone: a `For`'s row, a region's or a `Show`'s arm, a markup value's kind,
+  a unit of several nodes. The descriptor is made from the lowering's own tree of the markup, the
+  one the string is written from, so it is the tree the parser would make: adjacent texts are one
+  node, references are decoded, an empty text is no node, a newline that begins the text of a
+  `pre`, a `listing` or a `textarea` is dropped as the parser drops it, and an attribute the
+  parser puts in a namespace on an SVG or MathML element (`xlink:href`, the table *SVG and MathML*
+  names) is `[namespace, name]` in place of its name. A piece's export is its one node's
+  descriptor, and the page's descriptor holds it where the string held its mark.
+- **The runtime builds it** by DOM calls — `createElement`, `createElementNS`, `setAttribute`,
+  `setAttributeNS`, `createTextNode`, `createComment` — with the parser's namespaces: `svg` opens
+  SVG's and `math` MathML's, and a child of `foreignObject`, `desc` or `title` in SVG, or of `mi`,
+  `mo`, `mn`, `ms` or `mtext` in MathML, is HTML again. `built(desc, ns)` makes a fragment of the
+  nodes in namespace `ns` (null: HTML's; a template written inside an `<svg>` or a `<math>` is built
+  in that namespace, with no wrapper); `builtNode(desc, ns)` is its first node, where
+  `forTemplate` and `foreignTemplate` would parse; `builtClone(holder)` and
+  `builtFragmentClone(holder)` are `valueClone`'s and `fragmentClone`'s steps over a block kind's
+  descriptor; the mount appends `built(desc, null)` where it called `insertAdjacentHTML`; and
+  `takeBuilt(at, desc, arms, tags)` is `take` with the unit built where `take` parses it. From
+  then on every clone, walk, path and binding is the one an ordinary build runs.
+- **What would still be a sink is refused when it is built**, `trusted_types_sink` at the markup,
+  from the lowering (`boundary.md` §9.4.7), with the `dom` lowering's texts: a `raw` attribute (it
+  writes `innerHTML`), `srcdoc` (a `TrustedHTML` sink) and a `<script>` element in any namespace and
+  in any case, `createElement` lower-casing an HTML name (its content and its URL are sinks; `html`
+  declares none, so a program meets `unknown_element` first, but a platform's vocabulary may
+  declare one, `build/bad/inline/TrustedTypesScriptElement`). And two the `dom` lowering does not
+  name: an attribute whose name begins with `on`, which a vocabulary with an attribute of any name
+  may let a program write, may be an event handler's content attribute, a `TrustedScript` sink
+  (`build/bad/inline/TrustedTypesEventAttribute`). It is refused by its prefix, not by a list:
+  the browser decides which `on` names are handlers, from its own list of events, which grows
+  (measured in Chromium 153: `onsearch`, `onmousewheel`, `onscrollend` and
+  `onbeforexrselect` are refused by the policy, `onfoo`, `online` and `once` are not), so a list
+  here would let a name through that a later browser makes a handler and the page would stop;
+  the prefix costs a program only attributes a vocabulary of any name gives it, and only under
+  the key. And an attribute a vocabulary writes through the property `innerHTML`, `outerHTML` or
+  `srcdoc`, whatever its own name, whose setter parses markup (`TrustedTypesPropertySink`). None
+  takes a trusted value instead, and no policy is created, so the page's CSP may say `trusted-types 'none'`; a page that opens workers names
+  the one policy it gives `Browser.Worker` (`workers.md` §6).
+
+**Cost.** A build without the key writes what it wrote before: the choice is made per template
+when the program is built, and the builder ships only in a build with the key. The one change to
+such a build is `take`, which now hands its unit's string to the step that makes the nodes
+(`emit/release/prerender/HydratingMount`). A build with the key ships the builder, the same DOM
+calls as `browser`'s `Rt.built` (233 B of brotli measured there), and a descriptor a little larger
+than the HTML it replaces; the first build of a template is no slower than its parse and a clone
+is the same `cloneNode` (`backend.md` §15.3's measurements, which this builder repeats). Pages:
+`browser/inline/TrustedTypesShapes` (a page that puts itself under
+`require-trusted-types-for 'script'; trusted-types 'none'` and renders every shape: text and
+attribute references, a textarea, a custom element, SVG alone and among other nodes, a drawing
+with a `foreignObject` and an `xlink:href`, a table), `TrustedTypesFromLoad` (a page under the
+policy from its `init`, before its markup is written: rows, arms, values, a fragment),
+`WorkerPolicyMarkupPage` (a page that opens a worker under the owned policy `beni-workers`,
+Chrome only), `browser/prerender/TrustedTypesHiddenArm` and `TrustedTypesTampered` (the takeover
+under the policy, a hidden arm made and a page mounted fresh), and the refusals
+`build/bad/inline/TrustedTypesRaw`,
+`TrustedTypesScript`, `TrustedTypesScriptElement`, `TrustedTypesSrcdoc`,
+`TrustedTypesEventAttribute`, `TrustedTypesPropertySink`; `emit/release/inline/TrustedTypesTemplates` pins the shapes and that
+no `innerHTML` or `insertAdjacentHTML` is written.
+
+*Amended 2026-12-11 (#2793): a constant text in a `textarea` or a `title`.* The content of an
+element whose content the parser reads as text was a limit of the compiler (class 1). Where the
+parser reads it as escapable text — a `textarea`, an HTML `title` — and the content is constant
+text, it compiles: the text `escapeText` writes is read back as the text there, since references
+decode and no tag opens, so it is in the markup as any constant text is. A `textarea`'s text is
+its default value, as the parser makes it. A hole, an element or a `For` in such an element, and
+any content of a raw text element (`style`, `xmp`, …), stay limits of the compiler. Page:
+`browser/inline/TrustedTypesShapes`, whose `textarea` holds `a &lt; b`.
+
 ### 8.3 Handlers and the write pass
 
 A handler is the arm of its key, called directly with the key's fields: no message, no `case`,
@@ -1323,6 +1719,41 @@ and the input keeps what it shows (`backend.md` §15.3, *Controlled inputs*). `p
 on each control, which removes the chosen files. `Inline.deliver` leaves a file input's state alone
 for the same reason (`prerender.md` §6.5). `browser/inline/FileInputValue`.
 
+*Amended 2026-12-11 (#2791, slice A6 of `plans/966-port.md`): a constant value of a control.* A
+`stateful` attribute whose value is a constant — `value="b"` on a `select`, `checked={True}`,
+`value="locked"` on an input the user can type into — is a control the program holds at that
+value, so it is a binding like one whose value changes, never markup: in the markup it would be
+the control's default, which the user's edit leaves behind and a form's reset puts back, not what
+the control shows. The first pass writes it with `prop`. It reads nothing, so no bucket holds it;
+instead the handler of every key one of its own element's events reaches writes it back after
+its pass, as it runs the buckets of a control whose value changes (the same rule: per element,
+whatever the key writes), and an event whose message goes through the dispatcher writes it back
+in every key's handler. `prop` compares with the live value, so a control the edit left at its
+constant is not written. In a `For`'s row, a branch region's arm and a block it is an op of the
+unit's `set`, which runs at each pass that writes back the unit's controls, as every control's
+there. A non-empty constant `value` of a file input is a `value` `prop` does not write (above), so
+the input shows what HTML shows for the same tag: no file. The string form writes it as it writes
+a control's value that `init` gives (`prerender.md` §4.1). What stays a limit of the compiler,
+class 1 at the element: a constant value of a control in another module's markup written as
+pieces (§8.4), whose handlers write back buckets only. A control with no handler of its own, and
+a form's `reset`, are not this amendment's: such a control is written back only by the keys its
+element's events reach (#2857, #2915; `ControlledNoHandler` and both `ControlledReset` pages build
+and stay blocked on them), and a constant control whose change comes by another element's event —
+a checkbox whose click reaches only its parent's key, an `<option selected={True}>` chosen
+through its `select` (the per-element rule, *noted 2026-10-18* above) — is not written back, as a
+control whose value changes is not (#2675). *Corrected the same day (the review of #2791):* a
+value hole, and a branch region an arm of which holds a control, whose binding reads nothing has
+no bucket a key's pass reaches, so a control a block or an arm shows there was never written
+back, a constant one or one whose value its call's constant arguments give. Every handler now
+sets such a hole's blocks, or such a region's shown arm, again after its pass with what they
+show (the runtime's `valueKept` and `armKept` keep it, `valueAgain` and `armAgain` show it
+again): nothing they show is evaluated again, so a `Debug.log` in it runs once, as before. This
+bucket is passed by every handler, not by the keys that reach the control alone, as a constant
+control's write is: a block's kinds, and so its controls, are not known when the page is built;
+each pass of it writes nothing where the controls already show their values. Pages: the ported `FileInputLiteral`, `StatefulNested`,
+`StatefulNestedDom`, `SkippedMarkupLive`, `TargetValueNoValue`, and
+`browser/inline/ConstantControls`, built on `browser-tea` too with the same page but for form.
+
 **An event** is `on(E[n], f, type)`: `f` is the key's handler when the handler value is a
 constructor with no fields, and otherwise a function of the event that reads the payload through
 the event's extractor (`onInput`'s `target.value`) and calls the handler with the constructor's
@@ -1370,6 +1801,18 @@ a constructor's fields (§8.4); and a handler written as a literal.
 *Amended 2026-11-24 (#2063):* such an event of another module's markup is compiled too: the root
 makes the message, and the program hands the root its dispatcher (§8.4, the amendment of that
 date). `PieceEventArgs/` builds and is withdrawn. A handler written as a literal stays refused.
+
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): a handler written as a literal.* An
+event of the program's own markup whose handler value is a literal — `onClick={0}`,
+`onClick={True}`, `onClick={"bread"}`, for a program whose message type is `Int`, `Bool` or
+`String` — is compiled: the literal is the message, and it goes through the dispatcher as above,
+with `make` a function of no parameter that gives it, as a block's event of a literal already did
+(§8.2, *A markup value at run time*), and the dispatcher hands it to its key as any message
+value it reads. One of another module's markup stays refused, class 4, at the event. A page
+with no such event builds to the same bytes. Its copying twin no longer refuses
+`build/bad/inline/OwnershipBorrowedAppend/`, `OwnershipResetSeed/` and `OwnershipTopLevel/`, whose
+`_expected.copying` files go (`ownership-checker.md` §28.10, amended 2026-12-10). Page:
+`browser/inline/LiteralMessage`.
 
 *Amended 2026-12-10 (#2803, slice D1 of `plans/966-port.md`): `--fuzz`, and the page fuzzer on
 this platform.* `browser-direct.md` §8.3's amendment of 2026-10-09 is the fuzzer's contract; this
@@ -1483,6 +1926,52 @@ program site by name (option 2 of §7, extended to `update` and `view`).
   is still a limit of the compiler (`ArmWideWrapper/`); `deep_split` is no longer a refusal.
   *Amended 2026-11-23 (#2640):* no longer a limit; such a key's handler takes the message, and
   the arm reads its parts from it (§8.7, the amendment of that date).
+- **An `update` of another module** (*amended 2026-12-11, #2800, #966; slice B5 of
+  `plans/966-port.md`*). A program whose `update` is another module's function —
+  `Tea.document { update = Game.update, … }`, as Bike Wars writes it — has no body this module can
+  write in place. A key of one step was already handled: its handler calls that `update` with the
+  message its constructor makes (`keyMessage`). A key of several steps, or of one step that reads
+  a part of the message (`KeyDown (Just ArrowLeft)`, split by `update` and again by a function
+  `update` calls), was a limit of the compiler, class 4, at the record's `update`. It is lifted
+  with no new machinery: the handler calls the other module's `update` with **the whole message**
+  — the message itself when the key takes it (`Program.Key.message`, #2640: a path through a
+  constructor of several fields, a record or a tuple), or else the message its leaf's fields make
+  again through the constructors of one field its path passes (`Lower.rebuiltMessage`, A7) — and
+  the old model, and the page's writes are the key's, from the write-set pass, which reads the
+  other module's `update` as it reads any function the program's calls. Elm's model is the same
+  call: `update msg model`. What it costs: the other module's `update` runs its own `case`s on
+  the message at each event, where an `update` of the program's module has them resolved when
+  the program is built; a `case` on a tag is a compare, and no runtime function or shape is
+  added, so there is nothing new to measure against Solid 2. Still refused, class 4, with the same
+  text: a key whose message neither the key takes nor its fields make again — steps side by side
+  or a default step (`write-sets.md`), where the handler is handed less than the message. Page:
+  `browser/inline/UpdateOtherModule` (a split three levels deep through `Maybe.map` and a function
+  of its own, a constructor of two fields then its direction, a key of no fields), checked
+  against `browser-tea`'s transcript of the same source.
+- **Steps side by side** (*amended 2026-12-11, #2883; slice A11 of `plans/966-port.md`*). An
+  `update` that splits one message at two places neither of which is under the other —
+  `Twice fibers policy → keyed fibers (name policy) …`, where `keyed` splits on `fibers` and
+  `name` on `policy`, key `Twice#1 · Restart · True` — was a limit of the compiler, class 4, at
+  the record's `update`: the arm was written by tracking each local that holds a part of the
+  message by how many steps of the **leaf's** path it had passed, so a `case` on a part off that
+  path could not be resolved. Such a key always takes the message (§8.7, the amendment of
+  2026-11-23): two places side by side lie below a constructor of several fields, a record or a
+  tuple, which its path passes. So the arm can read every part from the message, and the
+  tracking now holds each such local by its **access from the message's root** (`MsgTrack.held`):
+  a `case` on a part at access `a` takes the branch of the step whose access is `a` — the
+  catch-all for a default step — or, for a step that lies further under `a`, the branch of the
+  constructor that step's path passes at `a`; a variable a taken branch binds is held at `a` and
+  that field when a step lies under it, and is read from the message where it is read. What
+  holds what ends with the call of the function written in place that bound it, so a function
+  written in place twice for two parts reads each from its own. An `if` and any other read of
+  such a part stay the ordinary code over the part read from the message, decided at run time,
+  where the dispatcher already chose the key by the same tags. A key whose handler is handed only
+  its leaf's fields never has steps side by side; for it nothing changed, and every page that
+  built before builds to the same bytes. Page: `browser/tea/SyncKeyedPolicies`, moved with
+  `browser/inline/SyncKeyedPolicies`'s transcript, the same program with `Twice` written as two
+  messages, which it now holds; `browser/inline/SideBySideSteps`, checked against
+  `browser-tea`'s transcript of the same source, splits one message at three places side by side,
+  through a function written in place twice.
 - **A cross-module reader** (D-c) — `W2.view` reading `W1.Model` — is a binding piece of `W2`
   whose groups `W1`'s keys reach: the handler of each such key calls it in its write pass, from the
   program site, by name. There is no registration at mount and no rule about which widget is above
@@ -2488,7 +2977,9 @@ compiler. Now:
   `d` (only a kind whose markup holds a `For` keeps one), each row's `set` evaluating the row's
   values as §9's rows do. A `For` there whose rows are markup values or branches, that has a
   `fallback`, or that stands in a row of another `For` (whose captures the block's `s` cannot read
-  where they are bound; `build/bad/inline/ForNestedInComponent/`), stays class 1.
+  where they are bound; `build/bad/inline/ForNestedInComponent/`), stays class 1. *Amended
+  2026-12-11 (#2787, A2):* one whose rows are markup values is compiled (§8.2, *Markup built from
+  data*).
 - **Which keys write a value hole back** (*amending §8.2, *Events and controls**). A block's
   control is written back by every message the dispatcher hands a handler, which a block's own
   events are, and by the key of each listener of the page's own markup on an element around the
@@ -2610,6 +3101,20 @@ whose names repeat, are empty or (a class's) hold whitespace (`ClassListNames/`)
 list whose value changes on a page that prerenders (`build/bad/prerender/StyleList/`).
 `StringClassList/`, whose list was constant, compiles and is withdrawn.
 
+*Amended 2026-12-11 (§8.2 and §8.3, #2791):* the rows *a class or style list held as a value* and
+*a list whose names repeat, are empty or hold whitespace* now hold only on a page that
+prerenders, in one row of class 1 at the element (`build/bad/prerender/ClassListValue/`);
+`ClassListValue/`, `StyleListValue/` and `ClassListNames/` compile and are withdrawn. The class-1
+texts *a constant value of a control* and *an escape attribute* are withdrawn; *a constant value of
+a control in another module's markup* (a piece, §8.4) is added, class 1, at the element.
+
+*Amended 2026-12-11 (§8.2, *raw HTML*, #2793):* the row *an attribute written as raw HTML* now
+holds only on a page that prerenders, class 1 at the element (`build/bad/prerender/RawHtml/`);
+`build/bad/inline/RawHtml/` compiles and is withdrawn into `browser/inline/RawHtml`. An element
+written with a `raw` attribute and children is `markup_restructured` (`RawWithChildren/`). Under
+Trusted Types, a `raw` attribute, `srcdoc`, a `<script>` and an attribute whose name begins with
+`on` are `trusted_types_sink` (§8.2, *templates under Trusted Types*).
+
 *Amended 2026-11-24 (§8.2, *A text hole*, #2650):* the row *a text hole beside an element* is
 withdrawn: such an element is compiled, each text a node of its own. Its class-1 rows in its place,
 at the element: such an element on a page that prerenders (`TextBesideElement/` moved to
@@ -2683,6 +3188,69 @@ markup (`ForInPiece/`, `PieceInPiece/`) and the class-4 refusal of an argument t
 path of the model nor a constant (`RootComputedArg/`): each such root is a component (§8.4, the
 amendment of this date). A new class-1 row, at the `For`: a `For` in a row of a `For` in markup held
 as a value (`ForNestedInComponent/`).
+
+*Amended 2026-12-10 (#2792, slice A7 of `plans/966-port.md`): two more limits lifted, one
+refusal reordered.*
+
+- **A model of one value, known without `update`'s annotation.** A `*` key of a model whose type
+  the pass could not read was a limit of the compiler, class 4, even where the model is one
+  value. The pass now reads the model's type from `update`'s annotation, else from `view`'s (its
+  one parameter), else from what `init` makes: a record literal of every field, a literal, a
+  constructor, a list — literal or computed — or, after `init`'s `let`s, a call of a `Basics`
+  function whose annotation answers `number` (`a + b`, `negate n`, `max a b`), read from the
+  source as the annotations are (`Writes.viewModelFields`, `initNumber`). A model that is not a
+  record of several fields is one value, written whole and exactly (`single_value`): its pass is
+  the groups the write-set pass found for the whole write. `browser/tea/ConcurrentJobs` (`init`
+  makes the model with `+`) and `UrlAddress` (`view : List String → Html Msg`) move with their
+  transcripts. A record model whose type nothing gives keeps the class-4 text.
+- **An `update` whose first parameter is a pattern** — `update = λ(Got v) _ → show v` — for a key
+  whose message its leaf's fields make again: the leaf constructor applied to them, inside the
+  constructors of one field its path passes (`Lower.rebuiltMessage`). The handler makes that
+  message and binds it to the pattern; the arm is `update`'s body, its `case`s decided at run time.
+  One whose path passes a record, a tuple, a constructor of other than one field or a default
+  step, or whose steps lie side by side, stays refused, class 4. Page: `browser/dom/TargetCheckedNoChecked`,
+  copied with `Browser.program` written `Tea.sandbox`.
+- **An `update` computed when the page runs** is refused by its class-3 text before the pass's
+  answer for any command is read: the pass cannot read the command of an `update` it cannot see,
+  and the class-4 text *"could not read this command"* named the wrong cause
+  (`browser/tea/OpaquePageKeys`, whose `update` is `forwardUpdate update`).
+- **Markup in the model** (#2870, the owner's decision of 2026-12-10): the row *markup held as a
+  value*, as amended 2026-12-10 to markup the `view` reads from its model, is withdrawn (§8.2, *A
+  markup value at run time*, the amendment of this date). `MarkupInModel/` builds and is a page.
+
+*Amended 2026-12-11 (slice A11 of `plans/966-port.md`): the limits A7 left.*
+
+- **Steps side by side** compile (§8.4, the amendment of this date): the sentence *"What stays
+  refused: a `update` that splits one message at two places side by side"* above no longer
+  holds for a key that takes the message, which every such key is.
+- **A `let` of a branch's `view` whose effect is `Debug`'s** compiles (§8.2, *A branch region*,
+  the amendment of this date); one with another effect, or a pattern with any, is refused with
+  the class-1 text at the `let` (`BranchViewLetEffect/`).
+- **A function the message carries, applied to the model** (#2886): the write-set pass follows
+  it to every function the program puts in that field (`write-sets.md` §4.2, amended
+  2026-12-11), so the key's write set is exact where each of those functions' is. The `*` row's
+  `StarOpaque/` (`Run f → f model`) builds and is withdrawn into the page `browser/inline/StarOpaque`;
+  a function the pass cannot list keeps the class-4 text: `StarParameter/`, whose
+  message now carries `twice bump`, a call, which its `apply g m` applies.
+  No pass calls every binding of the page (§8.3, amended 2026-10-18): the
+  decision this issue offered the owner instead is not needed.
+- **A whole write by a `foreign` function is the language rule, class 3** (#2917). The `*` row's
+  *"a `*` of lost precision … an opaque call's result"* named every call the pass could not see
+  into a limit of the compiler, to be closed. A call of a `foreign` value is not one: no analysis
+  of the compiler reads a `foreign`'s JavaScript, so a key whose arm writes the whole model, a
+  record of several fields, as a `foreign`'s result — `update = λ_ model → Mutate.attributes
+  model` — hides which fields changed for good, which is what the class-3 rule of 2026-10-17
+  forbids, and no slice could close it. It is reported at the call with the class-3 text, as a
+  `*` key that is no declared `replace` is: *"Key `Change` writes the whole model, a record of
+  several fields, with `Mutate.attributes model`, the result of a `foreign` function, which no
+  analysis of the compiler sees into … Write the fields the arm changes, as a record update of the
+  model"* (`StarForeign/`; `Program.Key.Lost.kind` `foreign`, interface 1.45). A model of one value
+  written by a `foreign` stays accepted, as any whole write of one is, and a `foreign` result
+  written to one field is a write of that field. `browser/dom/InPlaceAttributes`, whose test
+  platform's `foreign` edits both lists of the model in place and returns it, is retired with this
+  section; its claim — the classes and style properties a list held in place removes come from
+  the last write — is pinned by `browser/inline/InPlaceAttributesFields`, whose `update` writes each
+  field with its own `foreign` call, with that page's transcript.
 
 ### 8.8 Release
 

@@ -1,0 +1,26 @@
+--! The page a program of `browser-reference` mounts on
+--! (`docs/design/browser-reference.md` §2, §4): one program per page, after
+--! the nodes `document.body` holds unless `mountAt` names an element. The
+--! names are `browser-inline`'s, so one source builds on both.
+
+import Js
+import Url exposing (Url)
+
+
+--| What `main` is: the page's one program and where it mounts,
+--| `[launch, id]`, made by a program constructor of `Tea`.
+pub foreign type Program
+
+
+--| A click on a link the page should handle itself (`boundary.md` §9.8.13
+--| (c)): `Internal` for one on the page's own protocol, host and port,
+--| `External` for any other, with its `href`.
+pub type UrlRequest
+    = Internal Url
+    | External String
+
+
+--| The same program, mounted at the element whose `id` is the string
+--| instead: its view goes after that element's children.
+pub mountAt : Program, String → Program
+mountAt page id = Js.to (Js.array [ Js.at (Js.from page) 0, Js.from id ])

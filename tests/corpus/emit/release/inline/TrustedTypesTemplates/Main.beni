@@ -1,0 +1,61 @@
+-- Templates under Trusted Types in a release build (browser-inline.md
+-- §8.2, amended 2026-12-11, *templates under Trusted Types*; #2793). The
+-- project's beni.json says `"trustedTypes": true`, so nothing is parsed:
+-- the page's markup is appended as `built(desc, null)`, a `For`'s row is
+-- `builtNode(desc, ns)`, a markup value's kind is a holder of its nodes that
+-- `builtClone` builds at its first clone, and an arm of several nodes is
+-- `built`. A string is a text node, `0` an empty comment, `[name,
+-- attributes, …children]` an element, its attributes `0` or `[name, value,
+-- …]` with references decoded, the XLink `href` of an SVG element
+-- `[namespace, name]`. An SVG row and value are built in SVG's namespace,
+-- with no wrapper; the `foreignObject`'s child is HTML's again. No
+-- `innerHTML`, `insertAdjacentHTML`, `forTemplate` or `valueClone` is
+-- written. The fixture carries a platform so that the build reads its
+-- beni.json, as an application's build does.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Next
+
+
+type alias Model =
+    n : Int
+    bars : List Int
+
+
+dot : Int → Html Msg
+dot n = <circle r={String.fromInt n} />
+
+
+view : Model → Html Msg
+view model =
+    <main class="a &amp; b" title="say &quot;hi&quot;">
+        <p>x &lt; y &amp; {String.fromInt model.n}</p>
+        <svg viewBox="0 0 10 10">
+            <use xlink:href="#a" />
+            <g>
+                <For each={model.bars}>{λb → <rect height={String.fromInt b} />}</For>
+            </g>
+            <g>{List.map model.bars dot}</g>
+            <foreignObject><div class="in">in</div></foreignObject>
+        </svg>
+        <div>
+            {if model.n > 1 then
+                <><b>several</b><i>nodes</i></>
+             else
+                <></>
+            }
+        </div>
+        <button onClick={Next}>next</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { n = 0, bars = [ 1 ] }
+        , update = λNext model → { model | n = model.n + 1, bars = List.push model.bars model.n }
+        , view = view
+        }

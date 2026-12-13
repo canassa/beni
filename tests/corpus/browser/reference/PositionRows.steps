@@ -1,0 +1,4 @@
+set #position>li:nth-child(1)>input "kept"
+set #value>li:nth-child(1)>input "a"
+click #reverse
+click #reverse

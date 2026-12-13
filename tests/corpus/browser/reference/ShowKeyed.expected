@@ -1,0 +1,72 @@
+-- load
+<body>
+  <main>
+    <button id="one">"one"</button>
+    <button id="two">"two"</button>
+    <button id="rename">"rename"</button>
+    <button id="close">"close"</button>
+    <p>"Pick a user"</p>
+  </main>
+</body>
+-- click #one
+<body>
+  <main>
+    <button id="one">"one"</button>
+    <button id="two">"two"</button>
+    <button id="rename">"rename"</button>
+    <button id="close">"close"</button>
+    <form>
+      <h2>"user 1"</h2>
+      <input id="note" .value="">
+    </form>
+  </main>
+</body>
+-- set #note "draft"
+<body>
+  <main>
+    <button id="one">"one"</button>
+    <button id="two">"two"</button>
+    <button id="rename">"rename"</button>
+    <button id="close">"close"</button>
+    <form>
+      <h2>"user 1"</h2>
+      <input id="note" .value="draft">
+    </form>
+  </main>
+</body>
+-- click #rename
+<body>
+  <main>
+    <button id="one">"one"</button>
+    <button id="two">"two"</button>
+    <button id="rename">"rename"</button>
+    <button id="close">"close"</button>
+    <form>
+      <h2>"user 1!"</h2>
+      <input id="note" .value="draft">
+    </form>
+  </main>
+</body>
+-- click #two
+<body>
+  <main>
+    <button id="one">"one"</button>
+    <button id="two">"two"</button>
+    <button id="rename">"rename"</button>
+    <button id="close">"close"</button>
+    <form>
+      <h2>"user 2"</h2>
+      <input id="note" .value="">
+    </form>
+  </main>
+</body>
+-- click #close
+<body>
+  <main>
+    <button id="one">"one"</button>
+    <button id="two">"two"</button>
+    <button id="rename">"rename"</button>
+    <button id="close">"close"</button>
+    <p>"Pick a user"</p>
+  </main>
+</body>
