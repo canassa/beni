@@ -196,7 +196,6 @@ Both spellings are accepted. Plain `beni fmt` preserves each token spelling.
 `&&`, `||`, `==`, `++`, `+ - * /` stay ASCII. `beni fmt --to-unicode <file>` converts code spellings and formats the file.
 `beni fmt --check --to-unicode <file>` checks conversion and formatting. A type `Int × String` is one pair; `a × b × c` is one flat 3-tuple;
 `Int, Int → Int` takes two arguments where `Int × Int → Int` takes one pair.
-`beni fmt --to-ascii <file>` writes the ASCII spelling, which costs fewer tokens.
 
 ## Records
 
