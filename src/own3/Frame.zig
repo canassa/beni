@@ -965,6 +965,8 @@ parked_runs: std.ArrayList(ParkedRun) = .empty,
 /// The functions that write the contents of a cell the frame made and run
 /// where the walk does not follow them, a spawned fiber's among them.
 writers: std.ArrayList(Writer) = .empty,
+/// By writer: what a reader read at its last run, for `readerSame`.
+reader_runs: std.ArrayList(ReaderRun) = .empty,
 /// What each reader (`Writer.reader`) reads at each return point: it
 /// escapes where the walk ends (`readersHeld`).
 reader_held: std.ArrayList(Atom) = .empty,
@@ -1077,6 +1079,10 @@ const Parked = struct { start: u32, len: u32, at: u32, ctx: u32, root: u32, h: u
 /// `revoked`: the frame made a call that can park its fiber masked or
 /// under a scheduler of its own after it went out of sight (`revokeAt`).
 const Writer = struct { code: u32, k: u32, o: u32, e: u32, site: u32, reader: bool = false, revoked: bool = false };
+/// A reader's last run (`readerSame`): the root and path of the value it
+/// read (a `ref`), the context and the time of the read. `root == none`: no
+/// run that a later one can stand on.
+const ReaderRun = struct { root: u32 = none, path: u32 = none, ctx: u32 = none, at: u32 = none };
 const PairedHit = struct { start: u32, len: u32, dup: bool, hit_all: bool };
 
 pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32) Error!Frame {
@@ -5710,6 +5716,8 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
     if (in.op != .supply and wn != 0 and !f.charge(f.answers.items.len)) for (f.answers.items) |an| {
         if (f.overlapWrite(an.base.items, f.atoms.items[w..][0..wn])) f.drafts.items[an.di].rewrites = true;
     };
+    // The writes are in the order of their times (`judgedSince`).
+    if (safety and f.demands.items.len != 0) std.debug.assert(f.demands.items[f.demands.items.len - 1].at <= d.at);
     try f.demands.append(f.gpa, d);
 }
 
@@ -11964,49 +11972,58 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
     // The state of every writer's cell when each writer last ran (null: it
     // runs whatever the cells hold). A run reads each cell its code
     // captured, another writer's among them (`runWriter`), so it runs again
-    // where any writer's cell changed, not only its own (#2771). The states
-    // are read once for each root between two runs (`memo`, which owns
-    // them): no run, no change.
-    const seen = try f.gpa.alloc(?[]const []const Atom, nw);
+    // where any writer's cell changed, not only its own (#2771). The state
+    // is the atoms of each root that a writer holds (`cellAtoms`), read once
+    // for each root between two runs (no run, no change), and kept once
+    // for each state it took in this call (`snaps`): a writer's mark is the
+    // number of a state. Before (#2981), each writer's check made the list
+    // of the states of every writer's cell and compared it whole, so a
+    // switch point with n writers of one cell cost n² slices, and n switch
+    // points n³.
+    var roots: std.ArrayList(u32) = .empty;
+    defer roots.deinit(f.gpa);
+    for (f.writers.items[0..nw]) |w| if (std.mem.indexOfScalar(u32, roots.items, w.o) == null) try roots.append(f.gpa, w.o);
+    var snaps: std.ArrayList([]const []const Atom) = .empty;
     defer {
-        for (seen) |s| if (s) |x| f.gpa.free(x);
-        f.gpa.free(seen);
-    }
-    var memo: std.ArrayList(struct { o: u32, epoch: u32, atoms: []Atom }) = .empty;
-    defer {
-        for (memo.items) |x| f.gpa.free(x.atoms);
-        memo.deinit(f.gpa);
-    }
-    var epoch: u32 = 0;
-    const State = struct {
-        fn of(fr: *Frame, m: anytype, o: u32, ep: u32) Error![]const Atom {
-            // The entries are in the order of their epochs: only the last
-            // ones are of this one.
-            var k = m.items.len;
-            while (k > 0) {
-                k -= 1;
-                const x = m.items[k];
-                if (x.epoch != ep) break;
-                if (x.o == o) return x.atoms;
-            }
-            const xs = try fr.cellAtoms(o);
-            errdefer fr.gpa.free(xs);
-            try m.append(fr.gpa, .{ .o = o, .epoch = ep, .atoms = xs });
-            return xs;
+        for (snaps.items) |s| {
+            for (s) |x| f.gpa.free(x);
+            f.gpa.free(s);
         }
-    };
-    const Snapshot = struct {
-        fn of(fr: *Frame, m: anytype, n: usize, ep: u32) Error![]const []const Atom {
-            const xs = try fr.gpa.alloc([]const Atom, n);
-            for (xs, 0..) |*x, j| x.* = try State.of(fr, m, fr.writers.items[j].o, ep);
-            return xs;
+        snaps.deinit(f.gpa);
+    }
+    const State = struct {
+        fn of(fr: *Frame, rs: []const u32, ss: *std.ArrayList([]const []const Atom)) Error!u32 {
+            const xs = try fr.gpa.alloc([]const Atom, rs.len);
+            var made: usize = 0;
+            errdefer {
+                for (xs[0..made]) |x| fr.gpa.free(x);
+                fr.gpa.free(xs);
+            }
+            for (xs, rs) |*x, o| {
+                x.* = try fr.cellAtoms(o);
+                made += 1;
+            }
+            for (ss.items, 0..) |s, id| if (eql(s, xs)) {
+                for (xs) |x| fr.gpa.free(x);
+                fr.gpa.free(xs);
+                return @intCast(id);
+            };
+            try ss.append(fr.gpa, xs);
+            return @intCast(ss.items.len - 1);
         }
         fn eql(a: []const []const Atom, b: []const []const Atom) bool {
             for (a, b) |x, y| if (!std.mem.eql(u8, std.mem.sliceAsBytes(x), std.mem.sliceAsBytes(y))) return false;
             return true;
         }
     };
-    for (seen, 0..) |*s, i| s.* = if (first) |fs| (if (fs[i]) null else try Snapshot.of(f, &memo, nw, epoch)) else null;
+    // The state now: null until a run changes nothing more.
+    var cur: ?u32 = null;
+    const seen = try f.gpa.alloc(?u32, nw);
+    defer f.gpa.free(seen);
+    for (seen, 0..) |*s, i| s.* = if (first) |fs| (if (fs[i]) null else blk: {
+        if (cur == null) cur = try State.of(f, roots.items, &snaps);
+        break :blk cur;
+    }) else null;
     while (true) {
         if (f.tick()) return;
         var any = false;
@@ -12014,20 +12031,92 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
             const w = f.writers.items[i];
             // What it runs on: where its own run renewed the cell, it runs
             // again on the version it made, a step of its renewal a round.
-            const now = try Snapshot.of(f, &memo, nw, epoch);
-            if (seen[i]) |s| if (Snapshot.eql(s, now)) {
-                f.gpa.free(now);
-                continue;
-            };
-            if (seen[i]) |s| f.gpa.free(s);
+            if (cur == null) cur = try State.of(f, roots.items, &snaps);
+            const now = cur.?;
+            if (seen[i] == now) continue;
+            seen[i] = now;
+            // A reader that read this value at an earlier point, where no
+            // write or probe came after it, reads nothing new here.
+            if (w.reader and try f.readerSame(i, w, inst)) continue;
             try f.runWriter(w, inst, ops, followed);
             try f.flushShare();
-            epoch += 1;
-            seen[i] = now;
+            cur = null;
             any = true;
         }
         if (!any) return;
     }
+}
+
+/// Whether reader `w`, the `i`th writer, need not run at the switch point
+/// `inst` (kernel §13 item 12, *A reader's run that reads nothing new*,
+/// #2981): its run reads its capture there (`readBy`), a read at the
+/// point's time that the frame's later writes and probes are judged
+/// against, and does nothing else. Where its capture reads now as the same
+/// root at the same path as at its last run (a `ref`: a value of no
+/// closure, so no capture of another code is read through it), in the same
+/// context, and no write or probe was made from the time of that run to
+/// this point's, the read at the earlier time stands for it: each write and
+/// each probe before this point and in that context is before that read
+/// too, and the two read the same cells. Otherwise it runs, and its run is
+/// kept here.
+fn readerSame(f: *Frame, i: usize, w: Writer, inst: u32) Error!bool {
+    while (f.reader_runs.items.len <= i) try f.reader_runs.append(f.gpa, .{});
+    const code = f.codes.items[w.code];
+    const raw = f.lists.items[code.caps + w.k];
+    const last = &f.reader_runs.items[i];
+    // A field path whose read waits: `capVal` reads it, at a run.
+    if (f.nodes.items[raw].tag == .later) {
+        last.* = .{};
+        return false;
+    }
+    // What `capVal` answers, with no node made: each check is work (kernel §8).
+    _ = f.charge(1);
+    var root: u32 = none;
+    var path: u32 = none;
+    const rn = f.nodes.items[raw];
+    if (rn.tag == .ref) {
+        root = rn.a;
+        path = rn.b;
+        if (f.roots.items[rn.a].tracked) if (f.latestOf(f.originOf(rn.a))) |l| {
+            const ln = f.nodes.items[l];
+            if (ln.tag == .ref) {
+                root = ln.a;
+                path = rn.b;
+            } else root = none;
+        };
+    }
+    const at = f.peekTime(inst);
+    if (root != none and last.root == root and last.path == path and last.ctx == f.cur_ctx and last.at != none and !f.judgedSince(last.at, at)) return true;
+    last.* = if (root == none) .{} else .{ .root = root, .path = path, .ctx = f.cur_ctx, .at = at };
+    return false;
+}
+
+/// The time `timeOf(inst)` would answer, without moving the clock.
+fn peekTime(f: *const Frame, inst: u32) u32 {
+    if (inst != f.clock_inst or f.entered != f.clock_entered) return f.clock + 1;
+    return f.clock;
+}
+
+/// Whether a write or a probe has a time in [`from`, `to`): one that a read
+/// at `to` follows and a read at `from` does not. Both lists are in the
+/// order of their times (`timeOf`; checked where each is made in safe
+/// builds), so the scan stops at the first one before `from`.
+fn judgedSince(f: *const Frame, from: u32, to: u32) bool {
+    var k = f.demands.items.len;
+    while (k > 0) {
+        k -= 1;
+        const t = f.demands.items[k].at;
+        if (t < from) break;
+        if (t < to) return true;
+    }
+    k = f.probes.items.len;
+    while (k > 0) {
+        k -= 1;
+        const t = f.probes.items[k].at;
+        if (t < from) break;
+        if (t < to) return true;
+    }
+    return false;
 }
 
 /// The atoms of the latest version of root `o` at each of its locations,
@@ -12209,6 +12298,8 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             f.judge_ctx = none;
             f.judge_at = none;
             f.judge_probe = false;
+            // The probes are in the order of their times (`judgedSince`).
+            if (safety and f.probes.items.len != 0) std.debug.assert(f.probes.items[f.probes.items.len - 1].at <= at);
             try f.probes.append(f.gpa, .{ .w = w, .wn = wn, .at = at, .ctx = f.cur_ctx, .root = root, .h = @intCast(h), .refused = refused });
             // What the body stored in the cell is there while the call runs:
             // where an operand can read it there, it escapes; else another

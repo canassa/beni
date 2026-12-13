@@ -1,0 +1,5 @@
+# The live twins of CellReaderRunsAgain: something a reader reads is written in place between two spawns (a stored list, a loan of the contents, the same in an arm, a callee's write). The reader runs again at the next switch point and reads the written value, so each write is refused (ownership-v3-kernel.md §13 item 12, *A reader's run that reads nothing new*, #2981).
+32:10 list_still_used List.push
+42:10 list_still_used List.push
+52:20 list_still_used List.push
+64:10 list_still_used call

@@ -4802,6 +4802,28 @@ contents of a cell are locations, and that a call can change what a location of 
       never ran on what a writer made in the call moved into its cell (CR12's `oldAfterNew3`: a
       fiber forked before `spawnSleep` pushed onto `.0` after the fiber `spawnSleep` forked moved
       the old `.1` there, the loan of which the frame printed; TRAP and DIFF in place).
+      *Amended 2026-12-13 (#2981): a reader's run that reads nothing new.* A reader's run does one
+      thing: it reads its capture at the switch point (`readBy`), a read at that time which every
+      write and every probe before it, in a context that meets the read's, is judged against
+      (§5 test 4; `finishDemands`, `finishProbes`). So where a reader's capture reads now as the
+      same root at the same path as at its last run (a `ref`, which holds no closure whose
+      captures a read reads again), in the same context, and no write and no probe has a time
+      from that run's to this point's (`judgedSince`), the earlier read stands for the new one:
+      each write or probe the new read would follow, the earlier one follows too, and the two
+      read the same cells. The reader does not run there (`readerSame`); every other reader runs as
+      before, and its run is kept for the next point. The writes and the probes of a frame are
+      made in the order of their times (`timeOf`), which safe builds check, so the test reads back
+      from the last of each and stops at the first one before that run. A writer runs as before:
+      its run makes a write. And the state the fixed point compares is kept once for each state a
+      call reaches, with a writer's mark its number (`runWritersFix`), not a list of every
+      writer's cell made and compared at each writer's check. Before, each reader ran again at each
+      switch point, and the check of each writer cost the number of writers: a function that
+      spawned n readers of one cell, each spawn a switch point, ran n² reader runs, judged n²
+      reads against each later write, and made n³ slices of states: 640 spawn lines took 4.7 s
+      (ReleaseFast), 1 000 took 23 s before the budget stopped them (blind round GZ). It is the
+      same verdict on every program: a read the rule drops is one an earlier read of the same
+      cells in the same context stands for, and a diagnostic names the first read that reaches
+      the write, which is the earlier one. `run/CellReaderRunsAgain` and its live twin.
       (c) **A run is judged against everything the call can run.** The operands a writer's run in
       `runEnd` is judged against are those of the call's switch point in `runBegin`: the
       arguments, the callee value (a closure the callee is reads its captures inside the call,

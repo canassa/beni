@@ -1554,6 +1554,35 @@ test "the v3 ownership check of cells that fibers only read sorts their states a
     try s.finish("v3 on 60 cells that fibers only read", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "G.beni" }, "G.beni", "ownership3_module", 300));
 }
 
+// #2981: n fibers that each read one cell, spawned one after another. Each
+// spawn is a switch point, where every earlier reader ran again, and the
+// check of each writer and reader made and compared the states of every
+// writer's cell: n² reader runs, n² reads for each later write, n³ slices.
+// A reader whose capture reads as it did at its last run, in the same
+// context, with no write and no probe since, does not run again now
+// (`readerSame`), and a state is kept once by its number. Calibration
+// (ReleaseFast, the `ownership3_module` event of the file, two runs each):
+// before, 6 975 and 6 844 ms, a limit (the budget ran out); after, 26.7 ms
+// twice, wholly accepted. The bound is 300 ms.
+test "the v3 ownership check of many fibers that read one cell does not run each reader at each spawn" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("R.beni", try readersOfOneCell(s.arena(), 640));
+    try s.finish("v3 on 640 fibers that read one cell", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "R.beni" }, "R.beni", "ownership3_module", 300));
+}
+
+/// `n` fibers that each read the one list of a cell, each spawned on a line
+/// of its own, then joined (blind round GZ's `sp640`, #2981).
+fn readersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    r = Ref.make [ 0 ]\n");
+    for (0..n) |i| try out.print(arena, "    g{d} = Task.spawn λ⊤ → List.length (Ref.get r)\n", .{i});
+    try out.appendSlice(arena, "    ");
+    for (0..n) |i| try out.print(arena, "{s}Task.join g{d}", .{ if (i == 0) "" else " + ", i });
+    try out.appendSlice(arena, "\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    return out.items;
+}
+
 /// `cells` cells that each hold a record of `fields` lists, a fiber for
 /// each cell that reads one list of it, and one switch point.
 fn cellsOnlyRead(arena: std.mem.Allocator, cells: usize, fields: usize) ![]const u8 {
