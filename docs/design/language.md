@@ -3442,7 +3442,7 @@ attribute strings, which keep their bytes; interpolation and markup holes are co
 gives `Never` another meaning (§12.7's rule for `--to-unicode`) keeps its `⊥`, since `Never`
 would name another type. `--to-ascii` with `--to-unicode` or any migration flag is a usage
 error (exit 2). A rewrite that does not parse leaves the file alone with a diagnostic, as
-`--to-unicode` does. The result parses to the same AST and builds to the same JavaScript.
+`--to-unicode` does. The result lowers to the same BIR and builds to the same JavaScript (its AST differs only where a markup element that fitted in 100 columns in Unicode is broken across lines in ASCII, which adds whitespace `markup_text` nodes that lowering drops).
 `--to-ascii` then `--to-unicode` gives the canonical Unicode source, except that a construct
 that fits in Unicode but not in ASCII within 100 columns is broken by the second format and
 stays broken (the never-join rule). Plain `beni fmt` is unchanged: it preserves every spelling.
