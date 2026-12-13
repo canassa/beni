@@ -740,6 +740,34 @@ pub fn toUnicode(
     line_starts: []const u32,
     w: *Io.Writer,
 ) Error!?RewriteProblem {
+    return convertNotation(scratch, tree, tokens, comments, source, line_starts, w, false);
+}
+
+/// The inverse of `toUnicode` (language.md §12.7, *`--to-ascii`*): every
+/// Unicode symbol token of code becomes its ASCII synonym, then the file is
+/// formatted again, because the ASCII spellings are longer.
+pub fn toAscii(
+    scratch: Allocator,
+    tree: *const Ast,
+    tokens: *const Token.TokenList,
+    comments: []const Token.Comment,
+    source: [:0]const u8,
+    line_starts: []const u32,
+    w: *Io.Writer,
+) Error!?RewriteProblem {
+    return convertNotation(scratch, tree, tokens, comments, source, line_starts, w, true);
+}
+
+fn convertNotation(
+    scratch: Allocator,
+    tree: *const Ast,
+    tokens: *const Token.TokenList,
+    comments: []const Token.Comment,
+    source: [:0]const u8,
+    line_starts: []const u32,
+    w: *Io.Writer,
+    to_ascii: bool,
+) Error!?RewriteProblem {
     var canonical: Io.Writer.Allocating = .init(scratch);
     try format(scratch, tree, tokens, comments, source, line_starts, &canonical.writer);
     const text = try scratch.dupeSentinel(u8, canonical.written(), 0);
@@ -770,31 +798,44 @@ pub fn toUnicode(
     try m.measureRoot();
     const replacements = try scratch.alloc(?[]const u8, lexed.tokens.len);
     @memset(replacements, null);
-    for (m.tags, 0..) |tag, i| {
-        if (tag.isAscii()) replacements[i] = Token.lexeme(tag.canonical()).?;
-        if (tag == .backslash) replacements[i] = "λ";
-    }
     const never_shadowed = topNeverShadowed(&parsed, &m);
-    for (0..parsed.nodes.len) |i| {
-        const node: Index = @fromBackingInt(@intCast(@as(u32, @intCast(i))));
-        const main = parsed.nodeMainToken(node);
-        switch (parsed.nodeTag(node)) {
-            .unit, .type_unit, .pat_unit => if (m.tags[main] == .l_paren) {
-                replacements[main] = "⊤";
-                replacements[main + 1] = "";
-            },
-            .type_con => if (parsed.children(node).len == 0) {
-                const name = m.tokenText(main);
-                if ((!never_shadowed and std.mem.eql(u8, name, "Never")) or topQualifiedNever(&parsed, &m, name)) replacements[main] = "⊥";
-            },
-            .type_tuple => if (m.tags[main] != .l_paren) {
-                const operands = parsed.children(node);
-                for (operands[1..]) |operand| {
-                    const op = m.first(operand) - 1;
-                    if (m.tags[op] == .op_star) replacements[op] = "×";
-                }
-            },
-            else => {},
+    if (to_ascii) {
+        for (m.tags, 0..) |tag, i| {
+            replacements[i] = switch (tag) {
+                .times => "*",
+                .lambda => "\\",
+                .top => "()",
+                // A file that gives `Never` another meaning keeps its `⊥`.
+                .bottom => if (never_shadowed) null else "Never",
+                else => if (Token.Tag.ascii(tag)) |old| Token.lexeme(old).? else null,
+            };
+        }
+    } else {
+        for (m.tags, 0..) |tag, i| {
+            if (tag.isAscii()) replacements[i] = Token.lexeme(tag.canonical()).?;
+            if (tag == .backslash) replacements[i] = "λ";
+        }
+        for (0..parsed.nodes.len) |i| {
+            const node: Index = @fromBackingInt(@intCast(@as(u32, @intCast(i))));
+            const main = parsed.nodeMainToken(node);
+            switch (parsed.nodeTag(node)) {
+                .unit, .type_unit, .pat_unit => if (m.tags[main] == .l_paren) {
+                    replacements[main] = "⊤";
+                    replacements[main + 1] = "";
+                },
+                .type_con => if (parsed.children(node).len == 0) {
+                    const name = m.tokenText(main);
+                    if ((!never_shadowed and std.mem.eql(u8, name, "Never")) or topQualifiedNever(&parsed, &m, name)) replacements[main] = "⊥";
+                },
+                .type_tuple => if (m.tags[main] != .l_paren) {
+                    const operands = parsed.children(node);
+                    for (operands[1..]) |operand| {
+                        const op = m.first(operand) - 1;
+                        if (m.tags[op] == .op_star) replacements[op] = "×";
+                    }
+                },
+                else => {},
+            }
         }
     }
     var rewritten: Io.Writer.Allocating = .init(scratch);

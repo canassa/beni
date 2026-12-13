@@ -3420,6 +3420,33 @@ before the prelude. Comments inside unit parentheses are retained.
 only structural rewrites (dropping `else ⊤` or `else ()`, deleting warned `_ =`).
 `--migrate-cons` is unchanged. Diagnostics, dumps and type rendering stay Unicode.
 
+*Amended 2026-12-13 — `fmt --to-ascii`* (the owner's decision, #2943; research 128 measured the
+token cost). `beni fmt --to-ascii` is `--to-unicode`'s inverse: it formats, writes each Unicode symbol
+token of code as its ASCII synonym, then formats again, because the ASCII spellings are longer.
+`--check --to-ascii` fails while conversion or formatting would change a file. The mapping is
+exactly this table, each row one token:
+
+| Unicode | ASCII |
+|---|---|
+| `→` `←` | `->` `<-` |
+| `≠` `≤` `≥` | `/=` `<=` `>=` |
+| `▷` `◁` | `|>` `<|` |
+| `…` | `...` |
+| `×` | `*` |
+| `λ` | `\` |
+| `⊤` | `()` |
+| `⊥` | `Never` |
+
+It does not touch strings, chars, multiline strings, comments, doc comments or markup text and
+attribute strings, which keep their bytes; interpolation and markup holes are code. A file that
+gives `Never` another meaning (§12.7's rule for `--to-unicode`) keeps its `⊥`, since `Never`
+would name another type. `--to-ascii` with `--to-unicode` or any migration flag is a usage
+error (exit 2). A rewrite that does not parse leaves the file alone with a diagnostic, as
+`--to-unicode` does. The result lowers to the same BIR and builds to the same JavaScript (its AST differs only where a markup element that fitted in 100 columns in Unicode is broken across lines in ASCII, which adds whitespace `markup_text` nodes that lowering drops).
+`--to-ascii` then `--to-unicode` gives the canonical Unicode source, except that a construct
+that fits in Unicode but not in ASCII within 100 columns is broken by the second format and
+stays broken (the never-join rule). Plain `beni fmt` is unchanged: it preserves every spelling.
+
 `x <-1` lexes as `x <- 1`. The existing `unexpected_token` or `expected_token` diagnostic at a
 rejected bind suggests `x < -1` with a space only when the token after `<-` is
 a number literal.

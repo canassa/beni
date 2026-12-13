@@ -88,6 +88,9 @@ to `⋆`; the surrounding type stays complete and the first crossing stays exact
 
 `beni fmt --to-unicode <file>` converts ASCII code spellings to Unicode and formats.
 Plain `fmt` preserves spelling. `fmt --check --to-unicode` checks both.
+`beni fmt --to-ascii <file>` writes the ASCII spelling of every symbol and formats.
+The ASCII spelling costs fewer tokens. `fmt --check --to-ascii` checks both.
+Use one of `--to-ascii` and `--to-unicode`, not both.
 If conversion produces invalid syntax, the file stays unchanged and gets a diagnostic.
 The command continues to format the other files.
 

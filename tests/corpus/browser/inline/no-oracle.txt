@@ -146,3 +146,14 @@ DisabledGuarded: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler
 DisabledHandlers: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 PointerButtonsDom: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 PointerNestedDom: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
+DefectReleaseSuspends: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+DefectRemoverThrows: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+LogBareBodyAfterReportedThrow: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+LogBareBodyAfterReportedThrowFiber: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+LogBareBodyAfterReportedThrowNested: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+LogBareBodyAfterReportedThrowSlotted: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+LogTeardownContext: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+LogTeardownUpdateThrow: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+LogUpdateDefect: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+LogUpdateFinalisersAfterBodyEnds: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+UpdateBracketAfterBodyEnds: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule

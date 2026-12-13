@@ -16,6 +16,7 @@
 </body>
 -- throws advance 5
 console.info: the body, after the focus
+console.info: Boom's release
 (threw: Error: TODO: Boom's update threw)
 <body>
   <main>
