@@ -296,6 +296,17 @@ both need what an opaque-origin frame does not have (`localStorage`, a history o
 is kept once. The page's note says that `browser-direct` is new and that some programs that build
 for `browser-tea` do not build for it yet.
 
+*Amended 2026-12-14 (#2802, slice B7 of #966):* the Counter and TodoMVC samples build for
+`browser-inline` and are the files `playground/samples/browser-inline/` (`Counter.beni`, the CSS
+of both, and `TodoMVC.beni`, which `zig build playground` writes there). The ball machine stays on
+`browser-tea`, in `samples/browser-tea/BallMachine/`, installed from
+`tests/corpus/browser/tea/BallMachine` as before: on `browser-inline` the default checker refuses
+it for its records written in place, and its move waits for the checker of that platform
+(`plans/966-port.md` §5, Q1; #2813). The platform selector keeps `browser-tea` for it, and for a
+shared link that names it. The Counter and TodoMVC links the page writes name `browser-inline`.
+`test-playground` builds the pages it lists (the Counter, TodoMVC and the `browser/inline/`
+pages) for `browser-inline`, and the ball machine for `browser-tea`.
+
 *Amended 2026-10-15, issue #143:* a sample can have a CSS file next to its `.beni`, which opens in
 the CSS pane with it (§4.6, *The samples' CSS*).
 
@@ -524,7 +535,11 @@ A relative specifier is found by the import forms that the compiler writes and t
 an error), so "dependencies first" is always possible; a cycle through hand-written siblings
 fails in the frame by name. A dynamic `import("./…")` cannot be rewritten this way: today no
 build writes one, and a file with one is refused by name, so code splitting (`backend.md` §10)
-will need an import map or another loader here. The `node:process` stand-in gives both the
+will need an import map or another loader here. *Amended 2026-12-14 (#2802):* `browser-inline`'s
+entry file `_main.mjs` does write one, `await import("./Main.mjs")`, so the bootstrap rewrites a
+dynamic import of a string literal that names a relative path to the blob URL of that file, as it
+does a static one, and no longer refuses it. A file the build wrote is made into a blob URL once,
+and a cycle is refused as before. Code splitting still needs its own loader. The `node:process` stand-in gives both the
 default export and a named `stdout`.
 
 ## 6. Tests: byte identity
@@ -874,6 +889,12 @@ to its update loop.
 `playground-beni-q1`, 18:48 UTC): **`browser-tea`**. The page is a `Tea.element` program that
 uses `Http`, `Time`, `Dom` and `Browser.Navigation` as they are. Only the gaps of §10.6 need new
 APIs. The other choice, `browser-inline`, was not taken.
+
+*Amended 2026-12-14 (#2802):* the page's own beni (`playground/src/`, a `--library` build) is built
+for `browser-base`, not `browser-tea`. It imports core only (`Syntax.beni`, `Share.beni`), so it
+needs no renderer or `Tea`. On `browser-inline` the build is refused, for a real sharing of
+`state.stack` in `Syntax.beni` (`plans/966-port.md` §2.1); it builds on `browser-base`. This
+amends the platform of the build, not the decision above about the program's shape.
 
 ### 10.3 Three programs, in three realms
 
