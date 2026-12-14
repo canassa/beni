@@ -5208,6 +5208,45 @@ contents of a cell are locations, and that a call can change what a location of 
       writes is, and so is one that stores the write's new name over it at once.
       `run/CellStoredWrittenBeforePark` and its live twin,
       `browser/inline/CellStoredWrittenBeforePark` and its live twin.
+      *Amended 2026-12-14 (#2992): what the body stored at a switch point is in its renewal.* **What
+      the body noted at a switch point in a cell of a tracked parameter or capture (`noteParked`) is
+      in the renewal it publishes for that cell (item 3), beside what each return point leaves there,
+      in every path whose arm the switch point can be on (item 13)** (`notePark`, `park_locs`;
+      `publishRenew`, `publishPaths`). Every fiber, sink and callback that holds the handle can run
+      at that switch point, read the cell and keep what it read: a reader fiber that answers what it
+      read or stores it in another cell, a fiber that takes the handle out of a queue, a `Deferred`,
+      a cell of the cell, a record, a `Dict`, a `Maybe`, a tuple or `Task.par`, a `Log` sink, a
+      `Task.soon` callback. The mark says that the body holds a value across the switch point, which
+      revokes a registered writer or reader (*Revocation*); it says nothing of what the cell held
+      there, and the 2026-11-21 amendment above let the holder judge only a write the body itself
+      makes of the stored value (`flag_p`). Where the body renewed the cell after the switch point,
+      no return point held the stored value, the caller's version after the call named the
+      renewal, and the version before the call the old contents: neither is the version during the
+      call, and the caller's later write in place of the value was accepted while the observer kept
+      it. `stash r l = (Ref.set r l; Task.yieldNow ⊤; Ref.set r [ 9 ])` called while a fiber spawned
+      before the call answered `Ref.get r`, then `List.push l 7`: in place the fiber printed `1,2,7`
+      where copying prints `1,2` (blind round HQ: 74 programs, the renewal by `Ref.set`,
+      `Ref.update`, `Ref.modify`, a copy, an `if` arm, a second park, a second call and recursion;
+      the stored value the caller's or one the callee made and answered, in a record, a pair, a
+      `Dict`, a nested list or a function value in the cell; the callee called directly, through a
+      closure, a partial application, a function value, `List.map`, `List.foldl`, `Maybe.map`,
+      `Task.scope`, `uninterruptible`, `bracket`, `onExit`, `Log.span`, `annotate`, `withSink`, a
+      lambda applied at once and a local function). Now the caller reads the stored value where it
+      reads the renewal, so every rule that reads a renewal reads it: where the caller's cell has
+      another holder (item 8) or is no tracked root whole, what the call stores escapes (item 5);
+      where it is the caller's own parameter or capture, the value is in the caller's version and so
+      in its own renewal, for its caller (a wrapper, a second level, a method, `where` evidence); a
+      function value's renewal escapes or is followed as items 9 and 11 say; and where it is a root
+      the caller made and follows, with no other holder, the mark revokes every writer and reader of
+      it. The other kinds of the switch point need nothing more: where an operand can read the
+      contents there, what the body stored escapes already (above); a write of the cell's old
+      contents before the switch point is `flag_q` (*A write the callee parks after*). It came in
+      with the 2026-11-21 amendment (de8e09e365): before it, what the body stored escaped at every
+      switch point. It is the pessimistic side: the caller's version after the call holds the
+      stored value beside the renewal, so a caller that writes the value in place and then reads
+      the cell is refused (`later-use`) though the cell no longer holds it.
+      `run/CellStoredParkRenew` and its live twin,
+      `browser/inline/CellStoredParkRenew` and its live twin.
     - **Marks reach the frame** (`applyMarks`, `markHandles`): a callee's or a closure's mark on a handle
       it is handed or captured marks the holder: a parameter's or a capture's in the frame's contract,
       a root the frame made in `cell_marked`. So does a call whose contract hands a cell's contents to a

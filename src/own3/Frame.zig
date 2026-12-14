@@ -959,6 +959,15 @@ cell_marked: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
 probes: std.ArrayList(Probe) = .empty,
 parked: std.ArrayList(Parked) = .empty,
 parked_atoms: std.ArrayList(Atom) = .empty,
+/// Kernel §13 item 12, *What the body stored*, amended 2026-12-14 (#2992):
+/// at each switch point where the body noted what it stored (`noteParked`),
+/// the stored atoms at each location `k` of tracked parameter or capture
+/// `root`'s contents, `park_atoms[start..][0..len]`: the renewal names them
+/// too (`publishRenew`, `publishPaths`), since another fiber can read the
+/// cell there and keep what it reads, and a renewal after the switch point
+/// does not stand for it.
+park_locs: std.ArrayList(ParkLoc) = .empty,
+park_atoms: std.ArrayList(Atom) = .empty,
 /// Kernel §13 item 12, *A write the callee parks after* (#2977): each
 /// switch point, with the tracked parameters and captures whose cells hold
 /// old contents there and their values (`q_roots`), for `finishParkedAfter`.
@@ -1078,6 +1087,8 @@ const Probe = struct { w: u32, wn: u32, at: u32, ctx: u32, root: u32, h: u32, re
 /// (kernel §13 item 12, *What the body stored is in the cell while another
 /// fiber runs*). A later write of it in place puts `flag_p` on the handle.
 const Parked = struct { start: u32, len: u32, at: u32, ctx: u32, root: u32, h: u32 };
+/// One entry of `Frame.park_locs`.
+const ParkLoc = struct { root: u32, k: u32, start: u32, len: u32, ctx: u32 };
 /// A function that writes the contents of capture `k` of the known code
 /// `code` (an index of `codes`), the handle at entry `e` of root `o` that
 /// the frame made, and goes where the walk does not follow it at `site`.
@@ -11388,7 +11399,9 @@ fn publishRenew(f: *Frame, flags: []Flags, off: []const u32, total: u32, shared:
     defer srcs.deinit(f.gpa);
     for (f.params.items, 0..) |root, j| {
         const r = f.roots.items[root];
-        if (!r.tracked or !f.renewedAt(root)) continue;
+        // A cell that held a stored value at a switch point is renewed
+        // there, whatever its return points hold (#2992).
+        if (!r.tracked or !(f.renewedAt(root) or f.parkedIn(root))) continue;
         vals.clearRetainingCapacity();
         for (f.ret_cells.items) |rc| if (rc[0] == root) try vals.append(f.gpa, rc[1]);
         const val = if (vals.items.len == 1) vals.items[0] else try f.joinVal(r.place, vals.items, &.{});
@@ -11406,6 +11419,10 @@ fn publishRenew(f: *Frame, flags: []Flags, off: []const u32, total: u32, shared:
             srcs.clearRetainingCapacity();
             f.newVisit();
             for (tmp.items) |a| try f.atomSrcsIn(a, &srcs);
+            // What the body stored there and parked on: another fiber read
+            // the cell then, whatever the body stored after (kernel §13 item
+            // 12, *What the body stored*, amended 2026-12-14, #2992).
+            try f.parkSrcs(root, @intCast(k), none, &srcs);
             if (dup and !es[k].single) try srcs.append(f.gpa, Src.twice);
             const out = try CMod.normal(m.arena, srcs.items);
             rn[off[j] + k] = out;
@@ -11549,6 +11566,10 @@ fn publishPaths(f: *Frame, flags: []const Flags, off: []const u32, renew: []cons
                 if (!f.onlyRenamed(v, root, 0)) renewed = true;
                 try vals.append(f.gpa, v);
             };
+            // A stored value parked on in the path renews it (#2992).
+            if (!renewed) for (f.park_locs.items) |pl| {
+                if (pl.root == root and f.ctxOnPath(pl.ctx, p)) renewed = true;
+            };
             if (!renewed) continue;
             if (rn.len == 0) {
                 rn = try m.arena.alloc(?[]const Src, total);
@@ -11564,6 +11585,7 @@ fn publishPaths(f: *Frame, flags: []const Flags, off: []const u32, renew: []cons
                 srcs.clearRetainingCapacity();
                 f.newVisit();
                 for (tmp.items) |a| try f.atomSrcsIn(a, &srcs);
+                try f.parkSrcs(root, @intCast(k), p, &srcs);
                 if (dup and !es[k].single) try srcs.append(f.gpa, Src.twice);
                 rn[off[j] + k] = try CMod.normal(m.arena, srcs.items);
             };
@@ -12428,10 +12450,14 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             if (ks.items.len == 0) continue;
             var stored: std.ArrayList(Atom) = .empty;
             defer stored.deinit(f.gpa);
+            // Each location and where its stored atoms begin in `stored`.
+            var at_k: std.ArrayList([2]u32) = .empty;
+            defer at_k.deinit(f.gpa);
             const w: u32 = @intCast(f.atoms.items.len);
             for (ks.items) |k| {
                 const k0 = f.atoms.items.len;
                 _ = try f.leavesAs(cur, r.place, k, &f.atoms);
+                try at_k.append(f.gpa, .{ k, @intCast(stored.items.len) });
                 try f.storedAt(root, es, k, f.atoms.items[k0..], &stored);
             }
             try f.uniqueTail(&f.atoms, w);
@@ -12480,6 +12506,9 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
                 try f.escapeStored(stored.items, inst);
             } else if (try f.noteParked(root, @intCast(h), stored.items, at)) {
                 f.pflags.items[r.ent + h] |= CMod.flag_m;
+                // Another fiber that holds the handle can read it here and
+                // keep what it reads: the renewal names it (#2992).
+                try f.notePark(root, stored.items, at_k.items);
             }
         }
         if (probed) try f.renameContents(root, cur, inst, at);
@@ -12499,6 +12528,47 @@ fn noteParked(f: *Frame, root: u32, h: u32, stored: []const Atom, at: u32) Error
     const len: u32 = @intCast(f.parked_atoms.items.len - start);
     if (len != 0) try f.parked.append(f.gpa, .{ .start = start, .len = len, .at = at, .ctx = f.cur_ctx, .root = root, .h = h });
     return len != 0;
+}
+
+/// At a switch point where the body noted what it stored in a handle of
+/// tracked parameter or capture `root` (`noteParked`): the stored atoms
+/// `stored` of each location, `at_k` (each location and where its atoms
+/// begin in `stored`), kept for the renewal (`publishRenew`,
+/// `publishPaths`; kernel §13 item 12, *What the body stored*, amended
+/// 2026-12-14, #2992). A fiber, a sink or a callback that holds the handle
+/// reads the cell at this switch point and can keep what it reads; where
+/// the body renews the cell after it, the version after the call does not
+/// stand for the version here, so the caller is told of both: what was
+/// stored here escapes where the caller's cell has another holder, and is
+/// in the caller's own renewal where that cell is its parameter's.
+fn notePark(f: *Frame, root: u32, stored: []const Atom, at_k: []const [2]u32) Error!void {
+    // Each atom kept is work (kernel §8).
+    _ = f.charge(stored.len);
+    for (at_k, 0..) |x, i| {
+        const hi: u32 = if (i + 1 < at_k.len) at_k[i + 1][1] else @intCast(stored.len);
+        if (hi == x[1]) continue;
+        const start: u32 = @intCast(f.park_atoms.items.len);
+        try f.park_atoms.appendSlice(f.gpa, stored[x[1]..hi]);
+        try f.park_locs.append(f.gpa, .{ .root = root, .k = x[0], .start = start, .len = hi - x[1], .ctx = f.cur_ctx });
+    }
+}
+
+/// Whether the body noted a stored value in a cell of tracked root `root`
+/// at a switch point (`notePark`).
+fn parkedIn(f: *const Frame, root: u32) bool {
+    for (f.park_locs.items) |p| if (p.root == root) return true;
+    return false;
+}
+
+/// The sources of what the body stored at location `k` of tracked root
+/// `root`'s contents at its switch points (`notePark`), in a context that
+/// can be on a run through `path` (none: every one), appended to `srcs`.
+fn parkSrcs(f: *Frame, root: u32, k: u32, path: u32, srcs: *std.ArrayList(Src)) Error!void {
+    for (f.park_locs.items) |p| {
+        if (p.root != root or p.k != k) continue;
+        if (path != none and !f.ctxOnPath(p.ctx, path)) continue;
+        for (f.park_atoms.items[p.start..][0..p.len]) |a| try f.atomSrcsIn(a, srcs);
+    }
 }
 
 /// A write of the atoms `ws` at time `at`: where it writes in place what the
