@@ -968,7 +968,7 @@ pub fn build(b: *std.Build) void {
     // `beni/`. It runs on every `playground`, so an edit under
     // `playground/src/` is never served stale; the build takes milliseconds.
     const page_beni = b.addRunArtifact(safe.exe);
-    page_beni.addArgs(&.{ "build", "--library", "--platform=browser-tea", "--no-source-maps", "--no-cache" });
+    page_beni.addArgs(&.{ "build", "--library", "--platform=browser-base", "--no-source-maps", "--no-cache" });
     const page_beni_out = page_beni.addPrefixedOutputDirectoryArg("--out=", "beni");
     page_beni.addDirectoryArg(b.path(playground_dir ++ "/src"));
     page_beni.has_side_effects = true;
@@ -976,7 +976,7 @@ pub fn build(b: *std.Build) void {
     // TodoMVC is a sample (§4.3), kept once, where its benchmark keeps it.
     playground_step.dependOn(&b.addInstallFileWithDir(
         b.path("bench/todomvc/apps/beni/Sandbox.beni"),
-        .{ .custom = playground_dir ++ "/samples/browser-tea" },
+        .{ .custom = playground_dir ++ "/samples/browser-inline" },
         "TodoMVC.beni",
     ).step);
     // The ball machine's modules are also its browser fixture.

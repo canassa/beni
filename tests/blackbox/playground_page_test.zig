@@ -48,7 +48,7 @@ fn buildPageBeni(w: *World) !void {
         const text = try std.Io.Dir.cwd().readFileAlloc(w.io, from, arena, .limited(world.max_stream_bytes));
         try w.write(try std.fs.path.join(arena, &.{ "src", entry.name }), text);
     }
-    const built = try w.run(&.{ "build", "--library", "--platform=browser-tea", "--no-source-maps", "--no-cache", "--out=lib", "src" });
+    const built = try w.run(&.{ "build", "--library", "--platform=browser-base", "--no-source-maps", "--no-cache", "--out=lib", "src" });
     if (built.exit_code != 0) {
         std.debug.print("the page's beni did not build: exit {d}\n--- stderr ---\n{s}\n", .{ built.exit_code, built.stderr });
         return error.PageBeniDidNotBuild;
