@@ -3303,6 +3303,32 @@ paths:
   The answers are the ones the tests in pairs gave: every dump of the 2 314 ownership roots is the same,
   but where a group now settles and where a budget moved (research report 138 §3).
 
+  **A layout's locations are climbed once, not once for each entry** (#2986, 2026-12-13). Three
+  pieces of work on a layout climbed the location trie from each of its entries: the test of each
+  pair of a handle and an entry for the entries in a cell's contents (`Frame.innerOf`, `contentsAt`)
+  climbed from the entry to the handle's depth and read the handle's labels from the root; `Loc.cover`
+  read each entry's labels to the root for its deep level, and climbed from it to the entry of the
+  signature that covers it; and each entry kept a copy of its path (`Loc.Table.reps`). A cell nested `n`
+  deep in one expression (`Ref.make (Ref.make (… [ 1 ]))`, or each level in a record, a `Maybe`, a tuple,
+  a constructor, a list or a `Dict`) has a layout of up to `n` entries `n` deep for each level, so the
+  three took about n⁴ steps and n³ steps and words where the walk counted about n³ units: 800 deep took
+  21 s before it passed its budget (40 s with each level in a `Maybe`), and at 1 600 deep the copies
+  held 2.1 GB, whose page faults were three quarters of its 2 s. Now each layout's trie is made once for
+  the cells (`Frame.cellTree`): each location of an entry and each above it is a lookup, and the walk of
+  the trie in order gives each entry its depth in a cycle and the span of the locations below it, so
+  that one location is above another where its span holds the other's (one comparison). Its work is
+  counted where the test of each pair was, at the first reading of the cells of the layout
+  (`innerOf`), and never more than that test counted; a check that counts no work leaves it to the next
+  reading. A location's entry into a deep level is made with the
+  location (`Loc.Table.loc_deep`). `cover` keeps the answer of each location it climbs from for the
+  entries of no deep level below it (`coverAbove`); safe builds compare it with the climb from each entry
+  for layouts of at most 64 entries. A layout keeps each entry's path as its last step over the path
+  above it (`Loc.Table.Reps`), each step of its visit once, and still counts the path as the copy did.
+  No answer changes; work that was counted is counted the same or less, so a module that passed its
+  budget before can pass it later or not at all, never sooner. The nested shapes of #2986 at 100 to 1 600
+  deep now take at most 0.7 s each (1.05 s for a `Dict` 1 600 deep, ReleaseFast); each is a limit past
+  200 to 400 deep, and five that were limits at 100 or 200 deep are judged now.
+
   **The duplicate test leaves out the pairs that are apart before a look at them** (`Frame.shareWith`,
   `Frame.shareEach`; #2567). In a group that is tested in pairs, an atom cost one unit for each atom of
   its group, also where no pair of them could be one cell. Two sets of such pairs are known with no
