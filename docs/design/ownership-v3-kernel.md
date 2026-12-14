@@ -5257,6 +5257,49 @@ contents of a cell are locations, and that a call can change what a location of 
       `run/CellParkedOutside`, whose callers have no other holder.
       `run/CellStoredParkRenew` and its live twin,
       `browser/inline/CellStoredParkRenew` and its live twin.
+      *Amended 2026-12-14 (#2995): a parked source is never what the location holds after the
+      call, and never the location's own old contents.* **Every rule that reads a renewal as what the
+      location holds after the call reads its held sources only: the version (`expandHeld`), and
+      whether the renewal names the location's own old contents, which decides whether a call that
+      may not run the closure keeps them (`selfRenew`, item 11's `maybe`). A source parked at the
+      location of its own old contents is not noted at all, at a callee's park as at the body's own
+      (`parkedAtCall` reads what it notes through `storedAt`, as `probeCells` does): what another
+      fiber reads there is the old contents, which the caller judges at their own locations. And two
+      sources are one only where they are one in every field (`Src.eql`); where a held and a parked
+      copy of one source meet, the held one stands (`closedSrcs`' `addSrc`, item 12 (a)). The closure of
+      a renewal over runs (item 12 (a)) reaches through held sources only: what a run leaves at a
+      location is what the locations its held sources name hold after the earlier runs, and what it
+      parks there is, parked, what the locations its parked sources name hold before the first run
+      and after the earlier runs
+      (`renewReach`'s `held`, `closeHeld`), which is also what a frame whose own parameter or capture
+      the cell is holds at the call (`parkedAtCall`'s `closed`).** Before,
+      `parkedAtCall` noted a closure's parked `Ref.get r` stored back into `r` as a parked source of
+      `r`'s own old contents (`π1◆ := fresh1 π1@1~`), `selfRenew` read it as a held one, so a holder
+      that may run the closure no time at all (`List.map []`, `Maybe.map Nothing`, `List.foldl`, a
+      user `runIf False`) kept no old contents, `expandHeld` dropped the parked source, and a loan of
+      the old contents was pushed onto in place while the cell still held it; and `addSrc` kept the
+      first of a parked `X~` and a held `X` that the closure of a two-cell rotation named, which
+      `expandHeld` dropped, so the version after two runs missed `X` (code reader CR45, 21 programs,
+      node and `browser-inline` pages). A first fix that kept the held copy but still reached through
+      parked sources read the second part's old cell, which `copied` stores in the first part and
+      parks on, as held in the first part after the runs, and refused `run/CellParkedMoved`. `run/CellParkedSelfMaybe` and its live twin,
+      `run/CellParkedClosedRuns` and its live twin, `run/CellParkedClosedFirst` and its live twin,
+      `browser/inline/CellParkedSelfMaybe` and its live
+      twin.
+      *Amended 2026-12-14 (#2996): a callee's write of what it parked is judged in every frame.* **A
+      call whose callee writes in place a value it stored in a cell before another fiber could run
+      (`flag_p` on a handle), and a function that does so in a cell it captured (`storesParked`), are
+      judged in every frame, also one that follows no cell (`cells_any`): where the frame does not
+      follow the handle (a maker answered it after a closure over it went out of sight, the escape
+      bit of its `fresh!` source; an unknown function parameter's answer; a method or `where`
+      evidence that made it), some holder of it is out of sight, and the write is refused
+      (`parkedHeld`, `parkedAgain`).** Before, the four checks ran only in a frame that followed some
+      cell, so `p = mkF ⊤; k = mid p.0`, with `mkF` answering a cell beside a fiber that reads it and
+      `mid` storing a list there, parking, renewing and pushing onto the list, was accepted, and the
+      fiber printed the pushed list (blind round HS, 175 programs over 22 routes, a service and a
+      `browser-inline` page; it predates the 2026-12-14 amendment above). The maker's answer names
+      the escape already (`fresh!`): nothing more is recorded there. `run/CellParkedUntracked` and its
+      live twin, `browser/inline/CellParkedUntracked` and its live twin.
     - **Marks reach the frame** (`applyMarks`, `markHandles`): a callee's or a closure's mark on a handle
       it is handed or captured marks the holder: a parameter's or a capture's in the frame's contract,
       a root the frame made in `cell_marked`. So does a call whose contract hands a cell's contents to a

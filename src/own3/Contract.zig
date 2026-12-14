@@ -85,6 +85,10 @@ pub const Src = struct {
     /// version of it: where the cell has no other holder nothing reads it
     /// there, and where the cell is the caller's own parameter or capture
     /// the caller holds it at that switch point too (`Frame.renewHandleOf`).
+    /// A parked source is never what the location holds after the call nor
+    /// its own old contents there (`Frame.selfRenew`, `Frame.parkedAtCall`),
+    /// and two sources are one only in every field, a held copy standing
+    /// for a parked one (`Frame.addSrc`; amended 2026-12-14, #2995).
     parked: bool = false,
 
     pub const Kind = enum(u8) { outside, fresh, param, answer, twice, held, decoded };

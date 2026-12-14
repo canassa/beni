@@ -11017,7 +11017,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
         // after the call the cell does not hold it; but another fiber, a sink
         // or a callback that holds the cell read it there (kernel §13 item 12,
         // *What the body stored*, amended 2026-12-14, #2992).
-        try f.parkedAtCall(base, c, j, ks, t, xks.items, cov, casts, inst);
+        try f.parkedAtCall(base, c, j, ks, t, xks.items, cov, casts, closed, inst);
         // A handle the call stored in the contents is held there as well as
         // where it was (`shareCopies`).
         try f.shareCopies(ver, xks.items, inst);
@@ -11077,7 +11077,7 @@ fn expandHeld(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
 /// names them as sources held there (`notePark`), which a holder of the
 /// frame, where it is a closure, reads as it reads the cell's renewal
 /// (`flowRenews`, `captureCells`).
-fn parkedAtCall(f: *Frame, base: *const Use, c: *const Contract, j: u32, ks: []const u32, t: CellTarget, xks: []const u32, cov: []const u32, casts: bool, inst: u32) Error!void {
+fn parkedAtCall(f: *Frame, base: *const Use, c: *const Contract, j: u32, ks: []const u32, t: CellTarget, xks: []const u32, cov: []const u32, casts: bool, closed: bool, inst: u32) Error!void {
     const kind = f.roots.items[t.o].kind;
     if (kind != .param and kind != .capture) return;
     const sig = c.layouts[j];
@@ -11088,30 +11088,45 @@ fn parkedAtCall(f: *Frame, base: *const Use, c: *const Contract, j: u32, ks: []c
     defer at_k.deinit(f.gpa);
     var parked: std.ArrayList(Src) = .empty;
     defer parked.deinit(f.gpa);
+    const xes = f.m.loc.layoutEntries(xl);
     for (xks) |k| {
         const cr = cov[k];
         if (cr == none) continue;
         const start: u32 = @intCast(f.atoms.items.len);
         var st: SrcState = .{ .inst = inst, .typed = !casts };
         if (cr == Loc.all) {
-            for (ks) |sk| if (c.renewAt(c.off[j] + sk)) |srcs| {
-                parked.clearRetainingCapacity();
-                for (srcs) |s| if (s.parked) try parked.append(f.gpa, s);
-                if (parked.items.len != 0) try f.expandSrcs(base, parked.items, sig, sk, xl, k, &st);
-            };
-        } else if (c.renewAt(c.off[j] + cr)) |srcs| {
-            parked.clearRetainingCapacity();
-            for (srcs) |s| if (s.parked) try parked.append(f.gpa, s);
-            if (parked.items.len != 0) try f.expandSrcs(base, parked.items, sig, cr, xl, k, &st);
-        }
+            for (ks) |sk| if (c.renewAt(c.off[j] + sk) != null) try f.parkedOf(base, c, j, sk, closed, sig, xl, k, &st, &parked);
+        } else if (c.renewAt(c.off[j] + cr) != null) try f.parkedOf(base, c, j, cr, closed, sig, xl, k, &st, &parked);
         if (f.atoms.items.len == start) continue;
-        try at_k.append(f.gpa, .{ k, @intCast(stored.items.len) });
-        try stored.appendSlice(f.gpa, f.atoms.items[start..]);
+        // What the callee parked of the cell's own old contents at their
+        // own location is no stored value: another fiber reads the old
+        // contents there, which the frame judges at their own locations,
+        // as `probeCells` does (`storedAt`; kernel §13 item 12, amended
+        // 2026-12-14, #2995). Before, it was noted, and the frame's renewal
+        // named the cell's own old contents as parked (`π1◆ := fresh1
+        // π1@1~`), which `selfRenew` read as held.
+        const at: u32 = @intCast(stored.items.len);
+        try f.storedAt(t.o, xes, k, f.atoms.items[start..], &stored);
         f.atoms.shrinkRetainingCapacity(start);
+        if (stored.items.len != at) try at_k.append(f.gpa, .{ k, at });
     }
     if (stored.items.len == 0) return;
     _ = try f.noteParked(t.o, t.hx, stored.items, f.timeOf(inst));
     try f.notePark(t.o, stored.items, at_k.items);
+}
+
+/// `parkedAtCall`: the parked sources of parameter `j`'s entry `cr` (of
+/// the closure of the renewal where the holder runs the code any number of
+/// times, `closedSrcs`: a later run parks there what the location it names
+/// holds after the earlier runs; #2995), expanded at location `k` of the
+/// frame's root (layout `xl`). `buf` is scratch.
+fn parkedOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, cr: u32, closed: bool, sig: u32, xl: u32, k: u32, st: *SrcState, buf: *std.ArrayList(Src)) Error!void {
+    const srcs = c.renewAt(c.off[j] + cr) orelse return;
+    const all = if (closed) try f.closedSrcs(c, base.args, j, cr) else srcs;
+    defer if (closed) f.gpa.free(all);
+    buf.clearRetainingCapacity();
+    for (all) |s| if (s.parked) try buf.append(f.gpa, s);
+    if (buf.items.len != 0) try f.expandSrcs(base, buf.items, sig, cr, xl, k, st);
 }
 
 /// Whether the atom `a`, which a call stores into the cell that the
@@ -11202,12 +11217,15 @@ fn answerClaim(f: *Frame, base: *const Use, c: *const Contract, j: u32, ks: []co
     return jf;
 }
 /// Whether the renewal of parameter `j` at its entry `cr` names that
-/// entry's own old contents: then a call that leaves the contents as they
-/// were leaves cells the renewal names.
+/// entry's own old contents as held there after the call: then a call that
+/// leaves the contents as they were leaves cells the renewal names. A
+/// parked source (`Src.parked`) is held at a switch point of the callee
+/// only, never after the call, and the version drops it (`expandHeld`;
+/// kernel §13 item 12, *What the body stored*, amended 2026-12-14, #2995).
 fn selfRenew(c: *const Contract, j: u32, cr: u32) bool {
     if (cr >= Loc.all) return false;
     const srcs = c.renewAt(c.off[j] + cr) orelse return true;
-    for (srcs) |s| if (s.kind == .param and s.a == j and s.e == cr) return true;
+    for (srcs) |s| if (!s.parked and s.kind == .param and s.a == j and s.e == cr) return true;
     return false;
 }
 
@@ -11219,31 +11237,89 @@ fn selfRenew(c: *const Contract, j: u32, cr: u32) bool {
 /// renewal was read, and a rotation of three parts left the third part's
 /// old cell out of the first part's version after two runs. Owned by the
 /// caller.
+///
+/// What a run holds there after it is read through held sources only
+/// (`renewReach`'s `held`); what a run parks there (`Src.parked`) is read
+/// as what the location it names holds after the earlier runs, the same
+/// closure, and stays parked: a later run parks it there, and no run leaves
+/// it there (kernel §13 item 12 (a), amended 2026-12-14, #2995). Before,
+/// every reached location's sources were held ones, so the parked copy of a
+/// part that the code stores in the other part and parks on, and then
+/// renews, named that part's old cell as held (`run/CellParkedMoved`'s
+/// `copied`, refused), and a dedupe that kept the parked copy of a source
+/// the runs do leave there lost it (`run/CellParkedClosedRunsLive`).
 fn closedSrcs(f: *Frame, c: *const Contract, args: []const Val, j: u32, cr: u32) Error![]Src {
     const follow = try f.gpa.alloc(bool, c.arity);
     defer f.gpa.free(follow);
     for (follow, 0..) |*x, a| x.* = a < args.len and args[a] != v_none;
+    const start = c.off[j] + cr;
+    const own = c.renewAt(start) orelse &.{};
     var reached: std.ArrayList(u32) = .empty;
     defer reached.deinit(f.gpa);
-    try f.renewReach(c, follow, c.off[j] + cr, &reached);
-    if (reached.items.len == 1) return f.gpa.dupe(Src, c.renewAt(c.off[j] + cr) orelse &.{});
+    try f.renewReach(c, follow, start, true, &reached);
+    const parks = for (own) |s| {
+        if (s.parked) break true;
+    } else false;
+    if (reached.items.len == 1 and !parks) return f.gpa.dupe(Src, own);
     var out: std.ArrayList(Src) = .empty;
     errdefer out.deinit(f.gpa);
-    for (reached.items) |g| {
-        if (c.renewAt(g)) |srcs| {
-            for (srcs) |s| try addSrc(f, &out, s);
-        } else {
-            const a = paramOfEntry(c, g);
-            try addSrc(f, &out, .{ .kind = .param, .a = @intCast(a), .e = @intCast(g - c.off[a]) });
+    try f.closeHeld(c, reached.items, false, &out);
+    for (own) |s| {
+        if (!s.parked) continue;
+        const kept = s.kind == .param and s.a < c.arity and s.a < follow.len and follow[s.a] and c.off[s.a] + s.e < c.off[s.a + 1];
+        if (!kept) {
+            try addSrc(f, &out, s);
+            continue;
         }
+        // A location the runs keep: what it holds before the first run (the
+        // source itself), and after the earlier runs. Before the second half
+        // alone was read, and a location the run also renews lost its
+        // contents before the first run (#2995's reviewer).
+        try addSrc(f, &out, s);
+        var at: std.ArrayList(u32) = .empty;
+        defer at.deinit(f.gpa);
+        try f.renewReach(c, follow, c.off[s.a] + s.e, true, &at);
+        try f.closeHeld(c, at.items, true, &out);
     }
     return out.toOwnedSlice(f.gpa);
 }
 
+/// `closedSrcs`: the held sources of each entry of `reached` (its own old
+/// cells where it has no renewal), added to `out`, each marked `parked`
+/// where `parked`.
+fn closeHeld(f: *Frame, c: *const Contract, reached: []const u32, parked: bool, out: *std.ArrayList(Src)) Error!void {
+    for (reached) |g| {
+        if (c.renewAt(g)) |srcs| {
+            for (srcs) |s| if (!s.parked) {
+                var t = s;
+                t.parked = parked;
+                try addSrc(f, out, t);
+            };
+        } else {
+            const a = paramOfEntry(c, g);
+            try addSrc(f, out, .{ .kind = .param, .a = @intCast(a), .e = @intCast(g - c.off[a]), .parked = parked });
+        }
+    }
+}
+
 /// `s` added to `out` once, a parameter's source beside the others of the
-/// same parameter: `expandSrcs` reads a run of them as one part.
+/// same parameter: `expandSrcs` reads a run of them as one part. Two
+/// sources are one where they are one in every field (`Src.eql`), but that
+/// a held and a parked copy of one source are one, held: the location
+/// holds it after the call (kernel §13 item 12 (a), amended 2026-12-14,
+/// #2995). Before, the fields of `parked` and `same_place` were not
+/// compared, and a parked copy added first hid the held one, which
+/// `expandHeld` then dropped from the version.
 fn addSrc(f: *Frame, out: *std.ArrayList(Src), s: Src) Error!void {
-    for (out.items) |x| if (x.kind == s.kind and x.a == s.a and x.e == s.e and x.p == s.p) return;
+    var bare = s;
+    bare.parked = false;
+    for (out.items) |*x| {
+        var y = x.*;
+        y.parked = false;
+        if (!y.eql(bare)) continue;
+        if (!s.parked) x.parked = false;
+        return;
+    }
     var at = out.items.len;
     if (s.kind == .param) {
         var i = out.items.len;
@@ -14647,8 +14723,13 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // other fibers while it holds their contents (kernel §13 item 12).
     try f.applyMarks(c, args);
     // A callee that writes in place what it stored in a cell before another
-    // fiber could run (kernel §13 item 12).
-    if (f.cells_any) for (0..@min(c.arity, args.len)) |j| {
+    // fiber could run (kernel §13 item 12). Judged also where the frame
+    // follows no cell (`cells_any`): a handle the frame does not follow has
+    // a holder it does not see, and the write is refused (`parkedHeld`;
+    // #2996). Before, such a frame skipped the check, and a callee that
+    // stored a list in a cell another fiber held, parked and pushed onto it
+    // was accepted.
+    if (f.cells_any or anyParkedWrite(c.flags)) for (0..@min(c.arity, args.len)) |j| {
         const sig = c.layouts[j];
         for (m.loc.layoutEntries(sig), 0..) |he, h| if (he.kind == .cell and c.flags[c.off[j] + h] & CMod.flag_p != 0) {
             var rest: std.ArrayList(Val) = .empty;
@@ -14779,7 +14860,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // before a switch point: judged against the shares of every operand of
     // the call (kernel §13 item 12, *What the body stored*, amended
     // 2026-12-12; #2967).
-    if (f.cells_any) try f.parkedRunsAfter(parked0);
+    try f.parkedRunsAfter(parked0);
     // An answer of a type with no location holds `outside` (`rootVal`).
     if (es.len == 0) return v_outside;
     // A function the callee answers that a fact names: the closure it is,
@@ -17389,7 +17470,8 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
         // One that writes in place what it stored in a cell it captured,
         // after another fiber could run: another fiber can hold the cell
         // (kernel §13 item 12).
-        if (f.cells_any and storesParked(code)) try f.refuse(&use, .call, "a function that writes in place a value it stored in a cell it captured, after another fiber could run, goes where another fiber can hold the cell");
+        // Also where the frame follows no cell (#2996).
+        if (storesParked(code)) try f.refuse(&use, .call, "a function that writes in place a value it stored in a cell it captured, after another fiber could run, goes where another fiber can hold the cell");
         // It runs at times the frame does not see: each handle it captured
         // has another holder (kernel §13 items 8 and 11).
         for (0..code.ncaps) |k| if (!reg[k]) try f.shareVal(try f.capVal(code, k), inst);
@@ -17465,7 +17547,7 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
     // this use made, and again where the call has flowed its every operand
     // (`parkedRunsAfter`): another function the call runs can share what
     // a run of this one answered or stored.
-    if (f.cells_any and runsWithin(&use) != null and !runsOnce(&use) and storesParked(code)) {
+    if (runsWithin(&use) != null and !runsOnce(&use) and storesParked(code)) {
         if (try f.parkedAgain(code)) {
             try f.refuse(&use, .escaped, parked_held_cap);
         } else try f.parked_runs.append(f.gpa, .{ .code = code, .inst = use.site.inst });
@@ -17572,6 +17654,13 @@ fn paramsDefect(code: Code) bool {
 
 /// Whether the contract of `code` has `flag_p` on a handle of a capture
 /// (kernel §13 item 12).
+/// Whether flags `fs` hold `flag_p`: a write in place of a value the body
+/// stored in a cell before another fiber could run (kernel §13 item 12).
+fn anyParkedWrite(fs: []const Flags) bool {
+    for (fs) |x| if (x & CMod.flag_p != 0) return true;
+    return false;
+}
+
 fn storesParked(code: Code) bool {
     const lc = code.contract;
     for (0..code.ncaps) |k| {
@@ -17881,11 +17970,12 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
     const m = f.m;
     const lc = code.contract;
     // The handles of its captures it marks (kernel §13 item 12).
-    if (f.cells_any) for (0..code.ncaps) |k| {
+    // The flag_p half is judged also where the frame follows no cell (#2996).
+    if (f.cells_any or storesParked(code)) for (0..code.ncaps) |k| {
         const j = code.own_params + k;
         if (j >= lc.arity) break;
         const sig = lc.layouts[j];
-        for (m.loc.layoutEntries(sig), 0..) |he, h| if (he.kind == .cell and lc.flags[lc.off[j] + h] & CMod.flag_m != 0) {
+        if (f.cells_any) for (m.loc.layoutEntries(sig), 0..) |he, h| if (he.kind == .cell and lc.flags[lc.off[j] + h] & CMod.flag_m != 0) {
             try f.markHandles(try f.capVal(code, k), sig, @intCast(h));
         };
         // A function that writes in place what it stored in a cell it
@@ -18328,14 +18418,19 @@ fn paramOfEntry(lc: *const Contract, i: u32) u32 {
 /// point. An entry with no renewal keeps its own cells; a source at an
 /// entry of a parameter `follow` does not name (one the code's holder hands
 /// it in each run) is no location that keeps cells from one run to the next,
-/// and is not followed. Each entry reached is work (kernel §8).
-fn renewReach(f: *Frame, lc: *const Contract, follow: []const bool, start: u32, out: *std.ArrayList(u32)) Error!void {
+/// and is not followed. Each entry reached is work (kernel §8). `held`:
+/// through the sources a location holds after a run only, not those the
+/// run parked there (`Src.parked`): the cells the entry holds after the
+/// runs (`closedSrcs`; #2995). Else every source is read, the pessimistic
+/// side for a reader that asks what a run can hold or write.
+fn renewReach(f: *Frame, lc: *const Contract, follow: []const bool, start: u32, held: bool, out: *std.ArrayList(u32)) Error!void {
     try out.append(f.gpa, start);
     var i: usize = 0;
     while (i < out.items.len) : (i += 1) {
         if (f.charge(1)) return;
         const srcs = lc.renewAt(out.items[i]) orelse continue;
         for (srcs) |s| {
+            if (held and s.parked) continue;
             if (s.kind != .param or s.a >= lc.arity or s.a >= follow.len or !follow[s.a]) continue;
             const g = lc.off[s.a] + s.e;
             if (g >= lc.off[s.a + 1]) continue;
@@ -18374,7 +18469,7 @@ fn storedAtoms(f: *Frame, code: Code, j: u32, e: u32) Error!Stored {
     defer f.gpa.free(follow);
     var reached: std.ArrayList(u32) = .empty;
     defer reached.deinit(f.gpa);
-    try f.renewReach(lc, follow, at, &reached);
+    try f.renewReach(lc, follow, at, false, &reached);
     for (reached.items) |g| {
         const a = paramOfEntry(lc, g);
         const x = g - lc.off[a];
@@ -18737,7 +18832,7 @@ fn handsContents(f: *Frame, lc: *const Contract, own: u32, j: u32, inner: []cons
     for (0..n) |e| if (inner[e] and std.mem.indexOfScalar(u32, reached.items, lc.off[j] + @as(u32, @intCast(e))) == null) {
         var one: std.ArrayList(u32) = .empty;
         defer one.deinit(f.gpa);
-        try f.renewReach(lc, follow, lc.off[j] + @as(u32, @intCast(e)), &one);
+        try f.renewReach(lc, follow, lc.off[j] + @as(u32, @intCast(e)), false, &one);
         for (one.items) |g| if (std.mem.indexOfScalar(u32, reached.items, g) == null) try reached.append(f.gpa, g);
     };
     const in = reached.items;
