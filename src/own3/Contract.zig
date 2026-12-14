@@ -76,6 +76,16 @@ pub const Src = struct {
     /// reads it as a cell's row's: the part at that place, not every cell
     /// below the variable. False reads every cell below: the pessimistic side.
     same_place: bool = false,
+    /// A source of a renewal (`Contract.renew`, a path's) that the body held
+    /// in the cell at a switch point and not at a return point: another
+    /// fiber, a sink or a callback that holds the cell can read it there and
+    /// keep it (kernel §13 item 12, *What the body stored*, amended
+    /// 2026-12-14, #2992). Every reader of a renewal reads it as a source of
+    /// what the call stores, but a caller that follows the cell makes no
+    /// version of it: where the cell has no other holder nothing reads it
+    /// there, and where the cell is the caller's own parameter or capture
+    /// the caller holds it at that switch point too (`Frame.renewHandleOf`).
+    parked: bool = false,
 
     pub const Kind = enum(u8) { outside, fresh, param, answer, twice, held, decoded };
     pub const outside: Src = .{ .kind = .outside };
@@ -92,7 +102,7 @@ pub const Src = struct {
     }
 
     pub fn key(s: Src) u64 {
-        return (@as(u64, @intFromBool(s.same_place)) << 48) | (@as(u64, s.p) << 40) | (@as(u64, @backingInt(s.kind)) << 32) | (@as(u64, s.a) << 16) | s.e;
+        return (@as(u64, @intFromBool(s.parked)) << 49) | (@as(u64, @intFromBool(s.same_place)) << 48) | (@as(u64, s.p) << 40) | (@as(u64, @backingInt(s.kind)) << 32) | (@as(u64, s.a) << 16) | s.e;
     }
     pub fn eql(x: Src, y: Src) bool {
         return x.key() == y.key();

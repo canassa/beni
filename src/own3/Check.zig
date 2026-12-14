@@ -4804,19 +4804,23 @@ pub const Mod = struct {
 
     fn srcsText(m: *Mod, w: *std.Io.Writer, srcs: []const Src) Allocator.Error!void {
         _ = m;
-        for (srcs) |s| switch (s.kind) {
-            .fresh => w.print(" fresh{d}{s}", .{ s.a, if (s.e != 0) "!" else "" }) catch return error.OutOfMemory,
-            .outside => w.writeAll(" outside") catch return error.OutOfMemory,
-            .param => {
-                w.print(" π{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory;
-                // At the position parameter `q` names (`[πq]`), or at the others (`[≠πq]`).
-                if (s.p != 0) w.print("[{s}π{d}]", .{ if ((s.p - 1) % 2 == 0) "" else "≠", (s.p - 1) / 2 + 1 }) catch return error.OutOfMemory;
-            },
-            .answer => w.print(" answer{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory,
-            .held => w.print(" held{d}@{d}", .{ s.a, s.e }) catch return error.OutOfMemory,
-            .decoded => w.print(" decoded{d}#{d}{s}", .{ s.a + 1, s.e, if (s.p != 0) "!" else "" }) catch return error.OutOfMemory,
-            .twice => w.writeAll(" twice") catch return error.OutOfMemory,
-        };
+        for (srcs) |s| {
+            switch (s.kind) {
+                .fresh => w.print(" fresh{d}{s}", .{ s.a, if (s.e != 0) "!" else "" }) catch return error.OutOfMemory,
+                .outside => w.writeAll(" outside") catch return error.OutOfMemory,
+                .param => {
+                    w.print(" π{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory;
+                    // At the position parameter `q` names (`[πq]`), or at the others (`[≠πq]`).
+                    if (s.p != 0) w.print("[{s}π{d}]", .{ if ((s.p - 1) % 2 == 0) "" else "≠", (s.p - 1) / 2 + 1 }) catch return error.OutOfMemory;
+                },
+                .answer => w.print(" answer{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory,
+                .held => w.print(" held{d}@{d}", .{ s.a, s.e }) catch return error.OutOfMemory,
+                .decoded => w.print(" decoded{d}#{d}{s}", .{ s.a + 1, s.e, if (s.p != 0) "!" else "" }) catch return error.OutOfMemory,
+                .twice => w.writeAll(" twice") catch return error.OutOfMemory,
+            }
+            // Held at a switch point of the body only (kernel §13 item 12, #2992).
+            if (s.parked) w.writeAll("~") catch return error.OutOfMemory;
+        }
     }
 };
 

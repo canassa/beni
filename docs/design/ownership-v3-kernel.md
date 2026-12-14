@@ -2843,7 +2843,7 @@ it is the same as a new walk makes.** Four rules keep that true.
    the importer, and the default of a fact such as `switches`, `hosts` or `casts` is the optimistic side.
    A safe build decodes each block that it writes and compares the result with what the walk made
    (`Block.same`). *Amended 2026-12-13 (#2977):* a contract's flags are 16 bits (`Contract.Flags`), each
-   written as two bytes, and a block is version 7: a block of version 6 wrote them as one byte each.
+   written as two bytes, and a block is version 7: a block of version 6 wrote them as one byte each. *Amended 2026-12-14 (#2992):* a source has one more field, `parked` (§13 item 12, *What the body stored*), and a block is version 8.
 4. **A module with a line that stops a build is never stored.** That is each module for which
    `Enforce.checkModule` made a diagnostic (a refused write, a false word, a limit), also when the
    check drops the diagnostic later because another module has a type error (`Check.run`). A module
@@ -5231,20 +5231,30 @@ contents of a cell are locations, and that a call can change what a location of 
       `Dict`, a nested list or a function value in the cell; the callee called directly, through a
       closure, a partial application, a function value, `List.map`, `List.foldl`, `Maybe.map`,
       `Task.scope`, `uninterruptible`, `bracket`, `onExit`, `Log.span`, `annotate`, `withSink`, a
-      lambda applied at once and a local function). Now the caller reads the stored value where it
-      reads the renewal, so every rule that reads a renewal reads it: where the caller's cell has
-      another holder (item 8) or is no tracked root whole, what the call stores escapes (item 5);
-      where it is the caller's own parameter or capture, the value is in the caller's version and so
-      in its own renewal, for its caller (a wrapper, a second level, a method, `where` evidence); a
-      function value's renewal escapes or is followed as items 9 and 11 say; and where it is a root
-      the caller made and follows, with no other holder, the mark revokes every writer and reader of
-      it. The other kinds of the switch point need nothing more: where an operand can read the
-      contents there, what the body stored escapes already (above); a write of the cell's old
-      contents before the switch point is `flag_q` (*A write the callee parks after*). It came in
-      with the 2026-11-21 amendment (de8e09e365): before it, what the body stored escaped at every
-      switch point. It is the pessimistic side: the caller's version after the call holds the
-      stored value beside the renewal, so a caller that writes the value in place and then reads
-      the cell is refused (`later-use`) though the cell no longer holds it.
+      lambda applied at once and a local function). Now each such value is a source of the renewal
+      too, marked as one the body held there and not where it returns (`Src.parked`, `parkSrcs`; a
+      block is version 8, §7.1), and every rule that reads a renewal reads it as a source of what the
+      call stores: where the caller's cell has another holder (item 8) or is no tracked root whole,
+      it escapes (item 5); a function value's renewal escapes or shares as items 9 and 11 say
+      (`flowRenews`, `flowStored`, `capturedSrcs`). Only a caller that follows the cell reads it
+      apart (`renewHandleOf`, `expandHeld`, `parkedAtCall`): no version names it, since the cell
+      does not hold it after the call; where the cell is a root the caller made, every holder that
+      can run at the callee's park is the caller's own, and the mark revokes each writer and reader
+      of it (*Revocation*); where it is the caller's own parameter or capture, the caller holds the
+      value in the cell at the call as at a switch point of its own: a later write of it in place
+      puts `flag_p` on the handle (`noteParked`, `parkedWrite`), and its own renewal names it as held
+      there, for its caller (a wrapper, a second level, a method, `where` evidence, a closure). The
+      other kinds of the switch point need nothing more: where an operand can read the contents
+      there, what the body stored escapes already (above); a write of the cell's old contents before
+      the switch point is `flag_q` (*A write the callee parks after*). It came in with the
+      2026-11-21 amendment (de8e09e365): before it, what the body stored escaped at every switch
+      point. It is the pessimistic side: a closure that a holder runs, and that stores one of its
+      own parameters in a cell it captured and parks, makes the renewal one the frame does not
+      follow (`capturedSrcs`), so the cell is shared and what the holder handed escapes, also where
+      nothing else holds the cell (`List.map items λit → (process status it; List.push it 0)` with
+      `process` storing, sleeping and clearing). A first version kept the parked values in the
+      caller's version after the call, which refused `run/CellParkedMoved` and
+      `run/CellParkedOutside`, whose callers have no other holder.
       `run/CellStoredParkRenew` and its live twin,
       `browser/inline/CellStoredParkRenew` and its live twin.
     - **Marks reach the frame** (`applyMarks`, `markHandles`): a callee's or a closure's mark on a handle

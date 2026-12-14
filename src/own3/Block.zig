@@ -82,8 +82,8 @@ pub const magic = "OWN3BLK\x00";
 /// labels after those it shares with the entry before. 3: `Published.views`,
 /// and the calls that write a record argument. 4: `Contract.dup_at`. 5:
 /// `Fn.ans_escapes_at`. 6: `Fn.hands`. 7: a contract's flags are 16 bits
-/// (`Contract.Flags`, two bytes each).
-pub const version: u32 = 7;
+/// (`Contract.Flags`, two bytes each). 8: a source's `parked` (`Contract.Src`).
+pub const version: u32 = 8;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
