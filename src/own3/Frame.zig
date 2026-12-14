@@ -11115,6 +11115,135 @@ fn parkedAtCall(f: *Frame, base: *const Use, c: *const Contract, j: u32, ks: []c
     try f.notePark(t.o, stored.items, at_k.items);
 }
 
+/// A tracked root a call renews, while the call is applied (`duringCells`):
+/// its latest version before the call (`old`, or `none`), the version during
+/// the call (`ph`), and the value `applyAt` made its latest (`set`).
+const DuringCell = struct { o: u32, old: u32, ph: Val, set: Val };
+
+/// Kernel §13 item 11, amended 2026-12-14 (#3001): at a call whose callee
+/// renews a cell the frame follows, the function the call runs within it can
+/// read the cell through its own capture at any time in the call: as it is
+/// now, as the callee's renewal leaves it, and as the callee holds it at a
+/// switch point of its own (`Src.parked`). So until the call's renewals are
+/// made, each such root's latest is a version during the call that holds,
+/// at each location, what the root holds now and every source of the
+/// renewal there, held or parked (read as `renewHandleOf` reads them, with
+/// the call's key, so a cell the callee made is the root its version will
+/// name). Every reading of a capture in the call's flows reads it
+/// (`capVal`): what a function stores in a cell, lets escape, hands on or
+/// answers. `duringEnd` puts back the latest the call found. No contract
+/// orders a renewal and a run, so a function run before the renewal is read
+/// on it too (the pessimistic side).
+fn duringCells(f: *Frame, c: *const Contract, code: Code, args: []const Val, inst: u32, site: *const Site) Error![]DuringCell {
+    const m = f.m;
+    var out: std.ArrayList(DuringCell) = .empty;
+    if (!c.renews() or !f.cells_any or f.markup_reads != null) return out.items;
+    const casts = c.casts or try f.argsCast(c, args);
+    const base: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .args = args, .site = site };
+    for (0..c.arity) |j| {
+        const sig = c.layouts[j];
+        const ses = m.loc.layoutEntries(sig);
+        for (ses, 0..) |he, h| {
+            if (he.kind != .cell) continue;
+            var ks: std.ArrayList(u32) = .empty;
+            defer ks.deinit(f.gpa);
+            try f.contentsAt(sig, @intCast(h), &ks);
+            const renewed = for (ks.items) |x| {
+                if (c.renewAt(c.off[j] + x) != null) break true;
+            } else false;
+            if (!renewed) continue;
+            const t = (try f.renewTarget(args[j], sig, @intCast(h))) orelse continue;
+            if (f.cell_shared.contains(.{ t.o, t.hx })) continue;
+            // A share noted and not made yet: the call does not follow the cell.
+            if (for (f.share_pending.items) |p| {
+                if (p[0] == t.o and p[1] == t.hx) break true;
+            } else false) continue;
+            const xl = f.roots.items[t.o].layout;
+            const cov = try m.loc.cover(sig, xl);
+            var xks: std.ArrayList(u32) = .empty;
+            defer xks.deinit(f.gpa);
+            try f.contentsAt(xl, t.hx, &xks);
+            const ph = try f.versionOf(t.o, args[j], inst);
+            const ent0 = f.roots.items[ph].ent;
+            const xes = m.loc.layoutEntries(xl);
+            // A root with a version during the call already (two handles of
+            // it renewed): its atoms too.
+            const prev = for (out.items) |x| {
+                if (x.o == t.o) break x.ph;
+            } else v_none;
+            for (xes, 0..) |xe, k| {
+                const start: u32 = @intCast(f.atoms.items.len);
+                if (prev != v_none) _ = try f.leavesAs(prev, f.roots.items[t.o].place, @intCast(k), &f.atoms);
+                if (std.mem.indexOfScalar(u32, xks.items, @intCast(k)) != null) {
+                    const cr = cov[k];
+                    var st: SrcState = .{ .inst = inst, .typed = !casts };
+                    if (cr == none) {
+                        try f.atoms.append(f.gpa, outside_atom);
+                    } else if (cr == Loc.all) {
+                        for (ks.items) |sk| if (c.renewAt(c.off[j] + sk)) |srcs| try f.expandSrcs(&base, srcs, sig, sk, xl, @intCast(k), &st);
+                    } else if (c.renewAt(c.off[j] + cr)) |srcs| try f.expandSrcs(&base, srcs, sig, cr, xl, @intCast(k), &st);
+                }
+                if (f.atoms.items.len == start) continue;
+                // The entry: what the root holds now, then the above.
+                const ent = f.rents.items[ent0 + k];
+                const n0: u32 = @intCast(f.atoms.items.len);
+                try f.atoms.ensureUnusedCapacity(f.gpa, ent.len + (n0 - start));
+                f.atoms.appendSliceAssumeCapacity(f.atoms.items[ent.start..][0..ent.len]);
+                f.atoms.appendSliceAssumeCapacity(f.atoms.items[start..n0]);
+                const ns: u32 = @intCast(f.atoms.items.len);
+                std.mem.copyForwards(Atom, f.atoms.items[start..], f.atoms.items[n0..ns]);
+                f.atoms.shrinkRetainingCapacity(start + (ns - n0));
+                try f.uniqueThin(&f.atoms, start);
+                f.rents.items[ent0 + k] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xe.single };
+            }
+            const answers = try f.gpa.alloc(bool, xes.len);
+            defer f.gpa.free(answers);
+            @memset(answers, false);
+            try f.deriveLinear(ph, null, answers);
+            const v = try f.rootVal(ph);
+            const old = f.roots.items[t.o].latest;
+            try f.setLatest(t.o, v);
+            const at = for (out.items, 0..) |x, i| {
+                if (x.o == t.o) break i;
+            } else out.items.len;
+            if (at == out.items.len) {
+                try out.append(f.gpa, .{ .o = t.o, .old = old, .ph = v, .set = v });
+            } else {
+                out.items[at].ph = v;
+                out.items[at].set = v;
+            }
+        }
+    }
+    return out.items;
+}
+
+/// `duringCells`: each root whose latest is still the value the call made
+/// it gets back the latest the call found (a root a flow of the call gave a
+/// version of its own keeps it: it holds the version during the call).
+fn duringEnd(f: *Frame, during: []const DuringCell) void {
+    for (during) |x| {
+        if (f.roots.items[x.o].latest != x.set) continue;
+        f.roots.items[x.o].latest = x.old;
+        if (x.old == none) if (std.mem.indexOfScalar(u32, f.cell_roots.items, x.o)) |i| {
+            _ = f.cell_roots.orderedRemove(i);
+        };
+    }
+}
+
+/// `duringCells`, once the call's renewals are made: each root reads as the
+/// join of its latest version and the version during the call until the call
+/// has read its answer (a function the callee ran can have answered what it
+/// read there); `duringEnd` then puts the latest back.
+fn duringAfter(f: *Frame, during: []DuringCell) Error!void {
+    for (during) |*x| {
+        const post = f.latestOf(x.o) orelse try f.rootVal(x.o);
+        const v = try f.joinVal(f.roots.items[x.o].place, &.{ post, x.ph }, &.{});
+        x.old = f.roots.items[x.o].latest;
+        try f.setLatest(x.o, v);
+        x.set = v;
+    }
+}
+
 /// `parkedAtCall`: the parked sources of parameter `j`'s entry `cr` (of
 /// the closure of the renewal where the holder runs the code any number of
 /// times, `closedSrcs`: a later run parks there what the location it names
@@ -14685,6 +14814,13 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     }
     const site: Site = .{ .inst = inst, .callee = callee, .arg_insts = arg_insts, .others = others };
     const parked0 = f.parked_runs.items.len;
+    // A function the call runs within it reads a cell the call renews, through
+    // its own capture, at every version the call can show it: until the
+    // call's renewals are made, each such cell reads as it is now and as the
+    // renewal leaves it or the callee holds it at a switch point of its own
+    // (kernel §13 item 11, amended 2026-12-14; #3001).
+    const during = try f.duringCells(c, code, args, inst, &site);
+    defer f.duringEnd(during);
     for (0..c.arity) |j| {
         const fnc = c.fns[j] orelse continue;
         const use: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .fnc = fnc, .j = @intCast(j), .args = args, .site = &site };
@@ -14719,6 +14855,8 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const j = paramOfLoc(c, @intCast(i)).?;
         if (!try f.knownFns(try f.heldVal(args[j], c.layouts[j], @intCast(i - c.off[j])), .mark)) try f.escape(args[j], inst);
     };
+    // The flows are over: the cells as the call found them (#3001).
+    f.duringEnd(during);
     // The handles the callee marks, or hands to a function that can run
     // other fibers while it holds their contents (kernel §13 item 12).
     try f.applyMarks(c, args);
@@ -14855,7 +14993,11 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // are apart, and a summary location fed by two sources, or by an
     // answer, is `twice`; nor is a renewal's claim (§13 item 5).
     const args_apart = if (es.len == 0 and !c.renews()) false else try f.argsApartAt(args, c, arg_insts) and !try f.argsSplit(args, c);
+    // Until the call has read its answer (a function it ran can answer what
+    // it read there), each cell it renews reads as the join of the version
+    // after the call and the version during it (#3001).
     if (c.renews()) try f.renewCells(&base, c, args, args_apart, casts, inst, path_ctx);
+    try f.duringAfter(during);
     // A function the call can run again that writes in place what it stored
     // before a switch point: judged against the shares of every operand of
     // the call (kernel §13 item 12, *What the body stored*, amended

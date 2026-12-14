@@ -4671,6 +4671,51 @@ contents of a cell are locations, and that a call can change what a location of 
     (`caps_depth_max`, the budget) is not named, and escapes as before. `run/CellStoreWritten` and its
     live twin `run/CellStoreWrittenLive` (a loan read after the runs, a stored list the function also
     answers, a list stored in a second cell).
+    *Amended 2026-12-14 (#3001): every version a call can show a function it runs within.* **At a
+    call whose callee renews a cell the frame follows, a function the call runs within it reads the
+    cell through its own capture at every version the call can show it: as it is before the call,
+    as the renewal leaves it, and as the callee holds it at a switch point of its own
+    (`Src.parked`). So while the call's operands flow (what a function stores in a cell, lets
+    escape, hands to another function or to its own parameter, answers), each such cell's latest is
+    a version during the call that holds, at each location, what the cell holds now and every
+    source of the renewal there, held or parked (`duringCells`; read as `renewHandleOf` reads them,
+    with the call's key, so a cell the callee made is the root the version after the call names);
+    once they have flowed, before the call's marks, writes and renewals, the cell gets back the
+    latest it had (`duringEnd`); and until the call has read its answer it reads as the join of the
+    version after the call and the version during it (`duringAfter`). A cell the call does not
+    follow (shared, or a share noted for it) gets no version during the call: what the callee
+    stores there escapes (item 5).** The callee can renew the cell only through an operand that holds
+    the handle, and the function reads the new contents through its own capture. The bullet *a call
+    that runs it within the call* above read the capture at the version before the call only, and
+    the call's answer at the version after it only; item 12's amendment of 2026-11-26 (#2698) made
+    the first sound for a write of the capture (the second name of the handle refuses it,
+    `disjoint`), not for a read that outlasts the run: `g c k = (Ref.set c [ 5, 5 ]; k ⊤)` called
+    as `g a λ⊤ → Ref.set b (Ref.get a)` named `b`'s new contents as `a`'s old ones, the version
+    after the call named `[ 5, 5 ]` as the frame's alone, and `Ref.update a λxs → List.push xs
+    8` was accepted while `b` held the list (in place `5,5,8`, copying `5,5`; blind rounds IC and
+    HU: the renewal by `Ref.set`, `Ref.update` or `Ref.modify` storing a copy, a swap of a pair's
+    parts, a nested callee, a wrapper, the caller's own list stored, a list the callee made, stored
+    and answered; the closure run directly, by `List.map`, `Maybe.map`, `Task.scope`, `Log.span`,
+    a lambda applied at once or after a yield; what it read stored in a cell, a `Dict`, a record, a
+    nested list or a cell of a cell, sent to a `Deferred` or a `Queue`, or answered to the callee,
+    which answered it; through a partial application, a handle in a record field, a closure bound
+    to a name, a local closure, and the whole shape in one frame; and, found by the fix's
+    adversarial reviewer, what the closure stored in a cell the callee handed it, answered to the
+    callee which handed it to another function or a partial application, or handed to a function
+    the callee gave it). And `x = k ⊤` before the store, answered, read the cell at the version
+    after the call only, so a loan of the old contents was written in place while the callee's
+    answer was that list. A first version of the fix judged the function again after the renewals,
+    on what it stores in its captures, lets escape and answers; the reviewer's five routes through
+    its own parameter and through other functions got past it, so the cell is read during the call
+    wherever a capture is read. It came in with this item (b7b23c6ba5, 2026-11-20): before, a
+    closure that captured a handle shared it where it went to a holder. It is the pessimistic side:
+    no contract orders a renewal and the run of a function, so a function the callee runs before
+    it renews the cell is read on the renewed contents too, and the caller's later write of them
+    in place is refused where the other holder is read after it (the run-then-renew programs of
+    IC's grid; the reviewer's "emit, then clear the buffer" and "snapshot, then commit", #3002);
+    and where what the function kept escapes, the renewed contents escape with the old ones.
+    `run/CellClosureReadsRenewed` and its live twin, `browser/inline/CellClosureReadsRenewed` and
+    its live twin.
 
 12. **A cell two fibers hold: the loan rule** (the owner's decision on #981: a loan may not stay alive
     across a suspension point or escape; `Ref.update` and `Ref.modify` edit in place when no loan of the
