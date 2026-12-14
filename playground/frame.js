@@ -87,11 +87,12 @@
 
   // The import forms the compiler writes, one per line: `import … from
   // "…"`, `export … from "…"` and `import "…"` (playground.md §5). A
-  // dynamic `import("./…")` of a string literal, which `browser-inline`'s
-  // entry file writes, is rewritten the same way.
+  // dynamic `import("./…")` that a development entry file writes, on a line
+  // of its own (`program = await import("./Main.mjs");`, `Emit.zig`), is
+  // rewritten the same way; the same text inside a string of a program is not.
   const fromClause = /^((?:import|export)\b[^\n]*?\bfrom\s*)(["'])([^"'\n]+)\2/gm;
   const bareImport = /^(import\s*)(["'])([^"'\n]+)\2/gm;
-  const literalDynamicImport = /\b(import\s*\(\s*)(["'])(\.\.?\/[^"'\n]+)\2/g;
+  const literalDynamicImport = /^(\s*[\w$]+ = await import\()(["'])(\.\.?\/[^"'\n]+)\2/gm;
 
   // The blob URL of the file at `path`, made after those of its imports.
   function url(path) {

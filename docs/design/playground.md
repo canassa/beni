@@ -535,10 +535,11 @@ A relative specifier is found by the import forms that the compiler writes and t
 an error), so "dependencies first" is always possible; a cycle through hand-written siblings
 fails in the frame by name. A dynamic `import("./…")` cannot be rewritten this way: today no
 build writes one, and a file with one is refused by name, so code splitting (`backend.md` §10)
-will need an import map or another loader here. *Amended 2026-12-14 (#2802):* `browser-inline`'s
-entry file `_main.mjs` does write one, `await import("./Main.mjs")`, so the bootstrap rewrites a
-dynamic import of a string literal that names a relative path to the blob URL of that file, as it
-does a static one, and no longer refuses it. A file the build wrote is made into a blob URL once,
+will need an import map or another loader here. *Amended 2026-12-14 (#2802):* a development build's
+entry file `_main.mjs` does write one, on a line of its own, `program = await import("./Main.mjs");`
+(every platform whose runtime declares `loadFailed`, `browser-tea` too), so the bootstrap rewrites
+that line's relative path to the blob URL of the file, as it does a static import, and no longer
+refuses it. The same text inside a string of a program is left alone. A file the build wrote is made into a blob URL once,
 and a cycle is refused as before. Code splitting still needs its own loader. The `node:process` stand-in gives both the
 default export and a named `stdout`.
 
@@ -803,10 +804,10 @@ not part of either pull request.
 *Amended 2026-10-19 (issue #423, the retirement of `browser-direct`):* the page's platforms are
 `browser-tea` (a page), `browser-inline` (a page compiled whole, new) and `node` (a program that
 prints). The samples that drew in the frame moved with their files to
-`playground/samples/browser-tea/`, and `zig build playground` writes TodoMVC there. A shared link
+`playground/samples/browser-tea/`, and `zig build playground` writes TodoMVC there (§4.3's amendment of 2026-12-14 moved Counter and TodoMVC to `samples/browser-inline/`). A shared link
 naming `browser-direct` opens on the default platform, as any link naming a platform the page does
 not offer does. `zig build test-playground` builds `browser/tea/` pages for `browser-tea` and
-`browser/inline/` pages for `browser-inline`, and TodoMVC for `browser-tea`.
+`browser/inline/` pages for `browser-inline`, and TodoMVC for `browser-tea` (since 2026-12-14, for `browser-inline`; §4.3).
 
 ## 10. The page's own code in beni
 
