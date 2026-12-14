@@ -189,6 +189,10 @@ const Root = struct {
     /// answers*); read only by `heldVal`.
     made: u32 = 0,
     made_len: u32 = 0,
+    /// A version (`versionOf`): the time of the walk's clock where it was
+    /// made, where its new names were given; 0 for every other root, whose
+    /// names are from the frame's entry or its own making (`writtenStale`).
+    named_at: u32 = 0,
 };
 /// What a location of a root that the frame made holds. Each kind is a run
 /// of atoms (`start`, `len`), and some have an **own atom** `(root, path,
@@ -288,8 +292,11 @@ const Code = struct {
 };
 
 /// One entry of `Frame.q_points`: a switch point at time `at` in context
-/// `ctx`, and `q_roots[start..][0..len]`.
-const QPoint = struct { at: u32, ctx: u32, start: u32, len: u32 };
+/// `ctx`, and `q_roots[start..][0..len]`. A point of the callee's park in
+/// a call (`parkedRuns`): the demands the call made, `demands[call_lo..
+/// call_hi]`, of which only those whose code parks after them (`parks`)
+/// come before that park; the others can come after it.
+const QPoint = struct { at: u32, ctx: u32, start: u32, len: u32, call_lo: u32 = 0, call_hi: u32 = 0 };
 
 /// One entry of `Frame.parked_runs`.
 const ParkedRun = struct { code: Code, inst: u32 };
@@ -10367,6 +10374,7 @@ fn versionOf(f: *Frame, o: u32, cur: Val, inst: u32) Error!u32 {
     const v = try f.newRoot(.local, place, inst);
     f.roots.items[v].tracked = true;
     f.roots.items[v].origin = o;
+    f.roots.items[v].named_at = f.clock;
     const ent0 = f.roots.items[v].ent;
     const es = m.loc.layoutEntries(f.roots.items[v].layout);
     for (es, 0..) |e, k| {
@@ -11691,7 +11699,7 @@ fn runEnd(f: *Frame, inst: u32, r: Run, ops: []const Val, c: ?*const Contract) E
     if (!parks) return wrote;
     const followed = try f.followedOps(ops.len, c);
     defer f.gpa.free(followed);
-    try f.parkedRuns(inst, before, ops, followed);
+    try f.parkedRuns(inst, before, ops, followed, .{ @intCast(r.demands), @intCast(f.demands.items.len) });
     return wrote;
 }
 
@@ -11758,15 +11766,17 @@ fn changedIn(before: []const [2]u32, after: []const [2]u32, o: u32) bool {
 /// it, on a way that can make both, is a write that a switch point follows
 /// while a cell of the caller can hold the written value under its old
 /// name: a tracked parameter's or capture's cell that still holds old
-/// contents no write so far reached (`entryHeld`), where a caller's value
-/// can be, unknown to the body. Where the body renews such a cell after the
-/// switch point (`renewedAfter`), the caller's version after the call names
-/// what the body stored and not the written value, so the contract must say
-/// it (`finishParkedAfter`; kernel §13 item 12, *A write the callee parks
-/// after*, #2977). A cell that holds what the body stored there is judged
+/// contents under their old names (`entryHeld`), where a caller's value
+/// can be, unknown to the body, or which the write itself reached (#2989).
+/// Where the body renews such a cell after the switch point
+/// (`renewedAfter`), the caller's version after the call names what the
+/// body stored and not the written value, so the contract must say it
+/// (`finishParkedAfter`; kernel §13 item 12, *A write the callee parks
+/// after*, #2977, #2989): the version after the call does not stand for
+/// the versions during it. A cell that holds what the body stored there is judged
 /// by *What the body stored*; one that the body leaves as it is keeps the
 /// written value for the caller's own later reads.
-fn parkedAfter(f: *Frame, at: u32, latest: ?[]const [2]u32) Error!void {
+fn parkedAfter(f: *Frame, at: u32, latest: ?[]const [2]u32, made: [2]u32) Error!void {
     if (!f.cells_any) return;
     const pending = for (f.demands.items) |d| {
         if (!d.q_done and d.at < at) break true;
@@ -11779,14 +11789,18 @@ fn parkedAfter(f: *Frame, at: u32, latest: ?[]const [2]u32) Error!void {
         if (try f.entryHeld(root, v, at)) try f.q_roots.append(f.gpa, .{ root, v });
     }
     const len: u32 = @intCast(f.q_roots.items.len - start);
-    if (len != 0) try f.q_points.append(f.gpa, .{ .at = at, .ctx = f.cur_ctx, .start = start, .len = len });
+    if (len != 0) try f.q_points.append(f.gpa, .{ .at = at, .ctx = f.cur_ctx, .start = start, .len = len, .call_lo = made[0], .call_hi = made[1] });
 }
 
 /// Whether `v`, a value of tracked root `root` at time `at`, holds below a
 /// handle some of the root's own old contents under their old names (no
-/// `dead`) that no write before `at` reached: what the cell held when the
-/// frame was entered, where a caller's value can be. A written one is the
-/// body's own value, which a store of the cell's row put back (`Ref.update`):
+/// `dead`) where a fiber of the caller that runs at the switch point can
+/// read what the caller does not see: an old cell that no write before `at`
+/// reached, where a caller's value can be; and an old cell that a write
+/// reached after the cell took it (`writtenStale`), which the cell holds
+/// written while the body parks (`_ = List.push (Ref.get c) 3`, #2989). A
+/// cell the body stored back under a new name after each write of it
+/// (`Ref.update`, a store of a write's answer) is the body's own value, and
 /// the caller reads it where it reads the renewal.
 fn entryHeld(f: *Frame, root: u32, v: Val, at: u32) Error!bool {
     const r = f.roots.items[root];
@@ -11801,24 +11815,32 @@ fn entryHeld(f: *Frame, root: u32, v: Val, at: u32) Error!bool {
         for (f.atoms.items[s..]) |a| {
             if (f.roots.items[a.root].kind == .outside or a.dead != none) continue;
             if (f.originOf(a.root) != root) continue;
-            if (!try f.writtenBefore(a, at)) return true;
+            if (try f.writtenStale(a, at)) return true;
         }
     };
     return false;
 }
 
-/// Whether a write before time `at`, on a way that can reach it, writes the
-/// cell that atom `a` names.
-fn writtenBefore(f: *Frame, a: Atom, at: u32) Error!bool {
-    // Each write compared is work (kernel §8): past the budget, it was.
+/// Whether old cell `a` is in its cell, at time `at`, as no write left it
+/// for the body's own reads: no write before `at` reached it, on a way that
+/// can reach it, or one did after the name `a` has was given (the root's
+/// own name: from the frame's entry; a version's: where a renewal stored
+/// it, `Root.named_at`). A version is a new name of its origin's cells
+/// (`sameCell`).
+fn writtenStale(f: *Frame, a: Atom, at: u32) Error!bool {
+    // Each write compared is work (kernel §8): past the budget, it is.
     if (f.charge(f.demands.items.len)) return true;
+    const named = f.roots.items[a.root].named_at;
+    var reached = false;
     for (f.demands.items) |d| {
         if (d.at >= at or !f.compatible(d.ctx, f.cur_ctx)) continue;
-        // A cell by its name, not by the way it was read: a version is a
-        // new name of its origin's cells (`sameCell`).
-        for (f.atoms.items[d.w..][0..d.wn]) |b| if (f.sameCell(a, b)) return true;
+        for (f.atoms.items[d.w..][0..d.wn]) |b| if (f.sameCell(a, b)) {
+            if (d.at > named) return true;
+            reached = true;
+            break;
+        };
     }
-    return false;
+    return !reached;
 }
 
 /// Whether some return point holds tracked root `root` at a value that is
@@ -11855,7 +11877,7 @@ fn renamedFrom(f: *const Frame, v: Val, from: Val, root: u32, depth: u32) bool {
 }
 
 /// At the end of the walk: each switch point at which a tracked cell held
-/// old contents no write had reached (`parkedAfter`) and that the body
+/// old contents under their old names (`parkedAfter`) and that the body
 /// renews after it (`renewedAfter`) puts `flag_q` on each parameter or
 /// capture location that a write before it reaches, on a way that can make
 /// both (`markAtoms`, through a local as `flag_w` goes). A caller of the
@@ -11869,8 +11891,11 @@ fn finishParkedAfter(f: *Frame) Error!void {
             if (f.renewedAfter(x[0], x[1])) break true;
         } else false;
         if (!renewed) continue;
-        for (f.demands.items) |*d| {
+        for (f.demands.items, 0..) |*d, i| {
             if (d.q_done or d.at >= q.at) continue;
+            // A write of the call whose code does not park after it can come
+            // after the callee's park (`QPoint.call_lo`).
+            if (i >= q.call_lo and i < q.call_hi and !d.parks) continue;
             if (!f.compatible(d.ctx, q.ctx)) continue;
             // Each write compared is work (kernel §8).
             _ = f.charge(1);
@@ -11891,18 +11916,32 @@ fn finishParkedAfter(f: *Frame) Error!void {
 /// on the version before the call only at the call's switch point, before
 /// its writes, and on the version after it, where a renewal names the
 /// written value under its new name.
-fn parkedRuns(f: *Frame, inst: u32, before: []const [2]u32, ops: []const Val, followed: []const bool) Error!void {
+fn parkedRuns(f: *Frame, inst: u32, before: []const [2]u32, ops: []const Val, followed: []const bool, made: [2]u32) Error!void {
     // A time of its own, after the writes the call made (`timeOf`).
     f.entered += 1;
     try f.flushShare();
-    try f.parkedAfter(f.timeOf(inst), before);
+    try f.parkedAfter(f.timeOf(inst), before, made);
     if (f.writers.items.len == 0) return;
     const after = try f.latestNow();
     const shares0 = f.shared_log.items.len;
     try f.restoreCells(before);
     try f.runWritersFix(inst, ops, followed, null);
     try f.flushShare();
-    try f.restoreCells(after);
+    // After the call each root holds its version after the call where the
+    // call renewed it, and what these runs left where it did not: the call
+    // does not reach that cell after its park, so what a writer wrote and
+    // stored there is what the cell holds from then on (#2989's reviewer:
+    // before, that root went back to the version before the runs, whose
+    // contents the runs wrote in place, and a later read of the cell read
+    // them as written: a writer fiber of another cell refused the call).
+    const ran = try f.latestNow();
+    var merged: std.ArrayList([2]u32) = .empty;
+    defer merged.deinit(f.gpa);
+    for (after) |x| if (changedIn(before, after, x[0])) try merged.append(f.gpa, x);
+    for (ran) |x| if (!changedIn(before, after, x[0])) try merged.append(f.gpa, x);
+    // Each root listed is work (kernel §8).
+    _ = f.charge(after.len + ran.len);
+    try f.restoreCells(merged.items);
     // A share these runs made was made on the versions before: the other
     // holder holds the handle after the call too (item 6).
     try f.reshare(shares0);
@@ -11917,7 +11956,7 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
     // Each write before this point: a switch point follows it (kernel §13
     // item 12, *A write the callee parks after*). Its time is the one the
     // probes and the runs below read here.
-    try f.parkedAfter(f.timeOf(inst), null);
+    try f.parkedAfter(f.timeOf(inst), null, .{ 0, 0 });
     try f.flushShare();
     // A call in a hole of markup can run where the markup renders, after
     // what the walk sees next (kernel §6.12): every holder of a cell there

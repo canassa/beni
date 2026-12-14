@@ -145,8 +145,8 @@ pub const flag_p: Flags = 64;
 pub const flag_b: Flags = 128;
 /// The body writes the location in place and then reaches a call where
 /// another fiber can run, while a cell of its parameters or captures holds
-/// old contents no write reached (a value of the caller can be there, the
-/// written one among them), and renews that cell after it (kernel §13 item
+/// old contents under their old names (a value of the caller can be there,
+/// or the written one itself, #2989), and renews that cell after it (kernel §13 item
 /// 12, *A write the callee parks after*, #2977). No read at the call: the
 /// caller runs its writers and readers there, after the call's writes, on
 /// its cells as they were before the call (`Frame.parkedRuns`).
