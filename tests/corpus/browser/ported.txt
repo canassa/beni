@@ -546,7 +546,7 @@ corpus/browser/tea/TemplateValue | after A7 (#2870 withdrew the markup-in-the-mo
 corpus/browser/tea/TextFieldSelection | passes; merged into inline/TextFieldSelection, which holds this page's source | moved corpus/browser/inline/TextFieldSelection
 corpus/browser/tea/TimeoutAroundRequest | passes; merged into inline/TimeoutAroundRequest, which holds this page's source | moved corpus/browser/inline/TimeoutAroundRequest
 corpus/browser/tea/TimerTurn | passes; merged into inline/TimerTurn, which holds this page's source | moved corpus/browser/inline/TimerTurn
-corpus/browser/tea/TodoMVC | form-only difference; the page of the playground's TodoMVC is inline/TodoMVC, copied with the same steps and a transcript that differs in the empty comments only | moved corpus/browser/inline/TodoMVC
+corpus/browser/tea/TodoMVC | form-only difference; moved to inline/TodoMVC with the same steps and a transcript that differs in the empty comments only; the playground's own TodoMVC sample is the Sandbox variant (bench/todomvc/apps/beni/Sandbox.beni), which has no page fixture and is built, not run, by the gates | moved corpus/browser/inline/TodoMVC
 corpus/browser/tea/TodoPage | form-only difference (transcript only; parity net off) | moved corpus/browser/inline/TodoPage
 corpus/browser/tea/TodoRouting | passes; merged into inline/TodoRouting, which holds this page's source | moved corpus/browser/inline/TodoRouting
 corpus/browser/tea/TrustedTurn | differs; judged by C2 (a), a decided rule: no render loop: each message writes the page as its handler runs, so the hole logs once per message (browser-direct.md §15 Q2, decided in §16; browser-inline.md §8.3, the write pass); the inline page of the same source holds this transcript | moved corpus/browser/inline/TrustedTurn
