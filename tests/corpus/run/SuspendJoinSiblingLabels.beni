@@ -1,0 +1,218 @@
+-- run: a tail-call loop whose body has a `case` with a branch that suspends,
+-- followed by more `case`s. In loop mode the rest after the join is written
+-- into each leaf of the first tree (docs/design/backend.md §7, §8;
+-- transparent-effects-proposal.md §16.3), so the second `case` lands inside
+-- the first one's labelled blocks, and both name `$j$1$1`: JavaScript refuses
+-- a label declared inside its own statement. The copy carries labels of its
+-- own. `three` chains three `case`s, `nested` puts the second inside an arm of
+-- the first, `ifcase` joins an `if` that suspends, and `shared` has trees whose
+-- leaves are shared, so each has several `$j` labels, and `tried` has `?` early
+-- returns in the rest.
+import Io
+import List
+import Node exposing (Program)
+import String
+import Task
+
+
+nap : ⊤ → Int
+nap ⊤ =
+    Task.yieldNow ⊤
+    1
+
+
+two : Int, Maybe (List Int), Maybe (List Int) → Int
+two n m1 m2 =
+    if n ≤ 0 then
+        0
+    else
+        a =
+            case m1 of
+                Just [ x, …_ ] →
+                    x + nap ⊤
+
+                _ →
+                    0
+        b =
+            case m2 of
+                Just [ y, …_ ] →
+                    y
+
+                _ →
+                    0
+        two (n - 1) m1 m2
+
+
+three : Int, Maybe (List Int), Maybe (List Int), Maybe (List Int) → Int
+three n m1 m2 m3 =
+    if n ≤ 0 then
+        0
+    else
+        a =
+            case m1 of
+                Just [ x, …_ ] →
+                    x + nap ⊤
+
+                _ →
+                    0
+        b =
+            case m2 of
+                Just [ y, …_ ] →
+                    y + nap ⊤
+
+                _ →
+                    0
+        c =
+            case m3 of
+                Just [ z, …_ ] →
+                    z
+
+                _ →
+                    0
+        a + b + c + three (n - 1) m1 m2 m3
+
+
+nested : Int, Maybe (List Int), Maybe (List Int), Maybe (List Int) → Int
+nested n m1 m2 m3 =
+    if n ≤ 0 then
+        0
+    else
+        case m1 of
+            Just [ x, …_ ] →
+                a =
+                    case m2 of
+                        Just [ y, …_ ] →
+                            x + y + nap ⊤
+
+                        _ →
+                            0
+                b =
+                    case m3 of
+                        Just [ z, …_ ] →
+                            z + a
+
+                        _ →
+                            a
+                b + nested (n - 1) m1 m2 m3
+
+            _ →
+                0
+
+
+ifcase : Int, Maybe (List Int), Maybe (List Int) → Int
+ifcase n m2 m3 =
+    if n ≤ 0 then
+        0
+    else
+        a =
+            if n > 1 then
+                nap ⊤
+            else
+                0
+        b =
+            case m2 of
+                Just [ y, …_ ] →
+                    y
+
+                _ →
+                    0
+        c =
+            case m3 of
+                Just [ y, …_ ] →
+                    y + a
+
+                _ →
+                    a
+        b + c + ifcase (n - 1) m2 m3
+
+
+shared : Int, Maybe (List Int), Maybe (List Int), Maybe (List Int) → Int
+shared n m1 m2 m3 =
+    if n ≤ 0 then
+        0
+    else
+        a =
+            case ( m1, m2 ) of
+                ( Just [ x, …_ ], Just [ y, …_ ] ) →
+                    x + y + nap ⊤
+
+                ( Just _, _ ) →
+                    nap ⊤
+
+                _ →
+                    0
+        b =
+            case ( m2, m3 ) of
+                ( Just [ x, …_ ], Just [ y, …_ ] ) →
+                    x + y
+
+                ( Just _, _ ) →
+                    1
+
+                _ →
+                    0
+        a + b + shared (n - 1) m1 m2 m3
+
+
+pick : Maybe (List Int) → Result String Int
+pick m =
+    case m of
+        Just [ y, …_ ] →
+            Ok y
+
+        _ →
+            Err "none"
+
+
+tried : Int, Maybe (List Int), Maybe (List Int), Maybe (List Int) → Result String Int
+tried n m1 m2 m3 =
+    if n ≤ 0 then
+        Ok 0
+    else
+        a =
+            case m1 of
+                Just [ x, …_ ] →
+                    x + nap ⊤
+
+                _ →
+                    0
+        b = (pick m2)?
+        c =
+            case m3 of
+                Just [ z, …_ ] →
+                    z + b
+
+                _ →
+                    b
+        d = (pick m3)?
+        rest = tried (n - 1) m1 m2 m3
+        Ok (a + c + d)
+
+
+show : Result String Int → String
+show r =
+    case r of
+        Ok v →
+            String.fromInt v
+
+        Err msg →
+            msg
+
+
+main : Program
+main = Io.run λ⊤ →
+    j = Just [ 1 ]
+    k = Just [ 2 ]
+    l = Just [ 3 ]
+    Node.print
+        (String.join
+            [ String.fromInt (two 2 j k)
+            , String.fromInt (three 3 j k l)
+            , String.fromInt (nested 3 j k l)
+            , String.fromInt (ifcase 3 k l)
+            , String.fromInt (shared 3 j k l)
+            , show (tried 2 j k k)
+            , show (tried 2 j Nothing k)
+            ]
+            " "
+        )

@@ -4370,7 +4370,7 @@ pub const Lowerer = struct {
     fn splitSuspensions(l: *Lowerer, stmts: []const Node.Index, loop: ?Suspend.Loop, mode: Suspend.Mode) ![]const Node.Index {
         if (l.markers == 0) return stmts;
         const names = try l.fiberNames(mode == .loop);
-        var pass: Suspend.Pass = .{ .b = l.b, .scratch = l.scratch, .names = names, .loop = loop, .keep = &l.effect_keep };
+        var pass: Suspend.Pass = .{ .b = l.b, .scratch = l.scratch, .names = names, .loop = loop, .keep = &l.effect_keep, .tags = &l.next_tag };
         return pass.rewrite(stmts, mode) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.FallsThrough => {
