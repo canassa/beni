@@ -829,38 +829,22 @@ pub fn fnKnownAt(c: *const Contract, e: usize) bool {
     return e < c.fn_known.len and c.fn_known[e];
 }
 
-fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*const Fn {
+/// `joinFn`'s answer where two readings of one function parameter's type
+/// have other arities or layouts: no join keeps the facts of both.
+const JoinError = Allocator.Error || error{Mismatch};
+
+fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) JoinError!?*const Fn {
     const x = a orelse return b;
     const y = b orelse return a;
-    if (x.arity != y.arity or !std.mem.eql(u32, x.layouts, y.layouts)) {
-        // Two readings of one type do not agree: nothing is known, and every
-        // fact takes its pessimistic side, of either. Before, `x`'s were
-        // kept but for some, so `y`'s `defect`, `ans_escapes`, `rewrites`
-        // and `called` were lost, and `x`'s `once` and `free` stayed.
-        const out = try arena.create(Fn);
-        out.* = x.*;
-        const free = try arena.alloc(bool, x.free.len);
-        @memset(free, false);
-        out.free = free;
-        out.called = true;
-        out.lost = true;
-        out.ans_escapes = true;
-        out.ans_escapes_at = &.{};
-        out.rewrites = true;
-        out.once = false;
-        out.single = false;
-        out.defect = true;
-        out.runs_on = true;
-        out.forks = false;
-        out.starts = false;
-        out.kept_out = true;
-        out.after_call = true;
-        out.ans_own = true;
-        out.receiver = true;
-        out.before = 0;
-        out.hands = &.{};
-        return out;
-    }
+    // Two readings of one type do not agree: a supply names the locations
+    // of one reading, which the other's indices do not name, so no union of
+    // the two keeps both (`escapeSupplies` and `applyMarks` read it). The
+    // join gives the walk up, loudly, as `join` does where the contracts'
+    // own layouts differ (#2979, #2991). Before, every other fact took its
+    // pessimistic side and `supply` was `x`'s alone, so a source of `y`'s
+    // was a cell that did not escape or a handle that was not marked. No
+    // program is known to reach it.
+    if (x.arity != y.arity or !std.mem.eql(u32, x.layouts, y.layouts)) return error.Mismatch;
     const supply = try arena.alloc([]const Src, x.supply.len);
     const free = try arena.alloc(bool, x.free.len);
     for (supply, x.supply, y.supply) |*s, p, q| s.* = try union2(arena, p, q);
@@ -878,7 +862,9 @@ fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*cons
 }
 
 /// The join of two contracts of one signature: every flag and every source of both.
-/// Null where the two have one arity and other layouts: no join keeps the
+/// Null where the two have one arity and other layouts, or read one function
+/// parameter, or one function held below a parameter, at two (`joinFn`,
+/// #2991): no join keeps the
 /// facts of both, and the caller gives the walk up, loudly, in every build
 /// (`Frame.solveCodes`, `Check.solveGroup`).
 pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.Error!?*const Contract {
@@ -903,11 +889,12 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
     const res = try arena.alloc([]const Src, a.res.len);
     for (res, a.res, b.res) |*r, x, y| r.* = try union2(arena, x, y);
     const fns = try arena.alloc(?*const Fn, a.fns.len);
-    for (fns, a.fns, b.fns) |*f, x, y| f.* = try joinFn(arena, x, y);
+    // A function parameter read at two layouts: no join, as above (#2991).
+    for (fns, a.fns, b.fns) |*f, x, y| f.* = joinFn(arena, x, y) catch |e| return if (e == error.Mismatch) null else error.OutOfMemory;
     var held: []const ?*const Fn = &.{};
     if (a.hasHeld() or b.hasHeld()) {
         const hs = try arena.alloc(?*const Fn, a.flags.len);
-        for (hs, 0..) |*h, i| h.* = try joinFn(arena, a.heldAt(i), b.heldAt(i));
+        for (hs, 0..) |*h, i| h.* = joinFn(arena, a.heldAt(i), b.heldAt(i)) catch |e| return if (e == error.Mismatch) null else error.OutOfMemory;
         held = hs;
     }
     // A location that one contract renews and the other leaves as it was
@@ -1256,4 +1243,40 @@ test "a join of two contracts of one arity and other layouts answers no contract
     // Another arity: the second, and the rounds walk again at it.
     const d: Contract = .{ .arity = 0, .layouts = &.{0}, .off = &.{0}, .flags = &.{}, .res = &.{}, .fns = &.{} };
     try std.testing.expect((try join(arena, &a, &d)).? == &d);
+}
+
+// #2991: one function parameter read at two layouts has no join either: a
+// supply names the locations of one reading, so the join answers no contract
+// and the walk gives up, never one side's supply alone. No program is known
+// to reach the case, so this test calls the join itself.
+test "a join of two contracts whose function parameter has other layouts answers no contract" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const off = [_]u32{ 0, 1 };
+    const flags = [_]Flags{0};
+    const fn_off = [_]u32{ 0, 1 };
+    const supply_x = [_][]const Src{&.{.{ .kind = .param, .a = 0 }}};
+    const supply_y = [_][]const Src{&.{Src.outside}};
+    const free = [_]bool{false};
+    const fx: Fn = .{ .arity = 1, .layouts = &.{ 3, 0 }, .off = &fn_off, .supply = &supply_x, .free = &free };
+    const fy: Fn = .{ .arity = 1, .layouts = &.{ 4, 0 }, .off = &fn_off, .supply = &supply_y, .free = &free };
+    const fns_x = [_]?*const Fn{&fx};
+    const fns_y = [_]?*const Fn{&fy};
+    const a: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_x };
+    const b: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_y };
+    try std.testing.expect((try join(arena, &a, &b)) == null);
+    // One layout: the join keeps both supplies.
+    const fz: Fn = .{ .arity = 1, .layouts = &.{ 3, 0 }, .off = &fn_off, .supply = &supply_y, .free = &free };
+    const fns_z = [_]?*const Fn{&fz};
+    const c: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_z };
+    const j = (try join(arena, &a, &c)).?;
+    try std.testing.expectEqual(@as(usize, 2), j.fns[0].?.supply[0].len);
+    // Held below a parameter: the same.
+    const held_x = [_]?*const Fn{&fx};
+    const held_y = [_]?*const Fn{&fy};
+    const fns_none = [_]?*const Fn{null};
+    const d: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_none, .held = &held_x };
+    const e: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_none, .held = &held_y };
+    try std.testing.expect((try join(arena, &d, &e)) == null);
 }
