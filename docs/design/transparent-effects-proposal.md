@@ -1965,7 +1965,7 @@ const Main$fetchSum = (a$1, b$2) =>
   function with its slots, `return F($in$0, …)`: plan §2.2's finding that the loop's state *is* the
   parameter list. The continuation reads the iteration's `const`s, never a slot (§8's rule), since
   a slot is only read by the prologue. A join inside a loop is written into each leaf, not
-  closed over, so the fast path never calls back into the function.
+  closed over, so the fast path never calls back into the function. A copy of the rest inside the first case's labelled blocks renames the labels it declares that are open there (`backend.md` §7), because the rest's `case` and the first one are siblings in the source and nested in the copy.
   *Effect-retention correction, 2026-11-05 (#1951):* substituting a join leaf
   must preserve evaluation of its value, including an impure unit-valued call
   whose result the rest ignores. The generated binding carries the release
