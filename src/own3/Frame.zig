@@ -1373,10 +1373,13 @@ fn heldBytes(f: *const Frame) u64 {
 /// The bytes of this frame alone: each element of each store of
 /// `quiet_parts` at its size of `held_sizes`, its list of atoms at the
 /// mark of `heldNew`, the atoms that its answers were handed (`heldBase`),
-/// the lists of the slots of its drafts (`heldDraft`), and its two columns
-/// of the instructions (`ensureParents`), 4 bytes an element.
+/// the lists of the slots of its drafts (`heldDraft`), the atoms that its
+/// switch points keep of what the body stored (`parked_atoms`,
+/// `park_atoms`), and its two columns of the instructions
+/// (`ensureParents`), 4 bytes an element.
 fn heldOwn(f: *const Frame) u64 {
-    var n: u64 = (@as(u64, f.atoms_mark) + f.answers_base) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len) + f.drafts_lists;
+    const parked: u64 = f.parked_atoms.items.len + f.park_atoms.items.len;
+    var n: u64 = (@as(u64, f.atoms_mark) + f.answers_base + parked) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len) + f.drafts_lists;
     const parts = f.quietParts();
     inline for (quiet_parts, 0..) |name, i| n += @as(u64, f.heldLen(name, parts[i])) * held_sizes[i];
     return n;
@@ -3009,6 +3012,8 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
         try f.join_buf.appendSlice(f.gpa, out.items[start..]);
         try f.join_ks.appendSlice(f.gpa, ks);
         try f.join_memo.put(f.gpa, f.joinKeyOf(v, ks), hit);
+        // A second copy of those atoms: bytes that the walk keeps.
+        f.heldNew(atom_bytes * @as(usize, hit.len));
     }
     f.leaf_wide = f.leaf_wide or wide;
     return dup;
@@ -11447,6 +11452,7 @@ fn duringCells(f: *Frame, c: *const Contract, code: Code, args: []const Val, ins
                 f.atoms.shrinkRetainingCapacity(start + (ns - n0));
                 try f.uniqueThin(&f.atoms, start);
                 f.rents.items[ent0 + k] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xe.single };
+                f.heldNew(atom_bytes * (f.atoms.items.len - start));
             }
             const answers = try f.gpa.alloc(bool, xes.len);
             defer f.gpa.free(answers);
@@ -13061,6 +13067,7 @@ fn noteParked(f: *Frame, root: u32, h: u32, stored: []const Atom, at: u32) Error
     const start: u32 = @intCast(f.parked_atoms.items.len);
     _ = f.charge(stored.len);
     try f.parked_atoms.appendSlice(f.gpa, stored);
+    f.heldNew(atom_bytes * stored.len);
     const len: u32 = @intCast(f.parked_atoms.items.len - start);
     if (len != 0) try f.parked.append(f.gpa, .{ .start = start, .len = len, .at = at, .ctx = f.cur_ctx, .root = root, .h = h });
     return len != 0;
@@ -13087,6 +13094,7 @@ fn notePark(f: *Frame, root: u32, stored: []const Atom, at_k: []const [2]u32) Er
         if (hi == x[1]) continue;
         const start: u32 = @intCast(f.park_atoms.items.len);
         try f.park_atoms.appendSlice(f.gpa, stored[x[1]..hi]);
+        f.heldNew(atom_bytes * (hi - x[1]));
         try f.park_locs.append(f.gpa, .{ .root = root, .k = x[0], .start = start, .len = hi - x[1], .ctx = f.cur_ctx });
     }
 }
