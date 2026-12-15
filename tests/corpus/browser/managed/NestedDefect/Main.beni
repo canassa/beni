@@ -28,7 +28,7 @@ parent =
         , handle =
             λcontext _ _ →
                 Probe.observeChild ⊤
-                case Worker.open (Worker.scope context) child ⊤ Worker.options of
+                case Worker.open (Worker.scope context) child ⊤ (Worker.options ⊤) of
                     Ok _ →
                         -- Keep ordinary scope cleanup parked: Close must come from
                         -- the realm shutdown hook before user finalizers finish.
@@ -57,7 +57,7 @@ main =
                         Task.start
                             (λ⊤ →
                                 Task.scope λscope →
-                                    case Worker.open scope parent ⊤ Worker.options of
+                                    case Worker.open scope parent ⊤ (Worker.options ⊤) of
                                         Ok handle →
                                             _ = Worker.call handle "defect"
                                             Hosted.emit outlet (Finished "unreachable")

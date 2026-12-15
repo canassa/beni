@@ -1,0 +1,3 @@
+# A safe page that v3 refuses, a precision gap (#2947): the model reaches a markup value or a component's children (browser-inline.md §8.2, §8.4), which the lowering says nothing of, so v3 reads it as kept by the runtime (kernel §6.12). No handler reads the model, every hole is evaluated again at the render after the write, and the page shows this golden under --ownership=v1 --sanitize-records.
+45:8 list_still_used entry
+45:8 list_still_used entry

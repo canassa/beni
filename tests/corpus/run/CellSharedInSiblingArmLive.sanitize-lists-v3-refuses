@@ -1,0 +1,15 @@
+# One arm of an if or a case gives a cell's handle another holder (Queue.offer, a fiber that offers it, answers it or stores into it, a record stored in another cell or offered), and a sibling arm stores a list in the cell, reads it back and writes it in place, and the list is read after: each write is refused (ownership-v3-kernel.md §13 item 6, amended 2026-12-11; #2964). The store in the first arm, a callee's paths and a callee applied by its arms were refused before too. Last, a share on every way after such an `if` (the handle stored in another cell) makes the share again on the join, so the list the other arm stored escapes and its write is refused, in both orders of the arms.
+70:18 list_still_used List.push
+90:22 list_still_used List.push
+110:22 list_still_used List.push
+123:22 list_still_used List.push
+142:18 list_still_used List.push
+160:18 list_still_used List.push
+176:18 list_still_used List.push
+191:18 list_still_used List.push
+206:18 list_still_used List.push
+222:18 list_still_used List.push
+241:10 list_still_used List.push
+273:9 list_still_used call
+299:10 list_still_used List.push
+315:10 list_still_used List.push

@@ -1,0 +1,4 @@
+# The live twin of HandsAcrossModules: `update` keeps field `a` of the model, the list it pushed onto through the answer of a holder of another module: refused, directly and through a holder of a third; the entry's model then holds one list at two fields (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+37:18 list_still_used List.push
+42:18 list_still_used List.push
+56:8 list_still_used entry

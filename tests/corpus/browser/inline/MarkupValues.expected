@@ -1,0 +1,312 @@
+-- load
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 0"</h2>
+    </header>
+    <section>
+      <p class="content">"content 0"</p>
+      <!---->
+      <h2>"title 0"</h2>
+    </section>
+    <ul>
+      <b id="cell0">"0"</b>
+      <i id="cell1">"1"</i>
+      <b id="cell2">"2"</b>
+    </ul>
+    <p id="picked">"picked -1"</p>
+    <div id="maybe">
+      <em>"shown 0"</em>
+    </div>
+    <div id="mapped">
+      <button id="inner">"inner 0"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- click #bump
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 1"</h2>
+    </header>
+    <section>
+      <p class="content">"content 1"</p>
+      <!---->
+      <h2>"title 1"</h2>
+    </section>
+    <ul>
+      <b id="cell0">"0"</b>
+      <i id="cell1">"1"</i>
+      <b id="cell2">"2"</b>
+    </ul>
+    <p id="picked">"picked -1"</p>
+    <div id="maybe">
+      <em>"shown 1"</em>
+    </div>
+    <div id="mapped">
+      <button id="inner">"inner 1"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 1"</h2>
+    </header>
+    <section>
+      <p class="content">"content 1"</p>
+      <!---->
+      <h2>"title 1"</h2>
+    </section>
+    <ul>
+      <b id="cell0">"0"</b>
+      <i id="cell1">"1"</i>
+      <b id="cell2">"2"</b>
+    </ul>
+    <p id="picked">"picked -1"</p>
+    <div id="maybe"></div>
+    <div id="mapped">
+      <button id="inner">"inner 1"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- click #shift
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 1"</h2>
+    </header>
+    <section>
+      <p class="content">"content 1"</p>
+      <!---->
+      <h2>"title 1"</h2>
+    </section>
+    <ul>
+      <i id="cell0">"0"</i>
+      <b id="cell1">"1"</b>
+      <i id="cell2">"2"</i>
+    </ul>
+    <p id="picked">"picked -1"</p>
+    <div id="maybe"></div>
+    <div id="mapped">
+      <button id="inner">"inner 1"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- click #cell1
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 1"</h2>
+    </header>
+    <section>
+      <p class="content">"content 1"</p>
+      <!---->
+      <h2>"title 1"</h2>
+    </section>
+    <ul>
+      <i id="cell0">"0"</i>
+      <b id="cell1">"1"</b>
+      <i id="cell2">"2"</i>
+    </ul>
+    <p id="picked">"picked 1"</p>
+    <div id="maybe"></div>
+    <div id="mapped">
+      <button id="inner">"inner 1"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- click #shift
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 1"</h2>
+    </header>
+    <section>
+      <p class="content">"content 1"</p>
+      <!---->
+      <h2>"title 1"</h2>
+    </section>
+    <ul>
+      <b id="cell0">"0"</b>
+      <i id="cell1">"1"</i>
+      <b id="cell2">"2"</b>
+    </ul>
+    <p id="picked">"picked 1"</p>
+    <div id="maybe"></div>
+    <div id="mapped">
+      <button id="inner">"inner 1"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- click #cell2
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 1"</h2>
+    </header>
+    <section>
+      <p class="content">"content 1"</p>
+      <!---->
+      <h2>"title 1"</h2>
+    </section>
+    <ul>
+      <b id="cell0">"0"</b>
+      <i id="cell1">"1"</i>
+      <b id="cell2">"2"</b>
+    </ul>
+    <p id="picked">"picked 2"</p>
+    <div id="maybe"></div>
+    <div id="mapped">
+      <button id="inner">"inner 1"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 1"</h2>
+    </header>
+    <section>
+      <p class="content">"content 1"</p>
+      <!---->
+      <h2>"title 1"</h2>
+    </section>
+    <ul>
+      <b id="cell0">"0"</b>
+      <i id="cell1">"1"</i>
+      <b id="cell2">"2"</b>
+    </ul>
+    <p id="picked">"picked 2"</p>
+    <div id="maybe">
+      <em>"shown 1"</em>
+    </div>
+    <div id="mapped">
+      <button id="inner">"inner 1"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- click #inner
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 11"</h2>
+    </header>
+    <section>
+      <p class="content">"content 11"</p>
+      <!---->
+      <h2>"title 11"</h2>
+    </section>
+    <ul>
+      <b id="cell0">"0"</b>
+      <i id="cell1">"1"</i>
+      <b id="cell2">"2"</b>
+    </ul>
+    <p id="picked">"picked 2"</p>
+    <div id="maybe">
+      <em>"shown 11"</em>
+    </div>
+    <div id="mapped">
+      <button id="inner">"inner 11"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="">
+    </div>
+  </main>
+</body>
+-- input #text "ab"
+<body>
+  <main>
+    <button id="bump">"bump"</button>
+    <button id="flip">"flip"</button>
+    <button id="shift">"shift"</button>
+    <button id="quiet">"quiet"</button>
+    <header>
+      <h2>"title 11"</h2>
+    </header>
+    <section>
+      <p class="content">"content 11"</p>
+      <!---->
+      <h2>"title 11"</h2>
+    </section>
+    <ul>
+      <b id="cell0">"0"</b>
+      <i id="cell1">"1"</i>
+      <b id="cell2">"2"</b>
+    </ul>
+    <p id="picked">"picked 2"</p>
+    <div id="maybe">
+      <em>"shown 11"</em>
+    </div>
+    <div id="mapped">
+      <button id="inner">"inner 11"</button>
+    </div>
+    <div id="field">
+      <input id="text" .value="AB">
+    </div>
+  </main>
+</body>
+-- click #quiet
+(the DOM did not change)

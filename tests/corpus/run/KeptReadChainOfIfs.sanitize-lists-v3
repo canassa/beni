@@ -1,0 +1,1 @@
+Each write of the call writes a list literal the call alone holds, and the chain's pushes write a list no later line reads, so every write is accepted under v3 and prints what the copying program prints; a safe beni checks it without a panic (ownership-v3-kernel.md §9, #2972).

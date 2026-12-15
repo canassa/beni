@@ -1,0 +1,62 @@
+-- On the reference platform (browser-reference.md §4, §6): a keyed `Show`
+-- (language.md §11.18) remounts when its key changes and keeps its DOM when
+-- it does not; on `Nothing` it shows the fallback. The note typed into the
+-- form stays while the same user is edited again, and goes when another
+-- user is picked.
+import Html exposing (Html)
+import Tea
+
+
+type alias User =
+    id : Int
+    name : String
+
+
+type Msg
+    = Pick Int
+    | Rename
+    | Close
+
+
+type alias Model =
+    editing : Maybe User
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Pick id →
+            { m | editing = Just { id = id, name = "user ${String.fromInt id}" } }
+
+        Rename →
+            case m.editing of
+                Just u →
+                    { m | editing = Just { u | name = "${u.name}!" } }
+
+                Nothing →
+                    m
+
+        Close →
+            { m | editing = Nothing }
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button id="one" onClick={Pick 1}>one</button>
+        <button id="two" onClick={Pick 2}>two</button>
+        <button id="rename" onClick={Rename}>rename</button>
+        <button id="close" onClick={Close}>close</button>
+        <Show when={m.editing} keyed={.id} fallback={<p>Pick a user</p>}>
+            {λu →
+                <form>
+                    <h2>{u.name}</h2>
+                    <input id="note" />
+                </form>
+            }
+        </Show>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { editing = Nothing }, update = update, view = view }

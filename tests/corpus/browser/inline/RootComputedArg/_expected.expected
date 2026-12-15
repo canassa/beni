@@ -1,0 +1,45 @@
+-- load
+<body>
+  <div data-role="app">
+    <section data-role="w1">
+      <button data-role="four">"Make it 4"</button>
+      <p>"-2"</p>
+    </section>
+    <!---->
+    <section data-role="w2">
+      <input data-role="venue" .value="">
+      <p></p>
+      <output>"-1"</output>
+    </section>
+  </div>
+</body>
+-- click [data-role=four]
+<body>
+  <div data-role="app">
+    <section data-role="w1">
+      <button data-role="four">"Make it 4"</button>
+      <p>"8"</p>
+    </section>
+    <!---->
+    <section data-role="w2">
+      <input data-role="venue" .value="">
+      <p></p>
+      <output>"4"</output>
+    </section>
+  </div>
+</body>
+-- input [data-role=venue] "hall"
+<body>
+  <div data-role="app">
+    <section data-role="w1">
+      <button data-role="four">"Make it 4"</button>
+      <p>"8"</p>
+    </section>
+    <!---->
+    <section data-role="w2">
+      <input data-role="venue" .value="hall">
+      <p>"hall"</p>
+      <output>"4"</output>
+    </section>
+  </div>
+</body>

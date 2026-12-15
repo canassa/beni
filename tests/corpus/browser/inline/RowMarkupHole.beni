@@ -1,0 +1,60 @@
+-- A markup value in a `For` row, once a limit of the compiler
+-- (`build/bad/inline/RowMarkupHole/`): a hole of markup that is not a
+-- branch the row writes in place is a value of the row, shown as a block
+-- (browser-inline.md §8.2, amended 2026-12-10, A5). `Html.text` is one, and
+-- so is a branch with an arm that is one; the rows are renamed, ticked and
+-- reversed.
+import Html exposing (Html)
+import Tea
+
+
+type alias Item =
+    label : String
+    done : Bool
+
+
+type Msg
+    = Rename
+    | Tick
+    | Reverse
+
+
+update : Msg, List Item → List Item
+update msg items =
+    case msg of
+        Rename →
+            List.map items λi → { i | label = i.label ++ "!" }
+
+        Tick →
+            List.map items λi → { i | done = not i.done }
+
+        Reverse →
+            List.reverse items
+
+
+view : List Item → Html Msg
+view items =
+    <main>
+        <button id="rename" onClick={Rename}>rename</button>
+        <button id="tick" onClick={Tick}>tick</button>
+        <button id="reverse" onClick={Reverse}>reverse</button>
+        <ul>
+            <For each={items} keyed={.label}>
+                {λi →
+                    <li>
+                        {Html.text i.label}
+                        <span>{if i.done then Html.text "done" else <b>open</b>}</span>
+                    </li>
+                }
+            </For>
+        </ul>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → [ { label = "a", done = False }, { label = "b", done = True } ]
+        , update = update
+        , view = view
+        }

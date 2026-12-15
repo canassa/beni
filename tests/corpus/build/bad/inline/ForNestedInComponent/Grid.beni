@@ -1,0 +1,32 @@
+-- See Main.beni: a grid of buttons, a `For` in a `For`'s row.
+import Html exposing (Html)
+
+
+pub type Msg
+    = Hit Int Int
+
+
+pub view : String, List (List Int) → Html Msg
+view name rows =
+    <table id={name}>
+        <tbody>
+            <For each={rows} keyed={False}>
+                {λr i →
+                    <tr>
+                        <For each={r} keyed={False}>
+                            {λc j →
+                                <td>
+                                    <button
+                                        id="${name}-${String.fromInt i}-${String.fromInt j}"
+                                        onClick={Hit i j}
+                                    >
+                                        {c}
+                                    </button>
+                                </td>
+                            }
+                        </For>
+                    </tr>
+                }
+            </For>
+        </tbody>
+    </table>

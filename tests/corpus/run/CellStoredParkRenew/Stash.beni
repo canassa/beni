@@ -1,0 +1,26 @@
+-- Helpers of another module for `CellStoredParkRenew` and its live twin: each stores a value in the
+-- cell it is handed, parks, then stores another (`ownership-v3-kernel.md` §13 item 12, *What the body
+-- stored*, amended 2026-12-14; #2992).
+import Ref exposing (Ref)
+import Task
+
+
+pub stash : Ref (List Int), List Int → ⊤
+stash r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+    Ref.set r [ 9 ]
+
+
+-- A type whose method stores, parks and renews.
+pub type Box
+    = Box (Ref (List Int))
+
+
+pub put : Box, List Int → ⊤
+put bx l =
+    case bx of
+        Box r →
+            Ref.set r l
+            Task.yieldNow ⊤
+            Ref.set r [ 9 ]

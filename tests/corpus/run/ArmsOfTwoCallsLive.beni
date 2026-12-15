@@ -1,0 +1,38 @@
+-- The live twin of ArmsOfTwoCalls: `both` reads its second argument in its
+-- `Just` arm, which a run takes where `Maybe.map` took its own `Just` arm and
+-- wrote `model`. In place `both` would read the new `n`; the copying program
+-- reads the old one. The arm of `both` is inside the arm of `map` that
+-- writes, so the read is a later read of the written cell, and the call is
+-- refused (ownership-v3-kernel.md §6 rule 7, *A callee's arms*; §5 test 4).
+import Maybe
+import Node exposing (Program)
+import String
+
+
+type alias M =
+    n : Int
+    label : String
+
+
+bump : M, Int → M
+bump m k = { m | n = m.n + k }
+
+
+both : Maybe M, M → M × Int
+both r d =
+    case r of
+        Just x →
+            ( x, d.n )
+
+        Nothing →
+            ( d, 0 )
+
+
+step : Maybe Int, M → M × Int
+step key model = both (Maybe.map key (bump model _)) model
+
+
+main : Program
+main =
+    ( m, old ) = step (Just 5) { n = 1, label = "a" }
+    Node.printLines [ "${m.label} ${String.fromInt m.n} ${String.fromInt old}" ]

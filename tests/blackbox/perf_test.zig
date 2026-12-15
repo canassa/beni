@@ -1638,6 +1638,35 @@ test "the v3 ownership check of cells that fibers only read sorts their states a
     try s.finish("v3 on 60 cells that fibers only read", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "G.beni" }, "G.beni", "ownership3_module", 300));
 }
 
+// #2981: n fibers that each read one cell, spawned one after another. Each
+// spawn is a switch point, where every earlier reader ran again, and the
+// check of each writer and reader made and compared the states of every
+// writer's cell: n² reader runs, n² reads for each later write, n³ slices.
+// A reader whose capture reads as it did at its last run, in the same
+// context, with no write and no probe since, does not run again now
+// (`readerSame`), and a state is kept once by its number. Calibration
+// (ReleaseFast, the `ownership3_module` event of the file, two runs each):
+// before, 6 975 and 6 844 ms, a limit (the budget ran out); after, 26.7 ms
+// twice, wholly accepted. The bound is 300 ms.
+test "the v3 ownership check of many fibers that read one cell does not run each reader at each spawn" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("R.beni", try readersOfOneCell(s.arena(), 640));
+    try s.finish("v3 on 640 fibers that read one cell", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "R.beni" }, "R.beni", "ownership3_module", 300));
+}
+
+/// `n` fibers that each read the one list of a cell, each spawned on a line
+/// of its own, then joined (blind round GZ's `sp640`, #2981).
+fn readersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    r = Ref.make [ 0 ]\n");
+    for (0..n) |i| try out.print(arena, "    g{d} = Task.spawn λ⊤ → List.length (Ref.get r)\n", .{i});
+    try out.appendSlice(arena, "    ");
+    for (0..n) |i| try out.print(arena, "{s}Task.join g{d}", .{ if (i == 0) "" else " + ", i });
+    try out.appendSlice(arena, "\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    return out.items;
+}
+
 /// `cells` cells that each hold a record of `fields` lists, a fiber for
 /// each cell that reads one list of it, and one switch point.
 fn cellsOnlyRead(arena: std.mem.Allocator, cells: usize, fields: usize) ![]const u8 {
@@ -1701,6 +1730,111 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     return out.items;
 }
 
+// #2962: a chain of calls that each write a record in one arm of a callee
+// and answer it as it was in the other, `rᵢ = Maybe.withDefault
+// (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` (ownership-v3-kernel.md §6 rule 7, *A
+// callee's arms*), held each cell once for each later write that made its
+// name old: the n-th line's value held about n²/2 atoms, and the walk grew
+// as n³. A run keeps each name of a cell once now (§8, *A run keeps each
+// name of a cell once*). The control is the same chain with no arms,
+// `rᵢ = bump rᵢ₋₁ i`. Calibration (ReleaseFast, the `ownership3_module`
+// event, 240 lines): before, the walk passed its budget (712 ms, a limit)
+// against 14 ms of the control; after, 110 ms against 15 ms, a ratio of
+// 7.3. At 120 lines: 409 ms before, 31 ms after.
+test "the v3 ownership check of a chain of calls applied by their arms is not cubic in its length" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("A.beni", try armsChain(s.arena(), 240, true));
+    try s.w.write("B.beni", try armsChain(s.arena(), 240, false));
+    try s.finish("v3 on a chain of 240 calls applied by their arms", try s.eventAgainst(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" }, "A.beni", "B.beni", "ownership3_module", 20));
+}
+
+/// A function of `lines` lines, each of which writes the record of the
+/// line before: through `Maybe.map` and `Maybe.withDefault`, whose arms
+/// the caller applies (`arms`), or by a direct call.
+fn armsChain(arena: std.mem.Allocator, lines: usize, arms: bool) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Maybe\nimport Node exposing (Program)\nimport String\n\n\ntype alias R =\n    n : Int\n    xs : List Int\n\n\nbump : R, Int → R\nbump r k = { r | n = r.n + k }\n\n\nstep : Maybe Int, R → R\nstep k r0 =\n");
+    for (1..lines + 1) |i| {
+        if (arms) {
+            try out.print(arena, "    r{d} = Maybe.withDefault (Maybe.map k (bump r{d} _)) r{d}\n", .{ i, i - 1, i - 1 });
+        } else {
+            try out.print(arena, "    r{d} = bump r{d} {d}\n", .{ i, i - 1, i });
+        }
+    }
+    try out.print(arena, "    r{d}\n\n\nmain : Program\nmain = Node.printLines [ String.fromInt (step (Just 2) {{ n = 1, xs = [ 1 ] }}).n ]\n", .{lines});
+    return out.toOwnedSlice(arena);
+}
+
+// #2965: a chain of value-giving `if`s that each write the value in one arm
+// and answer it as it was in the other, `eᵢ = if k > i then List.push eᵢ₋₁ i
+// else eᵢ₋₁` (or a record update in the arm), read each older name through
+// each later version on some way, and walked each join of the chain again at
+// each line and for each write: the walk grew about 2× every 4 lines, and 40
+// lines of lists (20 of records) passed the budget. A run keeps few readings
+// of a name, a join is walked once, and the later reads of a write walk each
+// value once now (ownership-v3-kernel.md §8). And a chain of `if k > i then
+// Ref.set r [ i ] else ⊤` statements, whose version of the cell after the
+// chain is a join as deep as the chain, gave the walk up at 65 lines
+// (`readCapsNow`, §13 item 5): it reads each value once at no depth bound
+// now. The control is a list chain of 40 lines, and `check` exits 1 at a
+// limit, so each chain must be judged and accepted. Calibration (ReleaseFast,
+// the `ownership3_module` event): before, each passed its budget (160 lists
+// 463 ms, 40 records 185 ms, 80 stores 272 ms); after, 112 ms, 101 ms and
+// 39 ms against 6 ms of the control.
+test "the v3 ownership check of a chain of value-giving ifs that write is not exponential in its length" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("L.beni", try ifChain(s.arena(), .list, 160, true));
+    try s.w.write("LD.beni", try ifChain(s.arena(), .list, 160, false));
+    try s.w.write("R.beni", try ifChain(s.arena(), .record, 40, true));
+    try s.w.write("L40.beni", try ifChain(s.arena(), .list, 40, true));
+    try s.w.write("S.beni", try ifChain(s.arena(), .store, 80, true));
+    // `check` exits 1 at a limit or a refusal: each chain must be judged and accepted.
+    const args: []const []const u8 = &.{ "check", "--no-cache", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" };
+    try s.finish("v3 on a chain of 160 ifs that push", try s.eventAgainst(args, "L.beni", "LD.beni", "ownership3_module", 40));
+    try s.finish("v3 on a chain of 40 ifs that update a record", try s.eventAgainst(args, "R.beni", "L40.beni", "ownership3_module", 30));
+    try s.finish("v3 on a chain of 80 ifs that store into a cell", try s.eventAgainst(args, "S.beni", "L40.beni", "ownership3_module", 20));
+}
+
+/// A function of `lines` lines, each of which writes the value of the line
+/// before in one arm of an `if` and answers it as it was in the other
+/// (`arms`), or writes it with no `if`: a push onto a list, an update of a
+/// record, or a store into a cell (a statement; the value is the cell).
+fn ifChain(arena: std.mem.Allocator, kind: enum { list, record, store }, lines: usize, arms: bool) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\n\n\ntype alias E =\n    size : Int\n    t : Int\n\n\nt : Int → String\nt k =\n");
+    switch (kind) {
+        .list => try out.appendSlice(arena, "    e0 = [ k ]\n"),
+        .record => try out.appendSlice(arena, "    e0 = { size = 1, t = k }\n"),
+        .store => try out.appendSlice(arena, "    r = Ref.make [ 1, 2 ]\n"),
+    }
+    for (1..lines + 1) |i| switch (kind) {
+        .list => if (arms) {
+            try out.print(arena, "    e{d} = if k > {d} then List.push e{d} {d} else e{d}\n", .{ i, i, i - 1, i, i - 1 });
+        } else {
+            try out.print(arena, "    e{d} = List.push e{d} {d}\n", .{ i, i - 1, i });
+        },
+        .record => if (arms) {
+            try out.print(arena, "    e{d} = if k > {d} then {{ e{d} | t = e{d}.t + 1 }} else e{d}\n", .{ i, i, i - 1, i - 1, i - 1 });
+        } else {
+            try out.print(arena, "    e{d} = {{ e{d} | t = e{d}.t + 1 }}\n", .{ i, i - 1, i - 1 });
+        },
+        .store => if (arms) {
+            try out.print(arena, "    if k > {d} then Ref.set r [ {d} ] else ⊤\n", .{ i, i });
+        } else {
+            try out.print(arena, "    Ref.set r [ {d} ]\n", .{i});
+        },
+    };
+    switch (kind) {
+        .list => try out.print(arena, "    String.fromInt (List.length e{d})\n", .{lines}),
+        .record => try out.print(arena, "    String.fromInt e{d}.t\n", .{lines}),
+        .store => try out.appendSlice(arena, "    String.fromInt (List.length (Ref.get r))\n"),
+    }
+    try out.appendSlice(arena, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.printLines [ t 3, t 200 ]\n");
+    return out.toOwnedSlice(arena);
+}
+
 // #2769: each frame that asked for the parents of its body's instructions
 // (a read that is read first, a captured field path, a constant read once,
 // markup in an arm) made a column as long as the module's instructions, so
@@ -1740,6 +1874,42 @@ test "the v3 ownership check of captured field paths that are read first is line
     try s.w.write("C2.beni", try capturedPaths(s.arena(), 8_000));
     const own: []const []const u8 = &.{ "--ownership=v3", "--ownership-everywhere" };
     try s.finish("v3 on captured field paths", try s.eventRatio("C.beni", "C2.beni", 4_000, "ownership3_module", own));
+}
+
+// #2986: a cell nested `n` deep in one expression, `Ref.make (Ref.make (…
+// [ 1 ]))`, has a layout for each level, up to `n` entries `n` deep, and
+// each entry climbed the location trie: to each handle above it for the
+// entries in a cell's contents (`Frame.innerOf`), and to the root for the
+// entry of the signature that covers it (`Loc.Table.cover`), and each kept a
+// copy of its path (`Loc.Table.reps`). The work grew as n³ and more beside
+// the units the walk counted. Each layout climbs each location once now
+// (ownership-v3-kernel.md §8, *A layout's locations are climbed once*). Both
+// files end as a limit. Calibration (ReleaseFast, the `ownership3_module`
+// event of `check`, 600 deep): before, 9 378 ms nested (the whole check of
+// the record form took 54 s, #2986); after, 400 to 700 ms each, up to 900 ms
+// on a loaded machine. The bound is 2 000 ms.
+test "the v3 ownership check of a cell nested deep in one expression is not cubic in its depth" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("N.beni", try nestedCells(s.arena(), 600, false));
+    try s.w.write("R.beni", try nestedCells(s.arena(), 600, true));
+    try s.finish("v3 on a cell nested 600 deep", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "N.beni" }, "N.beni", "ownership3_module", 2_000));
+    try s.finish("v3 on a cell nested 600 deep, each level in a record", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "R.beni" }, "R.beni", "ownership3_module", 2_000));
+}
+
+/// `c = Ref.make (Ref.make (… [ 1 ]))`, `depth` cells deep in one
+/// expression, or with each cell's value a record, `Ref.make { a = …, k = i }`
+/// (`record`).
+fn nestedCells(arena: std.mem.Allocator, depth: usize, record: bool) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport Node exposing (Program)\nimport Ref exposing (Ref)\n\n\nsession : ⊤ → String\nsession ⊤ =\n    c = ");
+    for (0..depth) |_| try out.appendSlice(arena, if (record) "Ref.make { a = " else "Ref.make (");
+    try out.appendSlice(arena, "[ 1 ]");
+    for (0..depth) |i| {
+        if (record) try out.print(arena, ", k = {d} }}", .{i}) else try out.append(arena, ')');
+    }
+    try out.appendSlice(arena, "\n    \"x\"\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.printLines [ session ⊤ ]\n");
+    return out.toOwnedSlice(arena);
 }
 
 /// One function: an update of a local record, then `count` closures that

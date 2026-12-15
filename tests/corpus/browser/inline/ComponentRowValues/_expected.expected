@@ -1,0 +1,154 @@
+-- load
+<body>
+  <main>
+    <i id="log"></i>
+    <ul id="a">
+      <li>
+        "x"
+        <!---->
+        <button id="a-x">"pick"</button>
+      </li>
+      <li>
+        "y"
+        <!---->
+        <button id="a-y">"pick"</button>
+      </li>
+    </ul>
+    <!---->
+    <ul id="b">
+      <li>
+        "x"
+        <!---->
+        <button id="b-x">"pick"</button>
+      </li>
+      <li>
+        "y"
+        <!---->
+        <button id="b-y">"pick"</button>
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #a-x
+<body>
+  <main>
+    <i id="log">" ax"</i>
+    <ul id="a">
+      <li>
+        "x"
+        <!---->
+        <button id="a-x">"pick"</button>
+      </li>
+      <li>
+        "y"
+        <!---->
+        <button id="a-y">"pick"</button>
+      </li>
+      <li>
+        "n"
+        <!---->
+        <button id="a-n">"pick"</button>
+      </li>
+    </ul>
+    <!---->
+    <ul id="b">
+      <li>
+        "x"
+        <!---->
+        <button id="b-x">"pick"</button>
+      </li>
+      <li>
+        "y"
+        <!---->
+        <button id="b-y">"pick"</button>
+      </li>
+      <li>
+        "n"
+        <!---->
+        <button id="b-n">"pick"</button>
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #b-y
+<body>
+  <main>
+    <i id="log">" ax by"</i>
+    <ul id="a">
+      <li>
+        "x"
+        <!---->
+        <button id="a-x">"pick"</button>
+      </li>
+      <li>
+        "y"
+        <!---->
+        <button id="a-y">"pick"</button>
+      </li>
+      <li>
+        "n"
+        <!---->
+        <button id="a-n">"pick"</button>
+      </li>
+    </ul>
+    <!---->
+    <ul id="b">
+      <li>
+        "x"
+        <!---->
+        <button id="b-x">"pick"</button>
+      </li>
+      <li>
+        "y"
+        <!---->
+        <button id="b-y">"pick"</button>
+      </li>
+      <li>
+        "n"
+        <!---->
+        <button id="b-n">"pick"</button>
+      </li>
+    </ul>
+  </main>
+</body>
+-- click #b-n
+<body>
+  <main>
+    <i id="log">" ax by bn"</i>
+    <ul id="a">
+      <li>
+        "x"
+        <!---->
+        <button id="a-x">"pick"</button>
+      </li>
+      <li>
+        "y"
+        <!---->
+        <button id="a-y">"pick"</button>
+      </li>
+      <li>
+        "n"
+        <!---->
+        <button id="a-n">"pick"</button>
+      </li>
+    </ul>
+    <!---->
+    <ul id="b">
+      <li>
+        "x"
+        <!---->
+        <button id="b-x">"pick"</button>
+      </li>
+      <li>
+        "y"
+        <!---->
+        <button id="b-y">"pick"</button>
+      </li>
+      <li>
+        "n"
+        <!---->
+        <button id="b-n">"pick"</button>
+      </li>
+    </ul>
+  </main>
+</body>

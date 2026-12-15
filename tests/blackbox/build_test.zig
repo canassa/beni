@@ -613,6 +613,159 @@ test "a --fuzz build of a browser-tea page installs the fuzz hook and keeps stri
     try testing.expect(std.mem.indexOfScalar(u8, rest[0..arm_end], ':') != null);
 }
 
+test "a --fuzz build of a browser-inline page hands the fuzzer its dispatcher, in release too, and a plain build ships none of it" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `browser-inline.md` §8.3, amended 2026-12-10: a page whose events
+    // need no dispatcher has one in a `--fuzz` build, handed to
+    // `Inline.fuzzMount` first thing in the mount, and the release build
+    // keeps the string tag it tests a message value by. `Unbuilt` is
+    // built by nothing: only the dispatcher reaches its arm.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Html exposing (Html)
+        \\import Tea
+        \\
+        \\
+        \\type Msg
+        \\    = Inc
+        \\    | Unbuilt Int
+        \\
+        \\
+        \\update : Msg, Int → Int
+        \\update msg n =
+        \\    case msg of
+        \\        Inc →
+        \\            n + 1
+        \\
+        \\        Unbuilt k →
+        \\            k
+        \\
+        \\
+        \\view : Int → Html Msg
+        \\view n = <button onClick={Inc}>{String.fromInt n}</button>
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const fuzz = try w.runWith(&.{ "build", "--platform=browser-inline", "--fuzz", "--out=fuzz", "Main.beni" }, .{ .raw_diagnostics = true });
+    const fuzz_r = try w.runWith(&.{ "build", "--platform=browser-inline", "--fuzz", "--release", "--out=fuzz-rel", "Main.beni" }, .{ .raw_diagnostics = true });
+    const plain = try w.runWith(&.{ "build", "--platform=browser-inline", "--out=plain", "Main.beni" }, .{ .raw_diagnostics = true });
+    const plain_r = try w.runWith(&.{ "build", "--platform=browser-inline", "--release", "--out=plain-rel", "Main.beni" }, .{ .raw_diagnostics = true });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectBuilt(fuzz);
+    try expectBuilt(fuzz_r);
+    try expectBuilt(plain);
+    try expectBuilt(plain_r);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    // The mount's first statement hands the dispatcher over.
+    const mount = try w.read("fuzz/Main.mjs");
+    try testing.expect(std.mem.indexOf(u8, mount, "=> {\n  Inline$fuzzMount(") != null);
+    try testing.expect(std.mem.indexOf(u8, try w.read("plain/Main.mjs"), "fuzzMount") == null);
+    const released = try w.read("fuzz-rel/_main.mjs");
+    try testing.expect(std.mem.indexOf(u8, released, "__beniFuzz") != null);
+    try testing.expect(std.mem.indexOf(u8, released, "\"Inc\"") != null);
+    const shipped = try w.read("plain-rel/_main.mjs");
+    try testing.expect(std.mem.indexOf(u8, shipped, "__beniFuzz") == null);
+}
+
+test "a page that launches a worker hands it the renderer's defect stop, not the unmount" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `workers.md` §1, amended 2026-12-10 (#2794): a worker's defect reaches
+    // the page's fatal path through the entry's bridge, which hands
+    // `Browser.Worker` the runtime's `workerStop` and `workerStopped`. On
+    // `browser-inline` the runtime's `stop` is the unmount: handed that, a
+    // worker's defect emptied the page instead of showing the crash screen.
+    // happy-dom has no `Worker`, so only Chrome runs the pages; this pins
+    // the bridge in the gates.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Browser
+        \\import Browser.Worker as Worker
+        \\import Cmd exposing (Cmd)
+        \\import Sub
+        \\import Task
+        \\import Tea
+        \\
+        \\
+        \\doubler : Worker.Program ⊤ ⊤ (Worker.Protocol Int Int ⊥ String ⊥ ⊥)
+        \\doubler = Worker.program { init = λ_ _ → Ok ⊤, start = λ_ _ → ⊤, handle = λ_ _ n → Ok (n * 2) }
+        \\
+        \\
+        \\double : Int → Int
+        \\double n = Task.scope λowner →
+        \\    case Worker.open owner doubler ⊤ (Worker.options ⊤) of
+        \\        Ok handle →
+        \\            Result.withDefault (Worker.call handle n) 0
+        \\
+        \\        Err _ →
+        \\            0
+        \\
+        \\
+        \\type Msg
+        \\    = Go
+        \\    | Got Int
+        \\
+        \\
+        \\update : Msg, Int → Int × Cmd Msg
+        \\update msg n =
+        \\    case msg of
+        \\        Go →
+        \\            ( n, Cmd.task (λ⊤ → double n) Got )
+        \\
+        \\        Got d →
+        \\            ( d, Cmd.none )
+        \\
+        \\
+        \\main : Browser.Program
+        \\main =
+        \\    Tea.element
+        \\        { init = λ⊤ → ( 0, Cmd.none )
+        \\        , update = update
+        \\        , view = λn → <button onClick={Go}>{String.fromInt n}</button>
+        \\        , subscriptions = λ_ → Sub.none
+        \\        }
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const dev = try w.runWith(&.{ "build", "--platform=browser-inline", "--out=dev", "Main.beni" }, .{ .raw_diagnostics = true });
+    const rel = try w.runWith(&.{ "build", "--platform=browser-inline", "--release", "--out=rel", "Main.beni" }, .{ .raw_diagnostics = true });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectBuilt(dev);
+    try expectBuilt(rel);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    const entry = try w.read("dev/_main.mjs");
+    try testing.expect(std.mem.indexOf(u8, entry, "Inline$workerStop as __beniWorkerStop,Inline$workerStopped as __beniWorkerStopped") != null);
+    try testing.expect(std.mem.indexOf(u8, entry, "Inline$stop as __beniWorkerStop") == null);
+    try testing.expect(std.mem.indexOf(u8, entry, "__beniInstallWorkerStop(__beniWorkerStop,__beniWorkerStopped);") != null);
+}
+
 test "a view formatted renders the page the view rendered" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │

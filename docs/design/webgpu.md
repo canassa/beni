@@ -504,6 +504,15 @@ above need individual per-method constructor/decode/transfer contracts before
 implementation, under the same no-broad-catch rule. They cannot be implemented
 as `Error String`, and none is claimed to exist today.
 
+*Amended 2026-12-11 (#2795, slice A10 of `plans/966-port.md`).* `Browser.Image.settings`,
+`Browser.Image.bitmapOptions` and `Browser.Video.frameOptions` are functions, `⊤ → Settings`,
+`⊤ → BitmapOptions` and `⊤ → FrameOptions`, called `Image.bitmapOptions ⊤`: a fresh record at
+each call. On `browser-inline` a record is written in place, so a top-level record that a program
+updates, `{ Image.bitmapOptions | resizeWidth = Just 3 }`, would change the one value every part
+of the program shares; the checker refuses that (`top_level_record_changed`), and the decided fix
+is a function (`language.md`, the record codes; `workers-api.md` §1's `Worker.options`, amended
+2026-12-10). The functions that take these records never write them.
+
 ## 4. Public surface and typical use
 
 The snippets below are **contract signatures and fragments**, tagged `text`
@@ -585,6 +594,20 @@ timestamp writes. Pipeline layouts include nullable bind group layouts and
 immediate data size. Texture descriptors include binding view dimension and
 view formats; view descriptors include usage and swizzle. The inventory's exact
 records are authoritative if this overview leaves out a field.
+
+*Amended 2026-12-11 (#2795, slice A10 of `plans/966-port.md`).* A convenience constructor with no
+required member is a function of `⊤`, a fresh record at each call:
+`Gpu.Types.deviceDescriptor : ⊤ → DeviceDescriptor`, called `Gpu.Types.deviceDescriptor ⊤`, and
+likewise the other 21 (`adapterOptions`, `samplerDescriptor`, `textureViewDescriptor`,
+`commandEncoderDescriptor`, `computePassDescriptor`, `bufferBindingLayout`, `primitiveState`,
+`texelCopyBufferLayout`, …: every dictionary of the pin whose members are all optional). Before,
+each was a top-level record, and a program changed its copy with a record update,
+`{ Types.deviceDescriptor | requiredLimits = … }`. On `browser-inline` a record is written in
+place, so that update would change the one value every part of the program shares; the checker
+refuses it (`top_level_record_changed`), and the decided fix for a top-level default record is a
+function (`language.md`, the record codes; `workers-api.md` §1's `Worker.options`, amended
+2026-12-10). The generator writes them (§2.2), so the staleness check holds the rule; the
+operations that take a descriptor never write it.
 
 ## 5. Error types and publication guarantees
 
@@ -1412,8 +1435,8 @@ drawVideo surface scene =
         video = (Gpu.Frame.importExternalTexture frame (Gpu.Types.externalTextureDescriptor (Gpu.Types.VideoElement scene.video)))?
         group = (Gpu.Batch.createBindGroup batch { layout = scene.layout, entries = [ { binding = scene.slot, resource = Gpu.Types.ExternalTextureBinding video } ], label = Default })?
         target = (Gpu.Frame.getCurrentTexture frame)?
-        view = (Gpu.Batch.createView batch target Gpu.Types.textureViewDescriptor)?
-        encoded = (Gpu.Frame.encode frame Gpu.Types.commandEncoderDescriptor λencoder → drawQuad encoder scene group view)?
+        view = (Gpu.Batch.createView batch target (Gpu.Types.textureViewDescriptor ⊤))?
+        encoded = (Gpu.Frame.encode frame (Gpu.Types.commandEncoderDescriptor ⊤) λencoder → drawQuad encoder scene group view)?
         Gpu.Frame.submitCommands frame [ encoded.commands ]
 ```
 
@@ -1686,6 +1709,12 @@ clear rules the harness reaches as the specification places them: usages,
 bounds and the device at encoding, and at submit a validation error, with
 nothing run, for an invalid or resubmitted command buffer or one that uses a
 buffer destroyed since it was encoded; under `test-webgpu`, on Chrome's WebGPU.
+
+*Amended 2026-12-11 (#2795, slice A10 of `plans/966-port.md`).* The test platform the
+`browser/gpu/` pages build for (`tests/platforms/gpu`, `gpu-test`) layers on `browser-inline`, not
+`browser-tea`, which #966 retires; every page keeps its golden. The coverage gate's public modules,
+and the check that the engine's modules are not re-exported, read `browser-inline`'s manifest: the
+same `Gpu` and media modules `browser-tea` re-exports.
 
 ### 10.1 A new standard revision
 

@@ -1,0 +1,14 @@
+-- load
+<body>
+  <main>
+    <button id="start">"start"</button>
+    <p>"1 0"</p>
+  </main>
+</body>
+-- click #start
+<body>
+  <main>
+    <button id="start">"start"</button>
+    <p>"1 11"</p>
+  </main>
+</body>

@@ -248,8 +248,8 @@ writes ⊤ = GpuKit.with "none" λd →
 -- One `setImmediates` in a compute pass of its own.
 immediate : Device, String, Int, Binary.Source, Int, Maybe Int → String
 immediate d name rangeOffset data dataOffset size =
-    ran = Encode.run d Types.commandEncoderDescriptor λencoder →
-        pass = must (CommandEncoder.beginComputePass encoder Types.computePassDescriptor)
+    ran = Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
+        pass = must (CommandEncoder.beginComputePass encoder (Types.computePassDescriptor ⊤))
         set = ComputePass.setImmediates pass rangeOffset data dataOffset size
         _ = ComputePass.end pass
         set
@@ -327,9 +327,9 @@ queries ⊤ = GpuKit.with "none" λd →
                     (Flags.texture [ Flags.RenderAttachment ])
                 )
             )
-    view = must (Gpu.Texture.createView target Types.textureViewDescriptor)
+    view = must (Gpu.Texture.createView target (Types.textureViewDescriptor ⊤))
     List.map [ 0, 2 ] λi →
-        ran = Encode.run d Types.commandEncoderDescriptor (occlusion view set i _)
+        ran = Encode.run d (Types.commandEncoderDescriptor ⊤) (occlusion view set i _)
         "index " ++ String.fromInt i ++ ": " ++ outcome ran
 
 

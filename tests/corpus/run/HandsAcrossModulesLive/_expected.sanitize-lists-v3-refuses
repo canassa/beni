@@ -1,0 +1,7 @@
+# A caller reads the record it handed a holder of another module after it pushed onto a field of the answer that holds that record's list, for each runner, name of the fields, answered holder and third module: each is refused (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+34:10 list_still_used List.push
+37:10 list_still_used List.push
+40:10 list_still_used List.push
+43:10 list_still_used List.push
+46:10 list_still_used List.push
+49:10 list_still_used List.push

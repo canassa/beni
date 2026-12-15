@@ -479,9 +479,10 @@ a transcript of the page after each step. The gates run it under happy-dom
 in Node — one vendored, checksummed file, `tests/browser/happy-dom.mjs`, no
 network — with run hashes like `run/`'s; `zig build test-browser` runs the
 same fixtures in headless Chrome, every page every time, with no run hash
-(the owner, 2026-10-28). Every `browser/tea/` page is also a value-fuzz
-case unless `tests/corpus/browser/tea/no-value-fuzz.txt` names it with a
-reason (the owner, 2026-10-28). The page fuzzer and the value-fuzz cases
+(the owner, 2026-10-28). Every `browser/tea/` and `browser/inline/` page's
+development build is fuzzed against its release build, and the page is also a
+value-fuzz case unless the `no-value-fuzz.txt` beside it names it with a reason (the owner, 2026-10-28; `browser/inline/`
+since #2803). The page fuzzer and the value-fuzz cases
 run under happy-dom in the gates and not in Chrome (the owner, 2026-11-09,
 #2340). On Linux, run it as `nix develop .#browser
 -c zig build test-browser`. The shell's Chromium is the flake's own, and it

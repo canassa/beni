@@ -1,0 +1,55 @@
+-- A component in the arms of a branch (browser-inline.md §8.4, amended
+-- 2026-12-10, A3): an arm that is a component is a value, its call made
+-- when the arm is chosen; an arm that holds one is a branch region whose
+-- unit shows it as a value; and so in a helper whose body is the branch.
+-- Each `Badge` reads the count, so it follows the model while shown.
+import Badge
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Flip
+    | Count
+
+
+type alias Model =
+    on : Bool
+    n : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Flip →
+            { model | on = not model.on }
+
+        Count →
+            { model | n = model.n + 1 }
+
+
+arm : Model → Html Msg
+arm model =
+    if model.on then
+        <p id="helper"><Badge text="helper ${String.fromInt model.n}" /></p>
+    else
+        <i>helper off</i>
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="flip" onClick={Flip}>flip</button>
+        <button id="count" onClick={Count}>count</button>
+        {if model.on then <Badge text="alone ${String.fromInt model.n}" /> else <i>alone off</i>}
+        {if model.on then
+            <p id="inside"><Badge text="inside ${String.fromInt model.n}" /></p>
+         else
+            <i>inside off</i>
+        }
+        {arm model}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { on = False, n = 0 }, update = update, view = view }

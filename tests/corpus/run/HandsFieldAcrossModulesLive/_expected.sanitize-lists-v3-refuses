@@ -1,0 +1,2 @@
+# The caller reads field `a` after it pushed onto field `c` of the answer, the same list: refused. Before, the reader read the facts of the function the holder hands on at another layout and accepted it (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+22:10 list_still_used List.push

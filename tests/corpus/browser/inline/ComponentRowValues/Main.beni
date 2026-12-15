@@ -1,0 +1,42 @@
+-- Markup values in the `For` rows of a component shown at two places (the
+-- `@claude` review of #2882): each row's `Html.text` and `Html.map` is a value
+-- of the row, its event under the row's map and then the instance's, so
+-- `#a-x` reaches `A` and `#b-y` reaches `B`; a pushed item makes a row in
+-- both instances (browser-inline.md §8.4, amended 2026-12-10, A3). The
+-- transcript is `browser-tea`'s but for form.
+import Html exposing (Html)
+import Items as L
+import Tea
+
+
+type Msg
+    = A L.Msg
+    | B L.Msg
+
+
+type alias Model =
+    xs : List String
+    log : String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        A (L.Pick s) →
+            { model | log = model.log ++ " a" ++ s, xs = List.push model.xs "n" }
+
+        B (L.Pick s) →
+            { model | log = model.log ++ " b" ++ s }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <i id="log">{model.log}</i>
+        {Html.map (L.view "a" model.xs) A}
+        {Html.map (L.view "b" model.xs) B}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ "x", "y" ], log = "" }, update = update, view = view }

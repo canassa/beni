@@ -1,0 +1,71 @@
+-- Copied from `browser/managed/MessageError` (#966, port slice A9), its `Browser.hosted` written `Tea.element`: the hosted task that started the work is a `Cmd.perform` body, and `Hosted.emit outlet` is the body's `send`.
+-- A receiving messageerror fails waiting calls precisely and closes the
+-- managed channel. Closed still confirms cleanup after that transport failure.
+import Browser
+import Browser.Worker as Worker
+import Cmd
+import Probe
+import Sub
+import Task
+import Tea
+
+
+worker : Worker.Program ⊤ ⊤ (Worker.Protocol ⊤ ⊤ ⊥ String ⊥ ⊥)
+worker =
+    Worker.program
+        { init = λ_ _ → Ok ⊤
+        , start = λ_ _ → ⊤
+        , handle = λ_ _ _ → Task.never ⊤
+        }
+
+
+type Msg
+    = Launch
+    | Finished String
+
+
+exercise : ⊤ → String
+exercise _ = Task.scope λowned →
+    case Worker.open owned worker ⊤ (Worker.options ⊤) of
+        Err _ →
+            "open failed"
+        Ok handle →
+            pending =
+                case Worker.prepare ⊤ of
+                    Ok prepared →
+                        Worker.send handle prepared
+                    Err _ →
+                        Err Worker.ChannelClosed
+            Probe.fail handle
+            result =
+                case pending of
+                    Ok ticket →
+                        case Worker.await ticket of
+                            Err (Worker.Transport Worker.MessageDeserializationFailed) →
+                                True
+                            _ →
+                                False
+                    Err _ →
+                        False
+            cleanup = Worker.close handle
+            if result && cleanup == Worker.Confirmed then
+                "deserialization failed"
+            else
+                "wrong failure"
+
+
+main : Browser.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "idle", Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Launch →
+                        ( model, Cmd.perform λoutlet → outlet (Finished (exercise ⊤)) )
+                    Finished text →
+                        ( text, Cmd.none )
+        , view =
+            λmodel → <main><button onClick={Launch}>launch</button><output>{model}</output></main>
+        , subscriptions = λ_ → Sub.none
+        }

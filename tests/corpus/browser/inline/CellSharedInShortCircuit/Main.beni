@@ -1,0 +1,97 @@
+-- The record form of `run/CellSharedInShortCircuit`, as a page: a later
+-- operand of `&&` or `||` that may not run stores a record in a cell and
+-- stores the cell's handle in another cell. The record the cell held before
+-- is updated after, and no other holder is made on every way, so each
+-- update is accepted under v3 and written in place, and the page shows what
+-- the copying page shows (`ownership-v3-kernel.md` §13 item 6, amended
+-- 2026-12-12; #2966). Its live twin is `CellSharedInShortCircuitLive`.
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+type alias Holder =
+    h : Ref R
+
+
+kept : Ref (List Holder)
+kept = Ref.make []
+
+
+other : Ref (List Holder)
+other = Ref.make []
+
+
+dyn : List String → Bool
+dyn model = List.length model > 1000
+
+
+nodyn : List String → Bool
+nodyn model = List.length model < 1000
+
+
+both : ⊤, Bool → Bool
+both _ b = b
+
+
+keepB : Ref R → Bool
+keepB r =
+    Ref.set other [ { h = r } ]
+    True
+
+
+rd : ⊤ → String
+rd _ =
+    case List.head (Ref.get kept) of
+        Just x →
+            String.fromInt (Ref.get x.h).a
+
+        Nothing →
+            "none"
+
+
+viaAnd : List String → String
+viaAnd model =
+    r = Ref.make { a = 1, b = 2 }
+    o = { a = 9, b = 9 }
+    Ref.set r o
+    t = dyn model && both (Ref.set r { a = 3, b = 3 }) (keepB r)
+    o2 = { o | a = 7 }
+    String.fromInt o2.a ++ (if t then "t" else "f") ++ String.fromInt o.b
+
+
+viaOr : List String → String
+viaOr model =
+    r = Ref.make { a = 1, b = 2 }
+    o = { a = 9, b = 9 }
+    Ref.set r o
+    t = nodyn model || both (Ref.set r { a = 3, b = 3 }) (keepB r)
+    o2 = { o | a = 7 }
+    String.fromInt o2.a ++ (if t then "t" else "f") ++ String.fromInt o.b
+
+
+update : Msg, List String → List String
+update _ model = List.push model (viaAnd model ++ "/" ++ viaOr model)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

@@ -1,0 +1,740 @@
+-- load
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <i>"cold"</i>
+      <span>"a"</span>
+      <!---->
+      <!---->
+      <b>"hot"</b>
+      <span>"b"</span>
+      <em>"!"</em>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <!---->
+      <h3>"b"</h3>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+      <dt>"b"</dt>
+      <dd>"1"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <b>"one"</b>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"b"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="5"></svg:line>
+      <svg:text>"a"</svg:text>
+      <svg:line x2="10"></svg:line>
+      <svg:text>"b"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #heat
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <!---->
+      <i>"cold"</i>
+      <span>"b"</span>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+      <h3>"b"</h3>
+      <u>"x"</u>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+      <dt>"b"</dt>
+      <dd>"1"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <b>"one"</b>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"b"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+      <svg:line x2="5"></svg:line>
+      <svg:text>"b"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #reverse
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <i>"cold"</i>
+      <span>"b"</span>
+      <!---->
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"b"</h3>
+      <u>"x"</u>
+      <!---->
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"b"</dt>
+      <dd>"1"</dd>
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <b>"one"</b>
+    </p>
+    <ul id="fallback">
+      <li>"b"</li>
+      <li>"a"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="5"></svg:line>
+      <svg:text>"b"</svg:text>
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #drop
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <b>"one"</b>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <!---->
+      <i>"cold"</i>
+      <span>"r0"</span>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+      <h3>"r0"</h3>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+      <dt>"r0"</dt>
+      <dd>"2"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"1"</i>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"r0"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+      <svg:line x2="5"></svg:line>
+      <svg:text>"r0"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <!---->
+      <i>"cold"</i>
+      <span>"r0"</span>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+      <h3>"r0"</h3>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <b>"on"</b>
+      "1"
+      <i>"!"</i>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+      <dt>"r0"</dt>
+      <dd>"2"</dd>
+    </dl>
+    <p id="maybe">
+      <dt>"maybe"</dt>
+      <dd>"5"</dd>
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"1"</i>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"r0"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+      <svg:line x2="5"></svg:line>
+      <svg:text>"r0"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #count
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <!---->
+      <i>"cold"</i>
+      <span>"r0"</span>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+      <h3>"r0"</h3>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <b>"on"</b>
+      "2"
+      <i>"!"</i>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+      <dt>"r0"</dt>
+      <dd>"2"</dd>
+    </dl>
+    <p id="maybe">
+      <dt>"maybe"</dt>
+      <dd>"5"</dd>
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"2"</i>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"r0"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+      <svg:line x2="5"></svg:line>
+      <svg:text>"r0"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #count
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <!---->
+      <i>"cold"</i>
+      <span>"r0"</span>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+      <h3>"r0"</h3>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <b>"on"</b>
+      "3"
+      <i>"!"</i>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+      <dt>"r0"</dt>
+      <dd>"2"</dd>
+    </dl>
+    <p id="maybe">
+      <dt>"maybe"</dt>
+      <dd>"5"</dd>
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"3"</i>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"r0"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+      <svg:line x2="5"></svg:line>
+      <svg:text>"r0"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <!---->
+      <i>"cold"</i>
+      <span>"r0"</span>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+      <h3>"r0"</h3>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+      <dt>"r0"</dt>
+      <dd>"2"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"3"</i>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"r0"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+      <svg:line x2="5"></svg:line>
+      <svg:text>"r0"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #reverse
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <i>"cold"</i>
+      <span>"r0"</span>
+      <!---->
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"r0"</h3>
+      <!---->
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"r0"</dt>
+      <dd>"2"</dd>
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"3"</i>
+    </p>
+    <ul id="fallback">
+      <li>"r0"</li>
+      <li>"a"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="5"></svg:line>
+      <svg:text>"r0"</svg:text>
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #drop
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <b>"hot"</b>
+      <span>"a"</span>
+      <em>"!"</em>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"a"</h3>
+      <u>"1"</u>
+      <u>"x"</u>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"a"</dt>
+      <dd>"1"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"3"</i>
+    </p>
+    <ul id="fallback">
+      <li>"a"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="10"></svg:line>
+      <svg:text>"a"</svg:text>
+    </svg:svg>
+  </main>
+</body>
+-- click #drop
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <hr>
+    </div>
+    <div id="groups"></div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks"></dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"3"</i>
+    </p>
+    <ul id="fallback">
+      <li>"no"</li>
+      <li>"rows"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20"></svg:svg>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="heat">"heat"</button>
+    <button id="reverse">"reverse"</button>
+    <button id="drop">"drop"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <div id="ends">
+      <!---->
+      <i>"cold"</i>
+      <span>"r3"</span>
+      <!---->
+      <hr>
+    </div>
+    <div id="groups">
+      <h3>"r3"</h3>
+      <!---->
+    </div>
+    <p id="region">
+      "before "
+      <s>"off"</s>
+      <!---->
+      " after"
+    </p>
+    <dl id="blocks">
+      <dt>"r3"</dt>
+      <dd>"2"</dd>
+    </dl>
+    <p id="maybe">
+      <br>
+    </p>
+    <p id="kinds">
+      <i>"two"</i>
+      <i>"4"</i>
+    </p>
+    <ul id="fallback">
+      <li>"r3"</li>
+      <li>"end"</li>
+    </ul>
+    <svg:svg viewBox="0 0 20 20">
+      <svg:line x2="5"></svg:line>
+      <svg:text>"r3"</svg:text>
+    </svg:svg>
+  </main>
+</body>

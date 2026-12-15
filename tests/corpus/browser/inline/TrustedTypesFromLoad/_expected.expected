@@ -1,0 +1,125 @@
+-- load
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <textarea .value="a < b">"a < b"</textarea>
+    <ul>
+      <li class="row">"1"</li>
+    </ul>
+    <svg:svg viewBox="0 0 10 10">
+      <svg:g>
+        <svg:circle r="1"></svg:circle>
+      </svg:g>
+    </svg:svg>
+    <p>
+      <b title="n & m">"1"</b>
+    </p>
+    <b>"shut"</b>
+    <i>"!"</i>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <textarea .value="a < b">"a < b"</textarea>
+    <ul>
+      <li class="row">"1"</li>
+      <li class="row">"2"</li>
+    </ul>
+    <svg:svg viewBox="0 0 10 10">
+      <svg:g>
+        <svg:circle r="1"></svg:circle>
+        <svg:circle r="2"></svg:circle>
+      </svg:g>
+    </svg:svg>
+    <p>
+      <b title="n & m">"1"</b>
+      <b title="n & m">"2"</b>
+    </p>
+    <b>"shut"</b>
+    <i>"!"</i>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <textarea .value="a < b">"a < b"</textarea>
+    <ul>
+      <li class="row">"1"</li>
+      <li class="row">"2"</li>
+    </ul>
+    <svg:svg viewBox="0 0 10 10">
+      <svg:g>
+        <svg:circle r="1"></svg:circle>
+        <svg:circle r="2"></svg:circle>
+      </svg:g>
+    </svg:svg>
+    <p>
+      <b title="n & m">"1"</b>
+      <b title="n & m">"2"</b>
+    </p>
+    <section>
+      <i>"open"</i>
+    </section>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <textarea .value="a < b">"a < b"</textarea>
+    <ul>
+      <li class="row">"1"</li>
+      <li class="row">"2"</li>
+      <li class="row">"3"</li>
+    </ul>
+    <svg:svg viewBox="0 0 10 10">
+      <svg:g>
+        <svg:circle r="1"></svg:circle>
+        <svg:circle r="2"></svg:circle>
+        <svg:circle r="3"></svg:circle>
+      </svg:g>
+    </svg:svg>
+    <p>
+      <b title="n & m">"1"</b>
+      <b title="n & m">"2"</b>
+      <b title="n & m">"3"</b>
+    </p>
+    <section>
+      <i>"open"</i>
+    </section>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <textarea .value="a < b">"a < b"</textarea>
+    <ul>
+      <li class="row">"1"</li>
+      <li class="row">"2"</li>
+      <li class="row">"3"</li>
+    </ul>
+    <svg:svg viewBox="0 0 10 10">
+      <svg:g>
+        <svg:circle r="1"></svg:circle>
+        <svg:circle r="2"></svg:circle>
+        <svg:circle r="3"></svg:circle>
+      </svg:g>
+    </svg:svg>
+    <p>
+      <b title="n & m">"1"</b>
+      <b title="n & m">"2"</b>
+      <b title="n & m">"3"</b>
+    </p>
+    <b>"shut"</b>
+    <i>"!"</i>
+  </main>
+</body>

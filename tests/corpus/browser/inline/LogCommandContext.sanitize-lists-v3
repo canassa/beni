@@ -1,0 +1,1 @@
+`keep model.kept _`, handed to `Log.withSink` after `next = { model | n = … }`, reads the slot `kept=` alone where it runs: a later read of a closure is a read through its runs, so the update of `n` is accepted and runs in place (ownership-v3-kernel.md §6 rule 3, *A later read of a closure is a read through its runs*; #2948).

@@ -64,7 +64,7 @@ run ⊤ =
 
 exercise : ⊤ → List String
 exercise ⊤ =
-    case Image.data 2 2 Image.settings of
+    case Image.data 2 2 (Image.settings ⊤) of
         Err error →
             [ show "data" (Err error) ]
         Ok data →
@@ -83,21 +83,21 @@ pixels data =
     clamped = pixelStorage Binary.U8Clamped
     plain = pixelStorage Binary.U8
     fromView =
-        Image.dataFromView clamped 2 Nothing Image.settings
+        Image.dataFromView clamped 2 Nothing (Image.settings ⊤)
             ▷ Result.map λmade → Source.info (Source.FromPixels made)
     [ show "pixel alias" aliased
     , show "data info" (Source.info (Source.FromPixels data))
-    , show "data zero" (Image.data 0 2 Image.settings)
+    , show "data zero" (Image.data 0 2 (Image.settings ⊤))
     , show "data from view" fromView
     , show
         "wrong view"
-        (Image.dataFromView plain 2 Nothing Image.settings)
+        (Image.dataFromView plain 2 Nothing (Image.settings ⊤))
     , show
         "inconsistent"
-        (Image.dataFromView clamped 3 Nothing Image.settings)
+        (Image.dataFromView clamped 3 Nothing (Image.settings ⊤))
     , show
         "wrong height"
-        (Image.dataFromView clamped 2 (Just 3) Image.settings)
+        (Image.dataFromView clamped 2 (Just 3) (Image.settings ⊤))
     , show
         "video info"
         (Video.byId "video" ▷ Result.map λvideo → Source.info (Source.FromVideo video))
@@ -120,7 +120,7 @@ elements ⊤ =
 bitmaps : Image.Data → List String
 bitmaps data =
     options =
-        { Image.bitmapOptions
+        { (Image.bitmapOptions ⊤)
             | resizeWidth = Just 3
             , resizeHeight = Just 3
             , orientation = Image.FlipY
@@ -135,7 +135,7 @@ bitmaps data =
     broken =
         case Image.byId "image" of
             Ok image →
-                Image.bitmap (Source.FromImage image) Nothing Image.bitmapOptions
+                Image.bitmap (Source.FromImage image) Nothing (Image.bitmapOptions ⊤)
                     ▷ Result.map λ_ → "bitmap"
             Err error →
                 Err error
@@ -148,7 +148,7 @@ bitmaps data =
         (Image.bitmap
             (Source.FromImage density)
             (Just { x = 0, y = 0, width = -2, height = 2 })
-            Image.bitmapOptions
+            (Image.bitmapOptions ⊤)
             ▷ Result.map λmade → Source.info (Source.FromBitmap made)
         )
     , show
@@ -156,13 +156,13 @@ bitmaps data =
         (Image.bitmap
             (Source.FromPixels data)
             (Just { x = 0, y = 0, width = 0, height = 1 })
-            Image.bitmapOptions
+            (Image.bitmapOptions ⊤)
             ▷ Result.map λ_ → "bitmap"
         )
     , show
         "zero resize"
         (Image.bitmap (Source.FromPixels data) Nothing
-            { Image.bitmapOptions | resizeWidth = Just 0 }
+            { (Image.bitmapOptions ⊤) | resizeWidth = Just 0 }
             ▷ Result.map λ_ → "bitmap"
         )
     , show "broken image" broken
@@ -175,7 +175,7 @@ bitmaps data =
             (Binary.WholeBuffer (Probe.pngBytes ⊤))
             "image/png"
             Nothing
-            Image.bitmapOptions
+            (Image.bitmapOptions ⊤)
             ▷ Result.map λmade → Source.info (Source.FromBitmap made)
         )
     , show
@@ -184,7 +184,7 @@ bitmaps data =
             (Binary.WholeBuffer (must (Binary.fromList [ 1, 2, 3 ])))
             "image/png"
             Nothing
-            Image.bitmapOptions
+            (Image.bitmapOptions ⊤)
             ▷ Result.map λ_ → "bitmap"
         )
     ]
@@ -198,7 +198,7 @@ frames data =
             Ok element →
                 Result.mapError
                     (Video.frame (Source.FromCanvas element)
-                        { Video.frameOptions | timestamp = Just 5, duration = Just 2 }
+                        { (Video.frameOptions ⊤) | timestamp = Just 5, duration = Just 2 }
                     )
                     λerror → Debug.toString error
             Err error →
@@ -207,7 +207,7 @@ frames data =
     _ = Image.decodeElement density
     densityFrame =
         Video.frame (Source.FromImage density)
-            { Video.frameOptions
+            { (Video.frameOptions ⊤)
                 | timestamp = Just 0
                 , visibleRect = Just { x = 0, y = 0, width = 4, height = 4 }
                 , displaySize = Just { width = 4, height = 4 }
@@ -218,7 +218,7 @@ frames data =
         ( info.codedWidth, info.displayWidth )
     hiddenCrop =
         Video.frame (Source.FromImage density)
-            { Video.frameOptions
+            { (Video.frameOptions ⊤)
                 | timestamp = Just 0
                 , visibleRect = Just { x = 0, y = 0, width = 5, height = 4 }
                 , displaySize = Just { width = 5, height = 4 }
@@ -240,17 +240,17 @@ frames data =
             , Debug.toString after
             ]
     bitmapFrame =
-        case Image.bitmap (Source.FromPixels data) Nothing Image.bitmapOptions of
+        case Image.bitmap (Source.FromPixels data) Nothing (Image.bitmapOptions ⊤) of
             Ok bitmap →
                 [ show
                     "missing timestamp"
-                    (Video.frame (Source.FromBitmap bitmap) Video.frameOptions
+                    (Video.frame (Source.FromBitmap bitmap) (Video.frameOptions ⊤)
                         ▷ Result.map λ_ → "frame"
                     )
                 , show
                     "tiny crop"
                     (Video.frame (Source.FromBitmap bitmap)
-                        { Video.frameOptions
+                        { (Video.frameOptions ⊤)
                             | timestamp = Just 0
                             , visibleRect = Just { x = 0, y = 0, width = 0.1, height = 1 }
                         }
@@ -259,7 +259,7 @@ frames data =
                 , show
                     "pixels source"
                     (Video.frame (Source.FromPixels data)
-                        { Video.frameOptions | timestamp = Just 0 }
+                        { (Video.frameOptions ⊤) | timestamp = Just 0 }
                         ▷ Result.map λ_ → "frame"
                     )
                 ]
@@ -277,7 +277,7 @@ canvases data =
     presented =
         case
             ( Canvas.offscreen 2 2
-            , Image.bitmap (Source.FromPixels data) Nothing Image.bitmapOptions
+            , Image.bitmap (Source.FromPixels data) Nothing (Image.bitmapOptions ⊤)
             )
         of
             ( Ok surface, Ok bitmap ) →

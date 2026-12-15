@@ -36,7 +36,7 @@ type alias State =
 counter : Worker.Definition
 counter =
     Object.define "Counter" Schema.int restore
-        { Object.none
+        { Object.none ⊤
             | request = serve
             , received = received
             , tick = λstate → if state.count > 0 then Just (Duration.millis 50) else Nothing

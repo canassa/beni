@@ -1,0 +1,84 @@
+-- The record form of `run/CellSharedInSiblingArm`, as a page: one arm of
+-- an `if` or a `case` stores a record that holds a cell's handle in
+-- another cell, and the sibling arm stores a record in the cell, reads it
+-- back and updates a field of it. Nothing reads the stored record after,
+-- so each update is accepted under v3 and written in place, and the page
+-- shows what the copying page shows (`ownership-v3-kernel.md` §13 item 6,
+-- amended 2026-12-11; #2964). Its live twin is
+-- `CellSharedInSiblingArmLive`.
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+type alias Holder =
+    h : Ref R
+
+
+kept : Ref (List Holder)
+kept = Ref.make []
+
+
+dyn : List String → Bool
+dyn model = List.length model > 1000
+
+
+stored : List String → String
+stored model =
+    r = Ref.make { a = 1, b = 2 }
+    o = { a = 9, b = 9 }
+    out =
+        if dyn model then
+            Ref.set kept [ { h = r } ]
+            "q"
+        else
+            Ref.set r o
+            cur = Ref.get r
+            o2 = { cur | a = 7 }
+            String.fromInt o2.a
+    out
+
+
+answered : List String → String
+answered model =
+    r = Ref.make { a = 1, b = 2 }
+    o = { a = 9, b = 9 }
+    out =
+        case List.head model of
+            Just _ →
+                Ref.set kept [ { h = r } ]
+                "q"
+
+            Nothing →
+                Ref.set r o
+                cur = Ref.get r
+                o2 = { cur | a = 7 }
+                String.fromInt o2.a
+    out
+
+
+update : Msg, List String → List String
+update _ model = List.push model (stored model ++ "/" ++ answered model)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

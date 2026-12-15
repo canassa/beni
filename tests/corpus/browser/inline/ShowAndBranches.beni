@@ -1,7 +1,10 @@
 -- Copied from `browser/tea/ShowAndBranches` (browser-inline.md §8.2, amended
 -- 2026-11-24, *What follows a `For`, a region or a `Show`*): `browser-tea`'s
 -- transcript on `browser-inline` but for the empty comments and the empty
--- text nodes the two keep, in other places, as markers.
+-- text nodes the two keep, in other places, as markers, and for one defect
+-- (#2530): after `#rename`, the `Show` keyed by identity keeps its body,
+-- whose input keeps "typed", because the record is written in place and the
+-- runtime compares it by `===` (rule 8; port slice C2, #2782).
 -- `browser/dom/ShowAndBranches` on `browser-direct` (§5.5; S4's amendment,
 -- item 3), its `if` in a hole written in place beside the helper's: a keyed
 -- `Show` and branches in a page. The inputs are not controlled, so text a

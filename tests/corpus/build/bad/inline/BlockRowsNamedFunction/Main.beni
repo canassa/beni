@@ -1,0 +1,40 @@
+-- A `For` in markup held as a value whose row function is a named function
+-- of the program's module, its body written in place (found by the review
+-- of #2787): the block's `set` does not enter its call, and the page built
+-- and threw. A limit of the compiler, class 1 (browser-inline.md §8.2,
+-- amended 2026-12-11, *Markup built from data*).
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Grow
+
+
+type alias Model =
+    items : List Int
+
+
+label : Int → Html Msg
+label k = <li>{k}</li>
+
+
+panel : Model → Maybe (Html Msg)
+panel model = Just (<ul><For each={model.items} keyed={False}>{label}</For></ul>)
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        {panel model}
+        <button id="grow" onClick={Grow}>grow</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { items = [ 1, 2, 3 ] }
+        , update = λmsg model → { model | items = [ 1, 2, 3, 4 ] }
+        , view = view
+        }

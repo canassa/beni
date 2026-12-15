@@ -1,0 +1,37 @@
+-- The live twin of ClosureReadsOtherField: the closure reads the field that
+-- the update writes. In place, the closure would read the new `Ref` and
+-- push onto it; the copying program pushes onto the old one. A later read
+-- of a closure is a read through its runs, and the run reads the written
+-- slot `kept=`, so the update is refused (ownership-v3-kernel.md §6 rule 3,
+-- *A later read of a closure is a read through its runs*; §5 test 4).
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+type alias M =
+    n : Int
+    kept : Ref (List String)
+
+
+keep : Ref (List String), String → ⊤
+keep kept s = Ref.update kept λlines → [ …List.copy lines, s ]
+
+
+hand : (String → ⊤) → ⊤
+hand g = g "x"
+
+
+run : M → M
+run model =
+    next = { model | kept = Ref.make [ "new" ] }
+    hand (keep model.kept _)
+    next
+
+
+main : Program
+main =
+    old = Ref.make [ "old" ]
+    m = run { n = 1, kept = old }
+    Node.printLines [ String.join (Ref.get m.kept) ",", String.join (Ref.get old) "," ]

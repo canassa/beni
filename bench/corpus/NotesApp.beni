@@ -83,7 +83,7 @@ update msg model =
                 }
             model
                 ▷ pushHistory
-                ▷ setNotes (Dict.insert model.notes note.id note)
+                ▷ setNotes (Dict.insert (Dict.copy model.notes) note.id note)
                 ▷ select (Just note.id)
                 ▷ bumpId
 
@@ -104,18 +104,19 @@ update msg model =
             if String.isEmpty clean then
                 model
             else
-                editSelected model λnote → { note | tags = Set.insert note.tags clean }
+                editSelected model λnote → { note | tags = Set.insert (Set.copy note.tags) clean }
 
         RemoveTag tag →
-            editSelected model λnote → { note | tags = Set.remove note.tags tag }
+            editSelected model λnote → { note | tags = Set.remove (Set.copy note.tags) tag }
 
         TogglePin id →
             model
                 ▷ pushHistory
+                ▷ copyNotes
                 ▷ editNote id λnote → { note | pinned = not note.pinned }
 
         Delete id →
-            remaining = Dict.remove model.notes id
+            remaining = Dict.remove (Dict.copy model.notes) id
 
             selected =
                 if model.selected == Just id then
@@ -177,6 +178,12 @@ pushHistory model =
     }
 
 
+-- `pushHistory` keeps the notes it saw in the history, so a change made
+-- after it changes a copy (as `NewNote` and `Delete` do with `Dict.copy`).
+copyNotes : Model → Model
+copyNotes model = { model | notes = Dict.copy model.notes }
+
+
 setNotes : Model, Dict Int Note → Model
 setNotes model notes = { model | notes = notes }
 
@@ -190,7 +197,9 @@ bumpId model = { model | nextId = model.nextId + 1 }
 
 
 -- The note is the model's, and the history keeps earlier models
--- (`pushHistory`), so `f` changes a copy of it.
+-- (`pushHistory`), so `f` changes a copy of it. The copy is shallow: the
+-- history holds the same `tags`, so `AddTag` and `RemoveTag` change a
+-- `Set.copy` of them.
 editNote : Model, Int, (Note → Note) → Model
 editNote model id f =
     case Dict.get model.notes id of

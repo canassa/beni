@@ -1,0 +1,6 @@
+# One node, then two, then two again with a new value (keyed: remounted).
+click #grow
+click #grow
+click #clear
+click #reset
+click #grow

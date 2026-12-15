@@ -1,0 +1,6 @@
+-- See Main.beni: a component that shows a checkbox the model holds.
+import Html exposing (Html)
+
+
+pub view : String, Bool → Html msg
+view name b = <p><input type="checkbox" id={name} checked={b} /></p>

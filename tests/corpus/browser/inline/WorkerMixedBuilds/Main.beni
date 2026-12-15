@@ -1,0 +1,60 @@
+-- Copied from `browser/managed/MixedBuilds` (#966, port slice A9), its `Browser.hosted` written `Tea.element`: the hosted task that started the work is a `Cmd.perform` body, and `Hosted.emit outlet` is the body's `send`.
+import Browser
+import Browser.Worker as Worker
+import Cmd
+import Duration
+import Html exposing (Html)
+import Probe
+import Sub
+import Task
+import Tea
+
+
+worker : Worker.Program ⊤ ⊤ (Worker.Protocol ⊤ ⊤ ⊥ String ⊥ ⊥)
+worker =
+    Worker.program
+        { init =
+            λ_ _ →
+                Probe.started ⊤
+                Ok ⊤
+        , start = λ_ _ → ⊤
+        , handle = λ_ _ _ → Ok ⊤
+        }
+
+
+type Msg
+    = Launch
+    | Finished String
+
+
+exercise : ⊤ → String
+exercise _ = Task.scope λowned →
+    Probe.install ⊤
+    case Worker.open owned worker ⊤ { Worker.options ⊤ | cleanupWithin = Duration.millis 50 } of
+        Ok _ →
+            "unexpected ready"
+        Err error →
+            case error.reason of
+                Worker.HandshakeFailed Worker.ProtocolVersionMismatch →
+                    if Probe.untouched ⊤ then "mismatch before init" else "initialized wrong build"
+                Worker.ReadyDeadlineExceeded →
+                    "wrong deadline"
+                _ →
+                    "wrong failure"
+
+
+main : Browser.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "idle", Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Launch →
+                        ( model, Cmd.perform λoutlet → outlet (Finished (exercise ⊤)) )
+                    Finished text →
+                        ( text, Cmd.none )
+        , view =
+            λmodel → <main><button onClick={Launch}>launch</button><output>{model}</output></main>
+        , subscriptions = λ_ → Sub.none
+        }

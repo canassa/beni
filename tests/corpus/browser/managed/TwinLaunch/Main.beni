@@ -15,7 +15,7 @@ worker =
 
 exercise : (String → ⊤) → String
 exercise notify = Task.scope λowned →
-    case Worker.open owned worker "typed:" Worker.options of
+    case Worker.open owned worker "typed:" (Worker.options ⊤) of
         Err _ →
             "open failed"
         Ok handle →

@@ -1,0 +1,47 @@
+-- SVG templates in a release build (browser-inline.md §8.2, amended
+-- 2026-12-10, *SVG and MathML*). The page's own markup holds the `<svg>`,
+-- whose parser gives every element in it its namespace. A `For`'s row whose
+-- top element is a `<rect>` is parsed inside an `<svg>` by
+-- `foreignTemplate`, its node the wrapper's child, as Solid's flag 2 takes
+-- it; a markup value whose top is a `<circle>` is cloned by `foreignClone`
+-- from a holder of the same wrapped HTML. The `xlink:href` that changes is
+-- compared with `getAttributeNS` and written with `setAttributeNS` in the
+-- XLink namespace. A page with no SVG template ships neither function.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Next
+
+
+type alias Model =
+    n : Int
+    bars : List Int
+
+
+dot : Int → Html Msg
+dot n = <circle r={String.fromInt n} />
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <svg viewBox="0 0 10 10">
+            <use xlink:href="#s${String.fromInt model.n}" />
+            <g>
+                <For each={model.bars}>{λb → <rect height={String.fromInt b} />}</For>
+            </g>
+            <g>{List.map model.bars dot}</g>
+        </svg>
+        <button onClick={Next}>next</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { n = 0, bars = [ 1 ] }
+        , update = λNext model → { model | n = model.n + 1, bars = List.push model.bars model.n }
+        , view = view
+        }

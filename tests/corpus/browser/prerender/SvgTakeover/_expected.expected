@@ -1,0 +1,69 @@
+-- load
+<body>
+  "\n    "
+  <div id="root">
+    <main>
+      <svg:svg id="pic" viewBox="0 0 10 10">
+        <svg:use id="use" xlink:href="#s1"></svg:use>
+        <svg:text id="label" x="1" y="5">"size 1"</svg:text>
+        ""
+        <svg:defs>
+          <svg:linearGradient id="fade">
+            <svg:stop offset="0"></svg:stop>
+          </svg:linearGradient>
+        </svg:defs>
+        <svg:foreignObject width="10" height="5">
+          <p id="fo">"size 1"</p>
+        </svg:foreignObject>
+      </svg:svg>
+      <button id="grow">"grow"</button>
+    </main>
+  </div>
+  "\n  "
+</body>
+-- click #grow
+<body>
+  "\n    "
+  <div id="root">
+    <main>
+      <svg:svg id="pic" viewBox="0 0 20 10" class="big">
+        <svg:use id="use" xlink:href="#s2"></svg:use>
+        <svg:text id="label" x="1" y="5">"size 2"</svg:text>
+        <svg:circle id="dot" r="2"></svg:circle>
+        <svg:defs>
+          <svg:linearGradient id="fade">
+            <svg:stop offset="0"></svg:stop>
+          </svg:linearGradient>
+        </svg:defs>
+        <svg:foreignObject width="10" height="5">
+          <p id="fo">"size 2"</p>
+        </svg:foreignObject>
+      </svg:svg>
+      <button id="grow">"grow"</button>
+    </main>
+  </div>
+  "\n  "
+</body>
+-- click #grow
+<body>
+  "\n    "
+  <div id="root">
+    <main>
+      <svg:svg id="pic" viewBox="0 0 30 10" class="big">
+        <svg:use id="use" xlink:href="#s3"></svg:use>
+        <svg:text id="label" x="1" y="5">"size 3"</svg:text>
+        <svg:circle id="dot" r="3"></svg:circle>
+        <svg:defs>
+          <svg:linearGradient id="fade">
+            <svg:stop offset="0"></svg:stop>
+          </svg:linearGradient>
+        </svg:defs>
+        <svg:foreignObject width="10" height="5">
+          <p id="fo">"size 3"</p>
+        </svg:foreignObject>
+      </svg:svg>
+      <button id="grow">"grow"</button>
+    </main>
+  </div>
+  "\n  "
+</body>

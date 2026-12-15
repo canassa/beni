@@ -1,0 +1,186 @@
+-- A cell's contents are renewed, a copy of them is written, and a list
+-- literal then holds the handle and reads the cell through it: each write
+-- is of the copy, so v3 accepts it and the program prints what it prints
+-- copying (`ownership-v3-kernel.md` §13 item 4, amended 2026-12-12;
+-- #2969). Its live twin, `CellHandleInListLiteralLive`, writes the
+-- contents themselves.
+import Dict exposing (Dict)
+import List
+import Node exposing (Program)
+import Record
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+seen : List (Ref (List Int)) → String
+seen hs = String.join (List.map hs λh → ints (Ref.get h)) "/"
+
+
+type alias S =
+    n : Int
+    items : List Int
+
+
+type alias Holder =
+    h : Ref (List Int)
+
+
+gr : Ref (List (Ref (List Int)))
+gr = Ref.make []
+
+
+reset : Ref (List Int) → ⊤
+reset c = Ref.set c [ 5, 6 ]
+
+
+dyn : ⊤ → Bool
+dyn _ = List.length (List.drop [ 5 ] 1) == 0
+
+
+setOne : ⊤ → String
+setOne _ =
+    r = Ref.make [ 1, 2 ]
+    Ref.set r [ 5, 6 ]
+    ys = List.push (List.copy (Ref.get r)) 9
+    hs = [ r ]
+    seen hs ++ " " ++ ints ys
+
+
+setTwo : ⊤ → String
+setTwo _ =
+    q = Ref.make [ 0 ]
+    r = Ref.make [ 1, 2 ]
+    l2 = [ 5, 6 ]
+    Ref.set r l2
+    ys = List.set (List.copy (Ref.get r)) 0 9
+    hs = [ q, r ]
+    seen hs ++ " " ++ ints ys
+
+
+updateRecord : ⊤ → String
+updateRecord _ =
+    r = Ref.make [ 1, 2 ]
+    Ref.update r λl → [ 5, 6 ]
+    ys = List.push (List.copy (Ref.get r)) 9
+    hs = [ { h = r } ]
+    String.join (List.map hs λx → ints (Ref.get x.h)) "/" ++ " " ++ ints ys
+
+
+modifyNested : ⊤ → String
+modifyNested _ =
+    r = Ref.make [ 1, 2 ]
+    _ = Ref.modify r λl → ( 0, [ 5, 6 ] )
+    cur = Ref.get r
+    ys = List.push (List.copy cur) 9
+    hs = [ [ r ] ]
+    seen (List.concat hs) ++ " " ++ ints ys
+
+
+calleeCase : ⊤ → String
+calleeCase _ =
+    r = Ref.make [ 1, 2 ]
+    reset r
+    ys = List.push (List.copy (Ref.get r)) 9
+    z =
+        case [ r ] of
+            [ h ] →
+                ints (Ref.get h)
+            _ →
+                "-"
+    z ++ " " ++ ints ys
+
+
+bothArmsLocalCell : ⊤ → String
+bothArmsLocalCell _ =
+    r = Ref.make [ 1, 2 ]
+    holder = Ref.make []
+    if dyn ⊤ then
+        Ref.set r [ 5, 6 ]
+    else
+        Ref.set r [ 7 ]
+    ys = List.push (List.copy (Ref.get r)) 9
+    Ref.set holder [ r ]
+    seen (Ref.get holder) ++ " " ++ ints ys
+
+
+topCell : ⊤ → String
+topCell _ =
+    r = Ref.make [ 1, 2 ]
+    Ref.set r [ 5, 6 ]
+    ys = List.push (List.copy (Ref.get r)) 9
+    Ref.set gr [ r ]
+    seen (Ref.get gr) ++ " " ++ ints ys
+
+
+spread : ⊤ → String
+spread _ =
+    q = Ref.make [ 0 ]
+    r = Ref.make [ 1, 2 ]
+    Ref.set r [ 5, 6 ]
+    ys = List.push (List.copy (Ref.get r)) 9
+    hs = [ r, …[ q ] ]
+    seen hs ++ " " ++ ints ys
+
+
+recordContents : ⊤ → String
+recordContents _ =
+    r = Ref.make { n = 0, items = [ 1 ] }
+    Ref.set r { n = 1, items = [ 5, 6 ] }
+    s = Ref.get r
+    s2 = { Record.copy s | n = 7 }
+    z =
+        case [ r ] of
+            [ h ] →
+                String.fromInt (Ref.get h).n
+            _ →
+                "-"
+    z ++ " " ++ String.fromInt s2.n
+
+
+recordListField : ⊤ → String
+recordListField _ =
+    r = Ref.make { n = 0, items = [ 1 ] }
+    Ref.set r { n = 1, items = [ 5, 6 ] }
+    ys = List.push (List.copy (Ref.get r).items) 9
+    z =
+        case [ r ] of
+            [ h ] →
+                ints (Ref.get h).items
+            _ →
+                "-"
+    z ++ " " ++ ints ys
+
+
+dictContents : ⊤ → String
+dictContents _ =
+    r = Ref.make (Dict.empty ⊤)
+    Ref.set r (Dict.insert (Dict.empty ⊤) "a" 1)
+    d2 = Dict.insert (Dict.copy (Ref.get r)) "b" 2
+    z =
+        case [ r ] of
+            [ h ] →
+                String.fromInt (Dict.size (Ref.get h))
+            _ →
+                "-"
+    z ++ " " ++ String.fromInt (Dict.size d2)
+
+
+main : Program
+main =
+    Node.printLines
+        [ setOne ⊤
+        , setTwo ⊤
+        , updateRecord ⊤
+        , modifyNested ⊤
+        , calleeCase ⊤
+        , bothArmsLocalCell ⊤
+        , topCell ⊤
+        , spread ⊤
+        , recordContents ⊤
+        , recordListField ⊤
+        , dictContents ⊤
+        ]

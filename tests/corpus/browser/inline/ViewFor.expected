@@ -1,0 +1,30 @@
+-- load
+<body>
+  <!---->
+  <button id="b1">"1"</button>
+  <i>"1"</i>
+  <button id="b2">"2"</button>
+  <i>"2"</i>
+  <button id="b3">"3"</button>
+  <i>"3"</i>
+  <!---->
+</body>
+-- click #b2
+<body>
+  <!---->
+  <button id="b1">"1"</button>
+  <i>"1"</i>
+  <button id="b3">"3"</button>
+  <i>"3"</i>
+  <!---->
+</body>
+-- click #b1
+<body>
+  <!---->
+  <button id="b3">"3"</button>
+  <i>"3"</i>
+  <!---->
+</body>
+-- stop
+(stopped)
+<body></body>

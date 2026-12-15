@@ -84,7 +84,7 @@ feature ⊤ = GpuKit.with "none" λd →
             )
     view =
         Gpu.Texture.createView texture
-            { (Types.textureViewDescriptor) | format = Types.Value Types.Depth32floatStencil8 }
+            { (Types.textureViewDescriptor ⊤) | format = Types.Value Types.Depth32floatStencil8 }
     [ "pipeline: " ++ GpuShow.checked (Gpu.Device.createRenderPipeline d descriptor) λ_ → "made"
     , "async: " ++ GpuShow.checked (Gpu.Device.createRenderPipelineAsync d descriptor) λ_ → "made"
     , "view: " ++ GpuShow.checked view λ_ → "made"
@@ -118,13 +118,13 @@ views ⊤ = GpuKit.with "none" λd →
                     (Flags.texture [ Flags.TextureBinding ])
                 )
             )
-    whole = must (Gpu.Texture.createView texture Types.textureViewDescriptor)
+    whole = must (Gpu.Texture.createView texture (Types.textureViewDescriptor ⊤))
     TextureView.setLabel whole "whole"
     [ "label: " ++ TextureView.label whole
     , "two mips: "
         ++ GpuShow.checked
             (Gpu.Texture.createView texture
-                { (Types.textureViewDescriptor) | mipLevelCount = Types.Value (u32 2) }
+                { (Types.textureViewDescriptor ⊤) | mipLevelCount = Types.Value (u32 2) }
             )
             λ_ → "made"
     ]

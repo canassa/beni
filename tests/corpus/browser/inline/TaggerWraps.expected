@@ -1,0 +1,20 @@
+-- load
+<body>
+  <p id="log">"start"</p>
+</body>
+-- key body a code:KeyA
+<body>
+  <p id="log">"start, down a, up a"</p>
+</body>
+-- key body b code:KeyB
+<body>
+  <p id="log">"start, down a, up a, down b, up b"</p>
+</body>
+-- key body Escape code:Escape
+<body>
+  <p id="log">"up Escape"</p>
+</body>
+-- key body c code:KeyC
+<body>
+  <p id="log">"up Escape, down c, up c"</p>
+</body>

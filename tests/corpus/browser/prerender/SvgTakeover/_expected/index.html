@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>SvgTakeover</title>
+    <script type="module" src="/_main.mjs"></script>
+  </head>
+  <body>
+    <div id="root"><script>(()=>{let d=document,r=[],k=["click"],f=e=>{let t=e.target;t.closest?.("[data-beni]")&&r.push([e,t.value,t.checked,t.selectedIndex])};for(let n of k)d.addEventListener(n,f,!0);window.$beni=()=>{for(let n of k)d.removeEventListener(n,f,!0);return r};d.currentScript.remove()})()</script><main data-beni="/"><svg id=pic viewBox="0 0 10 10"><use id=use xlink:href="#s1"></use><text id=label x=1 y=5>size 1</text><!--0--><defs><linearGradient id=fade><stop offset=0></stop></linearGradient></defs><foreignObject width=10 height=5><p id=fo>size 1</p></foreignObject></svg><button id=grow>grow</button></main></div>
+  </body>
+</html>

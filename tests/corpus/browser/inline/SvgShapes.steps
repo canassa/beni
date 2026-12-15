@@ -1,0 +1,9 @@
+# The class list, the `viewBox`, the `xlink:href`, the URL, a new row of
+# each `For`, the eager circle and a line from the value.
+click #step
+# Again: the `xlink:href` back to `#s0`, and a second line.
+click #step
+# A click on an SVG row: the region shows its other arm, made from its
+# wrapped template, and the `<foreignObject>`'s text changes.
+click #dot3
+click #dot4
