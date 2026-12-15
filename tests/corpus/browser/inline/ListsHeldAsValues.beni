@@ -1,0 +1,115 @@
+-- Class and style lists that are not split entry by entry (docs/design/
+-- browser-inline.md §8.2, amended 2026-12-11, #2791): a list held in the
+-- model, which `update` edits in place and replaces; a list a function
+-- computes; and lists written in place whose names the split cannot take —
+-- a class name holding whitespace, a name an earlier entry has. Each is one
+-- binding of the whole list, the runtime's `classes` or `styles`: the
+-- element holds exactly the classes the list names, two of which turn on
+-- and one off in one message, and a style property only the previous list
+-- named is removed, as is a shorthand only partly set when its value is
+-- empty. The same lists stand in a `For`'s row. Built on
+-- `browser-tea` too, which gives the same transcript.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    classes : List (String × Bool)
+    styles : List (String × String)
+    on : Bool
+    rows : List Int
+
+
+type Msg
+    = Push
+    | Replace
+    | Toggle
+    | Grow
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Push →
+            { model
+                | classes = List.push model.classes ( "pushed", True )
+                , styles = List.push model.styles ( "margin", "1px" )
+            }
+
+        Replace →
+            { model
+                | classes = [ ( "fresh", True ), ( "gone", False ) ]
+                , styles = [ ( "color", "blue" ) ]
+            }
+
+        Toggle →
+            { model | on = not model.on }
+
+        Grow →
+            { model | rows = List.push model.rows (List.length model.rows) }
+
+
+computed : Bool → List (String × Bool)
+computed on = [ ( "a", on ), ( "b", on ), ( "c", not on ) ]
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p data-role="model" class={model.classes} style={model.styles}>model</p>
+        <p data-role="computed" class={computed model.on}>computed</p>
+        <p
+            data-role="names"
+            class={[ ( "on big", model.on ), ( "on", True ) ]}
+            style={[ ( "color", "red" ), ( "color", if model.on then "green" else "" ) ]}
+        >
+            names
+        </p>
+        <p
+            data-role="shorthand"
+            style={if model.on then
+                      [ ( "margin-left", "1px" ), ( "margin", "3px" ) ]
+                   else
+                      [ ( "margin", "" ) ]
+                  }
+        >
+            shorthand
+        </p>
+        <p
+            data-role="split"
+            style={[ ( "margin-left", if model.on then "1px" else "" )
+                   , ( "margin", if model.on then "3px" else "" )
+                   ]
+                  }
+        >
+            split
+        </p>
+        <ul>
+            <For each={model.rows} keyed={String.fromInt}>
+                {λr → <li class={computed (model.on == (r == 0))}>{r}</li>}
+            </For>
+        </ul>
+        <button data-role="push" onClick={Push}>push</button>
+        <button data-role="replace" onClick={Replace}>replace</button>
+        <button data-role="toggle" onClick={Toggle}>toggle</button>
+        <button data-role="grow" onClick={Grow}>grow</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox
+            { init =
+                λ⊤ →
+                    { classes = [ ( "start", True ) ]
+                    , styles = [ ( "color", "red" ), ( "padding", "2px" ) ]
+                    , on = False
+                    , rows = [ 0 ]
+                    }
+            , update = update
+            , view = view
+            }
+        )
+        "root"

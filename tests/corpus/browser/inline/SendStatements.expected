@@ -1,0 +1,6 @@
+-- load
+<body>
+  <output id="status">"after,command,fiber,listener,yield"</output>
+</body>
+-- click #status
+(the DOM did not change)

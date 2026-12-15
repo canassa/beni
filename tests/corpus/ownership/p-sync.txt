@@ -31,9 +31,9 @@ node              platforms/node/Http/Server.beni                 Http.Server.re
 node              platforms/node/Http/Server.beni                 Http.Server.takeUpgrade
 node              platforms/node/Io.beni                          Io.run
 node              platforms/node/WebSocket.beni                   WebSocket.fromUpgrade
-browser           platforms/browser/Browser/Worker.beni Browser.Worker.listen
-browser           platforms/browser/Browser/Worker.beni Browser.Worker.installFatal
-browser           platforms/browser/Browser/Worker.beni Browser.Worker.runDefinition
+browser-base      platforms/browser-base/Browser/Worker.beni Browser.Worker.listen
+browser-base      platforms/browser-base/Browser/Worker.beni Browser.Worker.installFatal
+browser-base      platforms/browser-base/Browser/Worker.beni Browser.Worker.runDefinition
 browser-base      platforms/browser-base/Gpu/Engine.beni Gpu.Engine.watchUncaptured
 browser-base      platforms/browser-base/Listen.beni              Listen.on
 browser-base      platforms/browser-base/Listen.beni              Listen.on2

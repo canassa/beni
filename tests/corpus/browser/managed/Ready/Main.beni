@@ -31,7 +31,7 @@ main =
                         Task.start
                             (λ⊤ →
                                 Task.scope λscope →
-                                    result = Worker.open scope worker "config" Worker.options
+                                    result = Worker.open scope worker "config" (Worker.options ⊤)
                                     case result of
                                         Ok handle →
                                             _ = Worker.close handle

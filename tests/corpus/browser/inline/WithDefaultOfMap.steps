@@ -1,0 +1,5 @@
+# Nothing: the model is the one before, and nothing is written.
+click #nothing
+click #one
+click #five
+click #nothing

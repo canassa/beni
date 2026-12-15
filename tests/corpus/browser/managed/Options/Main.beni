@@ -53,20 +53,20 @@ exercise : ⊤ → String
 exercise _ = Task.scope λowned →
     Probe.configure "forbid"
     badCount =
-        label (Worker.open owned worker ⊤ { Worker.options | queuedRequests = round (0 / 0) })
+        label (Worker.open owned worker ⊤ { Worker.options ⊤ | queuedRequests = round (0 / 0) })
     badTime =
         label
             (Worker.open owned worker ⊤
-                { Worker.options | readyWithin = Duration.millis (round (1 / 0)) }
+                { Worker.options ⊤ | readyWithin = Duration.millis (round (1 / 0)) }
             )
     Probe.configure "missing"
-    missing = label (Worker.open owned worker ⊤ Worker.options)
+    missing = label (Worker.open owned worker ⊤ (Worker.options ⊤))
     Probe.configure "syntax"
-    syntax = label (Worker.open owned worker ⊤ Worker.options)
+    syntax = label (Worker.open owned worker ⊤ (Worker.options ⊤))
     Probe.configure "security"
-    security = label (Worker.open owned worker ⊤ Worker.options)
+    security = label (Worker.open owned worker ⊤ (Worker.options ⊤))
     Probe.configure "trusted"
-    trusted = label (Worker.open owned worker ⊤ Worker.options)
+    trusted = label (Worker.open owned worker ⊤ (Worker.options ⊤))
     Probe.configure "restore"
     if
         badCount == "queuedRequests"

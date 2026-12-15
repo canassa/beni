@@ -56,7 +56,7 @@ popped session =
 -- `lodMinClamp` above `lodMaxClamp`: refused by the device.
 invalid : Types.SamplerDescriptor
 invalid =
-    { (Types.samplerDescriptor)
+    { (Types.samplerDescriptor ⊤)
         | lodMinClamp = Types.Value (must (Scalar.finiteF32 10.0))
         , lodMaxClamp = Types.Value (must (Scalar.finiteF32 1.0))
     }
@@ -121,7 +121,7 @@ bundles : ⊤ → List String
 bundles ⊤ = GpuKit.with "none" λd →
     made =
         Encode.bundle d (Types.renderBundleEncoderDescriptor [ Just Types.Rgba8unorm ]) λencoder →
-            RenderBundleEncoder.finish encoder Types.renderBundleDescriptor
+            RenderBundleEncoder.finish encoder (Types.renderBundleDescriptor ⊤)
     case made of
         Err problem →
             [ "bundle: Err " ++ GpuShow.error problem ]
@@ -141,8 +141,8 @@ bundles ⊤ = GpuKit.with "none" λd →
                             (Flags.texture [ Flags.RenderAttachment ])
                         )
                     )
-            view = must (Gpu.Texture.createView texture Types.textureViewDescriptor)
-            ran = Encode.run d Types.commandEncoderDescriptor (execute view bundle _)
+            view = must (Gpu.Texture.createView texture (Types.textureViewDescriptor ⊤))
+            ran = Encode.run d (Types.commandEncoderDescriptor ⊤) (execute view bundle _)
             [ "bundle: made", "executed in a pass: " ++ GpuShow.checked ran λ_ → "encoded" ]
 
 

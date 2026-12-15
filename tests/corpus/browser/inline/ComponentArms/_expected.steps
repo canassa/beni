@@ -1,0 +1,5 @@
+# Shown, then following the count, then hidden.
+click #flip
+click #count
+click #flip
+click #count

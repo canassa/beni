@@ -1,0 +1,43 @@
+-- An adversarial review's program for ownership-v3-kernel.md §6 rule 7, *A
+-- callee's arms*: `pick`'s first arm, `Just (Just x)`, matches only some
+-- values made with `Just`, so `Just Nothing` takes the last arm, which
+-- answers the model that `Maybe.map`'s `Just` arm wrote. An arm whose
+-- pattern can fail inside its constructor publishes no arms, and the read
+-- of the model is a later read of the written cell: the call is refused.
+import Maybe
+import Node exposing (Program)
+import String
+
+
+type alias M =
+    n : Int
+    label : String
+
+
+bumpTo : M, Int → Maybe M
+bumpTo m k =
+    r = { m | n = m.n + k }
+    if r.n > 100 then
+        Just r
+    else
+        Nothing
+
+
+pick : Maybe (Maybe M), M → M
+pick r d =
+    case r of
+        Just (Just x) →
+            x
+
+        _ →
+            d
+
+
+step : Maybe Int, M → M
+step key model = pick (Maybe.map key (bumpTo model _)) model
+
+
+main : Program
+main =
+    a = step (Just 5) { n = 1, label = "a" }
+    Node.printLines [ "${a.label} ${String.fromInt a.n}" ]

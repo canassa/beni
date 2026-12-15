@@ -81,8 +81,9 @@ pub const magic = "OWN3BLK\x00";
 /// the version is for a reader of the bytes. 2: the digest, and an entry's
 /// labels after those it shares with the entry before. 3: `Published.views`,
 /// and the calls that write a record argument. 4: `Contract.dup_at`. 5:
-/// `Fn.ans_escapes_at`. 6: `Fn.hands`.
-pub const version: u32 = 6;
+/// `Fn.ans_escapes_at`. 6: `Fn.hands`. 7: a contract's flags are 16 bits
+/// (`Contract.Flags`, two bytes each). 8: a source's `parked` (`Contract.Src`).
+pub const version: u32 = 8;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -733,9 +734,6 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         if (g.supply.len != gn or g.free.len != gn) return false;
         if (g.ans_escapes_at.len != 0 and g.ans_escapes_at.len != (entriesOf(p, g.layouts[g.arity]) orelse return false)) return false;
         if (g.hands.len != 0 and g.hands.len != g.arity) return false;
-        for (g.hands) |xo| if (xo) |xs| for (xs) |x| {
-            if (!contractValid(p, x.contract, depth + 1)) return false;
-        };
     };
     for (c.res) |srcs| if (!srcsValid(p, c, srcs)) return false;
     for ([_][]const ?*const Contract.Fn{ c.fns, c.held }) |fs| for (fs) |fo| {
@@ -747,13 +745,16 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         if (path.writes.len != 0 and path.writes.len != c.flags.len) return false;
         if (!renewValid(p, c, path.renew)) return false;
     }
-    if (c.answers) |xs| for (xs) |x| {
-        if (!contractValid(p, x.contract, depth + 1)) return false;
-    };
     if (c.answers_at.len != 0 and c.answers_at.len != c.res.len) return false;
-    for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| {
-        if (!contractValid(p, x.contract, depth + 1)) return false;
-    };
+    // The arms (kernel §6 rule 7, *A callee's arms*): one constructor fact
+    // of each kind for each arm, a parameter of the contract, and a
+    // contract of the same parameters for each.
+    if (c.arm_sel.len != c.arms.len or c.arm_ans.len != c.arms.len) return false;
+    if (c.arms.len != 0 and c.arm_param >= c.arity) return false;
+    for (c.arms) |a| if (a.contract.arity != c.arity or !std.mem.eql(u32, a.contract.layouts, c.layouts)) return false;
+    // Every contract it holds (`Contract.nested`).
+    var it = Contract.nested(c);
+    while (it.next()) |xs| for (xs) |x| if (!contractValid(p, x.contract, depth + 1)) return false;
     return true;
 }
 
@@ -961,7 +962,7 @@ fn testModule(arena: Allocator) Allocator.Error!Module {
         .arity = 2,
         .layouts = try arena.dupe(u32, &.{ 0, 2, 2 }),
         .off = try arena.dupe(u32, &.{ 0, 2, 3 }),
-        .flags = try arena.dupe(u8, &.{ Contract.flag_w | Contract.flag_r, 0, Contract.flag_e }),
+        .flags = try arena.dupe(Contract.Flags, &.{ Contract.flag_w | Contract.flag_r, 0, Contract.flag_e }),
         .res = try arena.dupe([]const Contract.Src, &.{try arena.dupe(Contract.Src, &.{ .outside, Contract.Src.fresh(3, true), .{ .kind = .answer, .a = 1, .e = 0 }, .{ .kind = .param, .a = 0, .e = 1, .p = Contract.Src.posOf(1, 1), .same_place = true }, .{ .kind = .held, .a = 2, .e = 0 } })}),
         .fns = try arena.dupe(?*const Contract.Fn, &.{ null, g }),
         .nonlinear = true,

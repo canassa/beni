@@ -1,0 +1,3 @@
+# The page form of a closure that stores the cell's own old contents back into it, parks and renews the cell, run by List.map [], and of a closure that List.map runs twice to rotate two cells: a command's work writes the loan and the rotated list in place while the cells hold them: each write is refused (ownership-v3-kernel.md §13 item 12, amended 2026-12-14; #2995).
+37:10 list_still_used List.push
+47:10 list_still_used List.push

@@ -1,0 +1,13 @@
+-- A holder that hands its function parameter to a holder of another module,
+-- so its own contract names what that one hands (`Fn.hands`).
+import Lib
+
+
+pub runMid :
+      (({ a : List Int, b : List Int, c : List Int } → { a : List Int, b : List Int, c : List Int })
+       , { a : List Int, b : List Int, c : List Int }
+       → { a : List Int, b : List Int, c : List Int }
+      )
+    , { a : List Int, b : List Int, c : List Int }
+    → { a : List Int, b : List Int, c : List Int }
+runMid f r = Lib.runRec f r

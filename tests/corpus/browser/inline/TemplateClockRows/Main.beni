@@ -1,0 +1,23 @@
+-- Copied from `browser/tea/TemplateClockRows` (#966, A3): another module's markup here is a component
+-- (`browser-inline.md` §8.4, amended 2026-12-10); the transcript is `browser-tea`'s but for form.
+
+-- A volatile argument remains volatile through a live row restate.
+import Helpers
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Quiet
+
+
+view : List Int → Html Msg
+view model =
+    <main>
+        <button id="quiet" onClick={Quiet}>quiet</button>
+        {Helpers.rows model}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [ 1, 2 ], update = λ_ model → model, view = view }

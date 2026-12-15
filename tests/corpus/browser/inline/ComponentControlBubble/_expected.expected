@@ -1,0 +1,39 @@
+-- load
+<body>
+  <div>
+    <p>
+      <input type="checkbox" id="one" .value="on" .checked=false>
+    </p>
+    <!---->
+    <p>
+      <input type="checkbox" id="two" .value="on" .checked=false>
+    </p>
+    <span id="shown">"0"</span>
+  </div>
+</body>
+-- click #one
+<body>
+  <div>
+    <p>
+      <input type="checkbox" id="one" .value="on" .checked=false>
+    </p>
+    <!---->
+    <p>
+      <input type="checkbox" id="two" .value="on" .checked=false>
+    </p>
+    <span id="shown">"1"</span>
+  </div>
+</body>
+-- click #two
+<body>
+  <div>
+    <p>
+      <input type="checkbox" id="one" .value="on" .checked=false>
+    </p>
+    <!---->
+    <p>
+      <input type="checkbox" id="two" .value="on" .checked=false>
+    </p>
+    <span id="shown">"2"</span>
+  </div>
+</body>

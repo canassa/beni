@@ -29,7 +29,7 @@ type alias State =
 arena : Worker.Definition
 arena =
     Object.define "Arena" Schema.string restore
-        { Object.none
+        { Object.none ⊤
             | request = join
             , message = input
             , closed = left

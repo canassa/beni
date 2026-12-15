@@ -1,0 +1,54 @@
+-- load
+<body>
+  <main>
+    <button id="add">"add five"</button>
+    <button id="less">"take one"</button>
+    <button id="reset">"reset"</button>
+    <p id="total">"1"</p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add five"</button>
+    <button id="less">"take one"</button>
+    <button id="reset">"reset"</button>
+    <p id="total">"6"</p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add five"</button>
+    <button id="less">"take one"</button>
+    <button id="reset">"reset"</button>
+    <p id="total">"11"</p>
+  </main>
+</body>
+-- click #less
+<body>
+  <main>
+    <button id="add">"add five"</button>
+    <button id="less">"take one"</button>
+    <button id="reset">"reset"</button>
+    <p id="total">"10"</p>
+  </main>
+</body>
+-- click #reset
+<body>
+  <main>
+    <button id="add">"add five"</button>
+    <button id="less">"take one"</button>
+    <button id="reset">"reset"</button>
+    <p id="total">"0"</p>
+  </main>
+</body>
+-- click #less
+<body>
+  <main>
+    <button id="add">"add five"</button>
+    <button id="less">"take one"</button>
+    <button id="reset">"reset"</button>
+    <p id="total">"-1"</p>
+  </main>
+</body>

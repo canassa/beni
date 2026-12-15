@@ -1,0 +1,64 @@
+-- On the reference platform (browser-reference.md §4, §6): a `For` keyed by
+-- a key function (language.md §11.9). A row keeps its DOM — its text, its
+-- focus — wherever it moves, because its step is its key; two items of one
+-- key are two rows, matched by their rank among the items of that key; an
+-- empty list shows the fallback. Each row's field holds what was typed into
+-- it with no `value` written by the view.
+import Html exposing (Html)
+import Tea
+
+
+type alias Row =
+    id : Int
+    label : String
+
+
+type Msg
+    = Reverse
+    | Twice
+    | Clear
+    | Restore
+
+
+rows : ⊤ → List Row
+rows ⊤ = [ { id = 1, label = "one" }, { id = 2, label = "two" }, { id = 3, label = "three" } ]
+
+
+update : Msg, List Row → List Row
+update msg xs =
+    case msg of
+        Reverse →
+            List.reverse xs
+
+        Twice →
+            [ …xs, { id = 1, label = "one again" } ]
+
+        Clear →
+            []
+
+        Restore →
+            rows ⊤
+
+
+view : List Row → Html Msg
+view xs =
+    <main>
+        <button id="reverse" onClick={Reverse}>reverse</button>
+        <button id="twice" onClick={Twice}>twice</button>
+        <button id="clear" onClick={Clear}>clear</button>
+        <button id="restore" onClick={Restore}>restore</button>
+        <ul>
+            <For each={xs} keyed={.id} fallback={<li>empty</li>}>
+                {λrow →
+                    <li>
+                        <span>{row.label}</span>
+                        <input />
+                    </li>
+                }
+            </For>
+        </ul>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = rows, update = update, view = view }

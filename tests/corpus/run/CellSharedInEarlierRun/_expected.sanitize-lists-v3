@@ -1,0 +1,1 @@
+The first run gives another cell, not the written one, another holder, so the parked write of the later run has none: each call is accepted under v3 and written in place, and the program prints what the copying program prints (ownership-v3-kernel.md §13 item 12, *What the body stored*, amended 2026-12-12; #2967). Its live twin is CellSharedInEarlierRunLive.

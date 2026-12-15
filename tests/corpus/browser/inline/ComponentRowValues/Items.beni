@@ -1,0 +1,23 @@
+-- See Main.beni: a component whose `For` rows show `Html.text` and markup
+-- under `Html.map`.
+import Html exposing (Html)
+
+
+pub type Msg
+    = Pick String
+
+
+pub view : String, List String → Html Msg
+view name xs =
+    <ul id={name}>
+        <For each={xs} keyed={False}>
+            {λx →
+                <li>
+                    {Html.text x}{Html.map
+                                     (<button id="${name}-${x}" onClick={x}>pick</button>)
+                                     Pick
+                                 }
+                </li>
+            }
+        </For>
+    </ul>

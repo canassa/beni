@@ -1,0 +1,34 @@
+-- load
+<body>
+  <main>
+    <p id="x">"0"</p>
+    <p id="y">"10"</p>
+    <button id="nothing">"nothing"</button>
+    <button id="one">"one"</button>
+    <button id="five">"five"</button>
+  </main>
+</body>
+-- click #nothing
+(the DOM did not change)
+-- click #one
+<body>
+  <main>
+    <p id="x">"1"</p>
+    <p id="y">"10"</p>
+    <button id="nothing">"nothing"</button>
+    <button id="one">"one"</button>
+    <button id="five">"five"</button>
+  </main>
+</body>
+-- click #five
+<body>
+  <main>
+    <p id="x">"6"</p>
+    <p id="y">"10"</p>
+    <button id="nothing">"nothing"</button>
+    <button id="one">"one"</button>
+    <button id="five">"five"</button>
+  </main>
+</body>
+-- click #nothing
+(the DOM did not change)

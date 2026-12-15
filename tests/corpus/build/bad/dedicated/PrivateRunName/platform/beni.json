@@ -1,1 +1,1 @@
-{ "platform": true, "name": "worker-privaterunname", "platforms": ["browser"], "reexports": ["Browser", "Browser.Worker"] }
+{ "platform": true, "name": "worker-privaterunname", "platforms": ["browser-inline"], "reexports": ["Browser", "Browser.Worker", "Tea"] }

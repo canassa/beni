@@ -145,7 +145,26 @@ const std = @import("std");
 /// which a lowering writes where it writes the constant into markup
 /// (`boundary.md` §9.4.6, amended 2026-12-03, #2753; master's 1.42,
 /// numbered 1.46 when it merged in after this branch's 1.42–1.45).
-pub const version: Version = .{ .major = 1, .minor = 46 };
+/// Version 1.47 adds run-time markup values beside `no_markup_values`
+/// (`Lowering.markup_values`, `Lowering.primitives`; `browser-inline.md`
+/// §8.2, amended 2026-12-10, *A markup value at run time*).
+/// Version 1.48 adds `Context.openFence` and `closeFence`: whether code a
+/// lowering hoists out of the declaration reads a temporary the
+/// declaration bound (`browser-inline.md` §8.2, amended 2026-12-11).
+/// Version 1.49 adds `Context.programViewLetSlots` and
+/// `programViewLetsEnter`: the `let`s of a `view` whose body is a branch
+/// that may have an effect of `Debug`'s, computed once per pass into slots
+/// (`browser-inline.md` §8.2, amended 2026-12-11).
+/// 1.47, 1.48 and 1.49 are master's 1.43, 1.44 and 1.45, numbered so when
+/// they merged in after this branch's 1.43–1.46 (1.49 in the merge of
+/// 2026-12-12); the amendments of `browser-inline.md` name them by master's
+/// numbers.
+/// Version 1.50 adds `Tree.letReaders`: per `let` of a root, the root's
+/// values that read it, directly or through a later `let`, so a lowering's
+/// `keeps_let` answers from the reads that decide what it keeps
+/// (`boundary.md` §9.4.6, §9.4.8, *What a lowering keeps*, amended
+/// 2026-12-12).
+pub const version: Version = .{ .major = 1, .minor = 50 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -163,6 +182,15 @@ pub const Version = struct {
         return targets.major == requires.major and targets.minor >= requires.minor;
     }
 };
+
+/// 1.48: what `Context.openFence` replaces and `closeFence` restores: the
+/// fence around it, if one was open (`set`, the number of the last
+/// temporary placed before it), and whether code inside that fence had
+/// read a temporary from outside it already. Opaque to a lowering.
+pub const Fence = struct { set: bool, number: u32, crossed: bool };
+
+/// 1.47: markup primitive `name` binds to the runtime export `runtime`.
+pub const PrimitiveExport = struct { name: []const u8, runtime: []const u8 };
 
 /// A lowering: what a platform's Zig module lists in `pub const lowerings`
 /// (§9.5), and what a manifest's `"markup".lowering` names.
@@ -247,6 +275,18 @@ pub const Lowering = struct {
     /// text as the message, and the markup runtime is not held to the
     /// primitives (§9.4.5). Null: markup is a value, as before.
     no_markup_values: ?[]const u8 = null,
+    /// 1.47 (`browser-inline.md` §8.2, amended 2026-12-10, *A markup value
+    /// at run time*): with `no_markup_values` set, a markup root that is a
+    /// value — not a program's `view`, not entered where a hole names it —
+    /// is not refused: the compiler evaluates it as any root and asks `root`
+    /// for its expression, and a use of a markup primitive is the runtime
+    /// export `primitives` names for it. A read of a `let` or a parameter
+    /// that names a root stays refused with `no_markup_values`' text.
+    markup_values: bool = false,
+    /// 1.47: the runtime export a markup primitive binds to, by the
+    /// primitive's name, when it is not the primitive's own name: one the
+    /// lowering's `runtime` uses for something else (`text`).
+    primitives: []const PrimitiveExport = &.{},
     /// 1.20 (`prerender.md` §4): the lowering writes a program's render
     /// function in the prerender tree (`Build.prerender`), so a build of a
     /// chain that names it may prerender. False: a prerendering build is
@@ -571,7 +611,10 @@ pub const Program = struct {
         pub const Lost = struct {
             /// `local`: a call of a function a local holds — a pattern
             /// variable, a `let` — which the compiler knows only as a value.
-            kind: enum(u8) { call, parameter, record, local, _ },
+            /// 1.49, `foreign`: a call of a `foreign` value, whose result no
+            /// pass can see into (`browser-inline.md` §8.7, amended
+            /// 2026-12-11).
+            kind: enum(u8) { call, parameter, record, local, foreign, _ },
             /// Where it is, `Main.beni:27:13`, and its source text when that
             /// is one short line (`f model`), else empty.
             where: []const u8,
@@ -950,6 +993,46 @@ pub const Tree = struct {
     /// read — a local read through its fields and nothing more — and 0
     /// otherwise. Empty: none is known to be.
     value_paths: []const u32 = &.{},
+    /// 1.50: per value that is a root's `let` (`Root.lets`), a range of
+    /// `let_reader_values`: the values of the root (`Root.values`) that
+    /// read it, directly or through a later `let` of the root, ascending.
+    /// Shorter than the values: unknown (`letReaders` answers null).
+    let_readers: []const Range = &.{},
+    let_reader_values: []const Value.Index = &.{},
+    /// 1.50: per root, whether it may be the markup of a program's `view`:
+    /// the body past its `let`s of the function a record's `view` field
+    /// names, of a record that is a call's one argument (a document's
+    /// `body`, a `let` that names it). False: it is none. Shorter than the
+    /// roots: unknown (`mayBeProgramView` answers true).
+    program_views: []const bool = &.{},
+    /// 1.50: per value of a root, what its expression holds (`ValueShape`).
+    /// Shorter than the values: unknown (`valueShape` answers the worst).
+    value_shapes: []const ValueShape = &.{},
+
+    /// What value `v`'s expression holds (`value_shapes`); where the
+    /// tree does not say, every flag set.
+    pub fn valueShape(t: *const Tree, v: Value.Index) ValueShape {
+        const at = @backingInt(v);
+        if (at >= t.value_shapes.len) return .{ .branch = true, .lambda = true, .own_call = true };
+        return t.value_shapes[at];
+    }
+
+    /// Whether root `r` may be the markup of a program's `view`
+    /// (`program_views`); true where the tree does not say.
+    pub fn mayBeProgramView(t: *const Tree, r: Root.Index) bool {
+        const at = @backingInt(r);
+        return at >= t.program_views.len or t.program_views[at];
+    }
+
+    /// The values of its root that read `let` value `v`, directly or
+    /// through a later `let` (`let_readers`); null where the tree does not
+    /// say, which a lowering reads as read by several.
+    pub fn letReaders(t: *const Tree, v: Value.Index) ?[]const Value.Index {
+        const at = @backingInt(v);
+        if (at >= t.let_readers.len) return null;
+        const r = t.let_readers[at];
+        return t.let_reader_values[r.start..][0..r.len];
+    }
 
     /// The position in its root's `reads` of the path value `v` is
     /// exactly, if it is one (`value_paths`).
@@ -1367,6 +1450,19 @@ pub const Value = struct {
 
 pub const Range = struct { start: u32, len: u32 };
 
+/// 1.50: what a value's expression holds, as far as a lowering's choice of
+/// what to keep cares (`Tree.valueShape`, `boundary.md` §9.4.8).
+pub const ValueShape = packed struct(u8) {
+    /// An `if` or a `case` anywhere in it.
+    branch: bool = false,
+    /// A lambda anywhere in it.
+    lambda: bool = false,
+    /// A hole's helper call (`Hole.call`) of a top-level function of the
+    /// root's own module, whose markup a lowering may write in place.
+    own_call: bool = false,
+    _: u5 = 0,
+};
+
 pub const Strings = struct {
     bytes: []const u8,
     spans: []const Span,
@@ -1548,6 +1644,23 @@ pub const Context = struct {
         return cx.vtable.bind_let(cx.impl, r, k, name);
     }
 
+    /// 1.48: from here until `closeFence`, the code the lowering emits runs in
+    /// a function hoisted out of the declaration being lowered (a block
+    /// kind's `s`, `browser-inline.md` §8.2), where a temporary the
+    /// declaration's code bound before is out of scope. Returns what
+    /// `closeFence` restores.
+    pub fn openFence(cx: *Context) Fence {
+        return cx.vtable.open_fence(cx.impl);
+    }
+
+    /// 1.48: ends `openFence`: whether the code emitted since read a
+    /// temporary bound before it — a record field read early because the
+    /// declaration writes records in place (`ownership-checker.md` §31.6) —
+    /// which the hoisted function cannot see. The lowering refuses such code.
+    pub fn closeFence(cx: *Context, saved: Fence) bool {
+        return cx.vtable.close_fence(cx.impl, saved);
+    }
+
     pub fn unbindInputs(cx: *Context, r: Root.Index) void {
         cx.vtable.unbind_inputs(cx.impl, r);
     }
@@ -1625,7 +1738,21 @@ pub const Context = struct {
         return cx.vtable.program_start(cx.impl, block, args);
     }
 
-    pub const ProgramField = enum { subscriptions, onUrlRequest, onUrlChange, title };
+    /// 1.47: `view`, the program's `view` applied to the model, a value
+    /// (`browser-inline.md` §8.2, amended 2026-12-10).
+    pub const ProgramField = enum { subscriptions, onUrlRequest, onUrlChange, title, view };
+
+    /// 1.47: field `name` of record `e`, read as the build names it.
+    pub fn programRecordField(cx: *Context, e: Expr, name: []const u8) Error!Expr {
+        return cx.vtable.program_record_field(cx.impl, e, name);
+    }
+
+    /// 1.47: whether the program's `view`'s body, past its `let`s, is its
+    /// model parameter or a path through it: markup held in the model
+    /// (`browser-inline.md` §8.2, amended 2026-12-10).
+    pub fn programViewModel(cx: *Context) bool {
+        return cx.vtable.program_view_model(cx.impl);
+    }
 
     /// 1.11: a field evaluated against the current model.
     pub fn programField(cx: *Context, block: Block, field: ProgramField, model: Expr) Error!Expr {
@@ -1759,6 +1886,26 @@ pub const Context = struct {
 
     pub fn programViewLeave(cx: *Context) void {
         cx.vtable.program_view_leave(cx.impl);
+    }
+
+    /// 1.49, inside `Lowering.program` only, for a `view` whose body is an
+    /// `if` or a `case` (`Program.view_branch`): one slot declared in
+    /// `block` for each of its `let`s that binds a value that may have an
+    /// effect — `Debug`'s alone, since the compiler refuses any other — and
+    /// whether there is one. From then on `programViewEnter` binds each such
+    /// `let` to its slot and computes none of them; the lowering computes
+    /// them in one entry of their own, opened with `programViewLetsEnter`,
+    /// that runs before every other entry that enters the `view`
+    /// (`browser-inline.md` §8.2, amended 2026-12-11).
+    pub fn programViewLetSlots(cx: *Context, block: Block) Error!bool {
+        return cx.vtable.program_view_let_slots(cx.impl, block);
+    }
+
+    /// 1.49: `programViewEnter`, which computes the `let`s
+    /// `programViewLetSlots` gave slots, in the order they are written, and
+    /// writes each into its slot. Leave with `programViewLeave`.
+    pub fn programViewLetsEnter(cx: *Context, block: Block, model: Expr) Error!void {
+        return cx.vtable.program_view_lets_enter(cx.impl, block, model);
     }
 
     /// 1.7, inside `programViewEnter`: an event's handler value `value`,
@@ -2150,6 +2297,14 @@ pub const Context = struct {
         return cx.vtable.program_show_effect(cx.impl, node);
     }
 
+    /// 1.47: whether value `v` of root `r` is a read of a parameter of the
+    /// declaration `r` is in, or a field path through one, with no call: in
+    /// a program's `view` root, a read of its model (`browser-inline.md`
+    /// §8.2, amended 2026-12-10).
+    pub fn programModelValue(cx: *Context, r: Root.Index, v: Value.Index) bool {
+        return cx.vtable.program_model_value(cx.impl, r, v);
+    }
+
     /// 1.36: the argument `e` of a `Show`'s fallback (1.37: or a `For`'s)
     /// `Html.text e`
     /// (`programShowFallbackIsText`), evaluated into `block` where the
@@ -2406,6 +2561,8 @@ pub const VTable = struct {
     bind_inputs: *const fn (impl: *anyopaque, r: Root.Index, names: []const Name) Error!void,
     unbind_inputs: *const fn (impl: *anyopaque, r: Root.Index) void,
     bind_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32, name: Name) Error!void,
+    open_fence: *const fn (impl: *anyopaque) Fence,
+    close_fence: *const fn (impl: *anyopaque, saved: Fence) bool,
     root_values: *const fn (impl: *anyopaque, block: Block, r: Root.Index, values: []const Value.Index) Error!void,
     component_call: *const fn (impl: *anyopaque, node: Node.Index, children: ?Expr) Error!Expr,
     extractor: *const fn (impl: *anyopaque, item: u32) Error!?Expr,
@@ -2437,6 +2594,8 @@ pub const VTable = struct {
     program_arm_fields: *const fn (impl: *anyopaque, key: u32, block: Block, fields: []const Name, model: Expr, update: ?Expr) Error!Expr,
     program_view_enter: *const fn (impl: *anyopaque, block: Block, model: Expr) Error!void,
     program_view_leave: *const fn (impl: *anyopaque) void,
+    program_view_let_slots: *const fn (impl: *anyopaque, block: Block) Error!bool,
+    program_view_lets_enter: *const fn (impl: *anyopaque, block: Block, model: Expr) Error!void,
     program_message: *const fn (impl: *anyopaque, block: Block, handler: Value.Index, payload: ?Expr) Error!Program.Message,
     program_message_fields: *const fn (impl: *anyopaque, block: Block, handler: Value.Index, payload: ?Expr) Error!Program.Message,
     piece_event_ctor: *const fn (impl: *anyopaque, handler: Value.Index, payload: bool) ?Context.PieceEvent,
@@ -2475,6 +2634,9 @@ pub const VTable = struct {
     program_show_fallback: *const fn (impl: *anyopaque, node: Node.Index) ?Root.Index,
     program_show_fallback_is_text: *const fn (impl: *anyopaque, node: Node.Index) bool,
     program_show_effect: *const fn (impl: *anyopaque, node: Node.Index) bool,
+    program_model_value: *const fn (impl: *anyopaque, root: Root.Index, v: Value.Index) bool,
+    program_record_field: *const fn (impl: *anyopaque, e: Expr, name: []const u8) Error!Expr,
+    program_view_model: *const fn (impl: *anyopaque) bool,
     program_show_fallback_text: *const fn (impl: *anyopaque, block: Block, node: Node.Index) Error!Expr,
     program_nested_enter: *const fn (impl: *anyopaque, r: Root.Index) Error!void,
     program_branch_eager: *const fn (impl: *anyopaque, node: Node.Index, k: u32) Error!void,

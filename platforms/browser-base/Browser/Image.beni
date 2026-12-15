@@ -98,12 +98,12 @@ pub type alias Crop =
     height : Int
 
 
-pub settings : Settings
-settings = { colorSpace = Srgb, pixelFormat = Rgba8 }
+pub settings : ⊤ → Settings
+settings ⊤ = { colorSpace = Srgb, pixelFormat = Rgba8 }
 
 
-pub bitmapOptions : BitmapOptions
-bitmapOptions =
+pub bitmapOptions : ⊤ → BitmapOptions
+bitmapOptions ⊤ =
     { orientation = FromImage
     , alpha = DefaultAlpha
     , conversion = DefaultConversion

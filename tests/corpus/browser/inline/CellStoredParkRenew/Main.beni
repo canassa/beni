@@ -1,0 +1,83 @@
+-- The page form of a callee that stores a value in a cell, yields
+-- while a reader fiber reads the cell and keeps what it read, then stores another value; a command's
+-- work then writes a copy of the stored value (the caller's list, and a list the callee made and
+-- answers), so the page is accepted under v3 and written in place, and shows what the copying page
+-- shows (`ownership-v3-kernel.md` §13 item 12, *What the body stored*, amended 2026-12-14; #2992). Its
+-- live twin is `CellStoredParkRenewLive`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Sub exposing (Sub)
+import Task
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+stash : Ref (List Int), List Int → ⊤
+stash r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+    Ref.set r [ 9 ]
+
+
+make : Ref (List Int) → List Int
+make r =
+    m = [ 3, 4 ]
+    Ref.set r m
+    Task.yieldNow ⊤
+    Ref.set r [ 9 ]
+    m
+
+
+work : (Msg → ⊤) → ⊤
+work send =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    stash r l
+    l2 = List.push (List.copy l) 7
+    got = Task.join fb
+    q = Ref.make [ 0 ]
+    fq = Task.spawn λ⊤ → Ref.get q
+    k = make q
+    k2 = List.push (List.copy k) 7
+    gotq = Task.join fq
+    send (Got (ints got ++ " " ++ ints l2 ++ " " ++ ints gotq ++ " " ++ ints k2))
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.perform work )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

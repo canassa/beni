@@ -102,7 +102,7 @@ exercise _ = Task.scope λowner →
         , pair = ( tail, value )
         }
     genericGood =
-        case Worker.open owner echo message Worker.options of
+        case Worker.open owner echo message (Worker.options ⊤) of
             Err _ →
                 False
             Ok handle →
@@ -118,7 +118,7 @@ exercise _ = Task.scope λowner →
                        )
                     && closed == Worker.Confirmed
     secondGood =
-        case Worker.open owner echo "second instance" Worker.options of
+        case Worker.open owner echo "second instance" (Worker.options ⊤) of
             Err _ →
                 False
             Ok handle →
@@ -127,7 +127,7 @@ exercise _ = Task.scope λowner →
                 succeeded reply (λactual → actual == "same declaration")
                     && closed == Worker.Confirmed
     nestedGood =
-        case Worker.open owner nested ⊤ Worker.options of
+        case Worker.open owner nested ⊤ (Worker.options ⊤) of
             Err _ →
                 False
             Ok handle →
@@ -135,7 +135,7 @@ exercise _ = Task.scope λowner →
                 closed = Worker.close handle
                 succeeded reply (λactual → actual == [ value, value ]) && closed == Worker.Confirmed
     envelopeGood =
-        case Worker.open owner enveloped ⊤ Worker.options of
+        case Worker.open owner enveloped ⊤ (Worker.options ⊤) of
             Err _ →
                 False
             Ok handle →
@@ -144,7 +144,7 @@ exercise _ = Task.scope λowner →
                 succeeded reply (λactual → actual == Envelope value [ value ] ( value, "worker" ))
                     && closed == Worker.Confirmed
     stableGood =
-        case Worker.open owner packet ⊤ Worker.options of
+        case Worker.open owner packet ⊤ (Worker.options ⊤) of
             Err _ →
                 False
             Ok handle →
@@ -164,7 +164,7 @@ exercise _ = Task.scope λowner →
                     && Probe.passed ⊤
                     && closed == Worker.Confirmed
     rowGood =
-        case Worker.open owner row ⊤ Worker.options of
+        case Worker.open owner row ⊤ (Worker.options ⊤) of
             Err _ →
                 False
             Ok handle →

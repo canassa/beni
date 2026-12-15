@@ -1,0 +1,45 @@
+-- A `For` in a row of a `For`, in another module's markup that is a
+-- component (found by the review of #2882): the block's `set` would read the
+-- inner row's captures where they are not bound, so it is a limit of the
+-- compiler, class 1 (browser-inline.md §8.4, amended 2026-12-10, A3).
+import Grid
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = A Grid.Msg
+    | B Grid.Msg
+
+
+type alias Model =
+    rows : List (List Int)
+    log : String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        A (Grid.Hit i j) →
+            { model
+                | log = model.log ++ " A${String.fromInt i}${String.fromInt j}"
+                , rows = List.push model.rows [ i, j ]
+            }
+
+        B (Grid.Hit i j) →
+            { model | log = model.log ++ " B${String.fromInt i}${String.fromInt j}" }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <i id="log">{model.log}</i>
+        {Html.map (Grid.view "a" model.rows) A}
+        {Html.map (Grid.view "b" model.rows) B}
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { rows = [ [ 1, 2 ], [ 3 ] ], log = "" }, update = update, view = view }

@@ -1,0 +1,17 @@
+-- `trusted_types_sink` for an event handler's content attribute
+-- (browser-inline.md §8.2, amended 2026-12-11, *templates under Trusted
+-- Types*): with a vocabulary that declares an attribute of any name, a
+-- program can write `onclick` as an attribute, whose text runs as script —
+-- a `TrustedScript` sink, which the page's Content Security Policy refuses
+-- for a string, constant or not. The build is refused at the element and
+-- writes nothing.
+import Html exposing (Html)
+import Tea
+
+
+view : String → Html msg
+view code = <main><b onclick={code}>x</b></main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → "alert(1)", update = λ_ model → model, view = view }

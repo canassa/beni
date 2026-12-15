@@ -1,0 +1,56 @@
+-- Components (browser-inline.md §8.4, amended 2026-12-10, A3): another
+-- module's markup shown at more than one place is its module's own kind,
+-- one instance per place, as Solid makes a component's template once and
+-- clones it per use. `left` and `right` are two instances over two
+-- models; `mirror` is a third instance over `left`'s model, so a message
+-- from either of the two shows in both. Each message reaches the `update`
+-- of the instance that sent it through its `Html.map`; a `For` in the
+-- component's markup gets its rows; a text the input rejects is written
+-- back to the model's number, in the instance it was typed in only.
+import Counter
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Left Counter.Msg
+    | Right Counter.Msg
+    | Other
+
+
+type alias Model =
+    left : Counter.Model
+    right : Counter.Model
+    other : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Left m →
+            { model | left = Counter.update m model.left }
+
+        Right m →
+            { model | right = Counter.update m model.right }
+
+        Other →
+            { model | other = model.other + 1 }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="other" onClick={Other}>other {model.other}</button>
+        {Html.map (Counter.view "left" model.left) Left}
+        {Html.map (Counter.view "right" model.right) Right}
+        {Html.map (Counter.view "mirror" model.left) Left}
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { left = Counter.init ⊤, right = Counter.init ⊤, other = 0 }
+        , update = update
+        , view = view
+        }

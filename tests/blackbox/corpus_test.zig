@@ -111,12 +111,26 @@ const Part = @import("corpus_parts.zig").Part;
 const run_hash = @import("run_hash.zig");
 const port_ledger = @import("port_ledger.zig");
 
-/// The file beside `browser/tea/`'s pages that names each page with no
+/// The file beside `browser/tea/`'s pages, and beside `browser/inline/`'s
+/// (`fuzzCases`), that names each page with no
 /// value-fuzz case and why, one per line, `<page>: <reason>` (the owner,
 /// 2026-10-28, #881: every other page of the directory is one, so a page
 /// is fuzzed unless someone wrote down why it cannot be). A line that names
 /// no page, or gives no reason, fails the walk.
 const no_value_fuzz = "no-value-fuzz.txt";
+/// The file beside `browser/inline/`'s pages (and `browser/tea/`'s, which has
+/// none) that names each page not fuzzed at all — no page fuzz in its page
+/// case, and no value-fuzz case — `<page>: <reason>` per line, failing
+/// closed as `no_value_fuzz` does (`fuzzCases`).
+const no_fuzz = "no-fuzz.txt";
+/// The file beside `browser/inline/`'s pages that names each page left out
+/// of the differential run against `browser-reference`
+/// (`docs/design/browser-reference.md` §7.5), `<page>: <reason>`, or only
+/// the page's log lines a pattern matches, `<page> (log <pattern>):
+/// <reason>`. It fails closed as `no_value_fuzz` does, and a page with no
+/// value-fuzz case, in which the run is played, must be named in it (§8,
+/// amended 2026-12-11).
+const no_oracle = "no-oracle.txt";
 const browser = @import("browser.zig");
 const serve = @import("serve.zig");
 const worker_harness = @import("workers.zig");
@@ -287,7 +301,8 @@ test "corpus: repkeys" {
 // The write-set pass's dump (`write-sets.md` §8.1): per message key the
 // write set, per view hole its class. Its own kind for `dispatch/`'s reason:
 // an output of a pass, printed with no ids, and the contract R3 and R4 will
-// read. Every fixture is built for `browser-tea`, whose programs it reads.
+// read. Every fixture is read on `browser-inline`, whose lowering reads
+// the write sets.
 test "corpus: writes" {
     try walk(.writes);
 }
@@ -662,15 +677,80 @@ fn chainLists(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8,
     return null;
 }
 
+/// Write into `w` the copying twin of the shipped platform `name`
+/// (`ownership-checker.md` §28.10, amended 2026-12-10): a copy of
+/// `platforms/<name>/` whose manifest has no `"lists"` key, so that its
+/// chain does not enforce and its lowering copies every list and record it
+/// writes. It is made from the platform as this checkout has it and never
+/// kept, so it cannot drift from it. The answer is the `--platform`
+/// spelling, a directory of the project. A platform whose manifest has no
+/// `"lists"` key, or a twin whose chain still edits in place, is an error:
+/// the twin would not be the copying build the checks rest on.
+fn writeCopyingTwin(arena: std.mem.Allocator, w: *World, name: []const u8) ![]const u8 {
+    const shipped = try std.fs.path.join(arena, &.{ "platforms", name });
+    const dest = try std.fmt.allocPrint(arena, "_copying/{s}", .{name});
+    try w.copyTreeInto(shipped, dest, null);
+    const bytes = try Io.Dir.cwd().readFileAlloc(testing.io, try std.fs.path.join(arena, &.{ shipped, "beni.json" }), arena, .limited(64 * 1024));
+    var manifest = try std.json.parseFromSliceLeaky(std.json.Value, arena, bytes, .{});
+    if (manifest != .object or !manifest.object.orderedRemove("lists")) {
+        std.debug.print("platforms/{s}/beni.json has no \"lists\" key, so it has no copying twin\n", .{name});
+        return error.NoCopyingTwin;
+    }
+    const twin = try std.json.Stringify.valueAlloc(arena, manifest, .{ .whitespace = .indent_2 });
+    try w.write(try std.fs.path.join(arena, &.{ dest, "beni.json" }), twin);
+    const deps = try std.json.parseFromSliceLeaky(struct { platforms: []const []const u8 = &.{} }, arena, twin, .{ .ignore_unknown_fields = true });
+    for (deps.platforms) |dep| if (try chainInPlace(arena, dep)) {
+        std.debug.print("the copying twin of {s} layers on {s}, which edits lists in place\n", .{ name, dep });
+        return error.NoCopyingTwin;
+    };
+    return dest;
+}
+
+/// The platform an enforcing `build/bad/` project's `_expected.copying`
+/// names for its copying build, or null when it has none
+/// (`ownership-checker.md` §28.10, amended 2026-12-10): its first word that
+/// is not on a `#` line. The other lines say why the copying twin cannot
+/// build the program. Without the file the copying build is the twin.
+fn copyingPlatform(arena: std.mem.Allocator, fixture: Fixture) !?[]const u8 {
+    const text = Io.Dir.cwd().readFileAlloc(testing.io, try fixtureGoldenPath(arena, fixture, "copying"), arena, .limited(4096)) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => return err,
+    };
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        const t = std.mem.trim(u8, line, " \t\r");
+        if (t.len == 0 or t[0] == '#') continue;
+        return t;
+    }
+    std.debug.print("{s}/{s}/_expected.copying names no platform: give the copying build's platform on a line that is not a # line\n", .{ fixture.dir, fixture.name });
+    return error.EmptyCopyingFile;
+}
+
 /// Whether the platform chain `spelling` names `browser` or `browser-tea`
 /// anywhere, as `chainLists` walks it: the two platforms #966 retires, and
-/// every test platform layered on either (`tests/platforms/gpu`, `oracle`).
+/// every test platform layered on either (`tests/platforms/oracle`; `gpu`
+/// was until A10 of `plans/966-port.md` re-based it on `browser-inline`).
 /// A platform is named by its spelling or by the `name` of its manifest, so
 /// a chain written as a path to `platforms/browser` is found too. A manifest
 /// that cannot be read is an error, never a platform that names neither.
+/// The test-only oracle platform (`docs/design/browser-reference.md`), which
+/// only the compiler `BENI_REFERENCE_EXE` names carries.
+const reference_platform = "browser-reference";
+/// Its directory, where `chainLists` reads its manifest.
+const reference_platform_dir = "tests/platforms/reference";
+
+/// The compiler that carries `browser-reference` (`BENI_REFERENCE_EXE`),
+/// which the build hands the corpus walker.
+fn referenceCompiler(arena: std.mem.Allocator) ![]const u8 {
+    const exe = std.testing.environ.getAlloc(arena, "BENI_REFERENCE_EXE") catch return error.NoReferenceCompiler;
+    if (exe.len == 0) return error.NoReferenceCompiler;
+    return try Io.Dir.cwd().realPathFileAlloc(testing.io, exe, arena);
+}
+
 fn chainNamesOld(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8, depth: u32) !bool {
     if (depth > 32) return error.PlatformChainTooDeep;
     if (std.mem.eql(u8, spelling, "browser") or std.mem.eql(u8, spelling, "browser-tea")) return true;
+    if (std.mem.eql(u8, spelling, reference_platform)) return false;
     const shipped = try std.fs.path.join(arena, &.{ "platforms", spelling });
     const embedded = std.mem.indexOfScalar(u8, spelling, '/') == null and
         if (Io.Dir.cwd().statFile(testing.io, try std.fs.path.join(arena, &.{ shipped, "beni.json" }), .{})) |_| true else |_| false;
@@ -726,10 +806,9 @@ fn platformFileNamesOld(arena: std.mem.Allocator, text: []const u8) !bool {
 
 /// Whether `fixture` is built for, or layered on, `browser` or `browser-tea`:
 /// the platform its directory names, its own `platform/`, an ownership
-/// fixture's `.platform` file, or any `writes/` fixture (the write-set dump
-/// reads `browser-tea`'s programs).
+/// fixture's `.platform` file. A `writes/` fixture is read on
+/// `browser-inline` since C4 (`writeSets`).
 fn namesOldPlatform(arena: std.mem.Allocator, kind: Kind, fixture: Fixture) !bool {
-    if (kind == .writes) return true;
     if (fixture.platform) |p| {
         if (p.len != 0 and try chainNamesOld(arena, p, null, 0)) return true;
     }
@@ -740,6 +819,11 @@ fn namesOldPlatform(arena: std.mem.Allocator, kind: Kind, fixture: Fixture) !boo
             if (try chainNamesOld(arena, own, null, 0)) return true;
         } else |_| {}
     }
+    // A `build/bad/` project's copying build that names one
+    // (`_expected.copying`).
+    if (kind == .build_bad) if (try copyingPlatform(arena, fixture)) |named| {
+        if (try chainNamesOld(arena, named, null, 0)) return true;
+    };
     if (kind == .ownership) {
         const text = Io.Dir.cwd().readFileAlloc(testing.io, try fixtureGoldenPath(arena, fixture, "platform"), arena, .limited(4096)) catch |err| switch (err) {
             error.FileNotFound => return false,
@@ -751,10 +835,11 @@ fn namesOldPlatform(arena: std.mem.Allocator, kind: Kind, fixture: Fixture) !boo
 }
 
 /// Whether a build diagnostic golden names an old platform in its text: it
-/// tells a developer to build for `browser-tea` (F0 changes it), or names
-/// `Browser.Worker`, a module of `browser` (A9).
+/// tells a developer to build for `browser-tea` (F0 changes it).
+/// `Browser.Worker` is no longer one: since A9 it is a module of
+/// `browser-base` (`workers.md` §1, amended 2026-12-10).
 fn diagNamesOld(text: []const u8) bool {
-    return std.mem.indexOf(u8, text, "browser-tea") != null or std.mem.indexOf(u8, text, "Browser.Worker") != null;
+    return std.mem.indexOf(u8, text, "browser-tea") != null;
 }
 
 /// `tests/pending/`'s fixtures that name an old platform, appended by key:
@@ -1035,26 +1120,7 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         const start = fixtures.items.len;
         try collect(arena, tea_dir, false, false, &fixtures, true);
         for (fixtures.items[start..]) |*fixture| fixture.platform = "browser-tea";
-        // Every page is a value-fuzz case of its own as well
-        // (`Fixture.values`): its development build against its release
-        // build, both with `--fuzz`, messages as values. The page case
-        // keeps its own fuzz of view events. `no-value-fuzz.txt` names the
-        // pages that are not, each with its reason, and fails closed: a
-        // line that names no page is stale and fails the walk. Chrome has
-        // no value-fuzz cases: the fuzz runs under happy-dom in the gates
-        // alone (the owner, 2026-11-09, #2340).
-        const end = fixtures.items.len;
-        if (cfg.mode == .strict and cfg.chrome == null) {
-            var excluded = try noValueFuzz(arena, tea_dir);
-            for (start..end) |i| {
-                const fixture = fixtures.items[i];
-                if (excluded.use(pageKey(fixture))) continue;
-                var values = fixture;
-                values.values = true;
-                try fixtures.append(arena, values);
-            }
-            try excluded.checkUsed();
-        }
+        try fuzzCases(arena, cfg, tea_dir, &fixtures, start, false);
     }
     // `workers/`: each project is two cases, the development build and the
     // release build, each run under Miniflare once (`Fixture.release_case`).
@@ -1115,6 +1181,18 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
         const start = fixtures.items.len;
         try collect(arena, inline_dir, false, false, &fixtures, true);
         for (fixtures.items[start..]) |*fixture| fixture.platform = "browser-inline";
+        // A `browser/inline/` page is fuzzed as a `browser/tea/` one is
+        // (`browser-inline.md` §8.3, amended 2026-12-10).
+        if (kind == .browser) try fuzzCases(arena, cfg, inline_dir, &fixtures, start, true);
+    }
+    // `browser/reference/`: pages of the test-only oracle platform
+    // (`browser-reference.md` §9), built by the compiler that carries it and
+    // read against the normative sections, not against `browser-inline`.
+    if (kind == .browser) {
+        const reference_dir = try std.fs.path.join(arena, &.{ kind_dir, "reference" });
+        const start = fixtures.items.len;
+        try collect(arena, reference_dir, false, false, &fixtures, true);
+        for (fixtures.items[start..]) |*fixture| fixture.platform = reference_platform;
     }
     // `build/bad/tea/`: refusals of a program built for `browser-tea` itself,
     // so that what its re-exports hide is what is tested.
@@ -1152,17 +1230,20 @@ fn collectFixtures(arena: std.mem.Allocator, cfg: *const Config, kind: Kind) ![]
             fixture.release = true;
         }
     }
-    // `build/bad/everywhere/`: projects built for `browser-tea` with the
-    // hidden `--ownership-everywhere` (`ownership-checker.md` §30.7), so the
-    // ownership checker enforces on a platform that edits no list in place:
-    // its refusals, apart from any whole-program lowering's (§28.10).
+    // `build/bad/everywhere/`: projects built for `browser-inline`'s copying
+    // twin with the hidden `--ownership-everywhere` (`ownership-checker.md`
+    // §30.7), so the ownership checker enforces on a chain that edits no
+    // list in place: its refusals, apart from any whole-program lowering's
+    // (§28.10, amended 2026-12-10). A project with a `platform/` of its own
+    // is built on that, as every `build/bad/` project is.
     if (kind == .build_bad) {
         const everywhere_dir = try std.fs.path.join(arena, &.{ kind_dir, "everywhere" });
         const start = fixtures.items.len;
         try collect(arena, everywhere_dir, false, false, &fixtures, true);
         for (fixtures.items[start..]) |*fixture| {
-            fixture.platform = "browser-tea";
+            fixture.platform = "browser-inline";
             fixture.everywhere = true;
+            fixture.copying = true;
         }
     }
     // `build/bad/workers/`: projects built for `cloudflare`, whose refusals
@@ -1736,17 +1817,36 @@ const Fixture = struct {
     /// `browser-tea` under `browser/tea/` and `emit/release/tea/`, the same
     /// lowering beneath The Elm Architecture.
     platform: ?[]const u8 = null,
-    /// A `browser/tea/` page's second case, unless `no-value-fuzz.txt`
+    /// A `browser/tea/` or `browser/inline/` page (`fuzzCases`): its page
+    /// case fuzzes its development build against its release build
+    /// (`fuzzPair`).
+    fuzzed: bool = false,
+    /// A fuzzed page's second case, unless `no-value-fuzz.txt` beside it
     /// names it (`no_value_fuzz`): its page fuzz alone, with
     /// messages as values (`browser-direct.md` §8.3, amended for S2). The
     /// two `--fuzz` builds, the message types dump and the fuzz are a case
     /// of their own, guarded on their own, so that no page's value fuzz
     /// waits for the sweep; the first case builds and runs the pages.
     values: bool = false,
+    /// A `browser/inline/` page's value-fuzz case that also plays the page
+    /// on `browser-reference` (`browser-reference.md` §7): the patterns of
+    /// the log lines not compared, from its `no-oracle.txt` lines. Null for
+    /// every other case and for a page `no-oracle.txt` leaves out.
+    oracle: ?[]const []const u8 = null,
+    /// A `browser/inline/` page that `no-value-fuzz.txt` names: its case
+    /// is the run against `browser-reference` alone, with no messages as
+    /// values (`browser-reference.md` §8: "a case of its own for the
+    /// oracle").
+    oracle_only: bool = false,
     /// Under `build/bad/everywhere/`: built with the hidden
     /// `--ownership-everywhere`, so the ownership checker enforces on a
     /// platform that edits no list in place (`ownership-checker.md` §30.7).
     everywhere: bool = false,
+    /// Under `build/bad/everywhere/`: built on the copying twin of
+    /// `platform` (`writeCopyingTwin`), that platform with no `"lists"` key,
+    /// so that nothing is edited in place unless a flag says so
+    /// (`ownership-checker.md` §28.10, amended 2026-12-10).
+    copying: bool = false,
     /// Under `browser/prerender/` and `build/bad/prerender/`: a program that
     /// prerenders, built for `browser-inline` (`prerender.md` §7.2, §11),
     /// with a `PATH` that finds the suite's `node`.
@@ -1766,7 +1866,7 @@ const Fixture = struct {
     /// What a report names the case by after its path: which of a page's
     /// two cases failed, or which platform an ownership case read.
     fn suffix(fixture: Fixture) []const u8 {
-        return if (fixture.values) " [value fuzz]" else if (fixture.release_case) " [release]" else fixture.label;
+        return if (fixture.oracle_only) " [oracle]" else if (fixture.values) " [value fuzz]" else if (fixture.release_case) " [release]" else fixture.label;
     }
 
     /// Whether `text` is in the fixture's repo-relative path, the path
@@ -1791,7 +1891,7 @@ fn collect(arena: std.mem.Allocator, dir_path: []const u8, core: bool, required:
     const start = out.items.len;
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
-        if (entry.kind == .directory and projects and !std.mem.eql(u8, entry.name, "core") and !std.mem.eql(u8, entry.name, "gpu") and !std.mem.eql(u8, entry.name, "markup") and !std.mem.eql(u8, entry.name, "dom") and !std.mem.eql(u8, entry.name, "tea") and !std.mem.eql(u8, entry.name, "app") and !std.mem.eql(u8, entry.name, "split") and !std.mem.eql(u8, entry.name, "inline") and !std.mem.eql(u8, entry.name, "everywhere") and !std.mem.eql(u8, entry.name, "workers") and !std.mem.eql(u8, entry.name, "managed") and !std.mem.eql(u8, entry.name, "dedicated") and !std.mem.eql(u8, entry.name, "prerender")) {
+        if (entry.kind == .directory and projects and !std.mem.eql(u8, entry.name, "core") and !std.mem.eql(u8, entry.name, "gpu") and !std.mem.eql(u8, entry.name, "markup") and !std.mem.eql(u8, entry.name, "dom") and !std.mem.eql(u8, entry.name, "tea") and !std.mem.eql(u8, entry.name, "app") and !std.mem.eql(u8, entry.name, "split") and !std.mem.eql(u8, entry.name, "inline") and !std.mem.eql(u8, entry.name, "everywhere") and !std.mem.eql(u8, entry.name, "workers") and !std.mem.eql(u8, entry.name, "managed") and !std.mem.eql(u8, entry.name, "dedicated") and !std.mem.eql(u8, entry.name, "prerender") and !std.mem.eql(u8, entry.name, "reference")) {
             try refuseRecordsIn(try std.fs.path.join(arena, &.{ dir_path, entry.name }));
             try out.append(arena, .{ .dir = dir_path, .name = try arena.dupe(u8, entry.name), .core = core, .project = true });
             continue;
@@ -1845,6 +1945,140 @@ fn reportRecord(dir_path: []const u8, name: []const u8) void {
     record_files += 1;
 }
 
+/// The pages under `dir`, `fixtures.items[start..]`, made fuzz cases
+/// (browser-direct.md §8.3, `browser-inline.md` §8.3, amended
+/// 2026-12-10): each page case fuzzes its development build against its
+/// release build on view and host events (`Fixture.fuzzed`), and every
+/// page is a value-fuzz case of its own as well (`Fixture.values`): the
+/// same pair, both with `--fuzz`, messages as values. `no-fuzz.txt` under
+/// `dir` names the pages that are neither, and `no-value-fuzz.txt` those
+/// that are only the first, each with its reason; both fail closed: a
+/// line that names no page is stale and fails the walk. Chrome has no
+/// value-fuzz cases: the fuzz runs under happy-dom in the gates alone (the
+/// owner, 2026-11-09, #2340).
+///
+/// With `oracle` (`browser/inline/`), each value-fuzz case also plays the
+/// page on `browser-reference` (`Fixture.oracle`) unless `no-oracle.txt`
+/// leaves it out. A page with no value-fuzz case gets a case of its own
+/// for the run (`Fixture.oracle_only`, §8); a page in `no-fuzz.txt` is
+/// out for the reason given there, so a line that names one is stale
+/// (`browser-reference.md` §7.5, §8).
+fn fuzzCases(arena: std.mem.Allocator, cfg: *const Config, dir: []const u8, fixtures: *std.ArrayList(Fixture), start: usize, oracle: bool) !void {
+    const end = fixtures.items.len;
+    var unfuzzed = try exclusions(arena, dir, no_fuzz);
+    for (fixtures.items[start..end]) |*fixture| fixture.fuzzed = !unfuzzed.use(pageKey(fixture.*));
+    try unfuzzed.checkUsed(dir);
+    if (cfg.mode != .strict or cfg.chrome != null) return;
+    var excluded = try exclusions(arena, dir, no_value_fuzz);
+    var unchecked: OracleExcluded = if (oracle) try oracleExclusions(arena, dir) else .{ .path = "", .entries = &.{} };
+    for (start..end) |i| {
+        const fixture = fixtures.items[i];
+        const page = pageKey(fixture);
+        const no_values = excluded.use(page);
+        if (!fixture.fuzzed) continue;
+        const out_of_oracle = oracle and unchecked.out(page);
+        if (no_values and (!oracle or out_of_oracle)) continue;
+        var values = fixture;
+        values.values = true;
+        values.oracle_only = no_values;
+        if (oracle and !out_of_oracle) values.oracle = try unchecked.patterns(arena, page);
+        try fixtures.append(arena, values);
+    }
+    try excluded.checkUsed(dir);
+    if (oracle) try unchecked.checkUsed(dir);
+}
+
+/// `no-oracle.txt`'s lines (`no_oracle`): a page left out of the run, or a
+/// pattern of its log lines not compared.
+const OracleExcluded = struct {
+    path: []const u8,
+    entries: []Entry,
+
+    const Entry = struct { page: []const u8, line: usize, log: ?[]const u8, used: bool = false };
+
+    /// Whether `page` is out of the run. Every line naming it is used.
+    fn out(e: *OracleExcluded, page: []const u8) bool {
+        var whole = false;
+        for (e.entries) |*entry| if (std.mem.eql(u8, entry.page, page)) {
+            entry.used = true;
+            if (entry.log == null) whole = true;
+        };
+        return whole;
+    }
+
+    /// The log patterns of `page`, a page in the run.
+    fn patterns(e: OracleExcluded, arena: std.mem.Allocator, page: []const u8) ![]const []const u8 {
+        var found: std.ArrayList([]const u8) = .empty;
+        for (e.entries) |entry| if (std.mem.eql(u8, entry.page, page)) if (entry.log) |p| try found.append(arena, p);
+        return found.items;
+    }
+
+    /// A line that names no page the run would play is stale: a page of
+    /// `no-fuzz.txt` is out already, and a line naming no page would excuse
+    /// a page that comes back under that name without a look at it.
+    fn checkUsed(e: OracleExcluded, dir: []const u8) !void {
+        var stale = false;
+        for (e.entries) |entry| if (!entry.used) {
+            std.debug.print("{s}:{d}: `{s}` names no page of browser/{s} that the run against browser-reference would play: delete the line\n", .{ e.path, entry.line, entry.page, std.fs.path.basename(dir) });
+            stale = true;
+        };
+        if (stale) return error.StaleOracleExclusion;
+    }
+};
+
+/// `no-oracle.txt` under `dir`: `<page>: <reason>` or `<page> (log
+/// <pattern>): <reason>` per line, `#` a comment. A line with no page or
+/// no reason, or whose pattern does not begin with `^`, fails the walk
+/// (`browser-reference.md` §7.5).
+fn oracleExclusions(arena: std.mem.Allocator, dir: []const u8) !OracleExcluded {
+    const path = try std.fs.path.join(arena, &.{ dir, no_oracle });
+    const text = Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 20)) catch |err| switch (err) {
+        error.FileNotFound => "",
+        else => return err,
+    };
+    var entries: std.ArrayList(OracleExcluded.Entry) = .empty;
+    var n: usize = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw| {
+        n += 1;
+        const line = std.mem.trim(u8, raw, " \t\r");
+        if (line.len == 0 or line[0] == '#') continue;
+        var page: []const u8 = "";
+        var log: ?[]const u8 = null;
+        var reason: []const u8 = "";
+        const opens = " (log ";
+        if (std.mem.indexOf(u8, line, opens)) |at| {
+            // The pattern ends at the `)` that closes `(log`: its own groups
+            // are balanced, and a `\` escapes the character after it.
+            var depth: usize = 0;
+            var i = at + opens.len;
+            const closes: ?usize = while (i < line.len) : (i += 1) switch (line[i]) {
+                '\\' => i += 1,
+                '(' => depth += 1,
+                ')' => if (depth == 0) break i else {
+                    depth -= 1;
+                },
+                else => {},
+            } else null;
+            if (closes) |c| if (std.mem.startsWith(u8, line[c..], "): ")) {
+                page = line[0..at];
+                log = line[at + opens.len .. c];
+                reason = std.mem.trim(u8, line[c + 3 ..], " \t");
+            };
+        } else if (std.mem.indexOfScalar(u8, line, ':')) |colon| {
+            page = std.mem.trim(u8, line[0..colon], " \t");
+            reason = std.mem.trim(u8, line[colon + 1 ..], " \t");
+        }
+        const anchored = if (log) |p| p.len > 1 and p[0] == '^' else true;
+        if (page.len == 0 or reason.len == 0 or std.mem.indexOfAny(u8, page, " \t") != null or !anchored) {
+            std.debug.print("{s}:{d}: `{s}`: a line is `<page>: <reason>` or `<page> (log ^<pattern>): <reason>`, and the reason names a decision, a section or an issue\n", .{ path, n, line });
+            return error.MalformedOracleExclusion;
+        }
+        try entries.append(arena, .{ .page = page, .line = n, .log = log });
+    }
+    return .{ .path = path, .entries = entries.items };
+}
+
 /// The pages `no-value-fuzz.txt` excludes from the value fuzz
 /// (`no_value_fuzz`), each line's page and whether a page of the walk
 /// took it.
@@ -1864,21 +2098,21 @@ const Excluded = struct {
 
     /// A line that names no page is stale: it would excuse a page that
     /// comes back under that name without a look at it.
-    fn checkUsed(e: Excluded) !void {
+    fn checkUsed(e: Excluded, dir: []const u8) !void {
         var stale = false;
         for (e.entries) |entry| if (!entry.used) {
-            std.debug.print("{s}:{d}: `{s}` names no page of browser/tea: delete the line\n", .{ e.path, entry.line, entry.page });
+            std.debug.print("{s}:{d}: `{s}` names no page of browser/{s}: delete the line\n", .{ e.path, entry.line, entry.page, std.fs.path.basename(dir) });
             stale = true;
         };
         if (stale) return error.StaleValueFuzzExclusion;
     }
 };
 
-/// `no-value-fuzz.txt` under `tea_dir`, or no exclusion when there is
+/// The list `name` under `dir` (`no_value_fuzz`, `no_fuzz`), or no exclusion when there is
 /// none: `<page>: <reason>` per line, `#` a comment. A line without a
 /// page or without a reason fails the walk.
-fn noValueFuzz(arena: std.mem.Allocator, tea_dir: []const u8) !Excluded {
-    const path = try std.fs.path.join(arena, &.{ tea_dir, no_value_fuzz });
+fn exclusions(arena: std.mem.Allocator, dir: []const u8, name: []const u8) !Excluded {
+    const path = try std.fs.path.join(arena, &.{ dir, name });
     const text = Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 20)) catch |err| switch (err) {
         error.FileNotFound => "",
         else => return err,
@@ -2164,7 +2398,18 @@ const Case = struct {
     /// Same as `compiler`, in the world's project directory (for files the
     /// case wrote itself).
     fn inProject(c: Case, args: []const []const u8) !world.Result {
-        return c.w.runWith(try c.argv(args), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms });
+        return c.w.runWith(try c.argv(args), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .exe = try c.referenceExe() });
+    }
+
+    /// The compiler that carries `tests/platforms/reference`, for a page
+    /// built for `browser-reference` (`browser-reference.md` §2), or null
+    /// for the compiler under test.
+    fn referenceExe(c: Case) !?[]const u8 {
+        const p = c.fixture.platform orelse return null;
+        if (!std.mem.eql(u8, p, reference_platform)) return null;
+        const exe = std.testing.environ.getAlloc(c.arena, "BENI_REFERENCE_EXE") catch return error.NoReferenceCompiler;
+        if (exe.len == 0) return error.NoReferenceCompiler;
+        return try Io.Dir.cwd().realPathFileAlloc(testing.io, exe, c.arena);
     }
 
     /// `args`, plus `--core` for a fixture under `core/`, plus `--no-cache`
@@ -2415,7 +2660,7 @@ const Case = struct {
             if (has_platform)
                 "--platform=platform"
             else if (c.fixture.platform) |name|
-                try std.fmt.allocPrint(c.arena, "--platform={s}", .{name})
+                try std.fmt.allocPrint(c.arena, "--platform={s}", .{if (c.fixture.copying) try writeCopyingTwin(c.arena, &w, name) else name})
             else
                 "--platform=node",
         });
@@ -2495,22 +2740,66 @@ const Case = struct {
         const diag = if (shared) try std.mem.replaceOwned(u8, c.arena, built.stderr, repo_root, "") else built.stderr;
         try c.expectGolden("diag", diag);
 
-        // `ownership-checker.md` §28.10: an enforcing fixture whose golden
-        // holds only the ownership checker's codes fails because lists are
-        // edited in place there (or `--ownership-everywhere` says they
-        // are); on `browser-tea` without the flag, where nothing is, the
-        // same project must build with no diagnostic at all.
+        // `ownership-checker.md` §28.10 (amended 2026-12-10): an enforcing
+        // fixture whose golden holds only the ownership checker's codes
+        // fails because lists are edited in place there (or
+        // `--ownership-everywhere` says they are). Its copying build, where
+        // nothing is, must build the same project with no diagnostic at all:
+        // under `build/bad/everywhere/` the same build without the flag, and
+        // on an in-place chain the copying twin of its platform, the same
+        // lowering with no `"lists"` key. So the refusal is the checker's
+        // alone: the lowering it stops in front of takes the program.
         if (enforcing and ownershipOnly(built.stderr)) {
-            var tea: std.ArrayList([]const u8) = .empty;
-            try tea.appendSlice(c.arena, &.{ "build", "--diagnostics=json", "--platform=browser-tea", "--out=tea" });
-            try tea.appendSlice(c.arena, sources.items);
-            const ok = try w.runWith(try c.argv(tea.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms });
+            var copying: std.ArrayList([]const u8) = .empty;
+            // The compiler of the copying build: the one under test, or for
+            // `browser-reference` the one that carries it.
+            var copying_exe: ?[]const u8 = null;
+            if (c.fixture.everywhere) {
+                for (args.items[0..head_len]) |arg| {
+                    if (!std.mem.eql(u8, arg, "--ownership-everywhere")) try copying.append(c.arena, arg);
+                }
+            } else if (has_platform) {
+                detail("{s}: an ownership fixture whose own platform/ edits lists in place has no copying build; put it under build/bad/everywhere/ (ownership-checker.md §28.10)\n", .{c.fixture.name});
+                return error.NoCopyingBuild;
+            } else if (try copyingPlatform(c.arena, c.fixture)) |named| {
+                // `_expected.copying`: the twin's lowering refuses this
+                // program for another reason, so its copying build is the
+                // platform the file names, which must not edit in place.
+                // `browser-reference`, the test-only oracle platform
+                // (`browser-reference.md`), is the copying build of a program
+                // that `browser-inline` refuses by a rule of its own (C4).
+                const reference = std.mem.eql(u8, named, reference_platform);
+                if (reference) copying_exe = try referenceCompiler(c.arena);
+                if (try chainInPlace(c.arena, if (reference) reference_platform_dir else named)) {
+                    detail("{s}: _expected.copying names {s}, which edits lists in place: it is no copying build\n", .{ c.fixture.name, named });
+                    return error.NoCopyingBuild;
+                }
+                // The file's reason must still hold: the twin refuses the
+                // program, and not for ownership. Once it takes it, the
+                // file goes and the twin is the copying build again.
+                const twin = try writeCopyingTwin(c.arena, &w, c.fixture.platform orelse "node");
+                var on_twin: std.ArrayList([]const u8) = .empty;
+                try on_twin.appendSlice(c.arena, &.{ "build", "--diagnostics=json", try std.fmt.allocPrint(c.arena, "--platform={s}", .{twin}), "--out=twin" });
+                try on_twin.appendSlice(c.arena, sources.items);
+                const refused = try w.runWith(try c.argv(on_twin.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .path = path });
+                if (refused.exit_code != 1 or refused.stderr.len == 0 or ownershipOnly(refused.stderr)) {
+                    detail("{s}: _expected.copying says the copying twin refuses this program for another reason, but on the twin it exited {d}; delete the file and its port-ledger line\n--- stderr ---\n{s}\n", .{ c.fixture.name, refused.exit_code, refused.stderr });
+                    return error.StaleCopyingFile;
+                }
+                try copying.appendSlice(c.arena, &.{ "build", "--diagnostics=json", try std.fmt.allocPrint(c.arena, "--platform={s}", .{named}) });
+            } else {
+                const twin = try writeCopyingTwin(c.arena, &w, c.fixture.platform orelse "node");
+                try copying.appendSlice(c.arena, &.{ "build", "--diagnostics=json", try std.fmt.allocPrint(c.arena, "--platform={s}", .{twin}) });
+            }
+            try copying.append(c.arena, "--out=copying");
+            try copying.appendSlice(c.arena, sources.items);
+            const ok = try w.runWith(try c.argv(copying.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .path = path, .exe = copying_exe });
             if (ok.exit_code != 0 or ok.stderr.len != 0) {
                 detail(
-                    "{s}: an ownership fixture must build CLEAN on browser-tea, where nothing is edited in place; it exited {d}\n--- stderr ---\n{s}\n",
+                    "{s}: an ownership fixture must build CLEAN on its copying build, where nothing is edited in place; it exited {d}\n--- stderr ---\n{s}\n",
                     .{ c.fixture.name, ok.exit_code, ok.stderr },
                 );
-                return error.TeaBuildFailed;
+                return error.CopyingBuildFailed;
             }
         }
 
@@ -3646,12 +3935,12 @@ const Case = struct {
         // The page fuzzer (browser-direct.md §8.3): the fixture's two builds
         // replayed against each other on random sequences, in the same Node
         // process, after the pages.
-        const fuzz_plan: ?FuzzPlan = if (try c.fuzzPair(pages, script, sources, platform_arg)) |pair| try c.fuzzPlan(pair, h) else null;
+        const fuzz_plan: ?FuzzPlan = if (try c.fuzzPair(pages, script, sources, platform_arg)) |pair| try c.fuzzPlan(pair, h, FuzzPlan.pair_spec) else null;
         var entries: std.ArrayList(browser.Entry) = .empty;
         for (pages) |plan| if (plan) |p| if (!p.skip) try entries.append(c.arena, .{ .path = p.entry, .fiber = p.pass == .dev_fiber });
         for (differential) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
         for (v3_pages) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
-        if (fuzz_plan) |f| if (!f.skip) try entries.append(c.arena, .{ .path = FuzzPlan.spec, .fuzz = true });
+        if (fuzz_plan) |f| if (!f.skip) try entries.append(c.arena, .{ .path = FuzzPlan.pair_spec, .fuzz = true });
         var shown: browser.Pages = .{ .run = undefined, .pages = &.{} };
         if (entries.items.len != 0) {
             shown = browser.driveAll(c.w, h, chrome_endpoint, entries.items, script.name, c.cfg.timeout_ms) catch |err| {
@@ -3932,8 +4221,9 @@ const Case = struct {
     }
 
     /// The two builds the page fuzzer replays against each other
-    /// (browser-direct.md §8.3), or null: a `browser/tea/` page's
-    /// development and release builds, which must behave alike (backend.md
+    /// (browser-direct.md §8.3), or null: a `browser/tea/` or
+    /// `browser/inline/` page's (`Fixture.fuzzed`) development and release
+    /// builds, which must behave alike (backend.md
     /// §9) — in its page case, and with messages as values in its
     /// value-fuzz case.
     ///
@@ -3950,8 +4240,7 @@ const Case = struct {
         // Chrome runs a page case's pages and no fuzz: the fuzz runs under
         // happy-dom in the gates alone (the owner, 2026-11-09, #2340).
         if (c.cfg.chrome != null) return null;
-        const platform = c.fixture.platform orelse return null;
-        if (!std.mem.eql(u8, platform, "browser-tea")) return null;
+        if (!c.fixture.fuzzed) return null;
         // A page case fuzzes the two pages it built; a value-fuzz case
         // (every page's second, `no_value_fuzz`) built none and builds its pair.
         if (!c.fixture.values and (pages[0] == null or pages[1] == null)) return null;
@@ -4003,6 +4292,22 @@ const Case = struct {
             const dir = "_msg-types";
             try c.w.tmp.dir.deleteTree(c.w.io, dir);
             for (sources) |name| try c.w.write(try std.fs.path.join(c.arena, &.{ dir, name }), try c.w.read(name));
+            // And the files a module imports as text
+            // (`import "./assets/words.txt"`): every file of the project
+            // that is no module, no golden and not in its `platform/`.
+            {
+                const root = try c.fixturePath();
+                var top = try Io.Dir.cwd().openDir(testing.io, root, .{ .iterate = true });
+                defer top.close(testing.io);
+                var walker = try top.walk(testing.allocator);
+                defer walker.deinit();
+                while (try walker.next(testing.io)) |entry| {
+                    if (entry.kind != .file or std.mem.endsWith(u8, entry.basename, ".beni") or std.mem.startsWith(u8, entry.basename, "_expected.")) continue;
+                    if (std.mem.startsWith(u8, entry.path, "platform" ++ std.fs.path.sep_str)) continue;
+                    const bytes = try Io.Dir.cwd().readFileAlloc(testing.io, try std.fs.path.join(c.arena, &.{ root, entry.path }), c.arena, .limited(world.max_stream_bytes));
+                    try c.w.write(try std.fs.path.join(c.arena, &.{ dir, entry.path }), bytes);
+                }
+            }
             try dump.append(c.arena, dir);
         } else try dump.append(c.arena, sources[0]);
         const dumped = try c.inProject(dump.items);
@@ -4020,22 +4325,128 @@ const Case = struct {
 
     /// A page's value-fuzz case (`Fixture.values`): the pair `fuzzPair`
     /// builds, fuzzed in one Node process, with a digest of its own beside
-    /// the page case's.
+    /// the page case's. A `browser/inline/` page's case also plays the page
+    /// on `browser-reference` (`Fixture.oracle`, `oraclePlan`): a second
+    /// spec with a digest of its own, in the same Node process.
     fn valueFuzz(c: Case, h: browser.Harness, script: Script, sources: []const []const u8, platform_arg: []const u8) !void {
+        if (c.fixture.oracle_only) return c.oracleOnly(h, script, sources, platform_arg);
         const pair = try c.fuzzPair(@splat(null), script, sources, platform_arg) orelse return;
-        const plan = try c.fuzzPlan(pair, h);
-        if (plan.checked) RunCounts.add(if (plan.skip) &run_counts.skipped else &run_counts.stale);
-        if (plan.skip) return;
+        return c.fuzzSpecs(h, script, .{
+            try c.fuzzPlan(pair, h, FuzzPlan.pair_spec),
+            if (c.fixture.oracle) |ignore| try c.oraclePlan(pair, ignore, h, sources) else null,
+        });
+    }
+
+    /// The case of a page with no value-fuzz case (`Fixture.oracle_only`):
+    /// its development `--fuzz` build, side a, and the run against
+    /// `browser-reference` alone, on view and host events and the page's
+    /// script, with no message as a value (`browser-reference.md` §8).
+    fn oracleOnly(c: Case, h: browser.Harness, script: Script, sources: []const []const u8, platform_arg: []const u8) !void {
+        if (c.cfg.chrome != null) return;
+        var args: std.ArrayList([]const u8) = .empty;
+        try args.appendSlice(c.arena, &.{ "build", platform_arg });
+        if (try fuzzFlag(c)) try args.append(c.arena, "--fuzz");
+        try args.append(c.arena, "--out=fuzz-a");
+        try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
+        const built = try c.inProject(args.items);
+        if (built.exit_code != 0) {
+            detail("{s} [oracle]: the fuzz build failed\n{s}\n", .{ c.fixture.name, built.stderr });
+            because("[oracle] build exit {d}: {s}", .{ built.exit_code, summarize(c.arena, built.stderr) });
+            return error.BuildFailed;
+        }
+        const pair: browser.Fuzz = .{ .a = "fuzz-a", .b = "fuzz-a", .label_a = "development", .label_b = "development", .script = script.name };
+        return c.fuzzSpecs(h, script, .{ null, try c.oraclePlan(pair, c.fixture.oracle orelse &.{}, h, sources) });
+    }
+
+    /// Play the specs of `plans` that the cache does not hold in one Node
+    /// process, and record each that agreed.
+    fn fuzzSpecs(c: Case, h: browser.Harness, script: Script, plans: [2]?FuzzPlan) !void {
+        var entries: std.ArrayList(browser.Entry) = .empty;
+        var running: std.ArrayList(FuzzPlan) = .empty;
+        for (plans) |maybe| if (maybe) |plan| {
+            if (plan.checked) RunCounts.add(if (plan.skip) &run_counts.skipped else &run_counts.stale);
+            if (plan.skip) continue;
+            try entries.append(c.arena, .{ .path = plan.spec, .fuzz = true });
+            try running.append(c.arena, plan);
+        };
+        if (entries.items.len == 0) return;
         // The sweep's fifty seeds of sixty steps are a hundred times the
         // gates' one of thirty: the time a run may take grows with them.
         const sweep = c.cfg.fuzz_seeds != null or c.cfg.fuzz_steps != null;
         const timeout_ms = if (sweep) c.cfg.timeout_ms * 10 else c.cfg.timeout_ms;
-        const shown = browser.driveAll(c.w, h, chrome_endpoint, &.{.{ .path = FuzzPlan.spec, .fuzz = true }}, script.name, timeout_ms) catch |err| {
+        const shown = browser.driveAll(c.w, h, chrome_endpoint, entries.items, script.name, timeout_ms) catch |err| {
             detail("{s}: cannot run the page fuzzer ({t}); is node on PATH?\n", .{ c.fixture.name, err });
             return err;
         };
-        try c.fuzzVerdict(plan, shown.run, if (shown.pages.len != 0) shown.pages[0] else null);
-        if (plan.checked) try run_hash.record(testing.io, plan.digest);
+        // Each spec's verdict, and the record of each that agreed, before
+        // the first failure is returned.
+        var failed: ?anyerror = null;
+        for (running.items, 0..) |plan, k| {
+            c.fuzzVerdict(plan, shown.run, if (k < shown.pages.len) shown.pages[k] else null) catch |err| {
+                if (failed == null) failed = err;
+                continue;
+            };
+            if (plan.checked) try run_hash.record(testing.io, plan.digest);
+        }
+        if (failed) |err| return err;
+    }
+
+    /// The run against `browser-reference` (`browser-reference.md` §7):
+    /// side a is `pair`'s development `--fuzz` build of `browser-inline`,
+    /// side b a development `--fuzz` build of the same sources by the
+    /// compiler that carries the reference (`BENI_REFERENCE_EXE`, §2), for
+    /// `browser-reference` or, for a project with a platform layer of its
+    /// own, for a copy of that layer that names `browser-reference` where
+    /// it names `browser-inline` (§7.1). The message types are side a's
+    /// dump; `ignore` the page's log patterns (§7.5).
+    fn oraclePlan(c: Case, pair: browser.Fuzz, ignore: []const []const u8, h: browser.Harness, sources: []const []const u8) !FuzzPlan {
+        const exe_path = std.testing.environ.getAlloc(c.arena, "BENI_REFERENCE_EXE") catch return error.NoReferenceCompiler;
+        if (exe_path.len == 0) return error.NoReferenceCompiler;
+        const exe = try Io.Dir.cwd().realPathFileAlloc(testing.io, exe_path, c.arena);
+        var platform_arg: []const u8 = "--platform=" ++ reference_platform;
+        if (c.fixture.project and hasPlatformDir(try c.fixturePath())) {
+            const layer = "platform-reference";
+            try c.w.tmp.dir.deleteTree(c.w.io, layer);
+            try c.w.copyTreeInto(try std.fs.path.join(c.arena, &.{ try c.fixturePath(), "platform" }), layer, "_expected.");
+            const manifest = try std.fs.path.join(c.arena, &.{ layer, "beni.json" });
+            const named = try c.w.read(manifest);
+            const inline_name = "\"browser-inline\"";
+            // Exactly once, the layer's `platforms`: a second mention would be
+            // rewritten too, unseen.
+            if (std.mem.count(u8, named, inline_name) != 1) {
+                detail("{s} [oracle]: its platform layer names `browser-inline` {d} times, and the run puts `browser-reference` in the place of the one its `platforms` names: list it in {s} with why it cannot be retargeted (browser-reference.md §7.1)\n", .{ c.fixture.name, std.mem.count(u8, named, inline_name), no_oracle });
+                return error.OracleLayerNotRetargeted;
+            }
+            try c.w.write(manifest, try std.mem.replaceOwned(u8, c.arena, named, inline_name, "\"" ++ reference_platform ++ "\""));
+            platform_arg = "--platform=" ++ layer;
+        }
+        const out = "fuzz-reference";
+        var args: std.ArrayList([]const u8) = .empty;
+        try args.appendSlice(c.arena, &.{ "build", platform_arg, "--fuzz", "--out=" ++ out });
+        try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
+        const built = try c.w.runWith(try c.argv(args.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .exe = exe });
+        if (built.exit_code != 0) {
+            detail("{s} [oracle]: the browser-reference build failed\n{s}\n", .{ c.fixture.name, built.stderr });
+            because("[oracle] build exit {d}: {s}", .{ built.exit_code, summarize(c.arena, built.stderr) });
+            return error.BuildFailed;
+        }
+        var oracle = pair;
+        oracle.b = out;
+        oracle.label_a = "browser-inline";
+        oracle.label_b = reference_platform;
+        oracle.ignore = ignore;
+        oracle.crash = .own;
+        oracle.oracle = true;
+        // A page whose page case runs in Chrome only (happy-dom has no
+        // `Worker`): its script waits for what happy-dom cannot do, so only
+        // its seed is played (§7.2, amended 2026-12-11).
+        oracle.play_script = !c.goldenExists("chrome-only");
+        var plan = try c.fuzzPlan(oracle, h, FuzzPlan.oracle_spec);
+        // Side a replays itself: the value fuzz beside it proves that of
+        // the same build, so the oracle does not play its seed twice.
+        plan.pair.replay = false;
+        try browser.writeFuzzSpec(c.arena, c.w, plan.pair, FuzzPlan.oracle_spec);
+        return plan;
     }
 
     var fuzz_flag_mutex: Io.Mutex = .init;
@@ -4063,13 +4474,17 @@ const Case = struct {
         /// recorded once the fuzz agreed).
         checked: bool,
 
-        /// The spec's file in the project (`browser.writeFuzzSpec`).
-        const spec = "_fuzz.json";
+        /// Its spec's file in the project (`browser.writeFuzzSpec`).
+        spec: []const u8,
+
+        /// The spec files: a pair's, and an oracle's (`oraclePlan`).
+        const pair_spec = "_fuzz.json";
+        const oracle_spec = "_oracle.json";
     };
 
     /// The fuzz of `gate`, at the gates' length unless `BENI_FUZZ_SEEDS`
     /// or `BENI_FUZZ_STEPS` asks for a longer one, which no digest covers.
-    fn fuzzPlan(c: Case, gate: browser.Fuzz, h: browser.Harness) !FuzzPlan {
+    fn fuzzPlan(c: Case, gate: browser.Fuzz, h: browser.Harness, spec: []const u8) !FuzzPlan {
         var pair = gate;
         if (c.cfg.fuzz_seeds) |s| pair.seeds = s;
         if (c.cfg.fuzz_steps) |n| pair.steps = n;
@@ -4078,9 +4493,9 @@ const Case = struct {
         // A verdict that may be recorded, or a sweep's, proves the page
         // replays itself first.
         pair.replay = checking or sweep;
-        try browser.writeFuzzSpec(c.arena, c.w, pair, FuzzPlan.spec);
+        try browser.writeFuzzSpec(c.arena, c.w, pair, spec);
         const digest = try browser.fuzzDigest(c.arena, c.w, h, pair);
-        return .{ .pair = pair, .digest = digest, .skip = checking and try run_hash.verified(testing.io, digest), .checked = checking };
+        return .{ .pair = pair, .digest = digest, .skip = checking and try run_hash.verified(testing.io, digest), .checked = checking, .spec = spec };
     }
 
     /// The fuzz's report (`report`, null when the driver's `run` stopped
@@ -4841,8 +5256,14 @@ const Case = struct {
     }
 
     /// The write sets of a program (`write-sets.md` §8.1): the fixture must
-    /// check clean for `browser-tea`, and `dump --stage=writes` is the
-    /// golden. A project may take its modules from elsewhere
+    /// check clean on the copying twin of `browser-inline`, and
+    /// `dump --stage=writes` on `browser-inline`, whose lowering reads the
+    /// write sets, is the golden. The check is the twin's so that it asks
+    /// what the dump reads, a program that type-checks with no warning, and
+    /// not whether the ownership checker would let it edit in place there:
+    /// `browser-tea`, where these were checked until the port (#966, C4),
+    /// edited nothing in place either (`ownership-checker.md` §28.10,
+    /// amended 2026-12-10). A project may take its modules from elsewhere
     /// (`_expected.sources`, Conduit's gate) and may carry a `.writes-work`
     /// holding the hidden `--writes-work` cap (§6.1, N6). A fixture with a
     /// `.gate` is the gate of §8.2: its `keys` lines must show two thirds
@@ -4850,14 +5271,15 @@ const Case = struct {
     /// precision fails even when the golden is re-blessed.
     fn writeSets(c: Case) !void {
         const path = try c.oneSourceDir();
-        const checked = try c.compiler(&.{ "check", "--platform=browser-tea", path });
+        const twin = try c.w.projectSubPath(c.arena, try writeCopyingTwin(c.arena, c.w, "browser-inline"));
+        const checked = try c.compiler(&.{ "check", try std.fmt.allocPrint(c.arena, "--platform={s}", .{twin}), path });
         try expectExit(0, checked);
         if (!try c.warningsAccounted(checked.stderr)) {
             detail("{s}: a writes fixture must produce no diagnostics but those of its .diag\n--- stderr ---\n{s}\n", .{ c.fixture.name, checked.stderr });
             return error.GoodFixtureHasDiagnostics;
         }
         var args: std.ArrayList([]const u8) = .empty;
-        try args.appendSlice(c.arena, &.{ "dump", "--stage=writes", "--platform=browser-tea" });
+        try args.appendSlice(c.arena, &.{ "dump", "--stage=writes", "--platform=browser-inline" });
         if (c.goldenExists("writes-work")) {
             const n = std.mem.trim(u8, try Io.Dir.cwd().readFileAlloc(testing.io, try c.goldenPath("writes-work"), c.arena, .limited(64)), " \t\r\n");
             try args.append(c.arena, try std.fmt.allocPrint(c.arena, "--writes-work={s}", .{n}));

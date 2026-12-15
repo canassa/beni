@@ -1,0 +1,76 @@
+-- Copied from `browser/tea/ControlledUnseen` (#966, port slice A5) as it stands; `browser/dom/ControlledUnseen` is the same page on `browser`.
+-- Its transcript is `browser-inline`'s, which differs from `browser-tea`'s by two
+-- decided rules: every row's `set` runs at each write of what the `For` reads
+-- (CLAUDE.md rule 8), so the cell's `Debug.log` runs again whatever its
+-- argument, and `prop` compares with the control's live value
+-- (browser-inline.md §8.3, *Controlled inputs*), so an edit made outside an
+-- input event (`set`) is written back at the next pass that sets the row, not
+-- at `pageshow`. The text below is `browser-tea`'s claim.
+-- Record rows are visited on every render (backend.md §15.5, O3), so the
+-- row's Debug.log runs again. Its unchanged scalar control value must
+-- still leave an unmarked external DOM edit alone. `pageshow` reconciles
+-- every control; rejected input edits are put back at render end. The
+-- helper's String argument keeps its own scalar skip.
+
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Edit Int String
+    | Tick
+
+
+type alias Item =
+    id : Int
+    label : String
+
+
+type alias Model =
+    rows : List Item
+    n : Int
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Edit id s →
+            if String.length s > 3 then
+                m
+            else
+                { m | rows = List.map m.rows λr → if r.id == id then { r | label = s } else r }
+
+        Tick →
+            { m | n = m.n + 1 }
+
+
+cell : String → Html Msg
+cell s = <b>{Debug.log "cell" s}</b>
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button id="tick" onClick={Tick}>{m.n}</button>
+        <For each={m.rows} keyed={.id}>
+            {λr →
+                <p>
+                    {Debug.log "keyed" r.label}
+                    <input id="k${String.fromInt r.id}" value={r.label} onInput={Edit r.id _} />
+                    {cell r.label}
+                </p>
+            }
+        </For>
+        <For each={m.rows} keyed={False}>
+            {λr → <input id="p${String.fromInt r.id}" value={r.label} onInput={Edit r.id _} />}
+        </For>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { rows = [ { id = 0, label = "a" }, { id = 1, label = "b" } ], n = 0 }
+        , update = update
+        , view = view
+        }

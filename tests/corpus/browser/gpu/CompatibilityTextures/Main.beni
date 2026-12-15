@@ -47,13 +47,13 @@ usage = Flags.texture [ Flags.TextureBinding ]
 run : ⊤ → List String
 run ⊤ =
     GpuHost.inject "none"
-    options = { (Types.adapterOptions) | featureLevel = Types.Value "compatibility" }
+    options = { (Types.adapterOptions ⊤) | featureLevel = Types.Value "compatibility" }
     case Gpu.requestAdapter options of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err problem →
                     [ "device: " ++ GpuShow.initError problem ]
 

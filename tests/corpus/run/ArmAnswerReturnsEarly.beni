@@ -1,0 +1,145 @@
+-- An arm of a callee applied by its arms answers `Ok` or `Just` around a
+-- `?` of the declaration (in its argument, in a `case` there, in a record
+-- field there), which can leave the body with the failure
+-- instead, and writes the record it is handed in place. A later call that
+-- matches the answer answers that record in its other arm, and nothing
+-- reads the answer, so each write is accepted under v3 and prints what the
+-- copying program prints (`ownership-v3-kernel.md` §6 rule 7, *The
+-- argument*, amended 2026-12-12). Its live twin is
+-- `ArmAnswerReturnsEarlyLive`.
+import List
+import Node exposing (Program)
+import String
+
+
+type alias M =
+    n : Int
+    label : String
+
+
+type Sel
+    = A
+    | B
+
+
+dyn : ⊤ → Bool
+dyn _ = List.length (List.drop [ 5 ] 1) ≠ 0
+
+
+mayFail : ⊤ → Result String Int
+mayFail _ = if dyn ⊤ then Ok 1 else Err "e"
+
+
+mayNot : ⊤ → Maybe Int
+mayNot _ = if dyn ⊤ then Just 1 else Nothing
+
+
+bump : M, Int → M
+bump m k = { m | n = m.n + k }
+
+
+second : M, Int → M
+second x _ = x
+
+
+pick : Sel, M → Result String M
+pick s m =
+    case s of
+        A →
+            Ok (second (bump m 5) ((mayFail ⊤)?))
+
+        B →
+            Err "b"
+
+
+pickM : Sel, M → Maybe M
+pickM s m =
+    case s of
+        A →
+            Just (second (bump m 5) ((mayNot ⊤)?))
+
+        B →
+            Nothing
+
+
+pickC : Sel, M → Result String M
+pickC s m =
+    case s of
+        A →
+            Ok
+                (second (bump m 5)
+                    (case dyn ⊤ of
+                        True →
+                            1
+
+                        False →
+                            (mayFail ⊤)?
+                    )
+                )
+
+        B →
+            Err "b"
+
+
+pickX : Sel, M → Result String M
+pickX s m =
+    case s of
+        A →
+            Ok { x = second (bump m 5) ((mayFail ⊤)?) }.x
+
+        B →
+            Err "b"
+
+
+withDef : Result String M, M → M
+withDef v d =
+    case v of
+        Ok x →
+            x
+
+        Err _ →
+            d
+
+
+withDefM : Maybe M, M → M
+withDefM v d =
+    case v of
+        Just x →
+            x
+
+        Nothing →
+            d
+
+
+run : Sel → String
+run s =
+    model = { n = 1, label = "a" }
+    r = withDef (pick s model) model
+    "x"
+
+
+runM : Sel → String
+runM s =
+    model = { n = 1, label = "a" }
+    r = withDefM (pickM s model) model
+    "x"
+
+
+runC : Sel → String
+runC s =
+    model = { n = 1, label = "a" }
+    r = withDef (pickC s model) model
+    "x"
+
+
+runX : Sel → String
+runX s =
+    model = { n = 1, label = "a" }
+    r = withDef (pickX s model) model
+    "x"
+
+
+main : Program
+main =
+    s = if dyn ⊤ then B else A
+    Node.printLines [ run s, runM s, runC s, runX s ]

@@ -45,7 +45,7 @@ protocol =
 ping : Worker.Definition
 ping =
     Object.define "Ping" protocol (λ_ → ⊤)
-        { Object.none | request = pingRequest, received = pinged }
+        { Object.none ⊤ | request = pingRequest, received = pinged }
 
 
 -- A request forwarded on while this handler waits on it: the Pong forwards
@@ -98,7 +98,7 @@ pinged ctx _ msg =
 -- ---- The Pong -----------------------------------------------------------------
 
 pong : Worker.Definition
-pong = Object.define "Pong" protocol (λ_ → 0) { Object.none | request = count, received = ponged }
+pong = Object.define "Pong" protocol (λ_ → 0) { Object.none ⊤ | request = count, received = ponged }
 
 
 ponged : Object.Context Msg, Int, Msg → Int

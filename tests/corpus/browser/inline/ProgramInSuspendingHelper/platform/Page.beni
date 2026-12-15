@@ -1,0 +1,52 @@
+-- A page with one button per scenario, built in a function: the shape of
+-- `tests/platforms/gpu`'s `GpuPage.program`, in a platform layer of the project.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type Msg
+    = Run Int
+    | Got (List String)
+
+
+--| A page with one button per `( id, scenario )`, in order.
+pub program : List (String × (⊤ → List String)) → Tea.Program
+program scenarios =
+    Tea.element
+        { init = λ⊤ → ( [], Cmd.none )
+        , update = λmsg lines → update scenarios msg lines
+        , view = view scenarios _
+        , subscriptions = λ_ → Sub.none
+        }
+
+
+update : List (String × (⊤ → List String)), Msg, List String → List String × Cmd Msg
+update scenarios msg lines =
+    case msg of
+        Run i →
+            case List.head (List.drop scenarios i) of
+                Just ( _, scenario ) →
+                    ( lines, Cmd.task (finished scenario _) Got )
+
+                Nothing →
+                    ( lines, Cmd.none )
+
+        Got more →
+            ( lines ++ more, Cmd.none )
+
+
+-- Run `scenario`: what a command's body calls.
+finished : (⊤ → List String), ⊤ → List String
+finished scenario ⊤ = scenario ⊤
+
+
+view : List (String × (⊤ → List String)), List String → Html Msg
+view scenarios lines =
+    <main>
+        <For each={List.indexedMap scenarios λi ( name, _ ) → ( i, name )} keyed={False}>
+            {λ( i, name ) → <button id={name} onClick={Run i}>{name}</button>}
+        </For>
+        <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>

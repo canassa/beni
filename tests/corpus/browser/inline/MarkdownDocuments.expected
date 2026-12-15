@@ -1,0 +1,278 @@
+-- load
+console.log: parse: "# One\n\nA *short* text with `code`."
+<body>
+  <main>
+    <div class="article-content">
+      <!---->
+      <h1>
+        <!---->
+        "One"
+        <!---->
+      </h1>
+      <p>
+        <!---->
+        "A "
+        <em>
+          <!---->
+          "short"
+          <!---->
+        </em>
+        " text with "
+        <code>"code"</code>
+        "."
+        <!---->
+      </p>
+      <!---->
+    </div>
+    <input id="draft" .value="">
+    <button id="next">"next"</button>
+  </main>
+</body>
+-- click #next
+console.log: parse: "- a\n- b\n  1. nested\n  2. list\n- c\n\n```js\nlet x = 1;\n```"
+<body>
+  <main>
+    <div class="article-content">
+      <!---->
+      <ul>
+        <!---->
+        <li>
+          <!---->
+          <!---->
+          "a"
+          <!---->
+          <!---->
+        </li>
+        <li>
+          <!---->
+          <!---->
+          "b"
+          <!---->
+          <ol>
+            <!---->
+            <li>
+              <!---->
+              <!---->
+              "nested"
+              <!---->
+              <!---->
+            </li>
+            <li>
+              <!---->
+              <!---->
+              "list"
+              <!---->
+              <!---->
+            </li>
+            <!---->
+          </ol>
+          <!---->
+        </li>
+        <li>
+          <!---->
+          <!---->
+          "c"
+          <!---->
+          <!---->
+        </li>
+        <!---->
+      </ul>
+      <pre>
+        <code class="language-js">"let x = 1;\n"</code>
+      </pre>
+      <!---->
+    </div>
+    <input id="draft" .value="">
+    <button id="next">"next"</button>
+  </main>
+</body>
+-- input #draft "a"
+<body>
+  <main>
+    <div class="article-content">
+      <!---->
+      <ul>
+        <!---->
+        <li>
+          <!---->
+          <!---->
+          "a"
+          <!---->
+          <!---->
+        </li>
+        <li>
+          <!---->
+          <!---->
+          "b"
+          <!---->
+          <ol>
+            <!---->
+            <li>
+              <!---->
+              <!---->
+              "nested"
+              <!---->
+              <!---->
+            </li>
+            <li>
+              <!---->
+              <!---->
+              "list"
+              <!---->
+              <!---->
+            </li>
+            <!---->
+          </ol>
+          <!---->
+        </li>
+        <li>
+          <!---->
+          <!---->
+          "c"
+          <!---->
+          <!---->
+        </li>
+        <!---->
+      </ul>
+      <pre>
+        <code class="language-js">"let x = 1;\n"</code>
+      </pre>
+      <!---->
+    </div>
+    <input id="draft" .value="a">
+    <button id="next">"next"</button>
+  </main>
+</body>
+-- click #next
+console.log: parse: "> quoted\n>\n> - in a quote\n\n1. loose\n\n2. list\n\n<b onclick=\"x()\">raw</b> and [bad](javascript:alert(1))"
+<body>
+  <main>
+    <div class="article-content">
+      <!---->
+      <blockquote>
+        <!---->
+        <p>
+          <!---->
+          "quoted"
+          <!---->
+        </p>
+        <ul>
+          <!---->
+          <li>
+            <!---->
+            <!---->
+            "in a quote"
+            <!---->
+            <!---->
+          </li>
+          <!---->
+        </ul>
+        <!---->
+      </blockquote>
+      <ol>
+        <!---->
+        <li>
+          <!---->
+          <p>
+            <!---->
+            "loose"
+            <!---->
+          </p>
+          <!---->
+        </li>
+        <li>
+          <!---->
+          <p>
+            <!---->
+            "list"
+            <!---->
+          </p>
+          <!---->
+        </li>
+        <!---->
+      </ol>
+      <p>
+        <!---->
+        "<b onclick=\"x()\">"
+        "raw"
+        "</b>"
+        " and "
+        <a href="">
+          <!---->
+          "bad"
+          <!---->
+        </a>
+        <!---->
+      </p>
+      <!---->
+    </div>
+    <input id="draft" .value="a">
+    <button id="next">"next"</button>
+  </main>
+</body>
+-- click #next
+console.log: parse: "---\n\n![an *image*](https://example.com/a.png \"title\")  \nline"
+<body>
+  <main>
+    <div class="article-content">
+      <!---->
+      <hr>
+      <p>
+        <!---->
+        <img src="https://example.com/a.png" alt="an image" title="title">
+        ""
+        <br>
+        "line"
+        <!---->
+      </p>
+      <!---->
+    </div>
+    <input id="draft" .value="a">
+    <button id="next">"next"</button>
+  </main>
+</body>
+-- click #next
+console.log: parse: "Last."
+<body>
+  <main>
+    <div class="article-content">
+      <!---->
+      <p>
+        <!---->
+        "Last."
+        <!---->
+      </p>
+      <!---->
+    </div>
+    <input id="draft" .value="a">
+    <button id="next">"next"</button>
+  </main>
+</body>
+-- input #draft "ab"
+<body>
+  <main>
+    <div class="article-content">
+      <!---->
+      <p>
+        <!---->
+        "Last."
+        <!---->
+      </p>
+      <!---->
+    </div>
+    <input id="draft" .value="ab">
+    <button id="next">"next"</button>
+  </main>
+</body>
+-- click #next
+console.log: parse: ""
+<body>
+  <main>
+    <div class="article-content">
+      <!---->
+      <!---->
+    </div>
+    <input id="draft" .value="ab">
+    <button id="next">"next"</button>
+  </main>
+</body>

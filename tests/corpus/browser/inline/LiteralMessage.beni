@@ -1,0 +1,34 @@
+-- A message written as a literal (#966, A7): this program's message type is
+-- `Int`, and each button's handler is a number. The value goes through the
+-- dispatcher, whose keys split on the literals `update` matches
+-- (browser-inline.md §8.3, amended 2026-12-10). `0` resets, `-1` takes one
+-- away and any other number is added.
+import Html exposing (Html)
+import Tea
+
+
+update : Int, Int → Int
+update msg total =
+    case msg of
+        0 →
+            0
+
+        -1 →
+            total - 1
+
+        n →
+            total + n
+
+
+view : Int → Html Int
+view total =
+    <main>
+        <button id="add" onClick={5}>add five</button>
+        <button id="less" onClick={-1}>take one</button>
+        <button id="reset" onClick={0}>reset</button>
+        <p id="total">{total}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 1, update = update, view = view }

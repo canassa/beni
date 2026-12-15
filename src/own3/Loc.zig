@@ -180,6 +180,30 @@ pub const Path = struct {
     to_root: []const u32,
 };
 
+/// A column by location of values that one pass sets: each slot holds the
+/// pass's generation beside its value, so a new pass forgets the last one
+/// with no clearing, and a lookup is an index, not a hash.
+pub const Stamped = struct {
+    items: std.ArrayList([2]u32) = .empty,
+    gen: u32 = 0,
+
+    /// A new pass over locations `0 .. n`.
+    pub fn begin(s: *Stamped, gpa: Allocator, n: usize) Allocator.Error!void {
+        s.gen += 1;
+        if (s.items.items.len < n) try s.items.appendNTimes(gpa, .{ 0, 0 }, n - s.items.items.len);
+    }
+
+    pub fn get(s: *const Stamped, x: u32) ?u32 {
+        if (x >= s.items.items.len) return null;
+        const e = s.items.items[x];
+        return if (e[0] == s.gen) e[1] else null;
+    }
+
+    pub fn put(s: *Stamped, x: u32, v: u32) void {
+        s.items.items[x] = .{ s.gen, v };
+    }
+};
+
 pub const Table = struct {
     gpa: Allocator,
     arena: Allocator,
@@ -189,6 +213,14 @@ pub const Table = struct {
     loc_label: std.ArrayList(u64) = .empty,
     loc_summary: std.ArrayList(bool) = .empty,
     loc_depth: std.ArrayList(u32) = .empty,
+    /// Per location: the location above its first label of a deep level,
+    /// or `none` (`deepEntry`), made with the location: no climb reads it.
+    loc_deep: std.ArrayList(u32) = .empty,
+    /// Scratch columns by location for one pass each (`Stamped`): `cover`'s
+    /// climb keeps its answers in one (`coverAbove`), `Frame.cellTree` the
+    /// node of each location of its trie in the other.
+    climb_marks: Stamped = .{},
+    tree_marks: Stamped = .{},
     /// Per location: the layout in build that has an entry there (`build_gen`) and the entry's index,
     /// so that `addEntry` finds a location of the layout in one step.
     entry_of: std.ArrayList([2]u32) = .empty,
@@ -197,8 +229,9 @@ pub const Table = struct {
 
     /// Each layout's entries, in `arena`: a slice of them stays good while the table grows.
     layouts: std.ArrayList([]const Entry) = .empty,
-    /// Per layout of a place, per entry: the steps of one path from the place to a cell there.
-    reps: std.ArrayList([]const []const u32) = .empty,
+    /// Per layout of a place, per entry: the steps of one path from the place to a cell there
+    /// (`repSteps`).
+    reps: std.ArrayList(Reps) = .empty,
     /// Per place: its layout, or `none` while not built.
     layout_of: std.ArrayList(u32) = .empty,
 
@@ -255,6 +288,7 @@ pub const Table = struct {
         try t.loc_label.append(gpa, 0);
         try t.loc_summary.append(gpa, false);
         try t.loc_depth.append(gpa, 0);
+        try t.loc_deep.append(gpa, none);
         t.empty_layout = try t.addLayout(&.{});
         return t;
     }
@@ -269,6 +303,9 @@ pub const Table = struct {
         t.loc_label.deinit(gpa);
         t.loc_summary.deinit(gpa);
         t.loc_depth.deinit(gpa);
+        t.loc_deep.deinit(gpa);
+        t.climb_marks.items.deinit(gpa);
+        t.tree_marks.items.deinit(gpa);
         t.entry_of.deinit(gpa);
         t.loc_index.deinit(gpa);
         t.layouts.deinit(gpa);
@@ -304,6 +341,8 @@ pub const Table = struct {
         try t.loc_label.append(t.gpa, label.word());
         try t.loc_summary.append(t.gpa, t.loc_summary.items[parent] or label.cyc or label.kind == .elem or label.kind == .member or label.kind == .row);
         try t.loc_depth.append(t.gpa, t.loc_depth.items[parent] + 1);
+        const pd = t.loc_deep.items[parent];
+        try t.loc_deep.append(t.gpa, if (pd != none) pd else if (label.cyc) parent else none);
         return id;
     }
 
@@ -338,13 +377,7 @@ pub const Table = struct {
 
     /// The location above `loc`'s first label of a deep level, or `none` when it has no such label.
     fn deepEntry(t: *const Table, loc: u32) u32 {
-        var x = loc;
-        var top: u32 = none;
-        while (x != 0) : (x = t.loc_parent.items[x]) {
-            const l: Label = @bitCast(t.loc_label.items[x]);
-            if (l.cyc) top = t.loc_parent.items[x];
-        }
-        return top;
+        return t.loc_deep.items[loc];
     }
 
     // ---- layouts ---------------------------------------------------------------
@@ -353,7 +386,7 @@ pub const Table = struct {
         t.building();
         const id: u32 = @intCast(t.layouts.items.len);
         try t.layouts.append(t.gpa, try t.arena.dupe(Entry, es));
-        try t.reps.append(t.gpa, &.{});
+        try t.reps.append(t.gpa, .{});
         try t.layout_place.append(t.gpa, none);
         t.units +|= es.len;
         if (es.len > small_layout) for (es, 0..) |e, i| try t.entry_index.put(t.gpa, .{ .layout = id, .loc = e.loc }, @intCast(i));
@@ -576,26 +609,83 @@ pub const Table = struct {
         return .{ .kind = .member, .payload = @backingInt(k), .cyc = true, .head = t.places.head(m) };
     }
 
+    /// The paths of a layout's entries, each the path of a step above it
+    /// and one step more: `at[e]` is entry `e`'s last step in `nodes`, and
+    /// each node is `(the node above it or none, its step)`. An entry `d`
+    /// deep shares the steps above it with the entries beside it, so a
+    /// layout holds a node for each step that its visit took, not a copy of
+    /// each entry's path: a cell nested `n` deep in one expression held
+    /// about n³/6 words in its `n` layouts (#2986).
+    pub const Reps = struct {
+        nodes: []const [2]u32 = &.{},
+        at: []const u32 = &.{},
+    };
+
+    /// The steps of entry `e`'s path in layout `id`, appended to `out` from the place down.
+    fn repSteps(t: *const Table, id: u32, e: usize, out: *std.ArrayList(u32)) Allocator.Error!void {
+        const r = t.reps.items[id];
+        const from = out.items.len;
+        var x = r.at[e];
+        while (x != none) : (x = r.nodes[x][0]) try out.append(t.gpa, r.nodes[x][1]);
+        std.mem.reverse(u32, out.items[from..]);
+    }
+
     const Building = struct {
         out: std.ArrayList(Entry) = .empty,
         /// The type has more than `max_layout_entries` locations: the visit stops.
         over: bool = false,
-        /// Per entry of `out`: its path, a run of `rep_steps`.
-        rep_at: std.ArrayList([2]u32) = .empty,
-        rep_steps: std.ArrayList(u32) = .empty,
-        /// The steps from the root to the place in work.
+        /// Per entry of `out`: its path's last node of `rep_nodes` (`Reps`).
+        rep_at: std.ArrayList(u32) = .empty,
+        rep_nodes: std.ArrayList([2]u32) = .empty,
+        /// The steps from the root to the place in work, and the node of
+        /// `rep_nodes` of each, made when an entry below it is added.
         steps: std.ArrayList(u32) = .empty,
+        step_nodes: std.ArrayList(u32) = .empty,
         /// The places of the cycle in work that the path is on.
         on_path: std.ArrayList(u32) = .empty,
         /// `(scc, entry prefix)` pairs whose deep level is done, and its members.
         seen_scc: std.ArrayList([2]u32) = .empty,
         members: std.ArrayList(u32) = .empty,
 
+        fn push(b: *Building, gpa: Allocator, step: u32) Allocator.Error!void {
+            try b.steps.append(gpa, step);
+            try b.step_nodes.append(gpa, none);
+        }
+
+        fn pop(b: *Building) void {
+            _ = b.steps.pop();
+            _ = b.step_nodes.pop();
+        }
+
+        /// The node of the path in work, each step's made once.
+        fn pathNode(b: *Building, gpa: Allocator) Allocator.Error!u32 {
+            var k = b.steps.items.len;
+            while (k > 0 and b.step_nodes.items[k - 1] == none) k -= 1;
+            while (k < b.steps.items.len) : (k += 1) {
+                const up = if (k == 0) none else b.step_nodes.items[k - 1];
+                b.step_nodes.items[k] = @intCast(b.rep_nodes.items.len);
+                try b.rep_nodes.append(gpa, .{ up, b.steps.items[k] });
+            }
+            const top = if (k == 0) none else b.step_nodes.items[k - 1];
+            // Safe builds: the node's path is the path in work.
+            if (std.debug.runtime_safety) {
+                var x = top;
+                var i = b.steps.items.len;
+                while (x != none) : (x = b.rep_nodes.items[x][0]) {
+                    i -= 1;
+                    std.debug.assert(b.rep_nodes.items[x][1] == b.steps.items[i]);
+                }
+                std.debug.assert(i == 0);
+            }
+            return top;
+        }
+
         fn deinit(b: *Building, gpa: Allocator) void {
             b.out.deinit(gpa);
             b.rep_at.deinit(gpa);
-            b.rep_steps.deinit(gpa);
+            b.rep_nodes.deinit(gpa);
             b.steps.deinit(gpa);
+            b.step_nodes.deinit(gpa);
             b.on_path.deinit(gpa);
             b.seen_scc.deinit(gpa);
             b.members.deinit(gpa);
@@ -622,17 +712,13 @@ pub const Table = struct {
             // The loud limit (kernel §8): never a cut toward "holds nothing".
             if (t.over_layout == none) {
                 t.over_layout = try t.addLayout(&.{.{ .loc = 0, .kind = .@"var", .single = false }});
-                const reps = try t.arena.alloc([]const u32, 1);
-                reps[0] = &.{};
-                t.reps.items[t.over_layout] = reps;
+                t.reps.items[t.over_layout] = .{ .at = try t.arena.dupe(u32, &.{none}) };
             }
             id = t.over_layout;
             try t.over.append(t.gpa, place);
         } else if (b.out.items.len != 0) {
             id = try t.addLayout(b.out.items);
-            const reps = try t.arena.alloc([]const u32, b.out.items.len);
-            for (reps, b.rep_at.items) |*r, at| r.* = try t.arena.dupe(u32, b.rep_steps.items[at[0]..][0..at[1]]);
-            t.reps.items[id] = reps;
+            t.reps.items[id] = .{ .nodes = try t.arena.dupe([2]u32, b.rep_nodes.items), .at = try t.arena.dupe(u32, b.rep_at.items) };
             t.layout_place.items[id] = pi;
         }
         t.layout_of.items[pi] = id;
@@ -656,8 +742,7 @@ pub const Table = struct {
         slot.* = .{ t.build_gen, @intCast(b.out.items.len) };
         t.units +|= scanUnits(b.steps.items.len);
         try b.out.append(t.gpa, .{ .loc = loc, .kind = kind, .single = !t.loc_summary.items[loc] });
-        try b.rep_at.append(t.gpa, .{ @intCast(b.rep_steps.items.len), @intCast(b.steps.items.len) });
-        try b.rep_steps.appendSlice(t.gpa, b.steps.items);
+        try b.rep_at.append(t.gpa, try b.pathNode(t.gpa));
     }
 
     /// The field slots of a record at `place`, at `loc` (kernel §11): one
@@ -673,9 +758,9 @@ pub const Table = struct {
         t.units +|= st.steps.len * lookup_units;
         for (st.steps) |s| {
             if (s.kind != .field) continue;
-            try b.steps.append(t.gpa, slotRepWord(s.payload));
+            try b.push(t.gpa, slotRepWord(s.payload));
             try t.addEntry(b, try t.extend(loc, slotLabel(s.payload, cyc)), .field);
-            _ = b.steps.pop();
+            b.pop();
         }
     }
 
@@ -701,9 +786,9 @@ pub const Table = struct {
         t.units +|= st.steps.len * lookup_units;
         for (st.steps, st.children) |s, c| {
             if (s.kind == .level) continue;
-            try b.steps.append(t.gpa, s.word());
+            try b.push(t.gpa, s.word());
             try t.visit(b, c, try t.extend(loc, t.stepLabel(place, s, false)));
-            _ = b.steps.pop();
+            b.pop();
         }
     }
 
@@ -719,7 +804,7 @@ pub const Table = struct {
         t.units +|= st.steps.len * (lookup_units + scanUnits(b.on_path.items.len - base));
         for (st.steps, st.children) |s, c| {
             if (s.kind == .level) continue;
-            try b.steps.append(t.gpa, s.word());
+            try b.push(t.gpa, s.word());
             if (t.places.sameComponent(place, c)) {
                 if (std.mem.indexOfScalar(u32, b.on_path.items[base..], c.int()) != null) {
                     // The path comes back: everything from here is the deep level.
@@ -730,7 +815,7 @@ pub const Table = struct {
                     _ = b.on_path.pop();
                 }
             } else try t.visit(b, c, try t.extend(loc, t.stepLabel(place, s, false)));
-            _ = b.steps.pop();
+            b.pop();
         }
     }
 
@@ -759,11 +844,11 @@ pub const Table = struct {
         t.units +|= st.steps.len * lookup_units;
         for (st.steps, st.children) |s, c| {
             if (s.kind == .level) continue;
-            try b.steps.append(t.gpa, s.word());
+            try b.push(t.gpa, s.word());
             if (t.places.sameComponent(m, c)) {
                 try t.deepMember(b, c, entry, mbase);
             } else try t.visit(b, c, try t.extend(entry, t.stepLabel(m, s, true)));
-            _ = b.steps.pop();
+            b.pop();
         }
     }
 
@@ -848,7 +933,7 @@ pub const Table = struct {
         for (0..cn) |j| {
             steps.clearRetainingCapacity();
             try steps.append(t.gpa, s.word());
-            try steps.appendSlice(t.gpa, t.reps.items[cl][j]);
+            try t.repSteps(cl, j, &steps);
             const ploc = (try t.abstractPath(place, steps.items)) orelse {
                 up[j] = none;
                 continue;
@@ -1089,9 +1174,30 @@ pub const Table = struct {
             return m;
         }
         const row: Label = .{ .kind = .row, .payload = 0, .cyc = false, .head = 0 };
+        // The climb from each location above an entry of no deep level,
+        // once for each such location (`coverAbove`).
+        try t.climb_marks.begin(t.gpa, t.loc_parent.items.len);
+        var path: std.ArrayList(u32) = .empty;
+        defer path.deinit(t.gpa);
         for (m, oe) |*x, e| {
             x.* = none;
             var a = e.loc;
+            t.units +|= 1;
+            if (t.deepEntry(e.loc) == none) {
+                const i = t.indexOf(sig, a);
+                if (i != none) {
+                    x.* = i;
+                } else if (a != 0) {
+                    x.* = try t.coverAbove(sig, t.loc_parent.items[a], row, &path);
+                }
+                if (x.* == none and se.len != 0) x.* = all;
+                // Safe builds: the climb from the entry itself answers the same.
+                if (std.debug.runtime_safety and oe.len <= 64) {
+                    const plain = t.coverClimb(sig, e.loc, row);
+                    std.debug.assert(x.* == if (plain == none and se.len != 0) all else plain);
+                }
+                continue;
+            }
             // A location of a deep level names one cell of each member of the
             // caller's cycle. Its label path in the signature names the
             // signature's cycle, which can be smaller: a type argument that
@@ -1099,8 +1205,6 @@ pub const Table = struct {
             // `List (Tree2 T)`) puts places of the caller's cycle under a
             // wide entry of the signature. Then one label path names two sets
             // of cells, and no entry covers it (research report 125 §6).
-            // The climb to the root that `deepEntry` takes.
-            t.units +|= scanUnits(t.loc_depth.items[e.loc]);
             const deep = t.deepEntry(e.loc);
             const wider = deep != none and t.cycleWider(sig, deep);
             // Every match the walk can take — the location itself, a wide
@@ -1149,5 +1253,62 @@ pub const Table = struct {
         }
         try t.covers.put(t.gpa, key, m);
         return m;
+    }
+
+    /// `cover`'s climb for an entry of no deep level, location by location
+    /// from the entry's own: what `coverAbove` answers, which safe builds
+    /// check it against. It counts no work.
+    fn coverClimb(t: *const Table, sig: u32, loc: u32, row: Label) u32 {
+        const se = t.layoutEntries(sig);
+        var a = loc;
+        while (true) {
+            const i = t.indexOf(sig, a);
+            if (i != none and (a == loc or se[i].kind.wide())) return i;
+            if (a == 0) return none;
+            a = t.loc_parent.items[a];
+            if (t.find(a, row.word())) |r| {
+                const ri = t.indexOf(sig, r);
+                if (ri != none) return ri;
+            }
+        }
+    }
+
+    /// `cover`'s climb for an entry of no deep level, from `from`, the
+    /// location above it: the first location on the way to the root whose
+    /// row is an entry of `sig`, or that is a wide entry of `sig`. Each
+    /// location climbed is kept with its answer in `climb_marks`, so a layout
+    /// climbs each location above its entries once, and not once for each
+    /// entry below it: a cell nested `n` deep climbed about n²/2 locations
+    /// for each of its `n` layouts (#2986). Each location read is a unit.
+    fn coverAbove(t: *Table, sig: u32, from: u32, row: Label, path: *std.ArrayList(u32)) Allocator.Error!u32 {
+        const se = t.layoutEntries(sig);
+        path.clearRetainingCapacity();
+        var a = from;
+        var got: u32 = none;
+        while (true) {
+            t.units +|= 1;
+            if (t.climb_marks.get(a)) |g| {
+                got = g;
+                break;
+            }
+            try path.append(t.gpa, a);
+            // A field that the signature's record does not name is in its row.
+            if (t.find(a, row.word())) |r| {
+                const ri = t.indexOf(sig, r);
+                if (ri != none) {
+                    got = ri;
+                    break;
+                }
+            }
+            const i = t.indexOf(sig, a);
+            if (i != none and se[i].kind.wide()) {
+                got = i;
+                break;
+            }
+            if (a == 0) break;
+            a = t.loc_parent.items[a];
+        }
+        for (path.items) |q| t.climb_marks.put(q, got);
+        return got;
     }
 };

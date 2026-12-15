@@ -1,0 +1,16 @@
+-- An `update` of another module (browser-inline.md §8.4, amended 2026-12-11, *An `update` of
+-- another module*): each key's handler calls `Game.update` with the message the key takes or
+-- its fields make again, `Press (Just Left)`, `Scaled 3 Up`, and the write set of the key
+-- names what the page writes. Bike Wars' `main` is this shape, its `update` `Game.update`.
+-- The transcript is `browser-tea`'s but for form: a text and its holes are one text node.
+import Game exposing (init, update)
+import Html exposing (Html)
+import Tea
+
+
+view : Game.Model → Html Game.Msg
+view model = <div class="game">{Game.view model}</div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = init, update = update, view = view }

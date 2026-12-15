@@ -1,0 +1,35 @@
+-- A markup `let` read through a branch that is an argument (browser-inline.md §8.2, amended
+-- 2026-12-11, *the review of this slice*): `count` is followed up through the `if`'s arms to the
+-- call of `frame`, an argument, so it is a markup value, shown by the hole and by `frame`'s hole.
+-- It was a name, and the read was refused. The transcript is `browser-tea`'s.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+frame : Html Msg → Html Msg
+frame child = <section>{child}</section>
+
+
+view : Int → Html Msg
+view n =
+    count = <p>{n}</p>
+
+    <main>
+        {count}
+        {frame
+            (if n > 2 then
+                count
+             else
+                count
+            )
+        }
+        <button onClick={Inc}>inc</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = λInc n → n + 1, view = view }

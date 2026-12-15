@@ -1,0 +1,46 @@
+-- The Elm Architecture in a page on `browser-inline`: two instances of one
+-- component nested with `Html.map`. Each sends its own `Counter.Msg`, the
+-- map wraps it in the page's `Msg`, and `update` hands it back to the
+-- instance it came from; the other instance does not change. `Debug.log`
+-- in the view counts the passes that read the total: writes are
+-- synchronous and there is no render loop (plans/direct-rewrite.md §9 D3),
+-- so each message is one pass, five messages in one task are five, and the
+-- page needs no `flush`. `browser/tea/Counters` on `browser-inline`
+-- (plans/966-port.md §4, slice C3), its `flush` step a click.
+import Browser
+import Counter
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Left Counter.Msg
+    | Right Counter.Msg
+
+
+type alias Model =
+    left : Int
+    right : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Left m →
+            { model | left = Counter.update m model.left }
+
+        Right m →
+            { model | right = Counter.update m model.right }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p>total {Debug.log "view" (model.left + model.right)}</p>
+        {Html.map (Counter.view "left" model.left) Left}
+        {Html.map (Counter.view "right" model.right) Right}
+    </main>
+
+
+main : Browser.Program
+main = Tea.sandbox { init = λ⊤ → { left = 0, right = 0 }, update = update, view = view }

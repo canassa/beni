@@ -1,0 +1,2 @@
+# The closure reads the field `kept` that the update writes: in place it would push onto the new `Ref`, where the copying program pushes onto the old one. The run reads the written slot `kept=`, so the update is refused (ownership-v3-kernel.md §6 rule 3, *A later read of a closure is a read through its runs*; §5 test 4).
+28:12 record_still_used update

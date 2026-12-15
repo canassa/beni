@@ -1,0 +1,1 @@
+A callee renews a cell, then runs a closure that captured the same handle and stores the contents in another cell, and a command's work writes the contents in place but reads only the renewed cell and the written list: the page is accepted under v3 and written in place (ownership-v3-kernel.md §13 item 11, amended 2026-12-14; #3001). Its live twin is CellClosureReadsRenewedLive.

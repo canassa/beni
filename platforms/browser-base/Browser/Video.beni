@@ -53,8 +53,8 @@ pub type alias FrameOptions =
     displaySize : Maybe { width : Int, height : Int }
 
 
-pub frameOptions : FrameOptions
-frameOptions =
+pub frameOptions : ⊤ → FrameOptions
+frameOptions ⊤ =
     { timestamp = Nothing
     , duration = Nothing
     , alpha = Keep

@@ -1,0 +1,40 @@
+-- On the reference platform (browser-reference.md §9, §4 *Events*): a view
+-- event's message is read when the event comes (browser-direct.md §15 Q1,
+-- decided in §16). A click on the button runs its handler, whose dispatch
+-- builds the view again, and then bubbles through the old nodes to the
+-- section, whose handler is looked up by its path in the view shown now:
+-- `Saw model.n` carries the model the button's message made.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+    | Saw Int
+
+
+type alias Model =
+    n : Int
+    seen : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | n = model.n + 1 }
+
+        Saw k →
+            { model | seen = [ …model.seen, k ] }
+
+
+view : Model → Html Msg
+view model =
+    <section onClick={Saw model.n}>
+        <button id="inc" onClick={Inc}>inc</button>
+        <p id="seen">{String.join (List.map model.seen String.fromInt) ","}</p>
+    </section>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, seen = [] }, update = update, view = view }

@@ -1,0 +1,38 @@
+-- `Html.map` in the markup of a helper that is the whole body of `view`
+-- (#2869): the helper is the `view`'s markup, and the mapped markup in it a
+-- value hole whose messages go through the map (browser-inline.md §8.2,
+-- amended 2026-12-10).
+
+import Html exposing (Html)
+import Tea
+
+
+type Inner
+    = Hit Int
+
+
+type Msg
+    = Wrapped Inner
+
+
+type alias Model =
+    hits : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Wrapped (Hit n) →
+            { model | hits = model.hits + n }
+
+
+box : Model → Html Msg
+box model = <div>{Html.map (<b id="b" onClick={Hit 1}>{model.hits}</b>) Wrapped}</div>
+
+
+view : Model → Html Msg
+view model = box model
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { hits = 0 }, update = update, view = view }

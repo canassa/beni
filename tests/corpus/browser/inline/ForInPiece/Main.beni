@@ -1,0 +1,16 @@
+-- A `For` in another module's markup, once a limit of the compiler
+-- (`build/bad/inline/ForInPiece/`): the root is a component, and its rows
+-- are written by its block's `set` (browser-inline.md §8.4, amended
+-- 2026-12-10, A3).
+import Browser
+import Html exposing (Html)
+import Rows
+import Tea
+
+
+view : List String → Html ⊤
+view items = <main>{Rows.view items}</main>
+
+
+main : Browser.Program
+main = Tea.sandbox { init = λ⊤ → [ "a" ], update = λ_ m → m, view = view }

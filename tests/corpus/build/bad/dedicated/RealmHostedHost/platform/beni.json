@@ -1,7 +1,7 @@
 {
   "platform": true,
   "name": "worker-test",
-  "platforms": ["browser"],
+  "platforms": ["browser-base"],
   "reexports": ["Hosted"],
   "entryHost": "window",
   "program": "Page.Program",

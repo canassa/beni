@@ -1,0 +1,10 @@
+--! A test vocabulary that writes an attribute through a property of
+--! another name, as a vocabulary may: `content` is written to `innerHTML`.
+
+import Html exposing (Html)
+
+
+pub element "*"
+
+
+pub attribute "content" property "innerHTML" : String

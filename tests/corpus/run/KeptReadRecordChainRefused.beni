@@ -1,0 +1,65 @@
+-- A record of lists through value-giving `if`s whose arms copy one field
+-- into another and update the record, with calls that update a field on the
+-- way (blind round GL's form validator). A call keeps its read of the
+-- chained record for its later writes (`Frame.otherLeaves`), and a safe
+-- build reads it again and compares (`ownership-v3-kernel.md` §9). The
+-- re-read tagged no arm's context, so it merged two names of a cell that the
+-- kept read held in two contexts (§8, *A run keeps each name of a cell
+-- once*): every safe beni panicked here before the readings of a name were
+-- thinned too (#2972). Three updates are refused, as v3 refuses them on
+-- this head (each named in the `-refuses` file); the rest is accepted and
+-- prints what the copying program prints.
+import List
+import Node exposing (Program)
+import String
+
+
+type alias Model =
+    errors : List Int
+    warnings : List Int
+    seen : List Int
+    n : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+ok : Model, Int → Bool
+ok m i = List.length m.errors < i
+
+
+rule : Model, Int, Int → Model
+rule m i k =
+    if k > i then { m | errors = List.push m.errors i } else { m | seen = List.push m.seen i }
+
+
+rule2 : Model, Int → Model
+rule2 m i = { m | warnings = List.push m.warnings i, n = m.n + 1 }
+
+
+validate : Int → String
+validate k =
+    m0 = { errors = [], warnings = [ 0 ], seen = [ k ], n = 0 }
+    m1 = if Int.mod k 3 == 0 then { m0 | errors = List.push m0.errors 1 } else m0
+    m2 = if ok m1 2 then { m1 | warnings = List.copy m1.seen } else m1
+    m3 = rule m2 3 k
+    m4 = if Int.mod k 6 == 0 then { m3 | n = m3.n + 4 } else m3
+    m5 = if List.length m4.warnings > 1 then { m4 | errors = List.copy m4.warnings } else m4
+    m6 = if ok m5 6 then rule m5 6 k else rule2 m5 6
+    m7 = if k > 7 then m6 else { m6 | warnings = List.push m6.warnings 7, n = m6.n + 1 }
+    m8 = if Int.mod k 5 == 0 then m7 else { m7 | warnings = List.push m7.warnings 8, n = m7.n + 1 }
+    m9 =
+        if Int.mod k 6 == 0 then
+            if k > 27 then
+                { m8 | errors = List.push m8.errors 9 }
+            else
+                { m8 | seen = List.push m8.seen 9 }
+        else
+            m8
+    m10 = if List.length m9.warnings > 2 then { m9 | seen = List.push m9.seen 10 } else m9
+    "${ints m10.errors} ${ints m10.warnings} ${ints m10.seen} ${String.fromInt m10.n}"
+
+
+main : Program
+main = Node.printLines (List.map [ 0, 2, 5, 12, 30, 70 ] validate)

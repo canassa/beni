@@ -1,0 +1,59 @@
+-- The rows a write runs (browser-inline.md §9; language.md §11.9, §11.11),
+-- on `browser-inline`, where writes are synchronous and there is no render
+-- loop (plans/direct-rewrite.md §9 D3): each message is applied and written
+-- in its own dispatch, so five messages in one task log the view's hole
+-- five times, and the page needs no `flush`. `Debug.log` in the view logs
+-- each pass that computes `model.ticks`, and in the row, each row that
+-- runs. A row runs only when the write set names what it reads: its inputs
+-- are the fields it reads of what is outside it — `model.selected`, not
+-- `model` — so a message that changes only `ticks` runs none of the rows,
+-- and one that changes `selected` runs every row, each deciding its class.
+-- `browser/dom/RenderLoop` on `browser-inline` (plans/966-port.md §4, slice
+-- C3): its `Browser.program` written `Tea.sandbox`, its `flush` step a click.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Tick
+    | Select String
+
+
+type alias Model =
+    rows : List String
+    selected : String
+    ticks : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Tick →
+            { model | ticks = model.ticks + 1 }
+
+        Select name →
+            { model | selected = name }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="tick" onClick={Tick}>tick</button>
+        <button id="select" onClick={Select "b"}>select</button>
+        <p>{Debug.log "view" model.ticks}</p>
+        <ul>
+            <For each={model.rows}>
+                {λrow → <li class={[ ( "sel", Debug.log "row" row == model.selected ) ]}>{row}</li>}
+            </For>
+        </ul>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { rows = [ "a", "b", "c" ], selected = "", ticks = 0 }
+        , update = update
+        , view = view
+        }

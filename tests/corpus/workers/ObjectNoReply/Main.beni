@@ -48,7 +48,7 @@ type alias ScorerState =
 scorer : Worker.Definition
 scorer =
     Object.define "Scorer" scorerSchema (λ_ → { kept = Nothing })
-        { Object.none | received = scored }
+        { Object.none ⊤ | received = scored }
 
 
 scored : Object.Context ScorerMsg, ScorerState, ScorerMsg → ScorerState
@@ -90,7 +90,7 @@ scored ctx state msg =
 -- ---- The Lobby ----------------------------------------------------------------
 
 lobby : Worker.Definition
-lobby = Object.define "Lobby" Schema.string (λ_ → ⊤) { Object.none | request = lobbyRequest }
+lobby = Object.define "Lobby" Schema.string (λ_ → ⊤) { Object.none ⊤ | request = lobbyRequest }
 
 
 lobbyRequest : Object.Context String, ⊤, Request → ⊤ × Response

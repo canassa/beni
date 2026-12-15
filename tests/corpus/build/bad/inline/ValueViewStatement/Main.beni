@@ -1,0 +1,59 @@
+-- A statement in a `view` whose markup is computed when the page runs — a
+-- branch one of whose arms calls a helper whose body is an `if` — is a limit
+-- of the compiler, class 1, at the `view`: such a `view` has one entry, and
+-- the statements would be a second that binds its `let`s again
+-- (docs/design/browser-inline.md §8.2, amended 2026-12-11). The compiler
+-- crashed on it before (the review of slice A11).
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Tick
+    | Other
+
+
+type alias Model =
+    ticks : Int
+    other : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Tick →
+            { model | ticks = model.ticks + 1 }
+
+        Other →
+            { model | other = model.other + 1 }
+
+
+pick : String → Html Msg
+pick s =
+    if s == "many" then
+        <main>
+            <button id="tick" onClick={Tick}>tick</button>
+            <button id="other" onClick={Other}>other</button>
+            <p>{s}</p>
+        </main>
+    else
+        <main><p>{s}</p></main>
+
+
+view : Model → Html Msg
+view model =
+    label = if model.ticks > 1 then "many" else "few"
+    _ = Debug.log "seen" label
+
+    if model.ticks > 5 then
+        pick label
+    else
+        <main>
+            <button id="tick" onClick={Tick}>tick</button>
+            <button id="other" onClick={Other}>other</button>
+            <p id="few">{label}</p>
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { ticks = 0, other = 0 }, update = update, view = view }

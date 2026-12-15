@@ -1,0 +1,4 @@
+# The first instance: its `+1` and `-1`.
+click [data-role=inc]
+click [data-role=inc]
+click [data-role=dec]

@@ -1,0 +1,15 @@
+-- A `view` whose top is an SVG element other than `<svg>` is
+-- `markup_restructured` on `browser-inline` (browser-inline.md §8.2,
+-- amended 2026-12-10, *SVG and MathML*): the page's markup is parsed into
+-- the mount node, an HTML element, where the parser makes an HTML `<g>` of
+-- it, which draws nothing (11:11). An `<svg>` at the top draws.
+import Html exposing (Html)
+import Tea
+
+
+view : Int → Html Int
+view _ = <g><circle r="1" /></g>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = λ_ model → model, view = view }

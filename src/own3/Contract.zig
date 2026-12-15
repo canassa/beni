@@ -26,6 +26,9 @@ const Loc = @import("Loc.zig");
 
 pub const none = Loc.none;
 
+/// No constructor, or any (`Contract.arm_sel`, `arm_ans`).
+pub const arm_any: u16 = std.math.maxInt(u16);
+
 /// One source of a result location, or of what a body hands a function
 /// parameter. Every kind names cells (`ownership-v3-kernel.md` §4.2):
 ///
@@ -73,6 +76,20 @@ pub const Src = struct {
     /// reads it as a cell's row's: the part at that place, not every cell
     /// below the variable. False reads every cell below: the pessimistic side.
     same_place: bool = false,
+    /// A source of a renewal (`Contract.renew`, a path's) that the body held
+    /// in the cell at a switch point and not at a return point: another
+    /// fiber, a sink or a callback that holds the cell can read it there and
+    /// keep it (kernel §13 item 12, *What the body stored*, amended
+    /// 2026-12-14, #2992). Every reader of a renewal reads it as a source of
+    /// what the call stores, but a caller that follows the cell makes no
+    /// version of it: where the cell has no other holder nothing reads it
+    /// there, and where the cell is the caller's own parameter or capture
+    /// the caller holds it at that switch point too (`Frame.renewHandleOf`).
+    /// A parked source is never what the location holds after the call nor
+    /// its own old contents there (`Frame.selfRenew`, `Frame.parkedAtCall`),
+    /// and two sources are one only in every field, a held copy standing
+    /// for a parked one (`Frame.addSrc`; amended 2026-12-14, #2995).
+    parked: bool = false,
 
     pub const Kind = enum(u8) { outside, fresh, param, answer, twice, held, decoded };
     pub const outside: Src = .{ .kind = .outside };
@@ -89,22 +106,26 @@ pub const Src = struct {
     }
 
     pub fn key(s: Src) u64 {
-        return (@as(u64, @intFromBool(s.same_place)) << 48) | (@as(u64, s.p) << 40) | (@as(u64, @backingInt(s.kind)) << 32) | (@as(u64, s.a) << 16) | s.e;
+        return (@as(u64, @intFromBool(s.parked)) << 49) | (@as(u64, @intFromBool(s.same_place)) << 48) | (@as(u64, s.p) << 40) | (@as(u64, @backingInt(s.kind)) << 32) | (@as(u64, s.a) << 16) | s.e;
     }
     pub fn eql(x: Src, y: Src) bool {
         return x.key() == y.key();
     }
 };
 
+/// The flags of a location (`Contract.flags`). Eight bits were not enough
+/// once `flag_q` came (kernel §13 item 12, amended 2026-12-13, #2977).
+pub const Flags = u16;
+
 /// The body writes the location: the caller must hand it `own`.
-pub const flag_w: u8 = 1;
+pub const flag_w: Flags = 1;
 /// The body lets the location escape.
-pub const flag_e: u8 = 2;
+pub const flag_e: Flags = 2;
 /// The body reads the location, answers it or hands it on. A location with
 /// no flag is one that the body does not look at.
-pub const flag_r: u8 = 4;
+pub const flag_r: Flags = 4;
 /// The body hands the location to a function parameter that can write it.
-pub const flag_s: u8 = 8;
+pub const flag_s: Flags = 8;
 /// The body answers the location: its cells are in the result. Another
 /// operand of a call that writes is every location the callee reads or
 /// answers (kernel §5, test 2): an answered cell that the callee writes
@@ -113,7 +134,7 @@ pub const flag_s: u8 = 8;
 /// its cells where it reads them (`reads`). That holds of a record's field
 /// slot (kernel §11); every other location the body answers is read as well
 /// (`flag_r`), as v3 has judged lists from the start.
-pub const flag_a: u8 = 16;
+pub const flag_a: Flags = 16;
 /// On a cell's handle (kernel §13 item 12): the body holds a value taken out
 /// of the cell's contents across a call where another fiber can run (a read
 /// of it after such a call, an escape of it, or an answer of it that a later
@@ -121,19 +142,34 @@ pub const flag_a: u8 = 16;
 /// other fibers while it holds them. No read at the call: the caller marks
 /// its own holder of the handle, and a function that writes the contents in
 /// another fiber is refused where a holder of the cell has the mark.
-pub const flag_m: u8 = 32;
+pub const flag_m: Flags = 32;
 /// On a cell's handle (kernel §13 item 12, *What the body stored is in the
 /// cell while another fiber runs*): the body writes in place, at or after a
 /// call where another fiber can run, a value it stored in the cell before
 /// that call. No read at the call: a holder of the handle that another
 /// fiber can hold too refuses the call, and a holder that is itself a
 /// parameter or a capture says so in its own contract.
-pub const flag_p: u8 = 64;
+pub const flag_p: Flags = 64;
+/// The body lets the location escape before a write of it, on a run that
+/// makes both (kernel §6 rule 2, *A write before the escape*): a demand of
+/// the body met an escape of its cells that can be on its run, or the
+/// demand was refused. A location with `flag_w` and `flag_e` and no
+/// `flag_b` escapes only after each write of it, so the caller notes its
+/// escape after the call's writes. No read at the call.
+pub const flag_b: Flags = 128;
+/// The body writes the location in place and then reaches a call where
+/// another fiber can run, while a cell of its parameters or captures holds
+/// old contents under their old names (a value of the caller can be there,
+/// or the written one itself, #2989), and renews that cell after it (kernel §13 item
+/// 12, *A write the callee parks after*, #2977). No read at the call: the
+/// caller runs its writers and readers there, after the call's writes, on
+/// its cells as they were before the call (`Frame.parkedRuns`).
+pub const flag_q: Flags = 256;
 
 /// Whether the flags `x` of a location say the body reads it at the call:
 /// any flag but the answer's and the marks.
-pub fn reads(x: u8) bool {
-    return x & ~(flag_a | flag_m | flag_p) != 0;
+pub fn reads(x: Flags) bool {
+    return x & ~(flag_a | flag_m | flag_p | flag_b | flag_q) != 0;
 }
 
 /// What a body does with a function parameter: the use of that location
@@ -251,7 +287,7 @@ pub const Contract = struct {
     layouts: []const u32,
     /// Per parameter, where its entries start in `flags`; one more for the end.
     off: []const u32,
-    flags: []const u8,
+    flags: []const Flags,
     /// Per result entry.
     res: []const []const Src,
     /// Per parameter: its function contract. Each parameter of a function
@@ -375,6 +411,21 @@ pub const Contract = struct {
     /// (kernel §6 rule 14, *A schema value that decodes to new cells*): a
     /// top-level value's, read where it is named (`Frame.freshSchema`).
     fresh_schema: bool = false,
+    /// The body's arms (kernel §6 rule 7, *A callee's arms*): where the
+    /// body is a `case` on its parameter `arm_param` whose arms each match
+    /// one constructor or whatever an arm before did not, the contract of a
+    /// run through each arm (`Made.contract`; its other fields name no
+    /// code). Empty where the body has none, or where no arm says less than
+    /// the union and the arms answer no constructors that tell them apart.
+    arms: []const Made = &.{},
+    /// Per arm: the ordinal of the constructor its pattern matches, or
+    /// `arm_any` for an arm that matches whatever no arm before it did.
+    arm_sel: []const u16 = &.{},
+    /// Per arm: the ordinal of the constructor that every value it answers
+    /// is made with, or `arm_any` where no fact says.
+    arm_ans: []const u16 = &.{},
+    /// The parameter whose value the arms' `case` matches.
+    arm_param: u16 = arm_any,
 
     /// The functions the body answers at result entry `e` (`answers_at`), or null.
     pub fn answersAtEntry(c: *const Contract, e: usize) ?[]const Made {
@@ -446,6 +497,125 @@ pub const Made = struct {
     caps: []const u32,
 };
 
+/// Each list of known codes that contract `c` names at its own level:
+/// `answers`, each entry's `answers_at`, the `Fn.hands` of each `fns`
+/// and `held`, and the contracts of its `arms`. It is the one list of the places where a contract holds
+/// another (kernel §7): the export and the import of layouts
+/// (`eachLayout`), the cache block's index checks (`Block.valid`) and
+/// `Enforce.madeFits` reach the nested contracts through it, so a place
+/// added here is walked by each. Before, each kept its own list, and the
+/// import's had no `Fn.hands` (#2920).
+pub const Nested = struct {
+    c: *const Contract,
+    stage: u8 = 0,
+    i: usize = 0,
+    j: usize = 0,
+
+    pub fn next(it: *Nested) ?[]const Made {
+        while (true) switch (it.stage) {
+            0 => {
+                it.stage = 1;
+                if (it.c.answers) |xs| return xs;
+            },
+            1 => {
+                while (it.i < it.c.answers_at.len) {
+                    const x = it.c.answers_at[it.i];
+                    it.i += 1;
+                    if (x) |xs| return xs;
+                }
+                it.stage = 2;
+                it.i = 0;
+            },
+            2, 3 => {
+                const fs = if (it.stage == 2) it.c.fns else it.c.held;
+                while (it.i < fs.len) {
+                    if (fs[it.i]) |g| while (it.j < g.hands.len) {
+                        const x = g.hands[it.j];
+                        it.j += 1;
+                        if (x) |xs| return xs;
+                    };
+                    it.i += 1;
+                    it.j = 0;
+                }
+                it.stage += 1;
+                it.i = 0;
+                it.j = 0;
+            },
+            4 => {
+                it.stage = 5;
+                if (it.c.arms.len != 0) return it.c.arms;
+            },
+            else => return null,
+        };
+    }
+};
+
+pub fn nested(c: *const Contract) Nested {
+    return .{ .c = c };
+}
+
+/// The type below the slices, optionals and pointers of `T`.
+fn Base(comptime T: type) type {
+    return switch (@typeInfo(T)) {
+        .optional => |o| Base(o.child),
+        .pointer => |p| Base(p.child),
+        else => T,
+    };
+}
+
+/// The fields of `T` that hold a contract, a function contract or a known
+/// code are exactly `names`.
+fn nestingFields(comptime T: type, comptime names: []const []const u8) void {
+    var got: []const []const u8 = &.{};
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types) |name, F| {
+        const B = Base(F);
+        if (B == Contract or B == Fn or B == Made) got = got ++ &[_][]const u8{name};
+    }
+    const text = "own3/Contract.zig: a field of " ++ @typeName(T) ++ " that holds another contract changed. Walk it in `Nested` and `eachLayout`, then correct this list (kernel §7, *A contract crosses a module whole*).";
+    if (got.len != names.len) @compileError(text);
+    for (got, names) |g, n| if (!std.mem.eql(u8, g, n)) @compileError(text);
+}
+
+/// The fields of `T` that are lists of numbers (`[]const u32`) are exactly
+/// `names`: a layout number is one of them, and a new one is a choice of
+/// whether `eachLayout` converts it.
+fn numberFields(comptime T: type, comptime names: []const []const u8) void {
+    var got: []const []const u8 = &.{};
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types) |name, F| {
+        if (F == []const u32) got = got ++ &[_][]const u8{name};
+    }
+    const text = "own3/Contract.zig: a list of numbers of " ++ @typeName(T) ++ " changed. If it holds layout numbers, `eachLayout` converts it; then correct this list (kernel §7, *A contract crosses a module whole*).";
+    if (got.len != names.len) @compileError(text);
+    for (got, names) |g, n| if (!std.mem.eql(u8, g, n)) @compileError(text);
+}
+
+comptime {
+    // `Nested` and `eachLayout` walk these; `eachLayout` converts the
+    // `layouts` of `Contract` and `Fn`, and no other list of numbers.
+    nestingFields(Contract, &.{ "fns", "held", "answers", "answers_at", "arms" });
+    nestingFields(Fn, &.{"hands"});
+    nestingFields(Made, &.{"contract"});
+    nestingFields(Path, &.{});
+    numberFields(Contract, &.{ "layouts", "off" });
+    numberFields(Fn, &.{ "layouts", "off" });
+    numberFields(Made, &.{"caps"});
+    numberFields(Path, &.{});
+}
+
+/// Every slice of layout numbers that contract `c` holds, at every depth:
+/// its own, those of each `Fn` of `fns` and `held`, and those of each
+/// contract that `nested` names, each handed once to `ctx.layouts`. A
+/// layout number is of the module that made the contract (`Loc.Table`), so
+/// whatever moves a contract to another module's table walks this.
+pub fn eachLayout(c: *const Contract, ctx: anytype) Allocator.Error!void {
+    try ctx.layouts(c.layouts);
+    for ([_][]const ?*const Fn{ c.fns, c.held }) |fs| for (fs) |fo| if (fo) |g| try ctx.layouts(g.layouts);
+    var it = nested(c);
+    while (it.next()) |xs| for (xs) |x| try eachLayout(x.contract, ctx);
+}
+
 fn madeEql(ao: ?[]const Made, bo: ?[]const Made) bool {
     const a = ao orelse return bo == null;
     const b = bo orelse return false;
@@ -472,7 +642,8 @@ fn joinMade(arena: Allocator, ao: ?[]const Made, bo: ?[]const Made) Allocator.Er
         if (at) |i| {
             const x = out.items[i];
             if (x.own_params != y.own_params or !std.mem.eql(u32, x.caps, y.caps) or x.contract.arity != y.contract.arity) return null;
-            out.items[i].contract = try join(arena, x.contract, y.contract);
+            // Other layouts at one arity: no join, and no fact (#2979).
+            out.items[i].contract = (try join(arena, x.contract, y.contract)) orelse return null;
         } else try out.append(arena, y);
     }
     return out.items;
@@ -644,7 +815,7 @@ fn joinDup(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.E
 
 pub fn eql(a: *const Contract, b: *const Contract) bool {
     if (a.arity != b.arity or a.entry != b.entry or a.taken != b.taken or a.nonlinear != b.nonlinear or !std.mem.eql(bool, a.dup_at, b.dup_at) or a.old_result != b.old_result or a.record_copy != b.record_copy or a.casts != b.casts or a.exact != b.exact or a.switches != b.switches or a.runs_on != b.runs_on or a.hosts != b.hosts or a.hosts_forked != b.hosts_forked or a.cell_row != b.cell_row or a.renew_shared != b.renew_shared) return false;
-    if (!std.mem.eql(u32, a.layouts, b.layouts) or !std.mem.eql(u8, a.flags, b.flags)) return false;
+    if (!std.mem.eql(u32, a.layouts, b.layouts) or !std.mem.eql(Flags, a.flags, b.flags)) return false;
     if (a.res.len != b.res.len) return false;
     for (a.res, b.res) |s, t| if (!srcsEql(s, t)) return false;
     for (a.fns, b.fns) |f, g| if (!fnEql(f, g)) return false;
@@ -662,6 +833,8 @@ pub fn eql(a: *const Contract, b: *const Contract) bool {
     if (a.fresh_schema != b.fresh_schema) return false;
     if (a.answers_at.len != b.answers_at.len) return false;
     for (a.answers_at, b.answers_at) |x, y| if (!madeEql(x, y)) return false;
+    if (a.arm_param != b.arm_param or !std.mem.eql(u16, a.arm_sel, b.arm_sel) or !std.mem.eql(u16, a.arm_ans, b.arm_ans)) return false;
+    if (!madeEql(a.arms, b.arms)) return false;
     return true;
 }
 
@@ -670,38 +843,22 @@ pub fn fnKnownAt(c: *const Contract, e: usize) bool {
     return e < c.fn_known.len and c.fn_known[e];
 }
 
-fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*const Fn {
+/// `joinFn`'s answer where two readings of one function parameter's type
+/// have other arities or layouts: no join keeps the facts of both.
+const JoinError = Allocator.Error || error{Mismatch};
+
+fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) JoinError!?*const Fn {
     const x = a orelse return b;
     const y = b orelse return a;
-    if (x.arity != y.arity or !std.mem.eql(u32, x.layouts, y.layouts)) {
-        // Two readings of one type do not agree: nothing is known, and every
-        // fact takes its pessimistic side, of either. Before, `x`'s were
-        // kept but for some, so `y`'s `defect`, `ans_escapes`, `rewrites`
-        // and `called` were lost, and `x`'s `once` and `free` stayed.
-        const out = try arena.create(Fn);
-        out.* = x.*;
-        const free = try arena.alloc(bool, x.free.len);
-        @memset(free, false);
-        out.free = free;
-        out.called = true;
-        out.lost = true;
-        out.ans_escapes = true;
-        out.ans_escapes_at = &.{};
-        out.rewrites = true;
-        out.once = false;
-        out.single = false;
-        out.defect = true;
-        out.runs_on = true;
-        out.forks = false;
-        out.starts = false;
-        out.kept_out = true;
-        out.after_call = true;
-        out.ans_own = true;
-        out.receiver = true;
-        out.before = 0;
-        out.hands = &.{};
-        return out;
-    }
+    // Two readings of one type do not agree: a supply names the locations
+    // of one reading, which the other's indices do not name, so no union of
+    // the two keeps both (`escapeSupplies` and `applyMarks` read it). The
+    // join gives the walk up, loudly, as `join` does where the contracts'
+    // own layouts differ (#2979, #2991). Before, every other fact took its
+    // pessimistic side and `supply` was `x`'s alone, so a source of `y`'s
+    // was a cell that did not escape or a handle that was not marked. No
+    // program is known to reach it.
+    if (x.arity != y.arity or !std.mem.eql(u32, x.layouts, y.layouts)) return error.Mismatch;
     const supply = try arena.alloc([]const Src, x.supply.len);
     const free = try arena.alloc(bool, x.free.len);
     for (supply, x.supply, y.supply) |*s, p, q| s.* = try union2(arena, p, q);
@@ -719,32 +876,39 @@ fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) Allocator.Error!?*cons
 }
 
 /// The join of two contracts of one signature: every flag and every source of both.
-pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.Error!*const Contract {
+/// Null where the two have one arity and other layouts, or read one function
+/// parameter, or one function held below a parameter, at two (`joinFn`,
+/// #2991): no join keeps the
+/// facts of both, and the caller gives the walk up, loudly, in every build
+/// (`Frame.solveCodes`, `Check.solveGroup`).
+pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.Error!?*const Contract {
     // Two contracts of one code have one set of layouts for one arity. A
     // local function's arity is its parameters and its captures, and a walk
     // can find a capture an earlier one did not (its bottom contract has
     // none; a function called before its binding): a contract of another
     // arity is of no use to the rounds, which walk again to a fixed point at
     // the new one. A join of two contracts of one arity and other layouts
-    // would drop facts the rounds need (research report 148, kernel §9).
+    // would drop facts the rounds need (research report 148, kernel §9). No
+    // program is known to reach it, and nothing rules it out by
+    // construction: a local function's captures are listed in the order its
+    // walk meets them. So it answers no contract, and the caller gives the
+    // walk up (#2979). Before, a safe build panicked where the first had a
+    // flag or a source (and dropped its other facts, a renewal, a function
+    // parameter's supply, `switches`, silently), and every other build
+    // answered the second and dropped the first's facts, `flag_q` among them.
     if (a.arity != b.arity) return b;
-    if (!std.mem.eql(u32, a.layouts, b.layouts)) {
-        if (std.debug.runtime_safety) {
-            for (a.flags) |x| if (x != 0) std.debug.panic("own3: a join of two contracts of one arity and other layouts drops a flag", .{});
-            for (a.res) |r| if (r.len != 0) std.debug.panic("own3: a join of two contracts of one arity and other layouts drops a source", .{});
-        }
-        return b;
-    }
-    const flags = try arena.alloc(u8, a.flags.len);
+    if (!std.mem.eql(u32, a.layouts, b.layouts)) return null;
+    const flags = try arena.alloc(Flags, a.flags.len);
     for (flags, a.flags, b.flags) |*f, x, y| f.* = x | y;
     const res = try arena.alloc([]const Src, a.res.len);
     for (res, a.res, b.res) |*r, x, y| r.* = try union2(arena, x, y);
     const fns = try arena.alloc(?*const Fn, a.fns.len);
-    for (fns, a.fns, b.fns) |*f, x, y| f.* = try joinFn(arena, x, y);
+    // A function parameter read at two layouts: no join, as above (#2991).
+    for (fns, a.fns, b.fns) |*f, x, y| f.* = joinFn(arena, x, y) catch |e| return if (e == error.Mismatch) null else error.OutOfMemory;
     var held: []const ?*const Fn = &.{};
     if (a.hasHeld() or b.hasHeld()) {
         const hs = try arena.alloc(?*const Fn, a.flags.len);
-        for (hs, 0..) |*h, i| h.* = try joinFn(arena, a.heldAt(i), b.heldAt(i));
+        for (hs, 0..) |*h, i| h.* = joinFn(arena, a.heldAt(i), b.heldAt(i)) catch |e| return if (e == error.Mismatch) null else error.OutOfMemory;
         held = hs;
     }
     // A location that one contract renews and the other leaves as it was
@@ -872,18 +1036,21 @@ fn dupContract(a: Allocator, c: *const Contract) Allocator.Error!*Contract {
         o.* = ys;
     }
     const out = try a.create(Contract);
-    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(u8, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema };
+    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(Flags, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema, .arms = try dupMades(a, c.arms), .arm_sel = try a.dupe(u16, c.arm_sel), .arm_ans = try a.dupe(u16, c.arm_ans), .arm_param = c.arm_param };
     return out;
 }
 
-/// Every layout `c` names, those of the contracts it answers among them.
+/// Every layout `c` names, at every depth (`eachLayout`).
 fn exportLayouts(p: *Published, loc: *const Loc.Table, gpa: Allocator, c: *const Contract) Allocator.Error!void {
-    for (c.layouts) |l| try exportLayout(p, loc, gpa, l);
-    for (c.fns) |f| if (f) |g| for (g.layouts) |l| try exportLayout(p, loc, gpa, l);
-    for (c.held) |f| if (f) |g| for (g.layouts) |l| try exportLayout(p, loc, gpa, l);
-    for ([_][]const ?*const Fn{ c.fns, c.held }) |fs| for (fs) |fo| if (fo) |g| for (g.hands) |xo| if (xo) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
-    if (c.answers) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
-    for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| try exportLayouts(p, loc, gpa, x.contract);
+    const Ex = struct {
+        p: *Published,
+        loc: *const Loc.Table,
+        gpa: Allocator,
+        fn layouts(e: @This(), ls: []const u32) Allocator.Error!void {
+            for (ls) |l| try exportLayout(e.p, e.loc, e.gpa, l);
+        }
+    };
+    try eachLayout(c, Ex{ .p = p, .loc = loc, .gpa = gpa });
 }
 
 /// What code that a walk does not follow can do with what it is handed: a
@@ -977,6 +1144,10 @@ pub const Reader = struct {
     layouts: []u32,
     contracts: []?*const Contract,
     tried: []bool,
+    /// Safe builds: each layout of this module's table that `layout` gave,
+    /// which `importLayouts` checks the imported contracts against.
+    made: std.DynamicBitSetUnmanaged = .{},
+    arena: Allocator,
 
     pub fn init(arena: Allocator, from: *const Published) Allocator.Error!Reader {
         const layouts = try arena.alloc(u32, from.layouts.len);
@@ -985,7 +1156,7 @@ pub const Reader = struct {
         @memset(contracts, null);
         const tried = try arena.alloc(bool, from.contracts.len);
         @memset(tried, false);
-        return .{ .from = from, .layouts = layouts, .contracts = contracts, .tried = tried };
+        return .{ .from = from, .layouts = layouts, .contracts = contracts, .tried = tried, .arena = arena };
     }
 
     fn layout(r: *Reader, gpa: Allocator, loc: *Loc.Table, id: u32) Allocator.Error!u32 {
@@ -1015,6 +1186,10 @@ pub const Reader = struct {
         }
         const got = if (out.items.len == 0) loc.empty_layout else try loc.addLayout(out.items);
         r.layouts[id] = got;
+        if (std.debug.runtime_safety) {
+            if (got >= r.made.bit_length) try r.made.resize(r.arena, @max(got + 1, 2 * r.made.bit_length), false);
+            r.made.set(got);
+        }
         return got;
     }
 
@@ -1030,19 +1205,92 @@ pub const Reader = struct {
         return c;
     }
 
-    /// `c`'s layouts, and those of the contracts it answers, in this module's table.
+    /// Every layout of `c`, at every depth (`eachLayout`), in this module's
+    /// table. `c` is the reader's own copy (`dupContract`), a tree, so each
+    /// slice is converted once. A safe build checks that each layout the
+    /// contract then names is one this reader gave (`made`): a number that no
+    /// walk converted is caught unless it happens to equal one of those.
+    /// Before, the layouts of `Fn.hands` kept the exporter's numbers, which
+    /// indexed this module's table (#2920).
     fn importLayouts(r: *Reader, gpa: Allocator, loc: *Loc.Table, c: *const Contract) Allocator.Error!void {
-        const ls = @constCast(c.layouts);
-        for (ls) |*l| l.* = try r.layout(gpa, loc, l.*);
-        for (c.fns) |f| if (f) |g| {
-            const gl = @constCast(g.layouts);
-            for (gl) |*l| l.* = try r.layout(gpa, loc, l.*);
+        const Im = struct {
+            r: *Reader,
+            gpa: Allocator,
+            loc: *Loc.Table,
+            fn layouts(e: @This(), ls: []const u32) Allocator.Error!void {
+                for (@constCast(ls)) |*l| l.* = try e.r.layout(e.gpa, e.loc, l.*);
+            }
         };
-        for (c.held) |f| if (f) |g| {
-            const gl = @constCast(g.layouts);
-            for (gl) |*l| l.* = try r.layout(gpa, loc, l.*);
-        };
-        if (c.answers) |xs| for (xs) |x| try r.importLayouts(gpa, loc, x.contract);
-        for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| try r.importLayouts(gpa, loc, x.contract);
+        try eachLayout(c, Im{ .r = r, .gpa = gpa, .loc = loc });
+        if (std.debug.runtime_safety) {
+            const Ck = struct {
+                made: *const std.DynamicBitSetUnmanaged,
+                fn layouts(e: @This(), ls: []const u32) Allocator.Error!void {
+                    for (ls) |l| if (l >= e.made.bit_length or !e.made.isSet(l))
+                        std.debug.panic("own3: an imported contract names layout {d}, which its reader did not make", .{l});
+                }
+            };
+            try eachLayout(c, Ck{ .made = &r.made });
+        }
     }
 };
+
+// #2979: two contracts of one arity and other layouts have no join, in every
+// build; the first one's flag (`flag_q` here) is never dropped for the
+// second. No program is known to reach the case, so this test calls the
+// join itself.
+test "a join of two contracts of one arity and other layouts answers no contract" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const off = [_]u32{ 0, 1 };
+    const flags_a = [_]Flags{flag_q};
+    const flags_b = [_]Flags{0};
+    const fns = [_]?*const Fn{null};
+    const a: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags_a, .res = &.{}, .fns = &fns };
+    const b: Contract = .{ .arity = 1, .layouts = &.{ 2, 0 }, .off = &off, .flags = &flags_b, .res = &.{}, .fns = &fns };
+    try std.testing.expect((try join(arena, &a, &b)) == null);
+    // One set of layouts: the join keeps the first one's flag.
+    const c: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags_b, .res = &.{}, .fns = &fns };
+    const j = (try join(arena, &a, &c)).?;
+    try std.testing.expect(j.flags[0] & flag_q != 0);
+    // Another arity: the second, and the rounds walk again at it.
+    const d: Contract = .{ .arity = 0, .layouts = &.{0}, .off = &.{0}, .flags = &.{}, .res = &.{}, .fns = &.{} };
+    try std.testing.expect((try join(arena, &a, &d)).? == &d);
+}
+
+// #2991: one function parameter read at two layouts has no join either: a
+// supply names the locations of one reading, so the join answers no contract
+// and the walk gives up, never one side's supply alone. No program is known
+// to reach the case, so this test calls the join itself.
+test "a join of two contracts whose function parameter has other layouts answers no contract" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const off = [_]u32{ 0, 1 };
+    const flags = [_]Flags{0};
+    const fn_off = [_]u32{ 0, 1 };
+    const supply_x = [_][]const Src{&.{.{ .kind = .param, .a = 0 }}};
+    const supply_y = [_][]const Src{&.{Src.outside}};
+    const free = [_]bool{false};
+    const fx: Fn = .{ .arity = 1, .layouts = &.{ 3, 0 }, .off = &fn_off, .supply = &supply_x, .free = &free };
+    const fy: Fn = .{ .arity = 1, .layouts = &.{ 4, 0 }, .off = &fn_off, .supply = &supply_y, .free = &free };
+    const fns_x = [_]?*const Fn{&fx};
+    const fns_y = [_]?*const Fn{&fy};
+    const a: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_x };
+    const b: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_y };
+    try std.testing.expect((try join(arena, &a, &b)) == null);
+    // One layout: the join keeps both supplies.
+    const fz: Fn = .{ .arity = 1, .layouts = &.{ 3, 0 }, .off = &fn_off, .supply = &supply_y, .free = &free };
+    const fns_z = [_]?*const Fn{&fz};
+    const c: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_z };
+    const j = (try join(arena, &a, &c)).?;
+    try std.testing.expectEqual(@as(usize, 2), j.fns[0].?.supply[0].len);
+    // Held below a parameter: the same.
+    const held_x = [_]?*const Fn{&fx};
+    const held_y = [_]?*const Fn{&fy};
+    const fns_none = [_]?*const Fn{null};
+    const d: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_none, .held = &held_x };
+    const e: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags, .res = &.{}, .fns = &fns_none, .held = &held_y };
+    try std.testing.expect((try join(arena, &d, &e)) == null);
+}

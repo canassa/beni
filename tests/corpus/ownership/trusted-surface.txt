@@ -69,9 +69,9 @@ node       Ssr.render            ownership/Words.beni            -
 # entry declares a privileged runtime protocol; removing it leaves callback writers pending.
 browser    Browser.program       ownership/EntryInitProgram.beni  1:entry>-
 browser    Browser.hosted        ownership/HostedEntry.beni       1:entry>-
-browser-tea Tea.sandbox           ownership/EntryPush.beni         1:entry>-
-browser-tea Tea.element           ownership/EntryCommand.beni      1:entry>-
-browser-tea Tea.application       ownership/EntryUrlTaggers.beni   1:entry>-
+browser-tea Tea.sandbox           browser/tea/Hello.beni           1:entry>-
+browser-tea Tea.element           browser/tea/HttpJson.beni        1:entry>-
+browser-tea Tea.application       browser/tea/ApplicationNotHttp.beni 1:entry>-
 # document delegates to element with the same protocol; no further ownership promise.
 browser-tea Tea.document          browser/tea/DocumentTitle.beni        -
 browser-inline Tea.sandbox        ownership/EntryPush.beni         1:entry>-
@@ -88,3 +88,5 @@ core       Dict.has              ownership/core/DictWords.beni   -        Dict.m
 core       Dict.keyIndex         ownership/core/DictWords.beni   -        Dict.keyAt
 core       Dict.isIndex          ownership/core/DictWords.beni   -        Dict.keyAt
 core       Dict.keySame          ownership/core/DictWords.beni   -        Dict.eq
+# the sibling returns `splice(0)`, an array nothing else holds; fresh is the top for a result, and the ⊤ argument carries no list
+gpu-test   GpuHost.notes          browser/gpu/DiagnosticsLease/Main.beni -

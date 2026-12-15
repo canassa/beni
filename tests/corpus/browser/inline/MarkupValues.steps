@@ -1,0 +1,10 @@
+click #bump
+click #flip
+click #shift
+click #cell1
+click #shift
+click #cell2
+click #flip
+click #inner
+input #text "ab"
+click #quiet
