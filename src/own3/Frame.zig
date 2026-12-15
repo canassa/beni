@@ -700,6 +700,12 @@ held_plain_n: u32 = 0,
 answers_base: u32 = 0,
 /// The bytes of the lists of the slots of the frame's drafts (`heldDraft`).
 drafts_lists: u64 = 0,
+/// The bytes of the trees of the cells of layouts that the frame keeps
+/// (`heldTree`).
+cell_trees: u64 = 0,
+/// The most bytes that the stores of one call's kept reads held where a
+/// call emptied them (`heldCall`).
+call_peak: u64 = 0,
 /// Safe builds: the length that each store counted at the test before
 /// (`heldGrew`).
 held_last: if (safety) [quiet_parts.len]u32 else void = if (safety) @splat(0) else {},
@@ -1218,6 +1224,18 @@ const atom_bytes = 48;
 const src_bytes = 8;
 const given_bytes = 52;
 
+/// The bytes of a tree of the cells of a layout (`heldTree`): the tree, and
+/// its four columns, 10 bytes for each entry of the layout.
+const tree_bytes = 80;
+const tree_entry_bytes = 10;
+
+/// The bytes of an element of each store of one call's kept reads that the
+/// call empties at its end (`callBytes`): an entry of `other_memo`, of
+/// `apart.by_re`, of `apart.links`, of `apart.slots` and of `apart.rows`.
+/// An atom of `other_buf` is `atom_bytes`, and an element of
+/// `apart.slot_of` and of `apart.open` is 4 bytes.
+const call_sizes = [5]u8{ 36, 12, 8, 20, 28 };
+
 /// The stores of `quiet_parts` that a step of the walk empties again. Their
 /// memory stays, so each counts at its largest length (`heldEmptied`).
 const held_emptied = .{ "lists", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "cell_roots", "reach_no", "cell_shared", "cell_shared_all", "shared_log" };
@@ -1305,6 +1323,42 @@ fn heldDraft(f: *Frame, bytes: usize) void {
     f.heldNew(bytes);
 }
 
+/// A tree of the cells of a layout (`cellTree`) is behind an element of
+/// `cell_inner`, which counts its pointer only, so the frame counts the tree
+/// by itself, once, at its first use by a step that counts work: a tree
+/// that a check that counts no work made is counted where a release build
+/// makes it (kernel §9). A tree is 10 bytes for each entry of its layout,
+/// in each frame that reads the layout, and the work that builds it counts
+/// a unit for each entry, so the units did not bound it under this bound
+/// (the adversarial review of the merge of #2852 with the review head
+/// `f08539ac7a`).
+fn heldTree(f: *Frame, t: *CellTree) void {
+    if (t.held or f.m.loc.no_fill != 0) return;
+    t.held = true;
+    const bytes: usize = tree_bytes + tree_entry_bytes * t.inner.len;
+    f.cell_trees += bytes;
+    f.heldNew(bytes);
+}
+
+/// The bytes that the stores of one call's kept reads hold now
+/// (`otherLeaves`, `keepApart`). The lists of the write in judgement
+/// (`apart.hits`, `apart.pass`) are not in it: each write empties them.
+fn callBytes(f: *const Frame) u64 {
+    const a = &f.apart;
+    return @as(u64, f.other_memo.count()) * call_sizes[0] + @as(u64, f.other_buf.items.len) * atom_bytes +
+        @as(u64, a.by_re.count()) * call_sizes[1] + @as(u64, a.links.items.len) * call_sizes[2] +
+        @as(u64, a.slots.items.len) * call_sizes[3] + @as(u64, a.rows.items.len) * call_sizes[4] +
+        4 * @as(u64, a.slot_of.items.len + a.open.items.len);
+}
+
+/// A call is about to empty the stores of its kept reads: their memory
+/// stays, so they count at their largest bytes from here on, as the
+/// stores of `held_emptied` do.
+fn heldCall(f: *Frame) void {
+    if (f.m.loc.no_fill != 0) return;
+    f.call_peak = @max(f.call_peak, f.callBytes());
+}
+
 /// A step is about to empty one of the stores of `held_emptied`: each of
 /// them counts at its largest length from here on. A check that counts no
 /// work empties none that holds something (`loud`).
@@ -1375,11 +1429,13 @@ fn heldBytes(f: *const Frame) u64 {
 /// mark of `heldNew`, the atoms that its answers were handed (`heldBase`),
 /// the lists of the slots of its drafts (`heldDraft`), the atoms that its
 /// switch points keep of what the body stored (`parked_atoms`,
-/// `park_atoms`), and its two columns of the instructions
-/// (`ensureParents`), 4 bytes an element.
+/// `park_atoms`), its trees of the cells of layouts (`heldTree`), the
+/// stores of one call's kept reads at their largest (`heldCall`), and its
+/// two columns of the instructions (`ensureParents`), 4 bytes an element.
 fn heldOwn(f: *const Frame) u64 {
     const parked: u64 = f.parked_atoms.items.len + f.park_atoms.items.len;
     var n: u64 = (@as(u64, f.atoms_mark) + f.answers_base + parked) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len) + f.drafts_lists;
+    n += f.cell_trees + @max(f.call_peak, f.callBytes());
     const parts = f.quietParts();
     inline for (quiet_parts, 0..) |name, i| n += @as(u64, f.heldLen(name, parts[i])) * held_sizes[i];
     return n;
@@ -1400,6 +1456,12 @@ test "the table of sizes of the bound of what a walk holds is the sizes of a 64-
     try std.testing.expectEqual(@as(usize, atom_bytes), @sizeOf(Atom));
     try std.testing.expectEqual(@as(usize, src_bytes), @sizeOf(Src));
     try std.testing.expectEqual(@as(usize, given_bytes), @sizeOf(Given));
+    try std.testing.expectEqual(@as(usize, tree_bytes), @sizeOf(CellTree));
+    try std.testing.expectEqual(@as(usize, call_sizes[0]), @sizeOf(@FieldType(Frame, "other_memo").KV));
+    try std.testing.expectEqual(@as(usize, call_sizes[1]), @sizeOf(@FieldType(ApartIndex, "by_re").KV));
+    try std.testing.expectEqual(@as(usize, call_sizes[2]), @sizeOf(ApartIndex.KeptLink));
+    try std.testing.expectEqual(@as(usize, call_sizes[3]), @sizeOf(ApartIndex.Kept));
+    try std.testing.expectEqual(@as(usize, call_sizes[4]), @sizeOf(ApartIndex.KeptRow));
     var wrong = false;
     inline for (quiet_parts, 0..) |name, i| {
         const T = @FieldType(Frame, name);
@@ -10390,11 +10452,23 @@ const CellTree = struct {
     end: []const u32 = &.{},
     cost: u64 = 0,
     charged: bool = false,
+    /// Counted for the bound of what a walk holds (`heldTree`).
+    held: bool = false,
 };
 
 fn cellTree(f: *Frame, layout: u32) Error!*CellTree {
+    const t = try f.cellTreeMade(layout);
+    f.heldTree(t);
+    return t;
+}
+
+fn cellTreeMade(f: *Frame, layout: u32) Error!*CellTree {
     if (layout < f.cell_inner.items.len) if (f.cell_inner.items[layout]) |x| return x;
-    if (layout >= f.cell_inner.items.len) try f.cell_inner.appendNTimes(f.gpa, null, layout + 1 - f.cell_inner.items.len);
+    if (layout >= f.cell_inner.items.len) {
+        const n = layout + 1 - f.cell_inner.items.len;
+        try f.cell_inner.appendNTimes(f.gpa, null, n);
+        f.heldNew(heldSize("cell_inner") * n);
+    }
     const m = f.m;
     const es = m.loc.layoutEntries(layout);
     const t = try f.gpa.create(CellTree);
@@ -14559,7 +14633,11 @@ fn slotIndex(f: *Frame, own: u32) Error!*const SlotIndex {
     }
     const x = try f.gpa.create(SlotIndex);
     x.* = .{ .any = any.items, .cyc = cyc.items };
-    if (own >= f.slot_index.items.len) try f.slot_index.appendNTimes(f.gpa, null, own + 1 - f.slot_index.items.len);
+    if (own >= f.slot_index.items.len) {
+        const n = own + 1 - f.slot_index.items.len;
+        try f.slot_index.appendNTimes(f.gpa, null, n);
+        f.heldNew(heldSize("slot_index") * n);
+    }
     f.slot_index.items[own] = x;
     return x;
 }
@@ -15246,6 +15324,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     }
     if (f.other_on) {
         f.other_on = false;
+        f.heldCall();
         f.other_memo.clearRetainingCapacity();
         f.other_buf.clearRetainingCapacity();
         // A call with no index put nothing in it: only a call that has one
