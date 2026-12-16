@@ -83,7 +83,9 @@ pub const magic = "OWN3BLK\x00";
 /// and the calls that write a record argument. 4: `Contract.dup_at`. 5:
 /// `Fn.ans_escapes_at`. 6: `Fn.hands`. 7: a contract's flags are 16 bits
 /// (`Contract.Flags`, two bytes each). 8: a source's `parked` (`Contract.Src`).
-pub const version: u32 = 8;
+/// 9: a contract's `moments` (`Contract.Moment`, kernel §13 item 11); no
+/// source has `parked`.
+pub const version: u32 = 9;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -168,6 +170,13 @@ fn local(comptime T: type, comptime name: []const u8) bool {
         .{ Contract.Fn, "arity" },
         .{ Contract.Fn, "layouts" },
         .{ Contract.Fn, "off" },
+        // Indices of a contract's `flags`, and kinds of point over them
+        // (kernel §13 item 11, amended 2026-12-16).
+        .{ Contract.Moment, "h" },
+        .{ Contract.Moment, "k" },
+        .{ Contract.Moment, "wrote" },
+        .{ Contract.Moment, "pre" },
+        .{ Contract.Held, "loc" },
         // One bit for each parameter of the owner.
         .{ Contract.Fn, "before" },
         // Instructions, declarations and locals of the module's BIR.
@@ -198,7 +207,7 @@ fn Base(comptime T: type) type {
 
 /// The structs that `putStruct` writes field by field.
 fn fieldwise(comptime T: type) bool {
-    return T == Contract.Contract or T == Contract.Fn or T == Contract.Src or T == Contract.Path or T == Contract.Effect or T == Hoists.Write or T == Reads.Read;
+    return T == Contract.Contract or T == Contract.Fn or T == Contract.Src or T == Contract.Moment or T == Contract.Held or T == Contract.Path or T == Contract.Effect or T == Hoists.Write or T == Reads.Read;
 }
 
 /// The structs that a block writes by hand: each holds an id of a session.
@@ -741,6 +750,15 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         for (g.supply) |srcs| if (!srcsValid(p, c, srcs)) return false;
     };
     if (!renewValid(p, c, c.renew)) return false;
+    // The moments (kernel §13 item 11): each index is one of `flags`.
+    for (c.moments) |mo| {
+        if ((mo.h != Contract.none and mo.h >= c.flags.len) or mo.k >= c.flags.len) return false;
+        for ([_][]const Contract.Held{ mo.held, mo.after }) |hs| for (hs) |x| {
+            if (x.loc >= c.flags.len) return false;
+            if (!srcsValid(p, c, &.{x.src})) return false;
+        };
+        for (mo.wrote) |w| if (w >= c.flags.len) return false;
+    }
     for (c.paths) |path| {
         if (path.writes.len != 0 and path.writes.len != c.flags.len) return false;
         if (!renewValid(p, c, path.renew)) return false;

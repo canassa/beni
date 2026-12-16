@@ -4773,6 +4773,8 @@ contents of a cell are locations, and that a call can change what a location of 
       can be on a way to it, wrote in place after the cell took them under the name it holds them
       by (`writtenStale`: the root's own name is from the entry, a version's from where the store
       made it, `Root.named_at`) — the cell holds the written value under its old name there;
+    - `renamed`: per location, the held sources that such a write wrote and that the cell holds
+      under a name given after the write (a store of the written value): the new value, (F) 1;
     - `wrote`: the parameter locations that such a write before the event reaches (`markAtoms`):
       the cell's own old contents, a caller's value the body cannot see, can be one of them;
     - `after`: the held sources that a write after the event, in a context that can be on a way
@@ -4780,12 +4782,20 @@ contents of a cell are locations, and that a call can change what a location of 
     - `pre`: the kinds of the events before it in a context that can be on a way to it (a bit
       set; a kind in its own `pre` can come after itself: the run of a function a holder runs
       more than once, a park in a loop).
+    **And one park of no handle** (`h` none, no `held`, `after` or `wrote`), wherever a park
+    can come after a run or a fork, with that `pre`: a function the caller hands can capture a
+    cell of the caller that no parameter of the body names, and a writer or a reader of the
+    caller that runs at that park reads what the function stored there, or is the function the
+    body forked (`runSleep s = (s ⊤; Task.sleep 5 ms)`, `spawnSleep w = (Task.spawn w;
+    Task.sleep 5 ms)`, #2698). The caller plays it as a park of every cell it follows ((C) 3),
+    each at what (1) reads of it. A worded row whose words start a function in a fiber of its
+    own (`Fn.forks`) has that park after the fork.
     The end has no moment: it is the renewal, and item 7 reads a stale value there. A location
-    with no moment of a kind has no such event. A worded row's moments are the pessimistic ones:
-    for each handle a `park` whose `held` is every source the row's renewal names and the
-    location's own, all `stale`, `wrote` every location the row writes, `after` all of them,
-    `pre` every kind; and for each function location `k` a `run k` alike (`Check.cellRow`,
-    `wordedFn`).
+    with no moment of a kind has no such event. A worded row has no other moment: its
+    words name no point inside the row where code of the caller runs but the function a cell's row
+    runs on the contents, which the words hand it `free` (item 2) and the apart-arguments rule
+    judges, as before; the row's own switch point is the caller's, at the call (*A switch point*),
+    and its words state no write in place of a value it stored (`Check.cellRow`, `wordedFn`).
 
     **The fold.** An arm's events join with its siblings' by kind (§6 rule 7); a part that may not
     run is an arm (item 6). A body has no loop: a loop is a call. A call in the body plays its
@@ -4799,7 +4809,7 @@ contents of a cell are locations, and that a call can change what a location of 
     (`Contract.join`): every field is a set over finite sets (the contract's sources, which are
     finite, §4.2; its locations; its kinds), the join is their union, so the rounds rise to a
     fixed point and stop. **The bound:** a handle has at most `2·F + 1` moments, `F` the count of
-    function locations of the contract; a moment's `held`, `stale` and `after` are subsets of the
+    function locations of the contract, and a contract one park of no handle; a moment's `held`, `stale` and `after` are subsets of the
     sources of the contents' locations, `wrote` of the contract's locations, `pre` of the kinds.
     No count of events, arms or rounds makes it larger. Each moment noted, each source compared
     and each moment played is work (§8): past the budget the walk gives up and publishes no
@@ -4819,12 +4829,14 @@ contents of a cell are locations, and that a call can change what a location of 
        result sources are (`expandSrcs`, with the call's key, so a cell the callee made is the
        root the version after the call names, and one cell named at two moments is one root).
        That is the cell's **state** at the moment.
-    2. **Writes before the moment.** First, at the play's time, the play writes in place (a
-       demand of the call, judged as the call's writes are, §5): the atoms of each `stale` source
-       of the state, and the atoms the call's arguments hold at each `wrote` location (not only
-       those the state holds: the arguments' cells can be one the caller cannot tell apart from
-       it, and a frame that plays the moment for its own caller must see the write, (7)). The
-       event the play makes is at a time after these writes.
+    2. **Writes before the moment.** The atoms of each `stale` source of the state, and the atoms
+       the call's arguments hold at each `wrote` location (not only those the state holds: the
+       arguments' cells can be one the caller cannot tell apart from it), but those a `renamed`
+       source of the state holds, were written in place before the moment: a read of one of them
+       there, by a writer, a reader or the function a run plays, is a read of the written value
+       (§5 test 4), and refuses the call, with the `List.copy` fix. They are the frame's own writes
+       before the event the play makes, for its own moments (7); (F) 2 says why they are no
+       demands of the call.
     3. **A park.** Every followed handle of every argument (`Root.tracked`, not shared, no share
        noted, no second name at the call; a second name is item 11's: another operand that holds
        the handle and writes or renews the contents, or a closure on the way that does, not a
@@ -4918,7 +4930,69 @@ contents of a cell are locations, and that a call can change what a location of 
     `after` as source lists, `wrote` and `pre` as sorted index lists); `Src` has no `parked`;
     `flag_p` (64) and `flag_q` (256) are no flags, and their bits are not given to another flag
     in this block version. A block is version 9 (§7.1): a block of version 8 is a miss. The dump
-    writes, after a handle's flags, `‖κ held … ~stale … !after … wrote … pre …` for each moment.
+    writes, after a handle's flags, `‖κ@k loc: src …` for each moment: `~` before a stale source,
+    `!loc:` for an `after` one, `wroteN` and `preN` for the indices; a park of no handle is `‖park
+    pre…` after the first parameter.
+
+    (F) **As built** (`Contract.Moment`, `Frame.noteEvent`, `publishMoments`, `playParks`,
+    `playRunBegin`, `playRunEnd`, `readsWritten`). Six points the code settles that the text above
+    left open, each on the pessimistic side or with no verdict of its own:
+    1. **A source the cell holds under a name given after a write** (`Held.renamed`): the body wrote
+       the cell in place and stored the written value back (`Ref.update c λl → List.push l 1`), so
+       what a fiber reads there is the new value, which a copying run reads too. A `wrote` location
+       that such a source holds is not a write before the moment for that source ((C) 2). Without
+       it, `updateSleep c = (Ref.update c push; Io.sleep 20)` called beside a reader fiber was
+       refused, which the old mechanism accepted (`run/CellCalleeWritesBeforePark`'s `updated`).
+       The exemption is of one cell and of this play only (`wroteBefore`): an atom a cell holds
+       renamed is still written for another cell that holds it as it was, and the frame's own
+       moments see every write before the event, since a caller of the frame can hold the written
+       value in a cell the frame cannot tell apart from it. The code review of #3005 found both:
+       `g c1 c2 y = (y2 = List.push y 5; Ref.set c1 y2; Io.sleep 20; Ref.set c2 [ 0 ])` with `c2`
+       holding the caller's `y` beside a reader fiber, directly and through a wrapper, printed
+       `1,2,5` in place where copying prints `1,2`.
+    2. **The writes before a moment are judged where they are read, not as demands of the call.**
+       A play takes the atoms of its `stale` sources and of the arguments at its `wrote` locations
+       (less the renamed ones, 1), and every read that a writer, a reader or a run's function makes
+       at the moment that reaches one of them refuses the call (`readsWritten`, `later_use`). The
+       atoms are kept as the frame's own writes before the moment for its own moments ((C) 7,
+       `play_writes`), not as demands: a demand there was also judged against reads of the call's
+       other parts and of the frame's renewal at the same point, which the callee had judged, and
+       refused safe programs (the dead twins of `run/CellStoreWritten`, `CellWrittenInOperand`).
+       The `after` writes are demands of the call at its writes ((C) 8), and the renewal names a
+       cell they reach anew (`renew_after`, as a written location the callee answers, `oldNames`).
+       They are made only where code of the caller could have taken the value at the moment
+       (`Play.ran`): a function a run plays that holds the handle, or a writer or a reader at a
+       park that read one of the atoms. Otherwise only the cell holds it, the renewal names the
+       written value, and a demand there was judged against the call's own answer
+       (`collect c = (Ref.set c [ 0 ]; Io.sleep 5; Ref.update c push; Ref.get c)`, refused until the
+       code review of #3005, which the old mechanism accepted).
+    3. **What a supply asks after a moment is no write of it**: a demand of kind `supply` (a
+       function the body hands a location may write it) after the moment is judged by the body's
+       caller where that function flows (`Fn.free`), so no `after` counts it; before the moment it
+       is a write like any other (`stale`, `wrote`): `applyPark f c x = (x2 = f x; Io.sleep 20;
+       Ref.set c x2)` with `f` pushing onto `x` wrote `x` before the park.
+    4. **A play that shows nothing new is not made**: a park or a run whose cell holds only its own
+       old contents at their own locations, unwritten, with no `wrote`, no `after` and no fork
+       before it, is the call's own switch point again (`parkNews`), and a park of no handle is
+       played only where the frame has a writer or a reader, or a parameter or a capture of its own
+       a caller can follow. **A play takes no time of its own**: what it reads and writes is the
+       call's, at the call's time, which every judgment of the frame already reads as one point; the
+       order inside the call is the moments' (`readsWritten`, the plays' order), and the frame's own
+       moments take an event at the same time as one that can come before it (the pessimistic side).
+       Its state names each cell as it is there and makes no name old (`SrcState.keep_names`).
+    5. **A handle of the frame's own parameter or capture that the frame does not follow** at a
+       park whose value is written before or after it: the frame's own contract gets, on that
+       handle, a park whose `after` is `outside` (`parks_own`), which every caller reads as
+       (C) 3's refusal unless it follows the cell, as the old `flag_p` read.
+    6. **A writer or a reader made in the call** runs, after the call, on the cells as the call
+       leaves them (`runEnd`): the park after the fork that a worded row such as `Task.spawn`
+       names no moment for. The pass of the old mechanism on the version before the call is gone:
+       a walked callee's parks after the fork are its moments.
+    *The cost:* 1 300 lines of the old mechanism's functions went (`duringCells`, `duringAfter`,
+    `parkedAtCall`, `parkedOf`, `parkedRuns`, `parkedAfter`, `finishParkedAfter`, `entryHeld`,
+    `writtenStale`, `renewedAfter`, `renamedFrom`, `noteParked`, `notePark`, `parkedIn`,
+    `parkSrcs`, `parkedWrite`, `parkedBefore`, `anyParkedWrite`, `expandHeld`), with `flag_p`,
+    `flag_q`, `Src.parked`, `within_renews` and `Demand.parks`.
 
 12. **A cell two fibers hold: the loan rule** (the owner's decision on #981: a loan may not stay alive
     across a suspension point or escape; `Ref.update` and `Ref.modify` edit in place when no loan of the

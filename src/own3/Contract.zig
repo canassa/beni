@@ -76,20 +76,6 @@ pub const Src = struct {
     /// reads it as a cell's row's: the part at that place, not every cell
     /// below the variable. False reads every cell below: the pessimistic side.
     same_place: bool = false,
-    /// A source of a renewal (`Contract.renew`, a path's) that the body held
-    /// in the cell at a switch point and not at a return point: another
-    /// fiber, a sink or a callback that holds the cell can read it there and
-    /// keep it (kernel §13 item 12, *What the body stored*, amended
-    /// 2026-12-14, #2992). Every reader of a renewal reads it as a source of
-    /// what the call stores, but a caller that follows the cell makes no
-    /// version of it: where the cell has no other holder nothing reads it
-    /// there, and where the cell is the caller's own parameter or capture
-    /// the caller holds it at that switch point too (`Frame.renewHandleOf`).
-    /// A parked source is never what the location holds after the call nor
-    /// its own old contents there (`Frame.selfRenew`, `Frame.parkedAtCall`),
-    /// and two sources are one only in every field, a held copy standing
-    /// for a parked one (`Frame.addSrc`; amended 2026-12-14, #2995).
-    parked: bool = false,
 
     pub const Kind = enum(u8) { outside, fresh, param, answer, twice, held, decoded };
     pub const outside: Src = .{ .kind = .outside };
@@ -106,15 +92,152 @@ pub const Src = struct {
     }
 
     pub fn key(s: Src) u64 {
-        return (@as(u64, @intFromBool(s.parked)) << 49) | (@as(u64, @intFromBool(s.same_place)) << 48) | (@as(u64, s.p) << 40) | (@as(u64, @backingInt(s.kind)) << 32) | (@as(u64, s.a) << 16) | s.e;
+        return (@as(u64, @intFromBool(s.same_place)) << 48) | (@as(u64, s.p) << 40) | (@as(u64, @backingInt(s.kind)) << 32) | (@as(u64, s.a) << 16) | s.e;
     }
     pub fn eql(x: Src, y: Src) bool {
         return x.key() == y.key();
     }
 };
 
-/// The flags of a location (`Contract.flags`). Eight bits were not enough
-/// once `flag_q` came (kernel §13 item 12, amended 2026-12-13, #2977).
+/// The kind of a point where code of the caller can run inside a call
+/// (kernel §13 item 11, amended 2026-12-16, #3005): a switch point, a run of
+/// the function at a location, a fork of it.
+pub const MomentKind = enum(u8) { park, run, fork };
+
+/// A source a moment's cell holds at contents location `loc` (an index of
+/// `Contract.flags`), and whether a write before the moment wrote it in
+/// place after the cell took it under the name it holds it by (`stale`).
+pub const Held = struct {
+    loc: u32,
+    src: Src,
+    stale: bool = false,
+    /// A write before the moment wrote the cell, and the cell holds it
+    /// under a name given after the write (a store of the written value):
+    /// what code of the caller reads there is the new value.
+    renamed: bool = false,
+
+    fn key(h: Held) [2]u64 {
+        return .{ (@as(u64, h.loc) << 2) | (@as(u64, @intFromBool(h.renamed)) << 1) | @intFromBool(h.stale), h.src.key() };
+    }
+    fn less(_: void, x: Held, y: Held) bool {
+        const a = x.key();
+        const b = y.key();
+        return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]);
+    }
+};
+
+/// One moment of a handle (kernel §13 item 11, (B)): the join over every
+/// event of one kind of point on every way of the body of what the cell
+/// holds there (`held`), the sources a write after it writes in place
+/// (`after`, `stale` false), the locations a write before it reaches
+/// (`wrote`, indices of `flags`), and the kinds of the events before it
+/// (`pre`, `kindCode`s). Each list is sorted, each entry once.
+pub const Moment = struct {
+    /// The handle, an index of `flags`; `none` for a park of no handle
+    /// (kernel §13 item 11, (B)), which has only `pre`.
+    h: u32,
+    kind: MomentKind,
+    /// The function location of a run or a fork, an index of `flags`; 0 for a park.
+    k: u32 = 0,
+    held: []const Held = &.{},
+    after: []const Held = &.{},
+    wrote: []const u32 = &.{},
+    pre: []const u32 = &.{},
+
+    /// Whether a holder that is not followed refuses the call at this
+    /// moment (kernel §13 item 11, (C) 3): a park whose cell holds a value
+    /// the body stored there (not the cell's own old contents at their own
+    /// location, which a write of the caller's judges: item 12, *What the
+    /// body stored*) and wrote in place before the park or after it.
+    /// `off` is the contract's.
+    pub fn parksWrite(m: Moment, off: []const u32) bool {
+        if (m.kind != .park or m.h == none) return false;
+        for ([_][]const Held{ m.held, m.after }, 0..) |hs, which| for (hs) |x| {
+            if (which == 0 and !x.stale) continue;
+            if (x.src.kind == .param and x.src.a + 1 < off.len and off[x.src.a] <= m.h and m.h < off[x.src.a + 1] and off[x.src.a] + x.src.e == x.loc) continue;
+            return true;
+        };
+        return false;
+    }
+};
+
+/// The code of a kind of point, as `Moment.pre` lists it.
+pub fn kindCode(kind: MomentKind, k: u32) u32 {
+    return switch (kind) {
+        .park => 0,
+        .run => 1 + 2 * k,
+        .fork => 2 + 2 * k,
+    };
+}
+
+/// `xs` sorted, each once.
+pub fn normalHeld(arena: Allocator, xs: []const Held) Allocator.Error![]const Held {
+    if (xs.len == 0) return &.{};
+    const out = try arena.dupe(Held, xs);
+    std.mem.sort(Held, out, {}, Held.less);
+    var n: usize = 0;
+    for (out) |x| {
+        if (n != 0 and std.mem.eql(u64, &out[n - 1].key(), &x.key())) continue;
+        out[n] = x;
+        n += 1;
+    }
+    return out[0..n];
+}
+
+/// `xs` sorted, each once.
+pub fn normalU32(arena: Allocator, xs: []const u32) Allocator.Error![]const u32 {
+    if (xs.len == 0) return &.{};
+    const out = try arena.dupe(u32, xs);
+    std.mem.sort(u32, out, {}, std.sort.asc(u32));
+    var n: usize = 0;
+    for (out) |x| {
+        if (n != 0 and out[n - 1] == x) continue;
+        out[n] = x;
+        n += 1;
+    }
+    return out[0..n];
+}
+
+/// The join of two moments of one handle and kind.
+pub fn joinMoment(arena: Allocator, a: Moment, b: Moment) Allocator.Error!Moment {
+    return .{
+        .h = a.h,
+        .kind = a.kind,
+        .k = a.k,
+        .held = try normalHeld(arena, try std.mem.concat(arena, Held, &.{ a.held, b.held })),
+        .after = try normalHeld(arena, try std.mem.concat(arena, Held, &.{ a.after, b.after })),
+        .wrote = try normalU32(arena, try std.mem.concat(arena, u32, &.{ a.wrote, b.wrote })),
+        .pre = try normalU32(arena, try std.mem.concat(arena, u32, &.{ a.pre, b.pre })),
+    };
+}
+
+fn momentLess(_: void, x: Moment, y: Moment) bool {
+    if (x.h != y.h) return x.h < y.h;
+    if (x.kind != y.kind) return @backingInt(x.kind) < @backingInt(y.kind);
+    return x.k < y.k;
+}
+
+/// Moments joined by handle and kind, in that order.
+pub fn normalMoments(arena: Allocator, xs: []const Moment) Allocator.Error![]const Moment {
+    if (xs.len == 0) return &.{};
+    const tmp = try arena.dupe(Moment, xs);
+    std.mem.sort(Moment, tmp, {}, momentLess);
+    var out: std.ArrayList(Moment) = .empty;
+    for (tmp) |x| {
+        if (out.items.len != 0) {
+            const l = &out.items[out.items.len - 1];
+            if (l.h == x.h and l.kind == x.kind and l.k == x.k) {
+                l.* = try joinMoment(arena, l.*, x);
+                continue;
+            }
+        }
+        try out.append(arena, x);
+    }
+    return out.items;
+}
+
+/// The flags of a location (`Contract.flags`), sixteen bits since the
+/// amendment of 2026-12-13 to kernel §13 item 12 (#2977).
 pub const Flags = u16;
 
 /// The body writes the location: the caller must hand it `own`.
@@ -143,13 +266,6 @@ pub const flag_a: Flags = 16;
 /// its own holder of the handle, and a function that writes the contents in
 /// another fiber is refused where a holder of the cell has the mark.
 pub const flag_m: Flags = 32;
-/// On a cell's handle (kernel §13 item 12, *What the body stored is in the
-/// cell while another fiber runs*): the body writes in place, at or after a
-/// call where another fiber can run, a value it stored in the cell before
-/// that call. No read at the call: a holder of the handle that another
-/// fiber can hold too refuses the call, and a holder that is itself a
-/// parameter or a capture says so in its own contract.
-pub const flag_p: Flags = 64;
 /// The body lets the location escape before a write of it, on a run that
 /// makes both (kernel §6 rule 2, *A write before the escape*): a demand of
 /// the body met an escape of its cells that can be on its run, or the
@@ -157,19 +273,13 @@ pub const flag_p: Flags = 64;
 /// `flag_b` escapes only after each write of it, so the caller notes its
 /// escape after the call's writes. No read at the call.
 pub const flag_b: Flags = 128;
-/// The body writes the location in place and then reaches a call where
-/// another fiber can run, while a cell of its parameters or captures holds
-/// old contents under their old names (a value of the caller can be there,
-/// or the written one itself, #2989), and renews that cell after it (kernel §13 item
-/// 12, *A write the callee parks after*, #2977). No read at the call: the
-/// caller runs its writers and readers there, after the call's writes, on
-/// its cells as they were before the call (`Frame.parkedRuns`).
-pub const flag_q: Flags = 256;
+// Bits 64 and 256 were `flag_p` and `flag_q` before 2026-12-16 (kernel §13
+// item 11, amended that day, #3005): no flag has them in block version 9.
 
 /// Whether the flags `x` of a location say the body reads it at the call:
 /// any flag but the answer's and the marks.
 pub fn reads(x: Flags) bool {
-    return x & ~(flag_a | flag_m | flag_p | flag_b | flag_q) != 0;
+    return x & ~(flag_a | flag_m | flag_b) != 0;
 }
 
 /// What a body does with a function parameter: the use of that location
@@ -383,6 +493,12 @@ pub const Contract = struct {
     /// and `renew` is their union: two locations of the version a caller makes
     /// are apart. A worded row's is true: its words state no count.
     renew_shared: bool = false,
+    /// What the cell of each handle of a parameter holds at each kind of
+    /// point where code of the caller can run inside the call (kernel §13
+    /// item 11, amended 2026-12-16, #3005), sorted by handle and kind, one
+    /// moment each (`normalMoments`). Empty: no such point. A caller plays
+    /// them (`Frame.playMoments`).
+    moments: []const Moment = &.{},
     /// The body's paths (kernel §13 item 13): one per arm of the `case`
     /// that answers it, each with what a run through that arm writes and
     /// renews. Empty where the body has fewer than two, or where no path
@@ -813,6 +929,28 @@ fn joinDup(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.E
     return out;
 }
 
+fn heldEql(x: []const Held, y: []const Held) bool {
+    if (x.len != y.len) return false;
+    for (x, y) |p, q| if (!std.mem.eql(u64, &p.key(), &q.key())) return false;
+    return true;
+}
+
+fn momentsEql(x: []const Moment, y: []const Moment) bool {
+    if (x.len != y.len) return false;
+    for (x, y) |p, q| {
+        if (p.h != q.h or p.kind != q.kind or p.k != q.k) return false;
+        if (!heldEql(p.held, q.held) or !heldEql(p.after, q.after)) return false;
+        if (!std.mem.eql(u32, p.wrote, q.wrote) or !std.mem.eql(u32, p.pre, q.pre)) return false;
+    }
+    return true;
+}
+
+fn dupMoments(a: Allocator, xs: []const Moment) Allocator.Error![]const Moment {
+    const out = try a.alloc(Moment, xs.len);
+    for (out, xs) |*o, x| o.* = .{ .h = x.h, .kind = x.kind, .k = x.k, .held = try a.dupe(Held, x.held), .after = try a.dupe(Held, x.after), .wrote = try a.dupe(u32, x.wrote), .pre = try a.dupe(u32, x.pre) };
+    return out;
+}
+
 pub fn eql(a: *const Contract, b: *const Contract) bool {
     if (a.arity != b.arity or a.entry != b.entry or a.taken != b.taken or a.nonlinear != b.nonlinear or !std.mem.eql(bool, a.dup_at, b.dup_at) or a.old_result != b.old_result or a.record_copy != b.record_copy or a.casts != b.casts or a.exact != b.exact or a.switches != b.switches or a.runs_on != b.runs_on or a.hosts != b.hosts or a.hosts_forked != b.hosts_forked or a.cell_row != b.cell_row or a.renew_shared != b.renew_shared) return false;
     if (!std.mem.eql(u32, a.layouts, b.layouts) or !std.mem.eql(Flags, a.flags, b.flags)) return false;
@@ -828,6 +966,7 @@ pub fn eql(a: *const Contract, b: *const Contract) bool {
     }
     if (a.paths.len != b.paths.len) return false;
     for (a.paths, b.paths) |p, q| if (!pathEql(p, q)) return false;
+    if (!momentsEql(a.moments, b.moments)) return false;
     if (!madeEql(a.answers, b.answers)) return false;
     if (!std.mem.eql(bool, a.fn_known, b.fn_known)) return false;
     if (a.fresh_schema != b.fresh_schema) return false;
@@ -895,7 +1034,7 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
     // walk up (#2979). Before, a safe build panicked where the first had a
     // flag or a source (and dropped its other facts, a renewal, a function
     // parameter's supply, `switches`, silently), and every other build
-    // answered the second and dropped the first's facts, `flag_q` among them.
+    // answered the second and dropped the first's facts, a flag among them.
     if (a.arity != b.arity) return b;
     if (!std.mem.eql(u32, a.layouts, b.layouts)) return null;
     const flags = try arena.alloc(Flags, a.flags.len);
@@ -925,7 +1064,7 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
         renew = rn;
     }
     const out = try arena.create(Contract);
-    out.* = .{ .arity = a.arity, .layouts = a.layouts, .off = a.off, .flags = flags, .res = res, .fns = fns, .held = held, .entry = a.entry or b.entry, .taken = a.taken or b.taken, .nonlinear = a.nonlinear or b.nonlinear, .dup_at = try joinDup(arena, a, b), .old_result = a.old_result or b.old_result, .record_copy = a.record_copy and b.record_copy, .casts = a.casts or b.casts, .exact = a.exact and b.exact, .switches = a.switches or b.switches, .runs_on = a.runs_on or b.runs_on, .hosts = a.hosts or b.hosts, .hosts_forked = a.hosts_forked or b.hosts_forked, .cell_row = a.cell_row and b.cell_row, .renew = renew, .renew_shared = a.renew_shared or b.renew_shared, .paths = try joinPaths(arena, a, b), .answers = try joinMade(arena, a.answers, b.answers), .fn_known = try joinKnown(arena, a.fn_known, b.fn_known), .answers_at = try joinMadeAt(arena, a.answers_at, b.answers_at), .fresh_schema = a.fresh_schema and b.fresh_schema };
+    out.* = .{ .arity = a.arity, .layouts = a.layouts, .off = a.off, .flags = flags, .res = res, .fns = fns, .held = held, .entry = a.entry or b.entry, .taken = a.taken or b.taken, .nonlinear = a.nonlinear or b.nonlinear, .dup_at = try joinDup(arena, a, b), .old_result = a.old_result or b.old_result, .record_copy = a.record_copy and b.record_copy, .casts = a.casts or b.casts, .exact = a.exact and b.exact, .switches = a.switches or b.switches, .runs_on = a.runs_on or b.runs_on, .hosts = a.hosts or b.hosts, .hosts_forked = a.hosts_forked or b.hosts_forked, .cell_row = a.cell_row and b.cell_row, .renew = renew, .renew_shared = a.renew_shared or b.renew_shared, .moments = try normalMoments(arena, try std.mem.concat(arena, Moment, &.{ a.moments, b.moments })), .paths = try joinPaths(arena, a, b), .answers = try joinMade(arena, a.answers, b.answers), .fn_known = try joinKnown(arena, a.fn_known, b.fn_known), .answers_at = try joinMadeAt(arena, a.answers_at, b.answers_at), .fresh_schema = a.fresh_schema and b.fresh_schema };
     return out;
 }
 
@@ -1036,7 +1175,7 @@ fn dupContract(a: Allocator, c: *const Contract) Allocator.Error!*Contract {
         o.* = ys;
     }
     const out = try a.create(Contract);
-    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(Flags, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema, .arms = try dupMades(a, c.arms), .arm_sel = try a.dupe(u16, c.arm_sel), .arm_ans = try a.dupe(u16, c.arm_ans), .arm_param = c.arm_param };
+    out.* = .{ .arity = c.arity, .layouts = try a.dupe(u32, c.layouts), .off = try a.dupe(u32, c.off), .flags = try a.dupe(Flags, c.flags), .res = res, .fns = fns, .held = held, .entry = c.entry, .taken = c.taken, .nonlinear = c.nonlinear, .dup_at = try a.dupe(bool, c.dup_at), .old_result = c.old_result, .record_copy = c.record_copy, .casts = c.casts, .exact = c.exact, .switches = c.switches, .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked, .cell_row = c.cell_row, .renew = renew, .renew_shared = c.renew_shared, .moments = try dupMoments(a, c.moments), .paths = try dupPaths(a, c.paths), .answers = answers, .fn_known = try a.dupe(bool, c.fn_known), .answers_at = answers_at, .fresh_schema = c.fresh_schema, .arms = try dupMades(a, c.arms), .arm_sel = try a.dupe(u16, c.arm_sel), .arm_ans = try a.dupe(u16, c.arm_ans), .arm_param = c.arm_param };
     return out;
 }
 
@@ -1236,7 +1375,7 @@ pub const Reader = struct {
 };
 
 // #2979: two contracts of one arity and other layouts have no join, in every
-// build; the first one's flag (`flag_q` here) is never dropped for the
+// build; the first one's flag (`flag_b` here) is never dropped for the
 // second. No program is known to reach the case, so this test calls the
 // join itself.
 test "a join of two contracts of one arity and other layouts answers no contract" {
@@ -1244,7 +1383,7 @@ test "a join of two contracts of one arity and other layouts answers no contract
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const off = [_]u32{ 0, 1 };
-    const flags_a = [_]Flags{flag_q};
+    const flags_a = [_]Flags{flag_b};
     const flags_b = [_]Flags{0};
     const fns = [_]?*const Fn{null};
     const a: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags_a, .res = &.{}, .fns = &fns };
@@ -1253,7 +1392,7 @@ test "a join of two contracts of one arity and other layouts answers no contract
     // One set of layouts: the join keeps the first one's flag.
     const c: Contract = .{ .arity = 1, .layouts = &.{ 1, 0 }, .off = &off, .flags = &flags_b, .res = &.{}, .fns = &fns };
     const j = (try join(arena, &a, &c)).?;
-    try std.testing.expect(j.flags[0] & flag_q != 0);
+    try std.testing.expect(j.flags[0] & flag_b != 0);
     // Another arity: the second, and the rounds walk again at it.
     const d: Contract = .{ .arity = 0, .layouts = &.{0}, .off = &.{0}, .flags = &.{}, .res = &.{}, .fns = &.{} };
     try std.testing.expect((try join(arena, &a, &d)).? == &d);

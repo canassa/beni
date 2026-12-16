@@ -4743,12 +4743,34 @@ pub const Mod = struct {
             for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| {
                 const fl = c.flags[c.off[j] + k];
                 if (fl == 0) continue;
-                w.print(" π{d}{s} {s}{s}{s}{s}{s}", .{ j + 1, try m.locText(e.loc), if (fl & Contract.flag_w != 0) "W" else "", if (fl & Contract.flag_e != 0) "E" else "", if (fl & Contract.flag_m != 0) "M" else "", if (fl & Contract.flag_p != 0) "P" else "", if (fl & Contract.flag_q != 0) "Q" else "" }) catch return error.OutOfMemory;
+                w.print(" π{d}{s} {s}{s}{s}", .{ j + 1, try m.locText(e.loc), if (fl & Contract.flag_w != 0) "W" else "", if (fl & Contract.flag_e != 0) "E" else "", if (fl & Contract.flag_m != 0) "M" else "" }) catch return error.OutOfMemory;
             }
             // What the call leaves in the parameter's cells (kernel §13).
             for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| if (c.renewAt(c.off[j] + k)) |srcs| {
                 w.print(" π{d}{s} :=", .{ j + 1, try m.locText(e.loc) }) catch return error.OutOfMemory;
                 try m.srcsText(w, srcs);
+            };
+            // What the handle's cell holds at each kind of point where the
+            // caller's code can run (kernel §13 item 11, amended 2026-12-16).
+            if (j == 0) for (c.moments) |mo| if (mo.h == Contract.none) {
+                w.writeAll(" ‖park") catch return error.OutOfMemory;
+                for (mo.pre) |x| w.print(" pre{d}", .{x}) catch return error.OutOfMemory;
+            };
+            for (c.moments) |mo| if (mo.h >= c.off[j] and mo.h < c.off[j + 1]) {
+                const he = m.loc.layoutEntries(c.layouts[j])[mo.h - c.off[j]];
+                w.print(" π{d}{s} ‖{s}", .{ j + 1, try m.locText(he.loc), @tagName(mo.kind) }) catch return error.OutOfMemory;
+                if (mo.kind != .park) w.print("@{d}", .{mo.k}) catch return error.OutOfMemory;
+                for (mo.held) |x| {
+                    w.print(" {d}:", .{x.loc}) catch return error.OutOfMemory;
+                    if (x.stale) w.writeAll("~") catch return error.OutOfMemory;
+                    try m.srcsText(w, &.{x.src});
+                }
+                for (mo.after) |x| {
+                    w.print(" !{d}:", .{x.loc}) catch return error.OutOfMemory;
+                    try m.srcsText(w, &.{x.src});
+                }
+                for (mo.wrote) |x| w.print(" wrote{d}", .{x}) catch return error.OutOfMemory;
+                for (mo.pre) |x| w.print(" pre{d}", .{x}) catch return error.OutOfMemory;
             };
             if (c.fns[j]) |fnc| {
                 w.print(" π{d} fn{s}{s}{s}{s}{s}{s}", .{ j + 1, if (fnc.called) " called" else "", if (fnc.lost) " lost" else "", if (fnc.ans_escapes) " answer-escapes" else "", if (fnc.rewrites) " rewrites" else "", if (fnc.defect) " defect" else "", if (fnc.ans_own) " answer-own" else "" }) catch return error.OutOfMemory;
@@ -4819,7 +4841,6 @@ pub const Mod = struct {
                 .twice => w.writeAll(" twice") catch return error.OutOfMemory,
             }
             // Held at a switch point of the body only (kernel §13 item 12, #2992).
-            if (s.parked) w.writeAll("~") catch return error.OutOfMemory;
         }
     }
 };
