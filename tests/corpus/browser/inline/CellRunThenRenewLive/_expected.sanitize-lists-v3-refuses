@@ -1,0 +1,2 @@
+# The store comes first and the closure after it: the closure keeps what the store put in the cell, which the command's work writes in place and reads through what the closure kept: the write is refused (ownership-v3-kernel.md §13 item 11, amended 2026-12-16; #3001, #3005).
+34:5 list_still_used call
