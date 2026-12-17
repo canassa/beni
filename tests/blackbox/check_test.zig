@@ -8209,9 +8209,9 @@ test "ownership v3: a loop over a chain of 29 states of one list is judged" {
     // test had a chain of 24 states of two lists first (1 659 334 units of
     // 1 671 296): the thinning of the readings of a run (`uniqueThin`,
     // #2965) added about 4 % to each of its later rounds, and that chain is
-    // a limit again. Whether such a chain is judged depends on its size
-    // modulo its lists; of the sizes measured, this one is a limit before
-    // #2850 and judged after it.
+    // a limit again. Measured on 2026-12-17 with one list: 28 states are
+    // judged before and after #2850, 29 are a limit before and judged
+    // after, and 30 are a limit before and after.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 29, 1));
