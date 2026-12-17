@@ -11766,7 +11766,7 @@ fn playRunBegin(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []con
     var any = false;
     const casts = c.casts or try f.argsCast(c, args);
     const base: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .args = args, .site = site };
-    const own_event = fv != v_none and try f.callerCodeIn(fv, 0);
+    const own_event = fv != v_none and try f.callerCodeIn(fv, .is);
     var stale: WriteSet = .{};
     defer stale.deinit(f.gpa);
     var after: std.ArrayList(Atom) = .empty;
@@ -11793,7 +11793,7 @@ fn playRunBegin(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []con
         // capture, or one held below one, is code of its caller, whose run
         // is the frame's own event (C 7), and unknown code can hold any
         // handle (kernel §13 item 11, (F) 2, amended 2026-12-17; #3008).
-        if (!p.ran and mo.after.len != 0 and fv != v_none and try f.callerCodeIn(fv, 0)) p.ran = true;
+        if (!p.ran and mo.after.len != 0 and fv != v_none and try f.callerCodeIn(fv, .runs)) p.ran = true;
         if (!p.ran and mo.after.len != 0 and fv != v_none and fv != v_outside) {
             const jh = paramOfLoc(c, mo.h).?;
             const hs0 = f.atoms.items.len;
@@ -11900,19 +11900,178 @@ fn answerFnVal(f: *Frame, c: *const Contract, args: []const Val, src: Src) Error
 }
 
 /// Each of the frame's own functions (a function parameter or capture, or
-/// those held below one) that `v` can be: its answer is read after the
-/// park of event `seq` (`ans_held`).
+/// those held below one) whose answer the answer of `v` can hold
+/// (`ownFnsOf`, `.answer`): its answer is read after the park of event
+/// `seq` (`ans_held`). Where `v` can be code the walk does not know, each
+/// that a run of `v` can reach and each that went where no rule follows it
+/// (`lost`): the pessimistic side (kernel §13 item 11, (C) 3, amended
+/// 2026-12-17; #3014).
 fn noteAnsHeld(f: *Frame, v: Val, seq: u32) Error!void {
-    if (v == v_none or v == v_outside) return;
-    if (f.tick()) return;
-    const n = f.nodes.items[v];
-    if (n.tag == .join) {
-        for (0..n.b) |ki| try f.noteAnsHeld(f.lists.items[n.a + 2 * ki], seq);
-        return;
+    var dis: std.ArrayList(u32) = .empty;
+    defer dis.deinit(f.gpa);
+    if (try f.ownFnsOf(v, .answer, &dis, 0)) {
+        _ = try f.ownFnsOf(v, .runs, &dis, 0);
+        try f.lostDrafts(&dis);
     }
-    const root = f.ownFnRoot(v);
-    const di = if (f.isFnRoot(root)) try f.draftOf(root, null) else if (try f.heldOf(v)) |h| try f.heldDraftOf(h) else return;
-    try f.ans_held.append(f.gpa, .{ seq, di });
+    for (dis.items) |di| try f.ans_held.append(f.gpa, .{ seq, di });
+}
+
+/// What `ownFnsOf` asks of a function value (kernel §13 item 11, (C) 3, 7).
+/// `.is`: the frame's own function parameter or capture itself, or a
+/// function held below one, as the value is (code of the caller the frame
+/// hands on as it is). `.answer`: those whose answer the value's answer can
+/// hold, through each known code that answers it. `.runs`: those that a run
+/// of the value can run, through each function a known code captured.
+const OwnAsk = enum { is, answer, runs };
+
+fn noteDraft(gpa: std.mem.Allocator, out: *std.ArrayList(u32), di: u32) Error!void {
+    if (std.mem.indexOfScalar(u32, out.items, di) == null) try out.append(gpa, di);
+}
+
+/// `ownFnsOf` cut short (past the depth, past the budget): the value is
+/// known code that can reach any function of the frame's own, so every one
+/// is named (the code review of #3014: a chain of ten local closures).
+fn everyDraft(f: *Frame, ask: OwnAsk, out: *std.ArrayList(u32)) Error!bool {
+    if (ask != .is) for (0..f.drafts.items.len) |di| try noteDraft(f.gpa, out, @intCast(di));
+    return true;
+}
+
+/// Each function of the frame's own that a run of `v` can run goes where no
+/// rule follows it (`lost`): code the walk does not follow holds `v`.
+fn loseRun(f: *Frame, v: Val) Error!void {
+    var dis: std.ArrayList(u32) = .empty;
+    defer dis.deinit(f.gpa);
+    _ = try f.ownFnsOf(v, .runs, &dis, 0);
+    for (dis.items) |di| {
+        f.drafts.items[di].lost = true;
+        f.drafts.items[di].not_forks = true;
+    }
+}
+
+/// Each function of the frame's own that went where no rule follows it
+/// (`lost`): unknown code can run it and answer what it answered.
+fn lostDrafts(f: *Frame, out: *std.ArrayList(u32)) Error!void {
+    for (f.drafts.items, 0..) |dr, di| if (dr.lost) try noteDraft(f.gpa, out, @intCast(di));
+}
+
+/// The one answer to "is the function value `v` code of the frame's caller,
+/// or does its answer or its run reach such code" (kernel §13 item 11, (C) 3
+/// and 7, amended 2026-12-17; #3014). Appends to `out` the drafts of the
+/// frame's own functions (a function parameter or capture, or the functions
+/// held below one) that `v` is, answers or runs, as `ask` says. A known code
+/// (a closure, a local function, a partial, a lambda a callee answered) is
+/// followed to its captures: for `.answer` through the sources of its
+/// result (`res`), as the caller's `answerOf` reads them (an `answer` or a
+/// `held` source of a capture names what that capture is or answers, and a
+/// `param` source of one names each function whose answer the captured value
+/// holds, `holdsAnswer`); for `.runs` through each function it captured and
+/// each held below a capture. Answers whether `v` can be code the walk does
+/// not know (`outside`, a function read out of a cell or answered by a
+/// function, a source no rule names, past the depth), which can be any of
+/// them: the caller of this function takes the pessimistic side.
+fn ownFnsOf(f: *Frame, v: Val, ask: OwnAsk, out: *std.ArrayList(u32), depth: u32) Error!bool {
+    if (v == v_none) return false;
+    if (v == v_outside) return true;
+    if (f.tick()) return f.everyDraft(ask, out);
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .join => {
+            if (depth >= 8) return f.everyDraft(ask, out);
+            var unknown = false;
+            for (0..n.b) |ki| {
+                if (try f.ownFnsOf(f.lists.items[n.a + 2 * ki], ask, out, depth + 1)) unknown = true;
+            }
+            return unknown;
+        },
+        .ref => {
+            const root = f.ownFnRoot(v);
+            if (f.isFnRoot(root)) {
+                try noteDraft(f.gpa, out, try f.draftOf(root, null));
+                return false;
+            }
+            if (try f.heldOf(v)) |h| {
+                try noteDraft(f.gpa, out, try f.heldDraftOf(h));
+                return false;
+            }
+            // Another root of a function type (a function's answer, a
+            // value read out of a cell): code the walk does not know.
+            return ask != .is;
+        },
+        .closure, .fnref => {
+            if (ask == .is) return false;
+            const code = (try f.codeOf(v)) orelse return true;
+            if (depth >= 8) return f.everyDraft(ask, out);
+            const lc = code.contract;
+            var unknown = false;
+            if (ask == .runs) {
+                for (0..code.ncaps) |k| {
+                    const j = code.own_params + k;
+                    if (j >= lc.arity) break;
+                    if (lc.fns[j] != null) {
+                        if (try f.ownFnsOf(try f.capVal(code, k), .runs, out, depth + 1)) unknown = true;
+                    }
+                    for (lc.off[j]..lc.off[j + 1]) |i| if (lc.heldAt(i) != null) {
+                        const hv = try f.heldVal(try f.capVal(code, k), lc.layouts[j], @intCast(i - lc.off[j]));
+                        if (try f.ownFnsOf(hv, .runs, out, depth + 1)) unknown = true;
+                    };
+                }
+                return unknown;
+            }
+            var stack: std.ArrayList(Atom) = .empty;
+            defer stack.deinit(f.gpa);
+            for (lc.res) |srcs| for (srcs) |x| switch (x.kind) {
+                .fresh, .decoded => {},
+                .twice => {},
+                // No cell of a parameter or a capture: no answer of the
+                // frame's own, but one unknown code ran and answered.
+                .outside => try f.lostDrafts(out),
+                // What the code's holder hands it: below the value asked
+                // (`depth` 0) the callee's own, whose contract names it; a
+                // known code captured by another is handed it by that code,
+                // which can hand it the answer of the frame's own (the code
+                // review of #3014: `h = λxs → xs; λ⊤ → h (k ⊤)`).
+                .answer => {
+                    if (x.a < code.own_params) {
+                        if (depth > 0) unknown = true;
+                        continue;
+                    }
+                    if (x.a - code.own_params >= code.ncaps) continue;
+                    if (try f.ownFnsOf(try f.capVal(code, x.a - code.own_params), .answer, out, depth + 1)) unknown = true;
+                },
+                .held => {
+                    const j = paramOfLoc(lc, x.a) orelse continue;
+                    if (j < code.own_params) {
+                        if (depth > 0) unknown = true;
+                        continue;
+                    }
+                    if (j - code.own_params >= code.ncaps) continue;
+                    const hv = try f.heldVal(try f.capVal(code, j - code.own_params), lc.layouts[j], x.a - lc.off[j]);
+                    if (try f.ownFnsOf(hv, .answer, out, depth + 1)) unknown = true;
+                },
+                // A capture the code answers: the answer of each function of
+                // the frame's own that the captured value holds
+                // (`a = k ⊤; λ⊤ → a`).
+                .param => {
+                    if (x.a < code.own_params) {
+                        if (depth > 0) unknown = true;
+                        continue;
+                    }
+                    if (x.a - code.own_params >= code.ncaps) continue;
+                    const cv = try f.capVal(code, x.a - code.own_params);
+                    for (0..f.drafts.items.len) |di| {
+                        stack.clearRetainingCapacity();
+                        _ = try f.allLeaves(cv, &stack);
+                        if (try f.holdsAnswer(&stack, @intCast(di))) try noteDraft(f.gpa, out, @intCast(di));
+                    }
+                },
+            };
+            return unknown;
+        },
+        // A value no rule names: code the walk does not know, but no
+        // function of the frame's own as it is.
+        .none, .outside, .built, .unknown => return ask != .is,
+        .later => unreachable, // read through `capVal` only
+    }
 }
 
 /// The last read and the last escape that reach a cell of what the frame's
@@ -11993,20 +12152,17 @@ fn holdsAnswer(f: *Frame, stack: *std.ArrayList(Atom), di: u32) Error!bool {
     return false;
 }
 
-/// Whether the function value `v` can be code the frame does not see:
-/// unknown, or its own function parameter or capture, or one held below
-/// one (`Play.ran`).
-fn callerCodeIn(f: *Frame, v: Val, depth: u32) Error!bool {
-    if (v == v_none) return false;
-    if (v == v_outside) return true;
-    const n = f.nodes.items[v];
-    if (n.tag == .join) {
-        if (depth >= 8) return true;
-        for (0..n.b) |ki| if (try f.callerCodeIn(f.lists.items[n.a + 2 * ki], depth + 1)) return true;
-        return false;
-    }
-    if (f.isFnRoot(f.ownFnRoot(v))) return true;
-    return (try f.heldOf(v)) != null;
+/// Whether the function value `v` can be code the frame does not see
+/// (`ownFnsOf`): `.is`, unknown, or its own function parameter or capture,
+/// or one held below one, as the value is (the renamed hold of a run play:
+/// a known code makes no event of its own, its nested plays mark their own,
+/// kernel §13 item 11, (F) 2); `.runs`, also a known code that runs one, and
+/// any code the walk does not know (`Play.ran`: the pessimistic side).
+fn callerCodeIn(f: *Frame, v: Val, ask: OwnAsk) Error!bool {
+    var dis: std.ArrayList(u32) = .empty;
+    defer dis.deinit(f.gpa);
+    const unknown = try f.ownFnsOf(v, ask, &dis, 0);
+    return unknown or dis.items.len != 0;
 }
 
 /// Kernel §13 item 11, (C) 2: of the atoms the arguments hold at a moment's
@@ -12783,6 +12939,34 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
     const last = try f.gpa.alloc(?LastRead, f.drafts.items.len);
     defer f.gpa.free(last);
     @memset(last, null);
+    // The draft at each flag location and its parameter, once: a run kind of
+    // a park's `pre` is read in one step. Before, each kind scanned every
+    // draft and each parameter (`flagIndex`), quartic in the function
+    // parameters a body runs, each run a park (#3009, reopened).
+    const nloc: usize = if (off.len == 0) 0 else off[off.len - 1];
+    const di_at = try f.gpa.alloc(u32, nloc);
+    defer f.gpa.free(di_at);
+    @memset(di_at, none);
+    const j_at = try f.gpa.alloc(u32, nloc);
+    defer f.gpa.free(j_at);
+    {
+        // The parameter of each root, a column over the roots.
+        const j_of = try f.gpa.alloc(u32, f.roots.items.len);
+        defer f.gpa.free(j_of);
+        @memset(j_of, none);
+        for (f.params.items, 0..) |root, jj| {
+            if (j_of[root] == none) j_of[root] = @intCast(jj);
+        }
+        for (f.drafts.items, 0..) |dr, d| {
+            const jj = j_of[dr.root];
+            if (jj == none) continue;
+            const i = off[jj] + (if (dr.held == none) 0 else dr.held);
+            if (i >= nloc or di_at[i] != none) continue;
+            di_at[i] = @intCast(d);
+            j_at[i] = jj;
+        }
+        _ = f.charge(f.roots.items.len + f.params.items.len + f.drafts.items.len);
+    }
     for (f.events.items, 0..) |evt, ix| {
         // The kinds before it: one event of each kind is enough. An event
         // at the same time can come before it: plays take no time of their
@@ -12815,10 +12999,8 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
             for (pre.items) |code| {
                 if (code % 2 == 0) continue;
                 const i = (code - 1) / 2;
-                const di = for (f.drafts.items, 0..) |dr, d| {
-                    if (f.flagIndex(off, dr.root, if (dr.held == none) 0 else dr.held) == i) break @as(u32, @intCast(d));
-                } else continue;
-                const froot = f.drafts.items[di].root;
+                if (i >= nloc or di_at[i] == none) continue;
+                const di = di_at[i];
                 // An answer with no location holds nothing a write reaches.
                 const dr = f.drafts.items[di];
                 if (dr.arity >= dr.layouts.len or m.loc.layoutEntries(dr.layouts[dr.arity]).len == 0) continue;
@@ -12829,9 +13011,7 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
                     break :blk readAfter(last[di].?, evt);
                 };
                 if (!read) continue;
-                const j = for (f.params.items, 0..) |root, jj| {
-                    if (root == froot) break jj;
-                } else continue;
+                const j = j_at[i];
                 const src: Src = if (f.drafts.items[di].held == none) .{ .kind = .answer, .a = @intCast(j) } else .{ .kind = .held, .a = @intCast(i) };
                 try after.append(f.gpa, .{ .loc = i, .src = src });
             }
@@ -12889,6 +13069,12 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
                         }
                     }
                 }
+                // Each source and kind kept, and each sorted, is work (kernel
+                // §8): a body of many handles and many events made a moment
+                // per handle and event, each with every kind before it
+                // (blind round IJ's `manyhandles`, which took seconds to
+                // reach the budget). Past it, the module gives up.
+                if (f.charge(held.items.len + after.items.len + wrote.items.len + pre.items.len)) return &.{};
                 try out.append(f.gpa, .{
                     .h = off[j] + @as(u32, @intCast(h)),
                     .kind = evt.kind,
@@ -12910,6 +13096,11 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
         if (i == none) continue;
         try out.append(f.gpa, .{ .h = i, .kind = .park, .after = try m.arena.dupe(CMod.Held, &.{.{ .loc = i, .src = Src.outside }}) });
     }
+    // Each moment's kinds and sources are compared again where its handle
+    // and kind meet another's (`normalMoments`, `joinMoment`).
+    var units: u64 = 0;
+    for (out.items) |mo| units += mo.held.len + mo.after.len + mo.wrote.len + mo.pre.len;
+    if (f.charge(units)) return &.{};
     return CMod.normalMoments(m.arena, out.items);
 }
 
@@ -14753,6 +14944,8 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     const Target = enum { decl, reads, field, unknown };
     var target: Target = .unknown;
     var code: ?Code = null;
+    // The callee is the frame's own evidence (`where`): code of its caller.
+    var own_evidence = false;
     if (m.in.dispatch) |dt| if (dt.siteOf(@fromBackingInt(inst))) |site| if (site.callee.unwrap()) |ti| switch (dt.term(ti)) {
         .top, .ext => if (m.methodTarget(inst)) |t| {
             target = .decl;
@@ -14766,7 +14959,11 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
         // that writes or keeps is refused. An evidence parameter (`a.eq`
         // under `where a.eq`) is a function the caller handed, and judged
         // at that call. So the read is all that is left.
-        .derived, .ext_derived, .codec, .primitive, .undetermined, .param => target = .reads,
+        .derived, .ext_derived, .codec, .primitive, .undetermined => target = .reads,
+        .param => {
+            target = .reads;
+            own_evidence = true;
+        },
         .field => target = .field,
         .identity, .text => {},
     };
@@ -14792,6 +14989,13 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
         switch (target) {
             .reads => {
                 for (vals.items) |v| try f.readAll(v, inst);
+                // A function handed to the frame's own evidence is run by code
+                // of its caller that no contract of the walk describes, at any
+                // time: each function of the frame's own that a run of it can
+                // run (`ownFnsOf`, `.runs`) goes where no rule follows it, as
+                // the function itself does (kernel §13 item 11, (C) 7, amended
+                // 2026-12-17; blind round II: `v.holdM (λ⊤ → k ⊤)`).
+                if (own_evidence) for (vals.items) |v| try f.loseRun(v);
                 try f.derivedEffect(inst, derived, vals.items, all.items);
                 break :blk try f.unknownResult(inst, vals.items);
             },
