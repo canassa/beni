@@ -1,0 +1,71 @@
+-- The live twin of `CellRunReadsWrittenFresh`: `edit` builds the draft by a record update of the
+-- document it stored, in place, then runs the caller's function, which keeps what the cell holds,
+-- then stores the draft. Refused (`ownership-v3-kernel.md` §13 item 11, amended 2026-12-17;
+-- #3007). Before, the page was wholly accepted, and `beni build` showed the draft as the kept
+-- document: `shown 2/7` where copying shows `shown 1/0`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Ref exposing (Ref)
+import String
+import Sub exposing (Sub)
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+type alias Doc =
+    n : Int
+    last : Int
+
+
+edit : Ref Doc, Ref Doc, (⊤ → ⊤) → ⊤
+edit doc draft onPreview =
+    Ref.set doc { n = 1, last = 0 }
+    cur = Ref.get doc
+    Ref.set draft { cur | n = cur.n + 1, last = 7 }
+    onPreview ⊤
+    Ref.set doc (Ref.get draft)
+
+
+showD : Doc → String
+showD d = "${String.fromInt d.n}/${String.fromInt d.last}"
+
+
+work : (Msg → ⊤) → ⊤
+work send =
+    doc = Ref.make { n = 0, last = 0 }
+    draft = Ref.make { n = 0, last = 0 }
+    shown = Ref.make { n = 0, last = 0 }
+    edit doc draft λ⊤ → Ref.set shown (Ref.get doc)
+    send (Got ("shown " ++ showD (Ref.get shown) ++ " doc " ++ showD (Ref.get doc)))
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.perform work )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

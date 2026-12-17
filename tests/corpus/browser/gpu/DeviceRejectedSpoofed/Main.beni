@@ -13,13 +13,13 @@ import Tea
 refused : ⊤ → List String
 refused ⊤ =
     GpuHost.inject "device-spoofed"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
             [ "device: "
-                ++ GpuShow.result (Gpu.Adapter.requestDevice adapter Types.deviceDescriptor) λ_ →
+                ++ GpuShow.result (Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤)) λ_ →
                     "device"
             ]
 

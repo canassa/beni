@@ -31,6 +31,11 @@
     <p id="kept">
       <i tabindex="16"></i>
     </p>
+    <p id="raw">
+      <u>"16"</u>
+      <!---->
+      <u>"16"</u>
+    </p>
   </main>
 </body>
 -- click #negate
@@ -65,6 +70,11 @@
     </p>
     <p id="kept">
       <i tabindex="16"></i>
+    </p>
+    <p id="raw">
+      <u>"16"</u>
+      <!---->
+      <u>"-16"</u>
     </p>
   </main>
 </body>

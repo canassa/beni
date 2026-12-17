@@ -1,0 +1,70 @@
+-- A record through updates, value-giving `if`s and two three-arm `case`s
+-- whose arms call a function with arms that updates it (blind round GM).
+-- A call keeps its read of the chained record for its later writes
+-- (`Frame.otherLeaves`), and a safe build reads it again and compares
+-- (`ownership-v3-kernel.md` §9). The re-read tagged no arm's context, so it
+-- kept other names and readings than the step, and every safe beni panicked
+-- (#2972). Each write is accepted under v3 and prints what the copying
+-- program prints.
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+showR : R → String
+showR r = "{${String.fromInt r.n}|${ints r.xs}}"
+
+
+bumpR : R, Int → R
+bumpR r k = if k > 3 then { r | xs = List.push r.xs k } else r
+
+
+step : Int → String
+step n =
+    x3 = { n = 7, xs = [ 3 ] }
+    x4 = { x3 | n = 2 }
+    x6 = bumpR x4 1
+    x8 = { x6 | xs = List.push x6.xs 3 }
+    x10 = if n > 5 then bumpR x8 9 else x8
+    x11 = if n > 1 then { x10 | xs = List.push x10.xs 1 } else x10
+    x12 = if n > 0 then { x11 | n = 3 } else { n = 0, xs = [ 0 ] }
+    x13 = { x12 | n = 3 }
+    x14 =
+        case n of
+            1 →
+                bumpR x13 8
+
+            4 →
+                x13
+
+            _ →
+                bumpR x13 4
+    x15 = if n > 5 then { x14 | n = 9 } else x14
+    x16 =
+        case n of
+            1 →
+                bumpR x15 5
+
+            4 →
+                x15
+
+            _ →
+                bumpR x15 7
+    showR x16
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ step 1, step 4, step 6 ]

@@ -2899,6 +2899,20 @@ that says only that each is written against an interface that has `numberText`: 
 between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
 what those versions add.
 
+**Version 1.50** (*added 2026-12-12*, additive, gated on nothing; #2975): `Tree.letReaders(v)`, for a
+value that is a root's `let` (`Root.lets`), the root's values (`Root.values`) that read it, directly
+or through a later `let` of the root, in ascending order; null where the tree does not say, which a
+lowering reads as "several". The compiler finds them with the analysis that moved the `let` into the
+root (every use of a moved `let` is in a value of the root or in another moved `let`; a value
+with no instruction of its own, such as a row's capture, counts as reading every `let`, and a hole's
+call is read through its arguments), so a
+lowering's `keeps_let` can answer from the reads that decide what it keeps (§9.4.8, *What a lowering
+keeps*); and `Tree.mayBeProgramView(r)`, false only for a root that is no program's `view` markup
+(the body past its `let`s of the function a record's `view` field names, of a record that is a call's one
+argument); and `Tree.valueShape(v)`, whether a value's expression holds an `if` or a `case`, a
+lambda, and, for a hole's call, a callee that is a top-level function of the root's own module. `inline` targets 1.50 and keeps a `let` of a root that may be a program's `view` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`), its memo nodes among them (`browser-inline.md` §8.2, amended
+2026-12-12).
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source
@@ -2987,6 +3001,14 @@ knows what its runtime writes through a sink; `check` does not read the key, and
 depends on it (§9.6). The key reaches the lowering as an option, never through the cache: no emitted
 byte is cached (§9.6).
 
+*Amended 2026-12-11 (#2793, slice A8 of `plans/966-port.md`).* **`inline` declares it too.** Under
+the key, `browser-inline`'s lowering hands its runtime the nodes of every template and of the page's
+string as data, which the runtime builds by DOM calls, in place of the `insertAdjacentHTML` and
+`innerHTML` it otherwise writes (`browser-inline.md` §8.2, *templates under Trusted Types*); it
+reports `trusted_types_sink` for `dom`'s three (a `<script>` in any case), for an attribute whose
+name begins with `on`, an event handler's content attribute, and for an attribute a vocabulary
+writes through `innerHTML`, `outerHTML` or `srcdoc`.
+
 #### 9.4.8 A hole's value is read while the markup renders, and never kept
 
 *Added 2026-11-13, the owner's decision.* **The checker counts a `view`'s markup as holding none of
@@ -3062,6 +3084,21 @@ on every call, before anything reads it, is not kept: the `dom` root makes a `le
 when it reads a path whose value is not identity-safe. The test is `browser/dom/KeptLetInPlace` and
 `browser/tea/KeptLetInPlace` (a `.sanitize-lists-v3-refuses` page: the push of a kept `let` is refused),
 and `browser/dom/KeptLetRemade` (its safe twin, written in place under the sanitiser).
+
+*Amended 2026-12-12 (#2975, code reader CR39): what `inline` keeps.* `inline` said it kept no `let`
+(`keepsNoLet`) from 2026-11-14, and since 2026-11-23 it keeps a memo node: a `let` of the program's
+`view` root that several binding functions, an event's handler or a branch region read, computed into
+a slot when what it reads is written and read from the slot in every pass after. It now says so
+(`keepsSharedLet`: every `let` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`), over `Tree.letReaders`, version 1.50; a safe build checks that each memo node is
+one). The compiler's slot of a branch `view`'s `let` (`programViewLetSlots`, version 1.49), computed
+once per pass and read by every other binding entry of the pass, is kept as well; it is in no root,
+so no `keeps_let` is asked of it, and the checker reads every such slot that a lowering targeting
+1.49 can ask for as kept (`ownership-v3-kernel.md` §6.14). The tests are the `browser/inline` pairs
+`MemoNodeRecordLive`/`MemoNodeRecordDead`, `MemoNodeListLive`/`MemoNodeListDead`,
+`MemoNodeForCaptureLive`/`MemoNodeForCaptureDead`, `MemoNodeShowCaptureLive`/`MemoNodeShowCaptureDead`,
+`ViewLetSlotRecordLive`/`ViewLetSlotRecordDead`, `ViewLetSlotListLive`/`ViewLetSlotListDead` and
+`ViewLetSlotStatementLive`/`ViewLetSlotStatementDead`: each live page is refused, and each dead twin
+shows the same page in every build.
 
 **A handler read at the event** (*added 2026-11-27*, #2657). The rule above lets a runtime keep an
 event's function and call it after `update` ran; then what the function captured is read late, and the
@@ -6841,6 +6878,14 @@ a `view` whose root is an SVG element other than `<svg>` stays refused until sli
 an element draws nothing, so S4 needs a mount node that may be an `<svg>` (`Browser.mountAt` on one) before
 it is worth compiling.
 
+*Amended 2026-12-10 (#2789; `browser-inline.md` §8.2, *SVG and MathML*).* `inline` (`browser-inline`):
+(d) and (e) as `dom` has them, checked with the parser table's `misplacedIn`, which adds MathML's foreign
+content to `misplaced`. A template parsed alone whose top element is SVG's or MathML's other than `<svg>`
+or `<math>` is parsed inside that root and its node is the root's child (Solid's flag 2), the namespace of
+a row's or an arm's top decided by where it stands, a value's by its declaration. A prefixed attribute of
+a foreign element (`xlink:href`) that changes is written with `setAttributeNS`. A `view` whose top is an
+SVG element other than `<svg>` is `markup_restructured`, for the reason `direct`'s is refused.
+
 **(g) What is included, and what is deferred.**
 
 - **Elements** (58): `svg`, `foreignObject`, `circle`, `ellipse`, `image`, `line`, `path`, `polygon`,
@@ -6861,7 +6906,11 @@ it is worth compiling.
   `custom`, `preventDefaultOn` and `stopPropagationOn` are HTML's open question too — a handler takes an
   `Event` and reads it (§9.8.10). MathML stays undeclared: its foreign-content rules are (d)'s, with
   `mi`, `mo`, `mn`, `ms`, `mtext` and `annotation-xml` as its integration points, written when its
-  vocabulary is.
+  vocabulary is. *Amended 2026-12-10 (#2789):* the parser table has them now (`Scope.math`,
+  `misplacedIn`), since a platform's own vocabulary may declare `mathml` elements and `browser-inline`
+  compiles them: inside a `<math>`, a token element's (`mi`, `mo`, `mn`, `ms`, `mtext`) children are HTML,
+  an `<svg>` is SVG's only in an `<annotation-xml>`, and any other element is MathML's. `html` still
+  declares none; `misplaced`, which `dom` and `ssr` call, keeps its rules.
 
 *Amended 2026-11-05* (#1074). **`<feOffset>` takes `dx` and `dy`**, which the list above left on `text`
 and `tspan` only. Without them the standard drop-shadow recipe (`feGaussianBlur`, `feOffset`, `feMerge`)
@@ -8638,7 +8687,7 @@ pub type alias Handlers state msg =
     , ticked : Context msg, state → state
     }
 
-pub none : Handlers state msg            -- every handler leaves the state as it is; `request` answers 404; `tick` is `Nothing`
+pub none : ⊤ → Handlers state msg       -- a new record each call: every handler leaves the state as it is; `request` answers 404; `tick` is `Nothing`
 
 pub foreign type Reply a                 -- the one-shot reply channel an `ask` carries, (e.10)
 pub self : Context msg → Ref msg         -- this object's own typed reference, (e.10)
@@ -8669,7 +8718,7 @@ The program is written as `Worker.program`'s `objects` entry:
 arena : Worker.Definition
 arena =
     Object.define "Arena" arenaMessage restore
-        { Object.none
+        { Object.none ⊤
             | request = join
             , message = input
             , closed = leave
@@ -8678,6 +8727,12 @@ arena =
             , ticked = step
         }
 ```
+
+*Amended 2026-12-10 (#2885).* `none` is a function, `none ⊤`, not a top-level record: an update
+`{ Object.none | … }` of a top-level value wrote a record every other reader of `Object.none`
+shares, which the ownership checker refuses once records are written in place
+(`ownership-checker.md` §30.7, O1: a top-level default record becomes a function). Each call
+makes a record of its own, so the program's update writes nothing another holder reads.
 
 - **The name** is the class the entry file exports — `"Arena"` must be in the app's `"exports"`
   list, and `exports("Arena")` of (c) answers this definition's class. A name listed and not

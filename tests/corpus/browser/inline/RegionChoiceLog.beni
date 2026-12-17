@@ -1,0 +1,21 @@
+-- A `view` whose body is a branch whose choice logs (#2681; browser-inline.md
+-- §8.2, amended 2026-12-10). It was `build/bad/inline/RegionSelectorEffect`,
+-- refused as a choice that may have an effect. `Debug`'s effect does not
+-- read the host, so the choice is evaluated in a pass that writes what it
+-- reads, the model: each click that changes `n` logs once, and the arm
+-- changes when `n` passes 3. `browser-tea` evaluates it at every render: a
+-- difference of when, not of what.
+import Html exposing (Html)
+import Tea
+
+
+view : Int → Html Int
+view n =
+    if Debug.log "big" (n > 3) then
+        <main><p>{n}</p></main>
+    else
+        <section><button onClick={n + 1}>{n}</button></section>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = λn _ → n, view = view }

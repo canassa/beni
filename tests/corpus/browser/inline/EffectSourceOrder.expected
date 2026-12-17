@@ -1,0 +1,51 @@
+-- load
+console.log: first: 269
+console.log: second: 532
+console.log: arm: 478
+console.log: third: 182
+console.log: fourth: 408
+<body>
+  <main>
+    <button id="other">"other"</button>
+    <p id="a">"269"</p>
+    <p id="b">"532"</p>
+    ""
+    <i id="arm">"478"</i>
+    <p id="c">"182"</p>
+    <p id="d">"408"</p>
+  </main>
+</body>
+-- click #other
+console.log: first: 872
+console.log: second: 283
+console.log: arm: 674
+console.log: third: 462
+console.log: fourth: 724
+<body>
+  <main>
+    <button id="other">"other"</button>
+    <p id="a">"872"</p>
+    <p id="b">"283"</p>
+    ""
+    <i id="arm">"674"</i>
+    <p id="c">"462"</p>
+    <p id="d">"724"</p>
+  </main>
+</body>
+-- click #other
+console.log: first: 924
+console.log: second: 319
+console.log: arm: 904
+console.log: third: 781
+console.log: fourth: 115
+<body>
+  <main>
+    <button id="other">"other"</button>
+    <p id="a">"924"</p>
+    <p id="b">"319"</p>
+    ""
+    <i id="arm">"904"</i>
+    <p id="c">"781"</p>
+    <p id="d">"115"</p>
+  </main>
+</body>

@@ -1,0 +1,44 @@
+-- Markup written in a function of which only the suspendable twin survives
+-- (`browser-inline.md` §1, amended 2026-12-11): `myView` takes a callback that
+-- may suspend, and its one caller hands it `slow`, so only `myView$s` is
+-- written. Its markup is a value the page shows. Before, the markup tree was
+-- built for declarations whose direct body survived alone, and the twin
+-- returned `undefined`: the page showed nothing.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+import Time
+
+
+slow : ⊤ → List String
+slow ⊤ =
+    Time.sleep (Time.millis 10)
+    [ "slow" ]
+
+
+myView : (⊤ → List String), List String → Html Int
+myView f lines =
+    names = List.indexedMap [ ( "a", f ) ] λi ( n, _ ) → n
+    <main>
+        <p>{String.join names ","}</p><ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+pick : List (List String → Html Int), List String → Html Int
+pick views lines =
+    case List.head views of
+        Just v →
+            v lines
+        Nothing →
+            Html.text "none"
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [ "one", "two" ], Cmd.none )
+        , update = λmsg lines → ( lines, Cmd.none )
+        , view = λm → pick [ λl → myView slow l ] m
+        , subscriptions = λ_ → Sub.none
+        }

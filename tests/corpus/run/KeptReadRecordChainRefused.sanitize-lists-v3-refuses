@@ -1,0 +1,4 @@
+# A record of lists through value-giving ifs whose calls keep their read of the chained record: a safe beni checks it without a panic (ownership-v3-kernel.md §9, #2972); these three updates are refused as v3 refuses them on this head.
+45:26 record_still_used update
+47:35 record_still_used update
+48:46 record_still_used update

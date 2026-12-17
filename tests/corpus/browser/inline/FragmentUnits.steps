@@ -1,0 +1,18 @@
+# Every row's ends switch, its inner list grows.
+click #heat
+# Ranges move: rows of every shape reversed.
+click #reverse
+# A range out of the front, one in at the end.
+click #drop
+click #add
+# A region's arm of several nodes beside text, a `Maybe` of several.
+click #flip
+click #count
+# The slot's kind goes from one node to several and stays.
+click #count
+click #flip
+click #reverse
+# Emptied: the fallback of several nodes shows, and goes with a new row.
+click #drop
+click #drop
+click #add

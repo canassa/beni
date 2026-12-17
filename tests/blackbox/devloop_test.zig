@@ -220,11 +220,13 @@ test "a project's beni.json supplies build's platform, paths and output director
     try testing.expectEqualStrings("beni: cannot read 'beni.json': it is not a JSON object\n", broken.stderr);
 }
 
-test "a project's \"trustedTypes\" is a boolean, and a lowering that writes a sink refuses it" {
-    // frontend.md §10.1, boundary.md §9.4.7 (#2208): `inline` writes rows
-    // with `insertAdjacentHTML`, so a page under Trusted Types would stop on
-    // its first render; the build is refused before anything is written. A
-    // chain whose lowering writes no DOM (`ssr`) builds as before.
+test "a project's \"trustedTypes\" is a boolean, and a page built under it writes no HTML sink" {
+    // frontend.md §10.1, boundary.md §9.4.7 (#2208, #2793): `inline` builds
+    // its markup by DOM calls under the key, so the page holds no
+    // `insertAdjacentHTML` or `innerHTML` (browser-inline.md §8.2, amended
+    // 2026-12-11); a lowering that does not declare the key refuses the build
+    // (external_platform_test.zig). A chain whose lowering writes no DOM
+    // (`ssr`) builds as before.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("page/Main.beni",
@@ -243,10 +245,12 @@ test "a project's \"trustedTypes\" is a boolean, and a lowering that writes a si
     try w.write("server/Main.beni", nodeMain("on node"));
     try w.write("beni.json", "{ \"trustedTypes\": true }");
 
-    const refused = try w.runWith(&.{ "build", "--platform=browser-inline", "--out=out", "page" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 2), refused.exit_code);
-    try testing.expectEqualStrings("beni: beni.json's \"trustedTypes\" is true, and the markup lowering 'inline' does not support Trusted Types\n", refused.stderr);
-    try testing.expect(!w.exists("out"));
+    const page = try w.runWith(&.{ "build", "--platform=browser-inline", "--out=out", "page" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), page.exit_code);
+    try testing.expectEqualStrings("", page.stderr);
+    const program = try w.read("out/Main.mjs");
+    try testing.expect(std.mem.indexOf(u8, program, "insertAdjacentHTML") == null);
+    try testing.expect(std.mem.indexOf(u8, program, "built(") != null);
 
     const served = try w.runWith(&.{ "build", "--platform=node", "--out=dist", "server" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), served.exit_code);

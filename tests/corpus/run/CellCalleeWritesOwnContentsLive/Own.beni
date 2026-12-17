@@ -1,0 +1,57 @@
+-- Callees of another module that write the contents of the cell they are
+-- handed in place, park, then store a new value: a helper, and a type in the
+-- cell written by its method, whose park is a method that yields.
+import List
+import Ref exposing (Ref)
+import String
+import Task
+
+
+pub type Bag
+    = Bag (List Int)
+
+
+pub make : Int → Bag
+make n = Bag [ n ]
+
+
+pub add : Bag, Int → Bag
+add bag j =
+    case bag of
+        Bag xs →
+            Bag (List.push xs j)
+
+
+pub show : Bag → String
+show bag =
+    case bag of
+        Bag xs →
+            String.join (List.map xs String.fromInt) ","
+
+
+pub type Clock
+    = Clock Int
+
+
+pub clk : Clock
+clk = Clock 1
+
+
+pub tick : Clock → ⊤
+tick _ = Task.yieldNow ⊤
+
+
+pub fw : Ref (List Int) → ⊤
+fw c =
+    _ = List.push (Ref.get c) 3
+    Task.yieldNow ⊤
+    Ref.set c [ 5 ]
+    ⊤
+
+
+pub fwBag : Ref Bag → ⊤
+fwBag c =
+    _ = (Ref.get c).add 3
+    clk.tick
+    Ref.set c (make 5)
+    ⊤

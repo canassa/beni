@@ -1,0 +1,23 @@
+-- The live twin of HandsFieldAcrossModules: the caller reads field `a` of the
+-- record after it pushed onto field `c` of the answer, which is the same
+-- list: refused. Before, the reader kept the exporter's layout numbers for
+-- the function the holder hands on (`Fn.hands`), read its facts at another
+-- layout of its own table, and accepted the push (ownership-v3-kernel.md §7,
+-- *A contract crosses a module whole*; #2920).
+import Io
+import Lib
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = { a = [ 0 ], b = [ 1 ], c = [ 2 ] }
+    w = Lib.runRec (λg x → g x) r
+    wd = List.push w.c 7
+    Node.printLines [ ints r.a, ints wd ]

@@ -35,7 +35,7 @@ main =
                             Task.start
                                 (λ⊤ →
                                     Task.scope λscope →
-                                        case Worker.open scope worker ⊤ Worker.options of
+                                        case Worker.open scope worker ⊤ (Worker.options ⊤) of
                                             Ok _ →
                                                 Hosted.emit outlet (Finished "ready")
                                                 Probe.thirdParty ⊤

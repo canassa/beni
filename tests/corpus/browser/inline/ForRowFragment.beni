@@ -1,0 +1,49 @@
+-- A `For` row of two elements, once a limit of the compiler
+-- (`build/bad/inline/ForRowFragment/`): a row of several nodes, the range
+-- from its `dt` to its `dd`, which `forRows` makes, moves and removes as one
+-- row (browser-inline.md §9 and §8.2, amended 2026-12-10, A5). Keyed by the
+-- item itself, rows are added at both ends, the list reversed, and a row
+-- taken from the middle; the `p` after the list keeps its place.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Push
+    | Front
+    | Reverse
+    | DropSecond
+
+
+update : Msg, List String → List String
+update msg items =
+    case msg of
+        Push →
+            List.push items "p${String.fromInt (List.length items)}"
+
+        Front →
+            [ "f${String.fromInt (List.length items)}", …items ]
+
+        Reverse →
+            List.reverse items
+
+        DropSecond →
+            List.take items 1 ++ List.drop items 2
+
+
+view : List String → Html Msg
+view items =
+    <main>
+        <button id="push" onClick={Push}>push</button>
+        <button id="front" onClick={Front}>front</button>
+        <button id="reverse" onClick={Reverse}>reverse</button>
+        <button id="drop" onClick={DropSecond}>drop</button>
+        <dl>
+            <For each={items}>{λs → <><dt>{s}</dt><dd>{s}</dd></>}</For>
+            <p>after</p>
+        </dl>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [ "a", "b" ], update = update, view = view }

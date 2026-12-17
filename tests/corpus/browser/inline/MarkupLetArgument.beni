@@ -1,0 +1,28 @@
+-- A `let` of markup passed to a helper (browser-inline.md §8.2, amended 2026-12-11, *A markup
+-- `let` that code reads*): an argument is a read by code, so `count` holds a markup value,
+-- evaluated once where it stands, and the helper's hole is a value hole that shows it. It was
+-- `build/bad/inline/MarkupLetArgument`, refused at the argument, class 1, before.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+frame : Html Msg → Html Msg
+frame child = <section>{child}</section>
+
+
+view : Int → Html Msg
+view n =
+    count = <p>{n}</p>
+
+    <main>
+        {frame count}
+        <button onClick={Inc}>inc</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = λInc n → n + 1, view = view }

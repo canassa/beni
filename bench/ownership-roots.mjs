@@ -10,6 +10,12 @@
 //
 // Each root is `{ name, argv }`: `beni dump --stage=ownership
 // --ownership-everywhere ...argv` dumps it.
+//
+// A program written for `browser-tea` is read on `browser-inline`
+// (`ownership-checker.md` §28.10, amended 2026-12-10): under
+// `--ownership-everywhere` both chains enforce, and on 2026-12-10 every such
+// root that checks on both gave the same demand lines (390 of 390). `teaOnly`
+// names the ones that use a name of `browser` that `browser-inline` has not.
 
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -32,9 +38,26 @@ function manifests(p) {
   });
 }
 
+/// The programs written for `browser-tea` that use a name `browser-inline` has
+/// not (`Browser.programs`, `Browser.program`, `Browser.flush`), by their path
+/// from the repository root: they stay on `browser-tea` until the slice of
+/// `plans/966-port.md` that moves or retires them (the pages: C3, under Q2 and
+/// Q3; the app: F1). Every other program written for it is read on
+/// `browser-inline` (`teaPlatform`).
+export const teaOnly = new Set([
+  "bench/minify/empty-page/src",
+  ...["DefectAtMount", "DefectEveryProgram", "FlushLatched", "LinkOutsideMount", "LocalMountedTwice", "LogCommandContext", "MountedPrograms", "NestedPrograms", "ProgramsByFunction", "SvgRoot"].map((n) => `tests/corpus/browser/tea/${n}.beni`),
+  "tests/corpus/browser/tea/TwoPrograms",
+]);
+
+/// The platform a program written for `browser-tea` is read on: `path` is the
+/// program's path from the repository root.
+export const teaPlatform = (path) => (teaOnly.has(path) ? "browser-tea" : "browser-inline");
+
 export function o1Roots(repo, scratch, { allOwnership = false } = {}) {
   const programs = [];
-  function project(p, platform, extra = [], dumpOnly = false) {
+  // `token`: the platform is a fixture's own `.platform` token, read as it is.
+  function project(p, platform, extra = [], dumpOnly = false, token = false) {
     let dir = p;
     let src = p.endsWith(".beni") ? [p] : files(p);
     let root = [];
@@ -48,6 +71,7 @@ export function o1Roots(repo, scratch, { allOwnership = false } = {}) {
       src = files(dir);
     }
     if (platform && !platform.includes("/") && existsSync(join(repo, "tests/platforms", platform, "beni.json"))) platform = join(repo, "tests/platforms", platform);
+    if (platform === "browser-tea" && !token) platform = teaPlatform(relative(repo, p));
     if (!p.endsWith(".beni")) root = [`--root=${dir}`];
     programs.push({ name: relative(repo, p), platform, extra, dumpOnly, src, root, dumpPath: dir });
   }
@@ -117,7 +141,7 @@ export function o1Roots(repo, scratch, { allOwnership = false } = {}) {
         const lines = readFileSync(golden, "utf8").split("\n");
         if (!allOwnership && lines.some((l) => { const m = l.match(/^\s+\d+:\d+ (.*): (rejected|pending)(?: |:|$)/); return m && !m[1].startsWith("update "); })) continue;
         if (!allOwnership && lines.some((l) => /ownership limit|limit exceeded/.test(l))) continue;
-        project(p, token.replace(/\+everywhere$/, ""), core ? ["--core"] : [], core);
+        project(p, token.replace(/\+everywhere$/, ""), core ? ["--core"] : [], core, true);
         programs.at(-1).name += ` [${token}]`;
       }
     }

@@ -1,0 +1,64 @@
+-- load
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="shapes">
+      <p>"count"</p>
+      <button class="badge">"0"</button>
+    </div>
+  </main>
+</body>
+-- click #shapes>button
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="shapes">
+      <p>"count"</p>
+      <button class="badge">"1"</button>
+    </div>
+  </main>
+</body>
+-- click #toggle
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="shapes">
+      <p>"count"</p>
+      <button class="badge">"1"</button>
+      <i>"1"</i>
+      <button class="badge">"1"</button>
+    </div>
+  </main>
+</body>
+-- click #shapes>button:nth-child(2)
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="shapes">
+      <p>"count"</p>
+      <button class="badge">"2"</button>
+      <i>"2"</i>
+      <button class="badge">"2"</button>
+    </div>
+  </main>
+</body>
+-- click #toggle
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="shapes">
+      <p>"count"</p>
+      <button class="badge">"2"</button>
+    </div>
+  </main>
+</body>
+-- click #shapes>button
+<body>
+  <main>
+    <button id="toggle">"toggle"</button>
+    <div id="shapes">
+      <p>"count"</p>
+      <button class="badge">"3"</button>
+    </div>
+  </main>
+</body>

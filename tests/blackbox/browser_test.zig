@@ -82,6 +82,9 @@ fn walkerWith(w: *World, root: std.process.Child.Cwd, bless: bool) !world.Result
     // The walker finds Node on `PATH`, as the build's own runs of it do.
     try env.put("PATH", try testing.environ.getAlloc(arena, "PATH"));
     try env.put("BENI_EXE", w.exe);
+    // The compiler that builds side b of a `browser/inline/` page's run
+    // against `browser-reference` (`browser-reference.md` §7.1).
+    try env.put("BENI_REFERENCE_EXE", try testing.environ.getAlloc(arena, "BENI_REFERENCE_EXE"));
     try env.put("BENI_CORPUS_ROOT", try std.fmt.allocPrint(arena, "{s}/corpus", .{project}));
     try env.put("BENI_CORPUS_PART", "browser");
     try env.put("BENI_PORT_PLAN", try std.fmt.allocPrint(arena, "{s}/plans/966-port.md", .{project}));
@@ -389,6 +392,98 @@ test "a no-value-fuzz.txt line that names no page, or gives no reason, fails the
     try testing.expect(!w.exists("cache"));
 }
 
+test "a browser/inline page is fuzzed three times, its page fuzz, its value fuzz and its run against browser-reference, unless no-fuzz.txt names it, and a stale line fails the walk" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `browser-inline.md` §8.3, amended 2026-12-10: a `browser/inline/`
+    // page is fuzzed as a `browser/tea/` one is. Named in `no-fuzz.txt` it
+    // is neither fuzzed in its page case nor a value-fuzz case: each fuzz
+    // that runs leaves a digest of its own, so the page fuzzed leaves three
+    // more than the page named — the third its run against
+    // `browser-reference` (`browser-reference.md` §8), a spec of its own in
+    // the value-fuzz case.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    for ([_][]const u8{ "beni", "steps", "expected" }) |ext| {
+        const name = try std.fmt.allocPrint(w.arena.allocator(), "tests/corpus/browser/inline/Hello.{s}", .{ext});
+        const text = try Io.Dir.cwd().readFileAlloc(w.io, name, w.arena.allocator(), .limited(world.max_stream_bytes));
+        try w.write(try std.fmt.allocPrint(w.arena.allocator(), "corpus/browser/inline/Hello.{s}", .{ext}), text);
+    }
+    try w.write("corpus/browser/inline/no-fuzz.txt", "# pages not fuzzed\nHello: a static page\n");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const excluded = try walker(&w);
+    const unfuzzed = (try digests(&w)).len;
+    try w.write("corpus/browser/inline/no-fuzz.txt", "Hello: a static page\nGone: it left\n");
+    const stale = try walker(&w);
+    try w.tmp.dir.deleteFile(w.io, "corpus/browser/inline/no-fuzz.txt");
+    const fuzzed = try walker(&w);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectExit(0, excluded);
+    try expectExit(1, stale);
+    try expectReported(stale, "corpus/browser/inline/no-fuzz.txt:2: `Gone` names no page of browser/inline: delete the line");
+    try expectExit(0, fuzzed);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(unfuzzed + 3, (try digests(&w)).len);
+}
+
+test "a page with no value-fuzz case is played on browser-reference in a case of its own, and no-oracle.txt fails on a stale line and an unanchored pattern" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `browser-reference.md` §7.5, §8 (amended 2026-12-11). A page that
+    // `no-value-fuzz.txt` names has its page fuzz and a run against the
+    // reference with no message as a value: two digests more than the page
+    // that `no-fuzz.txt` names. A stale line and an unanchored pattern are
+    // refused while the walk collects its cases.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    for ([_][]const u8{ "beni", "steps", "expected" }) |ext| {
+        const name = try std.fmt.allocPrint(w.arena.allocator(), "tests/corpus/browser/inline/Hello.{s}", .{ext});
+        const text = try Io.Dir.cwd().readFileAlloc(w.io, name, w.arena.allocator(), .limited(world.max_stream_bytes));
+        try w.write(try std.fmt.allocPrint(w.arena.allocator(), "corpus/browser/inline/Hello.{s}", .{ext}), text);
+    }
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    try w.write("corpus/browser/inline/no-fuzz.txt", "Hello: a static page\n");
+    const excluded = try walker(&w);
+    const unfuzzed = (try digests(&w)).len;
+    try w.tmp.dir.deleteFile(w.io, "corpus/browser/inline/no-fuzz.txt");
+    try w.write("corpus/browser/inline/no-value-fuzz.txt", "Hello: no message type\n");
+    const alone = try walker(&w);
+    const played = (try digests(&w)).len;
+    try w.write("corpus/browser/inline/no-oracle.txt", "Gone: it left\n");
+    const stale = try walker(&w);
+    try w.write("corpus/browser/inline/no-oracle.txt", "Hello (log view: ): a view line\n");
+    const unanchored = try walker(&w);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectExit(0, excluded);
+    try expectExit(0, alone);
+    try expectExit(1, stale);
+    try expectReported(stale, "corpus/browser/inline/no-oracle.txt:1: `Gone` names no page of browser/inline that the run against browser-reference would play: delete the line");
+    try expectExit(1, unanchored);
+    try expectReported(unanchored, "corpus/browser/inline/no-oracle.txt:1: `Hello (log view: ): a view line`: a line is");
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(unfuzzed + 2, played);
+}
+
 /// The part of `plans/966-port.md` the port ledger reads: the first column of
 /// its slice tables.
 const port_plan =
@@ -483,6 +578,7 @@ test "the port ledger fails the walk on every line and every item that breaks it
         \\corpus/emit/inline/Four | passes | retired browser-inline.md §1
         \\corpus/emit/inline/Five | passes | moved corpus/emit/inline/Six
         \\corpus/emit/Gone | passes | moved corpus/emit/inline/Six
+        \\corpus/emit/inline/Seven | passes | moved corpus/emit/inline/Seven
         \\
     );
     const kept = try walker(&w);
@@ -491,6 +587,16 @@ test "the port ledger fails the walk on every line and every item that breaks it
     const missing = try walker(&w);
     try expectExit(1, missing);
     try expectReported(missing, "corpus/browser/ported.txt: `corpus/browser/tea/Hello` has no line");
+    // Moved where it is holds only for an item that names no old platform.
+    try w.write("corpus/browser/ported.txt", "corpus/browser/tea/Hello | passes | moved corpus/browser/tea/Hello\n");
+    const itself = try walker(&w);
+    try expectExit(1, itself);
+    try expectReported(itself, "corpus/browser/ported.txt:1: `corpus/browser/tea/Hello` is `moved` to itself, but it still names `browser` or `browser-tea`");
+    // And only for an item that is there.
+    try w.write("corpus/browser/ported.txt", "corpus/browser/tea/Hello | passes | blocked C1\ncorpus/emit/inline/Gone | passes | moved corpus/emit/inline/Gone\n");
+    const vanished = try walker(&w);
+    try expectExit(1, vanished);
+    try expectReported(vanished, "corpus/browser/ported.txt:2: `corpus/emit/inline/Gone` is `moved` to itself, but it names nothing");
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY SIDE EFFECTS                     │
@@ -967,7 +1073,7 @@ test "a partial primitive helper argument is bound only in its selected arm" {
     try testing.expect(std.mem.indexOf(u8, shown.stdout, "<p>\"7\"</p>") != null);
 }
 
-test "a public library markup helper receives the markup-value diagnostic" {
+test "a public library markup helper is a run-time markup value" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni",
@@ -988,23 +1094,18 @@ test "a public library markup helper receives the markup-value diagnostic" {
         \\
     );
     // Warm the same module cache as an application first. Public roots
-    // must change the recorded consumed decision for the library build.
+    // must change the recorded consumed decision for the library build:
+    // there the exposed helper is a function whose markup is a block
+    // (`browser-inline.md` §8.2, amended 2026-12-10).
     const app = try w.run(&.{ "build", "--platform=browser-inline", "--out=appout", "Main.beni" });
     try expectExit(0, app);
     try testing.expectEqualStrings("", app.stdout);
     try testing.expectEqualStrings("", app.stderr);
     const r = try w.run(&.{ "build", "--library", "--platform=browser-inline", "--out=out", "Main.beni" });
-    try expectExit(1, r);
-    const diagnostic = @import("diagnostic");
+    try expectExit(0, r);
     try testing.expectEqualStrings("", r.stdout);
-    try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{.{
-        .code = .not_implemented,
-        .severity = .@"error",
-        .span = .{ .file = "Main.beni", .start = .{ .line = 6, .col = 12 }, .end = .{ .line = 6, .col = 13 } },
-        .title = "NOT IMPLEMENTED YET",
-        .message = "A limit of the compiler: `browser-inline` has no run-time markup value yet; it\ncompiles markup written in place, and a `let`, a constant or a helper's argument\nthat names markup where a hole shows it (`docs/design/browser-inline.md` §8.2;\n§5, class 1). Show this markup in a hole of the `view` or of a helper, or build\nthis program with `--platform=browser-tea`.",
-    }}), r.diagnostics);
-    try testing.expect(!w.exists("out"));
+    try testing.expectEqualStrings("", r.stderr);
+    try testing.expect(w.exists("out"));
 }
 
 test "a prerendering build with no node on PATH is refused, and writes nothing" {

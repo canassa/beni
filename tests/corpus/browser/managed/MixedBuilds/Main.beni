@@ -27,7 +27,7 @@ type Msg
 exercise : ⊤ → String
 exercise _ = Task.scope λowned →
     Probe.install ⊤
-    case Worker.open owned worker ⊤ { Worker.options | cleanupWithin = Duration.millis 50 } of
+    case Worker.open owned worker ⊤ { Worker.options ⊤ | cleanupWithin = Duration.millis 50 } of
         Ok _ →
             "unexpected ready"
         Err error →

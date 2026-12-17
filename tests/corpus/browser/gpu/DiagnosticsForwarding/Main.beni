@@ -77,7 +77,7 @@ everything s d surface =
             "createMappedBuffer"
             (D.createMappedBuffer s d (GpuKit.buffer 8 [ Flags.MapWrite, Flags.CopySrc ]))?
     _ = step "getMappedRange" (Buffer.getMappedRange created.mapping Buffer.whole)?
-    _ = step "createSampler" (D.createSampler s d Types.samplerDescriptor)?
+    _ = step "createSampler" (D.createSampler s d (Types.samplerDescriptor ⊤))?
     texture =
         step
             "createTexture"
@@ -91,11 +91,13 @@ everything s d surface =
                 )
             )?
     _ =
-        step "createView" (Gpu.Diagnostics.Texture.createView s texture Types.textureViewDescriptor)?
+        step
+            "createView"
+            (Gpu.Diagnostics.Texture.createView s texture (Types.textureViewDescriptor ⊤))?
     entry =
         { (Types.bindGroupLayoutEntry (u32 0) (Flags.shaderStages [ Flags.ComputeStage ]))
             | buffer =
-                Types.Value { (Types.bufferBindingLayout) | type_ = Types.Value Types.Storage }
+                Types.Value { (Types.bufferBindingLayout ⊤) | type_ = Types.Value Types.Storage }
         }
     layout =
         step
@@ -160,11 +162,13 @@ everything s d surface =
             queue
             (Types.texelCopyTextureInfo texture)
             (Binary.WholeBuffer (GpuKit.zeros 16))
-            Types.texelCopyBufferLayout
+            (Types.texelCopyBufferLayout ⊤)
             extent
         )?
     encoded =
-        step "Encode.run" (Gpu.Diagnostics.Encode.run s d Types.commandEncoderDescriptor λ_ → Ok ⊤)?
+        step
+            "Encode.run"
+            (Gpu.Diagnostics.Encode.run s d (Types.commandEncoderDescriptor ⊤) λ_ → Ok ⊤)?
     receipt = step "submit" (Gpu.Diagnostics.Queue.submit s queue [ encoded.commands ])?
     _ =
         step
@@ -250,7 +254,7 @@ rejected ⊤ = GpuKit.with "none" λd →
     session d λs →
         _ = Diagnostics.pushErrorScope s Types.FilterValidation
         invalid =
-            { (Types.samplerDescriptor)
+            { (Types.samplerDescriptor ⊤)
                 | lodMinClamp = Types.Value (must (Scalar.finiteF32 10.0))
                 , lodMaxClamp = Types.Value (must (Scalar.finiteF32 1.0))
             }

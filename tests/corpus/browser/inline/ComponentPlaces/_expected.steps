@@ -1,0 +1,11 @@
+# Each instance's message reaches its own model.
+click #left-inc
+click #right-dec
+# The mirror shows `left`'s model and sends `Left`'s messages.
+click #mirror-inc
+# A number typed in one instance is taken; a text that is not one is
+# written back in that instance.
+input #right-count "7"
+input #mirror-count "x"
+# A message of the page's own markup changes no instance.
+click #other

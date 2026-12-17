@@ -18,8 +18,8 @@
 --!     drawFrame : Gpu.Handle.RenderPipeline, Gpu.Handle.Frame → Result Gpu.Error.Error ⊤
 --!     drawFrame pipeline frame =
 --!         target = Gpu.Frame.getCurrentTexture frame?
---!         view = Gpu.Batch.createView (Gpu.Frame.batch frame) target Gpu.Types.textureViewDescriptor?
---!         encoded = Gpu.Frame.encode frame Gpu.Types.commandEncoderDescriptor (scene view pipeline _)?
+--!         view = Gpu.Batch.createView (Gpu.Frame.batch frame) target (Gpu.Types.textureViewDescriptor ⊤)?
+--!         encoded = Gpu.Frame.encode frame (Gpu.Types.commandEncoderDescriptor ⊤) (scene view pipeline _)?
 --!         _ = Gpu.Frame.submitCommands frame [ encoded.commands ]?
 --!         Ok ⊤
 

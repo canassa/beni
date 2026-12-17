@@ -1,0 +1,4 @@
+# A row of two nodes taken out of the middle, then the first.
+click #b2
+click #b1
+stop

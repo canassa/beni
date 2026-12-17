@@ -1,0 +1,1 @@
+{ "platform": true, "name": "mouse", "platforms": ["browser-inline"], "reexports": ["Html", "Browser", "Tea"] }

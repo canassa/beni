@@ -158,13 +158,14 @@ createBuffer device descriptor = made device (Make.buffer (Js.from device) descr
 
 
 --| `createBuffer` with `mappedAtCreation = Value True`, and the buffer's
---| mapping from creation.
+--| mapping from creation. The descriptor handed is not changed: the field is
+--| set on a copy.
 pub createMappedBuffer :
       Handle.Device
     , Types.BufferDescriptor
     → Result Error.Error { buffer : Handle.Buffer, mapping : Handle.Mapping }
 createMappedBuffer device descriptor =
-    buffer = createBuffer device { descriptor | mappedAtCreation = Types.Value True }?
+    buffer = createBuffer device { Record.copy descriptor | mappedAtCreation = Types.Value True }?
     case Memory.currentMapping (Js.from buffer) of
         Just m →
             Ok { buffer = buffer, mapping = Js.to m }

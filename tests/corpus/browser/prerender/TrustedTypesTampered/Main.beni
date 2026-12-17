@@ -1,0 +1,53 @@
+-- `browser/prerender/Tampered` under Trusted Types (browser-inline.md §8.2,
+-- amended 2026-12-11, *templates under Trusted Types*): the project says
+-- `"trustedTypes": true`, and a script in its shell's body puts the page
+-- under `require-trusted-types-for 'script'; trusted-types 'none'` before
+-- the program loads (a `<meta>` Chrome applies when it is inserted; happy-dom
+-- ignores it), so the fresh mount must build the unit by DOM calls
+-- (`takeBuilt`) where an ordinary build parses its string. The page is
+-- changed with `retag`, as `Retagged` changes it, since the driver's
+-- `inject` parses HTML, which the policy refuses.
+--
+-- A page a host changed after the build (docs/design/prerender.md §6.4):
+-- an element replaced in the prerendered view before the program loads,
+-- as a browser extension replaces one. The page is not the one the program
+-- makes, so the mount takes the unit out and mounts fresh in the same task
+-- — the replaced element goes with it — and a development build first
+-- warns, naming the element. The program then behaves as on a page with
+-- no view.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    count : Int
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | count = model.count + 1 }
+
+
+view : Model → Html Msg
+view model =
+    <div data-role="app">
+        <output>{model.count}</output>
+        <button data-role="inc" onClick={Inc}>+</button>
+    </div>
+
+
+main : Tea.Program
+main =
+    Browser.prerender
+        (Browser.mountAt
+            (Tea.sandbox { init = λ⊤ → { count = 0 }, update = update, view = view })
+            "root"
+        )
+        [ "/" ]

@@ -39,8 +39,8 @@ keep : BindGroupLayout, Frame → Result Error.Error (CommandBuffer × BindGroup
 keep layout frame =
     b = Frame.batch frame
     t = Frame.getCurrentTexture frame?
-    v = Batch.createView b t Types.textureViewDescriptor?
-    encoded = Frame.encode frame Types.commandEncoderDescriptor (cleared v _)?
+    v = Batch.createView b t (Types.textureViewDescriptor ⊤)?
+    encoded = Frame.encode frame (Types.commandEncoderDescriptor ⊤) (cleared v _)?
     g =
         Batch.createBindGroup
             b
@@ -66,7 +66,7 @@ run ⊤ = GpuKit.with "none" λd →
     must (Surface.configure surface configuration)
     entry =
         { (Types.bindGroupLayoutEntry (u32 0) (Flags.shaderStages [ Flags.FragmentStage ]))
-            | texture = Types.Value Types.textureBindingLayout
+            | texture = Types.Value (Types.textureBindingLayout ⊤)
         }
     layout = must (Gpu.Device.createBindGroupLayout d (Types.bindGroupLayoutDescriptor [ entry ]))
     case Frame.submit surface "keep" (keep layout _) of
@@ -90,14 +90,14 @@ run ⊤ = GpuKit.with "none" λd →
                             (Flags.texture [ Flags.RenderAttachment ])
                         )
                     )
-            target = must (Gpu.Texture.createView other Types.textureViewDescriptor)
+            target = must (Gpu.Texture.createView other (Types.textureViewDescriptor ⊤))
             attachment =
                 Types.renderPassColorAttachment
                     (Types.AttachmentTextureView target)
                     Types.Clear
                     Types.Store
             submitted = Gpu.Queue.submit (Gpu.Device.queue d) [ commands ]
-            binding = Encode.run d Types.commandEncoderDescriptor λenc →
+            binding = Encode.run d (Types.commandEncoderDescriptor ⊤) λenc →
                 RenderPass.with enc (Types.renderPassDescriptor [ Just attachment ]) (bound g _)
             [ "submit the frame's commands after it: " ++ GpuShow.checked submitted λ_ → "submitted"
             , "bind the frame's bind group after it: " ++ GpuShow.checked binding λ_ → "bound"

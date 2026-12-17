@@ -1,0 +1,58 @@
+-- load
+<body>
+  <main>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <i>"alone off"</i>
+    <!---->
+    <i>"inside off"</i>
+    <!---->
+    <i>"helper off"</i>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <b>"alone 0"</b>
+    <!---->
+    <p id="inside">
+      <b>"inside 0"</b>
+    </p>
+    <!---->
+    <p id="helper">
+      <b>"helper 0"</b>
+    </p>
+  </main>
+</body>
+-- click #count
+<body>
+  <main>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <b>"alone 1"</b>
+    <!---->
+    <p id="inside">
+      <b>"inside 1"</b>
+    </p>
+    <!---->
+    <p id="helper">
+      <b>"helper 1"</b>
+    </p>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="flip">"flip"</button>
+    <button id="count">"count"</button>
+    <i>"alone off"</i>
+    <!---->
+    <i>"inside off"</i>
+    <!---->
+    <i>"helper off"</i>
+  </main>
+</body>
+-- click #count
+(the DOM did not change)

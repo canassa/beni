@@ -1,0 +1,98 @@
+-- Markup as an ordinary value on `browser-inline` (`browser-inline.md` §8.2,
+-- amended 2026-12-10, *A markup value at run time*): a record that holds
+-- markup, shown at two places, each a block of its own instance; a list of
+-- markup whose kinds change by position, each instance written in place
+-- while its kind stays and replaced when it changes; a `Maybe` that flips;
+-- `Html.map` of a value whose messages reach `update` through the tagger;
+-- an event of a block in a list, which sends the message its last write
+-- kept; and an input in a block, written back from the model by a message
+-- that does not change it (§8.3, *Controlled inputs*).
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Bump
+    | Flip
+    | Shift
+    | Picked Int
+    | Inner InnerMsg
+    | Typed String
+    | Quiet
+
+
+type InnerMsg
+    = Clicked
+
+
+type alias Model =
+    n : Int
+    shown : Bool
+    shift : Int
+    picked : Int
+    text : String
+
+
+type alias Page =
+    title : Html Msg
+    content : Html Msg
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Bump →
+            { model | n = model.n + 1 }
+        Flip →
+            { model | shown = not model.shown }
+        Shift →
+            { model | shift = model.shift + 1 }
+        Picked k →
+            { model | picked = k }
+        Inner Clicked →
+            { model | n = model.n + 10 }
+        Typed s →
+            { model | text = String.toUpper s }
+        Quiet →
+            model
+
+
+page : Int → Page
+page n = { title = <h2>title {n}</h2>, content = <p class="content">content {n}</p> }
+
+
+cell : Int, Int → Html Msg
+cell shift k =
+    if Int.mod (k + shift) 2 == 0 then
+        <b id="cell${String.fromInt k}" onClick={Picked k}>{k}</b>
+    else
+        <i id="cell${String.fromInt k}" onClick={Picked k}>{k}</i>
+
+
+view : Model → Html Msg
+view model =
+    p = page model.n
+    <main>
+        <button id="bump" onClick={Bump}>bump</button>
+        <button id="flip" onClick={Flip}>flip</button>
+        <button id="shift" onClick={Shift}>shift</button>
+        <button id="quiet" onClick={Quiet}>quiet</button>
+        <header>{p.title}</header>
+        <section>{p.content}{p.title}</section>
+        <ul>{List.map [ 0, 1, 2 ] (cell model.shift _)}</ul>
+        <p id="picked">picked {model.picked}</p>
+        <div id="maybe">{if model.shown then Just (<em>shown {model.n}</em>) else Nothing}</div>
+        <div id="mapped">
+            {Html.map (<button id="inner" onClick={Clicked}>inner {model.n}</button>) Inner}
+        </div>
+        <div id="field">{Just (<input id="text" value={model.text} onInput={Typed} />)}</div>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { n = 0, shown = True, shift = 0, picked = -1, text = "" }
+        , update = update
+        , view = view
+        }

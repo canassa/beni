@@ -1,0 +1,525 @@
+-- A callee renews a cell it was handed, or one it captured, then runs a closure that captured the
+-- same handle and keeps what it reads there past its run: it stores the contents in another cell, a
+-- `Dict`, a record, a nested list or a cell of a cell, completes a `Deferred` or offers a `Queue`
+-- with them, hands them to another function, or answers them to the callee, which answers them or
+-- hands them on. The caller then writes the contents in place and reads the other holder: each write
+-- is refused (`ownership-v3-kernel.md` §13 item 11, amended 2026-12-14; #3001). Copying, the other
+-- holder keeps the list as the callee stored it. Its dead twin is `CellClosureReadsRenewed`.
+import Deferred exposing (Deferred)
+import Dict exposing (Dict)
+import Io
+import List
+import Log
+import Maybe
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+completeWith : Deferred (List Int), Ref (List Int) → ⊤
+completeWith d r =
+    _ = Deferred.complete d (Ref.get r)
+    ⊤
+
+
+offerFrom : Queue (List Int), Ref (List Int) → ⊤
+offerFrom q r =
+    _ = Queue.offer q (Ref.get r)
+    ⊤
+
+
+setRun : Ref (List Int), (⊤ → ⊤) → ⊤
+setRun c k =
+    Ref.set c [ 5, 5 ]
+    k ⊤
+
+
+updRun : Ref (List Int), (⊤ → ⊤) → ⊤
+updRun c k =
+    Ref.update c λxs → List.copy xs
+    k ⊤
+
+
+modRun : Ref (List Int), (⊤ → ⊤) → ⊤
+modRun c k =
+    _ = Ref.modify c λxs → ( 0, List.copy xs )
+    k ⊤
+
+
+swapRun : Ref (List Int × List Int), (⊤ → ⊤) → ⊤
+swapRun c k =
+    Ref.update c λp → ( p.1, p.0 )
+    k ⊤
+
+
+inner : Ref (List Int) → ⊤
+inner c = Ref.set c [ 5, 5 ]
+
+
+nestRun : Ref (List Int), (⊤ → ⊤) → ⊤
+nestRun c k =
+    inner c
+    k ⊤
+
+
+wrapRun : Ref (List Int), (⊤ → ⊤) → ⊤
+wrapRun c k = setRun c k
+
+
+recRun : { h : Ref (List Int) }, (⊤ → ⊤) → ⊤
+recRun c k =
+    Ref.set c.h [ 5, 5 ]
+    k ⊤
+
+
+mapRun : Ref (List Int), (⊤ → ⊤) → ⊤
+mapRun c k =
+    Ref.set c [ 5, 5 ]
+    _ = List.map [ 1 ] λ_ → k ⊤
+    ⊤
+
+
+maybeRun : Ref (List Int), (⊤ → ⊤) → ⊤
+maybeRun c k =
+    Ref.set c [ 5, 5 ]
+    _ = Maybe.map (Just k) λg → g ⊤
+    ⊤
+
+
+scopeRun : Ref (List Int), (⊤ → ⊤) → ⊤
+scopeRun c k =
+    Ref.set c [ 5, 5 ]
+    Task.scope λ_ → k ⊤
+
+
+spanRun : Ref (List Int), (⊤ → ⊤) → ⊤
+spanRun c k =
+    Ref.set c [ 5, 5 ]
+    Log.span "s" k
+
+
+yieldRun : Ref (List Int), (⊤ → ⊤) → ⊤
+yieldRun c k =
+    Ref.set c [ 5, 5 ]
+    Task.yieldNow ⊤
+    k ⊤
+
+
+lamRun : Ref (List Int), (⊤ → ⊤) → ⊤
+lamRun c k =
+    Ref.set c [ 5, 5 ]
+    (λ⊤ → k ⊤) ⊤
+
+
+stash : Ref (List Int), List Int, (⊤ → ⊤) → ⊤
+stash c l k =
+    Ref.set c l
+    k ⊤
+
+
+made : Ref (List Int), (⊤ → ⊤) → List Int
+made c k =
+    l = [ 1, 2 ]
+    Ref.set c l
+    k ⊤
+    Ref.set c [ 9 ]
+    l
+
+
+viaParam : Ref (List Int), (Ref (List Int) → ⊤) → List Int
+viaParam c k =
+    Ref.set c [ 5, 5 ]
+    d = Ref.make [ 0 ]
+    k d
+    Ref.get d
+
+
+into : Ref (List Int), Ref (List Int), (Ref (List Int) → ⊤) → ⊤
+into c d k =
+    Ref.set c [ 5, 5 ]
+    k d
+
+
+pass : Ref (List Int), (⊤ → List Int), (List Int → ⊤) → ⊤
+pass c k1 k2 =
+    Ref.set c [ 5, 5 ]
+    k2 (k1 ⊤)
+
+
+putBack : Ref (List Int), ((List Int → ⊤) → ⊤) → List Int
+putBack c k =
+    Ref.set c [ 5, 5 ]
+    d = Ref.make [ 0 ]
+    k λxs → Ref.set d xs
+    Ref.get d
+
+
+got : Ref (List Int), List Int, (⊤ → List Int) → List Int
+got c l k =
+    Ref.set c l
+    x = k ⊤
+    Ref.set c [ 9 ]
+    x
+
+
+-- The callee stores a list it made in the cell, then runs the closure.
+setThenRun : ⊤ → String
+setThenRun ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    setRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The renewal is `Ref.update` storing a copy.
+updateCopy : ⊤ → String
+updateCopy ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    updRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The renewal is `Ref.modify` storing a copy.
+modifyCopy : ⊤ → String
+modifyCopy ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    modRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The renewal swaps the parts of a pair.
+swapPair : ⊤ → String
+swapPair ⊤ =
+    a = Ref.make ( [ 1, 4 ], [ 2 ] )
+    b = Ref.make [ 0 ]
+    swapRun a λ⊤ → Ref.set b (Ref.get a).0
+    Ref.update a λp → ( List.push p.0 8, p.1 )
+    ints (Ref.get b)
+
+
+-- A nested callee makes the renewal.
+nestedCallee : ⊤ → String
+nestedCallee ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    nestRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- A wrapper of the callee.
+twoLevel : ⊤ → String
+twoLevel ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    wrapRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- A partial application of the callee.
+partial : ⊤ → String
+partial ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    sr = setRun a _
+    sr λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The handle reaches the callee in a record field.
+recordHandle : ⊤ → String
+recordHandle ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    recRun { h = a } λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The closure is bound to a name first.
+namedClosure : ⊤ → String
+namedClosure ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    k = λ⊤ → Ref.set b (Ref.get a)
+    setRun a k
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- No parameter: a local closure that captured the cell stores into it and runs the closure.
+localClosure : ⊤ → String
+localClosure ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    h =
+        λk →
+            Ref.set a [ 5, 5 ]
+            k ⊤
+    h λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The whole shape in one frame: a local closure runs another local closure.
+oneFrame : ⊤ → String
+oneFrame ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    k = λ⊤ → Ref.set b (Ref.get a)
+    st =
+        λ⊤ →
+            Ref.set a [ 5, 5 ]
+            k ⊤
+    st ⊤
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- `List.map` runs the closure.
+listMap : ⊤ → String
+listMap ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    mapRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- `Maybe.map` runs the closure.
+maybeMap : ⊤ → String
+maybeMap ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    maybeRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- `Task.scope` runs the closure.
+scope : ⊤ → String
+scope ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    scopeRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- `Log.span` runs the closure.
+span : ⊤ → String
+span ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    spanRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The callee yields before it runs the closure.
+yieldFirst : ⊤ → String
+yieldFirst ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    yieldRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- A lambda applied at once runs the closure.
+appliedAtOnce : ⊤ → String
+appliedAtOnce ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    lamRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The closure stores the contents in a `Dict` in a cell.
+dictSink : ⊤ → String
+dictSink ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make (Dict.fromList [ ( "x", [ 0 ] ) ])
+    setRun a λ⊤ → Ref.update b λm → Dict.insert m "k" (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Maybe.withDefault (Dict.get (Ref.get b) "k") [])
+
+
+-- The closure stores the contents in a record in a cell.
+recordSink : ⊤ → String
+recordSink ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make { xs = [ 0 ], n = 1 }
+    setRun a λ⊤ → Ref.update b λo → { o | xs = Ref.get a }
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b).xs
+
+
+-- The closure pushes the contents onto a list of lists in a cell.
+nestedSink : ⊤ → String
+nestedSink ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ [ 0 ] ]
+    setRun a λ⊤ → Ref.update b λl → List.push l (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    String.join (List.map (Ref.get b) ints) ";"
+
+
+-- The closure completes a `Deferred` with the contents.
+deferredSink : ⊤ → String
+deferredSink ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Deferred.make ⊤
+    setRun a λ⊤ → completeWith b a
+    Ref.update a λxs → List.push xs 8
+    ints (Deferred.wait b)
+
+
+-- The closure offers the contents to a `Queue`.
+queueSink : ⊤ → String
+queueSink ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Queue.unbounded ⊤
+    setRun a λ⊤ → offerFrom b a
+    Ref.update a λxs → List.push xs 8
+    ints (Maybe.withDefault (Queue.poll b) [])
+
+
+-- The closure stores the contents in a cell held in a cell.
+cellOfCell : ⊤ → String
+cellOfCell ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make (Ref.make [ 0 ])
+    setRun a λ⊤ → Ref.set (Ref.get b) (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get (Ref.get b))
+
+
+-- The callee stores the caller's own list; the caller pushes onto that list.
+callersList : ⊤ → String
+callersList ⊤ =
+    a = Ref.make [ 0 ]
+    b = Ref.make [ 0 ]
+    l = [ 1, 2 ]
+    stash a l λ⊤ → Ref.set b (Ref.get a)
+    l2 = List.push l 7
+    ints l2 ++ " " ++ ints (Ref.get b)
+
+
+-- The callee stores a list it made, runs the closure, stores another list and answers the first.
+madeAndAnswered : ⊤ → String
+madeAndAnswered ⊤ =
+    a = Ref.make [ 0 ]
+    b = Ref.make [ 0 ]
+    l = made a λ⊤ → Ref.set b (Ref.get a)
+    l2 = List.push l 7
+    ints l2 ++ " " ++ ints (Ref.get b)
+
+
+-- The closure stores the contents in a cell the callee makes and hands it, and the callee answers that cell's contents.
+ownParamCell : ⊤ → String
+ownParamCell ⊤ =
+    a = Ref.make [ 1, 4 ]
+    r = viaParam a λd → Ref.set d (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints r
+
+
+-- The closure stores the contents in the caller's cell, which the callee hands it.
+callersCellArg : ⊤ → String
+callersCellArg ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    into a b λd → Ref.set d (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The closure answers the contents, and the callee hands its answer to a second function, which stores it.
+answerHandedOn : ⊤ → String
+answerHandedOn ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    pass a (λ⊤ → Ref.get a) λxs → Ref.set b xs
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- As `answerHandedOn`, the second function a partial application.
+answerToPartial : ⊤ → String
+answerToPartial ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    pass a (λ⊤ → Ref.get a) (Ref.set b _)
+    Ref.update a λxs → List.push xs 8
+    ints (Ref.get b)
+
+
+-- The closure hands the contents to a function the callee gives it, which stores them in a cell the callee answers.
+handedToPut : ⊤ → String
+handedToPut ⊤ =
+    a = Ref.make [ 1, 4 ]
+    r = putBack a λput → put (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    ints r
+
+
+-- The closure answers the contents, and the callee answers what it answered.
+answered : ⊤ → String
+answered ⊤ =
+    a = Ref.make [ 0 ]
+    l = [ 1, 2 ]
+    seen = got a l λ⊤ → Ref.get a
+    l2 = List.push l 7
+    ints l2 ++ " " ++ ints seen
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ setThenRun ⊤
+        , updateCopy ⊤
+        , modifyCopy ⊤
+        , swapPair ⊤
+        , nestedCallee ⊤
+        , twoLevel ⊤
+        , partial ⊤
+        , recordHandle ⊤
+        , namedClosure ⊤
+        , localClosure ⊤
+        , oneFrame ⊤
+        , listMap ⊤
+        , maybeMap ⊤
+        , scope ⊤
+        , span ⊤
+        , yieldFirst ⊤
+        , appliedAtOnce ⊤
+        , dictSink ⊤
+        , recordSink ⊤
+        , nestedSink ⊤
+        , deferredSink ⊤
+        , queueSink ⊤
+        , cellOfCell ⊤
+        , callersList ⊤
+        , madeAndAnswered ⊤
+        , ownParamCell ⊤
+        , callersCellArg ⊤
+        , answerHandedOn ⊤
+        , answerToPartial ⊤
+        , handedToPut ⊤
+        , answered ⊤
+        ]

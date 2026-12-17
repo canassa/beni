@@ -1,0 +1,7 @@
+# Rows of each list and the text grow between the view's nodes.
+click #grow
+# The leading branch switches before everything else.
+click #flip
+click #grow
+# Every node of the view goes, rows and arms with it.
+stop

@@ -2,14 +2,10 @@
 34:9 list_still_used call
 34:9 list_still_used call
 34:9 list_still_used call
-34:9 list_still_used call
-34:9 list_still_used call
 35:5 list_still_used call
 35:5 list_still_used call
 36:15 list_still_used call
 36:15 list_still_used call
-43:9 list_still_used call
-43:9 list_still_used call
 43:9 list_still_used call
 43:9 list_still_used call
 43:9 list_still_used call
@@ -20,4 +16,3 @@
 52:5 list_still_used call
 61:5 list_still_used call
 70:5 list_still_used call
-83:9 list_still_used value

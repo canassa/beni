@@ -1,0 +1,108 @@
+-- load
+<body>
+  <main>
+    <button id="negate">"negate"</button>
+    <button id="rotate">"rotate"</button>
+    <ul id="position">
+      <li>"1"</li>
+      <li>"again"</li>
+      <!---->
+      <li>"3"</li>
+      <li>"again"</li>
+    </ul>
+    <ol id="keyed">
+      <li>"1"</li>
+      <li>"10"</li>
+      <li>"-2"</li>
+      <li>"3"</li>
+      <li>"30"</li>
+      <li>"end"</li>
+    </ol>
+  </main>
+</body>
+-- click #negate
+<body>
+  <main>
+    <button id="negate">"negate"</button>
+    <button id="rotate">"rotate"</button>
+    <ul id="position">
+      <!---->
+      <li>"2"</li>
+      <li>"again"</li>
+      <!---->
+    </ul>
+    <ol id="keyed">
+      <li>"-1"</li>
+      <li>"2"</li>
+      <li>"20"</li>
+      <li>"-3"</li>
+      <li>"end"</li>
+    </ol>
+  </main>
+</body>
+-- click #negate
+<body>
+  <main>
+    <button id="negate">"negate"</button>
+    <button id="rotate">"rotate"</button>
+    <ul id="position">
+      <li>"1"</li>
+      <li>"again"</li>
+      <!---->
+      <li>"3"</li>
+      <li>"again"</li>
+    </ul>
+    <ol id="keyed">
+      <li>"1"</li>
+      <li>"10"</li>
+      <li>"-2"</li>
+      <li>"3"</li>
+      <li>"30"</li>
+      <li>"end"</li>
+    </ol>
+  </main>
+</body>
+-- click #rotate
+<body>
+  <main>
+    <button id="negate">"negate"</button>
+    <button id="rotate">"rotate"</button>
+    <ul id="position">
+      <!---->
+      <li>"3"</li>
+      <li>"again"</li>
+      <li>"1"</li>
+      <li>"again"</li>
+    </ul>
+    <ol id="keyed">
+      <li>"-2"</li>
+      <li>"3"</li>
+      <li>"30"</li>
+      <li>"1"</li>
+      <li>"10"</li>
+      <li>"end"</li>
+    </ol>
+  </main>
+</body>
+-- click #rotate
+<body>
+  <main>
+    <button id="negate">"negate"</button>
+    <button id="rotate">"rotate"</button>
+    <ul id="position">
+      <li>"3"</li>
+      <li>"again"</li>
+      <li>"1"</li>
+      <li>"again"</li>
+      <!---->
+    </ul>
+    <ol id="keyed">
+      <li>"3"</li>
+      <li>"30"</li>
+      <li>"1"</li>
+      <li>"10"</li>
+      <li>"-2"</li>
+      <li>"end"</li>
+    </ol>
+  </main>
+</body>

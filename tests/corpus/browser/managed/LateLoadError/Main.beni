@@ -20,7 +20,7 @@ type Msg
 exercise : Hosted.Outlet Msg → String
 exercise outlet = Task.scope λowned →
     Probe.install ⊤
-    case Worker.open owned worker ⊤ { Worker.options | cleanupWithin = Duration.millis 10 } of
+    case Worker.open owned worker ⊤ { Worker.options ⊤ | cleanupWithin = Duration.millis 10 } of
         Err { reason } →
             Probe.late ⊤
             case reason of

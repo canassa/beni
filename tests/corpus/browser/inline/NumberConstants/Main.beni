@@ -14,9 +14,13 @@
 -- model, which the page writes at run time: at the load the two paragraphs
 -- show the same attributes. `negate` changes each value and no constant.
 -- `#kept` reads a field that `init` sets to `0x10` and `update` never
--- writes, so its text is in the markup too (browser-direct.md §5.1).
+-- writes, so its text is in the markup too (browser-direct.md §5.1). `#raw`
+-- holds two elements whose content is a `raw` attribute's value (§8.2,
+-- amended 2026-12-11, *raw HTML*): a constant, which this lowering writes as
+-- a JavaScript literal, and the same value from the model.
 import Html exposing (Html)
 import Numbers
+import Raw
 import Tea
 
 
@@ -104,6 +108,7 @@ view model =
             <b step={model.x} />
         </p>
         <p id="kept"><i tabindex={model.kept} /></p>
+        <p id="raw">{Raw.constant}{Raw.value model.a}</p>
     </main>
 
 

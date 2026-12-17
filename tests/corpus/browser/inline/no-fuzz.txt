@@ -1,0 +1,7 @@
+# The browser/inline pages that are not fuzzed at all — no page fuzz of
+# their development build against their release build, and no value-fuzz
+# case — and why (browser-inline.md §8.3, amended 2026-12-10). One line
+# per page, `<page>: <reason>`, a project by its directory's name. The walk
+# fails on a line that names no page, or gives no reason. A page whose
+# fuzz fails for a defect is listed with its issue as the reason.
+MissingRoot: its two builds differ at the load by decision, so no sequence can agree — with no element of the id it mounts at, a development build throws "cannot mount at …" and a release build has no check and fails on the null element (browser-inline.md §6); the page itself pins both

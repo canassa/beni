@@ -308,9 +308,15 @@ pub const Mod = struct {
     /// test runs at each `Frame.held_every` of them, not at a count of units
     /// (kernel §8, *What a walk holds has a bound of its own*).
     held_new: u64 = 0,
-    /// The set of atoms that `Frame.uniqueTail` keeps while it removes the
-    /// repeats of a run: one table for the module, cleared for each run.
-    uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
+    /// The names of cells that `Frame.uniqueTail` keeps while it removes the
+    /// repeats of a run, each at its place in the run: one table for the
+    /// module, cleared for each run.
+    uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, u32) = .empty,
+    /// The groups of readings of one name that `Frame.fewReadings` keeps
+    /// while it thins a run: one table for the module, cleared for each run.
+    read_groups: std.AutoHashMapUnmanaged(Frame.Atom, u32) = .empty,
+    read_states: std.ArrayList(Frame.ReadGroup) = .empty,
+    read_class_states: std.ArrayList(Frame.ReadClass) = .empty,
     /// The set of atoms that `Frame.cellAtoms` keeps while it removes the
     /// repeats of a cell's state: a table of its own, so that it and
     /// `uniq_seen` do not let go of each other's.
@@ -388,6 +394,14 @@ pub const Mod = struct {
     var_place: PlaceId = undefined,
 
     next_frame: u32 = 1,
+    /// A walk of one arm of a declaration's body (kernel §6 rule 7, *A
+    /// callee's arms*): the body's `case` and the arm that the walk takes
+    /// (`Frame.caseOf`); `none` while no such walk runs.
+    only_arm: [2]u32 = .{ none, none },
+    /// The lambdas and local functions that a walk of one arm solved
+    /// (`Frame.solveCodes`): their contracts are forgotten after it, so the
+    /// walk of the whole body solves each from the start, as before.
+    arm_codes: std.ArrayList(u32) = .empty,
     /// The next match of a list pattern whose parts are apart (`Frame.listParts`,
     /// kernel §4.4): one for each run of its binding in the module's walks.
     next_match: u32 = 0,
@@ -2485,7 +2499,7 @@ pub const Mod = struct {
         }
         off[arity] = total;
         layouts[arity] = try m.loc.layoutOf(result);
-        const flags = try m.arena.alloc(u8, total);
+        const flags = try m.arena.alloc(Contract.Flags, total);
         @memset(flags, 0);
         const res = try m.arena.alloc([]const Src, m.loc.layouts.items[layouts[arity]].len);
         @memset(res, &.{});
@@ -4297,6 +4311,10 @@ pub const Mod = struct {
     }
 
     fn solveGroup(m: *Mod, members: []const u32, recursive: bool) Allocator.Error!void {
+        // A declaration alone in its group, whose body is a `case` on a
+        // parameter: the contract of each arm first (kernel §6 rule 7, *A
+        // callee's arms*), then the walk of the body as before.
+        const arm_walks: ?[]const ?*const Contract.Contract = if (!recursive and members.len == 1) try m.armWalks(members[0]) else null;
         for (members) |di| {
             m.state[di] = .working;
             m.contracts[di] = if (recursive) try m.bottom(di) else null;
@@ -4320,7 +4338,16 @@ pub const Mod = struct {
                 const old = m.contracts[di];
                 // A walk that gave up has no contract, whatever the rounds
                 // before found: a callee with no contract is unknown code.
-                const next: ?*const Contract.Contract = if (got) |g| (if (old) |o| try Contract.join(m.arena, o, g) else g) else null;
+                // Two rounds at one arity and other layouts have no join
+                // (`Contract.join`): the member gives up, as a walk that gave
+                // up does, and so does the group below (#2979).
+                const joined: ?*const Contract.Contract = if (got) |g| (if (old) |o| try Contract.join(m.arena, o, g) else g) else null;
+                if (got != null and joined == null) {
+                    over = true;
+                    m.failed_decl[di] = true;
+                    try m.declLimit(di, try std.fmt.allocPrint(m.arena, "limit {s}: two rounds of its walk had other layouts", .{m.names.declName(m.in.module, di)}));
+                }
+                const next = joined;
                 if ((old == null) != (next == null) or (old != null and !Contract.eql(old.?, next.?))) changed = true;
                 m.contracts[di] = next;
                 m.contractChanged(di);
@@ -4364,7 +4391,186 @@ pub const Mod = struct {
                 break;
             }
         }
+        if (arm_walks) |aw| try m.publishArms(members[0], aw);
         for (members) |di| m.state[di] = .done;
+    }
+
+    /// The most arms a body's `case` has where its arms are published
+    /// (kernel §6 rule 7, *A callee's arms*).
+    const arms_max = 4;
+
+    /// The parameter, and the `case` and its arms, of a body that is a
+    /// `case` on a parameter whose arms each match every value of one
+    /// constructor (not a record alias's; each argument a variable or `_`)
+    /// or, the last alone, any value (kernel §6 rule 7, *A callee's arms*).
+    /// Null for any other body.
+    fn armCase(m: *Mod, di: u32) ?struct { param: u16, case: u32, branches: []const Inst.Index } {
+        const d = m.bir.decls[di];
+        const body = (d.body.unwrap() orelse return null).int();
+        if (m.tags[body] != .case) return null;
+        if (di < m.has_markup.len and m.has_markup[di]) return null;
+        const params = m.bir.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Inst.Index);
+        if (params.len == 0) return null;
+        const scrut = m.datas[body].lhs;
+        if (m.tags[scrut] != .local) return null;
+        const pj = for (params, 0..) |p, k| {
+            if (m.tags[p.int()] == .pat_var and m.datas[p.int()].lhs == m.datas[scrut].lhs) break k;
+        } else return null;
+        const branches = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[body].rhs)), Inst.Index);
+        if (branches.len < 2 or branches.len > arms_max) return null;
+        for (branches, 0..) |br, k| {
+            const pat = m.datas[br.int()].lhs;
+            switch (m.tags[pat]) {
+                .pat_ctor => {
+                    if (m.isRecordAliasCtor(m.datas[pat].lhs)) return null;
+                    const info = m.ctorInfo(m.datas[pat].lhs) orelse return null;
+                    if (info.ordinal >= Contract.arm_any) return null;
+                    // Every value of the constructor, whatever its arguments:
+                    // each argument's pattern binds or ignores it. A pattern
+                    // that can fail there (`Just (Just x)`, a literal) leaves
+                    // values of the constructor to a later arm.
+                    for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[pat].rhs)), Inst.Index)) |a| switch (m.tags[a.int()]) {
+                        .pat_var, .pat_wild => {},
+                        else => return null,
+                    };
+                },
+                .pat_wild, .pat_var => if (k + 1 != branches.len) return null,
+                else => return null,
+            }
+        }
+        return .{ .param = @intCast(pj), .case = body, .branches = branches };
+    }
+
+    /// The ordinal of the constructor that `inst` is made with, where it is
+    /// a constructor applied or one of no argument (not a record alias's),
+    /// or `arm_any`. An argument that holds a `?` of the declaration can
+    /// leave it with the failure instead (kernel §6 rule 7, *The argument*,
+    /// amended 2026-12-12): `arm_any`.
+    fn madeCtor(m: *Mod, inst: u32) Allocator.Error!u16 {
+        if (try m.returnsEarly(inst)) return Contract.arm_any;
+        const ref = switch (m.tags[inst]) {
+            .call => m.datas[inst].lhs,
+            .ctor, .ext_ctor => inst,
+            else => return Contract.arm_any,
+        };
+        switch (m.tags[ref]) {
+            .ctor, .ext_ctor => {},
+            else => return Contract.arm_any,
+        }
+        if (m.isRecordAliasCtor(ref)) return Contract.arm_any;
+        const info = m.ctorInfo(ref) orelse return Contract.arm_any;
+        if (info.ordinal >= Contract.arm_any) return Contract.arm_any;
+        return @intCast(info.ordinal);
+    }
+
+    /// Whether the expression at `inst` holds a `?` that leaves the
+    /// declaration itself (a `try` with no target; one of a local function
+    /// names it). The scan is of an arm that its walk counted (kernel §8).
+    fn returnsEarly(m: *Mod, inst: u32) Allocator.Error!bool {
+        var stack: std.ArrayList(Inst.Index) = .empty;
+        defer stack.deinit(m.gpa);
+        try stack.append(m.gpa, @fromBackingInt(inst));
+        while (stack.pop()) |x| {
+            if (m.tags[x.int()] == .@"try" and m.datas[x.int()].rhs == none) return true;
+            try m.bir.operands(m.gpa, x, &stack);
+        }
+        return false;
+    }
+
+    /// What the module's walk keeps of a declaration that a walk of one arm
+    /// must leave as it found it (`armWalks`).
+    const ArmSave = struct { steps: u64, steps_over: bool, held_over: u64, held_new: u64, held_done: u64, module_units: u64, module_over: bool, loc_units: u64, decl_steps: u64, failed: bool, incomplete: bool, lines: usize, limits: usize, over_decl: ?u32 };
+
+    fn armSave(m: *Mod, di: u32) ArmSave {
+        return .{ .steps = m.steps, .steps_over = m.steps_over, .held_over = m.held_over, .held_new = m.held_new, .held_done = m.held_done, .module_units = m.module_units, .module_over = m.module_over, .loc_units = m.loc.units, .decl_steps = m.decl_steps[di], .failed = m.failed_decl[di], .incomplete = m.incomplete[di], .lines = m.lines.items.len, .limits = m.limits.items.len, .over_decl = m.over_decl };
+    }
+
+    fn armRestore(m: *Mod, di: u32, s: ArmSave) void {
+        m.steps = s.steps;
+        m.steps_over = s.steps_over;
+        m.held_over = s.held_over;
+        m.held_new = s.held_new;
+        m.held_done = s.held_done;
+        m.module_units = s.module_units;
+        m.module_over = s.module_over;
+        m.loc.units = s.loc_units;
+        m.decl_steps[di] = s.decl_steps;
+        m.failed_decl[di] = s.failed;
+        m.incomplete[di] = s.incomplete;
+        m.lines.shrinkRetainingCapacity(s.lines);
+        m.limits.shrinkRetainingCapacity(s.limits);
+        m.over_decl = s.over_decl;
+    }
+
+    /// Kernel §6 rule 7, *A callee's arms*: the contract of a walk of each
+    /// arm of declaration `di`'s body, made before the walk of the whole
+    /// body, each on the budget the whole body starts from, and leaving the
+    /// module's counts, lines and limits as it found them (`armSave`). Null
+    /// where the body has no such arms, or where a walk of an arm gave up.
+    fn armWalks(m: *Mod, di: u32) Allocator.Error!?[]const ?*const Contract.Contract {
+        if (m.stopped()) return null;
+        const ac = m.armCase(di) orelse return null;
+        const out = try m.arena.alloc(?*const Contract.Contract, ac.branches.len);
+        const saved = m.armSave(di);
+        defer {
+            m.only_arm = .{ none, none };
+            m.armRestore(di, saved);
+            _ = m.walk_arena.reset(.retain_capacity);
+            for (m.arm_codes.items) |x| {
+                m.code_contract[x] = null;
+                m.code_caps[x] = &.{};
+            }
+            m.arm_codes.clearRetainingCapacity();
+        }
+        for (out, 0..) |*o, k| {
+            m.only_arm = .{ ac.case, @intCast(k) };
+            m.state[di] = .working;
+            const got = try m.walkDecl(di);
+            const over = m.steps_over or m.module_over or m.stopped();
+            _ = m.walk_arena.reset(.retain_capacity);
+            m.armRestore(di, saved);
+            if (got == null or over) return null;
+            o.* = got;
+        }
+        return out;
+    }
+
+    /// Kernel §6 rule 7, *A callee's arms*: the contract of declaration
+    /// `di` with the arms that `armWalks` made, where its walk ended well
+    /// and an arm says less than the whole body or the arms answer
+    /// constructors that tell them apart.
+    fn publishArms(m: *Mod, di: u32, walks: []const ?*const Contract.Contract) Allocator.Error!void {
+        const c = m.contracts[di] orelse return;
+        if (m.failed_decl[di] or m.incomplete[di]) return;
+        const ac = m.armCase(di) orelse return;
+        if (walks.len != ac.branches.len) return;
+        const arms = try m.arena.alloc(Contract.Made, walks.len);
+        const sel = try m.arena.alloc(u16, walks.len);
+        const ans = try m.arena.alloc(u16, walks.len);
+        var differs = false;
+        var tells = true;
+        for (walks, ac.branches, 0..) |w, br, k| {
+            const a = w orelse return;
+            if (a.arity != c.arity or !std.mem.eql(u32, a.layouts, c.layouts)) return;
+            arms[k] = .{ .contract = a, .inst = none, .decl = .{ none, none }, .own_params = c.arity, .caps = &.{} };
+            const pat = m.datas[br.int()].lhs;
+            sel[k] = if (m.tags[pat] == .pat_ctor) @intCast(m.ctorInfo(m.datas[pat].lhs).?.ordinal) else Contract.arm_any;
+            ans[k] = try m.madeCtor(m.datas[br.int()].rhs);
+            if (!Contract.eql(a, c)) differs = true;
+            if (ans[k] == Contract.arm_any) tells = false;
+            for (ans[0..k]) |b| if (b == ans[k]) {
+                tells = false;
+            };
+        }
+        if (!differs and !tells) return;
+        const out = try m.arena.create(Contract.Contract);
+        out.* = c.*;
+        out.arms = arms;
+        out.arm_sel = sel;
+        out.arm_ans = ans;
+        out.arm_param = ac.param;
+        m.contracts[di] = out;
+        m.contractChanged(di);
     }
 
     // ---- text -----------------------------------------------------------------------------
@@ -4538,12 +4744,39 @@ pub const Mod = struct {
             for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| {
                 const fl = c.flags[c.off[j] + k];
                 if (fl == 0) continue;
-                w.print(" π{d}{s} {s}{s}{s}{s}", .{ j + 1, try m.locText(e.loc), if (fl & Contract.flag_w != 0) "W" else "", if (fl & Contract.flag_e != 0) "E" else "", if (fl & Contract.flag_m != 0) "M" else "", if (fl & Contract.flag_p != 0) "P" else "" }) catch return error.OutOfMemory;
+                w.print(" π{d}{s} {s}{s}{s}", .{ j + 1, try m.locText(e.loc), if (fl & Contract.flag_w != 0) "W" else "", if (fl & Contract.flag_e != 0) "E" else "", if (fl & Contract.flag_m != 0) "M" else "" }) catch return error.OutOfMemory;
             }
             // What the call leaves in the parameter's cells (kernel §13).
             for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| if (c.renewAt(c.off[j] + k)) |srcs| {
                 w.print(" π{d}{s} :=", .{ j + 1, try m.locText(e.loc) }) catch return error.OutOfMemory;
                 try m.srcsText(w, srcs);
+            };
+            // What the handle's cell holds at each kind of point where the
+            // caller's code can run (kernel §13 item 11, amended 2026-12-16).
+            if (j == 0) for (c.moments) |mo| if (mo.h == Contract.none) {
+                w.writeAll(" ‖park") catch return error.OutOfMemory;
+                // The answers read after it (kernel §13 item 11, amended 2026-12-17).
+                for (mo.after) |x| {
+                    w.print(" !{d}:", .{x.loc}) catch return error.OutOfMemory;
+                    try m.srcsText(w, &.{x.src});
+                }
+                for (mo.pre) |x| w.print(" pre{d}", .{x}) catch return error.OutOfMemory;
+            };
+            for (c.moments) |mo| if (mo.h >= c.off[j] and mo.h < c.off[j + 1]) {
+                const he = m.loc.layoutEntries(c.layouts[j])[mo.h - c.off[j]];
+                w.print(" π{d}{s} ‖{s}", .{ j + 1, try m.locText(he.loc), @tagName(mo.kind) }) catch return error.OutOfMemory;
+                if (mo.kind != .park) w.print("@{d}", .{mo.k}) catch return error.OutOfMemory;
+                for (mo.held) |x| {
+                    w.print(" {d}:", .{x.loc}) catch return error.OutOfMemory;
+                    if (x.stale) w.writeAll("~") catch return error.OutOfMemory;
+                    try m.srcsText(w, &.{x.src});
+                }
+                for (mo.after) |x| {
+                    w.print(" !{d}:", .{x.loc}) catch return error.OutOfMemory;
+                    try m.srcsText(w, &.{x.src});
+                }
+                for (mo.wrote) |x| w.print(" wrote{d}", .{x}) catch return error.OutOfMemory;
+                for (mo.pre) |x| w.print(" pre{d}", .{x}) catch return error.OutOfMemory;
             };
             if (c.fns[j]) |fnc| {
                 w.print(" π{d} fn{s}{s}{s}{s}{s}{s}", .{ j + 1, if (fnc.called) " called" else "", if (fnc.lost) " lost" else "", if (fnc.ans_escapes) " answer-escapes" else "", if (fnc.rewrites) " rewrites" else "", if (fnc.defect) " defect" else "", if (fnc.ans_own) " answer-own" else "" }) catch return error.OutOfMemory;
@@ -4599,19 +4832,22 @@ pub const Mod = struct {
 
     fn srcsText(m: *Mod, w: *std.Io.Writer, srcs: []const Src) Allocator.Error!void {
         _ = m;
-        for (srcs) |s| switch (s.kind) {
-            .fresh => w.print(" fresh{d}{s}", .{ s.a, if (s.e != 0) "!" else "" }) catch return error.OutOfMemory,
-            .outside => w.writeAll(" outside") catch return error.OutOfMemory,
-            .param => {
-                w.print(" π{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory;
-                // At the position parameter `q` names (`[πq]`), or at the others (`[≠πq]`).
-                if (s.p != 0) w.print("[{s}π{d}]", .{ if ((s.p - 1) % 2 == 0) "" else "≠", (s.p - 1) / 2 + 1 }) catch return error.OutOfMemory;
-            },
-            .answer => w.print(" answer{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory,
-            .held => w.print(" held{d}@{d}", .{ s.a, s.e }) catch return error.OutOfMemory,
-            .decoded => w.print(" decoded{d}#{d}{s}", .{ s.a + 1, s.e, if (s.p != 0) "!" else "" }) catch return error.OutOfMemory,
-            .twice => w.writeAll(" twice") catch return error.OutOfMemory,
-        };
+        for (srcs) |s| {
+            switch (s.kind) {
+                .fresh => w.print(" fresh{d}{s}", .{ s.a, if (s.e != 0) "!" else "" }) catch return error.OutOfMemory,
+                .outside => w.writeAll(" outside") catch return error.OutOfMemory,
+                .param => {
+                    w.print(" π{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory;
+                    // At the position parameter `q` names (`[πq]`), or at the others (`[≠πq]`).
+                    if (s.p != 0) w.print("[{s}π{d}]", .{ if ((s.p - 1) % 2 == 0) "" else "≠", (s.p - 1) / 2 + 1 }) catch return error.OutOfMemory;
+                },
+                .answer => w.print(" answer{d}@{d}", .{ s.a + 1, s.e }) catch return error.OutOfMemory,
+                .held => w.print(" held{d}@{d}", .{ s.a, s.e }) catch return error.OutOfMemory,
+                .decoded => w.print(" decoded{d}#{d}{s}", .{ s.a + 1, s.e, if (s.p != 0) "!" else "" }) catch return error.OutOfMemory,
+                .twice => w.writeAll(" twice") catch return error.OutOfMemory,
+            }
+            // Held at a switch point of the body only (kernel §13 item 12, #2992).
+        }
     }
 };
 
@@ -4809,6 +5045,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.builds_fresh.deinit(gpa);
     defer m.typed_at.deinit(gpa);
     defer m.uniq_seen.deinit(gpa);
+    defer m.read_groups.deinit(gpa);
+    defer m.read_states.deinit(gpa);
+    defer m.read_class_states.deinit(gpa);
     defer m.cell_seen.deinit(gpa);
     defer m.share.deinit(gpa);
     defer m.places.deinit(gpa);
@@ -4820,6 +5059,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.loc.deinit();
     defer m.lines.deinit(gpa);
     defer m.refusals.deinit(gpa);
+    defer m.arm_codes.deinit(gpa);
     defer m.spread_root.deinit(gpa);
     m.var_place = m.adapter.placeOfVar(.none) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

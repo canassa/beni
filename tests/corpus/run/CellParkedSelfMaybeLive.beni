@@ -1,0 +1,111 @@
+-- A closure stores the cell's own old contents back into it (`stash r (Ref.get r)`), parks,
+-- and renews the cell, and a holder that may run the closure no time at all runs it (`List.map []`,
+-- `Maybe.map Nothing`, `List.foldl`, a user `runIf False`, a local closure, the cell a parameter,
+-- a later `Ref.update`): the cell keeps its old contents where the closure did not run, and each
+-- caller writes a loan of them in place, or reads one after `Ref.update` wrote them: each is
+-- refused (`ownership-v3-kernel.md` §13 item 12, *What the body stored*, amended 2026-12-14;
+-- #2995). Its dead twin is `CellParkedSelfMaybe`.
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+stash : Ref (List Int), List Int → ⊤
+stash r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+    Ref.set r [ 9 ]
+
+
+runIf : Bool, (⊤ → ⊤) → ⊤
+runIf b f = if b then f ⊤ else ⊤
+
+
+step : Ref (List Int), Int, Int → Int
+step r _ a =
+    stash r (Ref.get r)
+    a
+
+
+mapNone : List Int → String
+mapNone ns =
+    r = Ref.make [ 1, 2 ]
+    old = Ref.get r
+    _ = List.map ns λ_ → stash r (Ref.get r)
+    l2 = List.push old 7
+    ints (Ref.get r) ++ " " ++ ints l2
+
+
+maybeNothing : Bool → String
+maybeNothing b =
+    r = Ref.make [ 1, 2 ]
+    old = Ref.get r
+    _ = Maybe.map (if b then Just 1 else Nothing) λ_ → stash r (Ref.get r)
+    l2 = List.push old 7
+    ints (Ref.get r) ++ " " ++ ints l2
+
+
+foldlNone : Bool → String
+foldlNone b =
+    r = Ref.make [ 1, 2 ]
+    old = Ref.get r
+    n = List.foldl (if b then [ 1 ] else []) 0 λx a → step r x a
+    l2 = List.push old 7
+    ints (Ref.get r) ++ " " ++ ints l2 ++ " " ++ String.fromInt n
+
+
+runIfFalse : Bool → String
+runIfFalse b =
+    r = Ref.make [ 1, 2 ]
+    old = Ref.get r
+    runIf b λ⊤ → stash r (Ref.get r)
+    l2 = List.push old 7
+    ints (Ref.get r) ++ " " ++ ints l2
+
+
+localClosure : Bool → String
+localClosure b =
+    r = Ref.make [ 1, 2 ]
+    old = Ref.get r
+    st = λ⊤ → stash r (Ref.get r)
+    runIf b st
+    l2 = List.push old 7
+    ints (Ref.get r) ++ " " ++ ints l2
+
+
+ofParam : Ref (List Int), Bool → String
+ofParam r b =
+    old = Ref.get r
+    _ = List.map (if b then [ 1 ] else []) λ_ → stash r (Ref.get r)
+    l2 = List.push old 7
+    ints (Ref.get r) ++ " " ++ ints l2
+
+
+updated : Bool → String
+updated b =
+    r = Ref.make [ 1, 2 ]
+    old = Ref.get r
+    _ = List.map (if b then [ 1 ] else []) λ_ → stash r (Ref.get r)
+    Ref.update r λl → List.push l 3
+    ints old ++ " " ++ ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ mapNone []
+        , maybeNothing False
+        , foldlNone False
+        , runIfFalse False
+        , localClosure False
+        , ofParam (Ref.make [ 1, 2 ]) False
+        , updated False
+        ]

@@ -1,0 +1,7 @@
+click #count
+click #label
+click #count
+click #label
+click #same
+click #bump
+click #reset

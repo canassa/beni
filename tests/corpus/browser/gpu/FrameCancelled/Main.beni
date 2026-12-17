@@ -25,7 +25,7 @@ keeping : Frame → Result Error.Error ⊤
 keeping frame =
     b = Batch.createBuffer (Frame.batch frame) (buffer 16 [ CopyDst ])?
     GpuHost.keep b
-    encoded = Frame.encode frame Types.commandEncoderDescriptor (λ_ → Ok ⊤)?
+    encoded = Frame.encode frame (Types.commandEncoderDescriptor ⊤) (λ_ → Ok ⊤)?
     _ = Frame.submitCommands frame [ encoded.commands ]?
     Ok ⊤
 
@@ -44,7 +44,7 @@ run ⊤ = GpuKit.with "none" λd →
     kept = GpuHost.kept ⊤
     -- Pops are still held: the check runs in a fiber of its own, released.
     g = Task.spawn λ⊤ →
-        Encode.run d Types.commandEncoderDescriptor λenc →
+        Encode.run d (Types.commandEncoderDescriptor ⊤) λenc →
             CommandEncoder.clearBuffer enc kept 0 Nothing
     GpuHost.drain ⊤
     GpuHost.releasePops ⊤

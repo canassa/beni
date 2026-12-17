@@ -85,11 +85,11 @@ resources : ⊤ → List String
 resources ⊤ =
     GpuHost.inject "none"
     descriptor =
-        { (Types.deviceDescriptor)
+        { (Types.deviceDescriptor ⊤)
             | label = labelled "device"
-            , defaultQueue = Types.Value { (Types.queueDescriptor) | label = labelled "queue" }
+            , defaultQueue = Types.Value { (Types.queueDescriptor ⊤) | label = labelled "queue" }
         }
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
@@ -113,10 +113,12 @@ resourcesOn d =
     view =
         must
             (Gpu.Texture.createView texture
-                { (Types.textureViewDescriptor) | label = labelled "view" }
+                { (Types.textureViewDescriptor ⊤) | label = labelled "view" }
             )
     sampler =
-        must (Gpu.Device.createSampler d { (Types.samplerDescriptor) | label = labelled "sampler" })
+        must
+            (Gpu.Device.createSampler d { (Types.samplerDescriptor ⊤) | label = labelled "sampler" }
+            )
     layout =
         must
             (Gpu.Device.createBindGroupLayout d
@@ -188,7 +190,7 @@ resourcesOn d =
 encoding : ⊤ → List String
 encoding ⊤ = GpuKit.with "none" λd →
     texture = target d
-    view = must (Gpu.Texture.createView texture Types.textureViewDescriptor)
+    view = must (Gpu.Texture.createView texture (Types.textureViewDescriptor ⊤))
     ran = Encode.run d { label = labelled "encoder" } (passes view _)
     bundled =
         Encode.bundle
@@ -247,7 +249,7 @@ passes view encoder =
     first = twice "encoder" encoder CommandEncoder.label CommandEncoder.setLabel
     compute =
         CommandEncoder.beginComputePass encoder
-            { (Types.computePassDescriptor) | label = labelled "compute pass" }?
+            { (Types.computePassDescriptor ⊤) | label = labelled "compute pass" }?
     computeMade = ComputePass.label compute
     ComputePass.setLabel compute "compute pass (set)"
     ComputePass.pushDebugGroup compute "group"?
@@ -263,7 +265,7 @@ passes view encoder =
     RenderPass.setLabel render "render pass (set)"
     RenderPass.end render?
     CommandEncoder.finish encoder
-        { (Types.commandBufferDescriptor) | label = labelled "command buffer" }?
+        { (Types.commandBufferDescriptor ⊤) | label = labelled "command buffer" }?
     Ok
         [ first
         , "compute pass: " ++ computeMade ++ ", " ++ ComputePass.label compute
@@ -275,5 +277,5 @@ bundle : Gpu.Handle.RenderBundleEncoder → Result Error.InputError String
 bundle encoder =
     line = twice "bundle encoder" encoder RenderBundleEncoder.label RenderBundleEncoder.setLabel
     RenderBundleEncoder.finish encoder
-        { (Types.renderBundleDescriptor) | label = labelled "bundle" }?
+        { (Types.renderBundleDescriptor ⊤) | label = labelled "bundle" }?
     Ok line

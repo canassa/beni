@@ -20,7 +20,7 @@ type Msg
 main : Tea.Program
 main =
     Tea.application
-        { init = λurl _ → ( url.path, Cmd.none )
+        { init = λurl _ → ( Debug.log "init ran" url.path, Cmd.none )
         , update = λ_ m → ( m, Cmd.none )
         , view = λpath → { title = path, body = <p>{path}</p> }
         , subscriptions = λ_ → Sub.none

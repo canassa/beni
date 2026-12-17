@@ -1,0 +1,2 @@
+# A safe page that v3 refuses, a precision gap (#2947): another module's view used as a value (browser-inline.md §8.4), whose handlers the lowering says nothing of, so v3 reads what a render made as kept (kernel §6.12). Every handler is a constructor or a literal and reads no model, and the page shows this golden under --ownership=v1 --sanitize-records.
+56:10 list_still_used value

@@ -1,0 +1,2 @@
+# `both` reads its second argument, the model, in its `Just` arm, which a run takes where `Maybe.map` took its own `Just` arm and wrote it: in place `both` would read the new `n`. The arm of `both` is inside the arm of `map` that writes, so the read is a later read of the written cell, and the call is refused (ownership-v3-kernel.md §6 rule 7, *A callee's arms*; §5 test 4).
+32:24 record_still_used call

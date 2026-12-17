@@ -1,0 +1,29 @@
+-- A `view` whose body is one `For` (browser-inline.md §8.2, amended
+-- 2026-12-10, A5, *A unit of several nodes*): the view's top level is that
+-- `For` between two comments of its own, its rows of two nodes put at the
+-- mount node; `stop` takes out the comments and every row. Found by the
+-- review of this slice: the bare `For` was refused, only `<><For/></>` built.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Hit Int
+
+
+update : Msg, List Int → List Int
+update msg rows =
+    case msg of
+        Hit r →
+            List.filter rows λx → x ≠ r
+
+
+view : List Int → Html Msg
+view rows =
+    <For each={rows} keyed={String.fromInt}>
+        {λr → <><button id="b${String.fromInt r}" onClick={Hit r}>{r}</button><i>{r}</i></>}
+    </For>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [ 1, 2, 3 ], update = update, view = view }

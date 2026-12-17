@@ -1,0 +1,65 @@
+-- Copied from `browser/managed/ViewByteLimit` (#966, port slice A9), its `Browser.hosted` written `Tea.element`: the hosted task that started the work is a `Cmd.perform` body, and `Hosted.emit outlet` is the body's `send`.
+-- A one-element view is admitted by its normalized bytes, not its 200000-item base.
+import Browser
+import Browser.Worker as Worker
+import Cmd
+import Html exposing (Html)
+import List
+import Sub
+import Task
+import Tea
+
+
+type alias Protocol =
+    Worker.Protocol (List Int) Int ⊥ ⊥ ⊥ ⊥
+
+
+worker : Worker.Program ⊤ ⊤ Protocol
+worker =
+    Worker.program
+        { init = λ_ _ → Ok ⊤
+        , start = λ_ _ → ⊤
+        , handle = λ_ _ values → Ok (List.sum values)
+        }
+
+
+type Msg
+    = Launch
+    | Finished String
+
+
+exercise : ⊤ → String
+exercise _ = Task.scope λowner →
+    case Worker.open owner worker ⊤ { Worker.options ⊤ | queuedBytes = 64 } of
+        Err _ →
+            "open failed"
+        Ok handle →
+            result = Worker.call handle (List.drop (List.range 1 200000) 199999)
+            _ = Worker.close handle
+            case result of
+                Ok value →
+                    "accepted " ++ String.fromInt value
+                Err (Worker.Transport (Worker.SendFailed Worker.QueueFull)) →
+                    "QueueFull"
+                Err _ →
+                    "call failed"
+
+
+main : Browser.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "idle", Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Launch →
+                        ( model, Cmd.perform λoutlet → outlet (Finished (exercise ⊤)) )
+                    Finished text →
+                        ( text, Cmd.none )
+        , view =
+            λmodel →
+                <main>
+                    <button onClick={Launch}>launch</button><output>{if model == "idle" then "idle" else "done"}</output><p>{model}</p>
+                </main>
+        , subscriptions = λ_ → Sub.none
+        }

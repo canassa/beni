@@ -1,0 +1,33 @@
+-- load
+<body>
+  <main>
+    <button id="inc">"inc"</button>
+    <section>
+      <div title="0" lang="0">
+        <input id="raw" .value="">
+      </div>
+    </section>
+  </main>
+</body>
+-- input #raw "kept"
+<body>
+  <main>
+    <button id="inc">"inc"</button>
+    <section>
+      <div title="0" lang="0">
+        <input id="raw" .value="kept">
+      </div>
+    </section>
+  </main>
+</body>
+-- click #inc
+<body>
+  <main>
+    <button id="inc">"inc"</button>
+    <section>
+      <div title="1" lang="1">
+        <input id="raw" .value="kept">
+      </div>
+    </section>
+  </main>
+</body>

@@ -15,7 +15,7 @@ import Tea
 run : ⊤ → List String
 run ⊤ =
     GpuHost.inject "limits-nan"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 

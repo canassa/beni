@@ -1,0 +1,18 @@
+-- A custom element under `html`'s vocabulary (language.md §11.14): any name
+-- with a hyphen matches `pub element "*-*"`, whose two `*` each match a
+-- non-empty run, so `<my-widget>` and `<x-a-b>` are elements and the mount's
+-- markup writes each as written. An attribute of every element still
+-- resolves on one: `title` is written where the model changes it. The claim
+-- `emit/dom/DomCustomElement` makes of the `dom` lowering, on
+-- `browser-inline`.
+import Html exposing (Html)
+import Tea
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → "a"
+        , update = λ_ s → s ++ "b"
+        , view = λs → <my-widget title={s} onClick={⊤}><x-a-b>hi</x-a-b></my-widget>
+        }

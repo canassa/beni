@@ -84,8 +84,8 @@ readback d = must (Gpu.Device.createBuffer d (buffer 2048 [ MapRead, CopyDst ]))
 paint : Buffer, Types.Color, Frame → Result Error.Error Texture
 paint out fill frame =
     t = Frame.getCurrentTexture frame?
-    v = Batch.createView (Frame.batch frame) t Types.textureViewDescriptor?
-    encoded = Frame.encode frame Types.commandEncoderDescriptor (clearAndCopy t v out fill _)?
+    v = Batch.createView (Frame.batch frame) t (Types.textureViewDescriptor ⊤)?
+    encoded = Frame.encode frame (Types.commandEncoderDescriptor ⊤) (clearAndCopy t v out fill _)?
     _ = Frame.submitCommands frame [ encoded.commands ]?
     Ok t
 
@@ -169,7 +169,7 @@ manyReceipts ⊤ = GpuKit.with "none" λd →
 keep : Buffer, Frame → Result Error.Error (Texture × TextureView)
 keep out frame =
     t = paint out green frame?
-    v = Batch.createView (Frame.batch frame) t Types.textureViewDescriptor?
+    v = Batch.createView (Frame.batch frame) t (Types.textureViewDescriptor ⊤)?
     Ok ( t, v )
 
 
@@ -183,13 +183,13 @@ expiry ⊤ = GpuKit.with "none" λd →
 
         Ok kept →
             ( t, v ) = kept.value
-            later = Gpu.Texture.createView t Types.textureViewDescriptor
+            later = Gpu.Texture.createView t (Types.textureViewDescriptor ⊤)
             attachment =
                 Types.renderPassColorAttachment
                     (Types.AttachmentTextureView v)
                     Types.Clear
                     Types.Store
-            pass = Encode.run d Types.commandEncoderDescriptor λenc →
+            pass = Encode.run d (Types.commandEncoderDescriptor ⊤) λenc →
                 RenderPass.with enc (Types.renderPassDescriptor [ Just attachment ]) λ_ → Ok ⊤
             [ "texture after its frame: " ++ GpuShow.checked later λ_ → "view"
             , "view after its frame: " ++ GpuShow.checked pass λ_ → "pass"
@@ -201,7 +201,7 @@ changed : (⊤ → ⊤), Frame → Result Error.Error ⊤
 changed change frame =
     t = Frame.getCurrentTexture frame?
     change ⊤
-    _ = Batch.createView (Frame.batch frame) t Types.textureViewDescriptor?
+    _ = Batch.createView (Frame.batch frame) t (Types.textureViewDescriptor ⊤)?
     Ok ⊤
 
 
@@ -318,7 +318,7 @@ deviceSwap ⊤ = GpuKit.with "none" λd →
     old =
         case first of
             Ok r →
-                GpuShow.checked (Gpu.Texture.createView r.value Types.textureViewDescriptor) λ_ →
+                GpuShow.checked (Gpu.Texture.createView r.value (Types.textureViewDescriptor ⊤)) λ_ →
                     "view"
 
             Err problem →

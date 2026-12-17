@@ -46,4 +46,8 @@ concatenated =
 
 
 main : Tea.Program
-main = Browser.programs [ extended, concatenated ]
+main = extended
+
+
+-- One program per page (plans/966-port.md §5, Q2): `main` names the first,
+-- and the ownership checker judges the entry of every program declared here.

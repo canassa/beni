@@ -1,0 +1,118 @@
+-- A callee stores a list in a cell, parks, renews the cell and then writes a copy of the list,
+-- where the caller does not follow the cell: a handle a maker answered beside a fiber that reads it
+-- (a tuple, a maker handed as a function, one made under `List.map`), one whose maker set a `Log`
+-- sink that reads it, and a callee that updates the contents after its park. Accepted under v3 and
+-- written in place (`ownership-v3-kernel.md` §13 item 12, amended 2026-12-14; #2996). Its live twin
+-- is `CellParkedUntrackedLive`.
+import Io
+import List
+import Log
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+spy : Ref (List Int)
+spy = Ref.make [ 5 ]
+
+
+mkF : ⊤ → Ref (List Int) × Task.Fiber (List Int)
+mkF ⊤ =
+    c = Ref.make [ 0 ]
+    f = Task.spawn λ⊤ → Ref.get c
+    ( c, f )
+
+
+mkSink : ⊤ → Ref (List Int)
+mkSink ⊤ =
+    c = Ref.make [ 0 ]
+    Log.setSink λ_ → Ref.set spy (Ref.get c)
+    c
+
+
+mid : Ref (List Int) → List Int
+mid c =
+    l = [ 1, 2 ]
+    Ref.set c l
+    Task.yieldNow ⊤
+    Ref.set c [ 9 ]
+    List.push (List.copy l) 7
+
+
+midLog : Ref (List Int) → List Int
+midLog c =
+    l = [ 1, 2 ]
+    Ref.set c l
+    Log.info "p"
+    Ref.set c [ 9 ]
+    List.push (List.copy l) 7
+
+
+midUpd : Ref (List Int) → List Int
+midUpd c =
+    Ref.set c [ 1, 2 ]
+    Task.yieldNow ⊤
+    Ref.update c λv → List.push (List.copy v) 7
+    Ref.get c
+
+
+tupleFiber : ⊤ → String
+tupleFiber ⊤ =
+    p = mkF ⊤
+    k = mid p.0
+    got = Task.join p.1
+    "${ints got} ${ints k}"
+
+
+handedMaker : (⊤ → Ref (List Int) × Task.Fiber (List Int)) → String
+handedMaker mk =
+    p = mk ⊤
+    k = mid p.0
+    "${ints (Task.join p.1)} ${ints k}"
+
+
+listMapMaker : List Int → String
+listMapMaker ns =
+    ps = List.map ns λn →
+        c = Ref.make [ n ]
+        f = Task.spawn λ⊤ → Ref.get c
+        ( c, f )
+    case ps of
+        [ p ] →
+            k = mid p.0
+            got = Task.join p.1
+            "${ints got} ${ints k}"
+
+        _ →
+            "n"
+
+
+sinkMaker : ⊤ → String
+sinkMaker ⊤ =
+    r = mkSink ⊤
+    k = midLog r
+    "${ints (Ref.get spy)} ${ints k}"
+
+
+calleeUpdate : ⊤ → String
+calleeUpdate ⊤ =
+    p = mkF ⊤
+    k = midUpd p.0
+    got = Task.join p.1
+    "${ints got} ${ints k}"
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ tupleFiber ⊤
+        , handedMaker mkF
+        , listMapMaker [ 0 ]
+        , sinkMaker ⊤
+        , calleeUpdate ⊤
+        ]

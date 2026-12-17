@@ -4,7 +4,13 @@
 //! --msg-types`), two clean builds that agree, and builds with one write
 //! broken, each of which it must catch — a fuzzer that never fails proves
 //! nothing. The corpus walker runs the same fuzzer on every `browser/tea/`
-//! page (`corpus_test.zig`, `fuzzPair`).
+//! and `browser/inline/` page (`corpus_test.zig`, `fuzzPair`).
+//!
+//! The builds are `browser-inline`'s, whose `--fuzz` build hands the
+//! fuzzer its dispatcher (`browser-inline.md` §8.3, amended 2026-12-10).
+//! The two tests named `browser-tea:` keep what only that platform has —
+//! several programs on one page, and a guarded send installed once — until
+//! it retires (`plans/966-port.md`, F2).
 //!
 //! A broken build is a copy of a development build with one write
 //! skipped, the stale page the fuzzer exists to find: a text hole's when
@@ -24,6 +30,9 @@ const world = @import("world.zig");
 const World = world.World;
 const browser = @import("browser.zig");
 const run_hash = @import("run_hash.zig");
+
+/// The platform every test builds for but the two named `browser-tea:`.
+const inline_platform = "--platform=browser-inline";
 
 /// Every constructor of `Msg` is built by a button, so `update` keeps every
 /// arm (backend.md §9, *A `case` arm on a constructor nothing builds*); a
@@ -192,37 +201,60 @@ const document =
     \\
 ;
 
-/// Write `source`, build it twice for `browser-tea` in development with
+/// Write `source`, build it twice for `platform` in development with
 /// `--fuzz` (messages go as values only between `--fuzz` builds), into
 /// `a/` and `b/`, and dump its message types into `types.jsonl`.
-fn setUp(w: *World, source: []const u8) !void {
+fn setUp(w: *World, source: []const u8, platform: []const u8) !void {
     try w.write("Main.beni", source);
     for ([_][]const u8{ "--out=a", "--out=b" }) |out| {
-        const built = try w.runWith(&.{ "build", "--platform=browser-tea", "--fuzz", out, "Main.beni" }, .{ .raw_diagnostics = true });
+        const built = try w.runWith(&.{ "build", platform, "--fuzz", out, "Main.beni" }, .{ .raw_diagnostics = true });
         if (built.exit_code != 0 or built.stderr.len != 0) {
             std.debug.print("beni build {s} exited {d}\n{s}\n", .{ out, built.exit_code, built.stderr });
             return error.BuildFailed;
         }
     }
-    const dumped = try w.runWith(&.{ "dump", "--stage=writes", "--msg-types", "--platform=browser-tea", "Main.beni" }, .{ .raw_diagnostics = true });
+    const dumped = try w.runWith(&.{ "dump", "--stage=writes", "--msg-types", platform, "Main.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), dumped.exit_code);
     try w.write("types.jsonl", dumped.stdout);
 }
 
-/// Break `b/`: the count's hole — the first text hole the patch function
-/// writes, `<p id="n">` — is written only when the count is not negative.
+/// Break `b/`: the count's hole — the first text hole the mount writes,
+/// `<p id="n">` — is written only when the count is not negative.
 fn breakCountHole(w: *World) !void {
     const arena = w.arena.allocator();
     const js = try w.read("b/Main.mjs");
-    // `    i$1.w2.data = x$4;`: the first `.data = ` line is the first hole's.
-    const at = std.mem.indexOf(u8, js, ".data = ") orelse return error.NoHoleWrite;
+    // `    Inline$text($elements$8[0], `${$t$10}`);`: the first `Inline$text(`
+    // call is the first hole's, its value the template's one name.
+    const at = std.mem.indexOf(u8, js, "  Inline$text(") orelse return error.NoHoleWrite;
     const start = (std.mem.lastIndexOfScalar(u8, js[0..at], '\n') orelse return error.NoHoleWrite) + 1;
     const end = std.mem.indexOfScalarPos(u8, js, at, '\n') orelse return error.NoHoleWrite;
     const line = js[start..end];
     const write = std.mem.trimStart(u8, line, " ");
-    const value = std.mem.trimEnd(u8, write[std.mem.indexOf(u8, write, "= ").? + 2 ..], ";");
-    const guarded = try std.fmt.allocPrint(arena, "{s}if ({s} >= 0) {s}", .{ line[0 .. line.len - write.len], value, write });
+    const open = (std.mem.indexOf(u8, write, "${") orelse return error.NoHoleWrite) + 2;
+    const close = std.mem.indexOfScalarPos(u8, write, open, '}') orelse return error.NoHoleWrite;
+    const guarded = try std.fmt.allocPrint(arena, "{s}if ({s} >= 0) {s}", .{ line[0 .. line.len - write.len], write[open..close], write });
     try w.write("b/Main.mjs", try std.mem.concat(arena, u8, &.{ js[0..start], guarded, js[end..] }));
+}
+
+/// Break `b/Main.mjs`: the runtime function `callee` is called once, at
+/// mount, and never again — every later write it would make is missed. For
+/// a call whose arguments span lines, which `breakAfterMount` cannot wrap.
+fn breakCallAfterMount(w: *World, callee: []const u8) !void {
+    const arena = w.arena.allocator();
+    const js = try w.read("b/Main.mjs");
+    // The import line names `callee` too: only the calls after it change.
+    const body = (std.mem.indexOfScalar(u8, js, '\n') orelse return error.NoWriteToBreak) + 1;
+    const call = try std.mem.concat(arena, u8, &.{ callee, "(" });
+    if (std.mem.indexOf(u8, js[body..], call) == null) {
+        std.debug.print("b/Main.mjs calls no `{s}`: the emitted write this test breaks moved\n", .{callee});
+        return error.NoWriteToBreak;
+    }
+    const calls = try std.mem.replaceOwned(u8, arena, js[body..], call, "broken$(");
+    try w.write("b/Main.mjs", try std.mem.concat(arena, u8, &.{
+        js[0..body],
+        calls,
+        try std.fmt.allocPrint(arena, "let calls$ = 0;\nfunction broken$(...args) {{\n  if (calls$++ === 0) return {s}(...args);\n}}\n", .{callee}),
+    }));
 }
 
 /// Break `b/`'s file `path`: the statement on the first line holding
@@ -307,7 +339,7 @@ test "the message type the fuzzer draws from is the checker's: every constructor
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const r = try w.runWith(&.{ "dump", "--stage=writes", "--msg-types", "--platform=browser-tea", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=writes", "--msg-types", "--platform=browser-inline", "Main.beni" }, .{ .raw_diagnostics = true });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -319,7 +351,7 @@ test "the message type the fuzzer draws from is the checker's: every constructor
     try testing.expectEqual(@as(u8, 0), r.exit_code);
 }
 
-test "a lambda's update has its parameter's type, and each of several programs its own" {
+test "browser-tea: a lambda's update has its parameter's type, and each of several programs its own" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
@@ -379,7 +411,7 @@ test "two development builds of one program agree on every seed, messages and ev
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try setUp(&w, program);
+    try setUp(&w, program, inline_platform);
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE / VERIFY OUTPUT                 │
@@ -400,7 +432,7 @@ test "a build that misses one hole's write is caught, at the message that shows 
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try setUp(&w, program);
+    try setUp(&w, program, inline_platform);
     try breakCountHole(&w);
 
     // ┌─────────────────────────────────────────┐
@@ -431,7 +463,7 @@ test "view events alone never reach the broken hole: no button makes the count n
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try setUp(&w, program);
+    try setUp(&w, program, inline_platform);
     try breakCountHole(&w);
 
     // ┌─────────────────────────────────────────┐
@@ -452,7 +484,7 @@ test "a missed attribute write is caught at the message that changes the attribu
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try setUp(&w, document);
+    try setUp(&w, document, inline_platform);
     try breakAfterMount(&w, "b/Main.mjs", "setAttribute(\"class\"");
 
     // ┌─────────────────────────────────────────┐
@@ -479,8 +511,8 @@ test "a missed write of a controlled input's value is caught" {
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try setUp(&w, document);
-    try breakAfterMount(&w, "b/Main.mjs", "Rt$control(");
+    try setUp(&w, document, inline_platform);
+    try breakCallAfterMount(&w, "Inline$prop");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE / VERIFY OUTPUT                 │
@@ -507,8 +539,8 @@ test "a keyed list that misses a change is caught, its element the list" {
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try setUp(&w, document);
-    try breakAfterMount(&w, "b/Main.mjs", "Rt$forKeyed(");
+    try setUp(&w, document, inline_platform);
+    try breakCallAfterMount(&w, "Inline$forRows");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE / VERIFY OUTPUT                 │
@@ -543,9 +575,9 @@ test "a missed title write is caught though the body is the same" {
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try setUp(&w, document);
+    try setUp(&w, document, inline_platform);
     // The title is written by the platform (`Hosted.title`), not the program.
-    try breakAfterMount(&w, "b/_platform/_browser-base/Hosted.mjs", ".title = ");
+    try breakAfterMount(&w, "b/_platform/Inline.mjs", ".title = ");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE / VERIFY OUTPUT                 │
@@ -565,6 +597,37 @@ test "a missed title write is caught though the body is the same" {
     );
 }
 
+/// A program whose `Boom` throws in `update`.
+const throwing =
+    \\import Html exposing (Html)
+    \\import Tea
+    \\
+    \\
+    \\type Msg
+    \\    = Inc
+    \\    | Boom
+    \\
+    \\
+    \\update : Msg, Int → Int
+    \\update msg n =
+    \\    case msg of
+    \\        Inc →
+    \\            n + 1
+    \\
+    \\        Boom →
+    \\            Debug.todo "update threw"
+    \\
+    \\
+    \\view : Int → Html Msg
+    \\view n = <button onClick={Inc}>{n}</button>
+    \\
+    \\
+    \\main : Tea.Program
+    \\main =
+    \\    Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
+    \\
+;
+
 test "a page that stopped hands nothing to the next: a message that throws in update replays" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
@@ -572,38 +635,33 @@ test "a page that stopped hands nothing to the next: a message that throws in up
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     // Every page of one run shares Node's global object, where a `--fuzz`
-    // build installs its guarded send once. The first seed's page stops at
-    // `Boom`; its replay, and build `b`'s page, must each send through
-    // their own runtime, never through the stopped one that set it.
-    try setUp(&w,
-        \\import Html exposing (Html)
-        \\import Tea
-        \\
-        \\
-        \\type Msg
-        \\    = Inc
-        \\    | Boom
-        \\
-        \\
-        \\update : Msg, Int → Int
-        \\update msg n =
-        \\    case msg of
-        \\        Inc →
-        \\            n + 1
-        \\
-        \\        Boom →
-        \\            Debug.todo "update threw"
-        \\
-        \\
-        \\view : Int → Html Msg
-        \\view n = <button onClick={Inc}>{n}</button>
-        \\
-        \\
-        \\main : Tea.Program
-        \\main =
-        \\    Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
+    // build sets `__beniFuzz`. The first seed's page stops at `Boom`; its
+    // replay, and build `b`'s page, must each send through their own
+    // runtime, never through the stopped one that set it.
+    try setUp(&w, throwing, inline_platform);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, .{ .a = "a", .b = "b", .label_a = "development", .label_b = "again", .types = "types.jsonl" }, 0,
+        \\the program: 2 constructors sent
+        \\seed 1: both threw at step 6, message Boom, so 6 of 15 steps ran (2 view events, 2 messages, 2 host steps): Error: TODO: update threw
+        \\seed 2: both threw at step 5, message Boom, so 5 of 15 steps ran (3 view events, 2 messages, 0 host steps): Error: TODO: update threw
         \\
     );
+}
+
+test "browser-tea: a page that stopped hands nothing to the next, though its guarded send is installed once" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    // `browser-tea`'s `--fuzz` markup installs `__beniFuzzSend` once, when
+    // the page has none (`Rt.fuzzInstall`): the driver must clear it with
+    // the page that set it. Its pages are fuzzed until `browser-tea`
+    // retires (`plans/966-port.md`, F2), and this test with them.
+    try setUp(&w, throwing, "--platform=browser-tea");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE / VERIFY OUTPUT                 │
@@ -622,7 +680,7 @@ test "a page that does not replay itself is a fault of the fuzzer, reported with
     // └─────────────────────────────────────────┘
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try setUp(&w, program);
+    try setUp(&w, program, inline_platform);
     // Every page of one run shares happy-dom's classes, so a count kept on
     // `Node.prototype` tells a page how many loads came before it: the first play of
     // `a/` shows the title "1", its replay "2". The gates once saw such a
@@ -646,6 +704,238 @@ test "a page that does not replay itself is a fault of the fuzzer, reported with
         \\load 1
         \\--- development, replay ---
         \\load 2
+        \\
+    );
+}
+
+test "messages as values with a dump that lists no program is a fault of the fuzzer, never a pass" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, program, inline_platform);
+    // What the dump prints for a program it cannot find (#2872): nothing.
+    try w.write("types.jsonl", "");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    // Without the fault the sequences would send no message and agree, a
+    // second fuzz of view events reported as a value fuzz.
+    try expectFuzzReport(&w, .{ .a = "a", .b = "b", .label_a = "development", .label_b = "again", .types = "types.jsonl" }, 2, "",
+        \\fuzz: the message types dump (types.jsonl) lists no program, so no message could be sent
+        \\
+    );
+}
+
+test "a page that mounted another number of programs than the dump lists is a fault of the fuzzer" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, program, inline_platform);
+    // A dump that lists the page's one program twice: a message for the
+    // second would throw in `__beniFuzz.send` on both builds alike, and
+    // pass as "both threw", unless `__beniFuzz.programs` is compared.
+    // The fault's stderr, `… mounted 1 program, and the message types list
+    // 2`, carries a stack: the code and the report's first lines are pinned.
+    try w.write("types.jsonl", program_types ++ program_types);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, .{ .a = "a", .b = "b", .label_a = "development", .label_b = "again", .types = "types.jsonl" }, 2,
+        \\program 0: 8 constructors sent
+        \\program 1: 8 constructors sent
+        \\
+    );
+}
+
+/// A page whose markup has a class list, a style and a text, for the
+/// oracle's normal form (browser-reference.md §7.3, amended 2026-12-11).
+const forms =
+    \\import Html exposing (Html)
+    \\import Tea
+    \\
+    \\
+    \\type Msg
+    \\    = Inc
+    \\
+    \\
+    \\update : Msg, Int → Int
+    \\update msg n =
+    \\    case msg of
+    \\        Inc →
+    \\            n + 1
+    \\
+    \\
+    \\view : Int → Html Msg
+    \\view n =
+    \\    <main>
+    \\        <p id="c" class="x y" style="color: red; margin: 0px">one</p>
+    \\        <i id="e">{n}</i>
+    \\        <button id="inc" onClick={Inc}>inc</button>
+    \\    </main>
+    \\
+    \\
+    \\main : Tea.Program
+    \\main =
+    \\    Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
+    \\
+;
+
+/// Write `b/Main.mjs` with every pair of `edits` (the text, its
+/// replacement) made once: a build that writes the page another way.
+fn editB(w: *World, edits: []const [2][]const u8) !void {
+    const arena = w.arena.allocator();
+    var js = try w.read("b/Main.mjs");
+    for (edits) |e| {
+        if (std.mem.count(u8, js, e[0]) != 1) {
+            std.debug.print("b/Main.mjs holds `{s}` {d} times, not once: the emitted template this test edits moved\n", .{ e[0], std.mem.count(u8, js, e[0]) });
+            return error.NoTemplateToEdit;
+        }
+        js = try std.mem.replaceOwned(u8, arena, js, e[0], e[1]);
+    }
+    try w.write("b/Main.mjs", js);
+}
+
+/// The oracle's spec between `a` and `b`, two builds of one program.
+fn oracleOf(ignore: []const []const u8, script: ?[]const u8) browser.Fuzz {
+    return .{ .a = "a", .b = "b", .label_a = "browser-inline", .label_b = "other", .types = "types.jsonl", .oracle = true, .ignore = ignore, .script = script };
+}
+
+test "oracle: two ways of writing one page agree in normal form" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, forms, inline_platform);
+    // What a lowering may write otherwise (§7.3): the attributes in
+    // another order, the class names in another order and one twice, the
+    // style's declarations in another order and spaced, an empty class, a
+    // text split by a comment and an empty text.
+    try editB(&w, &.{
+        .{ "<p id=c class=\\\"x y\\\" style=\\\"color: red; margin: 0px\\\">one", "<p style=\\\"margin:0px;color: red;\\\" class=\\\" y x  y\\\" id=c>o<!--hole-->ne" },
+        .{ "<i id=e>", "<i class=\\\"\\\" id=e>" },
+    });
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, oracleOf(&.{}, null), 0,
+        \\the program: 1 constructor sent
+        \\the script: 0 steps agree
+        \\seed 1: 15 steps agree (6 view events, 5 messages, 4 host steps)
+        \\seed 2: 15 steps agree (9 view events, 4 messages, 2 host steps)
+        \\
+    );
+}
+
+test "oracle: a class name the other build lacks still differs" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, forms, inline_platform);
+    try editB(&w, &.{.{ "class=\\\"x y\\\"", "class=\\\"y z\\\"" }});
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, oracleOf(&.{}, null), 1,
+        \\the program: 1 constructor sent
+        \\browser-inline and other differ: the script, step 0 of 0 (the load)
+        \\  (none: the pages differ once loaded)
+        \\once loaded, the body differs:
+        \\--- browser-inline ---
+        \\    <p class="x y" id="c" style="color: red; margin-bottom: 0px; margin-left: 0px; margin-right: 0px; margin-top: 0px">"one"</p>
+        \\--- other ---
+        \\    <p class="y z" id="c" style="color: red; margin-bottom: 0px; margin-left: 0px; margin-right: 0px; margin-top: 0px">"one"</p>
+        \\
+    );
+}
+
+test "oracle: a property's other value still differs" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, forms, inline_platform);
+    try editB(&w, &.{.{ "margin: 0px", "margin: 1px" }});
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, oracleOf(&.{}, null), 1,
+        \\the program: 1 constructor sent
+        \\browser-inline and other differ: the script, step 0 of 0 (the load)
+        \\  (none: the pages differ once loaded)
+        \\once loaded, the body differs:
+        \\--- browser-inline ---
+        \\    <p class="x y" id="c" style="color: red; margin-bottom: 0px; margin-left: 0px; margin-right: 0px; margin-top: 0px">"one"</p>
+        \\--- other ---
+        \\    <p class="x y" id="c" style="color: red; margin-bottom: 1px; margin-left: 1px; margin-right: 1px; margin-top: 1px">"one"</p>
+        \\
+    );
+}
+
+test "oracle: the page's script is played on both builds before the seeds" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, document, inline_platform);
+    try breakAfterMount(&w, "b/Main.mjs", "setAttribute(\"class\"");
+    // An action, a probe (not played) and an expectation (played as its
+    // step; the errors are compared, and none is thrown here).
+    try w.write("page.steps",
+        \\listeners window
+        \\throws click main>button:nth-of-type(2)
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzz(&w, oracleOf(&.{}, "page.steps"), 1,
+        \\the program: 5 constructors sent
+        \\browser-inline and other differ: the script, step 1 of 1, click main>button:nth-of-type(2)
+        \\  click main>button:nth-of-type(2)
+        \\after click main>button:nth-of-type(2), the body differs:
+        \\--- browser-inline ---
+        \\    <p class="on" id="mark">"mark"</p>
+        \\--- other ---
+        \\    <p class="off" id="mark">"mark"</p>
+        \\
+    );
+}
+
+test "oracle: a log pattern that takes out no line of either build is a fault" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, forms, inline_platform);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    try expectFuzzReport(&w, oracleOf(&.{"^view drew"}, null), 2,
+        \\the program: 1 constructor sent
+        \\the script: 0 steps agree
+        \\seed 1: 15 steps agree (6 view events, 5 messages, 4 host steps)
+        \\seed 2: 15 steps agree (9 view events, 4 messages, 2 host steps)
+        \\ignored /^view drew/: 0 lines of browser-inline, 0 lines of other
+        \\
+    ,
+        \\fuzz: the pattern /^view drew/ took out no log line of either build, so nothing needs it: delete it
         \\
     );
 }

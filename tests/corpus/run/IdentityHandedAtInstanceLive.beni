@@ -1,0 +1,33 @@
+-- The live twin of IdentityHandedAtInstance: the answer of `List.filterMap
+-- xs identity` holds the records of `xs` as they are, and `xs` is read after
+-- the update of one of them. In place the read would see the new `n`; the
+-- copying program sees the old one. The answer's records are `xs`'s, so the
+-- read is a later read of the written cell, and the update is refused
+-- (ownership-v3-kernel.md §3.4, *A wide parameter answered at a wide result
+-- location*; §5 test 4).
+import List
+import Node exposing (Program)
+import String
+
+
+type alias E =
+    n : Int
+
+
+total : List (Maybe E) → Int
+total xs = List.foldl (List.filterMap xs identity) 0 λx acc → acc + x.n
+
+
+first : List (Maybe E) → Int
+first xs =
+    case List.filterMap xs identity of
+        [ first0, …_ ] →
+            next = { first0 | n = first0.n + 1 }
+            next.n * 100 + total xs
+
+        [] →
+            0
+
+
+main : Program
+main = Node.printLines [ String.fromInt (first [ Just { n = 1 }, Nothing ]) ]

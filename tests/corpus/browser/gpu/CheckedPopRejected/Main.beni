@@ -25,17 +25,17 @@ f32 x =
 run : ⊤ → List String
 run ⊤ =
     GpuHost.inject "pop-rejected"
-    case Gpu.requestAdapter Types.adapterOptions of
+    case Gpu.requestAdapter (Types.adapterOptions ⊤) of
         Err problem →
             [ "adapter: " ++ GpuShow.initError problem ]
 
         Ok adapter →
-            case Gpu.Adapter.requestDevice adapter Types.deviceDescriptor of
+            case Gpu.Adapter.requestDevice adapter (Types.deviceDescriptor ⊤) of
                 Err problem →
                     [ "device: " ++ GpuShow.initError problem ]
 
                 Ok device →
-                    base = Types.samplerDescriptor
+                    base = Types.samplerDescriptor ⊤
                     descriptor = base
                     [ "sampler: "
                         ++ GpuShow.checked (Gpu.Device.createSampler device descriptor) λ_ →

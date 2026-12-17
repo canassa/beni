@@ -1,0 +1,61 @@
+-- `ops.f n` and `ops.g n` call a function through a record field, which the
+-- release specialiser resolves to one lambda and copies in place of the call
+-- (`backend.md` §9, *Small functions*). Asking whether that lambda is small
+-- appends to the module's `extra`, and the module is this one: the walk over
+-- its top-level statements read them through a slice into `extra`, which the
+-- append may move (#3011). The body is copied first. A shipped compiler read
+-- the old words where the allocator left them; a compiler that moves the
+-- column on every append trapped here.
+import Node exposing (Program)
+import String
+
+
+type alias Ops =
+    f : Maybe Int → Int
+    g : Maybe Int → Int
+
+
+ops : Ops
+ops =
+    { f =
+        λm →
+            case m of
+                Just v →
+                    v * 3
+                Nothing →
+                    7
+    , g =
+        λm →
+            case m of
+                Just v →
+                    w = v + String.length "q"
+                    w * w + w
+                Nothing →
+                    8
+    }
+
+
+a : Maybe Int → Int
+a n = ops.f n + 1
+
+
+b : Maybe Int → Int
+b n = ops.g n + 2
+
+
+c : Int → Int
+c n = n * 5
+
+
+main : Program
+main =
+    Node.print
+        (String.join
+            [ String.fromInt (a (Just 4))
+            , String.fromInt (b Nothing)
+            , String.fromInt (a Nothing)
+            , String.fromInt (b (Just 2))
+            , String.fromInt (c 1)
+            ]
+            " "
+        )

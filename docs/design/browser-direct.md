@@ -1811,6 +1811,12 @@ not compared is listed, never what is**.
   2026-10-22, and the record files and `test-run-hashes` with #881. A cold run-hash cache runs
   the pages once, under the 120-second hang guard, and the cache keeps the verdict.)
   Its two builds alone are 3.4 billion.
+- *Amended 2026-12-10 (#2803):* `browser-direct` has retired, and `browser-inline` meets item 3 in
+  its place, with the dispatcher of `browser-inline.md` §8.3 (amended 2026-12-10). The gates fuzz
+  every `browser/inline/` page as they fuzz a `browser/tea/` page: development against release,
+  in its page case and in a value-fuzz case unless `browser/inline/no-value-fuzz.txt` names it.
+  The fuzzer also runs a fixture's setup steps before the load, as the driver does, for both
+  directories.
 ### *Amended 2026-10-09 (slice S1, as built; research 66):* holes, handlers and the two oracles
 
 S1 is built (`boundary.md` §9.4.6, version 1.7; `platforms/browser-direct/zig/direct.zig`). What

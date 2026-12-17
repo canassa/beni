@@ -1,0 +1,30 @@
+-- The live twin of IdentityPartAsked: the record that `identity` answers
+-- through `List.filterMap` is also the element that `List.append` puts after
+-- it, so the list holds one record at two places. In place `tick` would
+-- write it twice and both lines would read `13`; the copying program prints
+-- `14` twice. The part asked of the answer is still the handed record's
+-- slot, so the two places are one cell, and the write is refused
+-- (ownership-v3-kernel.md §3.4, *A wide parameter answered at a wide result
+-- location*, *The part asked*; §4.4).
+import List
+import Node exposing (Program)
+import String
+
+
+type alias E =
+    size : Int
+    ticksLeft : Int
+
+
+step : E → List E
+step r = List.append (List.filterMap [ Just r ] identity) [ r ]
+
+
+tick : List E → List E
+tick es = List.map es λr → { r | ticksLeft = r.ticksLeft - 1 }
+
+
+main : Program
+main =
+    out = tick (step { size = 1, ticksLeft = 15 })
+    Node.printLines (List.map out λr → String.fromInt r.size ++ ":" ++ String.fromInt r.ticksLeft)

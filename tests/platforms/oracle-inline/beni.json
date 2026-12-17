@@ -1,0 +1,6 @@
+{
+  "platform": true,
+  "name": "oracle-inline",
+  "platforms": ["browser-inline"],
+  "markup": { "vocabulary": "OracleInline", "type": "Html.Html" }
+}

@@ -1,0 +1,35 @@
+-- See Main.beni: a counter whose buttons a helper writes, handed the
+-- message as a constructor or a constructor applied.
+import Html exposing (Html)
+
+
+pub type alias Model =
+    count : Int
+
+
+pub type Msg
+    = Inc
+    | Add Int
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | count = model.count + 1 }
+
+        Add n →
+            { model | count = model.count + n }
+
+
+button : String, Msg → Html Msg
+button name msg = <button id={name} onClick={msg}>{name}</button>
+
+
+pub view : Model → Html Msg
+view model =
+    <section>
+        {button "inc" Inc}
+        {button "add" (Add 10)}
+        <output id="count">{String.fromInt model.count}</output>
+    </section>

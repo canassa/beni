@@ -1,0 +1,30 @@
+-- A constructor, alone or applied to values that are, is pure and total
+-- (browser-inline.md §8.2, *Evaluation order*, amended 2026-12-10, #2686):
+-- as a view helper's argument in another module's markup it keeps nothing
+-- for the handler and is not refused.
+import Counter
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = CounterMsg Counter.Msg
+
+
+type alias Model =
+    c : Counter.Model
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        CounterMsg sub →
+            { model | c = Counter.update sub model.c }
+
+
+view : Model → Html Msg
+view model = <main>{Html.map (Counter.view model.c) CounterMsg}</main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { c = { count = 0 } }, update = update, view = view }
