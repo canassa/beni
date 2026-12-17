@@ -11849,7 +11849,7 @@ fn cellsApart(f: *Frame, c: *const Contract, args: []const Val, inst: u32) Error
 fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void {
     const m = f.m;
     const lc = code.contract;
-    if (!lc.renews()) return;
+    if (!lc.renews() and lc.moments.len == 0) return;
     const inst = use.site.inst;
     for (0..lc.arity) |k| {
         if (own_only and k >= code.own_params) break;
@@ -11869,6 +11869,19 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
                     if (writer and s.kind == .param and s.a == k) continue;
                     try f.flowStored(code, use, s, inst);
                 }
+            };
+            // What the function holds in the cell at a park of its own, other
+            // than the cell's own old contents at their own location: every
+            // holder of the handle can read it there and keep it, and the
+            // holder that runs the function plays no moment of it (kernel §13
+            // item 11, amended 2026-12-16, (C), last paragraph; #2992's
+            // programs through a function value, `apply stash r l`).
+            const hx = lc.off[k] + @as(u32, @intCast(h));
+            for (lc.moments) |mo| if (mo.kind == .park and mo.h == hx) for (mo.held) |x| {
+                if (x.src.kind == .param and x.src.a == k and lc.off[k] + x.src.e == x.loc) continue;
+                if (writer and x.src.kind == .param and x.src.a == k) continue;
+                renewed = true;
+                try f.flowStored(code, use, x.src, inst);
             };
             if (!renewed) continue;
             // The handle: what the holder hands there, or the captured value.

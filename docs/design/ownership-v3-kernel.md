@@ -4893,7 +4893,12 @@ contents of a cell are locations, and that a call can change what a location of 
     A function value whose moments a holder cannot play (it goes where the walk does not follow it:
     *any other holder*) and that has, on a handle of its capture or its parameter, a park whose
     `stale` or `after` is not empty, is refused there, as the handle has another holder (3)
-    (`storesParked`, `paramsParked`, read off the moments). **What the body stored at a switch
+    (`storesParked`, `paramsParked`, read off the moments). And what such a function holds in a cell of
+    its parameter or capture at a park, other than the cell's own old contents at their own
+    location, is a source of what it stores there for its holder (`flowRenews`, `flowStored`):
+    every holder of the handle can read it at the park and keep it (#2992's programs through a
+    function value: `apply stash r l` with `apply f r l = f r l`; found by the evidence run of
+    `hq-spr`, accepted by the first build of this amendment). **What the body stored at a switch
     point** (item 12's bullet of that name): its escape where an operand of the switching call can
     read the contents (the probe's operands) stays, and so does the mark (`flag_m`) on a handle
     that holds there a value that is not its own old contents at their own location (`storedAt`,
