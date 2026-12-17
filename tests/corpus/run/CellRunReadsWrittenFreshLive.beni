@@ -1,0 +1,159 @@
+-- The live twin of `CellRunReadsWrittenFresh`: the callee writes the list it stored in place
+-- before it runs `k`, which keeps the written list under its old name. Each call is refused
+-- (`ownership-v3-kernel.md` §13 item 11, (C) 2 and 4, amended 2026-12-17; #3007). Before, each was
+-- wholly accepted, and in place `k` kept `1,2,5` where copying keeps `1,2`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+keepInto : Ref (List Int), Ref (List Int), ⊤ → ⊤
+keepInto out a _ = Ref.set out (Ref.get a)
+
+
+-- The callee stores a list it made, writes it in place, runs `k`, then stores another.
+g : Ref (List Int), (⊤ → ⊤) → ⊤
+g c k =
+    Ref.set c [ 1, 2 ]
+    x = Ref.get c
+    _ = List.push x 5
+    k ⊤
+    Ref.set c [ 9 ]
+
+
+-- Through its own name of the list, a holder, a scope and a helper that writes.
+ownName : Ref (List Int), (⊤ → ⊤) → ⊤
+ownName c k =
+    y = [ 1, 2 ]
+    Ref.set c y
+    _ = List.push y 5
+    k ⊤
+    Ref.set c [ 9 ]
+
+
+mapped : Ref (List Int), (⊤ → ⊤) → ⊤
+mapped c k =
+    Ref.set c [ 1, 2 ]
+    x = Ref.get c
+    _ = List.push x 5
+    _ = List.map [ 1 ] λ_ → k ⊤
+    Ref.set c [ 9 ]
+
+
+scoped : Ref (List Int), (⊤ → ⊤) → ⊤
+scoped c k =
+    Ref.set c [ 1, 2 ]
+    x = Ref.get c
+    _ = List.push x 5
+    Task.scope λ_ → k ⊤
+    Ref.set c [ 9 ]
+
+
+h : Ref (List Int) → Int
+h c =
+    x = Ref.get c
+    List.length (List.push x 5)
+
+
+nested : Ref (List Int), (⊤ → ⊤) → ⊤
+nested c k =
+    Ref.set c [ 1, 2 ]
+    _ = h c
+    k ⊤
+    Ref.set c [ 9 ]
+
+
+-- The written list stored in another cell and back after `k`.
+storeBack : Ref (List Int), Ref (List Int), (⊤ → ⊤) → ⊤
+storeBack c d k =
+    Ref.set c [ 1, 2 ]
+    x = Ref.get c
+    Ref.set d (List.push x 5)
+    k ⊤
+    Ref.set c (Ref.get d)
+
+
+direct : ⊤ → String
+direct ⊤ =
+    a = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    g a λ⊤ → Ref.set out (Ref.get a)
+    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+
+
+own : ⊤ → String
+own ⊤ =
+    a = Ref.make [ 0 ]
+    out = Ref.make [ 0 ]
+    ownName a λ⊤ → Ref.set out (Ref.get a)
+    ints (Ref.get out)
+
+
+held : ⊤ → String
+held ⊤ =
+    a = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    mapped a λ⊤ → Ref.set out (Ref.get a)
+    ints (Ref.get out)
+
+
+scope : ⊤ → String
+scope ⊤ =
+    a = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    scoped a λ⊤ → Ref.set out (Ref.get a)
+    ints (Ref.get out)
+
+
+helper : ⊤ → String
+helper ⊤ =
+    a = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    nested a λ⊤ → Ref.set out (Ref.get a)
+    ints (Ref.get out)
+
+
+partial : ⊤ → String
+partial ⊤ =
+    a = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    g a (keepInto out a _)
+    ints (Ref.get out)
+
+
+back : ⊤ → String
+back ⊤ =
+    a = Ref.make [ 1, 2 ]
+    b = Ref.make [ 0 ]
+    hist = Ref.make []
+    storeBack a b λ⊤ → Ref.update hist λh2 → List.push h2 (Ref.get a)
+    hs = String.join (List.map (Ref.get hist) ints) ";"
+    "${hs}|${ints (Ref.get a)}"
+
+
+closureOnly : ⊤ → String
+closureOnly ⊤ =
+    a = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    k0 = λ⊤ → Ref.set out (Ref.get a)
+    k1 =
+        λ⊤ →
+            Ref.set a [ 1, 2 ]
+            x = Ref.get a
+            _ = List.push x 5
+            k0 ⊤
+            Ref.set a [ 9 ]
+    k1 ⊤
+    ints (Ref.get out)
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines [ direct ⊤, own ⊤, held ⊤, scope ⊤, helper ⊤, partial ⊤, back ⊤, closureOnly ⊤ ]

@@ -1231,6 +1231,33 @@ test "a derived comparison per declaration checks within 2.5× its a < b control
     try s.finish("a derived comparison per declaration", try s.controlRatio("Tup.beni", "IntLt.beni", 5, 250));
 }
 
+// A body that runs each of its `n` function parameters once: each run is a
+// moment kind of the contract (`ownership-v3-kernel.md` §13 item 11, (B)),
+// and the kinds before each event were found by comparing every kind with
+// every event, cubic in `n` and charged to no budget: 600 parameters took
+// 27 s of ReleaseFast (#3009). They are read off the events before it, one
+// comparison per pair of events. `check --ownership=v3`, n = 300.
+test "the moments of a body that runs n function parameters are near linear in n" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("F.beni", try manyRuns(s.arena(), 300));
+    try s.w.write("F2.beni", try manyRuns(s.arena(), 600));
+    try s.finish("a body that runs n function parameters", try s.ratioWith("F.beni", "F2.beni", 300, &.{ "--ownership=v3", "--ownership-everywhere" }));
+}
+
+/// `f k0 … k(n-1) = (k0 ⊤; …; k(n-1) ⊤; ⊤)`.
+fn manyRuns(arena: std.mem.Allocator, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "f : ");
+    for (0..n) |i| try out.appendSlice(arena, if (i == 0) "(⊤ → ⊤)" else ", (⊤ → ⊤)");
+    try out.appendSlice(arena, " → ⊤\nf");
+    for (0..n) |i| try out.print(arena, " k{d}", .{i});
+    try out.appendSlice(arena, " =\n");
+    for (0..n) |i| try out.print(arena, "    k{d} ⊤\n", .{i});
+    try out.appendSlice(arena, "    ⊤\n");
+    return out.items;
+}
+
 // The write-set pass over the first review's C1 (`write-sets.md` §3.1,
 // §6.1, §8.3 item 9): `n` lines `aᵢ = if … then aᵢ₋₁ else bᵢ₋₁` (and `bᵢ`
 // the other way round) in a helper `update` calls, each reading both of the
@@ -1938,6 +1965,37 @@ fn capturedPaths(arena: std.mem.Allocator, count: usize) ![]const u8 {
     for (0..sums) |x| try out.print(arena, " + u{d}", .{x});
     try out.appendSlice(arena, "\n");
     return out.toOwnedSlice(arena);
+}
+
+// #2776: fifteen helpers of two arms, `nilI k = if k > I then nil(I-1)
+// (k + 1) else nil(I-1) k`, a fresh list at the bottom, and `run` pushes onto
+// `nil15 i` at 150 call sites. The location of each call's answer has many
+// parts and few answers, and the test of its parts in pairs scanned every
+// pair and skipped the ones with no answer with no unit: the square of the
+// parts, uncounted. The pairs with an answer are enumerated now, with the
+// same units (ownership-v3-kernel.md §8). Calibration (ReleaseFast, the
+// whole `check`): before, 19.6 s and 396 G instructions to the limit of
+// `run`; after, 1.0 s and 4.0 G. The bound is 3 s of CPU time.
+test "a chain of two-arm helpers read at many call sites reaches its v3 limit within 3 s" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Main.beni", try helperChain(s.arena(), 15, 150));
+    const verdict = try s.bounded(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, 3_000, "ownership_limit");
+    try s.finish("a chain of two-arm helpers at many call sites", verdict);
+}
+
+/// `depth` helpers of two arms over a fresh list, and `run` that pushes onto
+/// the answer of the top one at `sites` call sites.
+fn helperChain(arena: std.mem.Allocator, depth: usize, sites: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import List\nimport Node\n\n\nnil0 : Int → List Int\nnil0 k = [ k ]\n\n\n");
+    for (1..depth + 1) |i| try out.print(arena, "nil{d} : Int → List Int\nnil{d} k = if k > {d} then nil{d} (k + 1) else nil{d} k\n\n\n", .{ i, i, i, i - 1, i - 1 });
+    try out.appendSlice(arena, "run : Int → Int\nrun i =\n");
+    for (0..sites) |j| try out.print(arena, "    a{d} = List.push (nil{d} (i + {d})) {d}\n", .{ j, depth, j, j });
+    try out.appendSlice(arena, "    ");
+    for (0..sites) |j| try out.print(arena, "{s}List.length a{d}", .{ if (j == 0) "" else " + ", j });
+    try out.appendSlice(arena, "\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (run 1))\n");
+    return out.items;
 }
 
 /// One function with a chain of `updates` record updates of `p.a`, and then
