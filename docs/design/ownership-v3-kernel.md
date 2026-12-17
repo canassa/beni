@@ -5119,6 +5119,13 @@ contents of a cell are locations, and that a call can change what a location of 
     (`.runs`) goes where no rule follows it (`lost`, `loseRun`), as the function itself does when it is
     the operand (blind round II).
 
+    *Amended 2026-12-17 (#3009, reopened):* a park's `after` read each run kind of its `pre` by
+    scanning every draft and every parameter (`flagIndex`); a body whose every run of a function
+    parameter is a park was quartic in their count (600 runs: 16 s on a safe build). The draft and
+    the parameter at each flag location are now read off one table made once per body. And the
+    moments a body publishes are charged to the budget by their sources and kinds, as they are made
+    and where they are joined (`normalMoments`): a body of 220 cell and 220 function parameters, each
+    run, parked and stored, took 11 s of a safe build to reach the budget (blind round IJ).
 
 12. **A cell two fibers hold: the loan rule** (the owner's decision on #981: a loan may not stay alive
     across a suspension point or escape; `Ref.update` and `Ref.modify` edit in place when no loan of the

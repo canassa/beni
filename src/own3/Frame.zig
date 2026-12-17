@@ -12607,6 +12607,34 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
     const last = try f.gpa.alloc(?LastRead, f.drafts.items.len);
     defer f.gpa.free(last);
     @memset(last, null);
+    // The draft at each flag location and its parameter, once: a run kind of
+    // a park's `pre` is read in one step. Before, each kind scanned every
+    // draft and each parameter (`flagIndex`), quartic in the function
+    // parameters a body runs, each run a park (#3009, reopened).
+    const nloc: usize = if (off.len == 0) 0 else off[off.len - 1];
+    const di_at = try f.gpa.alloc(u32, nloc);
+    defer f.gpa.free(di_at);
+    @memset(di_at, none);
+    const j_at = try f.gpa.alloc(u32, nloc);
+    defer f.gpa.free(j_at);
+    {
+        // The parameter of each root, a column over the roots.
+        const j_of = try f.gpa.alloc(u32, f.roots.items.len);
+        defer f.gpa.free(j_of);
+        @memset(j_of, none);
+        for (f.params.items, 0..) |root, jj| {
+            if (j_of[root] == none) j_of[root] = @intCast(jj);
+        }
+        for (f.drafts.items, 0..) |dr, d| {
+            const jj = j_of[dr.root];
+            if (jj == none) continue;
+            const i = off[jj] + (if (dr.held == none) 0 else dr.held);
+            if (i >= nloc or di_at[i] != none) continue;
+            di_at[i] = @intCast(d);
+            j_at[i] = jj;
+        }
+        _ = f.charge(f.roots.items.len + f.params.items.len + f.drafts.items.len);
+    }
     for (f.events.items, 0..) |evt, ix| {
         // The kinds before it: one event of each kind is enough. An event
         // at the same time can come before it: plays take no time of their
@@ -12639,10 +12667,8 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
             for (pre.items) |code| {
                 if (code % 2 == 0) continue;
                 const i = (code - 1) / 2;
-                const di = for (f.drafts.items, 0..) |dr, d| {
-                    if (f.flagIndex(off, dr.root, if (dr.held == none) 0 else dr.held) == i) break @as(u32, @intCast(d));
-                } else continue;
-                const froot = f.drafts.items[di].root;
+                if (i >= nloc or di_at[i] == none) continue;
+                const di = di_at[i];
                 // An answer with no location holds nothing a write reaches.
                 const dr = f.drafts.items[di];
                 if (dr.arity >= dr.layouts.len or m.loc.layoutEntries(dr.layouts[dr.arity]).len == 0) continue;
@@ -12653,9 +12679,7 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
                     break :blk readAfter(last[di].?, evt);
                 };
                 if (!read) continue;
-                const j = for (f.params.items, 0..) |root, jj| {
-                    if (root == froot) break jj;
-                } else continue;
+                const j = j_at[i];
                 const src: Src = if (f.drafts.items[di].held == none) .{ .kind = .answer, .a = @intCast(j) } else .{ .kind = .held, .a = @intCast(i) };
                 try after.append(f.gpa, .{ .loc = i, .src = src });
             }
@@ -12713,6 +12737,12 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
                         }
                     }
                 }
+                // Each source and kind kept, and each sorted, is work (kernel
+                // §8): a body of many handles and many events made a moment
+                // per handle and event, each with every kind before it
+                // (blind round IJ's `manyhandles`, which took seconds to
+                // reach the budget). Past it, the module gives up.
+                if (f.charge(held.items.len + after.items.len + wrote.items.len + pre.items.len)) return &.{};
                 try out.append(f.gpa, .{
                     .h = off[j] + @as(u32, @intCast(h)),
                     .kind = evt.kind,
@@ -12734,6 +12764,11 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
         if (i == none) continue;
         try out.append(f.gpa, .{ .h = i, .kind = .park, .after = try m.arena.dupe(CMod.Held, &.{.{ .loc = i, .src = Src.outside }}) });
     }
+    // Each moment's kinds and sources are compared again where its handle
+    // and kind meet another's (`normalMoments`, `joinMoment`).
+    var units: u64 = 0;
+    for (out.items) |mo| units += mo.held.len + mo.after.len + mo.wrote.len + mo.pre.len;
+    if (f.charge(units)) return &.{};
     return CMod.normalMoments(m.arena, out.items);
 }
 
