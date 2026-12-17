@@ -2741,15 +2741,26 @@ test "ownership v3: the check of a shared run stops on no correct program" {
 
 /// A loop over a chain of `n` states (#2567): `step` sends each constructor
 /// to the next one, with a push onto its list, and `loop` takes `k` steps.
-fn chainOfStates(a: std.mem.Allocator, n: u32) ![]const u8 {
+/// With `lists` 2 each constructor has two lists, and `step` also changes
+/// their places (#2850).
+fn chainOfStates(a: std.mem.Allocator, n: u32, lists: u32) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
+    const two = lists == 2;
     try out.appendSlice(a, "import Node\n\n\ntype T\n");
-    for (0..n) |i| try out.print(a, "    {s} C{d} (List Int)\n", .{ if (i == 0) "=" else "|", i });
+    for (0..n) |i| try out.print(a, "    {s} C{d} (List Int){s}\n", .{ if (i == 0) "=" else "|", i, if (two) " (List Int)" else "" });
     try out.appendSlice(a, "\n\nstep : T → T\nstep t =\n    case t of\n");
-    for (0..n) |i| try out.print(a, "        C{d} a →\n            C{d} (List.push a {d})\n\n", .{ i, (i + 1) % n, i });
+    for (0..n) |i| {
+        if (two) {
+            try out.print(a, "        C{d} a b →\n            C{d} (List.push b {d}) (List.push a {d})\n\n", .{ i, (i + 1) % n, i, i });
+        } else try out.print(a, "        C{d} a →\n            C{d} (List.push a {d})\n\n", .{ i, (i + 1) % n, i });
+    }
     try out.appendSlice(a, "\nloop : T, Int → T\nloop t k = if k ≤ 0 then t else loop (step t) (k - 1)\n\n\nsize : T → Int\nsize t =\n    case t of\n");
-    for (0..n) |i| try out.print(a, "        C{d} a →\n            List.length a\n\n", .{i});
-    try out.appendSlice(a, "\nmain : Node.Program\nmain = Node.print (String.fromInt (size (loop (C0 []) 5)))\n");
+    for (0..n) |i| {
+        if (two) {
+            try out.print(a, "        C{d} a b →\n            List.length a + List.length b\n\n", .{i});
+        } else try out.print(a, "        C{d} a →\n            List.length a\n\n", .{i});
+    }
+    try out.print(a, "\nmain : Node.Program\nmain = Node.print (String.fromInt (size (loop (C0 []{s}) 5)))\n", .{if (two) " []" else ""});
     return out.items;
 }
 
@@ -2814,8 +2825,11 @@ fn listsThroughCalls(a: std.mem.Allocator, n: u32, calls: u32) ![]const u8 {
 /// pipe, then binds `pad` numbers, `lists` empty lists of a type of 2 000
 /// locations, and `more` numbers (the adversarial review of #2746). Each
 /// empty list is a root with an entry for each location of its type, made in
-/// one call: a walk that holds many items for few units.
-fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists: u32, more: u32) ![]const u8 {
+/// one call: a walk that holds many items for few units. With `touches`,
+/// `h` also hands a new record to `touch` that many times: `touch` pushes
+/// onto each field and answers a number, so its result reads no location of
+/// its argument (the adversarial review of #2850).
+fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists: u32, more: u32, touches: u32) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(a, "import Node\n\n\ntype alias W =\n");
     for (0..nw) |i| try out.print(a, "    f{d} : List Int\n", .{i});
@@ -2825,12 +2839,40 @@ fn wideListsAfterPipe(a: std.mem.Allocator, nw: u32, calls: u32, pad: u32, lists
     for (0..nw) |i| try out.print(a, "    {s} f{d} = [ k ]\n", .{ if (i == 0) "{" else ",", i });
     try out.appendSlice(a, "    }\n\n\nstep : W → W\nstep w =\n    { w\n");
     for (0..nw) |i| try out.print(a, "        {s} f{d} = List.push w.f{d} 1\n", .{ if (i == 0) "|" else ",", i, i });
-    try out.appendSlice(a, "    }\n\n\nh : Int → Int\nh k =\n    w =\n        init k\n");
+    try out.appendSlice(a, "    }\n");
+    if (touches != 0) {
+        try out.appendSlice(a, "\n\ntouch : W → Int\ntouch w =\n");
+        for (0..nw) |i| try out.print(a, "    n{d} = List.length (List.push w.f{d} 2)\n", .{ i, i });
+        try out.appendSlice(a, "    ");
+        for (0..nw) |i| try out.print(a, "{s}n{d}", .{ if (i == 0) "" else " + ", i });
+        try out.appendSlice(a, "\n");
+    }
+    try out.appendSlice(a, "\n\nh : Int → Int\nh k =\n    w =\n        init k\n");
     for (0..calls) |_| try out.appendSlice(a, "            ▷ step\n");
+    for (0..touches) |i| try out.print(a, "    s{d} = touch (init k)\n", .{i});
     for (0..pad) |i| try out.print(a, "    t{d} = k\n", .{i});
     for (0..lists) |i| try out.print(a, "    a{d} : List Big\n    a{d} = []\n", .{ i, i });
     for (0..more) |i| try out.print(a, "    u{d} = k + {d}\n", .{ i, i });
-    try out.appendSlice(a, "    List.length w.f0 + k\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h 1))\n");
+    try out.appendSlice(a, "    List.length w.f0 + k");
+    for (0..touches) |i| try out.print(a, " + s{d}", .{i});
+    try out.appendSlice(a, "\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (h 1))\n");
+    return out.items;
+}
+
+/// `make` answers a record of a value of a type that is recursive at
+/// another type (`Nest (a × a)` in `Nest a`) and of `n` cells. `run` takes
+/// two lists out of that value, below the level where the layout of the
+/// record stops, and hands each to `grow`, which writes its argument and
+/// answers it. So the argument is a part of a root with a location that the
+/// root's layout does not name, and a read of it gives each entry of the
+/// root (the adversarial review of #2850).
+fn wideRootWithUnnamedPart(a: std.mem.Allocator, n: u32) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\n\n\ntype Nest a\n    = Flat a\n    | Deeper (Nest (a × a))\n\n\ntype alias Big =\n    n : Nest (List Int)\n");
+    for (0..n) |i| try out.print(a, "    c{d} : Ref (List Int)\n", .{i});
+    try out.appendSlice(a, "\n\nbuild : Int, a → Nest a\nbuild k x =\n    if k == 0 then\n        Flat x\n    else\n        Deeper (build (k - 1) ( x, x ))\n\n\nmake : Int → Big\nmake k =\n    { n = build 2 [ k ]\n");
+    for (0..n) |i| try out.print(a, "    , c{d} = Ref.make [ k ]\n", .{i});
+    try out.appendSlice(a, "    }\n\n\ngrow : List Int → List Int\ngrow xs = List.push xs 1\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    b = make 1\n    case b.n of\n        Deeper (Deeper (Flat ( ( a, _ ), ( _, d ) ))) →\n            List.length (grow a) + List.length (grow d) + List.length (Ref.get b.c0)\n\n        _ →\n            0\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
     return out.items;
 }
 
@@ -8097,10 +8139,85 @@ test "ownership v3: a loop over a chain of 26 states is judged" {
     // may do. Before, they needed 1.75 million, and the module was a limit.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 26));
+    try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 26, 1));
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 104: accepted 104 (fresh 26, call 0, param 78,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 104: accepted 104 (fresh 26, call 0, param 78,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a walk that holds many items is judged as before where the result of a call copies the write loop's read" {
+    // The adversarial review of #2850. `h` hands 20 new records of 60 lists
+    // to `touch`, which pushes onto each field and answers a number: the
+    // write loop of each call keeps what it read of each field for the
+    // call's result, and that result reads none of it. Each kept read is
+    // its atoms and one entry of the memo, held with no unit. Then `h`
+    // binds 381 empty lists of a type of 2 000 locations. Under the bound
+    // of held items before #2847 (no more items than the walk's units and
+    // 2^20) that was the most that this program could hold, and the 1 200
+    // entries of the kept reads made the walk a limit in the first form of
+    // #2850. The bound is in bytes now (kernel §8, *What a walk holds has a
+    // bound of its own*), and the walk holds about 10 MB of it. It is
+    // judged, as before #2850.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try wideListsAfterPipe(w.arena.allocator(), 60, 0, 0, 381, 600, 20));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1321: accepted 1321 (fresh 0, call 1200, param 121,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 1321: accepted 1321 (fresh 0, call 1200, param 121,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a part that its root does not name is read again for the result of a call that writes it" {
+    // The adversarial review of #2850. The write loop of a call keeps what
+    // it read of an argument for the call's result, where the argument is a
+    // part of a root, and the result's first read counts a copy: 1 unit and
+    // its atoms. One read is not kept: a part with a location that its
+    // root's layout does not name gives each entry of the root for one unit
+    // an entry, so the arithmetic that puts a copy under a read does not
+    // hold for it by construction. Here the root is a record of 40 cells
+    // and of a value whose type is recursive at another type; the two lists
+    // that `run` hands to `grow` are below the level where the record's
+    // layout stops, and the read of each gives 245 atoms and more for a
+    // root of 123 entries. The result reads again, as before #2850, and
+    // the verdicts are the ones before #2850. This is the fixture of that
+    // path on a wide root. It is not the fixture of a fault: in this
+    // program each atom is an atom of a run, which a read counts, so a copy
+    // would count less than the read here too (measured: 310 units less in
+    // the walk of `run`), and no program was found where it counts more.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try wideRootWithUnnamedPart(w.arena.allocator(), 40));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2\ncause unknown 2\n") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 3: accepted 1 (…), pending 0, rejected 2`, `cause unknown 2` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+test "ownership v3: a loop over a chain of 29 states of one list is judged" {
+    // #2850. Each round of the group of `loop` walks its body again, and the
+    // part of a round that is the same in each round is the reads of the
+    // operands of its two calls: each test of a call reads each location of
+    // an operand by itself. The call's write loop and the call's result read
+    // the same entry of the same argument; where the argument is a part of
+    // a root, the result copies what the write loop read now (kernel §8).
+    // The walks of `loop` need 1 607 084 units of the 1 659 136 that it may
+    // do. Before, they passed the budget, and the module was a limit. The
+    // test had a chain of 24 states of two lists first (1 659 334 units of
+    // 1 671 296): the thinning of the readings of a run (`uniqueThin`,
+    // #2965) added about 4 % to each of its later rounds, and that chain is
+    // a limit again. Measured on 2026-12-17 with one list: 28 states are
+    // judged before and after #2850, 29 are a limit before and judged
+    // after, and 30 are a limit before and after.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 29, 1));
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 116: accepted 116 (fresh 29, call 0, param 87,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 116: accepted 116 (fresh 29, call 0, param 87,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
 }
@@ -8304,7 +8421,7 @@ test "ownership v3: a walk that holds many items is judged as before where a rea
     for (cases) |c| {
         var w = try World.init(testing.allocator, testing.io);
         defer w.deinit();
-        try w.write("Main.beni", try wideListsAfterPipe(w.arena.allocator(), c.nw, c.calls, c.pad, c.lists, c.more));
+        try w.write("Main.beni", try wideListsAfterPipe(w.arena.allocator(), c.nw, c.calls, c.pad, c.lists, c.more, 0));
         const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
         if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.want) == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
             std.debug.print("{d} lists through {d} calls: wanted `{s}` and no limit; exit {d}:\n{s}{s}\n", .{ c.nw, c.calls, c.want, r.exit_code, r.stdout, r.stderr });

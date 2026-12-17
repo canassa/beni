@@ -684,6 +684,11 @@ coarse_hit: bool = false,
 /// Set by `argEntries` when the location asked for is a record's field slot
 /// that the argument's own layout has no slot for (`slotsLost`).
 slot_lost: bool = false,
+/// Set by `leavesOwnWalk` when a part of a root has a location that the
+/// root's layout does not name, so the read gave each entry of the root.
+/// The write loop of a call clears it and does not keep such a read
+/// (`applyAt`).
+part_lost: bool = false,
 /// The largest length of `atoms` at a moment when the frame made something
 /// that the bound of what a walk holds counts (`heldNew`), and the largest
 /// length of each store of `held_emptied` (`heldEmptied`).
@@ -826,6 +831,9 @@ slot_index: std.ArrayList(?*const SlotIndex) = .empty,
 paired_gen: u32 = 0,
 next_paired_gen: u32 = 1,
 paired_memo: std.AutoHashMapUnmanaged([4]u32, PairedHit) = .empty,
+/// The copies of a read that a call's write loop kept which a safe build
+/// read again (`checkSeeded`).
+seed_checked: u32 = 0,
 paired_buf: std.ArrayList(Atom) = .empty,
 /// The walk is over (`finish`): a value of no claim, or a closure, has the
 /// atoms that its first walk found, kept by the value (`whole_at`: where they
@@ -1124,7 +1132,17 @@ const Writer = struct { code: u32, k: u32, o: u32, e: u32, site: u32, reader: bo
 /// read (a `ref`), the context and the time of the read. `root == none`: no
 /// run that a later one can stand on.
 const ReaderRun = struct { root: u32 = none, path: u32 = none, ctx: u32 = none, at: u32 = none };
-const PairedHit = struct { start: u32, len: u32, dup: bool, hit_all: bool };
+const PairedHit = struct {
+    start: u32,
+    len: u32,
+    dup: bool,
+    hit_all: bool,
+    /// The write loop of the call kept it (`applyAt`), and the result did
+    /// not copy it yet. The first copy stands for the read that the result
+    /// made before, and clears it; a safe build reads again there and
+    /// compares (`checkSeeded`).
+    seeded: bool = false,
+};
 
 pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32) Error!Frame {
     var f: Frame = .{ .m = m, .gpa = m.walk_arena.allocator(), .parent = parent, .id = m.next_frame, .decl = decl, .d = m.bir.decls[decl], .is_lambda = is_lambda, .code_inst = code_inst };
@@ -3184,6 +3202,7 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
             // any cell of the root, so every entry of the root is read, never
             // none (research report 148).
             if (lost) {
+                f.part_lost = true;
                 try out.append(f.gpa, outside_atom);
                 const lr = f.roots.items[n.a];
                 const rn = m.loc.layoutEntries(lr.layout).len;
@@ -15902,6 +15921,11 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     std.debug.assert(!f.apart.on and f.apart.slots.items.len == 0);
     var written: usize = 0;
     for (c.flags) |x| written += @intFromBool(x & flag_w != 0);
+    // The number of this application's kept reads (`argLeavesKept`): the
+    // write loop below keeps what it reads of a part of a root under it,
+    // and the result reads under it.
+    const app_gen = f.next_paired_gen;
+    f.next_paired_gen += 1;
     f.other_on = written > 1;
     f.apart.on = written >= apart_min_writes;
     f.other_checked = 0;
@@ -15921,7 +15945,39 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 if (len < npaths) on = set[0..len];
             }
             const w: u32 = @intCast(f.atoms.items.len);
+            const outer_all = f.hit_all;
+            f.hit_all = false;
+            f.part_lost = false;
             const dup = try f.argLeaves(args[j], sig, @intCast(se), &.{}, false, &f.atoms);
+            const got_all = f.hit_all;
+            f.hit_all = outer_all or got_all;
+            // The result of this call reads the same entry of the same
+            // argument (`argLeavesKept`): where the argument is a part of a
+            // root, a read of it gives the same atoms at any two moments of
+            // the walk, so this read is kept for the result (kernel §8;
+            // #2850). The copy is made here, before the write's atoms get
+            // `outside` below and before `demand` writes them in place.
+            // A copy counts a unit and its atoms, which is less than the
+            // read counts: a call, a unit for each entry asked and found
+            // and for each atom of a run, for at most 2 atoms an entry and
+            // the run. A part with a location that its root does not name
+            // (`part_lost`) gives each entry of the root for one unit an
+            // entry: it is not kept, and the result reads it as before.
+            if (args[j] != v_none and f.nodes.items[args[j]].tag == .ref and !f.part_lost and !m.steps_over) {
+                const at: u32 = @intCast(f.paired_buf.items.len);
+                const len: u32 = @intCast(f.atoms.items.len - w);
+                try f.paired_buf.appendSlice(f.gpa, f.atoms.items[w..]);
+                try f.paired_memo.put(f.gpa, .{ app_gen, args[j], sig, @intCast(se) }, .{
+                    .start = at,
+                    .len = len,
+                    .dup = dup,
+                    .hit_all = got_all,
+                    .seeded = true,
+                });
+                // The copy is bytes that the walk keeps (kernel §8, *What a
+                // walk holds has a bound of its own*).
+                f.heldNew(atom_bytes * @as(usize, len));
+            }
             // A written argument of no cell asks nothing, and is accepted;
             // but the slot of the record at its root is the record's object,
             // which a record always holds (kernel §11.2): a written one that
@@ -16060,8 +16116,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // The atoms of an argument at an entry of its parameter are read once
     // for this result (`argLeavesKept`).
     const outer_gen = f.paired_gen;
-    f.paired_gen = f.next_paired_gen;
-    f.next_paired_gen += 1;
+    f.paired_gen = app_gen;
     defer f.paired_gen = outer_gen;
     // The run of the first location that an entry of the callee's result
     // covers, where its expansion read nothing of the location: each later
@@ -17450,10 +17505,21 @@ fn pairedLeaves(f: *Frame, v: Val, arg_inst: u32, psig: u32, pe: u32, rsig: u32,
 fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
     if (f.paired_gen == 0) return f.argLeaves(v, psig, pe, &.{}, false, &f.atoms);
     const key: [4]u32 = .{ f.paired_gen, v, psig, pe };
-    if (f.paired_memo.get(key)) |hit| {
-        _ = f.charge(1 + hit.len);
+    if (f.paired_memo.getPtr(key)) |kept| {
+        const hit = kept.*;
+        // The first copy of a read that the write loop kept stands for the
+        // read that the result made here before; each later copy is a copy
+        // of the result's own kept read, as before. A check that counts no
+        // work makes no first copy: it changes nothing that a later step
+        // reads (kernel §9), so a safe build and a release build count the
+        // same (the second review pass of #2850).
+        const first = hit.seeded and f.quiet_n == 0;
+        const counted: u64 = 1 + @as(u64, hit.len);
+        if (first) kept.seeded = false;
+        _ = f.charge(counted);
         try f.atoms.appendSlice(f.gpa, f.paired_buf.items[hit.start..][0..hit.len]);
         if (hit.hit_all) f.hit_all = true;
+        if (first) try f.checkSeeded(v, psig, pe, hit, counted);
         return hit.dup;
     }
     const start = f.atoms.items.len;
@@ -17469,6 +17535,37 @@ fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
     }
     return dup;
+}
+
+const seed_checks_max = 64;
+
+/// In safe builds: the atoms that the write loop of a call kept for an
+/// argument's entry (`hit`) are what a new read of the argument finds, with
+/// the same duplicate and `hit_all`, and the copy counts no more than that
+/// read (kernel §9). The check counts no work, so it has a bound of its
+/// own: the first `seed_checks_max` copies of a frame.
+fn checkSeeded(f: *Frame, v: Val, psig: u32, pe: u32, hit: PairedHit, counted: u64) Error!void {
+    if (!safety or f.m.steps_over) return;
+    if (f.seed_checked >= seed_checks_max) return;
+    f.seed_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    const wide = f.leaf_wide;
+    defer f.leaf_wide = wide;
+    const outer_all = f.hit_all;
+    defer f.hit_all = outer_all;
+    f.hit_all = false;
+    var again: std.ArrayList(Atom) = .empty;
+    defer again.deinit(f.gpa);
+    // The count of this read is taken back at the end (`loud`).
+    const steps0 = f.m.steps;
+    const dup = try f.argLeaves(v, psig, pe, &.{}, false, &again);
+    // A check that passed the budget read nothing to compare.
+    if (f.m.steps_over) return;
+    if (counted > f.m.steps - steps0) std.debug.panic("own3: a copy of the atoms that a call's write loop kept counts more than a new read of them (kernel §8)", .{});
+    const kept = f.paired_buf.items[hit.start..][0..hit.len];
+    const same = dup == hit.dup and f.hit_all == hit.hit_all and std.mem.eql(u8, std.mem.sliceAsBytes(kept), std.mem.sliceAsBytes(again.items));
+    if (!same) std.debug.panic("own3: the atoms that a call's write loop kept for an argument's entry are not what a new read finds (kernel §8)", .{});
 }
 
 fn pairedLeavesAt(f: *Frame, v: Val, psig: u32, pe: u32, rsig: u32, cr: u32, rlayout: u32, e: u32) Error!bool {
