@@ -1,0 +1,400 @@
+-- A wrapper hands its callee, which runs it, keeps its answer across a park and reads it after, a
+-- function that answers what its own `k` answers (a lambda, a local, a partial, a nested lambda, a
+-- record field, a `Just`, a tuple, a lambda a callee made, one in a `case`, in a record or a tuple of
+-- the answer, a second level, a recursive group, another module's callee, a callee that runs it twice
+-- or after a park), while the caller's writer fiber pushes onto a copy of what `k` answered: accepted
+-- under v3 and written in place (`ownership-v3-kernel.md` §13 item 11, (C) 3, amended 2026-12-17;
+-- #3014). Its live twin is `CellParkHoldsWrappedAnswerLive`.
+import Io
+import Lib
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+keep : (⊤ → List Int) → String
+keep k =
+    a = k ⊤
+    Io.sleep 5
+    ints a
+
+
+twice : (⊤ → List Int) → String
+twice k =
+    a = List.map [ 1, 2 ] λ_ → k ⊤
+    Io.sleep 5
+    ints (List.concat a)
+
+
+late : (⊤ → List Int) → String
+late k =
+    Io.sleep 1
+    a = k ⊤
+    Io.sleep 5
+    ints a
+
+
+keepRecord : (⊤ → { l : List Int }) → String
+keepRecord k =
+    a = k ⊤
+    Io.sleep 5
+    ints a.l
+
+
+keepPair : (⊤ → List Int × Int) → String
+keepPair k =
+    a = k ⊤
+    Io.sleep 5
+    case a of
+        ( l, _ ) →
+            ints l
+
+
+wrapFn : (⊤ → List Int) → (⊤ → List Int)
+wrapFn k = λ⊤ → k ⊤
+
+
+lam : (⊤ → List Int) → String
+lam k = keep λ⊤ → k ⊤
+
+
+atLam : ⊤ → String
+atLam ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = lam λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+local : (⊤ → List Int) → String
+local k =
+    h = λu → k u
+    keep h
+
+
+atLocal : ⊤ → String
+atLocal ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = local λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+partial : (⊤ → List Int) → String
+partial k = keep (k _)
+
+
+atPartial : ⊤ → String
+atPartial ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = partial λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+nested : (⊤ → List Int) → String
+nested k = keep λ⊤ → (λu → k u) ⊤
+
+
+atNested : ⊤ → String
+atNested ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = nested λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+field : (⊤ → List Int) → String
+field k =
+    r = { run = λ⊤ → k ⊤ }
+    keep r.run
+
+
+atField : ⊤ → String
+atField ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = field λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+just : (⊤ → List Int) → String
+just k =
+    case Just λ⊤ → k ⊤ of
+        Just h →
+            keep h
+        Nothing →
+            ""
+
+
+atJust : ⊤ → String
+atJust ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = just λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+tuple : (⊤ → List Int) → String
+tuple k =
+    case ( λ⊤ → k ⊤, 0 ) of
+        ( h, _ ) →
+            keep h
+
+
+atTuple : ⊤ → String
+atTuple ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = tuple λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+made : (⊤ → List Int) → String
+made k = keep (wrapFn k)
+
+
+atMade : ⊤ → String
+atMade ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = made λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+runTwice : (⊤ → List Int) → String
+runTwice k = twice λ⊤ → k ⊤
+
+
+atRunTwice : ⊤ → String
+atRunTwice ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = runTwice λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+runLate : (⊤ → List Int) → String
+runLate k = late λ⊤ → k ⊤
+
+
+atRunLate : ⊤ → String
+atRunLate ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = runLate λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+inCase : (⊤ → List Int) → String
+inCase k = keep λ⊤ →
+    case k ⊤ of
+        [] →
+            []
+        xs →
+            xs
+
+
+atInCase : ⊤ → String
+atInCase ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = inCase λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+inRecord : (⊤ → List Int) → String
+inRecord k = keepRecord λ⊤ → { l = k ⊤ }
+
+
+atInRecord : ⊤ → String
+atInRecord ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = inRecord λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+inTuple : (⊤ → List Int) → String
+inTuple k = keepPair λ⊤ → ( k ⊤, 1 )
+
+
+atInTuple : ⊤ → String
+atInTuple ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = inTuple λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+otherModule : (⊤ → List Int) → String
+otherModule k = Lib.keep λ⊤ → k ⊤
+
+
+atOtherModule : ⊤ → String
+atOtherModule ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = otherModule λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+secondLevel : (⊤ → List Int) → String
+secondLevel k = bare λ⊤ → k ⊤
+
+
+bare : (⊤ → List Int) → String
+bare k = keep k
+
+
+atSecondLevel : ⊤ → String
+atSecondLevel ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = secondLevel λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+group : (⊤ → List Int), Int → String
+group k n =
+    if n == 0 then
+        keep λ⊤ → k ⊤
+    else
+        group k (n - 1)
+
+
+grouped : (⊤ → List Int) → String
+grouped k = group k 2
+
+
+atGroup : ⊤ → String
+atGroup ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = grouped λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce (List.copy x)
+        x
+    Task.join w
+    n
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ atLam ⊤
+        , atLocal ⊤
+        , atPartial ⊤
+        , atNested ⊤
+        , atField ⊤
+        , atJust ⊤
+        , atTuple ⊤
+        , atMade ⊤
+        , atRunTwice ⊤
+        , atRunLate ⊤
+        , atInCase ⊤
+        , atInRecord ⊤
+        , atInTuple ⊤
+        , atOtherModule ⊤
+        , atSecondLevel ⊤
+        , atGroup ⊤
+        ]

@@ -5079,6 +5079,47 @@ contents of a cell are locations, and that a call can change what a location of 
     to the budget; before, each event compared every kind against every event, cubic in the count
     of function parameters a body runs, uncharged (600 run function parameters took 27 s; #3009).
 
+    *Amended 2026-12-17 (#3014): a function that answers or runs the frame's own is the frame's own
+    to name.* (C) 3's `ans_held` read "a function of its own" as the frame's own function parameter
+    or capture itself, or a function held below one, as `Play.ran` did. A wrapper that handed its
+    callee a lambda over its own `k` (`f k = g (λ⊤ → k ⊤)`), a local one (`h = λu → k u`), a
+    partial (`k _`), a nested lambda, one in a record field, a `Just` or a tuple, one a callee made
+    (`wrapFn k = λ⊤ → k ⊤`), or one that answers `k`'s answer in a `case`, a record or a tuple, at a
+    second level, in a recursive group or to a callee of another module, published no `after` on
+    its own park: the callee kept the answer across its park, and the caller's writer there wrote
+    it in place, unjudged (code reader CR49). Whether a function value is the frame's own, answers
+    what one answers, or runs one is now one question (`ownFnsOf`), with three readings:
+    - `.is`: the value itself is the frame's own function parameter or capture, or a function held
+      below one (and `outside` is unknown code);
+    - `.answer`: the frame's own functions whose answer the value's answer can hold. A known code
+      (a lambda, a local function, a partial, a lambda a callee answered) is followed through the
+      sources of its result (`res`), as the caller's `answerOf` reads them: an `answer` or a `held`
+      source of a capture names what that capture is or answers, and a `param` source of a capture
+      names each function of the frame's own whose answer the captured value holds
+      (`holdsAnswer`: `a = k ⊤; λ⊤ → a`);
+    - `.runs`: the frame's own functions a run of the value can run: each function a known code
+      captured, and each held below a capture, followed in turn.
+    A value the walk does not know (`outside`, a function read out of a cell or answered by a
+    function), and a source of a known code that its holder hands it where that holder is another
+    known code of the walk (`h = λxs → xs; λ⊤ → h (k ⊤)`: `h` answers what the lambda hands it),
+    can be any of them: where `.answer` is asked of it, the park names every function `.runs`
+    reaches from the value handed and each that went where no rule follows it (`lost`). A result
+    source `outside` holds no cell of a parameter or a capture: it names the `lost` functions
+    only, which unknown code can have run (`λ⊤ → (_ = k ⊤; top)` names none). A walk cut short, past
+    a depth of 8 known codes or past the budget, names every function of the frame's own: the value
+    is known code that can reach any of them (a chain of ten local lambdas). Each site asks one reading: (C) 3's park names the answers `.answer`
+    gives (`noteAnsHeld`); `Play.ran` asks `.runs`, since a run of code that runs the frame's own
+    function is one where code of the caller can keep the value (the pessimistic side); the
+    renamed hold of (F) 2 asks `.is`, since a known code makes no event of its own and its nested
+    plays mark their own (C 7). The other sites that tell a function value apart (a call's callee,
+    `flow`, `mention`, `answerOf`, `knownFns`, `madesOf`) take a known code first and follow it by
+    its contract, so they ask no such question. One more site hands a function to code the walk does not follow:
+    a call of the frame's own `where` evidence (`v.holdM (λ⊤ → k ⊤)`), which the walk reads as code
+    that only reads its operands. Each function of the frame's own that a run of an operand can run
+    (`.runs`) goes where no rule follows it (`lost`, `loseRun`), as the function itself does when it is
+    the operand (blind round II).
+
+
 12. **A cell two fibers hold: the loan rule** (the owner's decision on #981: a loan may not stay alive
     across a suspension point or escape; `Ref.update` and `Ref.modify` edit in place when no loan of the
     cell is alive; #2581). A function that writes the contents of a cell the frame made, and goes where
