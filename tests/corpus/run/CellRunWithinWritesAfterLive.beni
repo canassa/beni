@@ -1,0 +1,127 @@
+-- The live twin of `CellRunWithinWritesAfter`: the function a holder runs writes the cell's
+-- contents in place after the caller's `k` kept them, and the second run of a closure writes in
+-- place the list its first run stored and parked on. Each call is refused (`ownership-v3-kernel.md`
+-- §13 item 11, (F) 2 and (C) 6, amended 2026-12-17; #3008). Before, each was wholly accepted, and
+-- in place what `k` kept held the push: `0,2|0,2` where copying prints `0|0,2`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+keepInto : Ref (List Int), Ref (List Int), ⊤ → ⊤
+keepInto out a _ = Ref.set out (Ref.get a)
+
+
+once : (⊤ → a) → a
+once f = f ⊤
+
+
+-- A holder runs a closure that runs the caller's `k`, then writes the cell in place.
+mapped : Ref (List Int), (⊤ → ⊤) → ⊤
+mapped c k =
+    Ref.set c [ 0 ]
+    _ = List.map [ 1 ] λ_ →
+        k ⊤
+        Ref.update c λv → List.push v 2
+    ⊤
+
+
+-- The same in a fold's callback, and through a user's holder.
+folded : Ref (List Int), (⊤ → ⊤) → ⊤
+folded c k = List.foldl [ 1, 2 ] ⊤ λ_ _ →
+    Ref.set c [ 0 ]
+    k ⊤
+    Ref.update c λv → List.push v 2
+
+
+onced : Ref (List Int), (⊤ → ⊤) → ⊤
+onced c k =
+    Ref.set c [ 0 ]
+    once λ⊤ →
+        k ⊤
+        x = Ref.get c
+        Ref.set c (List.push x 2)
+
+
+-- A closure run twice: the first run stores a list in the cell and parks, the second writes the list.
+twoRuns : Ref (List Int) → Int
+twoRuns r =
+    r2 = Ref.make [ 1, 2 ]
+    ns = List.map [ 1, 2 ] λi →
+        if i == 1 then
+            Ref.set r (Ref.get r2)
+            Task.yieldNow ⊤
+            Ref.set r [ 9 ]
+            0
+        else
+            Ref.update r2 λv → List.push v 5
+            1
+    List.length ns
+
+
+holder : ⊤ → String
+holder ⊤ =
+    a = Ref.make [ 1 ]
+    out = Ref.make [ 0 ]
+    mapped a λ⊤ → Ref.set out (Ref.get a)
+    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+
+
+fold : ⊤ → String
+fold ⊤ =
+    a = Ref.make [ 1 ]
+    l = [ 5, 6 ]
+    folded a λ⊤ → Ref.set a l
+    "${ints l}|${ints (Ref.get a)}"
+
+
+user : ⊤ → String
+user ⊤ =
+    a = Ref.make [ 1 ]
+    out = Ref.make [ 0 ]
+    onced a λ⊤ → Ref.set out (Ref.get a)
+    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+
+
+partial : ⊤ → String
+partial ⊤ =
+    a = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    mapped a (keepInto out a _)
+    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+
+
+closureOnly : ⊤ → String
+closureOnly ⊤ =
+    a = Ref.make [ 1 ]
+    out = Ref.make [ 9 ]
+    k0 = λ⊤ → Ref.set out (Ref.get a)
+    k1 =
+        λ⊤ →
+            Ref.set a [ 0 ]
+            _ = List.map [ 1 ] λ_ →
+                k0 ⊤
+                Ref.update a λv → List.push v 2
+            ⊤
+    k1 ⊤
+    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+
+
+parked : ⊤ → String
+parked ⊤ =
+    c = Ref.make [ 0 ]
+    f = Task.spawn λ⊤ → Ref.get c
+    k = twoRuns c
+    got = Task.join f
+    "${ints got} ${String.fromInt k}"
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ holder ⊤, fold ⊤, user ⊤, partial ⊤, closureOnly ⊤, parked ⊤ ]

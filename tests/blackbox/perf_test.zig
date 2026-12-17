@@ -1231,6 +1231,33 @@ test "a derived comparison per declaration checks within 2.5× its a < b control
     try s.finish("a derived comparison per declaration", try s.controlRatio("Tup.beni", "IntLt.beni", 5, 250));
 }
 
+// A body that runs each of its `n` function parameters once: each run is a
+// moment kind of the contract (`ownership-v3-kernel.md` §13 item 11, (B)),
+// and the kinds before each event were found by comparing every kind with
+// every event, cubic in `n` and charged to no budget: 600 parameters took
+// 27 s of ReleaseFast (#3009). They are read off the events before it, one
+// comparison per pair of events. `check --ownership=v3`, n = 300.
+test "the moments of a body that runs n function parameters are near linear in n" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("F.beni", try manyRuns(s.arena(), 300));
+    try s.w.write("F2.beni", try manyRuns(s.arena(), 600));
+    try s.finish("a body that runs n function parameters", try s.ratioWith("F.beni", "F2.beni", 300, &.{ "--ownership=v3", "--ownership-everywhere" }));
+}
+
+/// `f k0 … k(n-1) = (k0 ⊤; …; k(n-1) ⊤; ⊤)`.
+fn manyRuns(arena: std.mem.Allocator, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "f : ");
+    for (0..n) |i| try out.appendSlice(arena, if (i == 0) "(⊤ → ⊤)" else ", (⊤ → ⊤)");
+    try out.appendSlice(arena, " → ⊤\nf");
+    for (0..n) |i| try out.print(arena, " k{d}", .{i});
+    try out.appendSlice(arena, " =\n");
+    for (0..n) |i| try out.print(arena, "    k{d} ⊤\n", .{i});
+    try out.appendSlice(arena, "    ⊤\n");
+    return out.items;
+}
+
 // The write-set pass over the first review's C1 (`write-sets.md` §3.1,
 // §6.1, §8.3 item 9): `n` lines `aᵢ = if … then aᵢ₋₁ else bᵢ₋₁` (and `bᵢ`
 // the other way round) in a helper `update` calls, each reading both of the
