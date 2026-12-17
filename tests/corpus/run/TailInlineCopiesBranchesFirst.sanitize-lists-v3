@@ -1,0 +1,1 @@
+A release built with its list writes in place inlines a body whose tail `if` is copied in the module it is read from: the copy must read the `then` list it copies, not a slice into the moved `extra` (#3011).
