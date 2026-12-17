@@ -6979,7 +6979,9 @@ const Spec = struct {
         for (s.mods, 0..) |*m, mi| {
             const ir = m.ir;
             var calls: std.ArrayList(struct { top: Index, call: Index, small: Small }) = .empty;
-            for (ir.extraSlice(ir.body, Index)) |top| {
+            // Copied: `smallOf` of a function of this module appends to its
+            // `extra`, which may move (#3011).
+            for (try s.arena.dupe(Index, ir.extraSlice(ir.body, Index))) |top| {
                 for (try s.preorder(m, top)) |node| {
                     if (ir.tag(node) == .call) {
                         const callee: Index = @fromBackingInt(@intCast(ir.data(node).lhs));
