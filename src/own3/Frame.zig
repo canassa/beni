@@ -555,6 +555,14 @@ const Demand = struct {
     /// A write a play of a callee's moment makes (kernel §13 item 11, (C)
     /// 2): one line with the call's own write at its point, where there is one.
     play: bool = false,
+    /// A write of a call after its plays (`afterPlays`): the time its old
+    /// names are judged at (`isOld`), after every store-back of the plays
+    /// and at the call's renewal; `none`: `at`.
+    old_at: u32 = none,
+
+    fn judgeAt(d: Demand) u32 {
+        return if (d.old_at != none) d.old_at else d.at;
+    }
 };
 
 m: *Mod,
@@ -888,6 +896,11 @@ js_site_vals: std.ArrayList(Val) = .empty,
 clock: u32 = 0,
 clock_inst: u32 = none,
 clock_entered: u32 = 0,
+/// While a call's renewal after its plays is made (`holdTime`): the time
+/// every record takes; else `none`.
+time_hold: u32 = none,
+/// The time `afterPlays` gave a call's renewal: the clock skips it.
+reserved: u32 = none,
 /// The count of expressions that the walk entered (`eval`).
 entered: u32 = 0,
 /// While the holes of markup are walked: every value of a local that they
@@ -4260,8 +4273,10 @@ fn isOld(f: *const Frame, x: Atom) bool {
 /// with no expression entered between them. A record at another
 /// instruction, or after the walk entered an expression, has a later time.
 fn timeOf(f: *Frame, inst: u32) u32 {
+    if (f.time_hold != none) return f.time_hold;
     if (inst != f.clock_inst or f.entered != f.clock_entered) {
         f.clock += 1;
+        if (f.clock == f.reserved) f.clock += 1;
         f.clock_inst = inst;
         f.clock_entered = f.entered;
     }
@@ -5201,6 +5216,8 @@ fn visited(f: *Frame, a: Atom) Error!bool {
 
 const DemandIn = struct {
     point: u32,
+    /// `Demand.old_at`.
+    old_at: u32 = none,
     op: Op = .call,
     kind: Facts.DemandKind = .writer,
     callee_inst: u32 = none,
@@ -5872,6 +5889,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         .paths = in.paths,
         .arms = f.arms_call,
         .play = in.play,
+        .old_at = in.old_at,
     };
     if (f.chain_root != none and in.op == .call) {
         d.op = .construction;
@@ -5886,7 +5904,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
             i -= 1;
             const d0 = f.demands.items[i];
             if (d0.point != d.point) break;
-            if (d0.op != d.op or d0.kind != d.kind or d0.loc != d.loc or d0.wn != wn or d0.base_inst != d.base_inst or d0.ctx != d.ctx or d0.paths.len != 0 or d.paths.len != 0) continue;
+            if (d0.op != d.op or d0.kind != d.kind or d0.loc != d.loc or d0.wn != wn or d0.base_inst != d.base_inst or d0.ctx != d.ctx or d0.paths.len != 0 or d.paths.len != 0 or d0.old_at != d.old_at) continue;
             const same = for (f.atoms.items[d0.w..][0..wn], f.atoms.items[w..][0..wn]) |x, y| {
                 if (!atomEql(x, y)) break false;
             } else true;
@@ -5946,7 +5964,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         f.judge_ctx = f.cur_ctx;
         f.judge_set = in.paths;
         defer f.judge_set = &.{};
-        f.judge_at = d.at;
+        f.judge_at = d.judgeAt();
         const targets = in.reach orelse f.atoms.items[w..][0..wn];
         try f.markWrite(targets);
         defer f.apart.marked = false;
@@ -6559,7 +6577,7 @@ fn finishDemands(f: *Frame) Error!void {
             f.judge_ctx = d.ctx;
             f.judge_set = d.paths;
             defer f.judge_set = &.{};
-            f.judge_at = d.at;
+            f.judge_at = d.judgeAt();
             try f.indexWrite(ws);
             defer f.w_ix.on = false;
             f.heldEmptied();
@@ -10823,7 +10841,7 @@ fn versionOf(f: *Frame, o: u32, cur: Val, inst: u32) Error!u32 {
     const v = try f.newRoot(.local, place, inst);
     f.roots.items[v].tracked = true;
     f.roots.items[v].origin = o;
-    f.roots.items[v].named_at = f.clock;
+    f.roots.items[v].named_at = if (f.time_hold != none) f.time_hold else f.clock;
     const ent0 = f.roots.items[v].ent;
     const es = m.loc.layoutEntries(f.roots.items[v].layout);
     for (es, 0..) |e, k| {
@@ -11413,16 +11431,37 @@ const Play = struct {
     }
 };
 
-/// After the plays of a call that played anything: the call's own writes,
-/// escapes, marks and renewals take a time after them (kernel §13 item 11,
-/// (C) 8, amended 2026-12-17, #3015). A writer's run at a played park, or a
-/// function a run played, that wrote the cell's contents in place and stored
-/// them back gave them a new name at the call's time; the old name dies
-/// there. A write of the old name by the callee after the park is a write
-/// of the same array, which the new name holds, so it must come after the
-/// death: at one time it was read as the write the new name absorbed.
-fn pastPlays(f: *Frame, p: *const Play) void {
-    if (p.any or p.cells.items.len != 0) f.entered += 1;
+/// After the plays of a call that played anything: the time at which the
+/// call's own writes are judged for old names (`Demand.old_at`), and at
+/// which its renewal names what it leaves (`renewAfterPlays`), one past the
+/// call's time (kernel §13 item 11, (C) 8, amended 2026-12-17, #3015). A
+/// writer's run at a played park, or a function a run played, that wrote
+/// the cell's contents in place and stored them back gave them a new name
+/// at the call's time, and the old name died there (`Atom.dead`). A write
+/// of the old name by the callee after the park is a write of the array the
+/// new name holds: judged at the call's time it was read as a write the new
+/// name had taken in (`isOld`). The writes keep the call's time for every
+/// other judgment: the reads after them, and the frame's own moments, which
+/// read the plays' marks for the order inside the call. `none` where no
+/// play was made.
+fn afterPlays(f: *Frame, p: *const Play, inst: u32) u32 {
+    if (!(p.any or p.cells.items.len != 0)) return none;
+    const t = f.timeOf(inst) + 1;
+    f.reserved = t;
+    return t;
+}
+
+/// Make the renewal of the call that `afterPlays` timed at time `old_at`,
+/// which no other record takes: the clock skips it (`Frame.reserved`).
+fn holdTime(f: *Frame, old_at: u32) void {
+    if (old_at == none) return;
+    std.debug.assert(f.time_hold == none);
+    f.time_hold = old_at;
+}
+
+fn releaseTime(f: *Frame, old_at: u32) void {
+    if (old_at == none) return;
+    f.time_hold = none;
 }
 
 /// Whether park moment `mo` holds anything a caller's code can see that
@@ -11552,7 +11591,7 @@ const WriteSet = struct {
 /// The writes of `ws` at the time now, each judged as the call's write of
 /// that argument's entry is (kernel §13 item 11, (C) 2): the other operands
 /// are the call's others.
-fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, callee: u32, others: []const Other) Error!void {
+fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, callee: u32, others: []const Other, old_at: u32) Error!void {
     for (ws.groups.items) |g| {
         const w: u32 = @intCast(f.atoms.items.len);
         try f.atoms.appendSlice(f.gpa, ws.atoms.items[g[2]..][0..g[3]]);
@@ -11568,6 +11607,7 @@ fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, call
             .loc = if (in_sig) f.m.loc.layoutEntries(c.layouts[arg])[g[1]].loc else 0,
             .kind = .callsite,
             .play = true,
+            .old_at = old_at,
         });
     }
 }
@@ -13695,7 +13735,8 @@ fn readerSame(f: *Frame, i: usize, w: Writer, inst: u32) Error!bool {
 
 /// The time `timeOf(inst)` would answer, without moving the clock.
 fn peekTime(f: *const Frame, inst: u32) u32 {
-    if (inst != f.clock_inst or f.entered != f.clock_entered) return f.clock + 1;
+    if (f.time_hold != none) return f.time_hold;
+    if (inst != f.clock_inst or f.entered != f.clock_entered) return if (f.clock + 1 == f.reserved) f.clock + 2 else f.clock + 1;
     return f.clock;
 }
 
@@ -15888,9 +15929,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     };
     // The parks after a run or a fork (kernel §13 item 11, (C) 3).
     try f.playParks(&play, c, code, args, inst, callee, others, &site, true);
-    // The call's writes come after every play (C 8): at a time after
-    // them where any was made (`pastPlays`, #3015).
-    f.pastPlays(&play);
+    // The call's writes come after every play (C 8): their old names are
+    // judged past the plays' store-backs (`afterPlays`, #3015).
+    const old_at = f.afterPlays(&play, inst);
     // The handles the callee marks, or hands to a function that can run
     // other fibers while it holds their contents (kernel §13 item 12).
     try f.applyMarks(c, args);
@@ -15958,6 +15999,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 .list_only = m.loc.layoutEntries(sig)[se].kind == .list,
                 .kind = if (code.decl[0] != none and m.isWorded(code.decl)) .writer else .callsite,
                 .paths = on,
+                .old_at = old_at,
             });
         };
     }
@@ -15967,7 +16009,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // §13 item 11, (C) 7, 8).
     // They are writes of the call too: a value a function the call ran, or
     // a fiber at its park, kept is written there.
-    if (play.ran) try f.playWrite(&play.after_ws, c, inst, callee, others);
+    if (play.ran) try f.playWrite(&play.after_ws, c, inst, callee, others, old_at);
     if (play.after.items.len != 0) {
         const start: u32 = @intCast(f.play_after.items.len);
         try f.play_after.appendSlice(f.gpa, play.after.items);
@@ -16031,7 +16073,15 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // after the call and the version during it (#3001).
     f.renew_after = play.after.items;
     defer f.renew_after = &.{};
-    if (c.renews()) try f.renewCells(&base, c, args, args_apart, casts, inst, path_ctx);
+    // The renewal takes in the call's writes: at their judging time.
+    f.holdTime(old_at);
+    if (c.renews()) {
+        f.renewCells(&base, c, args, args_apart, casts, inst, path_ctx) catch |err| {
+            f.releaseTime(old_at);
+            return err;
+        };
+    }
+    f.releaseTime(old_at);
     f.renew_after = &.{};
     // A function the call can run again that writes in place what it held
     // in a cell at a park: judged against the shares of every operand of
@@ -19275,6 +19325,9 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
     // frame's, on the cells it captured.
     var flowed = false;
     const ev0 = f.events.items.len;
+    // The capture writes' old names are judged past the plays' store-backs
+    // (`afterPlays`, #3015).
+    var old_at: u32 = none;
     if (plays) {
         var play: Play = .{};
         defer play.deinit(f.gpa);
@@ -19301,7 +19354,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         }
         flowed = true;
         try f.playParks(&play, lc, code, args, site.inst, site.callee, pothers.items, &bsite, true);
-        f.pastPlays(&play);
+        old_at = f.afterPlays(&play, site.inst);
         if (play.after.items.len != 0) {
             const start: u32 = @intCast(f.play_after.items.len);
             try f.play_after.appendSlice(f.gpa, play.after.items);
@@ -19418,6 +19471,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
                 .dup = (dup or stored.twice) and !ses[e].single,
                 .list_only = ses[e].kind == .list,
                 .kind = .callsite,
+                .old_at = old_at,
             });
         };
         if (!rk) continue;
@@ -19443,7 +19497,13 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
                     @memset(done.?, false);
                 }
                 for (ks.items) |x| done.?[x] = true;
-                try f.renewHandleOf(&base, lc, j, @intCast(h), ks.items, capv, lc.casts, true, true, false, site.inst, &.{});
+                // The renewal takes in the capture writes: at their judging time.
+                f.holdTime(old_at);
+                f.renewHandleOf(&base, lc, j, @intCast(h), ks.items, capv, lc.casts, true, true, false, site.inst, &.{}) catch |err| {
+                    f.releaseTime(old_at);
+                    return err;
+                };
+                f.releaseTime(old_at);
             }
             continue;
         }
