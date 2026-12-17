@@ -11412,6 +11412,18 @@ const Play = struct {
     }
 };
 
+/// After the plays of a call that played anything: the call's own writes,
+/// escapes, marks and renewals take a time after them (kernel §13 item 11,
+/// (C) 8, amended 2026-12-17, #3015). A writer's run at a played park, or a
+/// function a run played, that wrote the cell's contents in place and stored
+/// them back gave them a new name at the call's time; the old name dies
+/// there. A write of the old name by the callee after the park is a write
+/// of the same array, which the new name holds, so it must come after the
+/// death: at one time it was read as the write the new name absorbed.
+fn pastPlays(f: *Frame, p: *const Play) void {
+    if (p.any or p.cells.items.len != 0) f.entered += 1;
+}
+
 /// Whether park moment `mo` holds anything a caller's code can see that
 /// the call's own switch point does not show it: a source that is not the
 /// location's own, a stale one, a write before it or after it. A park
@@ -15872,8 +15884,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     };
     // The parks after a run or a fork (kernel §13 item 11, (C) 3).
     try f.playParks(&play, c, code, args, inst, callee, others, &site, true);
-    // The call's writes come after every play (C 8): at the time of the
-    // last one, which reads nothing after it.
+    // The call's writes come after every play (C 8): at a time after
+    // them where any was made (`pastPlays`, #3015).
+    f.pastPlays(&play);
     // The handles the callee marks, or hands to a function that can run
     // other fibers while it holds their contents (kernel §13 item 12).
     try f.applyMarks(c, args);
@@ -19284,6 +19297,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         }
         flowed = true;
         try f.playParks(&play, lc, code, args, site.inst, site.callee, pothers.items, &bsite, true);
+        f.pastPlays(&play);
         if (play.after.items.len != 0) {
             const start: u32 = @intCast(f.play_after.items.len);
             try f.play_after.appendSlice(f.gpa, play.after.items);

@@ -1,0 +1,177 @@
+-- The live twins of CellWriterRenamesCalleeLoan: a callee, a wrapper, a partial, a closure
+-- applied at once and a local closure push in place onto the contents of a cell (a loan: no
+-- store back), while the caller has a writer fiber of the cell that writes the contents in place
+-- and stores them back, and the caller reads the cell after. A run of the writer at the callee's
+-- park renamed the contents at the call's time, and the callee's write of the old name, which is
+-- the same array, was taken as one the new name held. In place every case printed the callee's
+-- write too. The writer pushes, modifies, sets an element; the contents are a list, a `Dict`, a
+-- record and a `Set`; the writer is still running, joined before the call, or cancelled.
+-- Each write is refused (ownership-v3-kernel.md §13 item 11, amended 2026-12-17; #3015).
+import Dict exposing (Dict)
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Set exposing (Set)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+g : Ref (List Int) → Int
+g c = List.length (List.push (Ref.get c) 4)
+
+
+h : Ref (List Int) → Int
+h c = g c
+
+
+gk : Int, Ref (List Int) → Int
+gk k c = List.length ((Ref.get c) ++ [ k ])
+
+
+gs : Ref (List Int) → Int
+gs c = List.length (List.set (Ref.get c) 0 4)
+
+
+gd : Ref (Dict Int Int) → Int
+gd c = Dict.size (Dict.insert (Ref.get c) 9 9)
+
+
+gr : Ref { v : List Int } → Int
+gr c = List.length [ …(Ref.get c).v, 4 ]
+
+
+gt : Ref (Set Int) → Int
+gt c = Set.size (Set.insert (Ref.get c) 4)
+
+
+callee : ⊤ → String
+callee ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = g ce
+    Task.join w
+    "callee ${String.fromInt n} ${ints (Ref.get ce)}"
+
+
+wrapper : ⊤ → String
+wrapper ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.modify ce λl → ( ⊤, List.push l 3 )
+    n = h ce
+    Task.join w
+    "wrapper ${String.fromInt n} ${ints (Ref.get ce)}"
+
+
+partial : ⊤ → String
+partial ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.set l 0 7
+    f = gk 4 _
+    n = f ce
+    Task.join w
+    "partial ${String.fromInt n} ${ints (Ref.get ce)}"
+
+
+joined : ⊤ → String
+joined ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    Task.join w
+    n = gs ce
+    "joined ${String.fromInt n} ${ints (Ref.get ce)}"
+
+
+cancelled : ⊤ → String
+cancelled ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    Task.cancel w
+    n = g ce
+    "cancelled ${String.fromInt n} ${ints (Ref.get ce)}"
+
+
+applied : ⊤ → String
+applied ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = (λ⊤ → List.length (List.push (Ref.get ce) 4)) ⊤
+    Task.join w
+    "applied ${String.fromInt n} ${ints (Ref.get ce)}"
+
+
+local : ⊤ → String
+local ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    f = λ⊤ → List.length [ …(Ref.get ce), 4 ]
+    n = f ⊤
+    Task.join w
+    "local ${String.fromInt n} ${ints (Ref.get ce)}"
+
+
+dict : ⊤ → String
+dict ⊤ =
+    ce = Ref.make (Dict.insert (Dict.empty ⊤) 1 1)
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λd → Dict.insert d 3 3
+    n = gd ce
+    Task.join w
+    "dict ${String.fromInt n} ${ints (Dict.keys (Ref.get ce))}"
+
+
+record : ⊤ → String
+record ⊤ =
+    ce = Ref.make { v = [ 0 ] }
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λr → { r | v = List.push r.v 3 }
+    n = gr ce
+    Task.join w
+    "record ${String.fromInt n} ${ints (Ref.get ce).v}"
+
+
+set : ⊤ → String
+set ⊤ =
+    ce = Ref.make (Set.insert (Set.empty ⊤) 0)
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λs → Set.insert s 3
+    n = gt ce
+    Task.join w
+    "set ${String.fromInt n} ${ints (Set.toList (Ref.get ce))}"
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ callee ⊤
+        , wrapper ⊤
+        , partial ⊤
+        , joined ⊤
+        , cancelled ⊤
+        , applied ⊤
+        , local ⊤
+        , dict ⊤
+        , record ⊤
+        , set ⊤
+        ]
