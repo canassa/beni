@@ -440,7 +440,12 @@ fn knownDifferences() !*const Known {
     defer known_mutex.unlock(testing.io);
     if (known_state == null) {
         const gpa = std.heap.page_allocator;
-        const text = Io.Dir.cwd().readFileAlloc(testing.io, "tests/blackbox/ownership-v2-known.txt", gpa, .limited(1 << 22)) catch "";
+        const text = Io.Dir.cwd().readFileAlloc(testing.io, "tests/blackbox/ownership-v2-known.txt", gpa, .limited(1 << 24)) catch |err| switch (err) {
+            // A missing file names no difference; one past the limit is a
+            // defect of the harness, not an empty list (it read as one at 4 MiB).
+            error.FileNotFound => "",
+            else => return err,
+        };
         var keys: std.ArrayList([]const u8) = .empty;
         var lines = std.mem.splitScalar(u8, text, '\n');
         while (lines.next()) |l| {

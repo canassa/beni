@@ -6979,7 +6979,9 @@ const Spec = struct {
         for (s.mods, 0..) |*m, mi| {
             const ir = m.ir;
             var calls: std.ArrayList(struct { top: Index, call: Index, small: Small }) = .empty;
-            for (ir.extraSlice(ir.body, Index)) |top| {
+            // Copied: `smallOf` of a function of this module appends to its
+            // `extra`, which may move (#3011).
+            for (try s.arena.dupe(Index, ir.extraSlice(ir.body, Index))) |top| {
                 for (try s.preorder(m, top)) |node| {
                     if (ir.tag(node) == .call) {
                         const callee: Index = @fromBackingInt(@intCast(ir.data(node).lhs));
@@ -18884,9 +18886,14 @@ fn holdsReturn(ir: *const JsIr, stmts: []const Index, depth: u32) bool {
 /// function: each `return v` at the list's end is `v` as a statement, or
 /// nothing when `v` is inert (`tailReturnsOnly` holds of `stmts`). The
 /// value was never read, and the function ends there either way.
-fn copyTail(c: anytype, m: *Mod, stmts: []const Index, depth: u32) Allocator.Error![]const u32 {
+///
+/// `stmts`, and each branch's list read below, are copied first: in one
+/// module the source is the destination, and each statement copied appends
+/// to its `extra`, which may move — a slice into it would read freed words.
+fn copyTail(c: anytype, m: *Mod, listed: []const Index, depth: u32) Allocator.Error![]const u32 {
     const s = c.s;
     const ir = c.src.ir;
+    const stmts = try s.arena.dupe(Index, listed);
     var out: std.ArrayList(u32) = .empty;
     for (stmts, 0..) |st, i| {
         const d = ir.data(st);
@@ -18913,12 +18920,12 @@ fn copyTail(c: anytype, m: *Mod, stmts: []const Index, depth: u32) Allocator.Err
                 const es = try m.append(s.gpa, e);
                 const ee = es + @as(u32, @intCast(e.len));
                 const branches = try m.append(s.gpa, &.{ ts, te, es, ee });
-                try out.append(s.arena, (try m.addNode(s.gpa, .if_stmt, ir.pos(st), cond.int(), branches)).int());
+                try out.append(s.arena, (try m.addNode(s.gpa, .if_stmt, try c.posOf(st), cond.int(), branches)).int());
             },
             .block_stmt => if (@as(NameIndex, @fromBackingInt(@intCast(d.lhs))) == .none) {
                 const inner = try copyTail(c, m, ir.extraSlice(ir.subRange(@fromBackingInt(@intCast(d.rhs))), Index), depth + 1);
                 const at = try m.append(s.gpa, inner);
-                try out.append(s.arena, (try m.addNode(s.gpa, .block_stmt, ir.pos(st), @backingInt(NameIndex.none), try m.append(s.gpa, &.{ at, at + @as(u32, @intCast(inner.len)) }))).int());
+                try out.append(s.arena, (try m.addNode(s.gpa, .block_stmt, try c.posOf(st), @backingInt(NameIndex.none), try m.append(s.gpa, &.{ at, at + @as(u32, @intCast(inner.len)) }))).int());
             } else try out.append(s.arena, (try c.stmt(st, depth)).int()),
             else => try out.append(s.arena, (try c.stmt(st, depth)).int()),
         }
