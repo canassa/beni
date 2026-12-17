@@ -5005,11 +5005,73 @@ contents of a cell are locations, and that a call can change what a location of 
        leaves them (`runEnd`): the park after the fork that a worded row such as `Task.spawn`
        names no moment for. The pass of the old mechanism on the version before the call is gone:
        a walked callee's parks after the fork are its moments.
+
     *The cost:* 1 300 lines of the old mechanism's functions went (`duringCells`, `duringAfter`,
     `parkedAtCall`, `parkedOf`, `parkedRuns`, `parkedAfter`, `finishParkedAfter`, `entryHeld`,
     `writtenStale`, `renewedAfter`, `renamedFrom`, `noteParked`, `notePark`, `parkedIn`,
     `parkSrcs`, `parkedWrite`, `parkedBefore`, `anyParkedWrite`, `expandHeld`), with `flag_p`,
     `flag_q`, `Src.parked`, `within_renews` and `Demand.parks`.
+
+    *Amended 2026-12-17 (#3006, #3007, #3008, #3009, #3010): a play loses no event of the frame's own.*
+    Four blind findings on the first build of this amendment, and one that the fix's own sweep
+    found, were each a place where a play decided that an event or a write was not the frame's, and
+    dropped it:
+    - **(F) 4, the park of no handle.** "A parameter or a capture of its own a caller can follow"
+      was read as a cell parameter or capture, so a frame whose parameters are functions (a wrapper
+      `f k = g k`, a second level, a local wrapper, a wrapper in another module) did not play its
+      callee's late park and published none: its caller's writer never ran on what its function
+      stored before the park (#3006). A function parameter or capture is one a caller follows: the
+      caller hands a function that captures its cells. So a park of no handle is played in every
+      frame; it is an event of the frame's own (C 7), and costs nothing where no writer or reader
+      runs and the frame publishes no moment.
+    - **(C) 4, a function the frame knows, run within a call.** Its moments are played where a
+      call runs it within also when it writes and renews no capture (a closure `λ⊤ → (a = k ⊤;
+      Io.sleep 5; a)` that only runs the frame's `k` and parks), and in order, as at a call: its
+      parks before a run, then each function it captured, flowed where it runs them at the state
+      of the cells at its `run` moment (its runs of the frame's own functions are the frame's
+      events, a fork of one is registered), then its parks after a run (`captureCells`; before,
+      the captured functions flowed only after its renewal, so the frame's own `run k` came after
+      the park it preceded). And what such a function reads of a capture it only reads is a read
+      at that state (`readBy`): a callee that wrote in place a list it made and stored, then runs
+      the caller's `k`, then stores something else, had `k`'s read of the stale list judged by no
+      one, since the renewal no longer names it (#3007).
+    - **(F) 2, `Play.ran`.** A run of code the frame does not see (its own function parameter or
+      capture, a function held below one, unknown code) is one where code of the caller could
+      take the value: the frame's own moment is its caller's play of that code (C 7), so its
+      `after` writes count (#3008: a closure that a holder runs, which runs the frame's `k` and
+      then writes the cell in place, published a `run k` moment with no `after`). The renamed
+      hold of a run play is noted for the frame's own event only where that run is such code; a
+      function the frame knows makes no event of its own, and the plays nested in it mark their
+      own, so a nested park after a write by that function is no longer published renamed (code
+      reader CR48's U2).
+    - **(C) 6, a function run more than once** (`runsOnce` false: a fold's callback, `List.map`'s
+      function): what one run writes comes after an earlier run's parks and before a later run's.
+      Where such a function has a park, its writes are noted for the frame's own moments both
+      after and before a park of the frame's own at the use, and the frame's writers and readers
+      run there and are judged on them (the earlier code reader's `capw/b`: a closure whose first
+      run stores a list in the cell and parks, and whose second run writes the list in place).
+    - **(C) 3, what the callee holds across a park** (#3010; accepted at f08539ac7a too). A callee
+      that runs the caller's `k`, keeps its answer across a park and reads it after
+      (`len k = (a = k ⊤; Io.sleep 5; List.length a)`, or `List.concat` of a list of answers)
+      reads, in place, what a writer of the caller wrote there at the park, when `k` had stored
+      the answer in the caller's cell: the caller saw the run and the park, but not that the answer
+      was still held. So a park of no handle now names, as its `after`, the answer of each of the
+      body's own functions run before it that the body reads, keeps or lets escape after it (an
+      `answer` source of the parameter, a `held` one of a location: `lastAnswerRead`: a read or
+      an escape after the park whose value holds the answer, through each entry of a local that names
+      it, a view or an element of it, and not through a local's own fresh storage: a list or a number
+      computed from it is none); a wrapper that plays
+      such a park on a function of its own names it on its own park (C 7, `ans_held`). Where the
+      caller's writers run at a played park, a write in place of an atom that such an answer holds
+      is a later use's write, refused (`answersWritten`). An answer the body drops, reads only
+      before the park, or maps to a fresh list is named by none (the reviewer's dead twins: `_ = k ⊤;
+      Io.sleep 5`, `List.map a inc` before the park). The dump
+      writes it after `‖park` as `!loc: answer…`; the block's fields are unchanged (version 9: a
+      park of no handle's `after` held nothing before).
+    **The bound** (B) is unchanged. Its *work* is now what it says: the kinds before an event are
+    read off the events before it, one comparison per pair of events (`publishMoments`), charged
+    to the budget; before, each event compared every kind against every event, cubic in the count
+    of function parameters a body runs, uncharged (600 run function parameters took 27 s; #3009).
 
 12. **A cell two fibers hold: the loan rule** (the owner's decision on #981: a loan may not stay alive
     across a suspension point or escape; `Ref.update` and `Ref.modify` edit in place when no loan of the
