@@ -5230,9 +5230,18 @@ contents of a cell are locations, and that a call can change what a location of 
     renewal of its callee at the later time, so a wrapper `h c = (g c; Io.sleep 0; List.length
     (Ref.get c))` of `g c = (Ref.update c push; Io.sleep 0)` publishes `g`'s park as `g` does, with
     no stale hold, and beside a reader fiber it is accepted where it was refused (the fix's code
-    review: 32 such programs, each the same in place and copying). The same holds where a known
-    function is run within a call (`captureCells`: its capture writes and its renewal after its
-    plays).
+    review: 32 such programs, each the same in place and copying). Three judgments keep the call's
+    time, from the code review of the final form: the others test of a write (`demand`: an
+    operand that holds the contents by a name a play renamed is a closure over the handle, which it
+    reads where it runs, and a loan keeps its own name, so the later time only refused a writer
+    forked by the callee and a closure over the handle, `disjoint`); the capture writes of a known
+    function run within a call (`captureCells`: its own renewal stores back what it wrote, so a
+    store-back of its plays takes in nothing it wrote after; the later time refused a closure that
+    `List.map` or `Maybe.map` runs, which updates one cell and reads another, beside a writer
+    fiber); and a writer the call made, which runs after the call (`runEnd`) at the time of the
+    call's renewal, so that what it stores back takes in the call's writes (before, it ran at the
+    call's time, before the renewal named at the later one, and a callee that forks the caller's
+    writer and then updates the cell was refused).
 
     A name the plays give keeps every old name in its run (`version`), so no rename in this class
     loses a write; only the times were wrong. The class, by where a value written in place is stored
@@ -5246,10 +5255,7 @@ contents of a cell are locations, and that a call can change what a location of 
     **A writer that can no longer run** (joined before the call, or cancelled) stays registered: the
     frame does not follow a fiber's end, so it runs at every later switch point, which only adds
     reads and writes to judge (the pessimistic side). It was the rename at the call's time, not the
-    run, that hid the write. One pessimistic result stays (#3016): a closure among a call's operands
-    that captured the cell's handle is judged by the contents it captured, so a store-back before
-    the call (a writer at the call's switch point, as the frame's own `Ref.update` already did) makes
-    the callee's write reach it (`disjoint`).
+    run, that hid the write.
 
 12. **A cell two fibers hold: the loan rule** (the owner's decision on #981: a loan may not stay alive
     across a suspension point or escape; `Ref.update` and `Ref.modify` edit in place when no loan of the

@@ -5964,7 +5964,10 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         f.judge_ctx = f.cur_ctx;
         f.judge_set = in.paths;
         defer f.judge_set = &.{};
-        f.judge_at = d.judgeAt();
+        // The operands are judged at the call's time: one that holds the
+        // contents by a name a play renamed holds the handle, which it reads
+        // where it runs; a loan keeps its own name (#3015's code review).
+        f.judge_at = d.at;
         const targets = in.reach orelse f.atoms.items[w..][0..wn];
         try f.markWrite(targets);
         defer f.apart.marked = false;
@@ -13533,6 +13536,12 @@ fn runEnd(f: *Frame, inst: u32, r: Run, ops: []const Val, c: ?*const Contract) E
     const first = try f.gpa.alloc(bool, f.writers.items.len);
     defer f.gpa.free(first);
     for (first, 0..) |*x, i| x.* = i >= r.writers;
+    // A writer the call made runs after the call: at the time of its
+    // renewal where its plays reserved one (`afterPlays`), so what it stores
+    // back takes in the call's writes (#3015's code review).
+    const after = if (f.reserved != none and f.reserved > f.clock) f.reserved else none;
+    f.holdTime(after);
+    defer f.releaseTime(after);
     try f.runWritersFix(inst, ops, followed, first);
     return wrote;
 }
@@ -19321,9 +19330,6 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
     // frame's, on the cells it captured.
     var flowed = false;
     const ev0 = f.events.items.len;
-    // The capture writes' old names are judged past the plays' store-backs
-    // (`afterPlays`, #3015).
-    var old_at: u32 = none;
     if (plays) {
         var play: Play = .{};
         defer play.deinit(f.gpa);
@@ -19350,7 +19356,6 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         }
         flowed = true;
         try f.playParks(&play, lc, code, args, site.inst, site.callee, pothers.items, &bsite, true);
-        old_at = f.afterPlays(&play, site.inst);
         if (play.after.items.len != 0) {
             const start: u32 = @intCast(f.play_after.items.len);
             try f.play_after.appendSlice(f.gpa, play.after.items);
@@ -19467,7 +19472,6 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
                 .dup = (dup or stored.twice) and !ses[e].single,
                 .list_only = ses[e].kind == .list,
                 .kind = .callsite,
-                .old_at = old_at,
             });
         };
         if (!rk) continue;
@@ -19493,13 +19497,10 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
                     @memset(done.?, false);
                 }
                 for (ks.items) |x| done.?[x] = true;
-                // The renewal takes in the capture writes: at their judging time.
-                f.holdTime(old_at);
-                f.renewHandleOf(&base, lc, j, @intCast(h), ks.items, capv, lc.casts, true, true, false, site.inst, &.{}) catch |err| {
-                    f.releaseTime(old_at);
-                    return err;
-                };
-                f.releaseTime(old_at);
+                // At the call's time: the code's own renewal stores back what
+                // it wrote, so no store-back of its plays comes after a write
+                // it made (no `afterPlays` here; #3015's code review).
+                try f.renewHandleOf(&base, lc, j, @intCast(h), ks.items, capv, lc.casts, true, true, false, site.inst, &.{});
             }
             continue;
         }
