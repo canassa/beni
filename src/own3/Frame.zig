@@ -298,10 +298,15 @@ const ParkedRun = struct { code: Code, inst: u32 };
 const Sight = struct { di: u32, inst: u32, at: u32, within: bool };
 
 /// A write after a played park (`Frame.play_writes`): its atoms in `play_after`.
-const PlayWrite = struct { start: u32, len: u32, at: u32, ctx: u32, before: bool = false };
+/// `renamed_of`: no write, but the atoms a play's state of the frame's own
+/// root `renamed_of` holds under a name a store gave after the write
+/// (`Held.renamed`), for that root's moments (`publishMoments`).
+const PlayWrite = struct { start: u32, len: u32, at: u32, ctx: u32, before: bool = false, renamed_of: u32 = none, seq: u32 = 0 };
 
 /// A point of the walk where code of the caller can run (`Frame.events`).
-const Event = struct { kind: CMod.MomentKind, froot: u32 = none, fe: u32 = 0, at: u32, ctx: u32, start: u32, len: u32 };
+/// `seq`: the order of the events and the plays' marks (`ev_seq`), which a
+/// play's events and marks share a time with (kernel §13 item 11, (F) 4).
+const Event = struct { kind: CMod.MomentKind, froot: u32 = none, fe: u32 = 0, at: u32, ctx: u32, start: u32, len: u32, seq: u32 = 0 };
 
 /// What the frame hands one function parameter, while it is walked.
 const FnDraft = struct {
@@ -953,6 +958,8 @@ probes: std.ArrayList(Probe) = .empty,
 /// holds each tracked parameter's or capture's value there.
 events: std.ArrayList(Event) = .empty,
 ev_vals: std.ArrayList([2]u32) = .empty,
+/// The next `Event.seq` and `PlayWrite.seq`.
+ev_seq: u32 = 0,
 /// The writes after a park that a callee's moments name and the callee
 /// judged (kernel §13 item 11, (C) 8): no demand of the frame, but an
 /// `after` of the frame's own moments (`publishMoments`).
@@ -11312,9 +11319,10 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
             // The state reads the cell's own at its value now.
             try f.setLatest(t.o, pc.cur);
             const rn0: u32 = @intCast(renamed.items.len);
-        const pl0: u32 = @intCast(plain.items.len);
-        try f.playState(&base, c, mo, t, casts, inst, &stale, &after, &p.after_ws, &renamed, &plain);
-        try ranges.append(f.gpa, .{ rn0, @intCast(renamed.items.len), pl0, @intCast(plain.items.len) });
+            const pl0: u32 = @intCast(plain.items.len);
+            try f.playState(&base, c, mo, t, casts, inst, &stale, &after, &p.after_ws, &renamed, &plain);
+            try ranges.append(f.gpa, .{ rn0, @intCast(renamed.items.len), pl0, @intCast(plain.items.len) });
+            try f.noteRenamed(t.o, renamed.items[rn0..], plain.items[pl0..], inst);
             try states.append(f.gpa, .{ .o = t.o, .old = none, .cur = f.latestOf(t.o).? });
             // Each play's cell goes back to its value now until all are made.
             try f.setLatest(t.o, pc.cur);
@@ -11439,6 +11447,7 @@ fn playRunBegin(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []con
         const pl0: u32 = @intCast(plain.items.len);
         try f.playState(&base, c, mo, t, casts, inst, &stale, &after, &p.after_ws, &renamed, &plain);
         try ranges.append(f.gpa, .{ rn0, @intCast(renamed.items.len), pl0, @intCast(plain.items.len) });
+        try f.noteRenamed(t.o, renamed.items[rn0..], plain.items[pl0..], inst);
         try states.append(f.gpa, .{ .o = t.o, .old = none, .cur = f.latestOf(t.o).? });
         try f.setLatest(t.o, pc.cur);
     }
@@ -11523,6 +11532,24 @@ fn readsAny(f: *Frame, uses0: usize, ws: []const Atom) Error!bool {
     return false;
 }
 
+/// The atoms a play's state of root `o` holds renamed, when `o` is the
+/// frame's own parameter or capture: its
+/// moments hold them renamed (`renamedMark`; kernel §13 item 11, (F) 1).
+fn noteRenamed(f: *Frame, o: u32, renamed: []const Atom, plain: []const Atom, inst: u32) Error!void {
+    if (renamed.len == 0) return;
+    const kind = f.roots.items[o].kind;
+    if (kind != .param and kind != .capture) return;
+    // A cell that holds an atom renamed at one park and as it was, unwritten,
+    // at another holds it renamed: a write before the moment reached it only
+    // where it was renamed after (`wroteBefore`, one cell at a time).
+    _ = plain;
+    const start: u32 = @intCast(f.play_after.items.len);
+    try f.play_after.appendSlice(f.gpa, renamed);
+    const len: u32 = @intCast(f.play_after.items.len - start);
+    if (len != 0) f.ev_seq += 1;
+    try f.play_writes.append(f.gpa, .{ .start = start, .len = len, .at = f.timeOf(inst), .ctx = f.cur_ctx, .renamed_of = o, .seq = f.ev_seq });
+}
+
 const MarkKind = enum { before, after };
 
 /// The writes a callee's moments name, noted for the frame's own moments
@@ -11532,7 +11559,8 @@ fn notePlayMark(f: *Frame, atoms: []const Atom, kind: MarkKind, inst: u32) Error
     if (atoms.len == 0) return;
     const start: u32 = @intCast(f.play_after.items.len);
     try f.play_after.appendSlice(f.gpa, atoms);
-    try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(atoms.len), .at = f.timeOf(inst), .ctx = f.cur_ctx, .before = kind == .before });
+    f.ev_seq += 1;
+    try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(atoms.len), .at = f.timeOf(inst), .ctx = f.cur_ctx, .before = kind == .before, .seq = f.ev_seq });
 }
 
 /// After the function of a `run` play flowed: what it read of a value the
@@ -11984,7 +12012,8 @@ fn noteEvent(f: *Frame, kind: CMod.MomentKind, froot: u32, fe: u32, at: u32) Err
     }
     // Each value kept is work (kernel §8).
     _ = f.charge(1 + f.params.items.len);
-    try f.events.append(f.gpa, .{ .kind = kind, .froot = froot, .fe = fe, .at = at, .ctx = f.cur_ctx, .start = start, .len = @as(u32, @intCast(f.ev_vals.items.len)) - start });
+    f.ev_seq += 1;
+    try f.events.append(f.gpa, .{ .kind = kind, .froot = froot, .fe = fe, .at = at, .ctx = f.cur_ctx, .start = start, .len = @as(u32, @intCast(f.ev_vals.items.len)) - start, .seq = f.ev_seq });
 }
 
 /// The parameter or capture locations that the atoms `atoms` reach, as
@@ -12028,7 +12057,30 @@ fn staleAt(f: *Frame, a: Atom, evt: Event) bool {
         for (f.atoms.items[d.w..][0..d.wn]) |b| if (f.sameCell(a, b)) return true;
     }
     for (f.play_writes.items) |pw| {
-        if (!pw.before or pw.at > evt.at or pw.at < named or !f.compatible(pw.ctx, evt.ctx)) continue;
+        if (!pw.before or !seqBefore(pw.at, pw.seq, evt) or pw.at < named or !f.compatible(pw.ctx, evt.ctx)) continue;
+        for (f.play_after.items[pw.start..][0..pw.len]) |b| if (f.sameCell(a, b)) return true;
+    }
+    return false;
+}
+
+/// Whether `(at, seq)` comes before event `evt`: an earlier time, or the
+/// same time and an earlier `seq` (a play's events and marks share the
+/// call's time).
+fn seqBefore(at: u32, seq: u32, evt: Event) bool {
+    return at < evt.at or (at == evt.at and seq < evt.seq);
+}
+
+/// Whether a play at the event `evt` (the same time, a context on its way)
+/// held atom `a` in root `root`'s cell under a name a store gave after the
+/// write (`PlayWrite.renamed_of`): the frame's moment holds it renamed too.
+fn renamedMark(f: *Frame, root: u32, a: Atom, evt: Event) bool {
+    for (f.play_writes.items) |pw| {
+        if (pw.renamed_of != root or pw.at != evt.at or pw.seq >= evt.seq or !f.compatible(pw.ctx, evt.ctx)) continue;
+        // The play's own event: the first one after the mark.
+        const between = for (f.events.items) |e| {
+            if (e.seq > pw.seq and e.seq < evt.seq) break true;
+        } else false;
+        if (between) continue;
         for (f.play_after.items[pw.start..][0..pw.len]) |b| if (f.sameCell(a, b)) return true;
     }
     return false;
@@ -12043,7 +12095,7 @@ fn writtenBefore(f: *Frame, a: Atom, evt: Event) bool {
         for (f.atoms.items[d.w..][0..d.wn]) |b| if (f.sameCell(a, b)) return true;
     }
     for (f.play_writes.items) |pw| {
-        if (!pw.before or pw.at > evt.at or !f.compatible(pw.ctx, evt.ctx)) continue;
+        if (!pw.before or !seqBefore(pw.at, pw.seq, evt) or !f.compatible(pw.ctx, evt.ctx)) continue;
         for (f.play_after.items[pw.start..][0..pw.len]) |b| if (f.sameCell(a, b)) return true;
     }
     return false;
@@ -12139,7 +12191,7 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
             // An event at the same time can come before it: plays take no
             // time of their own (the pessimistic side).
             for (f.events.items) |e2| {
-                if (e2.at > evt.at) continue;
+                if (!seqBefore(e2.at, e2.seq, evt)) continue;
                 const k2 = if (e2.kind == .park) 0 else f.flagIndex(off, e2.froot, e2.fe);
                 if (e2.kind != .park and k2 == none) continue;
                 if (CMod.kindCode(e2.kind, k2) != code or !f.compatible(e2.ctx, evt.ctx)) continue;
@@ -12156,7 +12208,7 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
             }
             for (f.play_writes.items, 0..) |pw, pi| {
                 const ls = wlocs.items[f.demands.items.len + pi];
-                if (ls.len == 0 or pw.at > evt.at or !f.compatible(pw.ctx, evt.ctx)) continue;
+                if (ls.len == 0 or !seqBefore(pw.at, pw.seq, evt) or !f.compatible(pw.ctx, evt.ctx)) continue;
                 try wrote.appendSlice(f.gpa, ls);
             }
         }
@@ -12193,8 +12245,9 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
                         srcs.clearRetainingCapacity();
                         f.newVisit();
                         try f.atomSrcsIn(a, &srcs);
-                        const stale = f.staleAt(a, evt);
-                        const renamed = !stale and f.writtenBefore(a, evt);
+                        const held_new = f.renamedMark(root, a, evt);
+                        const stale = !held_new and f.staleAt(a, evt);
+                        const renamed = held_new or (!stale and f.writtenBefore(a, evt));
                         var later = false;
                         for (f.demands.items) |d| {
                             if (d.op == .supply or d.at <= evt.at or !f.compatible(d.ctx, evt.ctx)) continue;
@@ -12205,7 +12258,7 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
                             if (later) break;
                         }
                         if (!later) for (f.play_writes.items) |pw| {
-                            if (pw.before or pw.at < evt.at or !f.compatible(pw.ctx, evt.ctx)) continue;
+                            if (pw.before or pw.renamed_of != none or seqBefore(pw.at, pw.seq, evt) or !f.compatible(pw.ctx, evt.ctx)) continue;
                             for (f.play_after.items[pw.start..][0..pw.len]) |b| if (f.sameCell(a, b)) {
                                 later = true;
                                 break;
@@ -15093,7 +15146,8 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const start: u32 = @intCast(f.play_after.items.len);
         try f.play_after.appendSlice(f.gpa, play.after.items);
         // After the park the play noted (kernel §13 item 11, (C) 8).
-        try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(play.after.items.len), .at = f.timeOf(inst), .ctx = f.cur_ctx });
+        f.ev_seq += 1;
+    try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(play.after.items.len), .at = f.timeOf(inst), .ctx = f.cur_ctx, .seq = f.ev_seq });
     }
     if (f.other_on) {
         f.other_on = false;
@@ -18377,7 +18431,8 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
         if (play.after.items.len != 0) {
             const start: u32 = @intCast(f.play_after.items.len);
             try f.play_after.appendSlice(f.gpa, play.after.items);
-            try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(play.after.items.len), .at = f.timeOf(site.inst), .ctx = f.cur_ctx });
+            f.ev_seq += 1;
+    try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(play.after.items.len), .at = f.timeOf(site.inst), .ctx = f.cur_ctx, .seq = f.ev_seq });
         }
     }
     for (0..code.ncaps) |k| {

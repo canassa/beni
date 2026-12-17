@@ -4949,7 +4949,10 @@ contents of a cell are locations, and that a call can change what a location of 
        value in a cell the frame cannot tell apart from it. The code review of #3005 found both:
        `g c1 c2 y = (y2 = List.push y 5; Ref.set c1 y2; Io.sleep 20; Ref.set c2 [ 0 ])` with `c2`
        holding the caller's `y` beside a reader fiber, directly and through a wrapper, printed
-       `1,2,5` in place where copying prints `1,2`.
+       `1,2,5` in place where copying prints `1,2`. A frame whose own parameter's or capture's cell a play holds
+       renamed holds it renamed in its own moment too (`PlayWrite.renamed_of`, `renamedMark`): a
+       wrapper of `Ref.update c push` twice, whose caller has a reader fiber, was refused through
+       the wrapper and not directly (five programs of the code review's generator).
     2. **The writes before a moment are judged where they are read, not as demands of the call.**
        A play takes the atoms of its `stale` sources and of the arguments at its `wrote` locations
        (less the renamed ones, 1), and every read that a writer, a reader or a run's function makes
