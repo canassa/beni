@@ -15147,7 +15147,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         try f.play_after.appendSlice(f.gpa, play.after.items);
         // After the park the play noted (kernel §13 item 11, (C) 8).
         f.ev_seq += 1;
-    try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(play.after.items.len), .at = f.timeOf(inst), .ctx = f.cur_ctx, .seq = f.ev_seq });
+        try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(play.after.items.len), .at = f.timeOf(inst), .ctx = f.cur_ctx, .seq = f.ev_seq });
     }
     if (f.other_on) {
         f.other_on = false;
@@ -18432,7 +18432,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!void {
             const start: u32 = @intCast(f.play_after.items.len);
             try f.play_after.appendSlice(f.gpa, play.after.items);
             f.ev_seq += 1;
-    try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(play.after.items.len), .at = f.timeOf(site.inst), .ctx = f.cur_ctx, .seq = f.ev_seq });
+            try f.play_writes.append(f.gpa, .{ .start = start, .len = @intCast(play.after.items.len), .at = f.timeOf(site.inst), .ctx = f.cur_ctx, .seq = f.ev_seq });
         }
     }
     for (0..code.ncaps) |k| {

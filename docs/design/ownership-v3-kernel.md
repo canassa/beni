@@ -4981,7 +4981,9 @@ contents of a cell are locations, and that a call can change what a location of 
        a caller can follow. **A play takes no time of its own**: what it reads and writes is the
        call's, at the call's time, which every judgment of the frame already reads as one point; the
        order inside the call is the moments' (`readsWritten`, the plays' order), and the frame's own
-       moments take an event at the same time as one that can come before it (the pessimistic side).
+       events and the plays' marks of one time are ordered by their sequence (`Event.seq`,
+       `PlayWrite.seq`): the call's own switch point comes before what its plays wrote, and a
+       fork a play makes before the park it plays.
        Its state names each cell as it is there and makes no name old (`SrcState.keep_names`).
     5. **A handle of the frame's own parameter or capture that the frame does not follow** at a
        park whose value is written before or after it: the frame's own contract gets, on that
