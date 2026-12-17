@@ -4994,7 +4994,14 @@ contents of a cell are locations, and that a call can change what a location of 
        park whose value is written before or after it: the frame's own contract gets, on that
        handle, a park whose `after` is `outside` (`parks_own`), which every caller reads as
        (C) 3's refusal unless it follows the cell, as the old `flag_p` read.
-    6. **A writer or a reader made in the call** runs, after the call, on the cells as the call
+    6. **What the cell holds after the plays** is what the last play left there (a writer's run
+       at a park renames what it wrote), not the join of every play's value: the join is what a
+       source of the cell's own contents reads ((C) 1, 8), and a later read of the cell through it
+       read the written list under its old name (`Lib.act c x = (x2 = List.push x 5; Io.sleep 20)`
+       beside a writer fiber of another cell, blind round GZ's `ford` dead twins, through a
+       wrapper, a method and a local function). A play's state that holds only the cell's own
+       contents is a rename, no renewal of the frame's parameter (`rename_of`, `onlyRenamed`).
+    7. **A writer or a reader made in the call** runs, after the call, on the cells as the call
        leaves them (`runEnd`): the park after the fork that a worded row such as `Task.spawn`
        names no moment for. The pass of the old mechanism on the version before the call is gone:
        a walked callee's parks after the fork are its moments.

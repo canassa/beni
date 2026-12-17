@@ -11061,7 +11061,10 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
 /// 2026-12-16, (C)): the tracked root, the latest it had before the call
 /// (`old`, or `none`), and its value now, which each play joins what it
 /// left into (`cur`).
-const PlayCell = struct { o: u32, old: u32, cur: Val };
+/// `now`: what the cell holds after the plays so far, its latest between
+/// them; `cur` joins every value it held, which a source of the cell's own
+/// contents reads (C 1, 8).
+const PlayCell = struct { o: u32, old: u32, cur: Val, now: Val = v_none };
 
 /// The plays of one call (`playMoments`): its cells, and the atoms each
 /// park's `after` sources hold in its state, written at the call's writes
@@ -11131,7 +11134,8 @@ fn playTarget(f: *Frame, c: *const Contract, args: []const Val, h: u32) Error!?C
 /// The play's cell of root `o`, made where it is first played on.
 fn playCell(f: *Frame, p: *Play, o: u32) Error!*PlayCell {
     for (p.cells.items) |*x| if (x.o == o) return x;
-    try p.cells.append(f.gpa, .{ .o = o, .old = f.roots.items[o].latest, .cur = f.latestOf(o) orelse try f.rootVal(o) });
+    const v = f.latestOf(o) orelse try f.rootVal(o);
+    try p.cells.append(f.gpa, .{ .o = o, .old = f.roots.items[o].latest, .cur = v, .now = v });
     return &p.cells.items[p.cells.items.len - 1];
 }
 
@@ -11158,15 +11162,21 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
     const ver = try f.versionOf(t.o, cur, inst);
     const ent0 = f.roots.items[ver].ent;
     const strong = xes[t.hx].single;
+    // A state that holds only the cell's own contents at their own places is
+    // no renewal of the cell (`renewedAt`, `onlyRenamed`): the frame's own
+    // contract renews nothing for a park it plays on it.
+    var own_only = true;
     for (xks.items) |k| {
         const cr = cov[k];
         const start: u32 = @intCast(f.atoms.items.len);
         if (cr == none) {
             try f.atoms.append(f.gpa, outside_atom);
+            own_only = false;
         } else for ([_][]const CMod.Held{ mo.held, mo.after }, 0..) |hs, which| for (hs) |x| {
             const e = x.loc - c.off[j];
             const at = if (cr == Loc.all) std.mem.indexOfScalar(u32, ks.items, e) != null else e == cr;
             if (!at) continue;
+            if (which == 0 and (x.src.kind != .param or x.src.a != j or x.src.e != e)) own_only = false;
             const s0 = f.atoms.items.len;
             // At a moment nothing is renamed yet: the cell holds each cell
             // under the name it has (a written one too, under its old name).
@@ -11189,6 +11199,7 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
         try f.uniqueThin(&f.atoms, start);
         f.rents.items[ent0 + k] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xes[k].single };
     }
+    if (own_only) f.roots.items[ver].rename_of = cur;
     try f.shareCopies(ver, xks.items, inst);
     try f.shareHeld(ver, xks.items, inst);
     try f.finishVersion(t.o, ver);
@@ -11398,7 +11409,10 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
         const pc = try f.playCell(p, s.o);
         const post = f.latestOf(s.o) orelse try f.rootVal(s.o);
         pc.cur = try f.joinVal(f.roots.items[s.o].place, &.{ pc.cur, post }, &.{});
-        try f.setLatest(s.o, pc.cur);
+        // The cell holds what the runs at the park left: a writer's renewal
+        // names what it wrote anew, which the join's old names would not.
+        pc.now = post;
+        try f.setLatest(s.o, pc.now);
     }
 }
 
@@ -11572,7 +11586,8 @@ fn playRunEnd(f: *Frame, p: *Play, inst: u32) Error!void {
     for (p.cells.items) |*pc| {
         const post = f.latestOf(pc.o) orelse try f.rootVal(pc.o);
         if (post != pc.cur) pc.cur = try f.joinVal(f.roots.items[pc.o].place, &.{ pc.cur, post }, &.{});
-        try f.setLatest(pc.o, pc.cur);
+        pc.now = post;
+        try f.setLatest(pc.o, pc.now);
     }
 }
 
