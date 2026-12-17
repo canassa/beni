@@ -5215,7 +5215,8 @@ contents of a cell are locations, and that a call can change what a location of 
     Now, wherever a call played a moment (a park on a cell the frame follows, or one where the
     frame's writers and readers ran: `Play.any`; a run: `Play.cells`), its own writes (and (C) 8's
     `after` writes) are judged for old names at a time one past the call's (`afterPlays`,
-    `Demand.old_at`), and its renewal names what it leaves at that time (`holdTime`), which no other
+    `Demand.old_at`), its renewal and its answer name what they hold at that time (`holdTime`; an answer names a
+    written value it hands back anew, `oldNames`), which no other
     record takes (the clock skips it, `Frame.reserved`). A store-back of the plays, at the call's
     time, is then before the writes, and the later read of its new name reaches the callee's write
     of the old one; the call's renewal, at the later time, still takes in what the callee wrote

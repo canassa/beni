@@ -16073,15 +16073,11 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // after the call and the version during it (#3001).
     f.renew_after = play.after.items;
     defer f.renew_after = &.{};
-    // The renewal takes in the call's writes: at their judging time.
+    // The renewal and the answer take in the call's writes: they are named
+    // at the writes' judging time, to the end of the call.
     f.holdTime(old_at);
-    if (c.renews()) {
-        f.renewCells(&base, c, args, args_apart, casts, inst, path_ctx) catch |err| {
-            f.releaseTime(old_at);
-            return err;
-        };
-    }
-    f.releaseTime(old_at);
+    defer f.releaseTime(old_at);
+    if (c.renews()) try f.renewCells(&base, c, args, args_apart, casts, inst, path_ctx);
     f.renew_after = &.{};
     // A function the call can run again that writes in place what it held
     // in a cell at a park: judged against the shares of every operand of
