@@ -4754,6 +4754,11 @@ pub const Mod = struct {
             // caller's code can run (kernel §13 item 11, amended 2026-12-16).
             if (j == 0) for (c.moments) |mo| if (mo.h == Contract.none) {
                 w.writeAll(" ‖park") catch return error.OutOfMemory;
+                // The answers read after it (kernel §13 item 11, amended 2026-12-17).
+                for (mo.after) |x| {
+                    w.print(" !{d}:", .{x.loc}) catch return error.OutOfMemory;
+                    try m.srcsText(w, &.{x.src});
+                }
                 for (mo.pre) |x| w.print(" pre{d}", .{x}) catch return error.OutOfMemory;
             };
             for (c.moments) |mo| if (mo.h >= c.off[j] and mo.h < c.off[j + 1]) {
