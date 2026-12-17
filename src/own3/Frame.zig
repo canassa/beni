@@ -11401,7 +11401,8 @@ const Play = struct {
     /// A run play's written atoms, and the reads before it (`playRunEnd`).
     before: std.ArrayList(Atom) = .empty,
     uses0: usize = 0,
-    /// A park was played on a cell the frame follows, or of no handle.
+    /// A park was played on a cell the frame follows, or the frame's writers
+    /// and readers ran at a played park (of a handle or of none).
     any: bool = false,
 
     fn deinit(p: *Play, gpa: Allocator) void {
@@ -11728,6 +11729,9 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
         const uses0 = f.uses.items.len;
         const d0 = f.demands.items.len;
         try f.runWritersFix(inst, args, followed, null);
+        // The writers ran at the park: what they stored back is named at the
+        // call's time, before the call's own writes (`pastPlays`, #3015).
+        p.any = true;
         try f.flushShare();
         // What a function the call ran before the park answered, the callee
         // holds across it and can read after it: a writer that writes it in

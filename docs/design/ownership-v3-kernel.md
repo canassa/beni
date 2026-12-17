@@ -5212,11 +5212,19 @@ contents of a cell are locations, and that a call can change what a location of 
     pushed onto a copy (`g c = List.length (List.push (Ref.get c) 4)` beside a writer fiber `Ref.update
     ce λl → List.push l 3`: `1 0,4,3` in place, `1 0,3` copying; blind round IH and its 19 variants). Now
     the call's writes, escapes, marks and renewals take a time of their own after the plays wherever
-    a play was made (`pastPlays`): a store-back at a park or a run, which is before them, kills its
+    a play was made, a park on a cell the frame follows or one where the frame's writers and
+    readers ran (`pastPlays`, `Play.any`): a store-back at a park or a run, which is before them, kills its
     old name earlier than they are made, and the later read of the new name reaches the callee's
     write of the old one. The plays keep the call's time among themselves ((F) 4 is unchanged), and
     the call's own renewal, made at the new time with its writes, still takes in what the callee
-    wrote before it stored. A name the plays give keeps every old name in its run (`version`), so
+    wrote before it stored. What the callee wrote before a park stays before it for the frame's own
+    moments by (C) 2's marks (`notePlayMark`), not by the time; the call's own writes, at the new
+    time, are after the frame's park too (C 7), the pessimistic side. So a wrapper of a callee that
+    writes, stores back and then parks publishes the callee's write as an `after` of its park and no
+    longer as a stale hold there, which the callee holds renamed ((F) 1): a wrapper `h c = (g c;
+    Io.sleep 0; List.length (Ref.get c))` of `g c = (Ref.update c push; Io.sleep 0)` beside a reader
+    fiber, refused before though `g` alone was accepted, is accepted (the fix's code review, 32 such
+    programs, each the same in place and copying). A name the plays give keeps every old name in its run (`version`), so
     no rename in this class loses a write; only the times were wrong. The class, by where a value
     written in place is stored back and renamed: a writer's run at a played park and at the call's
     own switch point (`runWriter` through `renewHandle`; at the switch point the callee has read
