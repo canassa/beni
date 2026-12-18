@@ -1,2 +1,2 @@
 # The list handed to the function value holds one record twice, and the function writes its elements: refused at the call (ownership-v3-kernel.md §5, test 1).
-48:54 list_still_used call
+48:54 list_may_be_shared call

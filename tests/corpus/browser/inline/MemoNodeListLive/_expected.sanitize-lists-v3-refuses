@@ -1,2 +1,2 @@
 # A memo node of the view (ys, read by n and zs) is kept from one pass to the next, so the push onto it is refused (ownership-v3-kernel.md §6.14, amended 2026-12-12; #2975).
-40:10 list_still_used List.push
+40:10 list_may_be_shared List.push

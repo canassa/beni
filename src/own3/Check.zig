@@ -160,6 +160,10 @@ pub const Line = struct {
     evidence: bool = false,
     /// `update`: the later reads the lowering reads before the stores (kernel §11).
     hoists: []const OwnHoists.Read = &.{},
+    /// The written value is a top-level value or a part of one: its refusal
+    /// is `top_level_list_changed` or `top_level_record_changed`
+    /// (`language.md`, the table of codes).
+    top_level: bool = false,
 };
 
 /// A limit line (kernel §8) and the token it points at: the name of the
@@ -4678,6 +4682,7 @@ pub const Mod = struct {
             .detail = if (d.detail.len != 0) d.detail else causeDetail(cause),
             .record = d.record or d.kind == .update,
             .hoists = if (@hasField(@TypeOf(d), "hoists")) try m.arena.dupe(OwnHoists.Read, d.hoists) else &.{},
+            .top_level = d.base_inst != none and (m.tags[d.base_inst] == .top or m.tags[d.base_inst] == .ext_value),
         });
     }
 

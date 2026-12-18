@@ -555,6 +555,11 @@ pub const Code = enum {
     /// (`language.md` §11.9). Its sibling `unkeyed_for`, a warning until
     /// then, is the same refusal for a `For` with no `keyed`.
     for_keyed_by_reference,
+    /// Appended 2026-12-17 (#2904): a function value that changes a value
+    /// in place where the ownership checker v3 cannot judge each of its
+    /// runs (`language.md`, the table of codes). v3's other refusals of a
+    /// write reuse v1's codes by meaning.
+    writing_function_refused,
 };
 
 /// Every code has exactly one title (frontend.md §1.1). Titles are SHOUTING
@@ -563,6 +568,7 @@ pub fn title(code: Code) []const u8 {
     return switch (code) {
         .text_import_failed => "CANNOT IMPORT TEXT",
         .for_keyed_by_reference => "FOR KEYED BY REFERENCE",
+        .writing_function_refused => "FUNCTION THAT WRITES IN PLACE IS NOT SAFE HERE",
         .invalid_utf8 => "INVALID UTF-8",
         .invalid_module_path => "INVALID MODULE PATH",
         .bare_carriage_return => "BARE CARRIAGE RETURN",
