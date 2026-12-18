@@ -1,0 +1,9 @@
+import Html exposing (Html)
+
+
+pub type Msg
+    = Pressed
+
+
+pub view : Bool → Html Msg
+view off = <aside><button id="piece" disabled={off} onPress={Pressed}>piece</button></aside>

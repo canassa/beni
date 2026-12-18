@@ -87,6 +87,16 @@ pub const Pass = struct {
     /// The bindings the release optimiser keeps (`Lower.effect_keep`): a
     /// copy of one is kept too.
     keep: ?*std.ArrayList(Node.Index) = null,
+    /// The compiler's name counter (`Lower.next_tag`): a copy of the rest
+    /// of a function that lands inside a labelled block of the same name
+    /// is given labels of its own from it.
+    tags: ?*u32 = null,
+    /// The labels of the blocks a statement is being rewritten inside.
+    open: std.ArrayList(u32) = .empty,
+    /// While `renaming`, the labels the copy declares, innermost last, and
+    /// the label each one has in the copy.
+    relabel: std.ArrayList([2]u32) = .empty,
+    renaming: bool = false,
 
     // ---- Reading the builder's nodes ------------------------------------
 
@@ -410,6 +420,8 @@ pub const Pass = struct {
                 return p.add(.if_stmt, at, d.lhs, @backingInt(record));
             },
             .switch_stmt, .switch_case, .block_stmt => {
+                const pushed = try p.openBlock(n);
+                defer p.closeBlock(pushed);
                 const body = try p.rewrite(try p.nodesOf(p.rangeAt(d.rhs)), mode);
                 return p.block(p.tag(n), at, d.lhs, body);
             },
@@ -434,7 +446,7 @@ pub const Pass = struct {
                     else => if (p.keep) |keep| try keep.append(p.scratch, binding),
                 }
                 try out.append(p.scratch, binding);
-                try out.appendSlice(p.scratch, try p.cloneList(rest));
+                try out.appendSlice(p.scratch, try p.cloneRest(rest));
                 continue;
             }
             const d = p.data(n);
@@ -455,6 +467,8 @@ pub const Pass = struct {
                     try out.append(p.scratch, try p.add(.if_stmt, at, d.lhs, @backingInt(record)));
                 },
                 .switch_stmt, .switch_case, .block_stmt => {
+                    const pushed = try p.openBlock(n);
+                    defer p.closeBlock(pushed);
                     const body = try p.substituteJoin(try p.nodesOf(p.rangeAt(d.rhs)), j, param, rest);
                     try out.append(p.scratch, try p.block(p.tag(n), at, d.lhs, body));
                 },
@@ -462,6 +476,58 @@ pub const Pass = struct {
             }
         }
         return out.items;
+    }
+
+    /// Notes that the statements of `n` are inside its label, when it is a
+    /// labelled block; the answer is what `closeBlock` takes.
+    fn openBlock(p: *Pass, n: Node.Index) Error!bool {
+        if (p.tag(n) != .block_stmt) return false;
+        const label: NameIndex = @fromBackingInt(@intCast(p.data(n).lhs));
+        const at = label.unwrap() orelse return false;
+        try p.open.append(p.scratch, at);
+        return true;
+    }
+
+    fn closeBlock(p: *Pass, pushed: bool) void {
+        if (pushed) _ = p.open.pop();
+    }
+
+    /// A copy of `rest` for a leaf of a join's tree. The leaf may sit inside
+    /// a block whose label a block of the rest carries too: `$j$1$1` of one
+    /// `case` and of the `case` after it are siblings in the source and
+    /// nested in the copy, and JavaScript refuses a label declared inside
+    /// its own statement. A label the copy declares that is open at the leaf
+    /// is renamed in the copy.
+    fn cloneRest(p: *Pass, rest: []const Node.Index) Error![]Node.Index {
+        if (p.tags == null or p.open.items.len == 0) return p.cloneList(rest);
+        p.renaming = true;
+        defer p.renaming = false;
+        return p.cloneList(rest);
+    }
+
+    /// The label a copied block declares: its own, or a fresh one when it
+    /// is open around the copy.
+    fn declareLabel(p: *Pass, label: u32) Error!u32 {
+        const as_name: NameIndex = @fromBackingInt(@intCast(label));
+        if (as_name == .none or std.mem.indexOfScalar(u32, p.open.items, label) == null) {
+            try p.relabel.append(p.scratch, .{ label, label });
+            return label;
+        }
+        const old = p.b.names.items[label];
+        const counter = p.tags.?;
+        const fresh = try p.b.intern(.{ .module = old.module, .base = old.base, .tag = counter.* });
+        counter.* += 1;
+        try p.relabel.append(p.scratch, .{ label, fresh.int() });
+        return fresh.int();
+    }
+
+    fn labelOf(p: *const Pass, label: u32) u32 {
+        var i = p.relabel.items.len;
+        while (i > 0) {
+            i -= 1;
+            if (p.relabel.items[i][0] == label) return p.relabel.items[i][1];
+        }
+        return label;
     }
 
     /// `value` when `n` is `return $j(value)`.
@@ -669,7 +735,8 @@ pub const Pass = struct {
         const t = p.tag(n);
         const at = p.posOf(n);
         switch (t) {
-            .ident, .field_name, .number, .string, .template_chunk, .regex, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .worker_path, .this_lit, .break_stmt, .continue_stmt => return p.add(t, at, d.lhs, d.rhs),
+            .ident, .field_name, .number, .string, .template_chunk, .regex, .true_lit, .false_lit, .null_lit, .undefined_lit, .global_this, .import_meta_url, .worker_path, .this_lit => return p.add(t, at, d.lhs, d.rhs),
+            .break_stmt, .continue_stmt => return p.add(t, at, if (p.renaming) p.labelOf(d.lhs) else d.lhs, d.rhs),
             .const_decl => {
                 const copy = try p.add(t, at, d.lhs, (try p.clone(@fromBackingInt(@intCast(d.rhs)))).int());
                 if (p.keep) |keep| if (std.mem.indexOfScalar(Node.Index, keep.items, n) != null) try keep.append(p.scratch, copy);
@@ -711,6 +778,12 @@ pub const Pass = struct {
                 return p.add(t, at, test_raw, @backingInt(try p.b.addRecord(body)));
             },
             .block_stmt, .while_true => {
+                if (p.renaming) {
+                    const label = try p.declareLabel(d.lhs);
+                    defer _ = p.relabel.pop();
+                    const body = try p.cloneRange(p.rangeAt(d.rhs));
+                    return p.add(t, at, label, @backingInt(try p.b.addRecord(body)));
+                }
                 const body = try p.cloneRange(p.rangeAt(d.rhs));
                 return p.add(t, at, d.lhs, @backingInt(try p.b.addRecord(body)));
             },

@@ -1,0 +1,13 @@
+-- check/bad: a local function above a local annotated BELOW it calls it
+-- with a list where a `Ref` is promised (checker-v2.md §6.6, amended
+-- 2026-12-18). It checked, and the build threw a TypeError in `Ref.get`.
+import Ref exposing (Ref)
+
+
+pub go : ⊤ → Int
+go ⊤ =
+    g : Int → Int
+    g n = f [ n ]
+    f : Ref (List Int) → Int
+    f a = List.length (Ref.get a)
+    g 1

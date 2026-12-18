@@ -87,22 +87,23 @@
 
   // The import forms the compiler writes, one per line: `import … from
   // "…"`, `export … from "…"` and `import "…"` (playground.md §5). A
-  // dynamic `import("./…")` of a module the build wrote cannot be rewritten
-  // here, so a file with one is refused by name, not loaded wrongly.
+  // dynamic `import("./…")` that a development entry file writes, on a line
+  // of its own (`program = await import("./Main.mjs");`, `Emit.zig`), is
+  // rewritten the same way; the same text inside a string of a program is not.
   const fromClause = /^((?:import|export)\b[^\n]*?\bfrom\s*)(["'])([^"'\n]+)\2/gm;
   const bareImport = /^(import\s*)(["'])([^"'\n]+)\2/gm;
-  const dynamicImport = /\bimport\s*\(\s*["']\.\.?\//;
+  const literalDynamicImport = /^(\s*[\w$]+ = await import\()(["'])(\.\.?\/[^"'\n]+)\2/gm;
 
   // The blob URL of the file at `path`, made after those of its imports.
   function url(path) {
     if (urls.has(path)) return urls.get(path);
     if (!Object.hasOwn(files, path)) throw new Error(`the build wrote no ${path}`);
     if (visiting.has(path)) throw new Error(`an import cycle through ${path}`);
-    if (dynamicImport.test(files[path])) throw new Error(`${path} imports a module dynamically, which the playground does not load (playground.md §5)`);
     visiting.add(path);
     const text = files[path]
       .replace(fromClause, (_, head, quote, spec) => `${head}${quote}${target(path, spec)}${quote}`)
-      .replace(bareImport, (_, head, quote, spec) => `${head}${quote}${target(path, spec)}${quote}`);
+      .replace(bareImport, (_, head, quote, spec) => `${head}${quote}${target(path, spec)}${quote}`)
+      .replace(literalDynamicImport, (_, head, quote, spec) => `${head}${quote}${target(path, spec)}${quote}`);
     visiting.delete(path);
     urls.set(path, blob(text));
     return urls.get(path);

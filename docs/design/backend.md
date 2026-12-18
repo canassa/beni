@@ -3626,7 +3626,7 @@ $c$0: {                                // and shared leaves nest lowest-index-in
 `$j$<d>$<b>` labels the block whose exit is branch *b*, *d* being the number of enclosing `case`
 instructions in the function being lowered; `$c$<d>` wraps an expression-position tree that needs
 one. Both are structural, so a golden does not renumber when an unrelated declaration is added above
-it, and two cases at one depth are siblings and never nested, so the names cannot collide. The
+it, and two cases at one depth are siblings and never nested, so the names cannot collide. (The suspendable form is the one place that nests them: a join inside a loop is written into each leaf of the first case, §16.3 of `transparent-effects-proposal.md`, so the rest's own `case` lands inside the first one's blocks. `src/js/Suspend.zig` then gives a copied block a label of its own, `$j$<d>$<b>$<n>`, whenever its label is open around the copy; a label is never declared inside its own statement.) The
 `break $c$<d>` on the textually last leaf is omitted.
 
 **This composes with Â§8 by construction, verified by hand on Node 24.19.0.** `break <label>` leaves
