@@ -1,0 +1,22 @@
+-- run: a lambda above a local annotated BELOW it calls it, and the local
+-- suspends. The use instantiates the annotation's scheme, read when the
+-- block is entered (checker-v2.md §6.6, amended 2026-12-18), so its effect
+-- class reaches the lambda and the call waits. Before, the use read as
+-- `<error>`: the lambda was emitted as if nothing in it could suspend, and
+-- the program printed `[object Object][object Object]`.
+import Io
+import Node exposing (Program)
+
+
+go : ⊤ → Int
+go ⊤ =
+    w = λ⊤ → f 1 + f 2
+    f : Int → Int
+    f a =
+        Io.sleep 1
+        a + 1
+    w ⊤
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ String.fromInt (go ⊤) ]

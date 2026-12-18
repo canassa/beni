@@ -299,14 +299,26 @@ pub fn letExpr(g: *Generator, data: Bir.Inst.Data, expected: Var, category: Cate
     const defs = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(data.lhs))), Bir.Inst.Index);
     const groups = try sccOfLet(g, defs);
     defer g.cx.scratch.free(groups.order);
+    defer g.cx.scratch.free(groups.positions);
     defer g.cx.scratch.free(groups.starts);
+
+    // Every annotation's scheme before any body of the `let` is generated
+    // (§6.6, amended 2026-12-18). An annotated binding is never an SCC
+    // target, so a group that names it can come BEFORE its own group — a
+    // closure or local function written above it — and a scheme made only
+    // when its own group is declared was not there yet: the use read as
+    // `<error>` and was never checked.
+    const schemes = try g.cx.scratch.alloc(Var.Optional, defs.len);
+    defer g.cx.scratch.free(schemes);
+    for (defs, schemes) |m, *s| s.* = try declareAnnotation(g, m);
 
     const count = groups.starts.len - 1;
     const pending = try g.cx.scratch.alloc(Pending, count);
     defer g.cx.scratch.free(pending);
     for (pending, 0..) |*p, i| {
         const members = groups.order[groups.starts[i]..groups.starts[i + 1]];
-        p.* = .{ .first = members[0], .payload = try bindingGroup(g, members) };
+        const positions = groups.positions[groups.starts[i]..groups.starts[i + 1]];
+        p.* = .{ .first = members[0], .payload = try bindingGroup(g, members, positions, schemes) };
     }
     const body = try Expr.expr(g, @fromBackingInt(@intCast(data.rhs)), expected, category);
     // Nest from the last group out, in a loop: the first group is the
@@ -326,7 +338,7 @@ pub fn letExpr(g: *Generator, data: Bir.Inst.Data, expected: Var, category: Cate
 /// One `let` group's header, in a frame of its own one rank in. Its pool,
 /// binders and annotated bindings are pushed above the enclosing frame's on
 /// the generator's lists, copied into the tree, and popped.
-fn bindingGroup(g: *Generator, members: []const Bir.Inst.Index) Error!Tree.Let {
+fn bindingGroup(g: *Generator, members: []const Bir.Inst.Index, positions: []const u32, schemes: []const Var.Optional) Error!Tree.Let {
     const outer_rank = g.rank;
     const pool_base = g.pool.items.len;
     const binders_base = g.frame_binders.items.len;
@@ -343,7 +355,7 @@ fn bindingGroup(g: *Generator, members: []const Bir.Inst.Index) Error!Tree.Let {
     defer parts.deinit(g.cx.scratch);
     const checks = try g.cx.scratch.alloc(Var, members.len);
     defer g.cx.scratch.free(checks);
-    for (members, checks) |m, *cv| cv.* = try declareBinding(g, m, &parts);
+    for (members, positions, checks) |m, at, *cv| cv.* = try declareBinding(g, m, schemes[at], &parts);
     for (members, checks) |m, cv| try parts.append(g.cx.scratch, try defineBinding(g, m, cv));
     const header_con = try g.conj(parts.items);
 
@@ -369,10 +381,32 @@ fn bindingGroup(g: *Generator, members: []const Bir.Inst.Index) Error!Tree.Let {
     };
 }
 
+/// An annotated `let_def`'s scheme, read at rank `generalized` and bound
+/// to its local, so every use instantiates it wherever in the `let` it is
+/// (§6.6); none for any other binding.
+fn declareAnnotation(g: *Generator, m: Bir.Inst.Index) Error!Var.Optional {
+    const bir = g.cx.bir;
+    if (bir.instTag(m) != .let_def) return .none;
+    const def = bir.extraData(@fromBackingInt(@intCast(bir.instData(m).lhs)), Bir.LetDef);
+    const a = def.annotation.unwrap() orelse return .none;
+    var scheme_builder = g.cx.builder(.flex, TypeStore.generalized);
+    defer scheme_builder.deinit();
+    const scheme = try g.cx.readAnnotation(&scheme_builder, a, @backingInt(g.decl));
+    // An Elm curried annotation: its uses are not held to it
+    // (checker.md §8.7), as at the top level.
+    if (g.cx.store.isCurried(scheme, @intCast(bir.extraSlice(.{ .start = def.params_start, .end = def.params_end }, Bir.Inst.Index).len))) {
+        g.setLocal(def.local, try g.cx.store.freshErr(TypeStore.generalized));
+    } else {
+        g.setLocal(def.local, scheme);
+    }
+    return scheme.toOptional();
+}
+
 /// Give a binding its variable before any body of the group is generated,
 /// and return the variable its BODY is checked against. A `let` pattern's
-/// pattern is generated here, into `parts` (§6.2).
-fn declareBinding(g: *Generator, m: Bir.Inst.Index, parts: *std.ArrayList(Constraint)) Error!Var {
+/// pattern is generated here, into `parts` (§6.2). An annotated binding's
+/// scheme is `declareAnnotation`'s, made when the `let` was entered.
+fn declareBinding(g: *Generator, m: Bir.Inst.Index, scheme_of: Var.Optional, parts: *std.ArrayList(Constraint)) Error!Var {
     const bir = g.cx.bir;
     const data = bir.instData(m);
     switch (bir.instTag(m)) {
@@ -380,17 +414,8 @@ fn declareBinding(g: *Generator, m: Bir.Inst.Index, parts: *std.ArrayList(Constr
             const def = bir.extraData(@fromBackingInt(@intCast(data.lhs)), Bir.LetDef);
             const name = g.nameOfLocal(def.local);
             if (def.annotation.unwrap()) |a| {
-                var scheme_builder = g.cx.builder(.flex, TypeStore.generalized);
-                defer scheme_builder.deinit();
-                const scheme = try g.cx.readAnnotation(&scheme_builder, a, @backingInt(g.decl));
+                const scheme = scheme_of.unwrap().?;
                 const check = (try rigidReading(g, a, scheme, name, null)).check;
-                // An Elm curried annotation: its uses are not held to it
-                // (checker.md §8.7), as at the top level.
-                if (g.cx.store.isCurried(scheme, @intCast(bir.extraSlice(.{ .start = def.params_start, .end = def.params_end }, Bir.Inst.Index).len))) {
-                    g.setLocal(def.local, try g.cx.store.freshErr(TypeStore.generalized));
-                } else {
-                    g.setLocal(def.local, scheme);
-                }
                 _ = try g.header(check, m, name);
                 return check;
             }
@@ -469,7 +494,8 @@ fn defineBinding(g: *Generator, m: Bir.Inst.Index, check: Var) Error!Constraint 
 // The `let` SCC (§4.4, §6.2)
 // ---------------------------------------------------------------------------
 
-const Groups = struct { order: []Bir.Inst.Index, starts: []u32 };
+/// `order` is the bindings, `positions` their indices in the `let`.
+const Groups = struct { order: []Bir.Inst.Index, positions: []u32, starts: []u32 };
 
 /// A `let`'s bindings in minimal mutually recursive groups, dependencies
 /// first. An edge runs from a binding to the one that binds a local it
@@ -537,8 +563,7 @@ fn sccOfLet(g: *Generator, defs: []const Bir.Inst.Index) Error!Groups {
     const groups = try Scc.sccGroups(scratch, n, edges.items, edge_start);
     const order = try scratch.alloc(Bir.Inst.Index, n);
     for (groups.order, order) |i, *o| o.* = defs[i];
-    scratch.free(groups.order);
-    return .{ .order = order, .starts = groups.starts };
+    return .{ .order = order, .positions = groups.order, .starts = groups.starts };
 }
 
 /// Every local a pattern binds (relative indices).

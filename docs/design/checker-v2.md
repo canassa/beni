@@ -737,8 +737,16 @@ the scheme, not the rigid instance.*
 
 - **Every annotation has a scheme before anything uses it.**
   - A top-level annotation's scheme is built in P2 at rank `generalized`.
-  - A `let` annotation's scheme is built the same way when the `let` group's frame is pushed, before
-    any of its bodies is constrained.
+  - A `let` annotation's scheme is built the same way when the `let` is entered, before any body
+    of ANY of its groups is constrained. *Amended 2026-12-18 (#3027):* this read "when the `let`
+    group's frame is pushed". An annotated binding is never an edge target of the `let`'s SCC
+    (its scheme is its annotation, so nothing need wait for its body), so a group that names it
+    may come before its own group: a closure or a local function written above it. Built only
+    with its own group, the scheme was not there yet when that earlier body was generated, the
+    use read as `<error>`, and a wrong call — `w = λ⊤ → f "x"` above `f : Int → Int` — checked
+    and ran. Every scheme of a `let` is now read first, so a use instantiates it wherever in
+    the `let` it stands, and declaration order cannot change the verdict. Only the rigid reading
+    (the third bullet below) is still made in the binding's own group's frame.
   - No rigid of a scheme is ever unified.
 - **Every reference to an annotated binding instantiates its scheme**, by value or by dispatch. That
   includes a reference from its own body, from its own binding group, and from a nested or merged

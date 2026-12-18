@@ -1,0 +1,18 @@
+-- check/bad: the wrong call stands in a `case` arm of a block nested in a
+-- lambda, above a polymorphic local annotated below it, and the arm uses the
+-- result at the wrong type (checker-v2.md §6.6, amended 2026-12-18).
+pub go : ⊤ → Int
+go ⊤ =
+    w =
+        λk →
+            z =
+                case k of
+                    0 →
+                        one 1 + 1
+
+                    _ →
+                        0
+            z
+    one : a → List a
+    one a = [ a ]
+    w 0

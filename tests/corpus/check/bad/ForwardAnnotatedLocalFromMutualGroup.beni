@@ -1,0 +1,11 @@
+-- check/bad: two locals that call each other, the later one annotated;
+-- the earlier one's call of it passes a `String` (checker-v2.md §6.6,
+-- amended 2026-12-18). The annotated one is not an edge of the block's
+-- groups, so the earlier one's group came first and its call was never
+-- held to the annotation.
+pub go : ⊤ → Int
+go ⊤ =
+    w n = if n > 3 then n else f (String.fromInt n)
+    f : Int → Int
+    f a = if a > 5 then a + 1 else w (a + 10)
+    w 0
