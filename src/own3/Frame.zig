@@ -11860,11 +11860,11 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
         // At a park before any run or fork, no writer the call makes exists
         // yet (C 5): with the runs at times of their own, one that ran there
         // read at a later park what it wrote at this one, though it ran at
-        // neither (kernel §5.3, amended 2026-12-18).
-        const all_writers = f.writers.items.len;
-        if (!late and p.writers0 < all_writers) f.writers.items.len = p.writers0;
-        try f.runWritersFix(inst, args, followed, null);
-        f.writers.items.len = all_writers;
+        // neither (kernel §5.3, amended 2026-12-18). The run takes the
+        // writers made before the call as a bound (`upto`): the frame's
+        // list of writers is a store the walk holds, whose length never
+        // falls (kernel §8, §9; #3023).
+        try f.runWritersFix(inst, args, followed, null, if (late) std.math.maxInt(usize) else p.writers0);
         ran_writers = f.demands.items.len > d0 or f.uses.items.len > uses0;
         // The writers ran at the park: what they stored back is named at the
         // call's time, before the call's own writes (`pastPlays`, #3015).
@@ -13668,7 +13668,7 @@ fn runEnd(f: *Frame, inst: u32, r: Run, ops: []const Val, c: ?*const Contract) E
     // own, after the call's renewal and the time its plays reserved for it
     // (`afterPlays`), so what it stores back takes in the call's writes
     // (#3015's code review), and no two runs share one (#3020).
-    try f.runWritersFix(inst, ops, followed, first);
+    try f.runWritersFix(inst, ops, followed, first, std.math.maxInt(usize));
     return wrote;
 }
 
@@ -13726,7 +13726,7 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
     }
     const followed = try f.followedOps(ops.len, c);
     defer f.gpa.free(followed);
-    try f.runWritersFix(inst, ops, followed, null);
+    try f.runWritersFix(inst, ops, followed, null, std.math.maxInt(usize));
     try f.probeCells(inst, ops, followed);
 }
 
@@ -13746,8 +13746,13 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
 /// it is now. Before, each ran once, in the order they were made, and an
 /// older writer never ran on what a newer one moved into its cell (#2701).
 /// Each round is work (kernel §8): past the budget the walk gives up.
-fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool, first: ?[]const bool) Error!void {
-    const nw = f.writers.items.len;
+/// `upto`: only the first `upto` writers of the frame run (a park before
+/// the call made any of the later ones, `Play.writers0`); the list itself
+/// is never shortened, since it is a store whose length the safe build
+/// tests never to fall (`heldGrew`), and a writer a run registers is
+/// appended after the others (#3023).
+fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool, first: ?[]const bool, upto: usize) Error!void {
+    const nw = @min(f.writers.items.len, upto);
     if (nw == 0) return;
     // The state of every writer's cell when each writer last ran (null: it
     // runs whatever the cells hold). A run reads each cell its code
@@ -14553,7 +14558,7 @@ fn runWriter(f: *Frame, w: Writer, inst: u32, ops: []const Val, followed: []cons
 fn writersAtReturn(f: *Frame, point: u32, v: Val) Error!void {
     if (f.writers.items.len == 0) return;
     try f.flushShare();
-    try f.runWritersFix(point, &.{v}, &.{}, null);
+    try f.runWritersFix(point, &.{v}, &.{}, null, std.math.maxInt(usize));
     // A reader can still be reading after the frame ends, at any later
     // time: what it reads here is held by it from then on (kernel §13 item
     // 12, the reader amendment), and escapes where the walk ends
@@ -19741,7 +19746,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
                 const followed = try f.followedOps(args.len, lc);
                 defer f.gpa.free(followed);
                 const uses0 = f.uses.items.len;
-                try f.runWritersFix(site.inst, args, followed, null);
+                try f.runWritersFix(site.inst, args, followed, null, std.math.maxInt(usize));
                 try f.flushShare();
                 try f.readsWritten(uses0, ws.items, site.inst);
             }

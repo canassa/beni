@@ -1005,6 +1005,12 @@ and are never read as one chain; where the order is unknown, every order is judg
 - **A writer the call makes runs only after its fork** (§13 item 11, (C) 5): not at a park with no run
   or fork before it (`Play.writers0`). With one time for all, a run there was harmless; with a time of
   its own, its write was read by its own run at the later park, at which it did run.
+  *Amended 2026-12-18 (#3023):* the run at such a park takes the count of the writers made before
+  the call as a bound (`runWritersFix`'s `upto`). The first build hid the others by shortening the
+  frame's list of writers for the run and restoring it after: a store the walk holds, whose length
+  §9's safe build tests never to fall (`heldGrew`), so a large frame panicked in the safe build where
+  the fast one refused, the held bytes were short while it lasted, and an error inside left it short.
+  No step changes a store's length to change what a callee sees. `run/CellWritersBeforeCallPark`.
 - **The other operands of a call's write are judged at the call's time before its plays**
   (`DemandIn.others_at`), as #3015's amendment says; the writers that run at a played park now take
   later times, and the call's writes after them. And a closure the call forks whose every capture is a
