@@ -3016,6 +3016,19 @@ paths:
   answer it as it was in another held each cell once for each later write that made its name old
   (`r₂ = Maybe.withDefault (Maybe.map k (bump r₁ _)) r₁`, §6 rule 7, *A callee's arms*): the n-th
   line's value held about n²/2 atoms, and 120 lines took 4 s (`test-perf`).*
+  *Amended 2026-12-18 (#3024): the repeats of a callee's paths go path by path.* A renewal through a
+  callee's paths (§13 item 13, `renewHandleOf`) keeps the run of each path once (`uniqueThin`) before
+  it joins them (`tagPaths`). Where one path names a cell under an old name (a location the callee
+  writes and leaves in the cell, `oldNames`) and under a live name beside it (an arm that stores a part
+  of a holder of the same loan back as it is), the live name covers the old one and the path keeps it
+  alone: the location holds the cell at every time, the pessimistic side, as this rule says. The check
+  ran on the joined run, after each path's repeats had gone, found no old name, and a safe build
+  stopped where a release build went on and refused (`e0 = ( Ref.get c, 0 )`, `q1 = e0.0` and a local
+  recursive function that stores `List.push q1 7` in one arm and `e0.0` in the other; also with a
+  record's field, a `Maybe` or a `Result` read with `?`, and a cell the function made, blind round IW).
+  So **the check runs where the repeats go first: on each path's run before its own repeats go**, and
+  on the whole location for a name made old after the join (a played moment's `after`). No verdict
+  changes (`run/RenewPathsOldNameCovered` and its live twin).
 - **A run keeps few readings of a name** (*added 2026-12-12*, #2965; `fewReadings`, `ReadGroup`,
   `ReadClass`). Atoms that differ only in the roots they were read through (`via`, `via_path`,
   `via_e`, `via2`, `via2_e`) and in the times their names became old are **readings** of one name. In a
@@ -3946,7 +3959,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the index of a call map read the other way says what a scan of it says, for maps of at most 64 entries; and the map it is handed is the table's map of the index's key, its pair of layouts (`Loc.cover(sig, own)`, kept once and never changed), since the index is keyed by the pair alone (#2772) | `Frame.coverHits` | §6.2, §8 |
 | the scan of an answer's map, the other map read once, says what `answersAt` says, for layouts of at most 64 entries | `Frame.AnswersAt.check` | §8 |
 | a run that a read skips as old holds only old names, for runs of at most 64 atoms | `Frame.runReaches` | §5.1, §8 |
-| an entry that a write gave a new name (`.version`) keeps its old names beside it, with `dead` set: every atom of the storage of a push or an update is old, and a location a callee wrote and answers keeps at least one old name where it had any (code reader CR14's U1). The check counts no work | `Frame.checkOldNames`, where each such entry is made | §5.1, §13 item 12 (e) |
+| an entry that a write gave a new name (`.version`) keeps its old names beside it, with `dead` set: every atom of the storage of a push or an update is old, and a location a callee wrote and answers keeps at least one old name where it had any (code reader CR14's U1). The check counts no work | `Frame.checkOldNames`, where each such entry is made, before its repeats go: in a renewal through a callee's paths, on each path's run (§8, *A run keeps each name of a cell once*, amended 2026-12-18) | §5.1, §13 item 12 (e) |
 | the entries whose runs `rootReach` reads, listed once, are the ones a scan of every entry finds | `Frame.runEntries` | §8 |
 | the pre-pass's edges of each declaration are `Edges.declEdges`', each target at its first place, for a dispatch table of at most 4 096 terms | `own2/TopEdges.crossCheck` | §8 |
 | a location of a frame's result with no source holds no cell in the entry of the result value's own layout that holds its cells (the wide entry above it, `Loc.holes`): its emptiness comes from a rule, not from a reading that had no step for it; the check counts no work. A cell is what an atom stands for, as `finish` reads it (`atomSrcsIn`, `atomCells`), not the atom: a new name of no old cell (a `version` entry whose run is empty, a fold's accumulator that started empty and stayed so) holds none. *#2773: the check counted atoms, and a function that answered such a fold through a name of a generalised type panicked, on every leg and in the build users get on `browser-inline` (`run/FoldEmptyAccAnswered`, `browser/inline/FoldEmptyAccAnswered`)* | `Frame.checkEmpty`, in `finish` | §3.4 |

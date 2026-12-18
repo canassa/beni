@@ -11237,6 +11237,9 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                     // (`SrcState.visit`; kernel §6 rule 8, *A question in work
                     // is one part of the answer*; `run/RenewPathsAnswerLive`).
                     st.nseen = 0;
+                    // The old names this path marks, checked before its
+                    // repeats go (below).
+                    st.olds = false;
                     // A path that leaves here what an earlier one does: its
                     // atoms, copied, not expanded again (each expansion is
                     // work, kernel §8).
@@ -11277,10 +11280,20 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                         } else false else c.flags[c.off[j] + cr] & (flag_w | flag_s) != 0;
                         if (written) f.oldNames(ls, &st);
                     }
+                    // Each path's repeats go here, before the union's: an old
+                    // name that another name of its cell in the path covers
+                    // goes (`nameCovers`), and the one kept need not be old
+                    // (kernel §8, *A run keeps each name of a cell once*).
+                    // So the old names are checked path by path, before they
+                    // can go (#3024).
+                    f.checkOldNames(@intCast(ps), st.olds, false);
                     try f.uniqueThin(&f.atoms, ps);
                     try ranges.append(f.gpa, .{ ps, f.atoms.items.len });
                 }
                 try f.tagPaths(start, ranges.items, path_ctx);
+                // Checked path by path, above; a name `renew_after` makes
+                // old below is checked at the end.
+                st.olds = false;
                 // The claim and its answers are the union's.
                 if (cr == Loc.all) {
                     tested[k] = true;
