@@ -11435,6 +11435,13 @@ const Play = struct {
     /// writer the call makes runs at a park whose `pre` holds its fork
     /// (kernel §13 item 11, (C) 5), not at a park before any run or fork.
     writers0: usize = std.math.maxInt(usize),
+    /// The call's time before its plays (`call_at`). A name that a run of
+    /// this call's writers or readers at a played park, or a function the
+    /// call runs within it, made old is old from a later time
+    /// (`freshTime`); a name the cell held old before the call is old from
+    /// this time or an earlier one (`oldAsIn`; kernel §5.3, amended
+    /// 2026-12-18, #3022).
+    since: u32 = none,
 
     fn deinit(p: *Play, gpa: Allocator) void {
         p.cells.deinit(gpa);
@@ -11582,13 +11589,18 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
 }
 
 /// Value `pre` of tracked root `o`, as a version in which each name that
-/// `post` holds old (`Atom.dead`: a writer's store-back at a played park
-/// renamed it) is old from the earliest such time (kernel §5.3, amended
-/// 2026-12-18). `pre` is the cell on the way where that writer did not run:
-/// a write of the name at or before the store-back is the store's own, or
-/// one its read at that time saw (refused there); a write after it reaches
-/// the name in both values.
-fn oldAsIn(f: *Frame, o: u32, pre: Val, post: Val, inst: u32) Error!Val {
+/// `post` holds old from after `since` (`Atom.dead`: a store-back of a run
+/// of this call renamed it) is old from the earliest such time (kernel
+/// §5.3, amended 2026-12-18). `pre` is the cell on the way where that run
+/// did not happen: a write of the name at or before the store-back is the
+/// store's own, or one its read at that time saw (refused there); a write
+/// after it reaches the name in both values. Only that name is made old:
+/// the same reading of the same cell in the same arm (`sameName`). A name
+/// `post` holds old from `since` or before was made old before the call,
+/// on a way of its own: after an `if` or a `case`, the name old in one
+/// arm is live in the other, and nothing renamed the live one (#3022).
+fn oldAsIn(f: *Frame, o: u32, pre: Val, post: Val, since: u32, inst: u32) Error!Val {
+    if (safety) std.debug.assert(since != none);
     const place = f.roots.items[o].place;
     const n = f.m.loc.layouts.items[f.roots.items[o].layout].len;
     var olds: std.ArrayList(Atom) = .empty;
@@ -11596,7 +11608,7 @@ fn oldAsIn(f: *Frame, o: u32, pre: Val, post: Val, inst: u32) Error!Val {
     for (0..n) |k| {
         const s0 = f.atoms.items.len;
         _ = try f.leavesAs(post, place, @intCast(k), &f.atoms);
-        for (f.atoms.items[s0..]) |a| if (a.dead != none) try olds.append(f.gpa, a);
+        for (f.atoms.items[s0..]) |a| if (a.dead != none and a.dead > since) try olds.append(f.gpa, a);
         f.atoms.shrinkRetainingCapacity(s0);
     }
     // Each atom compared is work (kernel §8).
@@ -11611,7 +11623,7 @@ fn oldAsIn(f: *Frame, o: u32, pre: Val, post: Val, inst: u32) Error!Val {
         _ = f.charge(ent.len * olds.items.len);
         for (f.atoms.items[ent.start..][0..ent.len]) |*a| {
             if (a.dead != none) continue;
-            for (olds.items) |b| if (b.root == a.root and b.path == a.path and b.e == a.e and (a.dead == none or b.dead < a.dead)) {
+            for (olds.items) |b| if (sameName(a.*, b) and (a.dead == none or b.dead < a.dead)) {
                 a.dead = b.dead;
                 changed = true;
             };
@@ -11768,11 +11780,12 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
             // writer, at a later time (`freshTime`), read its own earlier
             // write in the unrenamed name (kernel §5.3, amended 2026-12-18).
             // So where nothing was written before the park (no `stale`, no
-            // `wrote`), each name the cell now holds old is old in the state
-            // from the same time (`oldAsIn`).
+            // `wrote`), each name that a run of this call made old (after
+            // `Play.since`) is old in the state from the same time, and only
+            // that name, in its own arm (`oldAsIn`, #3022).
             const st_cur = f.latestOf(t.o).?;
             const renamed_now = pc.now != pc.cur and f.roots.items[t.o].kind == .local and unwrittenAt(mo);
-            try states.append(f.gpa, .{ .o = t.o, .old = none, .cur = if (renamed_now) try f.oldAsIn(t.o, st_cur, pc.now, inst) else st_cur });
+            try states.append(f.gpa, .{ .o = t.o, .old = none, .cur = if (renamed_now) try f.oldAsIn(t.o, st_cur, pc.now, p.since, inst) else st_cur });
             // Each play's cell goes back to its value now until all are made.
             try f.setLatest(t.o, pc.cur);
             p.any = true;
@@ -11875,7 +11888,7 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
         // a store-back, that value holds the name as old from the same time
         // (`oldAsIn`): a later run reads the value before as the way where
         // that writer did not run, on which its write did not happen.
-        const pre = if (ran_writers) try f.oldAsIn(s.o, pc.cur, post, inst) else pc.cur;
+        const pre = if (ran_writers) try f.oldAsIn(s.o, pc.cur, post, p.since, inst) else pc.cur;
         pc.cur = try f.joinVal(f.roots.items[s.o].place, &.{ pre, post }, &.{});
         // The cell holds what the runs at the park left: a writer's renewal
         // names what it wrote anew, which the join's old names would not.
@@ -16078,6 +16091,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // The call's time, before its plays: the other operands of its writes
     // are judged at it (`DemandIn.others_at`).
     const call_at = f.timeOf(inst);
+    play.since = call_at;
     if (early_reads) for (0..c.arity) |j| try f.readBy(args[j], inst, c.layouts[j], c.flags[c.off[j]..c.off[j + 1]]);
     try f.playParks(&play, c, code, args, inst, callee, others, &site, false);
     for (0..c.arity) |j| {
@@ -19514,7 +19528,9 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
     var flowed = false;
     const ev0 = f.events.items.len;
     if (plays) {
-        var play: Play = .{};
+        // The time its plays take (`playParks`): a name made old later is
+        // one a run of this use made old (`Play.since`).
+        var play: Play = .{ .since = f.peekTime(site.inst) };
         defer play.deinit(f.gpa);
         // The operands by the contract's parameters (a write of parameter
         // `j` is compared with every other one), then the call's others.

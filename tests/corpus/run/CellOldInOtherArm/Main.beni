@@ -1,0 +1,160 @@
+-- After an `if` or a `case`, the cell holds the contents by one name live
+-- from the arm that pushes onto a copy and stores nothing back, and old
+-- from the arm that renews the cell (`Ref.update`, `Ref.modify`, a helper
+-- that renews it). A call that parks, forks a closure and parks again
+-- plays its later park: only a name that a run of this call made old is
+-- old in that park's state, and only that same name, in that same arm
+-- (ownership-v3-kernel.md §5.3, amended 2026-12-18; #3022). Each push
+-- here is onto a copy, so the program is accepted under v3 and prints what
+-- the copying program prints. Its live twin is CellOldInOtherArmLive.
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Record
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+g : Ref (List Int), (⊤ → Int) → Int
+g c a =
+    Task.yieldNow ⊤
+    fa = Task.spawn a
+    Task.yieldNow ⊤
+    Task.join fa
+
+
+onePark : Ref (List Int), (⊤ → Int) → Int
+onePark c a =
+    fa = Task.spawn a
+    Task.yieldNow ⊤
+    Task.join fa
+
+
+gr : Ref { xs : List Int, n : Int }, (⊤ → Int) → Int
+gr c a =
+    Task.yieldNow ⊤
+    fa = Task.spawn a
+    Task.yieldNow ⊤
+    Task.join fa
+
+
+upd : Ref (List Int) → ⊤
+upd c = Ref.update c λl → List.push l 3
+
+
+armOrder : List Int → String
+armOrder ys =
+    c = Ref.make [ 1, 2 ]
+    if List.length ys < 5 then
+        _ = List.push (List.copy (Ref.get c)) 5
+        ⊤
+    else
+        Ref.update c λl → List.push l 3
+    s = g c λ⊤ → 0
+    Io.sleep 1
+    "armOrder ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+modify : List Int → String
+modify ys =
+    c = Ref.make [ 1, 2 ]
+    if List.length ys < 5 then
+        _ = List.push (List.copy (Ref.get c)) 5
+        ⊤
+    else
+        _ = Ref.modify c λl → ( 0, List.push l 3 )
+        ⊤
+    s = g c λ⊤ → 0
+    Io.sleep 1
+    "modify ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+caseOf : List Int → String
+caseOf ys =
+    c = Ref.make [ 1, 2 ]
+    case List.head ys of
+        Just _ →
+            _ = List.push (List.copy (Ref.get c)) 5
+            ⊤
+
+        Nothing →
+            upd c
+    s = g c λ⊤ → 0
+    Io.sleep 1
+    "caseOf ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+otherWriter : List Int → String
+otherWriter ys =
+    c = Ref.make [ 1, 2 ]
+    d = Ref.make [ 0 ]
+    if List.length ys < 5 then
+        _ = List.push (List.copy (Ref.get c)) 5
+        ⊤
+    else
+        Ref.update c λl → List.push l 3
+    s = g c λ⊤ →
+        Ref.update d λl → List.push l 4
+        0
+    Io.sleep 1
+    "otherWriter ${String.fromInt s} ${ints (Ref.get c)} ${ints (Ref.get d)}"
+
+
+onePark1 : List Int → String
+onePark1 ys =
+    c = Ref.make [ 1, 2 ]
+    if List.length ys < 5 then
+        _ = List.push (List.copy (Ref.get c)) 5
+        ⊤
+    else
+        Ref.update c λl → List.push l 3
+    s = onePark c λ⊤ → 0
+    Io.sleep 1
+    "onePark ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+record : List Int → String
+record ys =
+    c = Ref.make { xs = [ 1, 2 ], n = 0 }
+    if List.length ys < 5 then
+        _ = List.push (List.copy (Ref.get c).xs) 5
+        ⊤
+    else
+        Ref.update c λo → { o | xs = List.push o.xs 3 }
+    s = gr c λ⊤ → 0
+    Io.sleep 1
+    "record ${String.fromInt s} ${ints (Ref.get c).xs}"
+
+
+recordSlot : List Int → String
+recordSlot ys =
+    c = Ref.make { xs = [ 1, 2 ], n = 0 }
+    if List.length ys < 5 then
+        o = Record.copy (Ref.get c)
+        _ = { o | n = 5 }
+        ⊤
+    else
+        Ref.update c λo → { o | n = 3 }
+    s = gr c λ⊤ → 0
+    Io.sleep 1
+    "recordSlot ${String.fromInt s} ${String.fromInt (Ref.get c).n}"
+
+
+main : Program
+main = Io.run λ⊤ →
+    ys = [ 1, 2, 3 ]
+    Node.printLines
+        [ armOrder ys
+        , modify ys
+        , caseOf ys
+        , otherWriter ys
+        , onePark1 ys
+        , record ys
+        , recordSlot ys
+        ]

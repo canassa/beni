@@ -980,6 +980,28 @@ and are never read as one chain; where the order is unknown, every order is judg
   old in the state from the same time, and so is each in the value joined after the plays (`oldAsIn`):
   that value is the way on which the writer did not run, and a write of the name at or before its
   store-back is the store's own or one its read saw.
+  *Amended 2026-12-18 (#3022): only a name this call's runs made old, and only that name.* The
+  bullet's "each name the cell now holds old" was broader than its argument, which is about one
+  name: a name that a store-back of a run of this call (a writer's or a reader's at an earlier
+  played park, or a function the call runs within it) made old, read in the value on the way where
+  that run did not happen. A name the cell held old before the call is no such name. After an `if`
+  or a `case`, the cell holds a name live from one arm and the same name old from the other arm,
+  where a renewal made it old (`Ref.update`, `Ref.modify`, a helper that renews); the two are two
+  names, one per arm's context (`sameName`, `Atom.ctx`). The kill and its read are in the other
+  arm, so no read of the first arm's way stands for it. `oldAsIn` took every name the state held
+  old and matched it by its cell alone (`root`, `path`, `e`), so it made the live name of the first
+  arm old from the other arm's time: the state of the call's later park became the cell's latest,
+  and a write in place in the first arm, with nothing stored back, was excused (`if … then _ =
+  List.push (Ref.get c) 5 else Ref.update c push`, then `g c (λ⊤ → 0)` where `g` parks, forks its
+  function, parks and joins: in place `1,2,5`, copying `1,2`, code reader CR51; also with
+  `Ref.modify`, a record's field or slot, a `case` with a renewing helper, a forked writer of
+  another cell, a callee with one park, and a page). So **a name is old in the state, and in the
+  value joined after the plays, only where a run of this call made it old: its `dead` is later than
+  the call's time before its plays (`Play.since`), which only the runs of the call at played parks
+  (each at a time of its own, `freshTime`) and the functions it runs within it can give; and only
+  the same name is made old, with the same reading and the same arm's context (`sameName`).** Both
+  uses of `oldAsIn` read it so: a later park's state, and the value joined after the plays.
+  `run/CellOldInOtherArm` and its live twin, `browser/inline/CellOldInOtherArm` and its live twin.
 - **A writer the call makes runs only after its fork** (§13 item 11, (C) 5): not at a park with no run
   or fork before it (`Play.writers0`). With one time for all, a run there was harmless; with a time of
   its own, its write was read by its own run at the later park, at which it did run.
