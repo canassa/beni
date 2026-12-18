@@ -10,3 +10,5 @@ loserFirst 20 1,2,11
 modify 8 1,2,11
 dict 2 1,11
 record 9 1,2,11
+parked 0 1,2,11
+threeWriters 9 1,2,12,11
