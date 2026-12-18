@@ -11972,8 +11972,27 @@ fn noteDraft(gpa: std.mem.Allocator, out: *std.ArrayList(u32), di: u32) Error!vo
 /// known code that can reach any function of the frame's own, so every one
 /// is named (the code review of #3014: a chain of ten local closures).
 fn everyDraft(f: *Frame, ask: OwnAsk, out: *std.ArrayList(u32)) Error!bool {
-    if (ask != .is) for (0..f.drafts.items.len) |di| try noteDraft(f.gpa, out, @intCast(di));
+    if (ask != .is) try f.noteDrafts(out, null);
     return true;
+}
+
+/// Each draft (`only` null), or each that is `lost`, appended to `out` once:
+/// in one pass over `out`, not one search of it per draft (#3021: a chain
+/// of the body's own lambdas over many function parameters named every
+/// draft at each park, quadratic each time).
+fn noteDrafts(f: *Frame, out: *std.ArrayList(u32), only_lost: ?void) Error!void {
+    const n = f.drafts.items.len;
+    if (n == 0) return;
+    var in = try std.DynamicBitSetUnmanaged.initEmpty(f.gpa, n);
+    defer in.deinit(f.gpa);
+    for (out.items) |di| if (di < n) in.set(di);
+    _ = f.charge(out.items.len + n);
+    for (f.drafts.items, 0..) |dr, di| {
+        if (only_lost != null and !dr.lost) continue;
+        if (in.isSet(di)) continue;
+        in.set(di);
+        try out.append(f.gpa, @intCast(di));
+    }
 }
 
 /// Each function of the frame's own that a run of `v` can run goes where no
@@ -11991,7 +12010,7 @@ fn loseRun(f: *Frame, v: Val) Error!void {
 /// Each function of the frame's own that went where no rule follows it
 /// (`lost`): unknown code can run it and answer what it answered.
 fn lostDrafts(f: *Frame, out: *std.ArrayList(u32)) Error!void {
-    for (f.drafts.items, 0..) |dr, di| if (dr.lost) try noteDraft(f.gpa, out, @intCast(di));
+    try f.noteDrafts(out, {});
 }
 
 /// The one answer to "is the function value `v` code of the frame's caller,
@@ -12975,6 +12994,18 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
         };
         if (std.mem.indexOfScalar(u32, gkinds.items[g].items, cd) == null) try gkinds.items[g].append(f.gpa, cd);
     }
+    // Each draft's latest park that names its answer as held (`ans_held`),
+    // once: a park's test is one step. Before, each park scanned every
+    // entry for each run kind of its `pre`, and a chain of the body's own
+    // lambdas that each run a function parameter made the walk quartic in
+    // their count (#3021).
+    const ans_last = try f.gpa.alloc(u32, f.drafts.items.len);
+    defer f.gpa.free(ans_last);
+    @memset(ans_last, none);
+    for (f.ans_held.items) |ah| if (ah[1] < ans_last.len and (ans_last[ah[1]] == none or ah[0] > ans_last[ah[1]])) {
+        ans_last[ah[1]] = ah[0];
+    };
+    _ = f.charge(f.ans_held.items.len);
     // Each draft's last read of its answer, once (`lastAnswerRead`).
     const last = try f.gpa.alloc(?LastRead, f.drafts.items.len);
     defer f.gpa.free(last);
@@ -13044,9 +13075,7 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
                 // An answer with no location holds nothing a write reaches.
                 const dr = f.drafts.items[di];
                 if (dr.arity >= dr.layouts.len or m.loc.layoutEntries(dr.layouts[dr.arity]).len == 0) continue;
-                const read = for (f.ans_held.items) |ah| {
-                    if (ah[1] == di and ah[0] >= evt.seq) break true;
-                } else blk: {
+                const read = if (ans_last[di] != none and ans_last[di] >= evt.seq) true else blk: {
                     if (last[di] == null) last[di] = try f.lastAnswerRead(di);
                     break :blk readAfter(last[di].?, evt);
                 };

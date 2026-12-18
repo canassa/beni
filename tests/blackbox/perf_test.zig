@@ -1258,6 +1258,35 @@ fn manyRuns(arena: std.mem.Allocator, n: usize) ![]const u8 {
     return out.items;
 }
 
+// A chain of the body's own lambdas, each running a function parameter and
+// writing in place what the lambda before it answered: `h_i = λ⊤ →
+// List.push (h_(i-1) ⊤) (List.length (k_i ⊤))`. Each park of a played
+// lambda named the answers it holds (`ans_held`), and the moments read them
+// with a scan of every entry for each run kind before each park: quartic in
+// n (blind round IL: 400 → 1.5 s, 800 → 21.6 s then the limit, ReleaseFast;
+// #3021). `check --ownership=v3`, n = 200.
+test "a chain of n of the body's own lambdas over n function parameters is near linear in n" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("L.beni", try lambdaChain(s.arena(), 200));
+    try s.w.write("L2.beni", try lambdaChain(s.arena(), 400));
+    try s.finish("a chain of lambdas over n function parameters", try s.ratioWith("L.beni", "L2.beni", 200, &.{ "--ownership=v3", "--ownership-everywhere" }));
+}
+
+/// `f k0 … k(n-1)`, `h0 = λ⊤ → k0 ⊤`, `h_i = λ⊤ → List.push (h_(i-1) ⊤)
+/// (List.length (k_i ⊤))`, answering `String.fromInt (List.length (h(n-1) ⊤))`.
+fn lambdaChain(arena: std.mem.Allocator, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import List\nimport String\n\n\nf : ");
+    for (0..n) |i| try out.appendSlice(arena, if (i == 0) "(⊤ → List Int)" else ", (⊤ → List Int)");
+    try out.appendSlice(arena, " → String\nf");
+    for (0..n) |i| try out.print(arena, " k{d}", .{i});
+    try out.appendSlice(arena, " =\n    h0 = λ⊤ → k0 ⊤\n");
+    for (1..n) |i| try out.print(arena, "    h{d} = λ⊤ → List.push (h{d} ⊤) (List.length (k{d} ⊤))\n", .{ i, i - 1, i });
+    try out.print(arena, "    String.fromInt (List.length (h{d} ⊤))\n", .{n - 1});
+    return out.items;
+}
+
 // The write-set pass over the first review's C1 (`write-sets.md` §3.1,
 // §6.1, §8.3 item 9): `n` lines `aᵢ = if … then aᵢ₋₁ else bᵢ₋₁` (and `bᵢ`
 // the other way round) in a helper `update` calls, each reading both of the
