@@ -1,0 +1,10 @@
+-- check/bad: a lambda above a local annotated BELOW it calls it with the
+-- wrong argument. The annotation's scheme is read when the block is
+-- entered, so the use is checked against it wherever it stands
+-- (checker-v2.md §6.6, amended 2026-12-18). It checked and printed `x1`.
+pub go : ⊤ → Int
+go ⊤ =
+    w = λ⊤ → f "x"
+    f : Int → Int
+    f a = a + 1
+    w ⊤

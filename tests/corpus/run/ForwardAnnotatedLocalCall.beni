@@ -1,0 +1,69 @@
+-- The well-typed twins of check/bad/ForwardAnnotatedLocalFrom*: a lambda, a
+-- local function, a mutually recursive pair, a `case` arm in a nested block
+-- and a record of functions, each above the local annotated below it that it
+-- calls, and a polymorphic one called at two types. Every use instantiates
+-- the annotation's scheme, read when the block is entered (checker-v2.md
+-- §6.6, amended 2026-12-18), so each checks and prints what it computes.
+import Node exposing (Program)
+import Ref exposing (Ref)
+
+
+lambda : ⊤ → Int
+lambda ⊤ =
+    w = λ⊤ → f 41
+    f : Int → Int
+    f a = a + 1
+    w ⊤
+
+
+localFunction : ⊤ → Int
+localFunction ⊤ =
+    g : Int → Int
+    g n = f (Ref.make [ n, n ])
+    f : Ref (List Int) → Int
+    f a = List.length (Ref.get a)
+    g 1
+
+
+mutual : ⊤ → Int
+mutual ⊤ =
+    w n = if n > 3 then n else f n
+    f : Int → Int
+    f a = if a > 5 then a + 1 else w (a + 10)
+    w 0
+
+
+nested : Int → Int
+nested k =
+    w =
+        λj →
+            z =
+                case j of
+                    0 →
+                        List.length (one 1) + List.length (one "s")
+
+                    _ →
+                        0
+            z
+    one : a → List a
+    one a = [ a ]
+    w k
+
+
+record : ⊤ → String
+record ⊤ =
+    r = { run = λ⊤ → show 7 }
+    show : Int → String
+    show n = "n=" ++ String.fromInt n
+    r.run ⊤
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt (lambda ⊤)
+        , String.fromInt (localFunction ⊤)
+        , String.fromInt (mutual ⊤)
+        , String.fromInt (nested 0)
+        , record ⊤
+        ]
