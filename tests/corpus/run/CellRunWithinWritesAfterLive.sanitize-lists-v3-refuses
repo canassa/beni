@@ -1,9 +1,9 @@
 # A function that a holder runs within a call (List.map, a fold, a user's once, through a partial, a closure the frame runs) runs the caller's k and then writes the cell's contents in place, and a closure run twice writes in place the list its first run stored and parked on beside a reader fiber: each call is refused (ownership-v3-kernel.md §13 item 11, amended 2026-12-17; #3008).
-73:5 list_still_used call
-81:5 list_still_used value
-81:5 list_still_used call
-89:5 list_still_used value
-89:5 list_still_used call
-97:5 list_still_used call
-113:5 list_still_used call
-121:9 list_still_used value
+73:5 list_may_be_shared call
+81:5 list_may_be_shared call
+81:5 writing_function_refused value
+89:5 list_may_be_shared call
+89:5 writing_function_refused value
+97:5 list_may_be_shared call
+113:5 list_may_be_shared call
+121:9 writing_function_refused value

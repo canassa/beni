@@ -102,6 +102,14 @@ pub peek : borrowed shallow Dict Int (List Int) → Int
 peek d = List.length (Maybe.withDefault (Dict.get d 1) [])
 ```
 
+The ownership checker v3 refuses a function that writes in place where it
+cannot judge each run of the function: for example, the function is handed
+to code that the checker does not follow, runs in another fiber, or runs
+again and reads what its last run wrote. The error is
+`writing_function_refused` (title FUNCTION THAT WRITES IN PLACE IS NOT SAFE
+HERE), in an application too. Call the function where it writes, hand it
+straight to the call that runs it, or change a copy before the write.
+
 
 ## Raise the ownership summary size
 

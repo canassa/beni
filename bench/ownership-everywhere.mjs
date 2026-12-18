@@ -166,6 +166,7 @@ const ownershipCodes = new Set([
   "record_still_used",
   "top_level_record_changed",
   "record_may_be_shared",
+  "writing_function_refused",
 ]);
 let next = 0;
 

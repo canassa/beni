@@ -1,2 +1,2 @@
 # The page form of a callee that stores a list in a cell, parks, renews the cell and writes the list in place, where the caller does not follow the cell and a fiber a maker answered beside it read it at the park: the call is refused (ownership-v3-kernel.md §13 item 12, amended 2026-12-14; #2996).
-43:9 list_still_used value
+43:9 writing_function_refused value
