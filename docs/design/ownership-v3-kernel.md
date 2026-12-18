@@ -5194,6 +5194,69 @@ contents of a cell are locations, and that a call can change what a location of 
     and where they are joined (`normalMoments`): a body of 220 cell and 220 function parameters, each
     run, parked and stored, took 11 s of a safe build to reach the budget (blind round IJ).
 
+    *Amended 2026-12-17 (#3015): a store-back inside the call is before the call's own writes.* A
+    write in place stored back keeps one array: the new name the store gives (a version whose run
+    holds the old name, `dead` at the store's time) is the old array with every write made up to
+    that time. So a write of the old name **at or before** the store's time is one the new name
+    holds as written, and a later read of the new name is no read of a stale value (`isOld`); a
+    write of the old name **after** the store's time is a write of the array the new name holds,
+    and a later read of the new name reads it (§5 test 4). The rule is one of program order: the
+    death of a name must be earlier than every write that comes after the store in the program.
+    (F) 4 made a play take no time of its own, so a writer's run at a played park, and a function
+    a run played, that wrote the cell's contents in place and stored them back, killed the old name
+    at the call's own time, and (C) 8's writes of the call, which come after every play, were judged
+    at that same time: the callee's write of the contents it read at the park (`W π1`, an `after`
+    source, resolved to the cell as the play's state named it) was read as a write that the
+    writer's store had already taken in, and the caller's later read of the stored value was judged
+    against nothing. In place the callee pushed onto the array the writer had stored; copying, it
+    pushed onto a copy (`g c = List.length (List.push (Ref.get c) 4)` beside a writer fiber `Ref.update
+    ce λl → List.push l 3`: `1 0,4,3` in place, `1 0,3` copying; blind round IH and its 19 variants).
+
+    Now, wherever a call played a moment (a park on a cell the frame follows, or one where the
+    frame's writers and readers ran: `Play.any`; a run: `Play.cells`), its own writes (and (C) 8's
+    `after` writes) are judged for old names at a time one past the call's (`afterPlays`,
+    `Demand.old_at`), its renewal and its answer name what they hold at that time (`holdTime`; an answer names a
+    written value it hands back anew, `oldNames`), which no other
+    record takes (the clock skips it, `Frame.reserved`). A store-back of the plays, at the call's
+    time, is then before the writes, and the later read of its new name reaches the callee's write
+    of the old one; the call's renewal, at the later time, still takes in what the callee wrote
+    before it stored. Every other judgment keeps the call's time: the reads after a write (`u.at >
+    d.at`, so the call's own reads of its arguments are no later reads of what a play wrote), and the
+    frame's own moments, which order the writes inside the call by the plays' marks ((C) 2, 7). A
+    first build moved the call's writes, reads and marks all to the later time: it refused a safe
+    callback of `Maybe.andThen` that writes its argument (the call's read of the argument came after
+    the run's write) and a wrapper whose callee writes before running `k` (its write became an
+    `after` of the wrapper's `run k`); both are accepted again. A wrapper's own moment now names the
+    renewal of its callee at the later time, so a wrapper `h c = (g c; Io.sleep 0; List.length
+    (Ref.get c))` of `g c = (Ref.update c push; Io.sleep 0)` publishes `g`'s park as `g` does, with
+    no stale hold, and beside a reader fiber it is accepted where it was refused (the fix's code
+    review: 32 such programs, each the same in place and copying). Three judgments keep the call's
+    time, from the code review of the final form: the others test of a write (`demand`: an
+    operand that holds the contents by a name a play renamed is a closure over the handle, which it
+    reads where it runs, and a loan keeps its own name, so the later time only refused a writer
+    forked by the callee and a closure over the handle, `disjoint`); the capture writes of a known
+    function run within a call (`captureCells`: its own renewal stores back what it wrote, so a
+    store-back of its plays takes in nothing it wrote after; the later time refused a closure that
+    `List.map` or `Maybe.map` runs, which updates one cell and reads another, beside a writer
+    fiber); and a writer the call made, which runs after the call (`runEnd`) at the time of the
+    call's renewal, so that what it stores back takes in the call's writes (before, it ran at the
+    call's time, before the renewal named at the later one, and a callee that forks the caller's
+    writer and then updates the cell was refused).
+
+    A name the plays give keeps every old name in its run (`version`), so no rename in this class
+    loses a write; only the times were wrong. The class, by where a value written in place is stored
+    back and renamed: a writer's run at a played park and at the call's own switch point
+    (`runWriter` through `renewHandle`; at the switch point the callee has read nothing yet, so it
+    holds no old name), a function a run played (`playRunBegin`, `playRunEnd`), a known function
+    run within a call (`captureCells`), the frame's own `Ref.update` and `Ref.modify` (a call of
+    their own, at their own time, after every earlier write), a store a closure a holder runs makes
+    (a call of the holder: its own time), a `Dict`, record or `Set` contents stored back (the same
+    versions), and `renameContents` at a switch point (a rename that kills no name: `dead` stays).
+    **A writer that can no longer run** (joined before the call, or cancelled) stays registered: the
+    frame does not follow a fiber's end, so it runs at every later switch point, which only adds
+    reads and writes to judge (the pessimistic side). It was the rename at the call's time, not the
+    run, that hid the write.
+
 12. **A cell two fibers hold: the loan rule** (the owner's decision on #981: a loan may not stay alive
     across a suspension point or escape; `Ref.update` and `Ref.modify` edit in place when no loan of the
     cell is alive; #2581). A function that writes the contents of a cell the frame made, and goes where
