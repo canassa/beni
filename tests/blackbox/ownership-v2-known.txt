@@ -19038,7 +19038,3 @@ tests/corpus/run/CellWritersBeforeCallPark Main 79:11 #0 :: Main.step c◆ :: ab
 tests/corpus/run/CellWritersBeforeCallPark Main 79:11 #0 :: Main.step d◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
 tests/corpus/run/CellWritersBeforeCallPark Main 79:11 #0 :: Main.step d◆.xs :: absent :: rejected  v1 checks no cell operation; v2 refuses the edit of a cell's contents, §2.13.7's rules
 tests/corpus/run/CellWritersBeforeCallPark Main 79:11 #0 :: Main.step <lambda> :: absent :: rejected  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
-tests/corpus/browser/inline/CellOldInOtherArmLive Main 43:27 #0 :: List.push l :: rejected :: accepted  v1 refuses the push in a cell callback; v2 accepts it there and judges the edit at the call, against the live loans (§2.13.7, #1729)
-tests/corpus/browser/inline/CellOldInOtherArmLive Main 37:9 #0 :: Ref.make <literal> :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
-tests/corpus/browser/inline/CellOldInOtherArmLive Main 43:9 #0 :: Ref.update c◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
-tests/corpus/browser/inline/CellOldInOtherArmLive Main 43:9 #1 :: Ref.update c◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
