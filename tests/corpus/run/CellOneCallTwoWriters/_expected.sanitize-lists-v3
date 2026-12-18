@@ -1,0 +1,12 @@
+One call makes two writer fibers of one cell, a race, a helper that spawns both (joined or not), two nested helpers, a method, a lambda applied at once or a callee that spawns the caller's two closures: one pushes onto a copy of the contents and the other renews the cell, over a list, a `Dict` and a record. The program is accepted under v3 and prints what the copying program prints (ownership-v3-kernel.md §5.3, amended 2026-12-18; #3020). Its live twin is CellOneCallTwoWritersLive.
+race 9 1,2
+joined 9 1,2,11
+noJoin 0 1,2,11
+nested 0 1,2,11
+method 9 1,2,11
+applied 9 1,2,11
+callee 12 1,2,11
+loserFirst 20 1,2,11
+modify 8 1,2,11
+dict 2 1,11
+record 9 1,2,11

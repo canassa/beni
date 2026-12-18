@@ -5218,6 +5218,9 @@ const DemandIn = struct {
     point: u32,
     /// `Demand.old_at`.
     old_at: u32 = none,
+    /// The time the other operands are judged at (`none`: the write's): a
+    /// call's time before its plays, whose writers run at later times.
+    others_at: u32 = none,
     op: Op = .call,
     kind: Facts.DemandKind = .writer,
     callee_inst: u32 = none,
@@ -5967,7 +5970,10 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         // The operands are judged at the call's time: one that holds the
         // contents by a name a play renamed holds the handle, which it reads
         // where it runs; a loan keeps its own name (#3015's code review).
-        f.judge_at = d.at;
+        // It is the time before the plays (`others_at`): the writers that
+        // run at a played park take later times of their own (kernel §5.3,
+        // amended 2026-12-18), and the call's writes after them.
+        f.judge_at = if (in.others_at != none) in.others_at else d.at;
         const targets = in.reach orelse f.atoms.items[w..][0..wn];
         try f.markWrite(targets);
         defer f.apart.marked = false;
@@ -11425,6 +11431,10 @@ const Play = struct {
     /// A park was played on a cell the frame follows, or the frame's writers
     /// and readers ran at a played park (of a handle or of none).
     any: bool = false,
+    /// The writers made before the call (`std.math.maxInt`: every one): a
+    /// writer the call makes runs at a park whose `pre` holds its fork
+    /// (kernel §13 item 11, (C) 5), not at a park before any run or fork.
+    writers0: usize = std.math.maxInt(usize),
 
     fn deinit(p: *Play, gpa: Allocator) void {
         p.cells.deinit(gpa);
@@ -11571,6 +11581,57 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
     try f.flushShare();
 }
 
+/// Value `pre` of tracked root `o`, as a version in which each name that
+/// `post` holds old (`Atom.dead`: a writer's store-back at a played park
+/// renamed it) is old from the earliest such time (kernel §5.3, amended
+/// 2026-12-18). `pre` is the cell on the way where that writer did not run:
+/// a write of the name at or before the store-back is the store's own, or
+/// one its read at that time saw (refused there); a write after it reaches
+/// the name in both values.
+fn oldAsIn(f: *Frame, o: u32, pre: Val, post: Val, inst: u32) Error!Val {
+    const place = f.roots.items[o].place;
+    const n = f.m.loc.layouts.items[f.roots.items[o].layout].len;
+    var olds: std.ArrayList(Atom) = .empty;
+    defer olds.deinit(f.gpa);
+    for (0..n) |k| {
+        const s0 = f.atoms.items.len;
+        _ = try f.leavesAs(post, place, @intCast(k), &f.atoms);
+        for (f.atoms.items[s0..]) |a| if (a.dead != none) try olds.append(f.gpa, a);
+        f.atoms.shrinkRetainingCapacity(s0);
+    }
+    // Each atom compared is work (kernel §8).
+    _ = f.charge(olds.items.len);
+    if (olds.items.len == 0) return pre;
+    const saved = f.roots.items[o].latest;
+    const v = try f.versionOf(o, pre, inst);
+    const ent0 = f.roots.items[v].ent;
+    var changed = false;
+    for (0..n) |k| {
+        const ent = f.rents.items[ent0 + k];
+        _ = f.charge(ent.len * olds.items.len);
+        for (f.atoms.items[ent.start..][0..ent.len]) |*a| {
+            if (a.dead != none) continue;
+            for (olds.items) |b| if (b.root == a.root and b.path == a.path and b.e == a.e and (a.dead == none or b.dead < a.dead)) {
+                a.dead = b.dead;
+                changed = true;
+            };
+        }
+    }
+    if (!changed) return pre;
+    try f.finishVersion(o, v);
+    const out = f.latestOf(o).?;
+    f.roots.items[o].latest = saved;
+    return out;
+}
+
+/// Whether park moment `mo` names no write before it: no `wrote`
+/// location and no `stale` source.
+fn unwrittenAt(mo: CMod.Moment) bool {
+    if (mo.wrote.len != 0) return false;
+    for (mo.held) |x| if (x.stale) return false;
+    return true;
+}
+
 /// The writes a play makes before its moment (kernel §13 item 11, (C) 2):
 /// per argument and entry of its signature, the atoms written.
 const WriteSet = struct {
@@ -11594,7 +11655,7 @@ const WriteSet = struct {
 /// The writes of `ws` at the time now, each judged as the call's write of
 /// that argument's entry is (kernel §13 item 11, (C) 2): the other operands
 /// are the call's others.
-fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, callee: u32, others: []const Other, old_at: u32) Error!void {
+fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, callee: u32, others: []const Other, old_at: u32, others_at: u32) Error!void {
     for (ws.groups.items) |g| {
         const w: u32 = @intCast(f.atoms.items.len);
         try f.atoms.appendSlice(f.gpa, ws.atoms.items[g[2]..][0..g[3]]);
@@ -11611,6 +11672,7 @@ fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, call
             .kind = .callsite,
             .play = true,
             .old_at = old_at,
+            .others_at = others_at,
         });
     }
 }
@@ -11693,14 +11755,24 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
         if (paramOfLoc(c, mo.h)) |jh| if (jh >= args.len or args[jh] == v_none) continue;
         if (try f.playTarget(c, args, mo.h)) |t| {
             const pc = try f.playCell(p, t.o);
-            // The state reads the cell's own at its value now.
+            // The state reads the cell's own at its value now (`playState`).
             try f.setLatest(t.o, pc.cur);
             const rn0: u32 = @intCast(renamed.items.len);
             const pl0: u32 = @intCast(plain.items.len);
             try f.playState(&base, c, mo, t, casts, inst, &stale, &after, &p.after_ws, &renamed, &plain);
             try ranges.append(f.gpa, .{ rn0, @intCast(renamed.items.len), pl0, @intCast(plain.items.len) });
             try f.noteRenamed(t.o, renamed.items[rn0..], plain.items[pl0..], inst);
-            try states.append(f.gpa, .{ .o = t.o, .old = none, .cur = f.latestOf(t.o).? });
+            // The state names each cell as the callee saw it (`keep_names`).
+            // Where a writer's run at an earlier park of this call renamed a
+            // name of it by a store-back (`pc.now`), a later run of that
+            // writer, at a later time (`freshTime`), read its own earlier
+            // write in the unrenamed name (kernel §5.3, amended 2026-12-18).
+            // So where nothing was written before the park (no `stale`, no
+            // `wrote`), each name the cell now holds old is old in the state
+            // from the same time (`oldAsIn`).
+            const st_cur = f.latestOf(t.o).?;
+            const renamed_now = pc.now != pc.cur and f.roots.items[t.o].kind == .local and unwrittenAt(mo);
+            try states.append(f.gpa, .{ .o = t.o, .old = none, .cur = if (renamed_now) try f.oldAsIn(t.o, st_cur, pc.now, inst) else st_cur });
             // Each play's cell goes back to its value now until all are made.
             try f.setLatest(t.o, pc.cur);
             p.any = true;
@@ -11755,6 +11827,7 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
     try f.notePlayMark(stale.atoms.items, .before, inst);
     try f.notePlayMark(wrote.atoms.items, .before, inst);
     // The park, after those writes.
+    var ran_writers = false;
     const at = f.timeOf(inst);
     for (states.items) |s| try f.setLatest(s.o, s.cur);
     // A park of the frame's own, its caller judges it (C 7).
@@ -11771,7 +11844,15 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
         defer f.gpa.free(followed);
         const uses0 = f.uses.items.len;
         const d0 = f.demands.items.len;
+        // At a park before any run or fork, no writer the call makes exists
+        // yet (C 5): with the runs at times of their own, one that ran there
+        // read at a later park what it wrote at this one, though it ran at
+        // neither (kernel §5.3, amended 2026-12-18).
+        const all_writers = f.writers.items.len;
+        if (!late and p.writers0 < all_writers) f.writers.items.len = p.writers0;
         try f.runWritersFix(inst, args, followed, null);
+        f.writers.items.len = all_writers;
+        ran_writers = f.demands.items.len > d0 or f.uses.items.len > uses0;
         // The writers ran at the park: what they stored back is named at the
         // call's time, before the call's own writes (`pastPlays`, #3015).
         p.any = true;
@@ -11790,7 +11871,12 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
     for (states.items) |s| {
         const pc = try f.playCell(p, s.o);
         const post = f.latestOf(s.o) orelse try f.rootVal(s.o);
-        pc.cur = try f.joinVal(f.roots.items[s.o].place, &.{ pc.cur, post }, &.{});
+        // Where a writer's run here renamed a name of the value before it by
+        // a store-back, that value holds the name as old from the same time
+        // (`oldAsIn`): a later run reads the value before as the way where
+        // that writer did not run, on which its write did not happen.
+        const pre = if (ran_writers) try f.oldAsIn(s.o, pc.cur, post, inst) else pc.cur;
+        pc.cur = try f.joinVal(f.roots.items[s.o].place, &.{ pre, post }, &.{});
         // The cell holds what the runs at the park left: a writer's renewal
         // names what it wrote anew, which the join's old names would not.
         pc.now = post;
@@ -13565,12 +13651,10 @@ fn runEnd(f: *Frame, inst: u32, r: Run, ops: []const Val, c: ?*const Contract) E
     const first = try f.gpa.alloc(bool, f.writers.items.len);
     defer f.gpa.free(first);
     for (first, 0..) |*x, i| x.* = i >= r.writers;
-    // A writer the call made runs after the call: at the time of its
-    // renewal where its plays reserved one (`afterPlays`), so what it stores
-    // back takes in the call's writes (#3015's code review).
-    const after = if (f.reserved != none and f.reserved > f.clock) f.reserved else none;
-    f.holdTime(after);
-    defer f.releaseTime(after);
+    // A writer the call made runs after the call: each run at a time of its
+    // own, after the call's renewal and the time its plays reserved for it
+    // (`afterPlays`), so what it stores back takes in the call's writes
+    // (#3015's code review), and no two runs share one (#3020).
     try f.runWritersFix(inst, ops, followed, first);
     return wrote;
 }
@@ -13594,7 +13678,10 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
     // can hold one of its caller's.
     if (!f.cells_any) return f.noteEvent(.park, none, 0, f.peekTime(inst));
     try f.flushShare();
-    try f.noteEvent(.park, none, 0, f.peekTime(inst));
+    // Where writers run here, the park takes the switch point's time and
+    // each run a later one (`freshTime`): a write of a run at the park's
+    // own time is neither before it nor after it for the frame's moments.
+    try f.noteEvent(.park, none, 0, if (f.writers.items.len != 0) f.timeOf(inst) else f.peekTime(inst));
     // A call in a hole of markup can run where the markup renders, after
     // what the walk sees next (kernel §6.12): every holder of a cell there
     // is marked, and no writer of the frame's cells runs in another fiber.
@@ -13672,7 +13759,7 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
         snaps.deinit(f.gpa);
     }
     const State = struct {
-        fn of(fr: *Frame, rs: []const u32, ss: *std.ArrayList([]const []const Atom)) Error!u32 {
+        fn of(fr: *Frame, rs: []const u32, ss: *std.ArrayList([]const []const Atom), since: u32) Error!u32 {
             const xs = try fr.gpa.alloc([]const Atom, rs.len);
             var made: usize = 0;
             errdefer {
@@ -13680,7 +13767,7 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
                 fr.gpa.free(xs);
             }
             for (xs, rs) |*x, o| {
-                x.* = try fr.cellAtoms(o);
+                x.* = try fr.cellAtoms(o, since);
                 made += 1;
             }
             for (ss.items, 0..) |s, id| if (eql(s, xs)) {
@@ -13696,12 +13783,15 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
             return true;
         }
     };
+    // The times the runs below take (`freshTime`): a name one of them made
+    // old is old in the state, at no time of its own (`cellAtoms`).
+    const since = f.clock;
     // The state now: null until a run changes nothing more.
     var cur: ?u32 = null;
     const seen = try f.gpa.alloc(?u32, nw);
     defer f.gpa.free(seen);
     for (seen, 0..) |*s, i| s.* = if (first) |fs| (if (fs[i]) null else blk: {
-        if (cur == null) cur = try State.of(f, roots.items, &snaps);
+        if (cur == null) cur = try State.of(f, roots.items, &snaps, since);
         break :blk cur;
     }) else null;
     while (true) {
@@ -13711,13 +13801,23 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
             const w = f.writers.items[i];
             // What it runs on: where its own run renewed the cell, it runs
             // again on the version it made, a step of its renewal a round.
-            if (cur == null) cur = try State.of(f, roots.items, &snaps);
+            if (cur == null) cur = try State.of(f, roots.items, &snaps, since);
             const now = cur.?;
             if (seen[i] == now) continue;
             seen[i] = now;
             // A reader that read this value at an earlier point, where no
             // write or probe came after it, reads nothing new here.
-            if (w.reader and try f.readerSame(i, w, inst)) continue;
+            if (w.reader and try f.readerSame(i, w)) continue;
+            // Each run at a time of its own (kernel §5.3, *Two events of
+            // unknown order never share a time*, 2026-12-18): the runs of
+            // two writers can come in either order, and the fixed point
+            // plays each order, one run after the other. At one time, the
+            // store-back of one took in the other's write of the old
+            // contents as its own (`isOld`), and its read of them was no
+            // later read of that write (#3020).
+            const hold = f.time_hold;
+            f.time_hold = f.freshTime();
+            defer f.time_hold = hold;
             try f.runWriter(w, inst, ops, followed);
             try f.flushShare();
             cur = null;
@@ -13739,7 +13839,7 @@ fn runWritersFix(f: *Frame, inst: u32, ops: []const Val, followed: []const bool,
 /// each probe before this point and in that context is before that read
 /// too, and the two read the same cells. Otherwise it runs, and its run is
 /// kept here.
-fn readerSame(f: *Frame, i: usize, w: Writer, inst: u32) Error!bool {
+fn readerSame(f: *Frame, i: usize, w: Writer) Error!bool {
     while (f.reader_runs.items.len <= i) try f.reader_runs.append(f.gpa, .{});
     const code = f.codes.items[w.code];
     const raw = f.lists.items[code.caps + w.k];
@@ -13765,10 +13865,27 @@ fn readerSame(f: *Frame, i: usize, w: Writer, inst: u32) Error!bool {
             } else root = none;
         };
     }
-    const at = f.peekTime(inst);
+    // The time its run takes (`freshTime`).
+    const at = if (f.clock + 1 == f.reserved) f.clock + 2 else f.clock + 1;
     if (root != none and last.root == root and last.path == path and last.ctx == f.cur_ctx and last.at != none and !f.judgedSince(last.at, at)) return true;
     last.* = if (root == none) .{} else .{ .root = root, .path = path, .ctx = f.cur_ctx, .at = at };
     return false;
+}
+
+/// A time of its own for one run of a writer or a reader (kernel §5.3,
+/// amended 2026-12-18): later than every record before it, and every
+/// record after it is later still, at any instruction. So two runs whose
+/// order the walk does not know never share a time, nor does a run and the
+/// code after the switch point it ran at. It skips `reserved`. Under a
+/// hold (`holdTime`), the runs would take a time before the hold's, so
+/// safe builds assert there is none.
+fn freshTime(f: *Frame) u32 {
+    std.debug.assert(f.time_hold == none);
+    f.clock += 1;
+    if (f.clock == f.reserved) f.clock += 1;
+    // The next record ticks, whatever its instruction.
+    f.clock_inst = none;
+    return f.clock;
 }
 
 /// The time `timeOf(inst)` would answer, without moving the clock.
@@ -13803,7 +13920,7 @@ fn judgedSince(f: *const Frame, from: u32, to: u32) bool {
 /// The atoms of the latest version of root `o` at each of its locations,
 /// keyed by the location, sorted and once each: what `runWritersFix`
 /// compares.
-fn cellAtoms(f: *Frame, o: u32) Error![]Atom {
+fn cellAtoms(f: *Frame, o: u32, since: u32) Error![]Atom {
     const v = f.latestOf(o) orelse try f.rootVal(o);
     const r = f.roots.items[o];
     const n = f.m.loc.layouts.items[r.layout].len;
@@ -13828,6 +13945,12 @@ fn cellAtoms(f: *Frame, o: u32) Error![]Atom {
             a.via_e = none;
             a.via2 = none;
             a.via2_e = none;
+            // A name a run of this fixed point made old is old at the
+            // fixed point, not at that run: each run takes a time of its
+            // own (`freshTime`), so a time would make every round a new
+            // state.
+            if (a.dead != none and a.dead > since) a.dead = since + 1;
+            if (a.ren != none and a.ren > since) a.ren = since + 1;
         }
     }
     const xs = f.atoms.items[start..];
@@ -15862,6 +15985,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     const worded = code.decl[0] != none and m.isWorded(code.decl);
     const others = try f.gpa.alloc(Other, c.arity);
     for (others, 0..) |*o, j| o.* = .{ .v = args[j], .sig = c.layouts[j], .flags = c.flags[c.off[j]..c.off[j + 1]] };
+    // The writers made before the call: one the call makes runs at a park
+    // only after its fork (`Play.writers0`).
+    const writers0 = f.writers.items.len;
     // What the callee lets escape, and the functions it is handed (each
     // flows to the contract of its parameter), before what it writes: a
     // write is judged against every escape of the call, including the one a
@@ -15906,6 +16032,30 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             try f.noteEscape(start, inst);
         };
     }
+    // A closure the call forks whose every capture is a writer the call
+    // made (`registerWriter`) and which keeps none of them reads the cell
+    // where it runs, not where it is handed: at a park after its fork, or
+    // after the call, each run at a time of its own and judged there
+    // (`runWriter`), as a writer's run judges such an operand (kernel §13
+    // item 12, *A run of a writer*; §5.3, amended 2026-12-18). It is no
+    // other operand of the call's writes. Before, it was one, and only a
+    // run of it at a park before its fork, which renamed the contents at
+    // the call's own time, made a callee that writes the cell in place
+    // and stores it back, then forks such a writer, pass.
+    for (args, 0..) |a, j| {
+        if (a == v_none or f.nodes.items[a].tag != .closure) continue;
+        const lcode = f.codes.items[f.nodes.items[a].a];
+        if (lcode.ncaps == 0) continue;
+        const forked = for (0..lcode.ncaps) |k| {
+            if (keepsCapture(lcode, k)) break false;
+            const made = for (f.writers.items[@min(writers0, f.writers.items.len)..]) |w| {
+                const wc = f.codes.items[w.code];
+                if (wc.inst == lcode.inst and wc.caps == lcode.caps and w.k == k) break true;
+            } else false;
+            if (!made) break false;
+        } else true;
+        if (forked) others[j].v = v_none;
+    }
     const site: Site = .{ .inst = inst, .callee = callee, .arg_insts = arg_insts, .others = others };
     // A function the call runs within it reads a cell the call renews, through
     // its own capture, at every version the call can show it: until the
@@ -15916,7 +16066,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // the parks before any run, each function the call runs within it
     // flowed on the cells as the run moment holds them, then the parks after.
     const parked0 = f.parked_runs.items.len;
-    var play: Play = .{};
+    var play: Play = .{ .writers0 = writers0 };
     defer play.deinit(f.gpa);
     var after_cells: std.ArrayList(DuringCell) = .empty;
     defer after_cells.deinit(f.gpa);
@@ -15925,6 +16075,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // before the plays: a play's write is judged against reads after it,
     // and the callee judged its own (kernel §13 item 11, (C) 2).
     const early_reads = c.moments.len != 0 and f.markup_reads == null;
+    // The call's time, before its plays: the other operands of its writes
+    // are judged at it (`DemandIn.others_at`).
+    const call_at = f.timeOf(inst);
     if (early_reads) for (0..c.arity) |j| try f.readBy(args[j], inst, c.layouts[j], c.flags[c.off[j]..c.off[j + 1]]);
     try f.playParks(&play, c, code, args, inst, callee, others, &site, false);
     for (0..c.arity) |j| {
@@ -16038,6 +16191,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 .kind = if (code.decl[0] != none and m.isWorded(code.decl)) .writer else .callsite,
                 .paths = on,
                 .old_at = old_at,
+                .others_at = call_at,
             });
         };
     }
@@ -16047,7 +16201,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // §13 item 11, (C) 7, 8).
     // They are writes of the call too: a value a function the call ran, or
     // a fiber at its park, kept is written there.
-    if (play.ran) try f.playWrite(&play.after_ws, c, inst, callee, others, old_at);
+    if (play.ran) try f.playWrite(&play.after_ws, c, inst, callee, others, old_at, call_at);
     if (play.after.items.len != 0) {
         const start: u32 = @intCast(f.play_after.items.len);
         try f.play_after.appendSlice(f.gpa, play.after.items);

@@ -941,6 +941,73 @@ keeps the old contents for the way with no run and the return point reads them (
 List.foldl … λ_ _ → Ref.update r …` in `run/CellFixedPointRunsLive`). That is a precision cost: the
 write and the old contents are on two ways that exclude each other (#2873).
 
+**Two events of unknown order never share a time** (*amended 2026-12-18, #3020*; `Frame.freshTime`).
+A tie of the clock is read as one chain of program order. Three judgments read it so: a write of an
+old name at or before the time a store gave the new name is one the new name holds as written
+(`isOld`, §5.1; `staleAt`'s `named`); a read at the time of a write is no later read of it (§5 test
+4, `u.at > d.at`); and a write at the time of a park is neither before it nor after it (§13 item 11,
+(B)). Each is true of the records of one operation, and false of two events whose order the walk does
+not know. So the rule: **two events whose relative order the walk does not know never share a time,
+and are never read as one chain; where the order is unknown, every order is judged.**
+- **A run of a writer or a reader** (§13 item 12) takes a time of its own at each switch point, each
+  return point, each played park and after the call that made it (`runWritersFix`, `freshTime`): later
+  than every record before it, and every record after it is later again, at any instruction. Two runs
+  at one point can come in either order, and the fixed point of item 12 (b) runs each again after
+  every run that changed a cell, so each order is walked one run after the other: where `A` writes the
+  contents in place and stores nothing back and `B` renews them (`Ref.update`, `Ref.modify`), `A`
+  before `B` is `B`'s read of the written contents, a later read (refused); `B` before `A` is `A`'s
+  write of the name `B` gave, which the later read of the cell reaches (refused). A store-back thus
+  takes in as written only what its own chain wrote, since it reads what it renames at its own time:
+  another chain's earlier write is a write that read sees. Before, every run at one point had the
+  point's time, and one call that made two writers of one cell (`Task.race`, a helper that spawns
+  both, nested helpers, a method, a lambda applied at once, a callee that spawns the caller's two
+  closures) had the renewing run take in the other's push: accepted, in place `1,2,6` where copying
+  prints `1,2` (blind round IM). A writer made by the call runs after the call's renewal and after
+  the time `afterPlays` reserves (§13 item 11, amended 2026-12-17), so what it stores back still
+  takes in the call's writes.
+- **A run and the code after it.** The code after a switch point runs after the writers there: the
+  next record ticks, whatever its instruction, so the call's own reads, writes and renewal are later
+  than each run. Where writers run at a switch point, its park takes the switch point's time and each
+  run a later one, so a run's write is after the park for the frame's moments, not of its time.
+- **A later park of the same call reads what the earlier ones left.** With the runs at times of
+  their own, a writer's run at a later played park of one call comes after its run at an earlier one.
+  A park's state names each cell as the callee saw it (§13 item 11, (F) 4, `keep_names`), and the
+  value it joins is the cell's value at the call (C 1): a name that the writer's store-back at the
+  earlier park renamed was unrenamed there, and the later run read its own earlier write as written
+  (`forkRecord r w = (Task.spawn w; Task.sleep d; Ref.set r …)` beside `w`'s `Ref.update r λo → { o |
+  … }`, `run/CellWriterBeforeRenew`, refused by the first build of this amendment). So where a played
+  park names no write before it (no `wrote`, no `stale` source), each name the cell now holds old is
+  old in the state from the same time, and so is each in the value joined after the plays (`oldAsIn`):
+  that value is the way on which the writer did not run, and a write of the name at or before its
+  store-back is the store's own or one its read saw.
+- **A writer the call makes runs only after its fork** (§13 item 11, (C) 5): not at a park with no run
+  or fork before it (`Play.writers0`). With one time for all, a run there was harmless; with a time of
+  its own, its write was read by its own run at the later park, at which it did run.
+- **The other operands of a call's write are judged at the call's time before its plays**
+  (`DemandIn.others_at`), as #3015's amendment says; the writers that run at a played park now take
+  later times, and the call's writes after them. And a closure the call forks whose every capture is a
+  writer the call made, and which keeps none, is no other operand of the call's writes: it reads the
+  cell where it runs, at a park after its fork or after the call, and is judged there (`runWriter`), as a
+  writer's run judges such an operand. Before, only its run at a park before its fork, which renamed the
+  contents at the call's time, let a callee that updates the cell in place and then forks such a writer
+  pass (`cw c b = (Ref.update c push; Task.spawn b)`, the code review of this amendment).
+- **The fixed point's state names no time.** A name that a run of this fixed point made old is old at
+  the fixed point in the state the runs compare (`cellAtoms`): with a time per run, every round would
+  be a new state and the runs would not stop short of the budget.
+- **What keeps one time, and why.** The records of one operation (`timeOf`); a call's renewal and
+  answer at the time of its writes' judgment (`holdTime`), which is the call's own chain; a play of a
+  callee's moment (§13 item 11, (F) 4), whose order the moments name (`pre`, `Event.seq`,
+  `PlayWrite.seq`, `readsWritten`) and which no rename of another chain enters, since writers at a
+  played park now run at times of their own; a record update's and a construction's base names (`dead`
+  at the update), one operation; a rename at a switch point (`renameContents`), which kills no name;
+  and a return point, a time of its own already (above).
+
+The class of four holes in a week: #3010 (plays at the call's time), #3015 (a store-back at the time
+of the call's writes), #3020 (two writer runs at one time) and the code after a switch point at its
+writers' time, which #3015's `afterPlays` covered only where a call played a moment.
+`run/CellOneCallTwoWriters` and its live twin.
+
+
 *Research report 133 §4, report 134: the `dom` lowering keeps a `let` that only its root reads from one
 render to the next (`backend.md` §15.4, *The `let` rule*); the walk saw it made on each call of `view`,
 and a push of it in place, which nothing read after in that call, passed the four tests. The next render
