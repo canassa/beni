@@ -1264,10 +1264,13 @@ fn manyRuns(arena: std.mem.Allocator, n: usize) ![]const u8 {
 // lambda named the answers it holds (`ans_held`), and the moments read them
 // with a scan of every entry for each run kind before each park: quartic in
 // n (blind round IL: 400 → 1.5 s, 800 → 21.6 s then the limit, ReleaseFast;
-// #3021). `check --ownership=v3`, n = 200.
+// #3021). `check --ownership=v3`, n = 200; the writes are refused.
 test "a chain of n of the body's own lambdas over n function parameters is near linear in n" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
+    // Each write of the chain is refused (`supply`: too deep to follow), as
+    // it was before; the time is what is measured.
+    s.refusable = .list_still_used;
     try s.w.write("L.beni", try lambdaChain(s.arena(), 200));
     try s.w.write("L2.beni", try lambdaChain(s.arena(), 400));
     try s.finish("a chain of lambdas over n function parameters", try s.ratioWith("L.beni", "L2.beni", 200, &.{ "--ownership=v3", "--ownership-everywhere" }));
