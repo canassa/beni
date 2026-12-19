@@ -1089,7 +1089,8 @@ itself). Every section reader behind this container indexes its own columns by o
 re-check against the module — the dispatch sidecar's `site.inst` names a `Bir` instruction by index
 and `Nullary.cached` reads it raw — so a flipped bit, a write cut short or a file that someone edited
 must not reach one. The rule, for this entry and for any section added to it: **every byte of an entry
-is covered by `body_hash`, checked in `read` before any section is handed out**, in the order
+after the header is covered by `body_hash`, and every header byte is compared with the one value it may
+have, all in `read` before any section is handed out**, in the order
 `total_len` (every prefix a concurrent reader can see is a miss), `reserved` zero, `body_hash`, then
 the section table's bounds. A section reader's own bounds checks stay, as the second line for a file
 that is internally consistent and wrong (a writer bug), and not as the defence against damage. A

@@ -1012,8 +1012,10 @@ Warnings are cached, with the entry, and re-reported byte-identically — `ambig
 is on by default, so "a module with any diagnostic is never cached" would exempt most real projects.
 
 **A damaged entry is a miss (amended 2026-12-19, issue #3037).** The key says which compiler and which
-source, not that the disk kept the bytes, so *every byte* of a `.bec` is covered by a SipHash128(1,3)
-in its header (with the file's total length, which comes first), checked before any section is read
+source, not that the disk kept the bytes, so every byte of a `.bec` after its 56-byte header is covered by a
+SipHash128(1,3) kept in that header, and every header byte is compared with the one value it may have
+(magic, version, section count, key, the file's total length, which is checked first, and a zero
+word), all before any section is read
 (`checker.md` §7's amendment; `src/cache/entry_bytes.zig`). The reason is the posture of the section
 readers: the dispatch sidecar names `Bir` instructions by raw index, and a hit installs it without
 re-checking against the module, so before this a flipped bit reached `unreachable` in a safe build and
