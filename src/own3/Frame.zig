@@ -7200,12 +7200,32 @@ fn useId(f: *Frame) u32 {
     return f.next_use - 1;
 }
 
-/// Whether the function lets one of its own parameters escape.
+/// Whether the function keeps one of its own parameters: it lets it
+/// escape, or it stores it (or the answer of a function it is handed, or a
+/// cell it holds twice) in the contents of a cell (`Contract.renew`): one
+/// its parameters reach, or one it captured. A store into a cell of
+/// another parameter is no escape in the function's own contract, since a
+/// caller that knows the cell follows it (`flowStored`); a holder that hands
+/// the function two of its own cells does not, and the caller of the holder
+/// cannot name them, so the store keeps what it stores as an escape does
+/// (kernel §6 rule 2, *A store between two of the holder's values*; #3035).
+/// Evidence reads a renewal as keeping too (`Check.Mod.edgeEffect`).
 fn keepsOwn(f: *const Frame, c: *const Contract, own: u32) bool {
     const n = if (own <= c.arity) c.off[own] else c.flags.len;
     // The scan of the flags is work (kernel §8).
-    _ = f.charge(Loc.scanUnits(n / 4));
+    _ = f.charge(Loc.scanUnits(n / 4) + Loc.scanUnits(c.renew.len / 4));
     for (c.flags[0..n]) |x| if (x & flag_e != 0) return true;
+    for (c.renew, 0..) |ro, i| if (ro) |srcs| for (srcs) |s| switch (s.kind) {
+        // What the cell held there already, put back (`{ s | n = … }` in
+        // `Ref.update`): the parameter's own location, no other value.
+        .param => if (s.a < own and !(i >= c.off[s.a] and i < c.off[s.a + 1] and i - c.off[s.a] == s.e)) return true,
+        // What a function it is handed answers, or what one held in a
+        // value it is handed answers: it can be what the holder handed.
+        // A cell at two places: no source says whose it is.
+        .answer, .held, .twice => return true,
+        // A cell it made, one outside every frame, one a decoding made.
+        .outside, .fresh, .decoded => {},
+    };
     return false;
 }
 
@@ -20832,10 +20852,33 @@ fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
     const use = use_p.*;
     const inst = use.site.inst;
     for (0..use.fnc.arity) |k| if (f.fnParamAt(di, k)) try f.draftHands(di, k, &use);
+    // Each entry of the use at which it hands a cell is read at an entry of
+    // the draft: one that it covers, or one below a wide entry of the draft
+    // that reads every cell below it. An entry that no entry of the draft
+    // reads is a use at another reading than the draft's (a generalised
+    // local read at another instance, an eager field path or a held
+    // location typed at its first read): in every build the function is
+    // lost there and the declaration gives up, never a dropped location
+    // (kernel §6 rule 2, *A draft is made at one type*, amended 2026-12-19;
+    // §9; #3034).
+    if (!try f.draftCoversUse(di, &use)) {
+        f.drafts.items[di].lost = true;
+        f.drafts.items[di].not_forks = true;
+        f.failed = true;
+        return;
+    }
     var labels: std.ArrayList(u64) = .empty;
     defer labels.deinit(f.gpa);
+    // Safe builds: the entries of the use that the loop below reads.
+    var seen: std.ArrayList(bool) = .empty;
+    defer seen.deinit(f.gpa);
     for (0..use.fnc.arity) |k| {
         const cov = try m.loc.cover(use.fnc.layouts[k], f.drafts.items[di].layouts[k]);
+        const ue = m.loc.layoutEntries(use.fnc.layouts[k]);
+        if (safety) {
+            seen.clearRetainingCapacity();
+            try seen.appendNTimes(f.gpa, false, ue.len);
+        }
         for (cov, 0..) |fe, me| {
             const slot = f.drafts.items[di].off[k] + @as(u32, @intCast(me));
             if (fe >= Loc.all) {
@@ -20846,7 +20889,14 @@ fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
                 // value of no location escaped where it was cast).
                 if (!try f.anyMeets(use.fnc.layouts[k], f.drafts.items[di].layouts[k], @intCast(me))) continue;
                 try f.supplyLost(di, slot, inst, &use);
+                if (safety) @memset(seen.items, true);
                 continue;
+            }
+            if (safety) {
+                seen.items[fe] = true;
+                if (m.loc.layoutEntries(f.drafts.items[di].layouts[k])[me].kind.wide()) for (ue, 0..) |x, y| {
+                    if (m.loc.isPrefix(ue[fe].loc, x.loc)) seen.items[y] = true;
+                };
             }
             if (!use.fnc.free[use.fnc.off[k] + fe]) f.drafts.items[di].free[slot] = false;
             var sink: DraftSink = .{ .use = &use, .di = di, .slot = slot };
@@ -20856,7 +20906,43 @@ fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
             const wide = m.loc.layoutEntries(f.drafts.items[di].layouts[k])[me].kind.wide();
             for (use.fnc.supply[use.fnc.off[k] + fe]) |s| try f.resolve(&use, s, part, wide, &sink, 0);
         }
+        // Every entry at which the use hands a cell was read: none is
+        // dropped (`draftCoversUse`; #3034).
+        if (safety and !m.steps_over) for (seen.items, 0..) |x, fe| std.debug.assert(x or ue[fe].kind.wide() or use.fnc.supply[use.fnc.off[k] + fe].len == 0);
     }
+}
+
+/// Whether each entry of `use`'s parameters at which the use hands the
+/// function a cell is read at an entry of the draft `di` (`draftSupply`):
+/// an entry of the draft that the use's entry covers, or one at or above it
+/// that is wide and reads every cell below it, or one that no entry of the
+/// use covers (`Loc.all`, read as every cell in sight, `supplyLost`).
+fn draftCoversUse(f: *Frame, di: u32, use: *const Use) Error!bool {
+    const m = f.m;
+    const dr = f.drafts.items[di];
+    for (0..use.fnc.arity) |k| {
+        const ue = m.loc.layoutEntries(use.fnc.layouts[k]);
+        const de = m.loc.layoutEntries(dr.layouts[k]);
+        const cov = try m.loc.cover(use.fnc.layouts[k], dr.layouts[k]);
+        // Each pair of entries is work (kernel §8).
+        if (f.charge(Loc.scanUnits(ue.len) * @max(1, Loc.scanUnits(de.len)))) return true;
+        for (0..ue.len) |fe| {
+            if (use.fnc.supply[use.fnc.off[k] + fe].len == 0) continue;
+            // A wide entry of the use (a type variable of the callee's) is read
+            // at each entry of the draft at or below it (`coverAbove`); where
+            // the draft has none there, its type holds no cell there (`Int`).
+            if (ue[fe].kind.wide()) continue;
+            var read = false;
+            for (cov, de, 0..) |c, d, me| {
+                if (c >= Loc.all) {
+                    if (try f.anyMeets(use.fnc.layouts[k], dr.layouts[k], @intCast(me))) read = true;
+                } else if (c == fe or (d.kind.wide() and m.loc.isPrefix(ue[c].loc, ue[fe].loc))) read = true;
+                if (read) break;
+            }
+            if (!read) return false;
+        }
+    }
+    return true;
 }
 
 /// A function in the default state meets a use. It asks nothing; it can keep what it is handed.
@@ -23089,7 +23175,20 @@ fn draftOf(f: *Frame, root: u32, callee_inst: ?u32) Error!u32 {
         f.drafts.items[di].one_type = true;
         return di;
     }
-    return f.newDraft(root, none, if (r.index < f.param_ty.items.len) m.fnType(f.param_ty.items[r.index]) else null);
+    const di = try f.newDraft(root, none, if (r.index < f.param_ty.items.len) m.fnType(f.param_ty.items[r.index]) else null);
+    // A field path that a closure captures early is typed at its first
+    // read (`eagerCapture`), not at the local's own type: a use at another
+    // instance is no reading of it (`otherType`; #3034).
+    if (f.eagerRoot(root)) f.drafts.items[di].one_type = true;
+    return di;
+}
+
+/// Whether `root` is the capture of a field path that this code reads
+/// early (`eagerCapture`): its type is the path's at its first read, an
+/// instance, not the local's own type.
+fn eagerRoot(f: *const Frame, root: u32) bool {
+    const r = f.roots.items[root];
+    return r.kind == .capture and r.index >= f.own_params and r.index < f.param_ty.items.len and isEagerKey(f.cap_locals.items[r.index - f.own_params]);
 }
 
 /// A location of a function type below a parameter or a capture of this
@@ -23145,7 +23244,14 @@ fn heldType(f: *Frame, root: u32, e: u32) Error!?Var {
 fn heldDraftOf(f: *Frame, h: HeldLoc) Error!u32 {
     for (f.drafts.items, 0..) |dr, i| if (dr.root == h.root and dr.held == h.e) return @intCast(i);
     const ty = (try f.heldType(h.root, h.e)) orelse h.ty orelse return f.newDraft(h.root, h.e, null);
-    return f.newDraft(h.root, h.e, f.m.fnType(ty.toOptional()));
+    const di = try f.newDraft(h.root, h.e, f.m.fnType(ty.toOptional()));
+    // The location's type is the root's own (`heldType`), which for a root
+    // a closure captured early is its first read's instance: a call at
+    // another instance is no reading of it (`otherType`; #3034). A root
+    // captured whole has the local's own type, which a generalised local
+    // (`p = ( λx → x, 1 )`) reads at each instance of it (§3.4).
+    if (f.eagerRoot(h.root)) f.drafts.items[di].one_type = true;
+    return di;
 }
 
 fn newDraft(f: *Frame, root: u32, held: u32, fnt: ?TypeStore.Structure.Func) Error!u32 {
@@ -23491,6 +23597,14 @@ fn callHeld(f: *Frame, inst: u32, callee: u32, di: u32, callee_val: Val, vals: [
     try f.taintCall(inst);
     for (vals) |v| try f.escape(v, inst);
     try f.escape(callee_val, inst);
+    // A call at a type of other places than the draft's, as at the frame's
+    // own function (`callParam`; kernel §6 rule 2, *A draft is made at one
+    // type*; #3034).
+    if (try f.otherType(di, f.m.typeOfInst(callee))) {
+        f.drafts.items[di].lost = true;
+        f.drafts.items[di].not_forks = true;
+        return f.giveUp(inst);
+    }
     return f.callDraft(inst, callee, di, vals, arg_insts);
 }
 

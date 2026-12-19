@@ -1,0 +1,101 @@
+-- A frame calls a function it does not know with two values it made, a
+-- cell and a list (or another cell's contents), and the function stores
+-- the one in the other; the frame then writes the stored value in place
+-- (or the cell's contents) and reads the other. The function is the
+-- frame's own parameter (handed `setT`, `Ref.set` or a lambda) or a local
+-- function a closure captured and handed to `List.foldl`, `List.map2` or a
+-- helper. The function keeps what it stores, as one that lets it escape
+-- does, so each write is refused (ownership-v3-kernel.md §6 rule 2, *A
+-- store between two of the holder's values*, added 2026-12-19; #3035).
+-- Before, each write was accepted, and the in-place build printed
+-- `1,2,9/1,2,9` where the copying build prints `1,2,9/1,2`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+setT : Ref (List Int), List Int → ⊤
+setT c x = Ref.set c x
+
+
+app2 : (a, b → ⊤), a, b → ⊤
+app2 f x y = f x y
+
+
+param : (Ref (List Int), List Int → ⊤) → String
+param g =
+    c = Ref.make [ 0 ]
+    v = [ 1, 2 ]
+    g c v
+    w = List.push v 9
+    ints w ++ "/" ++ ints (Ref.get c)
+
+
+loan : (Ref (List Int), List Int → ⊤) → String
+loan g =
+    c = Ref.make [ 1, 2 ]
+    d = Ref.make [ 0 ]
+    g d (Ref.get c)
+    Ref.update c λl → List.push l 9
+    ints (Ref.get c) ++ "/" ++ ints (Ref.get d)
+
+
+folded : ⊤ → String
+folded ⊤ =
+    g : List Int, Ref (List Int) → Ref (List Int)
+    g x acc =
+        Ref.set acc x
+        acc
+    k =
+        λ⊤ →
+            c = Ref.make [ 0 ]
+            v = [ 1, 2 ]
+            _ = List.foldl [ v ] c g
+            w = List.push v 9
+            ints w ++ "/" ++ ints (Ref.get c)
+    k ⊤
+
+
+mapped : ⊤ → String
+mapped ⊤ =
+    g = λp q → Ref.set p q
+    k =
+        λ⊤ →
+            c = Ref.make [ 0 ]
+            v = [ 1, 2 ]
+            _ = List.map2 [ c ] [ v ] g
+            w = List.push v 9
+            ints w ++ "/" ++ ints (Ref.get c)
+    k ⊤
+
+
+helped : ⊤ → String
+helped ⊤ =
+    r = { a = { f = λcc xx → Ref.set cc xx } }
+    k =
+        λ⊤ →
+            c = Ref.make [ 0 ]
+            v = [ 1, 2 ]
+            app2 r.a.f c v
+            w = List.push v 9
+            ints w ++ "/" ++ ints (Ref.get c)
+    k ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ param setT
+        , param Ref.set
+        , param λp q → Ref.set p q
+        , loan setT
+        , folded ⊤
+        , mapped ⊤
+        , helped ⊤
+        ]
