@@ -1,0 +1,112 @@
+-- The dead twin of StoreBetweenArgsLive: a frame calls a function it does
+-- not know with a cell and a list it made, and the function stores the one
+-- in the other; the frame then writes a copy (`List.copy`), so no write
+-- reaches what the function stored. Accepted under v3, and it prints what
+-- the copying program prints (ownership-v3-kernel.md §6 rule 2, *A store
+-- between two of the holder's values*, added 2026-12-19; #3035).
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+setT : Ref (List Int), List Int → ⊤
+setT c x = Ref.set c x
+
+
+app2 : (a, b → ⊤), a, b → ⊤
+app2 f x y = f x y
+
+
+param : (Ref (List Int), List Int → ⊤) → String
+param g =
+    c = Ref.make [ 0 ]
+    v = [ 1, 2 ]
+    g c v
+    w = List.push (List.copy v) 9
+    ints w ++ "/" ++ ints (Ref.get c)
+
+
+loan : (Ref (List Int), List Int → ⊤) → String
+loan g =
+    c = Ref.make [ 1, 2 ]
+    d = Ref.make [ 0 ]
+    g d (Ref.get c)
+    Ref.update c λl → List.push (List.copy l) 9
+    ints (Ref.get c) ++ "/" ++ ints (Ref.get d)
+
+
+folded : ⊤ → String
+folded ⊤ =
+    g : List Int, Ref (List Int) → Ref (List Int)
+    g x acc =
+        Ref.set acc x
+        acc
+    k =
+        λ⊤ →
+            c = Ref.make [ 0 ]
+            v = [ 1, 2 ]
+            _ = List.foldl [ v ] c g
+            w = List.push (List.copy v) 9
+            ints w ++ "/" ++ ints (Ref.get c)
+    k ⊤
+
+
+mapped : ⊤ → String
+mapped ⊤ =
+    g = λp q → Ref.set p q
+    k =
+        λ⊤ →
+            c = Ref.make [ 0 ]
+            v = [ 1, 2 ]
+            _ = List.map2 [ c ] [ v ] g
+            w = List.push (List.copy v) 9
+            ints w ++ "/" ++ ints (Ref.get c)
+    k ⊤
+
+
+helped : ⊤ → String
+helped ⊤ =
+    r = { a = { f = λcc xx → Ref.set cc xx } }
+    k =
+        λ⊤ →
+            c = Ref.make [ 0 ]
+            v = [ 1, 2 ]
+            app2 r.a.f c v
+            w = List.push (List.copy v) 9
+            ints w ++ "/" ++ ints (Ref.get c)
+    k ⊤
+
+
+tally : Ref { count : Int, names : List String }, List Int → ⊤
+tally st xs = Ref.update st λs → { count = s.count + List.length xs, names = s.names }
+
+
+-- A function that renews the cell it is handed with what the cell held,
+-- and keeps nothing of the list: the frame writes the list in place.
+counted : (Ref { count : Int, names : List String }, List Int → ⊤) → String
+counted note =
+    st = Ref.make { count = 0, names = [ "a" ] }
+    xs = [ 1, 2 ]
+    note st xs
+    w = List.push xs 3
+    ints w ++ "/" ++ String.fromInt (Ref.get st).count
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ param setT
+        , param Ref.set
+        , param λp q → Ref.set p q
+        , loan setT
+        , folded ⊤
+        , mapped ⊤
+        , helped ⊤
+        , counted tally
+        ]
