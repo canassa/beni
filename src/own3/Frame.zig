@@ -2619,9 +2619,12 @@ fn segUnder(f: *Frame, seg: []const Atom, ctx: u32) bool {
 /// it was never made old), so the whole run drops them. So `uniqueTail` and
 /// `fewReadings` of the run are the same of each other arm's run alone, by
 /// the table as the whole run is read (a settled run is longer than 16
-/// atoms), and of the settled run they keep that run: it is the run that
-/// they kept, long enough to be thinned, and what they keep of a run they
-/// kept is that run. The settled run is read no more: its atoms are neither
+/// atoms), and of the settled run they keep at most that run: it is the run
+/// that they kept, long enough to be thinned, and a second pass can only
+/// leave out a name that another of its atoms covers, or a reading of a
+/// name it keeps, which each test of a run answers for as for the atom it
+/// is a name or a reading of (kernel §8, *A run keeps each name of a cell
+/// once*, *A run keeps few readings of a name*). The settled run is read no more: its atoms are neither
 /// compared nor counted again, one unit for it, and the run of each other
 /// arm counts as the whole run counts each atom. Each other case is the
 /// whole run, as before.
@@ -2710,14 +2713,21 @@ fn segsApart(f: *Frame, out: *const std.ArrayList(Atom), start: usize, plan: []c
     if (plan.len == 0 or plan[0].start != start or plan[plan.len - 1].end != out.items.len) return null;
     var settled: usize = 0;
     var zeros: usize = 0;
-    const c0 = f.ctxs.items[plan[0].ctx];
+    // A settled run, and a run in the tree, have an arm of a `case` (an arm
+    // of no context, as `&&`'s, is neither).
     for (plan, 0..) |sg, i| {
         if (i != 0 and plan[i - 1].end != sg.start) return null;
         if (sg.settled) settled += 1 else if (!sg.tree) return null;
         if (sg.zero != .none) zeros += 1;
+    }
+    // The arms of one `case`, each once: made in the order they are walked,
+    // so each arm's context is after the one before.
+    _ = f.charge(plan.len);
+    const c0 = f.ctxs.items[plan[0].ctx];
+    for (plan, 0..) |sg, i| {
         const c = f.ctxs.items[sg.ctx];
         if (c.parent != c0.parent or c.case != c0.case) return null;
-        for (plan[0..i]) |sg2| if (sg2.ctx == sg.ctx) return null;
+        if (i != 0 and sg.ctx <= plan[i - 1].ctx) return null;
     }
     if (settled != 1) return null;
     if (zeros <= 1) return false;
@@ -2727,8 +2737,16 @@ fn segsApart(f: *Frame, out: *const std.ArrayList(Atom), start: usize, plan: []c
 }
 
 /// In safe builds (kernel §9): the run that `uniqueJoin` made of its arms'
-/// runs is the run that `uniqueThin` keeps of the whole, `before` (each
-/// arm's run as its walk left it), and a meeting with its arm leaves each
+/// runs holds the run that `uniqueThin` keeps of the whole, `before` (each
+/// arm's run as its walk left it), and each other atom of it is a reading
+/// of a name that run holds in the same context (`readKey`): a settled run
+/// kept as it is can hold a name that a second pass would find covered
+/// (`uniqueTail` keeps the first of two names of a cell that neither
+/// covers, and a later one that covers it takes its place without being
+/// compared with the second) or a reading a second thinning would leave
+/// out, and each test of a run reads such an atom as the one it is a
+/// reading of reads it (§8, *A run keeps each name of a cell once*, *A run
+/// keeps few readings of a name*). And a meeting with its arm leaves each
 /// atom of a settled run as it is, with no meeting that the frame has not
 /// made. For the first 64 such runs of a frame of at most 4 096 atoms. The
 /// check counts no work.
@@ -2747,10 +2765,16 @@ fn checkJoinRun(f: *Frame, before: []const Atom, start: usize, plan: []const Seg
     defer all.deinit(f.m.gpa);
     try all.appendSlice(f.m.gpa, before);
     try f.uniqueThin(&all, 0);
-    const same = all.items.len == got.len and for (all.items, got) |x, y| {
-        if (!atomEql(x, y)) break false;
-    } else true;
-    if (!same) @panic("own3: the run of a join made of its arms' runs is not the run of the whole (kernel §8, §9)");
+    var kept: std.AutoHashMapUnmanaged(Atom, void) = .empty;
+    defer kept.deinit(f.m.gpa);
+    for (got) |a| try kept.put(f.m.gpa, a, {});
+    var names: std.AutoHashMapUnmanaged(Atom, void) = .empty;
+    defer names.deinit(f.m.gpa);
+    for (all.items) |a| {
+        if (!kept.contains(a)) @panic("own3: the run of a join made of its arms' runs lacks an atom of the run of the whole (kernel §8, §9)");
+        try names.put(f.m.gpa, readKey(a), {});
+    }
+    for (got) |a| if (!names.contains(readKey(a))) @panic("own3: the run of a join made of its arms' runs holds a name the run of the whole does not (kernel §8, §9)");
 }
 
 /// Atom `a` with no reading (`via`, `via2`) and no time at which its name
