@@ -1798,9 +1798,9 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
 // that is a join of arms inside it*). The two forms of the fault, an `if`
 // on an `Int` 400 deep and a `case` on a list 300 deep. Calibration
 // (ReleaseFast, the `ownership3_module` event of the file): before, 6 673 ms
-// and 3 286 ms, each a limit; after, 498 ms and 553 ms, each a limit of the
-// bytes a walk holds (at 100 deep the `if` is judged, in 0.1 s). The bound is
-// 1 500 ms.
+// and 3 286 ms, each a limit; after, 160 ms and 125 ms, each a limit of steps
+// (at 100 deep the `if` is judged, in 0.1 s), and 281 ms and 136 ms on a
+// loaded machine. The bound is 1 500 ms.
 test "the v3 ownership check of writes before arms nested deep is bounded in time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
