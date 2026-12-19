@@ -3123,7 +3123,10 @@ paths:
   once*, *A run keeps few readings of a name*), so the run is kept as it is. The settled run is not
   compared or counted again (a unit), and each other run counts what the whole run counts for its atoms.
   A join walked through one arm whose run is settled keeps no copy of it (`JoinKept.alias`): its run
-  is that arm's. Past the budget a walk keeps nothing (`leafKeep`). A safe build makes the run again
+  is that arm's. And a join whose run begins with its first arm's settled run, which the memo of the
+  walk (`leaf_buf`) or of the frame (`join_buf`) kept last, keeps only the rest after it (`seg_leaf`,
+  `seg_join`): the run of `n` nested joins is kept in about n²/2 atoms, not n³/3. Each copy counts what it
+  copies, and a safe build compares a run kept so with the run the walk found. Past the budget a walk keeps nothing (`leafKeep`). A safe build makes the run again
   from the whole (§9).
   *A write that takes a function and then an `if` whose `then` arm holds the next level, nested `n`
   deep (`Ref.update r λl → List.push l i`; also with a `case`): the cell's version after each level
