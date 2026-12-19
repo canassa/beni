@@ -233,8 +233,11 @@ const Escape = struct { start: u32, len: u32, point: u32, ctx: u32 };
 /// A context is an arm of a `case` (`parent`, `case`, `arm`), or the
 /// meeting of two (`both`: an atom found through an arm of each of two
 /// joins that are not nested, kernel §6 rule 7). Only an atom's context
-/// can be a meeting; no point is in one.
-const Ctx = struct { parent: u32, case: u32, arm: u32, depth: u32, both: [2]u32 = .{ none, none } };
+/// can be a meeting; no point is in one. `jump`: an arm's context above it,
+/// by which a climb to an arm around it takes O(log depth) steps and not its
+/// depth (kernel §8, *A climb of the arms is a few steps*); the root's is
+/// itself, and a meeting has none.
+const Ctx = struct { parent: u32, case: u32, arm: u32, depth: u32, both: [2]u32 = .{ none, none }, jump: u32 = none };
 /// A call or a method call as the walk applied it (`noteJsSite`): the
 /// instructions its edges are at (the callee's reference and the call, or
 /// `none`), what it was handed (`vals`, a run of `js_site_vals`), what it
@@ -780,6 +783,22 @@ leaf_memo: std.AutoHashMapUnmanaged(LeafKey, LeafHit) = .empty,
 leaf_buf: std.ArrayList(Atom) = .empty,
 leaf_ks: std.ArrayList(u32) = .empty,
 leaf_nest: u32 = 0,
+/// The runs of the arms of the joins that the walk of values is in (`Seg`),
+/// a stack: each join's arms above the place its walk started at, read by
+/// its `leafKeep` and taken off after it (kernel §8, *A join keeps the run
+/// of an arm that is a join of arms inside it*). One step fills and empties
+/// it.
+seg_plan: std.ArrayList(Seg) = .empty,
+/// The run that `leavesOwn` appended last, where it is a join's run that
+/// is settled (`settledHit`): what it kept of it. `none` else.
+seg_ok: Val = none,
+/// The atoms of root 0 of that run (`Zero`).
+seg_zero: Zero = .other,
+/// Safe builds: the joins whose run `uniqueJoin` made by its arms that
+/// `checkJoinRun` made again (kernel §9).
+seg_checked: u32 = 0,
+/// `joinScope` of each value it was asked of (kernel §8, *A join is walked once*).
+scope_memo: std.AutoHashMapUnmanaged(Val, u32) = .empty,
 /// The atoms that a walk of values found for a join below the value it
 /// started at, kept for the frame (kernel §8, *A join is walked once*): a
 /// join never changes once it is made. Kept only for a walk with no write
@@ -1162,7 +1181,7 @@ pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32
     try f.nodes.append(f.gpa, .{ .tag = .none });
     try f.nodes.append(f.gpa, .{ .tag = .outside });
     try f.roots.append(f.gpa, .{ .kind = .outside, .linear = .yes });
-    try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = 0 });
+    try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = 0, .jump = 0 });
     return f;
 }
 
@@ -1208,10 +1227,10 @@ fn charge(f: *const Frame, n: u64) bool {
 /// two builds of one compiler. A test below pins the table.
 pub const held_sizes = [quiet_parts.len]u8{
     20,  8,  4,  80, 12, 2,  40, 168, 40, 32, 16, 48, 12, 4,
-    112, 24, 88, 4,  40, 48, 4,  48,  48, 4,  8,  12, 12, 12,
+    112, 28, 88, 4,  40, 48, 4,  48,  48, 4,  8,  12, 12, 12,
     12,  12, 56, 12, 8,  28, 20, 20,  8,  28, 48, 8,  48, 32,
     32,  4,  8,  48, 48, 32, 12, 16,  16, 4,  8,  8,  16, 8,
-    8,   28, 40, 8,  28, 48, 8,  8,   24, 48, 8,
+    8,   28, 40, 8,  28, 48, 8,  8,   24, 48, 8,  8,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -2260,7 +2279,7 @@ fn atomsShare(f: *const Frame, x: Atom, y: Atom, comptime charged: bool) bool {
 /// which runs no check, counts for building it.
 const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize };
 
-const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes" };
+const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -2475,8 +2494,19 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     if (run.len < 2) return;
     // Removing the repeats of a run is work of its own (kernel §8).
     _ = f.charge(run.len);
+    // A larger run is read by a table: each atom is a lookup in a hash
+    // table (kernel §8).
+    if (run.len > 16) _ = f.charge(run.len * Loc.lookup_units);
+    list.shrinkRetainingCapacity(from + try f.uniqueIn(run, run.len > 16));
+}
+
+/// `uniqueTail`'s work on `run`, which it counts: the atoms that stay are
+/// `run[0..n]`, and the answer is `n`. `large`: by the table, as a run of
+/// more than 16 atoms is.
+fn uniqueIn(f: *Frame, run: []Atom, large: bool) Error!usize {
+    if (run.len < 2) return run.len;
     var n: usize = 1;
-    if (run.len <= 16) {
+    if (!large) {
         next: for (run[1..]) |a| {
             for (run[0..n]) |*b| if (sameName(a, b.*)) {
                 if (nameCovers(b.*, a)) continue :next;
@@ -2488,15 +2518,13 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
             run[n] = a;
             n += 1;
         }
-        list.shrinkRetainingCapacity(from + n);
-        return;
+        return n;
     }
     // A larger run: a table of the names seen, so the cost is the run and
-    // not a sort of it. Each atom is a lookup in a hash table (kernel §8).
-    // The module keeps one table; one far larger than the run is let go, so
-    // that clearing it costs about the run. Of two names of one cell that
-    // neither covers, both stay, and the table holds the first.
-    _ = f.charge(run.len * Loc.lookup_units);
+    // not a sort of it. The module keeps one table; one far larger than the
+    // run is let go, so that clearing it costs about the run. Of two names
+    // of one cell that neither covers, both stay, and the table holds the
+    // first.
     const seen = &f.m.uniq_seen;
     if (seen.capacity() > 64 * run.len) seen.clearAndFree(f.m.gpa) else seen.clearRetainingCapacity();
     try seen.ensureTotalCapacity(f.m.gpa, @intCast(run.len));
@@ -2514,7 +2542,7 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
         run[n] = a;
         n += 1;
     }
-    list.shrinkRetainingCapacity(from + n);
+    return n;
 }
 
 /// `uniqueTail`, and then `fewReadings`: for a run that a value made of
@@ -2524,6 +2552,188 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
 fn uniqueThin(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     try f.uniqueTail(list, from);
     if (list.items.len - from >= read_run_min) try f.fewReadings(list, from);
+}
+
+/// Whether context `c` is an arm of a `case` in the tree: not a meeting,
+/// not the root, not a call's path (`splitCtx` reads it as an arm).
+fn caseArm(f: *const Frame, c: u32) bool {
+    if (c == none) return false;
+    const x = f.ctxs.items[c];
+    return x.both[0] == none and x.case != none and x.case & path_case == 0;
+}
+
+/// Whether a meeting with arm `ctx` leaves each atom of the run of join
+/// `av` as it is (kernel §8, *A join keeps the run of an arm that is a join
+/// of arms inside it*): `ctx` is an arm of a `case`, and so is each arm of
+/// `av`, at or below `ctx`. The walk of `av` met each atom of its run, but
+/// those of root 0, with the arm it was found through (or found it in a
+/// settled run of such an arm), so its context has a part at or below that
+/// arm, and `meet` keeps a context with a part at or below the arm it
+/// meets: `meetArms` answers `had` where the arm is around it or around a
+/// part of a meeting, and `chainInside` where a call's path in it is. Each
+/// arm read is a unit, and `ctxAround` counts its climb.
+fn armSettles(f: *Frame, av: Val, ctx: u32) Error!bool {
+    if (!f.caseArm(ctx)) return false;
+    const an = f.nodes.items[av];
+    if (an.tag != .join) return false;
+    _ = f.charge(an.b);
+    for (0..an.b) |ki| {
+        const c = f.lists.items[an.a + 2 * ki + 1];
+        if (!f.caseArm(c) or !f.ctxAround(ctx, c)) return false;
+    }
+    return true;
+}
+
+/// Whether each atom of `seg` but those of root 0 is in an arm of the tree
+/// (not a meeting) at or below arm `ctx` of a `case`.
+fn segUnder(f: *Frame, seg: []const Atom, ctx: u32) bool {
+    if (!f.caseArm(ctx)) return false;
+    for (seg) |a| {
+        if (a.root == 0) continue;
+        if (a.ctx == none or f.ctxs.items[a.ctx].both[0] != none) return false;
+        if (!f.ctxAround(ctx, a.ctx)) return false;
+    }
+    return true;
+}
+
+/// `uniqueThin` of the run of a join, `out[start..]`, made of the runs of
+/// its arms `plan` (kernel §8, *A join keeps the run of an arm that is a
+/// join of arms inside it*).
+///
+/// Where one arm's run is settled and each other is in the tree below its
+/// own arm, no atom of one arm's run but of root 0 is one name with an atom
+/// of another's: a name holds its context, the arms are two arms of one
+/// `case`, so no arm of the tree is below two of them, and each context of a
+/// settled run has a part below its arm that is no arm of the tree below
+/// another (a meeting is no arm of the tree). An atom of root 0 is met with
+/// no arm: so either one run holds them, or the settled run is the first,
+/// holds `outside_atom` itself and no other atom of root 0, and those of the
+/// runs after it are each one name with it, which covers them (`nameCovers`:
+/// it was never made old), so the whole run drops them. So `uniqueTail` and
+/// `fewReadings` of the run are the same of each other arm's run alone, by
+/// the table as the whole run is read (a settled run is longer than 16
+/// atoms), and of the settled run they keep that run: it is the run that
+/// they kept, long enough to be thinned, and what they keep of a run they
+/// kept is that run. The settled run is read no more: its atoms are neither
+/// compared nor counted again, one unit for it, and the run of each other
+/// arm counts as the whole run counts each atom. Each other case is the
+/// whole run, as before.
+fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const Seg) Error!JoinKept {
+    const drop0 = f.segsApart(out, start, plan) orelse {
+        try f.uniqueThin(out, start);
+        return .{ .zero = zeroOf(out.items[start..]) };
+    };
+    const before: ?[]Atom = if (safety and out.items.len - start <= 4096 and f.seg_checked < 64) try f.m.gpa.dupe(Atom, out.items[start..]) else null;
+    defer if (before) |b| f.m.gpa.free(b);
+    var w: usize = start;
+    var zero: Zero = .none;
+    for (plan) |sg| {
+        const seg = out.items[sg.start..sg.end];
+        var n: usize = seg.len;
+        if (sg.settled) {
+            _ = f.charge(1);
+            zero = zeroJoin(zero, sg.zero);
+        } else {
+            if (seg.len >= 2) _ = f.charge(seg.len + seg.len * Loc.lookup_units);
+            if (drop0) {
+                // The atoms of root 0 that the settled run's `outside_atom`
+                // covers, where the whole run's `uniqueTail` drops them.
+                var k: usize = 0;
+                for (seg) |a| {
+                    if (a.root == 0) continue;
+                    seg[k] = a;
+                    k += 1;
+                }
+                n = k;
+            }
+            n = try f.uniqueIn(seg[0..n], true);
+            n = try f.fewIn(seg[0..n]);
+            zero = zeroJoin(zero, zeroOf(seg[0..n]));
+        }
+        if (w != sg.start) {
+            std.mem.copyForwards(Atom, out.items[w..][0..n], out.items[sg.start..][0..n]);
+            _ = f.charge(n);
+        }
+        w += n;
+    }
+    out.shrinkRetainingCapacity(w);
+    if (before) |b| try f.checkJoinRun(b, start, plan, out.items[start..]);
+    return .{ .zero = zero, .alias = plan.len == 1 };
+}
+
+/// What `uniqueJoin` kept: `zero`, its atoms of root 0; `alias`, the run
+/// is its one arm's settled run, as it was.
+const JoinKept = struct { zero: Zero, alias: bool = false };
+
+/// The atoms of root 0 of a run (`uniqueJoin`): none; some, each
+/// `outside_atom` itself; or others.
+const Zero = enum(u8) { none, outside, other };
+
+fn zeroOf(run: []const Atom) Zero {
+    var z: Zero = .none;
+    for (run) |a| if (a.root == 0) {
+        if (!atomEql(a, outside_atom)) return .other;
+        z = .outside;
+    };
+    return z;
+}
+
+fn zeroJoin(a: Zero, b: Zero) Zero {
+    return @fromBackingInt(@intCast(@max(@backingInt(a), @backingInt(b))));
+}
+
+/// Whether `uniqueJoin` may read the run `out[start..]` by its arms' runs
+/// `plan`: they are the run, in order; one is settled and each other is in
+/// the tree below its arm; and the arms are arms of one `case`, each once.
+/// Null where it may not; else whether the other runs' atoms of root 0 go:
+/// where more than one run holds such atoms, the settled one is the first
+/// and holds `outside_atom` alone (`Zero.outside`), and each other's is
+/// one name with it (`nameKey`).
+fn segsApart(f: *Frame, out: *const std.ArrayList(Atom), start: usize, plan: []const Seg) ?bool {
+    if (plan.len == 0 or plan[0].start != start or plan[plan.len - 1].end != out.items.len) return null;
+    var settled: usize = 0;
+    var zeros: usize = 0;
+    const c0 = f.ctxs.items[plan[0].ctx];
+    for (plan, 0..) |sg, i| {
+        if (i != 0 and plan[i - 1].end != sg.start) return null;
+        if (sg.settled) settled += 1 else if (!sg.tree) return null;
+        if (sg.zero != .none) zeros += 1;
+        const c = f.ctxs.items[sg.ctx];
+        if (c.parent != c0.parent or c.case != c0.case) return null;
+        for (plan[0..i]) |sg2| if (sg2.ctx == sg.ctx) return null;
+    }
+    if (settled != 1) return null;
+    if (zeros <= 1) return false;
+    if (!plan[0].settled or plan[0].zero != .outside) return null;
+    for (plan[1..]) |sg| if (sg.zero == .other) return null;
+    return true;
+}
+
+/// In safe builds (kernel §9): the run that `uniqueJoin` made of its arms'
+/// runs is the run that `uniqueThin` keeps of the whole, `before` (each
+/// arm's run as its walk left it), and a meeting with its arm leaves each
+/// atom of a settled run as it is, with no meeting that the frame has not
+/// made. For the first 64 such runs of a frame of at most 4 096 atoms. The
+/// check counts no work.
+fn checkJoinRun(f: *Frame, before: []const Atom, start: usize, plan: []const Seg, got: []const Atom) Error!void {
+    f.seg_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    const missed = f.quiet_missed;
+    defer f.quiet_missed = missed;
+    for (plan) |sg| if (sg.settled) for (before[sg.start - start .. sg.end - start]) |a| if (a.root != 0) {
+        f.quiet_missed = false;
+        const c = try f.meet(a.ctx, sg.ctx);
+        if (c != a.ctx or f.quiet_missed) @panic("own3: a meeting with its arm changes an atom of a settled run (kernel §8, §9)");
+    };
+    var all: std.ArrayList(Atom) = .empty;
+    defer all.deinit(f.m.gpa);
+    try all.appendSlice(f.m.gpa, before);
+    try f.uniqueThin(&all, 0);
+    const same = all.items.len == got.len and for (all.items, got) |x, y| {
+        if (!atomEql(x, y)) break false;
+    } else true;
+    if (!same) @panic("own3: the run of a join made of its arms' runs is not the run of the whole (kernel §8, §9)");
 }
 
 /// Atom `a` with no reading (`via`, `via2`) and no time at which its name
@@ -2709,7 +2919,12 @@ const ReadCase = struct {
 /// and a run never goes below three atoms where it had more (`cellResult`
 /// follows a handle of one atom).
 fn fewReadings(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
-    const run = list.items[from..];
+    list.shrinkRetainingCapacity(from + try f.fewIn(list.items[from..]));
+}
+
+/// `fewReadings`' work on `run`, which it counts: the readings that stay
+/// are `run[0..n]`, in their order, and the answer is `n`.
+fn fewIn(f: *Frame, run: []Atom) Error!usize {
     const m = f.m;
     // Each atom is a lookup in a hash table (kernel §8).
     _ = f.charge(run.len * Loc.lookup_units);
@@ -2731,7 +2946,7 @@ fn fewReadings(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
         s.n += 1;
         if (s.n == 2) multi = true;
     }
-    if (!multi) return;
+    if (!multi) return run.len;
     m.read_class_states.clearRetainingCapacity();
     const ci = try f.gpa.alloc(u32, run.len);
     defer f.gpa.free(ci);
@@ -2793,7 +3008,7 @@ fn fewReadings(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
         keep[i] = if (s.thins()) s.has(at) else if (c) |cc| (if (cc.thins(run)) cc.has(at) else true) else true;
         if (keep[i]) s.kept += 1 else dropped = true;
     }
-    if (!dropped) return;
+    if (!dropped) return run.len;
     // Three readings of a name at least, the first ones not kept.
     for (run, 0..) |_, i| {
         const s = &m.read_states.items[gi[i]];
@@ -2807,7 +3022,7 @@ fn fewReadings(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
         run[n] = a;
         n += 1;
     }
-    list.shrinkRetainingCapacity(from + n);
+    return n;
 }
 
 /// Atom `a` with no time at which its name became old (`dead`, `ren`):
@@ -2914,7 +3129,7 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
                 try out.append(f.gpa, outside_atom);
                 for (0..n.b) |ki| _ = try f.allLeaves(f.lists.items[n.a + ki], out);
             }
-            try f.leafKeep(v, &.{}, true, out, start, false);
+            _ = try f.leafKeep(v, &.{}, true, out, start, false, &.{});
             // A check that counts no work keeps no copy (kernel §9).
             if (f.finished and !f.m.steps_over and f.quiet_n == 0) {
                 const at: u32 = @intCast(f.whole_buf.items.len);
@@ -2938,7 +3153,27 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
 const LeafKey = struct { v: Val, ks: u64, whole: bool };
 /// `wide`: the walk of the value met a function value or a value of no
 /// claim (`leaf_wide`), which a copy of it meets too.
-const LeafHit = struct { start: u32, len: u32, ks_start: u32, ks_len: u32, dup: bool, wide: bool = false };
+/// `zero`: the run's atoms of root 0 (`Zero`, `uniqueJoin`). `alias`: the
+/// run is the settled run of the join's one arm walked (`uniqueJoin`), and
+/// nothing of it was kept apart from that arm's.
+const LeafHit = struct { start: u32, len: u32, ks_start: u32, ks_len: u32, dup: bool, wide: bool = false, zero: Zero = .other, alias: bool = false };
+
+/// The run of one arm of a join in work, `out[start..end]` (`seg_plan`):
+/// `settled`, the arm's value is a join whose run is what `uniqueThin` keeps
+/// and every atom of which a meeting with the arm's context `ctx` leaves as
+/// it is (`armSettles`), so no meeting was made; else `tree`, every atom
+/// of it but those of root 0 is in a context of the tree at or below `ctx`
+/// (`segUnder`); `zero`, its atoms of root 0 (`Zero`).
+const Seg = struct { start: u32, end: u32, ctx: u32, settled: bool, tree: bool, zero: Zero };
+
+/// Whether `hit`, the kept run of `v`, is settled for the join it is an
+/// arm of (`Seg`): `v` is a join, so its run is what `uniqueThin` keeps;
+/// and it is long enough that `uniqueTail` read it by its table and
+/// `fewReadings` thinned it, as the join's run will be (kernel §8, *A join
+/// keeps the run of an arm that is a join of arms inside it*).
+fn settledHit(f: *const Frame, v: Val, hit: LeafHit) bool {
+    return f.nodes.items[v].tag == .join and hit.len >= read_run_min;
+}
 
 fn leafKeyOf(v: Val, ks: []const u32, all: bool) LeafKey {
     return .{ .v = v, .ks = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(ks)), .whole = all };
@@ -2954,11 +3189,17 @@ fn leafHit(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(At
     _ = f.charge(hit.len);
     if (hit.wide) f.leaf_wide = true;
     try out.appendSlice(f.gpa, f.leaf_buf.items[hit.start..][0..hit.len]);
+    if (!all and f.settledHit(v, hit)) {
+        f.seg_ok = v;
+        f.seg_zero = hit.zero;
+    }
     return hit.dup;
 }
 
 /// The walk of `v` at `ks` found `out[start..]` and `dup`: keep it, without repeats.
-fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(Atom), start: usize, dup: bool) Error!void {
+/// `plan`: the runs of a join's arms (`Seg`), empty for another value.
+/// Answers what it kept, or null for the value the walk started at.
+fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(Atom), start: usize, dup: bool, plan: []const Seg) Error!?LeafHit {
     if (f.leaf_nest == 1) {
         // The value that the walk started at: no walk reaches it again.
         f.leaf_nest = 0;
@@ -2966,9 +3207,38 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
         f.leaf_memo.clearRetainingCapacity();
         f.leaf_buf.clearRetainingCapacity();
         f.leaf_ks.clearRetainingCapacity();
-        return;
+        return null;
     }
-    if (f.nodes.items[v].tag == .join) try f.uniqueThin(out, start) else try f.uniqueTail(out, start);
+    // Past the budget the walk returns at once (kernel §8): what it found
+    // is read by no test, and nothing of it is made unique or kept.
+    if (f.m.steps_over) {
+        f.leaf_nest -= 1;
+        if (f.leaf_nest == 0) {
+            f.heldEmptied();
+            f.leaf_memo.clearRetainingCapacity();
+            f.leaf_buf.clearRetainingCapacity();
+            f.leaf_ks.clearRetainingCapacity();
+        }
+        return null;
+    }
+    const kept: JoinKept = if (f.nodes.items[v].tag == .join) try f.uniqueJoin(out, start, plan) else blk: {
+        try f.uniqueTail(out, start);
+        break :blk .{ .zero = .other };
+    };
+    if (kept.alias) {
+        // The run of the join's one arm, which that arm's walk kept and
+        // counted: no copy of it (kernel §8, *A join keeps the run of an arm
+        // that is a join of arms inside it*).
+        f.leaf_nest -= 1;
+        if (f.leaf_nest == 0) {
+            f.heldEmptied();
+            f.leaf_memo.clearRetainingCapacity();
+            f.leaf_buf.clearRetainingCapacity();
+            f.leaf_ks.clearRetainingCapacity();
+        }
+        return .{ .start = none, .len = @intCast(out.items.len - start), .ks_start = none, .ks_len = 0, .dup = dup, .zero = kept.zero, .alias = true };
+    }
+    const zero = kept.zero;
     // The copy kept is work (kernel §8).
     _ = f.charge(out.items.len - start);
     const hit: LeafHit = .{
@@ -2978,6 +3248,7 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
         .ks_len = @intCast(ks.len),
         .dup = dup,
         .wide = f.leaf_wide,
+        .zero = zero,
     };
     try f.leaf_buf.appendSlice(f.gpa, out.items[start..]);
     try f.leaf_ks.appendSlice(f.gpa, ks);
@@ -2990,6 +3261,7 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
         f.leaf_buf.clearRetainingCapacity();
         f.leaf_ks.clearRetainingCapacity();
     }
+    return hit;
 }
 
 /// A set of entries of one layout, in the order first added. Most sets
@@ -3048,6 +3320,7 @@ const Entries = struct {
 /// that hold one cell of another root are two places, unless the root
 /// says that it holds each such cell once (`linear`, in `dupOverlap`).
 fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Error!bool {
+    f.seg_ok = none;
     if (f.tick()) return false;
     // A part of a root walks nothing below it.
     if (f.nodes.items[v].tag == .ref) return f.leavesOwnWalk(v, ks, out);
@@ -3055,18 +3328,31 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
     // A join below the value the walk started at, walked before in the
     // frame (kernel §8, *A join is walked once*).
     const keeps = f.leaf_nest != 0 and f.nodes.items[v].tag == .join and f.joinKeeps();
-    if (keeps) if (f.join_memo.get(f.joinKeyOf(v, ks))) |hit| if (std.mem.eql(u32, f.join_ks.items[hit.ks_start..][0..hit.ks_len], ks)) {
+    const jkey: JoinKey = if (keeps) try f.joinKeyOf(v, ks) else undefined;
+    if (keeps) if (f.join_memo.get(jkey)) |hit| if (std.mem.eql(u32, f.join_ks.items[hit.ks_start..][0..hit.ks_len], ks)) {
         _ = f.charge(hit.len);
         try out.appendSlice(f.gpa, f.join_buf.items[hit.start..][0..hit.len]);
+        if (f.settledHit(v, hit)) {
+            f.seg_ok = v;
+            f.seg_zero = hit.zero;
+        }
         return hit.dup;
     };
     const wide = f.leaf_wide;
     f.leaf_wide = false;
     const start = out.items.len;
     f.leaf_nest += 1;
+    // The runs of a join's arms (`Seg`), which its walk notes.
+    const plan0 = f.seg_plan.items.len;
+    defer f.seg_plan.shrinkRetainingCapacity(plan0);
     const dup = try f.leavesOwnWalk(v, ks, out);
-    try f.leafKeep(v, ks, false, out, start, dup);
-    if (keeps and !f.leaf_wide and !f.m.steps_over and f.joinKeeps()) {
+    const kept = try f.leafKeep(v, ks, false, out, start, dup, f.seg_plan.items[plan0..]);
+    if (kept) |hit| if (f.settledHit(v, hit)) {
+        f.seg_ok = v;
+        f.seg_zero = hit.zero;
+    };
+    const alias = if (kept) |hit| hit.alias else false;
+    if (keeps and !alias and !f.leaf_wide and !f.m.steps_over and f.joinKeeps()) {
         // The copy is of what `leafKeep` kept and counted.
         const hit: LeafHit = .{
             .start = @intCast(f.join_buf.items.len),
@@ -3074,10 +3360,11 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
             .ks_start = @intCast(f.join_ks.items.len),
             .ks_len = @intCast(ks.len),
             .dup = dup,
+            .zero = if (kept) |hit| hit.zero else .other,
         };
         try f.join_buf.appendSlice(f.gpa, out.items[start..]);
         try f.join_ks.appendSlice(f.gpa, ks);
-        try f.join_memo.put(f.gpa, f.joinKeyOf(v, ks), hit);
+        try f.join_memo.put(f.gpa, jkey, hit);
         // A second copy of those atoms: bytes that the walk keeps.
         f.heldNew(atom_bytes * @as(usize, hit.len));
     }
@@ -3098,8 +3385,99 @@ fn joinKeeps(f: *const Frame) bool {
 /// of the write in judgement, which selects the arms walked (`armLive`).
 const JoinKey = struct { leaf: LeafKey, judge: u32 };
 
-fn joinKeyOf(f: *const Frame, v: Val, ks: []const u32) JoinKey {
-    return .{ .leaf = leafKeyOf(v, ks, false), .judge = f.judge_ctx };
+fn joinKeyOf(f: *Frame, v: Val, ks: []const u32) Error!JoinKey {
+    return .{ .leaf = leafKeyOf(v, ks, false), .judge = try f.joinJudge(v) };
+}
+
+/// The context of the write in judgement as the walk of join `v` reads it
+/// (kernel §8, *A join is walked once*, amended 2026-12-19, #3036): the arms
+/// it walks are those whose contexts are on a run with the write
+/// (`armLive`), and every arm of a join that the walk can meet is at or
+/// below the arm `joinScope(v)` of the tree. Where the write is not below
+/// that arm, each such arm is on a run with the write exactly where that
+/// arm is: below a common arm of the two, an arm and the arms below it
+/// take one way from it. So where that arm is on a run with the write, the
+/// walk is the walk with no write in judgement (`none`), and the join is
+/// walked once for each write before it, and not once for each.
+fn joinJudge(f: *Frame, v: Val) Error!u32 {
+    const w = f.judge_ctx;
+    if (w == none) return none;
+    const x = try f.joinScope(v);
+    if (x == scope_empty) return none;
+    if (x == scope_lost or f.ctxs.items[w].both[0] != none) return w;
+    if (w != x and f.ctxAround(x, w)) return w;
+    return if (f.compatible(x, w)) none else w;
+}
+
+/// `joinScope` where the walk of a value meets no join with an arm of its
+/// own (its answer does not read the write in judgement), and where one of
+/// them is no arm of the tree.
+const scope_empty: u32 = none;
+const scope_lost: u32 = none - 1;
+
+/// The lowest arm of the tree at or above each arm of each join that a
+/// walk of values of `v` (`leavesOwn`) can meet below it, kept for each
+/// value in the frame (`scope_memo`): a value never changes once it is
+/// made. A value of no claim or a closure is walked by `leaves`, which
+/// meets a function value or a value of no claim (`leaf_wide`), and no join
+/// below such a walk is kept, so it is read as meeting none. Each value and
+/// each arm or part it reads is a unit, and each climb as `ctxLca` counts it.
+fn joinScope(f: *Frame, v: Val) Error!u32 {
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .join, .built => {},
+        else => return scope_empty,
+    }
+    if (f.scope_memo.get(v)) |x| return x;
+    _ = f.charge(1 + n.b);
+    var x: u32 = scope_empty;
+    switch (n.tag) {
+        .join => for (0..n.b) |ki| {
+            const c = f.lists.items[n.a + 2 * ki + 1];
+            if (c != none) x = f.scopeJoin(x, if (f.ctxs.items[c].both[0] != none) scope_lost else c);
+            x = f.scopeJoin(x, try f.joinScope(f.lists.items[n.a + 2 * ki]));
+        },
+        .built => for (0..n.b) |ki| {
+            const k = f.kids.items[n.a + ki];
+            if (k.val != v_none) x = f.scopeJoin(x, try f.joinScope(k.val));
+        },
+        else => unreachable,
+    }
+    try f.scope_memo.put(f.gpa, v, x);
+    f.heldNew(heldSize("scope_memo"));
+    return x;
+}
+
+/// The arm of the tree at or above both `a` and `b`, of `joinScope`.
+fn scopeJoin(f: *const Frame, a: u32, b: u32) u32 {
+    if (a == scope_lost or b == scope_lost) return scope_lost;
+    if (a == scope_empty) return b;
+    if (b == scope_empty) return a;
+    return f.ctxLca(a, b);
+}
+
+/// The lowest context of the tree at or above two arms of the tree, by the
+/// jumps (`ctxUp`); each context read is a unit (kernel §8).
+fn ctxLca(f: *const Frame, a0: u32, b0: u32) u32 {
+    const cs = f.ctxs.items;
+    var steps: usize = 0;
+    var a = a0;
+    var b = b0;
+    if (cs[a].depth > cs[b].depth) a = ctxUp(cs, a, cs[b].depth, &steps);
+    if (cs[b].depth > cs[a].depth) b = ctxUp(cs, b, cs[a].depth, &steps);
+    while (a != b) : (steps += 2) {
+        const ja = cs[a].jump;
+        const jb = cs[b].jump;
+        if (ja != jb and ja != none and jb != none and cs[ja].depth == cs[jb].depth) {
+            a = ja;
+            b = jb;
+        } else {
+            a = cs[a].parent;
+            b = cs[b].parent;
+        }
+    }
+    _ = f.charge(steps);
+    return a;
 }
 
 /// For each entry of the layout of a construction's place, the parts of it
@@ -3321,9 +3699,25 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
             // One of several values: each arm holds its own cells.
             var dup = false;
             for (0..n.b) |ki| {
+                // Past the budget the walk returns at once (kernel §8).
+                if (f.m.steps_over) break;
                 if (!f.armLive(n, ki)) continue;
                 const before = out.items.len;
-                if (try f.leavesSet(f.lists.items[n.a + 2 * ki], n.place, ks, out)) dup = true;
+                const av = f.lists.items[n.a + 2 * ki];
+                f.seg_ok = none;
+                if (try f.leavesSet(av, n.place, ks, out)) dup = true;
+                // Past the budget the walk returns at once (kernel §8): its
+                // arms are met and kept no more.
+                if (f.m.steps_over) break;
+                const ctx = f.lists.items[n.a + 2 * ki + 1];
+                // An arm that is a join of arms inside this one, whose run
+                // is settled: a meeting with this arm leaves each of its
+                // atoms as it is (kernel §8, *A join keeps the run of an arm
+                // that is a join of arms inside it*), and none is made.
+                if (f.seg_ok == av and f.nodes.items[av].place == n.place and try f.armSettles(av, ctx)) {
+                    try f.seg_plan.append(f.gpa, .{ .start = @intCast(before), .end = @intCast(out.items.len), .ctx = ctx, .settled = true, .tree = false, .zero = f.seg_zero });
+                    continue;
+                }
                 // What the arm holds, it holds on a run through the arm (kernel §6 rule 7).
                 // Found through an arm of a join inside this arm, it is on a
                 // run through both, and keeps both (`meet`). A check that
@@ -3331,10 +3725,11 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
                 // frame has, and builds none (kernel §9): so the readings
                 // that a join's run keeps of each name in each context
                 // (`fewReadings`) are the ones the step kept.
-                const ctx = f.lists.items[n.a + 2 * ki + 1];
                 if (ctx != none) for (out.items[before..]) |*a| {
                     if (a.root != 0) a.ctx = try f.meet(a.ctx, ctx);
                 };
+                const seg = out.items[before..];
+                try f.seg_plan.append(f.gpa, .{ .start = @intCast(before), .end = @intCast(out.items.len), .ctx = ctx, .settled = false, .tree = f.segUnder(seg, ctx), .zero = zeroOf(seg) });
             }
             return dup;
         },
@@ -3894,8 +4289,13 @@ fn judgeCompat(f: *const Frame, c: u32) bool {
 fn ctxAround(f: *const Frame, a: u32, c0: u32) bool {
     const cs = f.ctxs.items;
     if (cs[a].both[0] != none or cs[c0].both[0] != none) return a == c0;
-    var c = c0;
-    while (cs[c].depth > cs[a].depth) c = cs[c].parent;
+    // The climb is work (kernel §8, *A climb of the arms is a few steps*):
+    // a unit for each four contexts it reads, as the climb of a path is
+    // (`comparable`). An atom met at each of the joins of arms nested `n`
+    // deep climbed its depth at each of them, and counted nothing.
+    var steps: usize = 0;
+    const c = ctxUp(cs, c0, cs[a].depth, &steps);
+    _ = f.charge(steps / 4);
     return c == a;
 }
 
@@ -4447,9 +4847,43 @@ fn projectJoin(f: *Frame, v: Val, n: Node, s: Step) Error!Val {
 
 fn enterArm(f: *Frame, case_inst: u32, arm: u32) Error!u32 {
     const saved = f.cur_ctx;
-    try f.ctxs.append(f.gpa, .{ .parent = saved, .case = case_inst, .arm = arm, .depth = f.ctxs.items[saved].depth + 1 });
+    try f.ctxs.append(f.gpa, .{ .parent = saved, .case = case_inst, .arm = arm, .depth = f.ctxs.items[saved].depth + 1, .jump = jumpOf(f.ctxs.items, saved) });
     f.cur_ctx = @intCast(f.ctxs.items.len - 1);
     return saved;
+}
+
+/// The jump of an arm's context made below context `p` (`Ctx.jump`): the
+/// jump of `p`'s jump where `p` and its jump are as far apart as that jump
+/// and its own, else `p` (Myers' skew-binary jump pointers). Whatever the
+/// order in which arms are made, a climb from a context to a depth reads
+/// O(log depth) of them (`ctxUp`), and two contexts at one depth jump to
+/// one depth. Below a meeting, or a context with no jump, it is the parent.
+fn jumpOf(cs: []const Ctx, p: u32) u32 {
+    if (cs[p].both[0] != none) return none;
+    const jp = cs[p].jump;
+    if (jp == none) return p;
+    const jjp = cs[jp].jump;
+    if (jjp != none and cs[p].depth - cs[jp].depth == cs[jp].depth - cs[jjp].depth) return jjp;
+    return p;
+}
+
+/// The context around arm `c` at depth `d` (at most `c`'s), climbed by the
+/// jumps where they do not pass it (kernel §8, *A climb of the arms is a few
+/// steps*); `steps` counts each context read.
+fn ctxUp(cs: []const Ctx, c0: u32, d: u32, steps: *usize) u32 {
+    var c = c0;
+    while (cs[c].depth > d) : (steps.* += 1) {
+        const j = cs[c].jump;
+        c = if (j != none and cs[j].depth >= d) j else cs[c].parent;
+    }
+    // Safe builds climb the parents too where the climb is at most 64 deep,
+    // and the two find one context (kernel §9).
+    if (safety and cs[c0].depth <= d +| 64) {
+        var p = c0;
+        while (cs[p].depth > d) p = cs[p].parent;
+        if (p != c) @panic("own3: the jumps of the arms climb to another context than the parents");
+    }
+    return c;
 }
 
 /// Whether two points can be on one run: not in two arms of one `case`.
@@ -4458,16 +4892,41 @@ fn compatible(f: *const Frame, a0: u32, b0: u32) bool {
     var b = b0;
     const cs = f.ctxs.items;
     // Each context climbed is work (kernel §8): a pair of a write and a read
-    // in two arms of cases nested deep costs their depth. Past the budget the
-    // two are compatible.
+    // in two arms of cases nested deep costs the contexts the climb reads,
+    // O(log depth) of them by the jumps (`ctxUp`). Past the budget the two
+    // are compatible.
     var climbed: usize = 0;
-    while (cs[a].depth > cs[b].depth) : (climbed += 1) a = cs[a].parent;
-    while (cs[b].depth > cs[a].depth) : (climbed += 1) b = cs[b].parent;
+    if (cs[a].depth > cs[b].depth) a = ctxUp(cs, a, cs[b].depth, &climbed);
+    if (cs[b].depth > cs[a].depth) b = ctxUp(cs, b, cs[a].depth, &climbed);
+    // At one depth, two contexts below one arm: up to the two arms that are
+    // the children of the lowest arm around both, by a jump of each where
+    // the two jumps differ (each is then below that arm), else by a parent.
     const ok = while (a != b) : (climbed += 2) {
         if (cs[a].parent == cs[b].parent) break cs[a].case != cs[b].case;
-        a = cs[a].parent;
-        b = cs[b].parent;
+        const ja = cs[a].jump;
+        const jb = cs[b].jump;
+        if (ja != jb and ja != none and jb != none and cs[ja].depth == cs[jb].depth) {
+            a = ja;
+            b = jb;
+        } else {
+            a = cs[a].parent;
+            b = cs[b].parent;
+        }
     } else true;
+    // Safe builds climb by the parents too where both are at most 64 deep,
+    // and the two climbs answer alike (kernel §9).
+    if (safety and cs[a0].depth <= 64 and cs[b0].depth <= 64) {
+        var x = a0;
+        var y = b0;
+        while (cs[x].depth > cs[y].depth) x = cs[x].parent;
+        while (cs[y].depth > cs[x].depth) y = cs[y].parent;
+        const by_parents = while (x != y) {
+            if (cs[x].parent == cs[y].parent) break cs[x].case != cs[y].case;
+            x = cs[x].parent;
+            y = cs[y].parent;
+        } else true;
+        if (by_parents != ok) @panic("own3: the jumps of the arms answer another test of two contexts than the parents");
+    }
     if (f.charge(climbed)) return true;
     return ok;
 }

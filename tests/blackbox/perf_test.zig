@@ -1789,6 +1789,60 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     return out.items;
 }
 
+// #3036: a write that takes a function (`Ref.update`), then an `if` whose
+// `then` arm holds the next level, nested n deep: the cell's version after
+// each level is a join of the one below and the one before, so the walk of
+// the read at the end met, at each join, every atom of the joins below it
+// again, and climbed each one's context to the arm (ownership-v3-kernel.md
+// §8, *A climb of the arms is a few steps*, *A join keeps the run of an arm
+// that is a join of arms inside it*). The two forms of the fault, an `if`
+// on an `Int` 400 deep and a `case` on a list 300 deep. Calibration
+// (ReleaseFast, the `ownership3_module` event of the file): to be measured.
+test "the v3 ownership check of writes before arms nested deep is bounded in time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("I.beni", try nestedArmWrites(s.arena(), 400, false));
+    try s.w.write("L.beni", try nestedArmWrites(s.arena(), 300, true));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" };
+    try s.finish("v3 on writes before ifs 400 deep", try s.eventBound(&(args ++ [_][]const u8{"I.beni"}), "I.beni", "ownership3_module", 1_000));
+    try s.finish("v3 on writes before cases on a list 300 deep", try s.eventBound(&(args ++ [_][]const u8{"L.beni"}), "L.beni", "ownership3_module", 1_000));
+}
+
+/// `go` writes the cell `r` with `Ref.update` and then holds the next level
+/// in an arm, `n` deep: an `if k > i` whose `then` arm holds it, or
+/// (`list`) a `case` on a list whose `[ y, …rest ]` arm holds it and reads
+/// `rest` next. The other arm answers a number.
+fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import List\nimport Io\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\n\n\n");
+    try out.appendSlice(arena, if (list) "go : Ref (List Int), List Int → Int\ngo r xs0 =\n" else "go : Ref (List Int), Int → Int\ngo r k =\n");
+    const step: usize = if (list) 8 else 4;
+    for (1..n + 1) |i| {
+        const ind = 4 + (i - 1) * step;
+        try out.appendNTimes(arena, ' ', ind);
+        try out.print(arena, "Ref.update r λl → List.push l {d}\n", .{i});
+        try out.appendNTimes(arena, ' ', ind);
+        if (list) {
+            try out.print(arena, "case xs{d} of\n", .{i - 1});
+            try out.appendNTimes(arena, ' ', ind + 4);
+            try out.print(arena, "[ y{d}, …xs{d} ] →\n", .{ i, i });
+        } else try out.print(arena, "if k > {d} then\n", .{i});
+    }
+    try out.appendNTimes(arena, ' ', 4 + n * step);
+    try out.appendSlice(arena, "List.length (Ref.get r)\n");
+    var i = n;
+    while (i >= 1) : (i -= 1) {
+        const ind = 4 + (i - 1) * step;
+        try out.appendSlice(arena, "\n");
+        try out.appendNTimes(arena, ' ', if (list) ind + 4 else ind);
+        try out.appendSlice(arena, if (list) "[] →\n" else "else\n");
+        try out.appendNTimes(arena, ' ', if (list) ind + 8 else ind + 4);
+        try out.print(arena, "{d}\n", .{i});
+    }
+    try out.print(arena, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (go (Ref.make []) {s}))\n", .{if (list) try std.fmt.allocPrint(arena, "(List.range 1 {d})", .{n}) else "3"});
+    return out.items;
+}
+
 // #2962: a chain of calls that each write a record in one arm of a callee
 // and answer it as it was in the other, `rᵢ = Maybe.withDefault
 // (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` (ownership-v3-kernel.md §6 rule 7, *A
