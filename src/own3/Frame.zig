@@ -801,6 +801,9 @@ seg_join: u32 = none,
 /// The run that `leafKeep` kept last begins with its first arm's settled
 /// run, as it was (`JoinKept.first`).
 seg_first: bool = false,
+/// The atoms of that run that `leafKeep` kept in place and did not count
+/// (its `n0`): the join memo's copy counts those it copies of them.
+seg_shared: u32 = 0,
 /// Safe builds: the joins whose run `uniqueJoin` made by its arms that
 /// `checkJoinRun` made again (kernel §9).
 seg_checked: u32 = 0,
@@ -3290,6 +3293,7 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
     // part is kept where it is, and only the rest is copied (kernel §8, *A
     // join keeps the run of an arm that is a join of arms inside it*).
     const n0: usize = if (kept.first and plan[0].leaf != none and plan[0].leaf + (plan[0].end - plan[0].start) == f.leaf_buf.items.len) plan[0].end - plan[0].start else 0;
+    f.seg_shared = @intCast(n0);
     // The copy kept is work (kernel §8).
     _ = f.charge(out.items.len - start - n0);
     const hit: LeafHit = .{
@@ -3421,6 +3425,9 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
             .dup = dup,
             .zero = if (kept) |hit| hit.zero else .other,
         };
+        // `leafKeep` counted the copy of all but the atoms it kept in place;
+        // of those, the ones this copy copies are work too (kernel §8).
+        if (n0 < f.seg_shared) _ = f.charge(f.seg_shared - n0);
         try f.join_buf.appendSlice(f.gpa, out.items[start + n0 ..]);
         try f.join_ks.appendSlice(f.gpa, ks);
         try f.join_memo.put(f.gpa, jkey, hit);
