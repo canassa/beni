@@ -3127,7 +3127,7 @@ paths:
   n²/2 atoms, and each of the `n` writes walked it again, each join meeting, making unique and
   thinning every atom of the joins below it: n⁴ steps, at the cost of a hash table of the run for each.
   At depth 100 the walk passed its budget in 1.3 s, at 400 in 10.9 s, at 600 in 17.9 s, at 2.6 to
-  4 GB (ReleaseFast; blind round JL). Now: {{NOW_NIF}}.*
+  4 GB (ReleaseFast; blind round JL). Now the `if` is judged up to about 100 deep (0.17 s), and from about 200 deep the walk passes its budget, of steps and then of the bytes it holds, in at most 0.75 s at 800 deep; a `case` on a list 300 deep passes it in 0.6 s (before: 5.4 s). The process still holds about 1 GB there, the arena's old buffers (#2855). `test-perf`, *writes before arms nested deep*.*
 - **The later reads of a write walk each value once** (*added 2026-12-12*, #2965; `reach_no`). While
   the later reads of one write are judged (`finishDemands`), a value that a walk of `reach` found to
   reach none of the write's atoms is passed over by the walks of the reads after it: the write, its

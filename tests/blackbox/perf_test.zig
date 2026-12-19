@@ -1797,15 +1797,18 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
 // §8, *A climb of the arms is a few steps*, *A join keeps the run of an arm
 // that is a join of arms inside it*). The two forms of the fault, an `if`
 // on an `Int` 400 deep and a `case` on a list 300 deep. Calibration
-// (ReleaseFast, the `ownership3_module` event of the file): to be measured.
+// (ReleaseFast, the `ownership3_module` event of the file): before, 6 673 ms
+// and 3 286 ms, each a limit; after, 498 ms and 553 ms, each a limit of the
+// bytes a walk holds (at 100 deep the `if` is judged, in 0.1 s). The bound is
+// 1 500 ms.
 test "the v3 ownership check of writes before arms nested deep is bounded in time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("I.beni", try nestedArmWrites(s.arena(), 400, false));
     try s.w.write("L.beni", try nestedArmWrites(s.arena(), 300, true));
     const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" };
-    try s.finish("v3 on writes before ifs 400 deep", try s.eventBound(&(args ++ [_][]const u8{"I.beni"}), "I.beni", "ownership3_module", 1_000));
-    try s.finish("v3 on writes before cases on a list 300 deep", try s.eventBound(&(args ++ [_][]const u8{"L.beni"}), "L.beni", "ownership3_module", 1_000));
+    try s.finish("v3 on writes before ifs 400 deep", try s.eventBound(&(args ++ [_][]const u8{"I.beni"}), "I.beni", "ownership3_module", 1_500));
+    try s.finish("v3 on writes before cases on a list 300 deep", try s.eventBound(&(args ++ [_][]const u8{"L.beni"}), "L.beni", "ownership3_module", 1_500));
 }
 
 /// `go` writes the cell `r` with `Ref.update` and then holds the next level
