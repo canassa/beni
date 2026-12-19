@@ -326,6 +326,10 @@ const FnDraft = struct {
     places: []const PlaceId,
     layouts: []const u32,
     off: []const u32,
+    /// Made at the type of one use (its call's callee), not at the root's
+    /// own type: a use at another type cannot be read through it
+    /// (`otherType`; kernel §6 rule 2, *A draft is made at one type*).
+    one_type: bool = false,
     supply: []std.ArrayList(Src),
     /// Every atom the frame hands the function, by its slot. A `fresh`
     /// source of the supply is named from them at `finish`, with every
@@ -647,6 +651,12 @@ items_done: std.ArrayList([3]u32) = .empty,
 binding_now: u32 = none,
 /// The locals the code's text reads whole (`readsWhole`), made once.
 whole_locals: ?[]const u32 = null,
+/// The locals the code's text names at two types of other readings
+/// (`polyLocal`), made once; null before.
+poly_locals: ?[]const u32 = null,
+/// Whether the code's text was past the budget for `poly_locals`: every
+/// local is read as one of them.
+poly_over: bool = false,
 codes: std.ArrayList(Code) = .empty,
 drafts: std.ArrayList(FnDraft) = .empty,
 /// Each atom a send hands the runtime, with the construction it gives up
@@ -7297,6 +7307,128 @@ fn scanWhole(f: *Frame) Error!?[]const u32 {
         for (kids.items) |k| try stack.append(f.gpa, .{ k.int(), n });
     }
     return out.items;
+}
+
+/// Whether the code's text (its body and every code inside it) names
+/// `local` at two function types whose parameters or answers are other
+/// readings (`sameReading`): a local that the type check generalised, used at two instances
+/// (`draftOf`; #3030). Past the budget, yes: the draft is made at the
+/// local's own type, which each use's type is an instance of.
+fn polyLocal(f: *Frame, local: u32) Error!bool {
+    if (f.poly_locals == null and !f.poly_over) {
+        if (try f.scanPoly()) |ls| f.poly_locals = ls else f.poly_over = true;
+    }
+    const ls = f.poly_locals orelse return true;
+    return std.mem.indexOfScalar(u32, ls, local) != null;
+}
+
+fn scanPoly(f: *Frame) Error!?[]const u32 {
+    const m = f.m;
+    const bir = m.bir;
+    if (f.body_root == none) return &.{};
+    // Each use of a local of a function type, with the readings of its
+    // parameters and its answer there (`sameReading`); and each local the
+    // text binds to another local as it is (`g = idL`), whose uses are the
+    // other's.
+    const Use1 = struct { local: u32, places: []const PlaceId };
+    var uses: std.ArrayList(Use1) = .empty;
+    defer {
+        for (uses.items) |u| f.gpa.free(u.places);
+        uses.deinit(f.gpa);
+    }
+    // Indexed by the declaration's locals (a column, not a map of ids).
+    const nlocals = f.d.locals_end -| f.d.locals_start;
+    if (f.charge(nlocals)) return null;
+    const alias = try f.gpa.alloc(u32, nlocals);
+    defer f.gpa.free(alias);
+    @memset(alias, none);
+    var aliases: u32 = 0;
+    var stack: std.ArrayList(u32) = .empty;
+    defer stack.deinit(f.gpa);
+    var kids: std.ArrayList(Inst.Index) = .empty;
+    defer kids.deinit(f.gpa);
+    try stack.append(f.gpa, f.body_root);
+    while (stack.pop()) |n| {
+        // Each instruction is work (kernel §8).
+        if (f.charge(1)) return null;
+        if (m.tags[n] == .local) {
+            const ft = m.fnType(m.typeOfInst(n)) orelse continue;
+            const pvars = m.in.store.vars(ft.params);
+            // Each place is work (kernel §8).
+            if (f.charge(pvars.len + 1)) return null;
+            const ps = try f.gpa.alloc(PlaceId, pvars.len + 1);
+            for (pvars, 0..) |pv, k| ps[k] = try m.placeOf(pv.toOptional());
+            ps[pvars.len] = try m.placeOf(ft.result.toOptional());
+            uses.append(f.gpa, .{ .local = m.datas[n].lhs, .places = ps }) catch |e| {
+                f.gpa.free(ps);
+                return e;
+            };
+            continue;
+        }
+        if (m.tags[n] == .let_def) {
+            const def = bir.extraData(@fromBackingInt(m.datas[n].lhs), Bir.LetDef);
+            const rhs = m.datas[n].rhs;
+            if (@backingInt(def.params_end) == @backingInt(def.params_start) and m.tags[rhs] == .local and def.local < nlocals and alias[def.local] == none) {
+                alias[def.local] = m.datas[rhs].lhs;
+                aliases += 1;
+            }
+        }
+        kids.clearRetainingCapacity();
+        try bir.operands(f.gpa, @fromBackingInt(n), &kids);
+        for (kids.items) |k| try stack.append(f.gpa, k.int());
+    }
+    // Each use is of the local at the end of its chain of aliases, which
+    // the text's bindings bound (each at most once, so the chain is no
+    // longer than they are); the first use of each local, by its index in
+    // `uses`, is the one the others are compared with.
+    const first = try f.gpa.alloc(u32, nlocals);
+    defer f.gpa.free(first);
+    @memset(first, none);
+    var out: std.ArrayList(u32) = .empty;
+    for (uses.items, 0..) |u, ui| {
+        var at = u.local;
+        var hops: u32 = 0;
+        while (at < nlocals and alias[at] != none and hops <= aliases) : (hops += 1) at = alias[at];
+        // Each hop is work (kernel §8).
+        if (f.charge(hops + 1)) {
+            out.deinit(f.gpa);
+            return null;
+        }
+        if (at >= nlocals) continue;
+        if (first[at] == none) {
+            first[at] = @intCast(ui);
+        } else if (std.mem.indexOfScalar(u32, out.items, at) == null and !try f.sameReadings(uses.items[first[at]].places, u.places)) try out.append(f.gpa, at);
+    }
+    return out.items;
+}
+
+/// Whether a draft made at place `a` reads a value of place `b` as one of
+/// its own (`polyLocal`, `otherType`): the two layouts have the same
+/// entries (`List Int` and `List String`), and where one has a function's
+/// location, which is read through the function's own type too
+/// (`Fn.hands`), the two places are one (#3030).
+fn sameReading(f: *Frame, a: PlaceId, b: PlaceId) Error!bool {
+    if (a == b) return true;
+    const t = &f.m.loc;
+    const la = try t.layoutOf(a);
+    const lb = try t.layoutOf(b);
+    const ea = t.layoutEntries(la);
+    const eb = t.layoutEntries(lb);
+    // Each entry is work (kernel §8).
+    _ = f.charge(Loc.scanUnits(ea.len + eb.len));
+    for (ea) |e| if (e.kind == .closure) return false;
+    for (eb) |e| if (e.kind == .closure) return false;
+    if (la == lb) return true;
+    if (ea.len != eb.len) return false;
+    for (ea, eb) |x, y| if (x.loc != y.loc or x.kind != y.kind or x.single != y.single) return false;
+    return true;
+}
+
+/// `sameReading` of each pair of places.
+fn sameReadings(f: *Frame, as: []const PlaceId, bs: []const PlaceId) Error!bool {
+    if (as.len != bs.len) return false;
+    for (as, bs) |a, b| if (!try f.sameReading(a, b)) return false;
+    return true;
 }
 
 /// Whether the chains of field reads `x` and `y` read the same fields of
@@ -20507,7 +20639,17 @@ fn innerUse(f: *Frame, code: Code, j: u32, lf: *const CMod.Fn, up: *const Use) E
 fn flowOwn(f: *Frame, root: u32, use_in: *const Use) Error!void {
     var use = use_in.*;
     use.root = root;
-    return f.flowDraft(try f.draftOf(root, null), &use, false);
+    const di = try f.draftOf(root, null);
+    // Handed on at a type of other places than the draft's (`otherType`):
+    // the declaration gives up, in every build, and the function is lost
+    // (kernel §6 rule 2, *A draft is made at one type*; §9).
+    if (use.kind == .call and use.held == none and use.j < use.site.arg_insts.len) {
+        if (try f.otherType(di, f.m.typeOfInst(use.site.arg_insts[use.j].int()))) {
+            f.failed = true;
+            f.drafts.items[di].lost = true;
+        }
+    }
+    return f.flowDraft(di, &use, false);
 }
 
 /// Each function held below the frame's own parameters or captures that
@@ -22907,9 +23049,26 @@ fn draftOf(f: *Frame, root: u32, callee_inst: ?u32) Error!u32 {
     const m = f.m;
     for (f.drafts.items, 0..) |dr, i| if (dr.root == root and dr.held == none) return @intCast(i);
     const r = f.roots.items[root];
-    var fnt = if (callee_inst) |ci| m.fnType(m.typeOfInst(ci)) else null;
-    if (fnt == null and r.index < f.param_ty.items.len) fnt = m.fnType(f.param_ty.items[r.index]);
-    return f.newDraft(root, none, fnt);
+    // A captured local that the type check generalised (`idL x = x`) and
+    // that the code's text names at two types of other readings (`idL [ 0 ]`,
+    // `idL c`; `sameReading`): the draft is made at its own type, of which each use's type
+    // is an instance. A draft made at one use's type would read the
+    // argument and the answer of a use at the other at places of another
+    // type, and a location placed nowhere would hold nothing (kernel §6
+    // rule 2, *A draft is made at one type*, #3030).
+    if (r.kind == .capture and r.index >= f.own_params and r.index < f.param_ty.items.len) {
+        const local = f.cap_locals.items[r.index - f.own_params];
+        if (!isEagerKey(local) and try f.polyLocal(local)) if (m.fnType(f.param_ty.items[r.index])) |own| {
+            return f.newDraft(root, none, own);
+        };
+    }
+    const at_use = if (callee_inst) |ci| m.fnType(m.typeOfInst(ci)) else null;
+    if (at_use) |ft| {
+        const di = try f.newDraft(root, none, ft);
+        f.drafts.items[di].one_type = true;
+        return di;
+    }
+    return f.newDraft(root, none, if (r.index < f.param_ty.items.len) m.fnType(f.param_ty.items[r.index]) else null);
 }
 
 /// A location of a function type below a parameter or a capture of this
@@ -23267,7 +23426,35 @@ fn noteCmdWork(f: *Frame, inst: u32, w: CmdWork) Error!void {
 
 /// A call of the frame's own function parameter at root `root`.
 fn callParam(f: *Frame, inst: u32, callee: u32, root: u32, vals: []const Val, arg_insts: []const Inst.Index) Error!Val {
-    return f.callDraft(inst, callee, try f.draftOf(root, callee), vals, arg_insts);
+    const di = try f.draftOf(root, callee);
+    // A call at a type of other places than the draft's: no reading of the
+    // draft is one of the call, and the declaration gives up, in every build
+    // (kernel §6 rule 2, *A draft is made at one type*; §9).
+    if (try f.otherType(di, f.m.typeOfInst(callee))) {
+        f.drafts.items[di].lost = true;
+        f.drafts.items[di].not_forks = true;
+        for (vals) |v| try f.escape(v, inst);
+        return f.giveUp(inst);
+    }
+    return f.callDraft(inst, callee, di, vals, arg_insts);
+}
+
+/// Whether the draft `di`, made at the type of one use, is read at `ty`, a
+/// function type of the same arity whose parameters or answer are other
+/// readings (`sameReading`): a generalised local that a use the code's text scan did not tie
+/// to it names at another instance (an alias the scan does not follow).
+/// A draft at the root's own type is read at each instance of it (§3.4).
+fn otherType(f: *Frame, di: u32, ty: Var.Optional) Error!bool {
+    const m = f.m;
+    const dr = f.drafts.items[di];
+    if (!dr.one_type) return false;
+    const ft = m.fnType(ty) orelse return false;
+    const pvars = m.in.store.vars(ft.params);
+    if (pvars.len != dr.arity) return false;
+    // Each place is work (kernel §8).
+    _ = f.charge(pvars.len + 1);
+    for (pvars, 0..) |pv, k| if (!try f.sameReading(dr.places[k], try m.placeOf(pv.toOptional()))) return true;
+    return !try f.sameReading(dr.places[dr.arity], try m.placeOf(ft.result.toOptional()));
 }
 
 /// A call of a function held at a location below a parameter or a capture
