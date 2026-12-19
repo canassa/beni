@@ -21,7 +21,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "ssr",
-    .targets = .{ .major = 1, .minor = 42 },
+    .targets = .{ .major = 1, .minor = 46 },
     .runtime = &.{
         .{ .name = "escape", .arity = 1 },
         .{ .name = "escapeAttr", .arity = 1 },

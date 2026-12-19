@@ -1,0 +1,4 @@
+# The record form: a call answers a closure over a cell of a record (a helper, a lambda applied at once, a reporter record), a store puts a new record in the cell, update writes a field of it, and the closure runs after: it reads the handle where it runs, so each update is refused (ownership-v3-kernel.md §13 item 8, amended 2026-12-08; #2835).
+43:10 record_still_used update
+53:10 record_still_used update
+63:10 record_still_used update

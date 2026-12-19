@@ -1,0 +1,2 @@
+# Main builds App.Got model.a in the subscription it passes in: the record's field slot is not update's own, so the update in place is refused (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, fact 1).
+43:5 list_still_used entry

@@ -1,0 +1,193 @@
+-- A recursive type that holds core `Ref` cells, as `core/Schema`'s nodes do
+-- once `Js.Ref` is a cell (#969): a `Cell` keeps its state, its body and six
+-- memo cells, and `resolve` builds the body once and stores it. `shapeOf`
+-- walks the type, and its callbacks renew the cells, so what they store
+-- escapes (ownership-v3-kernel.md §13 item 9): an own cell at each location of
+-- the type's deep level, and as many escape atoms. Before #2832 each own cell
+-- asked of every escape atom, the square of the type, and the walk of
+-- `shapeOf` passed its budget: the module judged no write, and the build
+-- stopped on the limit. Each own cell now reads the escape atoms at its own
+-- root and entry alone (§8), and the push is accepted and written in place.
+import Node
+import Ref
+
+
+type Node
+    = NPrim Int
+    | NList Node
+    | NNullable Node
+    | NRecord (List Field)
+    | NTagged String (List Variant)
+    | NConverted Node
+    | NRef Cell
+    | NBroken String
+    | NTuple (List Node)
+    | NCtors (List Ctor)
+    | NMaybe Node Int
+    | NHost Node
+
+
+type alias Field =
+    name : String
+    key : String
+    optional : Bool
+    node : Node
+
+
+type alias Variant =
+    name : String
+    tag : String
+    payload : Maybe Node
+
+
+type alias Ctor =
+    name : String
+    nodes : List Node
+
+
+type alias Cell =
+    name : String
+    build : ⊤ → Node
+    state : Ref.Ref Int
+    body : Ref.Ref (Maybe Node)
+    memo0 : Ref.Ref (Maybe Node)
+    memo1 : Ref.Ref (Maybe Node)
+    memo2 : Ref.Ref (Maybe Node)
+    memo3 : Ref.Ref (Maybe Node)
+    memo4 : Ref.Ref (Maybe Node)
+    memo5 : Ref.Ref (Maybe Node)
+
+
+type Shape
+    = Primitive Int
+    | ListOf Shape
+    | NullableOf Shape
+    | RecordOf (List { name : String, key : String, optional : Bool, shape : Shape })
+    | TaggedOf String (List { name : String, payload : Maybe Shape, tag : String })
+    | Converted Shape
+    | Reference Int
+    | Invalid String
+    | TupleOf (List Shape)
+    | ConstructorsOf (List { name : String, arguments : List Shape })
+    | MaybeOf Shape
+
+
+resolve : Cell → Maybe Node
+resolve cell =
+    case Ref.get cell.state of
+        2 →
+            Ref.get cell.body
+
+        1 →
+            Nothing
+
+        _ →
+            Ref.set cell.state 1
+            n = cell.build ⊤
+            Ref.set cell.body (Just n)
+            Ref.set cell.state 2
+            Just n
+
+
+shapeOf : Ref.Ref Int, Node → Shape
+shapeOf ids n =
+    case n of
+        NPrim k →
+            Primitive k
+
+        NList child →
+            ListOf (shapeOf ids child)
+
+        NNullable child →
+            NullableOf (shapeOf ids child)
+
+        NRecord fs →
+            RecordOf
+                (List.map fs λf →
+                    { name = f.name
+                    , key = f.key
+                    , optional = f.optional
+                    , shape = shapeOf ids f.node
+                    }
+                )
+
+        NTagged discriminator vs →
+            TaggedOf
+                discriminator
+                (List.map vs λv →
+                    { name = v.name
+                    , payload = Maybe.map v.payload (shapeOf ids _)
+                    , tag = v.tag
+                    }
+                )
+
+        NConverted child →
+            Converted (shapeOf ids child)
+
+        NRef cell →
+            Ref.set ids (Ref.get ids + 1)
+            case resolve cell of
+                Nothing →
+                    Invalid cell.name
+
+                Just body →
+                    shapeOf ids body
+
+        NBroken problem →
+            Invalid problem
+
+        NTuple items →
+            TupleOf (shapesOf ids items)
+
+        NCtors cs →
+            ConstructorsOf (List.map cs λk → { name = k.name, arguments = shapesOf ids k.nodes })
+
+        NMaybe child _ →
+            MaybeOf (shapeOf ids child)
+
+        NHost inner →
+            shapeOf ids inner
+
+
+shapesOf : Ref.Ref Int, List Node → List Shape
+shapesOf ids items = List.map items λx → shapeOf ids x
+
+
+describe : Shape → String
+describe s =
+    case s of
+        Primitive k →
+            "prim ${String.fromInt k}"
+
+        ListOf c →
+            "list of ${describe c}"
+
+        Invalid p →
+            "invalid ${p}"
+
+        _ →
+            "other"
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+main : Node.Program
+main =
+    cell =
+        { name = "c"
+        , build = λ⊤ → NPrim 2
+        , state = Ref.make 0
+        , body = Ref.make Nothing
+        , memo0 = Ref.make Nothing
+        , memo1 = Ref.make Nothing
+        , memo2 = Ref.make Nothing
+        , memo3 = Ref.make Nothing
+        , memo4 = Ref.make Nothing
+        , memo5 = Ref.make Nothing
+        }
+    ids = Ref.make 0
+    first = describe (shapeOf ids (NList (NRef cell)))
+    again = describe (shapeOf ids (NList (NRef cell)))
+    Node.printLines [ first, again, String.fromInt (Ref.get ids), ints (List.push [ 1 ] 2) ]

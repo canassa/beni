@@ -29,8 +29,8 @@ const platform_dir = "tests/platforms/reference";
 /// a program lowering, its template, group and piece helpers, and the
 /// program hook's whole surface (browser-reference.md §3).
 const denied = .{
-    .lowering_fields = .{ "parameterised_templates", "groups", "programs", "program", "piece", "placements", "places", "constructs", "arm_fields", "effects", "no_markup_values", "markup_values", "primitives", "prerenders" },
-    .tree = .{ "pathOf", "identitySafe", "isConstant", "everyRender", "readsOf", "itemOnly", "propsOf" },
+    .lowering_fields = .{ "parameterised_templates", "groups", "programs", "program", "piece", "placements", "places", "constructs", "arm_fields", "effects", "no_markup_values", "markup_values", "primitives", "prerenders", "keeps_let", "reads_handler_at_event", "evaluates_hole_once" },
+    .tree = .{ "pathOf", "identitySafe", "isConstant", "everyRender", "readsOf", "itemOnly", "propsOf", "letReaders", "mayBeProgramView", "valueShape" },
     .context = .{
         "rowValuesApart",           "grouped",                    "bindInputs",                 "bindLet",                      "unbindInputs",
         "rootValues",               "reportTrustedTypes",         "rowTemplate",                "templatePlan",                 "templateHoles",
@@ -64,7 +64,7 @@ const context_fields = [_][]const u8{ "js", "build", "arena" };
 const denied_fields = [_][]const u8{ "inputs", "reads", "lets", "reads_index", "captures", "selector", "impure", "item_is_primitive", "value_is_primitive", "call" };
 
 /// The module-level functions of the interface: none is allowed.
-const denied_module = [_][]const u8{ "numberText", "checkTargets" };
+const denied_module = [_][]const u8{ "numberText", "checkTargets", "keepsEveryLet", "keepsEveryHandler", "evaluatesNoHoleOnce", "keepsNoLet" };
 
 fn read(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
     return Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(world.max_stream_bytes));

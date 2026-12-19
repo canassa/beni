@@ -1,0 +1,1 @@
+Each answer is copied before it is written, so each write in place is accepted under v3 and the cell keeps the list the closure stored (ownership-v3-kernel.md §13 item 9, amended again 2026-12-07; #2831). Its live twin is CellCaptureFreshThroughHolderLive.

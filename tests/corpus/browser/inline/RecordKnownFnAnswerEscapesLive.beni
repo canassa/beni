@@ -1,0 +1,90 @@
+-- The live twin of `RecordKnownFnAnswerEscapes`: a holder runs the function
+-- it is handed and hands it, at a function parameter `k`, a function that
+-- makes a new record at each run: one the holder knows itself (`runR`), one
+-- the caller hands beside the function (`apply2`), or one in a record with
+-- the function and a function that keeps what it is handed (`applyKit`). The
+-- function sends what `k` answers to a `Deferred`, or hands it to the keeping
+-- function, and answers it. The caller updates a field of the holder's answer
+-- and then reads the `Deferred`: an update in place, as the build users get
+-- writes it, would show through it. Each update is refused
+-- (ownership-v3-kernel.md §6 rule 2, *What the known function says of that
+-- answer*; #2881).
+import Deferred exposing (Deferred)
+import Maybe
+import Record
+import Tea
+
+
+type alias Note =
+    title : String
+    n : Int
+
+
+mkN : ⊤ → Note
+mkN _ = { title = "a", n = 1 }
+
+
+runR : ((⊤ → Note), ⊤ → Note) → Note
+runR f = f mkN ⊤
+
+
+apply2 : ((⊤ → Note), ⊤ → Note), (⊤ → Note) → Note
+apply2 f k = f k ⊤
+
+
+sent : Deferred Note, (⊤ → Note), ⊤ → Note
+sent d k u =
+    r = k u
+    _ = Deferred.complete d r
+    r
+
+
+seen : Deferred Note → Int
+seen d = (Maybe.withDefault (Deferred.poll d) { title = "z", n = 0 }).n
+
+
+keepIn : Deferred Note, Note → ⊤
+keepIn d x =
+    _ = Deferred.complete d x
+    ⊤
+
+
+type alias Kit =
+    run : (⊤ → Note), (Note → ⊤), ⊤ → Note
+    make : ⊤ → Note
+    keep : Note → ⊤
+
+
+applyKit : Kit → Note
+applyKit kit = kit.run kit.make kit.keep ⊤
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                d1 = Deferred.make ⊤
+                r1 = runR λk u → sent d1 k u
+                w = { r1 | n = 7 }
+                d2 = Deferred.make ⊤
+                r2 = apply2 (λk u → sent d2 k u) mkN
+                v = { r2 | n = 7 }
+                d3 = Deferred.make ⊤
+                r3 =
+                    applyKit
+                        { run =
+                            λk g u →
+                                r = k u
+                                g r
+                                r
+                        , make = mkN
+                        , keep = λx → keepIn d3 x
+                        }
+                t = { r3 | n = 7 }
+                ( "${String.fromInt (seen d1)} ${String.fromInt w.n}"
+                , "${String.fromInt (seen d2)} ${String.fromInt v.n} ${String.fromInt (seen d3)} ${String.fromInt t.n}"
+                )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

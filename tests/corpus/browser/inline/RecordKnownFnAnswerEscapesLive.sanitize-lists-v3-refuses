@@ -1,0 +1,4 @@
+# The record form of run/KnownFnAnswerEscapesLive: a holder hands the function it runs a function that makes a new record (one it knows, or one handed beside the function), the function sends that record to a `Deferred` and answers it, and the caller updates a field of the holder's answer: each update is refused (ownership-v3-kernel.md §6 rule 2, *What the known function says of that answer*; #2881).
+69:21 record_still_used update
+72:21 record_still_used update
+84:21 record_still_used update

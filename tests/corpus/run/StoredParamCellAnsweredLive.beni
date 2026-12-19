@@ -1,0 +1,283 @@
+-- A callee stores a value in a cell it is handed and answers it, and the
+-- caller's body is a write of that answer: `f c k = List.push (store c [
+-- 1, 2 ]) k`, where `c` is the caller's parameter, a capture of a lambda
+-- run at once, of a local function or of a lambda `List.map` runs. The
+-- store is `Ref.set`, `Ref.update`, `Ref.modify` (also of the cell's own
+-- contents, `λold → ( old, old )`), a second callee or a renewal answered;
+-- the answer is written by `List.push`, `List.set`, a pipe, `identity`
+-- first, a `Maybe.map` or a fold callback, `Dict.insert`, `Set.insert` or
+-- a record update. The caller reads what the call left in the cell where
+-- its body ends, after the write, so each write is refused
+-- (`ownership-v3-kernel.md` §5.3, *A return point is a time of its own*;
+-- #2866). Were one accepted, the cell would read the write: `1,2,7` where
+-- the copying program prints `1,2`. Its dead twin is
+-- `StoredParamCellAnswered`.
+import Dict exposing (Dict)
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Set exposing (Set)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+store : Ref (List Int), List Int → List Int
+store c l =
+    Ref.set c l
+    l
+
+
+storeU : Ref (List Int), List Int → List Int
+storeU c l =
+    Ref.update c λ_ → l
+    l
+
+
+storeM : Ref (List Int), List Int → List Int
+storeM c l = Ref.modify c λ_ → ( l, l )
+
+
+via : Ref (List Int) → List Int
+via c = store c [ 1, 2 ]
+
+
+renew : Ref (List Int) → List Int
+renew c =
+    l = List.push (Ref.get c) 2
+    Ref.set c l
+    l
+
+
+storeD : Ref (Dict Int Int), Dict Int Int → Dict Int Int
+storeD c d =
+    Ref.set c d
+    d
+
+
+storeS : Ref (Set Int), Set Int → Set Int
+storeS c s =
+    Ref.set c s
+    s
+
+
+type alias P =
+    x : Int
+    y : Int
+
+
+storeP : Ref P, P → P
+storeP c p =
+    Ref.set c p
+    p
+
+
+param : Ref (List Int), Int → List Int
+param c k = List.push (store c [ 1, 2 ]) k
+
+
+update : Ref (List Int), Int → List Int
+update c k = List.push (storeU c [ 1, 2 ]) k
+
+
+modify : Ref (List Int), Int → List Int
+modify c k = List.push (storeM c [ 1, 2 ]) k
+
+
+twoCallees : Ref (List Int), Int → List Int
+twoCallees c k = List.push (via c) k
+
+
+renewed : Ref (List Int), Int → List Int
+renewed c k = List.push (renew c) k
+
+
+listSet : Ref (List Int), Int → List Int
+listSet c k = List.set (store c [ 1, 2 ]) 0 k
+
+
+piped : Ref (List Int), Int → List Int
+piped c k = store c [ 1, 2 ] ▷ List.push k
+
+
+dict : Ref (Dict Int Int), Int → Dict Int Int
+dict c k = Dict.insert (storeD c (Dict.insert (Dict.empty ⊤) 1 1)) k k
+
+
+set2 : Ref (Set Int), Int → Set Int
+set2 c k = Set.insert (storeS c (Set.insert (Set.empty ⊤) 1)) k
+
+
+identity : a → a
+identity x = x
+
+
+identified : Ref (List Int), Int → List Int
+identified c k = List.push (identity (store c [ 1, 2 ])) k
+
+
+modifyBoth : Ref (List Int), Int → List Int
+modifyBoth c k = List.push (Ref.modify c λold → ( old, old )) k
+
+
+maybeMapped : Ref (List Int), Int → List Int
+maybeMapped c k = Maybe.withDefault (Maybe.map (Just (store c [ 1, 2 ])) λl → List.push l k) []
+
+
+folded : Ref (List Int), Int → List Int
+folded c k = List.foldl [ k ] (store c [ 1, 2 ]) λx acc → List.push acc x
+
+
+record : Ref P, Int → P
+record c k = { (storeP c { x = 1, y = 2 }) | x = k }
+
+
+show : String, Ref (List Int), List Int → String
+show name c w = name ++ " " ++ ints w ++ " " ++ ints (Ref.get c)
+
+
+paramLine : ⊤ → String
+paramLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = param c 7
+    show "param" c w
+
+
+updateLine : ⊤ → String
+updateLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = update c 7
+    show "update" c w
+
+
+modifyLine : ⊤ → String
+modifyLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = modify c 7
+    show "modify" c w
+
+
+twoCalleesLine : ⊤ → String
+twoCalleesLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = twoCallees c 7
+    show "twoCallees" c w
+
+
+renewedLine : ⊤ → String
+renewedLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = renewed c 7
+    show "renewed" c w
+
+
+listSetLine : ⊤ → String
+listSetLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = listSet c 7
+    show "listSet" c w
+
+
+pipedLine : ⊤ → String
+pipedLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = piped c 7
+    show "piped" c w
+
+
+identifiedLine : ⊤ → String
+identifiedLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = identified c 7
+    show "identified" c w
+
+
+modifyBothLine : ⊤ → String
+modifyBothLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = modifyBoth c 7
+    show "modifyBoth" c w
+
+
+maybeMappedLine : ⊤ → String
+maybeMappedLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = maybeMapped c 7
+    show "maybeMapped" c w
+
+
+foldedLine : ⊤ → String
+foldedLine ⊤ =
+    c = Ref.make [ 1 ]
+    w = folded c 7
+    show "folded" c w
+
+
+captured : ⊤ → String
+captured ⊤ =
+    c = Ref.make [ 1 ]
+    run = λk → List.push (store c [ 1, 2 ]) k
+    w = run 7
+    "captured " ++ ints w ++ " " ++ ints (Ref.get c)
+
+
+local : ⊤ → String
+local ⊤ =
+    c = Ref.make [ 1 ]
+    run k = List.push (store c [ 1, 2 ]) k
+    w = run 7
+    "local " ++ ints w ++ " " ++ ints (Ref.get c)
+
+
+mapped : ⊤ → String
+mapped ⊤ =
+    c = Ref.make [ 1 ]
+    ws = List.map [ 7 ] λk → List.push (store c [ 1, 2 ]) k
+    "mapped " ++ String.join (List.map ws ints) ";" ++ " " ++ ints (Ref.get c)
+
+
+dictLine : ⊤ → String
+dictLine ⊤ =
+    c = Ref.make (Dict.empty ⊤)
+    w = dict c 7
+    "dict " ++ String.fromInt (Dict.size w) ++ " " ++ String.fromInt (Dict.size (Ref.get c))
+
+
+setLine : ⊤ → String
+setLine ⊤ =
+    c = Ref.make (Set.empty ⊤)
+    w = set2 c 7
+    "set " ++ String.fromInt (Set.size w) ++ " " ++ String.fromInt (Set.size (Ref.get c))
+
+
+recordLine : ⊤ → String
+recordLine ⊤ =
+    c = Ref.make { x = 0, y = 0 }
+    w = record c 7
+    "record " ++ String.fromInt w.x ++ " " ++ String.fromInt (Ref.get c).x
+
+
+main : Program
+main =
+    Node.printLines
+        [ paramLine ⊤
+        , updateLine ⊤
+        , modifyLine ⊤
+        , twoCalleesLine ⊤
+        , renewedLine ⊤
+        , listSetLine ⊤
+        , pipedLine ⊤
+        , identifiedLine ⊤
+        , modifyBothLine ⊤
+        , maybeMappedLine ⊤
+        , foldedLine ⊤
+        , captured ⊤
+        , local ⊤
+        , mapped ⊤
+        , dictLine ⊤
+        , setLine ⊤
+        , recordLine ⊤
+        ]

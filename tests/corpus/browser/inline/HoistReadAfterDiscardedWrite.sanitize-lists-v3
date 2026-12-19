@@ -1,0 +1,1 @@
+The model's field is read first at two placements, a call of a writer and the update that makes its argument; the page is built with its writes in place and its reads at the first placement (ownership-v3-kernel.md §11 item 10, #2810).

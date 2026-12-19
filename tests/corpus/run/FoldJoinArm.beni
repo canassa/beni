@@ -1,0 +1,42 @@
+-- A fold's callback writes its accumulator and answers what a captured
+-- function `h` answers of it, and `h` is one of two functions, each of which
+-- answers its own argument or a list it makes. So each fold is accepted and
+-- writes in place (ownership-v3-kernel.md §6 rule 8, *A question in work is
+-- one part of the answer*; #2771). Its live twin is `FoldJoinArmLive`.
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+myFold : List Int, List Int, (Int, List Int → List Int) → List Int
+myFold xs acc f =
+    case xs of
+        [ x, …rest ] →
+            myFold rest (f x acc) f
+
+        _ →
+            acc
+
+
+core : Bool → String
+core flag =
+    c = [ 0 ]
+    h = if flag then λa → a else λa → List.push [ 7 ] (List.length a)
+    r = List.foldl [ 1, 2, 3 ] [] λx acc → h (List.push acc x)
+    ints r ++ " " ++ ints c
+
+
+own : Bool → String
+own flag =
+    c = [ 0 ]
+    h = if flag then λa → a else λa → List.push [ 7 ] (List.length a)
+    r = myFold [ 1, 2, 3 ] [] λx acc → h (List.push acc x)
+    ints r ++ " " ++ ints c
+
+
+main : Program
+main = Node.printLines [ core True, core False, own True, own False ]

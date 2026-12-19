@@ -1,6 +1,6 @@
 -- `HttpSendUntracked` with `tracker = Just "save"` and an `Http.track`
 -- subscription of the name (boundary.md §9.8.19 (e)), on `browser-inline`.
--- The page ships the tracker table (a second `new Map`, read with
+-- The page ships the tracker table (another `new Map`, read with
 -- `get("save")`) and the chunked read (`getReader`). A progress value
 -- crosses into the table at a type variable, so the `Maybe` of
 -- `Receiving`'s size keeps integer tags. The claim

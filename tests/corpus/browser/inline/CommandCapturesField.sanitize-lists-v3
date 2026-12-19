@@ -1,0 +1,1 @@
+v3 takes the message a command builds as update's own when the command's work captures a field of its argument (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, fact 4): the list it carries is written in place, and the sanitiser traps a later read of it.

@@ -1,0 +1,52 @@
+-- The dead twin of `ImportedEntryRecordLive`: the record is built in the
+-- module that no module imports, and only a command builds `Got`. The
+-- record's field slot is update's own, and the update writes it in place
+-- (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, fact 1).
+import Box exposing (Box)
+import Cmd
+import Html exposing (Html)
+import String
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type alias Model =
+    a : Box
+    b : Box
+
+
+type Msg
+    = Tick
+    | Got Box
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Tick →
+            ( model, Cmd.task (λ⊤ → { n = model.a.n }) Got )
+
+        Got x →
+            ( { a = { x | n = x.n + 1 }, b = model.a }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p>{String.fromInt model.a.n} / {String.fromInt model.b.n}</p>
+    </main>
+
+
+subs : Model → Sub Msg
+subs _ = Time.every (Time.millis 100) λ_ → Tick
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { a = { n = 1 }, b = { n = 0 } }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subs
+        }

@@ -1,0 +1,271 @@
+-- The dead twin of `StoredAnswerHandedBackLive`: each function stores a
+-- copy of what it answers in the cell it is handed (a deep copy where the
+-- holder writes the items), so the cell is no holder of the answer, and
+-- each write is accepted and runs in place while the cell keeps what was
+-- stored (`ownership-v3-kernel.md` §6 rule 8, *Every holder the contract
+-- names*; #2833).
+import Dict exposing (Dict)
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+editAns : (Ref (List Int) → List Int), Ref (List Int) → List Int
+editAns f c = List.push (f c) 7
+
+
+editAnsK : (Ref (List Int), (⊤ → List Int) → List Int), Ref (List Int), (⊤ → List Int) → List Int
+editAnsK f c h = List.push (f c h) 7
+
+
+editItems : (Ref (List Int) → List (List Int)), Ref (List Int) → List (List Int)
+editItems f c = List.map (f c) λl → List.push l 7
+
+
+myFold : List a, b, (a, b → b) → b
+myFold xs acc f =
+    case xs of
+        [] →
+            acc
+        [ x, …rest ] →
+            myFold rest (f x acc) f
+
+
+captured : ⊤ → String
+captured ⊤ =
+    r = Ref.make [ 2 ]
+    k = λ⊤ → [ 9, 9 ]
+    g =
+        λc →
+            p = k ⊤
+            Ref.set c (List.copy p)
+            p
+    w = editAns g r
+    "captured " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+handed : ⊤ → String
+handed ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λc k →
+            p = k ⊤
+            Ref.set c (List.copy p)
+            p
+    w = editAnsK g r λ⊤ → [ 9, 9 ]
+    "handed " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+modify : ⊤ → String
+modify ⊤ =
+    r = Ref.make [ 2 ]
+    k = λ⊤ → [ 9, 9 ]
+    g =
+        λc →
+            Ref.modify c λ_ →
+                p = k ⊤
+                ( List.copy p, p )
+    w = editAns g r
+    "modify " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+update : ⊤ → String
+update ⊤ =
+    r = Ref.make [ 2 ]
+    k = λ⊤ → [ 9, 9 ]
+    g =
+        λc →
+            p = k ⊤
+            Ref.update c λ_ → List.copy p
+            p
+    w = editAns g r
+    "update " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+chain : ⊤ → String
+chain ⊤ =
+    r = Ref.make [ 2 ]
+    k = λ⊤ → [ 9, 9 ]
+    k2 = λ⊤ → k ⊤
+    g =
+        λc →
+            p = k2 ⊤
+            q = p
+            Ref.set c (List.copy q)
+            p
+    w = editAns g r
+    "chain " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+itemKept : ⊤ → String
+itemKept ⊤ =
+    r = Ref.make [ 2 ]
+    k = λ⊤ → [ [ 9, 9 ] ]
+    g =
+        λc →
+            p = k ⊤
+            Ref.set c (List.copy (Maybe.withDefault (List.head p) []))
+            p
+    w = editItems g r
+    "itemKept " ++ ints (Ref.get r) ++ " " ++ String.join (List.map w ints) ";"
+
+
+foldAnswer : ⊤ → String
+foldAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    r2 = Ref.make [ 3 ]
+    k = λ⊤ → [ 9, 9 ]
+    w = List.foldl [ r, r2 ] [] λc acc →
+        a2 = List.push acc 1
+        p = k ⊤
+        Ref.set c (List.copy p)
+        if List.length a2 > 100 then a2 else p
+    "foldAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+foldrAnswer : ⊤ → String
+foldrAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    r2 = Ref.make [ 3 ]
+    k = λ⊤ → [ 9, 9 ]
+    w = List.foldr [ r2, r ] [] λc acc →
+        a2 = List.push acc 1
+        p = k ⊤
+        Ref.set c (List.copy p)
+        if List.length a2 > 100 then a2 else p
+    "foldrAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+ownFold : ⊤ → String
+ownFold ⊤ =
+    r = Ref.make [ 2 ]
+    r2 = Ref.make [ 3 ]
+    k = λ⊤ → [ 9, 9 ]
+    w = myFold [ r, r2 ] [] λc acc →
+        a2 = List.push acc 1
+        p = k ⊤
+        Ref.set c (List.copy p)
+        if List.length a2 > 100 then a2 else p
+    "ownFold " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+foldAcc : ⊤ → String
+foldAcc ⊤ =
+    r = Ref.make [ 2 ]
+    r2 = Ref.make [ 3 ]
+    w = List.foldl [ r, r2 ] [] λc acc →
+        a2 = List.push acc 1
+        Ref.set c (List.copy a2)
+        a2
+    "foldAcc " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+foldWhole : ⊤ → String
+foldWhole ⊤ =
+    r = Ref.make [ [ 2 ] ]
+    r2 = Ref.make [ [ 3 ] ]
+    k = λ⊤ → [ [ 9, 9 ] ]
+    w = List.foldl [ r, r2 ] [] λc acc →
+        a2 = List.map acc λl → List.push l 1
+        p = k ⊤
+        Ref.set c (List.map p List.copy)
+        if List.length a2 > 100 then a2 else p
+    "foldWhole "
+        ++ String.join (List.map (Ref.get r) ints) ";"
+        ++ " "
+        ++ String.join (List.map w ints) ";"
+
+
+foldItem : ⊤ → String
+foldItem ⊤ =
+    r = Ref.make [ 2 ]
+    r2 = Ref.make [ 3 ]
+    k = λ⊤ → [ [ 9, 9 ] ]
+    w = List.foldl [ r, r2 ] [] λc acc →
+        a2 = List.map acc λl → List.push l 1
+        p = k ⊤
+        Ref.set c (List.copy (Maybe.withDefault (List.head p) []))
+        if List.length a2 > 100 then a2 else p
+    "foldItem " ++ ints (Ref.get r) ++ " " ++ String.join (List.map w ints) ";"
+
+
+foldCopy : ⊤ → String
+foldCopy ⊤ =
+    r = Ref.make [ [ 2 ] ]
+    r2 = Ref.make [ [ 3 ] ]
+    k = λ⊤ → [ [ 9, 9 ] ]
+    w = List.foldl [ r, r2 ] [] λc acc →
+        a2 = List.map acc λl → List.push l 1
+        p = k ⊤
+        Ref.set c (List.map p List.copy)
+        if List.length a2 > 100 then a2 else p
+    "foldCopy "
+        ++ String.join (List.map (Ref.get r) ints) ";"
+        ++ " "
+        ++ String.join (List.map w ints) ";"
+
+
+type alias Box =
+    xs : List Int
+
+
+editBox : (Ref Box → List Int), Ref Box → List Int
+editBox f c = List.push (f c) 7
+
+
+editDict : (Ref (Dict Int (List Int)) → List Int), Ref (Dict Int (List Int)) → List Int
+editDict f c = List.push (f c) 7
+
+
+boxed : ⊤ → String
+boxed ⊤ =
+    r = Ref.make { xs = [ 2 ] }
+    k = λ⊤ → [ 9, 9 ]
+    g =
+        λc →
+            p = k ⊤
+            Ref.set c { xs = (List.copy p) }
+            p
+    w = editBox g r
+    "boxed " ++ ints (Ref.get r).xs ++ " " ++ ints w
+
+
+inDict : ⊤ → String
+inDict ⊤ =
+    r = Ref.make (Dict.empty ⊤)
+    k = λ⊤ → [ 9, 9 ]
+    g =
+        λc →
+            p = k ⊤
+            Ref.set c (Dict.insert (Dict.empty ⊤) 1 (List.copy p))
+            p
+    w = editDict g r
+    "inDict " ++ ints (Maybe.withDefault (Dict.get (Ref.get r) 1) []) ++ " " ++ ints w
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ captured ⊤
+        , handed ⊤
+        , modify ⊤
+        , update ⊤
+        , chain ⊤
+        , itemKept ⊤
+        , foldAnswer ⊤
+        , foldrAnswer ⊤
+        , ownFold ⊤
+        , foldAcc ⊤
+        , foldWhole ⊤
+        , foldItem ⊤
+        , foldCopy ⊤
+        , boxed ⊤
+        , inDict ⊤
+        ]

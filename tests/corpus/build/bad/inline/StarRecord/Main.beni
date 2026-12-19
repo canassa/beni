@@ -5,6 +5,11 @@
 -- span. The key is spelled as the program writes it, `Run`, the message's one
 -- constructor, which the key tree follows (`follow_single`), never `(any)`
 -- (docs/design/browser-inline.md §5, §8.7).
+-- Under v3 the write rests on what the function the message holds answers:
+-- `update` asks its caller for a function that answers its own record, and the
+-- runtime that calls `update` follows none, so the program is refused at its
+-- entry (ownership-v3-kernel.md §6 rule 2, *A function held in a value a callee
+-- answers*).
 import Browser
 import Html exposing (Html)
 import Tea

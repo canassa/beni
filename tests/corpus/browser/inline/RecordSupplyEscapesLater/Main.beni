@@ -1,0 +1,80 @@
+-- The dead twin of `RecordSupplyEscapesLaterLive`: each function completes
+-- the `Deferred` with a copy of the record it hands its function parameter
+-- (`Record.copy`), so the answer has no other holder, and the caller's
+-- write of its field is accepted and written in place; the `Deferred` keeps
+-- the record as made (`ownership-v3-kernel.md` §4.2, §6 rule 8, *Every
+-- holder the contract names*).
+import Deferred exposing (Deferred)
+import Html exposing (Html)
+import List
+import Maybe
+import Record
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+viaG : (R → R), Deferred R → R
+viaG g d =
+    l = { a = 1, b = 2 }
+    x = g l
+    _ = Deferred.complete d (Record.copy l)
+    x
+
+
+keep : Deferred R, R → ⊤
+keep d r =
+    _ = Deferred.complete d r
+    ⊤
+
+
+viaHelper : (R → R), Deferred R → R
+viaHelper g d =
+    l = { a = 3, b = 4 }
+    x = g l
+    keep d (Record.copy l)
+    x
+
+
+got : Deferred R → Int
+got d = (Maybe.withDefault (Deferred.poll d) { a = 0, b = 0 }).a
+
+
+direct : ⊤ → String
+direct ⊤ =
+    d = Deferred.make ⊤
+    o = viaG (λy → y) d
+    w = { o | a = 7 }
+    String.fromInt (got d) ++ " " ++ String.fromInt w.a
+
+
+helper : ⊤ → String
+helper ⊤ =
+    d = Deferred.make ⊤
+    o = viaHelper (λy → y) d
+    w = { o | a = 8 }
+    String.fromInt (got d) ++ " " ++ String.fromInt w.a
+
+
+update : Msg, List String → List String
+update _ model = List.push model (direct ⊤ ++ "/" ++ helper ⊤)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

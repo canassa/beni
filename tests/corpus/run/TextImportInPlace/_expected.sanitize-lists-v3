@@ -1,0 +1,1 @@
+# A list made from a text import is fresh like any other: v3 accepts the push and the set, and edits them in place.

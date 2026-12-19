@@ -1,0 +1,47 @@
+-- The live twin of `RecordRewritesLost`: a function loses its callback in a
+-- `Just`, hands it a record and updates a field of the record after. The
+-- caller's callback keeps the record in a `Ref`, so an update in place, as
+-- the build users get writes it, would show through the cell. The call is
+-- refused, called directly and through a function that forwards its own
+-- parameter (ownership-v3-kernel.md §6 rule 2, *A holder that loses it*;
+-- #2862).
+import Maybe
+import Record
+import Ref exposing (Ref)
+import Tea
+
+
+type alias Note =
+    title : String
+    n : Int
+
+
+hold : (Note → ⊤) → Note
+hold g =
+    k = Just g
+    r = { title = "a", n = 1 }
+    g r
+    { r | n = 7 }
+
+
+forward : (Note → ⊤) → Note
+forward h = hold h
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                cell = Ref.make { title = "z", n = 0 }
+                w = hold λx → Ref.set cell x
+                got = Ref.get cell
+                other = Ref.make { title = "z", n = 0 }
+                v = forward λx → Ref.set other x
+                kept = Ref.get other
+                ( "${String.fromInt got.n} ${String.fromInt w.n}"
+                , "${String.fromInt kept.n} ${String.fromInt v.n}"
+                )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

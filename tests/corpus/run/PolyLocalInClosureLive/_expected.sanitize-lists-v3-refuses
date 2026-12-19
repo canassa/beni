@@ -1,0 +1,9 @@
+# The live twin of PolyLocalInClosure: a closure calls a captured local generic function at a list and then at a cell, and writes the cell through the call's answer while a loan of its contents is read after. The draft is made at the function's own type, so each write is refused (ownership-v3-kernel.md §6 rule 2, *A draft is made at one type*, added 2026-12-19; #3030). Before, a safe beni stopped, and a release beni accepted each write and printed `1,9` for `1`.
+35:13 list_still_used call
+37:5 list_still_used value
+48:9 list_still_used call
+50:5 list_still_used value
+56:10 list_still_used value
+60:9 list_still_used call
+68:11 list_still_used value
+72:9 list_still_used call

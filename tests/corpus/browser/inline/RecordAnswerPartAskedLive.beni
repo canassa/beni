@@ -1,0 +1,48 @@
+-- The live twin of `RecordAnswerPartAsked`, the record form of #2771: a
+-- holder hands a function the part `.1` of the items of its first answer at
+-- the part `.0` of its second call's argument, and answers `.0` of the
+-- second answer. Handed `same`, that is `c`, and an update of it in place
+-- would show through `c` in the build users get. The questions of `.0` and
+-- `.1` are two parts of one result entry of `same`, each asking a part of
+-- what the holder hands it, so the update is refused
+-- (ownership-v3-kernel.md §6 rule 8, *A question in work is one part of the
+-- answer*).
+import List
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+same : a → a
+same v = v
+
+
+h : (List (R × R) → List (R × R)), List (R × R) → R
+h f p =
+    case f p of
+        [ ( _, b ) ] →
+            case f [ ( b, { n = 7 } ) ] of
+                [ ( g, _ ) ] →
+                    g
+
+                _ →
+                    { n = 8 }
+
+        _ →
+            { n = 8 }
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                c = { n = 0 }
+                x = h same [ ( { n = 1 }, c ) ]
+                y = { x | n = 5 }
+                ( y.n, c.n )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

@@ -1,0 +1,26 @@
+-- The live twin of DecodedParamSchema: the schema converts what it read
+-- into `kept`, so the decoded list is `kept` and the push of it is refused
+-- (ownership-v3-kernel.md §6 rule 14, *A schema value that decodes to new
+-- cells*: a `via` has no fact). In place it would push onto `kept`.
+import Node exposing (Program)
+import Schema
+
+
+decodeAll : Schema.Schema (List String) (List String), String → List String
+decodeAll s text =
+    case Schema.parse s text of
+        Ok xs →
+            xs
+
+        Err _ →
+            []
+
+
+main : Program
+main =
+    kept = [ "k" ]
+    names =
+        Schema.converted (Schema.list Schema.string) (Schema.conversion (λ_ → Ok kept) λxs → Ok xs)
+    decoded = decodeAll names "[\"a\"]"
+    pushed = List.push decoded "b"
+    Node.printLines [ String.fromInt (List.length pushed), String.join kept "," ]

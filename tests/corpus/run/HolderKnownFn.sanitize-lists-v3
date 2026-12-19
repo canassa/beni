@@ -1,0 +1,1 @@
+Each push of the holder's answer is accepted under v3 and edits in place: the holder's contract names the function it knows and hands on (`Fn.hands`), which answers the list the caller reads no more, or a list whose copy went to the `Queue` (ownership-v3-kernel.md §6 rule 2, *A function the holder knows*; #2864).

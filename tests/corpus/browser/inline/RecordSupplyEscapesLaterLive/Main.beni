@@ -1,0 +1,82 @@
+-- The record form of `run/SupplyEscapesLaterLive`, as a page: a function
+-- makes a record, hands it to the function it is handed, then completes a
+-- `Deferred` with it (directly, or in a helper), and answers what the
+-- function answered. With `λy → y` the answer is the record the `Deferred`
+-- holds: the caller's write of its field is refused
+-- (`ownership-v3-kernel.md` §4.2, §6 rule 8, *Every holder the contract
+-- names*). Before, it was accepted, and the page built as shipped read the
+-- written record out of the `Deferred`. Its dead twin is
+-- `RecordSupplyEscapesLater`.
+import Deferred exposing (Deferred)
+import Html exposing (Html)
+import List
+import Maybe
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+viaG : (R → R), Deferred R → R
+viaG g d =
+    l = { a = 1, b = 2 }
+    x = g l
+    _ = Deferred.complete d l
+    x
+
+
+keep : Deferred R, R → ⊤
+keep d r =
+    _ = Deferred.complete d r
+    ⊤
+
+
+viaHelper : (R → R), Deferred R → R
+viaHelper g d =
+    l = { a = 3, b = 4 }
+    x = g l
+    keep d l
+    x
+
+
+got : Deferred R → Int
+got d = (Maybe.withDefault (Deferred.poll d) { a = 0, b = 0 }).a
+
+
+direct : ⊤ → String
+direct ⊤ =
+    d = Deferred.make ⊤
+    o = viaG (λy → y) d
+    w = { o | a = 7 }
+    String.fromInt (got d) ++ " " ++ String.fromInt w.a
+
+
+helper : ⊤ → String
+helper ⊤ =
+    d = Deferred.make ⊤
+    o = viaHelper (λy → y) d
+    w = { o | a = 8 }
+    String.fromInt (got d) ++ " " ++ String.fromInt w.a
+
+
+update : Msg, List String → List String
+update _ model = List.push model (direct ⊤ ++ "/" ++ helper ⊤)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

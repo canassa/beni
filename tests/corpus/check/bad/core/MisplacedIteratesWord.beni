@@ -1,0 +1,24 @@
+-- check/bad (core): `misplaced_ownership_word` at v3's `iterates`
+-- (`ownership-v3-kernel.md` §6 rule 10, *What a function is handed*),
+-- lowering's, at the word. `iterates` says that a function parameter is
+-- handed what the first parameter holds and nothing else: it stands in
+-- front of a function parameter after the first, once, never on a value
+-- (12:32), on the first parameter (15:29), on a result (18:54), on a
+-- parameter beside a first parameter that is a function (21:45), or twice
+-- (24:51).
+pub foreign impure ok : escaped Int, many iterates (Int → ⊤) → ⊤
+
+
+pub foreign impure a : escaped iterates Int, many (Int → ⊤) → ⊤
+
+
+pub foreign impure b : many iterates (Int → ⊤), escaped Int → ⊤
+
+
+pub foreign impure c : escaped Int, many (Int → ⊤) → iterates Int
+
+
+pub foreign impure d : many (Int → ⊤), many iterates (Int → ⊤) → ⊤
+
+
+pub foreign impure e : escaped Int, many iterates iterates (Int → ⊤) → ⊤

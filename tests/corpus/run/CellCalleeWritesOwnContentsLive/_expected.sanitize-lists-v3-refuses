@@ -1,0 +1,17 @@
+# A callee or a closure writes the contents of a cell in place without storing them back, reaches a switch point, then stores another value in the cell, while a reader (or writer) fiber of the caller spawned before the call reads the cell at that switch point (a helper, a second helper, one of another module, a local closure, an answer bound and never stored, a write through a view, a store of a copy and of another cell's contents, a store of the written list itself, a record field, a Set, a Dict, a method of another module, the contents stored back by Ref.update and written again, a writer fiber): each call is refused (ownership-v3-kernel.md §13 item 12, *A write the callee parks after*, amended 2026-12-13; #2989). The spawn before push1 is refused because push1 holds a loan across its store.
+136:5 list_still_used value
+145:5 list_still_used value
+154:5 list_still_used value
+168:5 list_still_used value
+177:5 list_still_used value
+186:5 list_still_used value
+195:5 list_still_used value
+204:5 list_still_used value
+212:9 list_still_used value
+213:5 list_still_used value
+222:5 list_still_used value
+231:5 list_still_used value
+240:5 list_still_used value
+249:5 list_still_used value
+258:5 list_still_used value
+269:5 list_still_used value

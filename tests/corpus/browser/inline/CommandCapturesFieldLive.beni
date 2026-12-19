@@ -1,0 +1,84 @@
+-- A function the command is mapped with captures a cell and keeps the
+-- message in it: the list `Items` carries is not update's own, so its
+-- write in place is refused, and reading the kept message after the write
+-- would see the pushed element (ownership-v3-kernel.md §6 rule 13, *A
+-- message a command builds*, fact 4: a lambda's parameters are read).
+import Cmd
+import Html exposing (Html)
+import Ref
+import Sub
+import Tea
+
+
+type alias Model =
+    base : Int
+    items : List Int
+    kept : Int
+
+
+type Msg
+    = Load
+    | Items (List Int)
+    | Add
+    | Look
+
+
+stash : Ref.Ref (List Msg)
+stash = Ref.make []
+
+
+keep : Msg, Ref.Ref (List Msg) → Msg
+keep x r =
+    Ref.set r [ x ]
+    x
+
+
+load : Model, Ref.Ref (List Msg) → Cmd.Cmd Msg
+load model r = Cmd.map (Cmd.task (λ⊤ → [ model.base, model.base + 1 ]) Items) ⊤ (keep _ r)
+
+
+keptLength : List Msg → Int
+keptLength msgs =
+    case msgs of
+        [ Items xs ] →
+            List.length xs
+
+        _ →
+            0
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Load →
+            ( model, load model stash )
+
+        Items xs →
+            ( { model | items = xs }, Cmd.none )
+
+        Add →
+            ( { model | items = List.push model.items 9 }, Cmd.none )
+
+        Look →
+            ( { model | kept = keptLength (Ref.get stash) }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="load" onClick={Load}>load</button>
+        <button id="add" onClick={Add}>add</button>
+        <button id="look" onClick={Look}>look</button>
+        <p>{String.join (List.map model.items String.fromInt) ","}</p>
+        <p>{model.kept}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { base = 4, items = [], kept = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

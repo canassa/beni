@@ -1,0 +1,2 @@
+# A function's answer stored on two paths of a callee, one of which stores it in a second cell too, is read in each path's context: the push onto the second cell's list while the first is read again is refused (ownership-v3-kernel.md §6 rule 8, *A question in work is one part of the answer*; #2771).
+37:5 list_still_used call

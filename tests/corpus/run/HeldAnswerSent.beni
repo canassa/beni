@@ -1,0 +1,53 @@
+-- The dead twin of HeldAnswerSentLive: the callee sends a list of its own to
+-- the `Deferred`, not the answer of the function held in the list, so the
+-- answer has no other holder and the caller's push of it is written in place
+-- (ownership-v3-kernel.md §6 rule 2, *Handed to a callee that runs it*). The
+-- two print the same.
+import Deferred exposing (Deferred)
+import Io
+import Node exposing (Program)
+
+
+viaDef : List (List Int → List Int), Deferred (List Int) → List Int
+viaDef fs d =
+    case fs of
+        [] →
+            [ 0 ]
+
+        [ f, …_ ] →
+            a = f [ 4 ]
+            _ = Deferred.complete d [ 7 ]
+            a
+
+
+skipDef : List (List Int → List Int), Deferred (List Int) → List Int
+skipDef fs d =
+    case fs of
+        [] →
+            []
+
+        [ _, …rest ] →
+            viaDef rest d
+
+
+live : ⊤ → Int × Int
+live ⊤ =
+    d = Deferred.make ⊤
+    r = skipDef [ λy → [ 9 ], λy → [ 6 ] ] d
+    r2 = List.push r 5
+    ( List.length r2, List.length (Deferred.wait d) )
+
+
+direct : ⊤ → Int × Int
+direct ⊤ =
+    d = Deferred.make ⊤
+    r = viaDef [ λy → [ 6 ] ] d
+    r2 = List.push r 5
+    ( List.length r2, List.length (Deferred.wait d) )
+
+
+main : Program
+main = Io.run λ⊤ →
+    ( p, q ) = live ⊤
+    ( s, t ) = direct ⊤
+    Node.printLines [ String.fromInt p, String.fromInt q, String.fromInt s, String.fromInt t ]

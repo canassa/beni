@@ -27,7 +27,7 @@ type alias State =
 room : Worker.Definition
 room =
     Object.define "Room" Schema.string restore
-        { Object.none | request = serve, message = input, closed = left }
+        { Object.none ⊤ | request = serve, message = input, closed = left }
 
 
 who : Object.Context String → String

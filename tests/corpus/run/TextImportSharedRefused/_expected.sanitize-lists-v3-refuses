@@ -1,0 +1,2 @@
+# `table` is a top-level list made from a text import, and `main` reads it after the push: v3 has no claim on it (ownership-v3-kernel.md §3.2), so it refuses the push.
+12:9 list_still_used List.push

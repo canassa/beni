@@ -1,0 +1,1 @@
+Each function stores in its captured cell the list it wrote there, a new name of the cell's own contents, which the code that runs it names through its renewal: nothing escapes, and every write edits in place (ownership-v3-kernel.md §13 item 11, *A store of a new name*; #2569).

@@ -1,0 +1,19 @@
+# The live twins of CellWriterRenamesCalleeLoan: a callee, a wrapper, a partial, a closure applied at once and a local closure write in place a loan of a cell's contents while the caller has a writer fiber of the cell that writes in place and stores back (running, joined before the call, or cancelled), over a list, a `Dict`, a record and a `Set`, and the caller reads the cell after. The writer's run at the callee's park renamed the contents at the call's time, and the callee's write of the old name, the same array, was taken as one the new name held. Each write is refused (ownership-v3-kernel.md §13 item 11, amended 2026-12-17; #3015).
+58:9 list_still_used call
+58:9 list_still_used call
+69:9 list_still_used call
+69:9 list_still_used call
+81:9 list_still_used call
+81:9 list_still_used call
+93:9 list_still_used call
+93:9 list_still_used call
+104:9 list_still_used call
+104:9 list_still_used call
+114:10 list_still_used call
+126:9 list_still_used call
+137:9 list_still_used call
+137:9 list_still_used call
+148:9 list_still_used call
+148:9 record_still_used call
+159:9 list_still_used call
+159:9 list_still_used call

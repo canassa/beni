@@ -1,0 +1,6 @@
+# The record form: a closure stores a record it made in a cell it captured and answers it, and runs where the frame shares the capture (a holder that also reads the cell, a fold over closures, a partial application, a holder that also answers it), and a function hands a record it made to a function it is handed, which stores it, run by Maybe.map; update writes a field of the answer while the cell holds it: each update is refused (ownership-v3-kernel.md §13 item 9, amended again 2026-12-07; #2831).
+66:9 record_still_used update
+79:9 record_still_used update
+87:9 record_still_used update
+100:9 record_still_used update
+108:9 record_still_used update

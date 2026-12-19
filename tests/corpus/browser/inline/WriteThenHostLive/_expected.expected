@@ -1,0 +1,14 @@
+-- load
+<body>
+  <div>
+    <output>"0"</output>
+    <button data-role="install">"install"</button>
+  </div>
+</body>
+-- click [data-role=install]
+<body>
+  <div>
+    <output>"25"</output>
+    <button data-role="install">"install"</button>
+  </div>
+</body>

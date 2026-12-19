@@ -1,0 +1,1 @@
+Each closure a call answers runs before the store and not after the update, so each update is accepted under v3 and written in place, and the page shows what the copying page shows (ownership-v3-kernel.md §13 item 8, amended 2026-12-08; #2835). Its live twin is CellAnsweredClosureLive.

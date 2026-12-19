@@ -1,0 +1,62 @@
+-- A call answers a closure over a cell of a record (a helper, a lambda
+-- applied at once), the closure runs, `Ref.set` puts a new record in the
+-- cell, and `update` writes a field of it. The closure does not run after
+-- the write, so each update is accepted and runs in place
+-- (`ownership-v3-kernel.md` §13 item 8, amended 2026-12-08; #2835). Its live
+-- twin is `CellAnsweredClosureLive`.
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+mkReader : Ref R → (⊤ → String)
+mkReader c = λ⊤ → String.fromInt (Ref.get c).a
+
+
+helped : ⊤ → String
+helped ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    rd = mkReader r
+    before = rd ⊤
+    o = { a = 9, b = 9 }
+    Ref.set r o
+    o2 = { o | a = 7 }
+    before ++ " " ++ String.fromInt o2.a
+
+
+applied : ⊤ → String
+applied ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    rd = (λ⊤ → λ⊤ → String.fromInt (Ref.get r).a) ⊤
+    before = rd ⊤
+    o = { a = 9, b = 9 }
+    Ref.set r o
+    o2 = { o | a = 7 }
+    before ++ " " ++ String.fromInt o2.a
+
+
+update : Msg, List String → List String
+update _ model = List.push model (helped ⊤ ++ "/" ++ applied ⊤)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

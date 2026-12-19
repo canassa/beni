@@ -1,0 +1,1 @@
+Each push after the callback was handed the list is accepted under v3 and edits in place: the holder loses the callback, and the caller's callback keeps a copy (ownership-v3-kernel.md §6 rule 2, *A holder that loses it*; #2862).

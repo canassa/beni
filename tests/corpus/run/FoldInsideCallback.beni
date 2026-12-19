@@ -1,0 +1,46 @@
+-- A fold inside a fold's callback: the callback answers what the inner
+-- fold answers, which is its own function's answer, handed back to that
+-- function in each inner run, and the outer fold hands it back to the
+-- callback. Each inner run reads or writes what it is handed and keeps it
+-- nowhere, so the answer is the callback's own, and every write edits in
+-- place (ownership-v3-kernel.md §6 rule 8, *A fold inside the function*;
+-- #2570). `tagCounts` is `bench/corpus`'s `NotesApp.allTags`; `twice`
+-- hands the inner function's answer to it again by a direct call, and the
+-- function only reads it there.
+import Dict exposing (Dict)
+import List
+import Node exposing (Program)
+import Set exposing (Set)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+tagCounts : List (Set String) → String
+tagCounts notes =
+    count tag counts = Dict.update counts tag λexisting → Just (Maybe.withDefault existing 0 + 1)
+
+    countNote note counts = Set.foldl note counts count
+    counted = List.foldl notes (Dict.empty ⊤) countNote
+    String.join (List.map (Dict.toList counted) λ( t, n ) → "${t}=${String.fromInt n}") ","
+
+
+twice : List Int → String
+twice xs =
+    tally x acc = [ x + List.length acc ]
+
+    step x acc =
+        a = tally x (List.push acc x)
+        _ = tally 0 a
+        a
+    ints (List.foldl xs [] step)
+
+
+main : Program
+main =
+    Node.printLines
+        [ tagCounts [ Set.fromList [ "a", "b" ], Set.fromList [ "b" ], Set.fromList [ "c", "b" ] ]
+        , twice [ 4, 5, 6 ]
+        ]

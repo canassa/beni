@@ -1,0 +1,77 @@
+-- The live twin of `ParamAnswerWritten`: a function writes what its function
+-- parameter answers, and the caller hands a function whose answer has
+-- another holder. In place, the other holder would read the push. So each
+-- call is refused where the function meets the call (ownership-v3-kernel.md
+-- §6 rule 8, *A write of what a function parameter answers*; #2550): an
+-- answer that is a list the function captured, a top-level list, a list it
+-- keeps in a cell, the list `editRead` reads after the write, and a list the
+-- caller reads after the call.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+edit : List Int, (List Int → List Int) → List Int
+edit xs f =
+    ys = f (List.copy xs)
+    List.push ys 9
+
+
+editRead : List Int, (List Int → List Int) → String
+editRead xs f =
+    c = List.copy xs
+    ys = f c
+    zs = List.push ys 9
+    "${ints c} ${ints zs}"
+
+
+editShared : List Int, (List Int → List Int) → List Int
+editShared xs f =
+    ys = f xs
+    List.push ys 9
+
+
+top : List Int
+top = [ 5 ]
+
+
+captured : ⊤ → String
+captured _ =
+    keep = [ 1 ]
+    out = edit [] λ_ → keep
+    "${ints keep} ${ints out}"
+
+
+topLevel : ⊤ → String
+topLevel _ =
+    out = edit [] λ_ → top
+    "${ints top} ${ints out}"
+
+
+inCell : ⊤ → String
+inCell _ =
+    cell = Ref.make []
+    out = edit [ 1 ] λl →
+        Ref.set cell l
+        l
+    "${ints (Ref.get cell)} ${ints out}"
+
+
+readAfter : ⊤ → String
+readAfter _ = editRead [ 1, 2 ] λl → l
+
+
+shared : ⊤ → String
+shared _ =
+    l = [ 1 ]
+    out = editShared l λx → x
+    "${ints l} ${ints out}"
+
+
+main : Program
+main = Node.printLines [ captured ⊤, topLevel ⊤, inCell ⊤, readAfter ⊤, shared ⊤ ]

@@ -1,0 +1,1 @@
+v3 reads the answer of the validators held in a list that the closure firstOf answers runs again, recursively, as their draft's: each answers a list of its own, and `List.push errors 2` writes in place (ownership-v3-kernel.md §6 rule 2, *Handed to a callee that runs it*). Its live twin is HeldRunByCalleeLive.

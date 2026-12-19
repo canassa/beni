@@ -1,0 +1,56 @@
+-- load
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="few">"11"</p>
+    <i id="no">"no"</i>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="few">"12"</p>
+    <i id="no">"no"</i>
+  </main>
+</body>
+-- click #b
+(the DOM did not change)
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="few">"13"</p>
+    <b id="in">"13"</b>
+  </main>
+</body>
+-- click #b
+(the DOM did not change)
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="few">"14"</p>
+    <b id="in">"14"</b>
+  </main>
+</body>
+-- click #b
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="many">"14"</p>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="many">"15"</p>
+  </main>
+</body>

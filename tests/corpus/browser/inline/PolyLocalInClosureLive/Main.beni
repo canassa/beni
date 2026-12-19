@@ -1,0 +1,50 @@
+-- The live twin of `PolyLocalInClosure`, as a page: a closure calls a
+-- captured local generic function at a list and at a cell, and writes the
+-- cell through the call's answer while a loan of its contents is read
+-- after the closure runs. The draft of the captured function is made at the
+-- function's own type, so the write is refused (`ownership-v3-kernel.md`
+-- §6 rule 2, *A draft is made at one type*, added 2026-12-19; #3030).
+-- Before, the draft was made at the list's type: a safe beni stopped, and
+-- the page built as shipped showed `1,9` where the copying page shows `1`.
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+probe : ⊤ → String
+probe ⊤ =
+    idL x = x
+    c = Ref.make [ 1 ]
+    l = Ref.get c
+    rd =
+        λ⊤ →
+            _ = idL [ 0 ]
+            Ref.update (idL c) λv → List.push v 9
+    rd ⊤
+    ints l
+
+
+update : Msg, List String → List String
+update _ model = List.push model (probe ⊤)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

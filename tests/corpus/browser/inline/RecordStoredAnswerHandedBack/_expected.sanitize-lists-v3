@@ -1,0 +1,1 @@
+Each update writes a field of a record the function answered and stored only a copy of in the cell it is handed (Record.copy), accepted under v3 and written in place; the cell keeps the record, as the copying page shows (ownership-v3-kernel.md §6 rule 8, *Every holder the contract names*; #2833). Its live twin is RecordStoredAnswerHandedBackLive.

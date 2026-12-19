@@ -1,0 +1,1 @@
+The push is accepted under v3 and made in place: the detached fiber holds no part of the list `pick` made (ownership-v3-kernel.md §8, *A walk of values*; #2771).

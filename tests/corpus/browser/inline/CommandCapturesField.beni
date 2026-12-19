@@ -1,0 +1,55 @@
+-- A command's work that captures a field of its argument does not keep a
+-- message: the list `Items` carries is update's own and is written in place
+-- (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, fact 4:
+-- a lambda's captures are not its parameters).
+import Cmd
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type alias Model =
+    base : Int
+    items : List Int
+
+
+type Msg
+    = Load
+    | Items (List Int)
+    | Add
+
+
+load : Model → Cmd.Cmd Msg
+load model = Cmd.task (λ⊤ → [ model.base, model.base + 1 ]) Items
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Load →
+            ( model, load model )
+
+        Items xs →
+            ( { model | items = xs }, Cmd.none )
+
+        Add →
+            ( { model | items = List.push model.items 9 }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="load" onClick={Load}>load</button>
+        <button id="add" onClick={Add}>add</button>
+        <p>{String.join (List.map model.items String.fromInt) ","}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { base = 4, items = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

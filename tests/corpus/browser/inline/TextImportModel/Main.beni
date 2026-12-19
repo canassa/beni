@@ -1,0 +1,37 @@
+-- A text import is an ordinary String: the model's list made from it is
+-- the page's own, and `update` pushes onto it in place under the checker v3.
+import "./assets/words.txt" as words : String
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    lines : List String
+
+
+update : Msg, Model → Model
+update Add model = { model | lines = List.push model.lines (String.trim words) }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="add" onClick={Add}>add</button>
+        <ol id="lines">
+            <For each={model.lines} keyed={False}>{λline → <li>{line}</li>}</For>
+        </ol>
+    </main>
+
+
+main : Browser.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { lines = String.lines words }
+        , update = update
+        , view = view
+        }

@@ -1,0 +1,1 @@
+v3 takes a list of records that a command builds as update's own at the list and at the rows' field slots (ownership-v3-kernel.md §6 rule 13, *A message a command builds*): the list and the rows are written in place, and the sanitiser traps a later read of the list.

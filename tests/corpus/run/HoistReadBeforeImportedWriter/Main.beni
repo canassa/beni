@@ -1,0 +1,65 @@
+-- A read of a field of the record an imported function writes in place
+-- (`H.bump` writes `q.k`), made after the call: the lowering reads it
+-- first, before the call (`ownership-v3-kernel.md` §11 item 10, *a call
+-- that writes a record it was handed*). This module updates no record of
+-- its own, and its channel published none of its rows, so the read was
+-- bound after the call and saw the written field (#2827).
+import H exposing (Q, bump, callIt, hop2, peek)
+import List
+import Maybe
+import Node exposing (Program)
+import String
+
+
+add : Int, Int → Int
+add a b = a + b
+
+
+lambda : ⊤ → String
+lambda ⊤ =
+    q0 = { xs = [ 1, 2 ], k = 3 }
+    q1 = bump q0
+    f = λ⊤ → q0.k
+    String.fromInt (f ⊤) ++ " " ++ String.fromInt (peek q1)
+
+
+partial : ⊤ → String
+partial ⊤ =
+    q0 = { xs = [ 1 ], k = 10 }
+    q1 = bump q0
+    f = add q0.k _
+    String.fromInt (f 5) ++ " " ++ String.fromInt (peek q1)
+
+
+twice : ⊤ → String
+twice ⊤ =
+    q0 = { xs = [], k = 20 }
+    q1 = bump (bump q0)
+    String.fromInt (callIt λ⊤ → q0.k) ++ " " ++ String.fromInt (peek q1)
+
+
+chain : ⊤ → String
+chain ⊤ =
+    q0 = { xs = [ 4 ], k = 30 }
+    q1 = hop2 q0
+    m = Maybe.map (Just 1) λn → n + q0.k
+    String.fromInt (Maybe.withDefault m 0) ++ " " ++ String.fromInt (peek q1)
+
+
+nested : ⊤ → String
+nested ⊤ =
+    q0 = { xs = [ 4, 5 ], k = 40 }
+    q1 = bump q0
+    fs = [ λ⊤ → λ⊤ → q0.k ]
+    String.join (List.map fs λg → String.fromInt ((g ⊤) ⊤)) "," ++ " " ++ String.fromInt (peek q1)
+
+
+param : Q → String
+param p =
+    p1 = bump p
+    String.fromInt p.k ++ " " ++ String.fromInt (peek p1)
+
+
+main : Program
+main =
+    Node.printLines [ lambda ⊤, partial ⊤, twice ⊤, chain ⊤, nested ⊤, param { xs = [], k = 50 } ]

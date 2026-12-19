@@ -1,0 +1,80 @@
+-- The live twin of `CellAnsweredClosure`, the record form, as a page: a call
+-- answers a closure over a cell of a record (a helper, a lambda applied at
+-- once, a reporter record a helper makes), `Ref.set` puts a new record in
+-- the cell, `update` writes a field of it, and the closure runs after the
+-- write. It reads the handle where it runs, so each update is refused
+-- (`ownership-v3-kernel.md` §13 item 8, amended 2026-12-08; #2835). Before,
+-- each was accepted, and the page built as shipped showed `7 7` where the
+-- copying page shows `7 9`.
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+type alias Reporter =
+    report : ⊤ → String
+
+
+mkReader : Ref R → (⊤ → String)
+mkReader c = λ⊤ → String.fromInt (Ref.get c).a
+
+
+mkReporter : Ref R → Reporter
+mkReporter c = { report = λ⊤ → String.fromInt (Ref.get c).a }
+
+
+helped : ⊤ → String
+helped ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    rd = mkReader r
+    o = { a = 9, b = 9 }
+    Ref.set r o
+    o2 = { o | a = 7 }
+    String.fromInt o2.a ++ " " ++ rd ⊤
+
+
+applied : ⊤ → String
+applied ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    rd = (λ⊤ → λ⊤ → String.fromInt (Ref.get r).a) ⊤
+    o = { a = 9, b = 9 }
+    Ref.set r o
+    o2 = { o | a = 7 }
+    String.fromInt o2.a ++ " " ++ rd ⊤
+
+
+reported : ⊤ → String
+reported ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    rep = mkReporter r
+    o = { a = 9, b = 9 }
+    Ref.set r o
+    o2 = { o | a = 7 }
+    String.fromInt o2.a ++ " " ++ rep.report ⊤
+
+
+update : Msg, List String → List String
+update _ model = List.push model (helped ⊤ ++ "/" ++ applied ⊤ ++ "/" ++ reported ⊤)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

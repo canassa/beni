@@ -1,0 +1,2 @@
+# A validator held in a record, run by the closure runRules answers, answers the list it is handed: the errors hold the caller's list, and the push of them is refused (ownership-v3-kernel.md §6 rule 2, *Handed to a callee that runs it*).
+50:17 list_still_used List.push

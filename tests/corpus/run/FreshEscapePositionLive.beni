@@ -1,0 +1,39 @@
+-- The live twin of `FreshEscapePosition`: `pick` splits a list it made with
+-- `[ a, b ]`, hands `a` to a detached fiber, and answers `( b, a )`; `main`
+-- pushes onto `a` and then lets the fiber run, which would see the push
+-- made in place. Whether a cell the frame made escaped is asked once for
+-- each part of the answer, and an earlier question's scan is kept: keyed
+-- without the position of the part in the match, the question of `b`
+-- (another position, so the fiber holds none of it) moved past the escape,
+-- and the question of `a` never saw it. So the push is refused
+-- (ownership-v3-kernel.md §8, *A walk of values*; #2771).
+import Io
+import List
+import Node exposing (Program)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pick : Int → List Int × List Int
+pick n =
+    xs = List.push (List.push [] [ n ]) [ n + 1 ]
+    case xs of
+        [ a, b ] →
+            _ = Task.spawnDetached λ⊤ → Debug.log ("fiber sees " ++ ints a) ⊤
+            ( b, a )
+
+        _ →
+            ( [], [] )
+
+
+main : Program
+main = Io.run λ⊤ →
+    ( _, q ) = pick 1
+    q2 = List.push q 9
+    Task.yieldNow ⊤
+    Task.yieldNow ⊤
+    Node.print ("main " ++ ints q2)

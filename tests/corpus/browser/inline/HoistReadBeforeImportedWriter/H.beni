@@ -1,0 +1,11 @@
+pub type alias M =
+    k : Int
+    old : Int
+
+
+pub bump : M → M
+bump m = { m | k = m.k + 1 }
+
+
+pub keep : M, Int → M
+keep m n = { m | old = n }

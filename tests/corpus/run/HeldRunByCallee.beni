@@ -1,0 +1,53 @@
+-- The dead twin of HeldRunByCalleeLive: the second validator answers a new
+-- list, so the errors hold no list of the caller, and the push of them is
+-- written in place, accepted (ownership-v3-kernel.md §6 rule 2, *A function
+-- held in a value*, *Handed to a callee that runs it*). The two print the same.
+import Node exposing (Program)
+
+
+type Check a
+    = Fine a
+    | Wrong (List Int)
+
+
+firstOf : List (a → Check a) → (a → Check a)
+firstOf checks =
+    λvalue →
+        case checks of
+            [] →
+                Fine value
+
+            [ check, …rest ] →
+                case check value of
+                    Fine next →
+                        (firstOf rest) next
+
+                    wrong →
+                        wrong
+
+
+pass : List Int → Check (List Int)
+pass xs = Fine xs
+
+
+blame : List Int → Check (List Int)
+blame xs = Wrong [ List.length xs ]
+
+
+refused : ⊤ → List Int × Int
+refused ⊤ =
+    kept = [ 1 ]
+    result =
+        case (firstOf [ pass, blame ]) kept of
+            Wrong errors →
+                List.push errors 2
+
+            Fine _ →
+                []
+    ( result, List.length kept )
+
+
+main : Program
+main =
+    ( r, n ) = refused ⊤
+    Node.printLines [ String.fromInt (List.length r), String.fromInt n ]

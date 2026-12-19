@@ -1,0 +1,108 @@
+-- A function stores a record it made in the cell it is handed and answers
+-- the same record, and a holder runs it on the cell (the forms of
+-- `CellFreshThroughHolderLive`). `update` copies the answer before it
+-- writes a field, so each update is accepted and runs in place, and the
+-- cell keeps the record (`ownership-v3-kernel.md` §13 item 9, amended
+-- 2026-12-07; #2829). Its live twin is `CellFreshThroughHolderLive`.
+import Html exposing (Html)
+import List
+import Maybe
+import Record
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+fresh : Ref R → R
+fresh c =
+    Ref.set c { a = 9, b = 9 }
+    Ref.get c
+
+
+apply : (Ref R → R), Ref R → R
+apply f c = f c
+
+
+apply2 : (Ref R → R), Ref R → R
+apply2 f c = apply f c
+
+
+mkR : ⊤ → R
+mkR ⊤ = { a = 9, b = 9 }
+
+
+ffK : (⊤ → R), Ref R → R
+ffK k c =
+    l = k ⊤
+    Ref.set c l
+    l
+
+
+h2 : ((⊤ → R), Ref R → R), (⊤ → R), Ref R → R
+h2 f k c = f k c
+
+
+show : Ref R, R → String
+show r w = String.fromInt (Ref.get r).a ++ " " ++ String.fromInt w.a
+
+
+applied : ⊤ → String
+applied ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    out = apply fresh r
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+twoHolders : ⊤ → String
+twoHolders ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    out = apply2 fresh r
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+maybeMap : ⊤ → String
+maybeMap ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    out = Maybe.withDefault (Maybe.map (Just r) fresh) { a = 0, b = 0 }
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+handedMaker : ⊤ → String
+handedMaker ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    out = h2 ffK mkR r
+    o2 = Record.copy out
+    w = { o2 | a = 7 }
+    show r w
+
+
+update : Msg, List String → List String
+update _ model =
+    List.push model (applied ⊤ ++ "/" ++ twoHolders ⊤ ++ "/" ++ maybeMap ⊤ ++ "/" ++ handedMaker ⊤)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

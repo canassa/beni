@@ -1,0 +1,27 @@
+-- A decoding run of a schema that is a parameter (`decodeAll`'s `s`) answers
+-- new cells where the caller's schema decodes to new cells: `names` is
+-- `Schema.list Schema.string` (ownership-v3-kernel.md §6 rule 14, *A schema
+-- value that decodes to new cells*, *A decoding run of a parameter's
+-- schema*), so the push of the decoded list is written in place. Its live
+-- twin is DecodedParamSchemaLive; the two print the same.
+import Node exposing (Program)
+import Schema
+
+
+decodeAll : Schema.Schema (List String) (List String), String → List String
+decodeAll s text =
+    case Schema.parse s text of
+        Ok xs →
+            xs
+
+        Err _ →
+            []
+
+
+main : Program
+main =
+    kept = [ "k" ]
+    names = Schema.list Schema.string
+    decoded = decodeAll names "[\"a\"]"
+    pushed = List.push decoded "b"
+    Node.printLines [ String.fromInt (List.length pushed), String.join kept "," ]

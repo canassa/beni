@@ -1,0 +1,66 @@
+-- A cell's record is renewed by a store, a copy of the record read back is
+-- written (a field, or a push onto its list field), and then a list
+-- literal holds the handle and the cell is read through it: each write is
+-- of the copy, so v3 accepts it and the page shows what it shows copying
+-- (`ownership-v3-kernel.md` §13 item 4, amended 2026-12-12; #2969). Its
+-- live twin, `CellHandleInListLiteralLive`, writes the record itself.
+import Html exposing (Html)
+import List
+import Record
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    items : List Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+field : List String → String
+field model =
+    r = Ref.make { a = 1, items = [ 1 ] }
+    Ref.set r { a = List.length model, items = [ 5 ] }
+    cur = Ref.get r
+    o2 = { Record.copy cur | a = 7 }
+    hs = [ { h = r } ]
+    seen = String.join (List.map hs λx → String.fromInt (Ref.get x.h).a) "/"
+    seen ++ " " ++ String.fromInt o2.a
+
+
+pushed : List String → String
+pushed model =
+    r = Ref.make { a = 1, items = [ 1 ] }
+    Ref.update r λo → { a = 2, items = [ List.length model ] }
+    ys = List.push (List.copy (Ref.get r).items) 9
+    z =
+        case [ r ] of
+            [ h ] →
+                ints (Ref.get h).items
+            _ →
+                "-"
+    z ++ " " ++ ints ys
+
+
+update : Msg, List String → List String
+update _ model = List.push model (field model ++ "/" ++ pushed model)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

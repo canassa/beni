@@ -1,0 +1,461 @@
+-- A callee or a closure stores a value in a cell, reaches a switch point, then stores another value,
+-- while a fiber, a `Log` sink or a `Task.soon` callback that holds the cell reads it at that switch point
+-- and keeps what it read; the caller then writes the stored value in place: each write is refused
+-- (`ownership-v3-kernel.md` §13 item 12, *What the body stored*, amended 2026-12-14; #2992). Copying,
+-- what the reader kept is the value as it was stored. Its dead twin is `CellStoredParkRenew`.
+import Deferred
+import Io
+import List
+import Log
+import Node exposing (Program)
+import Queue
+import Ref exposing (Ref)
+import Stash
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+stash : Ref (List Int), List Int → ⊤
+stash r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+    Ref.set r [ 9 ]
+
+
+-- The minimal form: a reader fiber spawned before the call answers what it read.
+helper : ⊤ → String
+helper ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    stash r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+make : Ref (List Int) → List Int
+make r =
+    m = [ 1, 2 ]
+    Ref.set r m
+    Task.yieldNow ⊤
+    Ref.set r [ 9 ]
+    m
+
+
+-- The stored value is one the callee made and answers.
+fresh : ⊤ → String
+fresh ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    k = make r
+    l2 = List.push k 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+takeBack : Ref (List Int) → List Int
+takeBack r =
+    Ref.set r [ 1, 2 ]
+    Task.yieldNow ⊤
+    Ref.modify r λo → ( o, [ 9 ] )
+
+
+-- The renewal is a `Ref.modify` that answers the stored value.
+modifyBack : ⊤ → String
+modifyBack ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    k = takeBack r
+    l2 = List.push k 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- A local closure that captured the cell.
+closure : ⊤ → String
+closure ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    st =
+        λ⊤ →
+            Ref.set r l
+            Task.yieldNow ⊤
+            Ref.set r [ 9 ]
+    st ⊤
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- A helper of another module.
+other : ⊤ → String
+other ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    Stash.stash r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+via : Ref (List Int), List Int → ⊤
+via r l = stash r l
+
+
+-- A second level.
+second : ⊤ → String
+second ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    via r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- A method of another module.
+method : ⊤ → String
+method ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    bx = Stash.Box r
+    bx.put l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+logStash : Ref (List Int), List Int → ⊤
+logStash r l =
+    Ref.set r l
+    Log.info "parked"
+    Ref.set r [ 9 ]
+
+
+-- A `Log` sink reads the cell where the callee logs.
+sink : ⊤ → String
+sink ⊤ =
+    r = Ref.make [ 0 ]
+    keep = Ref.make [ 0 ]
+    l = [ 1, 2 ]
+    Log.withSink (λen → Ref.set keep (Ref.get r)) λ⊤ → logStash r l
+    l2 = List.push l 7
+    ints (Ref.get keep) ++ " " ++ ints l2
+
+
+-- A `Task.soon` callback reads the cell where the callee yields.
+soon : ⊤ → String
+soon ⊤ =
+    r = Ref.make [ 0 ]
+    keep = Ref.make [ 0 ]
+    _ = Task.soon λ⊤ → Ref.set keep (Ref.get r)
+    l = [ 1, 2 ]
+    stash r l
+    l2 = List.push l 7
+    ints (Ref.get keep) ++ " " ++ ints l2
+
+
+type alias Rec =
+    a : List Int
+    b : Int
+
+
+stashRec : Ref Rec, List Int → ⊤
+stashRec r l =
+    Ref.set r { a = l, b = 1 }
+    Task.yieldNow ⊤
+    Ref.set r { a = [ 9 ], b = 0 }
+
+
+-- The stored value is a record that holds the list.
+record : ⊤ → String
+record ⊤ =
+    r = Ref.make { a = [ 0 ], b = 0 }
+    fb = Task.spawn λ⊤ → (Ref.get r).a
+    l = [ 1, 2 ]
+    stashRec r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+stashPair : Ref (List Int × List Int), List Int → ⊤
+stashPair r l =
+    Ref.set r ( l, [ 5 ] )
+    Task.yieldNow ⊤
+    Ref.set r ( [ 9 ], [ 9 ] )
+
+
+-- The list is a part of a pair in the cell.
+pair : ⊤ → String
+pair ⊤ =
+    r = Ref.make ( [ 0 ], [ 0 ] )
+    fb = Task.spawn λ⊤ → (Ref.get r).0
+    l = [ 1, 2 ]
+    stashPair r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+stashNested : Ref (List (List Int)), List Int → ⊤
+stashNested r l =
+    Ref.set r [ l ]
+    Task.yieldNow ⊤
+    Ref.set r [ [ 9 ] ]
+
+
+-- The list is an element of a list in the cell.
+nested : ⊤ → String
+nested ⊤ =
+    r = Ref.make [ [ 0 ] ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    stashNested r l
+    l2 = List.push l 7
+    got = List.concat (Task.join fb)
+    ints got ++ " " ++ ints l2
+
+
+stashUpd : Ref (List Int), List Int → ⊤
+stashUpd r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+    Ref.update r λo → [ 9 ]
+
+
+-- The renewal is a `Ref.update`.
+update : ⊤ → String
+update ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    stashUpd r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+stashArm : Ref (List Int), List Int → ⊤
+stashArm r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+    if List.length l > 0 then
+        Ref.set r [ 9 ]
+    else
+        Ref.set r [ 8 ]
+
+
+-- The renewal is in each arm.
+arm : ⊤ → String
+arm ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    stashArm r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+put : Ref (List Int), List Int → ⊤
+put r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+
+
+clear : Ref (List Int) → ⊤
+clear r = Ref.set r [ 9 ]
+
+
+putClear : Ref (List Int), List Int → ⊤
+putClear r l =
+    put r l
+    clear r
+
+
+-- The callee stores and parks in one call and renews in a second.
+twoCalls : ⊤ → String
+twoCalls ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    putClear r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+stashN : Int, Ref (List Int), List Int → ⊤
+stashN n r l =
+    if n <= 0 then
+        ⊤
+    else
+        Ref.set r l
+        Task.yieldNow ⊤
+        Ref.set r [ n ]
+        stashN (n - 1) r l
+
+
+-- The callee recurs.
+recursive : ⊤ → String
+recursive ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    stashN 2 r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- The helper run by `List.map`.
+mapped : ⊤ → String
+mapped ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    _ = List.map [ 1 ] λi → stash r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- The helper run by `Log.span`.
+spanned : ⊤ → String
+spanned ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    Log.span "s" λ⊤ → stash r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- A partial application of the helper.
+partial : ⊤ → String
+partial ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.get r
+    l = [ 1, 2 ]
+    p = stash r _
+    p l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- The reader fiber takes the handle out of a queue.
+queued : ⊤ → String
+queued ⊤ =
+    r = Ref.make [ 0 ]
+    q = Queue.unbounded ⊤
+    fb = Task.spawn λ⊤ →
+        case Queue.take q of
+            Just h →
+                Ref.get h
+
+            Nothing →
+                []
+    _ = Queue.offer q r
+    l = [ 1, 2 ]
+    stash r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- The reader fiber reads the handle out of a `Deferred`.
+deferred : ⊤ → String
+deferred ⊤ =
+    r = Ref.make [ 0 ]
+    dv = Deferred.make ⊤
+    fb = Task.spawn λ⊤ →
+        h = Deferred.wait dv
+        Ref.get h
+    _ = Deferred.complete dv r
+    l = [ 1, 2 ]
+    stash r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- The reader fiber reads the handle out of a cell of the cell.
+cellOfCell : ⊤ → String
+cellOfCell ⊤ =
+    r = Ref.make [ 0 ]
+    hc = Ref.make r
+    fb = Task.spawn λ⊤ → Ref.get (Ref.get hc)
+    l = [ 1, 2 ]
+    stash r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+-- The reader keeps what it read in another cell.
+keeper : ⊤ → String
+keeper ⊤ =
+    r = Ref.make [ 0 ]
+    keep = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.set keep (Ref.get r)
+    l = [ 1, 2 ]
+    stash r l
+    l2 = List.push l 7
+    Task.join fb
+    ints (Ref.get keep) ++ " " ++ ints l2
+
+
+-- The read is a half of `Task.par` in the fiber.
+parHalf : ⊤ → String
+parHalf ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ →
+        ( a, b ) = Task.par (λ⊤ → Ref.get r) λ⊤ → [ 5 ]
+        a
+    l = [ 1, 2 ]
+    stash r l
+    l2 = List.push l 7
+    got = Task.join fb
+    ints got ++ " " ++ ints l2
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ helper ⊤
+        , fresh ⊤
+        , modifyBack ⊤
+        , closure ⊤
+        , other ⊤
+        , second ⊤
+        , method ⊤
+        , sink ⊤
+        , soon ⊤
+        , record ⊤
+        , pair ⊤
+        , nested ⊤
+        , update ⊤
+        , arm ⊤
+        , twoCalls ⊤
+        , recursive ⊤
+        , mapped ⊤
+        , spanned ⊤
+        , partial ⊤
+        , queued ⊤
+        , deferred ⊤
+        , cellOfCell ⊤
+        , keeper ⊤
+        , parHalf ⊤
+        ]

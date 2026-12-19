@@ -234,6 +234,11 @@ The runtime has no render loop and no microtask flush: one dispatch, one view.
   interface module's own functions (`numberText`, so a number constant is printed by the
   runtime's `String`, as a dynamic one is), and a read of a field that carries an analysis fact
   (`reads`, `inputs`, `lets`, `captures`, `selector`, a hole's `call`, `impure`, …).
+  *Amended 2026-12-11 (the merge into the ownership v3 branch):* that branch's interface fields
+  `keeps_let`, `reads_handler_at_event` and `evaluates_hole_once` (`boundary.md` §9.4.8), and their
+  module-level defaults `keepsEveryLet`, `keepsEveryHandler`, `evaluatesNoHoleOnce` and
+  `keepsNoLet`, are denied too: they are what a grouping lowering tells the ownership checker of the
+  values it keeps, and the reference sets none, so the checker reads it on the side that refuses.
 - **What is shared on purpose, named:** `safeUrl`'s pattern is `backend.md` §15's definition (Elm's
   rule), not a mechanism, so the reference writes that pattern; and a turn of the fiber scheduler
   enters the guard as a `Listen` listener does, running at once inside a dispatch and running

@@ -1,0 +1,7 @@
+# The callback's answer holds one cell at two places, and the next run writes that cell: each fold is refused (ownership-v3-kernel.md §6 rule 8, *One cell at two places of the answer, where the write reaches it*; #2570).
+24:11 list_still_used value
+37:11 list_still_used value
+52:11 list_still_used value
+65:11 list_still_used value
+78:19 list_still_used value
+94:19 list_still_used value

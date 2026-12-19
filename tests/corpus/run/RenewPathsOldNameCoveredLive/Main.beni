@@ -1,0 +1,114 @@
+-- The live twin of RenewPathsOldNameCovered: a function holds a loan of
+-- its cell's contents in a holder (a tuple's half, a record's field, a
+-- `Maybe` or a `Result` read with `?`), reads it out by part, and runs a
+-- local recursive function that stores the pushed loan in one arm and the
+-- holder's part as it is in the other. The renewal through the two paths
+-- named the contents old on one path and live on the other, which covers
+-- it, and the safe beni stopped on a lost old name where a release beni
+-- refused. The old names are checked on each path before its repeats go,
+-- so each push is refused (ownership-v3-kernel.md §8, *A run keeps each
+-- name of a cell once*, amended 2026-12-18; #3024).
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Result
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+tuple : Ref (List Int) → Int
+tuple c =
+    e0 = ( Ref.get c, 0 )
+    q1 = e0.0
+    loop i =
+        if i > 0 then
+            Ref.set c (List.push (q1) 7)
+            loop (i - 1)
+        else
+            Ref.set c (e0.0)
+    loop 2
+    List.length (Ref.get c)
+
+
+record : Ref (List Int) → Int
+record c =
+    e0 = { a = Ref.get c, b = 0 }
+    q1 = e0.a
+    loop i =
+        if i > 0 then
+            Ref.set c (List.push (q1) 7)
+            loop (i - 1)
+        else
+            Ref.set c (e0.a)
+    loop 2
+    List.length (Ref.get c)
+
+
+maybe : Ref (List Int) → Maybe Int
+maybe c =
+    e0 = Just (Ref.get c)
+    q1 = e0?
+    q2 = e0?
+    loop i =
+        if i > 0 then
+            Ref.set c (List.push (q1) 7)
+            loop (i - 1)
+        else
+            Ref.set c q2
+    loop 2
+    Just (List.length (Ref.get c))
+
+
+result : Ref (List Int) → Result String Int
+result c =
+    e0 : Result String (List Int)
+    e0 = Ok (Ref.get c)
+    q1 = e0?
+    q2 = e0?
+    loop i =
+        if i > 0 then
+            Ref.set c (List.push (q1) 7)
+            loop (i - 1)
+        else
+            Ref.set c q2
+    loop 2
+    Ok (List.length (Ref.get c))
+
+
+made : Int → Int
+made n =
+    c = Ref.make [ 1, n ]
+    e0 = ( Ref.get c, 0 )
+    q1 = e0.0
+    loop i =
+        if i > 0 then
+            Ref.set c (List.push (q1) 7)
+            loop (i - 1)
+        else
+            Ref.set c (e0.0)
+    loop 2
+    List.length (Ref.get c)
+
+
+main : Program
+main = Io.run λ⊤ →
+    c1 = Ref.make [ 1 ]
+    c2 = Ref.make [ 1 ]
+    c3 = Ref.make [ 1 ]
+    c4 = Ref.make [ 1 ]
+    a = tuple c1
+    b = record c2
+    m = Maybe.withDefault (maybe c3) 99
+    r = Result.withDefault (result c4) 99
+    Node.printLines
+        [ "tuple ${String.fromInt a} ${ints (Ref.get c1)}"
+        , "record ${String.fromInt b} ${ints (Ref.get c2)}"
+        , "maybe ${String.fromInt m} ${ints (Ref.get c3)}"
+        , "result ${String.fromInt r} ${ints (Ref.get c4)}"
+        , "made ${String.fromInt (made 3)}"
+        ]

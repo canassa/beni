@@ -290,6 +290,20 @@ pub fn dependencies(g: *const Graph, i: Index) []const Index {
     return g.deps[g.modules.items(.deps_start)[i.int()]..g.modules.items(.deps_end)[i.int()]];
 }
 
+/// Whether another module of the graph depends on module `m`: one edge of
+/// `dependencies` points at it. The ownership checker v3 reads it (its
+/// kernel §6 rule 13, *A message a command builds*, fact 1), and so does
+/// the key of each module it walks (`cache/Key.zig`).
+pub fn isImported(g: *const Graph, m: Index) bool {
+    const starts = g.modules.items(.deps_start);
+    const ends = g.modules.items(.deps_end);
+    for (starts, ends, 0..) |s, e, i| {
+        if (i == m.int()) continue;
+        for (g.deps[s..e]) |d| if (d == m) return true;
+    }
+    return false;
+}
+
 /// The module `(package, name)` EXACTLY, with none of `lookup`'s fallback:
 /// what an `Interface.TypeRef` names is the module that DECLARES a type,
 /// already decided, so falling back to another package would resolve a

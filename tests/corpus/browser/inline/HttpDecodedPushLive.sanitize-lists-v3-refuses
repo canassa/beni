@@ -1,0 +1,2 @@
+# The schema converts what it read into `shared`, which the model also holds: no fact says the decoded list is new, and the push is refused (ownership-v3-kernel.md §6 rule 14).
+77:5 list_still_used entry

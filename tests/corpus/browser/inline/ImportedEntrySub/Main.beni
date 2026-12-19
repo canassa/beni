@@ -1,0 +1,53 @@
+-- The dead twin of `ImportedEntrySubLive`: the record is built in the
+-- module that no module imports, which imports a module of its own, and
+-- only a command builds `Got`. Its list is update's own, and the push runs
+-- in place (ownership-v3-kernel.md §6 rule 13, *A message a command
+-- builds*, fact 1).
+import Cmd
+import Html exposing (Html)
+import List
+import Show
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type alias Model =
+    a : List Int
+    b : List Int
+
+
+type Msg
+    = Tick
+    | Got (List Int)
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Tick →
+            ( model, Cmd.task (λ⊤ → [ 1, 2 ]) Got )
+
+        Got xs →
+            ( { a = List.push xs 7, b = model.a }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p>{Show.ints model.a} / {Show.ints model.b}</p>
+    </main>
+
+
+subs : Model → Sub Msg
+subs _ = Time.every (Time.millis 100) λ_ → Tick
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { a = [ 1, 2 ], b = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subs
+        }

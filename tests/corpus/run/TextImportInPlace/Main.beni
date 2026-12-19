@@ -1,0 +1,15 @@
+-- A text import is an ordinary immutable String: a list made from it is
+-- fresh, so the ownership checker v3 edits it in place.
+import "./assets/words.txt" as words : String
+import Node exposing (Program)
+
+
+lines : List String
+lines =
+    xs = String.lines words
+    ys = List.push xs words
+    List.set ys 0 "first"
+
+
+main : Program
+main = Node.print (String.join lines "," ++ words)

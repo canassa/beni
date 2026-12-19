@@ -1,0 +1,185 @@
+-- The live twin of `FoldCaptureComesBack`: a fold's callback puts one list
+-- at two places of its accumulator over two runs (a list it captured, pushed
+-- in each run, or an item of the input list that holds one list twice), a
+-- later run splits the accumulator with `[ u, v ]` and puts the parts at `a`
+-- and `b`, and the run after writes `a`: in place, `b` would change too. The
+-- check that what a run writes is the callback's own follows `a` back to the
+-- items of `s`, and finds the captured list or the repeated item there. So
+-- each fold is refused (ownership-v3-kernel.md §6 rule 8, *A question in work
+-- is one part of the answer*; #2770). `capturedOnce` needs no pattern: the
+-- captured list itself moves to `a` and is written, and `c` is printed after.
+-- The same in `List.foldr`, `Dict.foldl`, `Dict.foldr`, a fold the program
+-- writes, and an accumulator that holds the two parts in a constructor.
+import Dict
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+-- Two runs push `x` into `s`; the third splits `s` and puts its two items
+-- at `a` and `b`; the fourth writes `a`.
+step : List Int, List (List Int) × List Int × List Int → List (List Int) × List Int × List Int
+step x ( s, a, b ) =
+    if List.length s < 2 then
+        ( List.push s x, a, b )
+    else if List.isEmpty a then
+        case s of
+            [ u, v ] →
+                ( [ [], [], [] ], u, v )
+
+            _ →
+                ( s, a, b )
+    else
+        ( s, List.push a 5, b )
+
+
+show : List (List Int) × List Int × List Int → String
+show ( _, a, b ) = ints a ++ " " ++ ints b
+
+
+-- #2770's program: each run pushes the captured `c`.
+captured : ⊤ → String
+captured _ =
+    c = [ 0 ]
+    ( p, q, r ) = List.foldl [ 1, 2, 3, 4 ] ( [], [], [] ) λi ( s, a, b ) →
+        if List.length s < 2 then
+            ( List.push s c, a, b )
+        else if List.isEmpty a then
+            case s of
+                [ u, v ] →
+                    ( [ [], [], [] ], u, v )
+
+                _ →
+                    ( s, a, b )
+        else
+            ( s, List.push a 5, b )
+    ints q ++ " " ++ ints r
+
+
+-- No pattern: the captured `c` goes from `s` to `a`, and a later run writes it.
+capturedOnce : ⊤ → String
+capturedOnce _ =
+    c = [ 0 ]
+    ( p, q ) = List.foldl [ 1, 2, 3 ] ( [], [] ) λi ( s, a ) →
+        if List.isEmpty s then
+            ( List.push s c, a )
+        else if List.isEmpty a then
+            case s of
+                [ u ] →
+                    ( [ [] ], u )
+
+                _ →
+                    ( s, a )
+        else
+            ( s, List.push a 5 )
+    ints q ++ " " ++ ints c
+
+
+capturedRight : ⊤ → String
+capturedRight _ =
+    c = [ 0 ]
+    show (List.foldr [ 1, 2, 3, 4 ] ( [], [], [] ) λi t → step c t)
+
+
+-- The repeated cell is an item of the input list.
+inputRepeated : ⊤ → String
+inputRepeated _ =
+    c = [ 0 ]
+    show (List.foldl [ c, c, c, c ] ( [], [], [] ) λx t → step x t)
+
+
+fold : List (List Int) → List (List Int) × List Int × List Int
+fold xs = List.foldl xs ( [], [], [] ) λx t → step x t
+
+
+inputParam : ⊤ → String
+inputParam _ =
+    c = [ 0 ]
+    show (fold [ c, c, c, c ])
+
+
+inputRepeat : ⊤ → String
+inputRepeat _ = show (List.foldl (List.repeat [ 0 ] 4) ( [], [], [] ) λx t → step x t)
+
+
+dictValues : ⊤ → String
+dictValues _ =
+    c = [ 0 ]
+    d = Dict.fromList [ ( 1, c ), ( 2, c ), ( 3, c ), ( 4, c ) ]
+    show (Dict.foldl d ( [], [], [] ) λk x t → step x t)
+
+
+type Two
+    = Two (List Int) (List Int)
+    | None
+
+
+-- The accumulator holds a constructor whose two parts a list pattern filled.
+capturedCtor : ⊤ → String
+capturedCtor _ =
+    c = [ 0 ]
+    ( p, q ) = List.foldl [ 1, 2, 3, 4 ] ( [], None ) λi ( s, w ) →
+        if List.length s < 2 then
+            ( List.push s c, w )
+        else
+            case w of
+                None →
+                    case s of
+                        [ u, v ] →
+                            ( [ [], [], [] ], Two u v )
+
+                        _ →
+                            ( s, w )
+
+                Two a b →
+                    ( s, Two (List.push a 5) b )
+    case q of
+        Two a b →
+            ints a ++ " " ++ ints b
+
+        None →
+            "?"
+
+
+-- A fold the program writes itself.
+myFold : List a, b, (a, b → b) → b
+myFold xs acc f =
+    case xs of
+        [] →
+            acc
+
+        [ x, …rest ] →
+            myFold rest (f x acc) f
+
+
+capturedOwnFold : ⊤ → String
+capturedOwnFold _ =
+    c = [ 0 ]
+    show (myFold [ 1, 2, 3, 4 ] ( [], [], [] ) λi t → step c t)
+
+
+dictRight : ⊤ → String
+dictRight _ =
+    c = [ 0 ]
+    d = Dict.fromList [ ( 1, c ), ( 2, c ), ( 3, c ), ( 4, c ) ]
+    show (Dict.foldr d ( [], [], [] ) λk x t → step x t)
+
+
+main : Program
+main =
+    Node.printLines
+        [ captured ⊤
+        , capturedOnce ⊤
+        , capturedRight ⊤
+        , inputRepeated ⊤
+        , inputParam ⊤
+        , inputRepeat ⊤
+        , dictValues ⊤
+        , capturedCtor ⊤
+        , capturedOwnFold ⊤
+        , dictRight ⊤
+        ]

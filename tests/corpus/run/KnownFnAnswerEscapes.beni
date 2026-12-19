@@ -1,0 +1,265 @@
+-- A holder runs the function it is handed and hands it, at a function
+-- parameter `k`, a function that makes a new list at each run: one the holder
+-- knows itself (a top-level `mk`, its own lambda, a closure over its
+-- parameter, through a holder above it), or one the caller hands beside the
+-- function (`apply2`, a generic `applyG`, a record of the two, a lambda
+-- applied at once). The function lets a copy of what `k` answers escape (a
+-- `Queue`, a top-level `Queue`, a `Deferred`, a record or a `Dict` in a
+-- `Queue`, a fiber, its other function parameter that keeps it or stores it,
+-- with the function in a record or a `Maybe`) and answers the list. Each push
+-- of the holder's answer is accepted under v3 and edits in place: nothing else
+-- holds the list
+-- (ownership-v3-kernel.md §6 rule 2, *What the known function says of that
+-- answer*; #2881).
+import Deferred exposing (Deferred)
+import Dict exposing (Dict)
+import Duration
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+mk : ⊤ → List Int
+mk _ = [ 5, 5 ]
+
+
+gq : Queue (List Int)
+gq = Queue.unbounded ⊤
+
+
+type alias Box =
+    v : List Int
+
+
+type alias Kit =
+    run : (⊤ → List Int), ⊤ → List Int
+    make : ⊤ → List Int
+
+
+runR : ((⊤ → List Int), ⊤ → List Int) → List Int
+runR f = f mk ⊤
+
+
+runL : ((⊤ → List Int), ⊤ → List Int) → List Int
+runL f = f (λ_ → [ 6, 6 ]) ⊤
+
+
+runC : ((⊤ → List Int), ⊤ → List Int), Int → List Int
+runC f n = f (λ_ → [ n, n ]) ⊤
+
+
+runUp : ((⊤ → List Int), ⊤ → List Int) → List Int
+runUp f = runR f
+
+
+apply2 : ((⊤ → List Int), ⊤ → List Int), (⊤ → List Int) → List Int
+apply2 f k = f k ⊤
+
+
+applyG : ((⊤ → a), ⊤ → a), (⊤ → a) → a
+applyG f k = f k ⊤
+
+
+applyKit : Kit → List Int
+applyKit kit = kit.run kit.make ⊤
+
+
+keepTop : List Int → ⊤
+keepTop l =
+    _ = Queue.offer gq l
+    ⊤
+
+
+runK : ((⊤ → List Int), (List Int → ⊤), ⊤ → List Int) → List Int
+runK f = f mk keepTop ⊤
+
+
+applyK : ((⊤ → List Int), (List Int → ⊤), ⊤ → List Int), (⊤ → List Int), (List Int → ⊤) → List Int
+applyK f k g = f k g ⊤
+
+
+type alias KeepKit =
+    run : (⊤ → List Int), (List Int → ⊤), ⊤ → List Int
+
+
+applyKeepKit : KeepKit → List Int
+applyKeepKit kit = kit.run mk keepTop ⊤
+
+
+runS : Ref (List Int), Maybe ((⊤ → List Int), (List Int → ⊤), ⊤ → List Int) → List Int
+runS r mf =
+    case mf of
+        Just f →
+            f mk (λl → Ref.set r l) ⊤
+
+        Nothing →
+            []
+
+
+offered : Queue (List Int), (⊤ → List Int), ⊤ → List Int
+offered q k u =
+    l = k u
+    _ = Queue.offer q (List.copy l)
+    l
+
+
+polled : Queue (List Int) → String
+polled q = ints (Maybe.withDefault (Queue.poll q) [])
+
+
+main : Program
+main = Io.run λ⊤ →
+    q1 = Queue.unbounded ⊤
+    w1 = List.push (runR λk u → offered q1 k u) 7
+    q2 = Queue.unbounded ⊤
+    w2 = List.push (runL λk u → offered q2 k u) 7
+    q3 = Queue.unbounded ⊤
+    w3 = List.push (runC (λk u → offered q3 k u) 4) 7
+    q4 = Queue.unbounded ⊤
+    w4 = List.push (runUp λk u → offered q4 k u) 7
+    q5 = Queue.unbounded ⊤
+    w5 = List.push (apply2 (λk u → offered q5 k u) mk) 7
+    q6 = Queue.unbounded ⊤
+    w6 = List.push (applyG (λk u → offered q6 k u) mk) 7
+    q7 = Queue.unbounded ⊤
+    w7 = List.push (applyKit { run = λk u → offered q7 k u, make = mk }) 7
+    q8 = Queue.unbounded ⊤
+    w8 = List.push ((λg → g mk ⊤) λk u → offered q8 k u) 7
+    w9 =
+        List.push
+            (runR λk u →
+                l = k u
+                _ = Queue.offer gq (List.copy l)
+                l
+            )
+            7
+    dd = Deferred.make ⊤
+    w10 =
+        List.push
+            (runR λk u →
+                l = k u
+                _ = Deferred.complete dd (List.copy l)
+                l
+            )
+            7
+    qb = Queue.unbounded ⊤
+    w11 =
+        List.push
+            (apply2
+                (λk u →
+                    l = k u
+                    _ = Queue.offer qb { v = List.copy l }
+                    l
+                )
+                mk
+            )
+            7
+    qd = Queue.unbounded ⊤
+    w12 =
+        List.push
+            (runR λk u →
+                l = k u
+                _ = Queue.offer qd (Dict.fromList [ ( 1, List.copy l ) ])
+                l
+            )
+            7
+    out = Ref.make ""
+    w13 =
+        List.push
+            (runR λk u →
+                l = k u
+                c = List.copy l
+                _ = Task.spawn λ⊤ →
+                    Task.yieldNow ⊤
+                    Ref.set out (ints c)
+                l
+            )
+            7
+    Task.sleep (Duration.millis 5)
+    w14 =
+        List.push
+            (runK λk g u →
+                l = k u
+                g (List.copy l)
+                l
+            )
+            7
+    w15 =
+        List.push
+            (applyK
+                (λk g u →
+                    l = k u
+                    g (List.copy l)
+                    l
+                )
+                mk
+                keepTop
+            )
+            7
+    w16 =
+        List.push
+            (applyKeepKit
+                { run =
+                    λk g u →
+                        l = k u
+                        g (List.copy l)
+                        l
+                }
+            )
+            7
+    rs = Ref.make []
+    w17 =
+        List.push
+            (runS rs
+                (Just λk g u →
+                    l = k u
+                    g (List.copy l)
+                    l
+                )
+            )
+            7
+    Node.printLines
+        [ ints w1
+        , polled q1
+        , ints w2
+        , polled q2
+        , ints w3
+        , polled q3
+        , ints w4
+        , polled q4
+        , ints w5
+        , polled q5
+        , ints w6
+        , polled q6
+        , ints w7
+        , polled q7
+        , ints w8
+        , polled q8
+        , ints w9
+        , polled gq
+        , ints w10
+        , ints (Deferred.wait dd)
+        , ints w11
+        , ints (Maybe.withDefault (Maybe.map (Queue.poll qb) λb → b.v) [])
+        , ints w12
+        , ints (Maybe.withDefault (Maybe.andThen (Queue.poll qd) λd → Dict.get d 1) [])
+        , ints w13
+        , Ref.get out
+        , ints w14
+        , polled gq
+        , ints w15
+        , polled gq
+        , ints w16
+        , polled gq
+        , ints w17
+        , ints (Ref.get rs)
+        ]

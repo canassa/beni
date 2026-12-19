@@ -642,6 +642,15 @@ prefix range used by `cancelAll`. W47's type identities and comparison evidence
 remain unchanged. Dict and Set themselves no longer have `compare` and are
 refused as keys with the reason named in the diagnostic.
 
+*Amended 2026-11-19 (research report 160):* built on the ownership checker v3's
+branch with the pair index below. Until v3 is the checker a build enforces, every
+public writer of `core/Dict.js` copies (new header, entries, pairs and `Map`) and
+leaves its argument as it was; only a write v3 accepts is made in place, and only
+under its oracle (`--lists-in-place`, `ownership-v3-kernel.md` §12). The one
+writer that edits in place is the private `put`, into storage the loop that calls
+it made. "Every accepted writer mutates this storage on every platform" above is
+the target, not the state.
+
 *Amended 2026-10-25 (the owner, #298; measured in `browser-inline.md` §9.7):* the
 `index` maps each key to **its entry pair**, not to the pair's position. The
 bijection becomes: `index.size === entries.length`, each key occurs once, and
@@ -1142,7 +1151,14 @@ no longer the spread `({ ...r, a: x })`:
 - **Hoists** (*revised the same day*, `ownership-checker.md` Â§31.14). A later read of a written field is read
   into a temporary before the write, at the placement the checker's table names, and a closure that captures a
   field path reads it when it is made. The table is in the module's cache entry beside its summary block
-  (`ownership-checker.md` Â§31.10).
+  (`ownership-checker.md` Â§31.10). *Amended 2026-11-27 (#2657):* under the checker v3
+  (`ownership-v3-kernel.md` §6 rule 3, *A field path a closure captures*, and §11 item 10) the same rows
+  come from v3's channel (`own3/Reads.zig`, with the closure in `capture`): each field path that a closure
+  of an application module captures, read where the closure is made, in every module whether it writes or
+  not, and a read of a field that a call writes, read before the call. The lowering places them as it
+  places v1's. Only a build that writes v3's accepted writes in place (`--lists-in-place`, and the
+  sanitiser `--sanitize-lists`) reads the channel, so a build that writes nothing in place does not move by
+  one byte.
 - **A barrier.** A record update is a barrier to Â§9's optimiser, as a list demand is (*`--release`*, above).
   No read of a written field, or of anything that may alias the base, is moved across it. No single-use
   binding of such a read is inlined past it. It is never dropped as unused.
@@ -8194,7 +8210,11 @@ for an effect, and whose initialiser does nothing â `Opt` drops it whole â
 statement `undefined`, so no read of the parameter is left. *Amended 2026-11-15 (#2512):* the
 initialiser node itself is left as it was. Lowering shares a node among the reads of one value (a
 `case`'s subject is its tests' and an `as` binding's), so writing `undefined` over it wrote it over
-the live reads too (`run/ReleaseUnreadAsList`). The pass takes this in every round, but
+the live reads too (`run/ReleaseUnreadAsList`). *Amended 2026-11-17 (#2547):* the rule is general.
+Lowering hands one node to several readers wherever a pattern reads one value twice, so `JsIr` is a
+DAG there, and a rewrite this pass makes in place must hold at every parent of the node: a fold to
+the node's value does, a drop licensed by one reader being dead does not (research report 152 counts
+the sites; `run/ReleaseAsBoundScrutinee`, `run/ReleaseAsListInPlace`). The pass takes this in every round, but
 such a drop asks for no round of its own â what it exposes the next round finds, whichever asks â
 since the extra rounds it asked for cost a `--schema-library` release build a third more analyses.
 The model binding of `mount` (`let e = a.init`) is dead only once its self-assignment is gone and
@@ -12409,7 +12429,7 @@ written in source order, attributes and events interleaved (`language.md` Â§11
 | `For`, `Show` | Â§15.5 | Â§15.5 |
 
 *Amended 2026-12-03 (#2753).* **A number constant is baked as the text of its value**, not as its
-spelling: `numberText` of the spelling (`boundary.md` §9.4.6, version 1.42), which is the text the
+spelling: `numberText` of the spelling (`boundary.md` §9.4.6, version 1.46), which is the text the
 `int`/`float` row above writes, `"" + v`. `tabindex={0x10}` is `tabindex=16` in the template, and
 `{1e21}` is `1e+21` (`language.md` §11.5). A constant that the lowering writes with code, because
 the attribute is a `property`, is a JavaScript literal, and there the spelling stays.
@@ -12866,6 +12886,12 @@ group whose ops read `shown` reads `model.items`, so it runs exactly when `shown
 list, and reads the one kept. A `let` used anywhere else â in a condition that chooses between two
 roots, in two roots â stays where it is, an input like any other local.
 
+*Amended 2026-11-14* (research report 134): a kept `let` is a value one render makes and a later
+render reads, so the lowering says which `let`s it keeps (`Lowering.keeps_let`, `boundary.md` §9.4.8,
+*What a lowering keeps*): each whose test can be false, that is each that reads no path whose value is
+not identity-safe. The ownership checker refuses every write of a kept `let` in place
+(`ownership-v3-kernel.md` §6.14); what the root emits does not change.
+
 A row's root is not a grouped root: Â§15.5's rows keep their inputs and item tests. A root inside a
 `For` row, a `Show` body or another root's value is grouped as any root: its block is made where it
 is evaluated, inside the enclosing `p` or row, from the inputs bound there.
@@ -13190,7 +13216,7 @@ DOM (research 36 Â§2.12, Â§5.5): the same tree, and the same template split,
   strings exactly as `dom` escapes its template (Â§15.3), raw-text elements included, so both
   lowerings produce the same characters.
 - *Amended 2026-12-03 (#2753).* **A number constant in an attribute is written as the text of its
-  value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.42): the text that
+  value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.46): the text that
   `"${n}"` gives for a dynamic `Int` or `Float` attribute. `tabindex={0x10}` is `tabindex="16"`
   (`language.md` §11.5; `run/MarkupNumberConstants`).
 - **Class and style lists** are written as the attribute's text, in entry order: the runtime's

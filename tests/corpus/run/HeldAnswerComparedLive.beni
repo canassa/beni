@@ -1,0 +1,31 @@
+-- A comparison runs a type's own `eq`, which writes what the function its
+-- operand holds answers: that function answers `y`, which is read after, so
+-- the push is refused. The `eq` asks its caller for functions that answer
+-- their own, and the derived comparison of a tuple follows none
+-- (ownership-v3-kernel.md §6 rule 2, *A function held in a value a callee
+-- answers*; rule 11). In place the push would edit `y`. Its dead twin,
+-- HeldAnswerCompared, calls `eq` itself with a function that answers a new
+-- list.
+import Node exposing (Program)
+
+
+show : List Int → String
+show xs = String.join (List.map xs String.fromInt) ","
+
+
+type Box
+    = Box String (⊤ → List Int)
+
+
+pub eq : Box, Box → Bool
+eq a b =
+    case a of
+        Box _ f →
+            List.length (List.push (f ⊤) 1) > 0
+
+
+main : Program
+main =
+    y = [ 1 ]
+    q = Box "q" λ⊤ → y
+    Node.printLines [ if ( q, 1 ) == ( q, 1 ) then "t" else "f", show y ]

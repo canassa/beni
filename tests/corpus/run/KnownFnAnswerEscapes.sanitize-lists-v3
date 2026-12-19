@@ -1,0 +1,1 @@
+Each push of the holder's answer is accepted under v3 and edits in place: the function a holder knows or is handed beside the callback makes a new list at each run, and the callback lets only a copy of it escape (ownership-v3-kernel.md §6 rule 2, *What the known function says of that answer*; #2881).

@@ -1,0 +1,11 @@
+# A fold's callback brings one list to two places of its accumulator over two runs, a later run splits them with a list pattern, and the run after writes one part: each fold is refused (ownership-v3-kernel.md §6 rule 8, *A question in work is one part of the answer*; #2770).
+48:19 list_still_used value
+67:16 list_still_used value
+85:11 list_still_used value
+92:11 list_still_used call
+102:11 list_still_used call
+106:23 list_still_used call
+113:11 list_still_used call
+125:16 list_still_used value
+162:11 list_still_used value
+169:11 list_still_used call

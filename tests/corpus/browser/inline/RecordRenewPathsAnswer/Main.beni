@@ -1,0 +1,38 @@
+-- The dead twin of `RecordRenewPathsAnswerLive`: nothing reads `r1` after
+-- the update of what `r2` holds, so the build users get updates the record
+-- in place (ownership-v3-kernel.md §6 rule 8, *A question in work is one
+-- part of the answer*; #2771).
+import Ref exposing (Ref)
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+fill : Bool, Ref R, Ref R, (⊤ → R) → ⊤
+fill b r1 r2 f =
+    if b then
+        Ref.set r1 (f ⊤)
+    else
+        Ref.set r1 (if b then { n = 9 } else f ⊤)
+        Ref.set r2 (f ⊤)
+
+
+go : Bool → Int × Int
+go b =
+    x = { n = 1 }
+    r1 = Ref.make { n = 0 }
+    r2 = Ref.make { n = 0 }
+    fill b r1 r2 λ⊤ → x
+    Ref.update r2 λc → { c | n = 3 }
+    ( 1, (Ref.get r2).n )
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → go False
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

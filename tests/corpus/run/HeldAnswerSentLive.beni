@@ -1,0 +1,55 @@
+-- A function held in a list answers a new list, and the callee that runs it
+-- sends that answer to a `Deferred` before it answers it too: the caller's
+-- push of the answer is refused, since the `Deferred` holds it
+-- (ownership-v3-kernel.md §6 rule 2, *Handed to a callee that runs it*,
+-- `Fn.ans_escapes`). `skipDef` hands its own `rest` on, and `viaDef` called
+-- directly is refused the same way. Were either accepted, the wait would show
+-- the push.
+import Deferred exposing (Deferred)
+import Io
+import Node exposing (Program)
+
+
+viaDef : List (List Int → List Int), Deferred (List Int) → List Int
+viaDef fs d =
+    case fs of
+        [] →
+            [ 0 ]
+
+        [ f, …_ ] →
+            a = f [ 4 ]
+            _ = Deferred.complete d a
+            a
+
+
+skipDef : List (List Int → List Int), Deferred (List Int) → List Int
+skipDef fs d =
+    case fs of
+        [] →
+            []
+
+        [ _, …rest ] →
+            viaDef rest d
+
+
+live : ⊤ → Int × Int
+live ⊤ =
+    d = Deferred.make ⊤
+    r = skipDef [ λy → [ 9 ], λy → [ 6 ] ] d
+    r2 = List.push r 5
+    ( List.length r2, List.length (Deferred.wait d) )
+
+
+direct : ⊤ → Int × Int
+direct ⊤ =
+    d = Deferred.make ⊤
+    r = viaDef [ λy → [ 6 ] ] d
+    r2 = List.push r 5
+    ( List.length r2, List.length (Deferred.wait d) )
+
+
+main : Program
+main = Io.run λ⊤ →
+    ( p, q ) = live ⊤
+    ( s, t ) = direct ⊤
+    Node.printLines [ String.fromInt p, String.fromInt q, String.fromInt s, String.fromInt t ]

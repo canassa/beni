@@ -30,7 +30,7 @@ type alias State =
 room : Worker.Definition
 room =
     Object.define "Room" Schema.string restore
-        { Object.none | request = serve, alarm = rang }
+        { Object.none ⊤ | request = serve, alarm = rang }
 
 
 who : Object.Context String → String
@@ -56,7 +56,7 @@ rang ctx state =
 
 serve : Object.Context String, State, Request → State × Response
 serve ctx state request =
-    next = { state | served = state.served + 1 }
+    next = { Record.copy state | served = state.served + 1 }
     case List.reverse (String.split (Worker.path request) "/") of
         [ "later", …rest ] →
             _ = Object.alarmIn ctx (Duration.hours 1)

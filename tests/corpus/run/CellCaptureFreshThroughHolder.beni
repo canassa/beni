@@ -1,0 +1,409 @@
+-- A closure captures a cell, stores a list it made there and answers the
+-- same list (`g = λ⊤ → (l = [ 9, 9 ]; Ref.set r l; l)`), and runs where
+-- the frame shares the capture instead of following it: a holder whose
+-- other argument holds the cell (the cell, a list of it, another closure
+-- over it, a store into it), a renewal that also names the closure's own
+-- parameter, a list the closure made with a function it captured, a
+-- partial application, a fold over cells, a fold over closures, a `Dict`
+-- in the cell, an answer read back out of the cell (`Ref.get`, after
+-- `Ref.update`, `Ref.modify`), a closure run by another closure, by a
+-- fold and by `Maybe.map`, one closure handed twice, `Log.span`, a holder
+-- that also answers the closure, and `Task.timeout`; and a function that
+-- hands the list it made to a function it is handed or captured, which
+-- stores it, run by `Maybe.map` or a fold. Each answer is copied
+-- before it is written, so each write in place is accepted under v3 and the
+-- cell keeps the list the closure stored (`ownership-v3-kernel.md` §13
+-- item 9, amended again 2026-12-07; #2831). Its live twin is
+-- `CellCaptureFreshThroughHolderLive`.
+import Dict exposing (Dict)
+import Duration
+import Io
+import List
+import Log
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+hold : (⊤ → a), Ref c → a
+hold f c =
+    _ = Ref.get c
+    f ⊤
+
+
+holdAll : (⊤ → a), List (Ref c) → a
+holdAll f cs =
+    _ = List.length cs
+    f ⊤
+
+
+holdWith : (⊤ → a), (⊤ → Int) → a
+holdWith f q =
+    _ = q ⊤
+    f ⊤
+
+
+twice : (⊤ → a), (⊤ → a), Ref c → a
+twice f g c =
+    _ = f ⊤
+    _ = Ref.get c
+    g ⊤
+
+
+runAns : (⊤ → a) → a × (⊤ → a)
+runAns f = ( f ⊤, f )
+
+
+handTo : (List Int → ⊤) → List Int
+handTo s =
+    l = [ 9, 9 ]
+    s l
+    l
+
+
+holdStore : (⊤ → List Int), Ref (List Int) → List Int
+holdStore f c = f (Ref.set c [ 1 ])
+
+
+apply1 : (List Int → List Int), List Int → List Int
+apply1 f x = f x
+
+
+ffC : Ref (List Int), ⊤ → List Int
+ffC c _ =
+    l = [ 9, 9 ]
+    Ref.set c l
+    l
+
+
+mkl : ⊤ → List Int
+mkl ⊤ = [ 9, 9 ]
+
+
+heldByHolder : ⊤ → String
+heldByHolder ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = hold g r
+    w = List.push (List.copy out) 7
+    "heldByHolder " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+inList : ⊤ → String
+inList ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = holdAll g [ r ]
+    w = List.push (List.copy out) 7
+    "inList " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+otherClosure : ⊤ → String
+otherClosure ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = holdWith g λ⊤ → List.length (Ref.get r)
+    w = List.push (List.copy out) 7
+    "otherClosure " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+holderStores : ⊤ → String
+holderStores ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = holdStore g r
+    w = List.push (List.copy out) 7
+    "holderStores " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+ownParam : ⊤ → String
+ownParam ⊤ =
+    r = Ref.make [ 2 ]
+    n = List.length (Ref.get r)
+    g =
+        λx →
+            l = [ 9, 9 ]
+            Ref.set r (if n > 5 then x else l)
+            l
+    out = apply1 g [ 5 ]
+    w = List.push (List.copy out) 7
+    "ownParam " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+capturedMaker : ⊤ → String
+capturedMaker ⊤ =
+    r = Ref.make [ 2 ]
+    n = List.length (Ref.get r)
+    k = mkl
+    g =
+        λx →
+            l = k ⊤
+            Ref.set r (if n > 5 then x else l)
+            l
+    out = apply1 g [ 5 ]
+    w = List.push (List.copy out) 7
+    "capturedMaker " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+partial : ⊤ → String
+partial ⊤ =
+    r = Ref.make [ 2 ]
+    out = hold (ffC r _) r
+    w = List.push (List.copy out) 7
+    "partial " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+foldCells : ⊤ → String
+foldCells ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = List.foldl [ r ] [] λ_ _ → g ⊤
+    w = List.push (List.copy out) 7
+    "foldCells " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+foldClosures : ⊤ → String
+foldClosures ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = List.foldl [ g ] [] λh _ → h ⊤
+    w = List.push (List.copy out) 7
+    "foldClosures " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+dict : ⊤ → String
+dict ⊤ =
+    r = Ref.make (Dict.insert (Dict.empty ⊤) 5 5)
+    g =
+        λ⊤ →
+            d = Dict.insert (Dict.empty ⊤) 1 9
+            Ref.set r d
+            d
+    out = hold g r
+    w = Dict.insert (Dict.copy out) 2 7
+    "dict " ++ String.fromInt (Dict.size (Ref.get r)) ++ " " ++ String.fromInt (Dict.size w)
+
+
+getAnswer : ⊤ → String
+getAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            Ref.set r [ 9, 9 ]
+            Ref.get r
+    out = hold g r
+    w = List.push (List.copy out) 7
+    "getAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+updateAnswer : ⊤ → String
+updateAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            Ref.update r λ_ → [ 9, 9 ]
+            Ref.get r
+    out = hold g r
+    w = List.push (List.copy out) 7
+    "updateAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+modifyAnswer : ⊤ → String
+modifyAnswer ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            Ref.modify r λ_ →
+                l = [ 9, 9 ]
+                ( l, l )
+    out = hold g r
+    w = List.push (List.copy out) 7
+    "modifyAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+nested : ⊤ → String
+nested ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    k = λ⊤ → g ⊤
+    out = hold k r
+    w = List.push (List.copy out) 7
+    "nested " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+nestedFold : ⊤ → String
+nestedFold ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    k = λ⊤ → g ⊤
+    out = List.foldl [ k ] [] λh _ → h ⊤
+    w = List.push (List.copy out) 7
+    "nestedFold " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+maybeHeld : ⊤ → String
+maybeHeld ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = Maybe.withDefault (Maybe.map (Just g) λh → h ⊤) []
+    w = List.push (List.copy out) 7
+    "maybeHeld " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+twoClosures : ⊤ → String
+twoClosures ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = twice g g r
+    w = List.push (List.copy out) 7
+    "twoClosures " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+span : ⊤ → String
+span ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = Log.span "s" λ⊤ → hold g r
+    w = List.push (List.copy out) 7
+    "span " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+answeredToo : ⊤ → String
+answeredToo ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    ( out, _ ) = runAns g
+    w = List.push (List.copy out) 7
+    "answeredToo " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+timeout : ⊤ → String
+timeout ⊤ =
+    r = Ref.make [ 2 ]
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set r l
+            l
+    out = Maybe.withDefault (Task.timeout (Duration.millis 50) g) []
+    w = List.push (List.copy out) 7
+    "timeout " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+handedStorer : ⊤ → String
+handedStorer ⊤ =
+    r = Ref.make [ 2 ]
+    out = Maybe.withDefault (Maybe.map (Just handTo) λh → h (Ref.set r _)) []
+    w = List.push (List.copy out) 7
+    "handedStorer " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+capturedStorer : ⊤ → String
+capturedStorer ⊤ =
+    r = Ref.make [ 2 ]
+    k = λl → Ref.set r l
+    g =
+        λ⊤ →
+            l = [ 9, 9 ]
+            k l
+            l
+    out = List.foldl [ g ] [] λh _ → h ⊤
+    w = List.push (List.copy out) 7
+    "capturedStorer " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+paramStorer : ⊤ → String
+paramStorer ⊤ =
+    r = Ref.make [ 2 ]
+    k = λl → Ref.set r l
+    g =
+        λs →
+            l = [ 9, 9 ]
+            s l
+            l
+    out = List.foldl [ g ] [] λh _ → h k
+    w = List.push (List.copy out) 7
+    "paramStorer " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ heldByHolder ⊤
+        , inList ⊤
+        , otherClosure ⊤
+        , holderStores ⊤
+        , ownParam ⊤
+        , capturedMaker ⊤
+        , partial ⊤
+        , foldCells ⊤
+        , foldClosures ⊤
+        , dict ⊤
+        , getAnswer ⊤
+        , updateAnswer ⊤
+        , modifyAnswer ⊤
+        , nested ⊤
+        , nestedFold ⊤
+        , maybeHeld ⊤
+        , twoClosures ⊤
+        , span ⊤
+        , answeredToo ⊤
+        , timeout ⊤
+        , handedStorer ⊤
+        , capturedStorer ⊤
+        , paramStorer ⊤
+        ]

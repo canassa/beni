@@ -1,0 +1,43 @@
+-- The dead twin of `RecordAnswerPartAskedLive`: the holder answers `c`,
+-- and nothing reads `c` after the update, so the build users get writes it
+-- in place (ownership-v3-kernel.md §6 rule 8, *A question in work is one
+-- part of the answer*; #2771).
+import List
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+same : a → a
+same v = v
+
+
+h : (List (R × R) → List (R × R)), List (R × R) → R
+h f p =
+    case f p of
+        [ ( _, b ) ] →
+            case f [ ( b, { n = 7 } ) ] of
+                [ ( g, _ ) ] →
+                    g
+
+                _ →
+                    { n = 8 }
+
+        _ →
+            { n = 8 }
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                c = { n = 0 }
+                x = h same [ ( { n = 1 }, c ) ]
+                y = { x | n = 5 }
+                ( y.n, 0 )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

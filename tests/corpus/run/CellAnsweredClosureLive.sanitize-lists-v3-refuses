@@ -1,0 +1,26 @@
+# A call answers a closure over a cell's handle (a lambda applied at once, a helper, a local function, a closure in a pair, a Maybe, a record, a list or a Dict, one of two arms, an identity or a wrapper of one, Log.span, Log.annotate, Log.withSink, an Err through ?, a callee that stores it in another cell or answers a new cell of it, a generic helper, a chain of wrappers, a thunk; also the frame's own store of such a closure in another cell), a store puts a new list in the cell, the list is written in place, and the closure runs after the write: it reads the handle where it runs, so each write is refused (ownership-v3-kernel.md §13 item 8, amended 2026-12-08; #2835).
+129:9 list_still_used List.push
+139:9 list_still_used List.push
+151:9 list_still_used List.push
+161:9 list_still_used List.push
+170:9 list_still_used List.push
+180:9 list_still_used List.push
+190:9 list_still_used List.push
+200:9 list_still_used List.push
+210:9 list_still_used List.push
+220:9 list_still_used List.push
+235:9 list_still_used List.push
+245:9 list_still_used List.push
+255:9 list_still_used List.push
+265:9 list_still_used List.push
+275:9 list_still_used List.push
+285:9 list_still_used List.push
+295:9 list_still_used List.push
+305:9 list_still_used List.push
+315:9 list_still_used List.push
+325:9 list_still_used List.push
+336:9 list_still_used List.push
+346:9 list_still_used List.push
+356:9 list_still_used List.push
+366:9 list_still_used List.push
+376:9 list_still_used List.push

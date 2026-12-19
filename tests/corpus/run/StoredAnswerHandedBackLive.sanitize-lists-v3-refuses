@@ -1,0 +1,16 @@
+# A function stores what it answers in the cell it is handed (the answer of a function it captured or is handed, through Ref.set, Ref.modify, Ref.update, a chain or another name, or its own written accumulator; the whole, an item, a shallow copy, a record or a Dict of it), and a holder writes the answer or its items in place (a helper that writes what its function parameter answers, List.foldl, List.foldr, a fold the program writes): each is refused (ownership-v3-kernel.md §6 rule 8, *Every holder the contract names*; #2833). Its dead twin is StoredAnswerHandedBack.
+59:9 list_still_used value
+71:9 list_still_used value
+84:9 list_still_used value
+97:9 list_still_used value
+112:9 list_still_used value
+125:9 list_still_used value
+134:9 list_still_used value
+147:9 list_still_used value
+160:9 list_still_used value
+172:9 list_still_used value
+184:9 list_still_used value
+200:9 list_still_used value
+213:9 list_still_used value
+245:9 list_still_used value
+258:9 list_still_used value

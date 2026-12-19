@@ -1,0 +1,50 @@
+-- `update` calls `h`, whose first line hands `g` an update of the model
+-- that `g` writes in place and drops its answer; the last line reads
+-- `rq.a` after both writes. The read is read first at two placements, the
+-- call's and the update's (`ownership-v3-kernel.md` §11 item 10): the
+-- lowering binds it at the first it reaches and the last line reads that
+-- temporary. `browser-inline` writes the model in place with no flag, and
+-- the build panicked where it looked the read up (#2810).
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type alias R =
+    a : List Int
+    b : List Int
+    n : Int
+
+
+type Msg
+    = Go
+
+
+g : R → R
+g q = { q | a = [] }
+
+
+h : R → R
+h rq =
+    _ = g { rq | a = [] }
+    { rq | a = List.push rq.a 1 }
+
+
+update : Msg, R → R
+update msg m =
+    case msg of
+        Go →
+            h m
+
+
+view : R → Html Msg
+view m =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+        <p id="o">{String.join (List.map m.a String.fromInt) ","}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = [ 1 ], b = [], n = 0 }, update = update, view = view }

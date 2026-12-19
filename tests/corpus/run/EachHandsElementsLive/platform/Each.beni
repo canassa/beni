@@ -1,0 +1,10 @@
+--! `Js.each` hands its function what the iterable yields and nothing else
+--! (`ownership-v3-kernel.md` §6 rule 10, *What a function is handed*), so
+--! a function that `forEach` hands each number runs within the call.
+
+import Js
+
+
+--| Each number of `xs`, handed to `f` in order.
+pub forEach : List Int, (Int → ⊤) → ⊤
+forEach xs f = Js.each (Js.from xs) λx → f (Js.to x)

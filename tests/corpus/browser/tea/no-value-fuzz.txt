@@ -7,3 +7,4 @@ LocalMountedTwice: #2872, the message types dump lists no program held in a loca
 PlatformProgram: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
 PlatformRecord: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
 PlatformTwoLevels: #2872, the message types dump lists no program built in the project's own platform layer, so no message can be sent
+ImportedEntryViewLive: #2872, the message types dump lists no program built by a function of another module (`main = App.program view`), so no message can be sent

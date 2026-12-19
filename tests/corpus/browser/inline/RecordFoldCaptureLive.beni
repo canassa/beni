@@ -1,0 +1,41 @@
+-- The live twin of `RecordFoldCapture`, the record form of #2770: each run
+-- of a fold pushes the record `c` it is handed into `s`, a later run splits
+-- `s` with `[ u, v ]` and puts the parts at `a` and `b`, and the run after
+-- writes `a.n`. `u` and `v` are one record, so a write in place would show
+-- through `b` in the build users get. The check that what a run writes is
+-- the callback's own follows `a` back to the items of `s` and finds `c`
+-- there, so the fold is refused (ownership-v3-kernel.md §6 rule 8, *A
+-- question in work is one part of the answer*; #2770).
+import List
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+fold : R → List R × R × R
+fold c = List.foldl [ 1, 2, 3, 4 ] ( [], { n = 9 }, { n = 9 } ) λi ( s, a, b ) →
+    if a.n ≠ 9 then
+        ( s, { a | n = 5 }, b )
+    else if List.length s < 2 then
+        ( List.push s c, a, b )
+    else
+        case s of
+            [ u, v ] →
+                ( [], u, v )
+
+            _ →
+                ( s, a, b )
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                ( _, q, r ) = fold { n = 0 }
+                ( q.n, r.n )
+        , update = λ_ model → model
+        , view = λ( x, y ) → <p>{x} {y}</p>
+        }

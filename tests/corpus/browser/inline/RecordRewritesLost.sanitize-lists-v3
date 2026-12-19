@@ -1,0 +1,1 @@
+The update of the record the callback was handed is accepted under v3, and the build users get writes `n` in place: the holder loses the callback, and the caller's callback keeps a copy (ownership-v3-kernel.md §6 rule 2, *A holder that loses it*; #2862).

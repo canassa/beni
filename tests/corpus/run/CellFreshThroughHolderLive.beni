@@ -1,0 +1,297 @@
+-- A function stores a list it made in the cell it is handed and answers
+-- the same list (`ff c = (Ref.set c [ 9, 9 ]; Ref.get c)`), and a holder
+-- runs it on the cell: `apply f c = f c`, two holders, a function held in
+-- a list, `Maybe.map`, `List.map`, a fold's callback over a list of cells,
+-- `Log.span`, a lambda applied at once, a local function, a pair or a
+-- record that holds the list, `Ref.update`, a list that a function it is
+-- handed or captured made, a second cell, and a record or a `Dict` in the
+-- cell. The caller then writes the answer in place while the cell still
+-- holds it, so each write is refused (`ownership-v3-kernel.md` §13 item 9,
+-- amended 2026-12-07; #2829). Were one accepted, the cell would read the
+-- write: `9,9,7` where the copying program prints `9,9`. Its dead twin
+-- is `CellFreshThroughHolder`.
+import Dict exposing (Dict)
+import Io
+import List
+import Log
+import Maybe
+import Node exposing (Program)
+import Record
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+apply : (Ref c → a), Ref c → a
+apply f c = f c
+
+
+apply2 : (Ref c → a), Ref c → a
+apply2 f c = apply f c
+
+
+applyD : (Ref c, Ref c → a), Ref c, Ref c → a
+applyD f c d = f c d
+
+
+ff : Ref (List Int) → List Int
+ff c =
+    Ref.set c [ 9, 9 ]
+    Ref.get c
+
+
+ffLet : Ref (List Int) → List Int
+ffLet c =
+    l = [ 9, 9 ]
+    Ref.set c l
+    l
+
+
+ffD : Ref (List Int), Ref (List Int) → List Int
+ffD _ d =
+    l = [ 9, 9 ]
+    Ref.set d l
+    l
+
+
+ffPair : Ref (List Int) → List Int × Int
+ffPair c =
+    l = [ 9, 9 ]
+    Ref.set c l
+    ( l, 0 )
+
+
+type alias Box =
+    xs : List Int
+
+
+ffBox : Ref (List Int) → Box
+ffBox c =
+    l = [ 9, 9 ]
+    Ref.set c l
+    { xs = l }
+
+
+mkl : ⊤ → List Int
+mkl ⊤ = [ 9, 9 ]
+
+
+ffK : (⊤ → List Int), Ref (List Int) → List Int
+ffK k c =
+    l = k ⊤
+    Ref.set c l
+    l
+
+
+h2 : ((⊤ → List Int), Ref (List Int) → a), (⊤ → List Int), Ref (List Int) → a
+h2 f k c = f k c
+
+
+runCaptured : (⊤ → List Int), Ref (List Int) → List Int
+runCaptured k r =
+    g =
+        λc →
+            l = k ⊤
+            Ref.set c l
+            l
+    apply g r
+
+
+ffUpd : Ref (List Int) → List Int
+ffUpd c =
+    Ref.update c λ_ → [ 9, 9 ]
+    Ref.get c
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+fresh : Ref R → R
+fresh c =
+    Ref.set c { a = 9, b = 9 }
+    Ref.get c
+
+
+ffDict : Ref (Dict Int Int) → Dict Int Int
+ffDict c =
+    d = Dict.insert (Dict.empty ⊤) 1 9
+    Ref.set c d
+    d
+
+
+applied : ⊤ → String
+applied ⊤ =
+    r = Ref.make [ 2 ]
+    out = apply ff r
+    w = List.push out 7
+    "applied " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+appliedLet : ⊤ → String
+appliedLet ⊤ =
+    r = Ref.make [ 2 ]
+    out = apply ffLet r
+    w = List.push out 7
+    "appliedLet " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+twoHolders : ⊤ → String
+twoHolders ⊤ =
+    r = Ref.make [ 2 ]
+    out = apply2 ff r
+    w = List.push out 7
+    "twoHolders " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+heldInList : ⊤ → String
+heldInList ⊤ =
+    r = Ref.make [ 2 ]
+    out = List.foldl [ ff ] [] λg _ → g r
+    w = List.push out 7
+    "heldInList " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+maybeMap : ⊤ → String
+maybeMap ⊤ =
+    r = Ref.make [ 2 ]
+    out = Maybe.withDefault (Maybe.map (Just r) ff) []
+    w = List.push out 7
+    "maybeMap " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+listMap : ⊤ → String
+listMap ⊤ =
+    r = Ref.make [ 2 ]
+    out = Maybe.withDefault (List.head (List.map [ r ] ff)) []
+    w = List.push out 7
+    "listMap " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+foldCells : ⊤ → String
+foldCells ⊤ =
+    r = Ref.make [ 2 ]
+    out = List.foldl [ r ] [] λc _ → ffLet c
+    w = List.push out 7
+    "foldCells " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+span : ⊤ → String
+span ⊤ =
+    r = Ref.make [ 2 ]
+    out = Log.span "s" λ⊤ → apply ff r
+    w = List.push out 7
+    "span " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+lambda : ⊤ → String
+lambda ⊤ =
+    r = Ref.make [ 2 ]
+    out = (λ⊤ → apply ffLet r) ⊤
+    w = List.push out 7
+    "lambda " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+local : ⊤ → String
+local ⊤ =
+    r = Ref.make [ 2 ]
+    g c =
+        l = [ 9, 9 ]
+        Ref.set c l
+        l
+    out = Log.span "s" λ⊤ → g r
+    w = List.push out 7
+    "local " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+pair : ⊤ → String
+pair ⊤ =
+    r = Ref.make [ 2 ]
+    ( out, _ ) = apply ffPair r
+    w = List.push out 7
+    "pair " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+box : ⊤ → String
+box ⊤ =
+    r = Ref.make [ 2 ]
+    out = (apply ffBox r).xs
+    w = List.push out 7
+    "box " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+update : ⊤ → String
+update ⊤ =
+    r = Ref.make [ 2 ]
+    out = apply ffUpd r
+    w = List.push out 7
+    "update " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+handedMaker : ⊤ → String
+handedMaker ⊤ =
+    r = Ref.make [ 2 ]
+    out = h2 ffK mkl r
+    w = List.push out 7
+    "handedMaker " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+capturedMaker : ⊤ → String
+capturedMaker ⊤ =
+    r = Ref.make [ 2 ]
+    out = runCaptured mkl r
+    w = List.push out 7
+    "capturedMaker " ++ ints (Ref.get r) ++ " " ++ ints w
+
+
+secondCell : ⊤ → String
+secondCell ⊤ =
+    r = Ref.make [ 2 ]
+    q = Ref.make [ 3 ]
+    out = applyD ffD r q
+    w = List.push out 7
+    "secondCell " ++ ints (Ref.get q) ++ " " ++ ints w
+
+
+record : ⊤ → String
+record ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    out = Maybe.withDefault (Maybe.map (Just r) fresh) { a = 0, b = 0 }
+    w = { out | a = 7 }
+    "record " ++ String.fromInt (Ref.get r).a ++ " " ++ String.fromInt w.a
+
+
+dict : ⊤ → String
+dict ⊤ =
+    r = Ref.make (Dict.insert (Dict.empty ⊤) 5 5)
+    out = apply ffDict r
+    w = Dict.insert out 2 7
+    "dict " ++ String.fromInt (Dict.size (Ref.get r)) ++ " " ++ String.fromInt (Dict.size w)
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ applied ⊤
+        , appliedLet ⊤
+        , twoHolders ⊤
+        , heldInList ⊤
+        , maybeMap ⊤
+        , listMap ⊤
+        , foldCells ⊤
+        , span ⊤
+        , lambda ⊤
+        , local ⊤
+        , pair ⊤
+        , box ⊤
+        , update ⊤
+        , handedMaker ⊤
+        , capturedMaker ⊤
+        , secondCell ⊤
+        , record ⊤
+        , dict ⊤
+        ]

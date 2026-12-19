@@ -1,0 +1,83 @@
+-- A closure that a helper or `List.map` runs (also inside a helper that
+-- then stores) reads a cell's record, after `update` wrote a field of a
+-- copy of it, and a later store replaces the record: each update is accepted
+-- and written in place (`ownership-v3-kernel.md` §13 item 5, amended
+-- 2026-12-07; #2779). Its live twin is `CellClosureReadAtStoreLive`.
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+copyR : R → R
+copyR x = { a = x.a, b = x.b }
+
+
+callS : (⊤ → String) → String
+callS f = f ⊤
+
+
+reset : Ref R → ⊤
+reset c = Ref.set c { a = 66, b = 0 }
+
+
+called : ⊤ → String
+called ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    g = copyR (Ref.get r)
+    g2 = { g | a = 24 }
+    n = callS λ⊤ → String.fromInt (Ref.get r).a
+    Ref.set r { a = 55, b = 0 }
+    n ++ " " ++ String.fromInt g2.a
+
+
+mapped : ⊤ → String
+mapped ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    g = copyR (Ref.get r)
+    g2 = { g | a = 24 }
+    n = String.concat (List.map [ 1 ] λ_ → String.fromInt (Ref.get r).a)
+    reset r
+    n ++ " " ++ String.fromInt g2.a
+
+
+readThenReset : Ref R → String
+readThenReset c =
+    n = callS λ⊤ → String.fromInt (Ref.get c).a
+    reset c
+    n
+
+
+helped : ⊤ → String
+helped ⊤ =
+    r = Ref.make { a = 1, b = 2 }
+    g = copyR (Ref.get r)
+    g2 = { g | a = 24 }
+    n = readThenReset r
+    n ++ " " ++ String.fromInt g2.a
+
+
+update : Msg, List String → List String
+update _ model = List.push model (called ⊤ ++ "/" ++ mapped ⊤ ++ "/" ++ helped ⊤)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

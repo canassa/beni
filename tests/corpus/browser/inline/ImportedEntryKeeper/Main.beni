@@ -1,0 +1,58 @@
+-- The dead twin of `ImportedEntryKeeperLive`: the record is built in the
+-- module that no module imports, and the function the command is mapped
+-- with, which the model holds, is a function of a module it imports that
+-- keeps nothing. The list `Items` carries is update's own, and the push
+-- runs in place (ownership-v3-kernel.md §6 rule 13, *A message a command
+-- builds*, facts 1 and 4).
+import Cmd
+import Html exposing (Html)
+import List
+import Pass
+import String
+import Sub
+import Tea
+
+
+type Msg
+    = Load
+    | Items (List Int)
+    | Look
+
+
+type alias Model =
+    items : List Int
+    kept : Int
+    keep : Msg → Msg
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Load →
+            ( model, Cmd.map (Cmd.task (λ⊤ → [ 4, 5 ]) Items) ⊤ model.keep )
+
+        Items xs →
+            ( { items = List.push xs 9, kept = model.kept, keep = model.keep }, Cmd.none )
+
+        Look →
+            ( { items = model.items, kept = List.length model.items, keep = model.keep }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="load" onClick={Load}>load</button>
+        <button id="look" onClick={Look}>look</button>
+        <p>{String.join (List.map model.items String.fromInt) ","}</p>
+        <p>{model.kept}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { items = [], kept = 0, keep = Pass.pass }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

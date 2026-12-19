@@ -1,0 +1,9 @@
+# A holder hands the function it runs a function it knows itself, and the holder's answer is the caller's list, read after the push, or a list the function offered to a `Queue` or stored in a cell; and a holder writes the list after it ran a callback that keeps what the known function answers: each is refused (ownership-v3-kernel.md §6 rule 2, *A function the holder knows*; #2864).
+100:10 list_still_used List.push
+102:10 list_still_used List.push
+104:10 list_still_used List.push
+106:10 list_still_used List.push
+108:10 list_still_used List.push
+110:10 list_still_used List.push
+112:10 list_still_used value
+114:10 list_still_used value

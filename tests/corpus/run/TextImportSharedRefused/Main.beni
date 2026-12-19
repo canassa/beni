@@ -1,0 +1,16 @@
+-- A list made from a text import at the top level is shared: a push on
+-- it would change `table` for every later reader, so v3 refuses it.
+import "./assets/words.txt" as words : String
+import Node exposing (Program)
+
+
+table : List String
+table = String.lines words
+
+
+grown : List String
+grown = List.push table words
+
+
+main : Program
+main = Node.print (String.join grown "," ++ "|" ++ String.join table ",")

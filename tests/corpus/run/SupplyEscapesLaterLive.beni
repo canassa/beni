@@ -1,0 +1,86 @@
+-- A function makes a list, hands it to the function it is handed, lets it
+-- escape after that (a `Queue`, a `Deferred`, a helper that offers it), and
+-- answers what the function answered. With `λx → x` the answer is the list
+-- the queue still holds: the caller's push of it is refused
+-- (ownership-v3-kernel.md §4.2, §6 rule 8, *Every holder the contract
+-- names*: a fact a contract publishes about a cell the body made is decided
+-- from the whole body). Were it accepted, the queue would show the push.
+-- Its dead twin is `SupplyEscapesLater`.
+import Deferred exposing (Deferred)
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Queue exposing (Queue)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+viaQueue : (List Int → List Int), Queue (List Int) → List Int
+viaQueue g qu =
+    l = [ 1, 2 ]
+    a = g l
+    _ = Queue.offer qu l
+    a
+
+
+viaDeferred : (List Int → List Int), Deferred (List Int) → List Int
+viaDeferred g d =
+    l = [ 3, 4 ]
+    a = g l
+    _ = Deferred.complete d l
+    a
+
+
+stash : Queue (List Int), List Int → ⊤
+stash qu x =
+    _ = Queue.offer qu x
+    ⊤
+
+
+viaHelper : (List Int → List Int), Queue (List Int) → List Int
+viaHelper g qu =
+    l = [ 5, 6 ]
+    a = g l
+    stash qu l
+    a
+
+
+viaGeneric : (List a → List a), Queue (List a), a → List a
+viaGeneric g qu x =
+    l = [ x, x ]
+    a = g l
+    _ = Queue.offer qu l
+    a
+
+
+same : List Int → List Int
+same x = x
+
+
+taken : Queue (List Int) → String
+taken qu = ints (Maybe.withDefault (Queue.take qu) [])
+
+
+main : Program
+main = Io.run λ⊤ →
+    q1 = Queue.unbounded ⊤
+    w1 = List.push (viaQueue (λx → x) q1) 7
+    d = Deferred.make ⊤
+    w2 = List.push (viaDeferred (λx → x) d) 7
+    q3 = Queue.unbounded ⊤
+    w3 = List.push (viaHelper (λx → x) q3) 7
+    q4 = Queue.unbounded ⊤
+    w4 = List.push (viaQueue same q4) 7
+    q5 = Queue.unbounded ⊤
+    w5 = List.push (viaGeneric (λx → x) q5 8) 7
+    Node.printLines
+        [ taken q1 ++ " " ++ ints w1
+        , ints (Deferred.wait d) ++ " " ++ ints w2
+        , taken q3 ++ " " ++ ints w3
+        , taken q4 ++ " " ++ ints w4
+        , taken q5 ++ " " ++ ints w5
+        ]

@@ -1,0 +1,78 @@
+-- The live twin of `AnswerPartAsked`: a holder hands a function the part
+-- `.1` of the items of its first answer at the part `.0` of its second
+-- call's argument, and answers `.0` of the second answer. Handed `same`,
+-- whose answer is its argument at one wide location, the answer is `c`, the
+-- list at `.1` of the argument, and a write in place of it changes `c`. The
+-- question of `.0` and the question of `.1` are two parts of one result
+-- entry of `same`, and each asks a part of what the holder hands it: keyed
+-- by the entry alone, the second read as in work and `c` was never found.
+-- So the push is refused (ownership-v3-kernel.md §6 rule 8, *A question in
+-- work is one part of the answer*; #2771). `swapped` is the same in a loop
+-- the program writes: each run swaps the two parts.
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+same : a → a
+same v = v
+
+
+h : (List (List Int × List Int) → List (List Int × List Int)), List (List Int × List Int) → List Int
+h f p =
+    case f p of
+        [ ( _, b ) ] →
+            case f [ ( b, [] ) ] of
+                [ ( g, _ ) ] →
+                    g
+
+                _ →
+                    []
+
+        _ →
+            []
+
+
+spin :
+      (List (List Int × List Int) → List (List Int × List Int))
+    , List (List Int × List Int)
+    , Int
+    → List (List Int × List Int)
+spin f p n =
+    if n ≤ 0 then
+        f p
+    else
+        case f p of
+            [ ( a, b ) ] →
+                spin f [ ( b, a ) ] (n - 1)
+
+            _ →
+                p
+
+
+second : ⊤ → String
+second _ =
+    c = [ 2 ]
+    x = h same [ ( [ 1 ], c ) ]
+    y = List.push x 9
+    ints y ++ " " ++ ints c
+
+
+swapped : ⊤ → String
+swapped _ =
+    c = [ 2 ]
+    case spin same [ ( [ 1 ], c ) ] 1 of
+        [ ( x, _ ) ] →
+            y = List.push x 9
+            ints y ++ " " ++ ints c
+
+        _ →
+            ""
+
+
+main : Program
+main = Node.printLines [ second ⊤, swapped ⊤ ]
