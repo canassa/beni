@@ -3106,7 +3106,7 @@ test "a damaged entry, whatever the byte, is a miss and the warm build is the co
         \\
         \\pub fresh : Dict Int Int
         \\fresh =
-        \\    Dict.empty
+        \\    Dict.empty ⊤
         \\
         \\
         \\pub count : Dict Int Int, Int → Dict Int Int
