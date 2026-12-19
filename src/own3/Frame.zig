@@ -794,6 +794,13 @@ seg_plan: std.ArrayList(Seg) = .empty,
 seg_ok: Val = none,
 /// The atoms of root 0 of that run (`Zero`).
 seg_zero: Zero = .other,
+/// Where that run is kept already, as the last of what was kept: its start
+/// in `leaf_buf` and in `join_buf`, or `none` (`Seg.leaf`, `Seg.join`).
+seg_leaf: u32 = none,
+seg_join: u32 = none,
+/// The run that `leafKeep` kept last begins with its first arm's settled
+/// run, as it was (`JoinKept.first`).
+seg_first: bool = false,
 /// Safe builds: the joins whose run `uniqueJoin` made by its arms that
 /// `checkJoinRun` made again (kernel §9).
 seg_checked: u32 = 0,
@@ -2658,12 +2665,22 @@ fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const 
     }
     out.shrinkRetainingCapacity(w);
     if (before) |b| try f.checkJoinRun(b, start, plan, out.items[start..]);
-    return .{ .zero = zero, .alias = plan.len == 1 };
+    return .{ .zero = zero, .alias = plan.len == 1, .first = plan[0].settled };
+}
+
+/// In safe builds (kernel §9): a run kept in place of a copy (`leafKeep`,
+/// the join memo) is the run the walk found.
+fn checkKeptRun(kept: []const Atom, found: []const Atom) void {
+    const same = kept.len == found.len and for (kept, found) |x, y| {
+        if (!atomEql(x, y)) break false;
+    } else true;
+    if (!same) @panic("own3: a run kept by its first arm's run is not the run the walk found (kernel §8, §9)");
 }
 
 /// What `uniqueJoin` kept: `zero`, its atoms of root 0; `alias`, the run
 /// is its one arm's settled run, as it was.
-const JoinKept = struct { zero: Zero, alias: bool = false };
+/// `first`: the run begins with its first arm's settled run, as it was.
+const JoinKept = struct { zero: Zero, alias: bool = false, first: bool = false };
 
 /// The atoms of root 0 of a run (`uniqueJoin`): none; some, each
 /// `outside_atom` itself; or others.
@@ -3164,7 +3181,11 @@ const LeafHit = struct { start: u32, len: u32, ks_start: u32, ks_len: u32, dup: 
 /// it is (`armSettles`), so no meeting was made; else `tree`, every atom
 /// of it but those of root 0 is in a context of the tree at or below `ctx`
 /// (`segUnder`); `zero`, its atoms of root 0 (`Zero`).
-const Seg = struct { start: u32, end: u32, ctx: u32, settled: bool, tree: bool, zero: Zero };
+/// `leaf`, `join`: where a settled run is kept in `leaf_buf` and `join_buf`,
+/// or `none` (a join keeps it as the first part of its own run where it is
+/// the last kept there: kernel §8, *A join keeps the run of an arm that is a
+/// join of arms inside it*).
+const Seg = struct { start: u32, end: u32, ctx: u32, settled: bool, tree: bool, zero: Zero, leaf: u32 = none, join: u32 = none };
 
 /// Whether `hit`, the kept run of `v`, is settled for the join it is an
 /// arm of (`Seg`): `v` is a join, so its run is what `uniqueThin` keeps;
@@ -3192,6 +3213,7 @@ fn leafHit(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(At
     if (!all and f.settledHit(v, hit)) {
         f.seg_ok = v;
         f.seg_zero = hit.zero;
+        f.seg_leaf = hit.start;
     }
     return hit.dup;
 }
@@ -3236,13 +3258,18 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
             f.leaf_buf.clearRetainingCapacity();
             f.leaf_ks.clearRetainingCapacity();
         }
-        return .{ .start = none, .len = @intCast(out.items.len - start), .ks_start = none, .ks_len = 0, .dup = dup, .zero = kept.zero, .alias = true };
+        return .{ .start = plan[0].leaf, .len = @intCast(out.items.len - start), .ks_start = none, .ks_len = 0, .dup = dup, .zero = kept.zero, .alias = true };
     }
     const zero = kept.zero;
+    f.seg_first = kept.first;
+    // A run that begins with its first arm's settled run, kept last: that
+    // part is kept where it is, and only the rest is copied (kernel §8, *A
+    // join keeps the run of an arm that is a join of arms inside it*).
+    const n0: usize = if (kept.first and plan[0].leaf != none and plan[0].leaf + (plan[0].end - plan[0].start) == f.leaf_buf.items.len) plan[0].end - plan[0].start else 0;
     // The copy kept is work (kernel §8).
-    _ = f.charge(out.items.len - start);
+    _ = f.charge(out.items.len - start - n0);
     const hit: LeafHit = .{
-        .start = @intCast(f.leaf_buf.items.len),
+        .start = if (n0 != 0) plan[0].leaf else @intCast(f.leaf_buf.items.len),
         .len = @intCast(out.items.len - start),
         .ks_start = @intCast(f.leaf_ks.items.len),
         .ks_len = @intCast(ks.len),
@@ -3250,10 +3277,11 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
         .wide = f.leaf_wide,
         .zero = zero,
     };
-    try f.leaf_buf.appendSlice(f.gpa, out.items[start..]);
+    try f.leaf_buf.appendSlice(f.gpa, out.items[start + n0 ..]);
     try f.leaf_ks.appendSlice(f.gpa, ks);
     try f.leaf_memo.put(f.gpa, leafKeyOf(v, ks, all), hit);
-    f.heldNew(atom_bytes * @as(usize, hit.len));
+    f.heldNew(atom_bytes * (hit.len - n0));
+    if (safety and n0 != 0 and hit.len <= 4096) checkKeptRun(f.leaf_buf.items[hit.start..][0..hit.len], out.items[start..]);
     f.leaf_nest -= 1;
     if (f.leaf_nest == 0) {
         f.heldEmptied();
@@ -3321,6 +3349,8 @@ const Entries = struct {
 /// says that it holds each such cell once (`linear`, in `dupOverlap`).
 fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Error!bool {
     f.seg_ok = none;
+    f.seg_leaf = none;
+    f.seg_join = none;
     if (f.tick()) return false;
     // A part of a root walks nothing below it.
     if (f.nodes.items[v].tag == .ref) return f.leavesOwnWalk(v, ks, out);
@@ -3335,6 +3365,7 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
         if (f.settledHit(v, hit)) {
             f.seg_ok = v;
             f.seg_zero = hit.zero;
+            f.seg_join = hit.start;
         }
         return hit.dup;
     };
@@ -3347,27 +3378,39 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
     defer f.seg_plan.shrinkRetainingCapacity(plan0);
     const dup = try f.leavesOwnWalk(v, ks, out);
     const kept = try f.leafKeep(v, ks, false, out, start, dup, f.seg_plan.items[plan0..]);
-    if (kept) |hit| if (f.settledHit(v, hit)) {
-        f.seg_ok = v;
-        f.seg_zero = hit.zero;
-    };
+    const plan = f.seg_plan.items[plan0..];
     const alias = if (kept) |hit| hit.alias else false;
+    var at_leaf: u32 = none;
+    var at_join: u32 = if (alias) plan[0].join else none;
+    if (kept) |hit| at_leaf = hit.start;
     if (keeps and !alias and !f.leaf_wide and !f.m.steps_over and f.joinKeeps()) {
-        // The copy is of what `leafKeep` kept and counted.
+        // The copy is of what `leafKeep` kept and counted; where the run
+        // begins with its first arm's settled run kept last, that part is
+        // kept where it is (kernel §8, *A join keeps the run of an arm that
+        // is a join of arms inside it*).
+        const n0: usize = if (plan.len != 0 and plan[0].settled and plan[0].start == start and plan[0].join != none and plan[0].join + (plan[0].end - plan[0].start) == f.join_buf.items.len and f.seg_first) plan[0].end - plan[0].start else 0;
         const hit: LeafHit = .{
-            .start = @intCast(f.join_buf.items.len),
+            .start = if (n0 != 0) plan[0].join else @intCast(f.join_buf.items.len),
             .len = @intCast(out.items.len - start),
             .ks_start = @intCast(f.join_ks.items.len),
             .ks_len = @intCast(ks.len),
             .dup = dup,
             .zero = if (kept) |hit| hit.zero else .other,
         };
-        try f.join_buf.appendSlice(f.gpa, out.items[start..]);
+        try f.join_buf.appendSlice(f.gpa, out.items[start + n0 ..]);
         try f.join_ks.appendSlice(f.gpa, ks);
         try f.join_memo.put(f.gpa, jkey, hit);
         // A second copy of those atoms: bytes that the walk keeps.
-        f.heldNew(atom_bytes * @as(usize, hit.len));
+        f.heldNew(atom_bytes * (hit.len - n0));
+        if (safety and n0 != 0 and hit.len <= 4096) checkKeptRun(f.join_buf.items[hit.start..][0..hit.len], out.items[start..]);
+        at_join = hit.start;
     }
+    if (kept) |hit| if (f.settledHit(v, hit)) {
+        f.seg_ok = v;
+        f.seg_zero = hit.zero;
+        f.seg_leaf = at_leaf;
+        f.seg_join = at_join;
+    };
     f.leaf_wide = f.leaf_wide or wide;
     return dup;
 }
@@ -3715,7 +3758,7 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
                 // atoms as it is (kernel §8, *A join keeps the run of an arm
                 // that is a join of arms inside it*), and none is made.
                 if (f.seg_ok == av and f.nodes.items[av].place == n.place and try f.armSettles(av, ctx)) {
-                    try f.seg_plan.append(f.gpa, .{ .start = @intCast(before), .end = @intCast(out.items.len), .ctx = ctx, .settled = true, .tree = false, .zero = f.seg_zero });
+                    try f.seg_plan.append(f.gpa, .{ .start = @intCast(before), .end = @intCast(out.items.len), .ctx = ctx, .settled = true, .tree = false, .zero = f.seg_zero, .leaf = f.seg_leaf, .join = f.seg_join });
                     continue;
                 }
                 // What the arm holds, it holds on a run through the arm (kernel §6 rule 7).
