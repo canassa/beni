@@ -3736,7 +3736,6 @@ fn baselineKeysAllowingErrors(w: *World, arena: std.mem.Allocator) ![]const Entr
     return parseKeys(arena, r.stdout);
 }
 
-/// `v<n>/<kk>/<rest>.bec` for a key's 32 hex digits, as `listFiles` spells it.
 /// Recompute an entry's body hash (`cache/entry_bytes.zig`: SipHash128(1,3)
 /// with a zero key over everything after the 56-byte header), so a test that
 /// damages one section's bytes is refused by that section's own reader and
@@ -3747,6 +3746,7 @@ fn resealEntry(bytes: []u8) void {
     @memcpy(bytes[40..56], &digest);
 }
 
+/// `v<n>/<kk>/<rest>.bec` for a key's 32 hex digits, as `listFiles` spells it.
 fn entryPathFor(digits: []const u8) [40]u8 {
     var out: [40]u8 = undefined;
     @memcpy(out[0..3], "v1/");

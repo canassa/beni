@@ -706,7 +706,9 @@ test "fuzz: a mutated entry never reads back as one that leaves the file" {
             const was = copy[at];
             copy[at] = random.int(u8);
             attempts += 1;
-            // As written: the hash refuses it, so it never loads.
+            // As written: the hash refuses it, so it never loads (a write of
+            // the byte that was already there is no mutation).
+            if (copy[at] != was) try testing.expectError(error.BadEntry, read(copy));
             try check(copy, &loaded);
             // Resealed: the hash cannot answer, so the bounds checks must.
             reseal(copy);
