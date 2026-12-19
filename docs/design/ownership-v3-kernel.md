@@ -1219,6 +1219,22 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    `browser/inline/PolyLocalInClosureLive`). The draft of the frame's own function parameter, and
    of a function held in a value, is at one type: a parameter is not generalised, and a held
    location's type is the root's own (`heldType`).*
+   **A function held below a capture of a code handed on** (*added 2026-12-19, #3031*;
+   `Frame.flowCaptures`). A known code that a callee runs (`List.map xs λj → … p.0 k …`, a closure
+   that captured `p = ( g, 1 )`) runs the functions held below its captures as a direct call of it
+   does: what the code hands them, the frame hands them, so each meets an inner use with the
+   capture's held `Fn` (`flowHeldIn`, as `applyAt` flows them for a direct call), and what it hands
+   them escapes there, as at unknown code. Where the code lets their answer escape (`Fn.ans_escapes`),
+   so does each answer of the functions there, at a holder that knows the code; a lost code (`top`)
+   hands them nothing of the frame's that did not escape with its captures (`captureEscapes`), and
+   its answers are not read there (each answer of a held function read again walks the answers of
+   every function it captured, once for each path to it: `bounded-walk-faults/record-dag`). Then the frame's draft of the functions held below its own
+   capture holds what the code handed them, and its caller reads their answer off their contracts
+   handed that. *Before, only their answers were judged there (`Fn.ans_own`, `fnsAnswerOwn`), and
+   `captureCells` flows only a capture that is itself a function: the draft was handed nothing, the
+   caller read `p.0`'s answer (`λx → x` answers its parameter) as holding none of `k`, and
+   `List.push (p.0 k) 9` wrote in place the list `k` read after (`run/HeldCaptureRunByCalleeLive`,
+   its twin `run/HeldCaptureRunByCallee`). A function captured whole met that inner use already.*
    **The frame's own function in a value.** The frame's own function parameter or capture that a
    value holds where a callee runs it (`useRec { run = cb } x a`, `runMay (Just cb) x a`, a tuple, a
    list literal) meets that `held` use as the functions held below a parameter do (`flowHeldIn`): it

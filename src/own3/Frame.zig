@@ -20593,6 +20593,27 @@ fn flowCaptures(f: *Frame, code: Code, use: *const Use, flowed: bool) Error!void
             const cv = try f.capVal(code, k);
             if (!try f.knownFns(try f.heldVal(cv, lc.layouts[j], @intCast(i - lc.off[j])), .mark)) try f.escape(cv, use.site.inst);
         };
+        // The functions held below the capture, which the code can run
+        // (kernel §6 rule 2, *A function held in a value*, *Handed to a
+        // callee that runs it*): what the code hands them, this frame hands
+        // them, as at a direct call of the code (`applyAt`). Before, only
+        // their answers were judged here, the draft of the functions held
+        // below the frame's own capture was handed nothing, and a caller
+        // read an answer of a function held in a tuple that held none of
+        // what the code handed it (#3031).
+        for (lc.off[j]..lc.off[j + 1]) |i| if (lc.heldAt(i)) |hf| {
+            var inner = try f.innerUse(code, @intCast(j), hf, use);
+            inner.held = @intCast(i);
+            const hv = try f.heldVal(try f.capVal(code, k), lc.layouts[j], @intCast(i - lc.off[j]));
+            try f.flowHeldIn(hv, &inner);
+            // The code lets their answer escape. A lost code (`top`) hands
+            // them nothing of the frame's that did not escape with its
+            // captures (`captureEscapes`), so only a holder that knows the
+            // code asks this; read there for each answer, it would walk the
+            // answers of every function the held one captured, once for
+            // each path to it (`bounded-walk-faults/record-dag`).
+            if (hf.ans_escapes and use.kind != .top) try f.escapeAnswerAt(hv, &inner, hf.ans_escapes_at);
+        };
         // Flowed where its holder's moments were played (`captureCells`).
         if (flowed) continue;
         const lf = lc.fns[j] orelse continue;
