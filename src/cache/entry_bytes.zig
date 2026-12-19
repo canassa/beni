@@ -10,6 +10,9 @@
 //! ```
 //! header    magic "BENICAC\x00" (8)   format_version: u32   section_count: u32
 //!           key: [16]u8               the key this entry was written for
+//!           total_len: u32            the WHOLE file's length, in bytes
+//!           reserved: u32             zero
+//!           body_hash: [16]u8         SipHash128(1,3) over everything after it
 //! table     section_count × { offset: u32, len: u32 }        offsets from byte 0
 //! sections  in table order, each 4-byte aligned
 //! ```
@@ -40,7 +43,11 @@
 //!
 //! **Every index is checked before the caller sees it**, which is what makes
 //! a corrupt file a cache miss rather than a wrong answer: a wrong magic, an
-//! unknown `format_version`, a short file, a section whose offset or length
+//! unknown `format_version`, a short file, a `total_len` that is not the
+//! file's length, a `body_hash` that is not the body's (so a flipped bit in
+//! ANY section is a miss before a section reader sees it: those readers
+//! trust their own offsets and indices, so the bytes must be the ones that
+//! were written), a section whose offset or length
 //! leaves the file, a misaligned section, a diagnostics row whose message
 //! runs past its blob. Each is `error.BadEntry`, which a cache turns into
 //! "recompute from source". None is a diagnostic and none is an exit code —
@@ -48,6 +55,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const iface_bytes = @import("../resolve/iface_bytes.zig");
 
 /// First eight bytes of every entry.
 pub const magic = "BENICAC\x00";
@@ -80,7 +88,9 @@ pub const magic = "BENICAC\x00";
 /// (checker-v2.md §36, `backend.md` §3).
 /// 13: the ownership-to-lowering hoist table, a seventh section.
 /// 14: embedded interfaces publish declaration totality.
-pub const format_version: u32 = 14;
+/// 15: the header gained `total_len`, a reserved word and `body_hash`, so a
+/// damaged entry is a miss and never a read of bad indices.
+pub const format_version: u32 = 15;
 
 /// The seven sections, in this order and no other.
 pub const Section = enum(u32) {
@@ -95,7 +105,11 @@ pub const Section = enum(u32) {
     pub const count: u32 = @typeInfo(Section).@"enum".field_names.len;
 };
 
-const header_bytes: u32 = 32; // magic(8) + version(4) + section_count(4) + key(16)
+/// magic(8) + version(4) + section_count(4) + key(16) + total_len(4) +
+/// reserved(4) + body_hash(16).
+const header_bytes: u32 = 56;
+/// Where `body_hash` covers from: everything after the hash itself.
+const hashed_from: u32 = header_bytes;
 const table_bytes: u32 = Section.count * 8;
 const body_start: u32 = header_bytes + table_bytes;
 
@@ -162,6 +176,7 @@ pub fn write(gpa: Allocator, entry: Entry) Allocator.Error![]u8 {
     std.mem.writeInt(u32, out[8..12], format_version, .little);
     std.mem.writeInt(u32, out[12..16], Section.count, .little);
     @memcpy(out[16..32], &entry.key);
+    std.mem.writeInt(u32, out[32..36], at, .little);
     for (0..Section.count) |i| {
         const row = out[header_bytes + i * 8 ..][0..8];
         std.mem.writeInt(u32, row[0..4], offsets[i], .little);
@@ -169,6 +184,9 @@ pub fn write(gpa: Allocator, entry: Entry) Allocator.Error![]u8 {
         const s: Section = @fromBackingInt(@intCast(i));
         @memcpy(out[offsets[i]..][0..lengths[i]], entry.section(s));
     }
+    // The body hash, last, over everything it covers.
+    const digest = iface_bytes.hash(out[hashed_from..]);
+    @memcpy(out[40..56], &digest);
     return out;
 }
 
@@ -187,6 +205,15 @@ pub fn read(bytes: []const u8) ReadError!Entry {
     if (!std.mem.eql(u8, bytes[0..8], magic)) return error.BadEntry;
     if (std.mem.readInt(u32, bytes[8..12], .little) != format_version) return error.BadEntry;
     if (std.mem.readInt(u32, bytes[12..16], .little) != Section.count) return error.BadEntry;
+    // The length FIRST, so every prefix a concurrent reader can observe is a
+    // miss (`Dir.zig`'s torn-file invariant); then the reserved word; then
+    // the hash. A content-hash NAME guards identity and not integrity, and
+    // the section readers below this container index their own columns by
+    // offsets and indices they do not re-check against the module, so no
+    // byte may reach one that the writer did not write.
+    if (@as(usize, std.mem.readInt(u32, bytes[32..36], .little)) != bytes.len) return error.BadEntry;
+    if (std.mem.readInt(u32, bytes[36..40], .little) != 0) return error.BadEntry;
+    if (!std.mem.eql(u8, bytes[40..56], &iface_bytes.hash(bytes[hashed_from..]))) return error.BadEntry;
 
     var entry: Entry = .{
         .key = bytes[16..32].*,
@@ -437,36 +464,80 @@ test "the six corrupt-entry shapes are each a miss" {
     try testing.expectError(error.BadEntry, read(copy));
     std.mem.writeInt(u32, copy[12..16], Section.count, .little);
     // 5. A section offset past the end, a length past the end, a length
-    //    chosen to wrap 32 bits, and a misaligned offset.
+    //    chosen to wrap 32 bits, and a misaligned offset. The hash is
+    //    recomputed after each, so it is the bounds check that answers and
+    //    not the hash.
     {
         const row = copy[header_bytes + @backingInt(Section.dispatch) * 8 ..][0..8];
         const offset = std.mem.readInt(u32, row[0..4], .little);
         const len = std.mem.readInt(u32, row[4..8], .little);
 
         std.mem.writeInt(u32, row[0..4], @intCast(bytes.len + 4), .little);
-        try testing.expectError(error.BadEntry, read(copy));
+        try testing.expectError(error.BadEntry, readResealed(copy));
         std.mem.writeInt(u32, row[0..4], offset, .little);
 
         std.mem.writeInt(u32, row[4..8], 1_000_000, .little);
-        try testing.expectError(error.BadEntry, read(copy));
+        try testing.expectError(error.BadEntry, readResealed(copy));
 
         std.mem.writeInt(u32, row[4..8], std.math.maxInt(u32), .little);
-        try testing.expectError(error.BadEntry, read(copy));
+        try testing.expectError(error.BadEntry, readResealed(copy));
         std.mem.writeInt(u32, row[4..8], len, .little);
 
         std.mem.writeInt(u32, row[0..4], offset + 1, .little);
-        try testing.expectError(error.BadEntry, read(copy));
+        try testing.expectError(error.BadEntry, readResealed(copy));
         std.mem.writeInt(u32, row[0..4], offset, .little);
 
         // An aligned offset that points into the header.
         std.mem.writeInt(u32, row[0..4], header_bytes, .little);
-        try testing.expectError(error.BadEntry, read(copy));
+        try testing.expectError(error.BadEntry, readResealed(copy));
         std.mem.writeInt(u32, row[0..4], offset, .little);
     }
     // The entry is intact again, so the sweep above tested the mutations and
     // not a file it had quietly destroyed.
+    reseal(copy);
     _ = try readFor(copy, sample_key);
     // 6. A header key that is not the one asked for — above.
+}
+
+/// Recompute the body hash after a deliberate mutation, so a test that
+/// means to exercise a BOUNDS check is not silently answered by the hash.
+fn reseal(bytes: []u8) void {
+    const digest = iface_bytes.hash(bytes[hashed_from..]);
+    @memcpy(bytes[40..56], &digest);
+}
+
+fn readResealed(bytes: []u8) ReadError!Entry {
+    reseal(bytes);
+    return read(bytes);
+}
+
+test "a flipped bit anywhere in an entry is a miss, whatever it lands in" {
+    // Every bit of every byte, the hash as the writer left it: the section
+    // readers index their columns without re-checking them, so a file that
+    // is not the written one must never reach them. Bytes the format does
+    // not read (padding) are covered too, which is what makes the claim
+    // "no byte" and not "no byte that matters".
+    const gpa = testing.allocator;
+    const bytes = try write(gpa, sampleEntry());
+    defer gpa.free(bytes);
+    const copy = try gpa.dupe(u8, bytes);
+    defer gpa.free(copy);
+    for (0..copy.len) |i| {
+        for (0..8) |bit| {
+            copy[i] ^= @as(u8, 1) << @intCast(bit);
+            try testing.expectError(error.BadEntry, readFor(copy, sample_key));
+            copy[i] ^= @as(u8, 1) << @intCast(bit);
+        }
+    }
+    _ = try readFor(copy, sample_key);
+    // A length that is not the file's, and a reserved word that is not zero,
+    // each with the hash resealed so the check under test is the one that
+    // answers.
+    std.mem.writeInt(u32, copy[32..36], @intCast(copy.len + 4), .little);
+    try testing.expectError(error.BadEntry, readResealed(copy));
+    std.mem.writeInt(u32, copy[32..36], @intCast(copy.len), .little);
+    std.mem.writeInt(u32, copy[36..40], 1, .little);
+    try testing.expectError(error.BadEntry, readResealed(copy));
 }
 
 test "diagnostics round-trip, with and without a token, and an empty list" {
@@ -617,7 +688,10 @@ test "fuzz: a mutated entry never reads back as one that leaves the file" {
                 copy[i] ^= @as(u8, 1) << @intCast(bit);
                 attempts += 1;
                 try check(copy, &loaded);
+                reseal(copy);
+                try check(copy, &loaded);
                 copy[i] ^= @as(u8, 1) << @intCast(bit);
+                reseal(copy);
             }
         }
     }
@@ -632,8 +706,13 @@ test "fuzz: a mutated entry never reads back as one that leaves the file" {
             const was = copy[at];
             copy[at] = random.int(u8);
             attempts += 1;
+            // As written: the hash refuses it, so it never loads.
+            try check(copy, &loaded);
+            // Resealed: the hash cannot answer, so the bounds checks must.
+            reseal(copy);
             try check(copy, &loaded);
             copy[at] = was;
+            reseal(copy);
         }
     }
 

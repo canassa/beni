@@ -1011,6 +1011,19 @@ clean against, and the one failure mode a compiler may not have is `beni check` 
 Warnings are cached, with the entry, and re-reported byte-identically — `ambiguous_method_receiver`
 is on by default, so "a module with any diagnostic is never cached" would exempt most real projects.
 
+**A damaged entry is a miss (amended 2026-12-19, issue #3037).** The key says which compiler and which
+source, not that the disk kept the bytes, so *every byte* of a `.bec` is covered by a SipHash128(1,3)
+in its header (with the file's total length, which comes first), checked before any section is read
+(`checker.md` §7's amendment; `src/cache/entry_bytes.zig`). The reason is the posture of the section
+readers: the dispatch sidecar names `Bir` instructions by raw index, and a hit installs it without
+re-checking against the module, so before this a flipped bit reached `unreachable` in a safe build and
+an out-of-bounds read in a release one. The `.bef` already had its `body_hash`; the pack's entries are
+the same container and are verified the same way. *Rejected: bounds-checking each section reader
+only — that guards the indices a reader knows are indices, and a damaged value that stays in bounds
+(a wrong instruction, a wrong type) is a wrong build rather than a crash; only an integrity check
+makes the answer "a miss" for all of them. Rejected: a digest over the sidecar alone — the same
+argument applies to every other section.*
+
 **What a hit skips, and what still runs.** For every module, hit or miss: `enumerate`, `read`,
 `lex`, `parse`, `lower` — the front end runs for every module because `Types.build` and
 `settleEquatable` walk every module's `Bir` (`src/check/Types.zig:364`, `:477`) and so do `Resolve`,
