@@ -1075,9 +1075,25 @@ code**.
 ```
 header    magic "BENICAC\x00" (8)   format_version: u32   section_count: u32
           key: [16]u8               the key this entry was written for
+          total_len: u32            the WHOLE file's length, in bytes
+          reserved: u32             zero
+          body_hash: [16]u8         SipHash128(1,3) over every byte after it
 table     section_count × { offset: u32, len: u32 }        offsets from byte 0
 sections  in table order, each 4-byte aligned
 ```
+
+*Amended 2026-12-19 (format 15; issue #3037): an entry carries `total_len` and `body_hash`, and a bad
+hash is a miss.* The entry's key is a content hash of the INPUTS: it names which compiler and which
+source, not that the disk kept the bytes (`fast-compiler.md` §8's front-end artifact says the same of
+itself). Every section reader behind this container indexes its own columns by offsets it does not
+re-check against the module — the dispatch sidecar's `site.inst` names a `Bir` instruction by index
+and `Nullary.cached` reads it raw — so a flipped bit, a write cut short or a file that someone edited
+must not reach one. The rule, for this entry and for any section added to it: **every byte of an entry
+is covered by `body_hash`, checked in `read` before any section is handed out**, in the order
+`total_len` (every prefix a concurrent reader can see is a miss), `reserved` zero, `body_hash`, then
+the section table's bounds. A section reader's own bounds checks stay, as the second line for a file
+that is internally consistent and wrong (a writer bug), and not as the defence against damage. A
+failed check is a MISS: rebuilt from source, the entry written back, no diagnostic, no exit code.
 
 **This container is the compiler's, not this entry's.** The record uses it (above), the entry uses
 it here, and the front-end artifact uses it a third time with its own magic, its own key and its

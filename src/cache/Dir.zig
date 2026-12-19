@@ -27,16 +27,16 @@
 //! seek, no sparse region — and the header carries the file's total length,
 //! which the reader checks FIRST, so every prefix a concurrent reader can
 //! observe is a miss (`frontend/artifact_bytes.zig`'s header states the
-//! invariant; `cache/entry_bytes.zig` is covered by its section-table
-//! bounds). (2) The file is opened with TRUNCATE and not `O_EXCL`, so a
+//! invariant; `cache/entry_bytes.zig` does the same since format 15). (2) The file is opened with TRUNCATE and not `O_EXCL`, so a
 //! stale partial file from a crashed process is overwritten by the next
 //! miss rather than being believed forever — which is what makes the
 //! failure self-healing and what the "corrupt → miss → overwritten" fixtures
 //! demand. (3) Two writers of one name write the same bytes, so a reader
 //! racing them cannot see a mixture that is not that file. (4) A
 //! content-hash name guards IDENTITY and not integrity, so the front-end
-//! artifact carries a SipHash over its own body; a same-length file with
-//! flipped bits is refused by that and not by the name.
+//! artifact carries a SipHash over its own body, and so does the `.bec`
+//! entry (format 15, `checker.md` §7); a same-length file with flipped bits
+//! is refused by that and not by the name.
 //!
 //! **No garbage collection** and no size cap: entries accumulate at
 //! ~2 kB per checked module per distinct key, and the remedy is deleting the
