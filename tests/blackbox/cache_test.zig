@@ -3075,6 +3075,103 @@ test "a truncated or foreign entry is a miss and is then overwritten" {
     }
 }
 
+test "a damaged entry, whatever the byte, is a miss and the warm build is the cold build" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // The key says which compiler and which source, not that the disk kept
+    // the bytes. A flipped bit in an entry used to be believed: in the
+    // dispatch sidecar it reached `unreachable` in a safe build (and an
+    // out-of-bounds read in a release one), in the interface it installed a
+    // scheme the module never had. Every byte is under the header's body
+    // hash now, so each of these is a MISS (`checker.md` §7).
+    //
+    // Each round damages ONE byte of EVERY entry, at an offset inside a
+    // named section (read from the entry's own table) with a mask; the build
+    // then has to say what a cache-less build says, miss every entry it
+    // damaged, check them, and write each one back as it was. The first
+    // round is a byte of the interface that, before the hash, installed a
+    // scheme the module never had and made `check` fail; the second is the
+    // dispatch sidecar, which names `Bir` instructions by raw index and
+    // reached `unreachable`. The exhaustive sweep (every byte of every
+    // entry, four masks) is in the PR.
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("src/Base.beni",
+        \\import Dict exposing (Dict)
+        \\
+        \\
+        \\pub fresh : Dict Int Int
+        \\fresh =
+        \\    Dict.empty
+        \\
+        \\
+        \\pub count : Dict Int Int, Int → Dict Int Int
+        \\count d n =
+        \\    Dict.insert d n n
+        \\
+    );
+    try w.write("src/Mid.beni",
+        \\import Base
+        \\import Dict
+        \\
+        \\
+        \\pub size : Int → Int
+        \\size n =
+        \\    Dict.size (Base.count Base.fresh n)
+        \\
+    );
+
+    const plain = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--no-cache", "src" }, "plain.json");
+    _ = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--cache-dir=cache", "src" }, "cold.json");
+    const files = try entriesOnly(arena, try w.listFiles("cache"));
+    try testing.expect(files.len >= 2);
+    const good = try arena.alloc([]const u8, files.len);
+    const paths = try arena.alloc([]const u8, files.len);
+    for (files, 0..) |f, j| {
+        paths[j] = try std.fs.path.join(arena, &.{ "cache", f });
+        good[j] = try arena.dupe(u8, try w.read(paths[j]));
+        try testing.expect(good[j].len > 128);
+    }
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY                        │
+    // └─────────────────────────────────────────┘
+    // { section, offset in the section, mask }; sections are `entry_bytes`'
+    // order: interface, dispatch, schema_plan, diagnostics, ownership,
+    // type_keys, hoists. An empty section is damaged at the same offset of
+    // the file instead.
+    const rounds = [_][3]u32{
+        .{ 0, 172, 0x01 }, .{ 1, 230, 0x80 }, .{ 1, 10, 0x20 }, .{ 0, 5, 0xff },
+        .{ 2, 3, 0x80 },   .{ 3, 0, 0x01 },   .{ 4, 50, 0x20 }, .{ 5, 0, 0x80 },
+        .{ 6, 4, 0xff },   .{ 0, 600, 0x20 },
+    };
+    for (rounds, 0..) |spec, round| {
+        for (good, paths) |bytes, path| {
+            const damaged = try arena.dupe(u8, bytes);
+            const row = damaged[56 + spec[0] * 8 ..][0..8];
+            const start = std.mem.readInt(u32, row[0..4], .little);
+            const len = std.mem.readInt(u32, row[4..8], .little);
+            const at = if (len == 0) spec[1] % damaged.len else start + spec[1] % len;
+            damaged[at] ^= @intCast(spec[2]);
+            try w.write(path, damaged);
+        }
+        const r = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--cache-dir=cache", "src" }, "damaged.json");
+        testing.expectEqual(plain.result.exit_code, r.result.exit_code) catch |err| {
+            std.debug.print("round {d}: a damaged entry changed the exit code\n", .{round});
+            return err;
+        };
+        try testing.expectEqualStrings(plain.result.stdout, r.result.stdout);
+        try testing.expectEqualStrings(plain.result.stderr, r.result.stderr);
+        try testing.expectEqual(@as(u64, files.len), r.counters.misses);
+        try testing.expectEqual(@as(u64, 0), r.counters.hits);
+        for (good, paths) |bytes, path| try testing.expectEqualSlices(u8, bytes, try w.read(path));
+    }
+}
+
 test "a schema plan whose endpoint terms disagree with its declaration is a miss" {
     // The schema-plan reader can accept a byte stream that is internally
     // well-formed while its meaning disagrees with the BIR and Types tables
@@ -3107,13 +3204,13 @@ test "a schema plan whose endpoint terms disagree with its declaration is a miss
     const good = try w.read(victim);
     const mangled = try arena.dupe(u8, good);
 
-    // `entry_bytes`: header(32), then four { offset, len } rows. The schema
+    // `entry_bytes`: header(56), then seven { offset, len } rows. The schema
     // plan is section 2. `schema_plan_bytes`: header(16), then 22 column
     // rows. Definitions are column 0 and term tags are column 11. Change
     // both endpoint tags from alias(7) to app(2), leaving every operand and
     // every index in bounds so a shallow structural check still accepts it.
-    try testing.expect(mangled.len >= 56);
-    const plan_base: usize = std.mem.readInt(u32, mangled[48..52], .little);
+    try testing.expect(mangled.len >= 72);
+    const plan_base: usize = std.mem.readInt(u32, mangled[72..76], .little);
     try testing.expect(plan_base + 16 + 12 * 8 <= mangled.len);
     const definition_base = plan_base + std.mem.readInt(u32, mangled[plan_base + 16 ..][0..4], .little);
     try testing.expect(definition_base + 44 <= mangled.len);
@@ -3126,6 +3223,9 @@ test "a schema plan whose endpoint terms disagree with its declaration is a miss
     try testing.expectEqual(@as(u8, 7), mangled[tags_base + encoded_term]);
     mangled[tags_base + program_term] = 2;
     mangled[tags_base + encoded_term] = 2;
+    // The entry's body hash is recomputed, so the plan's own check is what
+    // refuses it and not the hash.
+    resealEntry(mangled);
     try w.write(victim, mangled);
 
     // The mangled plan is refused on the hit: `Models` misses and is checked
@@ -3634,6 +3734,16 @@ fn expectSameCache(w: *World, arena: std.mem.Allocator, a: []const u8, b: []cons
 fn baselineKeysAllowingErrors(w: *World, arena: std.mem.Allocator) ![]const Entry {
     const r = try w.runWith(&.{ "check", "--cache-keys", "--jobs=1", "src" }, .{ .raw_diagnostics = true });
     return parseKeys(arena, r.stdout);
+}
+
+/// Recompute an entry's body hash (`cache/entry_bytes.zig`: SipHash128(1,3)
+/// with a zero key over everything after the 56-byte header), so a test that
+/// damages one section's bytes is refused by that section's own reader and
+/// not by the hash.
+fn resealEntry(bytes: []u8) void {
+    var digest: [16]u8 = undefined;
+    std.hash.SipHash128(1, 3).create(&digest, bytes[56..], &@as([16]u8, @splat(0)));
+    @memcpy(bytes[40..56], &digest);
 }
 
 /// `v<n>/<kk>/<rest>.bec` for a key's 32 hex digits, as `listFiles` spells it.
@@ -5571,8 +5681,8 @@ fn hoistCache(corrupt: enum { version, placement }) !void {
     const use_key = lookup(keys, "app:Use") orelse return error.MissingKey;
     const use_relative = entryPathFor(use_key);
     const use_entry = try w.read(try std.fs.path.join(a, &.{ "cache", &use_relative }));
-    const use_base = std.mem.readInt(u32, use_entry[80..84], .little);
-    const use_len = std.mem.readInt(u32, use_entry[84..88], .little);
+    const use_base = std.mem.readInt(u32, use_entry[104..108], .little);
+    const use_len = std.mem.readInt(u32, use_entry[108..112], .little);
     const use_table = use_entry[use_base..][0..use_len];
     const names_len = std.mem.readInt(u32, use_table[32..36], .little);
     try testing.expectEqualStrings("hidden\x00", use_table[use_table.len - names_len ..]);
@@ -5580,13 +5690,13 @@ fn hoistCache(corrupt: enum { version, placement }) !void {
     const relative = entryPathFor(key);
     const victim = try std.fs.path.join(a, &.{ "cache", &relative });
     const good = try a.dupe(u8, try w.read(victim));
-    // Entry header(32), then seven {offset,len} rows. Hoists is section 6.
-    // Entry format 14: embedded interfaces publish declaration totality.
-    try testing.expect(good.len >= 88);
-    try testing.expectEqual(@as(u32, 14), std.mem.readInt(u32, good[8..12], .little));
+    // Entry header(56), then seven {offset,len} rows. Hoists is section 6.
+    // Entry format 15: the header carries the file's length and body hash.
+    try testing.expect(good.len >= 112);
+    try testing.expectEqual(@as(u32, 15), std.mem.readInt(u32, good[8..12], .little));
     try testing.expectEqual(@as(u32, 7), std.mem.readInt(u32, good[12..16], .little));
-    const base = std.mem.readInt(u32, good[80..84], .little);
-    const len = std.mem.readInt(u32, good[84..88], .little);
+    const base = std.mem.readInt(u32, good[104..108], .little);
+    const len = std.mem.readInt(u32, good[108..112], .little);
     try testing.expect(@as(u64, base) + len <= good.len);
     const table = good[base..][0..len];
     try testing.expectEqualStrings("BENIHOI\x00", table[0..8]);
@@ -5611,6 +5721,7 @@ fn hoistCache(corrupt: enum { version, placement }) !void {
         // Header(36), demand(16), then the read's placement word (word 8).
         .placement => std.mem.writeInt(u32, bad[base + 36 + 16 + 8 * 4 ..][0..4], std.math.maxInt(u32), .little),
     }
+    resealEntry(bad);
     try w.write(victim, bad);
     const repaired = try runCounted(&w, a, &args, "repaired.json");
     try testing.expectEqual(@as(u8, 0), repaired.result.exit_code);
