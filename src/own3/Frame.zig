@@ -127,6 +127,93 @@ const Kid = struct { step: u32, val: Val };
 /// through, or `none` (kernel §6 rule 7, amended): the value holds the cell
 /// only on a run through that arm. Read only by the later-read test (`atomLive`).
 pub const Atom = struct { root: u32, path: u32, e: u32, via: u32 = none, via_path: u32 = none, via_e: u32 = none, dead: u32 = none, pos: u32 = none, via2: u32 = none, via2_e: u32 = none, ren: u32 = none, ctx: u32 = none };
+
+/// A hash of the twelve words of an atom: a multiply and a turn for each
+/// two of them, then a mix. The tables keyed by atoms hashed each atom's 48
+/// bytes with the standard library's Wyhash: a fifth of the time of a long
+/// chain of writes in a safe build, and most of the time of the tables of a
+/// long run (#3040).
+pub fn atomHash(a: Atom) u64 {
+    const k: u64 = 0x9E3779B97F4A7C15;
+    var h: u64 = 0x243F6A8885A308D3;
+    inline for (.{ .{ "root", "path" }, .{ "e", "via" }, .{ "via_path", "via_e" }, .{ "dead", "pos" }, .{ "via2", "via2_e" }, .{ "ren", "ctx" } }) |p| {
+        const w = @as(u64, @field(a, p[0])) | @as(u64, @field(a, p[1])) << 32;
+        h = std.math.rotl(u64, (h ^ w) *% k, 29);
+    }
+    h ^= h >> 32;
+    h *%= 0xD6E8FEB86659FD93;
+    return h ^ (h >> 29);
+}
+
+/// The context of a table keyed by atoms (`atomHash`, `atomEql`).
+pub const AtomCtx = struct {
+    pub fn hash(_: AtomCtx, a: Atom) u64 {
+        return atomHash(a);
+    }
+    pub fn eql(_: AtomCtx, a: Atom, b: Atom) bool {
+        return atomEql(a, b);
+    }
+};
+
+/// A set or a map keyed by atoms (`AtomCtx`).
+pub fn AtomMap(comptime V: type) type {
+    return std.HashMapUnmanaged(Atom, V, AtomCtx, std.hash_map.default_max_load_percentage);
+}
+
+/// What a table of the atoms of one run compares of each (`RunSlots`):
+/// the atom, its name (`nameKey`), or its name with no reading (`readKey`).
+pub const RunKey = enum(u8) { atom, name, read };
+
+/// The context of a table of the atoms of one run by their places in it
+/// (`Check.Mod.uniq_seen`, `read_groups`, `cell_seen`): a slot holds a
+/// place, 4 bytes, and is read as the atom at that place, by `key`. A table
+/// keyed by the atoms themselves held 48 bytes a slot: the run of a join of
+/// 140 arms, 47 of which held a join of 19 600 atoms, made two tables of 111
+/// MB each (#3040).
+pub const RunSlots = struct {
+    run: []const Atom,
+    key: RunKey,
+
+    fn keyOf(c: RunSlots, a: Atom) Atom {
+        return switch (c.key) {
+            .atom => a,
+            .name => nameKey(a),
+            .read => readKey(a),
+        };
+    }
+    pub fn hash(c: RunSlots, i: u32) u64 {
+        return atomHash(c.keyOf(c.run[i]));
+    }
+    pub fn eql(c: RunSlots, x: u32, y: u32) bool {
+        return atomEql(c.keyOf(c.run[x]), c.keyOf(c.run[y]));
+    }
+};
+
+/// A lookup in a table of `RunSlots` by an atom already keyed (`keyOf`).
+const RunProbe = struct {
+    slots: RunSlots,
+    pub fn hash(_: RunProbe, k: Atom) u64 {
+        return atomHash(k);
+    }
+    pub fn eql(c: RunProbe, k: Atom, i: u32) bool {
+        return atomEql(k, c.slots.keyOf(c.slots.run[i]));
+    }
+};
+
+/// A table of the places of a run's atoms (`RunSlots`), with a value `V`.
+pub fn RunTable(comptime V: type) type {
+    return std.HashMapUnmanaged(u32, V, RunSlots, std.hash_map.default_max_load_percentage);
+}
+
+/// Make `t` an empty table for the `n` atoms of `run` (`RunSlots`): a
+/// table far larger than the run is let go, so that clearing it costs
+/// about the run.
+fn runTable(gpa: Allocator, t: anytype, run: []const Atom, key: RunKey, n: usize) Error!RunProbe {
+    const slots: RunSlots = .{ .run = run, .key = key };
+    if (t.capacity() > 64 * @max(n, 64)) t.clearAndFree(gpa) else t.clearRetainingCapacity();
+    try t.ensureTotalCapacityContext(gpa, @intCast(n), slots);
+    return .{ .slots = slots };
+}
 /// `outside`: root 0, the one root of every cell outside the frame (kernel
 /// §3.1). `fresh`: a cell a callee made, named by the call and the callee's
 /// allocation site (kernel §4.2); it has no layout and no value, only atoms.
@@ -734,7 +821,7 @@ esc_atoms: std.ArrayList(Atom) = .empty,
 /// §8): by root and entry, the last escape atom there, and per escape atom
 /// the one before it at the same root and entry, or `none`. Escape atoms
 /// only grow, so the index of those it covers stands.
-esc_heads: std.AutoHashMapUnmanaged([2]u32, u32) = .empty,
+esc_heads: Loc.FastMap([2]u32, u32) = .empty,
 esc_next: std.ArrayList(u32) = .empty,
 demands: std.ArrayList(Demand) = .empty,
 ctxs: std.ArrayList(Ctx) = .empty,
@@ -746,7 +833,7 @@ scratch: std.ArrayList(Atom) = .empty,
 /// location of an operand once*; `otherLeaves`). On while `applyAt` judges
 /// the locations that one call writes.
 other_on: bool = false,
-other_memo: std.AutoHashMapUnmanaged(OtherKey, OtherHit) = .empty,
+other_memo: Loc.FastMap(OtherKey, OtherHit) = .empty,
 other_buf: std.ArrayList(Atom) = .empty,
 /// Safe builds: the copies of the call in work that `checkOtherLeaves` read again.
 other_checked: u32 = 0,
@@ -776,10 +863,10 @@ chain_root: u32 = none,
 next_use: u32 = 1,
 /// The judgments of `flow` that the walk in work made, by what each read
 /// (`FlowKey`), and the ones in work. Kept while one walk of `flow` runs.
-flow_memo: std.AutoHashMapUnmanaged(FlowKey, [2]u32) = .empty,
+flow_memo: Loc.FastMap(FlowKey, [2]u32) = .empty,
 flow_args: std.ArrayList(Val) = .empty,
 /// The values that the walk of values in work found (`leafHit`), and the values that `reach` in work reached.
-leaf_memo: std.AutoHashMapUnmanaged(LeafKey, LeafHit) = .empty,
+leaf_memo: Loc.FastMap(LeafKey, LeafHit) = .empty,
 leaf_buf: std.ArrayList(Atom) = .empty,
 leaf_ks: std.ArrayList(u32) = .empty,
 leaf_nest: u32 = 0,
@@ -808,13 +895,13 @@ seg_shared: u32 = 0,
 /// `checkJoinRun` made again (kernel §9).
 seg_checked: u32 = 0,
 /// `joinScope` of each value it was asked of (kernel §8, *A join is walked once*).
-scope_memo: std.AutoHashMapUnmanaged(Val, u32) = .empty,
+scope_memo: Loc.FastMap(Val, u32) = .empty,
 /// The atoms that a walk of values found for a join below the value it
 /// started at, kept for the frame (kernel §8, *A join is walked once*): a
 /// join never changes once it is made. Kept only for a walk with no write
 /// in judgement, outside a check, that met no function value or value of
 /// no claim.
-join_memo: std.AutoHashMapUnmanaged(JoinKey, LeafHit) = .empty,
+join_memo: Loc.FastMap(JoinKey, LeafHit) = .empty,
 join_buf: std.ArrayList(Atom) = .empty,
 join_ks: std.ArrayList(u32) = .empty,
 /// Safe builds: how many checks that count no work are in work
@@ -828,43 +915,43 @@ quiet_n: u32 = 0,
 /// (`quietMiss`). A check that compares what it read with a run a step kept
 /// reads none such (kernel §9).
 quiet_missed: bool = false,
-reach_seen: std.AutoHashMapUnmanaged(Val, void) = .empty,
+reach_seen: Loc.FastMap(Val, void) = .empty,
 /// While the later reads of one write are judged (`finishDemands`): the
 /// values that a walk of `reach` found to reach none of its atoms, each
 /// with `reach_later` (kernel §8, *The later reads of a write walk each
 /// value once*).
-reach_no: std.AutoHashMapUnmanaged(ReachKey, void) = .empty,
+reach_no: Loc.FastMap(ReachKey, void) = .empty,
 reach_no_on: bool = false,
 /// The part of each join that `project` made, by the join and the step:
 /// kept for the frame, since a value never changes once it is made.
-proj_memo: std.AutoHashMapUnmanaged([2]u32, Val) = .empty,
+proj_memo: Loc.FastMap([2]u32, Val) = .empty,
 /// The reading of each join of versions at a path below its root that
 /// `reroot` made, by the join and the path: kept for the frame, as
 /// `proj_memo` is.
-reroot_memo: std.AutoHashMapUnmanaged([2]u32, Val) = .empty,
+reroot_memo: Loc.FastMap([2]u32, Val) = .empty,
 /// The meeting of two contexts (`Ctx.both`), made once for each pair.
-both_memo: std.AutoHashMapUnmanaged([2]u32, u32) = .empty,
+both_memo: Loc.FastMap([2]u32, u32) = .empty,
 /// The meetings that a call's paths made (kernel §13 item 13, `meetPath`), made once for each pair.
-path_memo: std.AutoHashMapUnmanaged([2]u32, u32) = .empty,
+path_memo: Loc.FastMap([2]u32, u32) = .empty,
 /// The meetings of a chain of calls' paths and other arms (`joinParts`), made once for each pair.
-mixed_memo: std.AutoHashMapUnmanaged([2]u32, u32) = .empty,
+mixed_memo: Loc.FastMap([2]u32, u32) = .empty,
 /// Per construction (a `built` value): for each entry of its place's
 /// layout, the parts that hold a location there (`builtIndex`).
-built_index: std.AutoHashMapUnmanaged(Val, BuiltIndex) = .empty,
+built_index: Loc.FastMap(Val, BuiltIndex) = .empty,
 /// Per construction of more than `scan_parts` parts, each part by the
 /// construction and its step (`project`), and the constructions so indexed.
-built_parts: std.AutoHashMapUnmanaged([2]u32, Val) = .empty,
-built_parted: std.AutoHashMapUnmanaged(Val, bool) = .empty,
+built_parts: Loc.FastMap([2]u32, Val) = .empty,
+built_parted: Loc.FastMap(Val, bool) = .empty,
 /// Per own cell `(root, path, entry, position)` that `freshSrc` asked about: how many
 /// escape atoms it has tested (`esc_atoms`), whether one of them holds the
 /// cell, and how many those were. Escapes only grow, so the answer for the
 /// escape atoms tested stands (kernel §8).
-fresh_esc: std.AutoHashMapUnmanaged([4]u32, [3]u32) = .empty,
+fresh_esc: Loc.FastMap([4]u32, [3]u32) = .empty,
 /// The matches of the positions of a `get` and a `set` (`posKey`, kernel §6
 /// rule 10, *A position*): by the list (its root, path and position) and the
 /// index local, and each match with its key, in the order made (`posSrc`
 /// scans them: a frame makes few).
-pos_keys: std.AutoHashMapUnmanaged([4]u32, u32) = .empty,
+pos_keys: Loc.FastMap([4]u32, u32) = .empty,
 pos_info: std.ArrayList([5]u32) = .empty,
 /// Per layout, its index for `slotHeld` once made (`slotIndex`), or null.
 slot_index: std.ArrayList(?*const SlotIndex) = .empty,
@@ -872,7 +959,7 @@ slot_index: std.ArrayList(?*const SlotIndex) = .empty,
 /// `argLeavesKept` keeps, by the call, the argument and the entry.
 paired_gen: u32 = 0,
 next_paired_gen: u32 = 1,
-paired_memo: std.AutoHashMapUnmanaged([4]u32, PairedHit) = .empty,
+paired_memo: Loc.FastMap([4]u32, PairedHit) = .empty,
 paired_buf: std.ArrayList(Atom) = .empty,
 /// The walk is over (`finish`): a value of no claim, or a closure, has the
 /// atoms that its first walk found, kept by the value (`whole_at`: where they
@@ -899,15 +986,15 @@ flow_active: std.ArrayList(struct { key: FlowKey, args: []const Val }) = .empty,
 ctx_floor: u32 = std.math.maxInt(u32),
 /// The `fresh` roots of this frame, by the holder's key, the contract the
 /// source was read from and its allocation site (`freshAtom`).
-fresh_roots: std.AutoHashMapUnmanaged(FreshKey, u32) = .empty,
+fresh_roots: Loc.FastMap(FreshKey, u32) = .empty,
 /// The lost answers of held functions at a use (`heldLost`), by the use,
 /// the location, the value, the depth, the state the walk reads and the
 /// function type whose supply it reads: a run of `held_lost_atoms`.
-held_lost: std.AutoHashMapUnmanaged(HeldLostKey, struct { start: u32, len: u32, flags: u8 }) = .empty,
+held_lost: Loc.FastMap(HeldLostKey, struct { start: u32, len: u32, flags: u8 }) = .empty,
 held_lost_atoms: std.ArrayList(Atom) = .empty,
 /// The values that are schemas whose decoding runs answer new cells (kernel
 /// §6 rule 14, *A schema value that decodes to new cells*; `freshSchema`).
-fresh_schemas: std.AutoHashMapUnmanaged(Val, void) = .empty,
+fresh_schemas: Loc.FastMap(Val, void) = .empty,
 /// The functions a callee answers below its answer, per call root
 /// (`Root.made`): pairs of a path of the root (`Loc.paths`) and a closure.
 made: std.ArrayList([2]u32) = .empty,
@@ -918,7 +1005,7 @@ made: std.ArrayList([2]u32) = .empty,
 /// where one shared it instead or another closure of the lambda met it (kernel §13 item 9, amended again
 /// 2026-12-07; #2831). A capture with no true entry counts in
 /// `storedInParam`: its renewal is no version of the frame's.
-followed_caps: std.AutoHashMapUnmanaged(FreshKey, FollowedCap) = .empty,
+followed_caps: Loc.FastMap(FreshKey, FollowedCap) = .empty,
 /// The last call whose arguments `call` evaluated, and their values.
 call_inst: u32 = none,
 call_vals: []const Val = &.{},
@@ -956,20 +1043,20 @@ visit: u32 = 0,
 mark_stack: std.ArrayList(Atom) = .empty,
 /// Per pair of layouts: which entries of the second meet each entry of the
 /// first (`meetsOf`), built once from the two call maps.
-meet_index: std.AutoHashMapUnmanaged([2]u32, *const MeetIndex) = .empty,
+meet_index: Loc.FastMap([2]u32, *const MeetIndex) = .empty,
 /// Per pair of layouts: the call map read the other way (`coverHits`).
-cover_index: std.AutoHashMapUnmanaged([2]u32, *const CoverIndex) = .empty,
+cover_index: Loc.FastMap([2]u32, *const CoverIndex) = .empty,
 /// Kernel §13. The tracked roots that a call renewed (`Root.latest`), each once.
 cell_roots: std.ArrayList(u32) = .empty,
 /// The handles with another holder on some way to here, by the tracked
 /// root and its entry: a renewal of one is of an argument the frame does
 /// not follow (kernel §13 item 8).
-cell_shared: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
+cell_shared: Loc.FastMap([2]u32, void) = .empty,
 /// Those of `cell_shared` with another holder on every way to here: the
 /// latest version holds `outside` on each, and what the contents held at the
 /// share escaped. A handle shared in one arm of a `case` alone is shared
 /// again by a later share, on every way (`shareCell`, kernel §13 item 6).
-cell_shared_all: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
+cell_shared_all: Loc.FastMap([2]u32, void) = .empty,
 /// Each key put in `cell_shared` or `cell_shared_all`, `(root, entry,
 /// point, sets)` (`sets`: 1 where it was new in `cell_shared`, 2 where in
 /// `cell_shared_all`), in the order it was put there: the shares an arm
@@ -1008,7 +1095,7 @@ arms_call: u32 = none,
 /// run can take, its context and the constructor it answers (`arm_any`:
 /// no fact): a later call whose arms match that value takes, in each arm,
 /// the arm of the call that answers its constructor.
-ctor_facts: std.AutoHashMapUnmanaged(Val, []const [2]u32) = .empty,
+ctor_facts: Loc.FastMap(Val, []const [2]u32) = .empty,
 /// A call in a hole of markup was a switch point (kernel §13 item 12): a
 /// capture named after it is marked as the frame's parameters were there.
 markup_switched: bool = false,
@@ -1024,7 +1111,7 @@ judge_probe: bool = false,
 /// The handles of tracked roots the frame made that a holder marked
 /// (`Contract.flag_m`): no function that writes their contents runs in
 /// another fiber (`revokeWriters`).
-cell_marked: std.AutoHashMapUnmanaged([2]u32, void) = .empty,
+cell_marked: Loc.FastMap([2]u32, void) = .empty,
 /// At each switch point, each tracked parameter's or capture's contents.
 probes: std.ArrayList(Probe) = .empty,
 /// Each point of the walk where code of the caller can run (kernel §13
@@ -1185,6 +1272,7 @@ pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32
     if (parent == null) {
         m.held_done = 0;
         m.held_new = 0;
+        m.scratch_peak = @splat(0);
     }
     f.depth = if (parent) |p| p.depth + 1 else 0;
     f.no_eager = if (parent) |p| p.no_eager or p.markup_reads != null else !m.eager_ok or decl >= m.has_markup.len or m.has_markup[decl];
@@ -1263,6 +1351,56 @@ fn heldSize(comptime name: []const u8) usize {
 
 /// The bytes of one atom of the frame's list of atoms (`atoms`).
 const atom_bytes = 48;
+
+/// The tables and lists of the module that a step fills for one run of
+/// atoms and empties again (`heldScratch`): the table of `uniqueTail`; the
+/// table of `fewReadings` with its lists for each reading and each group;
+/// its states of groups and of classes; the table of `cellAtoms`; the table
+/// of `tagPaths`; the scratch of the duplicate test of a set of runs
+/// (`ShareScratch`).
+pub const Scratch = enum(u8) { uniq, read, read_state, read_class, cell, tag, share };
+pub const scratch_kinds = @typeInfo(Scratch).@"enum".field_names.len;
+
+/// The bytes that each element of a `Scratch` holds, in a 64-bit release
+/// build, written out (kernel §8, *What is counted*). A table of places
+/// (`RunSlots`) holds at most 2.5 slots for each atom (it is at most 80 %
+/// full, and grows by doubling): a slot of `uniqueTail`'s table and of
+/// `cellAtoms`' is a place and a byte of metadata, 5 bytes, so 13 for an
+/// atom; a slot of `fewReadings`' table is a place, a group and a byte, 9
+/// bytes, so 23, and with them its group, class and count, 4 bytes each,
+/// and its mark, 1: 36. A state of a group is 108 bytes, of a class 56. A
+/// slot of `tagPaths`' table is a place, a count and a byte, so 23 for an
+/// atom. The duplicate test counts its lists and tables by their lengths
+/// (`ShareScratch.bytes`).
+const scratch_sizes = [scratch_kinds]u8{ 13, 36, 108, 56, 13, 23, 0 };
+
+/// A step sizes the module's scratch `kind` for `n` elements: their memory
+/// stays, so the walk counts the scratch at its largest (kernel §8, *What
+/// is counted*), and that growth is a moment of `heldNew`. A check that
+/// counts no work counts nothing (`heldNew`).
+fn heldScratch(f: *Frame, kind: Scratch, n: usize) void {
+    const grew = scratchGrew(f.m, kind, @as(u64, n) * scratch_sizes[@backingInt(kind)]);
+    if (grew != 0) f.heldNew(grew);
+}
+
+/// The module's scratch `kind` holds `bytes` now: the walk counts it at
+/// its largest, and the answer is what that grew by. A check that counts no
+/// work counts nothing.
+fn scratchGrew(m: *Mod, kind: Scratch, bytes: u64) u64 {
+    if (m.loc.no_fill != 0) return 0;
+    const peak = &m.scratch_peak[@backingInt(kind)];
+    if (bytes <= peak.*) return 0;
+    const grew = bytes - peak.*;
+    peak.* = bytes;
+    return grew;
+}
+
+/// The bytes of the module's scratch that the walk counts (`heldScratch`).
+fn scratchBytes(m: *const Mod) u64 {
+    var n: u64 = 0;
+    for (m.scratch_peak) |x| n += x;
+    return n;
+}
 
 /// The bytes of a source and of a given atom in the lists of a slot of a
 /// function's draft (`FnDraft.supply`, `FnDraft.given`; `heldDraft`).
@@ -1474,7 +1612,7 @@ pub fn heldEnd(f: *Frame) void {
 /// it is in, and of the frames of the walk that ended
 /// (`Check.Mod.held_done`).
 fn heldBytes(f: *const Frame) u64 {
-    var n: u64 = f.m.held_done;
+    var n: u64 = f.m.held_done + scratchBytes(f.m);
     var at: ?*const Frame = f;
     while (at) |x| : (at = x.parent) n += x.heldOwn();
     return n;
@@ -1511,6 +1649,8 @@ test "the table of sizes of the bound of what a walk holds is the sizes of a 64-
     try std.testing.expectEqual(@as(usize, src_bytes), @sizeOf(Src));
     try std.testing.expectEqual(@as(usize, given_bytes), @sizeOf(Given));
     try std.testing.expectEqual(@as(usize, tree_bytes), @sizeOf(CellTree));
+    try std.testing.expectEqual(@as(usize, scratch_sizes[@backingInt(Scratch.read_state)]), @sizeOf(ReadGroup));
+    try std.testing.expectEqual(@as(usize, scratch_sizes[@backingInt(Scratch.read_class)]), @sizeOf(ReadClass));
     try std.testing.expectEqual(@as(usize, call_sizes[0]), @sizeOf(@FieldType(Frame, "other_memo").KV));
     try std.testing.expectEqual(@as(usize, call_sizes[1]), @sizeOf(@FieldType(ApartIndex, "by_re").KV));
     try std.testing.expectEqual(@as(usize, call_sizes[2]), @sizeOf(ApartIndex.KeptLink));
@@ -1886,7 +2026,7 @@ fn partDup(f: *const Frame, out: []const Atom, at: usize, parts: []const [2]u32)
 /// The scratch of `runsShare`, one for the module (`Mod.share`), cleared for each test.
 pub const ShareScratch = struct {
     /// Per cell `(root, entry)`: its group.
-    groups: std.AutoHashMapUnmanaged(u64, u32) = .empty,
+    groups: Loc.FastMap(u64, u32) = .empty,
     /// Per group: its last atom (its atoms are a list through `prev`), its
     /// size, its shallowest path's depth, and its tables (`Table`), or
     /// `none` while it is small.
@@ -1904,8 +2044,8 @@ pub const ShareScratch = struct {
     /// (`PathSums`). A group has two tables, of all its atoms and of those of
     /// a selected run, and two for each `(via, via_e)` of its atoms read
     /// through a part of a root that holds each cell once (`parts`).
-    paths: std.AutoHashMapUnmanaged([2]u32, PathSums) = .empty,
-    parts: std.AutoHashMapUnmanaged([3]u32, u32) = .empty,
+    paths: Loc.FastMap([2]u32, PathSums) = .empty,
+    parts: Loc.FastMap([3]u32, u32) = .empty,
     tables: u32 = 0,
     /// Per group, for the test in pairs (kernel §8, *The duplicate test
     /// leaves out the pairs that are apart before a look at them*): the root
@@ -1942,6 +2082,20 @@ pub const ShareScratch = struct {
         s.prev.deinit(gpa);
         s.paths.deinit(gpa);
         s.parts.deinit(gpa);
+    }
+
+    /// The bytes that the lists and tables hold, at the sizes of a 64-bit
+    /// release build, written out (`heldScratch`): an atom 48, a mark of
+    /// a group's entries 32, each other element of a list 4; a slot of the
+    /// groups' table 13, of `paths` 25, of `parts` 17, each at 2.5 slots
+    /// an entry, the most a table holds (it is at most 80 % full).
+    fn bytes(s: *const ShareScratch) u64 {
+        var n: u64 = 48 * @as(u64, s.atoms.items.len) + 32 * @as(u64, s.part_set.items.len);
+        inline for (.{ "last", "size", "mind", "table", "run_of", "group_of", "prev", "part_via", "part_n", "rest_last", "rest_n", "rest_prev" }) |name| {
+            n += 4 * @as(u64, @field(s, name).items.len);
+        }
+        n += (13 * @as(u64, s.groups.count()) + 25 * @as(u64, s.paths.count()) + 17 * @as(u64, s.parts.count())) * 5 / 2;
+        return n;
     }
 
     fn clear(s: *ShareScratch) void {
@@ -2048,6 +2202,12 @@ fn shareWith(f: *const Frame, atoms: []const Atom, runs: []const [2]u32, sel: ?[
     const gpa = m.gpa;
     const s = &m.share;
     s.clear();
+    // Its memory stays, so the walk counts it at its largest (`heldScratch`;
+    // the test of the bound is at the next moment of `heldNew`). A safe
+    // build's check of it counts nothing.
+    defer if (charged) {
+        m.held_new +|= scratchGrew(m, .share, s.bytes());
+    };
     if (runs.len < 2) return false;
     // Only a pair with a selected run counts: with none selected, none does.
     if (cuts) if (sel) |sl| {
@@ -2554,24 +2714,25 @@ fn uniqueIn(f: *Frame, run: []Atom, large: bool) Error!usize {
         return n;
     }
     // A larger run: a table of the names seen, so the cost is the run and
-    // not a sort of it. The module keeps one table; one far larger than the
-    // run is let go, so that clearing it costs about the run. Of two names
-    // of one cell that neither covers, both stay, and the table holds the
-    // first.
+    // not a sort of it. The module keeps one table, of the places of the
+    // atoms that stay (`RunSlots`: an atom that takes the place of another
+    // is a name of the same cell, so the place reads the same key), and the
+    // walk counts it (`heldScratch`). Of two names of one cell that neither
+    // covers, both stay, and the table holds the first.
+    f.heldScratch(.uniq, run.len);
     const seen = &f.m.uniq_seen;
-    if (seen.capacity() > 64 * run.len) seen.clearAndFree(f.m.gpa) else seen.clearRetainingCapacity();
-    try seen.ensureTotalCapacity(f.m.gpa, @intCast(run.len));
+    const probe = try runTable(f.m.gpa, seen, run, .name, run.len);
     n = 0;
     for (run) |a| {
-        const got = seen.getOrPutAssumeCapacity(nameKey(a));
+        const got = seen.getOrPutAssumeCapacityAdapted(nameKey(a), probe);
         if (got.found_existing) {
-            const b = &run[got.value_ptr.*];
+            const b = &run[got.key_ptr.*];
             if (nameCovers(b.*, a)) continue;
             if (nameCovers(a, b.*)) {
                 b.* = a;
                 continue;
             }
-        } else got.value_ptr.* = @intCast(n);
+        } else got.key_ptr.* = @intCast(n);
         run[n] = a;
         n += 1;
     }
@@ -2807,10 +2968,10 @@ fn checkJoinRun(f: *Frame, before: []const Atom, start: usize, plan: []const Seg
     defer all.deinit(f.m.gpa);
     try all.appendSlice(f.m.gpa, before);
     try f.uniqueThin(&all, 0);
-    var kept: std.AutoHashMapUnmanaged(Atom, void) = .empty;
+    var kept: AtomMap(void) = .empty;
     defer kept.deinit(f.m.gpa);
     for (got) |a| try kept.put(f.m.gpa, a, {});
-    var names: std.AutoHashMapUnmanaged(Atom, void) = .empty;
+    var names: AtomMap(void) = .empty;
     defer names.deinit(f.m.gpa);
     for (all.items) |a| {
         if (!kept.contains(a)) @panic("own3: the run of a join made of its arms' runs lacks an atom of the run of the whole (kernel §8, §9)");
@@ -3012,36 +3173,57 @@ fn fewIn(f: *Frame, run: []Atom) Error!usize {
     // Each atom is a lookup in a hash table (kernel §8). Past the budget
     // every reading stays (kernel §8, *Work past the budget is not done*).
     if (f.chargeStop(run.len * Loc.lookup_units)) return run.len;
+    // The tables and lists of the module that this run fills, which the
+    // walk counts (`heldScratch`): the groups by the place of their first
+    // reading (`RunSlots`), the group of each reading, the count of each
+    // group, and a state only for each group of two readings or more. A
+    // state for each group, most of them of one reading, held 120 bytes for
+    // each name of a run of 920 000 names (#3040).
+    f.heldScratch(.read, run.len);
     const groups = &m.read_groups;
-    if (groups.capacity() > 64 * run.len) groups.clearAndFree(m.gpa) else groups.clearRetainingCapacity();
+    const probe = try runTable(m.gpa, groups, run, .read, run.len);
     m.read_states.clearRetainingCapacity();
-    try groups.ensureTotalCapacity(m.gpa, @intCast(run.len));
-    const gi = try f.gpa.alloc(u32, run.len);
-    defer f.gpa.free(gi);
+    m.read_n.clearRetainingCapacity();
+    try m.read_gi.resize(m.gpa, run.len);
+    const gi = m.read_gi.items;
     var multi = false;
     for (run, 0..) |a, i| {
-        const got = groups.getOrPutAssumeCapacity(readKey(a));
+        const got = groups.getOrPutAssumeCapacityAdapted(readKey(a), probe);
         if (!got.found_existing) {
-            got.value_ptr.* = @intCast(m.read_states.items.len);
-            try m.read_states.append(m.gpa, .{});
+            got.key_ptr.* = @intCast(i);
+            got.value_ptr.* = @intCast(m.read_n.items.len);
+            try m.read_n.append(m.gpa, 0);
         }
         gi[i] = got.value_ptr.*;
-        const s = &m.read_states.items[gi[i]];
-        s.n += 1;
-        if (s.n == 2) multi = true;
+        const n = &m.read_n.items[gi[i]];
+        n.* += 1;
+        if (n.* == 2) multi = true;
     }
     if (!multi) return run.len;
+    // Each group of two readings or more has a state, in the order the
+    // groups came; `read_n` now holds the index of its state, or `none`.
+    for (m.read_n.items) |*n| {
+        if (n.* < 2) {
+            n.* = none;
+            continue;
+        }
+        const at: u32 = @intCast(m.read_states.items.len);
+        try m.read_states.append(m.gpa, .{ .n = n.* });
+        n.* = at;
+    }
+    f.heldScratch(.read_state, m.read_states.items.len);
     m.read_class_states.clearRetainingCapacity();
-    const ci = try f.gpa.alloc(u32, run.len);
-    defer f.gpa.free(ci);
+    try m.read_ci.resize(m.gpa, run.len);
+    const ci = m.read_ci.items;
     // Each reading of a name with two readings or more is a look at the
     // classes of its name and a step of its group; the others are a look
     // each (kernel §8).
     var units: u64 = 0;
     for (run, 0..) |a, i| {
         ci[i] = none;
-        const s = &m.read_states.items[gi[i]];
-        if (s.n < 2) continue;
+        const sid = m.read_n.items[gi[i]];
+        if (sid == none) continue;
+        const s = &m.read_states.items[sid];
         units += read_classes_max + 1;
         const at: u32 = @intCast(i);
         if (s.first == none) {
@@ -3077,17 +3259,19 @@ fn fewIn(f: *Frame, run: []Atom) Error!usize {
         }
         cs.times.add(f, run, at);
     }
+    f.heldScratch(.read_class, m.read_class_states.items.len);
     _ = f.charge(units);
-    const keep = try f.gpa.alloc(bool, run.len);
-    defer f.gpa.free(keep);
+    try m.read_keep.resize(m.gpa, run.len);
+    const keep = m.read_keep.items;
     var dropped = false;
     for (run, 0..) |_, i| {
         const at: u32 = @intCast(i);
-        const s = &m.read_states.items[gi[i]];
-        if (s.n < 2) {
+        const sid = m.read_n.items[gi[i]];
+        if (sid == none) {
             keep[i] = true;
             continue;
         }
+        const s = &m.read_states.items[sid];
         const c: ?*const ReadClass = if (ci[i] == none) null else &m.read_class_states.items[ci[i]];
         keep[i] = if (s.thins()) s.has(at) else if (c) |cc| (if (cc.thins(run)) cc.has(at) else true) else true;
         if (keep[i]) s.kept += 1 else dropped = true;
@@ -3095,8 +3279,9 @@ fn fewIn(f: *Frame, run: []Atom) Error!usize {
     if (!dropped) return run.len;
     // Three readings of a name at least, the first ones not kept.
     for (run, 0..) |_, i| {
-        const s = &m.read_states.items[gi[i]];
-        if (keep[i] or s.kept >= 3) continue;
+        if (keep[i]) continue;
+        const s = &m.read_states.items[m.read_n.items[gi[i]]];
+        if (s.kept >= 3) continue;
         keep[i] = true;
         s.kept += 1;
     }
@@ -4647,7 +4832,7 @@ const WIndex = struct {
     /// Where `of` begins in the frame's list of atoms (`indexWrite`).
     at: u32 = 0,
     sorted: std.ArrayList(Atom) = .empty,
-    by_re: std.AutoHashMapUnmanaged([2]u32, [2]u32) = .empty,
+    by_re: Loc.FastMap([2]u32, [2]u32) = .empty,
     /// The keys of `by_re`, in the order of `sorted` (`placeByKey`).
     keys: std.ArrayList([2]u32) = .empty,
 
@@ -4741,7 +4926,7 @@ fn keyLess(_: void, a: Atom, b: Atom) bool {
 /// of the keys: a sort of the 48-byte atoms moved each of them many times. Answers
 /// whether the keys came in order, so that they needed no sort (the atoms
 /// of a write most often come by root).
-fn placeByKey(gpa: Allocator, ws: []const Atom, sorted: *std.ArrayList(Atom), by_re: *std.AutoHashMapUnmanaged([2]u32, [2]u32), keys: *std.ArrayList([2]u32)) Error!bool {
+fn placeByKey(gpa: Allocator, ws: []const Atom, sorted: *std.ArrayList(Atom), by_re: *Loc.FastMap([2]u32, [2]u32), keys: *std.ArrayList([2]u32)) Error!bool {
     // Atoms one after the other of one key are most of a write (the older
     // names of a chain): the last key's entry is read again with no lookup.
     // It stays valid until the next key is added, which replaces it.
@@ -4844,7 +5029,7 @@ test "the atoms of a write are put in the order of its index as a stable sort pu
         const gpa = std.testing.allocator;
         var sorted: std.ArrayList(Atom) = .empty;
         defer sorted.deinit(gpa);
-        var by_re: std.AutoHashMapUnmanaged([2]u32, [2]u32) = .empty;
+        var by_re: Loc.FastMap([2]u32, [2]u32) = .empty;
         defer by_re.deinit(gpa);
         var keys: std.ArrayList([2]u32) = .empty;
         defer keys.deinit(gpa);
@@ -5177,7 +5362,7 @@ const CapsAt = struct { v: Val, next: u32 = 0 };
 /// cell, one for each `if` that stores into it, is as deep as the chain.
 fn readCapsNow(f: *Frame, v: Val, point: u32) Error!void {
     if (!f.cells_any) return;
-    var seen: std.AutoHashMapUnmanaged(Val, void) = .empty;
+    var seen: Loc.FastMap(Val, void) = .empty;
     defer seen.deinit(f.gpa);
     var stack: std.ArrayList(CapsAt) = .empty;
     defer stack.deinit(f.gpa);
@@ -5224,7 +5409,7 @@ fn readCapsNow(f: *Frame, v: Val, point: u32) Error!void {
 
 /// `readCapsNow` reaches value `v`: walked where it was not before. False
 /// past the budget.
-fn capsEnter(f: *Frame, v: Val, seen: *std.AutoHashMapUnmanaged(Val, void), stack: *std.ArrayList(CapsAt)) Error!bool {
+fn capsEnter(f: *Frame, v: Val, seen: *Loc.FastMap(Val, void), stack: *std.ArrayList(CapsAt)) Error!bool {
     if (v == v_none or v == v_outside) return true;
     if ((try seen.getOrPut(f.gpa, v)).found_existing) return true;
     // Each value walked is work (kernel §8).
@@ -6010,7 +6195,7 @@ fn sameAtoms(f: *Frame, kept: []const Atom, again: []const Atom) Error!bool {
         }
         return same;
     }
-    var seen: std.AutoHashMapUnmanaged(Atom, bool) = .empty;
+    var seen: AtomMap(bool) = .empty;
     defer seen.deinit(f.gpa);
     try seen.ensureTotalCapacity(f.gpa, @intCast(kept.len + again.len));
     for (kept) |x| seen.putAssumeCapacity(x, false);
@@ -6039,7 +6224,7 @@ const ApartIndex = struct {
     /// On for a call that writes `apart_min_writes` locations or more.
     on: bool = false,
     /// A root and an entry: the newest link of the slots with an atom there.
-    by_re: std.AutoHashMapUnmanaged([2]u32, u32) = .empty,
+    by_re: Loc.FastMap([2]u32, u32) = .empty,
     links: std.ArrayList(KeptLink) = .empty,
     slots: std.ArrayList(Kept) = .empty,
     /// For each operand of the call (`Frame.apart_arg`), its row of `slot_of`.
@@ -10300,7 +10485,7 @@ fn atTwoLocations(f: *Frame, v: Val, place: PlaceId, rn: usize, depth: u32) Erro
 /// shares no cell with another (`Contract.dup_at`). One pass over atoms
 /// the walk built and counted already: a constant factor of that work (kernel §8).
 fn markShared(f: *Frame, all: []const Atom, runs: []const [2]u32, marks: []bool) Error!void {
-    var first: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+    var first: Loc.FastMap(u64, u32) = .empty;
     defer first.deinit(f.gpa);
     const many = std.math.maxInt(u32);
     for (runs, 0..) |r, ri| for (all[r[0]..r[1]]) |a| {
@@ -11068,7 +11253,7 @@ fn checkEmpty(f: *Frame, v: Val, place: PlaceId, e: u32) Error!void {
 fn atomCells(f: *Frame, atoms: []const Atom) Error!usize {
     var stack: std.ArrayList(Atom) = .empty;
     defer stack.deinit(f.gpa);
-    var seen: std.AutoHashMapUnmanaged([2]u32, void) = .empty;
+    var seen: Loc.FastMap([2]u32, void) = .empty;
     defer seen.deinit(f.gpa);
     var n: usize = 0;
     for (atoms) |a0| {
@@ -11979,18 +12164,26 @@ fn sameSrcs(x: ?[]const Src, y: ?[]const Src) bool {
 fn tagPaths(f: *Frame, start: usize, ranges: []const [2]usize, ctxs: []const u32) Error!void {
     var out: std.ArrayList(Atom) = .empty;
     defer out.deinit(f.gpa);
-    // Per atom, the ranges it is in: each range's atoms are unique (`uniqueTail`).
-    var count: std.AutoHashMapUnmanaged(Atom, u32) = .empty;
-    defer count.deinit(f.gpa);
+    // Per atom, the ranges it is in: each range's atoms are unique
+    // (`uniqueTail`). The module's table holds the place of each atom's
+    // first copy (`RunSlots`), and the walk counts it (`heldScratch`).
     const all = f.atoms.items;
-    for (ranges) |rg| for (all[rg[0]..rg[1]]) |a| {
+    var total: usize = 0;
+    for (ranges) |rg| total += rg[1] - rg[0];
+    f.heldScratch(.tag, total);
+    const count = &f.m.tag_count;
+    const probe = try runTable(f.m.gpa, count, all, .atom, total);
+    for (ranges) |rg| for (all[rg[0]..rg[1]], rg[0]..) |a, i| {
         _ = f.charge(Loc.lookup_units);
-        const got = try count.getOrPut(f.gpa, a);
-        got.value_ptr.* = if (got.found_existing) got.value_ptr.* + 1 else 1;
+        const got = count.getOrPutAssumeCapacityAdapted(a, probe);
+        if (got.found_existing) got.value_ptr.* += 1 else {
+            got.key_ptr.* = @intCast(i);
+            got.value_ptr.* = 1;
+        }
     };
     for (ranges, ctxs) |rg, ctx| for (all[rg[0]..rg[1]]) |a| {
         _ = f.charge(Loc.lookup_units);
-        const got = count.getPtr(a).?;
+        const got = count.getPtrAdapted(a, probe).?;
         if (got.* == 0) continue;
         var t = a;
         if (t.root != 0 and got.* == 1) {
@@ -13736,7 +13929,7 @@ fn noteEvent(f: *Frame, kind: CMod.MomentKind, froot: u32, fe: u32, at: u32) Err
 fn paramLocsOf(f: *Frame, atoms: []const Atom, out: *std.ArrayList([2]u32)) Error!void {
     var stack: std.ArrayList(Atom) = .empty;
     defer stack.deinit(f.gpa);
-    var seen: std.AutoHashMapUnmanaged([2]u32, void) = .empty;
+    var seen: Loc.FastMap([2]u32, void) = .empty;
     defer seen.deinit(f.gpa);
     try stack.appendSlice(f.gpa, atoms);
     while (stack.pop()) |x| {
@@ -14828,13 +15021,17 @@ fn cellAtoms(f: *Frame, o: u32, since: u32) Error![]Atom {
     // Before, the sort of all of them was three quarters of the time of
     // such a walk (#2711). The result is the same list. The lookups are
     // not counted: each atom is the one unit above, as before.
+    // The table holds the places in `xs` of the atoms that stay
+    // (`RunSlots`), and the walk counts it (`heldScratch`).
+    f.heldScratch(.cell, xs.len);
     const seen = &f.m.cell_seen;
-    if (seen.capacity() > 64 * @max(xs.len, 64)) seen.clearAndFree(f.m.gpa) else seen.clearRetainingCapacity();
-    try seen.ensureTotalCapacity(f.m.gpa, @intCast(xs.len));
+    const probe = try runTable(f.m.gpa, seen, xs, .atom, xs.len);
     var out: std.ArrayList(Atom) = .empty;
     errdefer out.deinit(f.gpa);
-    for (xs) |a| {
-        if (seen.getOrPutAssumeCapacity(a).found_existing) continue;
+    for (xs, 0..) |a, i| {
+        const got = seen.getOrPutAssumeCapacityAdapted(a, probe);
+        if (got.found_existing) continue;
+        got.key_ptr.* = @intCast(i);
         try out.append(f.gpa, a);
     }
     // The stable sort, as before: the atoms of a cell that no run wrote
@@ -19450,7 +19647,7 @@ fn startedAt(f: *Frame, use: *const Use) Error!bool {
 /// contract (#2674).
 fn siblingRunsOn(f: *Frame, use: *const Use) Error!bool {
     const c = use.c;
-    var seen: std.AutoHashMapUnmanaged(Val, void) = .empty;
+    var seen: Loc.FastMap(Val, void) = .empty;
     defer seen.deinit(f.gpa);
     for (0..c.arity) |i| {
         if (i == use.j) continue;
@@ -19471,7 +19668,7 @@ fn siblingRunsOn(f: *Frame, use: *const Use) Error!bool {
 /// Deeper than `max_sibling_depth` it can. Each value is read once
 /// (`seen`: one that could has answered already), and each read is work
 /// (kernel §8): past the budget it can.
-fn valRunsOn(f: *Frame, v: Val, depth: u32, seen: *std.AutoHashMapUnmanaged(Val, void)) Error!bool {
+fn valRunsOn(f: *Frame, v: Val, depth: u32, seen: *Loc.FastMap(Val, void)) Error!bool {
     if (v == v_none) return false;
     // A function value of no claim (a part of top-level data that holds
     // no cell, `eval`): code the walk does not know, which can (#2674).
@@ -21008,7 +21205,7 @@ fn heldTwiceAfterRuns(f: *Frame, lc: *const Contract, follow: []const bool, at: 
         }
         if (!meets and !try start.any(f, follow)) return false;
     }
-    var seen: std.AutoHashMapUnmanaged([2]u32, void) = .empty;
+    var seen: Loc.FastMap([2]u32, void) = .empty;
     defer seen.deinit(f.gpa);
     var queue: std.ArrayList([2]u32) = .empty;
     defer queue.deinit(f.gpa);

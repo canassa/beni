@@ -14,6 +14,7 @@
 //! adapter. Nothing else of the ownership checker v2 runs here.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Bir = @import("../bir/Bir.zig");
 const OwnHoists = @import("Reads.zig");
@@ -303,10 +304,15 @@ const RefusalKey = struct { inst: u32, cause: u32, detail: u64 };
 ///
 /// A slice of a list held across an append to it reads the old buffer, which
 /// an arena kept. In safe builds (kernel §9) a large block that is freed or
-/// moved is not given back: it is filled with `poison` and kept until the
-/// walk ends, so that a read through such a slice reads no live data, and the
-/// tests that hold a write's atoms check that the list of atoms did not move
-/// under them (`Frame.demand`, `Frame.finishDemands`).
+/// moved is not given back until the walk ends, so that no read through such
+/// a slice reads live data, and the tests that hold a write's atoms check
+/// that the list of atoms did not move under them (`Frame.demand`,
+/// `Frame.finishDemands`). On Linux its whole pages are given back to the
+/// system and may not be read (`retire`): a read through a stale slice
+/// stops the program there, and the block holds no memory. Elsewhere it is
+/// filled with `poison`, and holds its memory to the walk's end: a chain of
+/// 5 000 writes held 1.1 GB in a safe build so, against 0.27 GB in a release
+/// build (#3040).
 pub const WalkArena = struct {
     arena: std.heap.ArenaAllocator,
     gpa: Allocator,
@@ -315,7 +321,7 @@ pub const WalkArena = struct {
     /// shrink one below it), so a shorter block is the arena's with no
     /// lookup: most blocks are small, and a lookup at each free and resize
     /// of one cost a tenth of a walk in a safe build.
-    big: std.AutoHashMapUnmanaged(usize, usize) = .empty,
+    big: Loc.FastMap(usize, usize) = .empty,
     /// In safe builds, the large blocks freed or moved since the walk began,
     /// poisoned, which `reset` gives back.
     retired: std.ArrayList([]u8) = .empty,
@@ -356,8 +362,55 @@ pub const WalkArena = struct {
             // Each large block was asked at `big_align` (`alloc`).
             w.gpa.rawFree(p[0..e.value_ptr.*], big_align, @returnAddress());
         }
-        for (w.retired.items) |b| w.gpa.rawFree(b, big_align, @returnAddress());
+        for (w.retired.items) |b| {
+            unretire(b);
+            w.gpa.rawFree(b, big_align, @returnAddress());
+        }
         w.retired.clearRetainingCapacity();
+    }
+
+    /// Whether a retired block's pages are given back and closed to reads
+    /// (`retire`), not poisoned.
+    const closes = safe and builtin.os.tag == .linux;
+
+    /// The whole pages of `b`, or null where it has none.
+    fn pagesOf(b: []u8) ?[]align(std.heap.page_size_min) u8 {
+        const page = std.heap.pageSize();
+        const lo = std.mem.alignForward(usize, @intFromPtr(b.ptr), page);
+        const hi = std.mem.alignBackward(usize, @intFromPtr(b.ptr) + b.len, page);
+        if (hi <= lo) return null;
+        const p: [*]align(std.heap.page_size_min) u8 = @ptrFromInt(lo);
+        return p[0 .. hi - lo];
+    }
+
+    /// A safe build lets go of large block `b` (`free`): its whole pages
+    /// are given back to the system and closed to reads and writes, so that
+    /// a read through a stale slice of it stops the program; the bytes
+    /// around them are poisoned. Where the system refuses, the whole block
+    /// is poisoned, as on a system with no such calls.
+    fn retire(b: []u8) void {
+        if (closes) if (pagesOf(b)) |pages| {
+            const linux = std.os.linux;
+            if (linux.errno(linux.madvise(pages.ptr, pages.len, linux.MADV.DONTNEED)) == .SUCCESS) {
+                if (linux.errno(linux.mprotect(pages.ptr, pages.len, .{})) == .SUCCESS) {
+                    @memset(b[0 .. @intFromPtr(pages.ptr) - @intFromPtr(b.ptr)], poison);
+                    @memset(b[@intFromPtr(pages.ptr) + pages.len - @intFromPtr(b.ptr) ..], poison);
+                    return;
+                }
+            }
+        };
+        @memset(b, poison);
+    }
+
+    /// A retired block is given back to its allocator: its pages are open
+    /// again (`retire`).
+    fn unretire(b: []u8) void {
+        if (closes) if (pagesOf(b)) |pages| {
+            const linux = std.os.linux;
+            // A block whose pages `retire` could not close is poisoned and
+            // open: opening it again changes nothing.
+            if (linux.errno(linux.mprotect(pages.ptr, pages.len, .{ .READ = true, .WRITE = true })) != .SUCCESS) @panic("own3: a retired block of a walk could not be opened again");
+        };
     }
 
     /// Every large block is asked at this alignment, so that `free` and
@@ -409,7 +462,7 @@ pub const WalkArena = struct {
         const w: *WalkArena = @ptrCast(@alignCast(ctx));
         if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |_| {
             if (safe) {
-                @memset(memory, poison);
+                retire(memory);
                 // Reserved where the block was made (`alloc`).
                 w.retired.appendAssumeCapacity(memory);
                 return;
@@ -435,10 +488,17 @@ test "a walk's large blocks are their own, and its small ones are in the arena" 
     a.free(small);
     list.deinit(a);
     try std.testing.expectEqual(@as(usize, 0), w.big.count());
-    // A safe build keeps each large block it let go, poisoned, to the reset.
+    // A safe build keeps each large block it let go to the reset: closed
+    // to reads on Linux, else poisoned. The bytes outside its whole pages
+    // are poisoned either way.
     if (std.debug.runtime_safety) {
         try std.testing.expect(w.retired.items.len != 0);
-        for (w.retired.items) |b| try std.testing.expectEqual(WalkArena.poison, b[b.len - 1]);
+        for (w.retired.items) |b| {
+            if (WalkArena.pagesOf(b)) |pages| {
+                if (!WalkArena.closes) try std.testing.expectEqual(WalkArena.poison, pages[0]);
+                if (@intFromPtr(pages.ptr) + pages.len < @intFromPtr(b.ptr) + b.len) try std.testing.expectEqual(WalkArena.poison, b[b.len - 1]);
+            } else try std.testing.expectEqual(WalkArena.poison, b[b.len - 1]);
+        }
     }
     _ = try a.alloc(u8, WalkArena.big_min);
     _ = w.reset(.retain_capacity);
@@ -464,18 +524,36 @@ pub const Mod = struct {
     /// (kernel §8, *What a walk holds has a bound of its own*).
     held_new: u64 = 0,
     /// The names of cells that `Frame.uniqueTail` keeps while it removes the
-    /// repeats of a run, each at its place in the run: one table for the
-    /// module, cleared for each run.
-    uniq_seen: std.AutoHashMapUnmanaged(Frame.Atom, u32) = .empty,
+    /// repeats of a run, by their places in the run (`Frame.RunSlots`): one
+    /// table for the module, cleared for each run.
+    uniq_seen: Frame.RunTable(void) = .empty,
     /// The groups of readings of one name that `Frame.fewReadings` keeps
-    /// while it thins a run: one table for the module, cleared for each run.
-    read_groups: std.AutoHashMapUnmanaged(Frame.Atom, u32) = .empty,
+    /// while it thins a run, by the place of each group's first reading,
+    /// with the group's index: one table for the module, cleared for each
+    /// run. With it, for each reading its group (`read_gi`), its class
+    /// (`read_ci`) and whether it stays (`read_keep`); for each group its
+    /// count of readings, then the index of its state (`read_n`); a state
+    /// for each group of two readings or more and each class.
+    read_groups: Frame.RunTable(u32) = .empty,
+    read_gi: std.ArrayList(u32) = .empty,
+    read_ci: std.ArrayList(u32) = .empty,
+    read_keep: std.ArrayList(bool) = .empty,
+    read_n: std.ArrayList(u32) = .empty,
     read_states: std.ArrayList(Frame.ReadGroup) = .empty,
     read_class_states: std.ArrayList(Frame.ReadClass) = .empty,
     /// The set of atoms that `Frame.cellAtoms` keeps while it removes the
-    /// repeats of a cell's state: a table of its own, so that it and
-    /// `uniq_seen` do not let go of each other's.
-    cell_seen: std.AutoHashMapUnmanaged(Frame.Atom, void) = .empty,
+    /// repeats of a cell's state, by their places: a table of its own, so
+    /// that it and `uniq_seen` do not let go of each other's.
+    cell_seen: Frame.RunTable(void) = .empty,
+    /// The ranges of a version that each atom is in, by the place of its
+    /// first copy (`Frame.tagPaths`): one table for the module, cleared for
+    /// each version.
+    tag_count: Frame.RunTable(u32) = .empty,
+    /// The most bytes that the walk filled each table and list above with,
+    /// and the duplicate test's (`share`), in the order of `Frame.Scratch`
+    /// (`Frame.heldScratch`): their memory stays, so the walk counts each at
+    /// its largest (kernel §8, *What is counted*).
+    scratch_peak: [Frame.scratch_kinds]u64 = @splat(0),
     /// The scratch of `Frame.runsShare`, the one duplicate test of a set of
     /// runs: one table for the module, cleared for each test.
     share: Frame.ShareScratch = .{},
@@ -510,11 +588,11 @@ pub const Mod = struct {
     schema_graph: ?*const SchemaGraph = null,
     /// Per definition, whether its decoding runs answer what their workers
     /// build (`SchemaGraph.buildsFresh`), read once each.
-    builds_fresh: std.AutoHashMapUnmanaged([2]u32, bool) = .empty,
+    builds_fresh: Loc.FastMap([2]u32, bool) = .empty,
     /// `typeAtRead` in progress: `ctorArgType` reads the BIR's terms.
     read_ctor_terms: bool = false,
     /// `typeAtRead`'s readings, by type and location.
-    typed_at: std.AutoHashMapUnmanaged([2]u32, Var.Optional) = .empty,
+    typed_at: Loc.FastMap([2]u32, Var.Optional) = .empty,
     /// `Options.library`.
     library: bool = false,
     /// `Options.deps`.
@@ -594,10 +672,10 @@ pub const Mod = struct {
     /// The contracts of a group whose rounds run (`solveGroup`,
     /// `Frame.solveCodes`): a fresh cell of one of them is named by the call
     /// alone (`Frame.freshAtom`), so the rounds settle (kernel §4.2).
-    drafts: std.AutoHashMapUnmanaged(usize, void) = .empty,
+    drafts: Loc.FastMap(usize, void) = .empty,
     /// The allocation sites of this module's contracts: a small number for
     /// each site name, the same in each round (`siteId`).
-    sites: std.AutoHashMapUnmanaged(u64, u16) = .empty,
+    sites: Loc.FastMap(u64, u16) = .empty,
     state: []State = &.{},
     worded_done: []bool = &.{},
     readers: []?Contract.Reader = &.{},
@@ -688,7 +766,7 @@ pub const Mod = struct {
     /// site is a switch point (`Frame.switchPoint`; `checkCovered`).
     routed: std.DynamicBitSetUnmanaged = .{},
     /// Each refusal line by its instruction, cause and detail: its index in `lines` (`addRefusal`).
-    refusals: std.AutoHashMapUnmanaged(RefusalKey, u32) = .empty,
+    refusals: Loc.FastMap(RefusalKey, u32) = .empty,
 
     /// Whether the declaration in work passed its own budget, or the module
     /// passed its own (kernel §8).
@@ -5201,9 +5279,14 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.typed_at.deinit(gpa);
     defer m.uniq_seen.deinit(gpa);
     defer m.read_groups.deinit(gpa);
+    defer m.read_gi.deinit(gpa);
+    defer m.read_ci.deinit(gpa);
+    defer m.read_keep.deinit(gpa);
+    defer m.read_n.deinit(gpa);
     defer m.read_states.deinit(gpa);
     defer m.read_class_states.deinit(gpa);
     defer m.cell_seen.deinit(gpa);
+    defer m.tag_count.deinit(gpa);
     defer m.share.deinit(gpa);
     defer m.places.deinit(gpa);
     defer m.account.deinit(gpa);
