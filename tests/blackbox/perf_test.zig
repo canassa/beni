@@ -1846,6 +1846,64 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
     return out.items;
 }
 
+// #3039: two chained wide joins. `j0` is a `case` 60 wide nested two deep
+// (3 600 leaves, each a list), `j1` the same with every third leaf `j0`,
+// then a write of `j1`: the run of `j1` is about 1.2 million atoms, each
+// met with its arm. The write's index sorted that run, and counted
+// nothing for it (seven tenths of the walk); the work done after the
+// budget was passed made a run of the whole anyway; and the arena kept
+// each old buffer of the lists that grew (ownership-v3-kernel.md §8, *A
+// write of more than 32 atoms is indexed*, *Work past the budget is not
+// done*, *What it is not*). Calibration (ReleaseFast, the
+// `ownership3_module` event of the file, and the peak memory of the
+// process, on a loaded machine): before, 3 582 ms and 1.1 GB, a limit of
+// the bytes the walk holds; after, 839 ms and 395 MB, the same limit. The
+// bounds are 1 500 ms and 700 MB.
+test "the v3 ownership check of chained wide joins reaches its limit in bounded time and memory" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("J.beni", try chainedWideJoins(s.arena(), 60));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "J.beni" };
+    try s.finish("v3 on two chained joins 60 wide", try s.eventBound(&args, "J.beni", "ownership3_module", 1_500));
+    const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+    try Perf.expectClean(run.result);
+    const bound_kb = 700 * 1024;
+    const kb = run.result.max_rss_kb orelse {
+        try s.finish("the memory of v3 on two chained joins 60 wide", .{ .green = true, .detail = "no peak memory on this platform" });
+        return;
+    };
+    try s.finish("the memory of v3 on two chained joins 60 wide", .{
+        .green = kb <= bound_kb,
+        .detail = try std.fmt.allocPrint(s.arena(), "{d} MB at its peak, bound {d} MB", .{ kb / 1024, bound_kb / 1024 }),
+    });
+}
+
+/// `f` binds 60 lists, then `j0`, a `case` `width` wide nested two deep
+/// whose leaves are the lists, then `j1`, the same with every third leaf
+/// `j0`, and pushes onto `j1`.
+fn chainedWideJoins(arena: std.mem.Allocator, width: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Maybe\nimport Node exposing (Program)\nimport String\n\n\nf : List Int → Int\nf sel =\n");
+    for (0..60) |k| try out.print(arena, "    v{d} = [ {d}, {d} ]\n", .{ k, k, k + 1 });
+    var leaf: usize = 0;
+    for (0..2) |q| {
+        try out.print(arena, "    j{d} =\n        case Maybe.withDefault (List.get sel 0) 0 of\n", .{q});
+        for (0..width) |a| {
+            if (a == width - 1) try out.appendSlice(arena, "            _ →\n") else try out.print(arena, "            {d} →\n", .{a});
+            try out.appendSlice(arena, "                case Maybe.withDefault (List.get sel 1) 0 of\n");
+            for (0..width) |b| {
+                if (b == width - 1) try out.appendSlice(arena, "                    _ →\n") else try out.print(arena, "                    {d} →\n", .{b});
+                if (q == 1 and leaf % 3 == 0) try out.appendSlice(arena, "                        j0\n") else try out.print(arena, "                        v{d}\n", .{leaf % 60});
+                leaf += 1;
+                if (b != width - 1) try out.appendSlice(arena, "\n");
+            }
+            if (a != width - 1) try out.appendSlice(arena, "\n");
+        }
+    }
+    try out.appendSlice(arena, "    w = List.push j1 9\n    List.sum w\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (f [ 1, 1 ]))\n");
+    return out.items;
+}
+
 // #2962: a chain of calls that each write a record in one arm of a callee
 // and answer it as it was in the other, `rᵢ = Maybe.withDefault
 // (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` (ownership-v3-kernel.md §6 rule 7, *A
