@@ -1,0 +1,13 @@
+-- The body names a variable that is not the alias's parameter (`a` is never
+-- used), and the alias is applied: the argument must not make the unbound
+-- variable a variable of the use. Expected: the one UNBOUND TYPE VARIABLE.
+type alias M a =
+    f
+
+
+pub mk : Int → M Int
+mk n = { x = n }
+
+
+pub t : Int → Int
+t n = (mk n).x

@@ -1,0 +1,5 @@
+module AliasOverVariableField
+  value field : { r | x : a } → a
+  value idf : Id a → Id a
+  value nested : Id { r | x : a } → a
+  value try : Result a (Result a b) → Result a b

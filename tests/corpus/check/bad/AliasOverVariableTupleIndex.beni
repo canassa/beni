@@ -1,0 +1,14 @@
+-- `idf y` has the type `Id a` read at an inferred argument: an alias whose
+-- expansion is a variable. `.0` on it is a `tuple_index` row that decides at
+-- the boundary, where the variable is still free, so the row has to ride on
+-- the variable the alias expands to, and be reported as AMBIGUOUS TUPLE there
+-- (it used to panic, reading a variable out of the alias).
+type alias Id a =
+    a
+
+
+pub idf : Id a → Id a
+idf x = x
+
+
+pub n y = (idf y).0
