@@ -1,0 +1,17 @@
+-- An alias over an alias over the unbound variable: `Id f` is an alias whose
+-- argument is an error, so the expansion of `M` is an error, not a variable.
+-- Expected: the one UNBOUND TYPE VARIABLE.
+type alias Id a =
+    a
+
+
+type alias M =
+    Id f
+
+
+h : M
+h = { x = 1 }
+
+
+pub n : Int
+n = h.x

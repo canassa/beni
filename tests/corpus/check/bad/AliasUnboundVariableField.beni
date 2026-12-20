@@ -1,0 +1,15 @@
+-- An alias whose body is a type variable no parameter binds is an error
+-- type, not a variable of its own: `h.x` on a value annotated `M` used to
+-- put its row on the alias's root as though that root were the variable, and
+-- the checker panicked (ReleaseFast: a segmentation fault). Expected: the one
+-- UNBOUND TYPE VARIABLE, and nothing about `h.x`.
+type alias M =
+    f
+
+
+h : M
+h = { x = 1 }
+
+
+pub n : Int
+n = h.x
