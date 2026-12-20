@@ -1229,6 +1229,16 @@ fn charge(f: *const Frame, n: u64) bool {
     return m.steps_over;
 }
 
+/// `charge`, and whether the work it counts is to be left undone: the
+/// declaration is past its budget, and no check that counts no work is
+/// running (kernel §8, *Work past the budget is not done*). Past the
+/// budget no write of the declaration is judged, so what a walk would find
+/// is read by no test; a check that counts no work restores the count, and
+/// does all of its work, so that it compares what a step found.
+fn chargeStop(f: *const Frame, n: u64) bool {
+    return f.charge(n) and f.m.loc.no_fill == 0;
+}
+
 /// The bytes of one element of each store of `quiet_parts`, in its order
 /// (kernel §8, *What a walk holds has a bound of its own*): the size in a
 /// 64-bit release build, written out. They are not `@sizeOf`: a pointer is
@@ -1315,6 +1325,17 @@ fn heldNew(f: *Frame, bytes: usize) void {
     m.held_new +|= bytes;
     if (m.held_new / held_every <= f.depth) return;
     f.heldTest();
+}
+
+/// `n` atoms copied in one step to a list of atoms that a walk of values
+/// appends to (the frame's list of atoms, or a store of `held_trimmed`): a
+/// copy of a kept run is a moment of `heldNew` (kernel §8, *What is
+/// counted*), so each such list counts at its length after the copy, and the
+/// bound is tested as the copies add up. A walk of values that copied the
+/// kept runs of joins of joins grew the list of atoms to three times the
+/// length it counted, with nothing made between the copies (#3039).
+fn heldCopy(f: *Frame, n: usize) void {
+    f.heldNew(atom_bytes * n);
 }
 
 /// The list of atoms and the stores of `held_trimmed` count at their
@@ -2455,8 +2476,9 @@ fn deriveLinearSplit(f: *Frame, root: u32, claim: ?bool, answers: []const bool, 
 /// Append `f.atoms[start..][0..len]` to `out`, which can be `f.atoms` itself, as cells read through root `via`.
 fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u32, out: *std.ArrayList(Atom)) Error!void {
     // Each atom copied is work (kernel §8): a run can hold every older name
-    // of a chain of writes.
-    _ = f.charge(len);
+    // of a chain of writes. Past the budget nothing is copied (kernel §8,
+    // *Work past the budget is not done*): a cell of no frame stands for it.
+    if (f.chargeStop(len)) return out.append(f.gpa, outside_atom);
     try out.ensureUnusedCapacity(f.gpa, len);
     for (0..len) |i| {
         var a = f.atoms.items[start + i];
@@ -2473,6 +2495,7 @@ fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u3
         }
         out.appendAssumeCapacity(a);
     }
+    f.heldCopy(len);
 }
 
 /// Whether atom `a` names a location of a root that the frame made whose parts are not apart.
@@ -2502,11 +2525,11 @@ fn atomEql(a: Atom, b: Atom) bool {
 fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     const run = list.items[from..];
     if (run.len < 2) return;
-    // Removing the repeats of a run is work of its own (kernel §8).
-    _ = f.charge(run.len);
-    // A larger run is read by a table: each atom is a lookup in a hash
-    // table (kernel §8).
-    if (run.len > 16) _ = f.charge(run.len * Loc.lookup_units);
+    // Removing the repeats of a run is work of its own (kernel §8). A
+    // larger run is read by a table: each atom is a lookup in a hash table.
+    // Past the budget the run is kept as it is (kernel §8, *Work past the
+    // budget is not done*): a run with repeats names the same cells.
+    if (f.chargeStop(run.len + if (run.len > 16) run.len * Loc.lookup_units else 0)) return;
     list.shrinkRetainingCapacity(from + try f.uniqueIn(run, run.len > 16));
 }
 
@@ -2598,20 +2621,28 @@ fn armSettles(f: *Frame, av: Val, ctx: u32) Error!bool {
 /// (not a meeting) at or below arm `ctx` of a `case`.
 fn segUnder(f: *Frame, seg: []const Atom, ctx: u32) bool {
     if (!f.caseArm(ctx)) return false;
-    for (seg) |a| {
+    // Each atom read is a step; atoms one after the other in one context
+    // are tested once (kernel §8, *The meetings of an arm's run are
+    // counted*).
+    var last: u32 = none;
+    for (seg, 1..) |a, i| {
         if (a.root == 0) continue;
-        if (a.ctx == none or f.ctxs.items[a.ctx].both[0] != none) return false;
-        if (!f.ctxAround(ctx, a.ctx)) return false;
+        if (a.ctx == none or f.ctxs.items[a.ctx].both[0] != none or (a.ctx != last and !f.ctxAround(ctx, a.ctx))) {
+            _ = f.charge(i);
+            return false;
+        }
+        last = a.ctx;
     }
-    return true;
+    return !f.chargeStop(seg.len);
 }
 
 /// `uniqueThin` of the run of a join, `out[start..]`, made of the runs of
 /// its arms `plan` (kernel §8, *A join keeps the run of an arm that is a
 /// join of arms inside it*).
 ///
-/// Where one arm's run is settled and each other is in the tree below its
-/// own arm, no atom of one arm's run but of root 0 is one name with an atom
+/// Where one arm's run or more are settled and each other is in the tree
+/// below its own arm (#3039: a join of `case`s 60 wide over earlier joins
+/// had one settled run for each arm), no atom of one arm's run but of root 0 is one name with an atom
 /// of another's: a name holds its context, the arms are two arms of one
 /// `case`, so no arm of the tree is below two of them, and each context of a
 /// settled run has a part below its arm that is no arm of the tree below
@@ -2647,8 +2678,10 @@ fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const 
             _ = f.charge(1);
             zero = zeroJoin(zero, sg.zero);
         } else {
-            if (seg.len >= 2) _ = f.charge(seg.len + seg.len * Loc.lookup_units);
-            if (drop0) {
+            // Past the budget the run is kept as it is (kernel §8, *Work past
+            // the budget is not done*).
+            const stop = seg.len >= 2 and f.chargeStop(seg.len + seg.len * Loc.lookup_units);
+            if (drop0 and !stop) {
                 // The atoms of root 0 that the settled run's `outside_atom`
                 // covers, where the whole run's `uniqueTail` drops them.
                 var k: usize = 0;
@@ -2659,8 +2692,10 @@ fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const 
                 }
                 n = k;
             }
-            n = try f.uniqueIn(seg[0..n], true);
-            n = try f.fewIn(seg[0..n]);
+            if (!stop) {
+                n = try f.uniqueIn(seg[0..n], true);
+                n = try f.fewIn(seg[0..n]);
+            }
             zero = zeroJoin(zero, zeroOf(seg[0..n]));
         }
         if (w != sg.start) {
@@ -2670,7 +2705,8 @@ fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const 
         w += n;
     }
     out.shrinkRetainingCapacity(w);
-    if (before) |b| try f.checkJoinRun(b, start, plan, out.items[start..]);
+    // Past the budget a run may be kept as it is, and nothing is compared.
+    if (before) |b| if (!f.m.steps_over) try f.checkJoinRun(b, start, plan, out.items[start..]);
     return .{ .zero = zero, .alias = plan.len == 1, .first = plan[0].settled };
 }
 
@@ -2706,12 +2742,13 @@ fn zeroJoin(a: Zero, b: Zero) Zero {
 }
 
 /// Whether `uniqueJoin` may read the run `out[start..]` by its arms' runs
-/// `plan`: they are the run, in order; one is settled and each other is in
-/// the tree below its arm; and the arms are arms of one `case`, each once.
-/// Null where it may not; else whether the other runs' atoms of root 0 go:
-/// where more than one run holds such atoms, the settled one is the first
-/// and holds `outside_atom` alone (`Zero.outside`), and each other's is
-/// one name with it (`nameKey`).
+/// `plan`: they are the run, in order; one or more are settled and each
+/// other is in the tree below its arm; and the arms are arms of one `case`,
+/// each once. Null where it may not; else whether the other runs' atoms of
+/// root 0 go: where more than one run holds such atoms, the first run is
+/// settled and holds `outside_atom` alone (`Zero.outside`), each other
+/// settled run holds none, and each tree run's are one name with it
+/// (`nameKey`).
 fn segsApart(f: *Frame, out: *const std.ArrayList(Atom), start: usize, plan: []const Seg) ?bool {
     if (plan.len == 0 or plan[0].start != start or plan[plan.len - 1].end != out.items.len) return null;
     var settled: usize = 0;
@@ -2732,10 +2769,12 @@ fn segsApart(f: *Frame, out: *const std.ArrayList(Atom), start: usize, plan: []c
         if (c.parent != c0.parent or c.case != c0.case) return null;
         if (i != 0 and sg.ctx <= plan[i - 1].ctx) return null;
     }
-    if (settled != 1) return null;
+    if (settled == 0) return null;
     if (zeros <= 1) return false;
+    // The atoms of root 0 of a later settled run are kept as they are, so
+    // no later settled run may hold one.
     if (!plan[0].settled or plan[0].zero != .outside) return null;
-    for (plan[1..]) |sg| if (sg.zero == .other) return null;
+    for (plan[1..]) |sg| if (sg.zero == .other or (sg.settled and sg.zero != .none)) return null;
     return true;
 }
 
@@ -2970,8 +3009,9 @@ fn fewReadings(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
 /// are `run[0..n]`, in their order, and the answer is `n`.
 fn fewIn(f: *Frame, run: []Atom) Error!usize {
     const m = f.m;
-    // Each atom is a lookup in a hash table (kernel §8).
-    _ = f.charge(run.len * Loc.lookup_units);
+    // Each atom is a lookup in a hash table (kernel §8). Past the budget
+    // every reading stays (kernel §8, *Work past the budget is not done*).
+    if (f.chargeStop(run.len * Loc.lookup_units)) return run.len;
     const groups = &m.read_groups;
     if (groups.capacity() > 64 * run.len) groups.clearAndFree(m.gpa) else groups.clearRetainingCapacity();
     m.read_states.clearRetainingCapacity();
@@ -3156,6 +3196,7 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
                 const hit = f.whole_at.items[v];
                 _ = f.charge(hit[1]);
                 try out.appendSlice(f.gpa, f.whole_buf.items[hit[0]..][0..hit[1]]);
+                f.heldCopy(hit[1]);
                 return false;
             }
             f.leaf_nest += 1;
@@ -3233,10 +3274,16 @@ fn leafHit(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(At
     if (f.leaf_nest == 0) return null;
     const hit = f.leaf_memo.get(leafKeyOf(v, ks, all)) orelse return null;
     if (!std.mem.eql(u32, f.leaf_ks.items[hit.ks_start..][0..hit.ks_len], ks)) return null;
-    // The copy is work of its own (kernel §8).
-    _ = f.charge(hit.len);
+    // The copy is work of its own (kernel §8); past the budget it is not
+    // made, and a cell of no frame stands for it (*Work past the budget is
+    // not done*).
+    if (f.chargeStop(hit.len)) {
+        try out.append(f.gpa, outside_atom);
+        return true;
+    }
     if (hit.wide) f.leaf_wide = true;
     try out.appendSlice(f.gpa, f.leaf_buf.items[hit.start..][0..hit.len]);
+    f.heldCopy(hit.len);
     if (!all and f.settledHit(v, hit)) {
         f.seg_ok = v;
         f.seg_zero = hit.zero;
@@ -3388,8 +3435,12 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
     const keeps = f.leaf_nest != 0 and f.nodes.items[v].tag == .join and f.joinKeeps();
     const jkey: JoinKey = if (keeps) try f.joinKeyOf(v, ks) else undefined;
     if (keeps) if (f.join_memo.get(jkey)) |hit| if (std.mem.eql(u32, f.join_ks.items[hit.ks_start..][0..hit.ks_len], ks)) {
-        _ = f.charge(hit.len);
+        if (f.chargeStop(hit.len)) {
+            try out.append(f.gpa, outside_atom);
+            return true;
+        }
         try out.appendSlice(f.gpa, f.join_buf.items[hit.start..][0..hit.len]);
+        f.heldCopy(hit.len);
         if (f.settledHit(v, hit)) {
             f.seg_ok = v;
             f.seg_zero = hit.zero;
@@ -3799,9 +3850,8 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
                 // frame has, and builds none (kernel §9): so the readings
                 // that a join's run keeps of each name in each context
                 // (`fewReadings`) are the ones the step kept.
-                if (ctx != none) for (out.items[before..]) |*a| {
-                    if (a.root != 0) a.ctx = try f.meet(a.ctx, ctx);
-                };
+                if (ctx != none) try f.meetRun(out.items[before..], ctx);
+                if (f.m.steps_over) break;
                 const seg = out.items[before..];
                 try f.seg_plan.append(f.gpa, .{ .start = @intCast(before), .end = @intCast(out.items.len), .ctx = ctx, .settled = false, .tree = f.segUnder(seg, ctx), .zero = zeroOf(seg) });
             }
@@ -4418,6 +4468,28 @@ fn chainInside(f: *const Frame, p: u32, arm: u32) bool {
     return false;
 }
 
+/// Each atom of `run` but those of root 0 met with arm `ctx` (`meet`), in
+/// a join's walk of its arm's run (kernel §8, *The meetings of an arm's run
+/// are counted*): each atom is a step, and each meeting a lookup. Atoms one
+/// after the other with one context meet once: `meet` answers the same for
+/// the same two contexts. Past the budget it stops: the walk returns at once.
+fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
+    if (f.chargeStop(run.len)) return;
+    var have = false;
+    var had: u32 = none;
+    var got: u32 = none;
+    for (run) |*a| {
+        if (a.root == 0) continue;
+        if (!have or a.ctx != had) {
+            if (f.chargeStop(Loc.lookup_units)) return;
+            have = true;
+            had = a.ctx;
+            got = try f.meet(a.ctx, ctx);
+        }
+        a.ctx = got;
+    }
+}
+
 /// `meet` of two contexts of no call's path.
 fn meetArms(f: *Frame, had: u32, ctx: u32) Error!u32 {
     if (had == none) return ctx;
@@ -4570,8 +4642,19 @@ const WIndex = struct {
     /// The write indexed: its slice, compared by address and length.
     of: []const Atom = &.{},
     on: bool = false,
+    /// `indexWrite` asked for the index of `of`, and no test read it yet.
+    want: bool = false,
+    /// Where `of` begins in the frame's list of atoms (`indexWrite`).
+    at: u32 = 0,
     sorted: std.ArrayList(Atom) = .empty,
     by_re: std.AutoHashMapUnmanaged([2]u32, [2]u32) = .empty,
+    /// The keys of `by_re`, in the order of `sorted` (`placeByKey`).
+    keys: std.ArrayList([2]u32) = .empty,
+
+    fn off(ix: *WIndex) void {
+        ix.on = false;
+        ix.want = false;
+    }
 
     fn group(ix: *const WIndex, root: u32, e: u32) []const Atom {
         const r = ix.by_re.get(.{ root, e }) orelse return &.{};
@@ -4599,32 +4682,49 @@ const WIndex = struct {
 /// is scanned, as before.
 const w_index_min = 32;
 
-/// Index the write `ws` in judgement (`w_ix`), when it has more than
 /// `w_index_min` atoms. A write
 /// of every field of a record of `n` fields, compared atom by atom with
 /// each later read of a field, cost n² (research report 145).
-fn indexWrite(f: *Frame, ws: []const Atom) Error!void {
+///
+/// The index is made in two passes over the write, with a table of its
+/// keys, and is counted as such (kernel §8, *A write of more than 32 atoms
+/// is indexed*): each atom is a step of each pass (a lookup in the table
+/// of the keys, most often few), each key a lookup that adds it, and the
+/// keys are sorted. Before, the write was sorted, and a
+/// write of a join of wide joins (about a million atoms) spent seven
+/// tenths of its walk in the sort, which counted nothing (#3039).
+/// `at`: where the write's atoms begin in the frame's list of atoms, which
+/// `makeIndex` reads them from: the list can grow before a test first reads
+/// the index, and its old buffer is then not to be read (`Check.WalkArena`).
+fn indexWrite(f: *Frame, at: u32, ws: []const Atom) void {
     const ix = &f.w_ix;
+    std.debug.assert(ws.ptr == f.atoms.items[at..].ptr);
     ix.on = false;
-    if (ws.len <= w_index_min) return;
+    ix.want = ws.len > w_index_min;
+    ix.of = ws;
+    ix.at = at;
+}
+
+/// Make the index that `indexWrite` asked for, where a test first reads it
+/// (`wIndexed`): a write that no test compares with another atom is not
+/// indexed, and counts nothing for it (kernel §8, *A write of more than 32
+/// atoms is indexed*). Past the budget no index is made (*Work past the
+/// budget is not done*): each test then scans, and counts, and answers on
+/// the pessimistic side.
+fn makeIndex(f: *Frame) Error!void {
+    const ix = &f.w_ix;
+    ix.want = false;
+    const ws = f.atoms.items[ix.at..][0..ix.of.len];
+    if (f.chargeStop(2 * ws.len)) return;
     ix.sorted.clearRetainingCapacity();
     ix.by_re.clearRetainingCapacity();
-    // The index is not counted apart: it is linear in the write's atoms,
-    // each counted where it was made, and each test that reads it costs at
-    // most what the scan it replaces cost, so no budget moves toward a
-    // limit (research report 145's review).
-    try ix.sorted.appendSlice(f.gpa, ws);
-    const xs = ix.sorted.items;
-    orderByKey(xs);
-    if (safety) for (xs[1..], xs[0 .. xs.len - 1]) |y, x| std.debug.assert(!keyLess({}, y, x));
-    var i: usize = 0;
-    while (i < xs.len) {
-        var j = i;
-        while (j < xs.len and xs[j].root == xs[i].root and xs[j].e == xs[i].e) j += 1;
-        try ix.by_re.put(f.gpa, .{ xs[i].root, xs[i].e }, .{ @intCast(i), @intCast(j) });
-        i = j;
-    }
-    ix.of = ws;
+    ix.keys.clearRetainingCapacity();
+    const sorted_keys = try placeByKey(f.gpa, ws, &ix.sorted, &ix.by_re, &ix.keys);
+    // Each key is a lookup that adds it to the table and a step of the test
+    // of their order; keys that came out of order are sorted.
+    const nk = ix.keys.items.len;
+    _ = f.charge(nk * (Loc.lookup_units + 1) + if (sorted_keys) 0 else nk * std.math.log2_int_ceil(usize, nk + 1));
+    if (safety) for (ix.sorted.items[1..], ix.sorted.items[0 .. ix.sorted.items.len - 1]) |y, x| std.debug.assert(!keyLess({}, y, x));
     ix.on = true;
 }
 
@@ -4633,41 +4733,59 @@ fn keyLess(_: void, a: Atom, b: Atom) bool {
     return a.root < b.root or (a.root == b.root and a.e < b.e);
 }
 
-/// The fewest atoms of a run in reverse that `orderByKey` turns. The first
-/// step of the sort (`std.sort.block`) puts each group of 4 to 8 atoms in
-/// order, so a shorter run costs it little; a turn of a run of 8 or 9 atoms
-/// is near to no gain (the review of #2851).
-const turn_min = 8;
-
-/// Put `xs`, the atoms of a write, in the order of its index (`keyLess`),
-/// the atoms of one root and entry in the order they came: the list that a
-/// sort which keeps the order of equal atoms gives. First each run of
-/// `turn_min` atoms or more that come in the exact reverse (each before
-/// the one in front of it, so no two of one root and entry) is turned
-/// where it is. No two atoms of one root and entry change places by that,
-/// so the sort gives the same list after it, and it is left out where the
-/// list is in order by then. The writes of fibers that push onto one list
-/// of a cell come in reverse, newest first, whole or but for an atom or
-/// two, and the sort of them was three tenths of the instructions of such
-/// a walk (#2711): after the turns the list is in order, or a few rising
-/// runs that the sort joins. A list of short runs (a falling sequence
-/// mixed with the atoms of a few keys) is sorted as it came: turns of two
-/// or three atoms only add work to it.
-fn orderByKey(xs: []Atom) void {
-    var in_order = true;
-    var i: usize = 0;
-    while (i < xs.len) {
-        var j = i + 1;
-        while (j < xs.len and keyLess({}, xs[j], xs[j - 1])) j += 1;
-        if (j - i >= turn_min) {
-            std.mem.reverse(Atom, xs[i..j]);
-        } else if (j - i > 1) in_order = false;
-        // The least atom of a turned run, or a run's one atom, against the
-        // atom in front of it.
-        if (i != 0 and keyLess({}, xs[i], xs[i - 1])) in_order = false;
-        i = j;
+/// `ws` in the order of its index (`keyLess`), the atoms of one root and
+/// entry in the order they came, into `sorted`: the list that a sort which
+/// keeps the order of equal atoms gives. And `by_re`, the run of `sorted`
+/// of each root and entry. Each atom is placed where its key's run is,
+/// after a count of each key's atoms, so the work is the atoms and a sort
+/// of the keys: a sort of the 48-byte atoms moved each of them many times. Answers
+/// whether the keys came in order, so that they needed no sort (the atoms
+/// of a write most often come by root).
+fn placeByKey(gpa: Allocator, ws: []const Atom, sorted: *std.ArrayList(Atom), by_re: *std.AutoHashMapUnmanaged([2]u32, [2]u32), keys: *std.ArrayList([2]u32)) Error!bool {
+    // Atoms one after the other of one key are most of a write (the older
+    // names of a chain): the last key's entry is read again with no lookup.
+    // It stays valid until the next key is added, which replaces it.
+    var last: ?*[2]u32 = null;
+    var last_key: [2]u32 = undefined;
+    for (ws) |a| {
+        const k: [2]u32 = .{ a.root, a.e };
+        if (last == null or last_key[0] != k[0] or last_key[1] != k[1]) {
+            const g = try by_re.getOrPut(gpa, k);
+            if (!g.found_existing) {
+                g.value_ptr.* = .{ 0, 0 };
+                try keys.append(gpa, k);
+            }
+            last = g.value_ptr;
+            last_key = k;
+        }
+        last.?[1] += 1;
     }
-    if (!in_order) std.mem.sort(Atom, xs, {}, keyLess);
+    const Key = struct {
+        fn lt(_: void, x: [2]u32, y: [2]u32) bool {
+            return x[0] < y[0] or (x[0] == y[0] and x[1] < y[1]);
+        }
+    };
+    const in_order = std.sort.isSorted([2]u32, keys.items, {}, Key.lt);
+    if (!in_order) std.mem.sortUnstable([2]u32, keys.items, {}, Key.lt);
+    var at: u32 = 0;
+    for (keys.items) |k| {
+        const r = by_re.getPtr(k).?;
+        const n = r[1];
+        r.* = .{ at, at };
+        at += n;
+    }
+    try sorted.resize(gpa, ws.len);
+    last = null;
+    for (ws) |a| {
+        const k: [2]u32 = .{ a.root, a.e };
+        if (last == null or last_key[0] != k[0] or last_key[1] != k[1]) {
+            last = by_re.getPtr(k).?;
+            last_key = k;
+        }
+        sorted.items[last.?[1]] = a;
+        last.?[1] += 1;
+    }
+    return in_order;
 }
 
 test "the atoms of a write are put in the order of its index as a stable sort puts them" {
@@ -4723,15 +4841,38 @@ test "the atoms of a write are put in the order of its index as a stable sort pu
             n += 1;
         };
         std.mem.sort(Atom, want[0..n], {}, keyLess);
-        orderByKey(got[0..n]);
-        try std.testing.expectEqualSlices(Atom, want[0..n], got[0..n]);
+        const gpa = std.testing.allocator;
+        var sorted: std.ArrayList(Atom) = .empty;
+        defer sorted.deinit(gpa);
+        var by_re: std.AutoHashMapUnmanaged([2]u32, [2]u32) = .empty;
+        defer by_re.deinit(gpa);
+        var keys: std.ArrayList([2]u32) = .empty;
+        defer keys.deinit(gpa);
+        _ = try placeByKey(gpa, got[0..n], &sorted, &by_re, &keys);
+        try std.testing.expectEqualSlices(Atom, want[0..n], sorted.items);
+        // Each key's run is the atoms of that key.
+        for (want[0..n], 0..) |a, i| {
+            const r = by_re.get(.{ a.root, a.e }).?;
+            try std.testing.expect(r[0] <= i and i < r[1]);
+        }
     }
 }
 
-/// Whether `w` is the write that `w_ix` indexes.
-fn wIndexed(f: *const Frame, w: []const Atom) bool {
+/// Whether `w` is the write that `w_ix` indexes, made now where it was
+/// asked for and not made yet (`makeIndex`). Where it cannot be made (no
+/// memory for it), the tests scan the write, as for a write of few atoms.
+fn wIndexed(f: *Frame, w: []const Atom) bool {
     const ix = &f.w_ix;
-    return ix.on and w.len == ix.of.len and w.ptr == ix.of.ptr;
+    if (w.len != ix.of.len or w.ptr != ix.of.ptr) return false;
+    if (ix.want) {
+        // A check that counts no work makes no index: it scans, and the
+        // first test that counts makes it, in every build (kernel §9).
+        if (f.m.loc.no_fill != 0) return false;
+        f.makeIndex() catch |e| switch (e) {
+            error.OutOfMemory => return false,
+        };
+    }
+    return ix.on;
 }
 
 /// An old name, for the write in judgement: the holder has the cells under
@@ -6504,8 +6645,8 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
     if (d.refused == null and in.dup) d.refused = .element;
     // The tests below compare the write with other atoms, each with its own
     // root and entry: a wide write is indexed (`indexWrite`).
-    if (d.refused == null) try f.indexWrite(f.atoms.items[w..][0..wn]);
-    defer f.w_ix.on = false;
+    if (d.refused == null) f.indexWrite(@intCast(w), f.atoms.items[w..][0..wn]);
+    defer f.w_ix.off();
     if (d.refused == null) {
         f.judge_ctx = f.cur_ctx;
         f.judge_set = in.paths;
@@ -6528,6 +6669,9 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
                 break;
             }
         }
+        // In safe builds (kernel §9): the tests held `targets`, a slice of
+        // the list of atoms, so the list did not move under them.
+        if (safety and in.reach == null and targets.ptr != f.atoms.items[w..].ptr) @panic("own3: the list of atoms moved while a write's tests held its atoms (kernel §8, §9)");
         f.judge_ctx = none;
         f.judge_at = none;
     }
@@ -7130,8 +7274,8 @@ fn finishDemands(f: *Frame) Error!void {
             f.judge_set = d.paths;
             defer f.judge_set = &.{};
             f.judge_at = d.judgeAt();
-            try f.indexWrite(ws);
-            defer f.w_ix.on = false;
+            f.indexWrite(d.w, ws);
+            defer f.w_ix.off();
             f.heldEmptied();
             f.reach_no.clearRetainingCapacity();
             f.reach_no_on = true;
@@ -7152,6 +7296,9 @@ fn finishDemands(f: *Frame) Error!void {
                 // A read at a later time: the walk goes in the program's order (`timeOf`).
                 if (u.at <= d.at) continue;
                 if (!f.compatible(u.ctx, d.ctx)) continue;
+                // The index of the write is made before the first pair is
+                // judged, so that no pair counts it (`checkUseSettled`).
+                _ = f.wIndexed(ws);
                 // A pair that the facts of the read's root settle is no step
                 // (`useSettled`): the tests that it makes, and one unit.
                 const units_before = f.m.steps;
@@ -7191,6 +7338,9 @@ fn finishDemands(f: *Frame) Error!void {
                 }
             };
             if (d.refused == null) d.hoists = hoists.items;
+            // In safe builds (kernel §9): the tests held `ws`, a slice of the
+            // list of atoms, so the list did not move under them.
+            if (safety and ws.ptr != f.atoms.items[d.w..].ptr) @panic("own3: the list of atoms moved while a write's later reads held its atoms (kernel §8, §9)");
             f.skip_answer = none;
             f.judge_ctx = none;
             f.judge_at = none;

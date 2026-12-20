@@ -291,11 +291,166 @@ pub const RowInfo = struct {
 
 const RefusalKey = struct { inst: u32, cause: u32, detail: u64 };
 
+/// The allocator of a walk (kernel §8, *What it is not*; #2855): an arena
+/// for small blocks, and a block of its own from the module's allocator for
+/// each block of `big_min` bytes or more. An arena frees nothing before it is
+/// reset, so each time a list of a frame grew, its old buffer stayed, and the
+/// process held three to five times what the walk counts. A large list's old
+/// buffer is freed when the list grows (or remapped in place), so the memory
+/// of the walk is about what its lists hold. Nothing that a walk counts reads
+/// this allocator: the bytes of `Frame.heldBytes` are the same number in
+/// each build.
+///
+/// A slice of a list held across an append to it reads the old buffer, which
+/// an arena kept. In safe builds (kernel §9) a large block that is freed or
+/// moved is not given back: it is filled with `poison` and kept until the
+/// walk ends, so that a read through such a slice reads no live data, and the
+/// tests that hold a write's atoms check that the list of atoms did not move
+/// under them (`Frame.demand`, `Frame.finishDemands`).
+pub const WalkArena = struct {
+    arena: std.heap.ArenaAllocator,
+    gpa: Allocator,
+    /// Each large block that is live, by its address: its length. A large
+    /// block is never shorter than `big_min` (`resize` and `remap` do not
+    /// shrink one below it), so a shorter block is the arena's with no
+    /// lookup: most blocks are small, and a lookup at each free and resize
+    /// of one cost a tenth of a walk in a safe build.
+    big: std.AutoHashMapUnmanaged(usize, usize) = .empty,
+    /// In safe builds, the large blocks freed or moved since the walk began,
+    /// poisoned, which `reset` gives back.
+    retired: std.ArrayList([]u8) = .empty,
+
+    /// The fewest bytes of a block that is not in the arena.
+    pub const big_min = 64 * 1024;
+    /// The byte a retired block is filled with: every `u32` of it reads
+    /// 0xAAAAAAAA, far past the roots, values and contexts of any walk.
+    pub const poison: u8 = 0xAA;
+    const safe = std.debug.runtime_safety;
+
+    pub fn init(gpa: Allocator) WalkArena {
+        return .{ .arena = .init(gpa), .gpa = gpa };
+    }
+
+    pub fn allocator(w: *WalkArena) Allocator {
+        return .{ .ptr = w, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    }
+
+    /// Free every large block, and reset the arena (`mode`).
+    pub fn reset(w: *WalkArena, mode: std.heap.ArenaAllocator.ResetMode) bool {
+        w.freeBig();
+        w.big.clearRetainingCapacity();
+        return w.arena.reset(mode);
+    }
+
+    pub fn deinit(w: *WalkArena) void {
+        w.freeBig();
+        w.big.deinit(w.gpa);
+        w.retired.deinit(w.gpa);
+        w.arena.deinit();
+    }
+
+    fn freeBig(w: *WalkArena) void {
+        var it = w.big.iterator();
+        while (it.next()) |e| {
+            const p: [*]u8 = @ptrFromInt(e.key_ptr.*);
+            // Each large block was asked at `big_align` (`alloc`).
+            w.gpa.rawFree(p[0..e.value_ptr.*], big_align, @returnAddress());
+        }
+        for (w.retired.items) |b| w.gpa.rawFree(b, big_align, @returnAddress());
+        w.retired.clearRetainingCapacity();
+    }
+
+    /// Every large block is asked at this alignment, so that `free` and
+    /// `remap` give the allocator the alignment the block was made with.
+    const big_align: std.mem.Alignment = .@"64";
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const w: *WalkArena = @ptrCast(@alignCast(ctx));
+        if (len < big_min or alignment.order(big_align) == .gt) return w.arena.allocator().rawAlloc(len, alignment, ret_addr);
+        w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
+        // A slot for each live block where it is retired (`free`).
+        if (safe) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
+        const p = w.gpa.rawAlloc(len, big_align, ret_addr) orelse return null;
+        w.big.putAssumeCapacity(@intFromPtr(p), len);
+        return p;
+    }
+
+    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const w: *WalkArena = @ptrCast(@alignCast(ctx));
+        if (memory.len >= big_min) if (w.big.getPtr(@intFromPtr(memory.ptr))) |len| {
+            // In place only: the block keeps its address.
+            if (new_len < big_min or !w.gpa.rawResize(memory, big_align, new_len, ret_addr)) return false;
+            len.* = new_len;
+            return true;
+        };
+        // A block of the arena that would grow large moves to a block of
+        // its own: the caller copies it.
+        if (new_len >= big_min and new_len > memory.len) return false;
+        return w.arena.allocator().rawResize(memory, alignment, new_len, ret_addr);
+    }
+
+    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const w: *WalkArena = @ptrCast(@alignCast(ctx));
+        if (memory.len >= big_min and w.big.contains(@intFromPtr(memory.ptr))) {
+            // A safe build moves no block: the caller copies it to a new one,
+            // and the old one is retired (`free`).
+            if (safe or new_len < big_min) return null;
+            w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
+            const p = w.gpa.rawRemap(memory, big_align, new_len, ret_addr) orelse return null;
+            _ = w.big.remove(@intFromPtr(memory.ptr));
+            w.big.putAssumeCapacity(@intFromPtr(p), new_len);
+            return p;
+        }
+        if (new_len >= big_min and new_len > memory.len) return null;
+        return w.arena.allocator().rawRemap(memory, alignment, new_len, ret_addr);
+    }
+
+    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const w: *WalkArena = @ptrCast(@alignCast(ctx));
+        if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |_| {
+            if (safe) {
+                @memset(memory, poison);
+                // Reserved where the block was made (`alloc`).
+                w.retired.appendAssumeCapacity(memory);
+                return;
+            }
+            w.gpa.rawFree(memory, big_align, ret_addr);
+            return;
+        };
+        w.arena.allocator().rawFree(memory, alignment, ret_addr);
+    }
+};
+
+test "a walk's large blocks are their own, and its small ones are in the arena" {
+    var w: WalkArena = .init(std.testing.allocator);
+    defer w.deinit();
+    const a = w.allocator();
+    var list: std.ArrayList(u64) = .empty;
+    for (0..100_000) |i| try list.append(a, i);
+    // One large block is live: the list's, whatever buffers it had before.
+    try std.testing.expectEqual(@as(usize, 1), w.big.count());
+    for (list.items, 0..) |x, i| try std.testing.expectEqual(@as(u64, i), x);
+    const small = try a.alloc(u8, 100);
+    try std.testing.expectEqual(@as(usize, 1), w.big.count());
+    a.free(small);
+    list.deinit(a);
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
+    // A safe build keeps each large block it let go, poisoned, to the reset.
+    if (std.debug.runtime_safety) {
+        try std.testing.expect(w.retired.items.len != 0);
+        for (w.retired.items) |b| try std.testing.expectEqual(WalkArena.poison, b[b.len - 1]);
+    }
+    _ = try a.alloc(u8, WalkArena.big_min);
+    _ = w.reset(.retain_capacity);
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
+    try std.testing.expectEqual(@as(usize, 0), w.retired.items.len);
+}
+
 pub const Mod = struct {
     gpa: Allocator,
     /// Lives as long as the module's result.
     arena: Allocator,
-    walk_arena: std.heap.ArenaAllocator,
+    walk_arena: WalkArena,
     /// The bytes that the frames of the walk held when they ended
     /// (`Frame.heldBytes`, kernel §8).
     held_done: u64 = 0,
