@@ -2704,7 +2704,7 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     // larger run is read by a table: each atom is a lookup in a hash table.
     // Past the budget the run is kept as it is (kernel §8, *Work past the
     // budget is not done*): a run with repeats names the same cells.
-    if (f.chargeStop(run.len + if (run.len > 16) run.len * Loc.lookupUnitsIn(run.len) else 0)) return;
+    if (f.chargeStop(run.len + if (run.len > 16) run.len * Loc.lookup_units else 0)) return;
     list.shrinkRetainingCapacity(from + try f.uniqueIn(run, run.len > 16));
 }
 
@@ -2856,7 +2856,7 @@ fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const 
         } else {
             // Past the budget the run is kept as it is (kernel §8, *Work past
             // the budget is not done*).
-            const stop = seg.len >= 2 and f.chargeStop(seg.len + seg.len * Loc.lookupUnitsIn(seg.len));
+            const stop = seg.len >= 2 and f.chargeStop(seg.len + seg.len * Loc.lookup_units);
             if (drop0 and !stop) {
                 // The atoms of root 0 that the settled run's `outside_atom`
                 // covers, where the whole run's `uniqueTail` drops them.
@@ -3187,7 +3187,7 @@ fn fewIn(f: *Frame, run: []Atom) Error!usize {
     const m = f.m;
     // Each atom is a lookup in a hash table (kernel §8). Past the budget
     // every reading stays (kernel §8, *Work past the budget is not done*).
-    if (f.chargeStop(run.len * Loc.lookupUnitsIn(run.len))) return run.len;
+    if (f.chargeStop(run.len * Loc.lookup_units)) return run.len;
     // The tables and lists of the module that this run fills, which the
     // walk counts (`heldScratch`): the groups by the place of their first
     // reading (`RunSlots`), the group of each reading, the count of each
@@ -4685,9 +4685,7 @@ fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
     for (run) |*a| {
         if (a.root == 0) continue;
         if (!have or a.ctx != had) {
-            // A meeting is a lookup in the frame's table of meetings
-            // (`both_memo`), and their climbs (`meetArms`).
-            if (f.chargeStop(Loc.lookupUnitsIn(f.both_memo.count()))) return;
+            if (f.chargeStop(Loc.lookup_units)) return;
             have = true;
             had = a.ctx;
             got = try f.meet(a.ctx, ctx);
@@ -4929,7 +4927,7 @@ fn makeIndex(f: *Frame) Error!void {
     // Each key is a lookup that adds it to the table and a step of the test
     // of their order; keys that came out of order are sorted.
     const nk = ix.keys.items.len;
-    _ = f.charge(nk * (Loc.lookupUnitsIn(nk) + 1) + if (sorted_keys) 0 else nk * std.math.log2_int_ceil(usize, nk + 1));
+    _ = f.charge(nk * (Loc.lookup_units + 1) + if (sorted_keys) 0 else nk * std.math.log2_int_ceil(usize, nk + 1));
     if (safety) for (ix.sorted.items[1..], ix.sorted.items[0 .. ix.sorted.items.len - 1]) |y, x| std.debug.assert(!keyLess({}, y, x));
     ix.on = true;
 }
@@ -12194,9 +12192,8 @@ fn tagPaths(f: *Frame, start: usize, ranges: []const [2]usize, ctxs: []const u32
     f.heldScratch(.tag, total);
     const count = &f.m.tag_count;
     const probe = try runTable(f.m.gpa, count, all, .atom, total);
-    const units = Loc.lookupUnitsIn(total);
     for (ranges) |rg| for (all[rg[0]..rg[1]], rg[0]..) |a, i| {
-        _ = f.charge(units);
+        _ = f.charge(Loc.lookup_units);
         const got = count.getOrPutAssumeCapacityAdapted(a, probe);
         if (got.found_existing) got.value_ptr.* += 1 else {
             got.key_ptr.* = @intCast(i);
@@ -12204,7 +12201,7 @@ fn tagPaths(f: *Frame, start: usize, ranges: []const [2]usize, ctxs: []const u32
         }
     };
     for (ranges, ctxs) |rg, ctx| for (all[rg[0]..rg[1]]) |a| {
-        _ = f.charge(units);
+        _ = f.charge(Loc.lookup_units);
         const got = count.getPtrAdapted(a, probe).?;
         if (got.* == 0) continue;
         var t = a;
@@ -15035,15 +15032,14 @@ fn cellAtoms(f: *Frame, o: u32, since: u32) Error![]Atom {
         }
     }
     const xs = f.atoms.items[start..];
-    _ = f.charge(xs.len + xs.len * (Loc.lookupUnitsIn(xs.len) - Loc.lookup_units));
+    _ = f.charge(xs.len);
     // The leaves of a version that many runs made name each cell many
     // times: 60 writers of one cell give 4 600 atoms at a time, 75 of them
     // different. The repeats go first, in one pass (a table of its own, as
     // `uniqueTail` has one), and the sort is of the atoms that stay.
     // Before, the sort of all of them was three quarters of the time of
-    // such a walk (#2711). The result is the same list. Each atom is the
-    // one unit above, as before, and a lookup in a table too large for a
-    // core's caches its cost beyond that (`Loc.lookupUnitsIn`).
+    // such a walk (#2711). The result is the same list. The lookups are
+    // not counted: each atom is the one unit above, as before.
     // The table holds the places in `xs` of the atoms that stay
     // (`RunSlots`), and the walk counts it (`heldScratch`).
     f.heldScratch(.cell, xs.len);

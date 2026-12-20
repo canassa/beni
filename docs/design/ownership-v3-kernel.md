@@ -3703,13 +3703,11 @@ paths:
   table's of the atoms before. These tables and the lists beside them, and the scratch of the duplicate
   test of a set of runs (`runsShare`), count toward the bytes of the walk at their largest (*What is
   counted*, below). A lookup in them hashes the atom's words (`atomHash`), and so does each other table
-  of the checker whose key is whole words (`Loc.FastMap`). **A lookup costs more units in a larger
-  table** (`Loc.lookupUnitsIn`): 4 in a table of at most 2¹⁵ entries, and 2 more for each time it
-  doubles beyond that. A table larger than a core's caches misses them at each lookup, and a table of
-  places reads the run's atoms where it compares: these tables, a write's index of keys
-  (`placeByKey`) and a join's meetings (`meetRun`, by the frame's table of meetings) count so. A join
-  of 3 000 arms, 1 000 of them a join of 3 000 lists, made unique and thinned in tables of 3 million
-  places and met 3 million times, spent 56 ns of each unit it counted (blind tester of #3040). *Before, the tables were keyed by
+  of the checker whose key is whole words (`Loc.FastMap`). At 2²¹ atoms such a lookup takes 14 ns (5 ns at 2¹⁴) in a release
+  build, about the 4 units it counts. *A charge that grew with the table (2 units for each doubling
+  beyond 2¹⁵ entries) was tried and withdrawn: it turned programs judged in 0.3 to 0.5 s into limits
+  (two chained record joins 900 wide; 100 random joins), while the joins of 3 000 arms it was for spend
+  their time in meetings and in the faults of their memory, #3042.* *Before, the tables were keyed by
   the 48-byte atoms and hashed by the standard library's Wyhash, `fewReadings` made a state of 108
   bytes for each name, and none of it counted toward the bytes: the inner joins of two chained joins
   140 wide, each a run of 920 000 atoms, made two tables of 111 MB and 100 MB of states outside the
