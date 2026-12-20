@@ -15823,7 +15823,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         // One that only goes into the closure the call answers is held there
         // as it is (`madeCaptured`); `applyAt` sends it to the `top` use
         // where the call makes no such closure (`heldOutTop`).
-        const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c) or (k < c.own_params and madeCaptured(c.contract, @intCast(k)))) else false;
+        const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c) or (k < c.own_params and c.contract.answers != null and !f.charge(namedCost(c.contract)) and madeCaptured(c.contract, @intCast(k)))) else false;
         try vals.append(f.gpa, try f.eval(a.int(), if (is_fn) .fn_arg else .value, false));
     }
     // A decoding run whose schema is a value, not `S.schema ⊤` written at
@@ -17385,7 +17385,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // Every answer is the argument at `whole` itself, read here as one
     // function: the call answers that function, which keeps its contract
     // (kernel §6 rule 2, *A function that comes back out of its holder*).
-    if (c.whole != none and c.whole < args.len and !casts and es.len == 1 and es[0].kind == .closure and es[0].loc == 0 and !namedElsewhere(c, c.whole) and f.fnLike(args[c.whole], 0)) return args[c.whole];
+    if (c.whole != none and c.whole < args.len and !casts and es.len == 1 and es[0].kind == .closure and es[0].loc == 0 and !f.charge(namedCost(c)) and !namedElsewhere(c, c.whole) and f.fnLike(args[c.whole], 0)) return args[c.whole];
     // Where the arguments are not apart, the claims fail only through a cell
     // at two places of them: the cells that can be one (`argsDuplicated`).
     // A result entry none of whose cells is one of those keeps the callee's
@@ -19279,7 +19279,8 @@ fn fnLike(f: *Frame, v: Val, depth: u32) bool {
     return switch (n.tag) {
         .closure, .fnref => true,
         .ref => f.isFnRoot(f.ownFnRoot(v)),
-        .join => for (0..n.b) |ki| {
+        // Each arm read is work (kernel §8); past the budget, it can.
+        .join => if (f.charge(n.b)) true else for (0..n.b) |ki| {
             if (f.fnLike(f.lists.items[n.a + 2 * ki], depth + 1)) break true;
         } else false,
         // No function the walk knows: one in a value met the `top` use where
@@ -19322,6 +19323,20 @@ fn namedElsewhere(c: *const Contract, j: u32) bool {
     }
     for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| for (x.caps) |cp| if (cp == j) return true;
     return false;
+}
+
+/// The work of `namedElsewhere` over contract `c` (kernel §8): its flags
+/// and each list of sources it reads.
+fn namedCost(c: *const Contract) u64 {
+    var n: u64 = Loc.scanUnits(c.flags.len / 4) + c.renew.len + c.moments.len + c.answers_at.len;
+    for (c.fns) |fo| if (fo) |fnc| {
+        n += fnc.supply.len;
+    };
+    for (c.held) |ho| if (ho) |fnc| {
+        n += fnc.supply.len;
+    };
+    for (c.paths) |path| n += path.renew.len;
+    return n;
 }
 
 /// Whether parameter `j` of contract `c`, a parameter of no function type,
@@ -19373,6 +19388,9 @@ fn heldOutTop(f: *Frame, code: Code, args: []const Val, place: PlaceId, inst: u3
         break;
     };
     if (!any) return;
+    // The tests below read the contract once for each such argument (kernel
+    // §8); past the budget each meets `top` (the pessimistic side).
+    const over = f.charge(namedCost(c));
     const es = f.m.loc.layoutEntries(try f.m.loc.layoutOf(place));
     const reads_fn = es.len == 1 and es[0].kind == .closure and es[0].loc == 0;
     const made = try f.madeOk(code, args, place);
@@ -19383,8 +19401,8 @@ fn heldOutTop(f: *Frame, code: Code, args: []const Val, place: PlaceId, inst: u3
         if (j < code.own_params) {
             // Kept for the closure the call answers (`call`): it met no use.
             if (!madeCaptured(c, j)) continue;
-            if (made) continue;
-        } else if (c.whole == j and reads_fn and !casts and !namedElsewhere(c, j)) continue;
+            if (made and !over) continue;
+        } else if (!over and c.answers == null and c.whole == j and reads_fn and !casts and !namedElsewhere(c, j)) continue;
         try f.flowTop(args[j], inst);
     }
 }
