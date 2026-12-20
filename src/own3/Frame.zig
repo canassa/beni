@@ -10769,7 +10769,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     const fn_known = try f.fnKnown(result, result_place, layouts[arity]);
     try f.publishBefore(fns, flags, off, renew);
     const c = try m.arena.create(Contract);
-    c.* = .{ .arity = arity, .layouts = layouts, .off = off, .flags = flags, .res = res, .fns = fns, .held = held, .nonlinear = nonlinear, .dup_at = dup_at, .old_result = f.tail_old, .casts = f.casts, .exact = f.answersParam0(), .switches = f.switched, .runs_on = f.runs_on or f.runsOnParams() != 0 or f.runsOnBody(), .hosts = f.hosts, .hosts_forked = f.hosts_forked, .renew = renew, .renew_shared = renew_shared, .moments = moments, .paths = paths, .answers = answers, .fn_known = fn_known, .answers_at = answers_at, .fresh_schema = fresh_schema };
+    c.* = .{ .arity = arity, .layouts = layouts, .off = off, .flags = flags, .res = res, .fns = fns, .held = held, .nonlinear = nonlinear, .dup_at = dup_at, .old_result = f.tail_old, .casts = f.casts, .exact = f.answersParam0(), .whole = f.answersWhole(), .switches = f.switched, .runs_on = f.runs_on or f.runsOnParams() != 0 or f.runsOnBody(), .hosts = f.hosts, .hosts_forked = f.hosts_forked, .renew = renew, .renew_shared = renew_shared, .moments = moments, .paths = paths, .answers = answers, .fn_known = fn_known, .answers_at = answers_at, .fresh_schema = fresh_schema };
     return c;
 }
 
@@ -15820,7 +15820,10 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     if (f.shortCircuits(callee)) try f.shortCircuitArgs(code, args, &vals) else for (args, 0..) |a, k| {
         // An argument at a function parameter flows to that parameter's
         // contract (`apply`). The argument of an identity is the call's value.
-        const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c)) else false;
+        // One that only goes into the closure the call answers is held there
+        // as it is (`madeCaptured`); `applyAt` sends it to the `top` use
+        // where the call makes no such closure (`heldOutTop`).
+        const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c) or (k < c.own_params and madeCaptured(c.contract, @intCast(k)))) else false;
         try vals.append(f.gpa, try f.eval(a.int(), if (is_fn) .fn_arg else .value, false));
     }
     // A decoding run whose schema is a value, not `S.schema ⊤` written at
@@ -15992,6 +15995,7 @@ fn decodedContract(f: *Frame, c: *const Contract, inst: u32) Error!*const Contra
     // cast hides one, and none was there before the call.
     out.casts = false;
     out.exact = false;
+    out.whole = none;
     out.old_result = false;
     // Two `Value`s of the answer can be one object of the input, at any
     // entry of the new layout.
@@ -17018,6 +17022,10 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         return f.unknownResult(inst, all.items);
     }
     const args = all.items;
+    // A function the walk knows at a parameter of no function type, that no
+    // `mention` sent to `top`, meets it here unless the call keeps it as
+    // it is (kernel §6 rule 2, *A function that comes back out of its holder*).
+    try f.heldOutTop(code, args, place, inst);
     // A function that answers its one parameter as it is (`Js.from`, `Js.to`,
     // `identity`): the value keeps its shape through a type that has none.
     // A function value stays the function that it is: nothing consumed it.
@@ -17374,6 +17382,10 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // over the arguments it captured (kernel §6 rule 2, *A function a body
     // answers*).
     if (c.answers != null and !casts) if (try f.madeVal(inst, c, code, args, place)) |mv| return mv;
+    // Every answer is the argument at `whole` itself, read here as one
+    // function: the call answers that function, which keeps its contract
+    // (kernel §6 rule 2, *A function that comes back out of its holder*).
+    if (c.whole != none and c.whole < args.len and !casts and es.len == 1 and es[0].kind == .closure and es[0].loc == 0 and !namedElsewhere(c, c.whole) and f.fnLike(args[c.whole], 0)) return args[c.whole];
     // Where the arguments are not apart, the claims fail only through a cell
     // at two places of them: the cells that can be one (`argsDuplicated`).
     // A result entry none of whose cells is one of those keeps the callee's
@@ -19228,6 +19240,21 @@ fn answersParam0(f: *Frame) bool {
     return true;
 }
 
+/// The parameter, by its index in the contract (a capture of a code
+/// included), that every answer of the frame is itself, whole, or `none`
+/// (`Contract.whole`; kernel §6 rule 2, *A function that comes back out of
+/// its holder*).
+fn answersWhole(f: *Frame) u32 {
+    if (f.failed or f.returns.items.len == 0) return none;
+    for (f.params.items, 0..) |r, i| {
+        const all = for (f.returns.items) |v| {
+            if (!f.isRootOf(v, r, 0)) break false;
+        } else true;
+        if (all) return @intCast(i);
+    }
+    return none;
+}
+
 fn isRootOf(f: *Frame, v: Val, root: u32, depth: u32) bool {
     if (depth > 8 or v == v_unbound) return false;
     const n = f.nodes.items[v];
@@ -19242,6 +19269,126 @@ fn isRootOf(f: *Frame, v: Val, root: u32, depth: u32) bool {
     };
 }
 
+/// Whether `v` can be a function the walk knows: a closure, a top-level
+/// function, the frame's own function parameter or capture, or a join with
+/// one of them. Past the depth, it can (the pessimistic side).
+fn fnLike(f: *Frame, v: Val, depth: u32) bool {
+    if (v == v_none or v == v_unbound) return false;
+    if (depth > 8) return true;
+    const n = f.nodes.items[v];
+    return switch (n.tag) {
+        .closure, .fnref => true,
+        .ref => f.isFnRoot(f.ownFnRoot(v)),
+        .join => for (0..n.b) |ki| {
+            if (f.fnLike(f.lists.items[n.a + 2 * ki], depth + 1)) break true;
+        } else false,
+        // No function the walk knows: one in a value met the `top` use where
+        // it went in (`mention`).
+        .none, .outside, .built, .unknown => false,
+        .later => unreachable, // read through `capVal` only
+    };
+}
+
+/// Whether contract `c` does anything with its parameter `j` but read it,
+/// answer it or keep it in a closure it answers: a flag of another kind,
+/// a function held below it, a renewal of it or one that names it, what it
+/// hands a function, a moment at it, a function of `answers_at` that
+/// captures it, or arms (kernel §6 rule 2, *A function that comes back out
+/// of its holder*).
+fn namedElsewhere(c: *const Contract, j: u32) bool {
+    if (j >= c.arity) return true;
+    if (c.arms.len != 0) return true;
+    const lo = c.off[j];
+    const hi = c.off[j + 1];
+    for (c.flags[lo..hi]) |x| if (x & ~(flag_r | flag_a) != 0) return true;
+    for (lo..hi) |i| {
+        if (c.heldAt(i) != null) return true;
+        if (c.renewAt(i) != null) return true;
+    }
+    const Names = struct {
+        fn in(srcs: []const Src, a: u32) bool {
+            for (srcs) |x| if (x.kind == .param and x.a == a) return true;
+            return false;
+        }
+    };
+    for (c.renew) |ro| if (ro) |srcs| if (Names.in(srcs, j)) return true;
+    for (c.paths) |path| for (path.renew) |ro| if (ro) |srcs| if (Names.in(srcs, j)) return true;
+    for (c.fns) |fo| if (fo) |fnc| for (fnc.supply) |srcs| if (Names.in(srcs, j)) return true;
+    for (c.held) |ho| if (ho) |fnc| for (fnc.supply) |srcs| if (Names.in(srcs, j)) return true;
+    for (c.moments) |mo| {
+        if (mo.h != none and mo.h >= lo and mo.h < hi) return true;
+        if (mo.kind != .park and mo.k >= lo and mo.k < hi) return true;
+        for ([_][]const CMod.Held{ mo.held, mo.after }) |hs| for (hs) |x| if (Names.in(&.{x.src}, j)) return true;
+    }
+    for (c.answers_at) |xo| if (xo) |xs| for (xs) |x| for (x.caps) |cp| if (cp == j) return true;
+    return false;
+}
+
+/// Whether parameter `j` of contract `c`, a parameter of no function type,
+/// goes into a closure the call answers (`Contract.answers`) and nowhere
+/// else (`namedElsewhere`): the caller makes that closure over its own
+/// argument (`madeVal`), which holds it as the argument it is, so a
+/// function there has met no use yet (kernel §6 rule 2, *A function that
+/// comes back out of its holder*).
+fn madeCaptured(c: *const Contract, j: u32) bool {
+    if (j >= c.arity or c.fns[j] != null) return false;
+    const xs = c.answers orelse return false;
+    if (xs.len == 0 or namedElsewhere(c, j)) return false;
+    for (xs) |x| if (x.inst != none) for (x.caps) |cp| if (cp == j) return true;
+    return false;
+}
+
+/// Whether a call of `code` with `args` at `place` answers the closure that
+/// `madeVal` makes: the conditions under which it makes one.
+fn madeOk(f: *Frame, code: Code, args: []const Val, place: PlaceId) Error!bool {
+    const c = code.contract;
+    const xs = c.answers orelse return false;
+    if (xs.len == 0 or c.casts or try f.argsCast(c, args)) return false;
+    const es = f.m.loc.layoutEntries(try f.m.loc.layoutOf(place));
+    if (es.len != 1 or es[0].kind != .closure or es[0].loc != 0) return false;
+    for (xs) |x| {
+        if (x.inst == none) {
+            if (x.decl[0] == none) return false;
+            continue;
+        }
+        if (x.own_params + x.caps.len != x.contract.arity) return false;
+        for (x.caps) |p| if (p != none and p != CMod.cap_fresh_schema and p >= args.len) return false;
+    }
+    return true;
+}
+
+/// Kernel §6 rule 2, *A function that comes back out of its holder*: each
+/// argument of `code` at a parameter of no function type that can be a
+/// function the walk knows, and that no `mention` sent to the `top` use
+/// (a capture of a closure, or an argument `call` kept for the closure the
+/// call answers, `madeCaptured`), meets the `top` use here, before the
+/// call's escapes and writes, unless the call keeps it as the function it
+/// is: the closure it answers holds it (`madeOk`), or every answer is that
+/// argument itself, read as one function (`Contract.whole`).
+fn heldOutTop(f: *Frame, code: Code, args: []const Val, place: PlaceId, inst: u32) Error!void {
+    const c = code.contract;
+    var any = false;
+    for (0..@min(c.arity, args.len)) |j| if (c.fns[j] == null and f.fnLike(args[j], 0)) {
+        any = true;
+        break;
+    };
+    if (!any) return;
+    const es = f.m.loc.layoutEntries(try f.m.loc.layoutOf(place));
+    const reads_fn = es.len == 1 and es[0].kind == .closure and es[0].loc == 0;
+    const made = try f.madeOk(code, args, place);
+    const casts = c.casts or try f.argsCast(c, args);
+    for (0..@min(c.arity, args.len)) |jj| {
+        const j: u32 = @intCast(jj);
+        if (c.fns[j] != null or !f.fnLike(args[j], 0)) continue;
+        if (j < code.own_params) {
+            // Kept for the closure the call answers (`call`): it met no use.
+            if (!madeCaptured(c, j)) continue;
+            if (made) continue;
+        } else if (c.whole == j and reads_fn and !casts and !namedElsewhere(c, j)) continue;
+        try f.flowTop(args[j], inst);
+    }
+}
+
 /// Whether a call of `code` answers its one argument as it is: its contract
 /// is an identity's (`isIdentity`) and does not cast, or the build writes the
 /// call as its argument (`Mod.emitsArgument`: `Js.from`, `Js.to`). A
@@ -19249,6 +19396,17 @@ fn isRootOf(f: *Frame, v: Val, root: u32, depth: u32) bool {
 /// depth no word names (research report 151).
 fn identityCall(f: *Frame, code: Code) bool {
     if (!f.isIdentity(code.contract)) return false;
+    // An answer of a function type names, at its location, what the function
+    // captured: a source there that is the parameter says the answer holds
+    // it, as `hold x = λ⊤ → x` does, not that it is it. Only the walked
+    // body's own fact says that every answer is the parameter itself
+    // (`Contract.exact`), or the build writing the call as its argument
+    // (kernel §6 rule 2, *A function that comes back out of its holder*;
+    // #3047).
+    if (f.m.loc.layoutEntries(code.contract.layouts[1])[0].kind == .closure) {
+        if (code.contract.exact) return true;
+        return code.inst == none and code.decl[0] != none and f.m.emitsArgument(code.decl);
+    }
     if (!code.contract.casts) return true;
     // A walked body that answers its parameter itself: the cast it read the
     // value at is the caller's reading of the same value (`narrowed`).
@@ -21533,6 +21691,14 @@ fn flowCaptures(f: *Frame, code: Code, use: *const Use, flowed: bool) Error!void
             // each path to it (`bounded-walk-faults/record-dag`).
             if (hf.ans_escapes and use.kind != .top) try f.escapeAnswerAt(hv, &inner, hf.ans_escapes_at);
         };
+        // A function at a capture of no function type: the code can only
+        // keep it or answer it, and its holder here reads that answer as
+        // cells, not as the function (kernel §6 rule 2, *A function that
+        // comes back out of its holder*): it meets the `top` use.
+        if (lc.fns[j] == null) {
+            const cv = try f.capVal(code, k);
+            if (f.fnLike(cv, 0)) try f.flowTop(cv, use.site.inst);
+        }
         // Flowed where its holder's moments were played (`captureCells`).
         if (flowed) continue;
         const lf = lc.fns[j] orelse continue;
@@ -23668,6 +23834,7 @@ fn paramDecodedContract(f: *Frame, c: *const Contract, inst: u32) Error!*const C
     out.res = res;
     out.casts = false;
     out.exact = false;
+    out.whole = none;
     out.old_result = false;
     out.nonlinear = true;
     out.dup_at = &.{};

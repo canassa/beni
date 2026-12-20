@@ -1,0 +1,1 @@
+A closure that reads a cell, beside a list in a tuple, goes into a generic holder (`hold x = λ⊤ → x`) and is run by a generic `runK`: the program is accepted under v3 with no stop of the safe build, and prints what the copying program prints (ownership-v3-kernel.md §6 rule 2, *A function that comes back out of its holder*, added 2026-12-20; §9; #3048).

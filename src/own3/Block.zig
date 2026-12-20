@@ -84,8 +84,9 @@ pub const magic = "OWN3BLK\x00";
 /// `Fn.ans_escapes_at`. 6: `Fn.hands`. 7: a contract's flags are 16 bits
 /// (`Contract.Flags`, two bytes each). 8: a source's `parked` (`Contract.Src`).
 /// 9: a contract's `moments` (`Contract.Moment`, kernel §13 item 11); no
-/// source has `parked`.
-pub const version: u32 = 9;
+/// source has `parked`. 10: a contract's `whole` (kernel §6 rule 2, *A
+/// function that comes back out of its holder*).
+pub const version: u32 = 10;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -167,6 +168,8 @@ fn local(comptime T: type, comptime name: []const u8) bool {
         .{ Contract.Contract, "arity" },
         .{ Contract.Contract, "layouts" },
         .{ Contract.Contract, "off" },
+        // A parameter of the contract, or `none`.
+        .{ Contract.Contract, "whole" },
         .{ Contract.Fn, "arity" },
         .{ Contract.Fn, "layouts" },
         .{ Contract.Fn, "off" },
@@ -769,6 +772,7 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
     // contract of the same parameters for each.
     if (c.arm_sel.len != c.arms.len or c.arm_ans.len != c.arms.len) return false;
     if (c.arms.len != 0 and c.arm_param >= c.arity) return false;
+    if (c.whole != Contract.none and c.whole >= c.arity) return false;
     for (c.arms) |a| if (a.contract.arity != c.arity or !std.mem.eql(u32, a.contract.layouts, c.layouts)) return false;
     // Every contract it holds (`Contract.nested`).
     var it = Contract.nested(c);
