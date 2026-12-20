@@ -1388,7 +1388,7 @@ fn tableSlots(n: usize) u64 {
 fn heldScratch(f: *Frame, kind: Scratch, n: usize) void {
     const k = @backingInt(kind);
     const grew = scratchGrew(f.m, kind, tableSlots(n) * scratch_slot[k] + @as(u64, n) * scratch_each[k]);
-    if (grew != 0) f.heldNew(grew);
+    if (grew != 0) f.heldNew(@intCast(grew));
 }
 
 /// The module's scratch `kind` holds `bytes` now: the walk counts it at
