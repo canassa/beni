@@ -3712,7 +3712,7 @@ paths:
   bytes for each name, and none of it counted toward the bytes: the inner joins of two chained joins
   140 wide, each a run of 920 000 atoms, made two tables of 111 MB and 100 MB of states outside the
   bound, and the walk reached its limit of steps in 1.07 s at 772 MB. It now reaches its limit of bytes
-  in 0.56 s at 383 MB. In a safe build the Wyhash calls were a fifth of the time of a chain of 5 000
+  in 0.5 s at about 400 MB. In a safe build the Wyhash calls were a fifth of the time of a chain of 5 000
   writes.*
 
   **A read of a name of a chain reads its run in one step when the run is old** (research report 135).
@@ -3842,7 +3842,7 @@ paths:
   through a stale slice stops the program where it reads, and the block holds no memory. Each such
   block splits a mapping of the process, so at most 8 192 of a walk are closed, and the later ones are
   poisoned. A chain of
-  5 000 writes held 1.09 GB in a safe build, and 0.47 GB now, against 0.27 GB in a release build. The other lists behind an element (the indexes of a pair of layouts and of a
+  5 000 writes held 1.09 GB in a safe build, and 0.46 GB now, against 0.27 GB in a release build. The other lists behind an element (the indexes of a pair of layouts and of a
   construction's parts) are not counted: each is filled by work that the budget of units counts,
   so that budget bounds them, and not this one. Nor are the other stores of a frame that are in no
   store of `quiet_parts`. Each is a fact of one step, or a list that one step fills and empties,
