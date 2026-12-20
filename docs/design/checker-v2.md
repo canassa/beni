@@ -3716,6 +3716,9 @@ poisons the result and the arguments that are still free variables (`poisonFree`
 arity and not-a-function branches do. And `Decide.interpolatable` wrote the hold on a rigid to
 `find(v)`, which for an alias over a rigid is the alias's node: the rigid was replaced by a copy
 and the next unification with the real one was a `rigid_mismatch`. It writes to the resolved root.
+Poisoning the free arguments of an `err` callee can hide a second error on a variable the call
+alone would have fixed: the trade the arity and not-a-function branches already make, for
+"one mistake, one message".
 
 **The check** (`Module.assertErrorsReported`, Debug only, as I7's panic is): a module that reported
 no error, and whose dependencies — transitively — reported none (`Driver.tainted`, `Input.
