@@ -229,7 +229,9 @@ fn interpolatable(s: *Solve, id: Id, row: Row) Error!void {
         // step 6 finds the rigid escaped, reports THAT and poisons it, which
         // settles the row in silence (one mistake, one message).
         .rigid => |flags| if (flags.kind != .number) {
-            const root = st.find(row.vars[0]);
+            // The rigid itself, not an alias over it: the hold is written to the
+            // variable the rest of the program meets the rigid at.
+            const root, _ = st.resolved(row.vars[0]);
             if (st.rank(root) == TypeStore.generalized) return s.report.ambiguousInterpolation(row.region);
             var held = flags;
             held.obls = try s.obligations.with(s.cx.gpa, flags.obls, id, true);
