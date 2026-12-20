@@ -3703,8 +3703,13 @@ paths:
   table's of the atoms before. These tables and the lists beside them, and the scratch of the duplicate
   test of a set of runs (`runsShare`), count toward the bytes of the walk at their largest (*What is
   counted*, below). A lookup in them hashes the atom's words (`atomHash`), and so does each other table
-  of the checker whose key is whole words (`Loc.FastMap`). At 2²¹ atoms such a lookup takes 14 ns
-  (5 ns at 2¹⁴) in a release build, against the 4 units it counts. *Before, the tables were keyed by
+  of the checker whose key is whole words (`Loc.FastMap`). **A lookup costs more units in a larger
+  table** (`Loc.lookupUnitsIn`): 4 in a table of at most 2¹⁵ entries, and 2 more for each time it
+  doubles beyond that. A table larger than a core's caches misses them at each lookup, and a table of
+  places reads the run's atoms where it compares: these tables, a write's index of keys
+  (`placeByKey`) and a join's meetings (`meetRun`, by the frame's table of meetings) count so. A join
+  of 3 000 arms, 1 000 of them a join of 3 000 lists, made unique and thinned in tables of 3 million
+  places and met 3 million times, spent 56 ns of each unit it counted (blind tester of #3040). *Before, the tables were keyed by
   the 48-byte atoms and hashed by the standard library's Wyhash, `fewReadings` made a state of 108
   bytes for each name, and none of it counted toward the bytes: the inner joins of two chained joins
   140 wide, each a run of 920 000 atoms, made two tables of 111 MB and 100 MB of states outside the
@@ -3798,10 +3803,11 @@ paths:
   that a frame keeps (`cellTree`: the tree, 80 bytes, and 10 bytes for each entry of the layout),
   once, at its first use by a step that counts work; a tree is behind an element of `cell_inner`,
   which counts its pointer only. *Amended 2026-12-20 (#3040):* the module's tables and lists of one
-  run (*The tables of a run hold its places*, above) count at their largest in the walk, at written-out
-  sizes for each atom of the run they were made for (`Frame.scratch_sizes`: a table holds at most 2.5
-  slots for each entry), and the duplicate test's scratch by the lengths of its lists and tables
-  (`ShareScratch.bytes`). And the stores of one call's kept reads (`other_memo`,
+  run (*The tables of a run hold its places*, above) count at their largest in the walk: a table at the
+  slots that the standard library gives a table made for the run's atoms (`Frame.tableSlots`), times a
+  written-out size of a slot (`Frame.scratch_slot`), and the lists beside it at their lengths
+  (`scratch_each`); the duplicate test's scratch by the lengths of its lists and tables
+  (`ShareScratch.bytes`). A list or table far larger than the run it is made for is let go. And the stores of one call's kept reads (`other_memo`,
   `other_buf`, and the lists of `apart` but for the two of the write in judgement), which the call
   empties at its end, count at their largest bytes (`heldCall`), as the stores that a step empties
   again do. The sizes are written
@@ -3835,7 +3841,9 @@ paths:
   tests that hold a write's atoms find the list of atoms where it was (§9). *Amended 2026-12-20
   (#3040):* on Linux a safe build gives the whole pages of such a block back to the system and closes
   them to reads and writes instead (`WalkArena.retire`), and poisons only the bytes around them: a read
-  through a stale slice stops the program where it reads, and the block holds no memory. A chain of
+  through a stale slice stops the program where it reads, and the block holds no memory. Each such
+  block splits a mapping of the process, so at most 8 192 of a walk are closed, and the later ones are
+  poisoned. A chain of
   5 000 writes held 1.09 GB in a safe build, and 0.47 GB now, against 0.27 GB in a release build. The other lists behind an element (the indexes of a pair of layouts and of a
   construction's parts) are not counted: each is filled by work that the budget of units counts,
   so that budget bounds them, and not this one. Nor are the other stores of a frame that are in no

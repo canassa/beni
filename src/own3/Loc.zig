@@ -202,6 +202,22 @@ const EntryKey = struct { layout: u32, loc: u32 };
 /// table (kernel §8): a lookup costs about four elements compared.
 pub const lookup_units = 4;
 
+/// The units of one lookup in a hash table of `n` entries (kernel §8, *The
+/// tables of a run hold its places*): `lookup_units` while the table is of
+/// at most `cached_entries`, and two more for each time it doubles beyond
+/// that. A lookup in a table larger than a core's caches misses them, and a
+/// table of the places of a run reads the run's atoms where it compares:
+/// the lookups of a join of 3 000 arms, 1 000 of them a join of 3 000, made
+/// unique and thinned in tables of 3 million places, took 50 to 100 ns each
+/// against the 20 ns of their 4 units (#3040).
+pub fn lookupUnitsIn(n: usize) u64 {
+    if (n <= cached_entries) return lookup_units;
+    return lookup_units + 2 * @as(u64, std.math.log2_int(usize, n / cached_entries));
+}
+
+/// The most entries of a table whose lookups cost `lookup_units`.
+pub const cached_entries = 1 << 15;
+
 /// The units of a scan or a copy of `n` words in a row (kernel §8): one, and
 /// one for each four words. A word of a run costs about a quarter of an
 /// element that a walk visits, measured on the corpus (research report 130).

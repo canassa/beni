@@ -325,6 +325,9 @@ pub const WalkArena = struct {
     /// In safe builds, the large blocks freed or moved since the walk began,
     /// poisoned, which `reset` gives back.
     retired: std.ArrayList([]u8) = .empty,
+    /// In safe builds, how many of `retired` have their pages closed
+    /// (`retire`): at most `closed_max`.
+    closed: u32 = 0,
 
     /// The fewest bytes of a block that is not in the arena.
     pub const big_min = 64 * 1024;
@@ -367,11 +370,16 @@ pub const WalkArena = struct {
             w.gpa.rawFree(b, big_align, @returnAddress());
         }
         w.retired.clearRetainingCapacity();
+        w.closed = 0;
     }
 
     /// Whether a retired block's pages are given back and closed to reads
     /// (`retire`), not poisoned.
     const closes = safe and builtin.os.tag == .linux;
+    /// The most retired blocks of a walk whose pages are closed. Each splits
+    /// a mapping of the process in up to three, and a Linux host may allow
+    /// as few as 65 530 mappings: the later ones are poisoned.
+    const closed_max = 8192;
 
     /// The whole pages of `b`, or null where it has none.
     fn pagesOf(b: []u8) ?[]align(std.heap.page_size_min) u8 {
@@ -388,13 +396,14 @@ pub const WalkArena = struct {
     /// a read through a stale slice of it stops the program; the bytes
     /// around them are poisoned. Where the system refuses, the whole block
     /// is poisoned, as on a system with no such calls.
-    fn retire(b: []u8) void {
-        if (closes) if (pagesOf(b)) |pages| {
+    fn retire(w: *WalkArena, b: []u8) void {
+        if (closes and w.closed < closed_max) if (pagesOf(b)) |pages| {
             const linux = std.os.linux;
             if (linux.errno(linux.madvise(pages.ptr, pages.len, linux.MADV.DONTNEED)) == .SUCCESS) {
                 if (linux.errno(linux.mprotect(pages.ptr, pages.len, .{})) == .SUCCESS) {
                     @memset(b[0 .. @intFromPtr(pages.ptr) - @intFromPtr(b.ptr)], poison);
                     @memset(b[@intFromPtr(pages.ptr) + pages.len - @intFromPtr(b.ptr) ..], poison);
+                    w.closed += 1;
                     return;
                 }
             }
@@ -462,7 +471,7 @@ pub const WalkArena = struct {
         const w: *WalkArena = @ptrCast(@alignCast(ctx));
         if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |_| {
             if (safe) {
-                retire(memory);
+                w.retire(memory);
                 // Reserved where the block was made (`alloc`).
                 w.retired.appendAssumeCapacity(memory);
                 return;

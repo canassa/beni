@@ -1361,25 +1361,33 @@ const atom_bytes = 48;
 pub const Scratch = enum(u8) { uniq, read, read_state, read_class, cell, tag, share };
 pub const scratch_kinds = @typeInfo(Scratch).@"enum".field_names.len;
 
-/// The bytes that each element of a `Scratch` holds, in a 64-bit release
-/// build, written out (kernel §8, *What is counted*). A table of places
-/// (`RunSlots`) holds at most 2.5 slots for each atom (it is at most 80 %
-/// full, and grows by doubling): a slot of `uniqueTail`'s table and of
-/// `cellAtoms`' is a place and a byte of metadata, 5 bytes, so 13 for an
-/// atom; a slot of `fewReadings`' table is a place, a group and a byte, 9
-/// bytes, so 23, and with them its group, class and count, 4 bytes each,
-/// and its mark, 1: 36. A state of a group is 108 bytes, of a class 56. A
-/// slot of `tagPaths`' table is a place, a count and a byte, so 23 for an
-/// atom. The duplicate test counts its lists and tables by their lengths
-/// (`ShareScratch.bytes`).
-const scratch_sizes = [scratch_kinds]u8{ 13, 36, 108, 56, 13, 23, 0 };
+/// The bytes of each `Scratch` for a run of `n` atoms, in a 64-bit release
+/// build, written out (kernel §8, *What is counted*): a table of places
+/// (`RunSlots`) at the slots that it has for `n` entries when it is made
+/// for them (`tableSlots`), and the lists beside it at their lengths. A
+/// slot of `uniqueTail`'s table and of `cellAtoms`' is a place and a byte
+/// of metadata, 5 bytes; of `fewReadings`' and of `tagPaths`', a place, a
+/// number and a byte, 9. `fewReadings` keeps for each reading its group,
+/// class and mark, 9 bytes, and for each group its count, 4 (at most one a
+/// reading). A state of a group is 108 bytes, of a class 56. The duplicate
+/// test counts its own (`ShareScratch.bytes`).
+const scratch_slot = [scratch_kinds]u8{ 5, 9, 0, 0, 5, 9, 0 };
+const scratch_each = [scratch_kinds]u8{ 0, 13, 108, 56, 0, 0, 0 };
+
+/// The slots of a hash table made for `n` entries: the standard library's
+/// (at most 80 % full, a power of two, 8 at least).
+fn tableSlots(n: usize) u64 {
+    if (n == 0) return 0;
+    return @max(8, std.math.ceilPowerOfTwoAssert(u64, @as(u64, n) * 100 / 80 + 1));
+}
 
 /// A step sizes the module's scratch `kind` for `n` elements: their memory
 /// stays, so the walk counts the scratch at its largest (kernel §8, *What
 /// is counted*), and that growth is a moment of `heldNew`. A check that
 /// counts no work counts nothing (`heldNew`).
 fn heldScratch(f: *Frame, kind: Scratch, n: usize) void {
-    const grew = scratchGrew(f.m, kind, @as(u64, n) * scratch_sizes[@backingInt(kind)]);
+    const k = @backingInt(kind);
+    const grew = scratchGrew(f.m, kind, tableSlots(n) * scratch_slot[k] + @as(u64, n) * scratch_each[k]);
     if (grew != 0) f.heldNew(grew);
 }
 
@@ -1649,8 +1657,15 @@ test "the table of sizes of the bound of what a walk holds is the sizes of a 64-
     try std.testing.expectEqual(@as(usize, src_bytes), @sizeOf(Src));
     try std.testing.expectEqual(@as(usize, given_bytes), @sizeOf(Given));
     try std.testing.expectEqual(@as(usize, tree_bytes), @sizeOf(CellTree));
-    try std.testing.expectEqual(@as(usize, scratch_sizes[@backingInt(Scratch.read_state)]), @sizeOf(ReadGroup));
-    try std.testing.expectEqual(@as(usize, scratch_sizes[@backingInt(Scratch.read_class)]), @sizeOf(ReadClass));
+    try std.testing.expectEqual(@as(usize, scratch_each[@backingInt(Scratch.read_state)]), @sizeOf(ReadGroup));
+    try std.testing.expectEqual(@as(usize, scratch_each[@backingInt(Scratch.read_class)]), @sizeOf(ReadClass));
+    // A slot of a table is its key, its value and a byte of metadata.
+    try std.testing.expectEqual(@as(usize, scratch_slot[@backingInt(Scratch.uniq)]), @sizeOf(u32) + 1);
+    try std.testing.expectEqual(@as(usize, scratch_slot[@backingInt(Scratch.read)]), @sizeOf(u32) + @sizeOf(u32) + 1);
+    inline for (.{ .{ "groups", 13 }, .{ "paths", 25 }, .{ "parts", 17 } }) |t| {
+        const M = @FieldType(ShareScratch, t[0]);
+        try std.testing.expectEqual(@as(usize, t[1]), @sizeOf(@FieldType(M.KV, "key")) + @sizeOf(@FieldType(M.KV, "value")) + 1);
+    }
     try std.testing.expectEqual(@as(usize, call_sizes[0]), @sizeOf(@FieldType(Frame, "other_memo").KV));
     try std.testing.expectEqual(@as(usize, call_sizes[1]), @sizeOf(@FieldType(ApartIndex, "by_re").KV));
     try std.testing.expectEqual(@as(usize, call_sizes[2]), @sizeOf(ApartIndex.KeptLink));
@@ -2087,14 +2102,14 @@ pub const ShareScratch = struct {
     /// The bytes that the lists and tables hold, at the sizes of a 64-bit
     /// release build, written out (`heldScratch`): an atom 48, a mark of
     /// a group's entries 32, each other element of a list 4; a slot of the
-    /// groups' table 13, of `paths` 25, of `parts` 17, each at 2.5 slots
-    /// an entry, the most a table holds (it is at most 80 % full).
+    /// groups' table 13, of `paths` 25, of `parts` 17, at the slots of a
+    /// table made for its entries (`tableSlots`).
     fn bytes(s: *const ShareScratch) u64 {
         var n: u64 = 48 * @as(u64, s.atoms.items.len) + 32 * @as(u64, s.part_set.items.len);
         inline for (.{ "last", "size", "mind", "table", "run_of", "group_of", "prev", "part_via", "part_n", "rest_last", "rest_n", "rest_prev" }) |name| {
             n += 4 * @as(u64, @field(s, name).items.len);
         }
-        n += (13 * @as(u64, s.groups.count()) + 25 * @as(u64, s.paths.count()) + 17 * @as(u64, s.parts.count())) * 5 / 2;
+        n += 13 * tableSlots(s.groups.count()) + 25 * tableSlots(s.paths.count()) + 17 * tableSlots(s.parts.count());
         return n;
     }
 
@@ -2689,7 +2704,7 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     // larger run is read by a table: each atom is a lookup in a hash table.
     // Past the budget the run is kept as it is (kernel §8, *Work past the
     // budget is not done*): a run with repeats names the same cells.
-    if (f.chargeStop(run.len + if (run.len > 16) run.len * Loc.lookup_units else 0)) return;
+    if (f.chargeStop(run.len + if (run.len > 16) run.len * Loc.lookupUnitsIn(run.len) else 0)) return;
     list.shrinkRetainingCapacity(from + try f.uniqueIn(run, run.len > 16));
 }
 
@@ -2841,7 +2856,7 @@ fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const 
         } else {
             // Past the budget the run is kept as it is (kernel §8, *Work past
             // the budget is not done*).
-            const stop = seg.len >= 2 and f.chargeStop(seg.len + seg.len * Loc.lookup_units);
+            const stop = seg.len >= 2 and f.chargeStop(seg.len + seg.len * Loc.lookupUnitsIn(seg.len));
             if (drop0 and !stop) {
                 // The atoms of root 0 that the settled run's `outside_atom`
                 // covers, where the whole run's `uniqueTail` drops them.
@@ -3172,7 +3187,7 @@ fn fewIn(f: *Frame, run: []Atom) Error!usize {
     const m = f.m;
     // Each atom is a lookup in a hash table (kernel §8). Past the budget
     // every reading stays (kernel §8, *Work past the budget is not done*).
-    if (f.chargeStop(run.len * Loc.lookup_units)) return run.len;
+    if (f.chargeStop(run.len * Loc.lookupUnitsIn(run.len))) return run.len;
     // The tables and lists of the module that this run fills, which the
     // walk counts (`heldScratch`): the groups by the place of their first
     // reading (`RunSlots`), the group of each reading, the count of each
@@ -3184,6 +3199,10 @@ fn fewIn(f: *Frame, run: []Atom) Error!usize {
     const probe = try runTable(m.gpa, groups, run, .read, run.len);
     m.read_states.clearRetainingCapacity();
     m.read_n.clearRetainingCapacity();
+    // Lists far larger than the run are let go, as its table is (`runTable`).
+    inline for (.{ &m.read_gi, &m.read_ci, &m.read_keep, &m.read_n }) |l| {
+        if (l.capacity > 64 * @max(run.len, 64)) l.clearAndFree(m.gpa);
+    }
     try m.read_gi.resize(m.gpa, run.len);
     const gi = m.read_gi.items;
     var multi = false;
@@ -4666,7 +4685,9 @@ fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
     for (run) |*a| {
         if (a.root == 0) continue;
         if (!have or a.ctx != had) {
-            if (f.chargeStop(Loc.lookup_units)) return;
+            // A meeting is a lookup in the frame's table of meetings
+            // (`both_memo`), and their climbs (`meetArms`).
+            if (f.chargeStop(Loc.lookupUnitsIn(f.both_memo.count()))) return;
             have = true;
             had = a.ctx;
             got = try f.meet(a.ctx, ctx);
@@ -4908,7 +4929,7 @@ fn makeIndex(f: *Frame) Error!void {
     // Each key is a lookup that adds it to the table and a step of the test
     // of their order; keys that came out of order are sorted.
     const nk = ix.keys.items.len;
-    _ = f.charge(nk * (Loc.lookup_units + 1) + if (sorted_keys) 0 else nk * std.math.log2_int_ceil(usize, nk + 1));
+    _ = f.charge(nk * (Loc.lookupUnitsIn(nk) + 1) + if (sorted_keys) 0 else nk * std.math.log2_int_ceil(usize, nk + 1));
     if (safety) for (ix.sorted.items[1..], ix.sorted.items[0 .. ix.sorted.items.len - 1]) |y, x| std.debug.assert(!keyLess({}, y, x));
     ix.on = true;
 }
@@ -12173,8 +12194,9 @@ fn tagPaths(f: *Frame, start: usize, ranges: []const [2]usize, ctxs: []const u32
     f.heldScratch(.tag, total);
     const count = &f.m.tag_count;
     const probe = try runTable(f.m.gpa, count, all, .atom, total);
+    const units = Loc.lookupUnitsIn(total);
     for (ranges) |rg| for (all[rg[0]..rg[1]], rg[0]..) |a, i| {
-        _ = f.charge(Loc.lookup_units);
+        _ = f.charge(units);
         const got = count.getOrPutAssumeCapacityAdapted(a, probe);
         if (got.found_existing) got.value_ptr.* += 1 else {
             got.key_ptr.* = @intCast(i);
@@ -12182,7 +12204,7 @@ fn tagPaths(f: *Frame, start: usize, ranges: []const [2]usize, ctxs: []const u32
         }
     };
     for (ranges, ctxs) |rg, ctx| for (all[rg[0]..rg[1]]) |a| {
-        _ = f.charge(Loc.lookup_units);
+        _ = f.charge(units);
         const got = count.getPtrAdapted(a, probe).?;
         if (got.* == 0) continue;
         var t = a;
@@ -15013,14 +15035,15 @@ fn cellAtoms(f: *Frame, o: u32, since: u32) Error![]Atom {
         }
     }
     const xs = f.atoms.items[start..];
-    _ = f.charge(xs.len);
+    _ = f.charge(xs.len + xs.len * (Loc.lookupUnitsIn(xs.len) - Loc.lookup_units));
     // The leaves of a version that many runs made name each cell many
     // times: 60 writers of one cell give 4 600 atoms at a time, 75 of them
     // different. The repeats go first, in one pass (a table of its own, as
     // `uniqueTail` has one), and the sort is of the atoms that stay.
     // Before, the sort of all of them was three quarters of the time of
-    // such a walk (#2711). The result is the same list. The lookups are
-    // not counted: each atom is the one unit above, as before.
+    // such a walk (#2711). The result is the same list. Each atom is the
+    // one unit above, as before, and a lookup in a table too large for a
+    // core's caches its cost beyond that (`Loc.lookupUnitsIn`).
     // The table holds the places in `xs` of the atoms that stay
     // (`RunSlots`), and the walk counts it (`heldScratch`).
     f.heldScratch(.cell, xs.len);
