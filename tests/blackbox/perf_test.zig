@@ -1878,6 +1878,36 @@ test "the v3 ownership check of chained wide joins reaches its limit in bounded 
     });
 }
 
+// #3040: the same shape 140 wide. Each inner join of `j1` is a run of
+// about 920 000 atoms, 47 of its arms the run of `j0` met with their arm,
+// made unique and thinned in two tables keyed by the 48-byte atoms (111 MB
+// each) and 108 bytes of state for each name, none of it counted toward the
+// bytes the walk holds, and each lookup hashed by Wyhash. The tables hold the
+// places of the atoms now, a state is made only for a name of two readings
+// or more, and they count (ownership-v3-kernel.md §8, *The tables of a run
+// hold its places, and the walk counts them*). Calibration (ReleaseFast, the
+// `ownership3_module` event, the peak memory of the process, a quiet
+// machine): before, 985 ms and 789 MB, a limit of the walk's bytes; after,
+// 437 ms and 406 MB, the same limit. The bounds are 850 ms and 560 MB.
+test "the v3 ownership check of chained joins 140 wide reaches its limit in bounded time and memory" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("J.beni", try chainedWideJoins(s.arena(), 140));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "J.beni" };
+    try s.finish("v3 on two chained joins 140 wide", try s.eventBound(&args, "J.beni", "ownership3_module", 850));
+    const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+    try Perf.expectClean(run.result);
+    const bound_kb = 560 * 1024;
+    const kb = run.result.max_rss_kb orelse {
+        try s.finish("the memory of v3 on two chained joins 140 wide", .{ .green = true, .detail = "no peak memory on this platform" });
+        return;
+    };
+    try s.finish("the memory of v3 on two chained joins 140 wide", .{
+        .green = kb <= bound_kb,
+        .detail = try std.fmt.allocPrint(s.arena(), "{d} MB at its peak, bound {d} MB", .{ kb / 1024, bound_kb / 1024 }),
+    });
+}
+
 /// `f` binds 60 lists, then `j0`, a `case` `width` wide nested two deep
 /// whose leaves are the lists, then `j1`, the same with every third leaf
 /// `j0`, and pushes onto `j1`.
