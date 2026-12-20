@@ -20780,6 +20780,24 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
             try f.flow(capv, &inner);
             if (ran) try f.playRunEnd(&play, site.inst);
         }
+        // The functions held below each capture, each flowed where it runs
+        // them, at its `run` moment of the held location, as a call of the
+        // code flows them (`applyAt`): what the code hands them is handed
+        // within its plays, not after them (kernel §6 rule 2, *A function
+        // held below a capture of a code handed on*, amended 2026-12-20;
+        // #3033). `flowCaptures` flows them again nowhere.
+        for (0..code.ncaps) |k| {
+            const j: u32 = @intCast(code.own_params + k);
+            if (j >= lc.arity) break;
+            for (lc.off[j]..lc.off[j + 1]) |i| if (lc.heldAt(i)) |hf| {
+                var inner = try f.innerUse(code, j, hf, use);
+                inner.held = @intCast(i);
+                const hv = try f.heldVal(try f.capVal(code, k), lc.layouts[j], @intCast(i - lc.off[j]));
+                const ran = try f.playRunBegin(&play, lc, code, args, site.inst, &bsite, @intCast(i), hv);
+                try f.flowHeldIn(hv, &inner);
+                if (ran) try f.playRunEnd(&play, site.inst);
+            };
+        }
         flowed = true;
         try f.playParks(&play, lc, code, args, site.inst, site.callee, pothers.items, &bsite, true);
         if (play.after.items.len != 0) {
@@ -21682,7 +21700,8 @@ fn flowCaptures(f: *Frame, code: Code, use: *const Use, flowed: bool) Error!void
             var inner = try f.innerUse(code, @intCast(j), hf, use);
             inner.held = @intCast(i);
             const hv = try f.heldVal(try f.capVal(code, k), lc.layouts[j], @intCast(i - lc.off[j]));
-            try f.flowHeldIn(hv, &inner);
+            // Flowed within its holder's plays (`captureCells`; #3033).
+            if (!flowed) try f.flowHeldIn(hv, &inner);
             // The code lets their answer escape. A lost code (`top`) hands
             // them nothing of the frame's that did not escape with its
             // captures (`captureEscapes`), so only a holder that knows the
