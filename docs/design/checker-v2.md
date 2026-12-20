@@ -3707,6 +3707,16 @@ means the flex the variable **resolves** to: `attach` takes the root through ali
 `equatable` row's reopen test. The row is then readied by the bind of that flex, which is the only
 bind there is: `Unify` goes through an alias to its expansion.
 
+*Same day, two readers more.* An importer of a signature that names such an alias gets the
+scheme as `<error>` (`Publish.clean`), so a call of it is a call of an `err` callee, and
+`Solve.call` returned without touching the call's result: `(Models.mk 3).0`, `"${…}"` and
+`.foo 1` on it were reported as ambiguous in the importer, a second message for the one the
+declaring module gave (`pub mk : Int → Nope` did the same before this change). `Solve.call` now
+poisons the result and the arguments that are still free variables (`poisonFree`), as its
+arity and not-a-function branches do. And `Decide.interpolatable` wrote the hold on a rigid to
+`find(v)`, which for an alias over a rigid is the alias's node: the rigid was replaced by a copy
+and the next unification with the real one was a `rigid_mismatch`. It writes to the resolved root.
+
 **The check** (`Module.assertErrorsReported`, Debug only, as I7's panic is): a module that reported
 no error, and whose dependencies — transitively — reported none (`Driver.tainted`, `Input.
 dependency_errors`: an earlier phase's error, a poisoned graph node, or a checker error), must end

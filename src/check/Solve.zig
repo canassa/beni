@@ -321,6 +321,14 @@ pub fn poison(s: *Solve, v: Var) Error!void {
     }
 }
 
+/// `poison`, for a type that is still a free variable (an alias over one
+/// included): a type already known is left as it is.
+pub fn poisonFree(s: *Solve, v: Var) Error!void {
+    const st = s.store();
+    const root, const content = st.resolved(v);
+    if (content == .flex) try s.poison(root);
+}
+
 /// An invariant the solver relies on: false is a bug in the checker, never in
 /// the program. A safety build (Debug, ReleaseSafe) stops at it; any other
 /// reports `internal` at `region` and the caller takes its safe path, so a
@@ -842,7 +850,17 @@ fn call(s: *Solve, node: Tree.Node) Error!void {
     }
 
     const callee_func: Walk.Function = Walk.function(st, info.callee) orelse switch (st.resolvedContent(info.callee)) {
-        .err => return,
+        .err => {
+            // An `err` callee (a value whose type did not read, or an
+            // importer's `<error>` scheme) fixes nothing: no parameter meets
+            // the arguments and no result is read from it. A variable only
+            // this call would have fixed, a `.0` or a `${…}` on the result,
+            // would be reported as undetermined, a second message for the
+            // one already given where the `err` was made (§12.2).
+            try s.poisonFree(info.result);
+            for (args) |arg| try s.poisonFree(arg);
+            return;
+        },
         .flex => |flags| blk: {
             // A `number` or an `appendable` is never a function.
             if (flags.kind != .any) break :blk @as(?Walk.Function, null);
