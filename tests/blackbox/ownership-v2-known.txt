@@ -19450,3 +19450,5 @@ tests/corpus/run/CellStoredWrittenBeforePark Main 95:25 #0 :: Main.storeUpdate r
 tests/corpus/run/CellStoredWrittenBeforePark Main 96:20 #0 :: cell seen◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
 tests/corpus/run/CellStoredWrittenBeforePark Main 99:9 #0 :: Ref.set seen◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
 tests/corpus/run/CellStoredWrittenBeforePark Main 155:9 #0 :: Ref.set r◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
+tests/corpus/run/HeldLostAnswerCycleRunOfG Main 28:34 #0 :: Main.h <call> :: absent :: rejected  a demand v2 makes and v1 does not: v2 judges a lambda that writes its parameter where a holder gives it back, and refuses it at a holder it does not follow (§2.11.4)
+tests/corpus/run/HeldLostAnswerCycleRunOfG Main 28:49 #0 :: List.push l :: pending :: accepted  v1 leaves a lambda's write of its parameter pending on its callers; v2 accepts it there and judges it where the lambda goes (§2.11.4)

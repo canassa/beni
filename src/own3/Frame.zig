@@ -1003,6 +1003,9 @@ fresh_roots: Loc.FastMap(FreshKey, u32) = .empty,
 /// function type whose supply it reads: a run of `held_lost_atoms`.
 held_lost: Loc.FastMap(HeldLostKey, struct { start: u32, len: u32, flags: u8 }) = .empty,
 held_lost_atoms: std.ArrayList(Atom) = .empty,
+/// The lost answers in work (`heldLost`), by the key of `held_lost` with no
+/// depth: a stack as deep as the walk's recursion, as `flow_active` is.
+held_lost_active: std.ArrayList(HeldLostKey) = .empty,
 /// The values that are schemas whose decoding runs answer new cells (kernel
 /// §6 rule 14, *A schema value that decodes to new cells*; `freshSchema`).
 fresh_schemas: Loc.FastMap(Val, void) = .empty,
@@ -23650,6 +23653,26 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
     st.held_walk = true;
     st.handed = true;
     st.twice = true;
+    // The walk of what the use hands can come back here: the answer of a
+    // function parameter that the use is handed is read through its own
+    // argument, which is that answer again (`y = g (g [])` run by `o.run`;
+    // #3054). There, past a depth of 32, or past the budget (each entry is
+    // a step, kernel §8), the answer is the lost one of the use: `outside`,
+    // what the function captured and every cell the use hands in sight
+    // (`lostAnswer`), which holds each cell its supplies can name, as at
+    // the other bounded walks of an answer (`handedAnswer`, `answerOfCode`).
+    const mode0: u32 = @as(u32, @intFromBool(st.held_level)) | @as(u32, @intFromBool(st.whole)) << 1 | @as(u32, @intFromBool(st.below)) << 2 | @as(u32, @intFromBool(st.typed)) << 3;
+    const active: HeldLostKey = .{ .k = .{ use.id, use.held, v, 0, mode0 }, .fnc = @intFromPtr(use.fnc) };
+    const again = for (f.held_lost_active.items) |x| {
+        if (std.meta.eql(x, active)) break true;
+    } else false;
+    if (again or depth > 32 or f.charge(1)) {
+        try f.atoms.append(f.gpa, outside_atom);
+        _ = try f.allLeaves(v, &f.atoms);
+        return f.lostAnswer(use, st);
+    }
+    try f.held_lost_active.append(f.gpa, active);
+    defer _ = f.held_lost_active.pop();
     // The lost answer of one use is one set of cells, whatever entry of the
     // answer asks for it: a call whose answer has many entries reads it once
     // (`held_lost`), and each later reading costs its atoms (kernel §8).
