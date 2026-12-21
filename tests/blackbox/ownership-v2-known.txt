@@ -19449,3 +19449,4 @@ tests/corpus/run/CellStoredWrittenBeforePark Main 95:25 #0 :: Main.storeUpdate r
 tests/corpus/run/CellStoredWrittenBeforePark Main 95:25 #0 :: Main.storeUpdate ready◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
 tests/corpus/run/CellStoredWrittenBeforePark Main 96:20 #0 :: cell seen◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
 tests/corpus/run/CellStoredWrittenBeforePark Main 99:9 #0 :: Ref.set seen◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
+tests/corpus/run/CellStoredWrittenBeforePark Main 155:9 #0 :: Ref.set r◆ :: absent :: accepted  v1 checks no cell operation; v2 judges the cell operation and its callback (§2.13.7, #1729)
