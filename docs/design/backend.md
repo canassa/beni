@@ -5777,6 +5777,22 @@ day, and it is decided by lowering, not guessed by this pass:
   dropped the temporary. A pinned `Js.get` was also folded back into the sorted keys, so two getters
   ran in the order of the keys and not in the order written. `run/ReleaseKeepsUnreadField`,
   `run/ReleaseKeepsSpilledCall`.
+  *Amended 2026-12-20 (#3049):* **a rewrite that replaces a listed binding lists what it writes.**
+  The judgment "this binding may be impure or suspend" is made once, by lowering, on the BIR
+  right-hand side, and the walk looks through every form (`if` and `case` arms, `let`, records,
+  tuples, lists, interpolation, record update, field and tuple reads, `?`, the callee and
+  arguments of a call, in any depth; a function made is not entered). Every later pass answers
+  from that listing or from its own proof that a value does nothing (`inert`, `pureCall`,
+  `releaseKept`); none re-asks the question of a form. So the rule for a pass that REPLACES a
+  listed statement by new ones is: the new declarations that carry its value are listed too.
+  `Spec.foldAt`'s fold of `const x = c ? A : B; R` into `if (c) { const x = A; R } else { const x2 =
+  B; R' }` wrote two new declarations and listed neither, so when `R` never read `x` the scalar
+  replacement of each arm took its calls into unlisted temporaries and `Opt` dropped them:
+  `y1 = if c then { a = Ref.set r v, b = 0 } else { a = ⊤, b = 1 }` printed `46,47` in a
+  development build and nothing in a release one. Every other site that writes a declaration
+  lists it when its value is not `inert` (`bodyAt`, the argument bindings of an inlined call,
+  and `continuation`'s binding of a fused call's result when the call was listed,
+  `replaceScalars`, `Lower`'s pins and spills). `run/ReleaseKeepsBranchValue`.
 - **`impure` in the table means *may be***: the callee's rung is `impure` or `suspends`, or it is
   `poly` (it would be, used with something that is), or a `sync` class of the declaration's scheme
   reaches it â a `sync` class cannot suspend, so it never makes a call `poly`, but it can still be
@@ -6503,6 +6519,7 @@ The fixtures, by intent:
 | `run/ReleaseKeepsNamedForeign` | unread bindings over an impure `foreign` called directly, inside a pure call's argument, in one branch of an `if`, inside a tuple a pattern takes apart, through an inferred-impure helper, through a callback parameter, and through a `sync` callback parameter | every line in both builds (2026-09-30) |
 | `run/ReleaseKeepsUnreadField` | records whose two fields are written out of sorted order, each a call: `Log.info`, `Debug.log`, an impure `foreign`, a record alias constructor, and in a platform module `Js.call` and getters read by `Js.get`; one field read or none | every line in both builds, the getters in the order written (2026-11-04, #1227) |
 | `run/ReleaseKeepsSpilledCall` | a `Debug.log` under 50 and under 51 calls in a field nothing reads, so that the record or the field value is a spill temporary | every line in both builds (2026-11-04, #1842) |
+| `run/ReleaseKeepsBranchValue` | an unread or once-read binding of an `if` or `case` whose arms build a record, a tuple or a list holding a `Ref.set` or a `Debug.log`, at depth one to three, the write read back by the function | every line in both builds (2026-12-20, #3049) |
 | `emit/release/ReleaseDropsPureBinding` | unread bindings over arithmetic and over pure calls, beside one over `Task.spawn` | golden: the pure two are gone, the impure one's `const` stays (2026-09-30) |
 | `run/ReleaseNameCollision` | locals whose source names are JavaScript reserved words (`new`, `class`, `let`, `eval`); more than 54 locals in one declaration, so the alphabet spills to two characters; two sibling `case` branches binding the same source name; a Â§8 loop label beside a binding of the same source name; a declaration that mentions enough globals to push its locals past the ones they may not take | the answers; a collision is a `SyntaxError` at load or a silently wrong value |
 | `run/ReleaseAsiTraps` | expressions whose printed form starts with `(`, `[`, `` ` ``, `+`, `-` and `/`, in statement position and after a `return`; `a - -1` and `a + +b` in one expression | the values; pins that the printer never needs ASI and never merges two operators |

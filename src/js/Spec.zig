@@ -5543,6 +5543,16 @@ const Spec = struct {
                         const r2 = try copy.stmt(r, 0);
                         const then_decl = try m.addNode(s.gpa, ir.tag(stmt), ir.pos(stmt), x.int(), c.consequent.int());
                         const else_decl = try m.addNode(s.gpa, ir.tag(stmt), ir.pos(stmt), x2.int(), c.alternate.int());
+                        // The two declarations stand where `stmt` stood and
+                        // go on being what lowering listed it as: a
+                        // binding kept for what its value may do is two
+                        // bindings kept (`backend.md` §9 item 1, amended
+                        // 2026-12-20). Unlisted, each branch's object lost
+                        // its calls when nothing read it.
+                        if (m.tables) |t| if (std.mem.indexOfScalar(Index, t.keep.items, stmt) != null) {
+                            try t.keep.append(s.arena, then_decl);
+                            try t.keep.append(s.arena, else_decl);
+                        };
                         const then_start = try m.append(s.gpa, &.{ then_decl.int(), r.int() });
                         const else_start = try m.append(s.gpa, &.{ else_decl.int(), r2.int() });
                         const branches = try m.append(s.gpa, &.{ then_start, then_start + 2, else_start, else_start + 2 });
@@ -9714,6 +9724,9 @@ const Spec = struct {
         /// other is made (*Each copy of the rest*).
         bounded: bool = false,
         over: ?*bool = null,
+        /// The binding the copy replaces was listed by lowering: what binds
+        /// the value in its place is too (`continuation`).
+        kept: bool = false,
     };
 
     fn fuseAt(s: *Spec, g: u32, sites: []const CallSite, assigned: []const bool) Allocator.Error!bool {
@@ -9782,7 +9795,7 @@ const Spec = struct {
             for (list[fit.at..]) |r| old_size += try s.stmtSize(cm, mi, r);
             const args = try s.arena.dupe(Index, cm.ir.extraSlice(cm.ir.subRange(@fromBackingInt(@intCast(cm.ir.data(fit.site.call).rhs))), Index));
             var over = false;
-            const cont: Cont = .{ .x = fit.x, .rest = fit.rest, .top = fit.site.top, .call = fit.site.call, .inspected = inspected, .args = args, .assigned = assigned, .bounded = fit.bounded, .over = &over };
+            const cont: Cont = .{ .x = fit.x, .rest = fit.rest, .top = fit.site.top, .call = fit.site.call, .inspected = inspected, .args = args, .assigned = assigned, .bounded = fit.bounded, .over = &over, .kept = if (cm.tables) |t| std.mem.indexOfScalar(Index, t.keep.items, fit.place.stmt) != null else false };
             var c: Copy = .{
                 .s = s,
                 .src = fm,
@@ -10110,7 +10123,9 @@ const Spec = struct {
         }
         // Bound once, and the rest reads the binding.
         const x2 = try s.freshLocal(m);
-        try out.append(s.arena, (try m.addNode(s.gpa, .const_decl, ir.pos(p), x2.int(), p.int())).int());
+        const bound = try m.addNode(s.gpa, .const_decl, ir.pos(p), x2.int(), p.int());
+        try out.append(s.arena, bound.int());
+        if (cont.kept and !inert(ir, p)) if (m.tables) |t| try t.keep.append(s.arena, bound);
         k.subst[cont.x.int()] = (try m.addNode(s.gpa, .ident, Node.no_pos, x2.int(), 0)).toOptional();
         for (cont.rest) |r| try k.stmtsInto(r, out, 0);
     }
