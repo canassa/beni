@@ -1,0 +1,50 @@
+-- A join of a writer and a constructor's value, made by a cast: `Pun.conv w`
+-- answers the writer as it is at `Box`'s place, as an identity's argument
+-- (`myId (if …)`), so the join is at a constructor's place and holds a
+-- function that met no use. It goes into a list, is cast back and run on a
+-- list read after, so the write is refused (ownership-v3-kernel.md §6 rule 2,
+-- *No function reaches a value unmet*, added 2026-12-21; #3052). Head wrote
+-- the list in place; an intermediate fix that asked only a join at a
+-- function's place panicked the safe build here.
+import List
+import Node exposing (Program)
+import Pun
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+myId : a → a
+myId x = x
+
+
+type Box
+    = Box (List Int)
+
+
+apply1 : List Box, List Int → List Int
+apply1 bs y =
+    case bs of
+        [ b, …_ ] →
+            g : List Int → List Int
+            g = Pun.conv b
+            g y
+
+        [] →
+            y
+
+
+go : Int → String
+go n =
+    c = n > 0
+    w = λq → List.push q 191
+    l = [ myId (if c then Pun.conv w else Box [ 1 ]) ]
+    y0 = [ 1, 2 ]
+    z = apply1 l y0
+    ints y0 ++ "/" ++ ints z
+
+
+main : Program
+main = Node.printLines [ go 1 ]

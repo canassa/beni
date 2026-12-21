@@ -102,9 +102,14 @@ const Tag = enum(u8) { none, outside, ref, built, join, closure, fnref, unknown,
 /// meets `top` where it reaches a value position (`mention`; kernel §6 rule
 /// 2, *No function reaches a value unmet*, #3052).
 /// `topped`: the value met the `top` use (`flow`); read only by the safe
-/// builds' check of that rule (`checkMet`). The two flags sit in the
-/// node's padding: a node is 20 bytes with them as without.
-const Node = struct { tag: Tag, met: bool = false, topped: bool = false, place: PlaceId = @fromBackingInt(0), a: u32 = 0, b: u32 = 0, pos: u32 = none };
+/// builds' check of that rule (`checkMet`).
+/// `fn_like` of a `join`: `fnLike`'s answer, kept once it is found: a
+/// join's arms do not change, so a DAG of joins is read once (kernel §8).
+/// The three sit in the node's padding: a node is 20 bytes with them as
+/// without.
+const Node = struct { tag: Tag, met: bool = false, topped: bool = false, fn_like: FnLike = .unknown, place: PlaceId = @fromBackingInt(0), a: u32 = 0, b: u32 = 0, pos: u32 = none };
+
+const FnLike = enum(u8) { unknown, no, yes };
 
 comptime {
     std.debug.assert(@sizeOf(Node) == 20);
@@ -8090,6 +8095,10 @@ fn mention(f: *Frame, v: Val, inst: u32) Error!void {
         .closure, .fnref => {},
         .ref => if (!f.isFnRoot(f.ownFnRoot(v))) return,
         .join => {
+            // Whatever its place: a cast (`Js.to (Js.from w)`, a walked
+            // body that answers its parameter as it is) puts a function at
+            // a constructor's or a record's place. `fnLike` reads each join
+            // once (`Node.fn_like`).
             if (!n.met and f.fnLike(v, 0)) try f.flowTop(v, inst);
             if (std.debug.runtime_safety) try f.checkMet(v, inst, 0);
             return;
@@ -19356,18 +19365,32 @@ fn isRootOf(f: *Frame, v: Val, root: u32, depth: u32) bool {
 
 /// Whether `v` can be a function the walk knows: a closure, a top-level
 /// function, the frame's own function parameter or capture, or a join with
-/// one of them. Past the depth, it can (the pessimistic side).
+/// one of them. Past a depth of 64, it can (the pessimistic side). Each
+/// join is read once (`Node.fn_like`), so the depth bounds the recursion
+/// and not the work: a chain of joins of records a dozen deep, where a
+/// depth of 8 answered "it can", sent every arm of the chain to `top`, one
+/// `flow` for each path to it (cr57's w12 probes).
 fn fnLike(f: *Frame, v: Val, depth: u32) bool {
     if (v == v_none or v == v_unbound) return false;
-    if (depth > 8) return true;
+    if (depth > 64) return true;
     const n = f.nodes.items[v];
     return switch (n.tag) {
         .closure, .fnref => true,
         .ref => f.isFnRoot(f.ownFnRoot(v)),
-        // Each arm read is work (kernel §8); past the budget, it can.
-        .join => if (f.charge(n.b)) true else for (0..n.b) |ki| {
-            if (f.fnLike(f.lists.items[n.a + 2 * ki], depth + 1)) break true;
-        } else false,
+        // Each arm read is work (kernel §8); past the budget, it can. The
+        // answer is kept on the join (`Node.fn_like`): a join that many
+        // joins hold is read once, not once for each path to it.
+        .join => switch (n.fn_like) {
+            .yes => true,
+            .no => false,
+            .unknown => blk: {
+                const got = if (f.charge(n.b)) true else for (0..n.b) |ki| {
+                    if (f.fnLike(f.lists.items[n.a + 2 * ki], depth + 1)) break true;
+                } else false;
+                f.nodes.items[v].fn_like = if (got) .yes else .no;
+                break :blk got;
+            },
+        },
         // No function the walk knows: one in a value met the `top` use where
         // it went in (`mention`).
         .none, .outside, .built, .unknown => false,
@@ -23666,7 +23689,8 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
     const again = for (f.held_lost_active.items) |x| {
         if (std.meta.eql(x, active)) break true;
     } else false;
-    if (again or depth > 32 or f.charge(1)) {
+    const over = f.charge(1);
+    if (again or depth > 32 or over) {
         try f.atoms.append(f.gpa, outside_atom);
         _ = try f.allLeaves(v, &f.atoms);
         return f.lostAnswer(use, st);

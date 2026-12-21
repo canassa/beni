@@ -1,0 +1,2 @@
+# A join of a writer and a constructor's value, made by a cast at the constructor's place, goes into a list, is cast back and run on a list read after: the writer meets `top` where the join reaches the list, so the write is refused (ownership-v3-kernel.md §6 rule 2, *No function reaches a value unmet*, added 2026-12-21; #3052).
+43:11 list_still_used value

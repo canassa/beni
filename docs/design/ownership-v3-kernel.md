@@ -1491,8 +1491,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      identity's argument (`.fn_arg`, which `caseOf` passes on to its arms), the closures a call makes
      for a contract that answers two lambdas (`madeOf`), the arms of a callee's contract (`applyArms`),
      a join rebuilt by a projection, and the contents of a cell joined after a `case`. Such a join
-     meets `top` at `mention`, each of its arms that can be a function (`fnLike`); a join of no function
-     costs the one test. A join that a reading rebuilds with the same functions in its arms
+     meets `top` at `mention`, each of its arms that can be a function (`fnLike`), whatever its place: a
+     cast puts a function at a constructor's or a record's place (a walked body that answers its
+     parameter as it is, `Js.to (Js.from w)`). `fnLike` keeps its answer on the join (`Node.fn_like`), so
+     a DAG of joins is read once for each join, not once for each path to it (§8). A join that a reading rebuilds with the same functions in its arms
      (`cellsNow`) keeps the fact;
    - *a value of no claim* holds what the rule that made it judged: unknown code's arguments, read as
      values; an entry's fields (§6.14) and markup's handlers (§6.12), each at its own rule; an
