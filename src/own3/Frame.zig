@@ -19365,14 +19365,16 @@ fn isRootOf(f: *Frame, v: Val, root: u32, depth: u32) bool {
 
 /// Whether `v` can be a function the walk knows: a closure, a top-level
 /// function, the frame's own function parameter or capture, or a join with
-/// one of them. Past a depth of 64, it can (the pessimistic side). Each
-/// join is read once (`Node.fn_like`), so the depth bounds the recursion
-/// and not the work: a chain of joins of records a dozen deep, where a
-/// depth of 8 answered "it can", sent every arm of the chain to `top`, one
-/// `flow` for each path to it (cr57's w12 probes).
+/// one of them. Each join is read once (`Node.fn_like`) and each arm read
+/// is work (kernel §8), so the walk is bounded by the budget, not by a
+/// depth: a depth bound that answered "it can" sent a chain of joins of
+/// records to `top`, one `flow` for each path to each arm, which reached
+/// the budget (cr57's w12 probes at a depth of 8; a chain of 100 `case`
+/// reads of a tree at 64). Past a depth of 4 096, the stack's guard, it
+/// can (the pessimistic side).
 fn fnLike(f: *Frame, v: Val, depth: u32) bool {
     if (v == v_none or v == v_unbound) return false;
-    if (depth > 64) return true;
+    if (depth > 4096) return true;
     const n = f.nodes.items[v];
     return switch (n.tag) {
         .closure, .fnref => true,
