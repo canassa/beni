@@ -54,24 +54,53 @@ spawnYield ⊤ =
     s
 
 
+-- A fiber waits, by yields, until a flag cell holds 1.
+waitYield : Ref Int → ⊤
+waitYield flag =
+    if Ref.get flag == 1 then
+        ⊤
+    else
+        Task.yieldNow ⊤
+        waitYield flag
+
+
+-- A fiber waits, by sleeps, until a flag cell holds 1.
+waitSleep : Ref Int → ⊤
+waitSleep flag =
+    if Ref.get flag == 1 then
+        ⊤
+    else
+        Io.sleep 1
+        waitSleep flag
+
+
 -- A helper over its parameter's cell, spawned: `Ref.update`, a record
--- update, a sleep; a reader fiber reads during the sleep.
-storeUpdate : Ref Rec → ⊤
-storeUpdate c =
+-- update, a sleep; a reader fiber reads during the sleep. The order is the
+-- program's, not the clock's: the reader reads once the store is made
+-- (`ready`), and the helper writes the cell again only after the reader
+-- read it (`seen`).
+storeUpdate : Ref Rec, Ref Int, Ref Int → ⊤
+storeUpdate c ready seen =
     q = { xs = [ 1 ], n = 1 }
     Ref.update c λ_ → q
+    Ref.set ready 1
     q2 = { q | n = 2 }
     Io.sleep 20
+    waitSleep seen
     Ref.set c q2
 
 
 helperSleep : ⊤ → String
 helperSleep ⊤ =
     r = Ref.make { xs = [ 0 ], n = 0 }
-    f = Task.spawn λ⊤ → storeUpdate r
+    ready = Ref.make 0
+    seen = Ref.make 0
+    f = Task.spawn λ⊤ → storeUpdate r ready seen
     g = Task.spawn λ⊤ →
-        Io.sleep 1
-        String.fromInt (Ref.get r).n
+        waitYield ready
+        n = (Ref.get r).n
+        Ref.set seen 1
+        String.fromInt n
     Task.join f
     Task.join g
 
