@@ -1,0 +1,12 @@
+-- The same alias over an inferred variable, interpolated: the
+-- `interpolatable` row rides on the variable behind the alias, and what is
+-- reported is AMBIGUOUS INTERPOLATION (it used to panic).
+type alias Id a =
+    a
+
+
+pub idf : Id a → Id a
+idf x = x
+
+
+pub n y = "${idf y}"

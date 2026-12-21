@@ -38,7 +38,7 @@ pub fn begin(s: *Solve, id: Id) Error!void {
     const st = s.store();
     const row = s.obligations.row(id);
     for (row.vars[0..row.deciding()]) |v| {
-        if (st.content(st.find(v)) != .flex) {
+        if (st.resolvedContent(v) != .flex) {
             s.obligations.rowPtr(id).state = .done;
             return decide(s, id, false);
         }
@@ -55,8 +55,12 @@ fn attach(s: *Solve, id: Id) Error!void {
     const gpa = s.cx.gpa;
     const row = s.obligations.row(id);
     for (row.vars[0..row.deciding()], 0..) |v, slot| {
-        const root = st.find(v);
-        var flags = st.content(root).flex;
+        // The flex the variable resolves to: an alias whose expansion is a
+        // flex (`type alias Id a = a`, read at an inferred argument) is not a
+        // flex itself, and the row rides on the expansion, which is what a
+        // bind readies (§7.1). Every caller has seen that it is a flex.
+        const root, const content = st.resolved(v);
+        var flags = content.flex;
         // Copied and changed in one field.
         flags.obls = try s.obligations.with(gpa, flags.obls, id, slot == row.owner());
         st.setContent(root, .{ .flex = flags });
@@ -77,7 +81,7 @@ fn attach(s: *Solve, id: Id) Error!void {
 /// Lower `row`'s dependants to its owner's rank, and return that rank.
 fn lowerDependants(s: *Solve, row: Row) Error!u32 {
     const st = s.store();
-    const rank = st.rank(st.find(row.vars[row.owner()]));
+    const rank = st.rank(st.resolved(row.vars[row.owner()])[0]);
     if (rank == TypeStore.generalized) return rank;
     for (row.dependants()) |slot| try Walk.lowerTo(st, &s.stacks, s.cx.gpa, row.vars[slot], rank);
     // Check the new/changed edges here, once, rather than rescanning the
@@ -225,7 +229,9 @@ fn interpolatable(s: *Solve, id: Id, row: Row) Error!void {
         // step 6 finds the rigid escaped, reports THAT and poisons it, which
         // settles the row in silence (one mistake, one message).
         .rigid => |flags| if (flags.kind != .number) {
-            const root = st.find(row.vars[0]);
+            // The rigid itself, not an alias over it: the hold is written to the
+            // variable the rest of the program meets the rigid at.
+            const root, _ = st.resolved(row.vars[0]);
             if (st.rank(root) == TypeStore.generalized) return s.report.ambiguousInterpolation(row.region);
             var held = flags;
             held.obls = try s.obligations.with(s.cx.gpa, flags.obls, id, true);
@@ -249,7 +255,7 @@ fn interpolatable(s: *Solve, id: Id, row: Row) Error!void {
 fn equatable(s: *Solve, id: Id, row: Row) Error!void {
     if (s.obligations.row(row.origin).reported) return;
     const st = s.store();
-    if (st.content(st.find(row.vars[0])) == .flex) return reopen(s, id);
+    if (st.resolvedContent(row.vars[0]) == .flex) return reopen(s, id);
     s.marker.fixpoint_rank = if (s.frame().kind == .fixpoint) s.frame().rank else 0;
     const reason: Report.EquatableReason = switch (try s.marker.equatable(row.vars[0], row.region, row.origin)) {
         .yes => return,

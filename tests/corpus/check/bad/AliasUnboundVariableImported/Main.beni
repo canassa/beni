@@ -1,0 +1,15 @@
+-- check/bad: the importer of a signature that mentions an alias over an
+-- unbound variable (`Models.mk : Int → M`). The scheme publishes as
+-- `<error>`, whose message is `Models`'s; a call of it is an `err` callee, so
+-- `.0`, `${…}` and a method call on its result say nothing more (checker-v2.md
+-- §12.2, amended 2026-12-20). Expected: the one UNBOUND TYPE VARIABLE.
+import Models
+
+
+pub f = (Models.mk 3).0
+
+
+pub g = "${Models.mk 3}"
+
+
+pub h = (Models.mk 3).foo 1

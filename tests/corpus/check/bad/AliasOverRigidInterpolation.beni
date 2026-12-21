@@ -1,0 +1,12 @@
+-- `x : Id a` is an alias over the rigid `a`. Interpolating it holds the row
+-- on the rigid, and the hold was written over the ALIAS's node, a second
+-- rigid that is not `a`: the `if` then reported a RIGID MISMATCH between `y`
+-- and `x`. Expected: the one AMBIGUOUS INTERPOLATION.
+type alias Id a =
+    a
+
+
+pub f : Id a, a → a
+f x y =
+    s = "${x}"
+    if s == "" then y else x

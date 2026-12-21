@@ -1,0 +1,105 @@
+-- run: a `--release` build evaluates a write that sits inside a value an
+-- `if` or a `case` gives, when the binding of that value is read by nothing
+-- or once by a function that ignores it (`language.md` §6, *What an
+-- optimiser may assume*; `backend.md` §9 item 1, amended 2026-12-20).
+--
+-- `Spec.foldAt` folds `const y = c ? A : B; R` into one declaration per
+-- branch. Both were left unlisted, so with `R` not reading `y` the scalar
+-- replacement of each arm took the write into a temporary that `Opt`
+-- dropped, and the release build printed the cell as it was before. Each
+-- function below ends by reading its cell, so a dropped write shows in both
+-- the then and the else arm, in a record, a tuple, a list and a lambda
+-- applied in place, at depth one to three. Both builds print the same.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+size : a → Int
+size _ = 1
+
+
+thenRecord : Ref (List Int) → String
+thenRecord r =
+    y1 = if Ref.get r == [ 0 ] then { a = Ref.set r [ 1 ], b = 0 } else { a = ⊤, b = 1 }
+    ints (Ref.get r)
+
+
+elseRecord : Ref (List Int) → String
+elseRecord r =
+    y1 = if Ref.get r == [ 1 ] then { a = ⊤, b = 1 } else { a = Ref.set r [ 2 ], b = 0 }
+    ints (Ref.get r)
+
+
+caseTuple : Ref (List Int) → String
+caseTuple r =
+    y1 =
+        case List.length (Ref.get r) of
+            1 →
+                ( Ref.set r [ 3 ], 0 )
+
+            _ →
+                ( ⊤, 1 )
+    ints (Ref.get r)
+
+
+nestedList : Ref (List Int) → String
+nestedList r =
+    y1 = [ ( if Ref.get r == [ 0 ] then Ref.set r [ 4 ] else ⊤, 0 ) ]
+    ints (Ref.get r)
+
+
+readOnce : Ref (List Int) → String
+readOnce r =
+    y1 = if Ref.get r == [ 0 ] then { a = Ref.set r [ 5 ], b = 0 } else { a = ⊤, b = 1 }
+    n = size y1
+    ints (Ref.get r) ++ String.fromInt n
+
+
+inLambda : Ref (List Int) → String
+inLambda r =
+    y1 = (λk → { a = if True then Ref.set r [ 6 ] else ⊤, b = k }) 0
+    ints (Ref.get r)
+
+
+deep : Ref (List Int) → String
+deep r =
+    y1 =
+        case List.length (Ref.get r) of
+            1 →
+                if Ref.get r == [ 0 ] then
+                    { a = ( Ref.set r [ 7 ], 0 ), b = 0 }
+                else
+                    { a = ( ⊤, 1 ), b = 1 }
+
+            _ →
+                { a = ( ⊤, 2 ), b = 2 }
+    ints (Ref.get r)
+
+
+logged : Ref (List Int) → String
+logged r =
+    y1 = if Ref.get r == [ 0 ] then { a = Debug.log "logged" 8, b = 0 } else { a = 9, b = 1 }
+    ints (Ref.get r)
+
+
+main : Program
+main =
+    Node.print
+        (String.join
+            [ thenRecord (Ref.make [ 0 ])
+            , elseRecord (Ref.make [ 0 ])
+            , caseTuple (Ref.make [ 0 ])
+            , nestedList (Ref.make [ 0 ])
+            , readOnce (Ref.make [ 0 ])
+            , inLambda (Ref.make [ 0 ])
+            , deep (Ref.make [ 0 ])
+            , logged (Ref.make [ 0 ])
+            ]
+            "\n"
+        )
