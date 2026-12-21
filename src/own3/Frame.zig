@@ -15823,7 +15823,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         // One that only goes into the closure the call answers is held there
         // as it is (`madeCaptured`); `applyAt` sends it to the `top` use
         // where the call makes no such closure (`heldOutTop`).
-        const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c) or (k < c.own_params and c.contract.answers != null and !f.charge(namedCost(c.contract)) and madeCaptured(c.contract, @intCast(k)))) else false;
+        const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c) or (k < c.own_params and c.contract.answers != null and f.fnRoot(c.contract.layouts[k]) and !f.charge(namedCost(c.contract)) and madeCaptured(c.contract, @intCast(k)))) else false;
         try vals.append(f.gpa, try f.eval(a.int(), if (is_fn) .fn_arg else .value, false));
     }
     // A decoding run whose schema is a value, not `S.schema ⊤` written at
@@ -17025,7 +17025,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // A function the walk knows at a parameter of no function type, that no
     // `mention` sent to `top`, meets it here unless the call keeps it as
     // it is (kernel §6 rule 2, *A function that comes back out of its holder*).
-    try f.heldOutTop(code, args, place, inst);
+    try f.heldOutTop(code, args, arg_insts, place, inst);
     // A function that answers its one parameter as it is (`Js.from`, `Js.to`,
     // `identity`): the value keeps its shape through a type that has none.
     // A function value stays the function that it is: nothing consumed it.
@@ -19372,6 +19372,30 @@ fn madeOk(f: *Frame, code: Code, args: []const Val, place: PlaceId) Error!bool {
     return true;
 }
 
+/// Whether a layout's root is a location that a function value can be at: a
+/// function's, a type variable's or a host value's. A list, a record, a cell
+/// or a constructor at the root is no function; a function in one of them
+/// met the `top` use where it went in (`mention`).
+fn fnRoot(f: *Frame, layout: u32) bool {
+    const es = f.m.loc.layoutEntries(layout);
+    if (es.len == 0 or es[0].loc != 0) return false;
+    return switch (es[0].kind) {
+        .closure, .@"var", .@"opaque" => true,
+        .list, .cell, .field => false,
+    };
+}
+
+/// Whether argument `j` of a call of contract `c` can be a function the walk
+/// knows: the parameter's location and the argument's own type can hold one
+/// (`fnRoot`), and the value can be one (`fnLike`).
+fn argMayBeFn(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []const Inst.Index, j: usize) Error!bool {
+    if (c.fns[j] != null or !f.fnRoot(c.layouts[j])) return false;
+    if (j < arg_insts.len) {
+        if (!f.fnRoot(try f.m.loc.layoutOf(try f.m.placeOfInst(arg_insts[j].int())))) return false;
+    }
+    return f.fnLike(args[j], 0);
+}
+
 /// Kernel §6 rule 2, *A function that comes back out of its holder*: each
 /// argument of `code` at a parameter of no function type that can be a
 /// function the walk knows, and that no `mention` sent to the `top` use
@@ -19380,13 +19404,16 @@ fn madeOk(f: *Frame, code: Code, args: []const Val, place: PlaceId) Error!bool {
 /// call's escapes and writes, unless the call keeps it as the function it
 /// is: the closure it answers holds it (`madeOk`), or every answer is that
 /// argument itself, read as one function (`Contract.whole`).
-fn heldOutTop(f: *Frame, code: Code, args: []const Val, place: PlaceId, inst: u32) Error!void {
+fn heldOutTop(f: *Frame, code: Code, args: []const Val, arg_insts: []const Inst.Index, place: PlaceId, inst: u32) Error!void {
     const c = code.contract;
+    const n = @min(c.arity, args.len);
+    const may = try f.gpa.alloc(bool, n);
+    defer f.gpa.free(may);
     var any = false;
-    for (0..@min(c.arity, args.len)) |j| if (c.fns[j] == null and f.fnLike(args[j], 0)) {
-        any = true;
-        break;
-    };
+    for (may, 0..) |*x, j| {
+        x.* = try f.argMayBeFn(c, args, arg_insts, j);
+        any = any or x.*;
+    }
     if (!any) return;
     // The tests below read the contract once for each such argument (kernel
     // §8); past the budget each meets `top` (the pessimistic side).
@@ -19395,9 +19422,9 @@ fn heldOutTop(f: *Frame, code: Code, args: []const Val, place: PlaceId, inst: u3
     const reads_fn = es.len == 1 and es[0].kind == .closure and es[0].loc == 0;
     const made = try f.madeOk(code, args, place);
     const casts = c.casts or try f.argsCast(c, args);
-    for (0..@min(c.arity, args.len)) |jj| {
+    for (0..n) |jj| {
         const j: u32 = @intCast(jj);
-        if (c.fns[j] != null or !f.fnLike(args[j], 0)) continue;
+        if (!may[j]) continue;
         if (j < code.own_params) {
             // Kept for the closure the call answers (`call`): it met no use.
             if (!madeCaptured(c, j)) continue;
@@ -21732,7 +21759,7 @@ fn flowCaptures(f: *Frame, code: Code, use: *const Use, flowed: bool) Error!void
         // keep it or answer it, and its holder here reads that answer as
         // cells, not as the function (kernel §6 rule 2, *A function that
         // comes back out of its holder*): it meets the `top` use.
-        if (lc.fns[j] == null) {
+        if (lc.fns[j] == null and f.fnRoot(lc.layouts[j])) {
             const cv = try f.capVal(code, k);
             if (f.fnLike(cv, 0)) try f.flowTop(cv, use.site.inst);
         }
