@@ -52,9 +52,21 @@ Evidence, head 1fcd8c7078 against the final code (safe builds):
   more refused demands in functions refused already.
 - The 1 347 evidence directories: 21 changed, all JU's own programs; the
   only panics left are #3045's (the type checker, in both builds).
+- The exhaustive generator: 34 560 programs, the same verdicts at head
+  and after (15 852 SAME, 18 708 REFUSED), no TRAP or DIFF.
+- The fix lanes' families (cr51 gen1-3, two, ansgen, rtr, wpr,
+  handed-back, 14 238 programs), 784 `browser/inline` pages, `dicts`
+  and `folds-callbacks`: no TRAP, DIFF or panic. The 46 Worker pages
+  fail in both builds of the sweep, at head too.
+- The safe and the ReleaseFast build give the same verdict on 7 591
+  programs. Paired ReleaseFast timings of 533 scale shapes: the same
+  classes, the v3 time 1.01 of head's. The ledger: the same 1 685
+  demands, 1 653 accepted.
 - The code reviewer found no hole; the scans the fix added were not
-  charged to the budget, and are now. The blind tester found nothing in
-  about 4 800 checks.
+  charged to the budget, and are now. The first charge walked every arm
+  of each argument's join, so two chained joins 140 wide reached the
+  steps limit early; only a location that can hold a function is asked
+  now. The blind tester found nothing in about 4 800 checks.
 
 **What I learned**
 
@@ -65,3 +77,6 @@ Evidence, head 1fcd8c7078 against the final code (safe builds):
   the hole but refuses the dead twin; the precise one keeps the function
   as the value it is, and makes the call that gives it back the place where
   it can be lost.
+- A charge is work too. A test that the budget counts must still be asked
+  only where its answer can matter, or it moves a limit for programs it
+  says nothing about.
