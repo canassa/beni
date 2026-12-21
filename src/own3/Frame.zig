@@ -97,7 +97,18 @@ pub const v_unbound: Val = std.math.maxInt(u32);
 const Tag = enum(u8) { none, outside, ref, built, join, closure, fnref, unknown, later };
 /// `pos` of a `ref`: the match and position every atom of it is read at
 /// (`Atom.pos`), or `none`.
-const Node = struct { tag: Tag, place: PlaceId = @fromBackingInt(0), a: u32 = 0, b: u32 = 0, pos: u32 = none };
+/// `met` of a `join`: each arm met the `top` use where the join was made
+/// (a `case` read as a value, `caseOf`), a positive fact. A join without it
+/// meets `top` where it reaches a value position (`mention`; kernel §6 rule
+/// 2, *No function reaches a value unmet*, #3052).
+/// `topped`: the value met the `top` use (`flow`); read only by the safe
+/// builds' check of that rule (`checkMet`). The two flags sit in the
+/// node's padding: a node is 20 bytes with them as without.
+const Node = struct { tag: Tag, met: bool = false, topped: bool = false, place: PlaceId = @fromBackingInt(0), a: u32 = 0, b: u32 = 0, pos: u32 = none };
+
+comptime {
+    std.debug.assert(@sizeOf(Node) == 20);
+}
 const Kid = struct { step: u32, val: Val };
 /// `via`: the root that the frame made through which this cell was read
 /// (a call's result that holds cells of its arguments), or `none`.
@@ -8059,16 +8070,72 @@ fn makesObject(f: *Frame, inst: u32) Error!bool {
 /// an item of a construction, an argument at a parameter that is no function
 /// parameter, a result, the right side of a pattern. From here on it is in a
 /// location with the default contract, so it flows to the `top` use (research
-/// report 112 §2.3). A `case` is not here: each of its arms is.
+/// report 112 §2.3). A `case` read as a value is not here: each of its arms
+/// is, and its join says so (`Node.met`).
+///
+/// This is the one place where a value reaches a value position, and the
+/// rule is that no function the walk knows reaches one without having met a
+/// use (kernel §6 rule 2, *No function reaches a value unmet*; #3052): a
+/// join that no rule says met `top` in its arms (one made of values read at
+/// a function parameter, as an identity's argument, kept for a closure a
+/// call answers, a contract's arms, a rebuilt join) meets it here, each of
+/// its arms that can be a function (`fnLike`). Safe builds check the rule
+/// of every value that holds others (`checkMet`).
 fn mention(f: *Frame, v: Val, inst: u32) Error!void {
-    switch (f.nodes.items[v].tag) {
+    const n = f.nodes.items[v];
+    switch (n.tag) {
         .closure, .fnref => {},
         .ref => if (!f.isFnRoot(f.ownFnRoot(v))) return,
-        // A function in a value went to `top` where the value was made.
-        .none, .outside, .built, .join, .unknown => return,
+        .join => {
+            if (!n.met and f.fnLike(v, 0)) try f.flowTop(v, inst);
+            if (std.debug.runtime_safety) try f.checkMet(v, inst, 0);
+            return;
+        },
+        // A function in a construction went to `top` where it was made: its
+        // parts are read as values.
+        .built => {
+            if (std.debug.runtime_safety) try f.checkMet(v, inst, 0);
+            return;
+        },
+        // A value of no claim holds functions that the rule that made it
+        // judged: unknown code's arguments, read as values; an entry's
+        // fields (§6.14) and markup's handlers (§6.12), each by its own
+        // rule; an identity's argument read as another type (`applyAt`),
+        // sent to `top` there.
+        .unknown, .none, .outside => return,
         .later => unreachable, // read through `capVal` only
     }
     try f.flowTop(v, inst);
+}
+
+/// Safe builds: kernel §6 rule 2, *No function reaches a value unmet*. Each
+/// closure and each of the frame's own function parameters held by `v` (an
+/// arm of a join or a part of a construction, to a depth of 6 and for the
+/// first 256 values reached) met the `top` use
+/// (`Node.topped`). A value made past the budget is not checked: the
+/// declaration gave up (kernel §8). The check reads nodes only and counts
+/// no work (kernel §9).
+fn checkMet(f: *Frame, v: Val, inst: u32, depth: u32) Error!void {
+    if (!std.debug.runtime_safety) return;
+    if (f.m.steps_over or f.failed) return;
+    var budget: u32 = 256;
+    f.checkMetIn(v, inst, depth, &budget);
+}
+
+fn checkMetIn(f: *Frame, v: Val, inst: u32, depth: u32, budget: *u32) void {
+    if (depth > 6 or v == v_unbound or budget.* == 0) return;
+    budget.* -= 1;
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .closure => if (!n.topped) std.debug.panic("own3: a closure reached a value at {d} and met no use (kernel §6 rule 2, *No function reaches a value unmet*)", .{inst}),
+        .ref => if (!n.topped and f.isFnRoot(f.ownFnRoot(v))) std.debug.panic("own3: the frame's own function reached a value at {d} and met no use (kernel §6 rule 2, *No function reaches a value unmet*)", .{inst}),
+        .join => for (0..n.b) |ki| f.checkMetIn(f.lists.items[n.a + 2 * ki], inst, depth + 1, budget),
+        .built => for (f.kids.items[n.a..][0..n.b]) |k| f.checkMetIn(k.val, inst, depth + 1, budget),
+        // A top-level function captures nothing (`ctorValue`). A value of
+        // no claim holds what the rule that made it judged (`mention`).
+        .none, .outside, .fnref, .unknown => {},
+        .later => unreachable, // read through `capVal` only
+    }
 }
 
 fn flowTop(f: *Frame, v: Val, inst: u32) Error!void {
@@ -10122,7 +10189,17 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
         f.path_met = true;
         try f.path_ctxs.appendSlice(f.gpa, ctxs.items);
     }
-    return f.joinVal(try m.placeOfInst(inst), outs.items, ctxs.items);
+    const v = try f.joinVal(try m.placeOfInst(inst), outs.items, ctxs.items);
+    // Each arm was read as a value (`.value`, or `.bind`, whose arms are
+    // values), so each met `top` in its arm (`mention`): a positive fact of
+    // this join. An arm read at a function parameter, as a callee or as an
+    // identity's argument met no use here (kernel §6 rule 2, *No function
+    // reaches a value unmet*).
+    if ((mode == .value or mode == .bind) and f.nodes.items[v].tag == .join) {
+        f.nodes.items[v].met = true;
+        if (std.debug.runtime_safety) try f.checkMet(v, inst, 0);
+    }
+    return v;
 }
 
 // ---- lambdas and local functions -------------------------------------------------------
@@ -11837,7 +11914,7 @@ fn cellsNowIn(f: *Frame, v: Val) Error!Val {
             if (one) return arms[0];
             const start: u32 = @intCast(f.lists.items.len);
             try f.lists.appendSlice(f.gpa, arms);
-            return f.node(.{ .tag = .join, .place = n.place, .a = start, .b = n.b });
+            return f.node(.{ .tag = .join, .place = n.place, .a = start, .b = n.b, .met = n.met });
         },
         // No part of a tracked root by a path: a function, outside, or a
         // value of no claim, which `unknownOf` made with its handles shared.
@@ -17045,6 +17122,11 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         // type of no location is `outside`: the cells the reading has no
         // location for escape here too (`narrowed`; research report 150).
         if (try f.punned(args[0], if (arg_insts.len != 0) arg_insts[0].int() else none, place)) {
+            // The argument, read at a function parameter (`call`), goes
+            // into a value of no claim: a value position, where a function
+            // meets `top` (kernel §6 rule 2, *No function reaches a value
+            // unmet*).
+            try f.mention(args[0], inst);
             try f.narrowed(args[0], inst, place, if (arg_insts.len != 0) arg_insts[0].int() else none);
             try f.taintCall(inst);
             return f.unknownOf(place, args[0..1]);
@@ -19427,7 +19509,13 @@ fn heldOutTop(f: *Frame, code: Code, args: []const Val, arg_insts: []const Inst.
         if (!may[j]) continue;
         if (j < code.own_params) {
             // Kept for the closure the call answers (`call`): it met no use.
-            if (!madeCaptured(c, j)) continue;
+            // Any other argument here was read as a value, and met `top`
+            // there (`mention`), but an identity's, which the call answers
+            // as it is to the value position that reads it.
+            if (!madeCaptured(c, j)) {
+                if (std.debug.runtime_safety and !f.identityCall(code)) try f.checkMet(args[j], inst, 0);
+                continue;
+            }
             if (made and !over) continue;
         } else if (!over and c.answers == null and c.whole == j and reads_fn and !casts and !namedElsewhere(c, j)) continue;
         try f.flowTop(args[j], inst);
@@ -19514,6 +19602,8 @@ fn refuse(f: *Frame, use: *const Use, cause: Facts.Cause, detail: []const u8) Er
 /// and none for where the location is.
 fn flow(f: *Frame, v: Val, use: *const Use) Error!void {
     if (v == v_none) return;
+    // Read by the safe builds' check alone (`checkMet`).
+    if (use.kind == .top) f.nodes.items[v].topped = true;
     if (f.tick()) return;
     const n = f.nodes.items[v];
     if (n.tag == .join) {

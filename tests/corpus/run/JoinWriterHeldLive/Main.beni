@@ -1,0 +1,116 @@
+-- A join of functions that write their parameter in place goes into a value
+-- whose functions no use has met: the argument of an identity (`myId (if …)`),
+-- the closures of a contract that answers two lambdas (`sel 1 w`), the answer
+-- of `(hold (if …)) ⊤`, the frame's own function parameter held so, a closure
+-- a function answers. The value is a list, a record or a cell's contents; the
+-- writer comes back out and runs on a list read after, so each write is
+-- refused (ownership-v3-kernel.md §6 rule 2, *No function reaches a value
+-- unmet*, added 2026-12-21; #3052). Before, `mention` returned at once for a
+-- join, the writer met no use, and the in-place build printed `1,2,191` for
+-- `1,2`. With the list not read after, each is refused all the same, as a
+-- single closure in the same place is. Its accepted twin, JoinWriterHeld,
+-- hands the same joins to a function parameter.
+import Io
+import List
+import Node exposing (Program)
+import Ref
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+hold : a → (⊤ → a)
+hold x = λ⊤ → x
+
+
+myId : a → a
+myId x = x
+
+
+sel : Int, a → (⊤ → a)
+sel n x = if n > 0 then λ⊤ → x else λ⊤ → x
+
+
+first : List (⊤ → (List Int → List Int)), List Int → List Int
+first ks y =
+    case ks of
+        [ k, …_ ] →
+            (k ⊤) y
+        [] →
+            y
+
+
+firstW : List (List Int → List Int), List Int → List Int
+firstW ks y =
+    case ks of
+        [ k, …_ ] →
+            k y
+        [] →
+            y
+
+
+pack : (List Int → List Int) → List (⊤ → (List Int → List Int))
+pack g = [ sel 1 g ]
+
+
+mkK : (List Int → List Int) → (⊤ → (List Int → List Int))
+mkK g = sel 1 g
+
+
+made : Int → String
+made n =
+    y = [ 1, 2 ]
+    z = first [ sel n λq → List.push q 191 ] y
+    ints y ++ "/" ++ ints z
+
+
+viaId : Int → String
+viaId n =
+    y = [ 1, 2 ]
+    z = firstW [ myId (if n > 0 then λq → List.push q 191 else λq → List.push q 192) ] y
+    ints y ++ "/" ++ ints z
+
+
+whole : Int → String
+whole n =
+    y = [ 1, 2 ]
+    z = firstW [ (hold (if n > 0 then λq → List.push q 191 else λq → List.push q 192)) ⊤ ] y
+    ints y ++ "/" ++ ints z
+
+
+record : Int → String
+record n =
+    r = { k = sel n λq → List.set q 0 191 }
+    y = [ 1, 2 ]
+    z = (r.k ⊤) y
+    ints y ++ "/" ++ ints z
+
+
+cell : Int → String
+cell n =
+    c = Ref.make [ sel n λq → List.push q 191 ]
+    y = [ 1, 2 ]
+    z = first (Ref.get c) y
+    ints y ++ "/" ++ ints z
+
+
+ownParam : Int → String
+ownParam n =
+    y = [ 1, 2 ]
+    z = first (pack λq → List.push q 191) y
+    ints y ++ "/" ++ ints z
+
+
+answered : Int → String
+answered n =
+    y = [ 1, 2 ]
+    z = first [ mkK λq → List.push q 191 ] y
+    ints y ++ "/" ++ ints z
+
+
+main : Program
+main = Io.run λ⊤ →
+    n = List.length [ 1 ]
+    Node.printLines [ made n, viaId n, whole n, record n, cell n, ownParam n, answered n ]
