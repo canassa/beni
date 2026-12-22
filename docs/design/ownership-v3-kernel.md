@@ -3324,11 +3324,19 @@ paths:
   by context too (`readKey`), so a walk that tags no context keeps others; the walks of §9's checks tag
   as the step does. A root that copies the run later (`copyAtoms`) gives each kept reading its own
   `via2`, and a reading of no `via` its `via` too, so the kept readings can then be apart from a `y`
-  that a dropped reading is not apart from (code reader CR36's U1, #2972). That answer is not wrong:
-  every reading of a name is a reading of one cell, and either root of one tells two cells apart
-  (§4.4, *Two readings through a later root*), so a cell one reading is apart from `y` by is not
-  `y`'s. The test of a shared cell asks for one reading that is not apart; fewer readings can only
-  answer it no where all of them are apart, and each such no is true. With the two rules above
+  that a dropped reading is not apart from (code reader CR36's U1, #2972). That answer is not wrong,
+  for two reasons. *Corrected 2026-12-22 (#2973, code reader CR37's U1′): this text said that every
+  reading of a name is a reading of one cell. That is false for the name of a summary location (the
+  elements of a list of lists): two readings of it through two entries of a linear root are two cells
+  (§4.4, *Two readings through a later root*).* (1) A group thinned to a reading with no `via` keeps a
+  reading of the whole name, and a later `copyAtoms` copies the whole run to one path of the later
+  root, so every dropped reading is at that path too, and is apart from each `y` at a path that is not
+  comparable with it. (2) Every other thinned group or class keeps two readings with two different
+  `via`s (or one with no `via`, which becomes the later root), and a `y` matches at most one `via`, so
+  one kept reading stays not apart from it. A root is made once, so a run is never copied through its
+  own first root again. The test of a shared cell asks for one reading that is not apart; fewer
+  readings can only answer it no where all of them are apart, and by (1) and (2) each such no is true
+  (`Frame.fewReadings`, `ReadGroup`, `ReadClass`, `ReadCase`, `copyAtoms`). With the two rules above
   (*A join is walked once*, *The later reads of a write walk each value once*), *the chain of 40 lists
   checks in 8 ms and is accepted, of 160 in 134 ms, and of 40 records in 97 ms (ReleaseFast); before,
   a chain of 40 lists or 20 records passed the budget (`test-perf`). A chain of 80 records or more
