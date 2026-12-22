@@ -59,7 +59,7 @@ const ops = [
   ['RList', 'Result String (List Int)', 'r', 'String', 'List Int', 'if k > 0 then Ok [ k ] else Err "bad"'],
 ];
 // An `Int` read of the success value `t`.
-const useOf = (succ) => ({ Int: 't', String: 'String.length t', 'Int × Int': 'Tuple.first t', 'List Int': 'List.length t' })[succ];
+const useOf = (succ) => ({ Int: 't', String: 'String.length t', 'Int × Int': 't', 'List Int': 'List.length t' })[succ];
 
 // The answers: name, success type, value over the record `m` and an `Int` expression `u`, the list the
 // caller writes of the answer `r`, a fresh default, the record itself as a default.
@@ -67,7 +67,7 @@ const answers = [
   ['param', 'M', (u) => 'm', 'r.xs', '{ xs = [], n = 0 }', 'm0'],
   ['upd', 'M', (u) => `{ m | n = m.n + ${u} }`, 'r.xs', '{ xs = [], n = 0 }', 'm0'],
   ['list', 'List Int', (u) => 'm.xs', 'r', '[]', 'm0.xs'],
-  ['pair', 'List Int × Int', (u) => `( m.xs, ${u} )`, 'Tuple.first r', '( [], 0 )', '( m0.xs, 0 )'],
+  ['pair', 'List Int × Int', (u) => `( m.xs, ${u} )`, 'rl', '( [], 0 )', '( m0.xs, 0 )'],
 ];
 
 const fam = (f) => (f === 'r'
@@ -102,7 +102,7 @@ function body(pos, q, ret, u) {
     case 'case':
       return `case k of\n    100 →\n        ${ret('0')}\n\n    _ →\n${indent(q.join('\n'), 8)}\n        ${ret(u)}`;
     case 'two':
-      return `${q.join('\n')}\n${q[q.length - 1].replace(/^t = /, '_ = ')}\n${ret(u)}`;
+      return `${q.join('\n')}\n${q[q.length - 1].replace(/^(t|\( t, _ \)) = /, '_ = ')}\n${ret(u)}`;
     case 'local':
       return `g j =\n${indent(q.join('\n').replaceAll('op k', 'op j'), 4)}\n    ${ret(u)}\ng k`;
     case 'rec':
@@ -119,7 +119,7 @@ for (const [on, oty, of, oerr, osucc, obody] of ops) {
   const F = fam(of);
   const uses = osucc === '⊤' ? ['discard', 'stmt'] : ['discard', 'use'];
   for (const use of uses) {
-    const q = use === 'discard' ? ['_ = op k?'] : use === 'stmt' ? ['op k?'] : ['t = op k?'];
+    const q = use === 'discard' ? ['_ = op k?'] : use === 'stmt' ? ['op k?'] : [osucc === 'Int × Int' ? '( t, _ ) = op k?' : 't = op k?'];
     const u = use === 'use' ? useOf(osucc) : '0';
     for (const pos of positions) {
       // A recursive function answers the record; its answer is the record's type.
@@ -152,7 +152,7 @@ main : Program
 main =
     m0 = { xs = [ 1 ], n = 0 }
     ${get}
-    ys = List.push ${wr} 9
+${an === 'pair' ? '    ( rl, _ ) = r\n' : ''}    ys = List.push ${wr} 9
     Node.print ${tail}
 ` });
           }
@@ -190,8 +190,8 @@ main =
             Ok v →
                 List.push v.xs 9
 
-            Err e →
-                List.push e 9
+            Err er →
+                List.push er 9
     Node.print ${tail}
 ` });
     }
@@ -215,15 +215,15 @@ f o m =
 main : Program
 main =
     m0 = { xs = [ 1 ], n = 0 }
-    o : Result ${errTy} Int
+    o : Result (${errTy}) Int
     o = ${opv}
     ys =
         case f o m0 of
             Ok v →
                 List.push v.xs 9
 
-            Err e →
-                ${errTy === 'String' ? '[ String.length e ]' : 'List.push e 9'}
+            Err er →
+                ${errTy === 'String' ? '[ String.length er ]' : 'List.push er 9'}
     Node.print ${tail}
 ` });
   }
@@ -238,10 +238,10 @@ for (const where of ['ok', 'err', 'okdiscard']) {
       ? `op : M, Int → Result String Int\nop m k = if k > 0 then Ok k else Err (Pun.conv m.xs)`
       : `op : M, Int → Result String Int\nop m k = if k > 0 then Ok (Pun.conv m.xs) else Err "bad"`;
     const fbody = where === 'okdiscard'
-      ? '    _ = op m k?\n    Ok { m | xs = [] }'
+      ? '    _ = op m k?\n    Ok m'
       : '    t = op m k?\n    Ok { m | n = t }';
-    const read = where === 'err' ? 'Err e →\n                Pun.conv e' : 'Err _ →\n                []';
-    const okRead = where === 'err' ? 'Ok v →\n                v.xs' : 'Ok v →\n                Pun.conv v.n';
+    const read = where === 'err' ? 'Err er →\n                Pun.conv er' : 'Err _ →\n                []';
+    const okRead = where === 'ok' ? 'Ok v →\n                Pun.conv v.n' : 'Ok v →\n                v.xs';
     add(`cast.${where}.${tw}`, { 'Main.beni': `${head('\nimport Pun')}
 
 ${opdef}
