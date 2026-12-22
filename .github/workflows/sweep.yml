@@ -184,15 +184,19 @@ jobs:
           if [ -x bin/fast/beni ]; then BENI_FAST="$PWD/bin/fast/beni"; fi
           export OUT="$RUNNER_TEMP/up/out"
           mkdir -p "$OUT"
-          test -f "ref/$SCRIPT" || { echo "::error::no file $SCRIPT in the dispatched ref"; exit 1; }
           set -f
           read -r -a argv <<< "$ARGS"
           set +f
           case "$SCRIPT" in *.mjs | *.js) runner=(node) ;; *) runner=(bash -eo pipefail) ;; esac
           start=$(date +%s)
           set +e
-          (cd ref && timeout -k 2m 320m nix develop "$BENI_SRC" --command "${runner[@]}" "$SCRIPT" "${argv[@]}")
-          code=$?
+          if [ -f "ref/$SCRIPT" ]; then
+            (cd ref && timeout -k 2m 320m nix develop "$BENI_SRC" --command "${runner[@]}" "$SCRIPT" "${argv[@]}")
+            code=$?
+          else
+            echo "::error::no file $SCRIPT in the dispatched ref"
+            code=2
+          fi
           set -e
           printf 'shard=%s shards=%s exit=%s seconds=%s\n' "$SHARD" "$SHARDS" "$code" "$(( $(date +%s) - start ))" | tee "$RUNNER_TEMP/up/meta.txt"
           echo "code=$code" >> "$GITHUB_OUTPUT"

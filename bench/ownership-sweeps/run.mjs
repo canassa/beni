@@ -8,7 +8,8 @@
 // build: no list is edited in place. The second build has `--ownership=<checker> --ownership-everywhere
 // --sanitize-lists`. Each program gets one verdict: SAME (accepted, same output), REFUSED (with its
 // first code and position), LIMIT, TRAP (the checked build throws: a stale read), DIFF (another output),
-// CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL, TIMEOUT (a build or a run reached its time limit). The results
+// CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL, TIMEOUT (a build
+// or a run reached its time limit). The results
 // go to <outdir>.<checker>.txt, one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
 // results of two compilers apart). A rerun skips the programs that have a line.
 // Last, a tally by verdict and by the program's last name part (`live`, `kept`, `dead`, …): a dead
