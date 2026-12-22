@@ -3008,7 +3008,9 @@ reports `trusted_types_sink` for `dom`'s three (a `<script>` in any case), for a
 name begins with `on`, an event handler's content attribute, and for an attribute a vocabulary
 writes through `innerHTML`, `outerHTML` or `srcdoc`.
 
-#### 9.4.8 A hole's value is read while the markup renders, and never kept
+#### 9.4.8 A hole's value is read while the markup renders, and kept only where the lowering says so
+*Heading amended 2026-12-22: it ended "and never kept", which the paragraph "What a lowering keeps" below makes false; the number is unchanged.*
+*Heading amended 2026-12-22: it ended "and never kept", which *What a lowering keeps* below makes false; the number is unchanged.*
 
 *Added 2026-11-13, the owner's decision.* **The checker counts a `view`'s markup as holding none of
 the lists in its holes once the runtime has it. In return, every platform's runtime reads a hole's
