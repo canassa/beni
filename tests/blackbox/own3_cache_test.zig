@@ -89,7 +89,7 @@ const enforced = [_][]const u8{ "build", "--ownership=v3", "--ownership-everywhe
 // Running
 // ---------------------------------------------------------------------------
 
-const Counters = struct { hits: u64 = 0, misses: u64 = 0, checked: u64 = 0, frontend_hits: u64 = 0, modules: u64 = 0 };
+const Counters = struct { hits: u64 = 0, misses: u64 = 0, checked: u64 = 0, frontend_hits: u64 = 0, modules: u64 = 0, embedded: u64 = 0 };
 
 const Run = struct { result: world.Result, counters: Counters };
 
@@ -112,6 +112,7 @@ fn run(w: *World, arena: std.mem.Allocator, base: []const []const u8, extra: []c
             modules_checked: ?u64 = null,
             frontend_hits: ?u64 = null,
             modules: ?u64 = null,
+            embedded_modules: ?u64 = null,
         } = .{},
     };
     const parsed = try std.json.parseFromSlice(struct { traceEvents: []Event }, testing.allocator, try w.read(trace), .{ .ignore_unknown_fields = true });
@@ -124,6 +125,7 @@ fn run(w: *World, arena: std.mem.Allocator, base: []const []const u8, extra: []c
         if (e.args.modules_checked) |v| counters.checked = v;
         if (e.args.frontend_hits) |v| counters.frontend_hits = v;
         if (e.args.modules) |v| counters.modules = v;
+        if (e.args.embedded_modules) |v| counters.embedded = v;
     }
     return .{ .result = r, .counters = counters };
 }
@@ -183,13 +185,15 @@ test "a second build under --ownership=v3 installs every module and writes the s
     try testing.expectEqual(@as(u8, 0), plain.result.exit_code);
     try testing.expect(!std.mem.eql(u8, try w.read("out-plain/Main.mjs"), try w.read("out-warm/Main.mjs")));
 
-    // Cold: nothing to install, and every module of the graph is checked,
-    // core's too (the checked core has no block of v3). Warm: every module
-    // is installed and none is checked or walked.
+    // Cold: nothing in the directory, so the two modules of the project are
+    // checked and walked, and each module of core comes from the checked
+    // core, with its block (`ownership-v3-kernel.md` §7.1, *The checked
+    // core*). Warm: every module is installed and none is checked or walked.
     try testing.expectEqual(@as(u64, 0), cold.counters.hits);
-    try testing.expectEqual(cold.counters.modules, cold.counters.checked);
-    try testing.expect(cold.counters.modules > 2);
-    try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+    try testing.expectEqual(@as(u64, 2), cold.counters.checked);
+    try testing.expect(cold.counters.embedded > 0);
+    try testing.expectEqual(cold.counters.modules, cold.counters.checked + cold.counters.embedded);
+    try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
     try testing.expectEqual(@as(u64, 0), warm.counters.misses);
     try testing.expectEqual(@as(u64, 0), warm.counters.checked);
     try testing.expect(warm.counters.frontend_hits > 0);
@@ -280,7 +284,7 @@ test "one cache directory: a run that does not enforce, then one that does" {
     const loose = try run(&w, arena, &report_only, &.{ "--cache-dir=cache", "--out=out-loose" });
     try testing.expectEqual(@as(u8, 0), loose.result.exit_code);
     const loose_warm = try run(&w, arena, &report_only, &.{ "--cache-dir=cache", "--out=out-loose-warm" });
-    try testing.expectEqual(loose_warm.counters.modules, loose_warm.counters.hits);
+    try testing.expectEqual(loose_warm.counters.modules, loose_warm.counters.hits + loose_warm.counters.embedded);
     try expectSame(&w, arena, loose, "out-loose", loose_warm, "out-loose-warm");
 
     const strict = [_][]const u8{ "build", "--ownership=v3", "--ownership-everywhere" };
@@ -315,7 +319,7 @@ test "one cache directory: the checker v1, then v3, then v1 again" {
     // directory installs no module, though v1 stored two.
     try testing.expectEqual(@as(u64, 0), v3_cold.counters.hits);
     try testing.expectEqual(@as(u64, 2), v1_warm.counters.hits);
-    try testing.expectEqual(v3_warm.counters.modules, v3_warm.counters.hits);
+    try testing.expectEqual(v3_warm.counters.modules, v3_warm.counters.hits + v3_warm.counters.embedded);
 }
 
 test "one cache directory: --library and a program" {
@@ -396,12 +400,15 @@ test "a damaged block is a miss: the module is checked and walked again" {
         const got = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", try std.fmt.allocPrint(arena, "--out={s}", .{out}) });
         try expectSame(&w, arena, oracle, "out-oracle", got, out);
         try testing.expectEqual(@as(u64, 0), got.counters.hits);
-        try testing.expectEqual(got.counters.modules, got.counters.checked);
+        try testing.expectEqual(@as(u64, 2), got.counters.checked);
+        try testing.expectEqual(got.counters.modules, got.counters.checked + got.counters.embedded);
         // The run stored good entries in place of the damaged ones.
         const repaired = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-repaired" });
-        try testing.expectEqual(repaired.counters.modules, repaired.counters.hits);
+        try testing.expectEqual(repaired.counters.modules, repaired.counters.hits + repaired.counters.embedded);
     }
-    try testing.expect(damaged >= 4 * 3);
+    // Each of the two modules of the project, in each kind: core comes from
+    // the checked core, and the directory holds no entry of it.
+    try testing.expectEqual(@as(usize, 4 * 2), damaged);
 }
 
 /// A module of `depth` record aliases, each with three lists and the next
@@ -451,7 +458,7 @@ test "a chain of nested record types: an entry that a build reads back, and twic
         try expectSame(&w, arena, oracle, outs[0], cold, outs[1]);
         const warm = try run(&w, arena, &library, &.{ cache_flag, try std.fmt.allocPrint(arena, "--out={s}", .{outs[2]}) });
         try expectSame(&w, arena, oracle, outs[0], warm, outs[2]);
-        try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+        try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
         for (try w.listFiles(cache)) |f| {
             if (!std.mem.endsWith(u8, f, ".bec")) continue;
             largest[i] = @max(largest[i], (try w.read(try std.fs.path.join(arena, &.{ cache, f }))).len);
@@ -475,7 +482,7 @@ test "a warm build under --ownership=v3 is the same at --jobs=1 and --jobs=8" {
         const out = try std.fmt.allocPrint(arena, "out{s}", .{jobs});
         const warm = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", jobs, try std.fmt.allocPrint(arena, "--out={s}", .{out}) });
         try expectSame(&w, arena, oracle, "out-oracle", warm, out);
-        try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+        try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
     }
 }
 
@@ -519,7 +526,7 @@ test "a record written in place, with a read that is read first: an installed mo
     try testing.expectEqual(@as(u8, 0), oracle.result.exit_code);
     try expectSame(&w, arena, oracle, "out-oracle", cold, "out-cold");
     try expectSame(&w, arena, oracle, "out-oracle", warm, "out-warm");
-    try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+    try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
     // The warm build wrote the record in place, with the read first: a
     // store into `p`, and no copy of it. A plain build copies.
     const points = try w.read("out-warm/Points.mjs");
@@ -583,7 +590,7 @@ test "a read first at a call of another module's writer: an importer checked aga
     // Then every module installed, `Main`'s rows from its block.
     const warm = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-warm" });
     try expectSame(&w, arena, edited_oracle, "out-edited-oracle", warm, "out-warm");
-    try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+    try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
     for ([_][]const u8{ "out-oracle/Main.mjs", "out-edited/Main.mjs", "out-warm/Main.mjs" }) |path| {
         const js = try w.read(path);
         const read = std.mem.indexOf(u8, js, ".k;") orelse return error.ReadNotFound;
@@ -889,7 +896,7 @@ test "a platform that chooses v3 in its manifest: a build with no ownership flag
         // Each module comes from the cache.
         const warm = try run(&w, arena, base, &.{ "--cache-dir=cache", "--out=out-warm" });
         try expectSame(&w, arena, oracle, "out-oracle", warm, "out-warm");
-        try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+        try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
         // `Main` is walked again, against the block of `Step`.
         try w.write("src/Main.beni", try inlineMain(arena, "-- walked again\n"));
         const oracle2 = try run(&w, arena, base, &.{ "--no-cache", "--out=out-oracle2" });
@@ -925,7 +932,7 @@ test "the page of a write inside a callee: a release build from the cache keeps 
         try expectSame(&w, arena, oracle, "out-oracle", cold, "out-cold");
         const warm = try run(&w, arena, base, &.{ "--cache-dir=cache", "--out=out-warm" });
         try expectSame(&w, arena, oracle, "out-oracle", warm, "out-warm");
-        try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+        try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
         // `Notes` is walked again, and `Main` with it: each comes from a
         // walk, against the blocks of core and the platform.
         try w.write("src/Notes.beni", try std.mem.concat(arena, u8, &.{ notes, "\n-- walked again\n" }));
@@ -942,4 +949,47 @@ fn resealEntry(bytes: []u8) void {
     var digest: [16]u8 = undefined;
     std.hash.SipHash128(1, 3).create(&digest, bytes[56..], &@as([16]u8, @splat(0)));
     @memcpy(bytes[40..56], &digest);
+}
+
+test "the checked core under v3: a cold build installs core and the platform and writes what a build that walks them writes" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // The checked core holds each embedded module's entry with its v3 block,
+    // under the key a run under v3 computes (`ownership-v3-kernel.md` §7.1,
+    // *The checked core*). A core read with `--core-root` reads no row, of
+    // core or of the platform, so that build checks and walks each module:
+    // it is the oracle. Three runs, each with no cache directory: a program
+    // that enforces on `node`, one that does not, and a page of
+    // `browser-inline`, whose manifest names v3.
+    const Case = struct { manifest: []const u8, base: []const []const u8 };
+    const cases = [_]Case{
+        .{ .manifest = manifest, .base = &enforced },
+        .{ .manifest = manifest, .base = &.{ "build", "--ownership=v3" } },
+        .{ .manifest = inline_manifest, .base = &.{"build"} },
+    };
+    for (cases) |case| {
+        var w = try World.init(testing.allocator, testing.io);
+        defer w.deinit();
+        try w.copyTreeInto("core", "mycore", "_");
+        try w.write("beni.json", case.manifest);
+        if (case.manifest.ptr == inline_manifest.ptr) {
+            try w.write("src/Step.beni", inline_step);
+            try w.write("src/Main.beni", try inlineMain(arena, ""));
+        } else {
+            try w.write("src/Util.beni", util_fresh);
+            try w.write("src/Main.beni", main_source);
+        }
+        const walked = try run(&w, arena, case.base, &.{ "--no-cache", "--no-source-maps", "--core-root=mycore", "--out=out-walked" });
+        const packed_run = try run(&w, arena, case.base, &.{ "--no-cache", "--no-source-maps", "--out=out-packed" });
+        try testing.expectEqual(@as(u8, 0), walked.result.exit_code);
+        try expectSame(&w, arena, walked, "out-walked", packed_run, "out-packed");
+        // The oracle walked each module; the build with the checked core
+        // walked the two modules of the project and installed every other.
+        try testing.expectEqual(@as(u64, 0), walked.counters.embedded);
+        try testing.expectEqual(walked.counters.modules, walked.counters.checked);
+        try testing.expectEqual(walked.counters.modules, packed_run.counters.modules);
+        try testing.expectEqual(@as(u64, 2), packed_run.counters.checked);
+        try testing.expectEqual(packed_run.counters.modules - 2, packed_run.counters.embedded);
+    }
 }
