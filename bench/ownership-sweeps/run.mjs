@@ -1,7 +1,9 @@
 // run.mjs: build each generated program two times, run both, and compare.
 //
-//   node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v3 [--jobs=N] [--tmp=<dir>] [--tag=<name>] <outdir>
+//   node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v3 [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
 //
+// `--shard=K/N` judges only the programs at positions K, K+N, K+2N, … of the LIST (counted from 0), so N
+// runs with K = 0 to N-1 judge each program once (`.github/workflows/sweep.yml`).
 // <outdir> is a directory that a generator of this folder wrote (it has a LIST). The oracle is a plain
 // build: no list is edited in place. The second build has `--ownership=<checker> --ownership-everywhere
 // --sanitize-lists`. Each program gets one verdict: SAME (accepted, same output), REFUSED (with its
@@ -31,6 +33,12 @@ const jobs = Number(opt.jobs ?? Math.max(1, os.cpus().length >> 1));
 const tmpRoot = path.resolve(opt.tmp ?? os.tmpdir());
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const results = `${path.resolve(dir)}.${opt.tag ?? opt.checker}.txt`;
+const shard = (opt.shard ?? '0/1').match(/^(\d+)\/(\d+)$/);
+if (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2])) {
+  console.error('--shard is K/N with 0 <= K < N');
+  process.exit(2);
+}
+const [shardK, shardN] = [Number(shard[1]), Number(shard[2])];
 
 function run(cmd, args, cwd, timeoutMs) {
   return new Promise((resolve) => {
@@ -78,7 +86,8 @@ async function judge(prog) {
   }
 }
 
-const list = fs.readFileSync(path.join(dir, 'LIST'), 'utf8').split('\n').filter(Boolean).map((p) => path.resolve(p));
+const list = fs.readFileSync(path.join(dir, 'LIST'), 'utf8').split('\n').filter(Boolean).map((p) => path.resolve(p))
+  .filter((_, i) => i % shardN === shardK);
 const done = new Set(fs.existsSync(results)
   ? fs.readFileSync(results, 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')[0]) : []);
 const todo = list.filter((p) => !done.has(p));

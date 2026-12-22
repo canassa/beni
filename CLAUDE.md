@@ -350,6 +350,10 @@ fails), `zig build test-blackbox-<file>` (one black-box file), `-Dllvm` (see
 below). `-Downership-full-cross-check` cross-checks every ownership spine
 condition (slow). `gates` refuses filters and deliberate checker mutations.
 
+**Large batch sweeps run on GitHub's hosted runners**, not on the local machines:
+`.github/workflows/sweep.yml`, dispatched from a throwaway `sweep/<lane>` branch, up
+to 20 shards; how-to in `bench/ownership-sweeps/README.md`, *Sweeps on GitHub's runners*.
+
 **Running the tests.** `zig build gates` takes about 6 s with nothing changed
 and 10 s after an edit under `src/` (quiet machine), so run it whenever you
 want an answer; to iterate on one failing test, use `-Dtest-filter` or

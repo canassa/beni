@@ -1,0 +1,233 @@
+# A batch sweep on GitHub's hosted runners, so that a large sweep of
+# generated programs does not run on the owner's machines (#3060). Only a
+# manual dispatch starts it, and only a person with write access can
+# dispatch a workflow. The how-to is bench/ownership-sweeps/README.md,
+# *Sweeps on GitHub's runners*.
+#
+# Three jobs:
+#   build   checks out `commit` and builds two beni from it: the
+#           self-hosted ReleaseSafe one that the gates install
+#           (`zig build beni-fmt-check`, zig-out/safe/bin/beni) and, with
+#           `fast`, the LLVM ReleaseFast one (`-Doptimize=ReleaseFast`).
+#   shard   one job per shard. Each checks out the dispatched ref (the
+#           script) and `commit` (the beni sources, bench/ and core/),
+#           and runs the script once with SHARD (0 to SHARDS-1), SHARDS,
+#           BENI_SAFE, BENI_FAST (empty without `fast`), BENI_SRC (the
+#           checkout of `commit`) and OUT (an empty directory) set.
+#   merge   one artifact, `sweep`, that holds every shard's OUT and the
+#           shard's exit code and wall time.
+#
+# Both beni are built for the baseline x86-64 CPU (`-Dcpu=baseline`): a
+# hosted runner's CPU is not the same in every job, and a beni built for
+# the CPU of the build job can stop with an illegal instruction on another.
+# The script runs inside `nix develop` of `commit`'s flake.nix, so it gets
+# the Node and Zig that the gates of that commit use.
+#
+# The inputs reach `run:` only through `env:` and are checked before use.
+# The token can only read the repository, no secret is used, and every
+# action is pinned by its commit.
+name: sweep
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The beni commit to build, a full 40-character SHA
+        type: string
+        required: true
+      script:
+        description: The script to run in each shard, a path in the dispatched ref (.mjs and .js run with node, anything else with bash)
+        type: string
+        required: true
+      shards:
+        description: How many shards, 1 to 20
+        type: string
+        default: "20"
+      args:
+        description: The arguments of the script, split at spaces (no quotes, no globs)
+        type: string
+        default: ""
+      fast:
+        description: Also build the LLVM ReleaseFast beni (BENI_FAST)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One sweep at a time on a ref; a second dispatch waits for the first.
+concurrency:
+  group: sweep-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build beni
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      shards: ${{ steps.inputs.outputs.shards }}
+    steps:
+      - name: check the inputs
+        id: inputs
+        env:
+          COMMIT: ${{ inputs.commit }}
+          SCRIPT: ${{ inputs.script }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit is not a full SHA: $COMMIT"; exit 1; }
+          [[ "$SCRIPT" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && ! "$SCRIPT" =~ (^|/)\.\.(/|$) ]] || { echo "::error::script is not a plain relative path: $SCRIPT"; exit 1; }
+          [[ "$SHARDS" =~ ^[0-9]+$ ]] && [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 20 ] || { echo "::error::shards is not 1 to 20: $SHARDS"; exit 1; }
+          echo "shards=$(seq 0 $((SHARDS - 1)) | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          path: src
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: dev shell
+        timeout-minutes: 15
+        working-directory: src
+        run: nix develop --command true
+
+      - name: the ReleaseSafe beni (zig build beni-fmt-check)
+        timeout-minutes: 30
+        working-directory: src
+        run: |
+          start=$(date +%s)
+          nix develop --command zig build beni-fmt-check -Dcpu=baseline
+          echo "ReleaseSafe beni built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p ../bin/safe
+          cp zig-out/safe/bin/beni ../bin/safe/beni
+
+      - name: the ReleaseFast beni (zig build -Doptimize=ReleaseFast)
+        if: ${{ inputs.fast }}
+        timeout-minutes: 40
+        working-directory: src
+        run: |
+          start=$(date +%s)
+          nix develop --command zig build -Doptimize=ReleaseFast -Dcpu=baseline
+          echo "ReleaseFast beni built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p ../bin/fast
+          cp zig-out/bin/beni ../bin/fast/beni
+
+      - name: beni version
+        run: for b in bin/*/beni; do echo "$b: $("$b" version)" | tee -a "$GITHUB_STEP_SUMMARY"; done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beni
+          path: bin
+          retention-days: 3
+          if-no-files-found: error
+
+  shard:
+    name: shard ${{ matrix.shard }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.build.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ref
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          path: src
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: beni
+          path: bin
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: dev shell
+        timeout-minutes: 15
+        working-directory: src
+        run: nix develop --command true
+
+      # The script's exit code and wall time go into meta.txt beside OUT;
+      # a failed script still uploads what it wrote, and the last step
+      # fails the job.
+      - name: run the script
+        id: run
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ inputs.shards }}
+          SCRIPT: ${{ inputs.script }}
+          ARGS: ${{ inputs.args }}
+        run: |
+          ulimit -c 0
+          chmod +x bin/*/beni
+          export SHARD SHARDS
+          export BENI_SRC="$PWD/src" BENI_SAFE="$PWD/bin/safe/beni" BENI_FAST=""
+          if [ -x bin/fast/beni ]; then BENI_FAST="$PWD/bin/fast/beni"; fi
+          export OUT="$RUNNER_TEMP/up/out"
+          mkdir -p "$OUT"
+          test -f "ref/$SCRIPT" || { echo "::error::no file $SCRIPT in the dispatched ref"; exit 1; }
+          set -f
+          read -r -a argv <<< "$ARGS"
+          set +f
+          case "$SCRIPT" in *.mjs | *.js) runner=node ;; *) runner=bash ;; esac
+          start=$(date +%s)
+          set +e
+          (cd ref && timeout 330m nix develop "$BENI_SRC" --command "$runner" "$SCRIPT" "${argv[@]}")
+          code=$?
+          set -e
+          printf 'shard=%s shards=%s exit=%s seconds=%s\n' "$SHARD" "$SHARDS" "$code" "$(( $(date +%s) - start ))" | tee "$RUNNER_TEMP/up/meta.txt"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/up
+          retention-days: 3
+          include-hidden-files: true
+          if-no-files-found: error
+
+      - name: the script's exit code
+        env:
+          CODE: ${{ steps.run.outputs.code }}
+        run: test "$CODE" = 0
+
+  merge:
+    name: merge the shards
+    needs: [build, shard]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: shard-*
+          path: sweep
+
+      - name: the shards' times
+        run: |
+          {
+            echo '| shard | exit | seconds |'
+            echo '|---:|---:|---:|'
+            for m in sweep/shard-*/meta.txt; do
+              sed -E 's/^shard=([0-9]+) shards=[0-9]+ exit=([0-9]+) seconds=([0-9]+)$/| \1 | \2 | \3 |/' "$m"
+            done | sort -t'|' -k2 -n
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sweep
+          path: sweep
+          retention-days: 14
+          include-hidden-files: true
+          if-no-files-found: error
