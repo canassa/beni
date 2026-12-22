@@ -21,6 +21,18 @@ const diagnostic = @import("diagnostic");
 const world = @import("world.zig");
 const World = world.World;
 const testing = std.testing;
+const own3_programs = @import("own3_programs.zig");
+
+/// The verdict of one of `own3_programs`, under the hang guard only: its
+/// bound on time is a scenario of `perf_test.zig`, run by `zig build
+/// test-perf` on the ReleaseFast compiler (#2737, #3064).
+fn expectOwn3(w: *World, p: own3_programs.Program) !void {
+    const r = try w.runWith(try own3_programs.args(w, p), .{ .raw_diagnostics = true });
+    if (!own3_programs.holds(p, r)) {
+        std.debug.print("{s}: wanted {any}; exit {d}:\n{s}\n", .{ p.name, p.verdict, r.exit_code, r.stderr[0..@min(r.stderr.len, 3000)] });
+        return error.TestUnexpectedVerdict;
+    }
+}
 
 /// A program that imports its platform for `Program`, which is the shape of
 /// every program (`boundary.md` §5) and the shape `check` could not load.
@@ -5832,8 +5844,9 @@ test "ownership v3: a walk that gave up accepts no send" {
 //   call site, so what it keeps of its item escapes (kernel §6.12).
 /// One case of the fifth blind test's faults: `check` with v3 of one
 /// program of `bench/ownership-sweeps/`. Each test below judges one program
-/// and its twin: v3 checks the platform's modules in every process (it has
-/// no cache), so each run costs seconds, and twenty in one test came close
+/// and its twin: each run passes `--no-cache`, so v3 checks the
+/// platform's modules in every process and each run costs seconds; twenty
+/// in one test came close
 /// to its 120-second guard under load (#2603).
 const FifthBlindCase = struct { name: []const u8, platform: []const u8, accepted: bool, why: []const u8 = "" };
 
@@ -6980,7 +6993,10 @@ test "ownership v3: runtime calls into the program, and one step budget per decl
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
-    const Case = struct { dir: []const u8, name: []const u8, platform: []const u8 = "node", accepted: bool, why: []const u8 = "" };
+    // `perf`: a case that walks to its step limit. Its bound on time is
+    // `perf_test.zig`'s (`own3_programs.sweep_limits`); here it has the
+    // hang guard only.
+    const Case = struct { dir: []const u8, name: []const u8, platform: []const u8 = "node", accepted: bool, why: []const u8 = "", perf: bool = false };
     const g = "blind8g-faults";
     const r = "runtime-calls-faults";
     const tea = "platforms/browser-tea";
@@ -6995,7 +7011,7 @@ test "ownership v3: runtime calls into the program, and one step budget per decl
         .{ .dir = g, .name = "entry-shift-control.dead", .platform = tea, .accepted = true },
         // Each round walks a heavy body, and the declaration's rounds
         // spend its own budget (research report 138).
-        .{ .dir = g, .name = "group-rounds-slow.dead", .accepted = false, .why = limit },
+        .{ .dir = g, .name = "group-rounds-slow.dead", .accepted = false, .why = limit, .perf = true },
         .{ .dir = g, .name = "group-rounds-control.dead", .accepted = true },
         .{ .dir = r, .name = "via-module.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-partial.live", .accepted = false, .why = via },
@@ -7004,7 +7020,7 @@ test "ownership v3: runtime calls into the program, and one step budget per decl
         .{ .dir = r, .name = "via-copy.dead", .accepted = true },
         .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "List.push xs is refused: escaped" },
         .{ .dir = r, .name = "constant-method.dead", .accepted = true },
-        .{ .dir = r, .name = "locals-after-limit.dead", .accepted = false, .why = limit },
+        .{ .dir = r, .name = "locals-after-limit.dead", .accepted = false, .why = limit, .perf = true },
     };
     // Every case is run, so a run before the fix names each one it gets wrong.
     var bad = false;
@@ -7014,8 +7030,8 @@ test "ownership v3: runtime calls into the program, and one step budget per decl
         try args.appendSlice(a, &.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", try std.fmt.allocPrint(a, "--platform={s}", .{c.platform}), try std.fmt.allocPrint(a, "--root={s}", .{dir}) });
         try args.append(a, try std.fmt.allocPrint(a, "{s}/Main.beni", .{dir}));
         if (std.mem.eql(u8, c.name, "via-module.live")) try args.append(a, try std.fmt.allocPrint(a, "{s}/Util.beni", .{dir}));
-        const res = w.runWith(args.items, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = 10_000 }) catch |err| {
-            std.debug.print("{s}: did not end in 10 s ({s})\n", .{ c.name, @errorName(err) });
+        const res = w.runWith(args.items, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = if (c.perf) world.default_timeout_ms else 10_000 }) catch |err| {
+            std.debug.print("{s}: did not end in {d} s ({s})\n", .{ c.name, @divTrunc(if (c.perf) world.default_timeout_ms else 10_000, 1000), @errorName(err) });
             bad = true;
             continue;
         };
@@ -7048,38 +7064,7 @@ test "ownership v3: runtime calls into the program, and one step budget per decl
 test "ownership v3: one budget for each module, in proportion to its size" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = w.arena.allocator();
-    var shared: std.ArrayList(u8) = .empty;
-    try shared.appendSlice(a, "pub type alias B a =\n");
-    for (0..1000) |i| try shared.appendSlice(a, try std.fmt.allocPrint(a, "    a{d} : List a\n", .{i}));
-    try w.write("Shared.beni", shared.items);
-    var main: std.ArrayList(u8) = .empty;
-    try main.appendSlice(a, "import Io\nimport List\nimport Node exposing (Program)\nimport Shared exposing (B)\n");
-    for (0..30) |n| try main.appendSlice(a, try std.fmt.allocPrint(a,
-        \\
-        \\
-        \\type alias K{d} =
-        \\    {{ k{d} : Int }}
-        \\
-        \\
-        \\g{d} : B K{d} → B K{d}
-        \\g{d} b = {{ b | a{d} = List.push b.a{d} {{ k{d} = {d} }} }}
-        \\
-        \\
-        \\h{d} : B K{d} → B K{d}
-        \\h{d} b = g{d} (g{d} b)
-        \\
-    , .{ n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n }));
-    try main.appendSlice(a, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.done\n");
-    try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni", "Shared.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
-        std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
-        return err;
-    };
-    if (!(r.exit_code == 0 and std.mem.indexOf(u8, r.stderr, "limit") == null)) {
-        std.debug.print("wanted it accepted; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr });
-        return error.TestUnexpectedVerdict;
-    }
+    try expectOwn3(&w, try own3_programs.budgetModule(&w));
 }
 // Research report 130's review: the end of a walk tests each pair of
 // locations of the result for a cell that both hold, and counted the test
@@ -7092,21 +7077,7 @@ test "ownership v3: one budget for each module, in proportion to its size" {
 test "ownership v3: the pairs of a result's locations count against the budget" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = w.arena.allocator();
-    var main: std.ArrayList(u8) = .empty;
-    try main.appendSlice(a, "import Io\nimport Node exposing (Program)\n\n\ntype alias T0 =\n    List Int\n");
-    for (1..13) |k| try main.appendSlice(a, try std.fmt.allocPrint(a, "\n\ntype alias T{d} =\n    T{d} × T{d}\n", .{ k, k - 1, k - 1 }));
-    for (0..1000) |n| try main.appendSlice(a, try std.fmt.allocPrint(a, "\n\ng{d} : Int → T12\ng{d} n =\n    g{d} n\n", .{ n, n, n }));
-    try main.appendSlice(a, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.done\n");
-    try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
-        std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
-        return err;
-    };
-    if (!(r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "the walks of the module took more than") != null)) {
-        std.debug.print("wanted the module's limit; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr });
-        return error.TestUnexpectedVerdict;
-    }
+    try expectOwn3(&w, try own3_programs.resultPairs(&w));
 }
 
 // Research report 130's third review: the facts that a module publishes
@@ -7227,24 +7198,7 @@ test "ownership v3: a tagged schema's constructor is a constructor" {
 test "ownership v3: a long chain of nominal types is described in linear time" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = w.arena.allocator();
-    var main: std.ArrayList(u8) = .empty;
-    try main.appendSlice(a, "import Io\nimport Node exposing (Program)\n\n\ntype T0\n    = T0 Int\n");
-    for (1..2001) |i| {
-        try main.appendSlice(a, try std.fmt.allocPrint(a, "\n\ntype T{d}\n    = T{d}", .{ i, i }));
-        for (1..33) |j| try main.appendSlice(a, try std.fmt.allocPrint(a, " T{d}", .{if (i > j) i - j else 0}));
-        try main.appendSlice(a, "\n");
-    }
-    try main.appendSlice(a, "\n\nf : T2000 → T2000\nf t =\n    t\n\n\nmain : Program\nmain =\n    Io.run λ⊤ → Node.done\n");
-    try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
-        std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
-        return err;
-    };
-    if (r.exit_code != 0) {
-        std.debug.print("wanted the program accepted; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr });
-        return error.TestUnexpectedVerdict;
-    }
+    try expectOwn3(&w, try own3_programs.nominalChain(&w));
 }
 
 // Issue #2121 and report 131: `own2`'s adapter and its family table read an
@@ -7399,8 +7353,9 @@ test "ownership v3: a library's exported function is called by the host" {
 // chain is accepted.
 /// One group of the cases of the test below: `check` with v3 of each
 /// program of `bench/ownership-sweeps/blind10i-faults/`. One test per program
-/// and its twins: v3 checks the platform's modules in every process (it has
-/// no cache), so each run costs seconds, and sixteen in one test came close
+/// and its twins: each run passes `--no-cache`, so v3 checks the
+/// platform's modules in every process and each run costs seconds; sixteen
+/// in one test came close
 /// to its 120-second guard under load (#2603).
 const KeptLetCase = struct { name: []const u8, accepted: bool, why: []const u8 = "" };
 
@@ -7561,73 +7516,15 @@ fn indent(a: std.mem.Allocator, n: usize) ![]const u8 {
 // older name of the list at each later read, and the sort of a run of
 // atoms and the copy of a run were not counted. Each shape below took 3
 // to 4 s of an LLVM compiler before its limit, or was refused at 100
-// writes; each now ends well inside 10 s on the gates' compiler, and the
-// accepted ones are accepted.
+// writes; each now ends, and the accepted ones are accepted. How fast it
+// ends is a scenario of `perf_test.zig` (`own3_programs`).
 test "ownership v3: chains of case reads and of writes end, and a unit tracks time" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = w.arena.allocator();
-    const tree = "import List\nimport Node exposing (Program)\nimport String\n\n\ntype Tree\n    = Node (List Int) (Maybe Tree)\n    | Leaf\n\n\n";
-    const read_last = "    case t{d} of\n        Node l _ →\n            List.length (List.push l 1)\n\n        Leaf →\n            0\n";
-    const Shape = enum { keep, fib, record, writes };
-    const Case = struct { shape: Shape, n: usize, limit: bool };
-    const cases = [_]Case{
-        // Each level answers the projection or the level before.
-        .{ .shape = .keep, .n = 100, .limit = false },
-        .{ .shape = .keep, .n = 400, .limit = true },
-        // Each level answers the projection or the level two before.
-        .{ .shape = .fib, .n = 100, .limit = false },
-        .{ .shape = .fib, .n = 400, .limit = true },
-        // The tree in a record beside a list.
-        .{ .shape = .record, .n = 100, .limit = false },
-        .{ .shape = .record, .n = 400, .limit = true },
-        // A chain of writes of one list.
-        .{ .shape = .writes, .n = 400, .limit = false },
-        .{ .shape = .writes, .n = 5000, .limit = true },
-    };
     var bad = false;
-    for (cases) |c| {
-        var src: std.ArrayList(u8) = .empty;
-        switch (c.shape) {
-            .keep => {
-                try src.appendSlice(a, tree);
-                try src.appendSlice(a, "go : Tree → Int\ngo t0 =\n");
-                for (1..c.n + 1) |k| try src.print(a, "    t{d} =\n        case t{d} of\n            Node _ (Just t) →\n                t\n\n            _ →\n                t{d}\n\n", .{ k, k - 1, k - 1 });
-                try src.print(a, read_last, .{c.n});
-                try src.appendSlice(a, "\n\nmain : Program\nmain = Node.print (String.fromInt (go Leaf))\n");
-            },
-            .fib => {
-                try src.appendSlice(a, tree);
-                try src.appendSlice(a, "go : Tree, Tree → Int\ngo t0 t1 =\n");
-                for (2..c.n + 1) |k| try src.print(a, "    t{d} =\n        case t{d} of\n            Node _ (Just t) →\n                t\n\n            _ →\n                t{d}\n\n", .{ k, k - 1, k - 2 });
-                try src.print(a, read_last, .{c.n});
-                try src.appendSlice(a, "\n\nmain : Program\nmain = Node.print (String.fromInt (go Leaf Leaf))\n");
-            },
-            .record => {
-                try src.appendSlice(a, tree);
-                try src.appendSlice(a, "type alias R =\n    { t : Tree, xs : List Int }\n\n\ngo : R → Int\ngo r0 =\n");
-                for (1..c.n + 1) |k| try src.print(a, "    r{d} =\n        case r{d}.t of\n            Node l (Just t) →\n                {{ t = t, xs = l }}\n\n            _ →\n                r{d}\n\n", .{ k, k - 1, k - 1 });
-                try src.print(a, "    List.length (List.push r{d}.xs 1)\n", .{c.n});
-                try src.appendSlice(a, "\n\nmain : Program\nmain = Node.print (String.fromInt (go { t = Leaf, xs = [] }))\n");
-            },
-            .writes => {
-                try src.appendSlice(a, "import List\nimport Node exposing (Program)\nimport String\n\n\ngo : Int → Int\ngo n =\n    l0 = [ n ]\n");
-                for (1..c.n + 1) |k| try src.print(a, "    l{d} = List.push l{d} {d}\n", .{ k, k - 1, k });
-                try src.print(a, "    List.length l{d}\n\n\nmain : Program\nmain = Node.print (String.fromInt (go 1))\n", .{c.n});
-            },
-        }
-        try w.write("Main.beni", src.items);
-        const r = w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
-            std.debug.print("{s} {d}: the check did not end in 10 s ({s})\n", .{ @tagName(c.shape), c.n, @errorName(err) });
-            bad = true;
-            continue;
-        };
-        const ok = if (c.limit) r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "limit go: the walk") != null else r.exit_code == 0;
-        if (!ok) {
-            std.debug.print("{s} {d}: wanted {s}; exit {d}:\n{s}\n", .{ @tagName(c.shape), c.n, if (c.limit) "the walk's limit" else "accepted", r.exit_code, r.stderr[0..@min(r.stderr.len, 2000)] });
-            bad = true;
-        }
-    }
+    for (own3_programs.chains) |c| expectOwn3(&w, try own3_programs.chain(&w, c)) catch {
+        bad = true;
+    };
     if (bad) return error.TestUnexpectedVerdict;
 }
 
@@ -7643,24 +7540,7 @@ test "ownership v3: chains of case reads and of writes end, and a unit tracks ti
 test "ownership v3: no module does more than the most for any module" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = w.arena.allocator();
-    var src: std.ArrayList(u8) = .empty;
-    try src.appendSlice(a, "import List\nimport Node exposing (Program)\nimport String\n");
-    for (0..18) |d| {
-        try src.print(a, "\n\ng{d} : Int → Int\ng{d} n =\n    l0 = [ n ]\n", .{ d, d });
-        for (1..401) |k| try src.print(a, "    l{d} = List.push l{d} {d}\n", .{ k, k - 1, k });
-        try src.appendSlice(a, "    List.length l400\n");
-    }
-    try src.appendSlice(a, "\n\nmain : Program\nmain = Node.print (String.fromInt (g0 1))\n");
-    try w.write("Main.beni", src.items);
-    const r = w.runWith(&.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
-        std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
-        return err;
-    };
-    if (!(r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "took more than 134217728 units of work") != null)) {
-        std.debug.print("wanted the limit of every module; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr[0..@min(r.stderr.len, 2000)] });
-        return error.TestUnexpectedVerdict;
-    }
+    try expectOwn3(&w, try own3_programs.moduleCap(&w));
 }
 
 // Research report 136: a module earned 16 384 units for each token of its
@@ -7676,33 +7556,7 @@ test "ownership v3: no module does more than the most for any module" {
 test "ownership v3: a literal earns what its walk costs, not what its tokens would" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = w.arena.allocator();
-    var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &.{ "check", "--ownership=v3", "--ownership-everywhere", "--no-cache", "--platform=node", "--jobs=1", "Main.beni" });
-    var main: std.ArrayList(u8) = .empty;
-    for (0..6) |k| {
-        var src: std.ArrayList(u8) = .empty;
-        try src.appendSlice(a, "import List\n\n\ntype alias P0 =\n    List Int\n");
-        for (1..13) |d| try src.print(a, "\n\ntype alias P{d} =\n    P{d} × P{d}\n", .{ d, d - 1, d - 1 });
-        try src.print(a, "\n\npub xs{d} : List (Int × Int × String)\nxs{d} =\n    [ ( 0, -0, \"s\" )", .{ k, k });
-        for (1..3000) |i| try src.print(a, ", ( {d}, -{d}, \"s\" )", .{ i, i });
-        try src.appendSlice(a, " ]\n");
-        for (0..30) |f| try src.print(a, "\n\nf{d} : P12 → P12\nf{d} p =\n    p\n", .{ f, f });
-        const name = try std.fmt.allocPrint(a, "M{d}.beni", .{k});
-        try w.write(name, src.items);
-        try args.append(a, name);
-        try main.print(a, "import M{d}\n", .{k});
-    }
-    try main.appendSlice(a, "import List\nimport Node exposing (Program)\nimport String\n\n\nmain : Program\nmain = Node.print (String.fromInt (List.length M0.xs0))\n");
-    try w.write("Main.beni", main.items);
-    const r = w.runWith(args.items, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
-        std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
-        return err;
-    };
-    if (r.exit_code != 0) {
-        std.debug.print("wanted the program accepted; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr[0..@min(r.stderr.len, 3000)] });
-        return error.TestUnexpectedVerdict;
-    }
+    try expectOwn3(&w, try own3_programs.literals(&w));
 }
 
 // The reviews of research report 136: a list whose rows are literal lists
