@@ -1005,8 +1005,10 @@ ctx_floor: u32 = std.math.maxInt(u32),
 fresh_roots: Loc.FastMap(FreshKey, u32) = .empty,
 /// The lost answers of held functions at a use (`heldLost`), by the use,
 /// the location, the value, the depth, the state the walk reads and the
-/// function type whose supply it reads: a run of `held_lost_atoms`.
-held_lost: Loc.FastMap(HeldLostKey, struct { start: u32, len: u32, flags: u8 }) = .empty,
+/// function type whose supply it reads: a run of `held_lost_atoms`, and in
+/// safe builds the place in it of a name that covers the walk's first old
+/// name (`first`, `checkOldNames`).
+held_lost: Loc.FastMap(HeldLostKey, struct { start: u32, len: u32, first: u32, flags: u8 }) = .empty,
 held_lost_atoms: std.ArrayList(Atom) = .empty,
 /// The lost answers in work (`heldLost`), by the key of `held_lost` with no
 /// depth: a stack as deep as the walk's recursion, as `flow_active` is.
@@ -9568,7 +9570,7 @@ fn listOf(f: *Frame, place: PlaceId, inst: u32, elems_in: []const Val, spreads_i
             try f.uniqueThin(&f.atoms, start);
             f.rents.items[r.ent + e] = .{ .kind = .version, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
             f.heldNew(atom_bytes * (f.atoms.items.len - start));
-            f.checkOldNames(start, true, true);
+            f.checkAllOld(start);
             continue;
         }
         // The elements: the cells of other roots, each element one part.
@@ -9851,7 +9853,7 @@ fn recordOf(f: *Frame, place: PlaceId, kids: []const Kid, inst: u32, base: Val) 
         try f.uniqueThin(&f.atoms, start);
         f.rents.items[r.ent + e] = .{ .kind = .version, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
-        f.checkOldNames(start, true, true);
+        f.checkAllOld(start);
     }
     try f.deriveLinear(root, null, &.{});
     if (!any_slot) return f.built(place, kids);
@@ -12376,6 +12378,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                     // The old names this path marks, checked before its
                     // repeats go (below).
                     st.olds = false;
+                    st.old_first = null;
                     // A path that leaves here what an earlier one does: its
                     // atoms, copied, not expanded again (each expansion is
                     // work, kernel §8).
@@ -12422,7 +12425,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                     // (kernel §8, *A run keeps each name of a cell once*).
                     // So the old names are checked path by path, before they
                     // can go (#3024).
-                    f.checkOldNames(@intCast(ps), st.olds, false);
+                    f.checkOldNames(@intCast(ps), &st);
                     try f.uniqueThin(&f.atoms, ps);
                     try ranges.append(f.gpa, .{ ps, f.atoms.items.len });
                 }
@@ -12430,6 +12433,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 // Checked path by path, above; a name `renew_after` makes
                 // old below is checked at the end.
                 st.olds = false;
+                st.old_first = null;
                 // The claim and its answers are the union's.
                 if (cr == Loc.all) {
                     tested[k] = true;
@@ -12469,6 +12473,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 for (f.atoms.items[start..]) |*a| for (f.renew_after) |b| if (f.sameCell(a.*, b)) {
                     a.dead = now;
                     st.written = true;
+                    if (st.old_first == null) st.old_first = a.*;
                     st.olds = true;
                     break;
                 };
@@ -12476,7 +12481,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
             if (!strong or (maybe and !selfRenew(c, j, cr))) _ = try f.leavesAs(v, r.place, k, &f.atoms);
             // Before the repeats go: a name of a cell that another name of it
             // covers goes too (`nameCovers`), and that one is not old.
-            if (st.written) f.checkOldNames(start, st.olds, false);
+            if (st.written) f.checkOldNames(start, &st);
             try f.uniqueThin(&f.atoms, start);
             f.rents.items[ent0 + k] = .{ .kind = if (st.written) .version else .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xes[k].single and (st.twice or !strong or f.curTwice(v, k)) };
             f.heldNew(atom_bytes * (f.atoms.items.len - start));
@@ -17575,7 +17580,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         if (st.written) kind = .version;
         if (c.taken) kind = .taken;
         // Before the repeats go, as in `renewHandleOf`.
-        if (kind == .version) f.checkOldNames(start, st.olds, false);
+        if (kind == .version) f.checkOldNames(start, &st);
         try f.uniqueThin(&f.atoms, start);
         const single = es[e].single;
         // One cell at two places of a summary location: it keeps its claim,
@@ -18539,6 +18544,10 @@ const SrcState = struct {
     keep_names: bool = false,
     /// `oldNames` marked at least one atom (`checkOldNames`).
     olds: bool = false,
+    /// The first atom `oldNames` marked since `olds` was last false: the
+    /// entry keeps an old name, or a name of this cell that covers it
+    /// (`checkOldNames`). Read in safe builds only.
+    old_first: ?Atom = null,
     inst: u32 = none,
     /// The labels of the caller's result entry below the callee's result entry in work.
     suffix: []const u64 = &.{},
@@ -18635,7 +18644,10 @@ fn oldNames(f: *Frame, from: usize, st: *SrcState) void {
     const at = f.timeOf(st.inst);
     for (f.atoms.items[from..]) |*a| a.dead = at;
     st.written = true;
-    if (from < f.atoms.items.len) st.olds = true;
+    if (from < f.atoms.items.len) {
+        if (st.old_first == null) st.old_first = f.atoms.items[from];
+        st.olds = true;
+    }
 }
 
 /// In safe builds: a `.version` entry made at `f.atoms[start..]` holds its
@@ -18643,17 +18655,28 @@ fn oldNames(f: *Frame, from: usize, st: *SrcState) void {
 /// 12 (e), §5.1). `overlap` compares atoms by name, so a holder of the old
 /// cells meets a later write of the new name only through them; a version
 /// entry without them would be a cell no holder is compared with (code
-/// reader CR14's U1). `had`: the old names were not empty. `all`: every
-/// atom of the entry is an old name (the storage of a push or an update).
-fn checkOldNames(f: *const Frame, start: u32, had: bool, all: bool) void {
-    if (!safety or !had) return;
+/// reader CR14's U1). A run keeps each name of a cell once (kernel §8): of
+/// an old name and another name of its cell that covers it (`nameCovers`,
+/// a live one), the run can keep the second alone, wherever its repeats go
+/// first, in the entry's own expansion (an escape of a part of it,
+/// `escapeOnly`) or at its end. The cell then has a holder at every time.
+/// So the entry holds an old name, or a name that covers the first name the
+/// write made old (`SrcState.old_first`), wherever it made one (`olds`;
+/// kernel §8, amended 2026-12-22, #3058).
+fn checkOldNames(f: *const Frame, start: u32, st: *const SrcState) void {
+    if (!safety or !st.olds) return;
     const xs = f.atoms.items[start..];
-    if (all) {
-        for (xs) |a| if (a.dead == none) @panic("own3: a version entry holds a name that is not old (kernel §13 item 12 (e))");
-        return;
-    }
     for (xs) |a| if (a.dead != none) return;
+    if (st.old_first) |o| for (xs) |a| if (sameName(a, o) and nameCovers(a, o)) return;
     @panic("own3: a version entry lost its old names (kernel §13 item 12 (e))");
+}
+
+/// In safe builds: every atom of the `.version` entry made at
+/// `f.atoms[start..]` is an old name (the storage of a push or an update;
+/// kernel §13 item 12 (e), §5.1).
+fn checkAllOld(f: *const Frame, start: u32) void {
+    if (!safety) return;
+    for (f.atoms.items[start..]) |a| if (a.dead == none) @panic("own3: a version entry holds a name that is not old (kernel §13 item 12 (e))");
 }
 
 /// Append to `f.atoms` what the sources `srcs` of the callee's result entry
@@ -23712,7 +23735,12 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
         _ = f.charge(1 + hit.len);
         try f.atoms.appendSlice(f.gpa, f.held_lost_atoms.items[hit.start..][0..hit.len]);
         if (hit.flags & 1 != 0) st.written = true;
-        if (hit.flags & 2 != 0) st.olds = true;
+        if (hit.flags & 2 != 0) {
+            // The first old name of the walk that made the memo, or the
+            // name of its cell that took its place (`checkOldNames`).
+            if (st.old_first == null and hit.first != none) st.old_first = f.held_lost_atoms.items[hit.start + hit.first];
+            st.olds = true;
+        }
         if (hit.flags & 4 != 0) st.beside = true;
         if (hit.flags & 8 != 0) st.entry_read = true;
         return;
@@ -23733,7 +23761,14 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
     if (st.olds and !before.olds) flags |= 2;
     if (st.beside and !before.beside) flags |= 4;
     if (st.entry_read and !before.entry_read) flags |= 8;
-    try f.held_lost.put(f.gpa, key, .{ .start = at, .len = @intCast(f.atoms.items.len - start), .flags = flags });
+    // In safe builds, the place in the memo of a name that covers the first
+    // old name of this walk (`checkOldNames`), which a hit gives its state.
+    var first: u32 = none;
+    if (safety and flags & 2 != 0) if (st.old_first) |o| for (f.atoms.items[start..], 0..) |x, i| if (sameName(x, o) and nameCovers(x, o)) {
+        first = @intCast(i);
+        break;
+    };
+    try f.held_lost.put(f.gpa, key, .{ .start = at, .len = @intCast(f.atoms.items.len - start), .first = first, .flags = flags });
 }
 
 /// The answer of the functions held at parameter location `src.a` of
