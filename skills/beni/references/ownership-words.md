@@ -2,8 +2,9 @@
 
 Core and platform packages tell the ownership checker what a `foreign` or a
 representation function does with its arguments. The words go in front of a
-parameter's type or the result's type. The ownership checker v2 reads more
-words than v1:
+parameter's type or the result's type. Besides `unused`, `borrowed`,
+`aliased`, `returned`, `escaped`, `consumed`, `once`, `many`, `owned`,
+`fresh`, `exclusive` and `unknown`, the ownership checker reads these words:
 
 - on a parameter: `written`, `stored`, `cellread`, `cellwrite`, `cellstored`,
   `cellupdate`, `cellmodify`, `cellcomplete`;
@@ -13,7 +14,8 @@ words than v1:
 - on a function parameter: `stored`, which stores what the callback returns;
 - before a type declaration: `sequence` (a unary `foreign type`), `cell` (a
   unary opaque `type` or `foreign type`), `sender` (an alias of a function of
-  one argument that returns `⊤`);
+  one argument that returns `⊤`), `keyed` (a two-parameter `foreign type`
+  whose storage is a list of its values: `Dict`);
 - before one of the two unary constructors of a type: `failure`.
 
 Some words fix the role of another parameter. For example, `cellwrite` needs
@@ -92,7 +94,8 @@ pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
 The ownership checker v3 checks a declaration that has words and a beni
 body that calls no JavaScript. It compares the words with what it finds in
 the body. A word that says less than the body does causes
-`false_ownership_word` at the declaration's name, under `--ownership=v3`.
+`false_ownership_word` at the declaration's name, and every build that
+loads the package stops.
 For example, `shallow` on a parameter whose values the body reads, `borrowed`
 on a parameter that the body writes or keeps, or `fresh` on a result that is
 a parameter. A word that says more than the body does is permitted.
@@ -105,8 +108,15 @@ peek d = List.length (Maybe.withDefault (Dict.get d 1) [])
 
 ## Raise the ownership summary size
 
-The ownership checker v2 builds a summary for each top-level value, with a
-limit of 65536 growth records for each. The attribute raises that limit.
+**The attribute has no effect today.** The ownership checker reads no
+`@ownership_summary_size`. The compiler still checks the attribute's form,
+as below. No attribute raises a limit of the ownership checker. When a
+declaration or a module is past a limit, the checker judges no write of
+that module, and a platform that judges ownership (`browser-inline`) stops
+the build with `ownership_limit`. Make the declaration or the module
+smaller, or split it into more modules.
+
+The attribute raised the growth limit of a summary in an earlier checker.
 Any package can write it.
 
 - `@ownership_summary_size(n)` on the line directly before a top-level

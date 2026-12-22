@@ -249,7 +249,25 @@ equal to `Dict.fromList [ ( 2, "b" ), ( 1, "a" ) ]`. Sort when you need key orde
 the key at position `i`, or `Nothing`. `Dict.empty ⊤` and `Set.empty ⊤` make new storage at each
 call. `Dict.copy d` and `Set.copy s` make a shallow copy: the values stay shared.
 
-Sources: `docs/design/language.md` §6.8; `docs/design/backend.md` §4.
+| Operation | Cost |
+|---|---|
+| `Dict.get`, `Dict.member`, `Dict.size`, and the same on `Set` | expected O(1) |
+| `Dict.insert`, `Dict.remove`, `Dict.update`, `Dict.swap`, `Dict.insertAt`, `Dict.sortBy`, and the same on `Set` | O(n): each write copies the storage today, on every platform |
+| `Dict.fromList`, `map`, `filter`, `partition`, `union`, `intersect`, `diff`, and the same on `Set` | O(n), one pass |
+| `toList`, `keys`, `values`, the folds | O(n) |
+
+A fold of `Dict.insert` or `Dict.update` over n items takes O(n²). To build a whole dictionary,
+make a list of its entries and call `Dict.fromList` once, or use `map`, `filter` or `union`.
+
+```beni
+import Dict exposing (Dict)
+
+
+pub lengths : List String → Dict String Int
+lengths words = Dict.fromList (List.map words λw → ( w, String.length w ))
+```
+
+Sources: `docs/design/language.md` §6.8; `docs/design/backend.md` §4; `core/Dict.beni`; `core/Set.beni`.
 
 ## Identity
 
