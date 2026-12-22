@@ -33,3 +33,7 @@
 - The Claude Code Review run skips itself on a pull request that changes its
   workflow file ("workflow validation"); `@claude` on a comment uses
   master's `claude.yml` and works.
+- One cold `tests` run on hosted failed: `browser/inline/IframeSrcdoc.beni
+  [value fuzz]` hit the 120 s hang guard. Its seed is fixed and it passed in
+  every other hosted run and in the re-run, so the case sits near the guard on
+  4 vCPUs. The guard stays; #3066 measures where its time goes.
