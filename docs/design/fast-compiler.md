@@ -1626,9 +1626,10 @@ term in the option string), and until this amendment it read nothing from the pa
 checked and walked core and the platform from source: `browser-inline`, whose chain names v3, paid
 it on every page.
 
-- **The maker** runs v3 after v1, over core alone and over each chain, once in a run that does not
-  enforce and once in a run that does, because whether a run enforces is a term of the v3 key that
-  `check`, `build` and `dump` give differently. Each run adds each module's entry, with v3's block in
+- **The maker** runs v3 after v1, over core alone and over each chain, as `check` and `build` run
+  it: enforcing on a chain that edits lists in place. Whether a run enforces is a term of the v3 key,
+  and a `dump` (which never enforces) or `--ownership-everywhere` (which enforces on each chain) can
+  give it the other value: such a run finds no row and checks core from source. Each run adds each module's entry, with v3's block in
   its `ownership` section, and its edge lists, under the v3 key. It adds no `own2` and no `emit` row
   under a v3 key: no run under v3 reads a v2 block, and the text of a build under v3 is lowered with
   v3's channel, which the `emit` rows were not made with. It refuses a pack that lacks an entry or the

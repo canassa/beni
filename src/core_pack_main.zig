@@ -105,9 +105,9 @@ pub fn main(init: std.process.Init) u8 {
 
     // Core alone, then each platform's chain over the rows made so far:
     // first as the checker v1 judges them, then as the checker v3 does
-    // (`ownership-v3-kernel.md` §7.1, *The checked core*), once for each
-    // value of the term of its key that says whether the run enforces.
-    for ([_]Checker{ .v1, .v3, .v3_enforcing }) |checker| for (0..table.len + 1) |run| {
+    // (`ownership-v3-kernel.md` §7.1, *The checked core*), as `check` and
+    // `build` run it.
+    for ([_]Checker{ .v1, .v3 }) |checker| for (0..table.len + 1) |run| {
         var chain_failure: ?platform.Failure = null;
         const chain: ?platform.Chain = if (run == 0) null else platform.resolveChainIn(arena, io, table[run - 1].name, table, &chain_failure) catch |err| switch (err) {
             error.OutOfMemory => return fail(stderr, "out of memory", .{}),
@@ -130,18 +130,16 @@ pub fn main(init: std.process.Init) u8 {
     return 0;
 }
 
-/// Which checker judges a run's modules, and whether the run enforces
-/// (`Session.enforce_ownership`), which is a term of v3's key: `check` and
-/// `build` enforce on a chain that edits lists in place, a `dump` never
-/// does, and `--ownership-everywhere` makes `check` and `build` enforce on
-/// every chain.
+/// Which checker judges a run's modules.
 const Checker = enum {
     /// The ownership checker v1, as `beni check` runs it.
     v1,
-    /// The checker v3, in a run that does not enforce.
+    /// The checker v3, as `beni check` and `beni build` run it: enforcing
+    /// where the chain says `"lists": "in-place"` (`Session.enforce_ownership`),
+    /// which is a term of v3's key. A `dump` never enforces, and
+    /// `--ownership-everywhere` enforces on every chain: a run that gives the
+    /// term the other value reads no row of v3 and walks core again.
     v3,
-    /// The checker v3, in a run that enforces.
-    v3_enforcing,
 };
 
 /// One run: check `core_dir` and, with `chain`, every module of it, adding
@@ -181,8 +179,8 @@ fn check(
         // The ownership checker v2 reads the solved types after the run.
         .keep_type_stores = !v3,
         .ownership_v3 = v3,
-        .ownership = checker == .v3_enforcing,
-        .ownership_everywhere = checker == .v3_enforcing,
+        // `check`'s and `build`'s option (`Session.Options.ownership`).
+        .ownership = v3,
     });
     defer session.deinit();
 

@@ -185,14 +185,15 @@ test "a second build under --ownership=v3 installs every module and writes the s
     try testing.expectEqual(@as(u8, 0), plain.result.exit_code);
     try testing.expect(!std.mem.eql(u8, try w.read("out-plain/Main.mjs"), try w.read("out-warm/Main.mjs")));
 
-    // Cold: nothing in the directory, so the two modules of the project are
-    // checked and walked, and each module of core comes from the checked
-    // core, with its block (`ownership-v3-kernel.md` §7.1, *The checked
+    // Cold: nothing to install, and every module of the graph is checked,
+    // core's too: the checked core holds the rows of a run that enforces
+    // only on a chain that edits lists in place, and `--ownership-everywhere`
+    // enforces on `node` (`ownership-v3-kernel.md` §7.1, *The checked
     // core*). Warm: every module is installed and none is checked or walked.
     try testing.expectEqual(@as(u64, 0), cold.counters.hits);
-    try testing.expectEqual(@as(u64, 2), cold.counters.checked);
-    try testing.expect(cold.counters.embedded > 0);
-    try testing.expectEqual(cold.counters.modules, cold.counters.checked + cold.counters.embedded);
+    try testing.expectEqual(@as(u64, 0), cold.counters.embedded);
+    try testing.expectEqual(cold.counters.modules, cold.counters.checked);
+    try testing.expect(cold.counters.modules > 2);
     try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
     try testing.expectEqual(@as(u64, 0), warm.counters.misses);
     try testing.expectEqual(@as(u64, 0), warm.counters.checked);
@@ -400,15 +401,12 @@ test "a damaged block is a miss: the module is checked and walked again" {
         const got = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", try std.fmt.allocPrint(arena, "--out={s}", .{out}) });
         try expectSame(&w, arena, oracle, "out-oracle", got, out);
         try testing.expectEqual(@as(u64, 0), got.counters.hits);
-        try testing.expectEqual(@as(u64, 2), got.counters.checked);
-        try testing.expectEqual(got.counters.modules, got.counters.checked + got.counters.embedded);
+        try testing.expectEqual(got.counters.modules, got.counters.checked);
         // The run stored good entries in place of the damaged ones.
         const repaired = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-repaired" });
         try testing.expectEqual(repaired.counters.modules, repaired.counters.hits + repaired.counters.embedded);
     }
-    // Each of the two modules of the project, in each kind: core comes from
-    // the checked core, and the directory holds no entry of it.
-    try testing.expectEqual(@as(usize, 4 * 2), damaged);
+    try testing.expect(damaged >= 4 * 3);
 }
 
 /// A module of `depth` record aliases, each with three lists and the next
@@ -959,12 +957,11 @@ test "the checked core under v3: a cold build installs core and the platform and
     // under the key a run under v3 computes (`ownership-v3-kernel.md` §7.1,
     // *The checked core*). A core read with `--core-root` reads no row, of
     // core or of the platform, so that build checks and walks each module:
-    // it is the oracle. Three runs, each with no cache directory: a program
-    // that enforces on `node`, one that does not, and a page of
-    // `browser-inline`, whose manifest names v3.
+    // it is the oracle. Two runs, each with no cache directory: a program on
+    // `node` under `--ownership=v3`, and a page of `browser-inline`, whose
+    // manifest names v3 and whose build enforces.
     const Case = struct { manifest: []const u8, base: []const []const u8 };
     const cases = [_]Case{
-        .{ .manifest = manifest, .base = &enforced },
         .{ .manifest = manifest, .base = &.{ "build", "--ownership=v3" } },
         .{ .manifest = inline_manifest, .base = &.{"build"} },
     };
