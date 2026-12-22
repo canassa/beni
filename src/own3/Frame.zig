@@ -5212,7 +5212,7 @@ fn tryFailure(f: *Frame, scrut: u32, v: Val) Error!Val {
     // A scrutinee of a type with no location (`Result String Int`, `Maybe
     // Int`) is at a place that names no constructor (`Place`'s `cross`),
     // so its failure is read off the answer's place: the `?` answers a
-    // value of the answer's family (checker.md §6.5). `Nothing` holds
+    // value of the answer's family (checker-v2.md §8.6). `Nothing` holds
     // nothing, and `Err e` holds the scrutinee's `e`, whose type is the
     // answer's error type, which has no location either. Before, the
     // scrutinee's `outside` was the answer, at each of its locations, and

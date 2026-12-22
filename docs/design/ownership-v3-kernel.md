@@ -1708,8 +1708,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    (`run/CellTryAnswer`, its live twin `CellTryAnswerLive`).*
    *Amended 2026-12-22 (#3082).* A scrutinee of a type with no location (`Result String Int`, `Result
    String ⊤`, `Maybe Int`) is at a place that names no constructor, so the failure is read off the
-   answer's place, whose family is the scrutinee's (`checker.md` §6.5): `Nothing` holds nothing, and `Err e`
-   holds the scrutinee's `e`, of the answer's error type, which has no location either. Before, the
+   answer's place, whose family is the scrutinee's (`checker-v2.md` §8.6): `Nothing` holds nothing,
+   and `Err e` holds the scrutinee's `e`, of the answer's error type, which has no location either. Before, the
    failure was the scrutinee itself, `outside` (§3.1) at every location of the answer: a function that
    threw away the value of `_ = check k?` answered its parameter's list as a cell of no frame, every write
    of it was refused `unknown`, and a fold that threaded the answer was refused `supply`. A cell that a

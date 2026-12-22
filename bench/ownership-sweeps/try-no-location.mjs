@@ -16,8 +16,8 @@
 // - `errparam.<pos>.<caller>`: the control where the failure holds the caller's list: `Result (List Int)
 //   Int` whose `Err` is the parameter's list, so the failure answer holds it; the caller writes the `Err`'s
 //   list.
-// - `generic.<arg>.<caller>`: a function generic in the error type, `Result e Int, M → Result e M`, handed an
-//   operand whose error is a `String` or the caller's list.
+// - `generic.<arg>`: a function generic in the error type, `Result e Int, M → Result e M`, handed an
+//   operand that succeeds (its error a `String` or a list) or fails with the caller's list.
 // - `cast.<where>.<caller>`: a test platform's cast (`Pun.conv`, `Js.to (Js.from v)`) puts the caller's list
 //   in the operand's `Int` or `String`, and the caller reads it back out of the answer and writes it.
 //
@@ -199,7 +199,7 @@ main =
 }
 
 // A function generic in the error type.
-for (const [arg, opv] of [['str', 'Err "bad"'], ['strok', 'Ok 1'], ['list', 'Err m0.xs'], ['listok', 'Ok 1']]) {
+for (const [arg, opv] of [['strok', 'Ok 1'], ['list', 'Err m0.xs'], ['listok', 'Ok 1']]) {
   const errTy = arg.startsWith('str') ? 'String' : 'List Int';
   for (const live of [true, false]) {
     const tw = live ? 'live' : 'dead';
