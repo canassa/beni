@@ -85,8 +85,10 @@ pub const magic = "OWN3BLK\x00";
 /// (`Contract.Flags`, two bytes each). 8: a source's `parked` (`Contract.Src`).
 /// 9: a contract's `moments` (`Contract.Moment`, kernel §13 item 11); no
 /// source has `parked`. 10: a contract's `whole` (kernel §6 rule 2, *A
-/// function that comes back out of its holder*).
-pub const version: u32 = 10;
+/// function that comes back out of its holder*). 11: arms that match no
+/// parameter (`Contract.arm_param` is `arm_any`; kernel §6 rule 7, *A
+/// callee's answers*).
+pub const version: u32 = 11;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -771,7 +773,7 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
     // of each kind for each arm, a parameter of the contract, and a
     // contract of the same parameters for each.
     if (c.arm_sel.len != c.arms.len or c.arm_ans.len != c.arms.len) return false;
-    if (c.arms.len != 0 and c.arm_param >= c.arity) return false;
+    if (c.arms.len != 0 and c.arm_param != Contract.arm_any and c.arm_param >= c.arity) return false;
     if (c.whole != Contract.none and c.whole >= c.arity) return false;
     for (c.arms) |a| if (a.contract.arity != c.arity or !std.mem.eql(u32, a.contract.layouts, c.layouts)) return false;
     // Every contract it holds (`Contract.nested`).

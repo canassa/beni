@@ -1,0 +1,76 @@
+-- A helper that answers a `Result` writes the record it is handed only on
+-- the runs that answer `Ok`: after every `?`, in its answer (`apply`), in a
+-- binding after the last `?` (`apply2`), or in a callee whose `?` is the
+-- last and which writes only where it answers `Ok` (`apply3`). The
+-- caller's `Err` arm writes the record again. A run that answers `Err`
+-- left at a `?` and wrote nothing, so each write is accepted under v3 and
+-- prints what the copying program prints (`ownership-v3-kernel.md` §6 rule
+-- 7, *A callee's answers*). Its live twin is `AnswerArmsTryLive`.
+import Node exposing (Program)
+
+
+type alias Bank =
+    log : List String
+    n : Int
+
+
+apply : Bank, Int → Result String Bank
+apply bank k =
+    ok = (if k > 0 then Ok k else Err "bad")?
+    Ok { bank | log = List.push bank.log "ok ${ok}" }
+
+
+apply2 : Bank, Int → Result String Bank
+apply2 bank k =
+    ok = (if k > 0 then Ok k else Err "bad2")?
+    b2 = { bank | log = List.push bank.log "ok2 ${ok}" }
+    Ok b2
+
+
+step : Bank, Int → Bank
+step bank k =
+    case apply bank k of
+        Ok next →
+            next
+
+        Err p →
+            { bank | log = List.push bank.log p }
+
+
+step2 : Bank, Int → Bank
+step2 bank k =
+    r = apply2 bank k
+    case r of
+        Ok next →
+            next
+
+        Err p →
+            { bank | log = List.push bank.log p }
+
+
+bump : Bank, Int → Result String Bank
+bump b k = if k > 0 then Ok { b | log = List.push b.log "bump ${k}" } else Err "neg"
+
+
+apply3 : Bank, Int → Result String Bank
+apply3 bank k =
+    x = (bump bank k)?
+    Ok { x | n = k }
+
+
+step3 : Bank, Int → Bank
+step3 bank k =
+    case apply3 bank k of
+        Ok next →
+            next
+
+        Err p →
+            { bank | log = List.push bank.log p }
+
+
+main : Program
+main =
+    b = step (step (step { log = [], n = 0 } 1) -1) 2
+    c = step2 (step2 { log = [], n = 0 } 3) -3
+    d = step3 (step3 { log = [], n = 0 } 4) -4
+    Node.printLines [ String.join b.log ",", String.join c.log ",", String.join d.log "," ]

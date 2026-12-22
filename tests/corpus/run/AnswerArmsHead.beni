@@ -1,0 +1,35 @@
+-- A helper that answers a `Maybe` from a `case` on another value (not a
+-- parameter) writes the list it is handed only in the arm that answers
+-- `Just`. The caller's `Nothing` arm reads the list. No run that answers
+-- `Nothing` wrote it, so the write is accepted under v3 and prints what
+-- the copying program prints (`ownership-v3-kernel.md` §6 rule 7, *A
+-- callee's answers*). Its live twin is `AnswerArmsHeadLive`.
+import Node exposing (Program)
+
+
+type alias Heap =
+    items : List Int
+
+
+pop : Heap → Maybe (Int × Heap)
+pop h =
+    case List.head h.items of
+        Nothing →
+            Nothing
+
+        Just top →
+            Just ( top, { h | items = List.drop (List.set h.items 0 0) 1 } )
+
+
+drain : Heap, List Int → List Int
+drain h acc =
+    case pop h of
+        Nothing →
+            List.push acc (List.length h.items)
+
+        Just ( x, rest ) →
+            drain rest (List.push acc x)
+
+
+main : Program
+main = Node.printLines (List.map (drain { items = [ 3, 1, 2 ] } []) String.fromInt)

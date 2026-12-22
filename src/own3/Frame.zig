@@ -1112,6 +1112,12 @@ arms_on: bool = false,
 /// The call whose arms are applied, or `none`: each demand made there
 /// names it, and the demands of one write in two arms are one line.
 arms_call: u32 = none,
+/// In a walk of the runs that answer the failure (kernel §6 rule 7, *A
+/// callee's answers*): the call that the last `?` before a cut tests, or
+/// `none`. Every such run that reaches that `?` leaves there, so its call
+/// answered the failure: only its arms that can answer it are applied
+/// (`applyArms`).
+fail_only: u32 = none,
 /// The value a call applied by its arms answers, and, for each arm that a
 /// run can take, its context and the constructor it answers (`arm_any`:
 /// no fact): a later call whose arms match that value takes, in each arm,
@@ -7950,10 +7956,37 @@ fn eval(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
                 if (@backingInt(def.params_end) != @backingInt(def.params_start)) try f.blocks.append(f.gpa, .{ .def = b.int(), .at = at, .ctx = f.cur_ctx, .let_inst = inst });
             };
         }
-        for (bindings) |b| {
+        // A walk of the runs that answer one constructor (kernel §6 rule 7,
+        // *A callee's answers*), where the `let`'s answer cannot: each run
+        // left at a `?` of a binding, so no binding after the last that
+        // holds one ran, nor the answer. A code binding is walked wherever
+        // it is: an earlier one can name it.
+        const cut = tail and f.parent == null and m.only_ans != CMod.arm_any and m.ans_can.contains(inst) and !f.ansCan(data.rhs);
+        var upto = bindings.len;
+        // The binding of the last `?`, where the walk is of the failure.
+        var last_try: usize = none;
+        if (cut) {
+            for (bindings, 0..) |b, k| {
+                if (try m.returnsEarly(b.int())) last_try = k;
+            }
+            const last = if (last_try == none) bindings.len else last_try + 1;
+            const code = for (bindings[last..]) |b| {
+                if (letTag(m.tags[b.int()]) == .def and m.lcode[f.d.locals_start + m.bir.extraData(@fromBackingInt(m.datas[b.int()].lhs), Bir.LetDef).local] != none) break true;
+            } else false;
+            if (!code) upto = last;
+            if (m.only_ans != 1) last_try = none;
+        }
+        for (bindings[0..upto], 0..) |b, k| {
+            // The binding of the last `?`, whose value is a `?` of a call:
+            // a run that reaches that `?` leaves there, with the failure.
+            const fail_call: u32 = if (k == last_try) f.triedCall(b.int()) else none;
+            const outer_fail = f.fail_only;
+            if (fail_call != none) f.fail_only = fail_call;
+            defer f.fail_only = outer_fail;
             try f.binding(b.int());
             if (!f.no_eager) try f.eagerAfterItem(b.int());
         }
+        if (cut) return v_none;
         return f.eval(data.rhs, mode, tail);
     }
     if (m.tags[inst] == .case) return f.caseOf(inst, mode, tail);
@@ -10150,6 +10183,28 @@ fn makeCode(f: *Frame, local: u32) Error!void {
     for (ms, vals) |mb, v| f.bindLocal(mb.local, v);
 }
 
+/// The call that binding `b`'s value tests with a `?` of the declaration
+/// (`x = (f a)?`), or `none`.
+fn triedCall(f: *const Frame, b: u32) u32 {
+    const m = f.m;
+    const v = switch (letTag(m.tags[b])) {
+        .def, .pattern => m.datas[b].rhs,
+        .stmt, .not_a_binding => return none,
+    };
+    if (m.tags[v] != .@"try" or m.datas[v].rhs != none) return none;
+    const x = m.datas[v].lhs;
+    return if (m.tags[x] == .call) x else none;
+}
+
+/// In a walk of the runs that answer one constructor (kernel §6 rule 7, *A
+/// callee's answers*), whether a run through the tail expression `inst`
+/// can answer it (`Check.Mod.ansMask`). True for any other expression.
+fn ansCan(f: *const Frame, inst: u32) bool {
+    const m = f.m;
+    const mask = m.ans_can.get(inst) orelse return true;
+    return mask & (@as(u8, 1) << @intCast(m.only_ans)) != 0;
+}
+
 fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     const m = f.m;
     const top = f.cur_ctx == 0;
@@ -10175,15 +10230,44 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     const shares0 = f.shared_log.items.len;
     var arm_shares: std.ArrayList([4]u32) = .empty;
     defer arm_shares.deinit(f.gpa);
+    // A walk of the runs that answer one constructor (kernel §6 rule 7, *A
+    // callee's answers*, `Check.Mod.ansWalks`): in the body's tail, an arm
+    // that cannot answer it is on none of them. Where no arm can, the runs
+    // left at a `?` of the scrutinee: nothing after it ran.
+    const ans_prune = m.only_ans != CMod.arm_any and tail and f.parent == null and m.ans_can.contains(inst);
+    if (ans_prune) {
+        const kept = for (branches) |br| {
+            if (f.ansCan(m.datas[br.int()].rhs)) break true;
+        } else false;
+        if (!kept) return v_none;
+    }
+    // The scrutinee is the answer of a call applied by its arms, whose
+    // constructors the arms tell (`ctor_facts`): an arm whose pattern is
+    // made with one constructor is taken only on the runs of the call that
+    // answer it, so it is inside that arm of the call where one arm does,
+    // as a later call's arm is (`applyArms`).
+    const facts = f.ctor_facts.get(scrut);
     for (branches, 0..) |br, k| {
         // A walk of one arm of the body (kernel §6 rule 7, *A callee's
         // arms*, `Check.Mod.publishArms`): the runs through that arm.
         if (m.only_arm[0] == inst and k != m.only_arm[1]) continue;
         const bd = m.datas[br.int()];
-        if (cells0) |c0| if (k != 0) {
+        if (ans_prune and !f.ansCan(bd.rhs)) continue;
+        if (cells0) |c0| if (outs.items.len != 0) {
             try f.restoreCells(c0);
         };
-        const saved = try f.enterArm(inst, @intCast(k));
+        const outer = f.cur_ctx;
+        if (facts) |fs| if (m.patCtor(bd.lhs)) |ctor| {
+            var hits: usize = 0;
+            var hit: u32 = none;
+            for (fs) |x| if (x[1] == CMod.arm_any or x[1] == ctor) {
+                hits += 1;
+                hit = x[0];
+            };
+            if (hits == 1 and f.ctxs.items[hit].parent == f.cur_ctx) f.cur_ctx = hit;
+        };
+        _ = try f.enterArm(inst, @intCast(k));
+        const saved = outer;
         try ctxs.append(f.gpa, f.cur_ctx);
         try f.bindPattern(bd.lhs, scrut);
         try outs.append(f.gpa, try f.eval(bd.rhs, if (mode == .bind) .value else mode, tail));
@@ -16994,8 +17078,10 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     const c = code.contract;
     const n = c.arms.len;
     const pj = c.arm_param;
-    if (pj >= vals.len or c.arm_sel.len != n or c.arm_ans.len != n) return null;
-    const facts = f.ctor_facts.get(vals[pj]);
+    if (c.arm_sel.len != n or c.arm_ans.len != n) return null;
+    // Arms of a callee's answers match no parameter (*A callee's answers*).
+    if (pj != CMod.arm_any and pj >= vals.len) return null;
+    const facts = if (pj == CMod.arm_any) null else f.ctor_facts.get(vals[pj]);
     // The arms answer constructors that tell them apart.
     var tells = true;
     for (c.arm_ans, 0..) |a, k| {
@@ -17029,6 +17115,9 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     var arm_shares: std.ArrayList([4]u32) = .empty;
     defer arm_shares.deinit(f.gpa);
     for (0..n) |k| {
+        // A run that leaves at the `?` that tests this call took an arm that
+        // can answer the failure (`fail_only`, *A callee's answers*).
+        if (f.fail_only == inst and c.arm_ans[k] != CMod.arm_any and c.arm_ans[k] != 1) continue;
         var parent = f.cur_ctx;
         if (facts) |fs| {
             var hits: usize = 0;
