@@ -188,6 +188,7 @@ pub type Response body
 --| none); and the headers, names lower-cased and a repeated header's
 --| values joined with `", "`. A cross-origin answer shows only the headers
 --| its server exposes, and `Set-Cookie` never: that is the host's rule.
+--| The headers are in the order of their names, on every host.
 pub type alias Metadata =
     url : String
     statusCode : Int
