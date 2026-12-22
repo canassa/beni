@@ -1,2 +1,2 @@
 # With `twice J _`: The safe beni stopped on a lost old name (an escape of a stored part of the call's answer kept the live name of the written list, which covers its old one, before the version entry's check) where a release beni refused; the check takes a name that covers the first old one, and the handed writer is refused as before (ownership-v3-kernel.md §8, *A run keeps each name of a cell once*, amended 2026-12-22; #3058).
-52:19 list_still_used value
+52:19 writing_function_refused value

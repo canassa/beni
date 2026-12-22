@@ -110,9 +110,9 @@ A write — `List.push`, `List.set`, `[ …xs, x ]` — edits the array in place
 prove that nothing reads the old list afterwards. The ownership checker proves it per platform:
 
 - On `browser-inline`, every write it accepts is edited in place. A write to a list that is read
-  again later is the error `list_still_used` (title LIST CHANGED WHILE STILL IN USE). A write to a
-  top-level list is `top_level_list_changed`. The fix is `List.copy xs` at the point where the old
-  list must stay: the copy is written, the original is kept.
+  again later is the error `list_still_used` (title LIST CHANGED WHILE STILL IN USE), to a
+  top-level list `top_level_list_changed`, to a list whose holders the checker cannot all see
+  `list_may_be_shared` (`Dict` and `Set` too). The fix is `List.copy xs` where the old list stays.
 - On `node`, `browser` and `browser-tea`, a write that the checker cannot prove safe copies.
 
 The same program checks on every platform when it copies where it keeps an old version. Keeping

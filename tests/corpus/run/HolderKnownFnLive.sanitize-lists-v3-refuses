@@ -3,8 +3,8 @@
 102:10 list_still_used List.push
 104:10 list_still_used List.push
 106:10 list_still_used List.push
-108:10 list_still_used List.push
-110:10 list_still_used List.push
-112:10 list_still_used value
-112:10 list_still_used value
-114:10 list_still_used value
+108:10 list_may_be_shared List.push
+110:10 list_may_be_shared List.push
+112:10 writing_function_refused value
+112:10 writing_function_refused value
+114:10 writing_function_refused value

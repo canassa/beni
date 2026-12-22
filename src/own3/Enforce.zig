@@ -219,6 +219,18 @@ fn copyFix(record: bool, op: []const u8, base: []const u8) []const u8 {
     return "List.copy";
 }
 
+/// The code of a refused write (`language.md`, the table of codes; #2904):
+/// v1's codes by meaning, and one of v3's own for a function value. A
+/// `Dict` or `Set` write takes the list codes.
+fn refusalCode(l: Check.Line) diagnostic.Code {
+    if (std.mem.eql(u8, l.op, "value")) return .writing_function_refused;
+    if (l.top_level) return if (l.record) .top_level_record_changed else .top_level_list_changed;
+    return switch (l.cause) {
+        .later_use, .captured => if (l.record) .record_still_used else .list_still_used,
+        else => if (l.record) .record_may_be_shared else .list_may_be_shared,
+    };
+}
+
 fn isOneOf(name: []const u8, names: []const []const u8) bool {
     for (names) |w| if (std.mem.eql(u8, w, name)) return true;
     return false;
@@ -766,7 +778,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
             fix,
             copyFix(rl.record, l.op, l.base),
         });
-        try dest.append(gpa, .{ .ownership = true, .code = if (rl.record) .record_still_used else .list_still_used, .module = m, .region = @fromBackingInt(0), .token = l.token, .message = message });
+        try dest.append(gpa, .{ .ownership = true, .code = refusalCode(rl), .module = m, .region = @fromBackingInt(0), .token = l.token, .message = message });
     }
     // A worded declaration whose words claim less than its walk found
     // (kernel §6 rule 10, *A worded body is checked against its walk*): a
