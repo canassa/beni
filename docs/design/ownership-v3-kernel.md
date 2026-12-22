@@ -1706,6 +1706,15 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    read no slot. #2595: the scrutinee itself, read at an answer of another type, put a list at a cell's
    handle and the contents below it at no location of the scrutinee, and a safe build stopped
    (`run/CellTryAnswer`, its live twin `CellTryAnswerLive`).*
+   *Amended 2026-12-22 (#3082).* A scrutinee of a type with no location (`Result String Int`, `Result
+   String ⊤`, `Maybe Int`) is at a place that names no constructor, so the failure is read off the
+   answer's place, whose family is the scrutinee's (`checker-v2.md` §8.6): `Nothing` holds nothing,
+   and `Err e` holds the scrutinee's `e`, of the answer's error type, which has no location either. Before, the
+   failure was the scrutinee itself, `outside` (§3.1) at every location of the answer: a function that
+   threw away the value of `_ = check k?` answered its parameter's list as a cell of no frame, every write
+   of it was refused `unknown`, and a fold that threaded the answer was refused `supply`. A cell that a
+   cast put in the scrutinee escaped where it was put (`narrowed`), so no location of the answer holds it.
+   *`run/TryNoLocationAnswer`, its live twin `TryNoLocationAnswerLive`.*
 7. **`if` and `case`** (`caseOf`, `joinVal`): the value is a `join` of the arms, each with its context; two
    arms of one `case` are never one run (`compatible`), so a holder in another arm is no holder.
    *Amended 2026-11-21 (#2594).* The arm stays on what a run takes from the join: each atom that a

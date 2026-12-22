@@ -5215,6 +5215,24 @@ fn tryFailure(f: *Frame, scrut: u32, v: Val) Error!Val {
     const at = f.answer_place orelse return v;
     const sp = try m.placeOfInst(scrut);
     if (try m.loc.layoutOf(sp) == try m.loc.layoutOf(at)) return v;
+    // A scrutinee of a type with no location (`Result String Int`, `Maybe
+    // Int`) is at a place that names no constructor (`Place`'s `cross`),
+    // so its failure is read off the answer's place: the `?` answers a
+    // value of the answer's family (checker-v2.md §8.6). `Nothing` holds
+    // nothing, and `Err e` holds the scrutinee's `e`, whose type is the
+    // answer's error type, which has no location either. Before, the
+    // scrutinee's `outside` was the answer, at each of its locations, and
+    // the success part of every answer of the frame held a cell of no
+    // frame (#3082).
+    if (try f.layoutLen(sp) == 0) {
+        if (m.places.kind(at) != .ctor) return v;
+        const head = m.places.head(at);
+        const wk = m.in.types.well_known;
+        if (head == wk.maybe.int()) return v_none;
+        if (head != wk.result.int()) return v;
+        const s = try m.ctorStep(1, 0);
+        return f.built(at, &.{.{ .step = s.word(), .val = try f.project(v, s) }});
+    }
     if ((try m.trySuccess(scrut)) == null) return v;
     if (m.places.kind(at) != .ctor or m.places.head(at) != m.places.head(sp)) return v;
     if (m.places.head(sp) == m.in.types.well_known.maybe.int()) return v_none;
