@@ -84,6 +84,7 @@ pub const usage =
     \\  --check                   exit 1 if any file would change; write nothing
     \\  --stdout                  print the formatted text instead of writing it
     \\  --to-unicode              convert ASCII notation to Unicode while formatting
+    \\  --to-ascii                convert Unicode notation to ASCII while formatting
     \\
     \\dump options:
     \\  --stage=tokens|ast|bir|interface|raw|types|graph|dispatch|writes|ownership
@@ -521,6 +522,7 @@ pub const Fmt = struct {
     migrate_trailing_lambda: bool = false,
     /// Convert accepted ASCII notation to Unicode while formatting.
     to_unicode: bool = false,
+    to_ascii: bool = false,
     /// Drop redundant unit else branches and the unit discards named by `--discards`.
     migrate_top: bool = false,
     /// `--migrate-init`, hidden: write the `init = e` of every program
@@ -1267,6 +1269,7 @@ const FmtSpecific = struct {
     migrate_let: bool = false,
     migrate_trailing_lambda: bool = false,
     to_unicode: bool = false,
+    to_ascii: bool = false,
     migrate_top: bool = false,
     migrate_init: bool = false,
     discards: ?[]const u8 = null,
@@ -1282,6 +1285,10 @@ const FmtSpecific = struct {
             self.consumed = true;
         } else if (std.mem.eql(u8, name, "--discards")) {
             self.discards = value orelse return needsValue(name, "<file>");
+            self.consumed = true;
+        } else if (std.mem.eql(u8, name, "--to-ascii")) {
+            if (value != null) return noValue(name);
+            self.to_ascii = true;
             self.consumed = true;
         } else if (std.mem.eql(u8, name, "--to-unicode")) {
             if (value != null) return noValue(name);
@@ -1336,6 +1343,7 @@ fn parseFmt(gpa: Allocator, args: []const [:0]const u8) Allocator.Error!Result {
         @intFromBool(s.specific.migrate_let) +
         @intFromBool(s.specific.migrate_trailing_lambda) +
         @intFromBool(s.specific.to_unicode) +
+        @intFromBool(s.specific.to_ascii) +
         @intFromBool(s.specific.migrate_top) +
         @intFromBool(s.specific.migrate_init);
     if (migrations > 1) {
@@ -1355,6 +1363,7 @@ fn parseFmt(gpa: Allocator, args: []const [:0]const u8) Allocator.Error!Result {
         .migrate_let = s.specific.migrate_let,
         .migrate_trailing_lambda = s.specific.migrate_trailing_lambda,
         .to_unicode = s.specific.to_unicode,
+        .to_ascii = s.specific.to_ascii,
         .migrate_top = s.specific.migrate_top,
         .migrate_init = s.specific.migrate_init,
         .discards = s.specific.discards,
@@ -1585,6 +1594,7 @@ test "check: usage errors" {
 }
 
 test "fmt: flags in any order" {
+    try expectCommand(.{ .fmt = .{ .check = true, .to_ascii = true, .paths = &.{"a.beni"} } }, &.{ "fmt", "--check", "--to-ascii", "a.beni" });
     try expectCommand(.{ .fmt = .{ .check = true, .to_unicode = true, .paths = &.{"a.beni"} } }, &.{ "fmt", "--check", "--to-unicode", "a.beni" });
     try expectUsage("beni: unknown option '--migrate-unicode'; run 'beni help' for usage", &.{ "fmt", "--migrate-unicode", "a.beni" });
     try expectUsage("beni: unknown option '--migrate-lambda'; run 'beni help' for usage", &.{ "fmt", "--migrate-lambda", "a.beni" });

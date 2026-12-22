@@ -1,0 +1,7 @@
+-- See Main.beni.
+pub type alias M =
+    f
+
+
+pub mk : Int → M
+mk n = { x = n }

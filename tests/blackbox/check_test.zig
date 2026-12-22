@@ -7505,7 +7505,12 @@ test "ownership v3: a let that a markup lowering keeps, and a long chain of writ
 // arms to their common case, and that climb was not counted. Writes 200
 // cases deep, beside 10 000 reads in the other arm of the outermost case,
 // cost the depth for each pair of a write and a read and counted 1. The
-// climb counts now (kernel §8), so the walk stops at its budget.
+// climb counts now (kernel §8), so the walk stops at its budget. Since
+// #3036 the climb takes the jumps of the arms, O(log depth) contexts for
+// each pair (kernel §8, *A climb of the arms is a few steps*): 60 writes
+// are judged, and 240 writes make enough pairs, each counted by the
+// contexts it reads, that the walk stops at its budget. Counted as one
+// unit a pair, they would be judged.
 test "ownership v3: the contexts that a pair of a write and a read climb are counted" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -7517,7 +7522,7 @@ test "ownership v3: the contexts that a pair of a write and a read climb are cou
     const inner = try indent(a, 4 * (2 * depth + 1));
     try main.print(a, "{s}{d} →\n", .{ try indent(a, 4 * (2 * depth)), depth });
     try main.print(a, "{s}l0 = [ n ]\n", .{inner});
-    for (1..61) |k| try main.print(a, "{s}l{d} = List.push l{d} {d}\n", .{ inner, k, k - 1, k });
+    for (1..241) |k| try main.print(a, "{s}l{d} = List.push l{d} {d}\n", .{ inner, k, k - 1, k });
     try main.print(a, "{s}0\n", .{inner});
     var d: usize = depth;
     while (d >= 1) : (d -= 1) {

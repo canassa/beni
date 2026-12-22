@@ -1,0 +1,13 @@
+-- The same variable, reached through a call: `mk n` is annotated `M`, and a
+-- field read of its result decides at the call site. Expected: the one
+-- UNBOUND TYPE VARIABLE.
+type alias M =
+    f
+
+
+pub mk : Int → M
+mk n = { x = n }
+
+
+pub t : Int → Int
+t n = (mk n).x

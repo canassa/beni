@@ -1,0 +1,1 @@
+[{"code":"type_mismatch","severity":"error","span":{"file":"tests/corpus/check/bad/ForwardAnnotatedLocalFromLocalFunction.beni","start":{"line":10,"col":13},"end":{"line":10,"col":14}},"title":"TYPE MISMATCH","message":"The 1st argument to `f` is not what I expect:\n\nThis argument is:\n\n    List a\n\nBut `f` needs the 1st argument to be:\n\n    Ref (List Int)\n"}]

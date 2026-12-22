@@ -1,0 +1,9 @@
+# Disabled: no handler runs and no default is prevented.
+pointer #own pointerdown 1 1
+pointer #row pointerdown 1 1
+pointer #piece pointerdown 1 1
+# Enabled: each runs and prevents the default.
+click #toggle
+pointer #own pointerdown 1 1
+pointer #row pointerdown 1 1
+pointer #piece pointerdown 1 1

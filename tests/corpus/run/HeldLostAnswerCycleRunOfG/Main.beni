@@ -1,0 +1,28 @@
+-- HeldLostAnswerCycle with the held function run on `g y`, where `y` is the
+-- answer of `g`: the same walk of a lost answer inside itself, which never
+-- ended (ownership-v3-kernel.md §8, *The lost answer of a held function is
+-- walked once at a time*, added 2026-12-21; #3054).
+import List
+import Node exposing (Program)
+import String
+
+
+type alias Ops =
+    run : (List Int → List Int)
+
+
+f : (List Int → List Int), Ops → List Int
+f g o =
+    y = g [ 1 ]
+    _ = o.run (g y)
+    y
+
+
+h : Ops, (List Int → List Int) → List Int
+h o g = f g o
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.join (List.map (h { run = λl → List.push l 5 } λl → l) String.fromInt) "," ]

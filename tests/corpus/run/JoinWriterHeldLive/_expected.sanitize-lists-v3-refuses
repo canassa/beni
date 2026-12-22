@@ -1,0 +1,8 @@
+# A join of writer functions that no use met goes into a list, a record or a cell and comes back out to run on a list read after: an identity's argument, the closures of a contract that answers two lambdas, the answer of `(hold (if …)) ⊤`, the frame's own function parameter, a closure a function answers. Each meets `top` where it reaches the value, so each write is refused (ownership-v3-kernel.md §6 rule 2, *No function reaches a value unmet*, added 2026-12-21; #3052). Before, each was accepted and the in-place build printed `1,2,191` for `1,2`.
+65:17 writing_function_refused value
+72:18 writing_function_refused value
+79:18 writing_function_refused value
+85:15 writing_function_refused value
+93:20 writing_function_refused value
+102:16 writing_function_refused value
+109:17 writing_function_refused value

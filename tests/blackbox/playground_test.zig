@@ -8,11 +8,11 @@
 //!
 //!   - a printing program: built for `node` as the page builds, with the
 //!     cache and source maps, and with `--release`;
-//!   - a page: built for `browser-tea` or `browser-inline` the same three
+//!   - a page: built for `browser-inline` (the ball machine, `browser-tea`) the same three
 //!     ways;
 //!   - a program with errors: checked, for the diagnostics, in both
 //!     renderers (the page reads the JSON);
-//!   - TodoMVC: built for `browser-tea` as the page builds and with
+//!   - TodoMVC: built for `browser-inline` as the page builds and with
 //!     `--release`, and the two dumps the page shows.
 //!
 //! Each command runs with the native threaded compiler too, on a copy of the
@@ -39,13 +39,13 @@ const parts = 8;
 const Kind = enum {
     /// Built for `node`, in both modes.
     print,
-    /// Built for `browser-tea`, in both modes.
+    /// Built for `browser-tea`, in both modes: the ball machine, which waits for the checker of `browser-inline`.
     page_tea,
     /// Built for `browser-inline`, in both modes.
     page_inline,
     /// Checked.
     diagnostics,
-    /// Built for `browser-tea` in both modes, and dumped.
+    /// Built for `browser-inline` in both modes, and dumped.
     todomvc,
 };
 
@@ -57,7 +57,7 @@ const Kind = enum {
 /// the rest.
 const programs = [_]Program{
     // The page's own samples.
-    .{ .path = "playground/samples/browser-tea/Counter.beni", .kind = .page_tea },
+    .{ .path = "playground/samples/browser-inline/Counter.beni", .kind = .page_inline },
     .{ .path = "playground/samples/node/Print.beni", .kind = .print },
     // Numbers, hashes and 32-bit words.
     .{ .path = "tests/corpus/run/NumericEdge.beni", .kind = .print },
@@ -79,9 +79,9 @@ const programs = [_]Program{
     .{ .path = "tests/corpus/run/JsonDerivedArticle.beni", .kind = .print },
     .{ .path = "tests/corpus/run/SchemaShapeThreshold.beni", .kind = .print },
     .{ .path = "tests/corpus/run/MarkupFor.beni", .kind = .print },
-    // Pages, on both browser platforms.
-    .{ .path = "tests/corpus/browser/tea/TodoRouting.beni", .kind = .page_tea },
-    .{ .path = "tests/corpus/browser/tea/HttpTrack.beni", .kind = .page_tea },
+    // Pages.
+    .{ .path = "tests/corpus/browser/inline/TodoRouting.beni", .kind = .page_inline },
+    .{ .path = "tests/corpus/browser/inline/HttpTrack.beni", .kind = .page_inline },
     .{ .path = "tests/corpus/browser/inline/FormLocal.beni", .kind = .page_inline },
     .{ .path = "tests/corpus/browser/inline/SelectedOperators.beni", .kind = .page_inline },
     // Diagnostics.
@@ -122,10 +122,10 @@ fn commands(arena: std.mem.Allocator, kind: Kind, name: []const u8) ![]const []c
             &.{ "check", "--diagnostics=json" },
         },
         .todomvc => &.{
-            &.{ "build", "--platform=browser-tea", "--no-cache", "--no-source-maps", "--diagnostics=json" },
-            &.{ "build", "--platform=browser-tea", "--release", "--out=out-release" },
-            &.{ "dump", "--stage=types", "--platform=browser-tea", "--diagnostics=json" },
-            &.{ "dump", "--stage=ownership", "--platform=browser-tea", "--diagnostics=json" },
+            &.{ "build", "--platform=browser-inline", "--no-cache", "--no-source-maps", "--diagnostics=json" },
+            &.{ "build", "--platform=browser-inline", "--release", "--out=out-release" },
+            &.{ "dump", "--stage=types", "--platform=browser-inline", "--diagnostics=json" },
+            &.{ "dump", "--stage=ownership", "--platform=browser-inline", "--diagnostics=json" },
         },
     };
     const out = try arena.alloc([]const []const u8, lists.len);
@@ -191,11 +191,11 @@ test "the shipped compiler takes the points-to fixpoint in the native compiler's
     // program came near the cap. The word is 64 bits on every target now,
     // and the sweep count is the native one (`fast-compiler.md` §10).
     const swept = [_][]const u8{
-        "tests/corpus/browser/tea/KeySubscription.beni",
-        "tests/corpus/browser/tea/LinkGuard.beni",
-        "tests/corpus/browser/tea/LinkOutsideMount.beni",
-        "tests/corpus/browser/tea/ListenerOrder.beni",
-        "tests/corpus/browser/tea/NavigateErrors.beni",
+        "tests/corpus/browser/inline/KeySubscription.beni",
+        "tests/corpus/browser/inline/LinkGuard.beni",
+        "tests/corpus/browser/inline/TodoRouting.beni",
+        "tests/corpus/browser/inline/ListenerOrder.beni",
+        "tests/corpus/browser/inline/NavigateErrors.beni",
         "bench/todomvc/apps/beni/Sandbox.beni",
     };
     for (swept) |path| {
@@ -208,7 +208,7 @@ test "the shipped compiler takes the points-to fixpoint in the native compiler's
         // ┌─────────────────────────────────────┐
         // │ EXECUTE                             │
         // └─────────────────────────────────────┘
-        const built = try wasm.expectSameIgnoring(&w, &.{ "build", "--release", "--allow-debug", "--platform=browser-tea", "--no-cache", "--self-profile=profile.json", name }, other, &.{"profile.json"});
+        const built = try wasm.expectSameIgnoring(&w, &.{ "build", "--release", "--allow-debug", "--platform=browser-inline", "--no-cache", "--self-profile=profile.json", name }, other, &.{"profile.json"});
 
         // ┌─────────────────────────────────────┐
         // │ VERIFY SIDE EFFECTS                 │

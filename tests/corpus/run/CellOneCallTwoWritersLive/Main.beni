@@ -1,0 +1,232 @@
+-- One call makes two writer fibers of one cell: one pushes in place onto
+-- the list it reads out of the cell and stores nothing back, the other
+-- renews the cell (`Ref.update`, `Ref.modify`). The call is a race, a
+-- helper that spawns both, joined or not, two nested helpers, a method, a
+-- lambda applied at once, or a callee that spawns the caller's two
+-- closures (with a park between the two forks, or beside a third writer),
+-- over a list, a `Dict` and a record. The two runs can come in
+-- either order, and the renewing one may never run; each run has a time
+-- of its own, so the renewal's read of the contents is a later read of
+-- the push, and each push is refused (ownership-v3-kernel.md §5.3,
+-- amended 2026-12-18; #3020). Its dead twin is CellOneCallTwoWriters.
+import Dict exposing (Dict)
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+both : (⊤ → Int), (⊤ → Int) → Int
+both a b =
+    fa = Task.spawn a
+    fb = Task.spawn b
+    Task.join fa + Task.join fb
+
+
+bothNoJoin : (⊤ → Int), (⊤ → Int) → Int
+bothNoJoin a b =
+    _ = Task.spawn a
+    _ = Task.spawn b
+    0
+
+
+one : (⊤ → Int) → ⊤
+one a =
+    _ = Task.spawn a
+    ⊤
+
+
+nest : (⊤ → Int), (⊤ → Int) → Int
+nest a b =
+    one a
+    one b
+    0
+
+
+type Tg
+    = Tg Int
+
+
+both2 : Tg, (⊤ → Int), (⊤ → Int) → Int
+both2 _ a b = both a b
+
+
+forks : Ref (List Int), (⊤ → Int), (⊤ → Int) → Int
+forks c a b =
+    fa = Task.spawn a
+    fb = Task.spawn b
+    Task.join fa + Task.join fb + List.length (Ref.get c)
+
+
+gap : (⊤ → Int), (⊤ → Int) → Int
+gap a b =
+    _ = Task.spawn a
+    Task.yieldNow ⊤
+    _ = Task.spawn b
+    Task.yieldNow ⊤
+    0
+
+
+three : (⊤ → Int), (⊤ → Int), (⊤ → Int) → Int
+three a b d =
+    fa = Task.spawn a
+    fb = Task.spawn b
+    fd = Task.spawn d
+    Task.join fa + Task.join fb + Task.join fd
+
+
+race : ⊤ → String
+race ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = Task.race (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+        Ref.update c λl → List.push l 11
+        0
+    "race ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+joined : ⊤ → String
+joined ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = both (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+        Ref.update c λl → List.push l 11
+        0
+    "joined ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+noJoin : ⊤ → String
+noJoin ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = bothNoJoin (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+        Ref.update c λl → List.push l 11
+        0
+    Task.yieldNow ⊤
+    "noJoin ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+nested : ⊤ → String
+nested ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = nest (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+        Ref.update c λl → List.push l 11
+        0
+    Task.yieldNow ⊤
+    "nested ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+method : ⊤ → String
+method ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = (Tg 0).both2 (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+        Ref.update c λl → List.push l 11
+        0
+    "method ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+applied : ⊤ → String
+applied ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = (λa b → both a b) (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+        Ref.update c λl → List.push l 11
+        0
+    "applied ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+callee : ⊤ → String
+callee ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = forks c (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update c λl → List.push l 11
+        0
+    "callee ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+loserFirst : ⊤ → String
+loserFirst ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s =
+        Task.race
+            (λ⊤ →
+                Task.yieldNow ⊤
+                List.sum (List.push (Ref.get c) 6)
+            )
+            λ⊤ →
+                Ref.update c λl → List.push l 11
+                Task.yieldNow ⊤
+                Task.yieldNow ⊤
+                0
+    "loserFirst ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+modify : ⊤ → String
+modify ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = both (λ⊤ → List.sum (List.set (Ref.get c) 0 6)) λ⊤ → Ref.modify c λl → ( 0, List.push l 11 )
+    "modify ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+dict : ⊤ → String
+dict ⊤ =
+    c = Ref.make (Dict.insert (Dict.empty ⊤) 1 1)
+    s = both (λ⊤ → Dict.size (Dict.insert (Ref.get c) 6 6)) λ⊤ →
+        Ref.update c λd → Dict.insert d 11 11
+        0
+    "dict ${String.fromInt s} ${ints (Dict.keys (Ref.get c))}"
+
+
+record : ⊤ → String
+record ⊤ =
+    c = Ref.make { xs = [ 1, 2 ] }
+    s = both (λ⊤ → List.sum (List.push (Ref.get c).xs 6)) λ⊤ →
+        Ref.update c λo → { o | xs = List.push o.xs 11 }
+        0
+    "record ${String.fromInt s} ${ints (Ref.get c).xs}"
+
+
+parked : ⊤ → String
+parked ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s = gap (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+        Ref.update c λl → List.push l 11
+        0
+    Task.yieldNow ⊤
+    Task.yieldNow ⊤
+    "parked ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+threeWriters : ⊤ → String
+threeWriters ⊤ =
+    c = Ref.make [ 1, 2 ]
+    s =
+        three
+            (λ⊤ → List.sum (List.push (Ref.get c) 6))
+            (λ⊤ → Ref.modify c λl → ( 0, List.push l 12 ))
+            λ⊤ →
+                Ref.update c λl → List.push l 11
+                0
+    "threeWriters ${String.fromInt s} ${ints (Ref.get c)}"
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ race ⊤
+        , joined ⊤
+        , noJoin ⊤
+        , nested ⊤
+        , method ⊤
+        , applied ⊤
+        , callee ⊤
+        , loserFirst ⊤
+        , modify ⊤
+        , dict ⊤
+        , record ⊤
+        , parked ⊤
+        , threeWriters ⊤
+        ]

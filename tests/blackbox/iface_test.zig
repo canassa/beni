@@ -1148,10 +1148,11 @@ fn helperTotality(w: *World) !bool {
     var path: [80]u8 = undefined;
     const entry = try w.read(try std.fmt.bufPrint(&path, "totality-cache/v1/{s}/{s}.bec", .{ key[0..2], key[2..] }));
     try testing.expectEqualStrings("BENICAC\x00", entry[0..8]);
-    // Cache section 0 is the interface; its directory follows the 32-byte
-    // header. Interface column 3 holds 20-byte schemes (format 15 onward).
-    const base = std.mem.readInt(u32, entry[32..36], .little);
-    const len = std.mem.readInt(u32, entry[36..40], .little);
+    // Cache section 0 is the interface; its directory follows the
+    // header (56 bytes since entry format 15). Interface column 3 holds
+    // 20-byte schemes (format 15 onward).
+    const base = std.mem.readInt(u32, entry[56..60], .little);
+    const len = std.mem.readInt(u32, entry[60..64], .little);
     const iface = entry[base..][0..len];
     try testing.expectEqualStrings("BENIIFC\x00", iface[0..8]);
     const column = iface[16 + 3 * 8 ..][0..8];

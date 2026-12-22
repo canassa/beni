@@ -1258,6 +1258,38 @@ fn manyRuns(arena: std.mem.Allocator, n: usize) ![]const u8 {
     return out.items;
 }
 
+// A chain of the body's own lambdas, each running a function parameter and
+// writing in place what the lambda before it answered: `h_i = λ⊤ →
+// List.push (h_(i-1) ⊤) (List.length (k_i ⊤))`. Each park of a played
+// lambda named the answers it holds (`ans_held`), and the moments read them
+// with a scan of every entry for each run kind before each park: quartic in
+// n (blind round IL: 400 → 1.5 s, 800 → 21.6 s then the limit, ReleaseFast;
+// #3021). `check --ownership=v3`, n = 200; the writes are refused.
+test "a chain of n of the body's own lambdas over n function parameters is near linear in n" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    // Each write of the chain is refused (`supply`: too deep to follow), as
+    // it was before; the time is what is measured.
+    s.refusable = .list_still_used;
+    try s.w.write("L.beni", try lambdaChain(s.arena(), 200));
+    try s.w.write("L2.beni", try lambdaChain(s.arena(), 400));
+    try s.finish("a chain of lambdas over n function parameters", try s.ratioWith("L.beni", "L2.beni", 200, &.{ "--ownership=v3", "--ownership-everywhere" }));
+}
+
+/// `f k0 … k(n-1)`, `h0 = λ⊤ → k0 ⊤`, `h_i = λ⊤ → List.push (h_(i-1) ⊤)
+/// (List.length (k_i ⊤))`, answering `String.fromInt (List.length (h(n-1) ⊤))`.
+fn lambdaChain(arena: std.mem.Allocator, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import List\nimport String\n\n\nf : ");
+    for (0..n) |i| try out.appendSlice(arena, if (i == 0) "(⊤ → List Int)" else ", (⊤ → List Int)");
+    try out.appendSlice(arena, " → String\nf");
+    for (0..n) |i| try out.print(arena, " k{d}", .{i});
+    try out.appendSlice(arena, " =\n    h0 = λ⊤ → k0 ⊤\n");
+    for (1..n) |i| try out.print(arena, "    h{d} = λ⊤ → List.push (h{d} ⊤) (List.length (k{d} ⊤))\n", .{ i, i - 1, i });
+    try out.print(arena, "    String.fromInt (List.length (h{d} ⊤))\n", .{n - 1});
+    return out.items;
+}
+
 // The write-set pass over the first review's C1 (`write-sets.md` §3.1,
 // §6.1, §8.3 item 9): `n` lines `aᵢ = if … then aᵢ₋₁ else bᵢ₋₁` (and `bᵢ`
 // the other way round) in a helper `update` calls, each reading both of the
@@ -1754,6 +1786,151 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     for (0..n) |i| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.update r λ( a, b ) → ( b, List.push a {d} )\n", .{ i, i });
     for (0..n) |i| try out.print(arena, "    Task.join f{d}\n", .{i});
     try out.appendSlice(arena, "    case Ref.get r of\n        ( a, b ) →\n            List.length a + List.length b\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    return out.items;
+}
+
+// #3036: a write that takes a function (`Ref.update`), then an `if` whose
+// `then` arm holds the next level, nested n deep: the cell's version after
+// each level is a join of the one below and the one before, so the walk of
+// the read at the end met, at each join, every atom of the joins below it
+// again, and climbed each one's context to the arm (ownership-v3-kernel.md
+// §8, *A climb of the arms is a few steps*, *A join keeps the run of an arm
+// that is a join of arms inside it*). The two forms of the fault, an `if`
+// on an `Int` 400 deep and a `case` on a list 300 deep. Calibration
+// (ReleaseFast, the `ownership3_module` event of the file): before, 6 673 ms
+// and 3 286 ms, each a limit; after, 160 ms and 125 ms, each a limit of steps
+// (at 100 deep the `if` is judged, in 0.1 s), and 281 ms and 136 ms on a
+// loaded machine. The bound is 1 500 ms.
+test "the v3 ownership check of writes before arms nested deep is bounded in time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("I.beni", try nestedArmWrites(s.arena(), 400, false));
+    try s.w.write("L.beni", try nestedArmWrites(s.arena(), 300, true));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" };
+    try s.finish("v3 on writes before ifs 400 deep", try s.eventBound(&(args ++ [_][]const u8{"I.beni"}), "I.beni", "ownership3_module", 1_500));
+    try s.finish("v3 on writes before cases on a list 300 deep", try s.eventBound(&(args ++ [_][]const u8{"L.beni"}), "L.beni", "ownership3_module", 1_500));
+}
+
+/// `go` writes the cell `r` with `Ref.update` and then holds the next level
+/// in an arm, `n` deep: an `if k > i` whose `then` arm holds it, or
+/// (`list`) a `case` on a list whose `[ y, …rest ]` arm holds it and reads
+/// `rest` next. The other arm answers a number.
+fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import List\nimport Io\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\n\n\n");
+    try out.appendSlice(arena, if (list) "go : Ref (List Int), List Int → Int\ngo r xs0 =\n" else "go : Ref (List Int), Int → Int\ngo r k =\n");
+    const step: usize = if (list) 8 else 4;
+    for (1..n + 1) |i| {
+        const ind = 4 + (i - 1) * step;
+        try out.appendNTimes(arena, ' ', ind);
+        try out.print(arena, "Ref.update r λl → List.push l {d}\n", .{i});
+        try out.appendNTimes(arena, ' ', ind);
+        if (list) {
+            try out.print(arena, "case xs{d} of\n", .{i - 1});
+            try out.appendNTimes(arena, ' ', ind + 4);
+            try out.print(arena, "[ y{d}, …xs{d} ] →\n", .{ i, i });
+        } else try out.print(arena, "if k > {d} then\n", .{i});
+    }
+    try out.appendNTimes(arena, ' ', 4 + n * step);
+    try out.appendSlice(arena, "List.length (Ref.get r)\n");
+    var i = n;
+    while (i >= 1) : (i -= 1) {
+        const ind = 4 + (i - 1) * step;
+        try out.appendSlice(arena, "\n");
+        try out.appendNTimes(arena, ' ', if (list) ind + 4 else ind);
+        try out.appendSlice(arena, if (list) "[] →\n" else "else\n");
+        try out.appendNTimes(arena, ' ', if (list) ind + 8 else ind + 4);
+        try out.print(arena, "{d}\n", .{i});
+    }
+    try out.print(arena, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (go (Ref.make []) {s}))\n", .{if (list) try std.fmt.allocPrint(arena, "(List.range 1 {d})", .{n}) else "3"});
+    return out.items;
+}
+
+// #3039: two chained wide joins. `j0` is a `case` 60 wide nested two deep
+// (3 600 leaves, each a list), `j1` the same with every third leaf `j0`,
+// then a write of `j1`: the run of `j1` is about 1.2 million atoms, each
+// met with its arm. The write's index sorted that run, and counted
+// nothing for it (seven tenths of the walk); the work done after the
+// budget was passed made a run of the whole anyway; and the arena kept
+// each old buffer of the lists that grew (ownership-v3-kernel.md §8, *A
+// write of more than 32 atoms is indexed*, *Work past the budget is not
+// done*, *What it is not*). Calibration (ReleaseFast, the
+// `ownership3_module` event of the file, and the peak memory of the
+// process, on a loaded machine): before, 3 582 ms and 1.1 GB, a limit of
+// the bytes the walk holds; after, 839 ms and 395 MB, the same limit. The
+// bounds are 1 500 ms and 700 MB.
+test "the v3 ownership check of chained wide joins reaches its limit in bounded time and memory" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("J.beni", try chainedWideJoins(s.arena(), 60));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "J.beni" };
+    try s.finish("v3 on two chained joins 60 wide", try s.eventBound(&args, "J.beni", "ownership3_module", 1_500));
+    const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+    try Perf.expectClean(run.result);
+    const bound_kb = 700 * 1024;
+    const kb = run.result.max_rss_kb orelse {
+        try s.finish("the memory of v3 on two chained joins 60 wide", .{ .green = true, .detail = "no peak memory on this platform" });
+        return;
+    };
+    try s.finish("the memory of v3 on two chained joins 60 wide", .{
+        .green = kb <= bound_kb,
+        .detail = try std.fmt.allocPrint(s.arena(), "{d} MB at its peak, bound {d} MB", .{ kb / 1024, bound_kb / 1024 }),
+    });
+}
+
+// #3040: the same shape 140 wide. Each inner join of `j1` is a run of
+// about 920 000 atoms, 47 of its arms the run of `j0` met with their arm,
+// made unique and thinned in two tables keyed by the 48-byte atoms (111 MB
+// each) and 108 bytes of state for each name, none of it counted toward the
+// bytes the walk holds, and each lookup hashed by Wyhash. The tables hold the
+// places of the atoms now, a state is made only for a name of two readings
+// or more, and they count (ownership-v3-kernel.md §8, *The tables of a run
+// hold its places, and the walk counts them*). Calibration (ReleaseFast, the
+// `ownership3_module` event, the peak memory of the process, a quiet
+// machine): before, 985 ms and 789 MB, a limit of the walk's bytes; after,
+// 437 ms and 406 MB, the same limit. The bounds are 850 ms and 560 MB.
+test "the v3 ownership check of chained joins 140 wide reaches its limit in bounded time and memory" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("J.beni", try chainedWideJoins(s.arena(), 140));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "J.beni" };
+    try s.finish("v3 on two chained joins 140 wide", try s.eventBound(&args, "J.beni", "ownership3_module", 850));
+    const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+    try Perf.expectClean(run.result);
+    const bound_kb = 560 * 1024;
+    const kb = run.result.max_rss_kb orelse {
+        try s.finish("the memory of v3 on two chained joins 140 wide", .{ .green = true, .detail = "no peak memory on this platform" });
+        return;
+    };
+    try s.finish("the memory of v3 on two chained joins 140 wide", .{
+        .green = kb <= bound_kb,
+        .detail = try std.fmt.allocPrint(s.arena(), "{d} MB at its peak, bound {d} MB", .{ kb / 1024, bound_kb / 1024 }),
+    });
+}
+
+/// `f` binds 60 lists, then `j0`, a `case` `width` wide nested two deep
+/// whose leaves are the lists, then `j1`, the same with every third leaf
+/// `j0`, and pushes onto `j1`.
+fn chainedWideJoins(arena: std.mem.Allocator, width: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Io\nimport List\nimport Maybe\nimport Node exposing (Program)\nimport String\n\n\nf : List Int → Int\nf sel =\n");
+    for (0..60) |k| try out.print(arena, "    v{d} = [ {d}, {d} ]\n", .{ k, k, k + 1 });
+    var leaf: usize = 0;
+    for (0..2) |q| {
+        try out.print(arena, "    j{d} =\n        case Maybe.withDefault (List.get sel 0) 0 of\n", .{q});
+        for (0..width) |a| {
+            if (a == width - 1) try out.appendSlice(arena, "            _ →\n") else try out.print(arena, "            {d} →\n", .{a});
+            try out.appendSlice(arena, "                case Maybe.withDefault (List.get sel 1) 0 of\n");
+            for (0..width) |b| {
+                if (b == width - 1) try out.appendSlice(arena, "                    _ →\n") else try out.print(arena, "                    {d} →\n", .{b});
+                if (q == 1 and leaf % 3 == 0) try out.appendSlice(arena, "                        j0\n") else try out.print(arena, "                        v{d}\n", .{leaf % 60});
+                leaf += 1;
+                if (b != width - 1) try out.appendSlice(arena, "\n");
+            }
+            if (a != width - 1) try out.appendSlice(arena, "\n");
+        }
+    }
+    try out.appendSlice(arena, "    w = List.push j1 9\n    List.sum w\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (f [ 1, 1 ]))\n");
     return out.items;
 }
 

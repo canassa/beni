@@ -1,0 +1,20 @@
+-- An alias whose expansion is a variable (`Id a` read at an inferred
+-- argument) as the receiver of a field read, of a `?` and of a read nested
+-- in another: the receiver is not a variable itself, so what `Dot`, `try` and
+-- `tuple_index` attach their row to is the variable it expands to. Each
+-- checked clean; each used to panic.
+type alias Id a =
+    a
+
+
+pub idf : Id a → Id a
+idf x = x
+
+
+pub field y = (idf y).x
+
+
+pub nested y = (idf (idf y)).x
+
+
+pub try y = idf y?

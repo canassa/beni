@@ -737,8 +737,16 @@ the scheme, not the rigid instance.*
 
 - **Every annotation has a scheme before anything uses it.**
   - A top-level annotation's scheme is built in P2 at rank `generalized`.
-  - A `let` annotation's scheme is built the same way when the `let` group's frame is pushed, before
-    any of its bodies is constrained.
+  - A `let` annotation's scheme is built the same way when the `let` is entered, before any body
+    of ANY of its groups is constrained. *Amended 2026-12-18 (#3027):* this read "when the `let`
+    group's frame is pushed". An annotated binding is never an edge target of the `let`'s SCC
+    (its scheme is its annotation, so nothing need wait for its body), so a group that names it
+    may come before its own group: a closure or a local function written above it. Built only
+    with its own group, the scheme was not there yet when that earlier body was generated, the
+    use read as `<error>`, and a wrong call — `w = λ⊤ → f "x"` above `f : Int → Int` — checked
+    and ran. Every scheme of a `let` is now read first, so a use instantiates it wherever in
+    the `let` it stands, and declaration order cannot change the verdict. Only the rigid reading
+    (the third bullet below) is still made in the binding's own group's frame.
   - No rigid of a scheme is ever unified.
 - **Every reference to an annotated binding instantiates its scheme**, by value or by dispatch. That
   includes a reference from its own body, from its own binding group, and from a nested or merged
@@ -3668,7 +3676,7 @@ downstream of a message already written:
 |---|---|
 | `TypeStore.resolved`'s guard | **removed** (it was the silent one) |
 | `Builder.read` past `max_depth`, and `Builder.apply` on an alias after it (§7.4, *amended 2026-11-27*: the read expands no more aliases) | sets `too_deep`; `readAnnotation` reports `nesting_too_deep`; P2 reports each constructor at the declaration of its type (`Module.noteDeepCtors`, §7.4 *amended 2026-12-03*), `Publish`'s reading of a visible constructor reports at the same place, and `Instantiate.ownCtor` reports at a use; `Contexts` (`null` → `poisoned`), `Marker` and `Publish.payloadParams` read the same arguments again, and each notes its own reading at the same place (`Context.noteDeepReading`); `Wire` says nothing about an `err` when a dependency reported an error, and refuses it when none did |
-| `Builder.read`'s other tags, `named` with no type, `apply` at a wrong arity or inside its own expansion, `aliasBody` with no body | an earlier phase reported (unresolved name, parser placeholder, `wrong_type_arity`, `recursive_alias`, `import_cycle`, a parse error): the module is quiet, or the alias's module is a dependency with an error |
+| `Builder.read`'s other tags, `named` with no type, `apply` at a wrong arity or inside its own expansion, `aliasBody` with no body | an earlier phase reported (unresolved name, `unbound_type_variable`, parser placeholder, `wrong_type_arity`, `recursive_alias`, `import_cycle`, a parse error): the module is quiet, or the alias's module is a dependency with an error |
 | `Builder.named`, a private record schema's endpoint through another module's alias | the endpoint is read from the declaring module's plan (§11.5, *amended 2026-09-28*); `err` only when that module has no plan, which is when it had an error |
 | `Builder.schemaMember`, `InterfaceTerms`/`Schemes` readers (`.err` term, a scheme `none`, a depth past the writer's bound) | the dependency's message: its publisher reported the `<error>` (§14.1, *amended 2026-09-28*) or the depth (`nesting_too_deep` at the same bound); an index out of range is a malformed record, which no compiler-written interface is |
 | P2 and a `let`'s Elm-curried annotation (`Module`, `constrain/Decl`) | reported at the body, with the curried-annotation hint |
@@ -3676,6 +3684,41 @@ downstream of a message already written:
 | `Solve.poison` | after the report at the same site (mismatch, arity, not-a-function, occurs, escape, `internal`), or on a reference whose scheme is refused (this module's failed declaration, reported) or missing (a dependency's) |
 | `Decide`, `Resolve.reject`, `Instances` | after a rejection reported here, or as a `poisoned` lineage (above); inside a derived-context pass (§11.2) a rejection is an answer ("not derivable") on the pass's own variables, which it discards |
 | `Unify` (`merge(…, .err)`), `Instantiate` (copy of `.err`) | propagation: one side was `err` already |
+
+*Amended 2026-12-20: a variable no parameter binds is an error type, in every kind of declaration.*
+`type alias M = f` reported `unbound_type_variable` and then kept `f` as a type variable, so the
+alias's expansion was a flex that nothing could ever bind, and a field access on a value annotated
+`M` (`h.x`) put its row on the alias's root as though that root were the flex: `Decide.attach`
+read `.flex` out of an `alias` and panicked (ReleaseFast: a segfault). An erroneous declaration is
+kept, with its message, by making what is wrong an **error type**, and an error type absorbs: every
+reader of a type's content has an arm for `err` (`Unify` merges it, `Decide` poisons the result,
+the table above lists the producers), and none has an arm for "a variable the declaration does
+not own". So `Lower` now lowers such a
+variable to the `error` instruction an unresolved type name is, naming `unbound_type_variable`
+(`{ r | x : Int }` with an unbound `r` is that error as a whole, its fields read for their own
+messages), and the checker reads it as `err` (`Builder.read`, the row above). This covers a `type`
+constructor's arguments and a `foreign type` as much as an alias; a constructor with an `err`
+argument keeps `no_terms` (*Amended 2026-09-28*, `ctorTerms`). Nothing else changes: an annotation's own free variables are
+implicitly quantified (`language.md` §7) and stay variables. Separate and well-typed: an alias
+whose expansion is a flex *because of its argument* (`type alias Id a = a`, `idf : Id a → Id a`,
+`(idf y).x` with `y` inferred) is a real shape, and §4.5's "attached to each of its flex variables"
+means the flex the variable **resolves** to: `attach` takes the root through aliases
+(`TypeStore.resolved`), and so do `begin`'s test, `lowerDependants`' owner rank and the
+`equatable` row's reopen test. The row is then readied by the bind of that flex, which is the only
+bind there is: `Unify` goes through an alias to its expansion.
+
+*Same day, two readers more.* An importer of a signature that names such an alias gets the
+scheme as `<error>` (`Publish.clean`), so a call of it is a call of an `err` callee, and
+`Solve.call` returned without touching the call's result: `(Models.mk 3).0`, `"${…}"` and
+`.foo 1` on it were reported as ambiguous in the importer, a second message for the one the
+declaring module gave (`pub mk : Int → Nope` did the same before this change). `Solve.call` now
+poisons the result and the arguments that are still free variables (`poisonFree`), as its
+arity and not-a-function branches do. And `Decide.interpolatable` wrote the hold on a rigid to
+`find(v)`, which for an alias over a rigid is the alias's node: the rigid was replaced by a copy
+and the next unification with the real one was a `rigid_mismatch`. It writes to the resolved root.
+Poisoning the free arguments of an `err` callee can hide a second error on a variable the call
+alone would have fixed: the trade the arity and not-a-function branches already make, for
+"one mistake, one message".
 
 **The check** (`Module.assertErrorsReported`, Debug only, as I7's panic is): a module that reported
 no error, and whose dependencies — transitively — reported none (`Driver.tainted`, `Input.

@@ -151,6 +151,47 @@ pub const Proj = struct {
     }
 };
 
+/// A hash map of the ownership checker. A key of whole words with no
+/// padding (`std.meta.hasUniqueRepresentation`) is hashed by `wordsHash`;
+/// any other by the standard library's auto hash. The auto hash is Wyhash
+/// for every key, and in a safe build its calls were a tenth to a fifth of
+/// the time of a walk to its budget (#3040). No result of the checker reads
+/// the order of a table.
+pub fn FastMap(comptime K: type, comptime V: type) type {
+    return std.HashMapUnmanaged(K, V, FastCtx(K), std.hash_map.default_max_load_percentage);
+}
+
+/// The context of `FastMap`.
+pub fn FastCtx(comptime K: type) type {
+    if (comptime !(std.meta.hasUniqueRepresentation(K) and @sizeOf(K) % 4 == 0 and @sizeOf(K) != 0)) return std.hash_map.AutoContext(K);
+    return struct {
+        pub fn hash(_: @This(), k: K) u64 {
+            return wordsHash(std.mem.asBytes(&k));
+        }
+        pub fn eql(_: @This(), a: K, b: K) bool {
+            return std.mem.eql(u8, std.mem.asBytes(&a), std.mem.asBytes(&b));
+        }
+    };
+}
+
+/// A hash of `bytes`, whole words of 4 bytes: a multiply and a turn for
+/// each, then a mix.
+pub fn wordsHash(bytes: anytype) u64 {
+    const n = @typeInfo(@TypeOf(bytes)).pointer.child;
+    const len = @typeInfo(n).array.len;
+    const k: u64 = 0x9E3779B97F4A7C15;
+    var h: u64 = 0x243F6A8885A308D3;
+    comptime var i = 0;
+    inline while (i < len) : (i += 4) {
+        const w: u64 = if (i + 8 <= len) std.mem.readInt(u64, bytes[i..][0..8], .little) else std.mem.readInt(u32, bytes[i..][0..4], .little);
+        h = std.math.rotl(u64, (h ^ w) *% k, 29);
+        if (i + 8 <= len) i += 4;
+    }
+    h ^= h >> 32;
+    h *%= 0xD6E8FEB86659FD93;
+    return h ^ (h >> 29);
+}
+
 const LocKey = struct { parent: u32, label: u64 };
 const ProjKey = struct { place: u32, step: u32 };
 const PathKey = struct { parent: u32, step: u32 };
@@ -225,7 +266,7 @@ pub const Table = struct {
     /// so that `addEntry` finds a location of the layout in one step.
     entry_of: std.ArrayList([2]u32) = .empty,
     build_gen: u32 = 0,
-    loc_index: std.AutoHashMapUnmanaged(LocKey, u32) = .empty,
+    loc_index: FastMap(LocKey, u32) = .empty,
 
     /// Each layout's entries, in `arena`: a slice of them stays good while the table grows.
     layouts: std.ArrayList([]const Entry) = .empty,
@@ -236,14 +277,14 @@ pub const Table = struct {
     layout_of: std.ArrayList(u32) = .empty,
 
     projs: std.ArrayList(*const Proj) = .empty,
-    proj_index: std.AutoHashMapUnmanaged(ProjKey, u32) = .empty,
+    proj_index: FastMap(ProjKey, u32) = .empty,
 
     paths: std.ArrayList(Path) = .empty,
-    path_index: std.AutoHashMapUnmanaged(PathKey, u32) = .empty,
+    path_index: FastMap(PathKey, u32) = .empty,
     /// Per place: its root path, or `none`.
     path_root: std.ArrayList(u32) = .empty,
 
-    covers: std.AutoHashMapUnmanaged(CoverKey, []const u32) = .empty,
+    covers: FastMap(CoverKey, []const u32) = .empty,
     /// `holeBelow`'s answer for each place, a column by place: 0 not asked, 1 no, 2 yes.
     hole_memo: std.ArrayList(u8) = .empty,
     /// `familyBelow`'s answer for each place, as `hole_memo`.
@@ -255,13 +296,13 @@ pub const Table = struct {
     /// contract of another module was read into, the empty and the over layout).
     layout_place: std.ArrayList(u32) = .empty,
     /// `placeAt`'s answer for each (place, location) asked, `none` for no place.
-    place_at_memo: std.AutoHashMapUnmanaged([2]u32, u32) = .empty,
+    place_at_memo: FastMap([2]u32, u32) = .empty,
     /// Per pair of layouts, `holes`' answer.
-    coarse: std.AutoHashMapUnmanaged(CoverKey, ?*const Holes) = .empty,
+    coarse: FastMap(CoverKey, ?*const Holes) = .empty,
     /// The entry of a location in a layout of more than `small_layout`
     /// entries, by layout and location (`indexOf`): a lookup is one step,
     /// not a scan of the layout.
-    entry_index: std.AutoHashMapUnmanaged(EntryKey, u32) = .empty,
+    entry_index: FastMap(EntryKey, u32) = .empty,
     /// The units of work that the table did so far (kernel §8): each step a
     /// layout's visit takes, each entry of a projection, a path and a call
     /// map it builds, and each location a call map's search climbs. The

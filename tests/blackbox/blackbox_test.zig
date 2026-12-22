@@ -1997,6 +1997,151 @@ test "fmt --to-unicode preserves shadowed Never and unit comments" {
     try testing.expectEqualStrings("type Never\n    = N\n\n\nf : Never → ⊥ → ⊤\nf x y = never y\n\n\nu = ⊤ -- unit\n", try w.read("Main.beni"));
 }
 
+test "fmt --to-ascii converts every symbol in code only, checks, and round-trips to --to-unicode" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const source =
+        \\-- → ← ≠ ≤ ≥ ▷ ◁ … × λ ⊤ ⊥ stay
+        \\f : ⊥ → ⊤
+        \\f = λx → never x
+        \\
+        \\
+        \\pair : Int × String × Bool
+        \\pair = ( 1, "→ ⊤ ⊥ λ × ≤ ${ 1 ≤ 2 }", True )
+        \\
+        \\
+        \\nested : (Int × String) × Bool
+        \\nested = ( ( 1, "" ), True )
+        \\
+        \\
+        \\view = <p title="… ⊤">wait… ⊤ {1 ▷ f}</p>
+        \\
+        \\
+        \\raw =
+        \\    \\raw → ⊤ ⊥ λ … stays
+        \\
+        \\
+        \\char = '→'
+        \\
+        \\
+        \\g xs =
+        \\    value ← with xs
+        \\    if 1 ≠ 2 && 3 ≥ 2 then [ …value ] else identity ◁ []
+        \\
+        \\
+        \\h m =
+        \\    case m of
+        \\        [ a, …rest ] →
+        \\            (λ⊤ → a)
+        \\        [ …init, last ] →
+        \\            last
+        \\        _ →
+        \\            ⊤
+        \\
+    ;
+    const expected =
+        \\-- → ← ≠ ≤ ≥ ▷ ◁ … × λ ⊤ ⊥ stay
+        \\f : Never -> ()
+        \\f = \x -> never x
+        \\
+        \\
+        \\pair : Int * String * Bool
+        \\pair = ( 1, "→ ⊤ ⊥ λ × ≤ ${ 1 <= 2 }", True )
+        \\
+        \\
+        \\nested : (Int * String) * Bool
+        \\nested = ( ( 1, "" ), True )
+        \\
+        \\
+        \\view = <p title="… ⊤">wait… ⊤ {1 |> f}</p>
+        \\
+        \\
+        \\raw =
+        \\    \\raw → ⊤ ⊥ λ … stays
+        \\
+        \\
+        \\char = '→'
+        \\
+        \\
+        \\g xs =
+        \\    value <- with xs
+        \\    if 1 /= 2 && 3 >= 2 then [ ...value ] else identity <| []
+        \\
+        \\
+        \\h m =
+        \\    case m of
+        \\        [ a, ...rest ] ->
+        \\            (\() -> a)
+        \\        [ ...init, last ] ->
+        \\            last
+        \\        _ ->
+        \\            ()
+        \\
+    ;
+    try w.write("Main.beni", source);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const plain = try w.run(&.{ "fmt", "--check", "Main.beni" });
+    const check = try w.run(&.{ "fmt", "--check", "--to-ascii", "Main.beni" });
+    try testing.expectEqualStrings(source, try w.read("Main.beni"));
+    const convert = try w.run(&.{ "fmt", "--to-ascii", "Main.beni" });
+    const again = try w.run(&.{ "fmt", "--check", "--to-ascii", "Main.beni" });
+    const ascii_plain = try w.run(&.{ "fmt", "--check", "Main.beni" });
+    const ascii_text = try w.read("Main.beni");
+    const back = try w.run(&.{ "fmt", "--to-unicode", "Main.beni" });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 0), plain.exit_code);
+    try testing.expectEqual(@as(u8, 1), check.exit_code);
+    try testing.expectEqualStrings("", check.stderr);
+    try testing.expectEqualStrings("Main.beni\n", check.stdout);
+    try testing.expectEqual(@as(u8, 0), convert.exit_code);
+    try testing.expectEqualStrings("", convert.stderr);
+    try testing.expectEqual(@as(u8, 0), again.exit_code);
+    try testing.expectEqual(@as(u8, 0), ascii_plain.exit_code);
+    try testing.expectEqualStrings(expected, ascii_text);
+    try testing.expectEqual(@as(u8, 0), back.exit_code);
+    try testing.expectEqualStrings(source, try w.read("Main.beni"));
+}
+
+test "fmt --to-ascii keeps a bottom symbol where Never names another type" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", "type Never = N\nf : Never → ⊥ → ⊤\nf x y = never y\n");
+    const result = try w.run(&.{ "fmt", "--to-ascii", "Main.beni" });
+    try testing.expectEqual(@as(u8, 0), result.exit_code);
+    try testing.expectEqualStrings("", result.stderr);
+    try testing.expectEqualStrings("type Never\n    = N\n\n\nf : Never -> ⊥ -> ()\nf x y = never y\n", try w.read("Main.beni"));
+}
+
+test "fmt --to-ascii re-formats a case branch that shares the of line" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", "f m =\n    case g (λx → x) of Just y → y\n                       Nothing → 0\n");
+    const result = try w.run(&.{ "fmt", "--to-ascii", "Main.beni" });
+    try testing.expectEqual(@as(u8, 0), result.exit_code);
+    try testing.expectEqualStrings("", result.stderr);
+    try testing.expectEqualStrings("f m =\n    case g \\x -> x of\n        Just y ->\n            y\n        Nothing ->\n            0\n", try w.read("Main.beni"));
+}
+
+test "fmt --to-ascii and --to-unicode together exit 2 and write nothing" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", "f : Int → Int\nf x = x\n");
+    const result = try w.runWith(&.{ "fmt", "--to-ascii", "--to-unicode", "Main.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 2), result.exit_code);
+    try testing.expectEqualStrings("", result.stdout);
+    try testing.expectEqualStrings("beni: fmt's conversion and migration flags are mutually exclusive\n", result.stderr);
+    try testing.expectEqualStrings("f : Int → Int\nf x = x\n", try w.read("Main.beni"));
+}
+
 test "fmt --to-unicode resolves qualified Never through module aliases" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();

@@ -1,6 +1,6 @@
 [
-  { "id": "counter", "name": "Counter", "platform": "browser-tea", "path": "samples/browser-tea/Counter.beni", "css": "samples/browser-tea/Counter.css" },
-  { "id": "todomvc", "name": "TodoMVC", "platform": "browser-tea", "path": "samples/browser-tea/TodoMVC.beni", "css": "samples/browser-tea/TodoMVC.css" },
+  { "id": "counter", "name": "Counter", "platform": "browser-inline", "path": "samples/browser-inline/Counter.beni", "css": "samples/browser-inline/Counter.css" },
+  { "id": "todomvc", "name": "TodoMVC", "platform": "browser-inline", "path": "samples/browser-inline/TodoMVC.beni", "css": "samples/browser-inline/TodoMVC.css" },
   { "id": "ball-machine", "name": "Ball machine", "platform": "browser-tea", "focus": "Control.beni", "files": {
     "Control.beni": "samples/browser-tea/BallMachine/Control.beni",
     "Main.beni": "samples/browser-tea/BallMachine/Main.beni",

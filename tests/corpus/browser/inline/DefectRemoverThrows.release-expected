@@ -1,0 +1,25 @@
+-- load
+<body>
+  <main>
+    <button id="go">"0"</button>
+    <button id="boom">"boom"</button>
+  </main>
+</body>
+-- click #go
+console.info: acquired
+<body>
+  <main>
+    <button id="go">"1"</button>
+    <button id="boom">"boom"</button>
+  </main>
+</body>
+-- throws click #boom
+console.info: released
+(threw: Error: TODO: update threw)
+(threw: Error: TODO: remover threw)
+(the DOM did not change)
+-- timers
+(timers: 0)
+(the DOM did not change)
+-- advance 100
+(the DOM did not change)

@@ -1,0 +1,2 @@
+# The page form of run/StoreBetweenArgsLive: a frame calls its own function parameter with a cell and a list it made, the function stores the list in the cell, and the frame writes the list in place and reads the cell; the function keeps what it stores, so the write is refused (ownership-v3-kernel.md §6 rule 2, *A store between two of the holder's values*, added 2026-12-19; #3035). Before, the page built as shipped showed `1,2,9/1,2,9` where the copying page shows `1,2,9/1,2`.
+38:35 writing_function_refused value

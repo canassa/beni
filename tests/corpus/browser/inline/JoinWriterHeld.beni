@@ -1,0 +1,71 @@
+-- The page form of run/JoinWriterHeld: a command's task hands an
+-- identity's join of writers and the answer of `(hold (if …)) ⊤` to a
+-- function parameter, a use and not a value position: each writer is judged
+-- where it runs, the list is not read after, and the page shows what the
+-- copying program shows (ownership-v3-kernel.md §6 rule 2, *No function
+-- reaches a value unmet*, added 2026-12-21; #3052).
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import String
+import Sub
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+myId : a → a
+myId x = x
+
+
+apW : (List Int → List Int), List Int → List Int
+apW f x = f x
+
+
+hold : a → (⊤ → a)
+hold x = λ⊤ → x
+
+
+compute : ⊤ → String
+compute ⊤ =
+    n = List.length [ 1 ]
+    y = [ 1, 2 ]
+    z = apW ((hold (if n > 0 then λq → List.push q 191 else λq → List.push q 192)) ⊤) y
+    u = [ 1, 2 ]
+    v = apW (myId (if n > 0 then λq → List.push q 191 else λq → List.push q 192)) u
+    ints z ++ " " ++ ints v
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.task compute Got )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

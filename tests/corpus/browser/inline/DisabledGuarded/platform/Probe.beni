@@ -1,0 +1,22 @@
+-- A vocabulary with a pointer event that declares `preventDefault`, so the
+-- lowering writes its listeners in place (boundary.md §9.8.20 (d), amended
+-- 2026-12-10, #2860).
+import Html exposing (Html)
+
+
+pub foreign type Event
+
+
+pub element "*"
+
+
+pub attribute "*" : String
+
+
+pub attribute "disabled" : Bool
+
+
+pub event "onClick" delegated : Event
+
+
+pub event "onPress" name "pointerdown" delegated preventDefault : Event

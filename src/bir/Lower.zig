@@ -2783,6 +2783,9 @@ fn lowerType(l: *Lower, node: NodeIndex) Allocator.Error!Index {
             const ext = l.tree.fullTypeRecordExt(node);
             const base = try l.lowerTypeVar(ext.base);
             const range = try l.addRangeRecord(try l.lowerTypeFields(ext.fields));
+            // `{ r | … }` over a variable no parameter binds is the error the
+            // variable is: its fields were lowered for their own messages.
+            if (l.insts.items(.tag)[base.int()] == .@"error") return base;
             return l.addInstAt(main_token, .type_record_ext, base.int(), @backingInt(range));
         },
         else => |tag| {
@@ -2878,6 +2881,7 @@ fn lowerTypeVarMarked(l: *Lower, token: TokenIndex, marker: Ast.OptionalTokenInd
     const symbol = l.tokenSymbol(token);
     const name = try l.addSymbol(symbol);
     var info: Bir.TypeVarInfo = .{ .param = Bir.TypeVarInfo.param_none, .equatable = false };
+    var unbound = false;
     if (l.type_params) |params| {
         if (params.len > indexed_params) {
             if (l.type_param_index.get(symbol)) |i| info.param = @intCast(i);
@@ -2887,7 +2891,10 @@ fn lowerTypeVarMarked(l: *Lower, token: TokenIndex, marker: Ast.OptionalTokenInd
                 break;
             }
         }
-        if (info.param == Bir.TypeVarInfo.param_none) try l.reportToken(.unbound_type_variable, token);
+        if (info.param == Bir.TypeVarInfo.param_none) {
+            try l.reportToken(.unbound_type_variable, token);
+            unbound = true;
+        }
     }
     const first_occurrence = std.mem.indexOfScalar(Symbol, l.type_vars_seen.items, symbol) == null;
     if (first_occurrence) try l.type_vars_seen.append(l.scratch_allocator, symbol);
@@ -2900,6 +2907,11 @@ fn lowerTypeVarMarked(l: *Lower, token: TokenIndex, marker: Ast.OptionalTokenInd
             info.equatable = true;
         }
     }
+    // A variable no parameter binds is an error already reported, and the
+    // type it was written in is one the checker reads as `err`, which absorbs:
+    // kept as a variable it would be a flex that no use of the declaration
+    // can ever bind (checker-v2.md §12.2, *amended 2026-12-20*).
+    if (unbound) return l.errorInst(.unbound_type_variable);
     return l.addInst(.type_var, @backingInt(name), info.pack());
 }
 

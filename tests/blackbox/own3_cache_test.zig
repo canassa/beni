@@ -377,14 +377,18 @@ test "a damaged block is a miss: the module is checked and walked again" {
                 1 => copy[at + block_magic.len + 9] ^= 0xff,
                 3 => {
                     // The entry's table of sections (`cache/entry_bytes.zig`:
-                    // 32 bytes of header, then an offset and a length for
+                    // 56 bytes of header, then an offset and a length for
                     // each): the block is the fifth, and the bit is inside it.
-                    const len = std.mem.readInt(u32, copy[32 + 4 * 8 + 4 ..][0..4], .little);
-                    try testing.expectEqual(@as(u32, @intCast(at)), std.mem.readInt(u32, copy[32 + 4 * 8 ..][0..4], .little));
+                    const len = std.mem.readInt(u32, copy[56 + 4 * 8 + 4 ..][0..4], .little);
+                    try testing.expectEqual(@as(u32, @intCast(at)), std.mem.readInt(u32, copy[56 + 4 * 8 ..][0..4], .little));
                     copy[at + @min(73, len - 1)] ^= 1;
                 },
                 else => {},
             }
+            // The entry's body hash covers the damage, so it is recomputed:
+            // the block's own digest is what these kinds test. The cut
+            // entry has the wrong length and is a miss by that.
+            resealEntry(copy);
             try w.write(path, if (kind == 2) copy[0 .. copy.len - 3] else copy);
             damaged += 1;
         }
@@ -929,4 +933,13 @@ test "the page of a write inside a callee: a release build from the cache keeps 
         const edited = try run(&w, arena, base, &.{ "--cache-dir=cache", "--out=out-edited" });
         try expectSame(&w, arena, oracle2, "out-oracle2", edited, "out-edited");
     }
+}
+
+/// Recompute an entry's body hash (`cache/entry_bytes.zig`: SipHash128(1,3)
+/// with a zero key over everything after the 56-byte header), so a test that
+/// damages a block is refused by the block's own digest and not by the hash.
+fn resealEntry(bytes: []u8) void {
+    var digest: [16]u8 = undefined;
+    std.hash.SipHash128(1, 3).create(&digest, bytes[56..], &@as([16]u8, @splat(0)));
+    @memcpy(bytes[40..56], &digest);
 }
