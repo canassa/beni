@@ -33,11 +33,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # The same pinned Nix action as ci.yml.
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-
-      - name: dev shell
-        run: nix develop --command true
+      # As in ci.yml: Nix and the dev shell (.github/actions/nix).
+      - name: Nix and the dev shell
+        uses: ./.github/actions/nix
       # As in ci.yml: the global cache stays `~/.cache/zig`, the path that
       # ci.yml's cache entries hold.
       - name: Zig's global cache
