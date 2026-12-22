@@ -3,12 +3,12 @@
 # developer run the same toolchain.
 #
 # Every job runs on GitHub's hosted runners, `ubuntu-latest` (the owner,
-# 2026-12-22). Each job installs Nix with a pinned action, and `nix
-# develop` takes the dev shell's closure from cache.nixos.org. The Zig and
-# run-hash caches are actions/cache entries: every job restores master's,
-# and only a run on master (a push, or the nightly run) saves them. A
-# pull request's run saves no entry, so it cannot change what master
-# restores.
+# 2026-12-22). Each job that needs Nix installs it and fetches its dev
+# shell from cache.nixos.org (.github/actions/nix). The Zig and run-hash
+# caches are actions/cache entries: every job restores master's, only a
+# push to master saves them, and the nightly run also saves the Chrome
+# job's Zig caches. A pull request's run saves no entry, so it cannot
+# change what master restores.
 #
 name: ci
 
@@ -54,14 +54,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Nix 2.36.1: the action checks the installer it downloads against
-      # the SHA-256 it pins. Every job that needs Nix uses this action at
-      # this commit.
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-
-      - name: dev shell
+      # Nix, with no GitHub token in its configuration, and the dev shell
+      # (.github/actions/nix).
+      - name: Nix and the dev shell
         id: dev-shell
-        run: nix develop --command true
+        uses: ./.github/actions/nix
 
       # The dev shell puts Zig's global cache in `~/.cache/zig-beni` unless
       # ZIG_GLOBAL_CACHE_DIR is set already (flake.nix, `zigGlobalCache`).
@@ -189,10 +186,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-
-      - name: dev shell
-        run: nix develop --command true
+      - name: Nix and the dev shell
+        uses: ./.github/actions/nix
 
       # As in `tests`: the global cache stays `~/.cache/zig`.
       - name: Zig's global cache
@@ -242,12 +237,12 @@ jobs:
   # `axiom`, fails the run.
   #
   # The job runs the audit files of the pull request itself: Axioms.lean,
-  # Audit.lean, scripts/audit.sh, the lakefile, flake.nix and this
-  # workflow. So a pull request that weakens them passes its own weaker
-  # audit, and this job does not catch it. #263 adds .github/CODEOWNERS,
-  # which names the owner for these files. When the ruleset on master
-  # requires a review from code owners, a change to them needs the
-  # owner's review.
+  # Audit.lean, scripts/audit.sh, the lakefile, flake.nix, this workflow
+  # and .github/actions/nix. So a pull request that weakens them passes
+  # its own weaker audit, and this job does not catch it. #263 adds
+  # .github/CODEOWNERS, which names the owner for these files. When the
+  # ruleset on master requires a review from code owners, a change to
+  # them needs the owner's review.
   # `nix develop` also evaluates the flake of the pull request, and runs
   # its shellHook, before any audit.
   #
@@ -296,10 +291,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - if: ${{ steps.changes.outputs.run == 'true' }}
-        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Nix and the ownership shell
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        uses: ./.github/actions/nix
+        with:
+          shell: ownership
 
-      - name: dev shell
+      - name: lean --version
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: nix develop .#ownership --command lean --version
 
@@ -448,10 +446,11 @@ jobs:
       # sandbox on this disposable runner, rather than disabling sandboxing.
       - name: allow the Chromium user-namespace sandbox
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-      - name: browser dev shell
+      - name: Nix and the browser shell
         id: dev-shell
-        run: nix develop .#browser --command true
+        uses: ./.github/actions/nix
+        with:
+          shell: browser
       - name: Zig's global cache
         run: |
           echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
@@ -527,10 +526,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-      - name: workers dev shell
+      - name: Nix and the workers shell
         id: dev-shell
-        run: nix develop .#workers --command true
+        uses: ./.github/actions/nix
+        with:
+          shell: workers
       - name: Zig's global cache
         run: |
           echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
