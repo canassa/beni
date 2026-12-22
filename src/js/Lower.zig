@@ -418,7 +418,7 @@ pub const Input = struct {
     /// call of the runtime's `same`, the identity trap (research report
     /// 140). Core's identity compares are judged by hand there.
     identity_trap: bool = false,
-    /// Under `--ownership=v3` with either oracle (research report 142): each
+    /// With either oracle (research report 142): each
     /// record update the v3 channel (`list_writes`) accepted is written in
     /// place (`--lists-in-place`), or copied with its old object poisoned
     /// (`--sanitize-lists`, `recordUpdateSanitized`).
@@ -5576,7 +5576,7 @@ pub const Lowerer = struct {
     /// accepted by a build that enforces, so that every write it lowers is
     /// an accepted one (`ownership-v2.md` §7.3, R-8.9). Core and the
     /// platforms are not such modules.
-    /// Under `--ownership=v3` (`Input.list_writes`) it is a module whose
+    /// With a channel (`Input.list_writes`) it is a module whose
     /// accepted writes the channel lists, each judged by `sanitizesAt`.
     fn sanitizesLists(l: *const Lowerer) bool {
         return l.in.sanitize_lists and l.in.list_writes != null;

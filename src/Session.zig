@@ -2219,7 +2219,7 @@ fn checkSerial(session: *Session) RunError!void {
 
     gpa.free(session.compare_keys);
     session.compare_keys = &.{};
-    // Under `--ownership=v3` the keys in use are the transitive ones
+    // Under the checker the keys in use are the transitive ones
     // (`Check.Cutoff.transitive`), which `compare_keys` holds. A run with no
     // cache reads and stores under no key, and makes none of them.
     const transitive = session.options.ownership_v3 and session.options.cache != null;
@@ -2339,7 +2339,7 @@ fn storeEntries(session: *Session, cached: []const ?CacheEntry.Loaded) RunError!
         // rename per module — which is exactly the cost `plans/m4-1.md` §7
         // measurement 3 exists to watch.
         if (i < cached.len and cached[i] != null) continue;
-        // Under `--ownership=v3` an entry holds the block of the module's
+        // Under the ownership checker an entry holds the block of the module's
         // walk (`ownership-v3-kernel.md` §7.1). A module with no block is
         // not stored: it was not walked, or its walk made a diagnostic,
         // which the check can have dropped since (`Check.run`).

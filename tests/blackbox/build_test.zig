@@ -8845,7 +8845,7 @@ test "a sanitised write of a function's answer says whether every caller was che
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const built = try w.run(&.{ "build", "--ownership=v3", "--ownership-everywhere", "--sanitize-lists", "--platform=node", "--out=o", "Main.beni" });
+    const built = try w.run(&.{ "build", "--ownership-everywhere", "--sanitize-lists", "--platform=node", "--out=o", "Main.beni" });
     const emitted = try w.read("o/Main.mjs");
 
     // ┌─────────────────────────────────────────┐
@@ -8871,8 +8871,8 @@ test "the ownership checker treats core read with --core-root as core, not as us
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const embedded = try w.run(&.{ "dump", "--stage=ownership", "--ownership=v3", "Main.beni" });
-    const copied = try w.run(&.{ "dump", "--stage=ownership", "--ownership=v3", "--core-root=mycore", "Main.beni" });
+    const embedded = try w.run(&.{ "dump", "--stage=ownership", "Main.beni" });
+    const copied = try w.run(&.{ "dump", "--stage=ownership", "--core-root=mycore", "Main.beni" });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │

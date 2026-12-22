@@ -259,7 +259,7 @@ if (mode === "dump") {
 
 // The step 0 prototype (research report 111).
 if (mode === "dump") {
-  console.log("\n## The step 0 prototype (`--ownership=v3`)\n");
+  console.log("\n## The ownership checker\n");
   console.log("| root | v3 lines | v3 ms | v3 lines/s | v3 demands | v3 accepted | v3 rejected | v3 causes |");
   console.log("|---|---:|---:|---:|---:|---:|---:|---|");
   const t3 = { lines: 0, ms: 0, d: 0, a: 0, r: 0, check: 0 };

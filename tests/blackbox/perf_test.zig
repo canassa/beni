@@ -610,8 +610,8 @@ fn argumentDag(arena: std.mem.Allocator, depth: usize) ![]const u8 {
 // Ownership v1, the default checker, walks the value's 2^depth paths and
 // grows ×4 a level (pending_test.zig's "the default checker's check of a
 // doubling record is not exponential in its depth"), so this claim is the
-// type checker's and v3's, under `--ownership=v3` (until v2 was deleted it
-// was v2's, under `--ownership=v2`; the calibration is that run's). Calibration
+// type checker's and v3's (until v2 was deleted it
+// was v2's; the calibration is that run's). Calibration
 // (ReleaseFast, master 2350de11b1, instructions above an empty module's
 // 16.1 M): 4.8 / 14.1 / 47 / 171 / 502 / 1 533 M at depth 16 / 32 / 64 /
 // 128 / 256 / 512, so 16 / 32 is a ratio of 1.45 with the floor; under v1,
@@ -632,7 +632,7 @@ test "checking a doubling record under annotations is not exponential in its dep
 // distinct variables, as in Elm, and no sharing can make it smaller. The
 // claim is that checking costs that type's size: one level more doubles the
 // type, and must cost at most 2.5 times as much. `n` counts the type's
-// leaves. Run under `--ownership=v3` (v2's until v2 was deleted).
+// leaves. Until v2 was deleted it ran under v2.
 // Calibration (ReleaseFast, master 2350de11b1, `--ownership=v2`):
 // 235 / 454 M instructions at depth 13 / 14, a ratio of 1.93; the `check`
 // event takes 13 / 59 / 100 / 175 ms at depth 12 / 14 / 15 / 16, and `dump
@@ -1215,7 +1215,7 @@ test "a derived comparison per declaration checks within 2.5× its a < b control
 // and the kinds before each event were found by comparing every kind with
 // every event, cubic in `n` and charged to no budget: 600 parameters took
 // 27 s of ReleaseFast (#3009). They are read off the events before it, one
-// comparison per pair of events. `check --ownership=v3`, n = 300.
+// comparison per pair of events. `check --ownership-everywhere`, n = 300.
 test "the moments of a body that runs n function parameters are near linear in n" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
@@ -1243,7 +1243,7 @@ fn manyRuns(arena: std.mem.Allocator, n: usize) ![]const u8 {
 // lambda named the answers it holds (`ans_held`), and the moments read them
 // with a scan of every entry for each run kind before each park: quartic in
 // n (blind round IL: 400 → 1.5 s, 800 → 21.6 s then the limit, ReleaseFast;
-// #3021). `check --ownership=v3`, n = 200; the writes are refused.
+// #3021). `check --ownership-everywhere`, n = 200; the writes are refused.
 test "a chain of n of the body's own lambdas over n function parameters is near linear in n" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();

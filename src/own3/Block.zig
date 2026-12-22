@@ -1,5 +1,5 @@
 //! own3, layer 5: a module's block (`ownership-v3-kernel.md` §7.1), what
-//! the module cache keeps of a module's walk under `--ownership=v3`:
+//! the module cache keeps of a module's ownership walk:
 //!
 //! - its contracts as its importers read them (`Contract.Published`);
 //! - its lowering channel (`own3/Hoists.Table`) and the reads that the

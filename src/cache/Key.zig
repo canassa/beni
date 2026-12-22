@@ -483,7 +483,7 @@ pub const Options = struct {
     reported: []const bool,
     embedded: []const Asset,
     io: Io,
-    /// The run is under `--ownership=v3` (`ownership-v3-kernel.md` §7.1):
+    /// The run checks ownership (`ownership-v3-kernel.md` §7.1):
     /// each module's option string names the checker and what its walk
     /// reads of the run. Null for every other run, whose option strings do
     /// not change.
@@ -623,7 +623,7 @@ fn ownTermsOf(
         });
     } else markup_text;
     // The ownership checker v3's term (`ownership-v3-kernel.md` §7.1), only
-    // under `--ownership=v3`: an entry then holds v3's block, which no
+    // when ownership is checked: an entry then holds v3's block, which no
     // other run reads, and a walk reads these of the run. Every module has
     // the chain's markup settings (its status, its vocabulary module, its
     // markup type and its lowering): a value of the markup type goes

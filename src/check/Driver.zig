@@ -71,14 +71,14 @@ dispatch: []Dispatch,
 type_keys: []TypeKeys.Artifact,
 plans: []SchemaPlan,
 /// v3's lowering channel per module (`own3/Hoists.zig`), written by the
-/// worker that checked it; empty unless `--ownership=v3`.
+/// worker that checked it; empty unless the ownership checker ran.
 channels: []@import("../own3/Hoists.zig").Table = &.{},
 /// v3's reads read first per module (`own3/Reads.zig`), written by the
-/// worker that checked it; empty unless `--ownership=v3`.
+/// worker that checked it; empty unless the ownership checker ran.
 hoist_reads: [][]const @import("../own3/Reads.zig").Read = &.{},
 /// Per module, whether v3 accepted every record update of it
 /// (`Check.records_in_place`), written by the worker that checked it; all
-/// false unless `--ownership=v3`.
+/// false unless the ownership checker ran.
 records_in_place: []bool = &.{},
 /// Per module, the calls at which v3 accepted a write of a record argument
 /// (`Check.record_calls`), written by the worker that checked it.
