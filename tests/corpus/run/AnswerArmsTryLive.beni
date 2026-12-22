@@ -70,9 +70,21 @@ step3 bank k =
             { bank | log = List.push bank.log p }
 
 
+fresh : ⊤ → Bank
+fresh _ = { log = [ "s" ], n = 0 }
+
+
+show : Bank → String
+show b = String.join b.log ","
+
+
 main : Program
 main =
-    b = step (step (step { log = [], n = 0 } 1) -1) 2
-    c = step2 (step2 { log = [], n = 0 } 7) 9
-    d = step3 (step3 { log = [], n = 0 } 3) 9
-    Node.printLines [ String.join b.log ",", String.join c.log ",", String.join d.log "," ]
+    Node.printLines
+        [ show (step (fresh ⊤) 1)
+        , show (step (fresh ⊤) (negate 1))
+        , show (step2 (fresh ⊤) 7)
+        , show (step2 (fresh ⊤) 9)
+        , show (step3 (fresh ⊤) 3)
+        , show (step3 (fresh ⊤) 9)
+        ]
