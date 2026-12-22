@@ -22,6 +22,78 @@ node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --
 - A generator takes an optional second argument, a filter: only the programs whose name contains it.
 - Use a ReleaseSafe or ReleaseFast beni. A Debug one is several times slower. Point `--tmp` at a disk, not a
   RAM file system: each program writes two builds.
+- `--shard=K/N` judges only the programs at positions K, K+N, K+2N, … of the LIST (from 0). N runs with K = 0
+  to N-1 judge each program one time.
+
+## Sweeps on GitHub's runners
+
+A sweep of many thousands of programs runs on GitHub's hosted runners, not on the local machines:
+`.github/workflows/sweep.yml`. One job builds beni at a commit. Then up to 20 jobs (4 CPUs each) run one
+script, each on its shard, and a last job puts their outputs into one artifact, `sweep`.
+
+1. **Put the generator and the script on a throwaway branch** `sweep/<lane>`. Commit only the generator and
+   the script: the script makes the programs in the job. Never commit generated programs.
+
+   ```sh
+   git switch -c sweep/<lane> origin/master
+   git add sweep/gen.mjs sweep/run.sh && git commit -m "sweep: <lane>"
+   git push origin sweep/<lane>
+   ```
+
+2. **The script.** It runs one time in each shard, inside `nix develop` of the commit's `flake.nix`, with the
+   dispatched ref's root as its working directory. A `.mjs` or `.js` script runs with `node`, any other with
+   `bash -eo pipefail`, so a command that fails fails the shard. It gets these variables:
+
+   | Variable | Value |
+   |---|---|
+   | `SHARD`, `SHARDS` | this shard (0 to `SHARDS`-1) and the number of shards |
+   | `BENI_SAFE` | the self-hosted ReleaseSafe beni of the commit, as the gates install it |
+   | `BENI_FAST` | the LLVM ReleaseFast beni of the commit (only with `-f fast=true`, else empty) |
+   | `BENI_SRC` | a checkout of the commit: its `bench/`, `core/`, `tests/browser/` and the rest |
+   | `OUT` | an empty directory; everything in it is uploaded |
+   | `RUNNER_TEMP` | a scratch directory on the runner's disk |
+
+   For example, a generator and this folder's runner (start a bash script with `set -euo pipefail`):
+
+   ```sh
+   set -euo pipefail
+   node sweep/gen.mjs "$RUNNER_TEMP/progs" > /dev/null
+   node "$BENI_SRC/bench/ownership-sweeps/run.mjs" --beni="$BENI_SAFE" --checker=v3 \
+     --jobs="$(nproc)" --tmp="$RUNNER_TEMP/tmp" --shard="$SHARD/$SHARDS" "$RUNNER_TEMP/progs"
+   sed "s#^$RUNNER_TEMP/progs/##" "$RUNNER_TEMP/progs.v3.txt" | sort > "$OUT/verdicts.txt"
+   ```
+
+   A `run.mjs` older than `--shard` cuts the LIST itself by the same rule:
+   `awk -v k="$SHARD" -v n="$SHARDS" '(NR - 1) % n == k'`. The script stops after 330 minutes.
+
+3. **Dispatch** it. `commit` is a full SHA of a pushed commit (the job fetches it from GitHub). `args` is split
+   at spaces and given to the script. A second dispatch on one branch waits for the first; a third one replaces
+   the waiting second one.
+
+   ```sh
+   gh workflow run sweep.yml --ref sweep/<lane> -f commit=$(git rev-parse <commit>) \
+     -f script=sweep/run.sh -f shards=20 -f args="" -f fast=false
+   ```
+
+4. **Find and watch the run.**
+
+   ```sh
+   gh run list --workflow sweep.yml --branch sweep/<lane> --limit 1
+   gh run watch <run-id> --exit-status
+   ```
+
+5. **Download** the merged artifact. `sweep/shard-<K>/out/` is shard K's `OUT`, and `sweep/shard-<K>/meta.txt`
+   has its exit code and wall time.
+
+   ```sh
+   gh run download <run-id> --name sweep --dir <dir>
+   cat <dir>/shard-*/out/verdicts.txt | sort > verdicts.txt
+   ```
+
+6. **Delete the branch** when the run is done: `git push origin --delete sweep/<lane>`. Never force-push.
+
+Do not time anything on these runners: their speed varies from job to job (4 times in the proof run of #3060).
+They are for verdicts. Judge a `TIMEOUT` again on a local machine.
 
 ## Verdicts
 
@@ -35,6 +107,7 @@ node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --
 | `CRASH` | the compiler fails |
 | `PLAINFAIL` | the generated program does not build: a fault of the generator, not of the checker |
 | `BOTHFAIL` | both runs fail |
+| `TIMEOUT` | a build or a run reached its time limit (what follows says which); judge it again on a quiet machine |
 
 The last part of a program's name is its twin kind:
 
