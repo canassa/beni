@@ -601,9 +601,10 @@ measurements or claims about a browser benchmark.
 
 *Amended 2026-12-22 — why `Dict` is `foreign` JavaScript.* `plans/core-in-beni.md` moves core's
 JavaScript into beni over `Js`, and `core/Dict` goes the other way: until 2026-11-19 it was a beni
-tree with nothing `foreign`, and now its storage and primitives are `core/Dict.js`. That is the
-owner's #294 decision of 2026-10-17, "a `foreign` type backed by a JavaScript `Map`", on the
-precedent of `core/List` (a `foreign type` with its primitives in `core/List.js`). It stays there
+tree with nothing `foreign`, and now its storage and primitives are `core/Dict.js`. That is #294,
+"replace `core/Dict.beni`'s left-leaning red-black tree with a `foreign` type backed by a JavaScript
+`Map`", whose representation the owner decided on 2026-10-17 (entries in insertion order and a `Map`
+index), on the precedent of `core/List` (a `foreign type` with its primitives in `core/List.js`). It stays there
 for the ownership checker. v3 reads what each write does from the words on its primitive's `foreign`
 signature (`written`, `returned`, `stored`, `copyof`, `elementof`, `taken`, `hollow`, `position`), which are its trusted rows
 (`ownership-v3-kernel.md` §6 rule 10 and §12), and `keyed foreign type` is what makes the place graph
@@ -14186,8 +14187,8 @@ no type state. Search-only inspection of the other passes is not proof of absenc
 Two results under `--release` follow from JavaScript and not from an optimiser: `compare` answers
 `EQ` for `NaN` in every unchecked path, because `orderOf` (`src/js/Lower.zig:9555`) reads "not less
 and not greater" as equal; and a tail-call loop on a `NaN` counter does not end, where its recursive
-form would overflow the stack. `language.md` §13.7 states both. *Amended 2026-12-22: the `Map` of §4, *Ordered
-dictionaries*, is built (`core/Dict.js`, research report 160), so an `Int` key that is `NaN` is one
+form would overflow the stack. `language.md` §13.7 states both. *Amended 2026-12-22: the `Map` of §4, "Ordered
+dictionaries", is built (`core/Dict.js`, research report 160), so an `Int` key that is `NaN` is one
 key of its own, as SameValueZero says. This note said that `core/Dict.beni` was a red-black tree in
 which such a key compared `EQ` to every key; that was true until 2026-11-19.*
 

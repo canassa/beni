@@ -86,8 +86,9 @@ apart left right =
 - `Ref a`: a mutable cell. `Ref.make v`, `Ref.get r`, `Ref.set r v`, `Ref.update r f`,
   `Ref.modify r λv → ( result, v2 )`.
 - A `Ref` owns its contents. `Ref.get r` gives a loan of the contents, not a copy.
-  `Ref.update` and `Ref.modify` give their function the contents, and the function may change
-  a list, a record or a `Dict` in them in place. On a platform that judges ownership
+  `Ref.update` and `Ref.modify` give their function the contents, and the checker lets the
+  function change a list, a record or a `Dict` in them in place. Today only a record update on
+  `browser-inline` is made in place; the other writes copy. On a platform that judges ownership
   (`browser-inline`), the ownership checker refuses such a change while a loan of the old
   contents is still read later. Read the loan before the change, or keep a copy:
   `snapshot = List.copy (Ref.get names)`.

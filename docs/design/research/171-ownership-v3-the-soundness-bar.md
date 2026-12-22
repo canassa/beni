@@ -48,15 +48,20 @@ of the fix of the last one.
 
 ## 3. Set 1: KD, KE, KF, KG and CR61
 
+The counts in these tables are each lane's own headline figures. A lane's table of themes does not
+always add up to them, because some rows leave out the raw forms a generator also checked, or a re-run:
+KG's rows add up to 20 570 programs (28 570 with the 8 000 raw forms) and 14 109 accepted, and KE's to
+4 992 accepted. So read a total as an order of size, not as an exact count.
+
 | Lane | What it targeted | Programs | Wholly accepted | Oracle on those |
 |---|---|---:|---:|---|
 | KD | the newest fixes and the kernel's seams: the #3058 neighbourhood (a random 3 000 and an exhaustive 5 184), cells (loans, part reads, arms, closures run by core, fibers, nested cells), `?` early returns, cross-module helpers over cells, mutants of the 96 accepted cell fixtures, about 100 hand probes | about 14 300 | 5 568 | 5 568 SAME |
-| KE | cancellation, defects, dispatch and evaluation order: KC's 180 old panics, 6 000 programs around #3058, methods that may switch fibers at 33 sites, 38 evaluation-order constructs against 14 switch points, release single-use inlining, random whole programs, planted loans and switch points | about 19 900 | 5 556 | 5 527 SAME, 28 BOTHFAIL and 1 plain TIMEOUT (a stack overflow and a loop in the plain build of generated recursion) |
-| KF | apps at scale, the release leg, determinism and the cache: hand-written apps and their mutants, page mutants, cache-project states, scale shapes up to 3 200, multi-module apps up to 501 modules | about 4 850 generated and 31 hand, 192 cache states, 400 cache-walk steps | 1 815 | 1 796 SAME; 2 DIFF lines from a timer race and a log timestamp, 4 PLAINFAIL of the build's own `markup restructured` error |
+| KE | cancellation, defects, dispatch and evaluation order: KC's 180 old panics, 6 000 programs around #3058, methods that may switch fibers at 33 sites, 38 evaluation-order constructs against 14 switch points, release single-use inlining, random whole programs, planted loans and switch points | about 19 900 | 5 556 | 5 527 SAME, 28 BOTHFAIL and 1 plain TIMEOUT (a stack overflow and a loop in the plain build of generated recursion). The first run of its `evs` set oracled a sample of 350; the re-run on azathoth ran every one of its 1 708 accepted programs and three more sets, 3 669 programs, all five legs, all SAME. About 50 lines of `ke1` ran on dagon, where a release leg could crash, and were not run again |
+| KF | apps at scale, the release leg, determinism and the cache: hand-written apps and their mutants, page mutants, cache-project states, scale shapes up to 3 200, multi-module apps up to 501 modules | about 4 850 generated and 31 hand, 192 cache states, 400 cache-walk steps | 1 815 | 1 796 SAME; 2 DIFF lines from a timer race and a log timestamp, 4 PLAINFAIL of the build's own `markup restructured` error, and 6 BOTHFAIL and 15 `TIMEOUT plain` lines that the mutation made in the plain build too |
 | KG | random whole programs and mutants: five generator profiles (mix, cells, fibers and parks, `?`, dicts and records), an earlier generator on new seeds, five mutant pools, the covering-name family of #3058 | about 35 570 | 18 108 | 18 107 SAME, 1 DIFF from a mutant whose plain build is itself not deterministic |
 | CR61 | the code: #3043 (`draftCoversUse` and a one-type draft), #3059 (`heldLost`'s memo flags), the key of `held_lost`, `registerWriter` in a window, the #3058 fix | 0 proven; 4 unproven gaps, each argued closed or with no program found (U1 to U4) | | every live program refused |
 
-The set totals about 74 600 programs, of which about 31 000 were wholly accepted and ran the oracle,
+By the lanes' headline figures, the set totals about 74 600 programs, of which about 31 000 were wholly accepted and ran the oracle,
 with no fault. The other checks of the set:
 
 - **Safe against fast:** no verdict difference. KD compared 12 684 programs by a hash of the whole
@@ -80,7 +85,7 @@ with no fault. The other checks of the set:
 | KK | random whole programs and mutants: eight generator profiles (mix, types, cells, fibers, `?`, holders, big, joins of lambdas), an earlier generator on new seeds, token mutants of old faults' programs and of hand twins, boundary mutants, five hand sets (CR61's U4 among them) | about 21 500 | 13 455 | 13 414 SAME; 34 BOTHFAIL, 4 PLAINFAIL, 2 RIPDIFF and 1 TIMEOUT, each from the plain build (a stack overflow, a nesting limit, an out-of-memory message worded two ways, a nondeterministic plain run, a loop) |
 | CR62 | the code: CR61's U3 (the key of `held_lost`, narrowed to `keep_names` inside one `playParks`, no program), CR61's U4 (`registerWriter` and `runs_on_window`, ruled out over every in-place write form), the three largest functions no earlier reader had read (`evalInner`, `captureCells`, `publishMoments`) | 0 proven, 1 unproven (U3), 33 programs | | every live program refused, every dead twin SAME |
 
-The set totals about 70 700 programs, of which about 31 000 were wholly accepted and ran the oracle,
+By the lanes' headline figures, the set totals about 70 700 programs, of which about 31 000 were wholly accepted and ran the oracle,
 with no fault. The other checks of the set:
 
 - **Safe against fast:** no verdict difference. KK compared 7 900 programs, KJ 1 420, KH 2 635, KI 746.

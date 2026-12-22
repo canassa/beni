@@ -24,10 +24,10 @@
 --! dictionaries*).
 --!
 --! **A write copies the storage today, in every build.** `insert`,
---! `remove`, `update`, `swap`, `insertAt` and `sortBy` take O(n), so a fold
---! of `insert`s takes O(n²): 40 000 `insert`s in a fold take about 55 s
---! in node, where the tree that `Dict` was before took 95 ms. To build a
---! whole dictionary, use `fromList`,
+--! `remove`, `update`, `swap` and `insertAt` take O(n) (`sortBy`
+--! O(n log n)), so a fold of `insert`s takes O(n²): 40 000 `insert`s in
+--! a fold take about 55 s in node, where the tree that `Dict` was before
+--! took 95 ms. To build a whole dictionary, use `fromList`,
 --! `map`, `filter`, `partition`, `union`, `intersect` or `diff`: each one
 --! builds its answer in one pass, O(n). Where a platform judges ownership
 --! (`browser-inline`), a write that the ownership checker cannot show safe

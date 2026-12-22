@@ -17,9 +17,9 @@ section numbers here are referenced from the code (`kernel §N`): never renumber
 
 *How to read a reference.* §6 is a list of rules and §11, §12 and §13 are lists of items, not
 subsections. So **§6.14** means §6 rule 14, and **§11.2**, **§12.8** and **§13.12** mean item 2 of §11,
-item 8 of §12 and item 12 of §13; the text also writes these as *§6 rule 14* and *§13 item 12*. A real
+item 8 of §12 and item 12 of §13; the text also writes these as "§6 rule 14" and "§13 item 12". A real
 subsection has a heading of its own (§3.4, §4.1, §5.3, §7.1). A name in italics after a reference, as in
-§8 *A join is walked once*, is the bold lead of a paragraph in that section.*
+§8, "A join is walked once", is the bold lead of a paragraph in that section.*
 
 ---
 
@@ -3344,7 +3344,7 @@ paths:
   for two reasons. *Corrected 2026-12-22 (#2973, code reader CR37's U1′): this text said that every
   reading of a name is a reading of one cell. That is false for the name of a summary location (the
   elements of a list of lists): two readings of it through two entries of a linear root are two cells
-  (§4.4, *Two readings through a later root*).* (1) A group thinned to a reading with no `via` keeps a
+  (§4.4, "Two readings through a later root").* (1) A group thinned to a reading with no `via` keeps a
   reading of the whole name, and a later `copyAtoms` copies the whole run to one path of the later
   root, so every dropped reading is at that path too, and is apart from each `y` at a path that is not
   comparable with it. (2) Every other thinned group or class keeps two readings with two different

@@ -21,8 +21,8 @@
 --! whose values are all `⊤`.
 --!
 --! **A write copies the storage today, in every build.** `insert`,
---! `remove`, `swap`, `insertAt` and `sortBy` take O(n), so a fold of
---! `insert`s takes O(n²). To build a whole set, use `fromList`, `map`,
+--! `remove`, `swap` and `insertAt` take O(n) (`sortBy` O(n log n)), so a
+--! fold of `insert`s takes O(n²). To build a whole set, use `fromList`, `map`,
 --! `filter`, `partition`, `union`, `intersect` or `diff`: each one builds its
 --! answer in one pass, O(n). Where a platform judges ownership
 --! (`browser-inline`), a write that the ownership checker cannot show safe

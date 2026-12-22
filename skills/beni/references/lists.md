@@ -257,7 +257,8 @@ call. `Dict.copy d` and `Set.copy s` make a shallow copy: the values stay shared
 | Operation | Cost |
 |---|---|
 | `Dict.get`, `Dict.member`, `Dict.size`, and the same on `Set` | expected O(1) |
-| `Dict.insert`, `Dict.remove`, `Dict.update`, `Dict.swap`, `Dict.insertAt`, `Dict.sortBy`, and the same on `Set` | O(n): each write copies the storage today, on every platform; a fold of n inserts is O(n²) |
+| `Dict.insert`, `Dict.remove`, `Dict.update`, `Dict.swap`, `Dict.insertAt`, and the same on `Set` | O(n): each write copies the storage today, on every platform; a fold of n inserts is O(n²) |
+| `Dict.sortBy`, `Set.sortBy` | O(n log n) |
 | `Dict.fromList`, `map`, `filter`, `partition`, `union`, `intersect`, `diff`, and the same on `Set` | O(n), one pass |
 | `toList`, `keys`, `values`, the folds | O(n) |
 

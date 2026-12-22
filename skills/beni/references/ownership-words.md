@@ -119,15 +119,14 @@ smaller, or split it into more modules.
 The attribute raised the growth limit of a summary in an earlier checker.
 Any package can write it.
 
-- `@ownership_summary_size(n)` on the line directly before a top-level
-  value's annotation, or its definition when it has no annotation, raises
-  the limit for that value. Comments can go between the two lines. A `--|`
+- `@ownership_summary_size(n)` goes on the line directly before a top-level
+  value's annotation, or its definition when it has no annotation. Comments can go between the two lines. A `--|`
   doc comment goes after the attribute line, directly before the
   declaration; before the attribute line it is `unattached_doc_comment`.
-- `@ownership_summary_size(module, n)` before the first import raises the
-  limit for every value of the module.
+- `@ownership_summary_size(module, n)` goes before the first import, for
+  every value of the module.
 
-`n` is a decimal integer. It is at least the limit it raises and at most
+`n` is a decimal integer, at least 65536 (or the module's value) and at most
 4294967294. The attribute does not change a type or the emitted code, and
 it does not let the checker accept a write without proof.
 

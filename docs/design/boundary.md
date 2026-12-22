@@ -2899,15 +2899,16 @@ between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lo
 what those versions add.
 
 *The numbers 1.42 to 1.49, amended 2026-12-22.* Master and the branch of the ownership checker v3
-both added minor versions from 1.42 on, and the merge of 2026-12-12 renumbered master's. So the
+both added minor versions from 1.42 on, and the merges of December renumbered master's. So the
 branch's 1.42 to 1.45 keep their numbers (1.44, `Lowering.evaluates_hole_once`, is §9.4.8, *A hole
 evaluated once*), and master's 1.42 to 1.45 are now **1.46** (`numberText`, above), **1.47** (run-time
 markup values, `Lowering.markup_values` and `Lowering.primitives`), **1.48** (`Context.openFence` and
 `closeFence`) and **1.49** (`Context.programViewLetSlots` and `programViewLetsEnter`), which
 `browser-inline.md` §8.2's amendments of 2026-12-10 and 2026-12-11 specify. A text written before the
 merge that names master's 1.43 to 1.45 means 1.47 to 1.49 (`src/markup/Interface.zig`'s history). A
-lowering outside the tree that targeted master's 1.43 to 1.45 must target 1.47 to 1.49: `tests/platforms/toy`
-is the only one, and it targets none of them.
+lowering outside the tree that targeted master's 1.43 to 1.45 must target 1.47 to 1.49:
+`tests/platforms/reference` targeted master's 1.43 and was moved to 1.47 in the merge, and
+`tests/platforms/toy` targets 1.0.
 
 **Version 1.50** (*added 2026-12-12*, additive, gated on nothing; #2975): `Tree.letReaders(v)`, for a
 value that is a root's `let` (`Root.lets`), the root's values (`Root.values`) that read it, directly
@@ -3021,7 +3022,6 @@ writes through `innerHTML`, `outerHTML` or `srcdoc`.
 
 #### 9.4.8 A hole's value is read while the markup renders, and kept only where the lowering says so
 *Heading amended 2026-12-22: it ended "and never kept", which the paragraph "What a lowering keeps" below makes false; the number is unchanged.*
-*Heading amended 2026-12-22: it ended "and never kept", which *What a lowering keeps* below makes false; the number is unchanged.*
 
 *Added 2026-11-13, the owner's decision.* **The checker counts a `view`'s markup as holding none of
 the lists in its holes once the runtime has it. In return, every platform's runtime reads a hole's
