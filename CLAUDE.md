@@ -345,7 +345,6 @@ zig build fmt-check       # zig fmt --check
 zig build beni-fmt-check  # .beni formatting is gated: beni fmt --check, exemptions in tests/fmt-exempt.txt
 zig build test-pending    # red fixtures of open findings (tests/pending/); not a gate
 zig build test-perf       # timing scenarios on a ReleaseFast beni; not a gate
-zig build test-own2-mutations  # each rule of ownership v2 broken on purpose (`src/own2/Mutate.zig`): which fixture catches it; not a gate
 zig build test-browser    # the browser/ corpus in headless Chrome (nix develop .#browser); not a gate
 zig build test-workers    # the workers/ corpus under Miniflare (nix develop .#workers); not a gate, CI runs it
 zig build test-webgpu     # the browser/gpu/ corpus and browser/prerender/ pages marked _expected.webgpu, in headless Chrome on a real WebGPU adapter (nix develop .#browser); not a gate
@@ -365,8 +364,7 @@ zig build --list-steps
 Options: `-Dtest-filter=<text>` (tests whose name contains it),
 `-Dcorpus=<text>` (corpus fixtures whose path contains it; matching nothing
 fails), `zig build test-blackbox-<file>` (one black-box file), `-Dllvm` (see
-below). `-Downership-full-cross-check` cross-checks every ownership spine
-condition (slow). `gates` refuses filters and deliberate checker mutations.
+below). `gates` refuses filters.
 
 **Large batch sweeps run on GitHub's hosted runners**, not on the local machines:
 `.github/workflows/sweep.yml`, dispatched from a throwaway `sweep/<lane>` branch, up

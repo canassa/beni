@@ -1195,19 +1195,17 @@ and `browser-direct`'s manifest drops it. What a platform does owe instead:
 - **the direct row's obligations** that its runtime keeps: P1–P4 and P7, in
   `ownership-checker.md` §30.3 and `backend.md` §15.5's amendment of 2026-10-15.
 
-**Which ownership checker judges the chain's programs is `"ownership"`** (*added 2026-11-27, #2657*; [`ownership-v3-kernel.md`](ownership-v3-kernel.md)).
-`"ownership": "v3"` says that `check` and `build` of a program built for the chain judge its
-ownership with the checker v3 (`src/own3/`), as the hidden `--ownership=v3` does, and enforce
-what it refuses; a `--ownership=` flag still names the checker, and `dump` prints the one its flags
-name. Such a build writes in place each record update v3 accepted, with v3's reads read first
-(`Lower.Input.records_v3_plain`), as v1's build writes a clean module's (`ownership-checker.md`
-§31.10), and reads the per-module facts that v1's clean table gives (kernel §11, last paragraph); its
-refusals name neither the prototype nor the flag; its lists are written as every build without an oracle writes them. Under
-`--ownership=v3` on the command line, with no oracle flag, nothing is written in place: that build
-is the oracle's copying leg (`bench/ownership-sweeps/run.mjs`). v3 reads no cache and no block of
-the checked core, so these builds check core from source (*a cost, #2657*). No other value is accepted, and a chain that does not say it is judged by v1. Inherited
-first-found down the chain like every field (§9.1). `browser-inline` declares it
-(`Chain.ownershipV3`, `Session.Options.ownership_chosen`).
+**Which ownership checker judged the chain's programs was `"ownership"`** (*added 2026-11-27, #2657;
+removed 2026-12-22*; [`ownership-v3-kernel.md`](ownership-v3-kernel.md)). `"ownership": "v3"` said that
+a chain's programs were judged by the checker v3 rather than v1, and a hidden `--ownership=` flag
+named the checker. Both went with v1 and v2 (research report 166 §2.9): there is one ownership
+checker, `src/own3/`, and `"lists"` alone decides what it does to a build. On a chain whose first
+`"lists"` is `"in-place"` (`browser-inline`), `check` and `build` enforce what it refuses, and the
+build writes in place each record update it accepted, with the reads that come after the write read
+first (kernel §11); its lists, dictionaries and cells are written as every build without an oracle
+writes them (#2569). The hidden, test-only `--ownership-everywhere` makes every chain enforce as an
+in-place one does, and `--sanitize-lists`, `--sanitize-records`, `--lists-in-place` and
+`--records-in-place` are the oracle's legs (`bench/ownership-sweeps/run.mjs`).
 
 **The entry file's named exports are part of that shape, and it is `"exports"`** (*added
 2026-10-20*, §9.12 (c)). A platform whose host finds code by the entry module's export names — a
@@ -3169,8 +3167,8 @@ about the runtime, so the checker uses it only where the program gives markup to
 - A markup primitive of the vocabulary (`Html.map`) answers markup that holds its arguments. The
   markup it gets is not escaped. Its other arguments (`map`'s function) escape.
 
-**The tests.** A fixture with a `.sanitize-lists-v3` file is built again under `--ownership=v3
---ownership-everywhere --sanitize-lists`, and must print or show its `.expected`
+**The tests.** A fixture with a `.sanitize-lists-v3` file is built again under
+`--ownership-everywhere --sanitize-lists`, and must print or show its `.expected`
 (`tests/corpus/README.md`). Its model's lists are in holes, and `update` pushes onto them in place.
 Under the sanitiser each accepted write poisons the old list. So a runtime that kept a list from an
 earlier render and reads it traps. One fixture for each platform that renders markup:
