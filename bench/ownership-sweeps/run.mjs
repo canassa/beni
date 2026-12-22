@@ -1,7 +1,9 @@
 // run.mjs: build each generated program two times, run both, and compare.
 //
-//   node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v3 [--mode=sanitize|inplace|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] <outdir>
+//   node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v3 [--mode=sanitize|inplace|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
 //
+// `--shard=K/N` judges only the programs at positions K, K+N, K+2N, … of the LIST (counted from 0), so N
+// runs with K = 0 to N-1 judge each program once (`.github/workflows/sweep.yml`).
 // <outdir> is a directory that a generator of this folder wrote (it has a LIST). The oracle is a plain
 // build: no list is edited in place. The second build has `--ownership=<checker> --ownership-everywhere
 // --sanitize-lists` (`--mode=sanitize`, the default): each accepted write copies and poisons, and an
@@ -30,7 +32,7 @@
 // first code and position), LIMIT, TRAP (the checked build throws: a stale read), DIFF (another output),
 // CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL (both runs fail, and
 // what they printed agrees once the stack frames and the output directories are set aside; it differs:
-// DIFF, #2605). The results
+// DIFF, #2605), TIMEOUT (a build or a run reached its time limit). The results
 // go to <outdir>.<checker>.txt, one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
 // results of two compilers apart). A rerun skips the programs that have a line.
 // Last, a tally by verdict and by the program's last name part (`live`, `kept`, `dead`, …): a dead
@@ -60,6 +62,12 @@ if (!['sanitize', 'inplace', 'both'].includes(mode)) {
   process.exit(2);
 }
 const results = `${path.resolve(dir)}.${opt.tag ?? (mode === 'sanitize' ? opt.checker : `${opt.checker}-${mode}`)}.txt`;
+const shard = (opt.shard ?? '0/1').match(/^(\d+)\/(\d+)$/);
+if (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2])) {
+  console.error('--shard is K/N with 0 <= K < N');
+  process.exit(2);
+}
+const [shardK, shardN] = [Number(shard[1]), Number(shard[2])];
 
 // Whether the chain of the platform at `dir` names the checker v3: its first `"ownership"`, the platform's own
 // manifest first and then each platform it layers on, in order (`platform.zig`'s `Chain.ownershipV3`). A layer
@@ -146,7 +154,10 @@ async function judge(prog) {
       const where = checked.out.match(/^-- [A-Z ]+ -+ (\S+:\d+:\d+)/m)?.[1] ?? '';
       return `REFUSED ${code} ${where}`.trim();
     };
+    // A build or a run that its time limit stopped is TIMEOUT, never CRASH or TRAP: a slow machine (a hosted
+    // runner, `.github/workflows/sweep.yml`) must not give a false fault.
     const plain = await build(plainFlags, 'p', 60_000);
+    if (plain.timedOut) return 'TIMEOUT plain-build';
     if (plain.code !== 0) {
       if (plain.code !== 1 || plain.out.includes('panic:')) return `CRASH plain ${plain.code}`;
       // The plain build of a platform v3 judges enforces it: a program v3 refuses is REFUSED.
@@ -159,6 +170,7 @@ async function judge(prog) {
     const plainRun = await exec('p');
     if (plainRun.timedOut) return 'TIMEOUT plain';
     const checked = await build(flags, 's', 120_000);
+    if (checked.timedOut) return 'TIMEOUT build';
     if (checked.code !== 0) return refusal(checked);
     // A log line's `timestamp=` and each span's `label=Nms` are the clock's, not the program's: the two
     // fields of a `logfmt` line (`core/Log.beni`) are set aside, and nothing else of it.
@@ -249,7 +261,8 @@ async function judge(prog) {
   }
 }
 
-const list = fs.readFileSync(path.join(dir, 'LIST'), 'utf8').split('\n').filter(Boolean).map((p) => path.resolve(p));
+const list = fs.readFileSync(path.join(dir, 'LIST'), 'utf8').split('\n').filter(Boolean).map((p) => path.resolve(p))
+  .filter((_, i) => i % shardN === shardK);
 const done = new Set(fs.existsSync(results)
   ? fs.readFileSync(results, 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')[0]) : []);
 const todo = list.filter((p) => !done.has(p));

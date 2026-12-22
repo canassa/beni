@@ -1,0 +1,61 @@
+# Nix on a GitHub-hosted runner, and the dev shell of the repository's
+# flake.nix, so a job gets the Zig and Node that the gates use. A hosted
+# runner has no Nix: cachix/install-nix-action installs it (a pinned
+# version, its installer checked against the SHA-256 that the action
+# carries) with flakes on. Then `nix develop` fetches the shell's closure
+# from cache.nixos.org, so a later `nix develop --command …` starts at
+# once.
+#
+# No GitHub token is left to Nix. The action writes the job's token into
+# /etc/nix/nix.conf (`access-tokens`), a file every process on the runner
+# can read, and so code of a pull request could read a token that
+# `persist-credentials: false` keeps from it. The step after the install
+# removes that line and fails if it is still there. The flake's inputs
+# are public, and fetched without a token.
+#
+# No Nix store cache: from cache.nixos.org a cold dev shell takes 22 s
+# (28 s for `workers`), Zig's download from ziglang.org included. The
+# store cache of the hosted setup before 2026-11-08 took 13 s to restore
+# the default shell and 36 s for `workers`, and its entries (up to 2 and
+# 4 GiB) took room from the Zig caches in the repository's 10 GB of
+# actions/cache.
+#
+#   - uses: ./.github/actions/nix
+#     with:
+#       flake: src        # the directory of flake.nix (default: .)
+#       shell: browser    # a dev shell of it (default: default)
+name: Nix and the dev shell
+description: Install Nix on a hosted runner and fetch a dev shell of the repository's flake.nix
+
+inputs:
+  flake:
+    description: The directory that holds flake.nix
+    default: "."
+  shell:
+    description: The dev shell to fetch
+    default: default
+
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+    - name: no GitHub token in nix.conf
+      shell: bash
+      run: |
+        sudo sed -i '/^access-tokens[[:space:]]*=/d' /etc/nix/nix.conf
+        if grep -rq 'access-tokens' /etc/nix; then
+          echo "::error::a GitHub token is still in /etc/nix"
+          exit 1
+        fi
+        sudo systemctl restart nix-daemon
+
+    - name: dev shell
+      shell: bash
+      env:
+        FLAKE: ${{ inputs.flake }}
+        SHELL_NAME: ${{ inputs.shell }}
+      run: |
+        start=$(date +%s)
+        timeout 15m nix develop "$FLAKE#$SHELL_NAME" --command true
+        echo "dev shell $SHELL_NAME of $FLAKE in $(( $(date +%s) - start )) s"

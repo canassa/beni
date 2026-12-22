@@ -350,6 +350,10 @@ fails), `zig build test-blackbox-<file>` (one black-box file), `-Dllvm` (see
 below). `-Downership-full-cross-check` cross-checks every ownership spine
 condition (slow). `gates` refuses filters and deliberate checker mutations.
 
+**Large batch sweeps run on GitHub's hosted runners**, not on the local machines:
+`.github/workflows/sweep.yml`, dispatched from a throwaway `sweep/<lane>` branch, up
+to 20 shards; how-to in `bench/ownership-sweeps/README.md`, *Sweeps on GitHub's runners*.
+
 **Running the tests.** `zig build gates` takes about 6 s with nothing changed
 and 10 s after an edit under `src/` (quiet machine), so run it whenever you
 want an answer; to iterate on one failing test, use `-Dtest-filter` or
@@ -466,9 +470,10 @@ nothing records on demand — there is no `test-run-hashes` and no
 `BENI_RUN_HASHES` (the owner, 2026-10-23, #875): after a change to the
 emitter, the runtime, `core/`, a golden or an expected output, or a Node
 upgrade, the affected programs run once, and the gates print a line saying
-how many did. CI keeps the directory in `actions/cache`, saved from master
-and restored into every run under a key that hashes the test harness too;
-a pull request writes only in its own scope (`tests/blackbox/run_hash.zig`).
+how many did. CI runs on GitHub's hosted runners (`ubuntu-latest`, the owner,
+2026-12-22) and keeps the directory in `actions/cache`, saved only by a run on
+master and restored into every run under a key that hashes the test harness
+too; a pull request saves nothing (`tests/blackbox/run_hash.zig`).
 A branch that changes the harness runs with a `BENI_RUN_HASH_DIR` of its
 own, because one directory serves every worktree.
 
