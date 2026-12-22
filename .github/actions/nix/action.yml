@@ -1,0 +1,37 @@
+# Nix on a GitHub-hosted runner, and the dev shell of the repository's
+# flake.nix, so a job gets the Zig and Node that the gates use. A hosted
+# runner has no Nix: cachix/install-nix-action installs it (a pinned
+# version, its installer checked against the SHA-256 that the action
+# carries) with flakes on. No GitHub token is given to Nix: the flake's
+# inputs are public. Then `nix develop` fetches the shell's closure from
+# cache.nixos.org, so a later `nix develop --command …` starts at once.
+#
+#   - uses: ./.github/actions/nix
+#     with:
+#       flake: src        # the directory of flake.nix (default: .)
+#       shell: browser    # a dev shell of it (default: default)
+name: Nix and the dev shell
+description: Install Nix on a hosted runner and fetch a dev shell of the repository's flake.nix
+
+inputs:
+  flake:
+    description: The directory that holds flake.nix
+    default: "."
+  shell:
+    description: The dev shell to fetch
+    default: default
+
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+    - name: dev shell
+      shell: bash
+      env:
+        FLAKE: ${{ inputs.flake }}
+        SHELL_NAME: ${{ inputs.shell }}
+      run: |
+        start=$(date +%s)
+        timeout 15m nix develop "$FLAKE#$SHELL_NAME" --command true
+        echo "dev shell $SHELL_NAME of $FLAKE in $(( $(date +%s) - start )) s"

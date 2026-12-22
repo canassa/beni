@@ -20,7 +20,8 @@
 # Both beni are built for the baseline x86-64 CPU (`-Dcpu=baseline`): a
 # hosted runner's CPU is not the same in every job, and a beni built for
 # the CPU of the build job can stop with an illegal instruction on another.
-# The script runs inside `nix develop` of `commit`'s flake.nix, so it gets
+# Nix comes from .github/actions/nix (the hosted runners have none), and
+# the script runs inside `nix develop` of `commit`'s flake.nix, so it gets
 # the Node and Zig that the gates of that commit use.
 #
 # The inputs reach `run:` only through `env:` and are checked before use.
@@ -80,18 +81,22 @@ jobs:
           [[ "$SHARDS" =~ ^[0-9]+$ ]] && [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 20 ] || { echo "::error::shards is not 1 to 20: $SHARDS"; exit 1; }
           echo "shards=$(seq 0 $((SHARDS - 1)) | jq -sc .)" >> "$GITHUB_OUTPUT"
 
+      # The dispatched ref, for its .github/actions/nix: `commit` may be
+      # older than that action.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ref
+          persist-credentials: false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
           path: src
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-
-      - name: dev shell
-        timeout-minutes: 15
-        working-directory: src
-        run: nix develop --command true
+      - uses: ./ref/.github/actions/nix
+        with:
+          flake: ./src
 
       - name: the ReleaseSafe beni (zig build beni-fmt-check)
         timeout-minutes: 30
@@ -115,7 +120,8 @@ jobs:
           cp zig-out/bin/beni ../bin/fast/beni
 
       - name: beni version
-        run: for b in bin/*/beni; do echo "$b: $("$b" version)" | tee -a "$GITHUB_STEP_SUMMARY"; done
+        run: |
+          for b in bin/*/beni; do echo "$b: $("$b" version)" | tee -a "$GITHUB_STEP_SUMMARY"; done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -150,12 +156,9 @@ jobs:
           name: beni
           path: bin
 
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-
-      - name: dev shell
-        timeout-minutes: 15
-        working-directory: src
-        run: nix develop --command true
+      - uses: ./ref/.github/actions/nix
+        with:
+          flake: ./src
 
       # The script's exit code and wall time go into meta.txt beside OUT;
       # a failed script still uploads what it wrote, and the last step
@@ -231,3 +234,15 @@ jobs:
           retention-days: 14
           include-hidden-files: true
           if-no-files-found: error
+
+      # A shard with no output or a failed script fails the run, after the
+      # merged artifact holds what the other shards wrote.
+      - name: every shard is there and passed
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          bad=0
+          for k in $(seq 0 $((SHARDS - 1))); do
+            grep -qx "shard=$k shards=$SHARDS exit=0 seconds=[0-9]*" "sweep/shard-$k/meta.txt" 2>/dev/null || { echo "::error::shard $k is missing or failed"; bad=1; }
+          done
+          exit "$bad"
