@@ -2838,98 +2838,119 @@ const Case = struct {
             const source = try std.fmt.allocPrint(c.arena, "{s}.beni", .{path});
             const bytes = c.w.read(source) catch continue;
             const written = c.w.read(try std.fmt.allocPrint(c.arena, "{s}/{s}.mjs", .{ out, path })) catch continue;
-            // The checker's accepted list writes, by "line:col [value ]List.<writer>".
-            var wanted: std.StringArrayHashMapUnmanaged(u32) = .empty;
-            // v3's accepted `call` lines, by "line:col": a walked writer
-            // called method-style or through an alias (`call upd xs`), and a
-            // call that hands a writer on as a value (`call Main.apply xs`),
-            // each wrapped at its call (ownership-v3-kernel.md §12).
-            var calls: std.StringArrayHashMapUnmanaged(void) = .empty;
-            var lines = std.mem.splitScalar(u8, section[header_end + 1 ..], '\n');
-            while (lines.next()) |raw| {
-                const line = std.mem.trimStart(u8, raw, " ");
-                const space = std.mem.indexOfScalar(u8, line, ' ') orelse continue;
-                const at = line[0..space];
-                const colon = std.mem.indexOfScalar(u8, at, ':') orelse continue;
-                _ = std.fmt.parseUnsigned(u32, at[0..colon], 10) catch continue;
-                _ = std.fmt.parseUnsigned(u32, at[colon + 1 ..], 10) catch continue;
-                const verdict = std.mem.indexOf(u8, line, ": accepted") orelse continue;
-                var rest = line[space + 1 .. verdict];
-                if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call ")) try calls.put(c.arena, at, {});
-                var value = false;
-                if (std.mem.startsWith(u8, rest, "value ")) {
-                    value = true;
-                    rest = rest["value ".len..];
-                }
-                // v3 says `List.update`, which has no words, at the call
-                // (`call List.update xs`); the build wraps it as a writer.
-                if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call List.update ")) rest = rest["call ".len..];
-                // And a walked writer of `Dict` or `Set` (`call Dict.update d`),
-                // whose sites v3's oracle wraps beside `Dict`'s and `Set`'s
-                // primitives (ownership-v3-kernel.md §12).
-                if (std.mem.eql(u8, checker, "v3") and (std.mem.startsWith(u8, rest, "call Dict.") or std.mem.startsWith(u8, rest, "call Set."))) rest = rest["call ".len..];
-                const op_end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
-                const op = rest[0..op_end];
-                // A call of a local bound to a writer (`p = List.set`, then
-                // `p xs 0 8`): v3 names the local, `p <literal>`, and the
-                // build wraps the writer at the call, as for `call upd xs`.
-                if (std.mem.eql(u8, checker, "v3") and !value and std.mem.indexOfScalar(u8, op, '.') == null and op.len != 0 and std.ascii.isLower(op[0]) and
-                    !std.mem.eql(u8, op, "update") and !std.mem.eql(u8, op, "entry") and !std.mem.eql(u8, op, "construction")) try calls.put(c.arena, at, {});
-                if (std.mem.indexOf(u8, rest[op_end..], "[*]") != null) continue;
-                const keyed = std.mem.eql(u8, checker, "v3") and keyedWriter(op);
-                const writer: []const u8 = if (std.mem.startsWith(u8, op, "List.") or keyed)
-                    op
-                else if (!value and (std.mem.eql(u8, op, "construction") or std.mem.eql(u8, op, "++")))
-                    "List.append"
-                else
-                    continue;
-                const k = try std.fmt.allocPrint(c.arena, "{s} {s}{s}", .{ at, if (value) "value " else "", writer });
-                const slot = try wanted.getOrPut(c.arena, k);
-                slot.value_ptr.* = if (slot.found_existing) slot.value_ptr.* + 1 else 1;
-            }
-            // The build's sites: "`List.<w>`[ value] in M (at byte N)".
-            var got: std.StringArrayHashMapUnmanaged(u32) = .empty;
-            var it = std.mem.splitSequence(u8, written, "(\"`");
-            _ = it.next();
-            while (it.next()) |piece| {
-                const tick = std.mem.indexOfScalar(u8, piece, '`') orelse continue;
-                // A site of `List`, or under v3 of `Dict` or `Set`.
-                if (!std.mem.startsWith(u8, piece, "List.") and !(std.mem.eql(u8, checker, "v3") and keyedWriter(piece[0..tick]))) continue;
-                const value = std.mem.startsWith(u8, piece[tick + 1 ..], " value in ");
-                const at = std.mem.indexOf(u8, piece, "(at byte ") orelse continue;
-                const digits = piece[at + "(at byte ".len ..];
-                // v3 notes after the byte whether a caller was checked.
-                const offset = std.fmt.parseUnsigned(u32, digits[0 .. std.mem.indexOfAny(u8, digits, "),") orelse continue], 10) catch continue;
-                // Line and column as a diagnostic counts them: from 1, a
-                // column in code points.
-                var l_no: u32 = 1;
-                var c_no: u32 = 1;
-                for (bytes[0..@min(offset, bytes.len)]) |b| {
-                    if (b == '\n') {
-                        l_no += 1;
-                        c_no = 1;
-                    } else if (b & 0xC0 != 0x80) c_no += 1;
-                }
-                const k = try std.fmt.allocPrint(c.arena, "{d}:{d} {s}{s}", .{ l_no, c_no, if (value) "value " else "", piece[0..tick] });
-                const slot = try got.getOrPut(c.arena, k);
-                slot.value_ptr.* = if (slot.found_existing) slot.value_ptr.* + 1 else 1;
-            }
-            // As sets: a lowering may write one site twice (a `browser-inline`
-            // arm is also its lifted piece), each a wrap of the one write.
-            for (wanted.keys(), wanted.values()) |k, n| if (!got.contains(k)) {
-                detail("{s}: {s}: {s} accepts the list write {s} ({d}), which the sanitised build does not wrap\n", .{ c.fixture.name, source, checker, k, n });
+            for (try sanitisedSiteMismatches(c.arena, checker, section[header_end + 1 ..], bytes, written)) |m| {
+                detail("{s}: {s}: {s}\n", .{ c.fixture.name, source, m });
                 failed = true;
-            };
-            for (got.keys(), got.values()) |k, n| if (!wanted.contains(k)) {
-                if (calls.contains(k[0 .. std.mem.indexOfScalar(u8, k, ' ') orelse k.len])) continue;
-                detail("{s}: {s}: the sanitised build wraps {s} ({d}), which is no list write {s} accepted\n", .{ c.fixture.name, source, k, n, checker });
-                failed = true;
-            };
+            }
         }
         if (failed) {
             because("[{s}] the sanitised sites are not {s}'s accepted list writes", .{ out, checker });
             return error.SanitisedSitesMismatch;
         }
+    }
+
+    /// The number of files that `--diagnostics=json` output names in an
+    /// error: a warning's file is not one, and two errors in a file are one.
+    fn filesWithAnError(arena: std.mem.Allocator, json: []const u8) !usize {
+        const Diag = struct { severity: []const u8, span: struct { file: []const u8 } };
+        const diags = try std.json.parseFromSlice([]Diag, arena, json, .{ .ignore_unknown_fields = true });
+        var files: std.StringArrayHashMapUnmanaged(void) = .empty;
+        for (diags.value) |d| if (std.mem.eql(u8, d.severity, "error")) try files.put(arena, d.span.file, {});
+        return files.count();
+    }
+
+    /// Where a sanitised build's wrapped list writes and a checker's
+    /// accepted ones differ, for one module: `report` is the module's lines
+    /// of `dump --stage=ownership`, `bytes` its source, `written` its
+    /// emitted JavaScript. Each difference is one message; none, none.
+    fn sanitisedSiteMismatches(arena: std.mem.Allocator, checker: []const u8, report: []const u8, bytes: []const u8, written: []const u8) ![]const []const u8 {
+        var out: std.ArrayList([]const u8) = .empty;
+        // The checker's accepted list writes, by "line:col [value ]List.<writer>".
+        var wanted: std.StringArrayHashMapUnmanaged(u32) = .empty;
+        // v3's accepted `call` lines, by "line:col": a walked writer
+        // called method-style or through an alias (`call upd xs`), and a
+        // call that hands a writer on as a value (`call Main.apply xs`),
+        // each wrapped at its call (ownership-v3-kernel.md §12).
+        var calls: std.StringArrayHashMapUnmanaged(void) = .empty;
+        var lines = std.mem.splitScalar(u8, report, '\n');
+        while (lines.next()) |raw| {
+            const line = std.mem.trimStart(u8, raw, " ");
+            const space = std.mem.indexOfScalar(u8, line, ' ') orelse continue;
+            const at = line[0..space];
+            const colon = std.mem.indexOfScalar(u8, at, ':') orelse continue;
+            _ = std.fmt.parseUnsigned(u32, at[0..colon], 10) catch continue;
+            _ = std.fmt.parseUnsigned(u32, at[colon + 1 ..], 10) catch continue;
+            const verdict = std.mem.indexOf(u8, line, ": accepted") orelse continue;
+            var rest = line[space + 1 .. verdict];
+            if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call ")) try calls.put(arena, at, {});
+            var value = false;
+            if (std.mem.startsWith(u8, rest, "value ")) {
+                value = true;
+                rest = rest["value ".len..];
+            }
+            // v3 says `List.update`, which has no words, at the call
+            // (`call List.update xs`); the build wraps it as a writer.
+            if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call List.update ")) rest = rest["call ".len..];
+            // And a walked writer of `Dict` or `Set` (`call Dict.update d`),
+            // whose sites v3's oracle wraps beside `Dict`'s and `Set`'s
+            // primitives (ownership-v3-kernel.md §12).
+            if (std.mem.eql(u8, checker, "v3") and (std.mem.startsWith(u8, rest, "call Dict.") or std.mem.startsWith(u8, rest, "call Set."))) rest = rest["call ".len..];
+            const op_end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
+            const op = rest[0..op_end];
+            // A call of a local bound to a writer (`p = List.set`, then
+            // `p xs 0 8`): v3 names the local, `p <literal>`, and the
+            // build wraps the writer at the call, as for `call upd xs`.
+            if (std.mem.eql(u8, checker, "v3") and !value and std.mem.indexOfScalar(u8, op, '.') == null and op.len != 0 and std.ascii.isLower(op[0]) and
+                !std.mem.eql(u8, op, "update") and !std.mem.eql(u8, op, "entry") and !std.mem.eql(u8, op, "construction")) try calls.put(arena, at, {});
+            if (std.mem.indexOf(u8, rest[op_end..], "[*]") != null) continue;
+            const keyed = std.mem.eql(u8, checker, "v3") and keyedWriter(op);
+            const writer: []const u8 = if (std.mem.startsWith(u8, op, "List.") or keyed)
+                op
+            else if (!value and (std.mem.eql(u8, op, "construction") or std.mem.eql(u8, op, "++")))
+                "List.append"
+            else
+                continue;
+            const k = try std.fmt.allocPrint(arena, "{s} {s}{s}", .{ at, if (value) "value " else "", writer });
+            const slot = try wanted.getOrPut(arena, k);
+            slot.value_ptr.* = if (slot.found_existing) slot.value_ptr.* + 1 else 1;
+        }
+        // The build's sites: "`List.<w>`[ value] in M (at byte N)".
+        var got: std.StringArrayHashMapUnmanaged(u32) = .empty;
+        var it = std.mem.splitSequence(u8, written, "(\"`");
+        _ = it.next();
+        while (it.next()) |piece| {
+            const tick = std.mem.indexOfScalar(u8, piece, '`') orelse continue;
+            // A site of `List`, or under v3 of `Dict` or `Set`.
+            if (!std.mem.startsWith(u8, piece, "List.") and !(std.mem.eql(u8, checker, "v3") and keyedWriter(piece[0..tick]))) continue;
+            const value = std.mem.startsWith(u8, piece[tick + 1 ..], " value in ");
+            const at = std.mem.indexOf(u8, piece, "(at byte ") orelse continue;
+            const digits = piece[at + "(at byte ".len ..];
+            // v3 notes after the byte whether a caller was checked.
+            const offset = std.fmt.parseUnsigned(u32, digits[0 .. std.mem.indexOfAny(u8, digits, "),") orelse continue], 10) catch continue;
+            // Line and column as a diagnostic counts them: from 1, a
+            // column in code points.
+            var l_no: u32 = 1;
+            var c_no: u32 = 1;
+            for (bytes[0..@min(offset, bytes.len)]) |b| {
+                if (b == '\n') {
+                    l_no += 1;
+                    c_no = 1;
+                } else if (b & 0xC0 != 0x80) c_no += 1;
+            }
+            const k = try std.fmt.allocPrint(arena, "{d}:{d} {s}{s}", .{ l_no, c_no, if (value) "value " else "", piece[0..tick] });
+            const slot = try got.getOrPut(arena, k);
+            slot.value_ptr.* = if (slot.found_existing) slot.value_ptr.* + 1 else 1;
+        }
+        // As sets: a lowering may write one site twice (a `browser-inline`
+        // arm is also its lifted piece), each a wrap of the one write.
+        for (wanted.keys(), wanted.values()) |k, n| if (!got.contains(k)) {
+            try out.append(arena, try std.fmt.allocPrint(arena, "{s} accepts the list write {s} ({d}), which the sanitised build does not wrap", .{ checker, k, n }));
+        };
+        for (got.keys(), got.values()) |k, n| if (!wanted.contains(k)) {
+            if (calls.contains(k[0 .. std.mem.indexOfScalar(u8, k, ' ') orelse k.len])) continue;
+            try out.append(arena, try std.fmt.allocPrint(arena, "the sanitised build wraps {s} ({d}), which is no list write {s} accepted", .{ k, n, checker }));
+        };
+        return out.items;
     }
 
     /// Whether `op` names a writer of core's `Dict` or `Set`, whose
@@ -4822,14 +4843,9 @@ const Case = struct {
         // A module the check reported an error in has no entry (the clean
         // rule of `Session.storeEntries`), so it is the one miss allowed:
         // one per file the diagnostics name.
-        var failing: std.StringArrayHashMapUnmanaged(void) = .empty;
-        if (checked.exit_code != 0) {
-            const Diag = struct { severity: []const u8, span: struct { file: []const u8 } };
-            const diags = try std.json.parseFromSlice([]Diag, c.arena, checked.stderr, .{ .ignore_unknown_fields = true });
-            for (diags.value) |d| if (std.mem.eql(u8, d.severity, "error")) try failing.put(c.arena, d.span.file, {});
-        }
-        if (hits == 0 or misses != failing.count()) {
-            detail("{s}: the check that reads the cache installed {d} entries and missed {d}, not the {d} modules with an error\n", .{ c.fixture.name, hits, misses, failing.count() });
+        const failing = if (checked.exit_code != 0) try filesWithAnError(c.arena, checked.stderr) else 0;
+        if (hits == 0 or misses != failing) {
+            detail("{s}: the check that reads the cache installed {d} entries and missed {d}, not the {d} modules with an error\n", .{ c.fixture.name, hits, misses, failing });
             return error.CachedCheckMissed;
         }
     }
@@ -5292,4 +5308,75 @@ fn passName(out_dir: []const u8) []const u8 {
     if (std.mem.eql(u8, out_dir, "release-library")) return "release-library";
     if (std.mem.eql(u8, out_dir, "out-library")) return "dev-library";
     return if (std.mem.eql(u8, out_dir, "release")) "release" else "dev";
+}
+
+// The sanitised-sites comparison on planted inputs: a module whose source
+// writes through a local alias of `List.set` at 3:5 (byte 21), and a second
+// write at 4:5 (byte 37). A wrap is "(\"`List.set` in Main (at byte N)\"".
+const planted_source = "f : List Int\nf =\n    p [ 1 ] 0 2\n    p [ 2 ] 0 3\n";
+
+fn plantedWrap(arena: std.mem.Allocator, byte: u32) ![]const u8 {
+    return std.fmt.allocPrint(arena, "_sanitize$writer(\"`List.set` in Main (at byte {d})\", xs)\n", .{byte});
+}
+
+test "sanitised sites: an accepted call of a writer's alias is the site it wraps" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const report = "  3:5 p <literal>: accepted fresh\n";
+    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+    try testing.expectEqual(@as(usize, 0), got.len);
+}
+
+test "sanitised sites: a wrap of an alias call the checker refused is a mismatch" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const report = "  3:5 p <literal>: rejected later-use: it is read again at 3:7 (<literal>)\n";
+    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+    try testing.expectEqual(@as(usize, 1), got.len);
+    try testing.expect(std.mem.indexOf(u8, got[0], "wraps 3:5 List.set") != null);
+}
+
+test "sanitised sites: a wrap beside an accepted alias call, at another site, is a mismatch" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const report = "  3:5 p <literal>: accepted fresh\n";
+    const written = try std.mem.concat(arena, u8, &.{ try plantedWrap(arena, 21), try plantedWrap(arena, 37) });
+    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, written);
+    try testing.expectEqual(@as(usize, 1), got.len);
+    try testing.expect(std.mem.indexOf(u8, got[0], "wraps 4:5 List.set") != null);
+}
+
+test "sanitised sites: an accepted record update does not excuse a list wrap at its site" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for ([_][]const u8{ "  3:5 update p: accepted fresh\n", "  3:5 entry p: accepted fresh\n", "  3:5 construction p: accepted fresh\n" }) |report| {
+        const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+        try testing.expectEqual(@as(usize, 1), got.len);
+    }
+}
+
+test "sanitised sites: an accepted alias call that the build does not wrap is no mismatch, and an accepted named write it does not wrap is one" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try testing.expectEqual(@as(usize, 0), (try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "")).len);
+    const got = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "");
+    try testing.expectEqual(@as(usize, 1), got.len);
+    try testing.expect(std.mem.indexOf(u8, got[0], "does not wrap") != null);
+}
+
+test "cached ownership check: one allowed miss per file with an error, warnings none" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const e = "{\"code\":\"list_still_used\",\"severity\":\"error\",\"span\":{\"file\":\"Main.beni\"}}";
+    const e2 = "{\"code\":\"list_still_used\",\"severity\":\"error\",\"span\":{\"file\":\"Trees.beni\"}}";
+    const w = "{\"code\":\"unit_discarded\",\"severity\":\"warning\",\"span\":{\"file\":\"Other.beni\"}}";
+    try testing.expectEqual(@as(usize, 1), try Case.filesWithAnError(arena, "[" ++ e ++ "," ++ e ++ "]"));
+    try testing.expectEqual(@as(usize, 2), try Case.filesWithAnError(arena, "[" ++ e ++ "," ++ e2 ++ "," ++ w ++ "]"));
+    try testing.expectEqual(@as(usize, 0), try Case.filesWithAnError(arena, "[" ++ w ++ "]"));
 }
