@@ -2870,6 +2870,11 @@ const Case = struct {
                 if (std.mem.eql(u8, checker, "v3") and (std.mem.startsWith(u8, rest, "call Dict.") or std.mem.startsWith(u8, rest, "call Set."))) rest = rest["call ".len..];
                 const op_end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
                 const op = rest[0..op_end];
+                // A call of a local bound to a writer (`p = List.set`, then
+                // `p xs 0 8`): v3 names the local, `p <literal>`, and the
+                // build wraps the writer at the call, as for `call upd xs`.
+                if (std.mem.eql(u8, checker, "v3") and !value and std.mem.indexOfScalar(u8, op, '.') == null and op.len != 0 and std.ascii.isLower(op[0]) and
+                    !std.mem.eql(u8, op, "update") and !std.mem.eql(u8, op, "entry") and !std.mem.eql(u8, op, "construction")) try calls.put(c.arena, at, {});
                 if (std.mem.indexOf(u8, rest[op_end..], "[*]") != null) continue;
                 const keyed = std.mem.eql(u8, checker, "v3") and keyedWriter(op);
                 const writer: []const u8 = if (std.mem.startsWith(u8, op, "List.") or keyed)
@@ -4814,8 +4819,17 @@ const Case = struct {
             if (e.args.cache_hits) |v| hits = v;
             if (e.args.cache_misses) |v| misses = v;
         }
-        if (hits == 0 or misses != 0) {
-            detail("{s}: the check that reads the cache installed {d} entries and missed {d}\n", .{ c.fixture.name, hits, misses });
+        // A module the check reported an error in has no entry (the clean
+        // rule of `Session.storeEntries`), so it is the one miss allowed:
+        // one per file the diagnostics name.
+        var failing: std.StringArrayHashMapUnmanaged(void) = .empty;
+        if (checked.exit_code != 0) {
+            const Diag = struct { severity: []const u8, span: struct { file: []const u8 } };
+            const diags = try std.json.parseFromSlice([]Diag, c.arena, checked.stderr, .{ .ignore_unknown_fields = true });
+            for (diags.value) |d| if (std.mem.eql(u8, d.severity, "error")) try failing.put(c.arena, d.span.file, {});
+        }
+        if (hits == 0 or misses != failing.count()) {
+            detail("{s}: the check that reads the cache installed {d} entries and missed {d}, not the {d} modules with an error\n", .{ c.fixture.name, hits, misses, failing.count() });
             return error.CachedCheckMissed;
         }
     }

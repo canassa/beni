@@ -1,9 +1,10 @@
 module EvidenceDeep
   17:42 List.push xs: accepted param
-  21:14 value EvidenceDeep.compare: pending: it is passed as evidence, whose calls the checker does not see
-  27:11 value EvidenceDeep.compare: pending: it is passed as evidence, whose calls the checker does not see
-  summary compare: π1 R, π1#Box.0 RW[storage], π2 R, π2#Box.0 R
-  summary shallow: π1 R, π1[*] RA; res [*] π1[*], fresh1{lost}r{excl π1}
-  summary deep: π1 R, π1[*] RA; res [*] π1[*], fresh1{lost}r{excl π1}
-  demands 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 2, rejected 0
-total 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 2, rejected 0
+  21:14 value <call List.sort>: rejected call: a function that writes its parameter is handed as evidence
+  27:11 value <call List.sort>: rejected call: a function that writes its parameter is handed as evidence
+  summary compare: π1#Box.0 W π2#Box.0 ; res
+  summary shallow: π1  π1[*]  π1[*][*]#Box.0 ; res [ fresh0] [[*] π1@1 π1@2] [[*][*]#Box.0 π1@2]
+  summary deep: π1  π1[*]  π1[*][*]  π1[*][*][*]  π1[*][*][*][*]  π1[*][*][*][*][*]  π1[*][*][*][*][*][*]  π1[*][*][*][*][*][*][*]  π1[*][*][*][*][*][*][*][*]  π1[*][*][*][*][*][*][*][*][*]  π1[*][*][*][*][*][*][*][*][*][*]#Box.0 ; res [ fresh1] [[*] π1@1 π1@2 π1@3 π1@4 π1@5 π1@6 π1@7 π1@8 π1@9 π1@10] [[*][*] π1@2] [[*][*][*] π1@3] [[*][*][*][*] π1@4] [[*][*][*][*][*] π1@5] [[*][*][*][*][*][*] π1@6] [[*][*][*][*][*][*][*] π1@7] [[*][*][*][*][*][*][*][*] π1@8] [[*][*][*][*][*][*][*][*][*] π1@9] [[*][*][*][*][*][*][*][*][*][*]#Box.0 π1@10]
+  demands 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause call 2

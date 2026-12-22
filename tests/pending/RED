@@ -264,6 +264,7 @@ tests/pending/ownership/SendRecordObjects.beni exit=0 browser-inline.ownership-d
 
 # CK-306 (#440): browser-inline's `Listen.on` has no send row, so a top-level
 # start handing its send to it is refused `supply` (approx); R-5.9.9.
+tests/pending/ownership/ListenTopLevelStart.beni exit=0 browser-inline.ownership-differs
 
 # CK-307 (#413): the issues of an Err from parseWith/encodeWith/printWith are
 # answered unknown (or lost), so updating them is refused; R-5.11.5.

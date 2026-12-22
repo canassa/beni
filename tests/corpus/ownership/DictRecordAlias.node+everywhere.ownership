@@ -1,14 +1,18 @@
 module DictRecordAlias
   15:20 List.push p.items: accepted param
-  22:5 call Dict.update d#Dict.0#Node.2.items: accepted fresh (<lambda> writes what Dict.update supplies it)
-  22:26 call Maybe.map m#Just.0.items: rejected exclusive: Dict.update hands its parameter 1 an element of d, whose elements may share one list (approx)
-  22:26 value DictRecordAlias.grow: accepted callback-param (Maybe.map supplies it owned)
-  28:5 call Dict.update d#Dict.0#Node.2.items: accepted fresh (<lambda> writes what Dict.update supplies it)
-  28:26 call Maybe.map m#Just.0.items: accepted callback-param (Dict.update supplies it owned)
-  28:26 value DictRecordAlias.grow: accepted callback-param (Maybe.map supplies it owned)
-  summary grow: π1.items RAW[storage], π1.items[*] A, π1.n R; res .items π1.items, .items[*] ~π1.items[*], fresh501◦
-  summary shared: res #Dict.0#Node.1 ~condition(fresh2){lost}r{lost} ~condition(fresh5){lost}r{lost}, #Dict.0#Node.2 ~condition(fresh3){lost}r{lost} ~condition(fresh5){lost}r{lost} ~fresh501◦r{lost} ~fresh502◦r{lost} ~fresh503◦, #Dict.0#Node.2.items ~fresh1, #Dict.0#Node.3 ~condition(fresh4){lost}r{lost} ~condition(fresh5){lost}r{lost}, #Dict.0#Node.4 ~condition(fresh4){lost}r{lost} ~condition(fresh5){lost}r{lost}
-  summary fresh: res #Dict.0#Node.1 ~condition(fresh2){lost}r{lost} ~condition(fresh5){lost}r{lost}, #Dict.0#Node.2 ~condition(fresh3){lost}r{lost} ~condition(fresh5){lost}r{lost} ~fresh501◦r{lost} ~fresh502◦r{lost} ~fresh503◦, #Dict.0#Node.2.items ~fresh1, #Dict.0#Node.3 ~condition(fresh4){lost}r{lost} ~condition(fresh5){lost}r{lost}, #Dict.0#Node.4 ~condition(fresh4){lost}r{lost} ~condition(fresh5){lost}r{lost}
-  demands 7: accepted 6 (fresh 2, call 0, param 1, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
-total 7: accepted 6 (fresh 2, call 0, param 1, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
-cause exclusive 1
+  21:9 Dict.insert <call Dict.insert>: accepted call
+  21:22 Dict.insert <call Dict.empty>: accepted call
+  22:5 call Dict.update d[*].items: rejected element: one cell can be at two positions of it
+  22:5 call Dict.update d: accepted call
+  22:26 call Maybe.map m#Just.0.items: accepted callback-param
+  27:9 Dict.insert <call Dict.insert>: accepted call
+  27:22 Dict.insert <call Dict.empty>: accepted call
+  28:5 call Dict.update d[*].items: accepted call
+  28:5 call Dict.update d: accepted call
+  28:26 call Maybe.map m#Just.0.items: accepted callback-param
+  summary grow: π1.items=  π1.n=  π1.items W; res [.items= fresh0] [.n= fresh1] [.items π1@2]
+  summary shared:; res [ fresh4] [[*].items= fresh5 fresh6 fresh7 twice] [[*].n= fresh8 fresh9 fresh10 twice] [[*].items fresh11 twice]
+  summary fresh:; res [ fresh14] [[*].items= fresh15 fresh16 fresh17] [[*].n= fresh18 fresh19 fresh20] [[*].items fresh21 fresh22]
+  demands 11: accepted 10 (fresh 0, call 7, param 1, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 11: accepted 10 (fresh 0, call 7, param 1, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

@@ -1,7 +1,10 @@
 module CalledTwicePusher
-  14:9 call CalledTwicePusher.mkPusher xs: rejected once: it may run more than once: w holds it and is read at 15:12
-  summary mkPusher: π1 RAW[storage]; res λ?r{lost}, ◇ π1
-  summary twice: π1 RAW[storage]; res .0 ~condition(fresh2) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh3) ~π1, .1 ~condition(fresh4) ⊤call{lost}r{lost}, .1⋆ ~condition(fresh5) ~π1, condition(fresh1){shared}r{shared}
-  demands 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-total 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-cause once 1
+  9:20 List.push xs: rejected captured: a function captured it
+  15:7 call w <value>: rejected later-use: it is read again at 15:12 (<call>)
+  15:12 call w <value>: rejected later-use: it is read again at 15:5 (<tuple>)
+  summary mkPusher: π1  answers1; res [ π1@0]
+  summary twice: π1 W; res [.0 π1@0] [.1 π1@0]
+  demands 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause later-use 2
+cause captured 1

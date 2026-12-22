@@ -1,9 +1,13 @@
 module EntryInitProgram
   20:18 List.push items: accepted param
-  28:11 entry EntryInitProgram.update model: rejected top-level: EntryInitProgram.start is a top-level value
+  28:11 entry EntryInitProgram.update model: rejected unknown: the runtime does not hand this as the function's own
   32:9 entry EntryInitProgram.update model: accepted entry
-  summary update: π2 RAW[storage], π2[*] A; res [*] ~π2[*], π2
-  summary view: π1 R; res ⟨render⟩ fresh1{lost}r{lost}
+  summary start:; res [ fresh0]
+  summary update: π2 W; res [ π2@0]
+  summary view: π1 ; res [ outside π1@0]
+  summary fromTop:; res [ outside]
+  summary fresh:; res [ outside]
+  summary main:; res [ outside fresh2!]
   demands 3: accepted 2 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
 total 3: accepted 2 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
-cause top-level 1
+cause unknown 1

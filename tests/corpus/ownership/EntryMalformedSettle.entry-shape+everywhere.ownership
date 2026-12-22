@@ -1,4 +1,7 @@
 module EntryMalformedSettle
-  9:29 List.push state: pending: its entry callbacks do not have the update/settle state protocol
-  demands 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
-total 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
+  9:20 value <lambda>: rejected call: a function that writes its parameter goes where the checker does not follow it
+  9:29 List.push state: accepted callback-param
+  summary main:; res
+  demands 2: accepted 1 (fresh 0, call 0, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 2: accepted 1 (fresh 0, call 0, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause call 1

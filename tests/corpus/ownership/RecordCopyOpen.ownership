@@ -1,9 +1,7 @@
 module RecordCopyOpen
   7:14 update <call Record.copy>: accepted fresh
   13:7 update copied: accepted fresh
-  summary inline: π1 RA; res .0 condition(fresh2) π1, .1 condition(fresh3) π1, condition(fresh1){shared}r{shared}
-  summary bound: π1 RAW{cups}; res .0 condition(fresh2) π1, .1 condition(fresh3) π1, condition(fresh1){shared}r{shared}
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 2: accepted 2, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 2: accepted 2, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
+  summary inline: π1.cups=  π1.… ; res [.0.cups= fresh0] [.0.… π1@1] [.1.cups= π1@0] [.1.… π1@1]
+  summary bound: π1.cups=  π1.… ; res [.0.cups= fresh1] [.0.… π1@1] [.1.cups= π1@0] [.1.… π1@1]
+  demands 2: accepted 2 (fresh 2, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 2: accepted 2 (fresh 2, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0

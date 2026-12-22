@@ -3,30 +3,30 @@ module PatternStoredBack
   21:13 List.push l: accepted param
   31:13 List.push l: accepted param
   41:15 construction rest: accepted param
-  48:10 List.update <call PatternStoredBack.dupL>: accepted fresh
-  48:10 List.update <call PatternStoredBack.dupL>[*]: accepted fresh (<lambda> writes what List.update supplies it)
-  48:23 call PatternStoredBack.dupL <literal>: accepted fresh (PatternStoredBack.dupL writes π1)
-  48:46 List.push v: rejected exclusive: List.update hands its parameter 1 an element of <call PatternStoredBack.dupL>, whose elements may share one list (approx)
-  52:13 List.update <call PatternStoredBack.dupPush>: accepted fresh
-  52:13 List.update <call PatternStoredBack.dupPush>[*]: accepted fresh (<lambda> writes what List.update supplies it)
-  52:26 call PatternStoredBack.dupPush <literal>: accepted fresh (PatternStoredBack.dupPush writes π1)
-  52:52 List.push v: rejected exclusive: List.update hands its parameter 1 an element of <call PatternStoredBack.dupPush>, whose elements may share one list (approx)
-  56:14 List.update <call PatternStoredBack.dupTuple>: accepted fresh
-  56:14 List.update <call PatternStoredBack.dupTuple>[*].0: accepted fresh (<lambda> writes what List.update supplies it)
-  56:27 call PatternStoredBack.dupTuple <literal>: accepted fresh (PatternStoredBack.dupTuple writes π1)
-  56:70 List.push v: rejected exclusive: List.update hands its parameter 1 an element of <call PatternStoredBack.dupTuple>, whose elements may share one list (approx)
-  60:15 List.update <call PatternStoredBack.rotate>: accepted fresh
-  60:15 List.update <call PatternStoredBack.rotate>[*]: accepted fresh (<lambda> writes what List.update supplies it)
-  60:28 call PatternStoredBack.rotate <literal>: accepted fresh (PatternStoredBack.rotate writes π1)
-  60:60 List.push v: accepted callback-param (List.update supplies it owned)
-  summary dupL: π1 RAW, π1[*] RA; res [*] condition(fresh1) π1[*]{excl π1}, π1
-  summary dupPush: π1 RAW[storage], π1[*] RA; res [*] ~condition(fresh1) ~π1[*]{excl π1}, π1
-  summary dupTuple: π1 RAW[storage], π1[*] RA; res [*] ~condition(fresh1) ~π1[*]{excl π1}, π1
-  summary rotate: π1 RAW, π1[*] RA; res [*] condition(fresh1) π1[*]{excl π1}, π1
-  summary viaL: res [*] condition(fresh1) fresh1, fresh2
-  summary viaPush: res [*] fresh1 ~condition(fresh3), fresh2
-  summary viaTuple: res [*] ~condition(fresh3), [*].0 fresh1 ~condition(fresh4), fresh2
-  summary viaRotate: res [*] condition(fresh1) fresh1, fresh2
-  demands 20: accepted 17 (fresh 12, call 0, param 4, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 3
-total 20: accepted 17 (fresh 12, call 0, param 4, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 3
-cause exclusive 3
+  48:10 call List.update <call PatternStoredBack.dupL>[*]: rejected element: one cell can be at two positions of it
+  48:10 call List.update <call PatternStoredBack.dupL>: accepted call
+  48:23 call PatternStoredBack.dupL <literal>: accepted fresh
+  48:46 List.push v: accepted callback-param
+  52:13 call List.update <call PatternStoredBack.dupPush>[*]: rejected element: one cell can be at two positions of it
+  52:13 call List.update <call PatternStoredBack.dupPush>: accepted call
+  52:26 call PatternStoredBack.dupPush <literal>: accepted fresh
+  52:52 List.push v: accepted callback-param
+  56:14 call List.update <call PatternStoredBack.dupTuple>[*].0: rejected element: one cell can be at two positions of it
+  56:14 call List.update <call PatternStoredBack.dupTuple>: accepted call
+  56:27 call PatternStoredBack.dupTuple <literal>: accepted fresh
+  56:70 List.push v: accepted callback-param
+  60:15 call List.update <call PatternStoredBack.rotate>[*]: accepted fresh
+  60:15 call List.update <call PatternStoredBack.rotate>: accepted call
+  60:28 call PatternStoredBack.rotate <literal>: accepted fresh
+  60:60 List.push v: accepted callback-param
+  summary dupL: π1 W π1[*] ; res [ π1@0] [[*] π1@1 twice]
+  summary dupPush: π1 W π1[*] ; res [ π1@0] [[*] π1@1 twice]
+  summary dupTuple: π1 W π1[*].0 ; res [ π1@0] [[*].0 π1@1 twice]
+  summary rotate: π1 W π1[*] ; res [ π1@0] [[*] π1@1]
+  summary viaL:; res [ fresh0] [[*] fresh1 twice]
+  summary viaPush:; res [ fresh2] [[*] fresh3 twice]
+  summary viaTuple:; res [ fresh4] [[*].0 fresh5 twice]
+  summary viaRotate:; res [ fresh6] [[*] fresh7 fresh8]
+  demands 20: accepted 17 (fresh 5, call 4, param 4, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 20: accepted 17 (fresh 5, call 4, param 4, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause element 3

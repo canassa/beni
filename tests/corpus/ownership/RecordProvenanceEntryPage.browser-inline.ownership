@@ -2,14 +2,16 @@ module RecordProvenanceEntryPage
   41:13 update home: accepted param
   44:13 update home: accepted param
   51:13 update model: accepted param
-  51:36 update home: accepted param (RecordProvenanceEntryPage.homeUpdate writes it)
+  51:36 call RecordProvenanceEntryPage.homeUpdate home.clicks=: accepted param
+  51:36 call RecordProvenanceEntryPage.homeUpdate home.text=: accepted param
   54:13 update model: accepted param
-  62:8 update entry RecordProvenanceEntryPage.update model: accepted entry
-  62:8 update entry RecordProvenanceEntryPage.update model.page#Home.0: accepted entry
-  summary homeUpdate: π2 W{clicks, text}, π2.clicks R; res π2◦
-  summary update: π2 W{page, warning}, π2.page R, π2.page#Home.0 W{clicks, text}, π2.page#Home.0.clicks R; res .page π2.page, .page#Home.0 π2.page#Home.0◦, π2◦
-  summary view: π1.warning R; res ⟨render⟩ fresh1{lost}r{lost}
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 7: accepted 7, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 7: accepted 7, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
+  62:8 entry RecordProvenanceEntryPage.update model.page=: accepted entry
+  62:8 entry RecordProvenanceEntryPage.update model.warning=: accepted entry
+  62:8 entry RecordProvenanceEntryPage.update model.page#Home.0.clicks=: accepted entry
+  62:8 entry RecordProvenanceEntryPage.update model.page#Home.0.text=: accepted entry
+  summary homeUpdate: π2.clicks= W π2.text= W; res [.clicks= π2@0] [.text= π2@1]
+  summary update: π2.page= W π2.warning= W π2.page#Home.0.clicks= W π2.page#Home.0.text= W; res [.page= π2@0] [.warning= π2@1] [.page#Home.0.clicks= π2@2] [.page#Home.0.text= π2@3]
+  summary view: π1.page=  π1.warning=  π1.page#Home.0.clicks=  π1.page#Home.0.text= ; res [ outside π1@0 π1@1 π1@2 π1@3]
+  summary main:; res [ outside]
+  demands 10: accepted 10 (fresh 0, call 0, param 6, callback-param 0, once 0, entry 4; assumed 0), pending 0, rejected 0
+total 10: accepted 10 (fresh 0, call 0, param 6, callback-param 0, once 0, entry 4; assumed 0), pending 0, rejected 0

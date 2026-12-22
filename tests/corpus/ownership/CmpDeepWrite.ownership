@@ -1,13 +1,25 @@
 module CmpDeepWrite
   16:34 List.push l: accepted param
-  20:16 value CmpDeepWrite.eq: pending: it is passed as evidence, whose calls the checker does not see
-  summary eq: π1 R, π1#Deep.1.1 RW[storage], π2 R, π2#Deep.1.1 R
-  summary listOf: π1 R
-  summary callerList: π1 RA; res .1 π1
-  summary nestedLeft: π1 RA; res .1 π1
-  summary nestedRight: π1 RA; res .1 π1
-  summary nestedParam: π1 RA; res .1 π1
-  summary viaFn2: π1 R
-  summary callerViaFn2: π1 RA; res .1 π1
-  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
-total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
+  20:16 value <call List.eq>: rejected call: a function that writes its parameter is handed as evidence
+  28:43 call <derived method> <tuple>: rejected later-use: it is read again at 28:17 (<tuple>)
+  28:43 call <derived method> <tuple>: accepted fresh
+  32:44 call <derived method> <tuple>: accepted fresh
+  32:44 call <derived method> <tuple>: rejected later-use: it is read again at 32:18 (<tuple>)
+  36:28 call <derived method> <tuple>: rejected disjoint: another operand of the same operation reaches it
+  36:28 call <derived method> <tuple>: rejected disjoint: another operand of the same operation reaches it
+  40:37 call <derived method> <tuple>: accepted param
+  40:37 call <derived method> <tuple>: accepted fresh
+  44:21 call CmpDeepWrite.viaFn2 xs: rejected later-use: it is read again at 44:19 (<tuple>)
+  summary eq: π1#Deep.1.1 W π2#Deep.1.1 ; res
+  summary listOf: π1  π1[*]#Deep.1.1 ; res
+  summary callerList: π1  π1[*]#Deep.1.1 ; res [.1 π1@0] [.1[*]#Deep.1.1 π1@1]
+  summary nestedLeft: π1 W; res [.1 π1@0]
+  summary nestedRight: π1 W; res [.1 π1@0]
+  summary nestedParam: π1#Deep.1.1 W; res [.1#Deep.1.1 π1@0]
+  summary viaFn2: π1 W; res
+  summary callerViaFn2: π1 W; res [.1 π1@0]
+  demands 11: accepted 5 (fresh 3, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+total 11: accepted 5 (fresh 3, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+cause disjoint 2
+cause later-use 3
+cause call 1
