@@ -2,8 +2,8 @@
 
 *Normative for `src/own3/`, 2026-11-12; §6.4, §6.8, §6.11 to §6.13 and §8 revised 2026-11-13 (research
 report 120); §6.12 and §6.13 revised again the same day (research report 123); §4.1, §6.2, §6.8 and
-§6.13 revised again the same day (research report 125); §6.8, §6.9 and §8 revised again the same day
-(research report 127); §5, §6.9, §6.11, §8 and §9 revised and §6.14 added the same day (research report
+§6.13 revised again the same day (research report 167); §6.8, §6.9 and §8 revised again the same day
+(research report 169); §5, §6.9, §6.11, §8 and §9 revised and §6.14 added the same day (research report
 129); §8 revised 2026-11-14 (research report 130); §6.14 and §8 revised again the same day (research
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
@@ -568,7 +568,7 @@ levels, and the answer was `twice` there.*
 
 *Research report 124 F1: the entry compared a
 model location with a contract's location by label prefix, so a function over `{ r | n : Int }` held
-nothing of the model; report 125 found the same in the composition of answers and of supplies
+nothing of the model; report 167 found the same in the composition of answers and of supplies
 (`answersAt`, `slotsOf`, and the label tests `Loc.noObject` and `Loc.belowWide`, now deleted) and in a
 constructor's row (`ctorValue`); its review found the call map pairing two deep levels of different
 cycles (`Loc.cover`).*
@@ -885,7 +885,7 @@ and roots code, and safe builds check that every instruction that names code in 
 was walked (§6.14, §9). So an observation of W after t is a read after t, an escape, or another operand
 — each refused.
 
-*Research report 128: the theorem named two callers of this kind (the rows of markup, the record of an
+*Research report 170: the theorem named two callers of this kind (the rows of markup, the record of an
 entry), and a schema's print worker, a third, called a `via` function that no walk read. It was the
 third time a hand-written list of these callers proved incomplete (markup rows and keys, report 121; the
 entry's functions, reports 121 and 122). Report 129 found a fourth, host JavaScript in a `--library`
@@ -1068,7 +1068,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    (`Fn.called`), it loses it, or it is the default. Only a direct call, where the frame flows each
    argument to the callee's contract for it, hands a function parameter a known function. *Invariant:
    every cell the callee can hold or answer is in a demand, an escape or the result.* *Research report
-   124 F2 and report 125: a function that hands a list to its callback and then writes it was judged
+   124 F2 and report 167: a function that hands a list to its callback and then writes it was judged
    only where it was called directly, and never where a holder runs it.*
 
    **A write before the escape** (*added 2026-12-11, #2949*; `Contract.flag_b`, `Frame.demand`,
@@ -2993,7 +2993,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     other (rule 2) when the walk knows where the caller gets the arguments (markup, the entry), and
     otherwise the code is in the default location (rule 8): it is handed values with no claim, so it may
     write none, and what it keeps was given up where the caller got it. Each row of the table is one of
-    the two. *Research report 128 §4.1: no walk read a schema declaration, so the function named in a
+    the two. *Research report 170 §4.1: no walk read a schema declaration, so the function named in a
     `via` never went to the default location; report 129 found the same of a `--library` build's
     exports.*
 
@@ -3018,7 +3018,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     otherwise the build panics, naming the instruction. The kinds of declaration are a `switch` with no
     `else` (`value`: its body; `schema`: its `via`s; `foreign_value` and `vocab_markup`: JavaScript of a
     sibling or a runtime, rules 10 and 12; the others: no code), and so are the kinds of instruction: a new
-    kind of either compiles only once it is classified. It is what found research report 128's fault
+    kind of either compiles only once it is classified. It is what found research report 170's fault
     again in one run: with `walkSchema` turned off, the first program with a `via` fails the check. A
     declaration whose walk gave up or passed its steps is not checked; it publishes nothing and its module
     authorises no write. *What it cannot catch:* a call with no instruction behind it — a name that the
@@ -3152,7 +3152,7 @@ reads and writes no cache: its report is of the walk.
 
 ## 8. Resource limits
 
-**Every walk ends, and its work is bounded by design.** Research report 126 found a walk that did not: a
+**Every walk ends, and its work is bounded by design.** Research report 168 found a walk that did not: a
 function whose local closures form a DAG, each capturing the three of the level below, made `flow` follow
 each of the 3ᴺ paths through the captures. Four rules bound each walk that can reach one thing by many
 paths:
@@ -3508,7 +3508,7 @@ paths:
   (`Enforce.writeReport`; #2567). The walk that passed the limit judged no write, and a build of the
   program stops on it. *Before, a total of `pending 0, rejected 0` stood beside `limits 1`, and read as
   a program that a build accepts.*
-- **`flow` follows every use, at any depth.** Before report 127 a use deeper than 16 went to the
+- **`flow` follows every use, at any depth.** Before report 169 a use deeper than 16 went to the
   `top` use and the depth started again at 0, so the bound bounded nothing, and the use's supplies never
   escaped: a list handed down 18 closures to one that kept it was written in place. A walk is bounded by
   the two rules above and the limit below, not by a depth.
@@ -4165,7 +4165,7 @@ paths:
   layout entry, quadratic in the depth of its paths. `DeepWrittenPath` does 0.59 of its module's.
 
 
-  *Research report 128 §5: the budget was the walk's, not the declaration's. A recursive group walked
+  *Research report 170 §5: the budget was the walk's, not the declaration's. A recursive group walked
   each member up to 64 times with a new count each time (6.5 s for a 400-line program, about 30 s for a
   member near both limits), and the entry's largest solution took one round for each model location,
   each round over every pair of locations, with no step counted (18.7 s for 800 list fields). The entry

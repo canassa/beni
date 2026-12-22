@@ -1,6 +1,6 @@
 # 129 — The ownership kernel v3: the program's callers, derived, and one budget per declaration
 
-*Research report, 2026-11-13. A fix of `src/own3/` for research report 128 (blind reader G), on pull
+*Research report, 2026-11-13. A fix of `src/own3/` for research report 170 (blind reader G), on pull
 request #2451. The kernel is `ownership-v3-kernel.md`; this report changes its §5, §6.9, §6.11, §8 and §9
 and adds §6.14. Nothing in `src/own/` or `src/own2/` and no platform runtime changed.*
 
@@ -8,7 +8,7 @@ and adds §6.14. Nothing in `src/own/` or `src/own2/` and no platform runtime ch
 
 ## 1. Result
 
-Report 128 found a function named in a schema's `via` that the compiled print worker calls with a value
+Report 170 found a function named in a schema's `via` that the compiled print worker calls with a value
 that the program still holds. No walk read a schema declaration, so a write of that function's parameter
 was accepted. It was the third time that the kernel's hand-written list of "calls that the runtime makes
 into the program" proved incomplete.
@@ -61,7 +61,7 @@ not: the function is handed values with no claim, so it may write none. Two rows
 
 | Caller | Before | After |
 |---|---|---|
-| a schema's compiled workers and `S.schema` call the `via` functions | no walk read a schema declaration: a `via` function that writes its parameter was accepted (report 128) | the `via` is walked, and is a value in the default location |
+| a schema's compiled workers and `S.schema` call the `via` functions | no walk read a schema declaration: a `via` function that writes its parameter was accepted (report 170) | the `via` is walked, and is a value in the default location |
 | host JavaScript calls the exports of a `--library` build | an exported function that writes its parameter was accepted on the ground `param` ("every caller checked"); the host's array changed | each exported function is in the default location |
 
 The `--library` hole, on the commit before this one:
@@ -122,7 +122,7 @@ for by a rule? If not, the compiler panics and names the instruction and the dec
 - A declaration whose walk gave up or passed its budget is not checked: it publishes nothing and its module
   authorises no write.
 
-**It finds report 128's fault on its own.** With `walkSchema` turned off, `schema-via.live` stops at once:
+**It finds report 170's fault on its own.** With `walkSchema` turned off, `schema-via.live` stops at once:
 "instruction 22 (ext_value) of Box names code that no walk evaluated". So a new kind of declaration with
 code, a new kind of instruction, or a part of a declaration that the walk skips fails the gates on the first
 program that has one.
@@ -136,7 +136,7 @@ table in kernel §6.14 that a person must keep.
 
 ## 5. The budget
 
-Report 128 §5 found two loops outside the step limit: the rounds of a recursive group (each walk had a
+Report 170 §5 found two loops outside the step limit: the rounds of a recursive group (each walk had a
 new count) and the entry's fixed point (no step counted). Kernel §8 said "per declaration"; the code
 bounded each walk.
 
@@ -170,7 +170,7 @@ bounded each walk.
 | `group-rounds-control.dead` | SAME, 0.16 s | SAME, 0.08 s |
 
 *ReleaseSafe LLVM compilers, `beni check`, one run each.* `group-rounds-slow.dead` is safe, and is now
-refused with the loud limit: its group needs about 60 rounds (report 128 §5.2), and together they pass
+refused with the loud limit: its group needs about 60 rounds (report 170 §5.2), and together they pass
 the budget. That is the budget doing what §8 says.
 
 ## 6. The give-up audit

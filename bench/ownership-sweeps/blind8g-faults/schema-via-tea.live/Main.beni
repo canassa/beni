@@ -1,6 +1,6 @@
 -- `schema-via.live` in an application: `update` prints the model to save
 -- it, and the view reads the list that the conversion wrote in place
--- (research report 128 §4.1).
+-- (research report 170 §4.1).
 import Html exposing (Html)
 import Schema
 import Tea
