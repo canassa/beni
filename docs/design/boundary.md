@@ -1195,8 +1195,7 @@ and `browser-direct`'s manifest drops it. What a platform does owe instead:
 - **the direct row's obligations** that its runtime keeps: P1–P4 and P7, in
   `ownership-checker.md` §30.3 and `backend.md` §15.5's amendment of 2026-10-15.
 
-**Which ownership checker judges the chain's programs is `"ownership"`** (*added 2026-11-27, on the
-ownership checker v3's branch only, #2657*; [`ownership-v3-kernel.md`](ownership-v3-kernel.md)).
+**Which ownership checker judges the chain's programs is `"ownership"`** (*added 2026-11-27, #2657*; [`ownership-v3-kernel.md`](ownership-v3-kernel.md)).
 `"ownership": "v3"` says that `check` and `build` of a program built for the chain judge its
 ownership with the checker v3 (`src/own3/`), as the hidden `--ownership=v3` does, and enforce
 what it refuses; a `--ownership=` flag still names the checker, and `dump` prints the one its flags

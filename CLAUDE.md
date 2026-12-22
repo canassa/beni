@@ -219,6 +219,24 @@ safe is a compile error with a `List.copy` fix. There is no copying fallback and
 manifest key. Contract: `backend.md` §4 *The representation: a plain array* and *Every platform
 edits in place*; the measured corpus and the slices O0–O6: `ownership-checker.md` §30.
 
+**The ownership checker is v3** (`src/own3/`, merged 2026-12-22 with #2585). It decides, for
+each write of a list, a record, a `Dict` or a `Ref`'s contents, whether a later read can see the
+old value, from named positive facts only. Its contract is
+[`ownership-v3-kernel.md`](docs/design/ownership-v3-kernel.md). It met its soundness bar on
+2026-12-22: two clean round sets in a row, each of four blind testers and one code reader
+([`research/171`](docs/design/research/171-ownership-v3-the-soundness-bar.md)). It enforces on a
+chain that writes in place (`"lists": "in-place"`; `browser-inline`, whose manifest also says
+`"ownership": "v3"`, `boundary.md` §5.2): there a refused write is a compile error that names a
+`List.copy`, `Record.copy` or `Dict.copy` fix, and an accepted record update is written in place.
+Lists, dictionaries and cells are still written by copying writers in every build; only the
+oracle (`--lists-in-place`, `--sanitize-lists`) runs their accepted writes in place, and making that
+the default is #2569 ([`research/166`](docs/design/research/166-ownership-v3-enforcement.md)).
+**`Dict` and `Set` are ordered**: entries in insertion order and a `Map` index in `core/Dict.js`,
+`Int` or `String` keys, `Dict.empty ⊤` a call; until #2569 each write copies, O(n), so build a
+whole one with `fromList` (`backend.md` §4, *Ordered dictionaries*). **v1 (`src/own/`) and v2
+(`src/own2/`) are deleted**, with their flags; `ownership-checker.md`, `ownership-v2.md` and
+`ownership-requirements.md` are history.
+
 **Landed inside M3**: static dispatch, whole — `where` clauses, dot-call,
 well-known `eq`/`compare` with derivation, return-type dispatch, and `core/`
 rewritten around them. It was built as a spike, measured
@@ -549,7 +567,8 @@ Read the contract for a phase before its code:
 [`frontend.md`](docs/design/frontend.md),
 [`checker.md`](docs/design/checker.md) with [`checker-v2.md`](docs/design/checker-v2.md) (normative for `src/check/` since the rewrite),
 [`backend.md`](docs/design/backend.md),
-[`boundary.md`](docs/design/boundary.md). Static dispatch cuts across all four
+[`boundary.md`](docs/design/boundary.md), and
+[`ownership-v3-kernel.md`](docs/design/ownership-v3-kernel.md) for `src/own3/`. Static dispatch cuts across all four
 and has its own:
 [`static-dispatch-spike.md`](docs/design/static-dispatch-spike.md). The four
 point into it at each section it extends; the detail lives there, once.
@@ -652,10 +671,11 @@ Solid's speed is its **compiler**, not its signals, and that half is open to The
 Elm Architecture — `view` compiled to cloned templates with a reference check
 per dynamic hole beats Solid 2 on script on every benchmark operation, while a
 **virtual DOM is the slowest sensible design measured** and is a fallback at
-most, never the architecture. **Field identity is not load-bearing**: lists and
-records the ownership checker proves unshared are written in place (the owner,
-2026-11-15, "like regular js does"; `backend.md` §4), so a changed value can be
-the *same object*. A hole refreshes because the compile-time write set names a
+most, never the architecture. **Field identity is not load-bearing**: a value the
+ownership checker proves unshared is written in place (the owner, 2026-11-15,
+"like regular js does"; `backend.md` §4) — records on `browser-inline` today, and
+lists and dictionaries once #2569 lands — so a changed value can be the *same
+object*. A hole refreshes because the compile-time write set names a
 field it reads (`write-sets.md`), never because `===` says it changed; where the
 write set cannot say, every hole below the path refreshes. No renderer may skip
 work on an identity check of a value a program can write. Signals stay possible
