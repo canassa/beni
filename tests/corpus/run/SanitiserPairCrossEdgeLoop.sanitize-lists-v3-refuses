@@ -1,0 +1,2 @@
+# v2 refuses a write a component of pairs reaches through a cross edge (§2.9.2, #2146): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+47:9 list_still_used List.push

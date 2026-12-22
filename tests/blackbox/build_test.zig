@@ -8911,3 +8911,66 @@ test "an ownership dump checks only the program and reads core's facts from the 
 // walk), so the sizes are what a test budget of 1 s holds: 10 / 40 / 160
 // levels (#1426). Their records per n·log₂(n + 2) fall with n in every
 // family. `Rose [ r, r ]` is counted below, but not in n log n (#1420).
+
+test "a sanitised write of a function's answer says whether every caller was checked" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `push1` writes what its parameter answers: each caller hands the
+    // answer, so the sanitiser's note names the callers, and in a program
+    // every caller is checked.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Node exposing (Program)
+        \\
+        \\
+        \\push1 : (⊤ → List Int) → List Int
+        \\push1 f = List.push (f ⊤) 1
+        \\
+        \\
+        \\main : Program
+        \\main = Node.print (String.fromInt (List.length (push1 λ⊤ → [ 1 ])))
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const built = try w.run(&.{ "build", "--ownership=v3", "--ownership-everywhere", "--sanitize-lists", "--platform=node", "--out=o", "Main.beni" });
+    const emitted = try w.read("o/Main.mjs");
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 0), built.exit_code);
+    try testing.expect(std.mem.indexOf(u8, emitted, "every caller checked") != null);
+    try testing.expect(std.mem.indexOf(u8, emitted, "whatever its callers") == null);
+    try testing.expect(std.mem.indexOf(u8, emitted, "a caller may be unchecked") == null);
+}
+
+test "the ownership checker treats core read with --core-root as core, not as user code" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // A copy of core under `--core-root` is core as well: the report of a
+    // program is the same with either.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.copyTreeInto("core", "mycore", "_");
+    try w.write("Main.beni", "pub f : List Int → Bool × List Int\nf xs = ( xs == [ 1 ], List.push xs 2 )\n");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const embedded = try w.run(&.{ "dump", "--stage=ownership", "--ownership=v3", "Main.beni" });
+    const copied = try w.run(&.{ "dump", "--stage=ownership", "--ownership=v3", "--core-root=mycore", "Main.beni" });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 0), embedded.exit_code);
+    try testing.expectEqual(@as(u8, 0), copied.exit_code);
+    try testing.expect(std.mem.indexOf(u8, embedded.stdout, "List.push xs: accepted param") != null);
+    try testing.expectEqualStrings(embedded.stdout, copied.stdout);
+}

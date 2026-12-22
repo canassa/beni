@@ -1,0 +1,4 @@
+# A runtime catch for a list literal past eight entries that holds one list at a [*] position and a front or back one (The checker v2's marker until 2026-12-22.)
+65:12 list_still_used call
+65:45 list_still_used call
+65:79 list_still_used call

@@ -138,8 +138,8 @@ type_keys: []TypeKeys.Artifact,
 plans: []SchemaPlan,
 /// Owned module-local ownership facts, beside dispatch, including cache hits.
 hoists: []Hoists.Table = &.{},
-/// Owned: v2's lowering channel per module (`own3/Hoists.zig`), beside
-/// `hoists`; every slot empty unless the check ran `--ownership=v2`.
+/// Owned: the lowering channel per module (`own3/Hoists.zig`), beside
+/// `hoists`; every slot empty unless the check ran `--ownership=v3`.
 channels: []Channel.Table = &.{},
 /// Owned: the v3 oracle's reads read first, per module (`own3/Reads.zig`);
 /// every slot empty unless the check ran `--ownership=v3`.

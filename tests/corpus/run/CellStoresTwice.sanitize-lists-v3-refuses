@@ -1,0 +1,10 @@
+# A runtime catch for one object stored at two slots of a cell (ownership-v2.md §2.13.7, #1984, #1986): by Ref.set, a (The checker v2's marker until 2026-12-22.)
+44:5 list_still_used call
+54:5 list_still_used call
+64:5 list_still_used call
+75:5 list_still_used call
+85:5 list_still_used call
+93:5 list_still_used call
+105:5 list_still_used call
+115:5 list_still_used call
+132:9 list_still_used call

@@ -1,0 +1,20 @@
+# A list holding one object twice, handed to a callback (ownership-v2.md §2.11.3, a taken supply): built again under (The checker v2's marker until 2026-12-22.)
+68:14 list_still_used call
+70:35 list_still_used call
+72:37 list_still_used call
+74:14 list_still_used call
+76:16 list_still_used call
+78:17 list_still_used call
+80:13 list_still_used call
+82:16 list_still_used call
+84:14 list_still_used call
+86:15 list_still_used call
+88:13 list_still_used value
+90:13 list_still_used value
+93:16 list_still_used value
+95:33 list_still_used call
+97:13 list_still_used call
+99:19 list_still_used value
+99:19 list_still_used call
+101:19 list_still_used call
+103:17 list_still_used call

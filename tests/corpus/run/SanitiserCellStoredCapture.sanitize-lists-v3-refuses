@@ -1,0 +1,5 @@
+# A runtime catch for a cell callback that stores a list its caller still names (ownership-v2.md §2.13.7, #1955), (The checker v2's marker until 2026-12-22.)
+28:22 list_still_used List.push
+37:22 list_still_used List.push
+46:22 list_still_used List.push
+55:22 list_still_used List.push

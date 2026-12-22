@@ -1,0 +1,10 @@
+# A runtime catch for a take whose other holder the frame has no name for (ownership-v2.md §2.13.7, #1977): a label's (The checker v2's marker until 2026-12-22.)
+38:9 list_still_used List.push
+52:9 list_still_used List.push
+68:17 list_still_used List.push
+90:17 list_still_used List.push
+103:17 list_still_used List.push
+115:17 list_still_used List.push
+128:9 list_still_used List.push
+140:9 list_still_used List.push
+154:17 list_still_used List.push

@@ -1,0 +1,5 @@
+# A safe program that the checker refuses, a precision gap: A lambda that calls a function its callee hands it, on lists nothing else holds (ownership-v2.md §2.11.3): built (The checker v2's marker until 2026-12-22.)
+41:9 list_still_used value
+44:10 list_still_used List.push
+45:18 list_still_used value
+46:18 list_still_used value

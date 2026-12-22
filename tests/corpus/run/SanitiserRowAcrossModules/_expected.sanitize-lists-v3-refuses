@@ -1,0 +1,4 @@
+# A record's row read from another module's block (ownership-v2.md §2.1, §3.6): built again under the checker v2 and the list (The checker v2's marker until 2026-12-22.)
+18:9 list_still_used List.push
+20:9 list_still_used List.push
+22:9 list_still_used call

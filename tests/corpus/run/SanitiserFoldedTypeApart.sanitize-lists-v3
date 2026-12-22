@@ -1,0 +1,1 @@
+Writes below a non-regular type's fold of lists no other holder reads (ownership-v2.md §2.1, A step past a fold): built (The checker v2's marker until 2026-12-22.)

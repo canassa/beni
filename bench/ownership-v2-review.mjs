@@ -25,7 +25,7 @@
 // and says, for each list write that v1 judges, what v3 says at the same
 // position: the ledger's figure, "v3 accepts N of the M list writes v1 judges".
 //
-//     zig build test-perf "-Dtest-filter=generated module of §7.6"   # installs zig-out/perf/bin/beni
+//     zig build -Doptimize=ReleaseFast -p zig-out/perf   # installs zig-out/perf/bin/beni
 //     TMPDIR=<a directory on disk> node bench/ownership-v2-review.mjs [--beni=zig-out/perf/bin/beni] [--runs=5] [--jobs=2] [--roots=real] [--json=<file>]
 //
 // Timing runs are sequential per root (`--jobs` only spreads roots), so use

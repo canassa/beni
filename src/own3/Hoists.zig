@@ -14,9 +14,8 @@
 //! is a condition on the callers. A refused or exhausted module publishes
 //! no write (§2.8, *Record lowering boundary*).
 //!
-//! The record half (written fields, hoisted reads) is S5's; the wire format
-//! (`write`/`read`, its version beside the cache entry's) lands with v2's
-//! cache, which `--ownership=v2` turns off today (`Session.zig`).
+//! The record half (written fields, hoisted reads) is S5's. The table has
+//! no wire format: v3 rebuilds it from a module's block (`Block.zig`).
 //!
 //! Obligations kept here: none (data).
 

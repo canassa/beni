@@ -1,0 +1,3 @@
+# A safe program that the checker refuses, a precision gap: The list stale-read sanitiser under the checker v2 (ownership-v2.md §7.3) traps a holder older than a (The checker v2's marker until 2026-12-22.)
+15:13 list_still_used List.push
+19:39 list_still_used call

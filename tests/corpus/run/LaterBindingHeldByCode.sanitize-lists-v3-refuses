@@ -1,0 +1,6 @@
+# Code that names a later binding of its `let` (language.md §7), under the checker v2 and the list stale-read sanitiser. v2 refuses each (The checker v2's marker until 2026-12-22.)
+22:10 list_still_used List.set
+32:10 list_still_used List.set
+48:5 list_still_used call
+56:10 list_still_used List.push
+66:10 list_still_used List.set

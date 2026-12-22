@@ -1,0 +1,10 @@
+# A safe program that the checker refuses, a precision gap: A callback that writes its own parameter and that a callee hands back, run on a list nothing else holds (The checker v2's marker until 2026-12-22.)
+48:19 list_still_used value
+48:46 list_still_used value
+53:9 list_still_used value
+63:9 list_still_used value
+69:11 list_still_used value
+90:20 list_still_used List.push
+97:23 list_still_used List.push
+105:28 list_still_used List.push
+116:22 list_still_used List.push

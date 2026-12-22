@@ -1,0 +1,6 @@
+# A runtime catch for a callback that writes its own parameter and that a callee hands back to its caller (The checker v2's marker until 2026-12-22.)
+48:9 list_still_used call
+55:9 list_still_used value
+56:9 list_still_used call
+63:11 list_still_used value
+70:17 list_still_used value

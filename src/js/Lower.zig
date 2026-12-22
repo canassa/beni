@@ -283,9 +283,9 @@ pub const Input = struct {
     dispatches: []const Dispatch = &.{},
     /// The checked or installed module-local ownership facts (§31.10).
     ownership: Hoists.Table = .empty,
-    /// Under `--ownership=v2` in a build that enforces, the module's v2
+    /// Under `--ownership=v3` in a build that enforces, the module's
     /// lowering channel (`own3/Hoists.zig`, `ownership-v2.md` §3.7): the
-    /// list writes v2 accepted, which `sanitize_lists` wraps one by one.
+    /// list writes v3 accepted, which `sanitize_lists` wraps one by one.
     /// Null: v1's `ownership.clean` says it, for every write of the module.
     list_writes: ?*const Channel.Table = null,
     /// Under v2, whether every module of the program was checked whole, so
@@ -5552,8 +5552,8 @@ pub const Lowerer = struct {
     /// accepted by a build that enforces, so that every write it lowers is
     /// an accepted one (`ownership-v2.md` §7.3, R-8.9). Core and the
     /// platforms are not such modules.
-    /// Under `--ownership=v2` (`Input.list_writes`) it is a module whose
-    /// accepted writes v2's channel lists, each judged by `sanitizesAt`.
+    /// Under `--ownership=v3` (`Input.list_writes`) it is a module whose
+    /// accepted writes the channel lists, each judged by `sanitizesAt`.
     fn sanitizesLists(l: *const Lowerer) bool {
         return l.in.sanitize_lists and (l.in.ownership.clean or l.in.list_writes != null);
     }
