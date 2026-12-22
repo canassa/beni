@@ -188,6 +188,9 @@ pub type Response body
 --| none); and the headers, names lower-cased and a repeated header's
 --| values joined with `", "`. A cross-origin answer shows only the headers
 --| its server exposes, and `Set-Cookie` never: that is the host's rule.
+--| The `Dict` keeps the order in which the host lists the headers, and the
+--| Fetch standard lists them sorted by name. Do not rely on another order:
+--| sort the keys when the order matters.
 pub type alias Metadata =
     url : String
     statusCode : Int

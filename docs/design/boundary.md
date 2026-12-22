@@ -2898,6 +2898,17 @@ that says only that each is written against an interface that has `numberText`: 
 between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
 what those versions add.
 
+*The numbers 1.42 to 1.49, amended 2026-12-22.* Master and the branch of the ownership checker v3
+both added minor versions from 1.42 on, and the merge of 2026-12-12 renumbered master's. So the
+branch's 1.42 to 1.45 keep their numbers (1.44, `Lowering.evaluates_hole_once`, is §9.4.8, *A hole
+evaluated once*), and master's 1.42 to 1.45 are now **1.46** (`numberText`, above), **1.47** (run-time
+markup values, `Lowering.markup_values` and `Lowering.primitives`), **1.48** (`Context.openFence` and
+`closeFence`) and **1.49** (`Context.programViewLetSlots` and `programViewLetsEnter`), which
+`browser-inline.md` §8.2's amendments of 2026-12-10 and 2026-12-11 specify. A text written before the
+merge that names master's 1.43 to 1.45 means 1.47 to 1.49 (`src/markup/Interface.zig`'s history). A
+lowering outside the tree that targeted master's 1.43 to 1.45 must target 1.47 to 1.49: `tests/platforms/toy`
+is the only one, and it targets none of them.
+
 **Version 1.50** (*added 2026-12-12*, additive, gated on nothing; #2975): `Tree.letReaders(v)`, for a
 value that is a root's `let` (`Root.lets`), the root's values (`Root.values`) that read it, directly
 or through a later `let` of the root, in ascending order; null where the tree does not say, which a
