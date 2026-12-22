@@ -15,8 +15,8 @@
 //! shells export too (`flake.nix`). Set and empty, there is no cache, and
 //! every program runs. All worktrees share one directory: that is safe,
 //! because the digest covers every input of the verdict. On CI
-//! `actions/cache` holds it, saved from master and from each pull request
-//! in its own scope (`.github/workflows/ci.yml`). It only grows; delete it
+//! `actions/cache` holds it, saved only by a run on master and restored
+//! into every run (`.github/workflows/ci.yml`). It only grows; delete it
 //! to start cold.
 //!
 //! **Every ordinary test run records.** Before a program runs, its digest
