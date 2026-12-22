@@ -748,9 +748,8 @@ pub fn run(
     if (e.graph().lookup(.core, InternPool.WellKnown.List.symbol())) |list| e.core_private = Lower.corePrivateDeclared(e.bir(list));
     // Which modules write their record updates in place (§31.10).
     {
-        const hs = e.session.checked.hoists;
-        const clean = try e.scratch.alloc(bool, hs.len);
-        for (clean, hs, 0..) |*c, h, i| c.* = (h.clean and e.session.enforce_ownership) or e.recordsInPlaceV3(i);
+        const clean = try e.scratch.alloc(bool, e.session.graph.count());
+        for (clean, 0..) |*c, i| c.* = e.recordsInPlaceV3(i);
         e.clean_modules = clean;
     }
     // Whether v3 checked every module of the program whole: then every
@@ -4257,7 +4256,7 @@ const Emitter = struct {
         // (`ownership-checker.md` §31.10), for a lowering that holds a root's
         // slice (`browser-inline.md` §8.4, amended 2026-10-22).
         const in_place = try a.alloc(bool, n);
-        for (in_place, 0..) |*x, i| x.* = arm_fields and !e.options.sanitize_records and ((i < e.session.checked.hoists.len and e.session.checked.hoists[i].clean and e.session.enforce_ownership) or e.recordsInPlaceV3(i));
+        for (in_place, 0..) |*x, i| x.* = arm_fields and !e.options.sanitize_records and e.recordsInPlaceV3(i);
         const w = try Writes.init(.{
             .gpa = e.gpa,
             .graph = e.graph(),
@@ -4287,8 +4286,7 @@ const Emitter = struct {
     /// Whether module `i`'s record updates are all written in place by the
     /// checker v3's verdicts (`Check.records_in_place`): a build of a chain
     /// v3 judges, with no oracle (`Lower.Input.records_v3_plain`), of a
-    /// module whose every update v3 accepted. v1's clean table is the same
-    /// fact for a build v1 judges (§31.10).
+    /// module whose every update v3 accepted (§31.10).
     fn recordsInPlaceV3(e: *const Emitter, i: usize) bool {
         const s = e.session;
         if (!s.ownership_v3_platform or !s.enforce_ownership) return false;
@@ -7663,13 +7661,6 @@ const Emitter = struct {
                 .interfaces = e.session.resolution.interfaces,
                 .dispatch = e.dispatchOf(m),
                 .dispatches = e.session.checked.dispatch,
-                // The table says its demands were all accepted; the records are
-                // written in place only when this build enforces (§31.10).
-                .ownership = own: {
-                    var table = e.session.checked.hoists[m.int()];
-                    table.clean = table.clean and e.session.enforce_ownership;
-                    break :own table;
-                },
                 // v3's channel (`own3/Hoists.zig`): the list writes v3
                 // accepted, in a build that enforces, for the sanitiser.
                 .list_writes = if (e.session.options.ownership_v3 and e.session.enforce_ownership and m.int() < e.session.checked.channels.len)

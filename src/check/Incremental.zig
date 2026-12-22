@@ -137,7 +137,6 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
                 cutoff.interner,
                 &d.interfaces[m.int()],
             );
-            dropWithoutBlock(d, cutoff, m);
             if (d.options.cached[m.int()] != null) {
                 cutoff.hit[m.int()] = true;
                 if (m.int() < cutoff.embedded.len) cutoff.embedded[m.int()] = true;
@@ -153,20 +152,7 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
         cutoff.interner,
         &d.interfaces[m.int()],
     );
-    dropWithoutBlock(d, cutoff, m);
     cutoff.hit[m.int()] = d.options.cached[m.int()] != null;
-}
-
-/// An enforcing run may reuse a report from another platform only when
-/// every list demand was accepted. A report-only run can cache a rejected
-/// module; installing it silently under enforcement would miss its error.
-fn dropWithoutBlock(d: *Driver, cutoff: *Check.Cutoff, m: Graph.Index) void {
-    if (!cutoff.ownership) return;
-    if (d.options.cached[m.int()]) |*loaded| {
-        if (@import("../own/summary_bytes.zig").clean(loaded.ownership)) return;
-        loaded.deinit(d.gpa);
-        d.options.cached[m.int()] = null;
-    }
 }
 
 /// `--cutoff-compare`: `m`'s key under the older TRANSITIVE recipe, beside
@@ -304,8 +290,6 @@ pub fn install(d: *Driver, m: Graph.Index, loaded: *CacheEntry.Loaded) Error!voi
     d.interfaces[m.int()].deinit(gpa);
     d.interfaces[m.int()] = loaded.record;
     loaded.record = .empty;
-
-    if (d.options.ownership) |ctx| ctx.ins.blocks[m.int()] = d.interfaces[m.int()].ownership;
 
     // 2. The dispatch table, once its two reference tables are this
     //    session's ids, and the schema plan.

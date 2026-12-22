@@ -231,21 +231,8 @@ pub fn build(b: *std.Build) void {
     const test_filters = b.option([]const []const u8, "test-filter", "Compile only the tests whose name contains this text (repeatable); `gates` refuses it") orelse &.{};
     const corpus_except = b.option([]const u8, "corpus-except", "Leave out the corpus fixtures whose path holds one of these comma-separated texts; unlike -Dcorpus the net still runs. `gates` refuses it") orelse "";
     const corpus_only = b.option([]const u8, "corpus", "Run only the corpus fixtures whose repo-relative path contains this text; `gates` refuses it") orelse "";
-    // The ownership checker's own cross-check of an indexed spine condition
-    // against the pairwise one runs in safety builds for values of eight
-    // entries or fewer; this runs it for every value, at a cost in time.
     stable_generated = b.option(bool, "stable-generated", "Copy the build id and the checked core to fixed paths under .zig-cache/stable/, so `--watch -fincremental` sees their new contents instead of keeping the first build's") orelse false;
     harness_prefix = b.option([]const u8, "harness-prefix", "The tests find the binaries this build installs here, not under zig-out: the same absolute path as --prefix");
-    const own_full_check = b.option(bool, "ownership-full-cross-check", "Cross-check every ownership spine condition against the pairwise one, not only those of values of eight entries or fewer (safety builds; slow)") orelse false;
-    const own_opts = b.addOptions();
-    own_opts.addOption(bool, "full_cross_check", own_full_check);
-    // §31.12's mutation controls for the record demand: a checker broken one
-    // way on purpose, which `test-record-mutations` runs against the record
-    // fixtures and which must fail at least one. Hidden from usage; never
-    // given to the gates.
-    const own_record_mutation = b.option([]const u8, "ownership-record-mutation", "Test-only: break the record demand one way (hoist-whole, no-held-operand, no-disjoint, call-as-hoist, wrong-placement); `gates` refuses it") orelse "none";
-    own_opts.addOption([]const u8, "record_mutation", own_record_mutation);
-    ownership_options = own_opts.createModule();
     // #608: a release build lowers a module once when the walk from the
     // narrower runtime roots leaves every answer its lowering read as it
     // was (`Emit.reusableLowerings`); this lowers each such module again
@@ -301,7 +288,6 @@ pub fn build(b: *std.Build) void {
     // time, which is correct and costs ~2 ms of a 15 ms warm budget.
     const default_id = compilerBuildId(b, target, optimize, null, shipped_core, platform_sources);
     beni_mod.addImport("build_options", default_id.options);
-    beni_mod.addImport("ownership_options", ownership_options.?);
     beni_mod.addImport("emit_options", emit_options.?);
     // The hermetic suite's library carries no checked core: its tests build
     // their own projects, and the pack is the installed compilers' (below).
@@ -325,7 +311,6 @@ pub fn build(b: *std.Build) void {
     exe_beni.addImport("markup_lowerings", markup.registry);
     exe_beni.addImport("markup_entity_table", entityTable(b));
     exe_beni.addImport("build_options", default_id.stable.module);
-    exe_beni.addImport("ownership_options", ownership_options.?);
     exe_beni.addImport("emit_options", emit_options.?);
     const default_pack = corePack(b, shipped_core, platform_sources, default_id);
     exe_beni.addImport("core_pack", default_pack.module);
@@ -839,24 +824,6 @@ pub fn build(b: *std.Build) void {
     pending_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/pending", .mode = "pending" }).step);
     const pending_test = bb.artifact("tests/blackbox/pending_test.zig");
     pending_step.dependOn(&bb.run(pending_test, .{ .root = "tests/pending", .mode = "pending", .scenarios = "fast" }).step);
-
-    // §31.12's mutation controls: each breaks the record demand one way and
-    // must fail at least one `ownership/Record*` fixture. Not a gate: each
-    // builds the compiler again with its mutation, so it runs child builds.
-    const mutations_step = b.step("test-record-mutations", "Build beni with each record-demand mutation (ownership-checker.md §31.12) and check that the record fixtures catch it; not a gate");
-    const mutations = b.addSystemCommand(&.{ "node", "tests/record-mutations.mjs", b.graph.zig_exe });
-    mutations.has_side_effects = true;
-    mutations_step.dependOn(&mutations.step);
-
-    // §31.4 item 6: no list verdict reads a record condition. Every program
-    // of the corpus checked twice, the second time with every record
-    // condition failing, and its list lines compared byte for byte. Not a
-    // gate: two ownership runs over a thousand programs.
-    const lost_step = b.step("test-records-lost", "Check every corpus program with every record condition failing, and compare its list lines with the ordinary run's (ownership-checker.md §31.4 item 6); not a gate");
-    const lost = b.addSystemCommand(&.{ "node", "tests/records-lost.mjs" });
-    lost.addArtifactArg(safe.exe);
-    lost.has_side_effects = true;
-    lost_step.dependOn(&lost.step);
 
     // Every `run/` program and every `browser/inline/` page built again with
     // its records written in place (`--records-in-place`) — under the hidden
@@ -1422,7 +1389,6 @@ fn gatesRefusal(b: *std.Build, filtered: bool) ?[]const u8 {
     if (filtered) return "`gates` runs every test: drop -Dtest-filter and -Dcorpus, or give them to a test step";
     if (b.user_input_options.contains("harness-prefix")) return "`gates` tests the binary it builds: drop -Dharness-prefix";
     if (b.user_input_options.contains("corpus-except")) return "`gates` runs every test: drop -Dcorpus-except";
-    if (b.user_input_options.contains("ownership-record-mutation")) return "`gates` requires the intended checker: drop -Downership-record-mutation, which breaks it on purpose; use test-record-mutations";
     return null;
 }
 
@@ -1501,7 +1467,6 @@ fn compiler(
     beni.addImport("markup_entity_table", entityTable(b));
     const id = compilerBuildId(b, target, mode, backend, core, sources);
     beni.addImport("build_options", id.stable.module);
-    beni.addImport("ownership_options", ownership_options.?);
     beni.addImport("emit_options", emit_options.?);
     const pack = corePack(b, core, sources, id);
     beni.addImport("core_pack", pack.module);
@@ -1661,7 +1626,6 @@ fn corePackMaker(b: *std.Build) *std.Build.Step.Compile {
     // of the compiler it makes the pack for.
     const maker_id = compilerBuildId(b, host, mode, .self_hosted, shipped_core, &.{});
     beni.addImport("build_options", maker_id.stable.module);
-    beni.addImport("ownership_options", ownership_options.?);
     beni.addImport("emit_options", emit_options.?);
     beni.addImport("core_pack", emptyCorePack(b));
     const exe = b.addExecutable(.{
@@ -2124,10 +2088,6 @@ var entity_table_module: ?*std.Build.Module = null;
 /// configure step cannot read `--prefix`, so a build that gives one and spawns a
 /// binary it installed gives this too.
 var harness_prefix: ?[]const u8 = null;
-
-/// `-Downership-full-cross-check`, as the module `ownership_options` every
-/// build of the compiler imports (`src/own/Ownership.zig`).
-var ownership_options: ?*std.Build.Module = null;
 
 /// `-Demit-lower-reuse-cross-check`, as the module `emit_options` every
 /// build of the compiler imports (`src/js/Emit.zig`).

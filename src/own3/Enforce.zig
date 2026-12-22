@@ -1,11 +1,11 @@
-//! own3, layer 5: the prototype in a session (research report 111 §2), behind
-//! the hidden `--ownership=v3`: the Driver's hook, the lowering channel for
-//! `--sanitize-lists`, and `dump --stage=ownership --ownership=v3`.
+//! own3, layer 5: the checker in a session (research report 111 §2): the
+//! Driver's hook, the lowering channel for `--sanitize-lists`, and
+//! `dump --stage=ownership`.
 //!
 //! A module's contracts go to its importers through `State.shared`, one slot
 //! for each module, written by the worker that checked it, or that read it
 //! from the module cache (`restore`), before any importer runs. Nothing is
-//! in the interface or the checked core: a run under `--ownership=v3` checks
+//! in the interface or the checked core: a run that checks ownership checks
 //! `core/` from its sources one time, and the module cache keeps each
 //! module's block after that (`Block.zig`, kernel §7.1).
 
@@ -451,7 +451,7 @@ fn madesFit(birs: []const *const Bir, mi: u32, xs: []const Contract.Made, depth:
 
 /// Whether what a block gave for module `mi` names only what the module's
 /// BIR has: the lowering indexes the BIR with each number of a row
-/// (`Lower.hoistReads`, as `own/Hoists.Table.verifyAgainstBir` checks v1's
+/// (`Lower.hoistReads`, as the checker v1's hoist table was checked against
 /// rows), and a walk with each instruction and declaration of a function
 /// that a contract answers.
 fn fitsBir(birs: []const *const Bir, mi: u32, l: *const Block.Loaded) bool {
@@ -780,10 +780,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // program's keys; kernel §6 rules 10 and 11).
     const app = session.graph.modulePackage(m) == .app;
     const dest = &d.per_module[mi_u];
-    // A chain that names v3 (`"ownership": "v3"`, `boundary.md` §5.2) is
-    // judged by it with no flag: its text names neither the prototype nor
-    // the flag.
-    const checker: []const u8 = if (session.ownership_v3_platform) "The ownership checker" else "The step 0 prototype of the ownership checker (`--ownership=v3`)";
+    const checker: []const u8 = "The ownership checker";
     for (lines, r.lines) |l, rl| {
         if (!l.refused) continue;
         // A line refused because its walk gave up is no write of a list or
@@ -820,7 +817,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // (kernel §6 rule 10, *A worded body is checked against its walk*): a
     // fact of the words, so every package's build stops on it.
     for (r.false_words) |x| {
-        const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker{s} finds in its body: a word may say more than the body does, never less. Correct the words.", .{ x.text, if (session.ownership_v3_platform) "" else " (`--ownership=v3`)" });
+        const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker finds in its body: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
     if (!app) return;
@@ -963,7 +960,7 @@ const markup_lowerings = @import("markup_lowerings").all;
 
 pub const DumpOptions = struct { totals_only: bool = false };
 
-/// `dump --stage=ownership --ownership=v3` over `targets`: the reports that the session's check kept.
+/// `dump --stage=ownership` over `targets`: the reports that the session's check kept.
 pub fn dump(gpa: Allocator, session: *Session, targets: []const u32, w: *std.Io.Writer, options: DumpOptions) (Allocator.Error || std.Io.Writer.Error)!void {
     var ins = try inputs(gpa, session);
     defer ins.deinit(gpa);
@@ -1005,7 +1002,7 @@ const Counts = struct {
     }
 };
 
-/// The report of `dump --stage=ownership --ownership=v3`: the grammar of
+/// The report of `dump --stage=ownership`: the grammar of
 /// the checker v2's report (`own2/Report.write`, deleted with v2), with one difference (kernel §8, *A limit in the
 /// dump*). Each `limit` line of a module is one pending demand, in the
 /// module's count and in the total: the walk that passed the limit judged

@@ -111,7 +111,6 @@ pub const Module = struct {
 
 const Effects = @import("Effects.zig");
 const TypeKeys = @import("TypeKeys.zig");
-const Hoists = @import("../own/Hoists.zig");
 const Channel = @import("../own3/Hoists.zig");
 const Reads = @import("../own3/Reads.zig");
 
@@ -136,10 +135,8 @@ dispatch: []Dispatch,
 type_keys: []TypeKeys.Artifact,
 /// Resolved immutable schema plan per module.
 plans: []SchemaPlan,
-/// Owned module-local ownership facts, beside dispatch, including cache hits.
-hoists: []Hoists.Table = &.{},
-/// Owned: the lowering channel per module (`own3/Hoists.zig`), beside
-/// `hoists`; every slot empty unless the check ran `--ownership=v3`.
+/// Owned: the ownership checker's lowering channel per module
+/// (`own3/Hoists.zig`); every slot empty unless the check walked ownership.
 channels: []Channel.Table = &.{},
 /// Owned: the v3 oracle's reads read first, per module (`own3/Reads.zig`);
 /// every slot empty unless the check ran `--ownership=v3`.
@@ -159,8 +156,6 @@ counters: Counters,
 pub const empty: Check = .{ .types = .empty, .diagnostics = &.{}, .modules = &.{}, .dispatch = &.{}, .type_keys = &.{}, .plans = &.{}, .counters = .{} };
 
 pub fn deinit(check: *Check, gpa: Allocator) void {
-    for (check.hoists) |*t| t.deinit(gpa);
-    gpa.free(check.hoists);
     for (check.channels) |*t| t.deinit(gpa);
     gpa.free(check.channels);
     for (check.hoist_reads) |r| gpa.free(r);
@@ -194,8 +189,8 @@ pub const Options = struct {
     /// Keep each module's store and variable tables alive after the check,
     /// for `dump --stage=types`.
     keep_stores: bool = false,
-    ownership: ?*const @import("../own/Enforce.zig").Context = null,
-    /// The step 0 prototype's hook (research report 111), under the hidden `--ownership=v3`.
+    /// The ownership checker's hook (`own3/Enforce.zig`): set when the run
+    /// enforces ownership or dumps it.
     ownership3: ?*const @import("../own3/Enforce.zig").Context = null,
     /// Emit the informational `warning`s of static-dispatch-spike.md §10 —
     /// today only `ambiguous_method_receiver` (§10.9), and then only for a
@@ -327,14 +322,9 @@ pub const Cutoff = struct {
     /// keys, computed at the same barrier as `core_surface` so the two recipes
     /// see the same moment.
     core_epoch: Key.Key = Key.none,
-    /// The run enforces ownership (`ownership-checker.md` §28.4): an entry
-    /// without a summary block is a miss, and a module not installed from
-    /// `pack` publishes its interface hash folded with its own key, so an
-    /// importer's key covers every block it can read.
-    ownership: bool = false,
     /// The run's keys are the transitive recipe (`fast-compiler.md` §8, *The
     /// persistent cache, and its key*): an import gives its key, not its
-    /// interface hash and digest. A run under `--ownership=v3` sets it
+    /// interface hash and digest. A run that walks ownership sets it
     /// (`ownership-v3-kernel.md` §7.1): a walk reads more of another module
     /// than the cutoff's pair covers. `compare` then has a slot for each
     /// module, and the key in use is the one it holds.
@@ -390,8 +380,6 @@ pub fn run(
     const dispatch = try gpa.alloc(Dispatch, modules);
     @memset(dispatch, .empty);
     check.dispatch = dispatch;
-    check.hoists = try gpa.alloc(Hoists.Table, modules);
-    @memset(check.hoists, .empty);
     check.channels = try gpa.alloc(Channel.Table, modules);
     @memset(check.channels, .empty);
     check.hoist_reads = try gpa.alloc([]const Reads.Read, modules);
@@ -416,7 +404,7 @@ pub fn run(
         for (kept.items) |*m| m.release(gpa);
         kept.deinit(gpa);
     }
-    if (options.keep_stores or options.ownership != null or options.ownership3 != null) {
+    if (options.keep_stores or options.ownership3 != null) {
         try kept.ensureTotalCapacity(gpa, modules);
         for (0..modules) |_| kept.appendAssumeCapacity(.{
             .store = .init(std.heap.page_allocator),
@@ -451,7 +439,6 @@ pub fn run(
         .per_module = per_module,
         .counters = counters,
         .kept = kept.items,
-        .hoists = check.hoists,
         .channels = check.channels,
         .hoist_reads = check.hoist_reads,
         .records_in_place = check.records_in_place,

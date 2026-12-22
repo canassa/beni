@@ -1,4 +1,4 @@
-# A safe program that the checker refuses, a precision gap: v2 copies these records, so each line prints the kept value (The checker v2's marker until 2026-12-22.)
+# a record kept inside a fresh value and written after the call (#1000): v1 refuses it, and the sanitised run shows the stale box when it does not (The markers of the checkers v1 and v2 until 2026-12-22.)
 30:10 record_still_used update
 37:10 record_still_used update
 44:10 record_still_used update

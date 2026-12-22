@@ -7457,27 +7457,6 @@ test "a page builds the same under --release with the edge lists the binary carr
     _ = try expectSameWithBuiltEdges(&w, "--platform=browser-tea", "page", &.{ "--release", "Main.beni" }, false);
 }
 
-test "a browser-inline page builds the same with the edge lists the binary carries as with lists it builds" {
-    // ┌─────────────────────────────────────────┐
-    // │ PREPARE                                 │
-    // └─────────────────────────────────────────┘
-    // The rows of the `browser-inline` chain, whose lowering compiles each
-    // program whole with no task kernel: `browser/inline/FormLocal` reaches
-    // its runtime module, `Inline` and the platform's `Tea`.
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    try w.copyTreeInto("core", "mycore", "_");
-    try copyFixture(&w, "tests/corpus/browser/inline/FormLocal.beni", "Main.beni");
-
-    // ┌─────────────────────────────────────────┐
-    // │ EXECUTE                                 │
-    // └─────────────────────────────────────────┘
-    // ┌─────────────────────────────────────────┐
-    // │ VERIFY OUTPUT                           │
-    // └─────────────────────────────────────────┘
-    _ = try expectSameWithBuiltEdges(&w, "--platform=browser-inline", "page", &.{ "--ownership=v1", "Main.beni" }, false);
-}
-
 /// One fixture of the corpus, copied into the project at `to`.
 fn copyFixture(w: *World, from: []const u8, to: []const u8) !void {
     const bytes = try std.Io.Dir.cwd().readFileAlloc(w.io, from, w.arena.allocator(), .limited(1 << 20));
@@ -8672,7 +8651,7 @@ test "root closures: warm, cold and cache-less builds agree after each owner, re
             for ([_][]const u8{ "warm", "cold", "none" }, &outs) |kind, *out| {
                 out.* = try std.fmt.allocPrint(arena, "{s}-{d}-{s}-{s}", .{ kind, si, mode, jobs });
                 var args: std.ArrayList([]const u8) = .empty;
-                try args.appendSlice(arena, &.{ "build", "--platform=browser-inline", "--ownership=v1", jobs_arg, try std.fmt.allocPrint(arena, "--out={s}", .{out.*}) });
+                try args.appendSlice(arena, &.{ "build", "--platform=browser-inline", jobs_arg, try std.fmt.allocPrint(arena, "--out={s}", .{out.*}) });
                 if (release) try args.append(arena, "--release");
                 if (std.mem.eql(u8, kind, "warm")) {
                     // One cache directory per mode and job count, kept across
@@ -8816,7 +8795,7 @@ test "the in-place oracle edits an accepted write's own array, where the plain b
     const raw: world.RunOptions = .{ .raw_diagnostics = true };
     const refused = try w.runWith(&.{ "build", "--platform=platform", "--lists-in-place", "--out=refused", "Main.beni" }, raw);
     const plain = try w.run(&.{ "build", "--platform=platform", "--out=plain", "Main.beni" });
-    const in_place = try w.run(&.{ "build", "--platform=platform", "--ownership=v3", "--ownership-everywhere", "--lists-in-place", "--out=out", "Main.beni" });
+    const in_place = try w.run(&.{ "build", "--platform=platform", "--ownership-everywhere", "--lists-in-place", "--out=out", "Main.beni" });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -8833,77 +8812,6 @@ test "the in-place oracle edits an accepted write's own array, where the plain b
     // │ VERIFY FILES                            │
     // └─────────────────────────────────────────┘
     try testing.expect(std.mem.indexOf(u8, try w.read("out/_core/_sanitize.mjs"), "The in-place oracle") != null);
-}
-
-test "an ownership dump stops when its verdicts are not the module check's" {
-    // ┌─────────────────────────────────────────┐
-    // │ PREPARE                                 │
-    // └─────────────────────────────────────────┘
-    // The report is computed again after the module check; under runtime
-    // safety the two must agree site by site (`checkVerdicts`), whether or
-    // not core is read from the checked core (#1106). The hidden
-    // `--ownership-skew-sites` forgets what the check observed.
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    try w.write("Main.beni",
-        \\held : List Int → List Int × List Int
-        \\held xs = ( xs, List.push xs 1 )
-        \\
-    );
-
-    // ┌─────────────────────────────────────────┐
-    // │ EXECUTE                                 │
-    // └─────────────────────────────────────────┘
-    const raw: world.RunOptions = .{ .raw_diagnostics = true };
-    const plain = try w.runWith(&.{ "dump", "--stage=ownership", "Main.beni" }, raw);
-    const skewed = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-skew-sites", "Main.beni" }, raw);
-
-    // ┌─────────────────────────────────────────┐
-    // │ VERIFY OUTPUT                           │
-    // └─────────────────────────────────────────┘
-    try testing.expectEqual(@as(u8, 0), plain.exit_code);
-    try testing.expect(skewed.exit_code != 0);
-    try testing.expect(std.mem.indexOf(u8, skewed.stderr, "serial and DAG verdicts differ") != null);
-}
-
-test "an ownership dump checks only the program and reads core's facts from the checked core" {
-    // ┌─────────────────────────────────────────┐
-    // │ PREPARE                                 │
-    // └─────────────────────────────────────────┘
-    // #1106: `dump --stage=ownership` checked all of core from source in
-    // every process (0.2 to 0.3 s a program). It now reads core's
-    // ownership blocks as `check` does: one module is checked, core's are
-    // installed.
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    try w.write("Main.beni",
-        \\held : List Int → List Int
-        \\held xs = List.push (List.map xs (λx → x + 1)) 1
-        \\
-    );
-    const arena = w.arena.allocator();
-    for ([_][]const u8{"--ownership=v1"}) |side| {
-        // ┌─────────────────────────────────────────┐
-        // │ EXECUTE                                 │
-        // └─────────────────────────────────────────┘
-        const r = try w.run(&.{ "dump", "--stage=ownership", side, "--self-profile=profile.json", "Main.beni" });
-
-        // ┌─────────────────────────────────────────┐
-        // │ VERIFY OUTPUT                           │
-        // └─────────────────────────────────────────┘
-        try testing.expectEqual(@as(u8, 0), r.exit_code);
-        const root = try std.json.parseFromSliceLeaky(std.json.Value, arena, try w.read("profile.json"), .{});
-        var checked: ?i64 = null;
-        var embedded: ?i64 = null;
-        for (root.object.get("traceEvents").?.array.items) |event| {
-            const args = event.object.get("args") orelse continue;
-            if (args != .object) continue;
-            if (args.object.get("modules_checked")) |v| checked = v.integer;
-            if (args.object.get("embedded_modules")) |v| embedded = v.integer;
-        }
-        try testing.expectEqual(@as(?i64, 1), checked);
-        try testing.expect((embedded orelse 0) > 0);
-    }
 }
 
 // §2.9's tower families counted at the default allowance (§4.1, Appendix B

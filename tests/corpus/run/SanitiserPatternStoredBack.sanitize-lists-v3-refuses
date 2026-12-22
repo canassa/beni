@@ -1,3 +1,3 @@
-# A runtime catch for an element a list pattern binds, stored back into its list (ownership-v2.md §2.3.2, #1956): one (The checker v2's marker until 2026-12-22.)
+# A runtime catch for an element a list pattern binds, stored back into its list (#1956): built again under the list stale-read sanitiser. v1 refuses each edit; were it to accept one, the sanitised run would trap on the stale read. (The markers of the checkers v1 and v2 until 2026-12-22.)
 48:10 list_still_used call
 55:15 list_still_used List.push

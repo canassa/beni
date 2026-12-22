@@ -4,26 +4,28 @@
 // each checker costs and what it decides on the real code of the repository.
 //
 // For each root, `beni dump --stage=ownership --ownership-everywhere` runs
-// under each of `--checkers` (`v1,v3` by default) with `--self-profile`,
-// `--runs` times each. The tables give, per root and checker:
+// with `--self-profile`, `--runs` times. The tables give, per root:
 //
 //   - the lines of the modules that the ownership pass walked;
 //   - the best time of the type check (`check` events) and of the pass
-//     (`ownership` events for v1, `ownership3_module` for v3), and the
-//     lines per second each one gives;
+//     (`ownership3_module` events), and the lines per second each gives;
 //   - with `--mode=check`, what the pass adds to the rest of the run: its
 //     time against the wall time of the trace without it;
-//   - each checker's verdicts: demands, accepted, rejected, pending.
+//   - the verdicts: demands, accepted, rejected, pending.
 //
 // The roots are those of `bench/ownership-roots.mjs` that are not test
 // fixtures: core, the platforms, the examples and the benchmark programs.
 // `--roots=all` takes every root (slow), `--roots=<text>` those whose name
 // contains the text.
 //
-// With v3 the script also gives v3's own table (it reads no block of the
-// checked core, so it walks `core/` in each root and its lines are its own),
-// and says, for each list write that v1 judges, what v3 says at the same
-// position: the ledger's figure, "v3 accepts N of the M list writes v1 judges".
+// It also gives v3's own table (it reads no block of the checked core, so it
+// walks `core/` in each root and its lines are its own), and says, for each
+// list write that the checker v1 judged, what v3 says at the same position:
+// the ledger's figure, "v3 accepts N of the M list writes v1 judges". v1 is
+// deleted; its lines on the real roots, as the last compiler that had it
+// printed them, are `bench/ownership-v1-writes.tsv` (root, module,
+// position, text, verdict), so the figure is measured against them. A
+// root whose sources moved since then compares against stale positions.
 //
 //     zig build -Doptimize=ReleaseFast -p zig-out/perf   # installs zig-out/perf/bin/beni
 //     TMPDIR=<a directory on disk> node bench/ownership-v2-review.mjs [--beni=zig-out/perf/bin/beni] [--runs=5] [--jobs=2] [--roots=real] [--json=<file>]
@@ -55,8 +57,8 @@ const timeoutMs = Number(args.timeout ?? 120) * 1000;
 // verdicts, and it leaves out the roots that only a dump can read (core and
 // the platforms).
 const mode = args.mode ?? "dump";
-const checkers = String(args.checkers ?? "v1,v3").split(",");
-const moduleEventOf = { v1: "ownership_module", v3: "ownership3_module" };
+const checkers = ["v3"];
+const moduleEventOf = { v3: "ownership3_module" };
 if (!existsSync(beni)) {
   console.error(`no beni at ${beni}`);
   process.exit(2);
@@ -162,14 +164,14 @@ async function measure(root, i) {
     let dump = null;
     for (let k = 0; k < runs; k += 1) {
       const trace = join(scratch, `t-${i}-${own}-${k}.json`);
-      const c = await run([...command, "--ownership-everywhere", `--ownership=${own}`, "--jobs=1", `--self-profile=${trace}`, ...root.argv]);
+      const c = await run([...command, "--ownership-everywhere", "--jobs=1", `--self-profile=${trace}`, ...root.argv]);
       if (c.signal !== null || !existsSync(trace)) {
         r[own] = { failed: c.signal ?? `exit ${c.code}: ${c.err.split("\n")[0]}` };
         break;
       }
       const t = readTrace(trace, moduleEvent);
       rmSync(trace, { force: true });
-      const own_ms = own === "v1" ? (t.ms.ownership ?? t.ms.ownership_module ?? 0) : (t.ms[moduleEvent] ?? 0);
+      const own_ms = t.ms[moduleEvent] ?? 0;
       const front_ms = (t.ms.lex ?? 0) + (t.ms.parse ?? 0) + (t.ms.lower ?? 0);
       // The rest of the run: the trace's wall time without the pass (one thread).
       const row = { own_ms, check_ms: t.ms.check ?? 0, front_ms, rest_ms: t.wall_ms - own_ms, files: t.files, byFile: t.byFile };
@@ -256,7 +258,7 @@ if (mode === "dump") {
 }
 
 // The step 0 prototype (research report 111).
-if (checkers.includes("v3") && mode === "dump") {
+if (mode === "dump") {
   console.log("\n## The step 0 prototype (`--ownership=v3`)\n");
   console.log("| root | v3 lines | v3 ms | v3 lines/s | v3 demands | v3 accepted | v3 rejected | v3 causes |");
   console.log("|---|---:|---:|---:|---:|---:|---:|---|");
@@ -278,8 +280,18 @@ if (checkers.includes("v3") && mode === "dump") {
   console.log(`| **all** | ${t3.lines} | ${f1(t3.ms)} | ${kls(t3.lines, t3.ms)} | ${t3.d} | ${t3.a} | ${t3.r} | |`);
   console.log(`\nv3's own run type-checks \`core/\` in each root: its type check takes ${f1(t3.check)} ms for the ${t3.lines} lines (${kls(t3.lines, t3.check)} lines/s).`);
 
-  // What the prototype says at each list write that v1 judges: a line of
-  // v1's report that is no record update, by module and position.
+  // What v3 says at each list write that v1 judged: a line of v1's report
+  // that is no record update, by module and position (the frozen file).
+  const frozen = new Map();
+  for (const row of readFileSync(resolve(repo, "bench/ownership-v1-writes.tsv"), "utf8").split("\n")) {
+    if (!row) continue;
+    const [root, mod, pos, text, rest] = row.split("\t");
+    if (!frozen.has(root)) frozen.set(root, new Map());
+    const mods = frozen.get(root);
+    if (!mods.has(mod)) mods.set(mod, []);
+    const m = rest.match(/^(accepted|rejected|pending)(.*)$/);
+    mods.get(mod).push({ pos, text, verdict: m[1], rest: m[2] });
+  }
   const parse = (text) => {
     const mods = new Map();
     let cur = null;
@@ -299,8 +311,8 @@ if (checkers.includes("v3") && mode === "dump") {
   const byGround = {};
   const rows = [];
   for (const r of results) {
-    if (!r.v1 || r.v1.failed || !r.v3 || r.v3.failed) continue;
-    const a = parse(r.v1.text);
+    if (!r.v3 || r.v3.failed) continue;
+    const a = frozen.get(r.name) ?? new Map();
     const b = parse(r.v3.text);
     const seen = new Set();
     for (const [mod, lines] of a) {

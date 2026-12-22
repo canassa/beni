@@ -1,4 +1,4 @@
-// ownership-v3-dumps.mjs: `beni dump --stage=ownership --ownership-everywhere --ownership=v3` of every
+// ownership-v3-dumps.mjs: `beni dump --stage=ownership --ownership-everywhere` of every
 // root of `bench/ownership-roots.mjs`, one file per root, `<out>/<name>.txt` (the root's path with `/` as
 // `__`; its first line is the root's path and the dump's exit code), and `<out>/INDEX`. Two such
 // directories, from the compiler before and after a change, diff file by file: the verdict changes of a
@@ -20,7 +20,7 @@ let next = 0;
 const index = [];
 function run(r, i) {
   return new Promise((res) => {
-    const p = spawn("timeout", ["300", beni, "dump", "--stage=ownership", "--ownership-everywhere", "--ownership=v3", ...r.argv], { cwd: repo });
+    const p = spawn("timeout", ["300", beni, "dump", "--stage=ownership", "--ownership-everywhere", ...r.argv], { cwd: repo });
     // The chunks are joined as bytes: a chunk can end inside a character.
     const chunks = [];
     p.stdout.on("data", (d) => chunks.push(d));

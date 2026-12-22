@@ -1330,7 +1330,7 @@ const Config = struct {
     /// fixture has, under the list sanitiser (`ownership-v2.md` §7.3).
     in_place: InPlace = .none,
 
-    const InPlace = enum { none, records, lists, lists_v3 };
+    const InPlace = enum { none, records, lists };
 
     const Mode = enum {
         /// Unset: every fixture must pass (today's behaviour).
@@ -2309,7 +2309,6 @@ const Case = struct {
         // Enforcement refusals use the same platform as their ownership dump.
         if ((c.kind == .check_bad or c.kind == .check_good) and args.len != 0 and !std.mem.eql(u8, args[0], "fmt")) {
             if (c.fixture.platform) |name| try list.append(c.arena, try std.fmt.allocPrint(c.arena, "--platform={s}", .{name}));
-            if (c.goldenExists("ownership-v1")) try list.append(c.arena, "--ownership=v1");
         }
         if (c.fixture.markup and args.len != 0 and !std.mem.eql(u8, args[0], "fmt")) try list.append(c.arena, "--platform=html");
         if (args.len != 0 and (std.mem.eql(u8, args[0], "check") or std.mem.eql(u8, args[0], "build"))) {
@@ -2540,9 +2539,6 @@ const Case = struct {
                 "--platform=node",
         });
         if (c.fixture.everywhere) try args.append(c.arena, "--ownership-everywhere");
-        // A fixture of the checker v1 on a chain that names v3 (`.ownership-v1`,
-        // its reason): v1 judges it, as `--ownership=v1` says.
-        if (c.goldenExists("ownership-v1")) try args.append(c.arena, "--ownership=v1");
         // A prerendering build, whose `main` says `Browser.prerender`, runs
         // the suite's `node` (`prerender.md` §5.1, §5.2).
         const path: ?[]const u8 = if (c.fixture.prerender) try w.nodePath() else null;
@@ -2733,8 +2729,7 @@ const Case = struct {
         checker: []const u8,
     };
     const lists_passes = [_]ListsPass{
-        .{ .golden = "sanitize-lists", .crash = "sanitize-lists-crash", .refuses = "sanitize-lists-refuses", .out = "out-lists", .flags = &.{"--ownership-everywhere"}, .mode = .lists, .slot = 7, .checker = "v1" },
-        .{ .golden = "sanitize-lists-v3", .crash = "sanitize-lists-v3-crash", .refuses = "sanitize-lists-v3-refuses", .out = "out-lists-v3", .flags = &.{ "--ownership=v3", "--ownership-everywhere" }, .mode = .lists_v3, .slot = 9, .checker = "v3" },
+        .{ .golden = "sanitize-lists-v3", .crash = "sanitize-lists-v3-crash", .refuses = "sanitize-lists-v3-refuses", .out = "out-lists-v3", .flags = &.{"--ownership-everywhere"}, .mode = .lists, .slot = 9, .checker = "v3" },
     };
 
     fn ownershipRefuses(c: Case, platform_arg: []const u8, flags: []const []const u8, sources: []const []const u8) !bool {
@@ -3134,19 +3129,16 @@ const Case = struct {
                 try release_stores.appendSlice(c.arena, try buildPaths(c.arena, sources));
                 try c.runOnce("release-stores", .release, release_stores.items, if (c.goldenExists("release-expected")) "release-expected" else "expected", false);
             }
-            // A fixture of the lists' differential corpus (`.sanitize-lists`,
+            // A fixture of the lists' differential corpus (`.sanitize-lists-v3`,
             // its reason; `ownership-v2.md` §7.3) is built once more under
             // the list sanitiser, with the ownership check enforced as an
-            // in-place platform enforces it: every accepted list write runs
-            // on a copy and poisons the list it wrote, so a holder older
-            // than the write traps. It must print the same golden, or crash
-            // as its `.sanitize-lists-crash` says. Lists are not written in
-            // place yet, so this is the one list pass (§8, S8b adds the
-            // stores). Under `BENI_IN_PLACE=lists` it looks nothing up,
-            // records nothing and runs every one (`runOnceCrash`).
-            // Its v3 twin (`.sanitize-lists-v3`) builds under
-            // `--ownership=v3`, whose channel names the writes to wrap
-            // (`own3/Hoists.zig`).
+            // in-place platform enforces it: every list write the checker
+            // accepted (its channel, `own3/Hoists.zig`) runs on a copy and
+            // poisons the list it wrote, so a holder older than the write
+            // traps. It must print the same golden, or crash as its
+            // `.sanitize-lists-v3-crash` says. Under `BENI_IN_PLACE=lists` it
+            // looks nothing up, records nothing and runs every one
+            // (`runOnceCrash`).
             // A red twin has no marker, only its `-refuses` golden; that
             // golden alone puts the fixture in the pass, so every refusals
             // golden is read by the gates and a twin that stops refusing fails.
@@ -3215,7 +3207,7 @@ const Case = struct {
             // sanitised run must crash has no such golden.
             if (c.goldenExists("sanitize-lists-v3") and !c.goldenExists("sanitize-lists-v3-crash")) {
                 var lists: std.ArrayList([]const u8) = .empty;
-                try lists.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership=v3", "--ownership-everywhere", "--lists-in-place", "--release", "--allow-debug", "--check-call-graph", "--out=release-lists-v3" });
+                try lists.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership-everywhere", "--lists-in-place", "--release", "--allow-debug", "--check-call-graph", "--out=release-lists-v3" });
                 if (c.cfg.mode == .pending) try lists.append(c.arena, "--diagnostics=json");
                 try lists.appendSlice(c.arena, try buildPaths(c.arena, sources));
                 try c.runOnce("release-lists-v3", .release, lists.items, if (separate) "release-expected" else "expected", false);
@@ -3764,10 +3756,9 @@ const Case = struct {
         const in_browser_inline = !platform and c.fixture.platform != null and std.mem.eql(u8, c.fixture.platform.?, "browser-inline");
         const differential: [4]?PagePlan = if (pages[0] != null and in_browser_inline) try c.differentialPages(platform_arg, sources) else @splat(null);
         // A page with a `.sanitize-lists-v3` file (its reason), on any
-        // platform: built under the ownership prototype and the list
+        // platform: built under the ownership checker and the list
         // sanitiser (`v3Page`), against the same golden.
         const v3_pages = [1]?PagePlan{if (pages[0] != null and (c.goldenExists("sanitize-lists-v3") or c.goldenExists("sanitize-lists-v3-refuses"))) try c.v3Page(platform_arg, sources) else null};
-        if (pages[0] != null and c.goldenExists("sanitize-lists-refuses")) try c.v1Refuses(platform_arg, sources);
         if (pages[0] != null) try c.checkCompiledSchemas(pageOut(.dev));
         // The page fuzzer (browser-direct.md §8.3): the fixture's two builds
         // replayed against each other on random sequences, in the same Node
@@ -3902,40 +3893,22 @@ const Case = struct {
         };
     }
 
-    /// A page with a `.sanitize-lists-refuses` file: a fixed soundness
-    /// defect, as `.sanitize-lists-v3-refuses` is, for the ownership
-    /// checker v1. It must refuse exactly the writes the file names. The
-    /// page of the default build runs as every page does.
-    fn v1Refuses(c: Case, platform_arg: []const u8, sources: []const []const u8) !void {
-        const flags: []const []const u8 = &.{"--ownership-everywhere"};
-        if (try c.ownershipRefusals(platform_arg, flags, sources)) |got| {
-            const want = try c.expectedRefusals("sanitize-lists-refuses");
-            if (std.mem.eql(u8, got, want)) return;
-            detail("{s}: v1 refuses, but not what sanitize-lists-refuses names\n--- expected ---\n{s}--- refused ---\n{s}", .{ c.fixture.name, want, got });
-            because("[v1] refuses other writes than sanitize-lists-refuses names", .{});
-            return error.SanitisedRefusalDiffers;
-        }
-        detail("{s}: v1 accepts a page it must refuse (sanitize-lists-refuses)\n", .{c.fixture.name});
-        because("[v1] accepts a page it must refuse", .{});
-        return error.SanitisedRefusalAccepted;
-    }
-
     /// The page of a fixture with a `.sanitize-lists-v3` file (its reason):
-    /// the program built under the ownership prototype with its check
-    /// enforced (`--ownership=v3 --ownership-everywhere`) and under the list
+    /// the program built under the ownership checker with its check
+    /// enforced (`--ownership-everywhere`) and under the list
     /// stale-read sanitiser, against `.expected`. Every list write the
-    /// prototype accepts runs on a copy and poisons the list it wrote, so a
+    /// checker accepts runs on a copy and poisons the list it wrote, so a
     /// runtime that kept a list from a hole and reads it after `update`
     /// wrote it traps (`boundary.md` §9.4.8). The build must wrap a list
     /// write, or the page tests nothing. Never blessed, never cached.
     ///
     /// A page with a `.sanitize-lists-v3-refuses` file instead is a fixed
-    /// soundness defect: the prototype must refuse exactly the writes it
-    /// names, and there is no page to run. When the prototype accepts the
+    /// soundness defect: the checker must refuse exactly the writes it
+    /// names, and there is no page to run. When the checker accepts the
     /// program, the case fails.
     fn v3Page(c: Case, platform_arg: []const u8, sources: []const []const u8) !?PagePlan {
         const out = "out-lists-v3";
-        const flags: []const []const u8 = &.{ "--ownership=v3", "--ownership-everywhere" };
+        const flags: []const []const u8 = &.{"--ownership-everywhere"};
         if (c.goldenExists("sanitize-lists-v3-refuses")) {
             if (try c.ownershipRefusals(platform_arg, flags, sources)) |got| {
                 const want = try c.expectedRefusals("sanitize-lists-v3-refuses");
@@ -3949,7 +3922,7 @@ const Case = struct {
             return error.SanitisedRefusalAccepted;
         }
         var args: std.ArrayList([]const u8) = .empty;
-        try args.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership=v3", "--ownership-everywhere", "--sanitize-lists", "--out=" ++ out });
+        try args.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership-everywhere", "--sanitize-lists", "--out=" ++ out });
         try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
         var plan = try c.builtPage(.dev, out, args.items);
         plan.bless = false;
@@ -3985,8 +3958,6 @@ const Case = struct {
             // `browser-inline` enforces as an in-place platform: no flag
             // makes it.
             .lists => &.{.{ .pass = .dev, .out = "out-lists", .flags = &.{"--sanitize-lists"} }},
-            // No sweep: a page asks for its v3 page with a file (`v3Page`).
-            .lists_v3 => return plans,
         };
         for (passes, 0..) |d, i| {
             var args: std.ArrayList([]const u8) = .empty;
@@ -3996,7 +3967,7 @@ const Case = struct {
             try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
             var plan = try c.builtPage(d.pass, d.out, args.items);
             plan.bless = false;
-            if (c.cfg.in_place == .lists) try c.checkSanitisedSites(platform_arg, &.{}, sources, d.out, "v1");
+            if (c.cfg.in_place == .lists) try c.checkSanitisedSites(platform_arg, &.{"--ownership-everywhere"}, sources, d.out, "v3");
             plans[i] = plan;
         }
         return plans;
@@ -4581,7 +4552,6 @@ const Case = struct {
         var args: std.ArrayList([]const u8) = .empty;
         const platform = if (own_platform) "platform" else c.fixture.platform orelse "node";
         try args.appendSlice(c.arena, &.{ "build", try std.fmt.allocPrint(c.arena, "--platform={s}", .{platform}), "--out=out" });
-        if (c.goldenExists("ownership-v1")) try args.append(c.arena, "--ownership=v1");
         if (!c.fixture.app) try args.append(c.arena, "--library");
         // `--allow-debug` rides with `--release` here for `run/`'s reason:
         // one rule for the whole corpus, so that a shape golden can be about
@@ -4768,10 +4738,7 @@ const Case = struct {
                 const platform = if (everywhere) name[0 .. name.len - everywhere_suffix.len] else name;
                 const flag = try std.fmt.allocPrint(c.arena, "--platform={s}", .{platform});
                 const flags: []const []const u8 = if (everywhere) &.{ flag, "--ownership-everywhere" } else &.{flag};
-                // The report is v1's (`dump` prints the checker its flags
-                // name), so the check is v1's too, on a chain that names v3
-                // as on any other (`"ownership"`, `boundary.md` §5.2).
-                const checked = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json", "--ownership=v1" }, flags, &.{path} }));
+                const checked = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json" }, flags, &.{path} }));
                 const r = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "dump", "--stage=ownership" }, flags, &.{path} }));
                 try expectExit(0, r);
                 try c.ownershipCached(flags, path, checked);
@@ -4829,7 +4796,7 @@ const Case = struct {
         const trace = try std.fmt.allocPrint(c.arena, "ownership-trace-{s}.json", .{name});
         const profile = try std.fmt.allocPrint(c.arena, "--self-profile={s}/{s}", .{ project, trace });
         for ([_][]const u8{ "writes", "reads" }) |pass| {
-            const cmd = try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json", "--ownership=v1" }, flags, if (c.fixture.core) &.{"--core"} else &.{}, &.{ dir, profile, path } });
+            const cmd = try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json" }, flags, if (c.fixture.core) &.{"--core"} else &.{}, &.{ dir, profile, path } });
             const r = try c.w.runWith(cmd, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = c.cfg.timeout_ms });
             if (r.exit_code != checked.exit_code or !std.mem.eql(u8, r.stderr, checked.stderr)) {
                 detail("{s}: the check that {s} the cache disagrees with --no-cache (exit {d}, not {d})\n--- stderr ---\n{s}\n", .{ c.fixture.name, pass, r.exit_code, checked.exit_code, r.stderr });
