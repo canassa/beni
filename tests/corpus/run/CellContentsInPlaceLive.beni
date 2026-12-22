@@ -7,6 +7,8 @@
 -- handle handed for two cells; and a fiber that reads a loan after a park
 -- while another updates the cell. Were a write accepted, the old holder would
 -- read the new contents in place.
+import Clock
+import Duration
 import Io
 import List
 import Node exposing (Program)
@@ -91,7 +93,15 @@ parked ⊤ =
     Task.join reader
 
 
+-- The cases run on a virtual clock: each sleep, and the timer of a
+-- `Task.timeout`, ends in the order of its wake time, so what a case
+-- prints is the program's order and never the host's timers.
 main : Program
 main = Io.run λ⊤ →
-    Node.printLines
-        [ loan ⊤, storedRead ⊤, madeWith ⊤, captured ⊤, renamed ⊤, handedTwice ⊤, parked ⊤ ]
+    clock = Clock.virtual 0
+    cases = Task.spawn λ⊤ →
+        Clock.run clock λ⊤ →
+            Node.printLines
+                [ loan ⊤, storedRead ⊤, madeWith ⊤, captured ⊤, renamed ⊤, handedTwice ⊤, parked ⊤ ]
+    _ = Clock.adjust clock (Duration.millis 600000)
+    Task.join cases

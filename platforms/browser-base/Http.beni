@@ -188,9 +188,7 @@ pub type Response body
 --| none); and the headers, names lower-cased and a repeated header's
 --| values joined with `", "`. A cross-origin answer shows only the headers
 --| its server exposes, and `Set-Cookie` never: that is the host's rule.
---| The `Dict` keeps the order in which the host lists the headers, and the
---| Fetch standard lists them sorted by name. Do not rely on another order:
---| sort the keys when the order matters.
+--| The headers are in the order of their names, on every host.
 pub type alias Metadata =
     url : String
     statusCode : Int
@@ -1073,17 +1071,31 @@ received response text =
 
 
 -- What `response.headers` iterates, each name lower-cased and a name seen
--- twice its values joined with ", ".
+-- twice its values joined with ", ", in the order of the names: the Fetch
+-- standard iterates a `Headers` sorted, but not every host does, and a
+-- `Dict` keeps the order it was built in. The names are lower-case ASCII,
+-- so the host's `sort`, by code unit, is the standard's order, by byte. A
+-- name seen twice is twice in `names`, and its second `update` changes
+-- nothing.
 headersFrom : Js.Value → Dict String String
 headersFrom headers =
     all = Js.ref (Dict.empty ⊤)
+    names = Js.array []
     Js.each headers λpair →
         name : String
         name = Js.to (Js.call (Js.at pair 0) "toLowerCase" [])
         value : String
         value = Js.to (Js.at pair 1)
+        _ = Js.call names "push" [ Js.from name ]
         Js.write all (Dict.update (Js.read all) name λold → Just (joined old value))
-    Js.read all
+    _ = Js.call names "sort" []
+    found = Js.read all
+    sorted = Js.ref (Dict.empty ⊤)
+    Js.each names λn →
+        name : String
+        name = Js.to n
+        Js.write sorted (Dict.update (Js.read sorted) name λ_ → Dict.get found name)
+    Js.read sorted
 
 
 joined : Maybe String, String → String

@@ -4597,7 +4597,9 @@ and a tracker that throws is a defect.
 iterates: names lower-cased, a header sent twice once with its values joined by `", "`, and — for a
 cross-origin answer — only the CORS-safelisted response headers plus those the server lists in
 `Access-Control-Expose-Headers`; `Set-Cookie` never. That is the host's rule and is documented on
-`Metadata`, not worked around.
+`Metadata`, not worked around. The entries are in the order of their names, as the Fetch standard iterates a
+`Headers`; `headersFrom` sorts them, because a `Dict` keeps the order it was built in and not every
+host iterates sorted (happy-dom does not).
 
 **(g) Rungs and cost.** `request`, `riskyRequest`, `get` and `post` suspend; every builder is pure.
 A page that imports `Http` and calls nothing ships nothing of it; one that calls `get` with
