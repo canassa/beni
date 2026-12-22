@@ -32,6 +32,7 @@ const std = @import("std");
 const world = @import("world.zig");
 const own2_generated = @import("own2_generated.zig");
 const abuse_support = @import("abuse_support.zig");
+const own3_programs = @import("own3_programs.zig");
 const World = world.World;
 const Io = std.Io;
 const testing = std.testing;
@@ -2159,6 +2160,52 @@ test "a chain of two-arm helpers read at many call sites reaches its v3 limit wi
     try s.w.write("Main.beni", try helperChain(s.arena(), 15, 150));
     const verdict = try s.bounded(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--ownership=v3", "--ownership-everywhere", "--platform=node", "Main.beni" }, 3_000, "ownership_limit");
     try s.finish("a chain of two-arm helpers at many call sites", verdict);
+}
+
+// The v3 checks of `check_test.zig` whose claim is a bound on time
+// (`own3_programs.zig`): two sweeps' programs that walk to their step limit
+// (research reports 129, 138), a module of 30 records of 1 000 lists (130),
+// 1 000 results of nested pairs of 4 096 lists (130), the chains of case
+// reads and writes (135), eighteen chains of 400 writes against the most
+// for any module (135), six literals beside wide pairs (136) and 2 000
+// nominal types (130, 131). The gates gave each 10 s of wall time on their
+// ReleaseSafe compiler, where they took 1 to 6 s on a quiet machine and
+// failed on loaded runners (#2737, #3064); the gates now assert their
+// verdicts only. The bound here is that claim on this compiler: 2 s of CPU
+// time, the 10 s over the 5 times ReleaseFast is faster than the gates'
+// compiler on `locals-after-limit.dead` (1.0 s against 4.9 s). Each run
+// also gives its verdict: the limit, or a clean check.
+test "the v3 checks whose claim is a bound on time end within 2 s" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    // Several programs write `Main.beni`, so each is written just before
+    // it runs.
+    var red = false;
+    for (own3_programs.sweep_limits) |dir| red = !try boundOwn3(&s, try own3_programs.sweep(&s.w, dir)) or red;
+    red = !try boundOwn3(&s, try own3_programs.budgetModule(&s.w)) or red;
+    red = !try boundOwn3(&s, try own3_programs.resultPairs(&s.w)) or red;
+    red = !try boundOwn3(&s, try own3_programs.moduleCap(&s.w)) or red;
+    red = !try boundOwn3(&s, try own3_programs.literals(&s.w)) or red;
+    red = !try boundOwn3(&s, try own3_programs.nominalChain(&s.w)) or red;
+    for (own3_programs.chains) |c| red = !try boundOwn3(&s, try own3_programs.chain(&s.w, c)) or red;
+    if (red) return error.PerfRegression;
+}
+
+/// `Perf.bounded` of one of `own3_programs`: within 2 s of CPU time, with
+/// its verdict. False when red, after printing the line.
+fn boundOwn3(s: *Perf, p: own3_programs.Program) !bool {
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.appendSlice(s.arena(), try own3_programs.args(&s.w, p));
+    try argv.append(s.arena(), "--diagnostics=json");
+    for (p.files) |f| {
+        if (std.mem.eql(u8, f, "--jobs=1")) break;
+    } else try argv.append(s.arena(), "--jobs=1");
+    const v = try s.bounded(argv.items, 2_000, switch (p.verdict) {
+        .accepted => null,
+        .refused => "ownership_limit",
+    });
+    s.finish(try std.fmt.allocPrint(s.arena(), "v3: {s}", .{p.name}), v) catch return false;
+    return true;
 }
 
 /// `depth` helpers of two arms over a fresh list, and `run` that pushes onto
