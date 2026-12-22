@@ -10223,21 +10223,40 @@ noinline fn noArmAnswers(f: *const Frame, branches: []const Inst.Index) bool {
     return true;
 }
 
-/// The context in which an arm of pattern `pat` of a `case` on the answer
-/// of a call applied by its arms is entered (kernel §6 rule 7, *A `case`
-/// of the caller on such an answer*): the call's arm that answers the
-/// pattern's constructor, where one does (or answers no fact) and it is in
-/// the `case`'s context; else the `case`'s context.
-noinline fn factCtx(f: *const Frame, facts: []const [2]u32, pat: u32) u32 {
-    const ctor = f.m.patCtor(pat) orelse return f.cur_ctx;
-    var hits: usize = 0;
-    var hit: u32 = none;
-    for (facts) |x| if (x[1] == CMod.arm_any or x[1] == ctor) {
-        hits += 1;
-        hit = x[0];
-    };
-    if (hits == 1 and f.ctxs.items[hit].parent == f.cur_ctx) return hit;
-    return f.cur_ctx;
+/// The contexts in which the arms of a `case` on the answer of a call
+/// applied by its arms are entered (kernel §6 rule 7, *A `case` of the
+/// caller on such an answer*): for each arm, the call's arm that answers
+/// the constructors the arm can match, where exactly one does (or answers
+/// no fact) and it is in the `case`'s context. An arm of a constructor's
+/// pattern matches that constructor; an arm of a variable or `_` matches
+/// those that no arm before it matches whole (a constructor's pattern whose
+/// arguments are each a variable or `_`). Null where some arm has no such
+/// arm of the call: an arm in the `case`'s context beside an arm inside an
+/// arm of the call would not be read as apart from it (`compatible`), so
+/// either every arm is inside one or none is.
+noinline fn caseCtxs(f: *Frame, facts: []const [2]u32, branches: []const Inst.Index) Error!?[]const u32 {
+    const m = f.m;
+    const out = try f.gpa.alloc(u32, branches.len);
+    var matched: std.ArrayList(u16) = .empty;
+    defer matched.deinit(f.gpa);
+    for (branches, out) |br, *o| {
+        const pat = m.datas[br.int()].lhs;
+        const ctor = m.patCtor(pat);
+        if (ctor == null and m.tags[pat] != .pat_var and m.tags[pat] != .pat_wild) return null;
+        var hits: usize = 0;
+        var hit: u32 = none;
+        for (facts) |x| {
+            const matches = if (x[1] == CMod.arm_any) true else if (ctor) |c| x[1] == c else std.mem.indexOfScalar(u16, matched.items, @intCast(x[1])) == null;
+            if (matches) {
+                hits += 1;
+                hit = x[0];
+            }
+        }
+        if (hits != 1 or f.ctxs.items[hit].parent != f.cur_ctx) return null;
+        o.* = hit;
+        if (ctor) |c| if (m.ctorPatWhole(pat)) try matched.append(f.gpa, c);
+    }
+    return out;
 }
 
 fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
@@ -10276,7 +10295,7 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     // made with one constructor is taken only on the runs of the call that
     // answer it, so it is inside that arm of the call where one arm does,
     // as a later call's arm is (`applyArms`).
-    const facts = f.ctor_facts.get(scrut);
+    const fctx = if (f.ctor_facts.get(scrut)) |fs| try f.caseCtxs(fs, branches) else null;
     for (branches, 0..) |br, k| {
         // A walk of one arm of the body (kernel §6 rule 7, *A callee's
         // arms*, `Check.Mod.publishArms`): the runs through that arm.
@@ -10287,7 +10306,7 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
             try f.restoreCells(c0);
         };
         const outer = f.cur_ctx;
-        if (facts) |fs| f.cur_ctx = f.factCtx(fs, bd.lhs);
+        if (fctx) |cs| f.cur_ctx = cs[k];
         _ = try f.enterArm(inst, @intCast(k));
         const saved = outer;
         try ctxs.append(f.gpa, f.cur_ctx);
@@ -10369,7 +10388,7 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             p.* = try m.placeOf(pv.toOptional());
             t.* = pv.toOptional();
         }
-        if (m.only_arm[0] != none) try m.arm_codes.append(m.gpa, mb.inst);
+        if (m.only_arm[0] != none or m.only_ans != CMod.arm_any) try m.arm_codes.append(m.gpa, mb.inst);
         m.code_contract[mb.inst] = try m.bottomContract(places, tys, try m.placeOf(fnt.?.result.toOptional()));
         try m.drafts.put(m.gpa, @intFromPtr(m.code_contract[mb.inst].?), {});
         m.code_caps[mb.inst] = &.{};
@@ -10422,7 +10441,7 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
                 return vals;
             } else c;
             if (if (old) |o| !CMod.eql(o, joined) else true) changed = true;
-            if (m.only_arm[0] != none and old == null) try m.arm_codes.append(m.gpa, mb.inst);
+            if ((m.only_arm[0] != none or m.only_ans != CMod.arm_any) and old == null) try m.arm_codes.append(m.gpa, mb.inst);
             m.code_contract[mb.inst] = joined;
             m.code_caps[mb.inst] = try m.arena.dupe(u32, caps[i]);
             // A draft while the rounds run: a fresh cell of it is named by its call alone (`freshAtom`).

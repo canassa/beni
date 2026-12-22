@@ -2,10 +2,11 @@
 -- the runs that answer `Ok`: after every `?`, in its answer (`apply`), in a
 -- binding after the last `?` (`apply2`), or in a callee whose `?` is the
 -- last and which writes only where it answers `Ok` (`apply3`). The
--- caller's `Err` arm writes the record again. A run that answers `Err`
--- left at a `?` and wrote nothing, so each write is accepted under v3 and
--- prints what the copying program prints (`ownership-v3-kernel.md` §6 rule
--- 7, *A callee's answers*). Its live twin is `AnswerArmsTryLive`.
+-- caller's `Err` arm, or its `_` arm (`step4`), writes the record again. A
+-- run that answers `Err` left at a `?` and wrote nothing, so each write is
+-- accepted under v3 and prints what the copying program prints
+-- (`ownership-v3-kernel.md` §6 rule 7, *A callee's answers*). Its live
+-- twin is `AnswerArmsTryLive`.
 import Node exposing (Program)
 
 
@@ -76,6 +77,16 @@ show : Bank → String
 show b = String.join b.log ","
 
 
+step4 : Bank, Int → Bank
+step4 bank k =
+    case apply bank k of
+        Ok next →
+            next
+
+        _ →
+            { bank | log = List.push bank.log "other" }
+
+
 main : Program
 main =
     Node.printLines
@@ -85,4 +96,6 @@ main =
         , show (step2 (fresh ⊤) (negate 3))
         , show (step3 (fresh ⊤) 4)
         , show (step3 (fresh ⊤) (negate 4))
+        , show (step4 (fresh ⊤) 5)
+        , show (step4 (fresh ⊤) (negate 5))
         ]

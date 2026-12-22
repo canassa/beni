@@ -1808,24 +1808,32 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      cuts, both only in the body's own frame and its tail: an arm of a `case` that cannot answer C
      is not walked, and where no arm can, the `case` answers nothing after its scrutinee; a `let`
      whose answer cannot answer C walks its bindings up to the last that holds a `?`, and not its
-     answer (`Frame.eval`'s `let`). A code binding (a local function or a lambda bound to a local)
-     after that `?` is still walked, with every binding after it: an earlier code can name it. The
+     answer (`Frame.letCut`). A code binding (a local function or a lambda bound to a local)
+     after that `?` is still walked, with every binding after it: an earlier code can name it. In
+     the walk of the failure, where that last `?` tests a call (`x = (f a)?`), the call is applied
+     by those of its arms that can answer the failure alone (`fail_only`, `Frame.triedCall`,
+     `applyArms`): a run that answers the failure and reaches that `?` leaves there, so the call
+     answered the failure. The
      arms are published only where the body can answer each constructor, some tail expression
      cannot answer one (`ansCase`), and one arm says less than the union (`Contract.eql`). Their
      `arm_ans` are the two constructors, which tell them apart; they match no parameter
      (`arm_param` is `arm_any`, and `arm_sel` is `arm_any`), so no fact of an argument selects
      them. The walks come before the walk of the body and leave the module as they found it, as the
-     arms' walks do (`armSave`, `arm_codes`).
+     arms' walks do (`armSave`; the codes they solved are forgotten, `arm_codes`).
    - **What a caller does with them** is what it does with the arms above (`applyArms`): the call
      is a `case` of its two arms, and its answer carries the constructor of each (`ctor_facts`).
-   - **A `case` of the caller on such an answer** (*the same day*; `Frame.caseOf`). The facts that a
-     call applied by its arms leaves on its answer are read by the frame's own `case` too, not only
-     by a later call: an arm whose pattern is a constructor's (not a record alias's), whatever its
-     arguments' patterns, is taken only on the runs that answer that constructor, so where one arm of
-     the call answers it (or answers no fact, `arm_any`) and that arm's context is in the `case`'s
-     context, the `case`'s arm is inside it. This holds of the arms above as of these: a value is
-     made with one constructor. An arm of another pattern (a variable, `_`) is in the `case`'s
-     context, as before.
+   - **A `case` of the caller on such an answer** (*the same day*; `Frame.caseOf`, `caseCtxs`). The
+     facts that a call applied by its arms leaves on its answer are read by the frame's own `case`
+     too, not only by a later call. An arm whose pattern is a constructor's (not a record alias's),
+     whatever its arguments' patterns, is taken only on the runs that answer that constructor; an
+     arm of a variable or `_` only on those that answer a constructor no arm before it matches whole
+     (a constructor's pattern whose arguments are each a variable or `_`). Where, for every arm,
+     exactly one arm of the call answers such a constructor (or answers no fact, `arm_any`) and its
+     context is the `case`'s, each arm of the `case` is inside that arm of the call; else none is,
+     as before. Never some: two arms of one `case` are apart only as arms of it (`compatible`), and
+     an arm left in the `case`'s context beside one inside an arm of the call would be read as on
+     one run with it. This holds of the arms above as of these: a value is made with one
+     constructor.
    - *The argument.* A run of the callee leaves its body at one return point, the end of the tail or
      a `?` (§5.3), and answers the constructor that point answers: a `?` answers the failure, a tail
      expression that is a constructor applied answers it. So a run that answers C went, at each

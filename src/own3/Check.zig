@@ -4731,6 +4731,16 @@ pub const Mod = struct {
         return @intCast(info.ordinal);
     }
 
+    /// Whether the constructor's pattern `pat` matches every value of its
+    /// constructor: each argument's pattern is a variable or `_`.
+    pub fn ctorPatWhole(m: *const Mod, pat: u32) bool {
+        for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[pat].rhs)), Inst.Index)) |a| switch (m.tags[a.int()]) {
+            .pat_var, .pat_wild => {},
+            else => return false,
+        };
+        return true;
+    }
+
     /// Whether the expression at `inst` holds a `?` that leaves the
     /// declaration itself (a `try` with no target; one of a local function
     /// names it). The scan is of an arm that its walk counted (kernel §8).

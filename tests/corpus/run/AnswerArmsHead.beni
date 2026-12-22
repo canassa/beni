@@ -3,7 +3,11 @@
 -- `Just`. The caller's `Nothing` arm reads the list. No run that answers
 -- `Nothing` wrote it, so the write is accepted under v3 and prints what
 -- the copying program prints (`ownership-v3-kernel.md` §6 rule 7, *A
--- callee's answers*). Its live twin is `AnswerArmsHeadLive`.
+-- callee's answers*). `zero`'s `case` on a callee's arms has a `_` arm
+-- that matches either constructor: neither arm is placed inside an arm of
+-- the call, so the two stay apart and its write is accepted, as before
+-- (*A `case` of the caller on such an answer*). Its live twin is
+-- `AnswerArmsHeadLive`.
 import Node exposing (Program)
 
 
@@ -31,5 +35,33 @@ drain h acc =
             drain rest (List.push acc x)
 
 
+type Pick
+    = Hit Int
+    | Miss
+
+
+pick : Pick → Maybe Int
+pick p =
+    case p of
+        Hit n →
+            Just n
+
+        Miss →
+            Nothing
+
+
+zero : List Int, Pick → List Int
+zero xs p =
+    case pick p of
+        Just 0 →
+            List.set xs 0 9
+
+        _ →
+            xs
+
+
 main : Program
-main = Node.printLines (List.map (drain { items = [ 3, 1, 2 ] } []) String.fromInt)
+main =
+    a = zero [ 1, 2 ] (Hit 0)
+    b = zero [ 1, 2 ] (Hit 5)
+    Node.printLines (List.map (drain { items = [ 3, 1, 2 ] } []) String.fromInt ++ List.map (a ++ b) String.fromInt)
