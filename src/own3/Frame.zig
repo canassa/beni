@@ -7960,7 +7960,7 @@ fn eval(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
         // *A callee's answers*), where the `let`'s answer cannot
         // (`letCut`, out of line: `eval`'s frame is on every level of a
         // deep expression).
-        if (tail and f.parent == null and m.only_ans != CMod.arm_any and m.ans_can.contains(inst) and !f.ansCan(data.rhs)) return f.letCut(bindings);
+        if (tail and f.parent == null and m.only_ans != CMod.arm_any and m.ansGet(inst) != null and !f.ansCan(data.rhs)) return f.letCut(bindings);
         for (bindings) |b| {
             try f.binding(b.int());
             if (!f.no_eager) try f.eagerAfterItem(b.int());
@@ -10211,7 +10211,7 @@ fn triedCall(f: *const Frame, b: u32) u32 {
 /// can answer it (`Check.Mod.ansMask`). True for any other expression.
 fn ansCan(f: *const Frame, inst: u32) bool {
     const m = f.m;
-    const mask = m.ans_can.get(inst) orelse return true;
+    const mask = m.ansGet(inst) orelse return true;
     return mask & (@as(u8, 1) << @intCast(m.only_ans)) != 0;
 }
 
@@ -10288,7 +10288,7 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     // callee's answers*, `Check.Mod.ansWalks`): in the body's tail, an arm
     // that cannot answer it is on none of them. Where no arm can, the runs
     // left at a `?` of the scrutinee: nothing after it ran.
-    const ans_prune = m.only_ans != CMod.arm_any and tail and f.parent == null and m.ans_can.contains(inst);
+    const ans_prune = m.only_ans != CMod.arm_any and tail and f.parent == null and m.ansGet(inst) != null;
     if (ans_prune and f.noArmAnswers(branches)) return v_none;
     // The scrutinee is the answer of a call applied by its arms, whose
     // constructors the arms tell (`ctor_facts`): an arm whose pattern is

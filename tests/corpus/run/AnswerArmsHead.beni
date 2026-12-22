@@ -64,4 +64,7 @@ main : Program
 main =
     a = zero [ 1, 2 ] (Hit 0)
     b = zero [ 1, 2 ] (Hit 5)
-    Node.printLines (List.map (drain { items = [ 3, 1, 2 ] } []) String.fromInt ++ List.map (a ++ b) String.fromInt)
+    Node.printLines
+        (List.map (drain { items = [ 3, 1, 2 ] } []) String.fromInt
+            ++ List.map (a ++ b) String.fromInt
+        )

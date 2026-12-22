@@ -649,11 +649,14 @@ pub const Mod = struct {
     /// answers*): its ordinal (`Frame.caseOf`, `Frame.eval`'s `let`);
     /// `arm_any` while no such walk runs.
     only_ans: u16 = Contract.arm_any,
-    /// Per instruction of the body's tail (the body, a `let`'s answer, an
-    /// arm of a `case` there): the constructors a run through it can answer,
-    /// bit `k` for ordinal `k` (`ansMask`). Filled for the walks of
+    /// Per instruction of the module, a column: for one of the body's tail
+    /// (the body, a `let`'s answer, an arm of a `case` there), the
+    /// constructors a run through it can answer, bit `k` for ordinal `k`,
+    /// with `ans_mark` (`ansMask`); 0 for any other. Filled for the walks of
     /// `only_ans` alone.
-    ans_can: std.AutoHashMapUnmanaged(u32, u8) = .empty,
+    ans_can: []u8 = &.{},
+    /// The instructions whose `ans_can` is set, to clear them.
+    ans_set: std.ArrayList(u32) = .empty,
     /// The next match of a list pattern whose parts are apart (`Frame.listParts`,
     /// kernel §4.4): one for each run of its binding in the module's walks.
     next_match: u32 = 0,
@@ -4856,6 +4859,20 @@ pub const Mod = struct {
     /// The failure's: `Err` and `Nothing` are each the second constructor
     /// of its type (language.md §6.6).
     const ans_fail: u8 = 0b10;
+    /// The bit of an instruction whose `ans_can` is set.
+    const ans_mark: u8 = 0x80;
+
+    /// The constructors a run through tail instruction `inst` can answer
+    /// (`ans_can`), or null for an instruction of no tail.
+    pub fn ansGet(m: *const Mod, inst: u32) ?u8 {
+        const x = m.ans_can[inst];
+        return if (x == 0) null else x & ans_all;
+    }
+
+    fn ansClear(m: *Mod) void {
+        for (m.ans_set.items) |x| m.ans_can[x] = 0;
+        m.ans_set.clearRetainingCapacity();
+    }
 
     /// Kernel §6 rule 7, *A callee's answers*: the constructors that a run
     /// through the tail expression `inst` of a body that answers a `Result`
@@ -4884,7 +4901,8 @@ pub const Mod = struct {
                 mask |= if (k >= 2) ans_all else @as(u8, 1) << @intCast(k);
             },
         }
-        try m.ans_can.put(m.gpa, inst, mask);
+        if (m.ans_can[inst] == 0) try m.ans_set.append(m.gpa, inst);
+        m.ans_can[inst] = mask | ans_mark;
         return mask;
     }
 
@@ -4904,10 +4922,9 @@ pub const Mod = struct {
         if (m.places.kind(at) != .ctor) return false;
         const wk = m.in.types.well_known;
         if (m.places.head(at) != wk.result.int() and m.places.head(at) != wk.maybe.int()) return false;
-        m.ans_can.clearRetainingCapacity();
+        m.ansClear();
         if (try m.ansMask(body) != ans_all) return false;
-        var it = m.ans_can.valueIterator();
-        while (it.next()) |x| if (x.* != ans_all) return true;
+        for (m.ans_set.items) |x| if (m.ans_can[x] & ans_all != ans_all) return true;
         return false;
     }
 
@@ -4923,7 +4940,7 @@ pub const Mod = struct {
         const saved = m.armSave(di);
         defer {
             m.only_ans = Contract.arm_any;
-            m.ans_can.clearRetainingCapacity();
+            m.ansClear();
             m.armRestore(di, saved);
             _ = m.walk_arena.reset(.retain_capacity);
             for (m.arm_codes.items) |x| {
@@ -5465,7 +5482,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     defer m.lines.deinit(gpa);
     defer m.refusals.deinit(gpa);
     defer m.arm_codes.deinit(gpa);
-    defer m.ans_can.deinit(gpa);
+    defer m.ans_set.deinit(gpa);
     defer m.spread_root.deinit(gpa);
     m.var_place = m.adapter.placeOfVar(.none) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -5551,6 +5568,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, sh
     m.incomplete = try gpa.alloc(bool, nd);
     defer gpa.free(m.incomplete);
     @memset(m.incomplete, false);
+    m.ans_can = try gpa.alloc(u8, bir.insts.len);
+    defer gpa.free(m.ans_can);
+    @memset(m.ans_can, 0);
     if (std.debug.runtime_safety) m.walked = try std.DynamicBitSetUnmanaged.initEmpty(gpa, bir.insts.len);
     defer if (std.debug.runtime_safety) m.walked.deinit(gpa);
     if (std.debug.runtime_safety) m.judged = try std.DynamicBitSetUnmanaged.initEmpty(gpa, bir.insts.len);
