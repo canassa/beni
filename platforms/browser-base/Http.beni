@@ -1070,7 +1070,9 @@ received response text =
 
 
 -- What `response.headers` iterates, each name lower-cased and a name seen
--- twice its values joined with ", ".
+-- twice its values joined with ", ", sorted by name: the Fetch standard
+-- iterates a `Headers` sorted, but not every host does, and the order of a
+-- `Dict` is the order it was built in.
 headersFrom : Js.Value → Dict String String
 headersFrom headers =
     all = Js.ref (Dict.empty ⊤)
@@ -1080,7 +1082,7 @@ headersFrom headers =
         value : String
         value = Js.to (Js.at pair 1)
         Js.write all (Dict.update (Js.read all) name λold → Just (joined old value))
-    Js.read all
+    Dict.sortBy (Js.read all) λname _ → name
 
 
 joined : Maybe String, String → String
