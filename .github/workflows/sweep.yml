@@ -37,7 +37,7 @@ on:
         type: string
         required: true
       script:
-        description: The script to run in each shard, a path in the dispatched ref (.mjs and .js run with node, anything else with bash)
+        description: The script to run in each shard, a path in the dispatched ref (.mjs and .js run with node, anything else with bash -eo pipefail)
         type: string
         required: true
       shards:
@@ -56,7 +56,9 @@ on:
 permissions:
   contents: read
 
-# One sweep at a time on a ref; a second dispatch waits for the first.
+# One sweep at a time on a ref: a second dispatch waits for the first, and
+# a third one replaces the waiting second one (GitHub keeps one pending
+# run per group).
 concurrency:
   group: sweep-${{ github.ref }}
   cancel-in-progress: false
@@ -68,6 +70,7 @@ jobs:
     timeout-minutes: 60
     outputs:
       shards: ${{ steps.inputs.outputs.shards }}
+      count: ${{ steps.inputs.outputs.count }}
     steps:
       - name: check the inputs
         id: inputs
@@ -78,7 +81,8 @@ jobs:
         run: |
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit is not a full SHA: $COMMIT"; exit 1; }
           [[ "$SCRIPT" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && ! "$SCRIPT" =~ (^|/)\.\.(/|$) ]] || { echo "::error::script is not a plain relative path: $SCRIPT"; exit 1; }
-          [[ "$SHARDS" =~ ^[0-9]+$ ]] && [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 20 ] || { echo "::error::shards is not 1 to 20: $SHARDS"; exit 1; }
+          [[ "$SHARDS" =~ ^[1-9][0-9]*$ ]] && [ "$SHARDS" -le 20 ] || { echo "::error::shards is not 1 to 20: $SHARDS"; exit 1; }
+          echo "count=$SHARDS" >> "$GITHUB_OUTPUT"
           echo "shards=$(seq 0 $((SHARDS - 1)) | jq -sc .)" >> "$GITHUB_OUTPUT"
 
       # The dispatched ref, for its .github/actions/nix: `commit` may be
@@ -103,7 +107,9 @@ jobs:
         working-directory: src
         run: |
           start=$(date +%s)
-          nix develop --command zig build beni-fmt-check -Dcpu=baseline
+          # The step also runs `beni fmt --check` over the commit; a sweep of a
+          # commit with an unformatted file still needs its beni.
+          nix develop --command zig build beni-fmt-check -Dcpu=baseline || test -x zig-out/safe/bin/beni
           echo "ReleaseSafe beni built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p ../bin/safe
           cp zig-out/safe/bin/beni ../bin/safe/beni
@@ -167,7 +173,7 @@ jobs:
         id: run
         env:
           SHARD: ${{ matrix.shard }}
-          SHARDS: ${{ inputs.shards }}
+          SHARDS: ${{ needs.build.outputs.count }}
           SCRIPT: ${{ inputs.script }}
           ARGS: ${{ inputs.args }}
         run: |
@@ -182,10 +188,10 @@ jobs:
           set -f
           read -r -a argv <<< "$ARGS"
           set +f
-          case "$SCRIPT" in *.mjs | *.js) runner=node ;; *) runner=bash ;; esac
+          case "$SCRIPT" in *.mjs | *.js) runner=(node) ;; *) runner=(bash -eo pipefail) ;; esac
           start=$(date +%s)
           set +e
-          (cd ref && timeout 330m nix develop "$BENI_SRC" --command "$runner" "$SCRIPT" "${argv[@]}")
+          (cd ref && timeout -k 2m 320m nix develop "$BENI_SRC" --command "${runner[@]}" "$SCRIPT" "${argv[@]}")
           code=$?
           set -e
           printf 'shard=%s shards=%s exit=%s seconds=%s\n' "$SHARD" "$SHARDS" "$code" "$(( $(date +%s) - start ))" | tee "$RUNNER_TEMP/up/meta.txt"
@@ -239,7 +245,7 @@ jobs:
       # merged artifact holds what the other shards wrote.
       - name: every shard is there and passed
         env:
-          SHARDS: ${{ inputs.shards }}
+          SHARDS: ${{ needs.build.outputs.count }}
         run: |
           bad=0
           for k in $(seq 0 $((SHARDS - 1))); do

@@ -42,7 +42,7 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
 
 2. **The script.** It runs one time in each shard, inside `nix develop` of the commit's `flake.nix`, with the
    dispatched ref's root as its working directory. A `.mjs` or `.js` script runs with `node`, any other with
-   `bash`. It gets these variables:
+   `bash -eo pipefail`, so a command that fails fails the shard. It gets these variables:
 
    | Variable | Value |
    |---|---|
@@ -53,9 +53,10 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
    | `OUT` | an empty directory; everything in it is uploaded |
    | `RUNNER_TEMP` | a scratch directory on the runner's disk |
 
-   For example, a generator and this folder's runner:
+   For example, a generator and this folder's runner (start a bash script with `set -euo pipefail`):
 
    ```sh
+   set -euo pipefail
    node sweep/gen.mjs "$RUNNER_TEMP/progs" > /dev/null
    node "$BENI_SRC/bench/ownership-sweeps/run.mjs" --beni="$BENI_SAFE" --checker=v3 \
      --jobs="$(nproc)" --tmp="$RUNNER_TEMP/tmp" --shard="$SHARD/$SHARDS" "$RUNNER_TEMP/progs"
@@ -65,7 +66,9 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
    A `run.mjs` older than `--shard` cuts the LIST itself by the same rule:
    `awk -v k="$SHARD" -v n="$SHARDS" '(NR - 1) % n == k'`. The script stops after 330 minutes.
 
-3. **Dispatch** it. `commit` is a full SHA. `args` is split at spaces and given to the script.
+3. **Dispatch** it. `commit` is a full SHA of a pushed commit (the job fetches it from GitHub). `args` is split
+   at spaces and given to the script. A second dispatch on one branch waits for the first; a third one replaces
+   the waiting second one.
 
    ```sh
    gh workflow run sweep.yml --ref sweep/<lane> -f commit=$(git rev-parse <commit>) \
@@ -89,7 +92,8 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
 
 6. **Delete the branch** when the run is done: `git push origin --delete sweep/<lane>`. Never force-push.
 
-Do not time anything on these runners: their speed varies from job to job. They are for verdicts.
+Do not time anything on these runners: their speed varies from job to job (4 times in the proof run of #3060).
+They are for verdicts. Judge a `TIMEOUT` again on a local machine.
 
 ## Verdicts
 
@@ -103,6 +107,7 @@ Do not time anything on these runners: their speed varies from job to job. They 
 | `CRASH` | the compiler fails |
 | `PLAINFAIL` | the generated program does not build: a fault of the generator, not of the checker |
 | `BOTHFAIL` | both runs fail |
+| `TIMEOUT` | a build or a run reached its time limit (what follows says which); judge it again on a quiet machine |
 
 The last part of a program's name is its twin kind:
 

@@ -8,7 +8,7 @@
 // build: no list is edited in place. The second build has `--ownership=<checker> --ownership-everywhere
 // --sanitize-lists`. Each program gets one verdict: SAME (accepted, same output), REFUSED (with its
 // first code and position), LIMIT, TRAP (the checked build throws: a stale read), DIFF (another output),
-// CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL. The results
+// CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL, TIMEOUT (a build or a run reached its time limit). The results
 // go to <outdir>.<checker>.txt, one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
 // results of two compilers apart). A rerun skips the programs that have a line.
 // Last, a tally by verdict and by the program's last name part (`live`, `kept`, `dead`, …): a dead
@@ -46,8 +46,9 @@ function run(cmd, args, cwd, timeoutMs) {
     let out = '';
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { out += d; });
-    const t = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
-    p.on('close', (code, signal) => { clearTimeout(t); resolve({ code: signal ? -1 : code, out }); });
+    let timedOut = false;
+    const t = setTimeout(() => { timedOut = true; p.kill('SIGKILL'); }, timeoutMs);
+    p.on('close', (code, signal) => { clearTimeout(t); resolve({ code: signal ? -1 : code, out, timedOut }); });
   });
 }
 
@@ -63,13 +64,18 @@ async function judge(prog) {
       : run('node', [path.join(tmp, dir, '_main.mjs')], prog, 20_000);
     const build = (extra, out, ms) =>
       run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${platform}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);
+    // A build or a run that its time limit stopped is TIMEOUT, never CRASH or TRAP: a slow machine (a hosted
+    // runner, `.github/workflows/sweep.yml`) must not give a false fault.
     const plain = await build([], 'p', 60_000);
+    if (plain.timedOut) return 'TIMEOUT plain-build';
     if (plain.code !== 0) {
       return plain.code === 1 && !plain.out.includes('panic:') ? `PLAINFAIL` : `CRASH plain ${plain.code}`;
     }
     const plainRun = await exec('p');
+    if (plainRun.timedOut) return 'TIMEOUT plain';
     const flags = [`--ownership=${opt.checker}`, '--ownership-everywhere', '--sanitize-lists'];
     const checked = await build(flags, 's', 120_000);
+    if (checked.timedOut) return 'TIMEOUT build';
     if (checked.code !== 0) {
       if (checked.code !== 1 || checked.out.includes('panic:')) return `CRASH ${checked.code}`;
       if (checked.out.includes('ownership_summary_size')) return 'LIMIT';
@@ -78,6 +84,7 @@ async function judge(prog) {
       return `REFUSED ${code} ${where}`.trim();
     }
     const checkedRun = await exec('s');
+    if (checkedRun.timedOut) return 'TIMEOUT';
     if (checkedRun.code !== 0 && plainRun.code !== 0) return 'BOTHFAIL';
     if (checkedRun.code !== 0) return `TRAP ${checkedRun.out.split('\n').find((l) => /stale|sanit|Error/.test(l))?.slice(0, 100) ?? ''}`.trim();
     return checkedRun.out === plainRun.out ? 'SAME' : 'DIFF';
