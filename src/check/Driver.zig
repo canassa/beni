@@ -71,9 +71,9 @@ dispatch: []Dispatch,
 type_keys: []TypeKeys.Artifact,
 plans: []SchemaPlan,
 hoists: []@import("../own/Hoists.zig").Table,
-/// v2's lowering channel per module (`own2/Hoists.zig`), written by the
-/// worker that checked it; empty unless `--ownership=v2`.
-channels: []@import("../own2/Hoists.zig").Table = &.{},
+/// v3's lowering channel per module (`own3/Hoists.zig`), written by the
+/// worker that checked it; empty unless `--ownership=v3`.
+channels: []@import("../own3/Hoists.zig").Table = &.{},
 /// v3's reads read first per module (`own3/Reads.zig`), written by the
 /// worker that checked it; empty unless `--ownership=v3`.
 hoist_reads: [][]const @import("../own3/Reads.zig").Read = &.{},
@@ -454,7 +454,6 @@ fn check(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid: u32
         // independent verdict. Taint was settled by checkInner, before this.
         if (!hit and !d.tainted[m.int()]) {
             if (d.options.ownership) |ctx| try @import("../own/Enforce.zig").checkModule(ctx, d, m, tid);
-            if (d.options.ownership2) |ctx| try @import("../own2/Enforce.zig").checkModule(ctx, d, m, tid);
             if (d.options.ownership3) |ctx| try @import("../own3/Enforce.zig").checkModule(ctx, d, m, tid);
         }
         try d.verifyReads(m, recorder);

@@ -28,7 +28,7 @@
 // A `trap` or a `differs` is an accepted program that the copying program
 // does not agree with: a hole of the checker (or of the sanitiser's harness).
 //
-//     TMPDIR=<a directory on disk> node bench/ownership-step0-generator.mjs [--beni=zig-out/bin/beni] [--count=500] [--seed=1] [--jobs=4] [--checkers=v1,v2,v3] [--family=first|higher] [--bias=0.85] [--keep=<dir>] [--print=<n>]
+//     TMPDIR=<a directory on disk> node bench/ownership-step0-generator.mjs [--beni=zig-out/bin/beni] [--count=500] [--seed=1] [--jobs=4] [--checkers=v1,v3] [--family=first|higher] [--bias=0.85] [--keep=<dir>] [--print=<n>]
 
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -47,7 +47,7 @@ const beni = resolve(repo, args.beni ?? "zig-out/bin/beni");
 const total = Number(args.count ?? 500);
 const seed0 = Number(args.seed ?? 1);
 const jobs = Number(args.jobs ?? 4);
-const checkers = String(args.checkers ?? "v1,v2,v3").split(",");
+const checkers = String(args.checkers ?? "v1,v3").split(",");
 // How often a binding takes the newest value of a type (a lower number makes more stale reads).
 const bias = Number(args.bias ?? 0.85);
 const higher = (args.family ?? "first") === "higher";
@@ -332,7 +332,7 @@ function run(cmd, argv, timeoutMs = 60000) {
   });
 }
 
-const flagsOf = { v1: ["--ownership-everywhere", "--sanitize-lists"], v2: ["--ownership=v2", "--ownership-everywhere", "--sanitize-lists"], v3: ["--ownership=v3", "--ownership-everywhere", "--sanitize-lists"] };
+const flagsOf = { v1: ["--ownership-everywhere", "--sanitize-lists"], v3: ["--ownership=v3", "--ownership-everywhere", "--sanitize-lists"] };
 
 async function one(i) {
   const seed = seed0 + i;

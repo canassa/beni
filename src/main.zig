@@ -201,7 +201,6 @@ fn sessionOptions(common: Cli.Common) Session.Options {
         .roundtrip_frontend = common.roundtrip_frontend,
         .ownership_everywhere = common.ownership_everywhere,
         .ownership_records_lost = common.ownership_records_lost,
-        .ownership_v2 = common.ownership == .v2,
         .ownership_v3 = common.ownership == .v3,
         .ownership_chosen = common.ownership != null,
     };
@@ -270,9 +269,6 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     // nothing once its store is gone (checker.md §5).
     // `--msg-types` reads the checker's scheme of each program's `update`.
     options.keep_type_stores = dump.stage == .types or dump.stage == .ownership or dump.msg_types;
-    // `--stage=ownership --ownership=v2`: the check's run of the checker v2
-    // keeps what the dump prints, so v2 runs once (#1193).
-    if (dump.stage == .ownership and dump.common.ownership == .v2) options.ownership_v2_dump = .{ .summaries = !dump.ownership_totals, .below = dump.ownership_below, .short_candidates = dump.ownership_short_candidates };
     if (dump.stage == .ownership and dump.common.ownership == .v3) options.ownership_v3_dump = .{ .summaries = !dump.ownership_totals };
     // A summary is read off solved types, which only a module this run
     // checks keeps (§16.9). A module the report prints is checked here;
@@ -691,7 +687,7 @@ fn dumpWrites(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, std
 /// it (ownership-checker.md §9.1). An embedded core or platform module is
 /// included when the path names its directory, and never under `.`.
 fn dumpOwnership(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, stderr: *Io.Writer, dump: Cli.Dump) u8 {
-    if ((dump.common.ownership orelse .v1) != .v1) return dumpOwnershipV2(gpa, session, stdout, stderr, dump);
+    if (dump.common.ownership == .v3) return dumpOwnershipV3(gpa, session, stdout, stderr, dump);
     const Ownership = beni.own.Ownership;
     var buffer: [SourceStore.max_path_bytes]u8 = undefined;
     const target = storePath(&buffer, dump.file);
@@ -783,12 +779,6 @@ fn dumpOwnership(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, 
         return fail(stderr, "beni: out of memory", .{});
     session.profile.end(0, token, .ownership, beni.Profile.Event.no_file, 0);
     beni.dump.ownership.write(stdout, reports, names, .{ .totals_only = dump.ownership_totals }) catch return 2;
-    // `--ownership-both`: v2's report on the same check (§7.2).
-    if (dump.ownership_both) {
-        stdout.writeAll("== ownership v2\n") catch return 2;
-        const code = dumpOwnershipV2(gpa, session, stdout, stderr, dump);
-        if (code != 0) return code;
-    }
     if (dump.common.self_profile) |path| session.writeProfile(path) catch {};
     return 0;
 }
@@ -821,9 +811,9 @@ fn moduleOf(session: *const Session, file: SourceStore.Index) ?beni.resolve.Grap
     return null;
 }
 
-/// `dump --stage=ownership --ownership=v2` (`ownership-v2.md` §8, S3a): the
-/// same targets as v1's report, the checker v2's lines.
-fn dumpOwnershipV2(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, stderr: *Io.Writer, dump: Cli.Dump) u8 {
+/// `dump --stage=ownership --ownership=v3`: the same targets as v1's report,
+/// the checker v3's lines, from the reports the session's check kept.
+fn dumpOwnershipV3(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, stderr: *Io.Writer, dump: Cli.Dump) u8 {
     var buffer: [SourceStore.max_path_bytes]u8 = undefined;
     const target = storePath(&buffer, dump.file);
     var targets: std.ArrayList(u32) = .empty;
@@ -838,11 +828,7 @@ fn dumpOwnershipV2(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer
     if (targets.items.len == 0) return fail(stderr, "beni: dump needs at least one module", .{});
     const Run = struct {
         fn go(g: std.mem.Allocator, s: *Session, ts: []const u32, w: *Io.Writer, totals: bool) bool {
-            if (s.options.ownership_v3) {
-                beni.own3.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
-                return true;
-            }
-            beni.own2.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
+            beni.own3.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
             return true;
         }
     };

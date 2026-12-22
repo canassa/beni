@@ -77,8 +77,8 @@ const SchemaGraph = @import("SchemaGraph.zig");
 const SchemaPlan = @import("../check/SchemaPlan.zig");
 const Hoists = @import("../own/Hoists.zig");
 const V3Reads = @import("../own3/Reads.zig");
-const Channel = @import("../own2/Hoists.zig");
-const Prepass = @import("../own2/Prepass.zig");
+const Channel = @import("../own3/Hoists.zig");
+const Prepass = @import("../own3/Prepass.zig");
 const beni_markup = @import("beni_markup");
 
 const Inst = Bir.Inst;
@@ -284,7 +284,7 @@ pub const Input = struct {
     /// The checked or installed module-local ownership facts (§31.10).
     ownership: Hoists.Table = .empty,
     /// Under `--ownership=v2` in a build that enforces, the module's v2
-    /// lowering channel (`own2/Hoists.zig`, `ownership-v2.md` §3.7): the
+    /// lowering channel (`own3/Hoists.zig`, `ownership-v2.md` §3.7): the
     /// list writes v2 accepted, which `sanitize_lists` wraps one by one.
     /// Null: v1's `ownership.clean` says it, for every write of the module.
     list_writes: ?*const Channel.Table = null,

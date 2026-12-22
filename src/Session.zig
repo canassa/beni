@@ -85,8 +85,6 @@ const platform_chain = @import("platform.zig");
 const Manifest = @import("js/Manifest.zig");
 const artifact_bytes = @import("frontend/artifact_bytes.zig");
 const Enforce = @import("own/Enforce.zig");
-const Enforce2 = @import("own2/Enforce.zig");
-const Own2Report = @import("own2/Report.zig");
 const Enforce3 = @import("own3/Enforce.zig");
 const stamped = @import("stamped.zig");
 const EntryPlan = @import("entry/Plan.zig");
@@ -213,10 +211,6 @@ ownership_v3_platform: bool = false,
 ownership_blocks: []?[]u8 = &.{},
 /// Runtime-safety comparison of the worker reports with the serial dump.
 ownership_sites: []?[]const [6]u64 = &.{},
-/// Under `dump --stage=ownership --ownership=v2` (`Options.ownership_v2_dump`):
-/// each module's report from the check's own run of the checker v2, which the
-/// dump prints, so v2 runs once (#1193).
-ownership2_reports: []?*Own2Report.Kept = &.{},
 /// Under `--ownership=v3` (the step 0 prototype, research report 111): each
 /// module's contracts for its importers, and its report for the dump.
 ownership3: ?*Enforce3.State = null,
@@ -230,9 +224,6 @@ pub fn freeOwnershipBlocks(session: *Session) void {
     for (session.ownership_sites) |slot| if (slot) |sites| session.gpa.free(sites);
     session.gpa.free(session.ownership_sites);
     session.ownership_sites = &.{};
-    for (session.ownership2_reports) |slot| if (slot) |k| k.deinit(session.gpa);
-    session.gpa.free(session.ownership2_reports);
-    session.ownership2_reports = &.{};
     if (session.ownership3) |s| s.deinit(session.gpa);
     session.ownership3 = null;
 }
@@ -415,15 +406,6 @@ pub const Options = struct {
     /// `--ownership-records-lost` (`Cli.Common`, `ownership-checker.md`
     /// §31.4 item 6): every record condition fails. Hidden and test-only.
     ownership_records_lost: bool = false,
-    /// `--ownership=v2` (`Cli.Common.ownership`, `ownership-v2.md` §8): the
-    /// checker v2 runs in place of v1. Hidden and test-only.
-    ownership_v2: bool = false,
-    /// `dump --stage=ownership --ownership=v2`: the check's run of the
-    /// checker v2 formats what the dump prints and keeps each module's report
-    /// (`ownership2_reports`), so the dump does not run it again (#1193).
-    /// `summaries` false for `--ownership-totals`; `short_candidates` for
-    /// the hidden `--ownership-short-candidates` (`Groups.Input`).
-    ownership_v2_dump: ?struct { summaries: bool, below: bool = false, short_candidates: bool = false } = null,
     /// `--ownership=v3` (`Cli.Common.ownership`): the step 0 prototype of
     /// research report 110 runs in place of v1 (`src/own3/`). Hidden and
     /// test-only. `ownership_v3_dump`: the check keeps each module's report
@@ -643,13 +625,9 @@ pub fn init(gpa: Allocator, io: Io, asked: Options) Allocator.Error!Session {
     };
     errdefer session.interner.deinit(gpa);
     session.build_id_bytes = keyBuildId(options);
-    // The checker v2 writes no cache section yet (ownership-v2.md §8, S6):
-    // a run under `--ownership=v2` reads and writes no cache, so it never
-    // installs an entry v1 checked.
-    if (options.ownership_v2) session.options.cache = null;
     // A platform that names the checker v3 (`"ownership": "v3"`): its
     // programs are judged by it, as under `--ownership=v3`.
-    if (!options.ownership_chosen and !options.ownership_v2) if (options.chain) |c| if (c.ownershipV3()) {
+    if (!options.ownership_chosen) if (options.chain) |c| if (c.ownershipV3()) {
         session.options.ownership_v3 = true;
         session.ownership_v3_platform = true;
     };
@@ -2693,19 +2671,11 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
     session.freeOwnershipBlocks();
     session.ownership_blocks = try session.gpa.alloc(?[]u8, session.graph.count());
     @memset(session.ownership_blocks, null);
-    if (session.options.ownership_v2 and session.options.ownership_v2_dump != null) {
-        session.ownership2_reports = try session.gpa.alloc(?*Own2Report.Kept, session.graph.count());
-        @memset(session.ownership2_reports, null);
-    }
     if (std.debug.runtime_safety and session.options.keep_type_stores and session.options.pack_out == null) {
         session.ownership_sites = try session.gpa.alloc(?[]const [6]u64, session.graph.count());
         @memset(session.ownership_sites, null);
     }
     const ownership: Enforce.Context = .{ .session = session, .ins = &ins };
-    // The checker v2's inputs, under `--ownership=v2` (`ownership-v2.md` §8).
-    var ins2: Enforce2.Inputs = if (session.options.ownership_v2) try Enforce2.inputs(session.gpa, session) else .{ .birs = &.{}, .names = &.{}, .ranks = &.{}, .rank_names = &.{} };
-    defer if (session.options.ownership_v2) ins2.deinit(session.gpa);
-    const ownership2: Enforce2.Context = .{ .session = session, .ins = &ins2 };
     // The step 0 prototype's inputs, under `--ownership=v3`.
     var ins3: Enforce3.Inputs = if (session.options.ownership_v3) try Enforce3.inputs(session.gpa, session) else .{ .birs = &.{}, .names = &.{}, .ranks = &.{}, .rank_names = &.{} };
     defer if (session.options.ownership_v3) ins3.deinit(session.gpa);
@@ -2717,7 +2687,6 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
         cached: []?CacheEntry.Loaded,
         cutoff: *Check.Cutoff,
         ownership: *const Enforce.Context,
-        ownership2: *const Enforce2.Context,
         ownership3: ?*const Enforce3.Context,
         entry_constructors: []const []const u8,
         entry_kinds: []const @import("js/Manifest.zig").EntryKind,
@@ -2734,8 +2703,7 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
                 r.session.resolution.provenance,
                 &r.session.interner,
                 .{
-                    .ownership = if (r.session.options.ownership_v2 or r.session.options.ownership_v3) null else r.ownership,
-                    .ownership2 = if (r.session.options.ownership_v2) r.ownership2 else null,
+                    .ownership = if (r.session.options.ownership_v3) null else r.ownership,
                     .ownership3 = r.ownership3,
                     .profile = &r.session.profile,
                     .entry_constructors = r.entry_constructors,
@@ -2768,7 +2736,7 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
             try kinds.append(session.gpa, kind);
         }
     };
-    var runner: Runner = .{ .session = session, .entry_kinds = kinds.items, .entry_constructors = entry_constructors, .quiet = quiet, .cached = cached, .cutoff = cutoff, .ownership = &ownership, .ownership2 = &ownership2, .ownership3 = if (ownership3) |*c| c else null };
+    var runner: Runner = .{ .session = session, .entry_kinds = kinds.items, .entry_constructors = entry_constructors, .quiet = quiet, .cached = cached, .cutoff = cutoff, .ownership = &ownership, .ownership3 = if (ownership3) |*c| c else null };
     // A build with no threads checks here: its main stack is sized for it
     // (fast-compiler.md §10, *A build with no threads*).
     if (builtin.single_threaded) {
