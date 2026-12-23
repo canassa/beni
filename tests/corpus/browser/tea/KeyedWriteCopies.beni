@@ -5,7 +5,8 @@
 -- the copy each old version here would read the writes made after it. A
 -- call, a method call, a local alias, a walked writer (`Dict.update`,
 -- `Dict.sortBy`, `Set`'s), a writer handed on as a value, and one handed
--- as `where` evidence (`bump`).
+-- as `where` evidence (`bump`), and one with evidence of its own handed as
+-- `where` evidence (`ordered`: `Dict.sortBy`).
 import Dict exposing (Dict)
 import Set exposing (Set)
 import Tea
@@ -22,6 +23,11 @@ shown d = String.join (List.map (Dict.toList d) λ( k, v ) → k ++ "=" ++ Strin
 bump : c, Int → c
     where c.insert : c, Int, Int → c
 bump d k = d.insert k 1
+
+
+ordered : c, (Int, Int → Int) → c
+    where c.sortBy : c, (Int, Int → Int) → c
+ordered d f = d.sortBy f
 
 
 numbered : Dict Int Int → String
@@ -56,6 +62,8 @@ main =
                 u = Set.remove t 1
                 k0 = Dict.fromList [ ( 1, 0 ) ]
                 k1 = bump k0 2
+                o0 = Dict.fromList [ ( 1, 2 ), ( 2, 1 ) ]
+                o1 = ordered o0 λ_ v → v
                 [ shown a
                 , shown b
                 , shown c
@@ -71,6 +79,8 @@ main =
                 , members u
                 , numbered k0
                 , numbered k1
+                , numbered o0
+                , numbered o1
                 ]
         , update = λ_ model → model
         , view = λmodel → <ol><For each={model} keyed={False}>{λline → <li>{line}</li>}</For></ol>

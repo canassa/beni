@@ -8813,10 +8813,13 @@ pub const Lowerer = struct {
                     .ext => |u| KeyedWriter.ofExt(l.keyedCx(), u.module, @backingInt(u.value)),
                     else => null,
                 };
-                const run = if (writer) |w| try l.keyedWrap(w, value, p) else value;
-                if (args.len == 0) return run;
-                const arity = l.termArity(t) + @intFromBool(l.takesDepth(t));
-                return l.etaExpand(run, try l.termValues(args, kind, p), arity, p);
+                // The copy wraps the written arguments alone, after the evidence
+                // of a writer that has its own (`Dict.sortBy`) is applied.
+                const run = if (args.len == 0) value else blk: {
+                    const arity = l.termArity(t) + @intFromBool(l.takesDepth(t));
+                    break :blk try l.etaExpand(value, try l.termValues(args, kind, p), arity, p);
+                };
+                return if (writer) |w| try l.keyedWrap(w, run, p) else run;
             },
             .param => return l.termName(t, p),
             .field => {
