@@ -1,4 +1,4 @@
--- Default chainless checking accepts this; explicit ownership must reject the sharing.
+-- A chainless check enforces ownership (`backend.md` §4, amended 2026-12-23): the sharing is refused.
 pub bad : List Int → List Int × List Int
 bad values =
     changed = List.push values 1
