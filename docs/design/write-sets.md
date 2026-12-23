@@ -2677,3 +2677,34 @@ whose commands were read before is read the same, and its write sets are the sam
 such a helper, each mapped, checked against `browser-tea`'s transcript of the same source).
 Conduit's `init` is read: what still stops Conduit on `browser-inline` is `plans/966-port.md`'s
 B6 note of slice A11.
+
+### *Amended 2026-12-23 (#3104):* `Set`'s writers have rows
+
+The amendment of 2026-10-25 (*positions in a `Dict`*) said that `Set`, a wrapper over `Dict t ⊤`,
+gets the `Dict` rows through its wrapper, and its *As built* note kept `Set` `Fresh`, since no
+consumer read it. The ownership checker now judges `Set`'s writes as `Dict`'s, and a write it
+accepts is to be made in place (`backend.md` §4, *Ordered dictionaries*; today `core/Dict.js`
+copies, and only the hidden in-place oracle, `--lists-in-place`, edits the base): the new set can
+then be the old object, so only the write set can say that a hole over it is stale (CLAUDE.md
+rule 8). A `Fresh` set at the field was still a `value` write of it, sound but coarse; the rows
+give the field its tag and its keys, as a `Dict` field has. The five writers now have
+rows (`src/writes/Core.zig`, `set_*`; `Writes.zig`, `applySetRow`). Each is the `Dict` row of the
+call that `core/Set.beni`'s body makes, through the wrapper:
+
+| call | abstract result |
+|---|---|
+| `Set.insert s κ` | `Con(Set, [Dict.insert d κ ⊤])`: `Dkt(p.Set#0, at κ ins)` |
+| `Set.remove s κ` | `Con(Set, [Dict.remove d κ])`: `Dkt(p.Set#0, at κ del)` |
+| `Set.swap s κ₁ κ₂` | `Con(Set, [Dict.swap d κ₁ κ₂])`: `Dkt(p.Set#0, swap κ₁ κ₂)` |
+| `Set.insertAt s i κ` | `Con(Set, [Dict.insertAt d i κ ⊤])`: `Dkt(p.Set#0, replaced)` |
+| `Set.sortBy s f` | `Con(Set, [Dict.sortBy d λk _ → f k])`: `Dkt(p.Set#0, permute)`, reading what `f` reads |
+
+`d` is the set's storage: `Same(p.Set#0)` for a set at `p` (§2.6, the single-constructor rule),
+or the storage of a `Con(Set, …)` that an earlier write in the same arm made, so a sequence of
+writes sequences as a `Dict`'s does. A set that is `Fresh` gives `Fresh`, as before. A write of a
+model set is therefore `node p; node p.Set#0 ⟨tag⟩`, and a hole that reads the set (`Set.size`,
+`member`, `toList`) reads `p`, which that write reaches (§2.5). The value written at a key is
+`⊤`, so `at κ` adds `value p.Set#0{κ}` over a constant. The other `Set` functions stay `Fresh`
+(`union`, `filter`, `map`, `partition`, the folds, `copy`). Pinned: `writes/SetEdits` (every
+row's dump), `browser/inline/SetHoleRefreshes` (a hole over a model set after each writer, also
+in place).

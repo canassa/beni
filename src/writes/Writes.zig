@@ -1000,6 +1000,9 @@ ctor_just: u32 = none,
 ctor_nothing: u32 = none,
 ctor_true: u32 = none,
 ctor_false: u32 = none,
+/// `core/Set`'s one constructor, `Set (Dict t ⊤)`, which the `Set` rows see
+/// through.
+ctor_set: u32 = none,
 
 /// The program being analysed: its model type, for §3.4's full-record row.
 model_type: ?TyRef = null,
@@ -1062,6 +1065,7 @@ pub fn init(in: Input) Allocator.Error!*Writes {
     a.ctor_nothing = a.findCtor("Maybe", "Nothing");
     a.ctor_true = a.findCtor("Basics", "True");
     a.ctor_false = a.findCtor("Basics", "False");
+    a.ctor_set = a.findCtor("Set", "Set");
     return a;
 }
 
@@ -4690,6 +4694,40 @@ fn applyDictRow(a: *Writes, row: Core.Row, m: u32, site: Inst.Index, args: []con
     }
 }
 
+/// A `Set` writer: its `Dict` row through the wrapper (write-sets.md, amended
+/// 2026-12-23). The storage is the set's `Set#0` — `Same(p.Set#0)` of a set
+/// at `p`, or the storage an edit before this one in the arm made — and the
+/// answer is `Set` of the `Dict` row's answer, so a write of a model set is
+/// `node p; node p.Set#0 ⟨tag⟩`, as a `Dict`'s is with one step more (§2.6).
+/// The argument positions of the call site are the `Dict` call's: the value
+/// is the key, at 1 (and the second key of `swap` at 2).
+fn applySetRow(a: *Writes, row: Core.Row, m: u32, site: Inst.Index, args: []const u32, g: u32) Error!u32 {
+    if (a.ctor_set == none or args.len == 0) return a.freshCall(args);
+    const want: usize = switch (row) {
+        .set_insert, .set_remove, .set_sort_by => 2,
+        .set_swap, .set_insert_at => 3,
+        else => unreachable,
+    };
+    if (args.len != want) return a.freshCall(args);
+    const inner = try a.proj(args[0], .ctor, a.ctor_set, 0);
+    const b = a.dictBase(inner) orelse return a.freshCall(args);
+    const unit = try a.mkLit(lit_unit, 0, 0);
+    const r = switch (row) {
+        .set_insert => try a.applyDictRow(.dict_insert, m, site, &.{ inner, args[1], unit }, g),
+        .set_remove => try a.applyDictRow(.dict_remove, m, site, &.{ inner, args[1] }, g),
+        .set_swap => try a.applyDictRow(.dict_swap, m, site, &.{ inner, args[1], args[2] }, g),
+        .set_insert_at => try a.applyDictRow(.dict_insert_at, m, site, &.{ inner, args[1], args[2], unit }, g),
+        .set_sort_by => blk: {
+            // `Dict.sortBy`'s row with the callback `λkey _ → f key`: what
+            // decides the order is read; the key is no read of the model.
+            const read = if (a.termTag(args[1]) == .fun) try a.apply(args[1], &.{try a.freshEmpty()}, g) else args[1];
+            break :blk try a.dictStep(b, .d_permute, none, none, try a.dictReads(b.path, &.{read}));
+        },
+        else => unreachable,
+    };
+    return a.mkCon(a.ctor_set, &.{r});
+}
+
 /// `List.foldl ℓ acc f` (and `foldr`) whose accumulator is a dictionary path:
 /// the callback's edit of its accumulator, every key made `?`, sequenced
 /// with itself, its writes below the dictionary moved to `{*}`
@@ -4735,6 +4773,7 @@ fn applyRow(a: *Writes, row: Core.Row, m: u32, site: Inst.Index, args: []const u
     switch (row) {
         .fold => return a.applyFold(args, g),
         .dict_insert, .dict_remove, .dict_update, .dict_swap, .dict_insert_at, .dict_sort_by, .dict_filter, .dict_map, .dict_get, .dict_empty => return a.applyDictRow(row, m, site, args, g),
+        .set_insert, .set_remove, .set_swap, .set_insert_at, .set_sort_by => return a.applySetRow(row, m, site, args, g),
         .fresh => return a.freshCall(args),
         .debug_todo => return a.bottom(),
         .task_bracket, .task_on_exit => {
