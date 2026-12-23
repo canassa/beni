@@ -460,7 +460,6 @@ test "one cache directory: a run that enforces lists alone, then one that enforc
     try expectSame(&w, arena, oracle, "out-oracle", got, "out-strict");
 }
 
-
 test "one cache directory: a check on node, then a page that keeps a `let` of a module that imports no platform" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
