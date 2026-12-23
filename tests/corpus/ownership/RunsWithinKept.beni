@@ -7,7 +7,7 @@
 -- call, is refused at its start, as in `plainFrame`. Before, the caller read
 -- the function as not run within the call, since the helper also loses it
 -- or keeps it: none of the three had `runs-on` and `frame`'s writer was
--- accepted (ownership-v3-kernel.md §13 item 12, *A defect*, (d), *In the
+-- accepted (ownership-kernel.md §13 item 12, *A defect*, (d), *In the
 -- frame*, amended 2026-12-23). `spawnOnly` only starts it, in a fiber of its
 -- own: no `runs-on` for `spawnVia`.
 import List

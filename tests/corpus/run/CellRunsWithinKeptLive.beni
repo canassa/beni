@@ -7,7 +7,7 @@
 -- happens here; each writer is refused at its start. Before, the call was
 -- not one that can park the fiber, since the helper did not run the
 -- function within the call only, and every write was accepted
--- (ownership-v3-kernel.md §13 item 12, *A defect*, (d), *In the frame*;
+-- (ownership-kernel.md §13 item 12, *A defect*, (d), *In the frame*;
 -- #3108).
 
 import Duration
