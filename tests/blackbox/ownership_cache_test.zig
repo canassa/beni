@@ -10,7 +10,10 @@
 //! change a verdict and no interface:
 //!
 //! - an import's body changes its contract and not its type, in both
-//!   directions;
+//!   directions; an alias of an import changes its target and not its
+//!   interface; an alias chain runs through a module that the importer does
+//!   not import; and, the other way, a comment and a body that keeps its
+//!   contract judge no importer again (the cutoff, kernel §7.1 rule 1);
 //! - a type error in another module hides a refusal, and is then corrected;
 //! - one directory serves a run that does not enforce and one that does,
 //!   `--library` and a program;
@@ -132,10 +135,16 @@ fn run(w: *World, arena: std.mem.Allocator, base: []const []const u8, extra: []c
 
 /// The interface hash of module `Util` under the checker's enforced run.
 fn interfaceHash(w: *World, arena: std.mem.Allocator) ![]const u8 {
+    return interfaceHashOf(w, arena, "Util");
+}
+
+/// The interface hash of module `name` under the checker's enforced run.
+fn interfaceHashOf(w: *World, arena: std.mem.Allocator, name: []const u8) ![]const u8 {
     const r = try w.runWith(&.{ "check", "--iface-hash", "--no-cache", "--ownership-everywhere", "--platform=node", "src" }, .{ .raw_diagnostics = true });
+    const prefix = try std.fmt.allocPrint(arena, "app:{s} ", .{name});
     var lines = std.mem.splitScalar(u8, r.stdout, '\n');
-    while (lines.next()) |l| if (std.mem.startsWith(u8, l, "app:Util ")) return arena.dupe(u8, l);
-    std.debug.print("--iface-hash printed no line for Util:\n{s}\n{s}\n", .{ r.stdout, r.stderr });
+    while (lines.next()) |l| if (std.mem.startsWith(u8, l, prefix)) return arena.dupe(u8, l);
+    std.debug.print("--iface-hash printed no line for {s}:\n{s}\n{s}\n", .{ name, r.stdout, r.stderr });
     return error.NoInterfaceHash;
 }
 
@@ -216,8 +225,8 @@ test "an import whose body changes its contract and not its type: the importer i
         try expectSame(&w, arena, before_oracle, "out-before-oracle", before, "out-before");
 
         try w.write("src/Util.beni", pair[1]);
-        // The edit moves no byte of the interface: only the transitive key
-        // of `Main` sees it (kernel §7.1, rule 1).
+        // The edit moves no byte of the interface: only the walk digest of
+        // `Util`, in the key of `Main`, sees it (kernel §7.1 rule 1, (a)).
         try testing.expectEqualStrings(hash_before, try interfaceHash(&w, arena));
         const oracle = try run(&w, arena, &enforced, &.{ "--no-cache", "--out=out-oracle" });
         const after = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-after" });
@@ -235,6 +244,144 @@ test "an import whose body changes its contract and not its type: the importer i
         try w.write("src/Util.beni", pair[0]);
         const back = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-back" });
         try expectSame(&w, arena, before_oracle, "out-before-oracle", back, "out-back");
+    }
+}
+
+test "a comment and a body that keeps its contract, in an import: the importer is not judged again" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try writeProject(&w, util_fresh);
+    const cold = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-cold" });
+    try testing.expectEqual(@as(u8, 0), cold.result.exit_code);
+
+    // The cutoff of a run that checks ownership (kernel §7.1 rule 1): what
+    // `Main`'s walk reads of `Util` is its contracts and its declarations,
+    // and neither edit moves them. Only `Util` is checked again.
+    const edits = [_][]const u8{
+        util_fresh ++ "\n-- a comment\n",
+        \\pub grow : List Int → List Int
+        \\grow ys = List.copy ys
+        \\
+        ,
+    };
+    for (edits, 0..) |edit, i| {
+        try w.write("src/Util.beni", edit);
+        const oracle_out = try std.fmt.allocPrint(arena, "out-oracle-{d}", .{i});
+        const out = try std.fmt.allocPrint(arena, "out-{d}", .{i});
+        const oracle = try run(&w, arena, &enforced, &.{ "--no-cache", try std.fmt.allocPrint(arena, "--out={s}", .{oracle_out}) });
+        const got = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", try std.fmt.allocPrint(arena, "--out={s}", .{out}) });
+        try expectSame(&w, arena, oracle, oracle_out, got, out);
+        try testing.expectEqual(@as(u64, 1), got.counters.checked);
+        try testing.expectEqual(got.counters.modules - 1, got.counters.hits);
+    }
+}
+
+/// `grow` names a declaration of its module: an alias, whose target is a
+/// fact of the module's declarations (kernel §7.1 rule 1, (b)). The two
+/// targets have one type, so the two versions have one interface.
+const util_alias_keep =
+    \\pub grow : List Int → List Int
+    \\grow = keep
+    \\
+    \\
+    \\keep : List Int → List Int
+    \\keep xs = xs
+    \\
+    \\
+    \\copied : List Int → List Int
+    \\copied xs = List.copy xs
+    \\
+;
+
+const util_alias_copied =
+    \\pub grow : List Int → List Int
+    \\grow = copied
+    \\
+    \\
+    \\keep : List Int → List Int
+    \\keep xs = xs
+    \\
+    \\
+    \\copied : List Int → List Int
+    \\copied xs = List.copy xs
+    \\
+;
+
+test "an alias whose target changes and whose interface does not: the importer is judged again" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for ([_][2][]const u8{ .{ util_alias_copied, util_alias_keep }, .{ util_alias_keep, util_alias_copied } }) |pair| {
+        var w = try World.init(testing.allocator, testing.io);
+        defer w.deinit();
+        try writeProject(&w, pair[0]);
+        const hash_before = try interfaceHash(&w, arena);
+        const before_oracle = try run(&w, arena, &enforced, &.{ "--no-cache", "--out=out-before-oracle" });
+        const before = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-before" });
+        try expectSame(&w, arena, before_oracle, "out-before-oracle", before, "out-before");
+
+        try w.write("src/Util.beni", pair[1]);
+        try testing.expectEqualStrings(hash_before, try interfaceHash(&w, arena));
+        const oracle = try run(&w, arena, &enforced, &.{ "--no-cache", "--out=out-oracle" });
+        const after = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-after" });
+        try expectSame(&w, arena, oracle, "out-oracle", after, "out-after");
+        try testing.expect(before_oracle.result.exit_code != oracle.result.exit_code);
+        try testing.expectEqual(@as(u64, 2), after.counters.checked);
+    }
+}
+
+/// `Util.grow` names `Inner.fresh`, and `Main` does not import `Inner`:
+/// `Main`'s walk follows the alias into `Inner` (`Prepass.aliasStep`),
+/// which only the walk digest of `Util` holds, through its edge to `Inner`
+/// (kernel §7.1 rule 1, (e)).
+const util_through =
+    \\import Inner
+    \\
+    \\
+    \\pub grow : List Int → List Int
+    \\grow = Inner.fresh
+    \\
+;
+
+const inner_fresh =
+    \\pub fresh : List Int → List Int
+    \\fresh xs = List.copy xs
+    \\
+;
+
+const inner_same =
+    \\pub fresh : List Int → List Int
+    \\fresh xs = xs
+    \\
+;
+
+test "an alias chain through a module that the importer does not import: the importer is judged again" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for ([_][2][]const u8{ .{ inner_fresh, inner_same }, .{ inner_same, inner_fresh } }) |pair| {
+        var w = try World.init(testing.allocator, testing.io);
+        defer w.deinit();
+        try writeProject(&w, util_through);
+        try w.write("src/Inner.beni", pair[0]);
+        const util_before = try interfaceHash(&w, arena);
+        const inner_before = try interfaceHashOf(&w, arena, "Inner");
+        const before_oracle = try run(&w, arena, &enforced, &.{ "--no-cache", "--out=out-before-oracle" });
+        const before = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-before" });
+        try expectSame(&w, arena, before_oracle, "out-before-oracle", before, "out-before");
+
+        try w.write("src/Inner.beni", pair[1]);
+        try testing.expectEqualStrings(util_before, try interfaceHash(&w, arena));
+        try testing.expectEqualStrings(inner_before, try interfaceHashOf(&w, arena, "Inner"));
+        const oracle = try run(&w, arena, &enforced, &.{ "--no-cache", "--out=out-oracle" });
+        const after = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-after" });
+        try expectSame(&w, arena, oracle, "out-oracle", after, "out-after");
+        try testing.expect(before_oracle.result.exit_code != oracle.result.exit_code);
+        // `Inner`, `Util` and `Main` are checked again; core is installed.
+        try testing.expectEqual(@as(u64, 3), after.counters.checked);
     }
 }
 
