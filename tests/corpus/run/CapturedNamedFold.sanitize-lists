@@ -1,1 +1,1 @@
-The insertion in the inner fold's lambda is accepted under v3 and runs in place: fl is List.foldl in every closure that captures it (ownership-kernel.md §6 rule 2, *A capture of a named function*).
+The insertion in the inner fold's lambda is accepted by the checker and runs in place: fl is List.foldl in every closure that captures it (ownership-kernel.md §6 rule 2, *A capture of a named function*).

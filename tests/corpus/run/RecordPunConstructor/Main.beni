@@ -1,6 +1,6 @@
 -- A constructor read as a record of its fields, handed to a function that
 -- updates it: the constructor's object has no slot in its own layout, so
--- the slot `setA` writes is a cell no claim names, and v3 refuses the call
+-- the slot `setA` writes is a cell no claim names, and the checker refuses the call
 -- (ownership-kernel.md §3.4). The write was of the list alone, which
 -- nothing read after it, and in place `w`'s number read 5.
 import Node exposing (Program)

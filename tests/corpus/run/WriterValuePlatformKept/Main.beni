@@ -1,6 +1,6 @@
 -- A platform's top-level value that a call answers (`pub push = idL
 -- List.push`) holds a writer where no rule follows it: a program would run
--- it through the platform's value with no line judging the run. v3 refuses
+-- it through the platform's value with no line judging the run. The checker refuses
 -- it in the platform, whose refusal stops the build like evidence's
 -- (`ownership-kernel.md` §12 item 5). The program reads the written
 -- list's old name after the write: before, it was accepted, and the write

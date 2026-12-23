@@ -1,4 +1,4 @@
-//! own3, layer 2: contracts (`ownership-kernel.md` §4; research report
+//! The ownership checker, layer 2: contracts (`ownership-kernel.md` §4; research report
 //! 110 §6.4, §6.5; report 111 §2).
 //!
 //! A contract is a table over the locations of a signature:
@@ -256,7 +256,7 @@ pub const flag_s: Flags = 8;
 /// Alone it is no read at the call: the caller holds the answer and reads
 /// its cells where it reads them (`reads`). That holds of a record's field
 /// slot (kernel §11); every other location the body answers is read as well
-/// (`flag_r`), as v3 has judged lists from the start.
+/// (`flag_r`), as the checker has judged lists from the start.
 pub const flag_a: Flags = 16;
 /// On a cell's handle (kernel §13 item 12): the body holds a value taken out
 /// of the cell's contents across a call where another fiber can run (a read

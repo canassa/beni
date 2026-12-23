@@ -5,7 +5,7 @@
 -- plays its later park: only a name that a run of this call made old is
 -- old in that park's state, and only that same name, in that same arm
 -- (ownership-kernel.md §5.3, amended 2026-12-18; #3022). Each push
--- here is onto a copy, so the program is accepted under v3 and prints what
+-- here is onto a copy, so the program is accepted by the checker and prints what
 -- the copying program prints. Its live twin is CellOldInOtherArmLive.
 import Io
 import List

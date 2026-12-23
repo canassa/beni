@@ -1,4 +1,4 @@
-//! own3, layer 4: one module (`ownership-kernel.md` §7; research report
+//! The ownership checker, layer 4: one module (`ownership-kernel.md` §7; research report
 //! 110 §6.7; report 111 §2).
 //!
 //! The declarations of a module are walked in dependency order, callees
@@ -119,7 +119,7 @@ pub const module_floor: u64 = 1 << 16;
 
 /// The most units of work that any module may do (kernel §8): about 15 times
 /// the most that a module of an ownership root does, and about 1.6 s of work
-/// at the slowest unit of v3's own walks measured, 12 ns (research report 135).
+/// at the slowest unit of the checker's own walks measured, 12 ns (research report 135).
 pub const module_cap: u64 = 1 << 27;
 
 /// The budget of a module that earned `earned` units (`Mod.earnedUnits`,

@@ -1,4 +1,4 @@
-//! own3: how a line names what it is about (`ownership-kernel.md` §8): the
+//! The ownership checker: how a line names what it is about (`ownership-kernel.md` §8): the
 //! caller's names and positions, passed down, so that nothing printed is an id.
 //! The rest of the checker v2's `own2/Message.zig`, its demand texts, was
 //! deleted with v2.

@@ -135,11 +135,11 @@ const Checker = enum {
     /// ownership term. Every build of a chain that copies lists reads these
     /// rows, emitted text included.
     none,
-    /// The checker v3, as `beni check` and `beni build` run it: enforcing
+    /// The checker, as `beni check` and `beni build` run it: enforcing
     /// where the chain says `"lists": "in-place"` (`Session.enforce_ownership`),
-    /// which is a term of v3's key. A `dump` never enforces, and
+    /// which is a term of the checker's key. A `dump` never enforces, and
     /// `--ownership-everywhere` enforces on every chain: a run that gives the
-    /// term the other value reads no row of v3 and walks core again.
+    /// term the other value reads no row of the checker and walks core again.
     walk,
 };
 

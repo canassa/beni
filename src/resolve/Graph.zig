@@ -291,7 +291,7 @@ pub fn dependencies(g: *const Graph, i: Index) []const Index {
 }
 
 /// Whether another module of the graph depends on module `m`: one edge of
-/// `dependencies` points at it. The ownership checker v3 reads it (its
+/// `dependencies` points at it. The ownership checker reads it (its
 /// kernel §6 rule 13, *A message a command builds*, fact 1), and so does
 /// the key of each module it walks (`cache/Key.zig`).
 pub fn isImported(g: *const Graph, m: Index) bool {
@@ -304,7 +304,7 @@ pub fn isImported(g: *const Graph, m: Index) bool {
     return false;
 }
 
-/// Fact 1 of the ownership checker v3 as its walk and its key read it
+/// Fact 1 of the ownership checker as its walk and its key read it
 /// (`ownership-kernel.md` §6 rule 13, *A message a command builds*;
 /// §7.1 item 2): `isImported` for a module of the root package, and true
 /// for a module of core or of a platform, which is never the program's

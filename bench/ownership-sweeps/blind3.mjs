@@ -1,4 +1,4 @@
-// blind3.mjs <outdir> [filter]: research report 115, a third blind test of the prototype (`--ownership=v3`).
+// blind3.mjs <outdir> [filter]: research report 115, a third blind test of the prototype of the checker.
 // It was written from the code of `src/own/` alone, without the reports and generators of the first two
 // blind tests. Seven families:
 //

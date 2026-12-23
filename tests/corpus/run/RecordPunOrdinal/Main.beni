@@ -4,7 +4,7 @@
 -- step as `X`'s, a step `W`'s place has, so the projection of the `Y`
 -- construction answered `none`. The cast's reading has a constructor's
 -- argument that no location of `W` covers, so its answer is `unknown`
--- (ownership-kernel.md §3.4), and v3 refuses the push of `u`, which is
+-- (ownership-kernel.md §3.4), and the checker refuses the push of `u`, which is
 -- `xs`. In place `xs` had 2 items. `vlen` builds a `V`, so that its pattern
 -- is code the program can run; two arguments keep it an object in a
 -- release build.

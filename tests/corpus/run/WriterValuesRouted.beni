@@ -1,6 +1,6 @@
 -- A writer of `Dict`, `Set` or `List` named as a value and reached through
 -- something that answers it (an identity, a lambda, a local, a closure that
--- captured it), then called: v3 judges each call where the value runs, and
+-- captured it), then called: the checker judges each call where the value runs, and
 -- the oracle routes the value where it is made (`ownership-kernel.md`
 -- §12 item 5, *A writer value is routed where it is made*). Nothing reads
 -- a written value's old name, so each write is accepted, and the sanitised

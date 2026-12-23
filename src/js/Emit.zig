@@ -752,7 +752,7 @@ pub fn run(
         for (clean, 0..) |*c, i| c.* = e.recordsInPlaceChecked(i);
         e.clean_modules = clean;
     }
-    // Whether v3 checked every module of the program whole: then every
+    // Whether the checker checked every module of the program whole: then every
     // caller of every write was checked (§7.3, the sanitiser's trap says so).
     e.callers_checked = for (e.session.checked.channels) |c| {
         if (!c.clean) break false;
@@ -4284,9 +4284,9 @@ const Emitter = struct {
     }
 
     /// Whether module `i`'s record updates are all written in place by the
-    /// checker v3's verdicts (`Check.records_in_place`): a build of a chain
-    /// v3 judges, with no oracle (`Lower.Input.records_checked_plain`), of a
-    /// module whose every update v3 accepted (§31.10).
+    /// checker's verdicts (`Check.records_in_place`): a build of a chain
+    /// The checker judges, with no oracle (`Lower.Input.records_checked_plain`), of a
+    /// module whose every update the checker accepted (§31.10).
     fn recordsInPlaceChecked(e: *const Emitter, i: usize) bool {
         const s = e.session;
         if (!s.ownership_platform or !s.enforce_ownership) return false;
@@ -7661,7 +7661,7 @@ const Emitter = struct {
                 .interfaces = e.session.resolution.interfaces,
                 .dispatch = e.dispatchOf(m),
                 .dispatches = e.session.checked.dispatch,
-                // v3's channel (`own/Hoists.zig`): the list writes v3
+                // The checker's channel (`own/Hoists.zig`): the list writes the checker
                 // accepted, in a build that enforces, for the sanitiser.
                 .list_writes = if (e.session.options.ownership_walk and e.session.enforce_ownership and m.int() < e.session.checked.channels.len)
                     &e.session.checked.channels[m.int()]

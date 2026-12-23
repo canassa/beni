@@ -1,6 +1,6 @@
 -- Research report 134, found by its review: the root of `wrap` is a component call and nothing
 -- else, so the module has no row in the markup section of its dispatch table. The `dom` root still
--- keeps `xs`, and the next render pushes onto it. v3 must refuse the push.
+-- keeps `xs`, and the next render pushes onto it. The checker must refuse the push.
 import Comp
 import Html exposing (Html)
 import List

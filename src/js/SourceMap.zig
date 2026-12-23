@@ -1,5 +1,5 @@
 //! Source maps for a development build (docs/design/backend.md §11): one
-//! Source Map v3 file (ECMA-426) per emitted module, `Main.mjs.map` beside
+//! Source Map the checker file (ECMA-426) per emitted module, `Main.mjs.map` beside
 //! `Main.mjs`.
 //!
 //! **Recorded in the print pass, encoded after it.** The printer appends a

@@ -6,7 +6,7 @@
 //! the walk's stack is the place being built, so a recursive type folds onto itself and a different
 //! instantiation is another place (R-4.7.3).
 //!
-//! **The one reader of type children.** This file is the only one in `own3/` that looks at a type's
+//! **The one reader of type children.** This file is the only one in `own/` that looks at a type's
 //! structure (§5's fence), and it does so through `Source`: an interface the caller passes down that
 //! describes one type node as `(kind, head, children)`. The adapter from the checker's
 //! `TypeStore`/`Types` is the caller's — note that `Walk.structural` yields an `app`'s type

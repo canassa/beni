@@ -399,7 +399,7 @@ pub const Options = struct {
     ownership_dump: ?struct { summaries: bool, target: []const u8 = "" } = null,
     /// `build --library`: host JavaScript calls every value the root
     /// package's modules export, with values that it may still hold
-    /// (`Reach.collectRoots`). The checker v3 reads it (kernel §6.14).
+    /// (`Reach.collectRoots`). The checker reads it (kernel §6.14).
     library: bool = false,
     /// `--records-in-place` (`Cli.Build`, R-8.5): the build enforces on any
     /// chain, as an in-place one does, so that every module whose demands

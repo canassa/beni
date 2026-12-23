@@ -6,7 +6,7 @@
 -- re-read tagged no arm's context, so it merged two names of a cell that the
 -- kept read held in two contexts (§8, *A run keeps each name of a cell
 -- once*): every safe beni panicked here before the readings of a name were
--- thinned too (#2972). Three updates are refused, as v3 refuses them on
+-- thinned too (#2972). Three updates are refused, as the checker refuses them on
 -- this head (each named in the `-refuses` file); the rest is accepted and
 -- prints what the copying program prints.
 import List

@@ -2,8 +2,8 @@
 //! split from `Groups`: an alias expanded under its arguments, each expansion
 //! kept, and a schema's record endpoint read from the plan term the checker
 //! expands it by (`docs/design/ownership-kernel.md` §4.1, *A schema's
-//! record*). Only v3's input has the module graph; v2's has none, so v2 reads
-//! every endpoint as a `var` place, as before the split.
+//! record*). Only the checker's input has the module graph; v2's (deleted) had
+//! none, so v2 read every endpoint as a `var` place, as before the split.
 //!
 //! Obligations kept here: none of §2.14's directly (the type's structure, as
 //! `Groups.Adapter.ofVar` reads it from the store).
@@ -97,7 +97,7 @@ const AliasBody = union(enum) { bir: Bir.Inst.Index, plan: Interface.TermIndex }
 /// plan, an `alias` term whose row has the body: the term the checker
 /// expands the endpoint by (`Types.planEndpoint`), so the place has the
 /// structure that a store variable of the type has (`ofVar`): a
-/// record's fields, and so its slots (v3 kernel §4.1, *A schema's
+/// record's fields, and so its slots (kernel §4.1, *A schema's
 /// record*). Null, so the endpoint stays a `var` leaf, where the input
 /// has no graph (v2), the module has no plan, the endpoint is tagged
 /// (an `app` term: its constructors are no row of the plan's terms), or

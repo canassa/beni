@@ -2,7 +2,7 @@
 -- a constructor pattern are apart where the tree holds each cell once
 -- (`ownership-kernel.md` §4.4, *The parts of a constructor pattern are
 -- apart*): `rootKids` writes the root's record of the tree `bumpAll` made
--- while its children are read after, which v3 refused (`later-use`) until
+-- while its children are read after, which the checker refused (`later-use`) until
 -- each part carried its position. The run prints what the copying run
 -- prints.
 import List

@@ -15,7 +15,7 @@
 //! no write (§2.8, *Record lowering boundary*).
 //!
 //! The record half (written fields, hoisted reads) is S5's. The table has
-//! no wire format: v3 rebuilds it from a module's block (`Block.zig`).
+//! no wire format: the checker rebuilds it from a module's block (`Block.zig`).
 //!
 //! Obligations kept here: none (data).
 
@@ -98,7 +98,7 @@ pub const Builder = struct {
             b.refused = true;
             return;
         }
-        // A record update is the v3 oracle's (`Lower.Input.records_checked`): the
+        // A record update is the checker's oracle's (`Lower.Input.records_checked`): the
         // lowering reads it only there.
         if (isListWrite(kind) or kind == .update) try b.writes.append(scratch, .{ .inst = inst, .kind = kind, .callers = callers });
     }
@@ -140,7 +140,7 @@ test "a refused or limited module publishes no write; an accepted one its writes
     var t = try b.finish(gpa, gpa, false);
     defer t.deinit(gpa);
     try testing.expect(t.clean);
-    // A record update is listed too: the v3 oracle reads it (research report 142).
+    // A record update is listed too: the checker's oracle reads it (research report 142).
     try testing.expectEqual(@as(usize, 3), t.writes.len);
     try testing.expect(t.accepted(3) and t.accepted(9) and t.find(5).?.kind == .update);
     try testing.expect(!t.accepted(4));

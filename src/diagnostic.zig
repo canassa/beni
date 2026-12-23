@@ -546,7 +546,7 @@ pub const Code = enum {
     text_import_failed,
     /// A worded declaration of core or a platform whose body reaches no
     /// JavaScript, and whose words claim less than the ownership checker
-    /// v3 finds in its body (`ownership-kernel.md` §6 rule 10). The
+    /// The checker finds in its body (`ownership-kernel.md` §6 rule 10). The
     /// checker's, at the declaration's name, in the package that declares
     /// it. Appended 2026-11-19 (#2573).
     false_ownership_word,

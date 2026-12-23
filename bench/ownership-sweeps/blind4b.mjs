@@ -1,4 +1,4 @@
-// blind4b.mjs <outdir> [filter]: research report 119, a fourth blind test of ownership checker v3 (reader B).
+// blind4b.mjs <outdir> [filter]: research report 119, a fourth blind test of ownership checker (reader B).
 //
 // Three families, each a cross product, each program with a `live` twin (the old value is read after an
 // in-place write: the checker must refuse it, or print the same) and a `dead` twin (nothing reads it: safe).

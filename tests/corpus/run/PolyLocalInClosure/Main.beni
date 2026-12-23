@@ -6,7 +6,7 @@
 -- cell through the call's answer with a push onto a copy. The draft of the
 -- captured function is made at the function's own type, so each call reads
 -- its argument and its answer at that type: the program is accepted under
--- v3 and prints what the copying program prints (ownership-kernel.md §6
+-- The checker and prints what the copying program prints (ownership-kernel.md §6
 -- rule 2, *A draft is made at one type*, added 2026-12-19; #3030). Before,
 -- the draft was made at the type of the first call, and a safe beni
 -- stopped. Its live twin is PolyLocalInClosureLive.

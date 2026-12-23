@@ -490,8 +490,8 @@ pub const Options = struct {
     ownership_context: ?Ownership3 = null,
 };
 
-/// What a walk of the ownership checker v3 reads of the run and not of a
-/// source (`own3/Enforce.checkModule`): whether the run enforces, and
+/// What a walk of the ownership checker reads of the run and not of a
+/// source (`own/Enforce.checkModule`): whether the run enforces, and
 /// whether host JavaScript calls what a module of the root package exports.
 /// The build's markup type and lowering are the graph's.
 pub const Ownership3 = struct {
@@ -622,13 +622,13 @@ fn ownTermsOf(
             if (markup.lowering.unwrap()) |s| interner.slice(s) else "",
         });
     } else markup_text;
-    // The ownership checker v3's term (`ownership-kernel.md` §7.1), only
-    // when ownership is checked: an entry then holds v3's block, which no
+    // The ownership checker's term (`ownership-kernel.md` §7.1), only
+    // when ownership is checked: an entry then holds the checker's block, which no
     // other run reads, and a walk reads these of the run. Every module has
     // the chain's markup settings (its status, its vocabulary module, its
     // markup type and its lowering): a value of the markup type goes
     // through modules that write no markup, and the `let`s that a lowering
-    // keeps are read off the vocabulary (`own3/Enforce.keptLets`).
+    // keeps are read off the vocabulary (`own/Enforce.keptLets`).
     // `--library` changes the walk of a module of the root package only.
     // Whether another module imports a module of the root package changes
     // its walk's message facts (`Graph.readsAsImported`, kernel §6 rule

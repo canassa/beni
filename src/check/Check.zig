@@ -138,15 +138,15 @@ plans: []SchemaPlan,
 /// Owned: the ownership checker's lowering channel per module
 /// (`own/Hoists.zig`); every slot empty unless the check walked ownership.
 channels: []Channel.Table = &.{},
-/// Owned: the v3 oracle's reads read first, per module (`own/Reads.zig`);
+/// Owned: the checker's oracle's reads read first, per module (`own/Reads.zig`);
 /// every slot empty unless the ownership checker ran.
 hoist_reads: [][]const Reads.Read = &.{},
-/// Owned: per module, whether the checker v3 accepted every record update
-/// it holds (`own/Enforce.zig`, kernel §11): v3's counterpart of what v1's
-/// clean table was (`ownership-checker.md` §31.10). Every slot false unless
+/// Owned: per module, whether the checker accepted every record update
+/// it holds (`own/Enforce.zig`, kernel §11): the checker's counterpart of what
+/// v1's clean table was (`ownership-checker.md` §31.10). Every slot false unless
 /// the ownership checker ran.
 records_in_place: []bool = &.{},
-/// Owned: per module, ascending, the calls at which the checker v3 accepted
+/// Owned: per module, ascending, the calls at which the checker accepted
 /// a write of a record argument in place (`own/Enforce.zig`): what v1's
 /// table said of a call (`Hoists.Table.writesAt`). Every slot empty unless
 /// the ownership checker ran.

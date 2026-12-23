@@ -5,7 +5,7 @@
 -- record beside its field). The function lets a copy of what
 -- `k` answers at one entry escape (a `Queue`, a `Deferred`, a `Ref`, a
 -- fiber) and answers the other entry. Each push of the holder's answer is
--- accepted under v3 and edits in place: nothing else holds the list
+-- accepted by the checker and edits in place: nothing else holds the list
 -- (ownership-kernel.md §6 rule 2, *One cell, wherever that answer holds
 -- it*; #2892). The live twin, `KnownFnAnswerOtherEntryLive`, lets the list
 -- itself escape.

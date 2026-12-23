@@ -1,4 +1,4 @@
-//! own3, layer 5: the checker in a session (research report 111 §2): the
+//! The ownership checker, layer 5: the checker in a session (research report 111 §2): the
 //! Driver's hook, the lowering channel for `--sanitize-lists`, and
 //! `dump --stage=ownership`.
 //!
@@ -368,7 +368,7 @@ const BlockCtx = struct {
 
     /// The type named `n`, as `Types.find` finds it. Not through
     /// `Types.find`: that notes a read for the self-check of the cutoff key
-    /// (`check/reads.zig`), and a run under v3 has the transitive key, which
+    /// (`check/reads.zig`), and a run under the checker has the transitive key, which
     /// holds every source that a block can name.
     fn typeId(ctx: *anyopaque, n: Block.TypeName) ?u32 {
         const c: *BlockCtx = @ptrCast(@alignCast(ctx));
@@ -677,7 +677,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
             .detail = l.detail,
         };
         // `List.update` has no words: its write is `focus`'s, inside core,
-        // so v3 says it at the call (`callsite`). The lowering edits the call
+        // so the checker says it at the call (`callsite`). The lowering edits the call
         // as the writer it is (`backend.md` §4), so the channel names it as one.
         const dispatch: ?*const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else null;
         const kind = if (l.kind == .callsite and callsCoreWriter(session, ctx.ins.birs, bir, dispatch, l.inst)) .writer else l.kind;
@@ -736,10 +736,10 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
             if (reads.items.len != 0) d.hoist_reads[mi_u] = try gpa.dupe(Reads.Read, reads.items);
         }
     }
-    // Whether every record update of the module is one v3 accepted, so the
+    // Whether every record update of the module is one the checker accepted, so the
     // lowering writes each in place (`Lower.recordWrittenChecked`): what v1's
     // clean table said of a module (`ownership-checker.md` §31.10), from
-    // v3's own lines. A refused or limited module, core and the platforms
+    // The checker's own lines. A refused or limited module, core and the platforms
     // publish no write, so none of theirs is (`Lower.Input.records_clean`).
     if (mi_u < d.records_in_place.len) d.records_in_place[mi_u] = everyUpdateAccepted(bir, table);
     // The calls whose callee writes a record argument in place, each accepted:

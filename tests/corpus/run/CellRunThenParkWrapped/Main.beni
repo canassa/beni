@@ -4,7 +4,7 @@
 -- only parameters are functions: a wrapper, a second level, a local wrapper, a partial, a
 -- method, a wrapper of another module's helper, a closure a runner runs, a callee that forks
 -- the function or runs it in a scope (`ownership-kernel.md` §13 item 11, amended
--- 2026-12-17; #3006). Accepted under v3 and written in place. Its live twin is
+-- 2026-12-17; #3006). Accepted by the checker and written in place. Its live twin is
 -- `CellRunThenParkWrappedLive`.
 import Io
 import Lib

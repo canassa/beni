@@ -1,7 +1,7 @@
 -- A callee, a wrapper, a partial, a closure applied at once and a local closure push onto a
 -- copy of the contents of a cell, while the caller has a writer fiber of the cell that writes the
 -- contents in place and stores them back, and the caller reads the cell after. Each write is of
--- a copy, so v3 accepts the program and it prints what the copying program prints
+-- a copy, so the checker accepts the program and it prints what the copying program prints
 -- (ownership-kernel.md §13 item 11, amended 2026-12-17; #3015). Its live twin is
 -- CellWriterRenamesCalleeLoanLive.
 import Dict exposing (Dict)

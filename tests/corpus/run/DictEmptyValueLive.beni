@@ -1,4 +1,4 @@
--- The live twin of `SanitiserEmptyValue` under v3: a dictionary the top level
+-- The live twin of `SanitiserEmptyValue` under the checker: a dictionary the top level
 -- built holds its values at every location its contract names, `outside`
 -- (`ownership-kernel.md` §3.1), so `bumped`'s write of a list it took out
 -- of `seeded` is refused, and the program reads `seeded` after.

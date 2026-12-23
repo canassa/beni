@@ -1,7 +1,7 @@
 -- A callee runs a closure that captured a cell, then stores into that cell (emit, then clear;
 -- snapshot, then commit; through a wrapper, `List.map` and a local closure); the caller then
 -- writes the stored contents in place and reads what the closure kept: the closure read the cell
--- before the store, so each program is accepted under v3 and written in place
+-- before the store, so each program is accepted by the checker and written in place
 -- (`ownership-kernel.md` §13 item 11, amended 2026-12-16; #3002, #3005). Its live twin,
 -- `CellRunThenRenewLive`, runs the closure after the store.
 import Io

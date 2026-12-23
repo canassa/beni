@@ -1,5 +1,5 @@
 // answers-sends.mjs <outdir> [filter]: research report 143, the shapes that three precision fixes of
-// ownership checker v3 newly accept, each with nasty variants. Four families:
+// ownership checker newly accept, each with nasty variants. Four families:
 //
 // - `send.*`: a command's body (`Cmd.keyed`, `Cmd.perform`) sends a message on `browser-tea`, and `update`
 //   stores the list the message holds in the model, which the page shows. A send now asks nothing of the

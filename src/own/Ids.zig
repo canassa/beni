@@ -19,7 +19,7 @@
 //! (§3.9) and counts B_f, G_f, S_f and N_f = B_f + G_f per category.
 //!
 //! **Records** are fixed-size, at most 16 words (`max_record_words`);
-//! `assertRecord` is the one check and every table in `own3/` makes it,
+//! `assertRecord` is the one check and every table in `own/` makes it,
 //! through `Columns`, which holds each table with its columns hoisted.
 //!
 //! **The fixed-key dictionary** is `Index`: open addressing over entry
@@ -37,10 +37,10 @@ const Allocator = std.mem.Allocator;
 
 pub const none_int: u32 = std.math.maxInt(u32);
 
-/// The largest record any `own3/` table holds, in `u32` words (§4.1).
+/// The largest record any `own/` table holds, in `u32` words (§4.1).
 pub const max_record_words: u32 = 16;
 
-/// Every `MultiArrayList` element type in `own3/` is asserted with this,
+/// Every `MultiArrayList` element type in `own/` is asserted with this,
 /// so a record that grows past §4.1's bound is a compile error.
 pub fn assertRecord(comptime T: type) void {
     if (@sizeOf(T) > max_record_words * 4) @compileError("an ownership record exceeds 16 words: " ++ @typeName(T));
@@ -64,7 +64,7 @@ pub fn assertRecord(comptime T: type) void {
 /// never stale. A slice copied out of it is: a local `const xs = t.col.f`
 /// held across a call that may append to the same table can point at freed
 /// storage, so read `t.col.f` again after any such call. `rules_test`
-/// keeps every other `own3/` file off `MultiArrayList`, `items` and `list`.
+/// keeps every other `own/` file off `MultiArrayList`, `items` and `list`.
 pub fn Columns(comptime T: type) type {
     assertRecord(T);
     const names = @typeInfo(T).@"struct".field_names;

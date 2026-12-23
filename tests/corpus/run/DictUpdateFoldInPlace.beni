@@ -3,7 +3,7 @@
 -- as `browser/tea/SubscriptionTapFold` does. The callback's parameter is the
 -- value at the key, apart from the values at the other keys, `update` runs it
 -- once, and `Dict.empty`'s values hold no cell (`ownership-kernel.md` §12
--- item 8), so v3 accepts each write in place.
+-- item 8), so the checker accepts each write in place.
 import Dict
 import List
 import Node exposing (Program)

@@ -2,7 +2,7 @@
 -- as a record of a list: the caller's list is fed only by the record's
 -- slot, which is no list, and the argument's type holds no cell there, so
 -- it holds `outside` (ownership-kernel.md §3.4). Before, the push of
--- `ys` wrote no cell v3 knew, and in place it pushed onto `xs`.
+-- `ys` wrote no cell the checker knew, and in place it pushed onto `xs`.
 import Node exposing (Program)
 import Pun
 

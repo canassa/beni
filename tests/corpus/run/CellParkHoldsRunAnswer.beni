@@ -2,7 +2,7 @@
 -- caller's cell and answers it; the callee keeps the answer across a park and reads it after (its
 -- length, a list of it it concatenates, through a wrapper, after a yield). A writer fiber of the
 -- caller pushes onto what the cell holds at the park, on a copy (`ownership-kernel.md` §13 item 11,
--- (C) 3, amended 2026-12-17; #3010). Accepted under v3 and written in place. Its live twin is
+-- (C) 3, amended 2026-12-17; #3010). Accepted by the checker and written in place. Its live twin is
 -- `CellParkHoldsRunAnswerLive`. And a callee that drops the answer, or reads it only before the
 -- park, beside a writer that pushes in place: accepted too (the reviewer of #3010's fix).
 import Io

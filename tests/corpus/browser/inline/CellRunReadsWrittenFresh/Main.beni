@@ -1,6 +1,6 @@
 -- A command's work hands `edit` a function that keeps what the document cell holds when it runs.
 -- `edit` stores a document it makes, builds a draft from it with a record update of a copy, runs
--- the function, then stores the draft: accepted under v3 and written in place
+-- the function, then stores the draft: accepted by the checker and written in place
 -- (`ownership-kernel.md` §13 item 11, amended 2026-12-17; #3007). Its live twin is
 -- `CellRunReadsWrittenFreshLive`.
 import Cmd exposing (Cmd)

@@ -2,7 +2,7 @@
 -- (`Queue.offer`, a fiber that offers it, answers it or stores into it, a
 -- record stored in another cell or offered), and a sibling arm stores a
 -- list in the cell, reads it back and writes it in place. Nothing reads
--- the list after, so each write is accepted under v3 and prints what the
+-- the list after, so each write is accepted by the checker and prints what the
 -- copying program prints (`ownership-kernel.md` §13 item 6, amended
 -- 2026-12-11; #2964). Its live twin is `CellSharedInSiblingArmLive`.
 import Io

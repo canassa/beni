@@ -59,7 +59,7 @@ pub keepAll : borrowed List a → copyof List a
 keepAll xs = List.copy xs
 ```
 
-The ownership checker v3 reads one more word, `position`. It goes in front
+The ownership checker reads one more word, `position`. It goes in front
 of one parameter after the first, a value, and says that the parameter names
 one position of the list in the first parameter. The element that
 `elementof` gives is the element at that position. A `stored` value next to
@@ -72,7 +72,7 @@ pub pick : borrowed List a, borrowed position Int → Int
 pick xs i = i
 ```
 
-The ownership checker v3 also reads `hollow`. It goes in front of a result
+The ownership checker also reads `hollow`. It goes in front of a result
 that is `fresh exclusive`, once, and says that the new container holds no
 value: no cell is at a type variable of the result. At another place it
 causes `misplaced_ownership_word`.
@@ -81,7 +81,7 @@ causes `misplaced_ownership_word`.
 pub foreign pure empty : ⊤ → fresh exclusive hollow Dict k v
 ```
 
-The ownership checker v3 also reads `iterates`. It goes in front of a
+The ownership checker also reads `iterates`. It goes in front of a
 function parameter after the first parameter, once, and says that the
 function gets only what the first parameter holds, or a value from outside
 the program. The first parameter is a value, not a function. At another

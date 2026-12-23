@@ -1,5 +1,5 @@
 -- Safe twin of view-let-wrap.live: the pushed list is made inside the pushing `let`, so it is new
--- each time that `let` runs. v3 accepts the push.
+-- each time that `let` runs. The checker accepts the push.
 import Comp
 import Html exposing (Html)
 import List

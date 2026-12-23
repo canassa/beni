@@ -1,8 +1,8 @@
-//! own3, layer 5: a module's block (`ownership-kernel.md` §7.1), what
+//! The ownership checker, layer 5: a module's block (`ownership-kernel.md` §7.1), what
 //! the module cache keeps of a module's ownership walk:
 //!
 //! - its contracts as its importers read them (`Contract.Published`);
-//! - its lowering channel (`own3/Hoists.Table`) and the reads that the
+//! - its lowering channel (`own/Hoists.Table`) and the reads that the
 //!   lowering reads first (`Reads.Read`).
 //!
 //! A block holds no id of a session. A field is written as its name, not its

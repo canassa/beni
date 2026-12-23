@@ -3,7 +3,7 @@
 -- apart*): a walk `[ b, …rest ]` writes each element in place and hands the
 -- rest on, `[ a, b, …rest ]` writes `a` and reads `b`, and `[ …init, last ]`
 -- writes `last` and reads `init`. `b` and `rest` read one summary location of
--- the list, so v3 refused each write (`disjoint`, `later-use`) until a part
+-- the list, so the checker refused each write (`disjoint`, `later-use`) until a part
 -- carried its position in the match.
 import Node exposing (Program)
 import String

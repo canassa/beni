@@ -7,7 +7,7 @@
 -- covers it, and the old names are checked on each path before its repeats
 -- go (ownership-kernel.md §8, *A run keeps each name of a cell once*,
 -- amended 2026-12-18; #3024). Each push is onto a copy, so the program is
--- accepted under v3 and prints what the copying program prints. Its live
+-- accepted by the checker and prints what the copying program prints. Its live
 -- twin is RenewPathsOldNameCoveredLive.
 import Io
 import List

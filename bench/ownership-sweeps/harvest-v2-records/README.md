@@ -1,7 +1,7 @@
 # harvest-v2-records
 
 The test programs of the 31 pull requests that built checker v2's record pass (`own2-*`), run under
-`--ownership=v3` with the four-leg oracle (`--mode=both`) at `47aeb7854a`. The pull requests are closed.
+The checker with the four-leg oracle (`--mode=both`) at `47aeb7854a`. The pull requests are closed.
 v2's expectation files (`.v2`, `.v2.ownership`, `.in-place-v2`, `ownership-v2-known.txt`) are not kept.
 
 ```sh
@@ -19,7 +19,7 @@ each call a fresh value for that reason.
 Pull request 2469 adds no program. Verdict: every program is SAME, REFUSED or LIMIT. There is no fault (no TRAP, DIFF, IPTRAP, IPDIFF,
 RIPTRAP, RIPDIFF or CRASH). Safe = writing in place at the refused site would be correct.
 
-| Program | Source PR | v3 verdict | Judgement |
+| Program | Source PR | the checker verdict | Judgement |
 |---|---|---|---|
 | RecordBesideLists | 2438 | REFUSED disjoint | correct: `pushA`, `both`, `pair` and `keepIn` get one list or record at two places; `apart` passes |
 | RecordBesideListsSupplied | 2441 | REFUSED disjoint, element | correct: `shared` and `twice`; `apart` passes |
@@ -31,7 +31,7 @@ RIPTRAP, RIPDIFF or CRASH). Safe = writing in place at the refused site would be
 | RecordFieldCapture | 2429 | REFUSED later-use, escaped | correct for `after`, `beforeWritten`, `listField`; **precision loss** for `nested` (it reads only `y` after the write of `x`) |
 | RecordFoldPush | 2426, 2438 | REFUSED disjoint | correct: `twice` passes one list twice; `pushed` passes |
 | RecordFullUpdateLater | 2450 | REFUSED later-use | correct: each site reads `count` or the record after its write |
-| RecordLimitKeepsSpread | 2466 | LIMIT | a 42-field model; the write is unsafe in place (answer -99099), so the module needs a refusal, and v3 stops at its limit instead |
+| RecordLimitKeepsSpread | 2466 | LIMIT | a 42-field model; the write is unsafe in place (answer -99099), so the module needs a refusal, and the checker stops at its limit instead |
 | RecordLocalFunction | 2456 | REFUSED later-use | correct: only `written`; `untouched` and `lambda` pass |
 | RecordNeedHoist | 2453 | REFUSED call, later-use | correct: `mod` updates an answer of an unknown function; `inArm` reads `p.x` after the write |
 | RecordOnceInPlace | 2466 | REFUSED captured | **precision loss**: a closure that runs at most once writes the record, and nothing reads it after |

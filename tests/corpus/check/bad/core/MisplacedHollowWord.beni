@@ -1,4 +1,4 @@
--- check/bad (core): `misplaced_ownership_word` at v3's `hollow`
+-- check/bad (core): `misplaced_ownership_word` at the checker's `hollow`
 -- (`ownership-kernel.md` §12 item 8), lowering's, at the word. `hollow`
 -- says that the result holds no value of a type variable: it stands in front
 -- of the result, once, beside `fresh`, never on a parameter (10:22), on a

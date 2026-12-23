@@ -1,4 +1,4 @@
--- `h` calls `g`, a local function bound after it. `g` reads `xs`. v3 accepts the write of `xs`, and `h 1` reads it after the write.
+-- `h` calls `g`, a local function bound after it. `g` reads `xs`. The checker accepts the write of `xs`, and `h 1` reads it after the write.
 import List
 import Maybe
 import Node exposing (Program)

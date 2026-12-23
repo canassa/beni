@@ -1,6 +1,6 @@
 -- A constant that one instruction of the module reads, in the body of
 -- another constant, is that constant's own (ownership-kernel.md §7, *A
--- constant read once*): v3 accepts the append in place.
+-- constant read once*): the checker accepts the append in place.
 import List
 import Node exposing (Program)
 import String

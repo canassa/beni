@@ -3,7 +3,7 @@
 -- List.push (store c [ 1, 2 ]) k`, where `c` is the caller's parameter, a
 -- capture of a lambda run at once, of a local function or of a lambda
 -- `List.map` runs, with the forms of the live twin. The cell holds no cell
--- the write writes, so each write is accepted under v3 and runs in place
+-- the write writes, so each write is accepted by the checker and runs in place
 -- (`ownership-kernel.md` §5.3, *A return point is a time of its own*;
 -- #2866). Its live twin, which stores the value itself, is
 -- `StoredParamCellAnsweredLive`.

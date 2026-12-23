@@ -2715,7 +2715,7 @@ const Case = struct {
     /// is built with `flags`, which make the build enforce, and for nothing
     /// else: a differential pass has then nothing to run.
     /// The list sanitiser's passes of a `run/` fixture (`ownership-v2.md`
-    /// §7.3): under v1, and under v3 through its channel. Each has its
+    /// §7.3): under the checker, through its channel (v1's pass is gone). Each has its
     /// reason golden, its crash golden, its run-hash line and its
     /// `BENI_IN_PLACE` mode.
     const ListsPass = struct {
@@ -2772,7 +2772,7 @@ const Case = struct {
     }
 
     /// The list sanitiser's coverage, checked against the checker that
-    /// accepted (`checker`, v1 or v3; `ownership-v2.md` §7.3): in every
+    /// accepted (`checker`; `ownership-v2.md` §7.3): in every
     /// module the sanitised build in `out` wrote, every list
     /// write it accepted — a `List.<writer>`, `construction` or `++` line of
     /// the ownership dump whose base is the operand itself, or a
@@ -2876,12 +2876,12 @@ const Case = struct {
         var out: std.ArrayList([]const u8) = .empty;
         // The checker's accepted list writes, by "line:col [value ]List.<writer>".
         var wanted: std.StringArrayHashMapUnmanaged(u32) = .empty;
-        // v3's accepted `call` lines, by "line:col": a walked writer
+        // The checker's accepted `call` lines, by "line:col": a walked writer
         // called method-style or through an alias (`call upd xs`), and a
         // call that hands a writer on as a value (`call Main.apply xs`),
         // each wrapped at its call (ownership-kernel.md §12).
         var calls: std.StringArrayHashMapUnmanaged(void) = .empty;
-        // v3's accepted calls of a local alias of a writer, by "line:col".
+        // The checker's accepted calls of a local alias of a writer, by "line:col".
         var aliases: std.StringArrayHashMapUnmanaged(void) = .empty;
         var lines = std.mem.splitScalar(u8, report, '\n');
         while (lines.next()) |raw| {
@@ -2899,17 +2899,17 @@ const Case = struct {
                 value = true;
                 rest = rest["value ".len..];
             }
-            // v3 says `List.update`, which has no words, at the call
+            // The checker says `List.update`, which has no words, at the call
             // (`call List.update xs`); the build wraps it as a writer.
             if (std.mem.eql(u8, checker, "the checker") and std.mem.startsWith(u8, rest, "call List.update ")) rest = rest["call ".len..];
             // And a walked writer of `Dict` or `Set` (`call Dict.update d`),
-            // whose sites v3's oracle wraps beside `Dict`'s and `Set`'s
+            // whose sites the checker's oracle wraps beside `Dict`'s and `Set`'s
             // primitives (ownership-kernel.md §12).
             if (std.mem.eql(u8, checker, "the checker") and (std.mem.startsWith(u8, rest, "call Dict.") or std.mem.startsWith(u8, rest, "call Set."))) rest = rest["call ".len..];
             const op_end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
             const op = rest[0..op_end];
             // A call of a local bound to a writer (`p = List.set`, then
-            // `p xs 0 8`): v3 names the local, `p <literal>`, and a
+            // `p xs 0 8`): the checker names the local, `p <literal>`, and a
             // writer's wrap at the call is excused, but a value wrap there is
             // not. A wrap at the call is not required: a writer value is
             // routed where it is made (`ownership-kernel.md` §12 item 5,
@@ -2935,12 +2935,12 @@ const Case = struct {
         _ = it.next();
         while (it.next()) |piece| {
             const tick = std.mem.indexOfScalar(u8, piece, '`') orelse continue;
-            // A site of `List`, or under v3 of `Dict` or `Set`.
+            // A site of `List`, or under the checker of `Dict` or `Set`.
             if (!std.mem.startsWith(u8, piece, "List.") and !(std.mem.eql(u8, checker, "the checker") and keyedWriter(piece[0..tick]))) continue;
             const value = std.mem.startsWith(u8, piece[tick + 1 ..], " value in ");
             const at = std.mem.indexOf(u8, piece, "(at byte ") orelse continue;
             const digits = piece[at + "(at byte ".len ..];
-            // v3 notes after the byte whether a caller was checked.
+            // The checker notes after the byte whether a caller was checked.
             const offset = std.fmt.parseUnsigned(u32, digits[0 .. std.mem.indexOfAny(u8, digits, "),") orelse continue], 10) catch continue;
             // Line and column as a diagnostic counts them: from 1, a
             // column in code points.
@@ -2971,7 +2971,7 @@ const Case = struct {
     }
 
     /// Whether `op` names a writer of core's `Dict` or `Set`, whose
-    /// accepted calls v3's oracle wraps (`Lower.listWriterAt`).
+    /// accepted calls the checker's oracle wraps (`Lower.listWriterAt`).
     fn keyedWriter(op: []const u8) bool {
         const writers = [_][]const u8{ "Dict.insert", "Dict.remove", "Dict.update", "Dict.swap", "Dict.insertAt", "Dict.sortBy", "Set.insert", "Set.remove", "Set.swap", "Set.insertAt", "Set.sortBy" };
         for (writers) |w| if (std.mem.eql(u8, w, op)) return true;
@@ -3241,7 +3241,7 @@ const Case = struct {
                 if (separate) "release-expected" else "expected",
                 c.bless and separate,
             );
-            // A fixture of v3's list pass (`.sanitize-lists`) is built
+            // A fixture of the checker's list pass (`.sanitize-lists`) is built
             // once more as a release with its accepted list writes edited
             // in place (`--lists-in-place`): the specialiser and the
             // optimiser over the in-place lowering, which keeps a call
@@ -3753,7 +3753,7 @@ const Case = struct {
         if (steps) |bytes| try c.w.write(steps_name, bytes);
         const script: Script = .{ .name = if (steps != null) steps_name else null, .bytes = steps orelse "" };
 
-        // A page that v3 must refuse (`.sanitize-lists-refuses`), on a
+        // A page that the checker must refuse (`.sanitize-lists-refuses`), on a
         // chain that enforces ownership (`boundary.md` §5.2): its
         // plain build is refused, with exactly the writes the file names,
         // and there is no page to run. On any other chain the page runs.

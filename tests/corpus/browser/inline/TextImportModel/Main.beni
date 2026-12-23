@@ -1,5 +1,5 @@
 -- A text import is an ordinary String: the model's list made from it is
--- the page's own, and `update` pushes onto it in place under the checker v3.
+-- the page's own, and `update` pushes onto it in place under the checker.
 import "./assets/words.txt" as words : String
 import Browser
 import Html exposing (Html)
