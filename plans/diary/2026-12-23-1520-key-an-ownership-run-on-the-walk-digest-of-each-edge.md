@@ -27,3 +27,9 @@ and `run/WideIdiv`'s 4095-term chain overflowed the checker's 64 MiB stack in a 
 not see it, because they never walk that fixture; the dumps over every corpus root did. Mutation runs
 show that the new scenarios catch a stale verdict through term (a) alone: dropping (b) or (e) leaves them
 green, so the guard, not a test, holds those two terms for now (#3124).
+
+Five fresh reviewers in a row: the first three found the plan-only types, a parameter's name readable
+through a view, and unpoisoned ranges; the fourth a docs sentence; the fifth a quadratic scan in
+`reachOf` (each interface type ref against every declaration), 730 ms against the base's 183 ms on a
+module of 8 000 public types, gone with a sorted lookup. A digest paid on every warm build has to be
+measured at size, not only on the corpus.
