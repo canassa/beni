@@ -2,7 +2,7 @@
 -- where the caller does not follow the cell and another holder read it at the park: a handle a maker
 -- answered beside a fiber that reads it (a tuple, a maker handed as a function, one made under
 -- `List.map`), one whose maker set a `Log` sink that reads it, and a callee that updates the contents
--- after its park. Each call is refused (`ownership-v3-kernel.md` §13 item 12, amended 2026-12-14;
+-- after its park. Each call is refused (`ownership-kernel.md` §13 item 12, amended 2026-12-14;
 -- #2996). Its dead twin is `CellParkedUntracked`.
 import Io
 import List

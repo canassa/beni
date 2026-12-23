@@ -1,5 +1,5 @@
 -- A key type whose `compare` keeps its list, made a key inside a project's
--- own platform layer (`ownership-v3-kernel.md` §6 rule 10, *A platform's
+-- own platform layer (`ownership-kernel.md` §6 rule 10, *A platform's
 -- trusted row*; research report 154's first review). `Hosted.compare`
 -- borrows both keys because every comparer it runs was judged where
 -- `Hosted.key` was handed it. That judgment is in the layer, a package

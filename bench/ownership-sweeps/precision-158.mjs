@@ -1,7 +1,7 @@
 // precision-158.mjs <outdir> [filter]: the acceptances of research report 158 crossed with live twins.
 //
 // `tree.<shape>.<twin>`: a tree of records, written in place by a recursive writer (`bumpAll`) and at
-// its root after it (`rootKids`, a constructor pattern whose parts are apart, `ownership-v3-kernel.md`
+// its root after it (`rootKids`, a constructor pattern whose parts are apart, `ownership-kernel.md`
 // §4.4). `<shape>` is how the tree is made: `lit` of distinct records, `param` handed by a caller,
 // `left` and `right` built by a recursive insert, and the trees that hold one record twice: `both`
 // (both children), `rootkid` (the root and a child), `deep` (two levels down). `<twin>` is `dead` (the

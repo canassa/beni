@@ -937,7 +937,7 @@ beni over `Js` in `Inline.beni`:
     build users get showed another page than the copying one. Now `keeps_let` is `keepsSharedLet`
     (every `let` of a root that may be the program's `view` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`); `Tree.mayBeProgramView`, interface 1.50, `Tree.letReaders`; `memos` checks each memo node
     against it in a safe build), and the checker reads each slot's `let` as kept
-    (`ownership-v3-kernel.md` §6.14), so such a write is refused, and the program writes a copy or
+    (`ownership-kernel.md` §6.14), so such a write is refused, and the program writes a copy or
     makes the `let` anew from the model. A `let` that one plain write reads is no
     memo node, but a `const` of the one binding function that reads it, and a write of it still runs
     in place; one that several values read is read as kept whether or not their binding functions

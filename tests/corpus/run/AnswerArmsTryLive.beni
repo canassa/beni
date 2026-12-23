@@ -2,7 +2,7 @@
 -- a `?` that can fail (`apply`: before the only one; `apply2`: between two;
 -- `apply3`: a callee that writes where it answers `Ok`, then a `?` after
 -- it), so a run that answers `Err` wrote it, and the caller's `Err` arm
--- reads the written record. Each write is refused (`ownership-v3-kernel.md`
+-- reads the written record. Each write is refused (`ownership-kernel.md`
 -- §6 rule 7, *A callee's answers*): in place the failure arm would print
 -- the pushed line.
 import Node exposing (Program)

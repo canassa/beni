@@ -1,5 +1,5 @@
 -- `MemoNodeForCaptureLive` with a keyed `Show`'s body in place of the `For`'s row: its captures
--- make `ys` a memo node, and the update of it in place is refused (ownership-v3-kernel.md §6.14,
+-- make `ys` a memo node, and the update of it in place is refused (ownership-kernel.md §6.14,
 -- amended 2026-12-12; #2975). Its dead twin is `MemoNodeShowCaptureDead`.
 
 import Html exposing (Html)

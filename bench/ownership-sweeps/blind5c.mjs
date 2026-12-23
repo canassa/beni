@@ -1,4 +1,4 @@
-// blind5c.mjs <outdir> [filter]: research report 121, a fifth blind test of the ownership checker v3, by
+// blind5c.mjs <outdir> [filter]: research report 121, a fifth blind test of the ownership checker, by
 // reader C. It reads the kernel's rules against the code that implements them, and probes the places where
 // a negative fact ("no other holder", "no escape") could be assumed rather than derived:
 //

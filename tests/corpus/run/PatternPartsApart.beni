@@ -1,9 +1,9 @@
 -- The parts of a list pattern are apart where the list holds each record
--- once (`ownership-v3-kernel.md` §4.4, *The parts of a list pattern are
+-- once (`ownership-kernel.md` §4.4, *The parts of a list pattern are
 -- apart*): a walk `[ b, …rest ]` writes each element in place and hands the
 -- rest on, `[ a, b, …rest ]` writes `a` and reads `b`, and `[ …init, last ]`
 -- writes `last` and reads `init`. `b` and `rest` read one summary location of
--- the list, so v3 refused each write (`disjoint`, `later-use`) until a part
+-- the list, so the checker refused each write (`disjoint`, `later-use`) until a part
 -- carried its position in the match.
 import Node exposing (Program)
 import String

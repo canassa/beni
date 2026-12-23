@@ -1,0 +1,2 @@
+# A keyed Show body's captures make ys a memo node, kept from pass to pass, so its update in place is refused (ownership-kernel.md §6.14, amended 2026-12-12; #2975).
+34:10 record_still_used update

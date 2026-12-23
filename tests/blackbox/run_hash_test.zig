@@ -292,7 +292,7 @@ test "a lists pass that does not crash as its golden says writes no digest" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // The lists pass (`out-lists-v3`, `runOnceCrash` with `.sanitize-lists-v3-crash`)
+    // The lists pass (`out-lists`, `runOnceCrash` with `.sanitize-lists-crash`)
     // must record only after its own verdict, like every pass that shares
     // the function with it. The development pass passes and writes its
     // digest; the lists pass must crash, does not, and writes none. The
@@ -301,8 +301,8 @@ test "a lists pass that does not crash as its golden says writes no digest" {
     defer w.deinit();
     try w.write("corpus/run/Hello.beni", hello);
     try w.write("corpus/run/Hello.expected", "hello\n");
-    try w.write("corpus/run/Hello.sanitize-lists-v3", "a lists pass that must crash and does not\n");
-    try w.write("corpus/run/Hello.sanitize-lists-v3-crash", "the list sanitiser trapped\n");
+    try w.write("corpus/run/Hello.sanitize-lists", "a lists pass that must crash and does not\n");
+    try w.write("corpus/run/Hello.sanitize-lists-crash", "the list sanitiser trapped\n");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
@@ -323,20 +323,20 @@ test "a lists pass that does not crash as its golden says writes no digest" {
     _ = try expectDigests(&w, 1);
 }
 
-test "a lists-v3 pass that does not crash as its golden says writes no digest" {
+test "a sanitised lists pass that does not crash as its golden says writes no digest" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // The v3 twin of the lists pass (`out-lists-v3`, `.sanitize-lists-v3`
-    // and its `-crash`) records through `runOnceCrash` as the v1 pass does,
+    // The checker's twin of the lists pass (`out-lists`, `.sanitize-lists`
+    // and its `-crash`) records through `runOnceCrash` as the v1 pass did,
     // so a change that records it early, or looks it up under the v1 pass's
     // digest, must fail here as the v1 test above fails.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("corpus/run/Hello.beni", hello);
     try w.write("corpus/run/Hello.expected", "hello\n");
-    try w.write("corpus/run/Hello.sanitize-lists-v3", "a lists-v3 pass that must crash and does not\n");
-    try w.write("corpus/run/Hello.sanitize-lists-v3-crash", "the list sanitiser trapped\n");
+    try w.write("corpus/run/Hello.sanitize-lists", "a sanitised lists pass that must crash and does not\n");
+    try w.write("corpus/run/Hello.sanitize-lists-crash", "the list sanitiser trapped\n");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
@@ -347,7 +347,7 @@ test "a lists-v3 pass that does not crash as its golden says writes no digest" {
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     try expectExit(1, r);
-    // The development pass and the lists-v3 pass ran; neither was verified before.
+    // The development pass and the lists pass ran; neither was verified before.
     try expectCounts(&w, 0, 2);
 
     // ┌─────────────────────────────────────────┐

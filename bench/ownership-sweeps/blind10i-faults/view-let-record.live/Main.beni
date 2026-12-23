@@ -1,5 +1,5 @@
 -- Research report 134, a sibling of view-let-kept.live: the kept `let` is a record that holds the list,
--- and the next `let` pushes onto its field. v3 must refuse the push.
+-- and the next `let` pushes onto its field. The checker must refuse the push.
 import Browser
 import Comp
 import Html exposing (Html)

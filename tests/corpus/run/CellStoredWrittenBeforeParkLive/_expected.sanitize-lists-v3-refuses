@@ -1,8 +1,0 @@
-# A body stores a value it made in a cell, writes it in place and reaches a switch point where another fiber or the frame after a cancel reads the cell (a spawned closure, a spawned helper, a race branch, a Task.par half, a timeout body, Task.spawnIn): each is refused where the body goes out of sight (ownership-v3-kernel.md §13 item 12, *What the body stored*, amended 2026-12-13; #2976).
-46:9 list_still_used value
-99:9 list_still_used value
-115:9 list_still_used value
-137:9 list_still_used value
-154:9 list_still_used value
-170:13 list_still_used value
-185:9 list_still_used value

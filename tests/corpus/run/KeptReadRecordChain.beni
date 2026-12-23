@@ -2,11 +2,11 @@
 -- one field in one arm and answering the record as it was in another, then a
 -- call that updates a field of the chained record. The call keeps its read
 -- of the record for its later writes (`Frame.otherLeaves`), and a safe build
--- reads it again and compares (`ownership-v3-kernel.md` §9). The re-read
+-- reads it again and compares (`ownership-kernel.md` §9). The re-read
 -- tagged no arm's context, so it kept other readings of a name than the
 -- kept read (§8, *A run keeps few readings of a name*), and every safe beni
 -- panicked (#2972, blind round GL's form validator). Each write is accepted
--- under v3 and prints what the copying program prints. The shape that
+-- under the checker and prints what the copying program prints. The shape that
 -- panicked before the readings were thinned is `KeptReadRecordChainRefused`.
 import List
 import Node exposing (Program)

@@ -4,7 +4,7 @@
 -- push would show through the cell. Each call is refused where the callback
 -- meets the holder that loses it, called directly, through a function that
 -- forwards its own parameter, or captured by a closure that the holder
--- loses (ownership-v3-kernel.md §6 rule 2, *A holder that loses it*; #2862).
+-- loses (ownership-kernel.md §6 rule 2, *A holder that loses it*; #2862).
 import List
 import Maybe
 import Node exposing (Program)

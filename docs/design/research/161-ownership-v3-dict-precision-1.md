@@ -47,13 +47,13 @@ then answers a `Task`, which a write routed per call cannot settle (the first re
 
 **Evidence.**
 
-- `run/DictWriterRouting` (`.sanitize-lists-v3`): every form, nothing read after; SAME in all
+- `run/DictWriterRouting` (`.sanitize-lists`): every form, nothing read after; SAME in all
   legs. With the routing reverted the corpus fails it: v3 accepts `47:17 Dict.update`, `48:17
   Dict.sortBy`, `52:32 Set.insert` and the parking `56:9 Dict.sortBy`, which the sanitised build
   does not wrap (the site check now counts `Dict` and `Set` writers under v3). Its `applyP
   Dict.sortBy` line, a parking callback writer handed on as a value, trapped in the release
   in-place leg before the first review's fix.
-- `run/DictWriterRoutingLive` (`.sanitize-lists-v3-refuses`): each base read after; v3 refuses
+- `run/DictWriterRoutingLive` (`.sanitize-lists-refuses`): each base read after; v3 refuses
   all ten. With v3's later-read test broken (`Frame.useReaches` answering "no", a mutant not
   committed) all ten are accepted, the sanitised build traps and the in-place build prints other
   lines.
@@ -94,8 +94,8 @@ callback) and `bench/corpus/NotesApp` 107:17 and 110:13 (`editSelected` with a c
 writes a note's `tags` set, now a parameter demand like 100:13's, which the caller judges) move
 from refused to accepted demands.
 
-**Evidence.** `run/DictShallowReads` (`.sanitize-lists-v3`): the three shapes, SAME in all legs;
-refused before the change. `run/DictShallowReadsLive` (`.sanitize-lists-v3-refuses`): the old
+**Evidence.** `run/DictShallowReads` (`.sanitize-lists`): the three shapes, SAME in all legs;
+refused before the change. `run/DictShallowReadsLive` (`.sanitize-lists-refuses`): the old
 value read after each write, five refusals; under the mutant (with `shallow`) the sanitised build
 traps and the in-place build prints other lines. `dicts.mjs`'s `updPush` dead twins: 32 of 56
 SAME (all refused before); the new writer `bumpAt` (the helper form): 32 of 56 dead SAME; every
@@ -153,7 +153,7 @@ compared per demand; `core`'s `Dict` and `Set` modules (reformatted, 34 lines mo
 The base compiler cannot read the lane's `core/Dict.beni` (`shallow`), so the `core` root is
 judged by the lane alone.
 
-**The ledger** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 319 list
+**The ledger** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 319 list
 writes v1 judges, v3 accepts **309** and refuses the same 10, row for row. v3's refusals at
 positions with no v1 line: 31 → 27 (FormValidation 275:13 and 276:17, NotesApp 107:17 and
 110:13).
@@ -208,7 +208,7 @@ in its scratch, against the brief's rule.
 
 ## 9. Timing
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, ReleaseFast LLVM,
+`bench/ownership-ledger.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, ReleaseFast LLVM,
 base and lane, a load of about 1 with the second review running: on the 32 roots both read alike,
 **1 527.6 → 1 516.8 ms** (the same, within noise). On the `core` root the base compiler reads 18 707
 lines and judges no demand (it cannot read `shallow`); the lane reads 22 619 lines and judges 189
@@ -219,5 +219,5 @@ demands in 43.7 ms.
 ```sh
 node bench/ownership-sweeps/dicts.mjs <dir>/dicts
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=16 --tmp=<disk> <dir>/dicts
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 ```

@@ -1,5 +1,5 @@
 --! `Js.each` hands its function what the iterable yields and nothing else
---! (`ownership-v3-kernel.md` §6 rule 10, *What a function is handed*), so
+--! (`ownership-kernel.md` §6 rule 10, *What a function is handed*), so
 --! a function that `forEach` hands each number runs within the call.
 
 import Js

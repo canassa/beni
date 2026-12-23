@@ -1,6 +1,6 @@
 -- The dead twin of `RecordFoldCaptureLive`: each run pushes a record it
 -- makes, so the two parts of the later `[ u, v ]` are two records, and the
--- build users get writes `a.n` in place (ownership-v3-kernel.md §6 rule 8,
+-- build users get writes `a.n` in place (ownership-kernel.md §6 rule 8,
 -- *A question in work is one part of the answer*; #2770).
 import List
 import Tea

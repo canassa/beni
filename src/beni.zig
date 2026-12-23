@@ -178,19 +178,19 @@ pub const writes = struct {
     pub const Writes = @import("writes/Writes.zig");
     pub const Core = @import("writes/Core.zig");
 };
-/// The ownership checker (`docs/design/ownership-v3-kernel.md`).
-pub const own3 = struct {
-    pub const Loc = @import("own3/Loc.zig");
-    pub const Contract = @import("own3/Contract.zig");
-    pub const Frame = @import("own3/Frame.zig");
-    pub const Check = @import("own3/Check.zig");
-    pub const Enforce = @import("own3/Enforce.zig");
-    pub const Block = @import("own3/Block.zig");
-    pub const Ids = @import("own3/Ids.zig");
-    pub const Place = @import("own3/Place.zig");
-    pub const Facts = @import("own3/Facts.zig");
-    pub const Prepass = @import("own3/Prepass.zig");
-    pub const Hoists = @import("own3/Hoists.zig");
+/// The ownership checker (`docs/design/ownership-kernel.md`).
+pub const own = struct {
+    pub const Loc = @import("own/Loc.zig");
+    pub const Contract = @import("own/Contract.zig");
+    pub const Frame = @import("own/Frame.zig");
+    pub const Check = @import("own/Check.zig");
+    pub const Enforce = @import("own/Enforce.zig");
+    pub const Block = @import("own/Block.zig");
+    pub const Ids = @import("own/Ids.zig");
+    pub const Place = @import("own/Place.zig");
+    pub const Facts = @import("own/Facts.zig");
+    pub const Prepass = @import("own/Prepass.zig");
+    pub const Hoists = @import("own/Hoists.zig");
 };
 pub const dump = struct {
     pub const tokens = @import("dump/tokens.zig");
@@ -223,7 +223,7 @@ test {
     std.testing.refAllDecls(check);
     std.testing.refAllDecls(dump);
     std.testing.refAllDecls(writes);
-    std.testing.refAllDecls(own3);
+    std.testing.refAllDecls(own);
     std.testing.refAllDecls(fmt);
     std.testing.refAllDecls(js);
     std.testing.refAllDecls(build);

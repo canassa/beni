@@ -7,7 +7,7 @@
 -- writes a list push, a record update, a field's list, `Dict.insert` and
 -- the method `grow`; the switch points a yield, a sleep, `Log.span`,
 -- `Task.scope`, `Semaphore.withPermit` and a method that yields. Each is
--- refused where the body goes out of sight (`ownership-v3-kernel.md` §13
+-- refused where the body goes out of sight (`ownership-kernel.md` §13
 -- item 12, *What the body stored*, amended 2026-12-13; #2976). Before,
 -- each was wholly accepted, and in place the reader saw the written value:
 -- `1,2,5` where copying prints `1,2`.

@@ -1,0 +1,2 @@
+# The checker refuses the push: `g` casts, and `apply` answers its answer (ownership-kernel.md §3.4; research report 151).
+24:22 list_still_used List.push

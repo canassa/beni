@@ -2,7 +2,7 @@
 -- is read after it (#2594); so is a list written in one arm and read through
 -- a call that answers it. The arms are never one run, so what the join holds
 -- from the arm that did not write is no holder of the write: each write is
--- accepted and runs in place (ownership-v3-kernel.md §6 rule 7, amended).
+-- accepted and runs in place (ownership-kernel.md §6 rule 7, amended).
 import Dict exposing (Dict)
 import Io
 import List

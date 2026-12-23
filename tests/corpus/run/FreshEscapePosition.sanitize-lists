@@ -1,0 +1,1 @@
+The push is accepted by the checker and made in place: the detached fiber holds no part of the list `pick` made (ownership-kernel.md §8, *A walk of values*; #2771).

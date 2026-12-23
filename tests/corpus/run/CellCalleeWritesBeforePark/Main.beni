@@ -5,8 +5,8 @@
 -- local function, a helper that runs the function it is handed; a list, a
 -- record and a `Dict`; and a writer fiber. And a helper that writes the
 -- cell's contents through `Ref.update` and then sleeps, while the reader
--- reads. Each is accepted under v3 and written in place
--- (`ownership-v3-kernel.md` §13 item 12, *A write the callee parks after*;
+-- reads. Each is accepted by the checker and written in place
+-- (`ownership-kernel.md` §13 item 12, *A write the callee parks after*;
 -- #2977). Its live twin is `CellCalleeWritesBeforeParkLive`.
 import Clock
 import Dict exposing (Dict)

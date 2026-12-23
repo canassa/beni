@@ -1,5 +1,5 @@
 -- The safe twin of dag-type.hang: w4's result is 8 levels deep, 256 leaves.
--- ownership v3 builds it in 50 ms (research report 119, fault 2).
+-- ownership the checker builds it in 50 ms (research report 119, fault 2).
 import Node exposing (Program)
 
 

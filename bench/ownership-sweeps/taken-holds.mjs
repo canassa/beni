@@ -1,5 +1,5 @@
 // taken-holds.mjs <outdir> [filter]: issue #3100, a worded row's answer that holds what its argument's
-// part held (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its list's element held*). A
+// part held (ownership-kernel.md §6 rule 10, *A taken element holds what its list's element held*). A
 // test platform (`_takenholds`, written next to the programs) has one row for each word that answers a
 // value of an argument: `taken` and `elementof` (an element of a list), `returned` (the argument), `stored`
 // (the argument as the one item of a new list). Families:

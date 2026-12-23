@@ -1,9 +1,9 @@
 # 135 — The ownership kernel v3: a unit tracks time
 
-*Research report, 2026-11-14. A fix of `src/own3/` for the open findings of research report 134 §7–§8:
+*Research report, 2026-11-14. A fix of `src/own/` for the open findings of research report 134 §7–§8:
 a chain of `case` reads into a recursive type did exponential work, a unit of the budget could stand for
 about 0.1 µs, and the counted work of a chain of writes was quadratic with a large constant. The kernel is
-`ownership-v3-kernel.md`; this report changes its §8 and §9. Nothing in `src/own/`, `src/own2/`, a platform
+`ownership-kernel.md`; this report changes its §8 and §9. Nothing in `src/own/`, `src/own2/`, a platform
 or a runtime changed.*
 
 ---
@@ -261,7 +261,7 @@ verdict are unchanged: `blind10i` 114 PLAINFAIL, `blind6e` 7 PLAINFAIL, `bounded
 **The sanitiser corpus** (`bench/ownership-step0-sanitiser.mjs`): 347 fixtures, before and after the same: 93 same, 254 refused, 0 traps, differences or
 crashes.
 
-**Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1 judges, v3 accepts 287, refuses 20 and has no line
+**Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1 judges, v3 accepts 287, refuses 20 and has no line
 for 1, before and after; every root's lines, demands, verdicts, causes and limits are the same. No write is
 lost or won.
 
@@ -391,8 +391,8 @@ git worktree add --detach base c3a52dd200
 for g in bench/ownership-sweeps/*.mjs; do node $g sweeps/$(basename $g .mjs); done   # not run.mjs
 node bench/ownership-sweeps/run.mjs --beni=<compiler> --checker=v3 --tag=<tag> --jobs=24 --tmp=<disk> sweeps/<name>
 node bench/ownership-step0-sanitiser.mjs --beni=<compiler> --jobs=14
-node bench/ownership-v2-review.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
-node bench/ownership-v2-review.mjs --beni=<ReleaseFast compiler> --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
+node bench/ownership-ledger.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
+node bench/ownership-ledger.mjs --beni=<ReleaseFast compiler> --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
 zig build test-blackbox-check "-Dtest-filter=chains of case reads and of writes"
 ```
 

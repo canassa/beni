@@ -2,7 +2,7 @@
 -- return (`?`), and renewed after it: on the way of the early return the
 -- cell still holds the written contents, which the caller reads after the
 -- call. So the frame reads them at that return, and the push is refused
--- (`ownership-v3-kernel.md` §13, item 7). Before, the renewal named the old
+-- (`ownership-kernel.md` §13, item 7). Before, the renewal named the old
 -- contents as the written parameter's new name, and the push ran in place.
 import List
 import Node exposing (Program)

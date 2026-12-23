@@ -104,9 +104,9 @@ pub fn main(init: std.process.Init) u8 {
 
     // Core alone, then each platform's chain over the rows made so far:
     // first as a run that checks no ownership, then as `check` and `build`
-    // run the ownership checker (`ownership-v3-kernel.md` §7.1, *The checked
+    // run the ownership checker (`ownership-kernel.md` §7.1, *The checked
     // core*).
-    for ([_]Checker{ .none, .v3 }) |checker| for (0..table.len + 1) |run| {
+    for ([_]Checker{ .none, .walk }) |checker| for (0..table.len + 1) |run| {
         var chain_failure: ?platform.Failure = null;
         const chain: ?platform.Chain = if (run == 0) null else platform.resolveChainIn(arena, io, table[run - 1].name, table, &chain_failure) catch |err| switch (err) {
             error.OutOfMemory => return fail(stderr, "out of memory", .{}),
@@ -135,12 +135,12 @@ const Checker = enum {
     /// ownership term. Every build of a chain that copies lists reads these
     /// rows, emitted text included.
     none,
-    /// The checker v3, as `beni check` and `beni build` run it: enforcing
+    /// The checker, as `beni check` and `beni build` run it: enforcing
     /// where the chain says `"lists": "in-place"` (`Session.enforce_ownership`),
-    /// which is a term of v3's key. A `dump` never enforces, and
+    /// which is a term of the checker's key. A `dump` never enforces, and
     /// `--ownership-everywhere` enforces on every chain: a run that gives the
-    /// term the other value reads no row of v3 and walks core again.
-    v3,
+    /// term the other value reads no row of the checker and walks core again.
+    walk,
 };
 
 /// One run: check `core_dir` and, with `chain`, every module of it, adding
@@ -159,7 +159,7 @@ fn check(
     what: []const u8,
     checker: Checker,
 ) error{ OutOfMemory, Reported }![]u8 {
-    const v3 = checker != .none;
+    const walks = checker != .none;
     const cpus: u32 = @intCast(@min(std.Thread.getCpuCount() catch 1, 64));
     // `beni check`'s options, every one that is a term of a key
     // (`cache/Key.zig`'s option string), and `--platform`'s: a pack made with
@@ -179,7 +179,7 @@ fn check(
         .crossing_always = true,
         // `check`'s and `build`'s option (`Session.Options.ownership`):
         // the checker runs where the run enforces (`Session.init`).
-        .ownership = v3,
+        .ownership = walks,
     });
     defer session.deinit();
 
@@ -200,13 +200,13 @@ fn check(
         return error.Reported;
     }
     try addEdges(gpa, &session, writer, made);
-    // An enforcing run's keys are its own (`ownership-v3-kernel.md` §7.1,
+    // An enforcing run's keys are its own (`ownership-kernel.md` §7.1,
     // item 2): it adds the entries, which hold the checker's blocks, and
     // the edge lists, which are the same bytes as the other run's under
     // another key. No emitted text is: the text that an enforcing build
     // lowers reads the checker's channel (#3101). On a chain that does not
     // enforce, this run's keys are the first run's, and it adds nothing.
-    if (!v3) try addEmit(gpa, stderr, &session, writer, made, chain, what);
+    if (!walks) try addEmit(gpa, stderr, &session, writer, made, chain, what);
 
     // Every core and platform file and module of the run, or no pack.
     const blob = try writer.write(gpa);
@@ -247,7 +247,7 @@ fn check(
         // §9, *The maker*; `fast-compiler.md` §8): no embedded module is
         // refused today, and the day one is, its emit rows are simply
         // absent, exactly as its edge lists' rule would have them.
-        if (v3 or refuses(&session, calls, m, session.artifacts.bir(session.graph.moduleFile(m)))) continue;
+        if (walks or refuses(&session, calls, m, session.artifacts.bir(session.graph.moduleFile(m)))) continue;
         for (EmitPack.every_options) |options| {
             if (pack.find(.emit, EmitPack.key(session.keys.of(m), options)) == null) {
                 _ = fail(stderr, "checking {s}, the module '{s}' left no emitted text", .{ what, session.store.path(session.graph.moduleFile(m)) });

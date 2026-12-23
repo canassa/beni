@@ -3,7 +3,7 @@
 -- record's `size` slot) is what `filterMap` hands it at that part, and not
 -- every cell below the element: the new record's `size` and `ticksLeft`
 -- slots stay apart. The list `List.append` makes holds each record once,
--- and `tick` writes each record in place (ownership-v3-kernel.md §3.4, *A
+-- and `tick` writes each record in place (ownership-kernel.md §3.4, *A
 -- wide parameter answered at a wide result location*, *The part asked*).
 -- Bike Wars' `stepGame` makes its explosions so. Its live twin is
 -- IdentityPartAskedLive.

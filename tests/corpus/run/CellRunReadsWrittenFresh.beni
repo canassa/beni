@@ -1,8 +1,8 @@
 -- A callee stores a list it made in the caller's cell, writes a copy of it, runs the caller's
 -- `k`, which keeps what the cell holds, and then stores another list: directly, through its own
 -- name of the list, a holder, a scope, a helper that writes, a partial, a second cell it stores
--- the written list in and back, and a closure the frame runs. Accepted under v3 and written in
--- place (`ownership-v3-kernel.md` §13 item 11, amended 2026-12-17; #3007). Its live twin is
+-- the written list in and back, and a closure the frame runs. Accepted by the checker and written in
+-- place (`ownership-kernel.md` §13 item 11, amended 2026-12-17; #3007). Its live twin is
 -- `CellRunReadsWrittenFreshLive`.
 import Io
 import List

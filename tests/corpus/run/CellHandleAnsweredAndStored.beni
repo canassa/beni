@@ -1,6 +1,6 @@
 -- A callee that makes a cell, stores its handle in another cell and answers
 -- it: the answer is not the handle's only holder, so its contents are not
--- followed (`ownership-v3-kernel.md` §13, item 4). Before, the answer was
+-- followed (`ownership-kernel.md` §13, item 4). Before, the answer was
 -- read as the only holder, and the update in place wrote the contents that
 -- the other cell reads.
 import List

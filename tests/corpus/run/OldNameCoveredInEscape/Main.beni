@@ -1,6 +1,6 @@
 -- The accepted twin of OldNameCoveredInEscapeLive: each arm of the join stores into a captured cell
--- and answers its parameter as it is, so no arm writes the list it is handed. Accepted under v3, and
--- it prints what the copying program prints (ownership-v3-kernel.md §8, amended 2026-12-22; #3058).
+-- and answers its parameter as it is, so no arm writes the list it is handed. Accepted by the checker, and
+-- it prints what the copying program prints (ownership-kernel.md §8, amended 2026-12-22; #3058).
 import List
 import Maybe
 import Node exposing (Program)

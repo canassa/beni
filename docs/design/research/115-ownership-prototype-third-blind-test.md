@@ -1,7 +1,7 @@
 # 115 — The ownership prototype: a third blind test
 
-*Research report, 2026-11-12. A test of the prototype checker `src/own3/` (`--ownership=v3`) on pull
-request #2451 at `418b816171`. The tester read `src/own3/`, the place graph it uses, `core/List.beni`,
+*Research report, 2026-11-12. A test of the prototype checker `src/own/` (`--ownership=v3`) on pull
+request #2451 at `418b816171`. The tester read `src/own/`, the place graph it uses, `core/List.beni`,
 `core/Dict.beni`, the sweep runner and the generators that are not blind tests. The tester did not read
 reports 110 to 114, `blind.mjs`, `blind2.mjs` or their fault folders. This report is not normative.*
 

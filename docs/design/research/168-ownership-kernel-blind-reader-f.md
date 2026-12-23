@@ -2,11 +2,11 @@
 
 *Numbered 126 until 2026-12-22, when it was renumbered 168: master's research report 126 has that number.*
 
-*Research report, 2026-11-13. A blind soundness test of the v3 prototype (`src/own3/`,
+*Research report, 2026-11-13. A blind soundness test of the v3 prototype (`src/own/`,
 `--ownership=v3`) at commit `6332798eeb` (branch `ownership-v2-design-review`, PR #2451), against
-`ownership-v3-kernel.md` as revised that day. The reader did not read research reports 110 to 124 and 167,
+`ownership-kernel.md` as revised that day. The reader did not read research reports 110 to 124 and 167,
 the other blind generators or their fault folders, the v3 black-box tests, the corpus fixtures with a
-`.sanitize-lists-v3` file, or the diary from 2026-11-12 on. Nothing under `src/` was changed. This
+`.sanitize-lists` file, or the diary from 2026-11-12 on. Nothing under `src/` was changed. This
 report is not normative.*
 
 ---
@@ -124,11 +124,11 @@ compose to (`flowCaptures`), and `top` does the same (`defaultParams`, `flowCapt
 
 **The code.**
 
-- `src/own3/Frame.zig:3773-3777` (`flow`): past depth 16 the function goes to a new `top` use whose
+- `src/own/Frame.zig:3773-3777` (`flow`): past depth 16 the function goes to a new `top` use whose
   `depth` is not set, so it is 0. `flowCode` with `top` (`Frame.zig:3816`) keeps that depth and calls
   `flowCaptures`, whose `innerUse` (`Frame.zig:3902`, `depth = up.depth + 1`) adds one. So the walk
   goes on for 16 more levels, then resets again: the depth limit bounds nothing.
-- `src/own3/Frame.zig:3890-3899` (`flowCaptures`) flows each captured function to its inner use, and
+- `src/own/Frame.zig:3890-3899` (`flowCaptures`) flows each captured function to its inner use, and
   there is no memo of a function already judged at an equal use. A closure that two closures above
   it capture is walked once for each path to it. A DAG of `k` closures per level, each capturing the
   `k` below, has `k^N` paths at depth `N`.

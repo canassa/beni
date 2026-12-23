@@ -1,6 +1,6 @@
 -- A platform foreign with an ownership word is JavaScript: called as a method of the
 -- model (`model.next k`) it gets the model as `this` and keeps it, so no location of
--- the model is `update`'s own (ownership-v3-kernel.md §6 rule 2, *A field called as a method*).
+-- the model is `update`'s own (ownership-kernel.md §6 rule 2, *A field called as a method*).
 import Html exposing (Html)
 import Keep
 import Tea

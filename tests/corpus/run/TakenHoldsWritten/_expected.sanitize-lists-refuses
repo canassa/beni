@@ -1,0 +1,5 @@
+# The checker refuses each write: the element a `taken` row answers holds what its list's element held, `b` among it (ownership-kernel.md §6 rule 10, *A taken element holds what its list's element held*). The list a function parameter answers has no own cells of the frame's: its element can hold what the function was handed.
+32:13 list_still_used List.set
+38:5 list_still_used List.set
+42:14 list_still_used List.set
+46:16 list_still_used List.set

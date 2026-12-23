@@ -2,8 +2,8 @@
 -- an `if` or a `case` stores a record that holds a cell's handle in
 -- another cell, and the sibling arm stores a record in the cell, reads it
 -- back and updates a field of it. Nothing reads the stored record after,
--- so each update is accepted under v3 and written in place, and the page
--- shows what the copying page shows (`ownership-v3-kernel.md` §13 item 6,
+-- so each update is accepted by the checker and written in place, and the page
+-- shows what the copying page shows (`ownership-kernel.md` §13 item 6,
 -- amended 2026-12-11; #2964). Its live twin is
 -- `CellSharedInSiblingArmLive`.
 import Html exposing (Html)

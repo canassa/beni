@@ -1,0 +1,4 @@
+# Each helper writes the record before a `?` that can fail, so a run that answers `Err` wrote it and the caller's `Err` arm, inside that arm, reads it: each call is refused (ownership-kernel.md §6 rule 7, *A callee's answers*).
+33:10 list_still_used call
+43:9 list_still_used call
+65:10 list_still_used call

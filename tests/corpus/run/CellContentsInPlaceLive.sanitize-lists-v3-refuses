@@ -1,8 +1,0 @@
-# Each write of a cell's contents has another holder of the old contents (a loan, a stored value, the value the cell was made with, a closure, a second name, one handle for two, a fiber after a park): refused (ownership-v3-kernel.md §13).
-28:5 list_still_used call
-37:5 list_still_used call
-45:5 list_still_used call
-54:5 list_still_used call
-67:5 list_still_used call
-81:5 list_still_used call
-92:5 list_still_used call

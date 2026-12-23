@@ -1,6 +1,6 @@
 // alias-ctors.mjs <outdir> [filter]: research report 147, a record alias's constructor and a part of a
 // construction at a step it does not have. A record alias's constructor makes the record its literal makes,
-// with its object and its field slots, and matches one as a record pattern does (ownership-v3-kernel.md
+// with its object and its field slots, and matches one as a record pattern does (ownership-kernel.md
 // §11.2, §11.4); a construction read at a step its own place does not have (a tuple or a constructor read as a
 // record through `Js.to`) is `unknown` there, never `none` (kernel §3.4). Before the report the constructor
 // built a construction of its fields alone, its pattern projected by a constructor's step, and a missing step

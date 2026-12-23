@@ -1,3 +1,0 @@
-# The helper pushes onto the list before its `case`, so a run that answers `Nothing` wrote it and the caller's `Nothing` arm reads it: the call is refused, and so is the push, which the `case` reads after it (ownership-v3-kernel.md §6 rule 7, *A callee's answers*).
-15:24 list_still_used List.push
-26:10 list_still_used call

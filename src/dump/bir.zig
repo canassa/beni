@@ -399,7 +399,7 @@ const Dumper = struct {
     fn own2Row(d: *Dumper, decl_: Bir.Decl) !void {
         try d.ownRow("own", d.bir.extra[decl_.own_start..decl_.own_end]);
         try d.ownRow("own2", d.bir.extra[decl_.own2_start..decl_.own2_end]);
-        try d.ownRow3(d.bir.extra[decl_.own3_start..decl_.own3_end]);
+        try d.ownRow3(d.bir.extra[decl_.own_walk_start..decl_.own_walk_end]);
     }
 
     fn ownRow(d: *Dumper, comptime label: []const u8, words: []const u32) !void {
@@ -416,11 +416,11 @@ const Dumper = struct {
         try d.w.writeByte('\n');
     }
 
-    /// `  own3 π2 position`: the words only the ownership checker v3 reads
+    /// `  own_walk π2 position`: the words only the ownership checker reads
     /// (`Ast.OwnWord3`), when the signature has one.
     fn ownRow3(d: *Dumper, words: []const u32) !void {
         if (words.len == 0) return;
-        try d.w.writeAll("  own3");
+        try d.w.writeAll("  own_walk");
         var at: usize = 0;
         while (at + 1 < words.len) : (at += 2) {
             try d.w.writeAll(if (at == 0) " " else ", ");

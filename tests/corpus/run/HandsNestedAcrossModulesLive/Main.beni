@@ -1,6 +1,6 @@
 -- The live twin of HandsNestedAcrossModules: the caller reads field `a` after
 -- the push: refused. Before, the reader kept the exporter's layout numbers for
--- the nested function and accepted the push (ownership-v3-kernel.md §7, *A
+-- the nested function and accepted the push (ownership-kernel.md §7, *A
 -- contract crosses a module whole*; #2920).
 import Io
 import Lib

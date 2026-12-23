@@ -1,9 +1,9 @@
 # 146 — Ownership v3: a value read at a type with more places than its own
 
 *Research report, 2026-11-16. A blind round found a soundness fault in the checker v3 (`--ownership=v3`,
-`src/own3/`): a record offered to a `Queue` and taken back by `Queue.takeAll` was written in place while
+`src/own/`): a record offered to a `Queue` and taken back by `Queue.takeAll` was written in place while
 the program still read it. This report finds the cause, fixes the class at its root, lists every place
-the same mistake was found, and measures the change. The kernel is `ownership-v3-kernel.md`; this report
+the same mistake was found, and measures the change. The kernel is `ownership-kernel.md`; this report
 adds its §3.4 and revises §6 rule 10, §8 and §9.*
 
 ---
@@ -180,7 +180,7 @@ a contract (a location gains sources or `twice`).
 | `ownership/PolyRec` (`pushInner`), `PolyRecBranch` (`br3`), `FoldedPreimageCall` | 3 | accepted → refused | precision: the write is below a folded payload, whose one location holds the list and its elements; the program is safe (#2538) |
 | `run/SanitiserFamilyCallApart`, `run/SanitiserFamilyJoinBelowApart` | 3 | accepted → refused (`element`) | precision: a summary below a folded payload is `twice`. Both were `SAME` under the four legs and are `REFUSED` now: **the two corpus programs newly refused**, both fixtures written as the safe twins of v2's family tests (#2538) |
 
-**The real-writes ledger** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`, as report
+**The real-writes ledger** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`, as report
 143): of the 308 list writes v1 judges, v3 accepts **294** and refuses 11 (3 with no line) before and
 after, line for line. Every v3 demand of the 32 real roots has the same verdict before and after (1 477
 demands, 1 370 accepted, 107 refused, as report 145 counts). No real program is newly refused.
@@ -283,7 +283,7 @@ fault folders, the blind round's programs and fault folder (`blindQ-*`) and the 
 
 ## 7. Speed
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real` on ReleaseFast LLVM compilers of
+`bench/ownership-ledger.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real` on ReleaseFast LLVM compilers of
 the base and of the fix, three rounds, alternated, the least of each root kept. The machine was shared (load
 average 15 to 22).
 
@@ -338,7 +338,7 @@ programs in ten folders and ran each through `run.mjs --mode=both` on the base a
 ```sh
 node bench/ownership-sweeps/host-values.mjs <dir>/host-values
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=24 --tmp=<disk> <dir>/host-values
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox -Dcorpus=HostValue      # and QueueTake, SchemaDescribeDefinition
 ```
 

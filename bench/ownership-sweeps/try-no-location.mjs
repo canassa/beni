@@ -1,7 +1,7 @@
 // try-no-location.mjs <outdir> [filter]: #3082, a `?` whose operand has a type with no location
 // (`Result String Int`, `Maybe Int`, …) in a function that answers a value holding the caller's list.
 // Where the `?` fails, the function answers `Err` of the operand's error or `Nothing`, which hold no cell
-// at the answer's success part (ownership-v3-kernel.md §6 rule 6). Before the fix the operand's `outside`
+// at the answer's success part (ownership-kernel.md §6 rule 6). Before the fix the operand's `outside`
 // was the failure's value at every location of the answer, so every write through the answer was refused.
 // Families:
 //

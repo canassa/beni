@@ -1,8 +1,8 @@
 # 159 — Ownership v3: records precision, round 4
 
 *Research report, 2026-11-18. The fourth lane of the records precision round of the checker v3
-(`--ownership=v3`, `src/own3/`): the walls research report 158 located, turned into wins. Issues #2563,
-#2564, #2532 (item 2) and #2550 (item 1). It revises kernel (`ownership-v3-kernel.md`) §4.4, §6 rules 10 and
+(`--ownership=v3`, `src/own/`): the walls research report 158 located, turned into wins. Issues #2563,
+#2564, #2532 (item 2) and #2550 (item 1). It revises kernel (`ownership-kernel.md`) §4.4, §6 rules 10 and
 13, §8 and §9. The second review's fault is §5's, fixed (§9).*
 
 ---
@@ -17,7 +17,7 @@
 | #2550 item 1, field swap | the entry rule asks "at no other location" of one value of `update`'s answer at a time (§5) | the blind round's `arms` family: 58 refused → 0 (200 `SAME`); `entry` dead twins `swap`, `rotate`, `swapnested` | `swaprow` (a row helper); the other items of #2550 |
 | #2546, #2518 | not built (§6) | — | — |
 
-- **Real-writes ledger** (`ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): **294 → 296 of 308**, row for row;
+- **Real-writes ledger** (`ownership-ledger.mjs --checkers=v1,v3 --roots=real`): **294 → 296 of 308**, row for row;
   the two rows are `platforms/browser` `Gpu.Make` 889:15 `construction targets` and 1094:7 `construction vertex`,
   which had no line (the module passed its budget). v3 refusals at positions v1 has no line for: 18 before and after.
 - **Verdicts on every ownership root** (§7): refused → accepted 2 lines (Sternhalma's `value <call List.foldl>`
@@ -206,7 +206,7 @@ differ under the four legs.
 
 ## 10. Timing
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, ReleaseFast LLVM compilers of the base
+`bench/ownership-ledger.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, ReleaseFast LLVM compilers of the base
 and of the lane (before the entry fix, which changes one loop's order). **The machine ran a sweep at 24 jobs at
 the same time**, so the absolute figures are about 2.4 times report 158's; the two runs are comparable with each
 other only. v3 on the 33 real roots, `core` left out (the base cannot parse the lane's `core/` there): **3 151.8 →
@@ -220,6 +220,6 @@ work, so the cost is of the modules judged, not of the rules.
 ```sh
 node bench/ownership-sweeps/precision-159.mjs <dir>/p159
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=20 --tmp=<disk> <dir>/p159
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox-corpus -Dcorpus=ListGetSet   # and TreeInsert, EntrySwap
 ```

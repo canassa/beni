@@ -3,8 +3,8 @@
 -- (`List.map`, `Ref.update`) calls the function and pushes onto a copy of
 -- its answer, while what the function was handed is read after. The code
 -- handed to the callee hands the held function what it hands it, as a direct
--- call of the code does, so the program is accepted under v3 and prints what
--- the copying program prints (ownership-v3-kernel.md §6 rule 2, *A function
+-- call of the code does, so the program is accepted by the checker and prints what
+-- the copying program prints (ownership-kernel.md §6 rule 2, *A function
 -- held below a capture of a code handed on*, added 2026-12-19; #3031). Its
 -- live twin is HeldCaptureRunByCalleeLive.
 import Io

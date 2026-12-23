@@ -3,7 +3,7 @@
 -- offers it, answers it or stores into it, a record stored in another cell
 -- or offered), and a sibling arm stores a list in the cell, reads it back
 -- and writes it in place; the list is read after the `if`. Each write is
--- refused (`ownership-v3-kernel.md` §13 item 6, amended 2026-12-11; #2964).
+-- refused (`ownership-kernel.md` §13 item 6, amended 2026-12-11; #2964).
 -- Before, the mark that the handle was shared crossed into the sibling arm,
 -- whose versions were those before the `if`: the store made no version,
 -- the read took the old contents, and the write was accepted, in place

@@ -1,5 +1,5 @@
 // worded-js-edges.mjs <outdir> [filter]: research report 164, two holes of report 162's check of worded beni
-// bodies (`false_ownership_word`, ownership-v3-kernel.md §6 rule 10, *A worded body is checked against its
+// bodies (`false_ownership_word`, ownership-kernel.md §6 rule 10, *A worded body is checked against its
 // walk*). Before the report one call of a core function built on `Js` (`round`, `String.fromInt`, `Js.same`
 // of two new lists, …) turned the check off for the whole body, though the JavaScript it reached saw no cell
 // of a parameter; and an alias (`same = keep`) was never compared with the contract of the function it names.

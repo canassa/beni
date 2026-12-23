@@ -219,10 +219,10 @@ safe is a compile error with a `List.copy` fix. There is no copying fallback and
 manifest key. Contract: `backend.md` §4 *The representation: a plain array* and *Every platform
 edits in place*; the measured corpus and the slices O0–O6: `ownership-checker.md` §30.
 
-**The ownership checker is v3** (`src/own3/`, merged 2026-12-22 with #2585). It decides, for
+**The ownership checker is v3** (`src/own/`, merged 2026-12-22 with #2585). It decides, for
 each write of a list, a record, a `Dict` or a `Ref`'s contents, whether a later read can see the
 old value, from named positive facts only. Its contract is
-[`ownership-v3-kernel.md`](docs/design/ownership-v3-kernel.md). It met its soundness bar on
+[`ownership-kernel.md`](docs/design/ownership-kernel.md). It met its soundness bar on
 2026-12-22: two clean round sets in a row, each of four blind testers and one code reader
 ([`research/171`](docs/design/research/171-ownership-v3-the-soundness-bar.md)). It enforces on a
 chain that writes in place (`"lists": "in-place"`; `browser-inline`, `boundary.md` §5.2): there
@@ -568,7 +568,7 @@ Read the contract for a phase before its code:
 [`checker.md`](docs/design/checker.md) with [`checker-v2.md`](docs/design/checker-v2.md) (normative for `src/check/` since the rewrite),
 [`backend.md`](docs/design/backend.md),
 [`boundary.md`](docs/design/boundary.md), and
-[`ownership-v3-kernel.md`](docs/design/ownership-v3-kernel.md) for `src/own3/`. Static dispatch cuts across all four
+[`ownership-kernel.md`](docs/design/ownership-kernel.md) for `src/own/`. Static dispatch cuts across all four
 and has its own:
 [`static-dispatch-spike.md`](docs/design/static-dispatch-spike.md). The four
 point into it at each section it extends; the detail lives there, once.

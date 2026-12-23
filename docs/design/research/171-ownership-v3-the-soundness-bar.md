@@ -1,7 +1,7 @@
 # 171 — Ownership v3: the soundness bar, met on `c54e78b7ac`
 
-*Research report, 2026-12-22. It records the evidence on which the ownership checker v3 (`src/own3/`,
-contract [`ownership-v3-kernel.md`](../ownership-v3-kernel.md)) met its soundness bar on 2026-12-22: two
+*Research report, 2026-12-22. It records the evidence on which the ownership checker v3 (`src/own/`,
+contract [`ownership-kernel.md`](../ownership-kernel.md)) met its soundness bar on 2026-12-22: two
 consecutive round sets, each fully clean, on one head, `c54e78b7ac` of branch
 `ownership-v2-design-review` (pull request #2585). The round reports themselves were working files of
 the lanes; this report is the committed record of what they found. It changes no rule.*
@@ -11,13 +11,13 @@ the lanes; this report is the committed record of what they found. It changes no
 The bar is **two consecutive round sets, both fully clean, on one head**. A round set is four blind
 rounds and one code reader, all on the same commit.
 
-- **A blind round** writes programs without reading the kernel's proofs, `src/own3/` or the research
+- **A blind round** writes programs without reading the kernel's proofs, `src/own/` or the research
   reports. It checks each program with a safety-checked (ReleaseSafe) beni, and runs each program
   that v3 accepts wholly through the oracle, `bench/ownership-sweeps/run.mjs --mode=both`. The oracle
   builds the program five ways and compares what each prints: plain (copying), sanitised (a trap on a
   read of a value written in place), in place, release plain against release in place, and the build
   a user gets.
-- **A code reader** reads `src/own3/` against the kernel, and writes a program for each gap it
+- **A code reader** reads `src/own/` against the kernel, and writes a program for each gap it
   suspects.
 
 These count as a fault:

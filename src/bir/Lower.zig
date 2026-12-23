@@ -191,9 +191,9 @@ own_slot: u32 = no_own_slot,
 sig_root: u32 = no_own_slot,
 /// The words met while lowering one signature: position, word, token.
 own_seen: std.ArrayList([3]u32) = .empty,
-/// The words only the ownership checker v3 reads (`Ast.OwnWord3`), met
+/// The words only the ownership checker reads (`Ast.OwnWord3`), met
 /// while lowering one signature: position, word, token.
-own3_seen: std.ArrayList([3]u32) = .empty,
+own_walk_seen: std.ArrayList([3]u32) = .empty,
 /// The current declaration's spread chains (`Bir.Spread`, three words
 /// each), written to `extra` when the declaration is done.
 spreads: std.ArrayList(u32) = .empty,
@@ -409,7 +409,7 @@ pub fn lower(
         l.type_param_index.deinit(scratch);
         l.annotation_vars.deinit(scratch);
         l.own_seen.deinit(scratch);
-        l.own3_seen.deinit(scratch);
+        l.own_walk_seen.deinit(scratch);
         l.spreads.deinit(scratch);
         l.rows.deinit(scratch);
         scratch.free(l.decl_stamp);
@@ -2204,13 +2204,13 @@ fn typeFnArity(l: *const Lower, inst: Index) u32 {
 /// erased from the type itself.
 fn lowerSignature(l: *Lower, node: NodeIndex) Allocator.Error!Index {
     l.own_seen.clearRetainingCapacity();
-    l.own3_seen.clearRetainingCapacity();
+    l.own_walk_seen.clearRetainingCapacity();
     l.sig_root = node.int();
     const t = try l.lowerRootType(node);
     l.sig_root = no_own_slot;
     l.own_slot = no_own_slot;
     if (l.own_seen.items.len != 0) try l.recordOwnWords(t);
-    if (l.own3_seen.items.len != 0) try l.recordOwnWords3(t);
+    if (l.own_walk_seen.items.len != 0) try l.recordOwnWords3(t);
     return t;
 }
 
@@ -2416,10 +2416,10 @@ fn recordOwnWords(l: *Lower, t: Index) Allocator.Error!void {
     }
 }
 
-/// The words `own3_seen` holds (`Ast.OwnWord3`, `ownership-v3-kernel.md` §6
+/// The words `own_walk_seen` holds (`Ast.OwnWord3`, `ownership-kernel.md` §6
 /// rule 10, *A position*), checked against their positions and the
-/// signature's other words, and kept in the v3 column
-/// (`Bir.Decl.own3_start`). The other words are recorded already
+/// signature's other words, and kept in the checker's column
+/// (`Bir.Decl.own_walk_start`). The other words are recorded already
 /// (`recordOwnWords`) and are not touched: v1 and v2 read the signature as
 /// before. `position` stands on one parameter after the first, a value, in a
 /// signature whose first parameter is a list the words read: the result is
@@ -2427,7 +2427,7 @@ fn recordOwnWords(l: *Lower, t: Index) Allocator.Error!void {
 /// with none: `Dict.remove`, kernel §12).
 /// A refused word is reported and dropped.
 fn recordOwnWords3(l: *Lower, t: Index) Allocator.Error!void {
-    const seen = l.own3_seen.items;
+    const seen = l.own_walk_seen.items;
     if (!l.options.core and !l.options.platform) {
         // One message per signature: `recordOwnWords` gave it already.
         if (l.own_seen.items.len != 0) return;
@@ -2446,7 +2446,7 @@ fn recordOwnWords3(l: *Lower, t: Index) Allocator.Error!void {
     }
     // A writer whose parameter 0 is `written returned`: with a `stored`
     // value, it puts the value at the position; with none, the element there
-    // leaves (`Dict.remove`, `ownership-v3-kernel.md` §12).
+    // leaves (`Dict.remove`, `ownership-kernel.md` §12).
     const container = (result & W.elementof.bit() != 0) or
         (first & W.written.bit() != 0 and first & W.returned.bit() != 0);
     const is_fn_type = l.insts.items(.tag)[t.int()] == .type_fn;
@@ -2537,9 +2537,9 @@ fn recordOwnWords3(l: *Lower, t: Index) Allocator.Error!void {
     }
     const pairs = l.scratchSince(mark);
     if (pairs.len == 0) return;
-    d.own3_start = @intCast(l.extra.items.len);
+    d.own_walk_start = @intCast(l.extra.items.len);
     try l.extra.appendSlice(l.gpa, pairs);
-    d.own3_end = @intCast(l.extra.items.len);
+    d.own_walk_end = @intCast(l.extra.items.len);
 }
 
 /// The roles v2's words fix by position (ownership-v2.md §2.13.6's table):
@@ -2696,7 +2696,7 @@ fn lowerType(l: *Lower, node: NodeIndex) Allocator.Error!Index {
         .type_own => {
             if (own_slot != no_own_slot) {
                 if (Ast.OwnWord3.inSignature(l.tokenText(main_token))) |w3| {
-                    try l.own3_seen.append(l.scratch_allocator, .{ own_slot, @backingInt(w3), main_token });
+                    try l.own_walk_seen.append(l.scratch_allocator, .{ own_slot, @backingInt(w3), main_token });
                 } else try l.own_seen.append(l.scratch_allocator, .{ own_slot, @backingInt(Ast.OwnWord.inSignature(l.tokenText(main_token)).?), main_token });
                 l.own_slot = own_slot;
             } else {

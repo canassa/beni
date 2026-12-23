@@ -242,7 +242,7 @@ filter d f = filterFrom d 0 (empty ⊤) f
 -- The loops below that build a dictionary or a list walk by position, with
 -- the result typed: a fold's accumulator is a type variable, which the
 -- ownership checker reads as one location for the storage and the values
--- (`ownership-v3-kernel.md` §12).
+-- (`ownership-kernel.md` §12).
 filterFrom : Dict k v, Int, Dict k v, (k, v → Bool) → Dict k v
 filterFrom d i out f =
     if i < size d then

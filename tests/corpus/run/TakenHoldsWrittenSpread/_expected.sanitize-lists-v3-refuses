@@ -1,4 +1,0 @@
-# v3 refuses each write: the element a `taken` row answers holds what its list's element held (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its list's element held*). `pushed` with an empty `a` and `spread` store `b` into itself. `viewed` is safe, since the rest holds only `Node []`: a precision gap, because the literal's elements are read as one (#3093).
-33:14 list_still_used List.set
-37:15 list_still_used List.set
-44:13 list_still_used List.set

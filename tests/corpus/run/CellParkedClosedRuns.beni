@@ -1,7 +1,7 @@
 -- A closure that a holder runs twice rotates two cells: it stores the caller's list in the
 -- first, parks (or not), stores the second cell's old contents in the first and the list in the
 -- second, so after two runs the first cell holds the list (`List.map`, `List.foldl`). Each caller
--- writes a copy of the list: accepted under v3 and written in place (`ownership-v3-kernel.md` §13
+-- writes a copy of the list: accepted by the checker and written in place (`ownership-kernel.md` §13
 -- item 12 (a), amended 2026-12-14; #2995). Its live twin is `CellParkedClosedRunsLive`.
 import Io
 import List

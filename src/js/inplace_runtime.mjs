@@ -95,7 +95,7 @@ export const settle = (base, result, site) => {
 // the fiber resumes, goes to `settle` where the lowering waits for it.
 export const start = (site, writer, base, ...rest) => writer(base, ...rest);
 
-// Dictionaries and sets (`ownership-v3-kernel.md` §12): a `Dict` is a header
+// Dictionaries and sets (`ownership-kernel.md` §12): a `Dict` is a header
 // `{ entries, index }` (`core/Dict.js`), and a `Set` is a box around one
 // (a constructor's object, or, unboxed, the header itself). `core/Dict`'s
 // writer computes the written dictionary as new storage, and the base's

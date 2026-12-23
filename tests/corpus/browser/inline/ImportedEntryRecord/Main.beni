@@ -1,7 +1,7 @@
 -- The dead twin of `ImportedEntryRecordLive`: the record is built in the
 -- module that no module imports, and only a command builds `Got`. The
 -- record's field slot is update's own, and the update writes it in place
--- (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, fact 1).
+-- (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 1).
 import Box exposing (Box)
 import Cmd
 import Html exposing (Html)

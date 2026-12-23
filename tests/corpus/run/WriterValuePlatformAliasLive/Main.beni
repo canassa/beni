@@ -1,7 +1,7 @@
 -- The live twin of `WriterValuePlatformAlias`: each written dictionary or
--- list is read through its old name after the write. v3 refuses each call
--- through the platform's alias of the writer (`ownership-v3-kernel.md` §12
--- item 5). With v3's later-read test broken, each is accepted, and the
+-- list is read through its old name after the write. The checker refuses each call
+-- through the platform's alias of the writer (`ownership-kernel.md` §12
+-- item 5). With the checker's later-read test broken, each is accepted, and the
 -- oracle routes it: the sanitised build traps and the in-place build prints
 -- other lines.
 import Dict exposing (Dict)
