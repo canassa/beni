@@ -6201,6 +6201,10 @@ const DemandIn = struct {
     /// The written location is a list's: a record's field slot among the
     /// atoms (an `unknown` value's, which can be any cell) is no cell of it.
     list_only: bool = false,
+    /// The written location is a record's field slot (`Loc`'s `.field`
+    /// entry, nothing below it): the write is a record's, whatever cells the
+    /// atoms are (an `unknown` value's say nothing of their kind).
+    field_only: bool = false,
     /// Where set, the atoms that the other operands are compared with
     /// (test 2) in place of the written ones: an exact write through a
     /// cell's row (`ownSupply`) is compared as every cell below the written
@@ -6884,7 +6888,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         const rk = f.roots.items[a.root].kind;
         if (f.isSlotAtom(a)) slots = true else if (rk != .outside and rk != .fresh) lists = true;
     }
-    d.record = in.op == .update or (slots and !lists);
+    d.record = in.op == .update or in.field_only or (slots and !lists);
     // The permission (kernel §5, test 1): a cell outside the frame, a
     // capture and the answer of a function parameter are never `own`.
     for (0..wn) |i| {
@@ -13022,6 +13026,7 @@ fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, call
             .arg = if (in_sig) arg else std.math.maxInt(usize),
             .se = if (in_sig) g[1] else none,
             .loc = if (in_sig) f.m.loc.layoutEntries(c.layouts[arg])[g[1]].loc else 0,
+            .field_only = in_sig and f.m.loc.layoutEntries(c.layouts[arg])[g[1]].kind == .field,
             .kind = .callsite,
             .play = true,
             .old_at = old_at,
@@ -15864,6 +15869,7 @@ fn runWriter(f: *Frame, w: Writer, inst: u32, ops: []const Val, followed: []cons
             .others = others.items,
             .dup = (dup or stored.twice) and !ses[e].single,
             .list_only = ses[e].kind == .list,
+            .field_only = ses[e].kind == .field,
             .kind = .callsite,
         });
     }
@@ -17570,6 +17576,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 .se = @intCast(se),
                 .dup = dup and !m.loc.layoutEntries(sig)[se].single,
                 .list_only = m.loc.layoutEntries(sig)[se].kind == .list,
+                .field_only = m.loc.layoutEntries(sig)[se].kind == .field,
                 .kind = if (code.decl[0] != none and m.isWorded(code.decl)) .writer else .callsite,
                 .paths = on,
                 .old_at = old_at,
@@ -21397,6 +21404,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
                 .se = @intCast(e),
                 .dup = (dup or stored.twice) and !ses[e].single,
                 .list_only = ses[e].kind == .list,
+                .field_only = ses[e].kind == .field,
                 .kind = .callsite,
             });
         };
@@ -21584,6 +21592,7 @@ fn captureSlots(f: *Frame, code: Code, use: *const Use) Error!void {
                 .arg = first + k,
                 .se = @intCast(e),
                 .dup = dup and !se.single,
+                .field_only = true,
                 .kind = .callsite,
             });
         }
@@ -22863,6 +22872,7 @@ const OwnSink = struct {
             .se = if (h.a == none) none else h.e,
             .suffix = h.suffix,
             .dup = (h.dup or deep_dup) and !single,
+            .field_only = h.a != none and h.suffix.len == 0 and m.loc.layoutEntries(h.use.c.layouts[h.a])[h.e].kind == .field,
             .kind = .callsite,
         });
     }
