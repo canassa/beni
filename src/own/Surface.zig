@@ -251,6 +251,13 @@ pub const View = struct {
         d.locals_end = poison;
         d.refs_start = poison;
         d.refs_end = poison;
+        // Hashed by their count or by whether they are there: the count
+        // stays, and a read of a name or an instruction is out of bounds.
+        const type_params = d.type_params_end -| d.type_params_start;
+        d.type_params_start = poison - type_params;
+        d.type_params_end = poison;
+        if (d.schema_body != .none) d.schema_body = @fromBackingInt(@intCast(poison - 1));
+        if (d.text_import != .none) d.text_import = @fromBackingInt(@intCast(poison - 1));
         return d;
     }
 
