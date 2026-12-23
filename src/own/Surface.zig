@@ -301,6 +301,20 @@ pub const View = struct {
 // The digest
 // ---------------------------------------------------------------------------
 
+/// A type declaration of a module by its name's symbol, for `reachOf`.
+const TypeName = struct {
+    name: u32,
+    decl: u32,
+
+    fn less(_: void, a: TypeName, b: TypeName) bool {
+        return a.name < b.name or (a.name == b.name and a.decl < b.decl);
+    }
+
+    fn order(name: u32, t: TypeName) std.math.Order {
+        return std.math.order(name, t.name);
+    }
+};
+
 /// Bumped when the meaning of a byte of `digest` changes.
 const version: u32 = 2;
 
@@ -570,19 +584,25 @@ fn reachOf(gpa: Allocator, bir: *const Bir, provenance: *const Interface.Provena
     for (provenance.type_decl) |t| try stack.append(gpa, t.int());
     for (provenance.ctor_index) |c| if (c < owner.len) try stack.append(gpa, owner[c]);
     // A type of this module that the interface or the plan names, private
-    // or not.
+    // or not: looked up by name in the module's types, sorted once, so the
+    // work is n log n in the module's size and not quadratic.
+    var types: std.ArrayList(TypeName) = .empty;
+    defer types.deinit(gpa);
+    for (bir.decls, 0..) |d, i| {
+        if (!isType(d.kind)) continue;
+        const n = d.name.unwrap() orelse continue;
+        if (n < bir.symbols.len) try types.append(gpa, .{ .name = @backingInt(bir.symbols[n]), .decl = @intCast(i) });
+    }
+    std.mem.sort(TypeName, types.items, {}, TypeName.less);
     for ([_]?*const Interface{ self.iface, self.plan_terms }) |maybe| {
         const iface = maybe orelse continue;
         for (iface.type_refs) |t| {
             if (@backingInt(t.package) != self.package) continue;
             if (@backingInt(t.module) >= iface.symbols.len or @backingInt(t.name) >= iface.symbols.len) continue;
             if (!std.mem.eql(u8, names.interner.slice(iface.symbol(t.module)), self.name)) continue;
-            const name = iface.symbol(t.name);
-            for (bir.decls, 0..) |d, i| {
-                if (!isType(d.kind)) continue;
-                const n = d.name.unwrap() orelse continue;
-                if (n < bir.symbols.len and bir.symbols[n] == name) try stack.append(gpa, @intCast(i));
-            }
+            const name = @backingInt(iface.symbol(t.name));
+            var k = std.sort.lowerBound(TypeName, types.items, name, TypeName.order);
+            while (k < types.items.len and types.items[k].name == name) : (k += 1) try stack.append(gpa, types.items[k].decl);
         }
     }
     var trees: std.ArrayList(Inst.Index) = .empty;
