@@ -6782,7 +6782,9 @@ contents of a cell are locations, and that a call can change what a location of 
         facts are read where some run can be within the call (`ranWithin`: at each holder on the
         way, one that loses or keeps the function counts where its `Fn.within` says so): a
         function with `runs_on`, `hosts` or `hosts_forked` there counts at the call
-        (`flowCode`), and so do code the walk does not know (`flowUnknown`, `defaultParams`) and
+        (`flowCode`), and so do code the walk does not know (`flowUnknown`, and `defaultParams`
+        where a function the walk knows calls its own function parameter or hands it to a holder that
+        runs it within, `Fn.within`) and
         the frame's own function parameter (`flowDraft`: `noteRunsOnWithin`, the window's
         `runs_on` and `after_call`). A closure such a holder loses or keeps runs within the call
         too, and so do what it captured and the functions it is handed: the `top` use under which

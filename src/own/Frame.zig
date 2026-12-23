@@ -10961,7 +10961,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             }
         }
         const fnc = try m.arena.create(CMod.Fn);
-        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .within = dr.within, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
+        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called and !dr.within) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .within = dr.within, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
         fnc.ans_own = dr.ans_own;
         fnc.receiver = dr.receiver;
         fnc.hands = try f.publishHands(dr);
@@ -19829,7 +19829,7 @@ fn isIdentity(f: *const Frame, c: *const Contract) bool {
     if (c.arity != 1 or c.res.len != 1 or c.res[0].len != 1 or c.flags.len != 1 or c.flags[0] & (flag_w | flag_e) != 0) return false;
     if (c.fns[0]) |fnc| {
         // A function parameter that the body answers and does not call.
-        if (fnc.called or fnc.ans_escapes or fnc.rewrites) return false;
+        if (fnc.called or fnc.within or fnc.ans_escapes or fnc.rewrites) return false;
         for (fnc.supply) |s| if (s.len != 0) return false;
     }
     const s = c.res[0][0];
@@ -20950,7 +20950,10 @@ fn defaultParams(f: *Frame, code: Code, use: *const Use) Error!void {
         // not know, within the call: the call can park this fiber masked
         // or lend it, as a function value of no contract run there can
         // (`flowUnknown`; kernel §13 item 12, *A defect*, (d); #2622).
-        if (lf.called) if (ranWithin(&inner)) |cu| try f.noteRunsOnWithin(cu.site.inst, true);
+        // A function that only hands it on to a holder that runs it within
+        // and keeps it is not `called`, and runs it there all the same
+        // (`Fn.within`; #3108).
+        if (lf.called or lf.within) if (ranWithin(&inner)) |cu| try f.noteRunsOnWithin(cu.site.inst, true);
         // The holder hands it there only functions it knows, which its
         // contract names (`Fn.hands`): each meets the use as at a direct
         // call, and none is the default (kernel §6 rule 2, *A function the
@@ -21488,7 +21491,7 @@ fn captureSlots(f: *Frame, code: Code, use: *const Use) Error!void {
     // A holder that never runs the function (no call of it, and it neither
     // loses nor keeps it): no run writes (kernel §11 item 11; an arm of a
     // callee that does not call it, §6 rule 7, *A callee's arms*).
-    if (!use.fnc.called and !use.fnc.kept_out and !keepsFn(use)) return;
+    if (!use.fnc.called and !use.fnc.within and !use.fnc.kept_out and !keepsFn(use)) return;
     const top = runsWithin(use) orelse return f.refuse(use, .call, slot_kept);
     if (top != use or !(use.fnc.once or use.fnc.single)) return f.refuse(use, .call, "a function that writes a field of a record it captured can run more than once within the call, or inside another function");
     const lc = code.contract;

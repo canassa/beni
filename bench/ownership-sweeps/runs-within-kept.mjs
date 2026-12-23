@@ -18,7 +18,8 @@
 //   frame reads the cell after it joins the writer), `wrap` (the frame calls a function that makes the call: the contract
 //   of that function says it can park the fiber), `own` (the frame hands the helper its own function
 //   parameter, which its caller fills with the parker), `closure` and `ownClosure` (the two, the frame
-//   hands the helper a closure that runs the parker or its own parameter);
+//   hands the helper a closure that runs the parker or its own parameter), `applied` and `folded` (the
+//   parker reaches a function that only hands it to the helper as what `apply2` or `List.foldl` hands it);
 // - twin: `live` where the write is in place, `dead` where it writes a copy.
 //
 // On `node` a throw in a fiber ends the process, and no write here throws, so a live twin the checker
@@ -59,6 +60,8 @@ const FRAMES = {
   wrap: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: () => [...WRITER, 'wrapped ⊤', ...READ], run: 'frame ⊤' },
   own: { sig: 'frame : (⊤ → ⊤) → String', head: 'frame g =', body: (h) => [...WRITER, h.call('g'), ...READ], run: 'frame parker' },
   closure: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: (h) => [...WRITER, h.call('(λ⊤ → parker ⊤)'), ...READ], run: 'frame ⊤' },
+  applied: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: () => [...WRITER, 'apply2 viaHelper parker', ...READ], run: 'frame ⊤' },
+  folded: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: () => [...WRITER, 'List.foldl [ parker ] ⊤ λq _ → viaHelper q', ...READ], run: 'frame ⊤' },
   ownClosure: { sig: 'frame : (⊤ → ⊤) → String', head: 'frame g =', body: (h) => [...WRITER, h.call('(λ⊤ → g ⊤)'), ...READ], run: 'frame parker' },
 };
 
@@ -94,6 +97,16 @@ wrapped : ⊤ → ⊤
 wrapped ⊤ =
     ${h.call('parker')}
     ⊤
+
+
+viaHelper : (⊤ → ⊤) → ⊤
+viaHelper q =
+    ${h.call('q')}
+    ⊤
+
+
+apply2 : (a → b), a → b
+apply2 f x = f x
 
 
 ${fr.sig}
