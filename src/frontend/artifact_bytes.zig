@@ -139,7 +139,7 @@ pub const magic = "BENIFE\x00\x00";
 /// 29 (2026-11-04): remove the unreachable star_in_type parse construct.
 /// 30 (2026-11-05): `^^` (language.md §6.5) — `Token.Tag` gained
 /// `op_caret_caret` and `Ast.Node.Tag` `int_pow`, which shifted later tags.
-/// 31 (2026-11-18, the ownership checker v3's branch): a declaration row
+/// 31 (2026-11-18, on the branch of the ownership checker v3, merged 2026-12-22): a declaration row
 /// carries the v3 column `own3_start`/`own3_end` (`Ast.OwnWord3`,
 /// `ownership-v3-kernel.md` §6 rule 10), and lowering's
 /// `misplaced_ownership_word` has a new reading.

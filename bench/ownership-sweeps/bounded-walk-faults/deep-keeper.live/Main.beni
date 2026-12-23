@@ -1,4 +1,4 @@
--- A fault that the audit of research report 127 found: a list handed down
+-- A fault that the audit of research report 169 found: a list handed down
 -- a chain of 24 closures to one that keeps it in a `Ref`. Past 16 holders
 -- the walk sent the function to the default and did not let what the holder
 -- handed it escape, so the write of `xs` was accepted in place and the

@@ -93,8 +93,8 @@ Open the file your task needs.
 - `references/syntax.md` — files and modules, `pub`, imports, comments, strings, layout, blocks, `λ`,
   `⊤` and `⊥`, `if` without `else`, the Unicode notation, records, tuples, `?`.
 - `references/calls.md` — saturated calls, `_`, `▷` and `◁`, `←`, subject first, the renamed Elm functions.
-- `references/lists.md` — brackets and `…`, patterns, costs, `prepend_in_loop`, ownership: `list_still_used`
-  and `List.copy`.
+- `references/lists.md`, `references/dicts.md` — brackets and `…`, patterns, costs, `prepend_in_loop`,
+  `list_still_used`, `List.copy`; `Dict`.
 - `references/types-and-dispatch.md` — custom types, `pub opaque`, record aliases, methods and `x.m a`,
   `where`, `eq` and `compare`, return-type dispatch, `Dict` and `Set` keys.
 - `references/effects.md` — the two inferred bits, `Result` and no exceptions, `Task`, `Ref`, `Deferred`,
@@ -120,8 +120,8 @@ Open the file your task needs.
   `env`, `stdin`, errors, cancellation.
 - `references/project.md` — `beni.json`, `beni new`, text files, the output tree, `beni serve`.
 - `references/ownership-words.md` — the ownership words core and platform packages write,
-  `misplaced_ownership_word`, and `@ownership_summary_size`.
-- `references/cli.md` — every command and flag of `beni help`, the exit codes, `--diagnostics=json`.
+  `misplaced_ownership_word`, `@ownership_summary_size`.
+- `references/cli.md` — every command and flag of `beni help`, exit codes, `--diagnostics=json`.
 - `references/api-core.md`, `references/api-node.md`, `references/api-browser.md`, `references/api-browser-tea.md`,
   `references/api-browser-inline.md`, `references/api-browser-base.md`, `references/api-html.md`, `references/api-cloudflare.md` — generated APIs. `api-html.md` lists the markup vocabulary.
 

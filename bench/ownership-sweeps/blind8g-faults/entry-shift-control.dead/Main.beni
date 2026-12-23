@@ -1,5 +1,5 @@
 -- The control of `entry-shift-slow`: the last field is a new list, so the
--- largest solution takes one round (research report 128 §5).
+-- largest solution takes one round (research report 170 §5).
 import Html exposing (Html)
 import Tea
 

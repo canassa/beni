@@ -1,4 +1,4 @@
--- The dead twin of `join-dag.live` (research report 127): nothing reads the list after
+-- The dead twin of `join-dag.live` (research report 169): nothing reads the list after
 -- the write, which is accepted.
 import List
 import Node exposing (Program)

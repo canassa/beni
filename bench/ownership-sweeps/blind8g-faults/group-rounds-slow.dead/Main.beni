@@ -1,7 +1,7 @@
 -- `rot` rotates 60 list fields of a record on each recursive call, so its
 -- contract learns one written field a round, and each round walks a heavy
 -- body over a type of 1024 locations: about 6.5 s to check (research report
--- 128 §5).
+-- 170 §5).
 import Io
 import List
 import Node exposing (Program)

@@ -1,5 +1,7 @@
 # The ownership checker — the in-compiler contract
 
+> **Status, 2026-12-22: superseded, and its code is deleted.** The ownership checker v3 (`src/own3/`) is beni's only ownership checker. Its contract is [`ownership-v3-kernel.md`](ownership-v3-kernel.md), and [research report 166](research/166-ownership-v3-enforcement.md) is the plan that retired v1 and v2. The checker v1 that it specifies (`src/own/`) is deleted, and so are its flags. This document is kept for its history and for the `§` references into it. Where the kernel or another contract cites one of its sections for the meaning of a word or a row, that section still gives that meaning; nothing else in it binds code.
+
 > Test policy, 2026-10-22: per-test instruction limits, grants and reference CPU
 > requirements were removed (#740). Each test or corpus case now has a
 > 120-second wall-clock hang guard. Older counts and budget references below
@@ -4211,6 +4213,16 @@ platform with the same code.
   from does not stand for a list.
 
 ### 24.6 The trusted surface
+
+*Amended 2026-12-23, when v1 was deleted (#3105, part of #2585). This section is history in part.* The
+catalogue tests that the first paragraph and the first amendment describe were deleted with v1: they read
+`trusted-surface.txt` against the `(words)` lines of v1's dump, and flipped each row's words with
+`--ownership-flips`, and the dump of the checker that remains prints no `(words)` line and has no such flag.
+Nothing checks now that every worded declaration is listed, or that a wrong word changes a verdict: that
+check is owed, #3094. The pin of the bodies (the second amendment) still runs, and reads
+`trusted-surface.txt` for the declarations to pin. One check was ported to the checker that remains: every
+`pub` core function that writes a parameter has a write-set row (`check_test.zig`), with `Set`'s five writers
+its known gap (#3104).
 
 §20.9 gains every declaration with words: each is privileged code whose wrong word is a correctness bug, as an
 asserted row is (thesis §6.5). Each word is justified by reading the sibling's export, or the `Js` operations

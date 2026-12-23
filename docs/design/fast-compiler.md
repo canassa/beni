@@ -1233,8 +1233,10 @@ so does the same edit made in a hub. The reason is the persistent cache's key in
 of 634 module keys** and **0 of 634 interface hashes**. The cache is doing almost nothing for the
 one case §2's budgets are about, and this step is the whole of the difference.
 
-*Amended 2026-11-27 (#2549): a run under the hidden `--ownership=v3` keeps the first recipe, where an
-import contributes its key. The ownership walk of v3 reads the bodies, the ownership words and the
+*Amended 2026-11-27 (#2549): a run of the ownership checker v3 keeps the first recipe, where an
+import contributes its key (until 2026-12-22 that was a run under the hidden `--ownership=v3`; since
+then it is every run that the checker walks, one that enforces or a dump of its report, v3 being the
+only checker). The ownership walk of v3 reads the bodies, the ownership words and the
 private types of the modules that a module imports, and the pair below covers none of them
 (`ownership-v3-kernel.md` §7.1).*
 
@@ -1641,9 +1643,9 @@ it on every page.
   or of a platform (`Graph.readsAsImported`). Every input of the walk is then a term: the build id, the
   module's sources, the run's options and the chain's markup settings, and the key of each import.
   `ownership-v3-kernel.md` §7.1, *The checked core*, holds the argument.
-- **Which runs read it.** Each run under v3 whose core is the embedded one, with or without a cache
-  directory, as for v1, where its enforcing term is the one the rows were made with.
-  `dump --stage=ownership --ownership=v3` never enforces: it reads the rows of a chain that is not in
+- **Which runs read it.** Each run whose core is the embedded one, with or without a cache
+  directory, where its enforcing term is the one the rows were made with.
+  `dump --stage=ownership` never enforces: it reads the rows of a chain that is not in
   place for each module that it does not report on, and on an in-place chain it finds none.
 - **What it costs, what it saves.** The pack grew from 18.1 MB to 37.8 MB, most of it core's rows,
   one for each chain markup (issue #3102). Cold `build --no-cache` on a loaded machine, least of 5:

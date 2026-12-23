@@ -1,6 +1,8 @@
-# 127 — The ownership kernel: every walk bounded by design
+# 169 — The ownership kernel: every walk bounded by design
 
-*Research report, 2026-11-13. Fixes the fault of research report 126 (a v3 check that does not end) in
+*Numbered 127 until 2026-12-22, when it was renumbered 169: master's research report 127 has that number.*
+
+*Research report, 2026-11-13. Fixes the fault of research report 168 (a v3 check that does not end) in
 `src/own3/`, branch `ownership-v2-design-review`, from `36ad2cb1fb`. Kernel §6.8, §6.9 and §8 are
 revised. This report is not normative.*
 
@@ -34,7 +36,7 @@ revised. This report is not normative.*
 
 `flow(v, use)` judges the function value `v` in a location whose holder does `use`. A use is a chain:
 a captured function's use (`inner`) is composed with the use of the function that captured it (`up`).
-Report 126's DAG reaches one closure by 3ᴺ chains. Each chain is a different use, so a memo by "the
+Report 168's DAG reaches one closure by 3ᴺ chains. Each chain is a different use, so a memo by "the
 use" does not help. The question is what a judgment reads of the chain.
 
 A judgment reads its own use: the holder's contract (`c`), the holder's contract for this function
@@ -141,12 +143,12 @@ its checked build ends its run in 20 s.
 ## 3. The faults and their tests
 
 `tests/blackbox/check_test.zig`, "ownership v3: walks that reach one function or value by many paths
-end", checks report 126's fault and the siblings of `bench/ownership-sweeps/bounded-walk-faults/`, each
+end", checks report 168's fault and the siblings of `bench/ownership-sweeps/bounded-walk-faults/`, each
 with a 10 s timeout:
 
 | Program | Wanted | Before |
 |---|---|---|
-| `closure-dag.live`, `.dead` (report 126) | refused (`later-use`), accepted | does not end |
+| `closure-dag.live`, `.dead` (report 168) | refused (`later-use`), accepted | does not end |
 | `dag-writer.live`, `.dead` | refused (`later-use`), refused (`supply`) | does not end |
 | `record-dag.live`, `.dead` | refused, accepted | does not end |
 | `join-dag.live`, `.dead` | refused, accepted | does not end |
@@ -207,8 +209,8 @@ and `blind6e`'s seven `PLAINFAIL`, the same before and after.
   is the same line for line. No write is lost or won.
 - **Speed** (ReleaseFast LLVM compilers, `zig build test-perf`, the same script, best of three, one
   after the other): v3 on v2's modules (169 846 lines) **594k lines/s before, 574k after** (286.1 →
-  295.7 ms, 3 %). The cost is the memo tables of `flow` and of the walks of values. Report 125's 589k
-  was this machine's figure for the same head; the cautious cycle rule of `Loc.cover` (report 125 §4)
+  295.7 ms, 3 %). The cost is the memo tables of `flow` and of the walks of values. Report 167's 589k
+  was this machine's figure for the same head; the cautious cycle rule of `Loc.cover` (report 167 §4)
   was not changed, as no sound sharper rule was found in this work.
 - **`zig build gates`:** green on the final commit.
 
