@@ -1,13 +1,10 @@
 module RecordFieldSets
-  11:5 update q: accepted param
-  16:9 call RecordFieldSets.modOpen p.x=: accepted param
-  16:9 call RecordFieldSets.modOpen p.…: rejected later-use: it is read again at 17:12 (p.y)
-  22:9 update p: accepted param
-  23:5 call RecordFieldSets.modOpen q.x=: accepted param
-  23:5 call RecordFieldSets.modOpen q.…: accepted param
+  13:5 update q: accepted param
+  18:9 call RecordFieldSets.modOpen p.x=: accepted param
+  24:9 update p: accepted param
+  25:5 call RecordFieldSets.modOpen q.x=: accepted param
   summary modOpen: π1  π1 fn called answer-own (1.x= π2@0) (1.… π2@1) π2.x=  π2.… ; res [.x= answer1@0] [.… answer1@1]
-  summary readsOpen: π1.x= W π1.y= W π1.… W; res
-  summary bothOpen: π1.x= W π1.y= W π1.… W; res [.x= π1@0] [.y= π1@1 π1@2] [.… π1@1 π1@2]
-  demands 6: accepted 5 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-total 6: accepted 5 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-cause later-use 1
+  summary readsOpen: π1.x= W π1.y=  π1.… ; res
+  summary bothOpen: π1.x= W π1.y=  π1.… ; res [.x= π1@0] [.y= π1@1 π1@2] [.… π1@1 π1@2]
+  demands 4: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 4: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0

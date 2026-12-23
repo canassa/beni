@@ -1,10 +1,12 @@
--- ownership: a write whose fields the checker cannot name is a write of
--- every field (`ownership-checker.md` §31.7). `modOpen` writes what `f`
--- returns; handed `λr → r`, `f` returns the record `modOpen` gave it, a
--- loan, so the caller's argument is written at the call, every field of it
--- (`W{}`). `readsOpen`, over an open row, reads `y` after the call: a
--- written field, hoisted, not untouched. `bothOpen` writes `x` itself and
--- lends the record on: every field together with `x` is every field.
+-- ownership: a write of one field of what a function parameter answers
+-- writes that field of the caller's argument, not every field
+-- (ownership-kernel.md §6 rule 8, *The entries the write reaches*; #2821).
+-- `modOpen` writes the `x` of what `f` returns; handed `λr → r`, `f`
+-- returns the record `modOpen` gave it, a loan, so the caller's argument is
+-- written at the call at `x` (`W` at `x` alone). `readsOpen`, over an open
+-- row, reads `y` after the call: a field the write does not reach, so the
+-- call is accepted (before #2821 every field of the open row was written and
+-- the call was refused). `bothOpen` writes `x` itself and lends the record on.
 modOpen : ({ r | x : Int } → { r | x : Int }), { r | x : Int } → { r | x : Int }
 modOpen f p =
     q = f p

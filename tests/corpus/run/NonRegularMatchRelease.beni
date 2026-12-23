@@ -27,4 +27,4 @@ f ts a =
 
 
 main : Program
-main = Node.print (String.fromInt (f [ Wrap (Leaf [ λv → List.push v 2 ]) ] [ 1 ]))
+main = Node.print (String.fromInt (f [ Wrap (Leaf [ λv → List.push (List.copy v) 2 ]) ] [ 1 ]))

@@ -23,6 +23,7 @@ import Gpu.Queue
 import Gpu.Scalar as Scalar
 import Gpu.Types as Types
 import Int
+import Record
 import Task
 
 
@@ -82,7 +83,7 @@ operation g =
         create g
     else
         ( kind, g1 ) = draw g 16
-        ( k, g2 ) = draw g1 g.created
+        ( k, g2 ) = draw (Record.copy g1) g.created
         slot = String.fromInt k
         if kind < 3 then
             if g.created < 4 then create g1 else write g2 slot

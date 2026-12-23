@@ -379,6 +379,12 @@ pub const Fn = struct {
     /// fold's callback's is (kernel §6 rule 8, `answerOwn`). The caller that
     /// knows the function judges it.
     ans_own: bool = false,
+    /// The entries of the answer that `ans_own` asks, one for each entry of
+    /// `layouts[arity]`: each the owner writes, each above one of those,
+    /// and each below a wide one (kernel §6 rule 8, *A write of what a
+    /// function parameter answers*, amended 2026-12-23; #2821). Empty:
+    /// every entry, where `ans_own`.
+    ans_own_at: []const bool = &.{},
     /// The owner calls a function held here as a method of the parameter's
     /// record (`r.f a`, which JavaScript runs with `r` as `this`): a host
     /// function there can read and keep the record, so the caller lets the
@@ -918,7 +924,7 @@ fn union2(arena: Allocator, a: []const Src, b: []const Src) Allocator.Error![]co
 fn fnEql(a: ?*const Fn, b: ?*const Fn) bool {
     const x = a orelse return b == null;
     const y = b orelse return false;
-    if (x.arity != y.arity or x.called != y.called or x.lost != y.lost or x.ans_escapes != y.ans_escapes or !std.mem.eql(bool, x.ans_escapes_at, y.ans_escapes_at) or x.rewrites != y.rewrites or x.once != y.once or x.single != y.single or x.defect != y.defect or x.runs_on != y.runs_on or x.forks != y.forks or x.starts != y.starts or x.kept_out != y.kept_out or x.after_call != y.after_call or x.within != y.within or x.ans_own != y.ans_own or x.receiver != y.receiver or x.before != y.before) return false;
+    if (x.arity != y.arity or x.called != y.called or x.lost != y.lost or x.ans_escapes != y.ans_escapes or !std.mem.eql(bool, x.ans_escapes_at, y.ans_escapes_at) or x.rewrites != y.rewrites or x.once != y.once or x.single != y.single or x.defect != y.defect or x.runs_on != y.runs_on or x.forks != y.forks or x.starts != y.starts or x.kept_out != y.kept_out or x.after_call != y.after_call or x.within != y.within or x.ans_own != y.ans_own or !std.mem.eql(bool, x.ans_own_at, y.ans_own_at) or x.receiver != y.receiver or x.before != y.before) return false;
     if (!std.mem.eql(u32, x.layouts, y.layouts) or !std.mem.eql(bool, x.free, y.free)) return false;
     for (x.supply, y.supply) |s, t| if (!srcsEql(s, t)) return false;
     if (x.hands.len != y.hands.len) return false;
@@ -1024,8 +1030,15 @@ fn joinFn(arena: Allocator, a: ?*const Fn, b: ?*const Fn) JoinError!?*const Fn {
         for (both, x.ans_escapes_at, y.ans_escapes_at) |*o, p, q| o.* = p or q;
         break :blk both;
     };
+    // The entries either asks own; every entry where either asks without
+    // naming them (`Fn.ans_own_at`).
+    const own_at: []const bool = if (!x.ans_own) (if (y.ans_own) y.ans_own_at else &.{}) else if (!y.ans_own) x.ans_own_at else if (x.ans_own_at.len == 0 or x.ans_own_at.len != y.ans_own_at.len) &.{} else blk: {
+        const both = try arena.alloc(bool, x.ans_own_at.len);
+        for (both, x.ans_own_at, y.ans_own_at) |*o, p, q| o.* = p or q;
+        break :blk both;
+    };
     const out = try arena.create(Fn);
-    out.* = .{ .arity = x.arity, .layouts = x.layouts, .off = x.off, .supply = supply, .free = free, .called = x.called or y.called, .lost = x.lost or y.lost, .ans_escapes = x.ans_escapes or y.ans_escapes, .ans_escapes_at = esc_at, .rewrites = x.rewrites or y.rewrites, .once = x.once and y.once, .single = x.single and y.single, .defect = x.defect or y.defect, .runs_on = x.runs_on or y.runs_on, .forks = x.forks and y.forks, .starts = x.starts and y.starts, .kept_out = x.kept_out or y.kept_out, .after_call = x.after_call or y.after_call, .within = x.within or y.within, .ans_own = x.ans_own or y.ans_own, .receiver = x.receiver or y.receiver, .before = x.before & y.before, .hands = try joinHands(arena, x.hands, y.hands) };
+    out.* = .{ .arity = x.arity, .layouts = x.layouts, .off = x.off, .supply = supply, .free = free, .called = x.called or y.called, .lost = x.lost or y.lost, .ans_escapes = x.ans_escapes or y.ans_escapes, .ans_escapes_at = esc_at, .rewrites = x.rewrites or y.rewrites, .once = x.once and y.once, .single = x.single and y.single, .defect = x.defect or y.defect, .runs_on = x.runs_on or y.runs_on, .forks = x.forks and y.forks, .starts = x.starts and y.starts, .kept_out = x.kept_out or y.kept_out, .after_call = x.after_call or y.after_call, .within = x.within or y.within, .ans_own = x.ans_own or y.ans_own, .ans_own_at = own_at, .receiver = x.receiver or y.receiver, .before = x.before & y.before, .hands = try joinHands(arena, x.hands, y.hands) };
     return out;
 }
 
@@ -1160,7 +1173,7 @@ fn dupFn(a: Allocator, f: *const Fn) Allocator.Error!*const Fn {
     const supply = try a.alloc([]const Src, f.supply.len);
     for (supply, f.supply) |*s, x| s.* = try a.dupe(Src, x);
     const out = try a.create(Fn);
-    out.* = .{ .arity = f.arity, .layouts = try a.dupe(u32, f.layouts), .off = try a.dupe(u32, f.off), .supply = supply, .free = try a.dupe(bool, f.free), .called = f.called, .lost = f.lost, .ans_escapes = f.ans_escapes, .ans_escapes_at = try a.dupe(bool, f.ans_escapes_at), .rewrites = f.rewrites, .once = f.once, .single = f.single, .defect = f.defect, .runs_on = f.runs_on, .forks = f.forks, .starts = f.starts, .kept_out = f.kept_out, .after_call = f.after_call, .within = f.within, .ans_own = f.ans_own, .receiver = f.receiver, .before = f.before, .hands = try dupHands(a, f.hands) };
+    out.* = .{ .arity = f.arity, .layouts = try a.dupe(u32, f.layouts), .off = try a.dupe(u32, f.off), .supply = supply, .free = try a.dupe(bool, f.free), .called = f.called, .lost = f.lost, .ans_escapes = f.ans_escapes, .ans_escapes_at = try a.dupe(bool, f.ans_escapes_at), .rewrites = f.rewrites, .once = f.once, .single = f.single, .defect = f.defect, .runs_on = f.runs_on, .forks = f.forks, .starts = f.starts, .kept_out = f.kept_out, .after_call = f.after_call, .within = f.within, .ans_own = f.ans_own, .ans_own_at = try a.dupe(bool, f.ans_own_at), .receiver = f.receiver, .before = f.before, .hands = try dupHands(a, f.hands) };
     return out;
 }
 
