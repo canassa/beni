@@ -88,8 +88,10 @@ pub const magic = "OWN3BLK\x00";
 /// function that comes back out of its holder*). 11: arms that match no
 /// parameter (`Contract.arm_param` is `arm_any`; kernel §6 rule 7, *A
 /// callee's answers*). 12: `Fn.within` (kernel §13 item 12, *A defect*,
-/// (d), *In the frame*; #3108). 13: `Fn.ans_own_at`.
-pub const version: u32 = 13;
+/// (d), *In the frame*; #3108). 13: `Fn.ans_own_at`. 14: `records_read`,
+/// `records`, `library_read` and `library` (kernel §7.1 rule 2, amended
+/// 2026-12-23), and `unwalked`.
+pub const version: u32 = 14;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -140,6 +142,26 @@ pub const Module = struct {
     /// instruction, ascending, each once (`Driver.record_calls`): the
     /// lowering marks each as a store.
     record_calls: []const u32 = &.{},
+    /// Whether the walk's verdict reads whether the run enforces record
+    /// demands (kernel §7.1 rule 2, amended 2026-12-23): a refused record
+    /// line, which a run that enforces them stops on and one that does not
+    /// leaves out of the channel, or a limit that is an error only where
+    /// they are enforced. Then `records` is the value it read, and a run of
+    /// the other value reads the block as a miss (`Enforce.restore`). The
+    /// key holds no term of it: a module whose walk does not read it is one
+    /// entry for both.
+    records_read: bool = false,
+    records: bool = false,
+    /// The same of whether host JavaScript calls what the module exports
+    /// (`Check.Result.library_read`, `Options.library`).
+    library_read: bool = false,
+    library: bool = false,
+    /// The module was not walked because an import of it, at some depth,
+    /// reported an error (`Driver.tainted`): the block of such a run, which
+    /// publishes nothing and authorises no write, as a cold run leaves the
+    /// module. A run reads it only where an import still reports an error
+    /// (`Enforce.restore`), so the walk it stands for is skipped there too.
+    unwalked: bool = false,
 };
 
 /// A block read back. `published` is its own (`Contract.Published.deinit`);
@@ -149,6 +171,11 @@ pub const Loaded = struct {
     channel: Hoists.Table = .empty,
     reads: []const Reads.Read = &.{},
     record_calls: []const u32 = &.{},
+    records_read: bool = false,
+    records: bool = false,
+    library_read: bool = false,
+    library: bool = false,
+    unwalked: bool = false,
 
     pub fn deinit(l: *Loaded, gpa: Allocator) void {
         if (l.published) |p| p.deinit(gpa);
@@ -438,6 +465,11 @@ pub fn write(gpa: Allocator, m: Module, names: Names) Allocator.Error!?[]u8 {
     try w.put([]const Hoists.Write, m.channel.writes);
     try w.put([]const Reads.Read, m.reads);
     try w.put([]const u32, m.record_calls);
+    try w.put(bool, m.records_read);
+    try w.put(bool, m.records);
+    try w.put(bool, m.library_read);
+    try w.put(bool, m.library);
+    try w.put(bool, m.unwalked);
     if (w.bad or w.over()) return null;
 
     var bytes: std.ArrayList(u8) = .empty;
@@ -456,6 +488,79 @@ pub fn write(gpa: Allocator, m: Module, names: Names) Allocator.Error!?[]u8 {
     const digest = iface_bytes.hash(bytes.items[header_len..]);
     @memcpy(bytes.items[magic.len + 4 ..][0..16], &digest);
     return try bytes.toOwnedSlice(gpa);
+}
+
+/// The hash of what a walk of another module reads of `p`
+/// (`ownership-kernel.md` §7.1 rule 1, (a)): the published section as
+/// `write` writes it, of the declarations `reached` names alone, each with
+/// its index, of the layouts their contracts name, each with its number, and
+/// of the derived facts `fact` names alone. A count of a table is read as a
+/// bound alone. Null where the
+/// session cannot name an id that they hold, or past `max_bytes`.
+pub fn reachedHash(gpa: Allocator, p: *const Contract.Published, reached: []const bool, fact: []const bool, names: Names) Allocator.Error!?[16]u8 {
+    var w: Writer = .{ .gpa = gpa, .names = names };
+    defer w.deinit();
+    // The layouts that those contracts name, at any depth (`Contract.eachLayout`),
+    // each with its number: a reader reads no other (`Contract.Reader`).
+    var named: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, p.layouts.len);
+    defer named.deinit(gpa);
+    const Mark = struct {
+        set: *std.DynamicBitSetUnmanaged,
+        pub fn layouts(e: @This(), ls: []const u32) Allocator.Error!void {
+            for (ls) |l| if (l < e.set.bit_length) e.set.set(l);
+        }
+    };
+    for (reached, 0..) |r, i| {
+        if (!r or i >= p.contracts.len) continue;
+        if (p.contracts[i]) |c| try Contract.eachLayout(c, Mark{ .set = &named });
+    }
+    try w.int(u32, @intCast(named.count()));
+    var it = named.iterator(.{});
+    while (it.next()) |id| {
+        try w.int(u32, @intCast(id));
+        const lo = p.layouts[id];
+        try w.byte(@intFromBool(lo != null));
+        const es = lo orelse continue;
+        try w.int(u32, @intCast(es.len));
+        for (es) |e| {
+            try w.put(Loc.Kind, e.kind);
+            try w.int(u32, @intCast(e.labels.len));
+            for (e.labels) |l| try w.putLabel(l);
+        }
+        if (w.over()) return null;
+    }
+    // Per declaration reached: its index, its contract, whether its body
+    // reaches JavaScript and whether it is a view's root, each as `write`
+    // reads it past the end of its table.
+    for (reached, 0..) |r, i| {
+        if (!r) continue;
+        try w.int(u32, @intCast(i));
+        const co = if (i < p.contracts.len) p.contracts[i] else null;
+        try w.byte(@intFromBool(co != null));
+        if (co) |c| try w.put(Contract.Contract, c.*);
+        try w.byte(if (i < p.js.len) @intFromBool(p.js[i]) else 2);
+        try w.byte(if (i < p.views.len) @intFromBool(p.views[i]) else 2);
+        if (w.over()) return null;
+    }
+    for (p.derived, 0..) |f, k| {
+        if (k < fact.len and !fact[k]) continue;
+        try w.byte(1);
+        try w.typeName(f.type);
+        try w.byte(f.kind);
+        try w.put(Contract.Effect, f.effect);
+    }
+    try w.byte(0);
+    try w.put(bool, p.keeps_messages);
+    if (w.bad or w.over()) return null;
+    var bytes: std.ArrayList(u8) = .empty;
+    defer bytes.deinit(gpa);
+    try bytes.ensureTotalCapacityPrecise(gpa, 4 + w.strings.items.len + w.out.items.len);
+    var buf: [4]u8 = undefined;
+    std.mem.writeInt(u32, &buf, w.string_count, .little);
+    bytes.appendSliceAssumeCapacity(&buf);
+    bytes.appendSliceAssumeCapacity(w.strings.items);
+    bytes.appendSliceAssumeCapacity(w.out.items);
+    return iface_bytes.hash(bytes.items);
 }
 
 // ---- reading -----------------------------------------------------------------
@@ -661,6 +766,12 @@ pub fn read(gpa: Allocator, bytes: []const u8, remap: Remap) Error!Loaded {
     out.channel.writes = try r.get([]const Hoists.Write);
     out.reads = try r.get([]const Reads.Read);
     out.record_calls = try r.get([]const u32);
+    out.records_read = try r.get(bool);
+    out.records = try r.get(bool);
+    out.library_read = try r.get(bool);
+    out.library = try r.get(bool);
+    out.unwalked = try r.get(bool);
+    if (out.unwalked and (out.published != null or out.channel.writes.len != 0)) return error.BadBlock;
     if (r.left() != 0) return error.BadBlock;
     // The calls by instruction, ascending, each once (`Lower.checkedRecordCall`'s search).
     for (out.record_calls, 0..) |c, i| {
@@ -854,7 +965,12 @@ pub fn same(m: Module, l: *const Loaded) bool {
         m.channel.clean == l.channel.clean and
         eq([]const Hoists.Write, m.channel.writes, l.channel.writes) and
         eq([]const Reads.Read, m.reads, l.reads) and
-        eq([]const u32, m.record_calls, l.record_calls);
+        eq([]const u32, m.record_calls, l.record_calls) and
+        m.records_read == l.records_read and
+        m.records == l.records and
+        m.library_read == l.library_read and
+        m.library == l.library and
+        m.unwalked == l.unwalked;
 }
 
 // ---- tests ---------------------------------------------------------------------

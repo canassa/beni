@@ -157,6 +157,9 @@ digests: []Digest.Digest = &.{},
 /// `--cutoff-compare`'s second key per module, or empty. Printed and never
 /// used: the run is driven by `keys`.
 compare_keys: []Key.Key = &.{},
+/// Per module its walk digest (`ownership-kernel.md` §7.1 rule 1), or
+/// empty: a run that the checker does not walk makes none.
+walk_digests: []Digest.Digest = &.{},
 /// The compiler build id every file key is computed with, resolved once at
 /// `init` rather than per file: `--cache-build-id` substitutes a hash of its
 /// bytes, and hashing that string 634 times would be 634 times too many.
@@ -656,6 +659,7 @@ pub fn deinit(session: *Session) void {
     gpa.free(session.iface_hashes);
     gpa.free(session.digests);
     gpa.free(session.compare_keys);
+    gpa.free(session.walk_digests);
     session.freeOwnershipBlocks();
     session.keys.deinit(gpa);
     session.entry_plan.deinit(gpa);
@@ -2234,14 +2238,20 @@ fn checkSerial(session: *Session) RunError!void {
 
     gpa.free(session.compare_keys);
     session.compare_keys = &.{};
-    // Under the checker the keys in use are the transitive ones
-    // (`Check.Cutoff.transitive`), which `compare_keys` holds. A run with no
-    // cache directory makes them too: the checked core is looked up under
-    // them (`ownership-kernel.md` §7.1, *The checked core*).
-    const transitive = session.options.ownership_walk;
-    if (session.options.cutoff_compare or transitive) {
+    if (session.options.cutoff_compare) {
         session.compare_keys = try gpa.alloc(Key.Key, n);
         @memset(session.compare_keys, Key.none);
+    }
+    // Under the checker each key holds the walk digest of each edge
+    // (`Check.Cutoff.walks`). A run with no cache directory makes them too:
+    // the checked core is looked up under them (`ownership-kernel.md` §7.1,
+    // *The checked core*).
+    const walks = session.options.ownership_walk;
+    gpa.free(session.walk_digests);
+    session.walk_digests = &.{};
+    if (walks) {
+        session.walk_digests = try gpa.alloc(Digest.Digest, n);
+        @memset(session.walk_digests, Digest.none);
     }
 
     const embedded = try gpa.alloc(bool, n);
@@ -2265,7 +2275,8 @@ fn checkSerial(session: *Session) RunError!void {
         .digest = session.digests,
         .hit = hit,
         .compare = session.compare_keys,
-        .transitive = transitive,
+        .walks = walks,
+        .walk = session.walk_digests,
     };
 
     session.checked.deinit(gpa);
@@ -2544,7 +2555,7 @@ fn computeKeys(session: *Session, reported: []const bool) RunError!void {
             .reported = reported,
             .embedded = embedded.items,
             .io = session.io,
-            .ownership_context = if (session.options.ownership_walk) .{ .enforce = session.enforce_ownership, .records = session.enforce_records, .library = session.options.library } else null,
+            .ownership_context = if (session.options.ownership_walk) .{ .enforce = session.enforce_ownership } else null,
         },
     );
     worker.arena.reset(.keep_all);

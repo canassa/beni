@@ -29,6 +29,8 @@ const Message = @import("Message.zig");
 const InternPool = @import("../InternPool.zig");
 const Loc = @import("Loc.zig");
 const Contract = @import("Contract.zig");
+const Surface = @import("Surface.zig");
+const Interface = @import("../resolve/Interface.zig");
 const Frame = @import("Frame.zig");
 const Dispatch = @import("../check/Dispatch.zig");
 const Edges = @import("../check/Edges.zig");
@@ -194,6 +196,12 @@ pub const Result = struct {
     /// `writes_nothing` on a chain that copies records (`Session.enforce_records`
     /// false): a record update there copies, so only a list demand is a write.
     writes_no_list: bool = false,
+    /// Whether the walk read `Options.library` where its value changes what
+    /// it finds (kernel §7.1 rule 2, amended 2026-12-23): an export that
+    /// host JavaScript calls, a view root, a constant read once, or a
+    /// message that no other module can build. A walk that did not reads
+    /// the same with either value.
+    library_read: bool = false,
     /// Each declaration's contract as text, when asked for.
     summaries: []const []const u8,
     /// The worded declarations whose body reaches no JavaScript and whose
@@ -217,6 +225,11 @@ pub const MarkupType = struct { module: InternPool.Symbol, name: InternPool.Symb
 pub const Options = struct {
     summaries: bool = false,
     markup_type: ?MarkupType = null,
+    /// Whether the module's key names the chain's markup settings
+    /// (`cache/Key.Keys.reads_markup`, kernel §7.1 rule 2, amended
+    /// 2026-12-23). A safe build asserts that a walk of a module whose key
+    /// does not reads no value of the markup type (`Mod.isMarkup`).
+    markup_reached: bool = true,
     /// A `--library` build of a module of the root package: host
     /// JavaScript calls each value it exports (kernel §6.14).
     library: bool = false,
@@ -592,6 +605,8 @@ pub const Mod = struct {
     shared: *const Shared,
     /// The build's markup type, when it has one (`Options.markup_type`).
     markup_type: ?MarkupType = null,
+    /// `Options.markup_reached`.
+    markup_reached: bool = true,
     /// `Options.kept_lets`.
     kept_lets: []const u32 = &.{},
     /// `Options.handlers_at_event`.
@@ -621,6 +636,9 @@ pub const Mod = struct {
     typed_at: Loc.FastMap([2]u32, Var.Optional) = .empty,
     /// `Options.library`.
     library: bool = false,
+    /// Whether the walk read `library` where its value changes what the
+    /// walk finds (`Result.library_read`).
+    library_read: bool = false,
     /// `Options.deps`.
     deps: []const u32 = &.{},
     /// `Options.platform`.
@@ -1148,7 +1166,12 @@ pub const Mod = struct {
                     const id = a.type.int();
                     if (id >= m.in.types.entries.len) return false;
                     const e = m.in.types.entries[id];
-                    return e.package == .platform and e.module_name == mt.module and e.name == mt.name;
+                    const markup = e.package == .platform and e.module_name == mt.module and e.name == mt.name;
+                    // The key of a module that cannot reach the markup
+                    // type's module names no markup setting: its walk
+                    // reads none (`Options.markup_reached`).
+                    if (std.debug.runtime_safety and markup and !m.markup_reached) std.debug.panic("ownership: a walk read the markup type in a module whose cache key names no markup setting", .{});
+                    return markup;
                 },
                 else => return false,
             },
@@ -1216,16 +1239,16 @@ pub const Mod = struct {
     /// reference to another alias, followed to the declaration.
     fn aliasIsSender(m: *const Mod, t: [2]u32, depth: u32) bool {
         if (depth > 8 or t[0] >= m.in.birs.len) return false;
-        const owner = m.in.birs[t[0]];
-        if (t[1] >= owner.decls.len) return false;
-        const d = owner.decls[t[1]];
+        const owner = m.in.birs.at(t[0]);
+        if (t[1] >= owner.declCount()) return false;
+        const d = owner.declAt(t[1]);
         if (d.own_kind == .sender) return true;
         var body = (d.annotation.unwrap() orelse return false).int();
         if (owner.instTag(@fromBackingInt(body)) == .type_app) body = owner.instData(@fromBackingInt(body)).lhs;
         const data = owner.instData(@fromBackingInt(body));
         return switch (owner.instTag(@fromBackingInt(body))) {
             .type_top => m.aliasIsSender(.{ t[0], data.lhs }, depth + 1),
-            .ext_type => if (data.lhs < m.in.provenance.len) (if (m.in.provenance[data.lhs].typeDecl(data.rhs)) |td| m.aliasIsSender(.{ data.lhs, td.int() }, depth + 1) else false) else false,
+            .ext_type => if (data.lhs < m.in.provenance.len) (if (m.provenanceOf(data.lhs).typeDecl(data.rhs)) |td| m.aliasIsSender(.{ data.lhs, td.int() }, depth + 1) else false) else false,
             // Any other type is not an alias of a sender.
             .local, .top, .ctor, .import_value, .import_ctor, .qualified, .qualified_ctor, .schema_type_ref, .schema_value_ref, .schema_ctor_ref, .ext_value, .ext_ctor, .schema_member_top, .ext_schema_member, .schema_ctor_top, .ext_schema_ctor, .type_var, .type_import, .type_qualified, .schema_type_top, .ext_schema_type, .type_app, .type_fn, .type_unit, .type_tuple, .type_record, .type_record_ext, .schema_ref, .schema_app, .schema_paren, .schema_record, .schema_field, .schema_value, .schema_tagged, .schema_variant, .schema_as, .schema_via, .schema_optional, .schema_nullable, .schema_expr_ref, .schema_parameter, .schema_primitive, .schema_target_top, .ext_schema_target, .int, .float, .char, .string, .chunk, .interp, .unit, .tuple, .list, .record, .record_update, .field_access, .tuple_index, .call, .method_call, .type_dispatch, .lambda, .let, .let_def, .let_pattern, .let_stmt, .case, .branch, .@"try", .markup, .pat_wild, .pat_var, .pat_ctor, .pat_int, .pat_char, .pat_string, .pat_unit, .pat_tuple, .pat_list, .pat_spread, .pat_record, .pat_as, .@"error" => false,
         };
@@ -1479,7 +1502,7 @@ pub const Mod = struct {
         if (ap.type.int() != head or head >= m.in.types.entries.len) return null;
         const e = m.in.types.entries[head];
         if (e.kind != .adt or e.module.int() >= m.in.birs.len) return null;
-        const bir = m.in.birs[e.module.int()];
+        const bir = m.in.birs.at(e.module.int());
         const ctors = bir.declCtors(bir.decl(e.decl));
         if (ctor >= ctors.len) return null;
         const cargs = bir.extraSlice(.{ .start = ctors[ctor].args_start, .end = ctors[ctor].args_end }, Inst.Index);
@@ -1504,7 +1527,7 @@ pub const Mod = struct {
         // A copy: a read adds variables to the store, whose runs can move.
         const env = try m.gpa.dupe(Var, env_in);
         defer m.gpa.free(env);
-        const bir = m.in.birs[module.int()];
+        const bir = m.in.birs.at(module.int());
         const store = m.in.store;
         const d = bir.instData(term);
         const tag = bir.instTag(term);
@@ -1617,7 +1640,7 @@ pub const Mod = struct {
         if (t.int() >= m.in.types.entries.len) return false;
         const e = m.in.types.entries[t.int()];
         if (e.kind != .foreign) return false;
-        return m.in.birs[e.module.int()].decl(e.decl).own_kind == .keyed;
+        return m.in.birs.at(e.module.int()).decl(e.decl).own_kind == .keyed;
     }
 
     fn elemType(m: *Mod, v: ?Var) ?Var {
@@ -1673,18 +1696,18 @@ pub const Mod = struct {
         const d = m.datas[ref];
         const at: [2]u32 = switch (m.tags[ref]) {
             .ctor => .{ m.in.module, d.lhs },
-            .ext_ctor => if (d.lhs < m.in.provenance.len and d.rhs < m.in.provenance[d.lhs].ctor_index.len) .{ d.lhs, m.in.provenance[d.lhs].ctor_index[d.rhs] } else return null,
+            .ext_ctor => if (d.lhs < m.in.provenance.len and d.rhs < m.provenanceOf(d.lhs).ctor_index.len) .{ d.lhs, m.provenanceOf(d.lhs).ctor_index[d.rhs] } else return null,
             // No other instruction names a constructor.
             .local, .top, .import_value, .import_ctor, .qualified, .qualified_ctor, .schema_type_ref, .schema_value_ref, .schema_ctor_ref, .ext_value, .schema_member_top, .ext_schema_member, .schema_ctor_top, .ext_schema_ctor, .type_var, .type_top, .type_import, .type_qualified, .ext_type, .schema_type_top, .ext_schema_type, .type_app, .type_fn, .type_unit, .type_tuple, .type_record, .type_record_ext, .schema_ref, .schema_app, .schema_paren, .schema_record, .schema_field, .schema_value, .schema_tagged, .schema_variant, .schema_as, .schema_via, .schema_optional, .schema_nullable, .schema_expr_ref, .schema_parameter, .schema_primitive, .schema_target_top, .ext_schema_target, .int, .float, .char, .string, .chunk, .interp, .unit, .tuple, .list, .record, .record_update, .field_access, .tuple_index, .call, .method_call, .type_dispatch, .lambda, .let, .let_def, .let_pattern, .let_stmt, .case, .branch, .@"try", .markup, .pat_wild, .pat_var, .pat_ctor, .pat_int, .pat_char, .pat_string, .pat_unit, .pat_tuple, .pat_list, .pat_spread, .pat_record, .pat_as, .@"error" => return null,
         };
-        if (at[0] >= m.in.birs.len or at[1] >= m.in.birs[at[0]].ctors.len) return null;
+        if (at[0] >= m.in.birs.len or at[1] >= m.in.birs.at(at[0]).ctorCount()) return null;
         return at;
     }
 
     pub fn ctorInfo(m: *const Mod, ref: u32) ?CtorInfo {
         const at = m.ctorAt(ref) orelse return null;
-        const owner = m.in.birs[at[0]];
-        const c = owner.ctors[at[1]];
+        const owner = m.in.birs.at(at[0]);
+        const c = owner.ctorAt(at[1]);
         return .{ .ordinal = at[1] - owner.decl(c.decl).ctors_start, .arity = @backingInt(c.args_end) - @backingInt(c.args_start) };
     }
 
@@ -1708,8 +1731,8 @@ pub const Mod = struct {
     /// record and matches one (backend.md §4), whatever place it is read at.
     pub fn isRecordAliasCtor(m: *const Mod, ref: u32) bool {
         const at = m.ctorAt(ref) orelse return false;
-        const owner = m.in.birs[at[0]];
-        const d = owner.decl(owner.ctors[at[1]].decl);
+        const owner = m.in.birs.at(at[0]);
+        const d = owner.decl(owner.ctorAt(at[1]).decl);
         if (d.kind != .type_alias) return false;
         const body = d.annotation.unwrap() orelse return false;
         return owner.instTag(body) == .type_record;
@@ -1722,8 +1745,8 @@ pub const Mod = struct {
         const info = m.ctorInfo(ref) orelse return null;
         if (k >= info.arity) return null;
         const at = m.ctorAt(ref).?;
-        const owner = m.in.birs[at[0]];
-        const body = owner.decl(owner.ctors[at[1]].decl).annotation.unwrap() orelse return null;
+        const owner = m.in.birs.at(at[0]);
+        const body = owner.decl(owner.ctorAt(at[1]).decl).annotation.unwrap() orelse return null;
         if (owner.instTag(body) != .type_record) return null;
         const fields = owner.extraSlice(Bir.inlineRange(owner.instData(body)), Bir.Field);
         if (fields.len != info.arity) return null;
@@ -1749,7 +1772,7 @@ pub const Mod = struct {
             .top => .{ m.in.module, d.lhs },
             .ext_value => blk: {
                 if (d.lhs >= m.in.provenance.len) return null;
-                const decl = m.in.provenance[d.lhs].valueDecl(d.rhs) orelse return null;
+                const decl = m.provenanceOf(d.lhs).valueDecl(d.rhs) orelse return null;
                 break :blk .{ d.lhs, decl.int() };
             },
             // No other instruction names a declaration to call.
@@ -1828,7 +1851,7 @@ pub const Mod = struct {
         const ti = site.callee.unwrap() orelse return null;
         return switch (dt.term(ti)) {
             .top => |u| .{ m.in.module, u.decl.int() },
-            .ext => |u| if (m.in.provenance.len > u.module.int()) (if (m.in.provenance[u.module.int()].valueDecl(@backingInt(u.value))) |d| .{ u.module.int(), d.int() } else null) else null,
+            .ext => |u| if (m.in.provenance.len > u.module.int()) (if (m.provenanceOf(u.module.int()).valueDecl(@backingInt(u.value))) |d| .{ u.module.int(), d.int() } else null) else null,
             // No other term names a declaration.
             .param, .derived, .ext_derived, .primitive, .undetermined, .field, .identity, .text, .codec => null,
         };
@@ -1846,8 +1869,25 @@ pub const Mod = struct {
     }
 
     fn declOf(m: *const Mod, t: [2]u32) ?Bir.Decl {
-        if (t[0] >= m.in.birs.len or t[1] >= m.in.birs[t[0]].decls.len) return null;
-        return m.in.birs[t[0]].decls[t[1]];
+        if (t[0] >= m.in.birs.len) return null;
+        const owner = m.in.birs.at(t[0]);
+        if (t[1] >= owner.declCount()) return null;
+        return owner.declAt(t[1]);
+    }
+
+    /// Module `x`'s provenance; of another module, noted for the guard
+    /// (`ownership-kernel.md` §7.1 rule 1, (c)).
+    pub fn provenanceOf(m: *const Mod, x: u32) *const Interface.Provenance {
+        m.in.birs.note(x);
+        return &m.in.provenance[x];
+    }
+
+    /// Module `x`'s contracts, or null; of another module, noted for the
+    /// guard (`ownership-kernel.md` §7.1 rule 1, (a)).
+    pub fn publishedOf(m: *const Mod, x: usize) ?*const Contract.Published {
+        if (x >= m.shared.published.len) return null;
+        m.in.birs.note(x);
+        return m.shared.published[x];
     }
 
     /// Where a function of an entry's record has the model, read off the
@@ -1878,7 +1918,7 @@ pub const Mod = struct {
     /// reads (no fact: the caller takes no location as `own`).
     pub fn entryShape(m: *Mod, t: [2]u32) Allocator.Error!?[]const EntryField {
         const d = m.declOf(t) orelse return null;
-        const bir = m.in.birs[t[0]];
+        const bir = m.in.birs.at(t[0]);
         const ann = d.annotation.unwrap() orelse return null;
         if (bir.instTag(ann) != .type_fn) return null;
         const ps = bir.extraSlice(bir.subRange(@fromBackingInt(bir.instData(ann).lhs)), Inst.Index);
@@ -1926,12 +1966,12 @@ pub const Mod = struct {
         return out;
     }
 
-    fn isVar(bir: *const Bir, t: Inst.Index, v: InternPool.Symbol) bool {
+    fn isVar(bir: Surface.View, t: Inst.Index, v: InternPool.Symbol) bool {
         return bir.instTag(t) == .type_var and bir.symbol(@fromBackingInt(bir.instData(t).lhs)) == v;
     }
 
     /// Whether the type written at `t` names the type variable `v`.
-    fn mentionsVar(m: *Mod, bir: *const Bir, t: Inst.Index, v: InternPool.Symbol) Allocator.Error!bool {
+    fn mentionsVar(m: *Mod, bir: Surface.View, t: Inst.Index, v: InternPool.Symbol) Allocator.Error!bool {
         if (isVar(bir, t, v)) return true;
         var ops: std.ArrayList(Inst.Index) = .empty;
         defer ops.deinit(m.gpa);
@@ -1996,7 +2036,7 @@ pub const Mod = struct {
         for (m.deps) |d| {
             if (m.in.isCore(d) or (d < m.platform.len and m.platform[d])) continue;
             if (d >= m.shared.published.len) return true;
-            const p = m.shared.published[d] orelse return true;
+            const p = m.publishedOf(d) orelse return true;
             if (p.keeps_messages) return true;
         }
         var callee: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
@@ -2069,7 +2109,7 @@ pub const Mod = struct {
 
     pub fn isWorded(m: *const Mod, t: [2]u32) bool {
         const d = m.declOf(t) orelse return false;
-        return m.in.birs[t[0]].ownSlotsV2(d).len != 0;
+        return m.in.birs.at(t[0]).ownSlotsV2(d).len != 0;
     }
 
     /// Whether the build emits a saturated call of declaration `t` as its
@@ -2105,7 +2145,7 @@ pub const Mod = struct {
         if (m.tags[callee] != .ext_value) return false;
         const cd = m.datas[callee];
         if (cd.lhs >= m.in.provenance.len or !m.in.isCore(cd.lhs) or cd.lhs >= m.names.module_names.len) return false;
-        const decl = (m.in.provenance[cd.lhs].valueDecl(cd.rhs) orelse return false).int();
+        const decl = (m.provenanceOf(cd.lhs).valueDecl(cd.rhs) orelse return false).int();
         const module = m.names.module_names[cd.lhs];
         const name = m.names.declName(cd.lhs, decl);
         const here: Graph.Index = @fromBackingInt(m.in.module);
@@ -2162,7 +2202,7 @@ pub const Mod = struct {
         const cd = m.datas[callee];
         if (cd.lhs >= m.in.provenance.len or !m.in.isCore(cd.lhs) or cd.lhs >= m.names.module_names.len) return false;
         if (!std.mem.eql(u8, m.names.module_names[cd.lhs], "Schema")) return false;
-        const decl = (m.in.provenance[cd.lhs].valueDecl(cd.rhs) orelse return false).int();
+        const decl = (m.provenanceOf(cd.lhs).valueDecl(cd.rhs) orelse return false).int();
         return eqlAny(m.names.declName(cd.lhs, decl), &.{ "read", "readWith", "parse", "parseWith" });
     }
 
@@ -2216,6 +2256,14 @@ pub const Mod = struct {
     /// an arm or a helper's call (code reader CR15's U2).
     fn viewRoots(m: *Mod) Allocator.Error![]const bool {
         if (m.view_roots) |r| return r;
+        const r = try m.viewRootsOf();
+        // A `--library` build has no view root; another reads `library`
+        // only where it finds one (`Result.library_read`).
+        if (m.library or std.mem.indexOfScalar(bool, r, true) != null or std.mem.indexOfScalar(bool, m.view_absent orelse &.{}, true) != null) m.library_read = true;
+        return r;
+    }
+
+    fn viewRootsOf(m: *Mod) Allocator.Error![]const bool {
         const r = try m.arena.alloc(bool, m.tags.len);
         @memset(r, false);
         m.view_roots = r;
@@ -2367,8 +2415,8 @@ pub const Mod = struct {
 
     fn isPublishedViewOf(m: *const Mod, module: u32, value: u32) bool {
         if (module >= m.in.provenance.len or module >= m.shared.published.len) return false;
-        const decl = (m.in.provenance[module].valueDecl(value) orelse return false).int();
-        const p = m.shared.published[module] orelse return false;
+        const decl = (m.provenanceOf(module).valueDecl(value) orelse return false).int();
+        const p = m.publishedOf(module) orelse return false;
         return decl < p.views.len and p.views[decl];
     }
 
@@ -2446,7 +2494,19 @@ pub const Mod = struct {
     /// a `via` keeps unresolved (`schema_value_ref`, `schema_expr_ref`) is
     /// read by its text, so a module with one has no such instruction.
     pub fn soleReference(m: *Mod, d: u32) Allocator.Error!u32 {
-        if (m.library or d >= m.bir.decls.len) return none;
+        if (d >= m.bir.decls.len) return none;
+        // A `--library` build has no such instruction; another reads
+        // `library` only where it finds one (`Result.library_read`).
+        if (m.library) {
+            m.library_read = true;
+            return none;
+        }
+        const x = try m.soleReferenceOf(d);
+        if (x != none) m.library_read = true;
+        return x;
+    }
+
+    fn soleReferenceOf(m: *Mod, d: u32) Allocator.Error!u32 {
         const refs = m.sole_refs orelse blk: {
             const r = try m.arena.alloc(u32, m.bir.decls.len);
             @memset(r, none);
@@ -2486,7 +2546,7 @@ pub const Mod = struct {
         if (!d.kind.isValue()) return false;
         if (d.params != 0) return true;
         const body = d.body.unwrap() orelse return false;
-        return m.in.birs[t[0]].instTag(body) == .lambda;
+        return m.in.birs.at(t[0]).instTag(body) == .lambda;
     }
 
     /// The contract of declaration `t`, or null when nothing is known of it.
@@ -2494,7 +2554,7 @@ pub const Mod = struct {
         if (t[0] != m.in.module) {
             if (t[0] >= m.readers.len) return null;
             if (m.readers[t[0]] == null) {
-                const from = m.shared.published[t[0]] orelse return null;
+                const from = m.publishedOf(t[0]) orelse return null;
                 m.readers[t[0]] = try Contract.Reader.init(m.arena, from);
             }
             return m.readers[t[0]].?.contract(m.gpa, m.arena, &m.loc, t[1]);
@@ -2532,7 +2592,7 @@ pub const Mod = struct {
             .top => |d| .{ m.in.module, d },
             .ext => |x| blk: {
                 if (x.module.int() >= m.in.provenance.len) return .{ .no_contract = true, .runs_on = true, .hosts = true };
-                const d = m.in.provenance[x.module.int()].valueDecl(x.value) orelse return .{ .no_contract = true, .runs_on = true, .hosts = true };
+                const d = m.provenanceOf(x.module.int()).valueDecl(x.value) orelse return .{ .no_contract = true, .runs_on = true, .hosts = true };
                 break :blk .{ x.module.int(), d.int() };
             },
             // This module's row: its body is walked with the edges (`through_rows`).
@@ -2541,7 +2601,7 @@ pub const Mod = struct {
                 const owner = m.in.types.entries[@backingInt(u.type)].module;
                 for ([_]u32{ u.module.int(), owner.int() }) |mi| {
                     if (mi >= m.shared.published.len) continue;
-                    const p = m.shared.published[mi] orelse continue;
+                    const p = m.publishedOf(mi) orelse continue;
                     if (Contract.derivedFact(p, @backingInt(u.type), @backingInt(u.kind))) |x| return x;
                 }
                 // Not `runs_on`, which each other fallback says: a derived
@@ -3690,7 +3750,7 @@ pub const Mod = struct {
                     .ext => |x| blk: {
                         const mi = x.module.int();
                         if (mi >= m.in.provenance.len) break true;
-                        const vd = m.in.provenance[mi].valueDecl(x.value) orelse break true;
+                        const vd = m.provenanceOf(mi).valueDecl(x.value) orelse break true;
                         break :blk .{ mi, vd.int() };
                     },
                     // This module's derived row: its body's methods are edges
@@ -3707,7 +3767,7 @@ pub const Mod = struct {
                 // Read at a type that holds no cell, it can see none.
                 if (!try m.touchesCells(pos)) continue;
                 if (in_js or m.isJsModule(t[0])) break true;
-                switch (calleeKind(m.in.birs[t[0]], td)) {
+                switch (calleeKind(m.in.birs.at(t[0]), td)) {
                     .js => break true,
                     .worded => {
                         if (try m.handsUnseen(t)) break true;
@@ -3719,7 +3779,7 @@ pub const Mod = struct {
                         if (t[0] == m.in.module) {
                             if (t[1] != di) try rev[t[1]].append(gpa, @intCast(di));
                         } else {
-                            const p = (if (t[0] < m.shared.published.len) m.shared.published[t[0]] else null) orelse break true;
+                            const p = (if (t[0] < m.shared.published.len) m.publishedOf(t[0]) else null) orelse break true;
                             if (t[1] >= p.js.len or p.js[t[1]]) break true;
                         }
                     },
@@ -3776,7 +3836,7 @@ pub const Mod = struct {
         var pw = try m.gpa.alloc(u32, c.arity);
         defer m.gpa.free(pw);
         @memset(pw, 0);
-        for (m.in.birs[t[0]].ownSlotsV2(d)) |s| {
+        for (m.in.birs.at(t[0]).ownSlotsV2(d)) |s| {
             if (s[0] == Bir.own_result) {
                 if (has(s[1], .unknown)) return true;
             } else if (s[0] < c.arity) pw[s[0]] = s[1];
@@ -3799,7 +3859,7 @@ pub const Mod = struct {
     /// How a callee of module `bir` reaches its caller's walk
     /// (`reachesJs`): by its words, which are its contract; by its own
     /// walk; or by nothing a walk follows.
-    fn calleeKind(bir: *const Bir, d: Bir.Decl) CalleeKind {
+    fn calleeKind(bir: Surface.View, d: Bir.Decl) CalleeKind {
         if (bir.ownSlotsV2(d).len != 0) return .worded;
         return switch (d.kind) {
             .value => .walked,
@@ -4535,6 +4595,19 @@ pub const Mod = struct {
     /// in the default location (rule 8): one that writes its parameter is
     /// refused. A constant that holds a function put it there where it was
     /// made, and its walk sent it to the `top` use already.
+    /// Whether `walkExports` walks a declaration: a function exported, or
+    /// the entry declaration.
+    fn hasFunctionExport(m: *Mod) Allocator.Error!bool {
+        for (m.bir.decls, 0..) |d, i| {
+            if (d.kind != .value or d.body == .none) continue;
+            const exported = for (m.bir.interface) |index| {
+                if (index.int() == i) break true;
+            } else m.bir.symbol(d.name) == InternPool.WellKnown.main.symbol();
+            if (exported and try m.isFunction(.{ m.in.module, @intCast(i) })) return true;
+        }
+        return false;
+    }
+
     fn walkExports(m: *Mod) Allocator.Error!void {
         var dis: std.ArrayList(u32) = .empty;
         defer dis.deinit(m.gpa);
@@ -5550,6 +5623,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         .names = names,
         .shared = shared,
         .markup_type = options.markup_type,
+        .markup_reached = options.markup_reached,
         .kept_lets = options.kept_lets,
         .handlers_at_event = options.handlers_at_event,
         .holes_once = options.holes_once,
@@ -5769,7 +5843,12 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         try m.walkSchema(@intCast(di));
         _ = m.walk_arena.reset(.retain_capacity);
     }
-    if (options.library) try m.walkExports();
+    // The exports that host JavaScript calls in a `--library` build: a
+    // walk reads `library` where the module has one (`Result.library_read`).
+    if (try m.hasFunctionExport()) {
+        m.library_read = true;
+        if (options.library) try m.walkExports();
+    }
     checkCovered(&m);
     // A walk that gave up publishes nothing (kernel §3.3).
     if (std.debug.runtime_safety) for (m.contracts, m.failed_decl) |c, failed| std.debug.assert(!(failed and c != null));
@@ -5841,7 +5920,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     const writes_no_list = m.limits.items.len != 0 and for (m.lines.items) |l| {
         if (!l.record) break false;
     } else try m.writesNothing(false);
-    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
+    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .library_read = m.library_read, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
 }
 
 fn eqlAny(s: []const u8, xs: []const []const u8) bool {

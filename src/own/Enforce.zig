@@ -19,6 +19,7 @@ const Types = @import("../check/Types.zig");
 const CheckModule = @import("../check/Check.zig").Module;
 const Dispatch = @import("../check/Dispatch.zig");
 const SchemaGraph = @import("../js/SchemaGraph.zig");
+const Interface = @import("../resolve/Interface.zig");
 const Driver = @import("../check/Driver.zig");
 const CheckDiagnostics = @import("../check/Diagnostics.zig");
 const Source = @import("Source.zig");
@@ -35,6 +36,8 @@ const Contract = @import("Contract.zig");
 const Block = @import("Block.zig");
 const Prepass = @import("Prepass.zig");
 const SourceStore = @import("../SourceStore.zig");
+const Surface = @import("Surface.zig");
+const iface_bytes = @import("../resolve/iface_bytes.zig");
 
 /// What a walk borrows of the session, per module and per symbol.
 pub const Inputs = struct {
@@ -97,6 +100,10 @@ pub const State = struct {
     /// module was not walked in this run, its walk made a diagnostic, or the
     /// run stores nothing. Written by the worker that walked the module.
     blocks: []?[]u8,
+    /// Per module, in a safe build, what its walk digest hashed of its BIR
+    /// (`Surface.Cover`), for the guard of each walk that reads it. Written
+    /// by the worker that publishes the module, before any importer runs.
+    covers: []?Surface.Cover,
 
     pub fn init(gpa: Allocator, modules: usize) Allocator.Error!*State {
         const s = try gpa.create(State);
@@ -108,8 +115,11 @@ pub const State = struct {
         errdefer gpa.free(reports);
         @memset(reports, null);
         const blocks = try gpa.alloc(?[]u8, modules);
+        errdefer gpa.free(blocks);
         @memset(blocks, null);
-        s.* = .{ .shared = .{ .published = published }, .reports = reports, .blocks = blocks };
+        const covers = try gpa.alloc(?Surface.Cover, if (Surface.guarded) modules else 0);
+        @memset(covers, null);
+        s.* = .{ .shared = .{ .published = published }, .reports = reports, .blocks = blocks, .covers = covers };
         return s;
     }
 
@@ -120,6 +130,8 @@ pub const State = struct {
         gpa.free(s.reports);
         for (s.blocks) |b| if (b) |bytes| gpa.free(bytes);
         gpa.free(s.blocks);
+        for (s.covers) |*c| if (c.*) |*x| x.deinit(gpa);
+        gpa.free(s.covers);
         gpa.destroy(s);
     }
 
@@ -202,7 +214,7 @@ const NameCtx = struct {
 /// (`upd = Dict.update`, `q = upd`), as `Lower.listWriterOf` follows it,
 /// and through top-level aliases of other modules (a platform's `pub ins =
 /// Dict.insert`), as `Mod.calleeOf` and `Lower.coreWriterAt` follow them.
-fn coreValueOf(session: *const Session, birs: []const *const Bir, bir: *const Bir, callee: Bir.Inst.Index) ?struct { Graph.Index, []const u8 } {
+fn coreValueOf(session: *const Session, birs: Surface.Birs, bir: *const Bir, callee: Bir.Inst.Index) ?struct { Graph.Index, []const u8 } {
     var at = callee;
     var depth: u32 = 0;
     while (bir.instTag(at) == .local and depth < 8) : (depth += 1) at = letValueOf(bir, at) orelse return null;
@@ -216,14 +228,16 @@ fn coreValueOf(session: *const Session, birs: []const *const Bir, bir: *const Bi
     }
     const provenance = session.resolution.provenance;
     if (module.int() >= provenance.len) return null;
+    birs.note(module.int());
     const decl = provenance[module.int()].valueDecl(d.rhs) orelse return null;
     var t: [2]u32 = .{ module.int(), decl.int() };
     var budget: u32 = 16;
     while (budget > 0) : (budget -= 1) t = Prepass.aliasStep(birs, provenance, t) orelse break;
     if (t[0] == module.int() or t[0] >= birs.len) return null;
     const target: Graph.Index = @fromBackingInt(t[0]);
-    if (session.graph.modulePackage(target) != .core or t[1] >= birs[t[0]].decls.len) return null;
-    return .{ target, session.interner.slice(birs[t[0]].symbol(birs[t[0]].decls[t[1]].name)) };
+    const owner = birs.at(t[0]);
+    if (session.graph.modulePackage(target) != .core or t[1] >= owner.declCount()) return null;
+    return .{ target, session.interner.slice(owner.symbol(owner.declAt(t[1]).name)) };
 }
 
 /// The definition a `let` binds local `inst` to, as `Lower.letValueOf`
@@ -276,7 +290,7 @@ fn isOneOf(name: []const u8, names: []const []const u8) bool {
 /// The core value that instruction `inst` calls: a `call` of an
 /// `ext_value` or of a local bound to one, or a `method_call` whose
 /// dispatch term is a value of a core module (`d.update k f`).
-fn coreCallee(session: *const Session, birs: []const *const Bir, bir: *const Bir, dispatch: ?*const Dispatch, inst: u32) ?struct { Graph.Index, []const u8 } {
+fn coreCallee(session: *const Session, birs: Surface.Birs, bir: *const Bir, dispatch: ?*const Dispatch, inst: u32) ?struct { Graph.Index, []const u8 } {
     if (inst >= bir.insts.len) return null;
     const call: Bir.Inst.Index = @fromBackingInt(inst);
     if (bir.instTag(call) == .call) return coreValueOf(session, birs, bir, @fromBackingInt(@intCast(bir.instData(call).lhs)));
@@ -295,7 +309,7 @@ fn coreCallee(session: *const Session, birs: []const *const Bir, bir: *const Bir
 /// `List.update`, or one of `Dict`'s and `Set`'s (kernel §12), however the
 /// call names it: directly, method-style (`d.update k f`), or through a
 /// local alias (`upd = Dict.update`).
-fn callsCoreWriter(session: *const Session, birs: []const *const Bir, bir: *const Bir, dispatch: ?*const Dispatch, inst: u32) bool {
+fn callsCoreWriter(session: *const Session, birs: Surface.Birs, bir: *const Bir, dispatch: ?*const Dispatch, inst: u32) bool {
     const module, const name = coreCallee(session, birs, bir, dispatch, inst) orelse return false;
     const module_name = session.interner.slice(session.graph.moduleName(module));
     if (session.graph.moduleName(module) == InternPool.WellKnown.List.symbol()) return std.mem.eql(u8, name, "update");
@@ -313,7 +327,7 @@ fn callsCoreWriter(session: *const Session, birs: []const *const Bir, bir: *cons
 /// where it is made*: each run of it is judged where it runs, and the
 /// lowering routes the value where the reference is (`Lower.reference`,
 /// which reads the same instructions).
-fn valueWriter(session: *const Session, birs: []const *const Bir, bir: *const Bir, callee: []const bool, inst: u32) ?[]const u8 {
+fn valueWriter(session: *const Session, birs: Surface.Birs, bir: *const Bir, callee: []const bool, inst: u32) ?[]const u8 {
     const at: Bir.Inst.Index = @fromBackingInt(inst);
     if (bir.instTag(at) != .ext_value or callee[inst]) return null;
     const module, const name = coreValueOf(session, birs, bir, at) orelse return null;
@@ -369,8 +383,9 @@ const BlockCtx = struct {
 
     /// The type named `n`, as `Types.find` finds it. Not through
     /// `Types.find`: that notes a read for the self-check of the cutoff key
-    /// (`check/reads.zig`), and a run under the checker has the transitive key, which
-    /// holds every source that a block can name.
+    /// (`check/reads.zig`). A block names the types of its contracts, which
+    /// are of the module or of a module that it reaches through its edges, and
+    /// a name that no longer gives a type is a miss.
     fn typeId(ctx: *anyopaque, n: Block.TypeName) ?u32 {
         const c: *BlockCtx = @ptrCast(@alignCast(ctx));
         const package = std.enums.fromInt(SourceStore.Package, n.package) orelse return null;
@@ -488,6 +503,165 @@ fn fitsBir(birs: []const *const Bir, mi: u32, l: *const Block.Loaded) bool {
     return true;
 }
 
+/// Module `m`'s walk digest (kernel §7.1 rule 1, `own/Surface.zig`): a
+/// hash of what a walk of another module reads of `m` (the declarations
+/// that it can read, with no position, and the provenance, `Surface.digest`;
+/// their contracts, `Block.reachedHash`; the plan, `Surface.planDigest`) and
+/// of the walk digest of each edge of `m`, which `walk` holds: each was
+/// published before `m` was released. Made from what is in memory after
+/// `m`'s walk or its restore, so a hit and a miss give one digest. `key` is
+/// `m`'s key in use, which holds every input of its walk.
+pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const Surface.Digest, key: [16]u8) Allocator.Error!Surface.Digest {
+    const session = ctx.session;
+    const gpa = d.gpa;
+    const mi = m.int();
+    var bytes: std.ArrayList(u8) = .empty;
+    defer bytes.deinit(gpa);
+    try bytes.appendSlice(gpa, "BENIWALK");
+    try appendU32(gpa, &bytes, walk_version);
+    try bytes.append(gpa, @backingInt(session.graph.modulePackage(m)));
+    try appendText(gpa, &bytes, session.interner.slice(session.graph.moduleName(m)));
+
+    // (b), (c) The declarations that another module's walk can read, with
+    // no position, and the provenance.
+    const provenance = session.resolution.provenance;
+    const empty: @TypeOf(provenance[0]) = .empty;
+    var cover: Surface.Cover = .{};
+    var reach: Surface.Reach = .{};
+    defer reach.deinit(gpa);
+    const plan_terms: ?Interface = if (mi < d.plans.len) Surface.planTerms(&d.plans[mi]) else null;
+    const surface = try Surface.digest(
+        gpa,
+        ctx.ins.birs[mi],
+        if (mi < provenance.len) &provenance[mi] else &empty,
+        .{
+            .package = @backingInt(session.graph.modulePackage(m)),
+            .name = session.interner.slice(session.graph.moduleName(m)),
+            .iface = &d.interfaces[mi],
+            .plan_terms = if (plan_terms) |*v| v else null,
+        },
+        .{ .graph = &session.graph, .interner = &session.interner },
+        if (Surface.guarded) &cover else null,
+        &reach,
+    );
+    if (Surface.guarded and mi < ctx.state.covers.len) {
+        if (ctx.state.covers[mi]) |*old| old.deinit(gpa);
+        ctx.state.covers[mi] = cover;
+    } else cover.deinit(gpa);
+
+    // (a) The contracts of those declarations, and the derived facts of all
+    // but this module's types that none of them reaches. A module that was
+    // not walked has none; one whose contracts cannot be written gives its
+    // key.
+    const published = if (mi < ctx.state.shared.published.len) ctx.state.shared.published[mi] else null;
+    if (published) |p| {
+        var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
+        const reached = try gpa.alloc(bool, reach.decls.bit_length);
+        defer gpa.free(reached);
+        for (reached, 0..) |*r, i| r.* = reach.decls.isSet(i);
+        const fact = try gpa.alloc(bool, p.derived.len);
+        defer gpa.free(fact);
+        for (fact, p.derived) |*f, x| {
+            f.* = true;
+            if (x.type >= d.types.entries.len) continue;
+            const e = d.types.entries[x.type];
+            if (e.module == m and e.decl.int() < reached.len and !reached[e.decl.int()]) f.* = false;
+        }
+        if (try Block.reachedHash(gpa, p, reached, fact, bc.names())) |h| {
+            try bytes.append(gpa, 1);
+            try bytes.appendSlice(gpa, &h);
+        } else {
+            try bytes.append(gpa, 2);
+            try bytes.appendSlice(gpa, &key);
+        }
+    } else try bytes.append(gpa, 0);
+    try bytes.appendSlice(gpa, &surface);
+
+    // (d) The schema plan as a walk reads it (`Surface.planDigest`).
+    if (mi < d.plans.len and (d.plans[mi].definitions.len != 0 or d.plans[mi].codecs.len != 0)) {
+        const graph: SchemaGraph = .{
+            .graph = &session.graph,
+            .plans = d.plans,
+            .birs = ctx.ins.birs,
+            .interfaces = session.resolution.interfaces,
+            .provenance = session.resolution.provenance,
+            .interner = &session.interner,
+        };
+        try bytes.append(gpa, 1);
+        try bytes.appendSlice(gpa, &try Surface.planDigest(gpa, graph, m));
+    } else try bytes.append(gpa, 0);
+
+    // (e) The walk digest of each edge, sorted by package and name, once.
+    const Edge = struct { package: u8, name: []const u8, walk: Surface.Digest };
+    var edges: std.ArrayList(Edge) = .empty;
+    defer edges.deinit(gpa);
+    for (session.graph.dependencies(m)) |dep| {
+        if (dep == m) continue;
+        try edges.append(gpa, .{
+            .package = @backingInt(session.graph.modulePackage(dep)),
+            .name = session.interner.slice(session.graph.moduleName(dep)),
+            .walk = if (dep.int() < walk.len) walk[dep.int()] else Surface.none,
+        });
+    }
+    std.mem.sort(Edge, edges.items, {}, struct {
+        fn f(_: void, a: Edge, b: Edge) bool {
+            if (a.package != b.package) return a.package < b.package;
+            return std.mem.lessThan(u8, a.name, b.name);
+        }
+    }.f);
+    var count: u32 = 0;
+    for (edges.items, 0..) |e, i| {
+        if (i != 0 and edges.items[i - 1].package == e.package and std.mem.eql(u8, edges.items[i - 1].name, e.name)) continue;
+        count += 1;
+    }
+    try appendU32(gpa, &bytes, count);
+    for (edges.items, 0..) |e, i| {
+        if (i != 0 and edges.items[i - 1].package == e.package and std.mem.eql(u8, edges.items[i - 1].name, e.name)) continue;
+        try bytes.append(gpa, e.package);
+        try appendText(gpa, &bytes, e.name);
+        try bytes.appendSlice(gpa, &e.walk);
+    }
+    return iface_bytes.hash(bytes.items);
+}
+
+/// Bumped when the meaning of a byte of `walkDigest` changes.
+const walk_version: u32 = 2;
+
+fn appendU32(gpa: Allocator, out: *std.ArrayList(u8), v: u32) Allocator.Error!void {
+    var b: [4]u8 = undefined;
+    std.mem.writeInt(u32, &b, v, .little);
+    try out.appendSlice(gpa, &b);
+}
+
+fn appendText(gpa: Allocator, out: *std.ArrayList(u8), t: []const u8) Allocator.Error!void {
+    try appendU32(gpa, out, @intCast(t.len));
+    try out.appendSlice(gpa, t);
+}
+
+/// What the walk of module `m` may read of other modules (kernel §7.1 rule
+/// 1, (e) and (f)): `m`, each module that it has an edge to at some depth,
+/// and, for a module outside core, each implicit core module and each
+/// module that one has an edge to at some depth.
+fn reachOf(arena: Allocator, session: *const Session, m: Graph.Index) Allocator.Error![]const bool {
+    const n = session.graph.count();
+    const out = try arena.alloc(bool, n);
+    @memset(out, false);
+    var stack: std.ArrayList(Graph.Index) = .empty;
+    try stack.append(arena, m);
+    if (session.graph.modulePackage(m) != .core) {
+        for (0..n) |i| {
+            const c: Graph.Index = @fromBackingInt(@intCast(i));
+            if (session.graph.isImplicitCore(c)) try stack.append(arena, c);
+        }
+    }
+    while (stack.pop()) |x| {
+        if (out[x.int()]) continue;
+        out[x.int()] = true;
+        for (session.graph.dependencies(x)) |dep| if (!out[dep.int()]) try stack.append(arena, dep);
+    }
+    return out;
+}
+
 /// A hit of the module cache (kernel §7.1): read module `m`'s block
 /// `bytes` in place of its walk. False when the bytes are no block that this
 /// session can read; the module is then checked and walked. On true the
@@ -501,6 +675,22 @@ pub fn restore(ctx: *const Context, d: *Driver, m: Graph.Index, bytes: []const u
         error.OutOfMemory => return error.OutOfMemory,
         error.BadBlock => return false,
     };
+    // A walk that read whether the run enforces record demands, or whether
+    // host JavaScript calls the module's exports, holds for a run of the
+    // value it read alone (`Block.Module.records_read`, `library_read`).
+    if ((loaded.records_read and loaded.records != ctx.session.enforce_records) or
+        (loaded.library_read and loaded.library != libraryOf(ctx.session, m)))
+    {
+        loaded.deinit(gpa);
+        return false;
+    }
+    // A block of a module that was not walked stands for a run where an
+    // import of it reports an error, and for no other (`Block.Module.unwalked`):
+    // where none does, the module is walked.
+    if (loaded.unwalked and !d.dependencyErrors(m)) {
+        loaded.deinit(gpa);
+        return false;
+    }
     if (!fitsBir(ctx.ins.birs, mi, &loaded)) {
         loaded.deinit(gpa);
         return false;
@@ -581,6 +771,10 @@ fn keepBlock(ctx: *const Context, d: *Driver, m: Graph.Index, before: usize) All
         .channel = d.channels[mi],
         .reads = d.hoist_reads[mi],
         .record_calls = if (mi < d.record_calls.len) d.record_calls[mi] else &.{},
+        .records_read = mi < d.records_read.len and d.records_read[mi],
+        .records = session.enforce_records,
+        .library_read = mi < d.library_read.len and d.library_read[mi],
+        .library = libraryOf(session, m),
     };
     var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
     const bytes = (try Block.write(gpa, module, bc.names())) orelse return;
@@ -595,6 +789,31 @@ fn keepBlock(ctx: *const Context, d: *Driver, m: Graph.Index, before: usize) All
         if (!fitsBir(ctx.ins.birs, mi, &back)) std.debug.panic("ownership: the block of module {s} does not fit its BIR", .{ctx.ins.names[mi]});
     }
     if (stores) ctx.state.blocks[mi] = bytes else gpa.free(bytes);
+}
+
+/// Whether host JavaScript calls what module `m` exports (`Check.Options.library`).
+fn libraryOf(session: *const Session, m: Graph.Index) bool {
+    return session.options.library and session.graph.modulePackage(m) == .app;
+}
+
+/// The Driver's hook for a module that it does not walk because an import
+/// of it, at some depth, reported an error (`Driver.check`, `tainted`), and
+/// whose own check reported none: its block says so (`Block.Module.unwalked`),
+/// so that a later run with the same key, whose import still reports the
+/// error, reads the module as this run left it and checks it no more
+/// (kernel §7.1, amended 2026-12-23). It publishes nothing and authorises no
+/// write, as the module is in a cold run.
+pub fn keepUnwalked(ctx: *const Context, d: *Driver, m: Graph.Index) Allocator.Error!void {
+    const session = ctx.session;
+    const gpa = d.gpa;
+    const mi = m.int();
+    const stores = session.options.cache != null or session.options.pack_out != null;
+    if (!stores) return;
+    if (mi >= ctx.state.blocks.len) return;
+    var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
+    const bytes = (try Block.write(gpa, .{ .unwalked = true }, bc.names())) orelse return;
+    if (ctx.state.blocks[mi]) |old| gpa.free(old);
+    ctx.state.blocks[mi] = bytes;
 }
 
 fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocator.Error!void {
@@ -619,6 +838,17 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         if (std.debug.runtime_safety) std.debug.panic("ownership: module {s} checked with no error has no kept types, so its walk would be skipped", .{ctx.ins.names[mi_u]});
         return;
     }
+    // The guard (kernel §7.1 rule 1): in a safe build, what the walk may read
+    // of each other module is what its key holds.
+    var guard_arena: std.heap.ArenaAllocator = .init(gpa);
+    defer guard_arena.deinit();
+    const guard: Surface.Guard = if (Surface.guarded) .{
+        .own = mi_u,
+        .reach = try reachOf(guard_arena.allocator(), session, m),
+        .covers = ctx.state.covers,
+        .names = ctx.ins.names,
+    } else .{ .own = mi_u, .reach = &.{}, .covers = &.{}, .names = &.{} };
+    const birs = Surface.Birs.of(ctx.ins.birs, &guard);
     const mi: Source.Input = .{
         .gpa = gpa,
         .module = mi_u,
@@ -628,7 +858,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .local_type = km.local_type,
         .decl_scheme = km.decl_scheme,
         .types = d.types,
-        .birs = ctx.ins.birs,
+        .birs = birs,
         .provenance = session.resolution.provenance,
         .dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else null,
         .ranks = ctx.ins.ranks,
@@ -656,15 +886,24 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .interner = &session.interner,
     };
     const lowered = try keptByLowering(arena, session, d, m, bir);
-    const r = try Check.checkModule(gpa, arena, &mi, &ctx.state.shared, nc.names(), .{
+    // The key of a module that cannot reach the markup type's module names
+    // no markup setting (kernel §7.1 rule 2, amended 2026-12-23): its walk
+    // reads none, and its lowering keeps nothing of it.
+    const markup_reached = m.int() >= session.keys.reads_markup.len or session.keys.reads_markup[m.int()];
+    if (std.debug.runtime_safety and !markup_reached and (lowered.kept_lets.len != 0 or lowered.handlers_at_event.len != 0 or lowered.holes_once.len != 0))
+        std.debug.panic("ownership: the lowering keeps a part of module {s}, whose cache key names no markup setting", .{session.interner.slice(session.graph.moduleName(m))});
+    var walk_names = nc.names();
+    if (Surface.guarded) walk_names.guard = &guard;
+    const r = try Check.checkModule(gpa, arena, &mi, &ctx.state.shared, walk_names, .{
         .schema_graph = &schema_graph,
         .summaries = if (kept) |k| k.summaries else false,
         .markup_type = markup_type,
+        .markup_reached = markup_reached,
         .kept_lets = lowered.kept_lets,
         .handlers_at_event = lowered.handlers_at_event,
         .holes_once = lowered.holes_once,
         .not_total_calls = if (lowered.holes_once.len != 0) try notTotalCalls(arena, d, m, bir) else &.{},
-        .library = session.options.library and session.graph.modulePackage(m) == .app,
+        .library = libraryOf(session, m),
         .rows = session.graph.modulePackage(m) != .app,
         .deps = try depsOf(arena, session, m),
         .platform = try platformModules(arena, session),
@@ -694,7 +933,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         // so the checker says it at the call (`callsite`). The lowering edits the call
         // as the writer it is (`backend.md` §4), so the channel names it as one.
         const dispatch: ?*const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else null;
-        const kind = if (l.kind == .callsite and callsCoreWriter(session, ctx.ins.birs, bir, dispatch, l.inst)) .writer else l.kind;
+        const kind = if (l.kind == .callsite and callsCoreWriter(session, birs, bir, dispatch, l.inst)) .writer else l.kind;
         if (l.refused and l.record and !records) continue;
         try channel.add(arena, l.inst, kind, l.refused, Hoists.reliesOnCallers(l.accepted));
     }
@@ -717,7 +956,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         }
         const main_tokens = bir.insts.items(.main_token);
         for (0..bir.insts.len) |i| {
-            const writer = valueWriter(session, ctx.ins.birs, bir, callee, @intCast(i)) orelse continue;
+            const writer = valueWriter(session, birs, bir, callee, @intCast(i)) orelse continue;
             const refused = for (r.lines) |l| {
                 if (l.inst == i and l.refused) break true;
             } else false;
@@ -783,6 +1022,15 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // the checker's own lines. A refused or limited module, core and the platforms
     // publish no write, so none of theirs is (`Lower.Input.records_clean`).
     if (mi_u < d.records_in_place.len) d.records_in_place[mi_u] = everyUpdateAccepted(bir, table);
+    // Whether the verdict reads whether the run enforces record demands
+    // (`Block.Module.records_read`; kernel §7.1 rule 2, amended 2026-12-23):
+    // a refused record line, which stops a run that enforces them and stays
+    // out of the channel of one that does not, or a limit that is an error
+    // only where they are enforced. Nothing else of the walk reads it.
+    if (mi_u < d.library_read.len) d.library_read[mi_u] = r.library_read;
+    if (mi_u < d.records_read.len) d.records_read[mi_u] = (r.limits.len != 0 and r.writes_nothing != r.writes_no_list) or for (r.lines) |l| {
+        if (l.refused and l.record) break true;
+    } else false;
     // The calls whose callee writes a record argument in place, each accepted:
     // the lowering marks each as a store (`JsIr.Node.stores`), which the
     // release optimiser never drops (§31.10, *The optimiser barrier*). Of a

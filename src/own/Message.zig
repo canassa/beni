@@ -6,6 +6,7 @@
 const Facts = @import("Facts.zig");
 const Bir = @import("../bir/Bir.zig");
 const InternPool = @import("../InternPool.zig");
+const Surface = @import("Surface.zig");
 
 pub const Position = Facts.Position;
 
@@ -23,8 +24,13 @@ pub const Names = struct {
     /// A nominal head as a block names it, `package·module·type` (§3.6).
     type_qualified: *const fn (ctx: *anyopaque, head: u32) []const u8,
     position: *const fn (ctx: *anyopaque, module: u32, token: u32) Position,
+    /// A walk's guard (`Surface.Guard`): a walk reads a declaration's name
+    /// to know what it calls, and the name of a declaration of another module
+    /// is in that module's walk digest (`ownership-kernel.md` §7.1 rule 1, (b)).
+    guard: ?*const Surface.Guard = null,
 
     pub fn declName(n: Names, module: u32, decl: u32) []const u8 {
+        if (n.guard) |g| g.declaration(module, decl);
         const bir = n.birs[module];
         return n.interner.slice(bir.symbol(bir.decls[decl].name));
     }

@@ -16040,7 +16040,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         _ = try f.evidence(callee);
         if (m.calleeOf(callee)) |t| {
             if (try m.declContract(t)) |c| code = .{ .contract = c, .decl = t, .own_params = c.arity };
-            if (t[0] < m.in.birs.len and t[1] < m.in.birs[t[0]].decls.len) primitive = m.in.birs[t[0]].decls[t[1]].kind == .vocab_markup;
+            primitive = markupPrimitive(m, t);
             js_callee = f.jsCode(t);
         }
     } else {
@@ -20150,18 +20150,26 @@ fn startsParams(f: *const Frame) u32 {
 /// called as a method*).
 fn beniBody(f: *const Frame, t: [2]u32) bool {
     const m = f.m;
-    if (t[0] >= m.in.birs.len or t[1] >= m.in.birs[t[0]].decls.len) return false;
-    return switch (m.in.birs[t[0]].decls[t[1]].kind) {
+    if (t[0] >= m.in.birs.len or t[1] >= m.in.birs.at(t[0]).declCount()) return false;
+    return switch (m.in.birs.at(t[0]).declAt(t[1]).kind) {
         .value => true,
         .foreign_value, .vocab_markup, .annotation_only, .type, .type_alias, .foreign_type, .schema, .vocab_element, .vocab_attribute, .vocab_event => false,
     };
 }
 
+/// Whether declaration `t` is a markup primitive. Out of `call`, whose
+/// frame each level of a deep expression's walk holds: a view and a
+/// declaration read here would widen it (`run/WideIdiv`).
+noinline fn markupPrimitive(m: *Mod, t: [2]u32) bool {
+    if (t[0] >= m.in.birs.len or t[1] >= m.in.birs.at(t[0]).declCount()) return false;
+    return m.in.birs.at(t[0]).declAt(t[1]).kind == .vocab_markup;
+}
+
 fn jsCode(f: *const Frame, t: [2]u32) bool {
     const m = f.m;
-    if (t[0] >= m.in.birs.len or t[1] >= m.in.birs[t[0]].decls.len) return false;
-    const d = m.in.birs[t[0]].decls[t[1]];
-    if (m.in.birs[t[0]].ownSlotsV2(d).len != 0) return false;
+    if (t[0] >= m.in.birs.len or t[1] >= m.in.birs.at(t[0]).declCount()) return false;
+    const d = m.in.birs.at(t[0]).declAt(t[1]);
+    if (m.in.birs.at(t[0]).ownSlotsV2(d).len != 0) return false;
     return switch (d.kind) {
         .foreign_value, .vocab_markup => true,
         .value, .annotation_only, .type, .type_alias, .foreign_type, .schema, .vocab_element, .vocab_attribute, .vocab_event => false,
@@ -25996,7 +26004,10 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
     // one, call `update`, or hand this module a function that is handed a
     // message: no module of the build imports this one, and host
     // JavaScript calls none of its exports (fact 1).
-    if (m.imported or m.library) return null;
+    if (m.imported) return null;
+    // Read where it changes the answer (`Check.Result.library_read`).
+    m.library_read = true;
+    if (m.library) return null;
     // `update` is a declaration of this module.
     if (u.code.inst != none or u.code.decl[0] != m.in.module) return null;
     const c = u.code.contract;

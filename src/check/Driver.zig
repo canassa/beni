@@ -80,6 +80,13 @@ hoist_reads: [][]const @import("../own/Reads.zig").Read = &.{},
 /// (`Check.records_in_place`), written by the worker that checked it; all
 /// false unless the ownership checker ran.
 records_in_place: []bool = &.{},
+/// Per module, whether its walk's verdict reads whether the run enforces
+/// record demands (`Block.Module.records_read`), written by the worker that
+/// walked it.
+records_read: []bool = &.{},
+/// Per module, whether its walk read whether host JavaScript calls its
+/// exports (`Block.Module.library_read`), written by the worker that walked it.
+library_read: []bool = &.{},
 /// Per module, the calls at which the checker accepted a write of a record argument
 /// (`Check.record_calls`), written by the worker that checked it.
 record_calls: [][]const u32 = &.{},
@@ -453,6 +460,10 @@ fn check(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid: u32
         // independent verdict. Taint was settled by checkInner, before this.
         if (!hit and !d.tainted[m.int()]) {
             if (d.options.ownership_context) |ctx| try @import("../own/Enforce.zig").checkModule(ctx, d, m, tid);
+        } else if (!hit and !d.reportedError(m)) {
+            // Not walked for an import's error alone: its block says so
+            // (`Enforce.keepUnwalked`).
+            if (d.options.ownership_context) |ctx| try @import("../own/Enforce.zig").keepUnwalked(ctx, d, m);
         }
         try d.verifyReads(m, recorder);
     }
@@ -527,7 +538,7 @@ fn checkInner(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid
 
 /// Whether an error reached one of `m`'s dependencies (`tainted`). Every
 /// dependency has finished: `m` was not ready before.
-fn dependencyErrors(d: *const Driver, m: Graph.Index) bool {
+pub fn dependencyErrors(d: *const Driver, m: Graph.Index) bool {
     for (d.graph.dependencies(m)) |dep| {
         if (dep.int() >= d.tainted.len or d.tainted[dep.int()]) return true;
     }

@@ -1884,7 +1884,7 @@ const convention_top =
     \\        , String.fromInt (List.foldl [ 1, 5, 2 ] 0 Leaf.h)
     \\        , String.fromInt (mine 7 3)
     \\        , String.fromInt (List.foldl [ 4, 9 ] 0 mine)
-    \\        , String.fromInt (List.length (Leaf.blank ++ [ 1 ]))
+    \\        , String.fromInt (List.length (List.copy Leaf.blank ++ [ 1 ]))
     \\        ]
     \\
 ;
@@ -3065,8 +3065,8 @@ test "a damaged entry, whatever the byte, is a miss and the warm build is the co
         \\import Dict exposing (Dict)
         \\
         \\
-        \\pub fresh : Dict Int Int
-        \\fresh =
+        \\pub fresh : ⊤ → Dict Int Int
+        \\fresh ⊤ =
         \\    Dict.empty ⊤
         \\
         \\
@@ -3082,7 +3082,7 @@ test "a damaged entry, whatever the byte, is a miss and the warm build is the co
         \\
         \\pub size : Int → Int
         \\size n =
-        \\    Dict.size (Base.count Base.fresh n)
+        \\    Dict.size (Base.count (Base.fresh ⊤) n)
         \\
     );
 

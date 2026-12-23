@@ -3239,25 +3239,101 @@ walks, one that enforces or a dump; before, only a run under a hidden `--ownersh
 cache, and its key*). **A module that the cache gives is not walked: what its walk made is read back, and
 it is the same as a new walk makes.** Four rules keep that true.
 
-1. **The key is the transitive one.** In a run that checks ownership an import gives its **key** to the key of its importer,
-   not its interface hash and dependency digest (`Key.finishTransitive`; `Incremental.claim`). A walk
-   reads more of another module than its interface: its contracts, the words of its declarations, the
-   shape of its bodies and the constructors of its private types (`Mod.in.birs`, `Shared.published`).
-   The transitive key holds each source byte that can reach the module's check, so an equal key is an
-   equal walk. The cost is the one that `fast-compiler.md` states: an edit of a module checks each
-   module that imports it, directly or not, again. The key's term for `core/` (`core_epoch`) is over
-   the key of each **implicit** core module (`Graph.implicit_core`: the prelude's modules and `Task`,
-   which a build always holds and which a check or a walk reads with no edge), as the cutoff's
-   `core_surface` is (`fast-compiler.md` §8, amended 2026-10-01). Every other module of core that a
-   check or a walk reads is an edge of the module or of a module it imports, directly or not: an
-   import, a used prelude row, a minted type (`Schema` among them) or the markup vocabulary
-   (`Graph.dropUnreached`), and its key is in the key that way. *Amended 2026-12-23 (#2719):* before,
-   the term was over each module of core in the build, so the first import of a module of core that no
-   module of the build imported before moved the key of each module outside core, and no key of a
-   platform module was the same in two programs, which the checked core needs (*The checked core*,
-   below). *Not built: a cutoff for contracts, where an importer
-   is checked again only when a contract that it can read changed. It needs a closed list of what a walk
-   reads of another module.*
+1. **The key is the cutoff key, with the walk digest of each edge** (*amended 2026-12-23, #2718*;
+   `Key.finishWalked`, `Incremental.claim`, `own/Surface.zig`). In a run that checks ownership the key
+   of a module is the cutoff key of `fast-compiler.md` §8 (each edge gives its interface hash and its
+   dependency digest, and `core_surface` covers the implicit core modules), followed by a **walk term**:
+   for each edge, sorted by package and name, the edge's **walk digest**, and for a module outside core
+   `walk_core`, one hash over the walk digest of each implicit core module (`Graph.implicit_core`: the
+   prelude's modules and `Task`, which a build always holds and which a check or a walk reads with no
+   edge). An edge is an import, a used prelude row, a minted type (`Schema` among them) or the markup
+   vocabulary (`Graph.dropUnreached`). So an importer is walked again only when something that its walk
+   reads of another module changed: a comment, a body that leaves each contract and each
+   declaration's facts below as they were, a private type that nothing another module can read names,
+   a schema's private conversion or a schema parameter renamed checks no importer again. A value
+   added or removed, private or not, moves the module's contracts (there is one for each value) and
+   checks each importer again.
+
+   **What a walk reads of another module, the closed list.** Of a module `X` that is not the module
+   walked (`own/Surface.zig` holds the list and each reader's name):
+   - *(a) its contracts*, `Shared.published[X]` (`Mod.publishedOf`), as its block writes them, of the
+     declarations of (b) (`Block.reachedHash`): each layout, and per declaration of (b) its index, its
+     contract with the functions that it answers, whether its body reaches JavaScript and whether it
+     is a view (rule 3); the derived facts, but those of a type of `X` outside (b); and whether a
+     function can keep a message.
+   - *(b) the declarations that another module can read, with no position* (`Surface.View`,
+     `Surface.Reach`): each that declares a value, a schema or a vocabulary row, and each type that
+     one of these, a row of `X`'s interface (a type, a constructor, a type its terms name) or such a
+     type names in a type, at any depth. A type that none names is `X`'s alone: no other module can
+     name it or hold a value of it. Per declaration its index, its kind, its name, `pub`, `opaque` and
+     `equatable`, its rung, its parameter count, its number of type parameters, its own kind, its
+     summary size, the words of its three columns, its `where` clause, the type of its annotation, the
+     root of its body (its tag, and for a name the name), and whether it has a schema body or a text
+     import; per constructor its index, its name, its `failure` bit and the type of each argument. A
+     type is a tree: per node its tag and its data, a name as its text, a module as its package and
+     its name, and a variable that is a parameter of its declaration by its place, so that a parameter
+     renamed is the same type. Each reader of a declaration of another module reads these: the constructor and
+     alias readers of `Check.Mod` (`ctorArgType`, `termVar`, `aliasIsSender`, `entryShape`, `ctorInfo`,
+     `recordAliasStep`, `keyedType`), its callee readers (`isWorded`, `isFunction`, `calleeKind`,
+     `Frame.beniBody`, `Frame.jsCode`), `Family`, `Source.Adapter` and `Applied`, and the alias chains of
+     `Prepass.aliasStep` and `Enforce.coreValueOf`.
+   - *(c) its provenance* (`Mod.provenanceOf`): which declaration each value, constructor, type,
+     schema and vocabulary row of its interface is.
+   - *(d) its schema plan, as a walk reads it* (`Surface.planDigest`), where it has a definition or
+     a codec: per definition and derived codec its declaration, its parameter count and its two
+     endpoint terms through alias bodies (`Applied.schemaRoot`, `ofSchema`), and the tags of the nodes
+     below its root, with a reference's argument count and the declaration that it names
+     (`SchemaGraph.buildsFresh`, through `Mod.decodingRun` and `schemaCallFresh`). A conversion's
+     expression, a parameter's name and a token are not on it: no walk reads them.
+   - *the names of its declarations* (`Message.Names.declName`, which a walk reads to know what it
+     calls, `Task.scope` or `Schema.list`): (b) holds those of its declarations.
+   - *(e) the same of each module that `X` has an edge to, at any depth.* A walk follows an alias chain
+     through a module that it does not import, reads the constructors of a type that an import's
+     interface names, and reads the contract of a function that an import's contract answers. The
+     walk digest of `X` is a hash of (a) to (d) of `X` and of the walk digest of each edge of `X`, so it
+     holds them.
+   - *(f) the implicit core modules*, which a walk reads with no edge (`walk_core`).
+
+   A module that was not walked has no contracts, and its term (a) says so. A module whose
+   contracts cannot be written (`Block.max_bytes`, a name that the session cannot write) gives its key
+   in use as its term (a): that key holds every input of its walk. Two reads are not on the list,
+   because neither can make a stored verdict wrong: what restoring a block checks of another module
+   (`Enforce.fitsBir`, `madeFits`: counts, which can only turn a hit into a miss); and the text and
+   the position of a line (`Message`, `Enforce.NameCtx`: a module with a line is never stored,
+   rule 4). The count of `X`'s declarations is read as a bound alone, of an index that a term of the
+   list gives.
+
+   **Why an equal key is an equal walk.** A walk of `m` is a function of its own terms (its sources,
+   the run's options and the ownership term, rule 2), of its type check, which its cutoff key fixes
+   (`fast-compiler.md` §8, held by `check/reads.zig`), and of (a) to (d) of each module that it reads.
+   Each module that it reads is `m`, an edge of `m` at some depth, or an implicit core module or an edge
+   of one, at some depth: (e) and (f), and the guard holds a walk to that. The key of `m` holds the walk
+   digest of each of these through its edges and `walk_core`. So two runs with one key give the walk
+   the same inputs, and the walk is the same. A digest is made from what is in memory after a walk or
+   after a restore, which are the same (the rule above), so a hit and a miss give an importer one key.
+
+   **The guard** (safe builds; `Surface.Birs`, `Mod.publishedOf`). A walk reads the BIR of another
+   module only through a `Surface.View`, and its contracts, its provenance, its plan and the names of
+   its declarations only through `publishedOf`, `provenanceOf`, `Birs.note` and a guarded
+   `declName`. In a safe build
+   a view of another module panics on an instruction that the module's digest did not hash, and on a
+   declaration or a constructor outside (b) (so does `declName`); the
+   fields of a declaration that the digest does not hold (its tokens and comments, and its ranges of
+   instructions, locals, references, spreads and parameter patterns, and a constructor's token) read
+   as poison; and each reader panics on a module that is not the module walked, an edge of it at some
+   depth, or an implicit core module or an edge of one, and on a module whose digest is not yet made.
+   `js/SchemaGraph.zig` reads plans with no guard: what it reads is the second half of (d), and
+   `planDigest` reads it through `SchemaGraph`'s own functions (`subtree`, `target`,
+   `codecTarget`). A new read of another module is then a change of `Surface.zig` and of this
+   list, or a panic in each test that reaches it.
+
+   *Before (2026-11-27 to 2026-12-23, #2549): the key was the transitive one: an import gave its
+   **key** to the key of its importer (`Key.finishTransitive`), so an edit of a module checked and
+   walked each module that imports it, directly or not, again (`examples/conduit`: 57 ms warm, 167 ms
+   after a comment in `Api`). Its core term, `core_epoch`, was over the key of each implicit core
+   module (amended 2026-12-23, #2719; before that, over each module of core in the build, so the first
+   import of a module of core that no module of the build imported before moved the key of each
+   module outside core).*
 2. **The key names the run.** The option string of each module has an ownership term, only in a run that checks ownership:
    whether the run enforces, `--library` for a module of the root package, whether another module of the
    build imports a module of the root package (a fact of the module graph that §6 rule 13, *A message a
@@ -3268,6 +3344,34 @@ it is the same as a new walk makes.** Four rules keep that true.
    entry of a run that the checker does not walk is read by a run that it walks, and the reverse (*until
    2026-12-22: no entry of a run under v1 was read by this checker*); and a run that enforces reads no entry of
    a run that does not.
+
+   *Amended 2026-12-23 (#3122, the manager's decision by #2718's principle: a module's term names only what
+   its walk reads):* the chain's markup settings are in the term of a module whose walk can read them, and
+   only there: a module of a platform, one that imports a module of a platform at some depth, the
+   vocabulary module, and one that writes markup (`Key.ownTermsOf`, `reads_markup`). A walk reads them
+   only of a value of a platform's type (`Check.Mod.isMarkup`), of a program's `view` slots or of a
+   module's markup roots (`Enforce.keptByLowering`), and a type is declared in a module of the import
+   closure, so the walk of any other module is the same under every chain: `check` with no platform and
+   `build --platform=node` read each other's entries of core and of a program that imports no platform.
+   Whether the run enforces record demands (`Session.enforce_records`) is no term of the key: no walk
+   reads it (`Check` has no field of it), and of the verdict only a refused record line (which stops a
+   run that enforces them and stays out of the channel of one that does not) and a limit that is an
+   error only where they are enforced read it (`Enforce.walkModule`). The block says whether its
+   verdict read it and the value it read (`Block.Module.records_read`, `records`, block version 14),
+   and a run of the other value reads such a block as a miss (`Enforce.restore`) and walks the
+   module again. `--library` is the same (`Check.Result.library_read`, `library`): a walk reads it at an
+   export that host JavaScript calls (`walkExports`), a view root (`viewRoots`), a constant read once
+   (`soleReference`) and a message that no other module can build (§6 rule 13, fact 1), and where it
+   reads none of them the walk is the same with either value, so `check` and `build --library` read
+   each other's entries of such a module. Before, the term named `records=`, `library=` and the markup
+   settings in every key, so every key of core and of the program moved between two runs that both walk.
+   *The same day:* a module that the Driver does not walk because an import of it, at some depth,
+   reported an error, and whose own check reported none, is stored with a block that says so
+   (`Block.Module.unwalked`, `Enforce.keepUnwalked`): it publishes nothing and authorises no write, as
+   the module is in a cold run. A run reads such a block only where an import of the module still
+   reports an error (`Enforce.restore`, `Driver.dependencyErrors`), which is the run where the walk
+   is skipped too; in any other the block is a miss and the module is walked. So the block stands
+   for no verdict that a walk would make.
 3. **The entry holds the checker's block** (`own/Block.zig`), in the `ownership` section of the cache entry:
    - the module's contracts as its importers read them (`Contract.Published`): each layout, each
      contract with the functions that it answers and their contracts (`Contract.Made`), each fact of
@@ -3349,9 +3453,10 @@ checked and walked each module of core and of the platform. On the branch's CI, 
   build id of the compiler, which each change of `src/`, `core/` or `platforms/` moves; the module's
   package, name, source and sibling; its option string with the ownership term (whether the run enforces,
   the chain's markup settings, `--library` for the root package, fact 1); the core term over the
-  implicit core modules; and the key of each import. A changed core source or platform source is a new
-  build id and a new source hash. Another chain is another markup term, another option string or
-  another key of an import. `--library` reaches no module of core or of a platform, and fact 1 reads
+  implicit core modules; and the interface hash, the dependency digest and the walk digest of each
+  edge, and `walk_core` (*amended 2026-12-23, #2718*; before, the key of each import). A changed core
+  source or platform source is a new build id and a new source hash. Another chain is another markup
+  term, another option string or another term of an edge. `--library` reaches no module of core or of a platform, and fact 1 reads
   as imported for each of them (item 2), so neither is a term that two builds give differently for a
   row. `--core-root` and a platform read from a directory read no row (`Session.packCovers`), as for
   every other run. `--cache-build-id` changes every key. So a row is read only under the key of a walk
@@ -4593,6 +4698,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | a call of a writer of `Dict` or `Set`, or such a writer named as a value, that the lowering emits from source in a module whose channel publishes its writes (`Hoists.Table.clean`) is one the channel lists: the walk made a line of it and accepted it. A refused line stops the build or empties the channel, so a write the channel does not list is one no line judged, and it would edit its base in place unchecked. *Added 2026-12-23 with `backend.md` §4's slice 2 (*No writer call is unjudged*): in a module whose channel publishes nothing, or with none, the write copies its base at the call (`own/KeyedWriter.zig`).* The check counts no work | `Lower.keyedAuthorised`, in `keyedWritten` and `keyedValue` | §12 item 5 |
 | a module that the Driver hands to the walk (one whose check, and each of whose dependencies, reported no error) has its kept types: the walk skips only a module with none, which then has no line, and a skipped module that builds would have none of its writes judged. *Added 2026-12-23 with `backend.md` §4's slice 2.* The check counts no work | `Enforce.walkModule` | §7 |
 | each check of this table that counts no work restores every count it could change (the declaration's steps, the module's units, `Loc.Table.units`, the walk's give-up), and builds nothing that a later step reads by key or by index: no entry of the location table (a location, a layout, a projection, a path, a map, a memo's answer; `Loc.Table.no_fill`), no place, and no node, root or memo entry of the frame: each list and map of `Frame.quiet_parts` keeps its length (an answer a check could write into a slot made before it is not compared; no check reaches one today). A walk of leaves inside such a check tags each atom with the context of a join's arm as a step's walk does, but only by a meeting of two arms that the frame has made (`meet` looks it up, an entry of `Frame.ctxs`): it builds none, and where the meeting is not there the atom keeps its context and the miss is noted (`Frame.quiet_missed`). The two checks that compare a run a step kept with what they read again (`Frame.otherLeaves`, `Frame.checkSharedRun`) compare the contexts too, and a miss fails them: the step made each meeting of its walk. No other check reads an atom's context. *Amended 2026-12-12 (#2972): the walk inside a check tagged no context, so two names of a cell that the step held in two contexts were one name to it, and it kept the one that covers the other (§8, *A run keeps each name of a cell once*, since 2026-12-11); and it grouped the readings of a name across the arms of a join, so a run of 32 atoms or more kept other readings than the step's run (§8, *A run keeps few readings of a name*). A call that writes two operands and reads a third panicked every safe beni: after a chain of six value-giving `if`s (`run/KeptReadChainOfIfs`), and after a record threaded through such `if`s and `case`s, from 2026-12-11 on (`run/KeptReadRecordChainRefused`) and in other shapes from 2026-12-12 on (`run/KeptReadRecordChain`); blind round GL found it in most of its generated form validators.* Nor does it keep a closure's atoms for the reads after `finish` (`Frame.whole_at`). A check that reads again what a step read walks it by that step's route: `Frame.checkMadeEscaped` reads a join arm by arm, each at its own place, as the escape it checks did (`Frame.madeLeaves`). Before, it read the join whole, at the join's place: where a `Js.Value` was made in two `if`s in a row it built the meeting of their arms, and where an arm was a list (`if c then Js.from [ x ] else Js.null`) a map of the two layouts, and safe builds panicked (`run/JsJoinAtVar`, `run/JsJoinOfList`; master's `browser-inline` code reaches the first in every build). A later lookup of an entry a check built would be free in the safe build and counted in a release build, so the two would read the budget differently. So a safe build reaches a release build's verdicts, limits included; a check that would build such an entry panics | `Check.Mod.quiet`, `Frame.quiet`, `Loc.Table.building` | §8 |
+| a walk of a module whose cache key names no markup setting (one that is no platform's, writes no markup, is not the vocabulary module and imports no platform module at any depth) reads no value of the markup type, and the lowering keeps no part of it (amended 2026-12-23) | `Check.Mod.isMarkup`, `Enforce.walkModule` | §7.1 rule 2 |
 
 ## 10. What the kernel costs
 
