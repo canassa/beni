@@ -322,13 +322,18 @@ pub const Cutoff = struct {
     /// keys, computed at the same barrier as `core_surface` so the two recipes
     /// see the same moment.
     core_epoch: Key.Key = Key.none,
-    /// The run's keys are the transitive recipe (`fast-compiler.md` §8, *The
-    /// persistent cache, and its key*): an import gives its key, not its
-    /// interface hash and digest. A run that walks ownership sets it
-    /// (`ownership-kernel.md` §7.1): a walk reads more of another module
-    /// than the cutoff's pair covers. `compare` then has a slot for each
-    /// module, and the key in use is the one it holds.
-    transitive: bool = false,
+    /// The run walks ownership (`ownership-kernel.md` §7.1 rule 1): each
+    /// module's key is `Key.finishWalked`, the cutoff key followed by the walk
+    /// digest of each edge and `walk_core`. `walk` then has a slot for each
+    /// module.
+    walks: bool = false,
+    /// One slot per module, written by that module's own worker when it
+    /// publishes (`Incremental.publish`, `Enforce.walkDigest`): its walk
+    /// digest, which its dependents fold into their keys.
+    walk: []Digest.Digest = &.{},
+    /// `walk_core`: one hash over the implicit core modules' sorted
+    /// `(module name, walk digest)` list, made at `core_surface`'s barrier.
+    walk_core: Digest.Digest = Digest.none,
 };
 
 /// Type-check every module of `graph`, filling `interfaces` with schemes.

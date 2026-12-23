@@ -79,7 +79,7 @@ pub const Table = struct {
     fn walked(in: anytype, head: u32) bool {
         const e = in.types.entries[head];
         if (e.kind != .adt or e.schema_endpoint) return false;
-        const k = in.birs[e.module.int()].decl(e.decl).own_kind;
+        const k = in.birs.at(e.module.int()).decl(e.decl).own_kind;
         return k != .sequence and k != .cell and k != .keyed;
     }
 
@@ -116,7 +116,7 @@ pub const Table = struct {
         try comp.append(gpa, head);
         const start: u32 = @intCast(t.edges.items.len);
         const e = in.types.entries[head];
-        const bir = in.birs[e.module.int()];
+        const bir = in.birs.at(e.module.int());
         const env = try gpa.alloc(u32, e.arity);
         defer gpa.free(env);
         for (env, 0..) |*p, i| p.* = @intCast(i);
@@ -137,7 +137,7 @@ pub const Table = struct {
     /// the instruction index, made for each term, cost a chain of types the
     /// product of its arguments and its module's size (research report 131).
     fn scan(t: *Table, gpa: Allocator, in: anytype, m: u32, inst: Bir.Inst.Index, env: []const u32, home: u32) Allocator.Error!u32 {
-        const bir = in.birs[m];
+        const bir = in.birs.at(m);
         const Item = struct { inst: Bir.Inst.Index, expanded: bool };
         var stack: std.ArrayList(Item) = .empty;
         defer stack.deinit(gpa);
@@ -199,7 +199,7 @@ pub const Table = struct {
         if (g == .none or g.int() >= in.types.entries.len) return none;
         const e = in.types.entries[g.int()];
         if (e.kind == .alias and !e.schema_endpoint) {
-            const bir = in.birs[e.module.int()];
+            const bir = in.birs.at(e.module.int());
             const body = bir.decl(e.decl).annotation.unwrap() orelse return none;
             const key: [3]u64 = .{ g.int(), home, std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(args)) };
             if (t.memo.get(key)) |kept| {

@@ -32,6 +32,7 @@ const TopEdges = @import("TopEdges.zig");
 const Scc = @import("../check/Scc.zig");
 const InternPool = @import("../InternPool.zig");
 const Interface = @import("../resolve/Interface.zig");
+const Surface = @import("Surface.zig");
 
 pub const none: u32 = Ids.none_int;
 
@@ -309,7 +310,7 @@ fn join(gpa: Allocator, bir: *const Bir, targets: []const JoinTargets, inst: Bir
 /// A value with no parameters and no words whose body is a bare name of
 /// another top-level value, of its module or another: an alias, when its
 /// type is a function's (the caller knows; a called name always is one).
-pub fn isAliasShape(bir: *const Bir, d: Bir.Decl) bool {
+pub fn isAliasShape(bir: anytype, d: Bir.Decl) bool {
     if (d.kind != .value or d.params != 0 or bir.ownSlotsV2(d).len != 0) return false;
     const b = d.body.unwrap() orelse return false;
     return switch (bir.instTag(b)) {
@@ -318,33 +319,26 @@ pub fn isAliasShape(bir: *const Bir, d: Bir.Decl) bool {
     };
 }
 
-/// The function a called declaration `(module, decl)` names through
-/// top-level aliases (R-5.5.6, ownership-v2.md §8 S3b slice 5e): while it
-/// is an alias shape, the value it names, through any number of names and
-/// across modules (`birs` and `provenance` are the session's, by module).
-/// Only a callee is resolved so: a called value is of a function type, so
-/// each name on the way is an alias of a function, never data (S7's). A
-/// cycle of values is the checker's error; the bound of every declaration
-/// of the session stops one all the same, on a name of it.
-pub fn aliasTarget(birs: []const *const Bir, provenance: []const Interface.Provenance, t0: [2]u32) [2]u32 {
-    var t = t0;
-    var budget: usize = 0;
-    for (birs) |b| budget += b.decls.len;
-    while (budget > 0) : (budget -= 1) t = aliasStep(birs, provenance, t) orelse return t;
-    return t;
-}
-
-/// One name of an alias chain: the value `t` names, or null when `t` is no
-/// alias shape (the chain's end).
-pub fn aliasStep(birs: []const *const Bir, provenance: []const Interface.Provenance, t: [2]u32) ?[2]u32 {
+/// One name of an alias chain (R-5.5.6, ownership-v2.md §8 S3b slice 5e):
+/// the value that the alias shape `t` names, across modules, or null when
+/// `t` is no alias shape (the chain's end). Only a callee is resolved so: a
+/// called value is of a function type, so each name on the way is an alias
+/// of a function, never data. `birs` is a walk's `Surface.Birs`, whose reads
+/// of another module are the walk digest's (`ownership-kernel.md` §7.1
+/// rule 1, (b)), or the session's slice of BIR, by module.
+pub fn aliasStep(birs: anytype, provenance: []const Interface.Provenance, t: [2]u32) ?[2]u32 {
     if (t[0] >= birs.len) return null;
-    const owner = birs[t[0]];
-    if (t[1] >= owner.decls.len or !isAliasShape(owner, owner.decls[t[1]])) return null;
-    const b = owner.decls[t[1]].body.unwrap().?;
+    const owner = if (@TypeOf(birs) == Surface.Birs) birs.at(t[0]) else Surface.View.own(birs[t[0]]);
+    if (t[1] >= owner.declCount() or !isAliasShape(owner, owner.declAt(t[1]))) return null;
+    const b = owner.declAt(t[1]).body.unwrap().?;
     const data = owner.instData(b);
     return switch (owner.instTag(b)) {
         .top => .{ t[0], data.lhs },
-        .ext_value => .{ data.lhs, if (data.lhs < provenance.len) (provenance[data.lhs].valueDecl(data.rhs) orelse return null).int() else return null },
+        .ext_value => blk: {
+            if (data.lhs >= provenance.len) return null;
+            if (@TypeOf(birs) == Surface.Birs) birs.note(data.lhs);
+            break :blk .{ data.lhs, (provenance[data.lhs].valueDecl(data.rhs) orelse return null).int() };
+        },
         else => null,
     };
 }

@@ -269,6 +269,75 @@ pub fn finish(
     return iface_bytes.hash(bytes.items);
 }
 
+/// One edge's walk digest (`ownership-kernel.md` §7.1 rule 1; `own/Surface.zig`).
+pub const WalkImport = struct {
+    package: SourceStore.Package,
+    name: []const u8,
+    walk: [16]u8,
+};
+
+/// `m`'s key in a run that checks ownership (`ownership-kernel.md` §7.1
+/// rule 1): the cutoff recipe's byte string, then `walk_core` (over the walk
+/// digest of each implicit core module; `none` for a core module), then the
+/// walk digest of each edge, sorted and deduplicated as `imports` is. The
+/// option string of such a run has an ownership term, so no key of this
+/// recipe equals one of `finish`'s, and the marker says so again.
+pub fn finishWalked(
+    scratch: Allocator,
+    own: []const u8,
+    core_surface: Key,
+    imports: []const ImportPair,
+    walk_core: Key,
+    walks: []const WalkImport,
+) Allocator.Error!Key {
+    var bytes: std.ArrayList(u8) = .empty;
+    defer bytes.deinit(scratch);
+    try bytes.appendSlice(scratch, magic);
+    try appendInt(scratch, &bytes, u32, key_version);
+    try bytes.appendSlice(scratch, own);
+    try bytes.appendSlice(scratch, &core_surface);
+    try appendInt(scratch, &bytes, u32, @intCast(imports.len));
+    for (imports) |i| {
+        try bytes.append(scratch, @backingInt(i.package));
+        try appendInt(scratch, &bytes, u32, @intCast(i.name.len));
+        try bytes.appendSlice(scratch, i.name);
+        try bytes.appendSlice(scratch, &i.iface_hash);
+        try bytes.appendSlice(scratch, &i.digest);
+    }
+    try bytes.appendSlice(scratch, "WALK");
+    try appendInt(scratch, &bytes, u32, walk_key_version);
+    try bytes.appendSlice(scratch, &walk_core);
+    try appendInt(scratch, &bytes, u32, @intCast(walks.len));
+    for (walks) |w| {
+        try bytes.append(scratch, @backingInt(w.package));
+        try appendInt(scratch, &bytes, u32, @intCast(w.name.len));
+        try bytes.appendSlice(scratch, w.name);
+        try bytes.appendSlice(scratch, &w.walk);
+    }
+    return iface_bytes.hash(bytes.items);
+}
+
+/// Bumped when the meaning of a byte of `finishWalked`'s walk term changes.
+pub const walk_key_version: u32 = 1;
+
+pub fn sortWalks(walks: *std.ArrayList(WalkImport)) void {
+    const Less = struct {
+        fn f(_: void, a: WalkImport, b: WalkImport) bool {
+            if (a.package != b.package) return @backingInt(a.package) < @backingInt(b.package);
+            return std.mem.lessThan(u8, a.name, b.name);
+        }
+    };
+    std.mem.sort(WalkImport, walks.items, {}, Less.f);
+    var unique: usize = 0;
+    for (walks.items, 0..) |i, at| {
+        if (at != 0 and walks.items[unique - 1].package == i.package and
+            std.mem.eql(u8, walks.items[unique - 1].name, i.name)) continue;
+        walks.items[unique] = i;
+        unique += 1;
+    }
+    walks.shrinkRetainingCapacity(unique);
+}
+
 pub fn sortPairs(imports: *std.ArrayList(ImportPair)) void {
     const Less = struct {
         fn f(_: void, a: ImportPair, b: ImportPair) bool {
