@@ -170,11 +170,11 @@ runLater ⊤ =
 --| the first state, `update` handles a message, `settle` makes the
 --| subscription set again, `view` makes the page.
 pub hosted :
-      entry { init : sync (V → state)
-            , update : sync (V, msg, state → state)
-            , settle : sync (V, state → state)
-            , view : sync (state → Html msg)
-            }
+      { init : sync (V → state)
+      , update : sync (V, msg, state → state)
+      , settle : sync (V, state → state)
+      , view : sync (state → Html msg)
+      }
     → Browser.Program
 hosted p = Js.to (Js.array [ Js.from λroot → launch p root, Js.undefined ])
 
