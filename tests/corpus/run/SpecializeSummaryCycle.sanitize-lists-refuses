@@ -1,1 +1,2 @@
 # A safe program that the checker refuses, a precision gap (#3118): `y` is the answer of a function that a parameter holds below a constructor, which the checker reads as unknown, so `List.push y.a 1` is refused.
+96:15 list_still_used List.push

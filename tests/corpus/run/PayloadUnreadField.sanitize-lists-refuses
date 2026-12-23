@@ -1,1 +1,3 @@
 # A safe program that the checker refuses, a precision gap (#2550): `updated` replaces a field of the record that `Schema.read` decodes from its parameter, and its contract names the write at the parameter's own location, so a build that copies records refuses the call as a write of a list.
+140:17 record_still_used update
+196:27 list_still_used call
