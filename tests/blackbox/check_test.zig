@@ -1588,6 +1588,14 @@ test "ownership everywhere: the browser-inline platform holds no rejected or pen
     try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-inline", "platforms/browser-inline" });
 }
 
+// `browser-base`'s `Http.headersFrom` built its dictionaries through a
+// `Js.ref`, whose contents the checker does not follow, so its two
+// `Dict.update`s were refused (#969). It gathers them in core's `Ref` now.
+// One module: the whole platform walks for seconds in a safe build.
+test "ownership everywhere: browser-base's Http holds no rejected or pending line" {
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-base", "platforms/browser-base/Http.beni" });
+}
+
 fn expectTeaClean() !void {
     try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-tea", "platforms/browser-tea" });
 }

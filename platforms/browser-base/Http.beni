@@ -20,6 +20,7 @@ import Cmd exposing (Cmd)
 import Dict exposing (Dict)
 import Js
 import Phase
+import Ref
 import Schema exposing (Schema)
 import Sub exposing (Sub)
 import Task exposing (Resume)
@@ -1076,10 +1077,11 @@ received response text =
 -- `Dict` keeps the order it was built in. The names are lower-case ASCII,
 -- so the host's `sort`, by code unit, is the standard's order, by byte. A
 -- name seen twice is twice in `names`, and its second `update` changes
--- nothing.
+-- nothing. The values are gathered in a `Ref`, whose contents the
+-- ownership checker follows, and the sorted dictionary is a fold.
 headersFrom : Js.Value → Dict String String
 headersFrom headers =
-    all = Js.ref (Dict.empty ⊤)
+    all = Ref.make (Dict.empty ⊤)
     names = Js.array []
     Js.each headers λpair →
         name : String
@@ -1087,15 +1089,12 @@ headersFrom headers =
         value : String
         value = Js.to (Js.at pair 1)
         _ = Js.call names "push" [ Js.from name ]
-        Js.write all (Dict.update (Js.read all) name λold → Just (joined old value))
+        Ref.update all λd → Dict.update d name λold → Just (joined old value)
     _ = Js.call names "sort" []
-    found = Js.read all
-    sorted = Js.ref (Dict.empty ⊤)
-    Js.each names λn →
-        name : String
-        name = Js.to n
-        Js.write sorted (Dict.update (Js.read sorted) name λ_ → Dict.get found name)
-    Js.read sorted
+    found = Ref.get all
+    sorted : List String
+    sorted = Js.to names
+    List.foldl sorted (Dict.empty ⊤) λname d → Dict.update d name λ_ → Dict.get found name
 
 
 joined : Maybe String, String → String
