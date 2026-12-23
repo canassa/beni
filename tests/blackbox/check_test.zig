@@ -2100,12 +2100,15 @@ test "ownership v3: a refusal is an error under enforcement, and the entry hands
         \\    ops.ins (Dict.fromList [ ( 1, 10 ) ]) 3 30
         \\
     );
-    // As JSON: the message is not wrapped at the terminal's width.
-    const kept = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "--diagnostics=json", "Kept.beni" }, .{ .raw_diagnostics = true });
+    const kept = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Kept.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 1), kept.exit_code);
-    try testing.expect(std.mem.indexOf(u8, kept.stderr, "value Dict.insert is refused: call") != null);
-    try testing.expect(std.mem.indexOf(u8, kept.stderr, "Call the function directly where it writes") != null);
-    try testing.expect(std.mem.indexOf(u8, kept.stderr, "change a copy (`Dict.copy`)") != null);
+    // The message is wrapped at 80 columns: read it with each line break
+    // as a space.
+    const kept_text = try std.mem.replaceOwned(u8, testing.allocator, kept.stderr, "\n", " ");
+    defer testing.allocator.free(kept_text);
+    try testing.expect(std.mem.indexOf(u8, kept_text, "value Dict.insert is refused: call") != null);
+    try testing.expect(std.mem.indexOf(u8, kept_text, "Call the function directly where it writes") != null);
+    try testing.expect(std.mem.indexOf(u8, kept_text, "change a copy (`Dict.copy`)") != null);
     // The entry hands `update` its model.
     try w.write("Main.beni",
         \\import Page

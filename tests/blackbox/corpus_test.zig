@@ -5375,7 +5375,14 @@ test "sanitised sites: an accepted record update or send does not excuse a list 
     const arena = arena_state.allocator();
     for ([_][]const u8{ "  3:5 update p: accepted fresh\n", "  3:5 entry p: accepted fresh\n", "  3:5 construction p: accepted fresh\n", "  3:5 send <literal>: accepted fresh\n" }) |report| {
         const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
-        try testing.expectEqual(@as(usize, 1), got.len);
+        // The wrap is a mismatch. An accepted construction is also a
+        // wanted `List.append` the build does not wrap, a second one.
+        var wrap_named = false;
+        for (got) |m| if (std.mem.indexOf(u8, m, "wraps 3:5 List.set") != null) {
+            wrap_named = true;
+        };
+        try testing.expect(wrap_named);
+        try testing.expectEqual(@as(usize, if (std.mem.indexOf(u8, report, "construction") != null) 2 else 1), got.len);
     }
 }
 
