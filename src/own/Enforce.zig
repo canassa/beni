@@ -841,6 +841,10 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // (kernel §7, amended 2026-12-23: a *limited list line* there stops the
     // build, which a walk that judged no line cannot name).
     if (!app) return;
+    // A module that can make no write demand loses no judgment to its
+    // limit: no error (kernel §8, amended 2026-12-23; #1640). Its importers
+    // read it as unknown code, which refuses a write through it.
+    if (r.writes_nothing) return;
     for (r.limits) |o| try dest.append(gpa, .{ .ownership = true, .code = .ownership_limit, .module = m, .region = @fromBackingInt(0), .token = o.token orelse 0, .message = try gpa.dupe(u8, o.text) });
 }
 

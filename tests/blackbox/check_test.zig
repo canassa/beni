@@ -1559,6 +1559,126 @@ test "ownership enforced: a function value that writes only record fields stops 
     }
 }
 
+test "ownership enforced: a module past a limit that writes nothing checks, and an importer cannot write through it" {
+    // `Lib` writes nothing, and its types pass the layout limit (kernel §8,
+    // amended 2026-12-23; #1640): the limit is no error, and `Lib`
+    // publishes no contract. `Main` reads `Lib.same` as unknown code,
+    // whose answer may be shared: writing it is refused, reading it is not.
+    // With a `Lib` under the limit the same write checks.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Lib.beni",
+        \\w1 x = ( x, x )
+        \\
+        \\
+        \\u1 ( p, _ ) = p
+        \\
+        \\
+        \\w2 x = w1 (w1 x)
+        \\
+        \\
+        \\u2 t = u1 (u1 t)
+        \\
+        \\
+        \\w3 x = w2 (w2 x)
+        \\
+        \\
+        \\u3 t = u2 (u2 t)
+        \\
+        \\
+        \\w4 x = w3 (w3 x)
+        \\
+        \\
+        \\u4 t = u3 (u3 t)
+        \\
+        \\
+        \\w5 x = w4 (w4 x)
+        \\
+        \\
+        \\u5 t = u4 (u4 t)
+        \\
+        \\
+        \\w6 x = w5 (w5 x)
+        \\
+        \\
+        \\u6 t = u5 (u5 t)
+        \\
+        \\
+        \\w7 x = w6 (w6 x)
+        \\
+        \\
+        \\u7 t = u6 (u6 t)
+        \\
+        \\
+        \\w8 x = w7 (w7 x)
+        \\
+        \\
+        \\u8 t = u7 (u7 t)
+        \\
+        \\
+        \\w9 x = w8 (w8 x)
+        \\
+        \\
+        \\u9 t = u8 (u8 t)
+        \\
+        \\
+        \\w10 x = w9 (w9 x)
+        \\
+        \\
+        \\u10 t = u9 (u9 t)
+        \\
+        \\
+        \\g t = t == w10 (u10 t)
+        \\
+        \\
+        \\v = g (w10 1)
+        \\
+        \\
+        \\pub same : List Int → List Int
+        \\same xs = xs
+        \\
+    );
+    try w.write("Small.beni",
+        \\pub same : List Int → List Int
+        \\same xs = xs
+        \\
+    );
+    const lib_alone = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Lib.beni" }, .{});
+    try testing.expectEqual(@as(u8, 0), lib_alone.exit_code);
+    try testing.expectEqual(@as(usize, 0), lib_alone.diagnostics.len);
+    for ([_][]const u8{ "Lib", "Small" }, [_]u8{ 1, 0 }) |module, write_exit| {
+        const writer_src = try std.fmt.allocPrint(testing.allocator,
+            \\import {s}
+            \\
+            \\
+            \\pub grown : ⊤ → Int
+            \\grown _ = List.length (List.push ({s}.same [ 1, 2 ]) 3)
+            \\
+        , .{ module, module });
+        defer testing.allocator.free(writer_src);
+        try w.write("Writer.beni", writer_src);
+        const reader_src = try std.fmt.allocPrint(testing.allocator,
+            \\import {s}
+            \\
+            \\
+            \\pub size : ⊤ → Int
+            \\size _ = List.length ({s}.same [ 1, 2 ])
+            \\
+        , .{ module, module });
+        defer testing.allocator.free(reader_src);
+        try w.write("Reader.beni", reader_src);
+        const writer = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Writer.beni" }, .{});
+        try testing.expectEqual(write_exit, writer.exit_code);
+        if (write_exit == 1) {
+            try testing.expectEqual(@as(usize, 1), writer.diagnostics.len);
+            try testing.expectEqual(@as(u32, 5), writer.diagnostics[0].span.start.line);
+        }
+        const reader = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Reader.beni" }, .{});
+        try testing.expectEqual(@as(u8, 0), reader.exit_code);
+        try testing.expectEqual(@as(usize, 0), reader.diagnostics.len);
+    }
+}
+
 test "ownership enforced: a platform outside tests/platforms/ may not say it is a copying oracle" {
     // `"copyingOracle"` exempts a chain from ownership (`backend.md` §4,
     // amended 2026-12-23): only a test platform may say it, one `build.zig`

@@ -177,6 +177,12 @@ pub const Result = struct {
     published: *Contract.Published,
     /// Declarations that the walk gave up on (a nesting too deep, a group that did not settle).
     limits: []const Limit,
+    /// With `limits`: nothing in the module can make a write demand
+    /// (`Mod.writesNothing`), so a limit judges no write away and is no
+    /// error (kernel §8, amended 2026-12-23). What the module publishes is
+    /// the same as for any limit: nothing, which an importer reads as
+    /// unknown code.
+    writes_nothing: bool = false,
     /// Each declaration's contract as text, when asked for.
     summaries: []const []const u8,
     /// The worded declarations whose body reaches no JavaScript and whose
@@ -1738,6 +1744,50 @@ pub const Mod = struct {
         var budget: u32 = 16;
         while (budget > 0) : (budget -= 1) t = Prepass.aliasStep(m.in.birs, m.in.provenance, t) orelse break;
         return t;
+    }
+
+    /// Whether no instruction of the module can make a write demand (kernel
+    /// §8, amended 2026-12-23): no record update, no list spread, no markup
+    /// (an entry's demands), and every declaration of another module that it
+    /// names, or that a method call or a type dispatch reaches, has a
+    /// contract that writes none of its parameters and hands none to a
+    /// function that can write it. A declaration with no contract is unknown
+    /// code, which may write: the module then may write. A method call that
+    /// a derived or primitive method answers writes nothing; one whose
+    /// callee is evidence, a codec or not yet known may. A write inside a
+    /// function of the module is one of these instructions, so a call of it
+    /// is covered by its body. Read only for a module that passed a limit,
+    /// whose walk judged nothing: a module that writes nothing loses no
+    /// judgment to it.
+    fn writesNothing(m: *Mod) Allocator.Error!bool {
+        if (m.spread_root.count() != 0) return false;
+        for (m.tags, 0..) |t, i| switch (t) {
+            .record_update, .markup, .ext_schema_member, .ext_schema_ctor, .schema_member_top => return false,
+            .ext_value => if (!try m.writesNoParam(m.calleeOf(@intCast(i)))) return false,
+            .method_call, .type_dispatch => {
+                const dt = m.in.dispatch orelse return false;
+                const site = dt.siteOf(@fromBackingInt(@as(u32, @intCast(i)))) orelse return false;
+                const ti = site.callee.unwrap() orelse return false;
+                switch (dt.term(ti)) {
+                    .top, .derived, .ext_derived, .primitive, .field, .identity, .text => {},
+                    .ext => if (!try m.writesNoParam(m.methodTarget(@intCast(i)))) return false,
+                    .param, .undetermined, .codec => return false,
+                }
+            },
+            else => {},
+        };
+        return true;
+    }
+
+    /// Whether declaration `t` of another module has a contract and it
+    /// writes none of its parameters (`flag_w`) and hands none to a
+    /// function that can write it (`flag_s`).
+    fn writesNoParam(m: *Mod, target: ?[2]u32) Allocator.Error!bool {
+        const t = target orelse return false;
+        if (t[0] == m.in.module) return true;
+        const c = (try m.declContract(t)) orelse return false;
+        for (c.flags) |x| if (x & (Contract.flag_w | Contract.flag_s) != 0) return false;
+        return true;
     }
 
     pub fn methodTarget(m: *const Mod, inst: u32) ?[2]u32 {
@@ -5750,7 +5800,8 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         published.views = try published.arena.allocator().dupe(bool, m.view_absent.?);
     }
     try m.checkPieces();
-    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
+    const writes_nothing = m.limits.items.len != 0 and m.lines.items.len == 0 and try m.writesNothing();
+    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
 }
 
 fn eqlAny(s: []const u8, xs: []const []const u8) bool {
