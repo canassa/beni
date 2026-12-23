@@ -112,7 +112,7 @@ pub const Module = struct {
 const Effects = @import("Effects.zig");
 const TypeKeys = @import("TypeKeys.zig");
 const Hoists = @import("../own/Hoists.zig");
-const Channel = @import("../own2/Hoists.zig");
+const Channel = @import("../own3/Hoists.zig");
 const Reads = @import("../own3/Reads.zig");
 
 /// Owned. The session-wide type table.
@@ -138,8 +138,8 @@ type_keys: []TypeKeys.Artifact,
 plans: []SchemaPlan,
 /// Owned module-local ownership facts, beside dispatch, including cache hits.
 hoists: []Hoists.Table = &.{},
-/// Owned: v2's lowering channel per module (`own2/Hoists.zig`), beside
-/// `hoists`; every slot empty unless the check ran `--ownership=v2`.
+/// Owned: the lowering channel per module (`own3/Hoists.zig`), beside
+/// `hoists`; every slot empty unless the check ran `--ownership=v3`.
 channels: []Channel.Table = &.{},
 /// Owned: the v3 oracle's reads read first, per module (`own3/Reads.zig`);
 /// every slot empty unless the check ran `--ownership=v3`.
@@ -195,9 +195,6 @@ pub const Options = struct {
     /// for `dump --stage=types`.
     keep_stores: bool = false,
     ownership: ?*const @import("../own/Enforce.zig").Context = null,
-    /// The ownership checker v2's hook (`ownership-v2.md` §3.7, §8 S3a), in
-    /// place of v1's under the hidden `--ownership=v2`.
-    ownership2: ?*const @import("../own2/Enforce.zig").Context = null,
     /// The step 0 prototype's hook (research report 111), under the hidden `--ownership=v3`.
     ownership3: ?*const @import("../own3/Enforce.zig").Context = null,
     /// Emit the informational `warning`s of static-dispatch-spike.md §10 —
@@ -419,7 +416,7 @@ pub fn run(
         for (kept.items) |*m| m.release(gpa);
         kept.deinit(gpa);
     }
-    if (options.keep_stores or options.ownership != null or options.ownership2 != null or options.ownership3 != null) {
+    if (options.keep_stores or options.ownership != null or options.ownership3 != null) {
         try kept.ensureTotalCapacity(gpa, modules);
         for (0..modules) |_| kept.appendAssumeCapacity(.{
             .store = .init(std.heap.page_allocator),

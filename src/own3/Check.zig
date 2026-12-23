@@ -2,7 +2,7 @@
 //! 110 §6.7; report 111 §2).
 //!
 //! The declarations of a module are walked in dependency order, callees
-//! first (`own2/Prepass.zig` gives the groups). A group that calls itself is
+//! first (`own3/Prepass.zig` gives the groups). A group that calls itself is
 //! walked again until no contract of it changes: the contracts start empty
 //! and only grow, so the last round's verdicts stand on the least fixed
 //! point. A declaration with ownership words is not walked: its words are
@@ -10,7 +10,7 @@
 //! and so has a declaration whose walk gave up: a call of either lets each
 //! argument escape, and its answer can hold each argument.
 //!
-//! The place graph is `own2/Place.zig`'s, read through `own2/Groups.zig`'s
+//! The place graph is `own3/Place.zig`'s, read through `own3/Source.zig`'s
 //! adapter. Nothing else of the ownership checker v2 runs here.
 
 const std = @import("std");
@@ -20,12 +20,12 @@ const Bir = @import("../bir/Bir.zig");
 const OwnHoists = @import("Reads.zig");
 const TypeStore = @import("../check/TypeStore.zig");
 const Ast = @import("../parse/Ast.zig");
-const Ids = @import("../own2/Ids.zig");
-const Place = @import("../own2/Place.zig");
-const Groups = @import("../own2/Groups.zig");
-const Prepass = @import("../own2/Prepass.zig");
-const Facts = @import("../own2/Facts.zig");
-const Message = @import("../own2/Message.zig");
+const Ids = @import("Ids.zig");
+const Place = @import("Place.zig");
+const Source = @import("Source.zig");
+const Prepass = @import("Prepass.zig");
+const Facts = @import("Facts.zig");
+const Message = @import("Message.zig");
 const InternPool = @import("../InternPool.zig");
 const Loc = @import("Loc.zig");
 const Contract = @import("Contract.zig");
@@ -566,7 +566,7 @@ pub const Mod = struct {
     /// The scratch of `Frame.runsShare`, the one duplicate test of a set of
     /// runs: one table for the module, cleared for each test.
     share: Frame.ShareScratch = .{},
-    in: *const Groups.Input,
+    in: *const Source.Input,
     bir: *const Bir,
     tags: []const Inst.Tag,
     datas: []const Inst.Data,
@@ -630,7 +630,7 @@ pub const Mod = struct {
 
     places: Place.Table = .{},
     account: Ids.Account = .{ .allowance = std.math.maxInt(u32) },
-    adapter: Groups.Adapter = undefined,
+    adapter: Source.Adapter = undefined,
     loc: Loc.Table = undefined,
     prepass: Facts.Prepass = undefined,
     var_place: PlaceId = undefined,
@@ -5252,7 +5252,7 @@ fn checkCovered(m: *Mod) void {
 }
 
 /// Check module `in`. The result lives in `arena`, the published contracts in `gpa`.
-pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Groups.Input, shared: *const Shared, names: Names, options: Options) Allocator.Error!Result {
+pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, shared: *const Shared, names: Names, options: Options) Allocator.Error!Result {
     const bir = in.bir;
     var m: Mod = .{
         .gpa = gpa,

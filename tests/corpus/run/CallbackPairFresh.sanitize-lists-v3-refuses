@@ -1,0 +1,2 @@
+# A safe program that the checker refuses, a precision gap: Accepted by v2 and run under the list stale-read sanitiser: the write is edited in place and the program prints what the plain build prints. (The checker v2's marker until 2026-12-22.)
+30:10 list_still_used List.push

@@ -21,23 +21,71 @@ const Dispatch = @import("../check/Dispatch.zig");
 const SchemaGraph = @import("../js/SchemaGraph.zig");
 const Driver = @import("../check/Driver.zig");
 const CheckDiagnostics = @import("../check/Diagnostics.zig");
-const Enforce2 = @import("../own2/Enforce.zig");
-const Groups = @import("../own2/Groups.zig");
-const Facts = @import("../own2/Facts.zig");
-const Message = @import("../own2/Message.zig");
-const Report = @import("../own2/Report.zig");
-const Hoists = @import("../own2/Hoists.zig");
+const Source = @import("Source.zig");
+const Facts = @import("Facts.zig");
+const Message = @import("Message.zig");
+const Report = @import("Report.zig");
+const Hoists = @import("Hoists.zig");
 const Reads = @import("Reads.zig");
 const InternPool = @import("../InternPool.zig");
 const MarkupTree = @import("../js/MarkupTree.zig");
 const Check = @import("Check.zig");
 const Contract = @import("Contract.zig");
 const Block = @import("Block.zig");
-const Prepass = @import("../own2/Prepass.zig");
+const Prepass = @import("Prepass.zig");
 const SourceStore = @import("../SourceStore.zig");
 
-pub const Inputs = Enforce2.Inputs;
-pub const inputs = Enforce2.inputs;
+/// What a walk borrows of the session, per module and per symbol.
+pub const Inputs = struct {
+    birs: []*const Bir,
+    names: [][]const u8,
+    /// Per module, whether it is in the core package (`Session.fileIsCore`):
+    /// its comparisons compose their evidence.
+    core: []bool = &.{},
+    /// Per global symbol its rank in text order, and per rank its symbol.
+    ranks: []u32,
+    rank_names: []InternPool.Symbol,
+
+    pub fn deinit(i: *Inputs, gpa: Allocator) void {
+        gpa.free(i.birs);
+        gpa.free(i.names);
+        gpa.free(i.core);
+        gpa.free(i.ranks);
+        gpa.free(i.rank_names);
+    }
+};
+
+pub fn inputs(gpa: Allocator, session: *const Session) Allocator.Error!Inputs {
+    const n = session.graph.count();
+    var out: Inputs = .{
+        .birs = try gpa.alloc(*const Bir, n),
+        .names = try gpa.alloc([]const u8, n),
+        .core = try gpa.alloc(bool, n),
+        .ranks = &.{},
+        .rank_names = &.{},
+    };
+    for (0..n) |i| {
+        const f = session.graph.moduleFile(@fromBackingInt(@intCast(i)));
+        out.birs[i] = session.artifacts.bir(f);
+        out.names[i] = session.store.moduleName(f);
+        out.core[i] = session.fileIsCore(f);
+    }
+    // Every symbol by its text, once (§3.8: steps order by text, never by
+    // a session id).
+    const interner = &session.interner;
+    const count = interner.count();
+    out.rank_names = try gpa.alloc(InternPool.Symbol, count);
+    for (out.rank_names, 0..) |*s, i| s.* = @fromBackingInt(@intCast(i));
+    std.mem.sort(InternPool.Symbol, out.rank_names, interner, struct {
+        fn lessThan(in: *const InternPool.Global, a: InternPool.Symbol, b: InternPool.Symbol) bool {
+            if (in.textRank(a)) |ra| if (in.textRank(b)) |rb| return ra < rb;
+            return std.mem.lessThan(u8, in.slice(a), in.slice(b));
+        }
+    }.lessThan);
+    out.ranks = try gpa.alloc(u32, count);
+    for (out.rank_names, 0..) |s, r| out.ranks[@backingInt(s)] = @intCast(r);
+    return out;
+}
 
 /// What one run keeps: each module's contracts, its report when a dump asked
 /// for it, and its block when the run has a cache to store it in.
@@ -562,7 +610,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     const km = &d.kept[mi_u];
     const bir = ctx.ins.birs[mi_u];
     if (km.inst_type.len != bir.insts.len or km.local_type.len != bir.locals.len) return;
-    const mi: Groups.Input = .{
+    const mi: Source.Input = .{
         .gpa = gpa,
         .module = mi_u,
         .bir = bir,
@@ -931,7 +979,7 @@ pub fn dump(gpa: Allocator, session: *Session, targets: []const u32, w: *std.Io.
     try writeReport(w, reports.items, ins.names, options.totals_only);
 }
 
-/// The counts of one module's lines, or of all: `own2/Report.zig`'s, with
+/// The counts of one module's lines, or of all, as the checker v2's report counted them, with
 /// the limits as pending demands.
 const Counts = struct {
     accepted: [@typeInfo(Facts.Verdict.Accepted).@"enum".field_names.len]u32 = @splat(0),
@@ -960,7 +1008,7 @@ const Counts = struct {
 };
 
 /// The report of `dump --stage=ownership --ownership=v3`: the grammar of
-/// `own2/Report.write`, with one difference (kernel §8, *A limit in the
+/// the checker v2's report (`own2/Report.write`, deleted with v2), with one difference (kernel §8, *A limit in the
 /// dump*). Each `limit` line of a module is one pending demand, in the
 /// module's count and in the total: the walk that passed the limit judged
 /// no write, and a build of the program stops on it. Before, the total said

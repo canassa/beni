@@ -22,7 +22,7 @@
 //
 // `--diff=<a>,<b>` (`ownership-v2.md` §7.2) is the whole-corpus verdict diff
 // instead: every root of O1's audit (`bench/ownership-roots.mjs`) is dumped under
-// `--ownership=<a>` and `--ownership=<b>` (`v1` or `v2`, hidden flags), with
+// `--ownership=<a>` and `--ownership=<b>` (`v1` or `v3`, hidden flags), with
 // the same rows as the tables, and the verdict lines are compared per
 // demand: `(root, module, line:col, operation and base)`, a repeat at one
 // position counted apart. It prints the three lists: the demands with the
@@ -33,7 +33,7 @@
 // `--diff=v1,v1` is the diff's own control: every demand the same. A side
 // whose checker is not built stops the diff with exit 2.
 //
-//     node bench/ownership-everywhere.mjs --diff=v1,v2 [--beni=…] [--jobs=N] [--same]
+//     node bench/ownership-everywhere.mjs --diff=v1,v3 [--beni=…] [--jobs=N] [--same]
 //
 // `--same` lists the lines of the first list as well; by default it is
 // counted.
@@ -251,9 +251,9 @@ function unchecked(out) {
   return spans;
 }
 
-/// The known, justified differences (`tests/blackbox/ownership-v2-known.txt`,
-/// also the corpus harness's v2 parity list): one
-/// per line, `<root> <module> <line:col>  <why>`.
+/// The known, justified differences, one per line, `<root> <module>
+/// <line:col>  <why>`: `tests/blackbox/ownership-v2-known.txt`, the v1/v2
+/// parity list, went with v2, so none is known until such a file is written.
 function known() {
   const path = join(repo, "tests/blackbox/ownership-v2-known.txt");
   const out = new Map();
@@ -387,8 +387,8 @@ async function diff(sides) {
 }
 if (args.diff) {
   const sides = String(args.diff).split(",");
-  if (sides.length !== 2 || !sides.every((s) => s === "v1" || s === "v2")) {
-    console.error("--diff takes two checkers, each v1 or v2: --diff=v1,v2");
+  if (sides.length !== 2 || !sides.every((s) => s === "v1" || s === "v3")) {
+    console.error("--diff takes two checkers, each v1 or v3: --diff=v1,v3");
     process.exit(2);
   }
   process.exit(await diff(sides));

@@ -1863,14 +1863,6 @@ test "ownership entry: Page.sandbox reports its row without the enforcement flag
     try testing.expect(std.mem.indexOf(u8, report.stdout, "entry Main.update model: accepted entry") != null);
 }
 
-test "ownership v2 everywhere: tuple DAG keeps every path without repeated comparisons" {
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    const checked = try w.runWith(&.{ "check", "--ownership=v2", "--ownership-everywhere", "--no-cache", "tests/corpus/check/good/OwnershipAnnotationDag.beni" }, .{ .cwd = .inherit });
-    try testing.expectEqual(@as(u8, 0), checked.exit_code);
-    try testing.expectEqual(@as(usize, 0), checked.diagnostics.len);
-}
-
 fn expectRendererIndependentEntry(platform: []const u8, path: []const u8) !void {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -2080,125 +2072,6 @@ test "full-type casts keep distinct nested nonrecursive constructor places" {
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     try testing.expect(std.mem.indexOf(u8, r.stdout, "#Just.0#Just.0") != null);
     try testing.expect(std.mem.indexOf(u8, r.stdout, "accepted param") != null);
-}
-
-/// Appendix C.2–C.5 of `ownership-v2.md` (§8 S4): the checker v2's walker
-/// derives the contracts of core's loops, `mapHelp`, `List.map`,
-/// `foldlFrom`, `List.foldl`, `foldrFrom` and `List.foldr`, from their
-/// bodies (no ownership words, so no row a test supplies), and this golden
-/// pins each `summary` line whole, a label's origin written `@n`. A change is read against Appendix C
-/// before the golden is changed: a mismatch is a finding.
-const core_loops = "tests/corpus/ownership/core-loops-v2.txt";
-
-test "the checker v2 derives core's loops from their bodies, as Appendix C.2–C.5 says" {
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    const arena = w.arena.allocator();
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v2", "--core", "core/List.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit });
-    try testing.expectEqual(@as(u8, 0), r.exit_code);
-    var got: std.ArrayList(u8) = .empty;
-    for ([_][]const u8{ "mapHelp", "map", "foldlFrom", "foldl", "foldrFrom", "foldr" }) |name| {
-        const head = try std.fmt.allocPrint(arena, "  summary {s}:", .{name});
-        var lines = std.mem.splitScalar(u8, r.stdout, '\n');
-        const line = while (lines.next()) |l| {
-            if (std.mem.startsWith(u8, l, head)) break l;
-        } else {
-            std.debug.print("{s}: no summary line in the dump\n", .{name});
-            return error.SummaryMissing;
-        };
-        // Words would make it an asserted row, not a derived one.
-        try testing.expect(!std.mem.endsWith(u8, line, " (words)"));
-        // A label's origin is an instruction's number, which any edit of
-        // `core/List.beni` above it moves: written `@n`.
-        var i: usize = 2;
-        while (i < line.len) : (i += 1) {
-            try got.append(arena, line[i]);
-            if (line[i] != '@' or i + 1 >= line.len or !std.ascii.isDigit(line[i + 1])) continue;
-            try got.append(arena, 'n');
-            while (i + 1 < line.len and std.ascii.isDigit(line[i + 1])) i += 1;
-        }
-        try got.append(arena, '\n');
-    }
-    const text = try std.Io.Dir.cwd().readFileAlloc(testing.io, core_loops, arena, .limited(1 << 20));
-    var want: std.ArrayList(u8) = .empty;
-    var lines = std.mem.splitScalar(u8, text, '\n');
-    while (lines.next()) |l| if (l.len != 0 and l[0] != '#') {
-        try want.appendSlice(arena, l);
-        try want.append(arena, '\n');
-    };
-    try testing.expectEqualStrings(want.items, got.items);
-}
-
-/// Helpers that hand a list's elements to a callback, written into a copy of
-/// core only: a supply is read where it is handed on (§2.10 `reads`, §2.11.3
-/// *A supply is read*). A direct caller of `mapHelp` or `foldlFrom`, a
-/// callback handed `traverseAt`'s element directly, and one handed it through
-/// a callee that supplies its argument (#2297).
-const supply_probes =
-    \\
-    \\
-    \\pub probeMap : List a, (a → b) → List b
-    \\probeMap xs func = mapHelp xs 0 0 (length xs) func (builder (length xs))
-    \\
-    \\
-    \\pub probeFold : List a, b, (a, b → b) → b
-    \\probeFold xs acc func = foldlFrom xs 0 (length xs) acc func
-    \\
-    \\
-    \\applyTo : a, (a → b) → b
-    \\applyTo x func = func x
-    \\
-    \\
-    \\pub probePass : List a, (a → b) → b
-    \\probePass xs func = applyTo (traverseAt xs 0) func
-    \\
-    \\
-    \\pub probeHand : List a, (a → b) → b
-    \\probeHand xs func = func (traverseAt xs 0)
-    \\
-;
-
-test "the checker v2 reads what a helper supplies its callback, so an element written before the call is refused" {
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    const arena = w.arena.allocator();
-    try w.copyTreeInto("core", "tcore", "_");
-    const list = try std.Io.Dir.cwd().readFileAlloc(testing.io, "core/List.beni", arena, .limited(1 << 22));
-    try w.write("tcore/List.beni", try std.mem.concat(arena, u8, &.{ list, supply_probes }));
-    const dump = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership=v2", "--core-root=tcore", "--core", "tcore/List.beni" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 0), dump.exit_code);
-    for ([_][]const u8{ "probeMap", "probeFold", "probePass", "probeHand" }) |name| {
-        const head = try std.fmt.allocPrint(arena, "  summary {s}:", .{name});
-        var lines = std.mem.splitScalar(u8, dump.stdout, '\n');
-        const line = while (lines.next()) |l| {
-            if (std.mem.startsWith(u8, l, head)) break l;
-        } else return error.SummaryMissing;
-        const reads = std.mem.indexOf(u8, line, "; reads ") orelse return error.NoReads;
-        const end = std.mem.indexOfPos(u8, line, reads + 1, ";") orelse line.len;
-        if (std.mem.indexOf(u8, line[reads..end], " π1[*]*") == null) {
-            std.debug.print("{s} does not read π1's elements:\n{s}\n", .{ name, line });
-            return error.SupplyNotRead;
-        }
-    }
-    // The issue's program, through the callee that supplies its argument:
-    // `List.map` writes `xs`'s elements in place unless `probePass` reads them.
-    try w.write("Main.beni",
-        \\import List
-        \\import Node exposing (Program)
-        \\import String
-        \\
-        \\
-        \\main : Program
-        \\main =
-        \\    xs = [ [ 1 ], [ 2 ] ]
-        \\    a = List.map xs λl → List.push l 9
-        \\    b = List.probePass xs λl → List.length l
-        \\    Node.print (String.fromInt (List.length a + b))
-        \\
-    );
-    const r = try w.runWith(&.{ "check", "--platform=node", "--core-root=tcore", "--ownership=v2", "--ownership-everywhere", "--no-cache", "Main.beni" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 1), r.exit_code);
-    try testing.expect(std.mem.indexOf(u8, r.stderr, "later-use: xs is read again at 10:9") != null);
 }
 
 test "growing full cast types settle on the composed path" {
@@ -7226,7 +7099,7 @@ test "ownership v3: a diamond of aliases is read in time linear in its depth" {
 // 300 types, each holding 32 of the types before it, cost v3 about 3 s
 // on an LLVM compiler against 0.05 s of type check (a module with no
 // constant: the type check's cycle pass, which walks the same rows, does
-// not run). Each term's edges are found once now (`own2/TopEdges.zig`).
+// not run). Each term's edges are found once now (`own3/TopEdges.zig`).
 test "ownership v3: many `==` sites read each derived row once" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();

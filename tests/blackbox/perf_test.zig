@@ -30,7 +30,6 @@
 
 const std = @import("std");
 const world = @import("world.zig");
-const own2_generated = @import("own2_generated.zig");
 const abuse_support = @import("abuse_support.zig");
 const own3_programs = @import("own3_programs.zig");
 const World = world.World;
@@ -225,28 +224,6 @@ test "a cyclic receiver in a `let` reports infinite_type within 500 ms" {
     const verdict = try s.bounded(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "Cyclic.beni" }, 500, "infinite_type");
     try s.finish("a cyclic receiver", verdict);
 }
-
-// §7.6 item 6 (`ownership-v2.md` §7): each default-limit generated module
-// stops in at most 2 s of ownership-pass wall time on the ReleaseFast
-// compiler, after type checking, with no process start-up. The modules are
-// the ones `build_test.zig` checks the dumps of (`own2_generated.timed`),
-// which held this bound on the whole `dump` process in the gates until
-// #2272 moved it here: a wall clock in the gates measured how busy the
-// machine was. The time is the `ownership2_module` event of `Main.beni`, the
-// best of 3, so the scenario runs alone.
-test "each generated module of §7.6 item 6 is walked within 2 s of ownership-pass wall time" {
-    var s = try Perf.init(.alone);
-    defer s.deinit();
-    for (own2_generated.timed) |module| {
-        try s.w.write("Main.beni", try own2_generated.source(s.arena(), module));
-        const id = try std.fmt.allocPrint(s.arena(), "the generated module {any}", .{module});
-        const verdict = try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership=v2", "--self-profile=trace.json", "Main.beni" }, "Main.beni", "ownership2_module", own2_generated_bound_ms);
-        try s.finish(id, verdict);
-    }
-}
-
-/// §7.6 item 6's bound, in milliseconds of the `ownership2_module` event.
-const own2_generated_bound_ms: f64 = 2_000;
 
 // `abuse_test.zig`'s recursive aliases (`A = A × A`, and `A` met again
 // through `B`) are one RECURSIVE ALIAS each. The builder refuses an alias met
@@ -634,7 +611,8 @@ fn argumentDag(arena: std.mem.Allocator, depth: usize) ![]const u8 {
 // Ownership v1, the default checker, walks the value's 2^depth paths and
 // grows ×4 a level (pending_test.zig's "the default checker's check of a
 // doubling record is not exponential in its depth"), so this claim is the
-// type checker's and v2's, under `--ownership=v2`. Calibration
+// type checker's and v3's, under `--ownership=v3` (until v2 was deleted it
+// was v2's, under `--ownership=v2`; the calibration is that run's). Calibration
 // (ReleaseFast, master 2350de11b1, instructions above an empty module's
 // 16.1 M): 4.8 / 14.1 / 47 / 171 / 502 / 1 533 M at depth 16 / 32 / 64 /
 // 128 / 256 / 512, so 16 / 32 is a ratio of 1.45 with the floor; under v1,
@@ -645,7 +623,7 @@ test "checking a doubling record under annotations is not exponential in its dep
     defer s.deinit();
     try s.w.write("R16.beni", try doublingRecord(s.arena(), 16, .annotated));
     try s.w.write("R32.beni", try doublingRecord(s.arena(), 32, .annotated));
-    try s.finish("a doubling record under annotations", try s.ratioWith("R16.beni", "R32.beni", 16, &.{"--ownership=v2"}));
+    try s.finish("a doubling record under annotations", try s.ratioWith("R16.beni", "R32.beni", 16, &.{"--ownership=v3"}));
 }
 
 // The same record with no annotation, inside one function, from `xs = [ 1 ]`.
@@ -655,7 +633,8 @@ test "checking a doubling record under annotations is not exponential in its dep
 // distinct variables, as in Elm, and no sharing can make it smaller. The
 // claim is that checking costs that type's size: one level more doubles the
 // type, and must cost at most 2.5 times as much. `n` counts the type's
-// leaves. Calibration (ReleaseFast, master 2350de11b1, `--ownership=v2`):
+// leaves. Run under `--ownership=v3` (v2's until v2 was deleted).
+// Calibration (ReleaseFast, master 2350de11b1, `--ownership=v2`):
 // 235 / 454 M instructions at depth 13 / 14, a ratio of 1.93; the `check`
 // event takes 13 / 59 / 100 / 175 ms at depth 12 / 14 / 15 / 16, and `dump
 // --stage=types` prints 289 / 575 KB at depth 12 / 13. Under v1, `check`
@@ -665,7 +644,7 @@ test "checking an unannotated doubling record is linear in the size of its type"
     defer s.deinit();
     try s.w.write("L13.beni", try doublingRecord(s.arena(), 13, .local));
     try s.w.write("L14.beni", try doublingRecord(s.arena(), 14, .local));
-    try s.finish("an unannotated doubling record", try s.ratioWith("L13.beni", "L14.beni", 1 << 13, &.{"--ownership=v2"}));
+    try s.finish("an unannotated doubling record", try s.ratioWith("L13.beni", "L14.beni", 1 << 13, &.{"--ownership=v3"}));
 }
 
 // Appendix B's CallbackWrapperDag in its tuple form, unannotated: `w0 f =

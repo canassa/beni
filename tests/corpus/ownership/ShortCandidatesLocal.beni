@@ -1,7 +1,7 @@
 -- ownership: a recursive LOCAL group inside a declaration that is not
--- recursive is a group too (ownership-v2.md §2.12). Its `.v2-short` runs the
--- dump with every recursive group validated from ⊥
--- (`--ownership-short-candidates`), so the round must find `go`'s defect.
+-- recursive is a group too (ownership-v2.md §2.12): `go` writes `ys` only
+-- through its own call, and the report must say so. Until 2026-12-22 the
+-- checker v2 ran this dump again with every group validated from ⊥.
 outer : List Int, Int → List Int
 outer xs n =
     go ys k = if k == 0 then ys else go (List.push ys k) (k - 1)

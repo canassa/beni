@@ -49,7 +49,7 @@ const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith(
 }));
 const dir = process.argv.slice(2).find((a) => !a.startsWith('--'));
 if (!dir || !opt.beni || !opt.checker) {
-  console.error('usage: node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v2|v3 [--jobs=N] [--tmp=<dir>] <outdir>');
+  console.error('usage: node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v1|v3 [--jobs=N] [--tmp=<dir>] <outdir>');
   process.exit(2);
 }
 const beni = path.resolve(opt.beni);
