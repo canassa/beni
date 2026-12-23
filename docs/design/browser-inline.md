@@ -3385,7 +3385,7 @@ built 2026-10-23). Its four questions (§9.10) were decided by the owner on 2026
 a `Dict`, `Dict.keyAt`, the index from key to entry pair, and how the bar is read.*
 
 *Amended 2026-11-23 (the owner, #298): **the simple form lands first.*** `For` is built on
-`browser-inline` now, before ownership v3 is enforced, so that `browser-tea` can retire (#966).
+`browser-inline` now, before the ownership checker is enforced, so that `browser-tea` can retire (#966).
 The simple form is S2c's row unit with none of S2d's edits:
 
 - **What it compiles.** A `For` over a `List`, keyed by a key function, by position

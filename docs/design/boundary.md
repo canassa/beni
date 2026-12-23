@@ -1196,8 +1196,8 @@ and `browser-direct`'s manifest drops it. What a platform does owe instead:
   `ownership-checker.md` §30.3 and `backend.md` §15.5's amendment of 2026-10-15.
 
 **Which ownership checker judged the chain's programs was `"ownership"`** (*added 2026-11-27, #2657;
-removed 2026-12-22*; [`ownership-kernel.md`](ownership-kernel.md)). `"ownership": "v3"` said that
-a chain's programs were judged by the checker v3 rather than v1, and a hidden `--ownership=` flag
+removed 2026-12-22*; [`ownership-kernel.md`](ownership-kernel.md)). Its value said that
+a chain's programs were judged by the checker of `ownership-kernel.md` rather than v1, and a hidden `--ownership=` flag
 named the checker. Both went with v1 and v2 (research report 166 §2.9): there is one ownership
 checker, `src/own/`, and `"lists"` alone decides what it does to a build. On a chain whose first
 `"lists"` is `"in-place"` (`browser-inline`), `check` and `build` enforce what it refuses, and the
@@ -2904,7 +2904,7 @@ that says only that each is written against an interface that has `numberText`: 
 between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
 what those versions add.
 
-*The numbers 1.42 to 1.49, amended 2026-12-22.* Master and the branch of the ownership checker v3
+*The numbers 1.42 to 1.49, amended 2026-12-22.* Master and the branch of the ownership checker (#2585)
 both added minor versions from 1.42 on, and the merges of December renumbered master's. So the
 branch's 1.42 to 1.45 keep their numbers (1.44, `Lowering.evaluates_hole_once`, is §9.4.8, *A hole
 evaluated once*), and master's 1.42 to 1.45 are now **1.46** (`numberText`, above), **1.47** (run-time
@@ -3079,7 +3079,7 @@ section first.
 *Amended 2026-11-27 (#2729): what `inline` kept and no longer keeps.* The `inline` runtime kept the value
 a `Show` keyed by identity showed, a record, to compare with the next pass's by `===`, and a `For` keyed
 by reference kept each item to match its rows — both of the kinds this section forbids, found when the
-build users get (records written in place where v3 accepts them) printed another page than the build that
+build users get (records written in place where the checker accepts them) printed another page than the build that
 copies (`browser/inline/ShowAndBranches`). Now the `Show` keeps such a value only when it holds no record
 and no list, and otherwise remounts at a key whose write set may make it another object (§9.4.6 version
 1.45; `browser-inline.md` §8.2, amended 2026-11-27); the `For` is refused over items that are not

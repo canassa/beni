@@ -3557,7 +3557,7 @@ fn wideImportProject(w: *World, gpa: std.mem.Allocator, n: usize, extra: []const
 }
 
 // `static-dispatch-spike.md` §9.2's wide form (A.87) across a module
-// boundary, which needs interface v3's `u16` arity: past 4 096 evidence
+// boundary, which needs interface version 3's `u16` arity: past 4 096 evidence
 // entries a derived function takes ONE array `$m`, and every caller packs
 // the same count. `T` has 4 097 parameters, the narrowest count that takes
 // the array, so `Wide` emits `T`'s `eq` and `compare` in the wide form, and

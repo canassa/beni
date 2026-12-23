@@ -251,7 +251,7 @@ pub fn writeRaw(
             t.eq.status,
             t.compare.status,
         });
-        // Interface v3's per-type facts (`checker-v2.md` §14.2): the
+        // Interface version 3's per-type facts (`checker-v2.md` §14.2): the
         // payload parameters as the set of their indices, and each present
         // derived context entry by entry, so a jobs comparison sees them.
         if (t.payload_params == Interface.no_terms) {
@@ -305,7 +305,7 @@ pub fn writeRaw(
             c.result,
         });
         // A record alias's field names, argument `i` being field `i`
-        // (interface v3).
+        // (interface version 3).
         for (iface.range(c.fields), 0..) |word, f| {
             try w.print("  field {d} {s}\n", .{ f, interner.slice(iface.symbol(@fromBackingInt(@intCast(word)))) });
         }

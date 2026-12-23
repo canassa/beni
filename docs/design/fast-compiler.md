@@ -1233,10 +1233,10 @@ so does the same edit made in a hub. The reason is the persistent cache's key in
 of 634 module keys** and **0 of 634 interface hashes**. The cache is doing almost nothing for the
 one case §2's budgets are about, and this step is the whole of the difference.
 
-*Amended 2026-11-27 (#2549): a run of the ownership checker v3 keeps the first recipe, where an
-import contributes its key (until 2026-12-22 that was a run under the hidden `--ownership=v3`; since
-then it is every run that the checker walks, one that enforces or a dump of its report, v3 being the
-only checker). The ownership walk of v3 reads the bodies, the ownership words and the
+*Amended 2026-11-27 (#2549): a run of the ownership checker keeps the first recipe, where an
+import contributes its key (until 2026-12-22 that was a run under a hidden `--ownership=` flag; since
+then it is every run that the checker walks, one that enforces or a dump of its report, the checker being the
+only one). The ownership walk reads the bodies, the ownership words and the
 private types of the modules that a module imports, and the pair below covers none of them
 (`ownership-kernel.md` §7.1).*
 
@@ -1621,25 +1621,25 @@ marks is `backend.md` §9, *The embedded modules' printed text, in the pack*.
   `browser/tea/ApiItems` and `bench/corpus` as one `--library` build — are recorded when the
   slices land; `backend.md` §9 lists them as the acceptance.
 
-*Amended 2026-12-23 (#2719, #3091):* **the pack holds the entries of the ownership checker v3 too.**
-A run under v3 computes other keys (`ownership-kernel.md` §7.1: the transitive recipe, and a v3
+*Amended 2026-12-23 (#2719, #3091):* **the pack holds the entries of the ownership checker too.**
+A run that checks ownership computes other keys (`ownership-kernel.md` §7.1: the transitive recipe, and an ownership
 term in the option string), and until this amendment it read nothing from the pack
 (`Session.Options.no_pack`), so each `--no-cache` build and each first build of a cache directory
-checked and walked core and the platform from source: `browser-inline`, whose chain names v3, paid
+checked and walked core and the platform from source: `browser-inline`, whose chain edits lists in place, paid
 it on every page.
 
-- **The maker** runs v3 after v1, over core alone and over each chain, as `check` and `build` run
-  it: enforcing on a chain that edits lists in place. Whether a run enforces is a term of the v3 key,
+- **The maker** runs the ownership checker after the runs that check no ownership, over core alone and over each chain, as `check` and `build` run
+  it: enforcing on a chain that edits lists in place. Whether a run enforces is a term of the ownership key,
   and a `dump` (which never enforces) or `--ownership-everywhere` (which enforces on each chain) can
-  give it the other value: such a run finds no row and checks core from source. Each run adds each module's entry, with v3's block in
-  its `ownership` section, and its edge lists, under the v3 key. It adds no `own2` and no `emit` row
-  under a v3 key: no run under v3 reads a v2 block, and the text of a build under v3 is lowered with
-  v3's channel, which the `emit` rows were not made with. It refuses a pack that lacks an entry or the
-  edge lists of a module of any of its runs, as it does for v1.
-- **The key** is the key that a run under v3 computes, with two changes to the v3 recipe that make
+  give it the other value: such a run finds no row and checks core from source. Each run adds each module's entry, with the checker's block in
+  its `ownership` section, and its edge lists, under the ownership key. It adds no `emit` row
+  under an ownership key: the text of a build that checks ownership is lowered with
+  the checker's channel, which the `emit` rows were not made with. It refuses a pack that lacks an entry or the
+  edge lists of a module of any of its runs, as it does for the runs that check no ownership.
+- **The key** is the key that a run that checks ownership computes, with two changes to that recipe that make
   it the same in each program that holds the module: the core term is over the implicit core modules
   (`Graph.implicit_core`) and not over each module of core in the build, as `core_surface` is since the
-  amendment of 2026-10-01; and fact 1 of v3's message rule reads as imported for each module of core
+  amendment of 2026-10-01; and fact 1 of the checker's message rule reads as imported for each module of core
   or of a platform (`Graph.readsAsImported`). Every input of the walk is then a term: the build id, the
   module's sources, the run's options and the chain's markup settings, and the key of each import.
   `ownership-kernel.md` §7.1, *The checked core*, holds the argument.

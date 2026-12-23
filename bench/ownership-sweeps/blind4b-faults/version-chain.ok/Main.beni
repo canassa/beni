@@ -1,5 +1,5 @@
--- The safe twin of version-chain.hang: 12 writes in a row. ownership v3
--- builds it in 50 ms (research report 119, fault 1).
+-- The safe twin of version-chain.hang: 12 writes in a row. The ownership
+-- checker built it in 50 ms (research report 119, fault 1).
 import List
 import Node exposing (Program)
 import String

@@ -533,7 +533,7 @@ mapping.
 | saturated call at known arity | direct call `f(a, b)` (Â§6) |
 | record | object literal, keys in a canonical sorted order so one hidden class per record type â the sort moves the **keys** and never an initialiser (below) |
 | constructor | `{$: tag, a, b}` padded to a uniform shape per type; tag is a string in dev, an integer in release. *Amended 2026-10-01:* an integer only for a type no JavaScript sees, and never `Order` â Â§9, *Item 4, taken up* |
-| record-alias constructor | the **record literal** it builds, as the record row above: `P 1 "a"` for `type alias P = { x : Int, y : String }` is `{x: 1, y: "a"}`, keys in the canonical sorted order and the arguments evaluated in written order, with no tag â the value IS a `{ x : Int, y : String }` (`language.md` Â§0, Elm's semantics; the owner's decision that a record alias constructor builds the record, `checker-v2.md` Â§21). Unapplied or partially applied it is the same wrapper any constructor gets, `(a, b) => ({x: a, y: b})`. As a **pattern** (`nameOf (P n _) = n`) it is irrefutable â one constructor â and reads argument `i` as the alias's field `i` in declaration order, `.x` then `.y`, with no test (decided 2026-09-24 under rule 7). An **imported** alias's constructor is the same record, built and read by the field names interface v3's `record_alias` constructor row carries (`checker-v2.md` Â§14.2): until 2026-09-25 it was `not_implemented`, because interface v2 had no names |
+| record-alias constructor | the **record literal** it builds, as the record row above: `P 1 "a"` for `type alias P = { x : Int, y : String }` is `{x: 1, y: "a"}`, keys in the canonical sorted order and the arguments evaluated in written order, with no tag â the value IS a `{ x : Int, y : String }` (`language.md` Â§0, Elm's semantics; the owner's decision that a record alias constructor builds the record, `checker-v2.md` Â§21). Unapplied or partially applied it is the same wrapper any constructor gets, `(a, b) => ({x: a, y: b})`. As a **pattern** (`nameOf (P n _) = n`) it is irrefutable â one constructor â and reads argument `i` as the alias's field `i` in declaration order, `.x` then `.y`, with no test (decided 2026-09-24 under rule 7). An **imported** alias's constructor is the same record, built and read by the field names interface version 3's `record_alias` constructor row carries (`checker-v2.md` Â§14.2): until 2026-09-25 it was `not_implemented`, because interface v2 had no names |
 | nullary constructor | the bare tag â or, for a type that also has a constructor with fields, one module-level constant object per constructor (*A nullary constructor is one object*, below; 2026-09-29) |
 | tuple | fixed-shape object per arity, no runtime tag |
 | list | cons cells (`{$:1, a, b}` / the empty singleton), pending a benchmark of a vector trie. A literal of more than 32 elements is ONE array whose cells `reduceRight` builds (*Emitted JavaScript nests only as deep as the source*, below). *Amended 2026-10-01, the owner's decision (W35):* **a list is array-backed** â a plain JavaScript array, a view, or a 32-way trie with a claimable tail; *Lists are arrays*, below, is the contract, and it replaces this row when `plans/list-arrays.md`'s second slice lands. *Amended 2026-10-01 again (W35, E1tp):* the trie has a claimable **head** as well, so prepending is as cheap as appending (*The claimable head: E1tp*, below). *Amended 2026-10-11, the owner:* the head is no longer claimable and a prepend copies; the head survives only as what a prefix removal leaves of the tree's first leaf (the same subsection's amendment) |
@@ -605,11 +605,11 @@ tree with nothing `foreign`, and now its storage and primitives are `core/Dict.j
 "replace `core/Dict.beni`'s left-leaning red-black tree with a `foreign` type backed by a JavaScript
 `Map`", whose representation the owner decided on 2026-10-17 (entries in insertion order and a `Map`
 index), on the precedent of `core/List` (a `foreign type` with its primitives in `core/List.js`). It stays there
-for the ownership checker. v3 reads what each write does from the words on its primitive's `foreign`
+for the ownership checker. The checker reads what each write does from the words on its primitive's `foreign`
 signature (`written`, `returned`, `stored`, `copyof`, `elementof`, `taken`, `hollow`, `position`), which are its trusted rows
 (`ownership-kernel.md` §6 rule 10 and §12), and `keyed foreign type` is what makes the place graph
 read the values as a list's elements and a key as a position (§12 item 1). A `Dict` written in beni
-over `Js` would hold its storage in a `Js` value, and v3 does not follow what a `Js` value holds
+over `Js` would hold its storage in a `Js` value, and the checker does not follow what a `Js` value holds
 (#2569, #969), so every write would be `unknown` and refused, and none could be made in place. The
 commit that made the change (`ca2ca38cf5`, research report 160) did not record this reason. Whether a
 `Dict` over `Js` can carry the same rows with no loss of size, speed or verdicts is #3068.
@@ -658,11 +658,11 @@ remain unchanged. Dict and Set themselves no longer have `compare` and are
 refused as keys with the reason named in the diagnostic.
 
 *Amended 2026-11-19 (research report 160):* built
-with the pair index below (*amended 2026-12-22:* v3 is now beni's ownership
-checker; the copies below stay until #2569). Until an accepted write is made in
+with the pair index below (*amended 2026-12-22:* the earlier checkers v1 and v2 are deleted, and
+the copies below stay until #2569). Until an accepted write is made in
 place in a user's build, every
 public writer of `core/Dict.js` copies (new header, entries, pairs and `Map`) and
-leaves its argument as it was; only a write v3 accepts is made in place, and only
+leaves its argument as it was; only a write the checker accepts is made in place, and only
 under its oracle (`--lists-in-place`, `ownership-kernel.md` §12). The one
 writer that edits in place is the private `put`, into storage the loop that calls
 it made. "Every accepted writer mutates this storage on every platform" above is
@@ -1168,13 +1168,13 @@ no longer the spread `({ ...r, a: x })`:
 - **Hoists** (*revised the same day*, `ownership-checker.md` Â§31.14). A later read of a written field is read
   into a temporary before the write, at the placement the checker's table names, and a closure that captures a
   field path reads it when it is made. The table is in the module's cache entry beside its summary block
-  (`ownership-checker.md` Â§31.10). *Amended 2026-11-27 (#2657):* under the checker v3
+  (`ownership-checker.md` Â§31.10). *Amended 2026-11-27 (#2657):* under the ownership checker
   (`ownership-kernel.md` §6 rule 3, *A field path a closure captures*, and §11 item 10) the same rows
-  come from v3's channel (`own/Reads.zig`, with the closure in `capture`): each field path that a closure
+  come from the checker's channel (`own/Reads.zig`, with the closure in `capture`): each field path that a closure
   of an application module captures, read where the closure is made, in every module whether it writes or
   not, and a read of a field that a call writes, read before the call. The lowering places them as it
-  places v1's. Only a build that writes v3's accepted writes in place (`--lists-in-place`, and the
-  sanitiser `--sanitize-lists`) reads the channel, so a build that writes nothing in place does not move by
+  placed v1's (v1 is deleted). Only a build that writes the checker's accepted writes in place (a run that
+  enforces — a chain with `"lists": "in-place"`, or `--ownership-everywhere` — for its records; `--lists-in-place`; and the sanitiser `--sanitize-lists`) reads the channel, so a build that writes nothing in place does not move by
   one byte.
 - **A barrier.** A record update is a barrier to Â§9's optimiser, as a list demand is (*`--release`*, above).
   No read of a written field, or of anything that may alias the base, is moved across it. No single-use
@@ -11678,7 +11678,7 @@ and the derived-comparison runtime (`_core/_derived.mjs`) were written by no ben
 shell is HTML. A `.mjs.map` is never an ES module, and Â§2's "every emitted file is `.mjs`" reads
 "every emitted file a host loads"; a map is named for the module beside it and never stands alone.
 
-**The format is Source Map v3** (ECMA-426): `version`, `file` (the module's base name), one entry in
+**The format is Source Map version 3** (ECMA-426): `version`, `file` (the module's base name), one entry in
 `sources`, the same one in `sourcesContent`, `names`, `mappings`. No `sourceRoot`, no index maps, no
 `ignoreList`. Columns on both sides are **UTF-16 code units**, which is what the format counts and
 what a browser means by a column; a generated line ends at `\n`, `\r` and U+2028/U+2029, as a
@@ -11783,7 +11783,7 @@ maps and what it leaves unmapped.
 ### 11.2 Release maps (specified and built 2026-10-15)
 
 *Issue #93, M5 (`fast-compiler.md` Â§13).* `beni build --release --source-maps` writes a Source Map
-v3 file for each output file that the release build lowers from beni. `--release` alone writes no
+version 3 file for each output file that the release build lowers from beni. `--release` alone writes no
 map. **The flag does not change one byte of the code.** It adds the map files and one comment line
 at the end of each mapped file, and nothing else. The `emit/release/` goldens and the run hashes
 hold that for every build without the flag, and `build_test` holds it for the builds with it
