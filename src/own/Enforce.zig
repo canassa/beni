@@ -665,6 +665,11 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
 
     const lines = try arena.alloc(Facts.Line, r.lines.len);
     var channel: Hoists.Builder = .{};
+    // A run that does not enforce record demands (`Session.enforce_records`)
+    // writes no record in place, so a refused record line stops nothing and
+    // empties no channel: the module's list writes are judged on their own
+    // (O4b, `backend.md` §4, amended 2026-12-23).
+    const records = session.enforce_records;
     for (r.lines, lines) |l, *to| {
         to.* = .{
             .position = NameCtx.position(&nc, mi_u, l.token),
@@ -681,6 +686,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         // as the writer it is (`backend.md` §4), so the channel names it as one.
         const dispatch: ?*const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else null;
         const kind = if (l.kind == .callsite and callsCoreWriter(session, ctx.ins.birs, bir, dispatch, l.inst)) .writer else l.kind;
+        if (l.refused and l.record and !records) continue;
         try channel.add(arena, l.inst, kind, l.refused, Hoists.reliesOnCallers(l.accepted));
     }
     // A writer of core named as a value (`apply Dict.insert d`, `w = idW
@@ -775,11 +781,15 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         ctx.state.reports[mi_u] = try Report.Kept.of(gpa, .{ .module = mi_u, .lines = report_lines.items, .others = others.items, .limits = @intCast(r.limits.len) });
     }
     if (!session.enforce_ownership) return;
-    // Core and the platforms authorise no write of their own, so only a
-    // refusal of evidence stops their build: a function handed as evidence
-    // can be kept and run later on another package's values (`Hosted.key`
-    // stores a key type's `compare`, which `Hosted.compare` runs on the
-    // program's keys; kernel §6 rules 10 and 11).
+    // What stops a build (`backend.md` §4, *Every platform edits in place*,
+    // amended 2026-12-23; kernel §7, amended the same day): a refused list
+    // line, in every package, so core and the platforms are judged like the
+    // program even while they authorise no write of their own; a refused
+    // record line of the program's own modules, where record demands are
+    // enforced (`records`); and in every package a refusal of evidence: a
+    // function handed as evidence can be kept and run later on another
+    // package's values (`Hosted.key` stores a key type's `compare`, which
+    // `Hosted.compare` runs on the program's keys; kernel §6 rules 10 and 11).
     const app = session.graph.modulePackage(m) == .app;
     const dest = &d.per_module[mi_u];
     const checker: []const u8 = "The ownership checker";
@@ -797,7 +807,8 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         // is not kept: every reader reads it as what it names
         // (`Mod.calleeOf`, `coreValueOf`), and each run is judged there.
         const kept_writer = !app and session.graph.modulePackage(m) != .core and std.mem.eql(u8, l.op, "value") and rl.cause == .call and !isAliasBody(bir, rl.inst);
-        if (!app and !rl.evidence and !kept_writer) continue;
+        const stops = !rl.record or rl.evidence or kept_writer or (app and records);
+        if (!stops) continue;
         // A write of a record's field slot is a record's refusal (kernel §11).
         // A function that writes, as a value, where no rule follows it:
         // the fix is to call it where it writes, or to hand it straight to
@@ -822,7 +833,8 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker finds in its body: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
-    if (!app) return;
+    // A walk's limit stops the build of every package's module: no line of
+    // the module was judged.
     for (r.limits) |o| try dest.append(gpa, .{ .ownership = true, .code = .ownership_limit, .module = m, .region = @fromBackingInt(0), .token = o.token orelse 0, .message = try gpa.dupe(u8, o.text) });
 }
 

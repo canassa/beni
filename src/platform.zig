@@ -73,13 +73,16 @@ pub const Chain = struct {
         return null;
     }
 
-    /// Whether the chain edits lists in place (`boundary.md` §5.2,
-    /// `ownership-checker.md` §28.2): its first `"lists"`, down the chain.
-    pub fn inPlace(chain: *const Chain) bool {
-        for (chain.layers) |layer| {
-            if (layer.manifest.lists) |l| return l == .@"in-place";
-        }
-        return false;
+    /// Whether the chain is exempt from ownership: its markup lowering is the
+    /// `dom` lowering of the package `browser` (`browser`, `browser-tea` and
+    /// a platform layered on either), which copies every write and enforces
+    /// nothing until #966 deletes the two (`backend.md` §4, *Every platform
+    /// edits in place*, amended 2026-12-23; `boundary.md` §5.2). Every
+    /// other chain enforces. The package's lowering, not a manifest key: no
+    /// other platform can ask for it.
+    pub fn copiesLists(chain: *const Chain) bool {
+        const lowering = chain.firstMarkup("lowering") orelse return false;
+        return std.mem.eql(u8, lowering.value, "dom") and std.mem.eql(u8, chain.layers[lowering.layer].name, "browser");
     }
 
     /// Whether the entry runs in a window: the first explicit `entryHost`

@@ -5626,8 +5626,8 @@ test "whether records are written in place follows the build's mode, not the cac
     defer w.deinit();
     try w.write("src/Old.beni", in_place_source);
     const plain = [_][]const u8{ "build", "--library", "--platform=browser-tea", "--jobs=1" };
-    // `--ownership-everywhere` keeps a cache directory of its own; a chain
-    // that edits in place shares the entries of one that does not.
+    // `browser-tea` is exempt from ownership and does not walk; a chain
+    // that enforces shares the cache directory with it.
     const everywhere = [_][]const u8{ "build", "--library", "--platform=browser-inline", "--jobs=1" };
     const Build = struct {
         /// The module's JavaScript; with `checked`, how many modules the

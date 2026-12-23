@@ -12,7 +12,8 @@
 //! - an import's body changes its contract and not its type, in both
 //!   directions;
 //! - a type error in another module hides a refusal, and is then corrected;
-//! - one directory serves a run that does not enforce and one that does,
+//! - one directory serves a run that enforces lists alone and one that
+//!   enforces records too,
 //!   `--library` and a program;
 //! - a block is damaged;
 //! - a module has a long chain of nested types (the block's size);
@@ -83,7 +84,7 @@ fn writeProject(w: *World, util: []const u8) !void {
     try w.write("src/Main.beni", main_source);
 }
 
-const enforced = [_][]const u8{ "build", "--ownership-everywhere", "--lists-in-place" };
+const enforced = [_][]const u8{ "build", "--records-in-place", "--lists-in-place" };
 
 // ---------------------------------------------------------------------------
 // Running
@@ -132,7 +133,7 @@ fn run(w: *World, arena: std.mem.Allocator, base: []const []const u8, extra: []c
 
 /// The interface hash of module `Util` under the checker's enforced run.
 fn interfaceHash(w: *World, arena: std.mem.Allocator) ![]const u8 {
-    const r = try w.runWith(&.{ "check", "--iface-hash", "--no-cache", "--ownership-everywhere", "--platform=node", "src" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "check", "--iface-hash", "--no-cache", "--records-in-place", "--platform=node", "src" }, .{ .raw_diagnostics = true });
     var lines = std.mem.splitScalar(u8, r.stdout, '\n');
     while (lines.next()) |l| if (std.mem.startsWith(u8, l, "app:Util ")) return arena.dupe(u8, l);
     std.debug.print("--iface-hash printed no line for Util:\n{s}\n{s}\n", .{ r.stdout, r.stderr });
@@ -186,10 +187,9 @@ test "a second build that enforces installs every module and writes the same Jav
     try testing.expect(!std.mem.eql(u8, try w.read("out-plain/Main.mjs"), try w.read("out-warm/Main.mjs")));
 
     // Cold: nothing to install, and every module of the graph is checked,
-    // core's too: the checked core holds the rows of a run that enforces
-    // only on a chain that edits lists in place, and `--ownership-everywhere`
-    // enforces on `node` (`ownership-kernel.md` §7.1, *The checked
-    // core*). Warm: every module is installed and none is checked or walked.
+    // core's too: the checked core holds no row of a run that enforces
+    // records on `node`, as `--records-in-place` makes it (`ownership-kernel.md`
+    // §7.1, *The checked core*). Warm: every module is installed and none is checked or walked.
     try testing.expectEqual(@as(u64, 0), cold.counters.hits);
     try testing.expectEqual(@as(u64, 0), cold.counters.embedded);
     try testing.expectEqual(cold.counters.modules, cold.counters.checked);
@@ -272,26 +272,30 @@ test "a refusal that a type error in another module hid is shown when the error 
     try expectSame(&w, arena, oracle, "out-oracle", again, "out-again");
 }
 
-test "one cache directory: a run that does not enforce, then one that does" {
+test "one cache directory: a run that enforces lists alone, then one that enforces records too" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try writeProject(&w, util_same);
-    // `node` does not edit lists in place: without `--ownership-everywhere`
-    // the refusal is no error, and every module is stored.
-    const report_only = [_][]const u8{"build"};
-    const loose = try run(&w, arena, &report_only, &.{ "--cache-dir=cache", "--out=out-loose" });
+    try writeProject(&w, util_fresh);
+    // `node` enforces list demands and no record demand (`backend.md` §4,
+    // amended 2026-12-23); `--records-in-place` enforces both, a term of
+    // the key of its own, so the two runs' entries live side by side.
+    const lists = [_][]const u8{"build"};
+    const loose = try run(&w, arena, &lists, &.{ "--cache-dir=cache", "--out=out-loose" });
     try testing.expectEqual(@as(u8, 0), loose.result.exit_code);
-    const loose_warm = try run(&w, arena, &report_only, &.{ "--cache-dir=cache", "--out=out-loose-warm" });
-    // A run that does not enforce walks no ownership: the program's two
-    // modules come from the cache, and core from the checked core.
+    const loose_warm = try run(&w, arena, &lists, &.{ "--cache-dir=cache", "--out=out-loose-warm" });
+    // The program's two modules come from the cache, and core from the
+    // checked core, which holds the rows of a run that enforces lists on
+    // `node` (`ownership-kernel.md` §7.1, *The checked core*).
     try testing.expectEqual(loose_warm.counters.modules, loose_warm.counters.hits + loose_warm.counters.embedded);
     try testing.expectEqual(@as(u64, 2), loose_warm.counters.hits);
+    try testing.expect(loose_warm.counters.embedded > 0);
     try expectSame(&w, arena, loose, "out-loose", loose_warm, "out-loose-warm");
+    try writeProject(&w, util_same);
 
-    const strict = [_][]const u8{ "build", "--ownership-everywhere" };
+    const strict = [_][]const u8{ "build", "--records-in-place" };
     const oracle = try run(&w, arena, &strict, &.{ "--no-cache", "--out=out-oracle" });
     const got = try run(&w, arena, &strict, &.{ "--cache-dir=cache", "--out=out-strict" });
     try testing.expectEqual(@as(u8, 1), oracle.result.exit_code);
@@ -312,8 +316,8 @@ test "one cache directory: --library and a program" {
         \\push xs = List.push xs 1
         \\
     );
-    const program = [_][]const u8{ "check", "--platform=node", "--ownership-everywhere" };
-    const library = [_][]const u8{ "build", "--library", "--ownership-everywhere" };
+    const program = [_][]const u8{ "check", "--platform=node", "--records-in-place" };
+    const library = [_][]const u8{ "build", "--library", "--records-in-place" };
     const program_oracle = try run(&w, arena, &program, &.{ "--no-cache", "src" });
     const library_oracle = try run(&w, arena, &library, &.{ "--no-cache", "--out=out-oracle" });
     for (0..2) |i| {
@@ -414,7 +418,7 @@ test "a chain of nested record types: an entry that a build reads back, and twic
     // (the review of #2549). The entries of a layout share their first labels
     // now. The two depths here gave 81 kB and 476 kB (5.9 times) with whole
     // paths, and give 73 kB and 133 kB (1.8 times).
-    const library = [_][]const u8{ "build", "--library", "--ownership-everywhere", "--lists-in-place", "--records-in-place" };
+    const library = [_][]const u8{ "build", "--library", "--records-in-place", "--lists-in-place" };
     var largest: [2]usize = .{ 0, 0 };
     for ([_]usize{ 20, 40 }, 0..) |depth, i| {
         try w.write("src/Deep.beni", try deepSource(arena, depth));
@@ -547,7 +551,7 @@ test "a read first at a call of another module's writer: an importer checked aga
         \\
     ;
     try w.write("src/Main.beni", main_text);
-    const in_place = [_][]const u8{ "build", "--ownership-everywhere", "--lists-in-place" };
+    const in_place = [_][]const u8{ "build", "--records-in-place", "--lists-in-place" };
     const oracle = try run(&w, arena, &in_place, &.{ "--no-cache", "--out=out-oracle" });
     const cold = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-cold" });
     try testing.expectEqual(@as(u8, 0), oracle.result.exit_code);

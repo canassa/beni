@@ -7,7 +7,7 @@
 // included, a third of them a `written returned` parameter beside a `stored` one, the shape of #2559), each
 // a `foreign` row of a test platform whose JavaScript answers its first argument, and a program that calls
 // every row once. It is no oracle of outputs: most rows are false of that JavaScript. It builds each batch
-// of rows under `--ownership-everywhere --lists-in-place` and keeps going until `--rows`
+// of rows under `--lists-in-place` and keeps going until `--rows`
 // signatures reached the checker: a row the word validator refuses (`misplaced_ownership_word`), or whose
 // call does not type, is dropped from its batch, and the batch is built again. A build that ends by a
 // signal or an exit other than 0 and 1 is split in halves down to the one row that does it: a CRASH,
@@ -130,7 +130,7 @@ function write(dir, rows) {
 
 function build(dir) {
   return new Promise((resolve) => {
-    const p = spawn(beni, ['build', '--no-cache', '--jobs=1', `--platform=${path.join(dir, '_p')}`, '--ownership-everywhere', '--lists-in-place', `--out=${path.join(dir, 'o')}`, 'Main.beni'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(beni, ['build', '--no-cache', '--jobs=1', `--platform=${path.join(dir, '_p')}`, '--lists-in-place', `--out=${path.join(dir, 'o')}`, 'Main.beni'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';
     p.stdout.on('data', (d) => { log += d; });
     p.stderr.on('data', (d) => { log += d; });

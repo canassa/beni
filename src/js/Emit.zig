@@ -4289,7 +4289,7 @@ const Emitter = struct {
     /// module whose every update the checker accepted (§31.10).
     fn recordsInPlaceChecked(e: *const Emitter, i: usize) bool {
         const s = e.session;
-        if (!s.ownership_platform or !s.enforce_ownership) return false;
+        if (!s.enforce_records) return false;
         if (e.options.sanitize_lists or e.options.lists_in_place or e.options.sanitize_records) return false;
         return i < s.checked.records_in_place.len and s.checked.records_in_place[i];
     }
@@ -7684,10 +7684,10 @@ const Emitter = struct {
                 .sanitize_records = e.options.sanitize_records,
                 .sanitize_lists = e.options.sanitize_lists or e.options.lists_in_place,
                 .identity_trap = e.options.sanitize_lists,
-                .records_checked = e.session.options.ownership_walk and (e.options.sanitize_lists or e.options.lists_in_place or (e.session.ownership_platform and e.session.enforce_ownership)),
-                .records_checked_plain = e.session.ownership_platform and e.session.enforce_ownership and !e.options.sanitize_lists and !e.options.lists_in_place,
+                .records_checked = e.session.options.ownership_walk and (e.options.sanitize_lists or e.options.lists_in_place or (e.session.enforce_records)),
+                .records_checked_plain = e.session.enforce_records and !e.options.sanitize_lists and !e.options.lists_in_place,
                 .records_clean = e.recordsInPlaceChecked(m.int()),
-                .checked_record_calls = if (e.session.ownership_platform and e.session.enforce_ownership and !e.options.sanitize_lists and !e.options.lists_in_place and m.int() < e.session.checked.record_calls.len) e.session.checked.record_calls[m.int()] else &.{},
+                .checked_record_calls = if (e.session.enforce_records and !e.options.sanitize_lists and !e.options.lists_in_place and m.int() < e.session.checked.record_calls.len) e.session.checked.record_calls[m.int()] else &.{},
                 .checked_reads = if (e.session.options.ownership_walk and e.session.enforce_ownership and m.int() < e.session.checked.hoist_reads.len) e.session.checked.hoist_reads[m.int()] else &.{},
                 .sanitize_runtime = slot.sanitize_runtime,
                 .clean_modules = e.clean_modules,

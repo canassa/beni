@@ -131,15 +131,15 @@ pub fn main(init: std.process.Init) u8 {
 
 /// Which checker judges a run's modules.
 const Checker = enum {
-    /// None: a run that does not enforce ownership, whose keys carry no
-    /// ownership term. Every build of a chain that copies lists reads these
-    /// rows, emitted text included.
+    /// None: a run that does not walk ownership, whose keys carry no
+    /// ownership term: a `dump` of any stage but `ownership`, and every
+    /// `check` and `build` of a chain exempt from ownership
+    /// (`platform.Chain.copiesLists`) read these rows, emitted text included.
     none,
-    /// The checker, as `beni check` and `beni build` run it: enforcing
-    /// where the chain says `"lists": "in-place"` (`Session.enforce_ownership`),
-    /// which is a term of the checker's key. A `dump` never enforces, and
-    /// `--ownership-everywhere` enforces on every chain: a run that gives the
-    /// term the other value reads no row of the checker and walks core again.
+    /// The checker, as `beni check` and `beni build` run it: enforcing on
+    /// every chain but an exempt one, and with none
+    /// (`Session.enforce_ownership`, `enforce_records`), each a term of the
+    /// checker's key. On an exempt chain this run's keys are `none`'s.
     walk,
 };
 
@@ -203,10 +203,17 @@ fn check(
     // An enforcing run's keys are its own (`ownership-kernel.md` §7.1,
     // item 2): it adds the entries, which hold the checker's blocks, and
     // the edge lists, which are the same bytes as the other run's under
-    // another key. No emitted text is: the text that an enforcing build
-    // lowers reads the checker's channel (#3101). On a chain that does not
-    // enforce, this run's keys are the first run's, and it adds nothing.
-    if (!walks) try addEmit(gpa, stderr, &session, writer, made, chain, what);
+    // another key. On a chain that does not enforce, this run's keys are
+    // the first run's, and it adds nothing. The emitted text is added
+    // under an enforcing run's keys only where the build lowers a module of
+    // core or of a platform as `Maker` does, with no ownership fact: a
+    // run that does not enforce record demands. There no channel of core or
+    // of a platform holds a write (`Enforce.walkModule`), no record is
+    // written in place and no read is read first (`Emit.lowerModule`), and
+    // a safe build's cross-check compares each row it splices with a fresh
+    // lowering. A run that writes records in place lowers each module with
+    // its hoist rows, which no row holds (#3101).
+    if (!walks or (session.enforce_ownership and !session.enforce_records)) try addEmit(gpa, stderr, &session, writer, made, chain, what);
 
     // Every core and platform file and module of the run, or no pack.
     const blob = try writer.write(gpa);

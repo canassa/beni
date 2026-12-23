@@ -491,11 +491,14 @@ pub const Options = struct {
 };
 
 /// What a walk of the ownership checker reads of the run and not of a
-/// source (`own/Enforce.checkModule`): whether the run enforces, and
-/// whether host JavaScript calls what a module of the root package exports.
+/// source (`own/Enforce.checkModule`): whether the run enforces, whether
+/// it enforces record demands too (`Session.enforce_records`: the chain's
+/// lowering, or `--records-in-place`), and whether host JavaScript calls
+/// what a module of the root package exports.
 /// The build's markup type and lowering are the graph's.
 pub const Ownership3 = struct {
     enforce: bool,
+    records: bool = false,
     library: bool,
 };
 
@@ -634,9 +637,10 @@ fn ownTermsOf(
     // its walk's message facts (`Graph.readsAsImported`, kernel §6 rule
     // 13, fact 1); a module of core or of a platform reads as imported.
     const final_text = if (options.ownership_context) |o|
-        try std.fmt.allocPrint(scratch, "{s};ownership,enforce={d},library={d},imported={d},markup={t},{s},{s}.{s},lowering={s}", .{
+        try std.fmt.allocPrint(scratch, "{s};ownership,enforce={d},records={d},library={d},imported={d},markup={t},{s},{s}.{s},lowering={s}", .{
             option_text,
             @intFromBool(o.enforce),
+            @intFromBool(o.records),
             @intFromBool(o.library and module.package == .app),
             @intFromBool(graph.readsAsImported(m)),
             markup.status,

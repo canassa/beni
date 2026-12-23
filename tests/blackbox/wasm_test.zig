@@ -149,9 +149,8 @@ fn expectBuilds(builds: []const []const []const u8) !void {
 }
 
 // A project, a printing program, a `browser-inline` page and TodoMVC, in
-// both modes: emit's pool and the writes, and the ownership pass of an
-// in-place platform and under `--ownership-everywhere`. Three tests, each
-// to keep each assertion focused.
+// both modes: emit's pool and the writes, and the ownership pass, which
+// every build here walks. Three tests, to keep each assertion focused.
 
 test "a build with no threads builds a project and a printing program as the threaded build does" {
     try expectBuilds(&.{
@@ -164,13 +163,13 @@ test "a build with no threads builds a project and a printing program as the thr
 test "a build with no threads builds browser pages as the threaded build does" {
     try expectBuilds(&.{
         &.{ "build", "--jobs=8", "--platform=browser-inline", "--out=form", "FormLocal.beni" },
-        &.{ "build", "--jobs=8", "--platform=browser-inline", "--ownership-everywhere", "--out=todo", "Sandbox.beni" },
+        &.{ "build", "--jobs=8", "--platform=browser-inline", "--out=todo", "Sandbox.beni" },
     });
 }
 
 test "a build with no threads builds TodoMVC with --release as the threaded build does" {
     try expectBuilds(&.{
-        &.{ "build", "--jobs=8", "--platform=browser-inline", "--ownership-everywhere", "--release", "--out=todo-release", "Sandbox.beni" },
+        &.{ "build", "--jobs=8", "--platform=browser-inline", "--release", "--out=todo-release", "Sandbox.beni" },
     });
 }
 

@@ -16,7 +16,7 @@ const world = @import("world.zig");
 const World = world.World;
 
 /// The flags of every check here.
-pub const own: []const []const u8 = &.{ "--ownership-everywhere", "--no-cache", "--platform=node" };
+pub const own: []const []const u8 = &.{ "--records-in-place", "--no-cache", "--platform=node" };
 
 /// What a check must answer: accepted, or refused with a text in its
 /// diagnostics.

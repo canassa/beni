@@ -196,13 +196,18 @@ pack: CorePack.Pack = .empty,
 /// that lowered the file, so the slots need no lock and their order is the
 /// file order whatever `--jobs` was.
 pack_frontend: []?[]u8 = &.{},
-/// `Options.ownership` with `--ownership-everywhere`, records in place, or a chain
-/// that edits lists in place, the chain optional
-/// (`ownership-checker.md` §28.3): this run enforces.
+/// `Options.ownership` on any chain but one exempt from ownership
+/// (`platform.Chain.copiesLists`), or with none, or with `--records-in-place`
+/// on any (`backend.md` §4, *Every platform edits in place*, amended
+/// 2026-12-23): this run enforces every list demand, and core's and the
+/// platforms' list refusals stop it.
 enforce_ownership: bool = false,
-/// The run enforces ownership and is no dump: a build writes in place every
-/// record update the checker accepted (`Lower.Input.records_checked_plain`).
-ownership_platform: bool = false,
+/// The run enforces ownership and also enforces record demands: its chain's
+/// markup lowering takes a key's leaf fields (`Lowering.arm_fields`,
+/// `browser-inline`'s `inline`), or `--records-in-place` says so (O4b). A
+/// build then writes in place every record update the checker accepted
+/// (`Lower.Input.records_checked_plain`); every other build spreads.
+enforce_records: bool = false,
 /// When the run walks ownership (`Options.ownership_walk`): each module's
 /// contracts for its importers, and its report for the dump.
 ownership_context: ?*Enforce.State = null,
@@ -380,14 +385,9 @@ pub const Options = struct {
     /// checker runs.
     no_pack: bool = false,
     /// `check` and `build`: enforce the ownership check on the module
-    /// check when the chain says `"lists": "in-place"`, and make what it
-    /// rejects errors (`ownership-checker.md` §28.3). On any other chain it
-    /// does nothing at all.
+    /// check, and make what it rejects errors, on every chain but one exempt
+    /// from it (`enforce_ownership`).
     ownership: bool = false,
-    /// `--ownership-everywhere` (`Cli.Common`, `ownership-checker.md` §30.7
-    /// O0): every chain enforces as an in-place one does, and every platform
-    /// module is in place for the entry rows. Hidden and test-only.
-    ownership_everywhere: bool = false,
     /// The run walks ownership with the checker (`src/own/`,
     /// `ownership-kernel.md`): set by `init` when the run enforces
     /// ownership or dumps it, never by a caller. `ownership_dump`: the
@@ -401,10 +401,9 @@ pub const Options = struct {
     /// package's modules export, with values that it may still hold
     /// (`Reach.collectRoots`). The checker reads it (kernel §6.14).
     library: bool = false,
-    /// `--records-in-place` (`Cli.Build`, R-8.5): the build enforces on any
-    /// chain, as an in-place one does, so that every module whose demands
-    /// were all accepted has its records written in place. Hidden and
-    /// test-only.
+    /// `--records-in-place` (`Cli.Build`, R-8.5): the build enforces list and
+    /// record demands on any chain, so that every module whose demands were
+    /// all accepted has its records written in place. Hidden and test-only.
     records_in_place: bool = false,
     /// With `pack_out`: the build id of the compiler that will carry the
     /// pack, which every key is computed with in place of this one's.
@@ -608,13 +607,14 @@ pub fn init(gpa: Allocator, io: Io, asked: Options) Allocator.Error!Session {
     // Enforcement controls diagnostics. Summaries are computed on every
     // module's checking worker while its solved types are still alive.
     if (options.ownership) {
-        session.enforce_ownership = options.ownership_everywhere or options.records_in_place or
-            (if (options.chain) |c| c.inPlace() else false);
+        const chain = options.chain;
+        session.enforce_ownership = options.records_in_place or
+            (if (chain) |c| !c.copiesLists() else true);
+        session.enforce_records = session.enforce_ownership and (options.records_in_place or recordsInPlace(chain));
     }
     // The checker walks a run whose answer is read: one that enforces, or a
     // dump of its report. Elsewhere nothing reads it, so it does not run.
     session.options.ownership_walk = session.enforce_ownership or options.ownership_dump != null;
-    session.ownership_platform = session.enforce_ownership;
     // The checked core holds the checker's block of each embedded module
     // under the key that an enforcing run computes (`ownership-kernel.md`
     // §7.1, *The checked core*), so such a run reads it as every run does.
@@ -2544,7 +2544,7 @@ fn computeKeys(session: *Session, reported: []const bool) RunError!void {
             .reported = reported,
             .embedded = embedded.items,
             .io = session.io,
-            .ownership_context = if (session.options.ownership_walk) .{ .enforce = session.enforce_ownership, .library = session.options.library } else null,
+            .ownership_context = if (session.options.ownership_walk) .{ .enforce = session.enforce_ownership, .records = session.enforce_records, .library = session.options.library } else null,
         },
     );
     worker.arena.reset(.keep_all);
@@ -2554,6 +2554,16 @@ fn computeKeys(session: *Session, reported: []const bool) RunError!void {
 /// The build id every key of a run is computed with: the one of the
 /// compiler a pack is being made for (`Options.pack_build_id`), else
 /// `compilerBuildId`'s.
+/// Whether the chain's markup lowering takes a key's leaf fields
+/// (`Lowering.arm_fields`, `boundary.md` §9.4.6): the chain whose record
+/// demands are enforced and whose records are written in place (O4b).
+fn recordsInPlace(chain: ?*const platform_chain.Chain) bool {
+    const c = chain orelse return false;
+    const name = c.firstMarkup("lowering") orelse return false;
+    const lowering = @import("js/Emit.zig").findLowering(name.value) orelse return false;
+    return lowering.arm_fields;
+}
+
 fn keyBuildId(options: Options) [16]u8 {
     return options.pack_build_id orelse compilerBuildId(options.cache_build_id);
 }

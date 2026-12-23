@@ -1215,6 +1215,12 @@ core's and the chain's own modules are judged like the program's. `--ownership-e
 Whether a chain enforces record demands and writes records in place is not a manifest key either: it is
 its markup lowering's `arm_fields` (§9.4.6), or the hidden `--records-in-place`.
 
+*Amended again 2026-12-23 (the owner's decision of the same date):* until #966 deletes them, a chain
+whose markup lowering is `browser`'s `dom` (`browser`, `browser-tea`, and a platform layered on either)
+does not enforce, and every write there copies (`backend.md` §4, *Every platform edits in place*, the
+amendment of the same date). That is the package's lowering, not a manifest key: no manifest can ask
+for it, and it goes with the two platforms.
+
 **The entry file's named exports are part of that shape, and it is `"exports"`** (*added
 2026-10-20*, §9.12 (c)). A platform whose host finds code by the entry module's export names — a
 Durable Object class, under Cloudflare Workers — declares `"exports": "program"`: the entry file

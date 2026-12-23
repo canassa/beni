@@ -39,17 +39,15 @@ if (!out) { console.error('usage: node bench/ownership-sweeps/blind10i.mjs <outd
 const ind = (s, n) => s.split('\n').map((l) => (l ? ' '.repeat(n) + l : l)).join('\n');
 
 const progs = [];
-// `browser-inline` edits lists in place in its plain build (its manifest says `"lists": "in-place"`), so the
-// plain build is no oracle there. Its programs are built for a copy of the platform whose manifest has no
-// `"lists"` key: the plain build copies, and `--ownership-everywhere` edits in place. The copy is written
-// below the output directory; `PLATFORM` names it relative to the repository root, as run.mjs reads it.
+// The pages are built for a copy of `browser-inline` and `html`, written below the output directory;
+// `PLATFORM` names it relative to the repository root, as run.mjs reads it, and run.mjs's fifth leg builds
+// each page on the real platform the copy's manifest names. The copy once dropped the manifest's `"lists"`
+// key so that its plain build copied; the key is gone (`backend.md` §4, amended 2026-12-23).
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const INLINE = path.relative(root, path.resolve(out, "_platforms/browser-inline"));
 {
   fs.mkdirSync(path.resolve(out, "_platforms"), { recursive: true });
   for (const d of ["browser-inline", "html"]) fs.cpSync(path.join(root, "platforms", d), path.resolve(out, "_platforms", d), { recursive: true });
-  const mf = path.resolve(out, "_platforms/browser-inline/beni.json");
-  fs.writeFileSync(mf, fs.readFileSync(mf, "utf8").replace(/\n *"lists": "in-place",/, ""));
 }
 const add = (name, files, platform, steps) => {
   if (filter && !name.includes(filter)) return;

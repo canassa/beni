@@ -1247,6 +1247,17 @@ green.
    emulated. `--sanitize-lists` and `--sanitize-records` stay, hidden and development only, as the
    reference leg (each accepted writer runs on a fresh copy and poisons the old one).
 
+*Amended 2026-12-23 (the owner's decision of the same date): **`browser-tea` and `browser`'s `dom`
+renderer are exempt until #966 deletes them.*** A chain whose markup lowering is the `dom` lowering of
+the package `browser` (`browser`, `browser-tea`, and a platform layered on either) enforces nothing:
+`check` and `build` there do not run the ownership checker, and every write copies, as every build did
+before slice 1. Slices 2 and 3 keep it so: on such a chain every `Dict`, `Set` and list write still
+copies, so no in-place writer meets a value the checker did not judge. Every other chain, and a build with
+no platform, enforces as the slices say; `--records-in-place` still enforces on such a chain, as a test's
+leg. The exemption is the package's lowering and not a manifest key, so no other platform can take it,
+and it is no fallback (*There is no fallback anywhere*, above). This paragraph, the predicate that reads
+it (`platform.Chain.copiesLists`) and every copy it keeps go with #966.
+
 **No writer call is unjudged.** Once the public writers write in place, a call of one that the checker
 did not judge would write in place unchecked. So:
 

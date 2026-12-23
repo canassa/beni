@@ -38,11 +38,12 @@ you wrote, and `beni fmt <path>` before you show it.
     Failures are `Result` values. A defect stops the program.
 11. **`Int.mod n 2`, `Int.rem n 3`, `Float.log x 10`.** `modBy`, `remainderBy` and `logBase` are
     gone. `Debug.log "label" value` keeps Elm's order, and a `--release` build refuses `Debug`.
-12. **The `browser-inline` platform checks ownership.** There a write to a list that is read
-    again later is the error `list_still_used`, and `List.copy` is the fix. No build edits a list
-    in place yet. A record update `{ r | a = 1 }` follows the same rule: a later use of the old
-    `r` whole is the error `record_still_used`, `{ Record.copy r | a = 1 }` is the fix, and an
-    accepted update edits the record in place. An untouched field keeps its identity.
+12. **Every platform except `browser` and `browser-tea` checks ownership.** A write to a list
+    that is read again later is the error `list_still_used`, and `List.copy` is the fix. No build
+    edits a list in place yet. On `browser-inline`, a record update `{ r | a = 1 }` follows the
+    same rule: a later use of the old `r` whole is the error `record_still_used`,
+    `{ Record.copy r | a = 1 }` is the fix, and an accepted update edits the record in place. An
+    untouched field keeps its identity.
 
 ## The smallest programs
 
