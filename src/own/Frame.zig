@@ -1384,7 +1384,7 @@ fn chargeStop(f: *const Frame, n: u64) bool {
 /// elements of `drafts` and `answers`, so the count would differ between
 /// two builds of one compiler. A test below pins the table.
 pub const held_sizes = [quiet_parts.len]u8{
-    20,  8,  4,  80, 12, 2,  40, 168, 40, 32, 16, 48, 12, 4,
+    20,  8,  4,  80, 12, 2,  40, 184, 40, 32, 16, 48, 12, 4,
     112, 28, 88, 4,  40, 48, 4,  48,  48, 4,  8,  12, 12, 12,
     12,  12, 56, 12, 8,  28, 20, 20,  8,  28, 48, 8,  48, 32,
     32,  4,  8,  48, 48, 32, 12, 16,  16, 4,  8,  8,  16, 8,
