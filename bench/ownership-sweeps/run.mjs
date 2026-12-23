@@ -1,22 +1,20 @@
 // run.mjs: build each generated program two times, run both, and compare.
 //
-//   node bench/ownership-sweeps/run.mjs --beni=<beni> [--mode=sanitize|inplace|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
+//   node bench/ownership-sweeps/run.mjs --beni=<beni> [--mode=sanitize|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
 //
 // `--shard=K/N` judges only the programs at positions K, K+N, K+2N, … of the LIST (counted from 0), so N
 // runs with K = 0 to N-1 judge each program once (`.github/workflows/sweep.yml`).
-// <outdir> is a directory that a generator of this folder wrote (it has a LIST). The oracle is a plain
-// build: it enforces (every chain but `browser`'s `dom` does, `backend.md` §4, amended 2026-12-23), no list is
-// edited in place, and on a chain whose lowering writes records in place (`inline`) the records the checker
-// accepted are; the copying twin that a platform with `"lists": "in-place"` had went with the key. The second
-// build has `--records-in-place --sanitize-lists` (`--mode=sanitize`, the default), which enforces list and
-// record demands on any chain: each accepted write copies and poisons, and an
-// identity compare an in-place write would change traps. `--mode=inplace` builds with `--lists-in-place`
-// instead: each accepted write edits its base's own array, so the output is the in-place truth.
-// `--mode=both` builds all three, and an in-place fault is IPTRAP or IPDIFF when the sanitised run passes
-// (the line then ends with `ip=<verdict>`). `--mode=both` also builds the program under `--release` two times, plain
-// and in place, so the release optimiser is inside the oracle (research report 141): a release in-place fault is
-// RIPTRAP or RIPDIFF when every other leg passes (else the line ends with `rip=<verdict>`: PLAINRUNFAIL, a plain
-// release run that fails, is a defect of the release build).
+// <outdir> is a directory that a generator of this folder wrote (it has a LIST). The first build is a plain
+// build: it enforces (every chain but `browser`'s `dom` does, `backend.md` §4, amended 2026-12-23), and it
+// writes every list, `Dict` and `Set` write the checker accepted in place, and on a chain whose lowering
+// writes records in place (`inline`) the records the checker accepted (the amendment's item 3: there is no
+// copying build of a program on such a chain any more, and `--lists-in-place` went). The second build has
+// `--records-in-place --sanitize-lists`, which enforces list and record demands on any chain: each accepted
+// write copies and poisons, and an identity compare an in-place write would change traps. It is the
+// reference: a stale read traps there (TRAP), and the plain run, in place, must print what it prints (DIFF).
+// `--mode=both` also builds the program under `--release`, in place as every build is, so the release
+// optimiser is inside the oracle (research report 141): a release fault is RIPTRAP or RIPDIFF when every
+// other leg passes, judged against the plain development run (else the line ends with `rip=<verdict>`).
 // The fifth leg, the build users get: with `--mode=both`, a program on a platform of its own (`PLATFORM`)
 // whose shipped chain writes records in place (its first markup `lowering` is `inline`, `Lowering.arm_fields`:
 // `browser-inline`'s pages) is built four more times with no ownership flag, as `beni build` builds it for
@@ -58,8 +56,8 @@ const jobs = Number(opt.jobs ?? Math.max(1, os.cpus().length >> 1));
 const tmpRoot = path.resolve(opt.tmp ?? os.tmpdir());
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const mode = opt.mode ?? 'sanitize';
-if (!['sanitize', 'inplace', 'both'].includes(mode)) {
-  console.error('--mode is sanitize, inplace or both');
+if (!['sanitize', 'both'].includes(mode)) {
+  console.error('--mode is sanitize or both');
   process.exit(2);
 }
 const results = `${path.resolve(dir)}${opt.tag ? `.${opt.tag}` : mode === 'sanitize' ? '' : `.${mode}`}.txt`;
@@ -141,12 +139,11 @@ async function judge(prog) {
       : run('node', [path.join(tmp, dir, '_main.mjs')], prog, 20_000);
     const build = (extra, out, ms, on = platform) =>
       run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);
-    // The plain build, the oracle, on the program's platform: it copies every list, and on a chain whose
-    // lowering writes records in place it writes the records the checker accepted in place, which the
+    // The plain build, on the program's platform: it writes every list the checker accepted in place, and
+    // on a chain whose lowering writes records in place the records the checker accepted, which the
     // sanitised leg, a copy and a poison for each, judges.
     const plainOn = platform;
-    const oracle = mode === 'inplace' ? '--lists-in-place' : '--sanitize-lists';
-    const flags = ['--records-in-place', oracle];
+    const flags = ['--records-in-place', '--sanitize-lists'];
     const refusal = (checked) => {
       if (checked.code !== 1 || checked.out.includes('panic:')) return `CRASH ${checked.code}`;
       // A limit of either checker: v2's `ownership_summary_size` and every `ownership_limit` line.
@@ -210,28 +207,18 @@ async function judge(prog) {
     };
     const first = await verdict('s');
     if (mode !== 'both') return first;
-    const inPlace = await build(['--records-in-place', '--lists-in-place'], 'i', 120_000);
-    if (inPlace.code !== 0) return `CRASH in-place ${inPlace.code}`;
-    const second = await verdict('i');
     // BOTHFAIL is a pass of a leg: both runs stopped the same way, with the same output.
     const ok = (v) => v === 'SAME' || v === 'BOTHFAIL';
-    if (ok(first) && !ok(second)) return `IP${second}`;
-    if (!ok(first) || !ok(second)) return `${first} ip=${second.split(' ')[0]}`;
-    const pass = first === 'BOTHFAIL' || second === 'BOTHFAIL' ? 'BOTHFAIL' : 'SAME';
-    // The release leg: the plain release build is its oracle, the in-place release build is judged against it.
-    // `--allow-debug`: a program whose instrument is `Debug.log` is built as the corpus's release pass builds it.
+    if (!ok(first)) return first;
+    const pass = first;
+    // The release leg: the plain release build, in place, judged against the plain development run, which
+    // the sanitised run judged. `--allow-debug`: a program whose instrument is `Debug.log` is built as the
+    // corpus's release pass builds it.
     const rel = ['--release', '--allow-debug'];
     const plainRel = await build(rel, 'pr', 60_000, plainOn);
-    if (plainRel.code !== 0) return `${pass} ip=${second} rip=${plainRel.code === 1 && !plainRel.out.includes('panic:') ? 'PLAINFAIL' : `CRASH-${plainRel.code}`}`;
-    const plainRelRun = await exec('pr');
-    if (plainRelRun.timedOut) return `${pass} ip=${second} rip=TIMEOUT-plain`;
-    // A plain release run that fails where the development run passed is a defect of the release build,
-    // not of the checker: no oracle. Where the development run failed too (a defect), it is the oracle.
-    if (plainRelRun.code !== 0 && plainRun.code === 0) return 'SAME ip=SAME rip=PLAINRUNFAIL';
-    const inPlaceRel = await build([...rel, '--records-in-place', '--lists-in-place'], 'ir', 120_000);
-    if (inPlaceRel.code !== 0) return `CRASH release-in-place ${inPlaceRel.code}`;
-    const third = await verdict('ir', plainRelRun);
-    if (third === 'TIMEOUT') return `${pass} ip=${second} rip=TIMEOUT`;
+    if (plainRel.code !== 0) return `${pass} rip=${plainRel.code === 1 && !plainRel.out.includes('panic:') ? 'PLAINFAIL' : `CRASH-${plainRel.code}`}`;
+    const third = await verdict('pr', plainRun);
+    if (third === 'TIMEOUT') return `${pass} rip=TIMEOUT`;
     if (!ok(third)) return `RIP${third}`;
     const all = pass === 'SAME' && third === 'SAME' ? 'SAME' : 'BOTHFAIL';
     // The fifth leg: the build users get, where the shipped chain writes records in place (the header). A page judged
@@ -247,8 +234,8 @@ async function judge(prog) {
     for (const [tag, extra, oracleRun, letters] of [
       ['sh', cached, plainRun, 'SH'],
       ['shw', cached, plainRun, 'SHW'],
-      ['rsh', [...cached, ...rel], plainRelRun, 'RSH'],
-      ['rshc', ['--no-cache', ...rel], plainRelRun, 'RSH'],
+      ['rsh', [...cached, ...rel], plainRun, 'RSH'],
+      ['rshc', ['--no-cache', ...rel], plainRun, 'RSH'],
     ]) {
       const shipped = await ship(extra, tag, 120_000);
       if (shipped.code !== 0) return `${letters}FAIL ${shipped.code}`;

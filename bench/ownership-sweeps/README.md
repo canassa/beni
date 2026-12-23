@@ -19,13 +19,12 @@ node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --jobs=16 --tmp
   `--ownership-everywhere --sanitize-lists`. It runs both outputs and compares them.
   Results go to `<outdir>.<checker>.txt`, one line per program. A rerun skips the programs that already have
   a line.
-- `--mode=inplace` builds the second time with `--lists-in-place` in place of `--sanitize-lists`: each
-  accepted list write edits its base's own array, so the output is what the program prints where lists are
-  edited in place (research report 140). `--mode=both` builds three times, plain, sanitised and in place;
-  its results go to `<outdir>.<checker>-both.txt`. Under `--sanitize-lists`, an identity compare
-  (`Js.same`) outside core whose answer an in-place write would change traps as well. A program that passes
-  all three is built twice more under `--release`, plain and in place, and the in-place run is compared with
-  the plain release run: the release optimiser is inside the oracle (research report 141).
+- Since 2026-12-23 every build edits each accepted list write's own array (`backend.md` §4, amended
+  2026-12-23, item 3), so the plain build is the in-place one and `--mode=inplace` and `--lists-in-place` are
+  gone. `--mode=both` builds the plain and the sanitised build, and a program that passes is built under
+  `--release` as well, whose run is compared with the plain run: the release optimiser is inside the oracle
+  (research report 141). Under `--sanitize-lists`, an identity compare (`Js.same`) outside core whose answer
+  an in-place write would change traps as well.
 - `corpus.mjs <outdir>` writes the corpus's programs as a sweep: `run/`, the `browser/` pages,
   `browser/inline/`, `browser/prerender/` (compared by the pages the build writes) and, to list their
   faults, `browser/dom/`, `browser/managed/` and `browser/tea/`.

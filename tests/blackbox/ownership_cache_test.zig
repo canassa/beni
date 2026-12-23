@@ -88,7 +88,7 @@ fn writeProject(w: *World, util: []const u8) !void {
     try w.write("src/Main.beni", main_source);
 }
 
-const enforced = [_][]const u8{ "build", "--records-in-place", "--lists-in-place" };
+const enforced = [_][]const u8{ "build", "--records-in-place" };
 
 // ---------------------------------------------------------------------------
 // Running
@@ -655,7 +655,7 @@ test "a chain of nested record types: an entry that a build reads back, and twic
     // the depth; with tails, 25 kB and 61 kB (2.4 times). (Until 2026-12-23
     // the largest entry here was a core module's, the same at both depths:
     // the bound read that, not `Deep`.)
-    const library = [_][]const u8{ "build", "--library", "--records-in-place", "--lists-in-place" };
+    const library = [_][]const u8{ "build", "--library", "--records-in-place" };
     var largest: [2]usize = .{ 0, 0 };
     for ([_]usize{ 20, 40 }, 0..) |depth, i| {
         try w.write("src/Deep.beni", try deepSource(arena, depth));
@@ -733,7 +733,7 @@ test "a record written in place, with a read that is read first: an installed mo
         \\main = Node.print (String.fromInt (Points.inLet { x = 3, y = 4 } 6))
         \\
     );
-    const in_place = [_][]const u8{ "build", "--records-in-place", "--lists-in-place" };
+    const in_place = [_][]const u8{ "build", "--records-in-place" };
     const oracle = try run(&w, arena, &in_place, &.{ "--no-cache", "--out=out-oracle" });
     const cold = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-cold" });
     const warm = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-warm" });
@@ -788,7 +788,7 @@ test "a read first at a call of another module's writer: an importer checked aga
         \\
     ;
     try w.write("src/Main.beni", main_text);
-    const in_place = [_][]const u8{ "build", "--records-in-place", "--lists-in-place" };
+    const in_place = [_][]const u8{ "build", "--records-in-place" };
     const oracle = try run(&w, arena, &in_place, &.{ "--no-cache", "--out=out-oracle" });
     const cold = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-cold" });
     try testing.expectEqual(@as(u8, 0), oracle.result.exit_code);
