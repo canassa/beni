@@ -2139,8 +2139,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     no one root (a join of arms, a value of no location), has no own atoms: the whole run is read. The
     rule rests on the row's obligation, which no rule checks: a body of `core/` or a platform that calls a
     `taken` row and then reads the list at that position again before it puts a new value there, or
-    reads the list through another holder it made before the call (`ys = List.reverse b`), is a false
-    row (rule 10). Where the list is a parameter of the frame, as in every loop of `core/` that calls
+    reads the list through another holder it made before the call (`ys = List.reverse b`), or answers
+    or keeps the list while that position still holds the element (`f a = { t = takeAt a 0, …, a }`:
+    its caller reads the position again), is a false row (rule 10). `core/`'s loops answer a new list
+    or an accumulator: they hand the list only to their next step, at the next position. Where the list is a parameter of the frame, as in every loop of `core/` that calls
     `traverseAt`, the run is the parameter's atoms alone, and no verdict changes. The contract's sources
     (`atomSrcs`) and the marks of the parameters (`markAtoms`) walk the whole run, as before. *Before,
     a `taken` entry's run was read by no test: an element that held the list a write wrote was apart
