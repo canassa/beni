@@ -3239,25 +3239,78 @@ walks, one that enforces or a dump; before, only a run under a hidden `--ownersh
 cache, and its key*). **A module that the cache gives is not walked: what its walk made is read back, and
 it is the same as a new walk makes.** Four rules keep that true.
 
-1. **The key is the transitive one.** In a run that checks ownership an import gives its **key** to the key of its importer,
-   not its interface hash and dependency digest (`Key.finishTransitive`; `Incremental.claim`). A walk
-   reads more of another module than its interface: its contracts, the words of its declarations, the
-   shape of its bodies and the constructors of its private types (`Mod.in.birs`, `Shared.published`).
-   The transitive key holds each source byte that can reach the module's check, so an equal key is an
-   equal walk. The cost is the one that `fast-compiler.md` states: an edit of a module checks each
-   module that imports it, directly or not, again. The key's term for `core/` (`core_epoch`) is over
-   the key of each **implicit** core module (`Graph.implicit_core`: the prelude's modules and `Task`,
-   which a build always holds and which a check or a walk reads with no edge), as the cutoff's
-   `core_surface` is (`fast-compiler.md` §8, amended 2026-10-01). Every other module of core that a
-   check or a walk reads is an edge of the module or of a module it imports, directly or not: an
-   import, a used prelude row, a minted type (`Schema` among them) or the markup vocabulary
-   (`Graph.dropUnreached`), and its key is in the key that way. *Amended 2026-12-23 (#2719):* before,
-   the term was over each module of core in the build, so the first import of a module of core that no
-   module of the build imported before moved the key of each module outside core, and no key of a
-   platform module was the same in two programs, which the checked core needs (*The checked core*,
-   below). *Not built: a cutoff for contracts, where an importer
-   is checked again only when a contract that it can read changed. It needs a closed list of what a walk
-   reads of another module.*
+1. **The key is the cutoff key, with the walk digest of each edge** (*amended 2026-12-23, #2718*;
+   `Key.finishWalked`, `Incremental.claim`, `own/Surface.zig`). In a run that checks ownership the key
+   of a module is the cutoff key of `fast-compiler.md` §8 (each edge gives its interface hash and its
+   dependency digest, and `core_surface` covers the implicit core modules), followed by a **walk term**:
+   for each edge, sorted by package and name, the edge's **walk digest**, and for a module outside core
+   `walk_core`, one hash over the walk digest of each implicit core module (`Graph.implicit_core`: the
+   prelude's modules and `Task`, which a build always holds and which a check or a walk reads with no
+   edge). An edge is an import, a used prelude row, a minted type (`Schema` among them) or the markup
+   vocabulary (`Graph.dropUnreached`). So an importer is walked again only when something that its walk
+   reads of another module changed: a comment, a body that leaves each contract as it was, or a private
+   value that no contract names checks no importer again.
+
+   **What a walk reads of another module, the closed list.** Of a module `X` that is not the module
+   walked (`own/Surface.zig` holds the list and each reader's name):
+   - *(a) its contracts*, `Shared.published[X]` (`Mod.publishedOf`), as its block writes them
+     (`Block.write` of the published section alone): each layout and contract, the functions that it
+     answers, the derived facts, the bodies that reach JavaScript, the views (rule 3).
+   - *(b) its declarations, with no position* (`Surface.View`): per declaration its kind, its name,
+     `pub`, `opaque` and `equatable`, its rung, its parameter count, its type parameters' names, its
+     own kind, its summary size, the words of its three columns, its `where` clause, the type of its
+     annotation, the root of its body (its tag, and for a name the name), and whether it has a schema
+     body or a text import; per constructor its name, its `failure` bit and the type of each argument.
+     A type is a tree: per node its tag and its data, a name as its text and a module as its package
+     and its name. Each reader of a declaration of another module reads these: the constructor and
+     alias readers of `Check.Mod` (`ctorArgVar`, `termVar`, `aliasIsSender`, `entryShape`, `ctorInfo`,
+     `recordAliasStep`, `keyedType`), its callee readers (`isWorded`, `isFunction`, `calleeKind`,
+     `Frame.beniBody`, `Frame.jsCode`), `Family`, `Source.Adapter` and `Applied`, and the alias chains of
+     `Prepass.aliasStep` and `Enforce.coreValueOf`.
+   - *(c) its provenance*: which declaration each value, constructor and type of its interface is.
+   - *(d) its schema plan*, where it has a definition (`Applied.schemaRoot`): the plan is made by the
+     module's check, so this term is the module's cutoff key, which holds every input of that check.
+   - *(e) the same of each module that `X` has an edge to, at any depth.* A walk follows an alias chain
+     through a module that it does not import, reads the constructors of a type that an import's
+     interface names, and reads the contract of a function that an import's contract answers. The
+     walk digest of `X` is a hash of (a) to (d) of `X` and of the walk digest of each edge of `X`, so it
+     holds them.
+   - *(f) the implicit core modules*, which a walk reads with no edge (`walk_core`).
+
+   A module that was not walked has no contracts, and its term (a) says so. A module whose
+   contracts cannot be written (`Block.max_bytes`, a name that the session cannot write) gives its key
+   in use as its term (a): that key holds every input of its walk. Three reads are not on the list,
+   because none can make a stored verdict wrong: what restoring a block checks of another module
+   (`Enforce.fitsBir`, `madeFits`: counts, which can only turn a hit into a miss); the text of a line
+   (`Message`, `Enforce.NameCtx`: a module with a line is never stored, rule 4); and the bound of
+   `Prepass.aliasTarget` (a count of each module's declarations: a chain that reaches it is a cycle of
+   values, which is a type error, and a module with an error is not walked).
+
+   **Why an equal key is an equal walk.** A walk of `m` is a function of its own terms (its sources,
+   the run's options and the ownership term, rule 2), of its type check, which its cutoff key fixes
+   (`fast-compiler.md` §8, held by `check/reads.zig`), and of (a) to (d) of each module that it reads.
+   Each module that it reads is `m`, an edge of `m` at some depth, or an implicit core module or an edge
+   of one, at some depth: (e) and (f), and the guard holds a walk to that. The key of `m` holds the walk
+   digest of each of these through its edges and `walk_core`. So two runs with one key give the walk
+   the same inputs, and the walk is the same. A digest is made from what is in memory after a walk or
+   after a restore, which are the same (the rule above), so a hit and a miss give an importer one key.
+
+   **The guard** (safe builds; `Surface.Birs`, `Mod.publishedOf`). A walk reads the BIR of another
+   module only through a `Surface.View`, and its contracts only through `publishedOf`. In a safe build
+   a view of another module panics on an instruction that the module's digest did not hash; the
+   fields of a declaration that the digest does not hold (its tokens and comments, and its ranges of
+   instructions, locals, references, spreads and parameter patterns) read as poison; and both panic
+   on a module that is not the module walked, an edge of it at some depth, or an implicit core
+   module or an edge of one. A new read of another module is then a change of `Surface.zig` and of this
+   list, or a panic in each test that reaches it.
+
+   *Before (2026-11-27 to 2026-12-23, #2549): the key was the transitive one: an import gave its
+   **key** to the key of its importer (`Key.finishTransitive`), so an edit of a module checked and
+   walked each module that imports it, directly or not, again (`examples/conduit`: 57 ms warm, 167 ms
+   after a comment in `Api`). Its core term, `core_epoch`, was over the key of each implicit core
+   module (amended 2026-12-23, #2719; before that, over each module of core in the build, so the first
+   import of a module of core that no module of the build imported before moved the key of each
+   module outside core).*
 2. **The key names the run.** The option string of each module has an ownership term, only in a run that checks ownership:
    whether the run enforces, `--library` for a module of the root package, whether another module of the
    build imports a module of the root package (a fact of the module graph that §6 rule 13, *A message a
@@ -3349,9 +3402,10 @@ checked and walked each module of core and of the platform. On the branch's CI, 
   build id of the compiler, which each change of `src/`, `core/` or `platforms/` moves; the module's
   package, name, source and sibling; its option string with the ownership term (whether the run enforces,
   the chain's markup settings, `--library` for the root package, fact 1); the core term over the
-  implicit core modules; and the key of each import. A changed core source or platform source is a new
-  build id and a new source hash. Another chain is another markup term, another option string or
-  another key of an import. `--library` reaches no module of core or of a platform, and fact 1 reads
+  implicit core modules; and the interface hash, the dependency digest and the walk digest of each
+  edge, and `walk_core` (*amended 2026-12-23, #2718*; before, the key of each import). A changed core
+  source or platform source is a new build id and a new source hash. Another chain is another markup
+  term, another option string or another term of an edge. `--library` reaches no module of core or of a platform, and fact 1 reads
   as imported for each of them (item 2), so neither is a term that two builds give differently for a
   row. `--core-root` and a platform read from a directory read no row (`Session.packCovers`), as for
   every other run. `--cache-build-id` changes every key. So a row is read only under the key of a walk
