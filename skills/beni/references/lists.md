@@ -107,9 +107,10 @@ function throws on an `Int` that is not a whole number:
 ## Ownership
 
 A write — `List.push`, `List.set`, `[ …xs, x ]` — gives a new list and keeps the old one. No build
-edits a list in place yet: each write has the cost in the table above, on every platform. The
-ownership checker proves that nothing reads the old list after a write, so that the write can
-later edit the array in place. It runs on every platform except `browser` and `browser-tea`:
+edits a list in place yet: each write has the cost in the table above, on every platform. A
+write to a `Dict` or a `Set` edits it in place (`references/dicts.md`). The ownership checker
+proves that nothing reads the old list or dictionary after a write, so that the write can edit
+it in place. It runs on every platform except `browser` and `browser-tea`:
 
 - A write to a list that is read again later is the error `list_still_used`
   (title LIST CHANGED WHILE STILL IN USE). A write to a top-level list is
@@ -246,8 +247,8 @@ Sources: `docs/design/language.md` §6.8; `docs/design/ownership-checker.md` §1
 
 ## Dict and Set
 
-`Dict` and `Set` keep insertion order, `Dict.empty ⊤` is a call, and each write copies today:
-`references/dicts.md`.
+`Dict` and `Set` keep insertion order, `Dict.empty ⊤` is a call, and a write edits the storage in
+place, under the same ownership rule as a list: `references/dicts.md`.
 
 ## Identity
 

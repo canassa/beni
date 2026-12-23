@@ -207,8 +207,9 @@ fn check(
     // the first run's, and it adds nothing. The emitted text is added
     // under an enforcing run's keys only where the build lowers a module of
     // core or of a platform as `Maker` does, with no ownership fact: a
-    // run that does not enforce record demands. There no channel of core or
-    // of a platform holds a write (`Enforce.walkModule`), no record is
+    // run that does not enforce record demands. There a channel of core or
+    // of a platform holds only its keyed writes (`Enforce.walkModule`), which
+    // `Maker` lowers with as the build does (amended 2026-12-23), no record is
     // written in place and no read is read first (`Emit.lowerModule`), and
     // a safe build's cross-check compares each row it splices with a fresh
     // lowering. A run that writes records in place lowers each module with
@@ -438,6 +439,14 @@ const Maker = struct {
             .schemas = &mk.schemas,
             .core_private = mk.core_private,
             .record = &recorder,
+            // The channel, as the build lowers the module (`Emit.lowerModule`):
+            // core's keyed writes that the checker accepted are written in
+            // place, and the edge rows, made with the same channel
+            // (`EdgePack.input`), keep `copy` only where a site copies.
+            .list_writes = if (session.options.ownership_walk and session.enforce_ownership and m.int() < session.checked.channels.len)
+                &session.checked.channels[m.int()]
+            else
+                null,
         };
         std.debug.assert(input.entry_window == null);
         var lowered = Lower.lower(mk.gpa, mk.scratch, &overlay, input) catch |err| switch (err) {

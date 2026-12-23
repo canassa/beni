@@ -20,13 +20,13 @@
 --! Lookup takes expected O(1); iteration takes O(n). A `Set` is a `Dict`
 --! whose values are all `⊤`.
 --!
---! **A write copies the storage today, in every build.** `insert`,
---! `remove`, `swap` and `insertAt` take O(n) (`sortBy` O(n log n)), so a
---! fold of `insert`s takes O(n²). To build a whole set, use `fromList`, `map`,
---! `filter`, `partition`, `union`, `intersect` or `diff`: each one builds its
---! answer in one pass, O(n). Where a platform judges ownership
---! (`browser-inline`), a write that the ownership checker cannot show safe
---! is a compile error, and `Set.copy` keeps an old version.
+--! **A write edits the storage in place.** `insert` of a new value takes
+--! expected O(1), so a fold of `insert`s takes O(n). `remove`, `swap` and
+--! `insertAt` take O(n); `sortBy` takes O(n log n). The ownership checker
+--! judges every write: a write that it cannot show safe, because the old
+--! version is read after it, is a compile error, and `Set.copy` keeps an old
+--! version. On `browser` with its `dom` renderer and on `browser-tea`, the
+--! checker does not run, and every write copies the storage first, O(n).
 --!
 --! Nothing here is `foreign`.
 

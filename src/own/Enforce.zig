@@ -27,6 +27,7 @@ const Facts = @import("Facts.zig");
 const Message = @import("Message.zig");
 const Report = @import("Report.zig");
 const Hoists = @import("Hoists.zig");
+const KeyedWriter = @import("KeyedWriter.zig");
 const Reads = @import("Reads.zig");
 const InternPool = @import("../InternPool.zig");
 const MarkupTree = @import("../js/MarkupTree.zig");
@@ -832,7 +833,15 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     if (mi_u >= d.kept.len) return;
     const km = &d.kept[mi_u];
     const bir = ctx.ins.birs[mi_u];
-    if (km.inst_type.len != bir.insts.len or km.local_type.len != bir.locals.len) return;
+    if (km.inst_type.len != bir.insts.len or km.local_type.len != bir.locals.len) {
+        // Only a module whose check reported an error, or one of whose
+        // dependencies did, has none, and the Driver runs this hook on no
+        // such module (`Driver.check`, `tainted`): one that reaches here
+        // unwalked would build with no write of it judged (`backend.md` §4,
+        // *No writer call is unjudged*).
+        if (std.debug.runtime_safety) std.debug.panic("ownership: module {s} checked with no error has no kept types, so its walk would be skipped", .{ctx.ins.names[mi_u]});
+        return;
+    }
     // The guard (kernel §7.1 rule 1): in a safe build, what the walk may read
     // of each other module is what its key holds.
     var guard_arena: std.heap.ArenaAllocator = .init(gpa);
@@ -961,10 +970,36 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         }
     }
     var table = try channel.finish(arena, gpa, r.limits.len != 0);
-    // Core and the platforms authorise no write of their own.
+    // Core and the platforms authorise their writes of `Dict` and `Set`
+    // and no other (`backend.md` §4, *Every platform edits in place*,
+    // amended 2026-12-23, item 2; kernel §7): `core/Dict.js` edits in place
+    // in every build, and a write of theirs that their channel does not
+    // list copies its base at the call (`KeyedWriter`). Their list writes
+    // still copy, and their record updates stay spreads.
     if (session.graph.modulePackage(m) != .app) {
-        gpa.free(table.writes);
-        table.writes = &.{};
+        const cx: KeyedWriter.Ctx = .{ .graph = &session.graph, .interfaces = session.resolution.interfaces, .provenance = session.resolution.provenance, .birs = ctx.ins.birs, .interner = &session.interner };
+        const dispatch: *const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else &Dispatch.empty;
+        const writes: []Hoists.Write = @constCast(table.writes);
+        var n: usize = 0;
+        for (writes) |w| {
+            const at: Bir.Inst.Index = @fromBackingInt(w.inst);
+            const keyed = switch (bir.instTag(at)) {
+                .call, .method_call => KeyedWriter.ofCall(cx, m, bir, dispatch, at) != null,
+                .ext_value, .top => KeyedWriter.ofReference(cx, m, bir, at) != null,
+                else => false,
+            };
+            if (!keyed) continue;
+            writes[n] = w;
+            n += 1;
+        }
+        if (n == 0) {
+            gpa.free(table.writes);
+            table.writes = &.{};
+        } else if (n != writes.len) {
+            const left = try gpa.dupe(Hoists.Write, writes[0..n]);
+            gpa.free(table.writes);
+            table.writes = left;
+        }
     }
     // The reads the lowering reads first (kernel §11, item 10), of every
     // module of the application, whatever it writes itself: each accepted
@@ -1093,16 +1128,17 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker finds in its body: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
-    // A walk's limit stops the build of a module of the program only. In a
-    // module of core or of a platform it authorises no write: there the
-    // module's writes copy, and a limit says only that none was judged
-    // (kernel §7, amended 2026-12-23: a *limited list line* there stops the
-    // build, which a walk that judged no line cannot name).
-    if (!app) return;
+    // A walk's limit stops the build of every package's module (kernel §7,
+    // amended 2026-12-23: a module of core or of a platform authorises its
+    // accepted writes, and one whose walk reached a limit authorises none,
+    // and the limit is the error). The module's own writes copy, but a call
+    // it makes of another module's writer, which writes in place on its
+    // callers' ground, was judged at no call.
     // A module that can make no write demand loses no judgment to its
     // limit: no error (kernel §8, amended 2026-12-23; #1640). Its importers
-    // read it as unknown code, which refuses a write through it.
-    if (if (records) r.writes_nothing else r.writes_no_list) return;
+    // read it as unknown code, which refuses a write through it. A module
+    // of core or of a platform writes records as spreads in every run.
+    if (if (records and app) r.writes_nothing else r.writes_no_list) return;
     for (r.limits) |o| try dest.append(gpa, .{ .ownership = true, .code = .ownership_limit, .module = m, .region = @fromBackingInt(0), .token = o.token orelse 0, .message = try gpa.dupe(u8, o.text) });
 }
 

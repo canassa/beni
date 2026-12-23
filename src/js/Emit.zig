@@ -6640,6 +6640,7 @@ const Emitter = struct {
             .forwarding_foreigns = e.forwarding_foreigns,
             .cuts = e.cuts,
             .pinned = e.lift_roots,
+            .channels = if (e.session.options.ownership_walk and e.session.enforce_ownership) e.session.checked.channels else &.{},
         };
         // What each lifted piece reaches (`browser-inline.md` §7).
         if (e.lifts.len != 0) {
@@ -7688,6 +7689,7 @@ const Emitter = struct {
                 .sanitize_records = e.options.sanitize_records,
                 .sanitize_lists = e.options.sanitize_lists or e.options.lists_in_place,
                 .identity_trap = e.options.sanitize_lists,
+                .lists_in_place = e.options.lists_in_place,
                 .records_checked = e.session.options.ownership_walk and (e.options.sanitize_lists or e.options.lists_in_place or (e.session.enforce_records)),
                 .records_checked_plain = e.session.enforce_records and !e.options.sanitize_lists and !e.options.lists_in_place,
                 .records_clean = e.recordsInPlaceChecked(m.int()),

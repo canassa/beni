@@ -16,14 +16,18 @@ call. `Dict.copy d` and `Set.copy s` make a shallow copy: the values stay shared
 | Operation | Cost |
 |---|---|
 | `Dict.get`, `Dict.member`, `Dict.size`, and the same on `Set` | expected O(1) |
-| `Dict.insert`, `Dict.remove`, `Dict.update`, `Dict.swap`, `Dict.insertAt`, and the same on `Set` | O(n): each write copies the storage today, on every platform; a fold of n inserts is O(n²) |
+| `Dict.insert` and `Dict.update` of a key, and the same on `Set` | expected O(1): the write edits the storage in place; a fold of n inserts is O(n) |
+| `Dict.remove`, `Dict.swap`, `Dict.insertAt`, and the same on `Set` | O(n): the entries after the place move |
 | `Dict.sortBy`, `Set.sortBy` | O(n log n) |
 | `Dict.fromList`, `map`, `filter`, `partition`, `union`, `intersect`, `diff`, and the same on `Set` | O(n), one pass |
 | `toList`, `keys`, `values`, the folds | O(n) |
 
-A fold of `Dict.insert` or `Dict.update` over n items takes O(n²): 10 000 inserts take about
-2.6 s in node, and 40 000 about 55 s. To build a whole dictionary, make a list of its entries
-and call `Dict.fromList` once, or use `map`, `filter` or `union`.
+A write edits the dictionary in place, and the ownership checker judges it as it judges a list
+write (`lists.md`, *Ownership*): a write to a dictionary that is read again later is the error
+`list_still_used`, and `Dict.copy d` (or `Set.copy s`) at the point where the old version must
+stay is the fix. On `browser` and `browser-tea` the checker does not run, and every write copies
+the storage first, O(n): there a fold of n inserts is O(n²). To build a whole dictionary from a
+list, `Dict.fromList` is one pass.
 
 ```beni
 import Dict exposing (Dict)

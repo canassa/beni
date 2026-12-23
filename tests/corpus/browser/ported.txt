@@ -421,6 +421,7 @@ corpus/browser/tea/KeyedInPlaceMap | form-only difference; merged into inline/Ke
 corpus/browser/tea/KeyedMoves | passes; merged into inline/KeyedMoves, which holds this page's source | moved corpus/browser/inline/KeyedMoves
 corpus/browser/tea/KeyedOriginal | passes; merged into inline/KeyedOriginal, which holds this page's source | moved corpus/browser/inline/KeyedOriginal
 corpus/browser/tea/KeyedReplace | passes; merged into inline/KeyedReplace, which holds this page's source | moved corpus/browser/inline/KeyedReplace
+corpus/browser/tea/KeyedWriteCopies | not measured: added 2026-12-23 (#2569), after §2.2's measurement; on the exempt chain every write of a `Dict` or a `Set` copies at the call, and its claim goes with the exemption, which #966 deletes | retired backend.md §4
 corpus/browser/tea/KeyEvents | form-only difference; merged into inline/KeyEvents, which holds this page's source | moved corpus/browser/inline/KeyEvents
 corpus/browser/tea/KeyForgedIdentity | not measured: an ownership page of the ownership branch, added after §2.2's measurement | blocked C3
 corpus/browser/tea/KeyForgedKeeps | not measured: an ownership page of the ownership branch, added after §2.2's measurement | blocked C3

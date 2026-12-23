@@ -1238,6 +1238,26 @@ green.
    updates stay spreads, so they need no read-first rows and no `record_calls`. A fold of `n` inserts
    is then O(n). `--lists-in-place`'s path for a dictionary (`inplace_runtime.mjs`'s `settleKeyed`)
    has nothing left to do and is deleted with it.
+
+   *As built 2026-12-23 (#2569):* `core/Dict.js`'s writers edit in place and `cloned` is `copy`'s
+   alone. One reading of the BIR, `own/KeyedWriter.zig`, names the writer of `Dict` or `Set` that a
+   call or a reference runs (a direct call, a method call, a local alias, a platform's top-level
+   alias, a `top` inside `Dict` and `Set` themselves, and the private `permute`), and `Lower` and
+   `Reach` both read it. A call that the module's channel accepted is the plain call. Every other
+   call copies its base with the writer module's `copy` before the writer runs
+   (`Lower.keyedWritten`), and a writer named as a value that the channel does not accept is
+   `(a, …) => writer(copy(a), …)` (`keyedValue`); `Reach` keeps that `copy` exactly where the
+   lowering names it (`keyedEdges`, the same channel, packed edge rows included). So a chain that
+   copies, a run with no channel, and a module whose channel publishes nothing (a refused or a
+   limited module of core or of a platform) copy at the call, and core's walked writers
+   (`Dict.update`, `Dict.sortBy`, `Set`'s) copy inside their bodies in the checked core's `none`
+   pass. An accepted write of an application module on an enforcing chain lowers as it did before
+   the slice, so its emitted text did not move. `Enforce` keeps the `Dict` and `Set` writes of a
+   module of core or of a platform in its channel and drops its other writes. Under `--sanitize-lists`
+   each accepted keyed write runs on a fresh copy, as before, and now also core's and the
+   platforms' accepted ones. `inplace_runtime.mjs`'s keyed paths are deleted, and under
+   `--lists-in-place` a keyed write lowers as in the default build. Two checks of kernel §9 hold
+   *No writer call is unjudged* for these writers.
 3. **Lists in place.** *The representation: a plain array* and the in-place lowering of every demand,
    together, as this section's earlier text and §30.7 O5 specify: `core/List`'s public writers are the
    in-place writers (`set`, `update`, `swap`, `push`, `pop`, `insertAt`, `removeAt`, `append`), the
