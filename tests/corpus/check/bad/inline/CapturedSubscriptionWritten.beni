@@ -36,8 +36,7 @@ subscriptions _ = every (Got [ 1 ])
 
 
 view : Model → Html Msg
-view model =
-    <p>{String.fromInt (List.length model.items)}</p>
+view model = <p>{String.fromInt (List.length model.items)}</p>
 
 
 main : Tea.Program

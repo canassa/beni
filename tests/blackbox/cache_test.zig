@@ -3103,12 +3103,12 @@ test "a damaged entry, whatever the byte, is a miss and the warm build is the co
     // └─────────────────────────────────────────┘
     // { section, offset in the section, mask }; sections are `entry_bytes`'
     // order: interface, dispatch, schema_plan, diagnostics, ownership,
-    // type_keys, hoists. An empty section is damaged at the same offset of
+    // type_keys. An empty section is damaged at the same offset of
     // the file instead.
     const rounds = [_][3]u32{
         .{ 0, 172, 0x01 }, .{ 1, 230, 0x80 }, .{ 1, 10, 0x20 }, .{ 0, 5, 0xff },
         .{ 2, 3, 0x80 },   .{ 3, 0, 0x01 },   .{ 4, 50, 0x20 }, .{ 5, 0, 0x80 },
-        .{ 6, 4, 0xff },   .{ 0, 600, 0x20 },
+        .{ 1, 4, 0xff },   .{ 0, 600, 0x20 },
     };
     for (rounds, 0..) |spec, round| {
         for (good, paths) |bytes, path| {
@@ -3165,7 +3165,7 @@ test "a schema plan whose endpoint terms disagree with its declaration is a miss
     const good = try w.read(victim);
     const mangled = try arena.dupe(u8, good);
 
-    // `entry_bytes`: header(56), then seven { offset, len } rows. The schema
+    // `entry_bytes`: header(56), then six { offset, len } rows. The schema
     // plan is section 2. `schema_plan_bytes`: header(16), then 22 column
     // rows. Definitions are column 0 and term tags are column 11. Change
     // both endpoint tags from alias(7) to app(2), leaving every operand and

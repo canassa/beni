@@ -2909,10 +2909,13 @@ const Case = struct {
             const op_end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
             const op = rest[0..op_end];
             // A call of a local bound to a writer (`p = List.set`, then
-            // `p xs 0 8`): v3 names the local, `p <literal>`, and the
-            // build must wrap a writer at the call, and nothing but a writer
-            // call: a value wrap there is not excused. The other lower-case
-            // words of a report line are no local.
+            // `p xs 0 8`): v3 names the local, `p <literal>`, and a
+            // writer's wrap at the call is excused, but a value wrap there is
+            // not. A wrap at the call is not required: a writer value is
+            // routed where it is made (`ownership-v3-kernel.md` §12 item 5,
+            // `run/WriterValuesRouted`), and its wrap there is a wanted
+            // `value` line. The other lower-case words of a report line are
+            // no local.
             if (std.mem.eql(u8, checker, "v3") and !value and isLocalName(op)) try aliases.put(arena, at, {});
             if (std.mem.indexOf(u8, rest[op_end..], "[*]") != null) continue;
             const keyed = std.mem.eql(u8, checker, "v3") and keyedWriter(op);
@@ -2958,18 +2961,12 @@ const Case = struct {
         for (wanted.keys(), wanted.values()) |k, n| if (!got.contains(k)) {
             try out.append(arena, try std.fmt.allocPrint(arena, "{s} accepts the list write {s} ({d}), which the sanitised build does not wrap", .{ checker, k, n }));
         };
-        var aliases_wrapped: std.StringArrayHashMapUnmanaged(void) = .empty;
         for (got.keys(), got.values()) |k, n| if (!wanted.contains(k)) {
             const pos = k[0 .. std.mem.indexOfScalar(u8, k, ' ') orelse k.len];
             if (calls.contains(pos)) continue;
-            if (aliases.contains(pos) and std.mem.indexOf(u8, k, " value ") == null) {
-                try aliases_wrapped.put(arena, pos, {});
-                continue;
-            }
+            if (aliases.contains(pos) and std.mem.indexOf(u8, k, " value ") == null) continue;
             try out.append(arena, try std.fmt.allocPrint(arena, "the sanitised build wraps {s} ({d}), which is no list write {s} accepted", .{ k, n, checker }));
         };
-        for (aliases.keys()) |pos| if (!aliases_wrapped.contains(pos))
-            try out.append(arena, try std.fmt.allocPrint(arena, "{s} accepts the call of a writer's alias at {s}, which the sanitised build does not wrap", .{ checker, pos }));
         return out.items;
     }
 
@@ -4863,8 +4860,10 @@ const Case = struct {
         // A module the check reported an error in has no entry (the clean
         // rule of `Session.storeEntries`), so it is the one miss allowed:
         // one per file the diagnostics name.
+        // Core comes from the checked core, so a project whose every module
+        // fails has no hit: a run that neither hit nor missed read no cache.
         const failing = if (checked.exit_code != 0) try filesWithAnError(c.arena, checked.stderr) else 0;
-        if (hits == 0 or misses != failing) {
+        if (hits + misses == 0 or misses != failing) {
             detail("{s}: the check that reads the cache installed {d} entries and missed {d}, not the {d} modules with an error\n", .{ c.fixture.name, hits, misses, failing });
             return error.CachedCheckMissed;
         }
@@ -5386,15 +5385,15 @@ test "sanitised sites: an accepted record update or send does not excuse a list 
     }
 }
 
-test "sanitised sites: an accepted alias call the build does not wrap, or wraps as a value, is a mismatch, as is an accepted named write it does not wrap" {
+test "sanitised sites: an accepted alias call the build does not wrap is no mismatch; a value wrap there, or an accepted named write it does not wrap, is one" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const unwrapped = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "");
-    try testing.expectEqual(@as(usize, 1), unwrapped.len);
-    try testing.expect(std.mem.indexOf(u8, unwrapped[0], "alias at 3:5") != null);
+    try testing.expectEqual(@as(usize, 0), unwrapped.len);
     const as_value = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "_sanitize$writer(\"`List.set` value in Main (at byte 21)\", xs)\n");
-    try testing.expectEqual(@as(usize, 2), as_value.len);
+    try testing.expectEqual(@as(usize, 1), as_value.len);
+    try testing.expect(std.mem.indexOf(u8, as_value[0], "wraps 3:5 value List.set") != null);
     const named = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "");
     try testing.expectEqual(@as(usize, 1), named.len);
     try testing.expect(std.mem.indexOf(u8, named[0], "does not wrap") != null);
