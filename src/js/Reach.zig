@@ -106,6 +106,8 @@ const Operator = @import("Operator.zig");
 const SchemaGraph = @import("SchemaGraph.zig");
 const SchemaPlan = @import("../check/SchemaPlan.zig");
 const SchemaValid = @import("SchemaValid.zig");
+const KeyedWriter = @import("../own/KeyedWriter.zig");
+const Channel = @import("../own/Hoists.zig");
 
 const Reach = @This();
 
@@ -327,6 +329,11 @@ pub const Input = struct {
     /// program site needs that no instruction it reads names
     /// (`browser-inline.md` §7).
     pinned: []const Node = &.{},
+    /// Per module, the ownership checker's channel (`own/Hoists.zig`), in a
+    /// run that enforces; empty in any other. A write of `Dict` or `Set` it
+    /// does not authorise copies its base at the call, with `copy`
+    /// (`KeyedWriter`, `keyedEdges`).
+    channels: []const Channel.Table = &.{},
 
     pub fn birOf(in: Input, m: Graph.Index) *const Bir {
         if (m.int() >= in.birs.len) return &Bir.empty;
@@ -1158,6 +1165,7 @@ pub const Builder = struct {
             try guards.constructions(&decl_targets);
             try b.effectEdges(m, @intCast(i), &guards, &decl_targets, &twin_extra);
             try b.listEdges(m, bir, d, &decl_targets);
+            try b.keyedEdges(m, bir, d, &decl_targets);
             try b.memberUses(m, bir, d, &guards, &decl_targets, valid);
         }
         decl_at[bir.decls.len] = @intCast(decl_targets.items.len);
@@ -1282,6 +1290,7 @@ pub const Builder = struct {
             for (nodes.items) |node| try out.append(b.scratch, .{ .node = node });
         }
         try b.listEdges(m, bir, bir.decls[decl], &out);
+        try b.keyedEdges(m, bir, bir.decls[decl], &out);
         // The suspendable bodies the piece's own code may take (#2682): a
         // site in it that takes a callee's suspendable body writes that
         // body's name, which the instruction stream does not hold, and so
@@ -1358,6 +1367,54 @@ pub const Builder = struct {
         for (picks) |pick| {
             if (!pick[0]) continue;
             if (pick[1]) |node| try out.append(b.scratch, .{ .node = node, .chain = 0 });
+        }
+    }
+
+    /// The `copy` of `Dict` or `Set` that declaration `d` calls where it
+    /// writes one of theirs with no authorisation of its channel: the
+    /// lowering copies the base at the call, or wraps a writer named as a
+    /// value so that each call of it does (`Lower.keyedWritten`,
+    /// `Lower.keyedValue`). The same reading of the same instructions, so
+    /// the walk keeps exactly the `copy` the lowering names. Unguarded:
+    /// a guard only ever drops an edge.
+    fn keyedEdges(b: *Builder, m: Graph.Index, bir: *const Bir, d: Bir.Decl, out: *std.ArrayList(Target)) Allocator.Error!void {
+        const interner = b.in.interner orelse return;
+        const cx: KeyedWriter.Ctx = .{ .graph = b.in.graph, .interfaces = b.in.interfaces, .provenance = b.in.provenance, .birs = b.in.birs, .interner = interner };
+        const channel: ?*const Channel.Table = if (m.int() < b.in.channels.len) &b.in.channels[m.int()] else null;
+        const dispatch = b.in.dispatchOf(m);
+        const start = @min(d.inst_start.int(), bir.insts.len);
+        const end = @min(d.inst_end.int(), bir.insts.len);
+        // The callees of the declaration's calls, made at its first writer
+        // reference: a reference there is no value, its call is the write.
+        var callees: ?[]bool = null;
+        var kept: [2]?Graph.Index = .{ null, null };
+        for (start..end) |i| {
+            const at: Bir.Inst.Index = @fromBackingInt(@intCast(i));
+            const w = switch (bir.instTag(at)) {
+                .call, .method_call => KeyedWriter.ofCall(cx, m, bir, dispatch, at),
+                .ext_value, .top => ref: {
+                    const r = KeyedWriter.ofReference(cx, m, bir, at) orelse break :ref null;
+                    const marks = callees orelse marks: {
+                        const made = try b.scratch.alloc(bool, end - start);
+                        @memset(made, false);
+                        for (start..end) |c| {
+                            const call: Bir.Inst.Index = @fromBackingInt(@intCast(c));
+                            if (bir.instTag(call) != .call) continue;
+                            const callee = bir.instData(call).lhs;
+                            if (callee >= start and callee < end) made[callee - start] = true;
+                        }
+                        callees = made;
+                        break :marks made;
+                    };
+                    break :ref if (marks[i - start]) null else r;
+                },
+                else => null,
+            } orelse continue;
+            if (KeyedWriter.authorised(channel, at)) continue;
+            if (kept[0] == w.module or kept[1] == w.module) continue;
+            if (kept[0] == null) kept[0] = w.module else kept[1] = w.module;
+            const decl = KeyedWriter.copyDecl(cx, w) orelse continue;
+            try out.append(b.scratch, .{ .node = .{ .module = w.module, .kind = .decl, .index = decl }, .chain = 0 });
         }
     }
 

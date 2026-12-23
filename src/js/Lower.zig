@@ -105,6 +105,7 @@ const Hoists = struct {
 const OwnReads = @import("../own/Reads.zig");
 const Channel = @import("../own/Hoists.zig");
 const Prepass = @import("../own/Prepass.zig");
+const KeyedWriter = @import("../own/KeyedWriter.zig");
 const beni_markup = @import("beni_markup");
 
 const Inst = Bir.Inst;
@@ -419,6 +420,12 @@ pub const Input = struct {
     /// call of the runtime's `same`, the identity trap (research report
     /// 140). Core's identity compares are judged by hand there.
     identity_trap: bool = false,
+    /// The hidden `--lists-in-place` (`inplace_runtime.mjs`): `sanitize_lists`
+    /// is set too. A write of `Dict` or `Set` is not the oracle's: every
+    /// build writes an accepted one in place (`backend.md` §4, *Every platform
+    /// edits in place*, amended 2026-12-23, item 2), so here it is lowered as
+    /// in every other build.
+    lists_in_place: bool = false,
     /// With either oracle (research report 142): each
     /// record update the checker's channel (`list_writes`) accepted is written in
     /// place (`--lists-in-place`), or copied with its old object poisoned
@@ -5588,8 +5595,99 @@ pub const Lowerer = struct {
     /// the checker did not build was judged by no one.
     fn sanitizesAt(l: *const Lowerer, inst: Inst.Index) bool {
         if (!l.sanitizesLists()) return false;
+        // Under the in-place oracle a write of `Dict` or `Set` is lowered
+        // as every build lowers it (`Input.lists_in_place`).
+        if (l.in.lists_in_place and l.keyedSite(inst) != null) return false;
         // `sanitizesLists` holds only with a channel.
         return l.in.list_writes.?.accepted(inst.int());
+    }
+
+    fn keyedCx(l: *const Lowerer) KeyedWriter.Ctx {
+        return .{ .graph = l.in.graph, .interfaces = l.in.interfaces, .provenance = l.in.provenance, .birs = l.in.birs, .interner = l.interner.global };
+    }
+
+    /// The writer of `Dict` or `Set` that instruction `inst` runs, as a
+    /// call (`KeyedWriter.ofCall`), or names, as a reference.
+    fn keyedSite(l: *const Lowerer, inst: Inst.Index) ?KeyedWriter.Writer {
+        return switch (l.bir.instTag(inst)) {
+            .call, .method_call => KeyedWriter.ofCall(l.keyedCx(), l.in.module, l.bir, l.in.dispatch, inst),
+            .ext_value, .top => KeyedWriter.ofReference(l.keyedCx(), l.in.module, l.bir, inst),
+            else => null,
+        };
+    }
+
+    /// Whether the write of `Dict` or `Set` at `inst` is one this module's
+    /// channel authorises, so that it is lowered as the call it is and
+    /// edits its base in place (`KeyedWriter`). One that is not copies its
+    /// base at the call. *No writer call is unjudged* (`backend.md` §4,
+    /// amended 2026-12-23; kernel §9): where the channel publishes the
+    /// module's writes, every write the walk made a line of is accepted or
+    /// refused, and a refused one stops the build, so a write it does not
+    /// list is one no line judged.
+    fn keyedAuthorised(l: *Lowerer, inst: Inst.Index, w: KeyedWriter.Writer) bool {
+        if (KeyedWriter.authorised(l.in.list_writes, inst)) return true;
+        if (std.debug.runtime_safety) if (l.in.list_writes) |channel| if (channel.clean)
+            std.debug.panic("ownership: the write `{s}.{s}` in {s} (at byte {d}) has no line of the module's channel: no line judged it", .{ l.interner.slice(l.in.graph.moduleName(w.module)), w.name, l.interner.slice(l.module_name), l.pos(inst) });
+        return false;
+    }
+
+    /// `copy`, in the writer's module: what a write that is not authorised
+    /// copies its base with (`KeyedWriter`, `Reach`'s `keyedEdges`).
+    fn keyedCopy(l: *Lowerer, w: KeyedWriter.Writer, p: u32) !Node.Index {
+        const copy_name = l.interner.global.find("copy") orelse return l.missingCoreValue(p, "Dict", "copy", "the name is not interned");
+        if (w.module == l.in.module) {
+            for (l.bir.decls, 0..) |d, i| if (l.bir.symbol(d.name) == copy_name) return l.ident(try l.topName(@intCast(i)), p);
+            return l.missingCoreValue(p, "Dict", "copy", "this module IS the writer's, and it does not declare it");
+        }
+        if (w.module.int() >= l.in.interfaces.len) return l.missingCoreValue(p, "Dict", "copy", "its interface is not available here");
+        const index = l.in.interfaces[w.module.int()].findValue(l.interner.global, copy_name) orelse
+            return l.missingCoreValue(p, "Dict", "copy", "that module does not expose it");
+        try l.need(w.module, @backingInt(index));
+        return l.ident(try l.externalName(w.module, @backingInt(index)), p);
+    }
+
+    /// The written arguments of the call `inst`, with the base copied at
+    /// the call where `inst` runs a writer of `Dict` or `Set` that the
+    /// channel does not authorise (`keyedAuthorised`). The base is the first
+    /// written argument, after any evidence; it is evaluated where it stood,
+    /// and the copy is made before the next argument is evaluated, which
+    /// reads nothing the copy changed.
+    fn keyedWritten(l: *Lowerer, inst: Inst.Index, written: []const Node.Index, p: u32) ![]const Node.Index {
+        if (written.len == 0) return written;
+        const w = l.keyedSite(inst) orelse return written;
+        if (l.keyedAuthorised(inst, w)) return written;
+        const copied = try l.scratch.dupe(Node.Index, written);
+        copied[0] = try l.call(try l.keyedCopy(w, p), &.{written[0]}, p);
+        return copied;
+    }
+
+    /// The callee of a write that `keyedWritten` copies the base of: where
+    /// it is a local alias of the writer (`put = Dict.insert`), the writer's
+    /// own reference, since the alias's value copies at each of its calls
+    /// (`keyedValue`) and the base is copied here already.
+    fn keyedCallee(l: *Lowerer, inst: Inst.Index, callee_inst: Inst.Index, callee: Node.Index) !Node.Index {
+        if (l.keyedSite(inst) == null or KeyedWriter.authorised(l.in.list_writes, inst)) return callee;
+        const ref = l.aliasedWriterRef(callee_inst) orelse return callee;
+        return l.referenceBare(ref);
+    }
+
+    /// A writer of `Dict` or `Set` named as a value where the channel does
+    /// not authorise it: `(a, …) => writer(copy(a), …)`, so every run of it
+    /// copies its base at the call (`keyedWritten`).
+    fn keyedValue(l: *Lowerer, inst: Inst.Index, value: Node.Index) !Node.Index {
+        const w = l.keyedSite(inst) orelse return value;
+        if (l.keyedAuthorised(inst, w)) return value;
+        const p = l.pos(inst);
+        var params: std.ArrayList(JsIr.NameIndex) = .empty;
+        var args: std.ArrayList(Node.Index) = .empty;
+        for (0..w.arity) |k| {
+            const n = try l.fresh(l.well.param);
+            try params.append(l.scratch, n);
+            const a = try l.ident(n, p);
+            try args.append(l.scratch, if (k == 0) try l.call(try l.keyedCopy(w, p), &.{a}, p) else a);
+        }
+        const stmts = [_]Node.Index{try l.returnStmt(try l.call(value, args.items, p), p)};
+        return l.arrowOf(params.items, &stmts, p);
     }
 
     /// `sanitizesAt` for a spread's `List.append` call `inst` whose first
@@ -8184,6 +8282,10 @@ pub const Lowerer = struct {
             const module: Graph.Index = @fromBackingInt(@intCast(d.lhs));
             if (l.coreWriterAt(module, d.rhs)) |writer| return l.routedWriterValue(value, writer, module, d.rhs, inst);
         }
+        // Or, where the channel does not authorise it, copying its base at
+        // each call (`keyedValue`).
+        const tag = l.bir.instTag(inst);
+        if ((tag == .ext_value or tag == .top) and !l.isCallee(inst)) return l.keyedValue(inst, value);
         return value;
     }
 
@@ -10855,7 +10957,7 @@ pub const Lowerer = struct {
                 const values = try l.exprListWithHead(out, @fromBackingInt(@intCast(d.lhs)), args);
                 const all = try l.scratch.alloc(Node.Index, evidence.len + values.len);
                 @memcpy(all[0..evidence.len], evidence);
-                @memcpy(all[evidence.len..], values);
+                @memcpy(all[evidence.len..], try l.keyedWritten(inst, values, p));
                 const value = try l.suspension(out, inst, try l.call(callee_name, all, p));
                 // An ordering operator against a non-primitive target is
                 // the `Order` test of §8.3: the method answers `Order` and
@@ -11724,13 +11826,13 @@ pub const Lowerer = struct {
             if ((if (arg_insts.len != 0) try l.sanitizesSpreadAt(inst, arg_insts[0]) else l.sanitizesAt(inst)) and !l.inSanitizeChain(inst)) if (l.listWriterOf(callee_inst)) |writer| if (written.len != 0)
                 return l.sanitizedWrite(out, try l.unroutedCallee(callee_inst, callee), writer, written, p, inst, if (arg_insts.len != 0) arg_insts[0] else null);
             if (written.len == 2 and try l.frontsSanitisedWrite(inst)) return l.sanitizedFront(written, p);
-            return l.suspension(out, inst, try l.call(callee, written, p));
+            return l.suspension(out, inst, try l.call(try l.keyedCallee(inst, callee_inst, callee), try l.keyedWritten(inst, written, p), p));
         }
         // How the evidence is passed is the callee's convention
         // (checker-v2.md §12.5), the answer its definition was built from.
         switch (Convention.call(l.referenceUse(callee_inst).convention)) {
             .flat => {},
-            .applied => return l.suspension(out, inst, try l.call(try l.call(callee, evidence, p), written, p)),
+            .applied => return l.suspension(out, inst, try l.call(try l.call(try l.keyedCallee(inst, callee_inst, callee), evidence, p), try l.keyedWritten(inst, written, p), p)),
         }
         const args = try l.scratch.alloc(Node.Index, evidence.len + written.len);
         @memcpy(args[0..evidence.len], evidence);
@@ -11740,7 +11842,10 @@ pub const Lowerer = struct {
         // evidence (`sanitizedWriteAt`).
         if (written.len != 0 and l.sanitizesAt(inst)) if (l.listWriterOf(callee_inst)) |writer|
             return l.sanitizedWriteAt(out, try l.unroutedCallee(callee_inst, callee), writer, args, evidence.len, p, inst);
-        return l.suspension(out, inst, try l.call(callee, args, p));
+        // Or its base copied at the call where the channel does not
+        // authorise it (`keyedWritten`).
+        @memcpy(args[evidence.len..], try l.keyedWritten(inst, written, p));
+        return l.suspension(out, inst, try l.call(try l.keyedCallee(inst, callee_inst, callee), args, p));
     }
 
     /// `Basics.and` / `Basics.or`, however the reference reached here: an

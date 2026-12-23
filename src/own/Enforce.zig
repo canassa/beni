@@ -26,6 +26,7 @@ const Facts = @import("Facts.zig");
 const Message = @import("Message.zig");
 const Report = @import("Report.zig");
 const Hoists = @import("Hoists.zig");
+const KeyedWriter = @import("KeyedWriter.zig");
 const Reads = @import("Reads.zig");
 const InternPool = @import("../InternPool.zig");
 const MarkupTree = @import("../js/MarkupTree.zig");
@@ -609,7 +610,15 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     if (mi_u >= d.kept.len) return;
     const km = &d.kept[mi_u];
     const bir = ctx.ins.birs[mi_u];
-    if (km.inst_type.len != bir.insts.len or km.local_type.len != bir.locals.len) return;
+    if (km.inst_type.len != bir.insts.len or km.local_type.len != bir.locals.len) {
+        // Only a module whose check reported an error, or one of whose
+        // dependencies did, has none, and the Driver runs this hook on no
+        // such module (`Driver.check`, `tainted`): one that reaches here
+        // unwalked would build with no write of it judged (`backend.md` §4,
+        // *No writer call is unjudged*).
+        if (std.debug.runtime_safety) std.debug.panic("ownership: module {s} checked with no error has no kept types, so its walk would be skipped", .{ctx.ins.names[mi_u]});
+        return;
+    }
     const mi: Source.Input = .{
         .gpa = gpa,
         .module = mi_u,
@@ -718,10 +727,36 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         }
     }
     var table = try channel.finish(arena, gpa, r.limits.len != 0);
-    // Core and the platforms authorise no write of their own.
+    // Core and the platforms authorise their writes of `Dict` and `Set`
+    // and no other (`backend.md` §4, *Every platform edits in place*,
+    // amended 2026-12-23, item 2; kernel §7): `core/Dict.js` edits in place
+    // in every build, and a write of theirs that their channel does not
+    // list copies its base at the call (`KeyedWriter`). Their list writes
+    // still copy, and their record updates stay spreads.
     if (session.graph.modulePackage(m) != .app) {
-        gpa.free(table.writes);
-        table.writes = &.{};
+        const cx: KeyedWriter.Ctx = .{ .graph = &session.graph, .interfaces = session.resolution.interfaces, .provenance = session.resolution.provenance, .birs = ctx.ins.birs, .interner = &session.interner };
+        const dispatch: *const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else &Dispatch.empty;
+        const writes: []Hoists.Write = @constCast(table.writes);
+        var n: usize = 0;
+        for (writes) |w| {
+            const at: Bir.Inst.Index = @fromBackingInt(w.inst);
+            const keyed = switch (bir.instTag(at)) {
+                .call, .method_call => KeyedWriter.ofCall(cx, m, bir, dispatch, at) != null,
+                .ext_value, .top => KeyedWriter.ofReference(cx, m, bir, at) != null,
+                else => false,
+            };
+            if (!keyed) continue;
+            writes[n] = w;
+            n += 1;
+        }
+        if (n == 0) {
+            gpa.free(table.writes);
+            table.writes = &.{};
+        } else if (n != writes.len) {
+            const left = try gpa.dupe(Hoists.Write, writes[0..n]);
+            gpa.free(table.writes);
+            table.writes = left;
+        }
     }
     // The reads the lowering reads first (kernel §11, item 10), of every
     // module of the application, whatever it writes itself: each accepted

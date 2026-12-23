@@ -1,0 +1,47 @@
+-- On `browser-tea` the ownership checker does not run, so every write of a
+-- `Dict` or a `Set` copies its base at the call (`backend.md` §4, *Every
+-- platform edits in place*, amended 2026-12-23, item 2): each old version
+-- keeps what it held. `core/Dict.js`'s writers edit in place, so without
+-- the copy each old version here would read the writes made after it. A
+-- call, a method call, a local alias, a walked writer (`Dict.update`,
+-- `Dict.sortBy`, `Set`'s) and a writer handed on as a value.
+import Dict exposing (Dict)
+import Set exposing (Set)
+import Tea
+
+
+twice : (Dict String Int, String, Int → Dict String Int), Dict String Int → Dict String Int
+twice f d = f (f d "x" 8) "y" 9
+
+
+shown : Dict String Int → String
+shown d = String.join (List.map (Dict.toList d) λ( k, v ) → k ++ "=" ++ String.fromInt v) ","
+
+
+members : Set Int → String
+members s = String.join (List.map (Set.toList s) String.fromInt) ","
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                a = Dict.fromList [ ( "a", 1 ), ( "b", 2 ) ]
+                b = Dict.insert a "c" 3
+                c = Dict.remove b "a"
+                d = c.insert "d" 4
+                put = Dict.insert
+                v5 = put d "e" 5
+                f = Dict.update v5 "b" λ_ → Just 20
+                g = Dict.sortBy f λk _ → String.length k * 0 - Dict.size f
+                h = Dict.swap g "b" "e"
+                i = Dict.insertAt h 0 "z" 0
+                j = twice Dict.insert i
+                s = Set.fromList [ 1, 2 ]
+                t = Set.insert s 3
+                u = Set.remove t 1
+                [ shown a, shown b, shown c, shown d, shown v5, shown f, shown g, shown h, shown i, shown j, members s, members t, members u ]
+        , update = λ_ model → model
+        , view = λmodel → <ol><For each={model} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+        }

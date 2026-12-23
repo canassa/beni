@@ -6,12 +6,13 @@
 // Keys are `Int` or `String`, which `Map` compares by value (SameValueZero:
 // `-0` and `0` are one key). Nothing here can fail, so nothing catches.
 //
-// The public writers copy: they answer new storage and leave their
-// argument as it was. A write that the ownership checker accepts is
-// made the argument's own by the in-place oracle (`inplace_runtime.mjs`);
-// no build writes a dictionary in place without that acceptance
-// (`ownership-kernel.md` §12). `put` and `permute` write in place, and
-// only `Dict.beni`'s own loops call them, on storage those loops made.
+// The writers edit the storage they are given and answer it (`backend.md`
+// §4, *Every platform edits in place*, amended 2026-12-23, item 2). A call
+// of one that the ownership checker accepted is that call; every other call
+// copies its base with `copy` first, at the call (`src/own/KeyedWriter.zig`),
+// so no build writes a dictionary in place that the checker did not judge
+// (`ownership-kernel.md` §12). `copy` is the one writer here that answers
+// new storage.
 
 const pairOf = (d, k) => d.index.get(k);
 
@@ -38,7 +39,7 @@ export const traverseAt = (d, i) => d.entries[i][1];
 export const keySame = (a, b) => a === b || (a !== a && b !== b);
 export const copy = (d) => cloned(d);
 
-// `put` on storage only `Dict.beni`'s loop that made it can see.
+// A new key at the end, or the value at a key that is there replaced.
 export const put = (d, k, v) => {
   const pair = pairOf(d, k);
   if (pair === undefined) {
@@ -51,51 +52,43 @@ export const put = (d, k, v) => {
   return d;
 };
 
-export const insert = (d, k, v) => {
-  const pair = pairOf(d, k);
-  if (pair !== undefined && Object.is(pair[1], v)) return d;
-  return put(cloned(d), k, v);
-};
+export const insert = (d, k, v) => put(d, k, v);
 
 export const remove = (d, k) => {
-  if (!d.index.has(k)) return d;
-  const c = cloned(d);
-  const pair = pairOf(c, k);
-  c.entries.splice(c.entries.indexOf(pair), 1);
-  c.index.delete(k);
-  return c;
+  const pair = pairOf(d, k);
+  if (pair === undefined) return d;
+  d.entries.splice(d.entries.indexOf(pair), 1);
+  d.index.delete(k);
+  return d;
 };
 
 export const swap = (d, a, b) => {
   const p = pairOf(d, a);
   const q = pairOf(d, b);
   if (p === undefined || q === undefined || p === q) return d;
-  const c = cloned(d);
   const i = d.entries.indexOf(p);
   const j = d.entries.indexOf(q);
-  const x = c.entries[i];
-  c.entries[i] = c.entries[j];
-  c.entries[j] = x;
-  return c;
+  d.entries[i] = q;
+  d.entries[j] = p;
+  return d;
 };
 
 export const insertAt = (d, at, k, v) => {
-  const c = cloned(d);
-  const old = pairOf(c, k);
-  if (old !== undefined) c.entries.splice(c.entries.indexOf(old), 1);
+  const old = pairOf(d, k);
+  if (old !== undefined) d.entries.splice(d.entries.indexOf(old), 1);
   // `at > 0` is false for NaN, which an Int can be: it clamps to 0.
-  const i = at > 0 ? Math.min(Math.trunc(at), c.entries.length) : 0;
+  const i = at > 0 ? Math.min(Math.trunc(at), d.entries.length) : 0;
   const pair = [k, v];
-  c.entries.splice(i, 0, pair);
-  c.index.set(k, pair);
-  return c;
+  d.entries.splice(i, 0, pair);
+  d.index.set(k, pair);
+  return d;
 };
 
 // The entries in the order `keys` names, a permutation of `d`'s keys that
-// `sortBy` made. It copies, as the other public writers do.
+// `sortBy` made. Each pair is read from the index, so the entries array is
+// rewritten in place.
 export const permute = (d, keys) => {
   const ks = Array.isArray(keys) ? keys : keys.$plain();
-  const c = cloned(d);
-  for (let i = 0; i < ks.length; i++) c.entries[i] = c.index.get(ks[i]);
-  return c;
+  for (let i = 0; i < ks.length; i++) d.entries[i] = d.index.get(ks[i]);
+  return d;
 };

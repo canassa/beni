@@ -13,7 +13,7 @@ Name the platform in `beni.json` (`"build": { "platform": "…" }`) or with `--p
 | `html` | none | — | the markup vocabulary the four above share |
 | `cloudflare` | `Worker.Program` | a Cloudflare Worker | `Worker`: the request, the response, the bindings, Durable Object references |
 
-`api-<platform>.md` lists public interfaces. See `websocket.md` for WebSocket and `webgpu.md` for WebGPU. Every platform except `browser` and `browser-tea` checks ownership: a list write that a later read sees is an error (`lists.md`, *Ownership*). Only `browser-inline` also checks record updates.
+`api-<platform>.md` lists public interfaces. See `websocket.md` for WebSocket and `webgpu.md` for WebGPU. Every platform except `browser` and `browser-tea` checks ownership: a list, `Dict` or `Set` write that a later read sees is an error (`lists.md`, *Ownership*). A `Dict` or `Set` write edits it in place; on `browser` and `browser-tea` it copies first. Only `browser-inline` also checks record updates.
 
 ## `node`
 
