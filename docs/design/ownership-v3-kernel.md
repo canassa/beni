@@ -3219,9 +3219,10 @@ checked and walked each module of core and of the platform. On the branch's CI, 
   the order in which the workers finish (`fast-compiler.md` §10): the maker's runs are in a fixed
   order, a row that two runs make is one row, and the pack's rows are sorted by kind and key
   (`Pack.Writer`). A block names no id of a session (item 3).
-- **A dump.** `dump --stage=ownership` reads and writes no cache. It reads the checked core for each
-  module that it does not report on, and walks each module that it reports on (`Session.walksForDump`):
-  its report is of the walk.
+- **A dump.** `dump --stage=ownership` reads and writes no cache. It walks each module that it reports
+  on (`Session.walksForDump`): its report is of the walk. It never enforces, so it reads the checked
+  core for each other module on a chain that is not in place, and on an in-place chain it finds no row
+  and walks each module.
 
 ## 8. Resource limits
 

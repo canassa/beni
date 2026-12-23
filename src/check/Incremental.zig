@@ -180,7 +180,10 @@ fn dropWithoutBlock(d: *Driver, cutoff: *Check.Cutoff, m: Graph.Index) void {
 /// the cutoff key the run is now driven by.
 ///
 /// It is itself inductive — over `compare`, not over the keys in use — so
-/// it reproduces the old recipe exactly, including its `core_epoch` term.
+/// it reproduces the old recipe exactly, including its `core_epoch` term;
+/// under `--ownership=v3` (`Cutoff.transitive`) that term is over the
+/// implicit core modules only (`closeCoreSurface`), and the key is the one
+/// in use.
 /// Nothing is ever stored under it: it exists for the one invariant, **old
 /// key equal ⇒ new key equal**, which needs both keys of one run.
 pub fn compareKey(d: *Driver, m: Graph.Index, scratch: *Arena) Error!void {

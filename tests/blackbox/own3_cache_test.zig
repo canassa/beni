@@ -194,7 +194,7 @@ test "a second build under --ownership=v3 installs every module and writes the s
     try testing.expectEqual(@as(u64, 0), cold.counters.embedded);
     try testing.expectEqual(cold.counters.modules, cold.counters.checked);
     try testing.expect(cold.counters.modules > 2);
-    try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
+    try testing.expectEqual(warm.counters.modules, warm.counters.hits);
     try testing.expectEqual(@as(u64, 0), warm.counters.misses);
     try testing.expectEqual(@as(u64, 0), warm.counters.checked);
     try testing.expect(warm.counters.frontend_hits > 0);
@@ -321,6 +321,8 @@ test "one cache directory: the checker v1, then v3, then v1 again" {
     try testing.expectEqual(@as(u64, 0), v3_cold.counters.hits);
     try testing.expectEqual(@as(u64, 2), v1_warm.counters.hits);
     try testing.expectEqual(v3_warm.counters.modules, v3_warm.counters.hits + v3_warm.counters.embedded);
+    // A run under v3 that does not enforce reads core from the checked core.
+    try testing.expect(v3_warm.counters.embedded > 0);
 }
 
 test "one cache directory: --library and a program" {
@@ -404,7 +406,7 @@ test "a damaged block is a miss: the module is checked and walked again" {
         try testing.expectEqual(got.counters.modules, got.counters.checked);
         // The run stored good entries in place of the damaged ones.
         const repaired = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-repaired" });
-        try testing.expectEqual(repaired.counters.modules, repaired.counters.hits + repaired.counters.embedded);
+        try testing.expectEqual(repaired.counters.modules, repaired.counters.hits);
     }
     try testing.expect(damaged >= 4 * 3);
 }
@@ -456,7 +458,7 @@ test "a chain of nested record types: an entry that a build reads back, and twic
         try expectSame(&w, arena, oracle, outs[0], cold, outs[1]);
         const warm = try run(&w, arena, &library, &.{ cache_flag, try std.fmt.allocPrint(arena, "--out={s}", .{outs[2]}) });
         try expectSame(&w, arena, oracle, outs[0], warm, outs[2]);
-        try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
+        try testing.expectEqual(warm.counters.modules, warm.counters.hits);
         for (try w.listFiles(cache)) |f| {
             if (!std.mem.endsWith(u8, f, ".bec")) continue;
             largest[i] = @max(largest[i], (try w.read(try std.fs.path.join(arena, &.{ cache, f }))).len);
@@ -480,7 +482,7 @@ test "a warm build under --ownership=v3 is the same at --jobs=1 and --jobs=8" {
         const out = try std.fmt.allocPrint(arena, "out{s}", .{jobs});
         const warm = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", jobs, try std.fmt.allocPrint(arena, "--out={s}", .{out}) });
         try expectSame(&w, arena, oracle, "out-oracle", warm, out);
-        try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
+        try testing.expectEqual(warm.counters.modules, warm.counters.hits);
     }
 }
 
@@ -524,7 +526,7 @@ test "a record written in place, with a read that is read first: an installed mo
     try testing.expectEqual(@as(u8, 0), oracle.result.exit_code);
     try expectSame(&w, arena, oracle, "out-oracle", cold, "out-cold");
     try expectSame(&w, arena, oracle, "out-oracle", warm, "out-warm");
-    try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
+    try testing.expectEqual(warm.counters.modules, warm.counters.hits);
     // The warm build wrote the record in place, with the read first: a
     // store into `p`, and no copy of it. A plain build copies.
     const points = try w.read("out-warm/Points.mjs");
@@ -588,7 +590,7 @@ test "a read first at a call of another module's writer: an importer checked aga
     // Then every module installed, `Main`'s rows from its block.
     const warm = try run(&w, arena, &in_place, &.{ "--cache-dir=cache", "--out=out-warm" });
     try expectSame(&w, arena, edited_oracle, "out-edited-oracle", warm, "out-warm");
-    try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
+    try testing.expectEqual(warm.counters.modules, warm.counters.hits);
     for ([_][]const u8{ "out-oracle/Main.mjs", "out-edited/Main.mjs", "out-warm/Main.mjs" }) |path| {
         const js = try w.read(path);
         const read = std.mem.indexOf(u8, js, ".k;") orelse return error.ReadNotFound;

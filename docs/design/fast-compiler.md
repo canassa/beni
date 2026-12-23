@@ -1642,10 +1642,15 @@ it on every page.
   module's sources, the run's options and the chain's markup settings, and the key of each import.
   `ownership-v3-kernel.md` §7.1, *The checked core*, holds the argument.
 - **Which runs read it.** Each run under v3 whose core is the embedded one, with or without a cache
-  directory, as for v1. `dump --stage=ownership --ownership=v3` reads it for each module that it does
-  not report on.
-- **What it costs, what it saves**: measured when the slice lands, in its pull request.
- against the same tree with the checked core; instructions,
+  directory, as for v1, where its enforcing term is the one the rows were made with.
+  `dump --stage=ownership --ownership=v3` never enforces: it reads the rows of a chain that is not in
+  place for each module that it does not report on, and on an in-place chain it finds none.
+- **What it costs, what it saves.** The pack grew from 18.1 MB to 37.8 MB, most of it core's rows,
+  one for each chain markup (issue #3102). Cold `build --no-cache` on a loaded machine, least of 5:
+  `examples/sternhalma` 194 → 48 ms and `examples/todo/page` 203 → 80 ms (v1: 56 and 69 ms), a page of
+  `browser/gpu/` 1 161 → 265 ms, where 108 of its 117 modules now come from the pack.
+
+**Measured** (2026-10-02, master `bec44d00` against the same tree with the checked core; instructions,
 user space, because the machine's load moved wall time by 2× between runs). **Output: not one byte
 moved** — every `run/` and `browser/` program's run hash matched, development and release, with no
 program run for want of one, and `bench/size.mjs`'s 386 lines are byte-identical. **A small program**
