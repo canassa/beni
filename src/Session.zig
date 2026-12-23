@@ -429,7 +429,10 @@ pub const Options = struct {
     /// test-only. `ownership_v3_dump`: the check keeps each module's report
     /// for `dump --stage=ownership`.
     ownership_v3: bool = false,
-    ownership_v3_dump: ?struct { summaries: bool } = null,
+    /// `target` is the dump's path as the store writes paths: its modules
+    /// are walked, never installed from the checked core
+    /// (`walksForDump`).
+    ownership_v3_dump: ?struct { summaries: bool, target: []const u8 = "" } = null,
     /// A flag named the ownership checker (`--ownership=`), or the command
     /// follows no platform's choice. False: a chain whose manifest names
     /// `"ownership": "v3"` (`Chain.ownershipV3`, `boundary.md` §5.2) is
@@ -653,14 +656,12 @@ pub fn init(gpa: Allocator, io: Io, asked: Options) Allocator.Error!Session {
         session.options.ownership_v3 = true;
         session.ownership_v3_platform = true;
     };
-    // The checker v3 has no block in the checked core: a run under
-    // `--ownership=v3` checks core from source, and the module cache keeps
-    // each module's block after that (`ownership-v3-kernel.md` §7.1). A
-    // dump's report is of the walk, so a dump reads and writes no cache.
-    if (session.options.ownership_v3) {
-        if (options.ownership_v3_dump != null) session.options.cache = null;
-        session.options.no_pack = true;
-    }
+    // The checked core holds v3's block of each embedded module under the
+    // key that a run under `--ownership=v3` computes (`ownership-v3-kernel.md`
+    // §7.1, *The checked core*), so such a run reads it as every run does.
+    // A dump's report is of the walk: a dump reads and writes no cache, and
+    // walks each module it reports on (`walksForDump`).
+    if (session.options.ownership_v3 and options.ownership_v3_dump != null) session.options.cache = null;
     // Enforcement controls diagnostics. Summaries are computed on every
     // module's checking worker while its solved types are still alive.
     if (options.ownership) {
@@ -1533,6 +1534,20 @@ pub fn packCovers(session: *const Session, file: SourceStore.Index) bool {
     return session.store.isEmbedded(file);
 }
 
+/// Whether the run must walk `file`'s module, which the pack holds: it is
+/// one that `dump --stage=ownership --ownership=v3` reports on, and the
+/// report is of the walk (`main.zig`'s `dumpOwnershipV2` names the same
+/// modules: the path, or every module under it, and under `.` no embedded
+/// one).
+fn walksForDump(session: *const Session, file: SourceStore.Index) bool {
+    const dump = session.options.ownership_v3_dump orelse return false;
+    const target = dump.target;
+    const p = session.store.path(file);
+    if (std.mem.eql(u8, p, target)) return true;
+    if (std.mem.eql(u8, target, ".")) return !session.store.isEmbedded(file) and !std.mem.startsWith(u8, p, "/") and !std.mem.startsWith(u8, p, "../");
+    return p.len > target.len and std.mem.startsWith(u8, p, target) and p[target.len] == '/';
+}
+
 fn freePackFrontend(session: *Session) void {
     for (session.pack_frontend) |slot| if (slot) |bytes| session.gpa.free(bytes);
     session.gpa.free(session.pack_frontend);
@@ -2268,8 +2283,9 @@ fn checkSerial(session: *Session) RunError!void {
     session.compare_keys = &.{};
     // Under `--ownership=v3` the keys in use are the transitive ones
     // (`Check.Cutoff.transitive`), which `compare_keys` holds. A run with no
-    // cache reads and stores under no key, and makes none of them.
-    const transitive = session.options.ownership_v3 and session.options.cache != null;
+    // cache directory makes them too: the checked core is looked up under
+    // them (`ownership-v3-kernel.md` §7.1, *The checked core*).
+    const transitive = session.options.ownership_v3;
     if (session.options.cutoff_compare or transitive) {
         session.compare_keys = try gpa.alloc(Key.Key, n);
         @memset(session.compare_keys, Key.none);
@@ -2280,7 +2296,10 @@ fn checkSerial(session: *Session) RunError!void {
     @memset(embedded, false);
     const packable = try gpa.alloc(bool, n);
     defer gpa.free(packable);
-    for (packable, 0..) |*slot, i| slot.* = session.packCovers(session.graph.moduleFile(@fromBackingInt(@intCast(i))));
+    for (packable, 0..) |*slot, i| {
+        const file = session.graph.moduleFile(@fromBackingInt(@intCast(i)));
+        slot.* = session.packCovers(file) and !session.walksForDump(file);
+    }
 
     var cutoff: Check.Cutoff = .{
         .keys = &session.keys,
@@ -2438,6 +2457,9 @@ fn packEntries(session: *Session, writer: *CorePack.Writer, cached: []const ?Cac
         if (session.graph.modulePackage(m) == .app) continue;
         if (i < cached.len and cached[i] != null) continue;
         if (!session.keys.isCacheable(m) or !clean[i]) continue;
+        // Under `--ownership=v3`, as in `storeEntries`: a module with no
+        // block has no row, and `core_pack_main.zig` refuses the pack.
+        if (session.options.ownership_v3 and session.ownershipBlock(m).len == 0) continue;
         const entry = try session.entryBytes(gpa, m);
         defer gpa.free(entry);
         try writer.add(gpa, .entry, session.keys.of(m), entry);

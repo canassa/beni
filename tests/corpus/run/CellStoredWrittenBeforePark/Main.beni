@@ -9,6 +9,7 @@
 -- frame's cell has no other holder. Each is accepted and written in place,
 -- and prints what the copying program prints.
 import Bag exposing (Bag)
+import Clock
 import Dict exposing (Dict)
 import Duration
 import Io
@@ -207,15 +208,23 @@ helperDirect ⊤ =
     ints (Ref.get r)
 
 
+-- The cases run on a virtual clock: each sleep, and the timer of a
+-- `Task.timeout`, ends in the order of its wake time, so what a case
+-- prints is the program's order and never the host's timers.
 main : Program
 main = Io.run λ⊤ →
-    Node.printLines
-        [ spawnYield ⊤
-        , helperSleep ⊤
-        , raceSpan ⊤
-        , parPermit ⊤
-        , timeoutMethod ⊤
-        , spawnInScope ⊤
-        , cancelAtPark ⊤
-        , helperDirect ⊤
-        ]
+    clock = Clock.virtual 0
+    cases = Task.spawn λ⊤ →
+        Clock.run clock λ⊤ →
+            Node.printLines
+                [ spawnYield ⊤
+                , helperSleep ⊤
+                , raceSpan ⊤
+                , parPermit ⊤
+                , timeoutMethod ⊤
+                , spawnInScope ⊤
+                , cancelAtPark ⊤
+                , helperDirect ⊤
+                ]
+    _ = Clock.adjust clock (Duration.millis 600000)
+    Task.join cases
