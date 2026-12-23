@@ -811,7 +811,11 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         const kept_writer = !app and session.graph.modulePackage(m) != .core and std.mem.eql(u8, l.op, "value") and rl.cause == .call and !isAliasBody(bir, rl.inst);
         // A record's line stops only where record demands are enforced: a
         // run that does not enforce them copies every record it writes.
-        const stops = rl.evidence or (if (rl.record) records and (app or kept_writer) else true);
+        // A top-level alias of a writer in core or a platform is no write:
+        // each reader reads it as the writer it names, and judges each run
+        // there (above).
+        const alias = !app and std.mem.eql(u8, l.op, "value") and rl.cause == .call and isAliasBody(bir, rl.inst);
+        const stops = rl.evidence or (if (rl.record) records and (app or kept_writer) else !alias);
         if (!stops) continue;
         // A write of a record's field slot is a record's refusal (kernel §11).
         // A function that writes, as a value, where no rule follows it:
