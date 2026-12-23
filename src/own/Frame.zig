@@ -445,6 +445,10 @@ const FnDraft = struct {
     /// What it answers is handed to a function that writes it, or the
     /// frame writes it (`Fn.ans_own`, `asksOwnAnswer`).
     ans_own: bool = false,
+    /// The entries of its answer that `ans_own` asks, one for each entry of
+    /// `layouts[arity]` (`Fn.ans_own_at`, `askOwn`). Empty: every entry,
+    /// where `ans_own`.
+    ans_own_at: []bool = &.{},
     /// It is called as a method of the parameter's record (`Fn.receiver`).
     receiver: bool = false,
     arity: u32,
@@ -6897,7 +6901,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
             // *A write of what a function parameter answers*). The tests
             // below judge the frame's other holders of it.
             .answer => if (in.op != .supply) {
-                if (!f.asksOwnAnswer(a)) d.refused = .call;
+                if (!try f.asksOwnAnswer(a)) d.refused = .call;
             },
             .param, .local, .fresh => {},
         }
@@ -10953,6 +10957,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
         const fnc = try m.arena.create(CMod.Fn);
         fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
         fnc.ans_own = dr.ans_own;
+        fnc.ans_own_at = try m.arena.dupe(bool, dr.ans_own_at);
         fnc.receiver = dr.receiver;
         fnc.hands = try f.publishHands(dr);
         if (dr.held != none) {
@@ -17460,7 +17465,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const j = paramOfLoc(c, @intCast(i)).?;
         const use: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .fnc = hf, .j = j, .held = @intCast(i), .args = args, .site = &site };
         var seen: Seen = .{};
-        try f.fnsAnswerOwn(try f.heldVal(args[j], c.layouts[j], @intCast(i - c.off[j])), &use, &seen);
+        try f.fnsAnswerOwn(try f.heldVal(args[j], c.layouts[j], @intCast(i - c.off[j])), &use, hf.ans_own_at, &seen);
     };
     // A function held below an argument that the callee calls as a method
     // of it: where one can be a host's, the argument escapes (`Fn.receiver`).
@@ -20584,9 +20589,12 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
     if (f.rewritesOf(&use) and f.keepsOwn(lc, code.own_params)) try f.refuse(&use, .supply, "the function keeps a value that the callee changes later");
     // The holder hands back what it answers where a function writes it
     // (`Fn.ans_own`; kernel §6 rule 2, *A function held in a value*).
+    // Only the entries it asks (`Fn.ans_own_at`; kernel §6 rule 8, *A
+    // write of what a function parameter answers*, amended 2026-12-23).
     if (use.fnc.ans_own) {
         var seen: Seen = .{};
-        for (0..f.m.loc.layoutEntries(use.fnc.layouts[use.fnc.arity]).len) |ae| try f.answerOwn(&use, @intCast(ae), &.{}, false, &seen);
+        const n_ans = f.m.loc.layoutEntries(use.fnc.layouts[use.fnc.arity]).len;
+        for (0..n_ans) |ae| if (askedAt(use.fnc.ans_own_at, n_ans, ae)) try f.answerOwn(&use, @intCast(ae), &.{}, false, &seen);
     }
     if (use.fnc.called) {
         try f.captureEscapes(code, inst);
@@ -22078,7 +22086,7 @@ fn flowCaptures(f: *Frame, code: Code, use: *const Use, flowed: bool) Error!void
             var inner = try f.innerUse(code, @intCast(j), hf, use);
             inner.held = @intCast(i);
             var seen: Seen = .{};
-            try f.fnsAnswerOwn(try f.heldVal(try f.capVal(code, k), lc.layouts[j], @intCast(i - lc.off[j])), &inner, &seen);
+            try f.fnsAnswerOwn(try f.heldVal(try f.capVal(code, k), lc.layouts[j], @intCast(i - lc.off[j])), &inner, hf.ans_own_at, &seen);
         };
         // One it calls as a method of the capture (`Fn.receiver`).
         if (receiverAt(lc, j)) for (lc.off[j]..lc.off[j + 1]) |i| if (lc.heldAt(i)) |hf| if (hf.receiver) {
@@ -22304,7 +22312,7 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         if (!forkedAt(&use)) f.drafts.items[di].not_forks = true;
         f.drafts.items[di].lost = true;
         if (use.kind != .top) try f.escapeSupplies(&use);
-        if (use.kind != .top and use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
+        if (use.kind != .top and use.fnc.ans_own and !unknown) try f.askOwnFrom(di, use.fnc.layouts[use.fnc.arity], use.fnc.ans_own_at);
         // A holder that loses it and writes a cell after it handed it
         // there: the caller asks of the function what such a holder asks
         // (`rewritesLost`; kernel §6 rule 2, *A holder that loses it*).
@@ -22321,7 +22329,7 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         return;
     }
     if (use.fnc.called) f.drafts.items[di].called = true;
-    if (use.fnc.ans_own and !unknown) f.drafts.items[di].ans_own = true;
+    if (use.fnc.ans_own and !unknown) try f.askOwnFrom(di, use.fnc.layouts[use.fnc.arity], use.fnc.ans_own_at);
     if (f.rewritesOf(&use)) f.drafts.items[di].rewrites = true;
     return f.draftSupply(di, &use);
 }
@@ -23120,7 +23128,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
                     // The frame's own function, or one held in a value: its
                     // caller judges it (kernel §6 rule 2, *A function held
                     // in a value*); any other is refused.
-                    try f.fnsAnswerOwn(capv, &inner, seen);
+                    try f.fnsAnswerOwn(capv, &inner, &.{}, seen);
                     continue;
                 };
                 inner.code = cc;
@@ -23175,7 +23183,7 @@ fn handedAnswersOwn(f: *Frame, level: *const Use, code: Code, k: u32, lf: *const
         const own_fn = level.c.fns[s.a] != null and atRoot(f, level.c.layouts[s.a], s.e);
         const v = if (own_fn) level.args[s.a] else try f.heldVal(level.args[s.a], level.c.layouts[s.a], s.e);
         var inner = try f.innerUse(code, k, lf, level);
-        try f.fnsAnswerOwn(v, &inner, seen);
+        try f.fnsAnswerOwn(v, &inner, &.{}, seen);
     };
     if (!any) try f.refuse(level, .supply, not_own);
 }
@@ -23274,38 +23282,33 @@ fn atRoot(f: *Frame, layout: u32, e: u32) bool {
     return f.m.loc.layoutEntries(layout)[e].loc == 0;
 }
 
-/// Each function that `v` can be, at `use`, answers its own at every entry
-/// of its answer (kernel §6 rule 2, *A function held in a value*): a known
-/// one by its contract (`answerOwn`); the frame's own function parameter,
-/// or the functions held below a parameter or a capture, by its caller,
-/// which `Fn.ans_own` asks; anything else is refused.
-fn fnsAnswerOwn(f: *Frame, v: Val, use: *const Use, seen: *Seen) Error!void {
+/// Each function that `v` can be, at `use`, answers its own at each entry
+/// of its answer that `at` names, one for each entry of the answer of
+/// `use.fnc` (empty: every entry; `Fn.ans_own_at`; kernel §6 rule 2, *A
+/// function held in a value*): a known one by its contract (`answerOwn`);
+/// the frame's own function parameter, or the functions held below a
+/// parameter or a capture, by its caller, which `Fn.ans_own` asks; anything
+/// else is refused.
+fn fnsAnswerOwn(f: *Frame, v: Val, use: *const Use, at: []const bool, seen: *Seen) Error!void {
     const not_own = "the function answers a value that it does not own, and the callee hands it back";
     if (f.tick()) return;
     if (v == v_none) return;
     const n = f.nodes.items[v];
     if (n.tag == .join) {
-        for (0..n.b) |ki| try f.fnsAnswerOwn(f.lists.items[n.a + 2 * ki], use, seen);
+        for (0..n.b) |ki| try f.fnsAnswerOwn(f.lists.items[n.a + 2 * ki], use, at, seen);
         return;
     }
     if (try f.codeOf(v)) |cc| {
         if (cc.own_params != use.fnc.arity) return f.refuse(use, .supply, not_own);
         var u = use.*;
         u.code = cc;
-        for (0..f.m.loc.layoutEntries(use.fnc.layouts[use.fnc.arity]).len) |ae| try f.answerOwn(&u, @intCast(ae), &.{}, false, seen);
+        const n_ans = f.m.loc.layoutEntries(use.fnc.layouts[use.fnc.arity]).len;
+        for (0..n_ans) |ae| if (askedAt(at, n_ans, ae)) try f.answerOwn(&u, @intCast(ae), &.{}, false, seen);
         return;
     }
     const root = f.ownFnRoot(v);
-    if (f.isFnRoot(root)) {
-        f.drafts.items[try f.draftOf(root, null)].ans_own = true;
-        f.ctx_floor = 0;
-        return;
-    }
-    if (try f.heldOf(v)) |h| {
-        f.drafts.items[try f.heldDraftOf(h)].ans_own = true;
-        f.ctx_floor = 0;
-        return;
-    }
+    if (f.isFnRoot(root)) return f.askOwnFrom(try f.draftOf(root, null), use.fnc.layouts[use.fnc.arity], at);
+    if (try f.heldOf(v)) |h| return f.askOwnFrom(try f.heldDraftOf(h), use.fnc.layouts[use.fnc.arity], at);
     try f.refuse(use, .supply, not_own);
 }
 
@@ -23316,14 +23319,69 @@ fn fnsAnswerOwn(f: *Frame, v: Val, use: *const Use, seen: *Seen) Error!void {
 /// (`Fn.ans_own`), so the write is the frame's to make where the tests of
 /// kernel §5 that read its own holders pass. False where the answer's draft
 /// is none of those (the pessimistic side).
-fn asksOwnAnswer(f: *Frame, a: Atom) bool {
+fn asksOwnAnswer(f: *Frame, a: Atom) Error!bool {
     const r = f.roots.items[a.root];
     if (r.kind != .answer or r.index >= f.drafts.items.len) return false;
     const dr = &f.drafts.items[r.index];
     if (dr.held == none and !f.isFnRoot(dr.root)) return false;
-    dr.ans_own = true;
-    f.ctx_floor = 0;
+    try f.askOwn(r.index, a.e);
     return true;
+}
+
+/// The draft `di` asks its caller that what its function answers be the
+/// function's own at entry `e` of the answer (the entry the frame writes),
+/// at each entry above it, which holds the written cell, and, where `e` is
+/// wide (every cell below it is written), at each entry below it; `none`:
+/// at every entry (`Fn.ans_own_at`; kernel §6 rule 8, *A write of what a
+/// function parameter answers*, amended 2026-12-23). Before, every entry of
+/// the answer was asked (#2821).
+fn askOwn(f: *Frame, di: u32, e: u32) Error!void {
+    f.ctx_floor = 0;
+    const dr = &f.drafts.items[di];
+    if (dr.ans_own and dr.ans_own_at.len == 0) return;
+    const es = f.m.loc.layoutEntries(dr.layouts[dr.arity]);
+    if (e >= es.len) {
+        dr.ans_own = true;
+        dr.ans_own_at = &.{};
+        return;
+    }
+    if (!dr.ans_own) {
+        dr.ans_own_at = try f.m.arena.alloc(bool, es.len);
+        @memset(dr.ans_own_at, false);
+        dr.ans_own = true;
+    }
+    _ = f.charge(Loc.scanUnits(es.len));
+    const wide = es[e].kind.wide();
+    for (es, dr.ans_own_at) |d, *x| {
+        if (f.m.loc.isPrefix(d.loc, es[e].loc) or (wide and f.m.loc.isPrefix(es[e].loc, d.loc))) x.* = true;
+    }
+}
+
+/// The draft `di` asks of its function's answer what a use asks of an
+/// answer of layout `layout`: the entries `at` names (empty: every entry).
+/// At another layout than the draft's, every entry (the pessimistic side).
+fn askOwnFrom(f: *Frame, di: u32, layout: u32, at: []const bool) Error!void {
+    f.ctx_floor = 0;
+    const dr = &f.drafts.items[di];
+    if (dr.ans_own and dr.ans_own_at.len == 0) return;
+    const n = f.m.loc.layoutEntries(dr.layouts[dr.arity]).len;
+    if (layout != dr.layouts[dr.arity] or at.len != n) {
+        dr.ans_own = true;
+        dr.ans_own_at = &.{};
+        return;
+    }
+    if (!dr.ans_own) {
+        dr.ans_own_at = try f.m.arena.alloc(bool, n);
+        @memset(dr.ans_own_at, false);
+        dr.ans_own = true;
+    }
+    for (dr.ans_own_at, at) |*x, y| x.* = x.* or y;
+}
+
+/// Whether entry `ae` of an answer of `n` entries is one that `at` names
+/// (`Fn.ans_own_at`; empty, or of another length: every entry).
+fn askedAt(at: []const bool, n: usize, ae: usize) bool {
+    return at.len != n or at[ae];
 }
 
 /// Whether two locations of one layout can hold one cell (kernel §11): a

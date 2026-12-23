@@ -87,8 +87,8 @@ pub const magic = "OWN3BLK\x00";
 /// source has `parked`. 10: a contract's `whole` (kernel §6 rule 2, *A
 /// function that comes back out of its holder*). 11: arms that match no
 /// parameter (`Contract.arm_param` is `arm_any`; kernel §6 rule 7, *A
-/// callee's answers*).
-pub const version: u32 = 11;
+/// callee's answers*). 12: `Fn.ans_own_at`.
+pub const version: u32 = 12;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -747,6 +747,7 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         const gn = offsets(p, g.arity, g.layouts, g.off) orelse return false;
         if (g.supply.len != gn or g.free.len != gn) return false;
         if (g.ans_escapes_at.len != 0 and g.ans_escapes_at.len != (entriesOf(p, g.layouts[g.arity]) orelse return false)) return false;
+        if (g.ans_own_at.len != 0 and g.ans_own_at.len != (entriesOf(p, g.layouts[g.arity]) orelse return false)) return false;
         if (g.hands.len != 0 and g.hands.len != g.arity) return false;
     };
     for (c.res) |srcs| if (!srcsValid(p, c, srcs)) return false;
