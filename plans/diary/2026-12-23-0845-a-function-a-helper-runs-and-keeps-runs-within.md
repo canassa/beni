@@ -52,12 +52,16 @@ item 12 (d), *In the frame*, is amended. A block is version 12.
   closure's captures under a `top` use, and a `top` use stops every chain of
   holders. That use now says whether the holder runs the closure within the
   call (`Use.ran_within`, `Use.run_within`).
+- The second reviewer found one more: `apply2 (λq → callSpawn q) masker`.
+  The lambda only hands `q` on, so it is not `called`, and `defaultParams`
+  counted the value a callee hands it only for a `called` parameter. It now
+  also counts one with `within`.
 
 **Evidence**
 
-- `runs-within-kept.mjs`, 180 programs, `--mode=both`: on the base, 70 live
-  twins accepted; with the fix, 80 REFUSED live, and 10 SAME live (the
-  `spawnOnly` control, which is safe), 90 SAME dead, no fault.
+- `runs-within-kept.mjs`, 252 programs, `--mode=both`: on the base, 98 live
+  twins accepted; with the fix, 112 REFUSED live, and 14 SAME live (the
+  `spawnOnly` control, which is safe), 126 SAME dead, no fault.
 - The dumps over the 3 504 roots: only the new live twins change verdict.
   Some summaries gain a function's `runs-on` or `after-call`, or a contract's
   `runs-on`. These are precision costs, and no verdict changes. In
