@@ -92,7 +92,8 @@ platform: bool = false,
 /// enforces no ownership demand, the oracle an enforcing build is compared
 /// against (`backend.md` §4, *Every platform edits in place*, amended
 /// 2026-12-23; `browser-reference.md` §2). `build.zig` refuses it on a
-/// platform outside `tests/`, and `platform.zig` on one read from disk.
+/// platform outside `tests/`, and `platform.zig` on one read from a
+/// directory not under a `tests/platforms/`.
 copyingOracle: bool = false,
 name: ?[]const u8 = null,
 program: ?[]const u8 = null,

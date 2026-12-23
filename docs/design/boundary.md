@@ -1223,8 +1223,9 @@ for it, and it goes with the two platforms.
 
 *Amended a third time 2026-12-23:* `"copyingOracle": true` is the one manifest key that exempts a chain:
 a test platform that is a copying oracle (`browser-reference`, `browser-reference.md` §2) enforces nothing
-and copies every write. The compiler accepts it only on a platform `build.zig` embeds from `tests/`
-(`backend.md` §4, the second amendment of that date).
+and copies every write. The compiler accepts it only on a test platform: one `build.zig` embeds from
+`tests/`, or one read from a `tests/platforms/` directory (`backend.md` §4, the second amendment of that
+date).
 
 **The entry file's named exports are part of that shape, and it is `"exports"`** (*added
 2026-10-20*, §9.12 (c)). A platform whose host finds code by the entry module's export names — a

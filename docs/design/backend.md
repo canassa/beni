@@ -1269,7 +1269,7 @@ today only `browser-reference`, the oracle `browser-inline` is compared against 
 that edited in place would no longer be independent of the build it judges. It is a category of its own,
 not part of the `dom` exemption, and it does not go with #966. No shipped platform can take it:
 `build.zig` refuses the key on a platform outside `tests/`, and `platform.zig` refuses it on a platform
-read from disk (`copying_oracle_on_disk`), where no check can say where the package came from. The
+read from a directory whose real path has no `tests/platforms/` (`copying_oracle_outside_tests`). The
 predicate is the same `platform.Chain.copiesLists`.
 
 **No writer call is unjudged.** Once the public writers write in place, a call of one that the checker

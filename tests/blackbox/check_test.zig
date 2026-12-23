@@ -1559,11 +1559,11 @@ test "ownership enforced: a function value that writes only record fields stops 
     }
 }
 
-test "ownership enforced: a platform read from disk may not say it is a copying oracle" {
+test "ownership enforced: a platform outside tests/platforms/ may not say it is a copying oracle" {
     // `"copyingOracle"` exempts a chain from ownership (`backend.md` §4,
-    // amended 2026-12-23): only a test platform `build.zig` embeds from
-    // `tests/` may say it. On disk no check can tell where a package came
-    // from, so the key is refused there, and nothing is checked.
+    // amended 2026-12-23): only a test platform may say it, one `build.zig`
+    // embeds from `tests/` or one read from a `tests/platforms/` directory.
+    // Anywhere else the key is refused, and nothing is checked.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("plat/beni.json",
@@ -1581,7 +1581,7 @@ test "ownership enforced: a platform read from disk may not say it is a copying 
     );
     const r = try w.runWith(&.{ "check", "--platform=plat", "Main.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 2), r.exit_code);
-    try testing.expectEqualStrings("beni: platform 'plat' says \"copyingOracle\" in its beni.json, which only a test platform built into the compiler may say; every other platform's build enforces ownership\n", r.stderr);
+    try testing.expectEqualStrings("beni: platform 'plat' says \"copyingOracle\" in its beni.json, which only a test platform under tests/platforms/ may say; every other platform's build enforces ownership\n", r.stderr);
 }
 
 test "ownership enforced: a record update is enforced where records are written in place" {
