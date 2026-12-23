@@ -9,13 +9,16 @@
 //   (`Pair`), a record's field (`Rec`) or a list's item (`Deep`), with a list between two levels. The
 //   row's argument (the list `[ e ]` for `taken` and `elementof`, the tree `e` for the others) comes
 //   `via` a literal at the call (`lit`, every chain), a local (`local`), the answer of a function
-//   parameter that the program hands `λx → …` (`answer`) or a helper's parameter (`param`); the last
-//   three at one and two levels. The answer is stored into `b` by `List.set` or `List.push`: `b` would
+//   parameter that the program hands `λx → …` (`answer`), a helper's parameter (`param`) or a local that
+//   a closure run once captured (`capture`); the last four at one and two levels. The answer is stored into `b` by `List.set` or `List.push`: `b` would
 //   hold itself. `live` stores the answer that holds `b`; `dead` the same answer over another list `xs`,
 //   which is safe.
 // - `held.<row>.<via>.<shape>.<twin>`: the row's answer holds a list `x` at one level (the item itself, a
 //   tuple's item, a record's field, a list's item); a push writes the list there, and `x` is read after
 //   (`live`) or not (`dead`). The argument comes as in `holds`.
+// - `again.<row>.<shape>.<twin>`: a closure takes the row's answer out of a list it captured and pushes
+//   onto the list it holds; `live` runs the closure twice, so in place the second run sees the first
+//   push, and `dead` once.
 import fs from 'fs';
 import path from 'path';
 
@@ -72,6 +75,10 @@ const vias = {
   param: (w, row, ex, hold, t, d) => ({
     helper: `\n\nh : ${row.ty(t)}, List Tree → List Tree\nh v b = ${w(row.call('v', d))}\n`,
     body: `h (${row.arg(ex(hold))}) b`,
+  }),
+  capture: (w, row, ex, hold, t, d) => ({
+    helper: `\n\nrun : (⊤ → List Tree) → List Tree\nrun f = f ⊤\n`,
+    body: `\n    v = ${row.arg(ex(hold))}\n    run λ⊤ → ${w(row.call('v', d))}`,
   }),
 };
 // A level: a `Tree` made of a `List Tree`.
@@ -175,6 +182,9 @@ for (const [rn, row] of Object.entries(rows)) for (const vn of Object.keys(vias)
   else if (vn === 'answer') {
     top = `h : (List Int → ${row.ty(sh.ty)}), List Int → Int\nh f x =\n${body(row.call('(f x)', sh.d))}\n\n\n`;
     go = `    h (λz → ${arg('z')}) x`;
+  } else if (vn === 'capture') {
+    top = 'run : (⊤ → Int) → Int\nrun f = f ⊤\n\n\n';
+    go = `    v = ${arg('x')}\n    run λ⊤ →\n${body(row.call('v', sh.d)).replace(/^/gm, '    ')}`;
   } else {
     top = `h : ${row.ty(sh.ty)}, List Int → Int\nh v x =\n${body(row.call('v', sh.d))}\n\n\n`;
     go = `    h (${arg('x')}) x`;
@@ -194,6 +204,36 @@ ${go}
 
 main : Program
 main = Node.print (String.fromInt (go [ 1, 2 ]))
+`);
+}
+
+// `again.<row>.<shape>.<twin>`: a closure takes the element out of the list `b` it captured and
+// pushes onto it; `live` runs it twice, so in place its second run sees the first push; `dead` once.
+for (const [rn, row] of Object.entries(rows)) for (const [sn, sh] of Object.entries(shapes)) for (const twin of ['live', 'dead']) {
+  const runs = twin === 'live' ? '"${String.fromInt (f ⊤)} ${String.fromInt (f ⊤)}"' : 'String.fromInt (f ⊤)';
+  add(`again.${rn}.${sn}.${twin}`, `import Node exposing (Program)
+import P
+
+
+firstOf : List a, a → a
+firstOf l d = Maybe.withDefault (List.head l) d
+
+
+runs : (⊤ → Int) → String
+runs f = ${runs}
+
+
+go : List Int → String
+go x =
+    b = ${row.arg(sh.mk('x'))}
+    runs λ⊤ →
+        t : ${sh.ty}
+        t = ${row.call('b', sh.d)}
+        List.length (List.push ${sh.get('t').replace(/\n/g, '\n    ')} 5)
+
+
+main : Program
+main = Node.print (go [ 1, 2 ])
 `);
 }
 
