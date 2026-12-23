@@ -2,14 +2,15 @@
 -- call and also starts it (`callSpawn`, and `callTwice` through it), or
 -- answers it (`callAnswer`), runs it in the caller's fiber as `plain` does.
 -- Handed `masker`, which parks the fiber masked, the call can park the
--- caller's fiber: the contracts of `parkVia`, `twiceVia` and `answerVia` say
--- `runs-on`, as `plainVia`'s does, and `frame`'s writer, started before the
--- call, is refused at its start, as in `plainFrame`. Before, the caller read
--- the function as not run within the call, since the helper also loses it
--- or keeps it: none of the three had `runs-on` and `frame`'s writer was
--- accepted (ownership-kernel.md §13 item 12, *A defect*, (d), *In the
--- frame*, amended 2026-12-23). `spawnOnly` only starts it, in a fiber of its
--- own: no `runs-on` for `spawnVia`.
+-- caller's fiber: the contracts of `parkVia`, `twiceVia`, `answerVia`,
+-- `closureVia` (a closure that runs it) and `wrapSVia` (a closure that runs
+-- a parameter) say `runs-on`, as `plainVia`'s does, and `frame`'s writer,
+-- started before the call, is refused at its start, as in `plainFrame`.
+-- Before, the caller read the function as not run within the call, since
+-- the helper also loses it or keeps it: none of them had `runs-on` and
+-- `frame`'s writer was accepted (ownership-kernel.md §13 item 12, *A
+-- defect*, (d), *In the frame*, amended 2026-12-23). `spawnOnly` only starts
+-- it, in a fiber of its own: no `runs-on` for `spawnVia`.
 import List
 import Ref
 import Task
@@ -52,6 +53,23 @@ parkVia ⊤ = callSpawn masker
 
 twiceVia : ⊤ → ⊤
 twiceVia ⊤ = callTwice masker
+
+
+-- The helper is handed a closure that runs `masker`.
+closureVia : ⊤ → ⊤
+closureVia ⊤ = callSpawn λ⊤ → masker ⊤
+
+
+-- A closure that runs its own function parameter: `wrapS` runs `g`
+-- within the call, and so its caller can be parked by `masker`.
+wrapS : (⊤ → ⊤) → ⊤
+wrapS g =
+    _ = Task.spawn g
+    callSpawn λ⊤ → g ⊤
+
+
+wrapSVia : ⊤ → ⊤
+wrapSVia ⊤ = wrapS masker
 
 
 answerVia : ⊤ → ⊤

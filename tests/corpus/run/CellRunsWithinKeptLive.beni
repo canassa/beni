@@ -7,8 +7,8 @@
 -- happens here; each writer is refused at its start. Before, the call was
 -- not one that can park the fiber, since the helper did not run the
 -- function within the call only, and every write was accepted
--- (ownership-kernel.md §13 item 12, *A defect*, (d), *In the frame*;
--- #3108).
+-- (ownership-kernel.md §13 item 12, *A defect*, (d), *In the frame*,
+-- amended 2026-12-23; #3108).
 
 import Duration
 import Io
@@ -178,7 +178,33 @@ twiceMask ⊤ =
     s
 
 
--- A function that makes such a call: its contract says the call can park the fiber.
+-- The helper is handed a closure that runs a function that masks.
+closureMask : ⊤ → String
+closureMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    callSpawn λ⊤ → masker ⊤
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- The same, answered.
+closureAnswer : ⊤ → String
+closureAnswer ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    _ = callAnswer λ⊤ → masker ⊤
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- A function that makes such a call: its contract says so.
 viaCaller : ⊤ → String
 viaCaller ⊤ =
     r = Ref.make [ 1, 2 ]
@@ -201,6 +227,8 @@ main = Io.run λ⊤ →
         , fiber answerMask
         , fiber recordMask
         , fiber twiceMask
+        , fiber closureMask
+        , fiber closureAnswer
         , fiber viaCaller
         ]
 

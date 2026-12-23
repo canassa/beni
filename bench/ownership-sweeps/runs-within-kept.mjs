@@ -17,7 +17,8 @@
 // - frame: `writer` (a fiber the frame started writes the cell while the frame is parked in the call; the
 //   frame reads the cell after it joins the writer), `wrap` (the frame calls a function that makes the call: the contract
 //   of that function says it can park the fiber), `own` (the frame hands the helper its own function
-//   parameter, which its caller fills with the parker);
+//   parameter, which its caller fills with the parker), `closure` and `ownClosure` (the two, the frame
+//   hands the helper a closure that runs the parker or its own parameter);
 // - twin: `live` where the write is in place, `dead` where it writes a copy.
 //
 // On `node` a throw in a fiber ends the process, and no write here throws, so a live twin the checker
@@ -57,6 +58,8 @@ const FRAMES = {
   writer: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: (h) => [...WRITER, h.call('parker'), ...READ], run: 'frame ⊤' },
   wrap: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: () => [...WRITER, 'wrapped ⊤', ...READ], run: 'frame ⊤' },
   own: { sig: 'frame : (⊤ → ⊤) → String', head: 'frame g =', body: (h) => [...WRITER, h.call('g'), ...READ], run: 'frame parker' },
+  closure: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: (h) => [...WRITER, h.call('(λ⊤ → parker ⊤)'), ...READ], run: 'frame ⊤' },
+  ownClosure: { sig: 'frame : (⊤ → ⊤) → String', head: 'frame g =', body: (h) => [...WRITER, h.call('(λ⊤ → g ⊤)'), ...READ], run: 'frame parker' },
 };
 
 function gen(hname, fname, frame, live) {

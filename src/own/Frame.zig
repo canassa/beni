@@ -574,6 +574,13 @@ const Use = struct {
     /// model), and every other judgment of a function the walk does not
     /// follow is made (#2695).
     entry: bool = false,
+    /// A `top` use that stands for a holder that loses or keeps the code
+    /// and can also run it within the call at `site` (`Fn.within`): what
+    /// the code captured, and the functions it is handed, can run within
+    /// that call too (`ranWithin`, `runWithin`; #3108).
+    ran_within: bool = false,
+    /// And one that runs it within that call, as `runWithin` asks.
+    run_within: bool = false,
     site: *const Site,
     depth: u32 = 0,
     /// The function in the location, once `flow` knows which it is: a known
@@ -20580,7 +20587,7 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
             try f.escape(v, inst);
         }
         // Lost by code a defect can run, it is run there too (#2609).
-        const top: Use = .{ .kind = .top, .id = f.useId(), .key = use.key, .site = use.site, .depth = use.depth, .code = code, .defect_above = defectAt(&use), .runs_on_above = runsOnAt(&use), .started_above = forkedAt(&use) or startsAt(&use) };
+        const top: Use = .{ .kind = .top, .id = f.useId(), .key = use.key, .site = use.site, .depth = use.depth, .code = code, .defect_above = defectAt(&use), .runs_on_above = runsOnAt(&use), .started_above = forkedAt(&use) or startsAt(&use), .ran_within = ranWithin(&use) != null, .run_within = runWithin(&use) };
         try f.defaultParams(code, &top);
         // No capture is followed here: what the code stores in one and
         // answers is read as escaped (`storedInParam`; kernel §13 item 9,
@@ -21051,7 +21058,7 @@ fn runsWithin(use: *const Use) ?*const Use {
 fn ranWithin(use: *const Use) ?*const Use {
     var u = use;
     while (true) {
-        if (u.kind == .top) return null;
+        if (u.kind == .top) return if (u.ran_within) u else null;
         if ((lostAt(u) or keepsFn(u)) and !u.fnc.within) return null;
         if (u.kind == .call) return u;
         u = u.up orelse return null;
@@ -21071,7 +21078,7 @@ fn ranWithin(use: *const Use) ?*const Use {
 fn runWithin(use: *const Use) bool {
     var u = use;
     while (true) {
-        if (u.kind == .top) return false;
+        if (u.kind == .top) return u.run_within;
         if (!u.fnc.within and !(u.fnc.called and !lostAt(u) and !keepsFn(u))) return false;
         if (u.kind == .call) return true;
         u = u.up orelse return false;

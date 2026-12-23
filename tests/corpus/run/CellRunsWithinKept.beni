@@ -174,7 +174,33 @@ twiceMask ⊤ =
     s
 
 
--- A function that makes such a call: its contract says the call can park the fiber.
+-- The helper is handed a closure that runs a function that masks.
+closureMask : ⊤ → String
+closureMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push (List.copy l) 5
+    callSpawn λ⊤ → masker ⊤
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- The same, answered.
+closureAnswer : ⊤ → String
+closureAnswer ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push (List.copy l) 5
+    _ = callAnswer λ⊤ → masker ⊤
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- A function that makes such a call: its contract says so.
 viaCaller : ⊤ → String
 viaCaller ⊤ =
     r = Ref.make [ 1, 2 ]
@@ -197,6 +223,8 @@ main = Io.run λ⊤ →
         , fiber answerMask
         , fiber recordMask
         , fiber twiceMask
+        , fiber closureMask
+        , fiber closureAnswer
         , fiber viaCaller
         ]
 

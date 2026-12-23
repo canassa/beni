@@ -6784,7 +6784,10 @@ contents of a cell are locations, and that a call can change what a location of 
         function with `runs_on`, `hosts` or `hosts_forked` there counts at the call
         (`flowCode`), and so do code the walk does not know (`flowUnknown`, `defaultParams`) and
         the frame's own function parameter (`flowDraft`: `noteRunsOnWithin`, the window's
-        `runs_on` and `after_call`). `runsWithin` keeps every other reading: what a holder
+        `runs_on` and `after_call`). A closure such a holder loses or keeps runs within the call
+        too, and so do what it captured and the functions it is handed: the `top` use under which
+        `flowCode` flows them says so (`Use.ran_within`, `Use.run_within`), as in `callSpawn λ⊤ →
+        masker ⊤`. `runsWithin` keeps every other reading: what a holder
         starts, keeps out of sight or registers as a writer, and the order of its runs (§13 item
         11). `flow` memoises the new fact of the use above (`FlowKey.up_ran`), and a block is
         version 12 (§7.1). No program on a shipped platform reached the hole: a writer the call
