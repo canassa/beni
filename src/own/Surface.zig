@@ -34,7 +34,8 @@
 //! whose data too, `digest` hashed. A read of another instruction panics, as
 //! does a view of a module outside the walk's `Guard.reach`, and a read of a
 //! declaration or a constructor outside `Reach`; a declaration read through a
-//! view has the fields that `digest` does not hash poisoned.
+//! view has the fields that `digest` does not hash poisoned, and so has the
+//! name of a type variable that is a parameter of its declaration.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -68,12 +69,17 @@ pub const Cover = struct {
     /// constructors.
     decls: std.DynamicBitSetUnmanaged = .{},
     ctors: std.DynamicBitSetUnmanaged = .{},
+    /// The instructions of `whole` whose `lhs` `digest` did not hash: a
+    /// type variable that is a parameter of its declaration, hashed by its
+    /// place and not by its name.
+    no_lhs: std.DynamicBitSetUnmanaged = .{},
 
     pub fn deinit(c: *Cover, gpa: Allocator) void {
         c.tags.deinit(gpa);
         c.whole.deinit(gpa);
         c.decls.deinit(gpa);
         c.ctors.deinit(gpa);
+        c.no_lhs.deinit(gpa);
         c.* = .{};
     }
 
@@ -191,9 +197,14 @@ pub const View = struct {
         return v.bir.instTag(i);
     }
 
+    /// Instruction `i`'s data. Of another module, in a safe build, with an
+    /// `lhs` that `digest` did not hash poisoned.
     pub fn instData(v: View, i: Inst.Index) Inst.Data {
-        if (v.cover) |c| if (!c.hasWhole(i.int())) v.fail("data", i.int());
-        return v.bir.instData(i);
+        var d = v.bir.instData(i);
+        const c = v.cover orelse return d;
+        if (!c.hasWhole(i.int())) v.fail("data", i.int());
+        if (c.no_lhs.isSet(i.int())) d.lhs = poison;
+        return d;
     }
 
     pub fn operands(v: View, gpa: Allocator, i: Inst.Index, out: *std.ArrayList(Inst.Index)) Allocator.Error!void {
@@ -358,7 +369,9 @@ const Writer = struct {
             // annotation by its name.
             .type_var => {
                 w.markWhole(root);
-                if (Bir.TypeVarInfo.unpack(d.rhs).param == Bir.TypeVarInfo.param_none) try w.symbol(@fromBackingInt(d.lhs));
+                if (Bir.TypeVarInfo.unpack(d.rhs).param == Bir.TypeVarInfo.param_none)
+                    try w.symbol(@fromBackingInt(d.lhs))
+                else if (w.cover) |c| c.no_lhs.set(root.int());
                 try w.int(d.rhs);
             },
             .type_top, .schema_type_top, .schema_member_top, .schema_ctor_top => {
@@ -625,6 +638,7 @@ pub fn digest(gpa: Allocator, bir: *const Bir, provenance: *const Interface.Prov
     if (cover) |c| {
         c.tags = try .initEmpty(gpa, bir.insts.len);
         c.whole = try .initEmpty(gpa, bir.insts.len);
+        c.no_lhs = try .initEmpty(gpa, bir.insts.len);
         c.decls = try reach.decls.clone(gpa);
         c.ctors = try reach.ctors.clone(gpa);
     }
