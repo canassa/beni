@@ -4,7 +4,7 @@
 `Fn.ans_own`, and the caller that knows the function judged every entry of its answer. The draft now
 carries `ans_own_at`: the written entry, each entry above it, and each below a wide one; the caller
 asks only those (`askOwn`, `askOwnFrom`, `askedAt` in `src/own/Frame.zig`; `Contract.Fn.ans_own_at`,
-joined like `ans_escapes_at`; block version 12). Kernel §6 rule 8, *The entries the write reaches*.
+joined like `ans_escapes_at`; block version 13). Kernel §6 rule 8, *The entries the write reaches*.
 `run/ParamAnswerWrittenEntry` (a push onto `items` and a write of `n`, each beside a `tags` the caller
 still reads: accepted, SAME under the sanitiser) and its live twin (refused). Generator
 `bench/ownership-sweeps/answer-entries.mjs`, 360 programs.

@@ -1,0 +1,117 @@
+-- ownership (#3108): a helper that runs its function parameter within the
+-- call and also starts it (`callSpawn`, and `callTwice` through it), or
+-- answers it (`callAnswer`), runs it in the caller's fiber as `plain` does.
+-- Handed `masker`, which parks the fiber masked, the call can park the
+-- caller's fiber: the contracts of `parkVia`, `twiceVia`, `answerVia`,
+-- `closureVia` (a closure that runs it), `wrapSVia` (a closure that runs
+-- a parameter), and `handVia` and `foldVia` (a function that only hands it to
+-- `callSpawn`) say `runs-on`, as `plainVia`'s does, and `frame`'s writer,
+-- started before the call, is refused at its start, as in `plainFrame`.
+-- Before, the caller read the function as not run within the call, since
+-- the helper also loses it or keeps it: none of them had `runs-on` and
+-- `frame`'s writer was accepted (ownership-kernel.md §13 item 12, *A
+-- defect*, (d), *In the frame*, amended 2026-12-23). `spawnOnly` only starts
+-- it, in a fiber of its own: no `runs-on` for `spawnVia`.
+import List
+import Ref
+import Task
+
+
+callSpawn : (⊤ → ⊤) → ⊤
+callSpawn g =
+    g ⊤
+    _ = Task.spawn g
+    ⊤
+
+
+callTwice : (⊤ → ⊤) → ⊤
+callTwice g = callSpawn g
+
+
+callAnswer : (⊤ → ⊤) → (⊤ → ⊤)
+callAnswer g =
+    g ⊤
+    g
+
+
+plain : (⊤ → ⊤) → ⊤
+plain g = g ⊤
+
+
+spawnOnly : (⊤ → ⊤) → ⊤
+spawnOnly g =
+    _ = Task.spawn λ⊤ → g ⊤
+    ⊤
+
+
+masker : ⊤ → ⊤
+masker ⊤ = Task.uninterruptible λ⊤ → Task.yieldNow ⊤
+
+
+parkVia : ⊤ → ⊤
+parkVia ⊤ = callSpawn masker
+
+
+twiceVia : ⊤ → ⊤
+twiceVia ⊤ = callTwice masker
+
+
+-- The helper is handed a closure that runs `masker`.
+closureVia : ⊤ → ⊤
+closureVia ⊤ = callSpawn λ⊤ → masker ⊤
+
+
+-- A closure that runs its own function parameter: `wrapS` runs `g`
+-- within the call, and so its caller can be parked by `masker`.
+wrapS : (⊤ → ⊤) → ⊤
+wrapS g =
+    _ = Task.spawn g
+    callSpawn λ⊤ → g ⊤
+
+
+wrapSVia : ⊤ → ⊤
+wrapSVia ⊤ = wrapS masker
+
+
+apply2 : (a → b), a → b
+apply2 f x = f x
+
+
+-- `masker` reaches a function that only hands it to `callSpawn`, as what
+-- `apply2` or `List.foldl` hands it.
+handVia : ⊤ → ⊤
+handVia ⊤ = apply2 (λq → callSpawn q) masker
+
+
+foldVia : ⊤ → ⊤
+foldVia ⊤ = List.foldl [ masker ] ⊤ λq _ → callSpawn q
+
+
+answerVia : ⊤ → ⊤
+answerVia ⊤ =
+    _ = callAnswer masker
+    ⊤
+
+
+plainVia : ⊤ → ⊤
+plainVia ⊤ = plain masker
+
+
+spawnVia : ⊤ → ⊤
+spawnVia ⊤ = spawnOnly masker
+
+
+frame : ⊤ → Int
+frame ⊤ =
+    r = Ref.make [ 1, 2 ]
+    _ = Task.spawn λ⊤ → Ref.update r λl → List.push l 5
+    callSpawn masker
+    List.length (Ref.get r)
+
+
+plainFrame : ⊤ → Int
+plainFrame ⊤ =
+    r = Ref.make [ 1, 2 ]
+    _ = Task.spawn λ⊤ → Ref.update r λl → List.push l 5
+    plain masker
+    List.length (Ref.get r)
