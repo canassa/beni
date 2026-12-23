@@ -15,16 +15,18 @@
 //! (b) its declarations with no position (`digest`, read through `View`);
 //! (c) its provenance (`digest`): which declaration each value, constructor,
 //!     type, schema and vocabulary row of its interface is;
-//! (d) its schema plan, where it has a definition (`Applied.schemaRoot`,
-//!     `js/SchemaGraph.zig`): the term is then its cutoff key, which holds each
-//!     input of the check that made the plan (`Enforce.walkDigest`);
+//! (d) its schema plan, where it has a definition or a codec
+//!     (`Applied.schemaRoot`, `js/SchemaGraph.zig`): the term is then its key
+//!     in use, which holds each input of the check that made the plan
+//!     (`Enforce.walkDigest`). `SchemaGraph` reads no module without one;
+//!     it has no guard;
 //! (e) the same of each module that `X` has an edge to, at any depth (the walk
 //!     digest of each edge of `X`);
 //! (f) the implicit core modules, with no edge (`walk_core`, `Key.finishWalked`).
 //!
-//! The names of a line (`Message.Names`) read declaration names, which (b)
-//! holds; a module with a line is never stored (kernel §7.1 rule 4) all the
-//! same. Restoring a block checks counts of another module's BIR
+//! A walk reads the names of declarations (`Message.Names.declName`), which
+//! (b) holds. The text and the position of a line read more, and a module
+//! with a line is never stored (kernel §7.1 rule 4). Restoring a block checks counts of another module's BIR
 //! (`Enforce.fitsBir`): that can only turn a hit into a miss.
 //!
 //! **The guard.** In a safe build each `View` of another module than the one

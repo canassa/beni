@@ -3248,8 +3248,10 @@ it is the same as a new walk makes.** Four rules keep that true.
    prelude's modules and `Task`, which a build always holds and which a check or a walk reads with no
    edge). An edge is an import, a used prelude row, a minted type (`Schema` among them) or the markup
    vocabulary (`Graph.dropUnreached`). So an importer is walked again only when something that its walk
-   reads of another module changed: a comment, a body that leaves each contract as it was, or a private
-   value that no contract names checks no importer again.
+   reads of another module changed: a comment, or a body that leaves each contract and each
+   declaration's facts below as they were, checks no importer again. A declaration added or removed,
+   private or not, moves the module's contracts (there is one for each declaration) and checks each
+   importer again.
 
    **What a walk reads of another module, the closed list.** Of a module `X` that is not the module
    walked (`own/Surface.zig` holds the list and each reader's name):
@@ -3263,13 +3265,17 @@ it is the same as a new walk makes.** Four rules keep that true.
      body or a text import; per constructor its name, its `failure` bit and the type of each argument.
      A type is a tree: per node its tag and its data, a name as its text and a module as its package
      and its name. Each reader of a declaration of another module reads these: the constructor and
-     alias readers of `Check.Mod` (`ctorArgVar`, `termVar`, `aliasIsSender`, `entryShape`, `ctorInfo`,
+     alias readers of `Check.Mod` (`ctorArgType`, `termVar`, `aliasIsSender`, `entryShape`, `ctorInfo`,
      `recordAliasStep`, `keyedType`), its callee readers (`isWorded`, `isFunction`, `calleeKind`,
      `Frame.beniBody`, `Frame.jsCode`), `Family`, `Source.Adapter` and `Applied`, and the alias chains of
      `Prepass.aliasStep` and `Enforce.coreValueOf`.
-   - *(c) its provenance*: which declaration each value, constructor and type of its interface is.
-   - *(d) its schema plan*, where it has a definition (`Applied.schemaRoot`): the plan is made by the
-     module's check, so this term is the module's cutoff key, which holds every input of that check.
+   - *(c) its provenance* (`Mod.provenanceOf`): which declaration each value, constructor, type,
+     schema and vocabulary row of its interface is.
+   - *(d) its schema plan* (`Applied.schemaRoot`, and `js/SchemaGraph.zig` through
+     `Mod.decodingRun` and `schemaCallFresh`), where it has a definition or a codec: the plan is made by the module's check,
+     so this term is the module's key in use, which holds every input of that check.
+   - *the names of its declarations* (`Message.Names.declName`, which a walk reads to know what it
+     calls, `Task.scope` or `Schema.list`): (b) holds them.
    - *(e) the same of each module that `X` has an edge to, at any depth.* A walk follows an alias chain
      through a module that it does not import, reads the constructors of a type that an import's
      interface names, and reads the contract of a function that an import's contract answers. The
@@ -3279,12 +3285,11 @@ it is the same as a new walk makes.** Four rules keep that true.
 
    A module that was not walked has no contracts, and its term (a) says so. A module whose
    contracts cannot be written (`Block.max_bytes`, a name that the session cannot write) gives its key
-   in use as its term (a): that key holds every input of its walk. Three reads are not on the list,
-   because none can make a stored verdict wrong: what restoring a block checks of another module
-   (`Enforce.fitsBir`, `madeFits`: counts, which can only turn a hit into a miss); the text of a line
-   (`Message`, `Enforce.NameCtx`: a module with a line is never stored, rule 4); and the bound of
-   `Prepass.aliasTarget` (a count of each module's declarations: a chain that reaches it is a cycle of
-   values, which is a type error, and a module with an error is not walked).
+   in use as its term (a): that key holds every input of its walk. Two reads are not on the list,
+   because neither can make a stored verdict wrong: what restoring a block checks of another module
+   (`Enforce.fitsBir`, `madeFits`: counts, which can only turn a hit into a miss); and the text and
+   the position of a line (`Message`, `Enforce.NameCtx`: a module with a line is never stored,
+   rule 4).
 
    **Why an equal key is an equal walk.** A walk of `m` is a function of its own terms (its sources,
    the run's options and the ownership term, rule 2), of its type check, which its cutoff key fixes
@@ -3296,12 +3301,16 @@ it is the same as a new walk makes.** Four rules keep that true.
    after a restore, which are the same (the rule above), so a hit and a miss give an importer one key.
 
    **The guard** (safe builds; `Surface.Birs`, `Mod.publishedOf`). A walk reads the BIR of another
-   module only through a `Surface.View`, and its contracts only through `publishedOf`. In a safe build
+   module only through a `Surface.View`, and its contracts, its provenance, its plan and the names of
+   its declarations only through `publishedOf`, `provenanceOf`, `Birs.note` and a guarded
+   `declName`. In a safe build
    a view of another module panics on an instruction that the module's digest did not hash; the
    fields of a declaration that the digest does not hold (its tokens and comments, and its ranges of
-   instructions, locals, references, spreads and parameter patterns) read as poison; and both panic
-   on a module that is not the module walked, an edge of it at some depth, or an implicit core
-   module or an edge of one. A new read of another module is then a change of `Surface.zig` and of this
+   instructions, locals, references, spreads and parameter patterns, and a constructor's token) read
+   as poison; and each reader panics on a module that is not the module walked, an edge of it at some
+   depth, or an implicit core module or an edge of one, and on a module whose digest is not yet made.
+   `js/SchemaGraph.zig` reads plans and declarations with no guard: it reads only modules that have a
+   definition or a codec, whose term (d) is their key. A new read of another module is then a change of `Surface.zig` and of this
    list, or a panic in each test that reaches it.
 
    *Before (2026-11-27 to 2026-12-23, #2549): the key was the transitive one: an import gave its
