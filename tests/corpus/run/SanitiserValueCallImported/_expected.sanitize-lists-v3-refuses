@@ -1,0 +1,19 @@
+# A value of another module with no parameters, called (ownership-v2.md §2.11.1, #2132), under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+97:10 list_still_used value
+101:9 list_still_used value
+32:9 list_still_used List.push
+40:9 list_still_used List.push
+48:9 list_still_used List.push
+56:9 list_still_used List.push
+64:9 list_still_used List.push
+72:9 list_still_used List.push
+80:9 list_still_used List.push
+88:9 list_still_used List.push
+96:9 list_still_used List.push
+105:9 list_still_used List.push
+113:9 list_still_used List.push
+121:9 list_still_used List.push
+129:9 list_still_used List.push
+136:9 list_still_used call
+143:9 list_still_used value
+143:9 list_still_used value

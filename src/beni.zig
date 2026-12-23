@@ -184,43 +184,6 @@ pub const own = struct {
     pub const Message = @import("own/Message.zig");
     pub const summary_bytes = @import("own/summary_bytes.zig");
 };
-/// The ownership checker v2 (`docs/design/ownership-v2.md` §5), behind the
-/// hidden `--ownership=v2` while v1 is frozen.
-pub const own2 = struct {
-    pub const Ids = @import("own2/Ids.zig");
-    pub const Place = @import("own2/Place.zig");
-    pub const SupplyKey = @import("own2/SupplyKey.zig");
-    pub const PlaceIdentity = @import("own2/PlaceIdentity.zig");
-    pub const Facts = @import("own2/Facts.zig");
-    pub const Slots = @import("own2/Slots.zig");
-    pub const Trees = @import("own2/Trees.zig");
-    pub const Contract = @import("own2/Contract.zig");
-    pub const Prepass = @import("own2/Prepass.zig");
-    pub const Rows = @import("own2/Rows.zig");
-    pub const Regions = @import("own2/Regions.zig");
-    pub const KeySets = @import("own2/KeySets.zig");
-    pub const Leaves = @import("own2/Leaves.zig");
-    pub const Value = @import("own2/Value.zig");
-    pub const Liveness = @import("own2/Liveness.zig");
-    pub const Pairs = @import("own2/Pairs.zig");
-    pub const Relation = @import("own2/Relation.zig");
-    pub const Eval = @import("own2/Eval.zig");
-    pub const Resolve = @import("own2/Resolve.zig");
-    pub const Family = @import("own2/Family.zig");
-    pub const Groups = @import("own2/Groups.zig");
-    pub const Block = @import("own2/Block.zig");
-    pub const Message = @import("own2/Message.zig");
-    pub const Hoists = @import("own2/Hoists.zig");
-    pub const Report = @import("own2/Report.zig");
-    pub const Ownership = @import("own2/Ownership.zig");
-    pub const Enforce = @import("own2/Enforce.zig");
-    pub const Ancestry = @import("own2/Ancestry.zig");
-    pub const Conds = @import("own2/Conds.zig");
-    pub const Forest = @import("own2/Forest.zig");
-    pub const Steps = @import("own2/Steps.zig");
-    pub const Within = @import("own2/Within.zig");
-    pub const rules_test = @import("own2/rules_test.zig");
-};
 /// The step 0 prototype of research report 110 (`docs/design/research/111-ownership-step0-prototype.md`),
 /// behind the hidden `--ownership=v3`.
 pub const own3 = struct {
@@ -230,6 +193,11 @@ pub const own3 = struct {
     pub const Check = @import("own3/Check.zig");
     pub const Enforce = @import("own3/Enforce.zig");
     pub const Block = @import("own3/Block.zig");
+    pub const Ids = @import("own3/Ids.zig");
+    pub const Place = @import("own3/Place.zig");
+    pub const Facts = @import("own3/Facts.zig");
+    pub const Prepass = @import("own3/Prepass.zig");
+    pub const Hoists = @import("own3/Hoists.zig");
 };
 pub const dump = struct {
     pub const tokens = @import("dump/tokens.zig");
@@ -264,7 +232,6 @@ test {
     std.testing.refAllDecls(dump);
     std.testing.refAllDecls(writes);
     std.testing.refAllDecls(own);
-    std.testing.refAllDecls(own2);
     std.testing.refAllDecls(own3);
     std.testing.refAllDecls(fmt);
     std.testing.refAllDecls(js);

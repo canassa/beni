@@ -1,0 +1,22 @@
+# A label's answer handed to a label (ownership-v2.md §2.11.3, An answer handed on): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit; with an answer's holders and repeats asked nothing, the sanitised run traps on a stale read. (The checker v2's marker until 2026-12-22.)
+177:18 list_still_used value
+178:18 list_still_used value
+184:18 list_still_used value
+188:17 list_still_used value
+189:17 list_still_used value
+190:17 list_still_used value
+191:17 list_still_used value
+192:17 list_still_used value
+195:17 list_still_used value
+196:18 list_still_used value
+197:18 list_still_used value
+198:18 list_still_used value
+199:18 list_still_used value
+200:17 list_still_used value
+201:17 list_still_used value
+202:17 list_still_used value
+203:17 list_still_used value
+204:17 list_still_used value
+205:17 list_still_used value
+206:17 list_still_used value
+207:17 list_still_used value
