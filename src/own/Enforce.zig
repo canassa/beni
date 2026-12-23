@@ -571,8 +571,12 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
             try bytes.append(gpa, 1);
             try bytes.appendSlice(gpa, &h);
         } else {
+            // The module's key, and what the key no longer names that its
+            // contracts read: whether the run is `--library` (kernel §7.1
+            // rule 2, amended 2026-12-23; `libraryOf`).
             try bytes.append(gpa, 2);
             try bytes.appendSlice(gpa, &key);
+            try bytes.append(gpa, @intFromBool(libraryOf(session, m)));
         }
     } else try bytes.append(gpa, 0);
     try bytes.appendSlice(gpa, &surface);
@@ -625,7 +629,7 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
 }
 
 /// Bumped when the meaning of a byte of `walkDigest` changes.
-const walk_version: u32 = 2;
+const walk_version: u32 = 3;
 
 fn appendU32(gpa: Allocator, out: *std.ArrayList(u8), v: u32) Allocator.Error!void {
     var b: [4]u8 = undefined;
