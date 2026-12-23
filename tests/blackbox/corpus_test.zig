@@ -4879,7 +4879,31 @@ const Case = struct {
                 detail("{s}: a writes fixture must produce no diagnostics but the ownership checker's\n--- stderr ---\n{s}\n", .{ c.fixture.name, json.stderr });
                 return error.GoodFixtureHasDiagnostics;
             }
+            // `browser-inline` enforces (`backend.md` §4, amended
+            // 2026-12-23): a fixture whose program is refused says so, and
+            // with exactly the refusals, in a `.sanitize-lists-refuses`
+            // marker, as a `run/` fixture does. Its write sets are still
+            // dumped below: `dump` never enforces.
+            if (!c.goldenExists("sanitize-lists-refuses")) {
+                detail("{s}: the checker refuses it, and it has no .sanitize-lists-refuses that says so\n--- stderr ---\n{s}\n", .{ c.fixture.name, json.stderr });
+                return error.UnexpectedRefusal;
+            }
+            const diags = try std.json.parseFromSliceLeaky([]diagnostic.Diagnostic, c.arena, std.mem.trim(u8, json.stderr, " \r\n"), .{});
+            var got: std.ArrayList(u8) = .empty;
+            for (diags) |d| {
+                const writer = d.message[0 .. std.mem.indexOfAny(u8, d.message, " \n") orelse d.message.len];
+                try got.print(c.arena, "{d}:{d} {t} {s}\n", .{ d.span.start.line, d.span.start.col, d.code, writer });
+            }
+            const want = try c.expectedRefusals("sanitize-lists-refuses");
+            if (!std.mem.eql(u8, got.items, want)) {
+                detail("{s}: its check refuses, but not what sanitize-lists-refuses names\n--- expected ---\n{s}--- refused ---\n{s}", .{ c.fixture.name, want, got.items });
+                return error.SanitisedRefusalDiffers;
+            }
         } else {
+            if (c.goldenExists("sanitize-lists-refuses")) {
+                detail("{s}: its .sanitize-lists-refuses names refusals, and the checker accepts it\n", .{c.fixture.name});
+                return error.SanitisedRefusalAccepted;
+            }
             try expectExit(0, checked);
             if (!try c.warningsAccounted(checked.stderr)) {
                 detail("{s}: a writes fixture must produce no diagnostics but those of its .diag\n--- stderr ---\n{s}\n", .{ c.fixture.name, checked.stderr });

@@ -1875,25 +1875,27 @@ test "ownership: every pub core function that writes a parameter has a write-set
     try testing.expectEqual(@as(usize, 19), rowed);
 }
 
-test "explicit standalone ownership enforcement checks list sharing" {
+test "a chainless check enforces list sharing, with and without --records-in-place" {
+    // A check with no platform enforces (`backend.md` §4, amended
+    // 2026-12-23); `--records-in-place` adds record demands and changes
+    // nothing here, a program of lists alone.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const path = "tests/corpus/check/good/StandaloneOwnershipFlag.beni";
-    const ordinary = try w.runWith(&.{ "check", "--no-cache", path }, .{ .cwd = .inherit });
-    try testing.expectEqual(@as(u8, 0), ordinary.exit_code);
-    try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{}), ordinary.diagnostics);
-    const enforced = try w.runWith(&.{ "check", "--no-cache", "--records-in-place", path }, .{ .cwd = .inherit });
-    try testing.expectEqual(@as(u8, 1), enforced.exit_code);
-    try testing.expectEqualStrings("", enforced.stdout);
-    // The push on line 4 is refused: `values` is read again on line 5.
-    try testing.expectEqual(@as(usize, 1), enforced.diagnostics.len);
-    const d = enforced.diagnostics[0];
-    try testing.expectEqual(diagnostic.Code.list_still_used, d.code);
-    try testing.expectEqual(diagnostic.Severity.@"error", d.severity);
-    try testing.expectEqualStrings(path, d.span.file);
-    try testing.expectEqual(@as(u32, 4), d.span.start.line);
-    try testing.expectEqual(@as(u32, 15), d.span.start.col);
-    try testing.expect(std.mem.indexOf(u8, d.message, "read again at 5:") != null);
+    const path = "tests/corpus/check/bad/StandaloneOwnership.beni";
+    for ([_][]const []const u8{ &.{ "check", "--no-cache", path }, &.{ "check", "--no-cache", "--records-in-place", path } }) |argv| {
+        const enforced = try w.runWith(argv, .{ .cwd = .inherit });
+        try testing.expectEqual(@as(u8, 1), enforced.exit_code);
+        try testing.expectEqualStrings("", enforced.stdout);
+        // The push on line 4 is refused: `values` is read again on line 5.
+        try testing.expectEqual(@as(usize, 1), enforced.diagnostics.len);
+        const d = enforced.diagnostics[0];
+        try testing.expectEqual(diagnostic.Code.list_still_used, d.code);
+        try testing.expectEqual(diagnostic.Severity.@"error", d.severity);
+        try testing.expectEqualStrings(path, d.span.file);
+        try testing.expectEqual(@as(u32, 4), d.span.start.line);
+        try testing.expectEqual(@as(u32, 15), d.span.start.col);
+        try testing.expect(std.mem.indexOf(u8, d.message, "read again at 5:") != null);
+    }
 }
 
 const p_sync_list = "tests/corpus/ownership/p-sync.txt";
