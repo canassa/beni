@@ -108,8 +108,9 @@ fn schemaRoot(a: anytype, t: u32) ?Interface.TermIndex {
     const m = e.module.int();
     if (m >= a.in.types.plans.len) return null;
     if (a.schema_open.contains(t)) return null;
-    // A plan is read where its module has a definition: its walk digest has
-    // its key then (`ownership-kernel.md` §7.1 rule 1, (d)).
+    // What this reads of a plan, and `ofSchema` after it, is in the walk
+    // digest of its module (`Surface.planDigest`; `ownership-kernel.md`
+    // §7.1 rule 1, (d)).
     a.in.birs.note(m);
     const plan = &a.in.types.plans[m];
     const Ctx = struct {
