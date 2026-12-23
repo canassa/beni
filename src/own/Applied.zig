@@ -42,7 +42,7 @@ pub fn applied(a: anytype, t: anytype, args: []const u32) Ids.ChargeError!u32 {
     if (e.kind == .alias) {
         // A schema's record endpoint has no annotation: its body is a plan term.
         const body: AliasBody = if (!e.schema_endpoint) .{
-            .bir = a.in.birs[e.module.int()].decl(e.decl).annotation.unwrap() orelse return a.leaf(&a.var_id, .@"var"),
+            .bir = a.in.birs.at(e.module.int()).decl(e.decl).annotation.unwrap() orelse return a.leaf(&a.var_id, .@"var"),
         } else .{ .plan = schemaRoot(a, t.int()) orelse return a.nominal(t, args) };
         const env = try a.listOf(args);
         const key: [2]u32 = .{ t.int(), env };
@@ -108,6 +108,9 @@ fn schemaRoot(a: anytype, t: u32) ?Interface.TermIndex {
     const m = e.module.int();
     if (m >= a.in.types.plans.len) return null;
     if (a.schema_open.contains(t)) return null;
+    // A plan is read where its module has a definition: its walk digest has
+    // its key then (`ownership-kernel.md` §7.1 rule 1, (d)).
+    a.in.birs.note(m);
     const plan = &a.in.types.plans[m];
     const Ctx = struct {
         fn order(want: Bir.DeclIndex, def: SchemaPlan.Definition) std.math.Order {

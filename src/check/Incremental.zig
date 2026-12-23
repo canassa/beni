@@ -69,19 +69,29 @@ pub fn closeCoreSurface(d: *Driver, scratch: *Arena) Error!void {
     std.mem.sort(Digest.CoreEntry, entries.items, {}, coreEntryLessThan);
     cutoff.core_surface = try Digest.coreSurface(scratch.allocator(), entries.items);
 
+    // `walk_core` (`ownership-kernel.md` §7.1 rule 1, (f)): the walk digest
+    // of each implicit core module, which a walk reads with no edge.
+    if (cutoff.walks) {
+        entries.clearRetainingCapacity();
+        for (0..d.graph.count()) |i| {
+            const m: Graph.Index = @fromBackingInt(@intCast(i));
+            if (!d.graph.isImplicitCore(m)) continue;
+            try entries.append(scratch.allocator(), .{
+                .name = d.interner.slice(d.graph.moduleName(m)),
+                .iface_hash = Digest.none,
+                .digest = cutoff.walk[i],
+            });
+        }
+        std.mem.sort(Digest.CoreEntry, entries.items, {}, coreEntryLessThan);
+        cutoff.walk_core = try Digest.coreSurface(scratch.allocator(), entries.items);
+    }
+
     if (cutoff.compare.len == 0) return;
     var old: std.ArrayList(Key.CoreEntry) = .empty;
     defer old.deinit(scratch.allocator());
     for (0..d.graph.count()) |i| {
         const m: Graph.Index = @fromBackingInt(@intCast(i));
         if (d.graph.modulePackage(m) != .core) continue;
-        // The keys in use under the checker (`Cutoff.transitive`): over
-        // the implicit core modules only, as `core_surface` is
-        // (`ownership-kernel.md` §7.1 item 1). Every other core module
-        // that a check or a walk reads is an import of the module, directly
-        // or not, whose key is in the key that way; and the term is then
-        // the same in every build, which the checked core needs.
-        if (cutoff.transitive and !d.graph.isImplicitCore(m)) continue;
         try old.append(scratch.allocator(), .{
             .name = d.interner.slice(d.graph.moduleName(m)),
             .key = cutoff.compare[i],
@@ -116,20 +126,38 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
     // A CORE module's own core term is `none` by definition: core is not a
     // dependency of itself, exactly as `core_epoch` was not.
     const surface = if (d.graph.modulePackage(m) == .core) Digest.none else cutoff.core_surface;
-    cutoff.keys.set(m, try Key.finish(
-        scratch.allocator(),
-        cutoff.keys.ownTerms(m),
-        surface,
-        pairs.items,
-    ));
-    try d.compareKey(m, scratch);
-    // A run whose keys are the transitive recipe (`Check.Cutoff.transitive`):
-    // the key in use is the one `compareKey` made, over the keys of the
-    // imports, which are transitive in turn.
-    if (cutoff.transitive) {
-        std.debug.assert(m.int() < cutoff.compare.len);
-        cutoff.keys.set(m, cutoff.compare[m.int()]);
+    if (cutoff.walks) {
+        // A run that checks ownership (`ownership-kernel.md` §7.1 rule 1):
+        // the cutoff key, then the walk digest of each edge and `walk_core`.
+        var walks: std.ArrayList(Key.WalkImport) = .empty;
+        defer walks.deinit(scratch.allocator());
+        for (d.graph.dependencies(m)) |dep| {
+            if (dep == m) continue;
+            try walks.append(scratch.allocator(), .{
+                .package = d.graph.modulePackage(dep),
+                .name = d.interner.slice(d.graph.moduleName(dep)),
+                .walk = cutoff.walk[dep.int()],
+            });
+        }
+        Key.sortWalks(&walks);
+        const walk_core = if (d.graph.modulePackage(m) == .core) Digest.none else cutoff.walk_core;
+        cutoff.keys.set(m, try Key.finishWalked(
+            scratch.allocator(),
+            cutoff.keys.ownTerms(m),
+            surface,
+            pairs.items,
+            walk_core,
+            walks.items,
+        ));
+    } else {
+        cutoff.keys.set(m, try Key.finish(
+            scratch.allocator(),
+            cutoff.keys.ownTerms(m),
+            surface,
+            pairs.items,
+        ));
     }
+    try d.compareKey(m, scratch);
     if (!cutoff.keys.isCacheable(m)) return;
     if (m.int() >= d.options.cached.len) return;
     // The checked core first (`fast-compiler.md` §8, *The checked core,
@@ -166,10 +194,7 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
 /// the cutoff key the run is now driven by.
 ///
 /// It is itself inductive — over `compare`, not over the keys in use — so
-/// it reproduces the old recipe exactly, including its `core_epoch` term;
-/// under the checker (`Cutoff.transitive`) that term is over the
-/// implicit core modules only (`closeCoreSurface`), and the key is the one
-/// in use.
+/// it reproduces the old recipe exactly, including its `core_epoch` term.
 /// Nothing is ever stored under it: it exists for the one invariant, **old
 /// key equal ⇒ new key equal**, which needs both keys of one run.
 pub fn compareKey(d: *Driver, m: Graph.Index, scratch: *Arena) Error!void {
@@ -238,6 +263,13 @@ pub fn publish(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void
         .plans = d.plans,
         .interner = d.interner,
     }, m, imports.items);
+
+    // The walk digest (`ownership-kernel.md` §7.1 rule 1), from what the
+    // walk or the restore left: after `checkModule` or `restore`, which
+    // run before this.
+    if (cutoff.walks) if (d.options.ownership_context) |ctx| {
+        cutoff.walk[m.int()] = try @import("../own/Enforce.zig").walkDigest(ctx, d, m, cutoff.walk, cutoff.keys.of(m));
+    };
 }
 
 /// The covered-read self-check (`reads.zig`, `plans/m4-3.md` §9).
