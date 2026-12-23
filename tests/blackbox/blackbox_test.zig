@@ -5852,7 +5852,7 @@ test "an imported constructor is instantiated from the interface, argument types
     try testing.expect(std.mem.indexOf(u8, raw.stdout, "  param 1 kind=0 equatable=false name=b") != null);
 }
 
-test "interface v3's rows are in the record: record-alias field names, payload parameters and derived contexts" {
+test "interface version 3's rows are in the record: record-alias field names, payload parameters and derived contexts" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
