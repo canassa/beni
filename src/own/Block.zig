@@ -87,8 +87,9 @@ pub const magic = "OWN3BLK\x00";
 /// source has `parked`. 10: a contract's `whole` (kernel §6 rule 2, *A
 /// function that comes back out of its holder*). 11: arms that match no
 /// parameter (`Contract.arm_param` is `arm_any`; kernel §6 rule 7, *A
-/// callee's answers*).
-pub const version: u32 = 11;
+/// callee's answers*). 12: `Fn.within` (kernel §13 item 12, *A defect*,
+/// (d), *In the frame*; #3108).
+pub const version: u32 = 12;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -1125,7 +1126,18 @@ test "each damaged block is a miss: every cut, and every bit changed" {
     try testing.expectError(error.BadBlock, read(testing.allocator, longer, s.remap()));
 }
 
-test "the structure checks hold with no digest: a changed byte decodes to a block that a reader can index, or is a miss" {
+test "the structure checks hold with no digest: a changed byte decodes to a block that a reader can index, or is a miss (first half)" {
+    try changedBytes(0, 2);
+}
+
+test "the structure checks hold with no digest: a changed byte decodes to a block that a reader can index, or is a miss (second half)" {
+    try changedBytes(1, 2);
+}
+
+/// Each byte of part `part` of `parts` of the block, changed three ways
+/// (the tests above). The two halves are one sweep split in two, so each
+/// test stays within the budget of one test.
+fn changedBytes(part: usize, parts: usize) !void {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const m = try testModule(arena_state.allocator());
@@ -1136,7 +1148,10 @@ test "the structure checks hold with no digest: a changed byte decodes to a bloc
     // it do alone. No read outside the bytes and no leak (the test allocator).
     const copy = try testing.allocator.dupe(u8, bytes);
     defer testing.allocator.free(copy);
-    for (header_len..copy.len) |i| for ([_]u8{ 1, 0x80, 0xff }) |x| {
+    const span = copy.len - header_len;
+    const from = header_len + span * part / parts;
+    const to = header_len + span * (part + 1) / parts;
+    for (from..to) |i| for ([_]u8{ 1, 0x80, 0xff }) |x| {
         copy[i] = bytes[i] ^ x;
         defer copy[i] = bytes[i];
         const digest = iface_bytes.hash(copy[header_len..]);
