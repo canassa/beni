@@ -5765,7 +5765,7 @@ test "ownership v3: the faults of the sixth blind test are refused" {
 }
 
 // The siblings of the sixth blind test's faults that the audit of research
-// report 125 found. Each is accepted before and traps; each is refused now,
+// report 167 found. Each is accepted before and traps; each is refused now,
 // and its twin that writes a copy is accepted:
 //
 // - `HolderRewrite`: a known function runs `body`, and what it hands
@@ -6418,8 +6418,8 @@ test "ownership v3: the siblings of the sixth blind test are refused" {
     if (bad) return error.TestUnexpectedVerdict;
 }
 
-// Research report 126's fault and the siblings that the audit of research
-// report 127 found: walks that reach one function or one value by many
+// Research report 168's fault and the siblings that the audit of research
+// report 169 found: walks that reach one function or one value by many
 // paths. Each program is 24 levels deep; before the fix each check but one
 // did not end (it took 3 to the power of the depth). Each ends in well under
 // a second now (kernel §8):
@@ -6488,7 +6488,7 @@ test "ownership v3: walks that reach one function or value by many paths end" {
     if (bad) return error.TestUnexpectedVerdict;
 }
 
-// Research report 128's fault and slow checks, and the siblings that
+// Research report 170's fault and slow checks, and the siblings that
 // research report 129 found. Each check ends in well under a second
 // (kernel §8, one step budget for each declaration):
 //

@@ -21,8 +21,17 @@
 --! Lookup, membership, size and replacing a value take expected O(1).
 --! Iteration takes O(n). The storage is an array of entries in order and a
 --! `Map` from each key to its entry (`backend.md` §4, *Ordered
---! dictionaries*). A write that the ownership checker cannot show safe
---! copies the storage: `Dict.copy` keeps an old version.
+--! dictionaries*).
+--!
+--! **A write copies the storage today, in every build.** `insert`,
+--! `remove`, `update`, `swap` and `insertAt` take O(n) (`sortBy`
+--! O(n log n)), so a fold of `insert`s takes O(n²): 40 000 `insert`s in
+--! a fold take about 55 s in node, where the tree that `Dict` was before
+--! took 95 ms. To build a whole dictionary, use `fromList`,
+--! `map`, `filter`, `partition`, `union`, `intersect` or `diff`: each one
+--! builds its answer in one pass, O(n). Where a platform judges ownership
+--! (`browser-inline`), a write that the ownership checker cannot show safe
+--! is a compile error, and `Dict.copy` keeps an old version.
 
 import List
 

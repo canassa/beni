@@ -1,4 +1,4 @@
--- The live twin of fault 1 of research report 126 (it reads `xs` after
+-- The live twin of fault 1 of research report 168 (it reads `xs` after
 -- the write, so it must be refused): a compile that does not end. Each level
 -- makes three closures, and each captures the three of the level below.
 -- The checker follows every path through what a closure captured

@@ -1,9 +1,11 @@
-# 128 — The ownership kernel v3, an eighth blind test (reader G)
+# 170 — The ownership kernel v3, an eighth blind test (reader G)
+
+*Numbered 128 until 2026-12-22, when it was renumbered 170: master's research report 128 has that number.*
 
 *Research report, 2026-11-13. A blind test of `src/own3/` at commit `fc61cc8a12` (pull request #2451),
 against `ownership-v3-kernel.md` as it stands there. I read the kernel, the code and the platform rule
 (`boundary.md` §9.4.8), and wrote programs to break the checker. I did not read the earlier blind
-reports (110 to 127), their generators or their fault folders. Nothing under `src/` was changed.*
+reports (110 to 124 and 167 to 169), their generators or their fault folders. Nothing under `src/` was changed.*
 
 ---
 

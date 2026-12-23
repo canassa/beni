@@ -1,4 +1,4 @@
-// blind7f.mjs <outdir> [filter]: research report 126, a seventh blind test (reader F).
+// blind7f.mjs <outdir> [filter]: research report 168, a seventh blind test (reader F).
 //
 // Families (a program's name is `<family>.<case>.<twin>`, twin `live` or `dead`):
 //
@@ -19,7 +19,7 @@
 //   row-typed helper, a triple, a triple written through a generic helper; holders that keep a model list
 //   (another field, a command that sleeps, a `Ref`, a message, a subscription, `init`).
 // - `blowup`: a DAG of closures, each capturing three of the level below (`BLIND7F_LEVELS`, default 12):
-//   the fault of report 126 §3, a compile whose time triples with each level.
+//   the fault of report 168 §3, a compile whose time triples with each level.
 //
 // See bench/ownership-sweeps/README.md.
 import fs from 'fs';

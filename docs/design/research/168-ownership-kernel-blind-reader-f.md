@@ -1,8 +1,10 @@
-# 126 — The ownership kernel, blind reader F
+# 168 — The ownership kernel, blind reader F
+
+*Numbered 126 until 2026-12-22, when it was renumbered 168: master's research report 126 has that number.*
 
 *Research report, 2026-11-13. A blind soundness test of the v3 prototype (`src/own3/`,
 `--ownership=v3`) at commit `6332798eeb` (branch `ownership-v2-design-review`, PR #2451), against
-`ownership-v3-kernel.md` as revised that day. The reader did not read research reports 110 to 125,
+`ownership-v3-kernel.md` as revised that day. The reader did not read research reports 110 to 124 and 167,
 the other blind generators or their fault folders, the v3 black-box tests, the corpus fixtures with a
 `.sanitize-lists-v3` file, or the diary from 2026-11-12 on. Nothing under `src/` was changed. This
 report is not normative.*

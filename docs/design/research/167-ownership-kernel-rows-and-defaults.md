@@ -1,4 +1,6 @@
-# 125 — Ownership v3: rows at the entry, and what the default may ask
+# 167 — Ownership v3: rows at the entry, and what the default may ask
+
+*Numbered 125 until 2026-12-22, when it was renumbered 167: master's research report 125 has that number.*
 
 *Research report, 2026-11-13. It answers report 124, the sixth blind test of `src/own3/`
 (`--ownership=v3`, pull request #2451). It is not normative: `docs/design/ownership-v3-kernel.md` is, and
