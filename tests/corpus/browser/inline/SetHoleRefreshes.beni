@@ -1,8 +1,8 @@
--- A hole over a model `Set` refreshes after each of `Set`'s five writers:
--- each has a write-set row, its `Dict` row through the wrapper
--- (write-sets.md, amended 2026-12-23), so the write set names the set's
--- field. Where a write is in place the new set is the old object, and only
--- the write set can say that the hole is stale (CLAUDE.md rule 8).
+-- A hole over a model `Set` refreshes after each of `Set`'s five writers,
+-- whose rows are their `Dict` rows through the wrapper (write-sets.md,
+-- amended 2026-12-23). The page passed before the rows too: a `Fresh` set
+-- was a `value` write of the field. It guards the rows for when `Set`
+-- writes go in place (CLAUDE.md rule 8); `writes/SetEdits` pins each tag.
 import Html exposing (Html)
 import Set exposing (Set)
 import Tea
