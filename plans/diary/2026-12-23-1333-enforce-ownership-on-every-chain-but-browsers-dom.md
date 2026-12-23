@@ -72,3 +72,12 @@
   verdict follows the decision, and its time budget does not change.
 - Some `bench/corpus` programs export functions that write their parameters under `--library`.
   The design refuses those, and the benchmark programs stay as they are.
+
+**The `bench/corpus` exports (17:55)**
+
+- The manager's decision: the `--library` refusals in `bench/corpus` are right, because the host
+  may keep what it passes. Each of the eight sites now copies once at the boundary, with a
+  comment, and no export is removed. `DictExtra`'s folds use a private `insertWithOwn` on the
+  dictionary they own, so they still copy nothing. `FormValidation.all` copies a validator's
+  errors before `++` adds to them, and `NotesApp.editSelected` copies the notes before
+  `editNote` writes them. The size baseline moves; it is measured after slices 2 and 3.
