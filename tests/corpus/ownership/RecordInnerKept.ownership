@@ -1,10 +1,8 @@
 module RecordInnerKept
-  23:10 update i: accepted param
-  28:9 update <record>.inner: accepted fresh (RecordInnerKept.split writes it)
-  28:15 value BoxO: rejected supply: RecordInnerKept.split changes what it hands this function (π2) after the call, itself or through another function, and the function's result may keep it (approx) [copy]
-  summary split: π1 R, π2 R, π2.inner RW{x}; res .0 cb1r{excl cb1}, .1 π2.inner◦, condition(fresh1)r{sep π2.inner cb1}; π1 calls ≤1, supply 1 π2 borrowedr{excl π2}
-  summary use: res .1 fresh501◦, condition(fresh1)
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 3: accepted 2, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 3: accepted 2, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
+  23:10 update i: rejected later-use: it is read again at 24:5 (<tuple>)
+  28:9 call RecordInnerKept.split <record>.inner.x=: accepted fresh
+  summary split: π1  π1 fn called rewrites (1.inner= held π2@0) (1.y= π2@1) (1.inner.x= π2@2) π2.inner=  π2.y=  π2.inner.x= W; res [.0#BoxO.0.inner= answer1@0] [.0#BoxO.0.y= answer1@1] [.0#BoxO.0.inner.x= answer1@2] [.1.x= π2@2]
+  summary use:; res [.0#BoxO.0.inner= fresh0] [.0#BoxO.0.y= fresh1] [.0#BoxO.0.inner.x= fresh2] [.1.x= fresh2]
+  demands 2: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 2: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause later-use 1

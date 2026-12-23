@@ -103,10 +103,10 @@ pub fn main(init: std.process.Init) u8 {
     defer gpa.free(made);
 
     // Core alone, then each platform's chain over the rows made so far:
-    // first as the checker v1 judges them, then as the checker v3 does
-    // (`ownership-v3-kernel.md` §7.1, *The checked core*), as `check` and
-    // `build` run it.
-    for ([_]Checker{ .v1, .v3 }) |checker| for (0..table.len + 1) |run| {
+    // first as a run that checks no ownership, then as `check` and `build`
+    // run the ownership checker (`ownership-v3-kernel.md` §7.1, *The checked
+    // core*).
+    for ([_]Checker{ .none, .v3 }) |checker| for (0..table.len + 1) |run| {
         var chain_failure: ?platform.Failure = null;
         const chain: ?platform.Chain = if (run == 0) null else platform.resolveChainIn(arena, io, table[run - 1].name, table, &chain_failure) catch |err| switch (err) {
             error.OutOfMemory => return fail(stderr, "out of memory", .{}),
@@ -131,8 +131,10 @@ pub fn main(init: std.process.Init) u8 {
 
 /// Which checker judges a run's modules.
 const Checker = enum {
-    /// The ownership checker v1, as `beni check` runs it.
-    v1,
+    /// None: a run that does not enforce ownership, whose keys carry no
+    /// ownership term. Every build of a chain that copies lists reads these
+    /// rows, emitted text included.
+    none,
     /// The checker v3, as `beni check` and `beni build` run it: enforcing
     /// where the chain says `"lists": "in-place"` (`Session.enforce_ownership`),
     /// which is a term of v3's key. A `dump` never enforces, and
@@ -157,7 +159,7 @@ fn check(
     what: []const u8,
     checker: Checker,
 ) error{ OutOfMemory, Reported }![]u8 {
-    const v3 = checker != .v1;
+    const v3 = checker != .none;
     const cpus: u32 = @intCast(@min(std.Thread.getCpuCount() catch 1, 64));
     // `beni check`'s options, every one that is a term of a key
     // (`cache/Key.zig`'s option string), and `--platform`'s: a pack made with
@@ -175,10 +177,8 @@ fn check(
         .pack_build_id = build_id,
         // Every build installs these records: they carry the crossing bits.
         .crossing_always = true,
-        // The checker v1 reads the solved types after the run.
-        .keep_type_stores = !v3,
-        .ownership_v3 = v3,
-        // `check`'s and `build`'s option (`Session.Options.ownership`).
+        // `check`'s and `build`'s option (`Session.Options.ownership`):
+        // the checker runs where the run enforces (`Session.init`).
         .ownership = v3,
     });
     defer session.deinit();
@@ -200,11 +200,12 @@ fn check(
         return error.Reported;
     }
     try addEdges(gpa, &session, writer, made);
-    // A v3 run's keys are its own (`ownership-v3-kernel.md` §7.1, item 2):
-    // it adds the entries, which hold v3's blocks, and the edge lists,
-    // which are the same bytes as a v1 run's under another key. No
-    // emitted text is: the text that a build under v3 lowers reads v3's
-    // channel.
+    // An enforcing run's keys are its own (`ownership-v3-kernel.md` §7.1,
+    // item 2): it adds the entries, which hold the checker's blocks, and
+    // the edge lists, which are the same bytes as the other run's under
+    // another key. No emitted text is: the text that an enforcing build
+    // lowers reads the checker's channel (#3101). On a chain that does not
+    // enforce, this run's keys are the first run's, and it adds nothing.
     if (!v3) try addEmit(gpa, stderr, &session, writer, made, chain, what);
 
     // Every core and platform file and module of the run, or no pack.

@@ -3,13 +3,13 @@ module HostedEntryDuplicateSettle
   19:9 update state: accepted param
   21:9 update state: accepted param
   21:26 List.push state.rows: accepted param
-  26:5 entry HostedEntryDuplicateSettle.settle model.rows: rejected disjoint: another path of the model may hold it after some message: update's arms are joined, so the entry cannot tell them apart (§20.4) (approx)
-  26:5 update entry HostedEntryDuplicateSettle.settle model: accepted entry
-  26:5 update entry HostedEntryDuplicateSettle.update model: accepted entry
-  summary update: π3 W{linked}, π3.held RA, π3.linked R, π3.rows RA; res .held π3.held, .rows π3.rows, π3◦
-  summary settle: π2 W{held, rows}, π2.held RA, π2.linked R, π2.rows RAW[storage], π2.rows[*] A; res .held condition(fresh2) ~condition(fresh3) π2.held π2.rows, .rows condition(fresh1) π2.rows, .rows[*] ~condition(fresh4) ~π2.rows[*], π2◦
-  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-  records 5: accepted 5, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-records 5: accepted 5, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-cause disjoint 1
+  26:5 entry HostedEntryDuplicateSettle.update model.linked=: accepted entry
+  26:5 entry HostedEntryDuplicateSettle.settle model.held=: accepted entry
+  26:5 entry HostedEntryDuplicateSettle.settle model.rows=: accepted entry
+  26:5 entry HostedEntryDuplicateSettle.settle model.rows: rejected unknown: the runtime does not hand this as the function's own
+  summary update: π3.held=  π3.linked= W π3.rows=  π3.held  π3.rows ; res [.held= π3@0] [.linked= π3@1] [.rows= π3@2] [.held π3@3] [.rows π3@4]
+  summary settle: π2.held= W π2.linked=  π2.rows= W π2.held  π2.rows W; res [.held= π2@0] [.linked= π2@1] [.rows= π2@2] [.held π2@3 π2@4] [.rows π2@4]
+  summary main:; res [ outside]
+  demands 8: accepted 7 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 3; assumed 0), pending 0, rejected 1
+total 8: accepted 7 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 3; assumed 0), pending 0, rejected 1
+cause unknown 1

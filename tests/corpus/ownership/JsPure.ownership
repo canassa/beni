@@ -1,8 +1,8 @@
 module JsPure
   11:12 construction xs: accepted param
-  19:12 construction ys: rejected alias: xs holds it and is read at 20:5
-  summary shown: π1 RW
-  summary logged: unused
+  19:12 construction ys: rejected later-use: it is read again at 20:5 (<call List.length>)
+  summary shown: π1 W; res
+  summary logged:; res
   demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-cause alias 1
+cause later-use 1

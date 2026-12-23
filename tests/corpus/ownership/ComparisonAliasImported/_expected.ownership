@@ -1,14 +1,16 @@
 module Helpers
-  summary always: unused
+  summary always:; res
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 module Inner
   9:39 List.push a: accepted param
-  13:6 value Inner.sameLength: pending: it is returned
-  summary sameLength: π1#T.0 RW[storage], π2#T.0 R
-  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
+  13:6 value Inner.sameLength: rejected call: a function that writes its parameter goes where the checker does not follow it
+  summary sameLength: π1#T.0 W π2#T.0 ; res
+  summary eq: answers1; res []
+  summary compare: answers1; res []
+  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 module Main
-  12:14 call Inner.sameLength x#T.0: accepted param (Inner.sameLength writes π1#T.0)
-  summary same: π1#T.0 RW[storage], π2#T.0 R
-  summary less: unused
-  demands 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 3: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
+  summary same: π1#T.0 E π2#T.0 E runs-on; res
+  summary less: π1#T.0 E π2#T.0 E runs-on; res
+  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause call 1

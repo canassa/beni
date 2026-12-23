@@ -1,0 +1,21 @@
+module RecordVariantMove
+  41:21 update model: accepted param
+  49:21 update model: accepted param
+  49:50 update form: accepted param
+  52:21 update model: accepted param
+  52:47 update form: accepted param
+  55:13 update model: accepted param
+  59:13 update model: accepted param
+  59:27 update a: accepted param
+  68:5 entry RecordVariantMove.update model.a=: accepted entry
+  68:5 entry RecordVariantMove.update model.b=: accepted entry
+  68:5 entry RecordVariantMove.update model.status=: accepted entry
+  68:5 entry RecordVariantMove.update model.a.title=: rejected unknown: the runtime does not hand this as the function's own
+  68:5 entry RecordVariantMove.update model.status#Editing.1.title=: rejected unknown: the runtime does not hand this as the function's own
+  68:5 entry RecordVariantMove.update model.status#Saving.0.title=: rejected unknown: the runtime does not hand this as the function's own
+  summary update: π2.a= W π2.b= W π2.status= W π2.a.title= W π2.b.title=  π2.status#Editing.1.title= W π2.status#Saving.0.title= W; res [.a= π2@0] [.b= π2@1] [.status= π2@2] [.a.title= π2@3] [.b.title= π2@3 π2@4] [.status#Editing.1.title= π2@5] [.status#Saving.0.title= π2@5 π2@6]
+  summary view:; res [ outside]
+  summary main:; res [ outside]
+  demands 14: accepted 11 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 3; assumed 0), pending 0, rejected 3
+total 14: accepted 11 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 3; assumed 0), pending 0, rejected 3
+cause unknown 3

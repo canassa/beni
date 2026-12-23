@@ -496,14 +496,16 @@ test "renaming a PRIVATE type a pub signature names moves both" {
     });
 }
 
-test "a private payload becoming a function moves the digest and removes tainted ownership facts" {
+test "a private payload becoming a function moves the digest and Leaf's hash" {
     // Hidden becomes non-equatable, so Mid's annotated comparison fails.
-    // Leaf's hidden type facts change. Failed modules publish no ownership
-    // block, so Mid and its tainted dependents lose their previous facts.
+    // Leaf's hidden type facts change, and its hash with them. No interface
+    // carries ownership facts, so the importers' hashes stay (until
+    // 2026-12-22 a failed module dropped the checker v1's block, and moved
+    // Mid's, Side's and Top's).
     try runRow(.{
         .what = "a private type's payload becomes a function",
         .leaf = replace(leaf_source, "    | Extra Int", "    | Extra (Int → Int)"),
-        .hashes = &all_app,
+        .hashes = &.{"app:Leaf"},
         .digests = digest_wave_from_leaf,
         .errors = true,
     });
@@ -570,7 +572,7 @@ test "a pub type alias a pub scheme names moves both" {
     });
 }
 
-test "an alias no leaf scheme names moves the digest and removes failed importers ownership facts" {
+test "an alias no leaf scheme names moves the digest and its importers' schemes" {
     // `plans/m4-3.md` §6.2, DEMONSTRATED, and §4.2 finding 3 says no corpus in
     // the project reaches the code path at all: an `alias` term's range is its
     // arguments followed by the ACTUAL type, so an alias a `pub` value of the
@@ -581,25 +583,29 @@ test "an alias no leaf scheme names moves the digest and removes failed importer
     try runRow(.{
         .what = "an alias body no scheme names",
         .leaf = replace(leaf_source, "pub type alias Pair =\n    Int × Int", "pub type alias Pair =\n    Float × Int"),
-        // Mid's firstOf scheme changes, and the failed check removes the
-        // ownership facts from Mid and its tainted dependents. Leaf still
-        // has no scheme that names Pair, so its own hash stays fixed.
-        .hashes = hash_wave_from_leaf,
+        // Mid's firstOf scheme changes, and Side's interface with it. No
+        // interface carries ownership facts, so Top's stays (until 2026-12-22
+        // the failed check dropped the checker v1's facts, and moved Top's).
+        // Leaf still has no scheme that names Pair, so its own hash stays
+        // fixed.
+        .hashes = &.{ "app:Mid", "app:Side" },
         .digests = digest_wave_from_leaf,
         .errors = true,
     });
 }
 
-test "a constructor added to a pub type Mid matches exhaustively moves the HASH" {
+test "a constructor added to a pub type Mid matches exhaustively moves Leaf's HASH" {
     // The importer now reports `missing_patterns`, which is what makes this a
     // row that must NOT be cut off. The digest does not move: a `pub` type's
     // constructors are in the record.
     try runRow(.{
         .what = "a constructor added to a pub type",
         .leaf = replace(leaf_source, "pub type Tag\n    = Red\n    | Blue", "pub type Tag\n    = Red\n    | Blue\n    | Green"),
-        // Leaf publishes the constructor. Mid's missing-pattern error
-        // removes its ownership block and taints Side and Top as well.
-        .hashes = &all_app,
+        // Leaf publishes the constructor. Mid's missing-pattern error moves
+        // no interface: no interface carries ownership facts (until
+        // 2026-12-22 the error dropped the checker v1's block of Mid, and
+        // moved Side's and Top's).
+        .hashes = &.{"app:Leaf"},
         .digests = hash_wave_from_leaf,
         .errors = true,
     });
@@ -923,9 +929,10 @@ test "a private record schema's field behind a pub alias moves the digest, and a
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     // `S`'s record is unmoved (the schema is private, the alias row has no
-    // body); its digest moves, and `U`'s folds it. U's failed check
-    // also removes the ownership block its successful check published.
-    try expectSet("a private schema's field", try movedBetween(arena, before.hashes, after.hashes), &.{"app:U"});
+    // body); its digest moves, and `U`'s folds it. No interface moves: none
+    // carries ownership facts (until 2026-12-22 U's failed check dropped
+    // the checker v1's block, and moved U's).
+    try expectSet("a private schema's field", try movedBetween(arena, before.hashes, after.hashes), nothing);
     try expectSet("a private schema's field", try movedBetween(arena, before.digests, after.digests), &.{ "app:S", "app:U" });
     // The warm run re-checks `U` and says what a cold run says: `r.z` is
     // now a `String` where `field` promises an `Int`.

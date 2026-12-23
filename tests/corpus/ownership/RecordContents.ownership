@@ -1,15 +1,15 @@
 module RecordContents
-  16:28 update x: rejected exclusive: List.map hands its parameter 1 a position of a list that may hold one record at two positions [copy]
-  20:14 update <literal>[*]: accepted fresh (List.map writes it)
-  21:5 update x: accepted callback-param (List.map supplies it owned)
-  25:14 update tasks[*]: accepted param (List.map writes it)
-  25:34 update x: accepted callback-param (List.map supplies it owned)
-  29:12 update <literal>[*]: accepted fresh (RecordContents.mark writes it)
-  summary twice: res [*] ~condition(fresh1) ~fresh1r{shared} ~fresh501◦, fresh2r{shared}
-  summary distinct: res [*] ~condition(fresh1) ~fresh1 ~fresh501◦ ~fresh502◦, fresh2
-  summary mark: π1 R, π1[*] W{done}; res [*] ~condition(fresh1) ~fresh1r{excl π1} ~π1[*]◦, fresh2r{excl π1}; rxreq excl π1
-  summary marked: res [*] ~condition(fresh1) ~fresh1 ~fresh501◦, fresh2
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 6: accepted 5, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 6: accepted 5, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
+  16:5 call List.map <literal>[*].done=: rejected element: one cell can be at two positions of it
+  16:28 update x: accepted callback-param
+  20:14 call List.map <literal>[*].done=: accepted fresh
+  21:5 update x: accepted callback-param
+  25:14 call List.map tasks[*].done=: accepted param
+  25:34 update x: accepted callback-param
+  29:12 call RecordContents.mark <literal>[*].done=: accepted fresh
+  summary twice:; res [ fresh0] [[*].done= fresh1 twice] [[*].name= fresh2 twice]
+  summary distinct:; res [ fresh3] [[*].done= fresh4 fresh5] [[*].name= fresh6 fresh7]
+  summary mark: π1  π1[*].done= W π1[*].name= ; res [ fresh8] [[*].done= π1@1] [[*].name= π1@2]
+  summary marked:; res [ fresh9] [[*].done= fresh10] [[*].name= fresh11]
+  demands 7: accepted 6 (fresh 2, call 0, param 1, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 7: accepted 6 (fresh 2, call 0, param 1, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

@@ -5,7 +5,7 @@
 -- `Hosted.key` was handed it. That judgment is in the layer, a package
 -- whose writes the build does not enforce, so a refusal of evidence stops
 -- the build of every package: `Stash.key` is refused under
--- `--ownership=v3`. Accepted, the push after kept `ys` stale.
+-- the ownership checker. Accepted, the push after kept `ys` stale.
 import Cmd exposing (Cmd)
 import Hosted
 import Html exposing (Html)

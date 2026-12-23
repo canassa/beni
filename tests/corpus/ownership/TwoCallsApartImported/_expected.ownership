@@ -1,54 +1,55 @@
 module Apart
   9:15 List.push l: accepted param
-  19:15 call Apart.inner a[*]: accepted param (Apart.inner writes π1[*])
-  19:24 call Apart.inner b[*]: accepted param (Apart.inner writes π1[*])
-  29:15 call Apart.inner a[*]: accepted param (Apart.inner writes π1[*])
-  29:24 call Apart.inner b[*]: accepted param (Apart.inner writes π1[*])
-  29:33 call Apart.inner c[*]: accepted param (Apart.inner writes π1[*])
-  39:17 call Apart.inner a[*]: accepted param (Apart.inner writes π1[*])
-  40:17 call Apart.inner b[*]: accepted param (Apart.inner writes π1[*])
-  53:23 call Apart.inner a[*]: accepted param (Apart.inner writes π1[*])
-  53:34 List.push l: accepted param
-  66:15 call Apart.inner ys[*]: accepted param (Apart.inner writes π1[*])
-  76:15 call Apart.inner ys[*]: accepted param (Apart.inner writes π1[*])
-  76:26 call Apart.bumpOne rest[*][*]: accepted param (Apart.bumpOne writes π1[*][*])
-  summary inner: π1 R, π1[*] RAW[storage], π1[*][*] A; res [*] π1[*]{excl π1}, [*][*] ~π1[*][*]{excl π1}, fresh1{excl π1}; xreq excl π1
-  summary bumpAll: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] fresh1{excl π1}, [*][*] ~condition(fresh3) π1[*][*]{excl π1}, [*][*][*] ~condition(fresh4) ~π1[*][*][*]{excl π1}, fresh2{excl π1, sep π1[*][*] π1[*][*], sep π1[*][*] π1[*][*][*], sep π1[*][*][*] π1[*][*][*]}r{sep π1[*][*] π1[*][*], sep π1[*][*] π1[*][*][*], sep π1[*][*][*] π1[*][*][*]}; xreq excl π1
-  summary bump3: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] fresh1{excl π1}, [*][*] ~condition(fresh3) π1[*][*]{excl π1}, [*][*][*] ~condition(fresh4) ~π1[*][*][*]{excl π1}, fresh2{excl π1, sep π1[*][*] π1[*][*], sep π1[*][*] π1[*][*][*], sep π1[*][*][*] π1[*][*][*]}r{sep π1[*][*] π1[*][*], sep π1[*][*] π1[*][*][*], sep π1[*][*][*] π1[*][*][*]}; xreq excl π1
-  summary bumpLet: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] fresh1{excl π1}, [*][*] ~condition(fresh3) π1[*][*]{excl π1}, [*][*][*] ~condition(fresh4) ~π1[*][*][*]{excl π1}, fresh2{excl π1, sep π1[*][*] π1[*][*], sep π1[*][*] π1[*][*][*], sep π1[*][*][*] π1[*][*][*]}r{sep π1[*][*] π1[*][*], sep π1[*][*] π1[*][*][*], sep π1[*][*][*] π1[*][*][*]}; xreq excl π1
-  summary bumpMix: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] fresh1{excl π1}, [*][*] ~condition(fresh3) π1[*][*]{excl π1}, [*][*][*] ~condition(fresh4) ~π1[*][*][*]{excl π1}, fresh2{excl π1, sep π1[*][*] π1[*][*], sep π1[*][*] π1[*][*][*], sep π1[*][*][*] π1[*][*][*]}r{sep π1[*][*] π1[*][*][*], sep π1[*][*][*] π1[*][*][*]}; xreq excl π1
-  summary bumpOne: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] fresh1{excl π1}, [*][*] π1[*][*]{excl π1}, [*][*][*] ~π1[*][*][*]{excl π1}, fresh2{excl π1}; xreq excl π1
-  summary headTail: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] fresh1{excl π1}, [*][*] ~condition(fresh3) π1[*][*]{excl π1}, [*][*][*] ~condition(fresh4) ~π1[*][*][*]{excl π1}, fresh2{lost}r{lost}; xreq excl π1
-  demands 13: accepted 13 (fresh 0, call 0, param 13, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  19:15 call Apart.inner a[*]: accepted param
+  19:24 call Apart.inner b[*]: accepted param
+  29:15 call Apart.inner a[*]: accepted param
+  29:24 call Apart.inner b[*]: accepted param
+  29:33 call Apart.inner c[*]: accepted param
+  39:17 call Apart.inner a[*]: accepted param
+  40:17 call Apart.inner b[*]: accepted param
+  53:23 call Apart.inner a[*]: rejected later-use: it is read again at 53:34 (<call List.push>)
+  53:34 List.push l: rejected later-use: it is read again at 53:21 (<literal>)
+  66:15 call Apart.inner ys[*]: accepted param
+  76:15 call Apart.inner ys[*]: accepted param
+  76:26 call Apart.bumpOne rest[*][*]: accepted param
+  summary inner: π1  π1[*] W; res [ fresh0 fresh1] [[*] π1@1]
+  summary bumpAll: π1  π1[*]  π1[*][*] W; res [ fresh2 fresh3] [[*] fresh4 fresh5 fresh6 fresh7] [[*][*] π1@2]
+  summary bump3: π1  π1[*]  π1[*][*] W; res [ fresh8 fresh9] [[*] fresh10 fresh11 fresh12 fresh13 fresh14 fresh15] [[*][*] π1@2]
+  summary bumpLet: π1  π1[*]  π1[*][*] W; res [ fresh16 fresh17] [[*] fresh18 fresh19 fresh20 fresh21] [[*][*] π1@2]
+  summary bumpMix: π1  π1[*]  π1[*][*] W; res [ fresh22 fresh23 fresh24] [[*] fresh25 fresh26 fresh27] [[*][*] π1@2 twice]
+  summary bumpOne: π1  π1[*]  π1[*][*] W; res [ fresh28 fresh29] [[*] fresh30 fresh31] [[*][*] π1@2]
+  summary headTail: π1  π1[*]  π1[*][*] W; res [ fresh32 fresh33] [[*] fresh34 fresh35 fresh36 fresh37] [[*][*] π1@2]
+  demands 13: accepted 11 (fresh 0, call 0, param 11, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 module Main
-  14:21 call Apart.bumpAll <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (Apart.bumpAll writes π1[*][*])
-  18:8 call Main.r3 <literal>[*]: accepted fresh (Main.r3 writes π1[*])
-  24:18 call Apart.bumpAll <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (Apart.bumpAll writes π1[*][*])
-  28:21 call Apart.bumpAll <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (Apart.bumpAll writes π1[*][*])
-  32:23 call Apart.bumpAll <literal>[*][*]: accepted param (Apart.bumpAll writes π1[*][*])
-  36:22 call Apart.bumpAll <literal>[*][*]: accepted fresh (Apart.bumpAll writes π1[*][*])
-  40:21 call Apart.bump3 <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (Apart.bump3 writes π1[*][*])
-  44:22 call Apart.bump3 <literal>[*][*]: accepted fresh (Apart.bump3 writes π1[*][*])
-  48:21 call Apart.bumpLet <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (Apart.bumpLet writes π1[*][*])
-  52:22 call Apart.bumpLet <literal>[*][*]: accepted fresh (Apart.bumpLet writes π1[*][*])
-  56:21 call Apart.bumpMix <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (Apart.bumpMix writes π1[*][*])
-  60:22 call Apart.bumpMix <literal>[*][*]: accepted fresh (Apart.bumpMix writes π1[*][*])
-  64:21 call Apart.headTail <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (Apart.headTail writes π1[*][*])
-  68:22 call Apart.headTail <literal>[*][*]: accepted fresh (Apart.headTail writes π1[*][*])
-  summary r3: π1 R, π1[*] W[storage]
-  summary r6: unused
-  summary rf: unused
-  summary rs: π1 RW[storage]
-  summary rd: π1 R, π1[*] W[storage], π2 R, π2[*] W[storage]; xreq excl π1, excl π2, sep π1 π2
-  summary rdf: unused
-  summary t3: π1 R, π1[*] W[storage]
-  summary t3d: unused
-  summary tl: π1 R, π1[*] W[storage]
-  summary tld: unused
-  summary tm: π1 R, π1[*] W[storage]
-  summary tmd: unused
-  summary th: π1 R, π1[*] W[storage]
-  summary thd: unused
+  14:21 call Apart.bumpAll <literal>[*][*]: rejected element: one cell can be at two positions of it
+  18:8 call Main.r3 <literal>[*]: accepted fresh
+  24:18 call Apart.bumpAll <literal>[*][*]: rejected element: one cell can be at two positions of it
+  28:21 call Apart.bumpAll <literal>[*][*]: rejected element: one cell can be at two positions of it
+  32:23 call Apart.bumpAll <literal>[*][*]: accepted param
+  36:22 call Apart.bumpAll <literal>[*][*]: accepted fresh
+  40:21 call Apart.bump3 <literal>[*][*]: rejected element: one cell can be at two positions of it
+  44:22 call Apart.bump3 <literal>[*][*]: accepted fresh
+  48:21 call Apart.bumpLet <literal>[*][*]: rejected element: one cell can be at two positions of it
+  52:22 call Apart.bumpLet <literal>[*][*]: accepted fresh
+  56:21 call Apart.bumpMix <literal>[*][*]: rejected element: one cell can be at two positions of it
+  60:22 call Apart.bumpMix <literal>[*][*]: accepted fresh
+  64:21 call Apart.headTail <literal>[*][*]: rejected element: one cell can be at two positions of it
+  68:22 call Apart.headTail <literal>[*][*]: accepted fresh
+  summary r3: π1  π1[*] W; res
+  summary r6:; res
+  summary rf:; res
+  summary rs: π1 W; res
+  summary rd: π1  π1[*] W π2  π2[*] W; res
+  summary rdf:; res
+  summary t3: π1  π1[*] W; res
+  summary t3d:; res
+  summary tl: π1  π1[*] W; res
+  summary tld:; res
+  summary tm: π1  π1[*] W; res
+  summary tmd:; res
+  summary th: π1  π1[*] W; res
+  summary thd:; res
   demands 14: accepted 7 (fresh 6, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
-total 27: accepted 20 (fresh 6, call 0, param 14, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
-cause exclusive 7
+total 27: accepted 18 (fresh 6, call 0, param 12, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
+cause later-use 2
+cause element 7

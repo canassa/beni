@@ -2,7 +2,7 @@
 -- paths, and its holes are text, so no list of the model reaches its
 -- runtime; a binding reads a list only while it runs (boundary.md
 -- §9.4.8). The model's lists are read by text holes and by a helper's
--- argument; `update` pushes onto both lists in place (`--ownership=v3`),
+-- argument; `update` pushes onto both lists in place,
 -- and each pass shows the lists as they are then.
 import Browser
 import Html exposing (Html)

@@ -1,0 +1,10 @@
+module CalledTwicePusher
+  9:20 List.push xs: rejected captured: a function captured it
+  15:7 call w <value>: rejected later-use: it is read again at 15:12 (<call>)
+  15:12 call w <value>: rejected later-use: it is read again at 15:5 (<tuple>)
+  summary mkPusher: π1  answers1; res [ π1@0]
+  summary twice: π1 W; res [.0 π1@0] [.1 π1@0]
+  demands 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause later-use 2
+cause captured 1

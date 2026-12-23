@@ -1330,7 +1330,7 @@ const Config = struct {
     /// fixture has, under the list sanitiser (`ownership-v2.md` §7.3).
     in_place: InPlace = .none,
 
-    const InPlace = enum { none, records, lists, lists_v3 };
+    const InPlace = enum { none, records, lists };
 
     const Mode = enum {
         /// Unset: every fixture must pass (today's behaviour).
@@ -2309,7 +2309,6 @@ const Case = struct {
         // Enforcement refusals use the same platform as their ownership dump.
         if ((c.kind == .check_bad or c.kind == .check_good) and args.len != 0 and !std.mem.eql(u8, args[0], "fmt")) {
             if (c.fixture.platform) |name| try list.append(c.arena, try std.fmt.allocPrint(c.arena, "--platform={s}", .{name}));
-            if (c.goldenExists("ownership-v1")) try list.append(c.arena, "--ownership=v1");
         }
         if (c.fixture.markup and args.len != 0 and !std.mem.eql(u8, args[0], "fmt")) try list.append(c.arena, "--platform=html");
         if (args.len != 0 and (std.mem.eql(u8, args[0], "check") or std.mem.eql(u8, args[0], "build"))) {
@@ -2540,9 +2539,6 @@ const Case = struct {
                 "--platform=node",
         });
         if (c.fixture.everywhere) try args.append(c.arena, "--ownership-everywhere");
-        // A fixture of the checker v1 on a chain that names v3 (`.ownership-v1`,
-        // its reason): v1 judges it, as `--ownership=v1` says.
-        if (c.goldenExists("ownership-v1")) try args.append(c.arena, "--ownership=v1");
         // A prerendering build, whose `main` says `Browser.prerender`, runs
         // the suite's `node` (`prerender.md` §5.1, §5.2).
         const path: ?[]const u8 = if (c.fixture.prerender) try w.nodePath() else null;
@@ -2733,8 +2729,7 @@ const Case = struct {
         checker: []const u8,
     };
     const lists_passes = [_]ListsPass{
-        .{ .golden = "sanitize-lists", .crash = "sanitize-lists-crash", .refuses = "sanitize-lists-refuses", .out = "out-lists", .flags = &.{"--ownership-everywhere"}, .mode = .lists, .slot = 7, .checker = "v1" },
-        .{ .golden = "sanitize-lists-v3", .crash = "sanitize-lists-v3-crash", .refuses = "sanitize-lists-v3-refuses", .out = "out-lists-v3", .flags = &.{ "--ownership=v3", "--ownership-everywhere" }, .mode = .lists_v3, .slot = 9, .checker = "v3" },
+        .{ .golden = "sanitize-lists-v3", .crash = "sanitize-lists-v3-crash", .refuses = "sanitize-lists-v3-refuses", .out = "out-lists-v3", .flags = &.{"--ownership-everywhere"}, .mode = .lists, .slot = 9, .checker = "v3" },
     };
 
     fn ownershipRefuses(c: Case, platform_arg: []const u8, flags: []const []const u8, sources: []const []const u8) !bool {
@@ -2843,93 +2838,136 @@ const Case = struct {
             const source = try std.fmt.allocPrint(c.arena, "{s}.beni", .{path});
             const bytes = c.w.read(source) catch continue;
             const written = c.w.read(try std.fmt.allocPrint(c.arena, "{s}/{s}.mjs", .{ out, path })) catch continue;
-            // The checker's accepted list writes, by "line:col [value ]List.<writer>".
-            var wanted: std.StringArrayHashMapUnmanaged(u32) = .empty;
-            // v3's accepted `call` lines, by "line:col": a walked writer
-            // called method-style or through an alias (`call upd xs`), and a
-            // call that hands a writer on as a value (`call Main.apply xs`),
-            // each wrapped at its call (ownership-v3-kernel.md §12).
-            var calls: std.StringArrayHashMapUnmanaged(void) = .empty;
-            var lines = std.mem.splitScalar(u8, section[header_end + 1 ..], '\n');
-            while (lines.next()) |raw| {
-                const line = std.mem.trimStart(u8, raw, " ");
-                const space = std.mem.indexOfScalar(u8, line, ' ') orelse continue;
-                const at = line[0..space];
-                const colon = std.mem.indexOfScalar(u8, at, ':') orelse continue;
-                _ = std.fmt.parseUnsigned(u32, at[0..colon], 10) catch continue;
-                _ = std.fmt.parseUnsigned(u32, at[colon + 1 ..], 10) catch continue;
-                const verdict = std.mem.indexOf(u8, line, ": accepted") orelse continue;
-                var rest = line[space + 1 .. verdict];
-                if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call ")) try calls.put(c.arena, at, {});
-                var value = false;
-                if (std.mem.startsWith(u8, rest, "value ")) {
-                    value = true;
-                    rest = rest["value ".len..];
-                }
-                // v3 says `List.update`, which has no words, at the call
-                // (`call List.update xs`); the build wraps it as a writer.
-                if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call List.update ")) rest = rest["call ".len..];
-                // And a walked writer of `Dict` or `Set` (`call Dict.update d`),
-                // whose sites v3's oracle wraps beside `Dict`'s and `Set`'s
-                // primitives (ownership-v3-kernel.md §12).
-                if (std.mem.eql(u8, checker, "v3") and (std.mem.startsWith(u8, rest, "call Dict.") or std.mem.startsWith(u8, rest, "call Set."))) rest = rest["call ".len..];
-                const op_end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
-                const op = rest[0..op_end];
-                if (std.mem.indexOf(u8, rest[op_end..], "[*]") != null) continue;
-                const keyed = std.mem.eql(u8, checker, "v3") and keyedWriter(op);
-                const writer: []const u8 = if (std.mem.startsWith(u8, op, "List.") or keyed)
-                    op
-                else if (!value and (std.mem.eql(u8, op, "construction") or std.mem.eql(u8, op, "++")))
-                    "List.append"
-                else
-                    continue;
-                const k = try std.fmt.allocPrint(c.arena, "{s} {s}{s}", .{ at, if (value) "value " else "", writer });
-                const slot = try wanted.getOrPut(c.arena, k);
-                slot.value_ptr.* = if (slot.found_existing) slot.value_ptr.* + 1 else 1;
-            }
-            // The build's sites: "`List.<w>`[ value] in M (at byte N)".
-            var got: std.StringArrayHashMapUnmanaged(u32) = .empty;
-            var it = std.mem.splitSequence(u8, written, "(\"`");
-            _ = it.next();
-            while (it.next()) |piece| {
-                const tick = std.mem.indexOfScalar(u8, piece, '`') orelse continue;
-                // A site of `List`, or under v3 of `Dict` or `Set`.
-                if (!std.mem.startsWith(u8, piece, "List.") and !(std.mem.eql(u8, checker, "v3") and keyedWriter(piece[0..tick]))) continue;
-                const value = std.mem.startsWith(u8, piece[tick + 1 ..], " value in ");
-                const at = std.mem.indexOf(u8, piece, "(at byte ") orelse continue;
-                const digits = piece[at + "(at byte ".len ..];
-                // v3 notes after the byte whether a caller was checked.
-                const offset = std.fmt.parseUnsigned(u32, digits[0 .. std.mem.indexOfAny(u8, digits, "),") orelse continue], 10) catch continue;
-                // Line and column as a diagnostic counts them: from 1, a
-                // column in code points.
-                var l_no: u32 = 1;
-                var c_no: u32 = 1;
-                for (bytes[0..@min(offset, bytes.len)]) |b| {
-                    if (b == '\n') {
-                        l_no += 1;
-                        c_no = 1;
-                    } else if (b & 0xC0 != 0x80) c_no += 1;
-                }
-                const k = try std.fmt.allocPrint(c.arena, "{d}:{d} {s}{s}", .{ l_no, c_no, if (value) "value " else "", piece[0..tick] });
-                const slot = try got.getOrPut(c.arena, k);
-                slot.value_ptr.* = if (slot.found_existing) slot.value_ptr.* + 1 else 1;
-            }
-            // As sets: a lowering may write one site twice (a `browser-inline`
-            // arm is also its lifted piece), each a wrap of the one write.
-            for (wanted.keys(), wanted.values()) |k, n| if (!got.contains(k)) {
-                detail("{s}: {s}: {s} accepts the list write {s} ({d}), which the sanitised build does not wrap\n", .{ c.fixture.name, source, checker, k, n });
+            for (try sanitisedSiteMismatches(c.arena, checker, section[header_end + 1 ..], bytes, written)) |m| {
+                detail("{s}: {s}: {s}\n", .{ c.fixture.name, source, m });
                 failed = true;
-            };
-            for (got.keys(), got.values()) |k, n| if (!wanted.contains(k)) {
-                if (calls.contains(k[0 .. std.mem.indexOfScalar(u8, k, ' ') orelse k.len])) continue;
-                detail("{s}: {s}: the sanitised build wraps {s} ({d}), which is no list write {s} accepted\n", .{ c.fixture.name, source, k, n, checker });
-                failed = true;
-            };
+            }
         }
         if (failed) {
             because("[{s}] the sanitised sites are not {s}'s accepted list writes", .{ out, checker });
             return error.SanitisedSitesMismatch;
         }
+    }
+
+    /// Whether `op`, the first word of a report line, is a local's name:
+    /// lower-case, no module, and none of the report's own words.
+    fn isLocalName(op: []const u8) bool {
+        if (op.len == 0 or !std.ascii.isLower(op[0]) or std.mem.indexOfScalar(u8, op, '.') != null) return false;
+        const words = [_][]const u8{ "call", "update", "entry", "construction", "send", "value", "summary", "demands", "total", "records", "limits", "cause", "limit", "unchecked", "module" };
+        for (words) |w| if (std.mem.eql(u8, w, op)) return false;
+        return true;
+    }
+
+    /// The number of files that `--diagnostics=json` output names in an
+    /// error: a warning's file is not one, and two errors in a file are one.
+    fn filesWithAnError(arena: std.mem.Allocator, json: []const u8) !usize {
+        const Diag = struct { severity: []const u8, span: struct { file: []const u8 } };
+        const diags = try std.json.parseFromSlice([]Diag, arena, json, .{ .ignore_unknown_fields = true });
+        var files: std.StringArrayHashMapUnmanaged(void) = .empty;
+        for (diags.value) |d| if (std.mem.eql(u8, d.severity, "error")) try files.put(arena, d.span.file, {});
+        return files.count();
+    }
+
+    /// Where a sanitised build's wrapped list writes and a checker's
+    /// accepted ones differ, for one module: `report` is the module's lines
+    /// of `dump --stage=ownership`, `bytes` its source, `written` its
+    /// emitted JavaScript. Each difference is one message; none, none.
+    fn sanitisedSiteMismatches(arena: std.mem.Allocator, checker: []const u8, report: []const u8, bytes: []const u8, written: []const u8) ![]const []const u8 {
+        var out: std.ArrayList([]const u8) = .empty;
+        // The checker's accepted list writes, by "line:col [value ]List.<writer>".
+        var wanted: std.StringArrayHashMapUnmanaged(u32) = .empty;
+        // v3's accepted `call` lines, by "line:col": a walked writer
+        // called method-style or through an alias (`call upd xs`), and a
+        // call that hands a writer on as a value (`call Main.apply xs`),
+        // each wrapped at its call (ownership-v3-kernel.md §12).
+        var calls: std.StringArrayHashMapUnmanaged(void) = .empty;
+        // v3's accepted calls of a local alias of a writer, by "line:col".
+        var aliases: std.StringArrayHashMapUnmanaged(void) = .empty;
+        var lines = std.mem.splitScalar(u8, report, '\n');
+        while (lines.next()) |raw| {
+            const line = std.mem.trimStart(u8, raw, " ");
+            const space = std.mem.indexOfScalar(u8, line, ' ') orelse continue;
+            const at = line[0..space];
+            const colon = std.mem.indexOfScalar(u8, at, ':') orelse continue;
+            _ = std.fmt.parseUnsigned(u32, at[0..colon], 10) catch continue;
+            _ = std.fmt.parseUnsigned(u32, at[colon + 1 ..], 10) catch continue;
+            const verdict = std.mem.indexOf(u8, line, ": accepted") orelse continue;
+            var rest = line[space + 1 .. verdict];
+            if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call ")) try calls.put(arena, at, {});
+            var value = false;
+            if (std.mem.startsWith(u8, rest, "value ")) {
+                value = true;
+                rest = rest["value ".len..];
+            }
+            // v3 says `List.update`, which has no words, at the call
+            // (`call List.update xs`); the build wraps it as a writer.
+            if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call List.update ")) rest = rest["call ".len..];
+            // And a walked writer of `Dict` or `Set` (`call Dict.update d`),
+            // whose sites v3's oracle wraps beside `Dict`'s and `Set`'s
+            // primitives (ownership-v3-kernel.md §12).
+            if (std.mem.eql(u8, checker, "v3") and (std.mem.startsWith(u8, rest, "call Dict.") or std.mem.startsWith(u8, rest, "call Set."))) rest = rest["call ".len..];
+            const op_end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
+            const op = rest[0..op_end];
+            // A call of a local bound to a writer (`p = List.set`, then
+            // `p xs 0 8`): v3 names the local, `p <literal>`, and a
+            // writer's wrap at the call is excused, but a value wrap there is
+            // not. A wrap at the call is not required: a writer value is
+            // routed where it is made (`ownership-v3-kernel.md` §12 item 5,
+            // `run/WriterValuesRouted`), and its wrap there is a wanted
+            // `value` line. The other lower-case words of a report line are
+            // no local.
+            if (std.mem.eql(u8, checker, "v3") and !value and isLocalName(op)) try aliases.put(arena, at, {});
+            if (std.mem.indexOf(u8, rest[op_end..], "[*]") != null) continue;
+            const keyed = std.mem.eql(u8, checker, "v3") and keyedWriter(op);
+            const writer: []const u8 = if (std.mem.startsWith(u8, op, "List.") or keyed)
+                op
+            else if (!value and (std.mem.eql(u8, op, "construction") or std.mem.eql(u8, op, "++")))
+                "List.append"
+            else
+                continue;
+            const k = try std.fmt.allocPrint(arena, "{s} {s}{s}", .{ at, if (value) "value " else "", writer });
+            const slot = try wanted.getOrPut(arena, k);
+            slot.value_ptr.* = if (slot.found_existing) slot.value_ptr.* + 1 else 1;
+        }
+        // The build's sites: "`List.<w>`[ value] in M (at byte N)".
+        var got: std.StringArrayHashMapUnmanaged(u32) = .empty;
+        var it = std.mem.splitSequence(u8, written, "(\"`");
+        _ = it.next();
+        while (it.next()) |piece| {
+            const tick = std.mem.indexOfScalar(u8, piece, '`') orelse continue;
+            // A site of `List`, or under v3 of `Dict` or `Set`.
+            if (!std.mem.startsWith(u8, piece, "List.") and !(std.mem.eql(u8, checker, "v3") and keyedWriter(piece[0..tick]))) continue;
+            const value = std.mem.startsWith(u8, piece[tick + 1 ..], " value in ");
+            const at = std.mem.indexOf(u8, piece, "(at byte ") orelse continue;
+            const digits = piece[at + "(at byte ".len ..];
+            // v3 notes after the byte whether a caller was checked.
+            const offset = std.fmt.parseUnsigned(u32, digits[0 .. std.mem.indexOfAny(u8, digits, "),") orelse continue], 10) catch continue;
+            // Line and column as a diagnostic counts them: from 1, a
+            // column in code points.
+            var l_no: u32 = 1;
+            var c_no: u32 = 1;
+            for (bytes[0..@min(offset, bytes.len)]) |b| {
+                if (b == '\n') {
+                    l_no += 1;
+                    c_no = 1;
+                } else if (b & 0xC0 != 0x80) c_no += 1;
+            }
+            const k = try std.fmt.allocPrint(arena, "{d}:{d} {s}{s}", .{ l_no, c_no, if (value) "value " else "", piece[0..tick] });
+            const slot = try got.getOrPut(arena, k);
+            slot.value_ptr.* = if (slot.found_existing) slot.value_ptr.* + 1 else 1;
+        }
+        // As sets: a lowering may write one site twice (a `browser-inline`
+        // arm is also its lifted piece), each a wrap of the one write.
+        for (wanted.keys(), wanted.values()) |k, n| if (!got.contains(k)) {
+            try out.append(arena, try std.fmt.allocPrint(arena, "{s} accepts the list write {s} ({d}), which the sanitised build does not wrap", .{ checker, k, n }));
+        };
+        for (got.keys(), got.values()) |k, n| if (!wanted.contains(k)) {
+            const pos = k[0 .. std.mem.indexOfScalar(u8, k, ' ') orelse k.len];
+            if (calls.contains(pos)) continue;
+            if (aliases.contains(pos) and std.mem.indexOf(u8, k, " value ") == null) continue;
+            try out.append(arena, try std.fmt.allocPrint(arena, "the sanitised build wraps {s} ({d}), which is no list write {s} accepted", .{ k, n, checker }));
+        };
+        return out.items;
     }
 
     /// Whether `op` names a writer of core's `Dict` or `Set`, whose
@@ -3134,19 +3172,16 @@ const Case = struct {
                 try release_stores.appendSlice(c.arena, try buildPaths(c.arena, sources));
                 try c.runOnce("release-stores", .release, release_stores.items, if (c.goldenExists("release-expected")) "release-expected" else "expected", false);
             }
-            // A fixture of the lists' differential corpus (`.sanitize-lists`,
+            // A fixture of the lists' differential corpus (`.sanitize-lists-v3`,
             // its reason; `ownership-v2.md` §7.3) is built once more under
             // the list sanitiser, with the ownership check enforced as an
-            // in-place platform enforces it: every accepted list write runs
-            // on a copy and poisons the list it wrote, so a holder older
-            // than the write traps. It must print the same golden, or crash
-            // as its `.sanitize-lists-crash` says. Lists are not written in
-            // place yet, so this is the one list pass (§8, S8b adds the
-            // stores). Under `BENI_IN_PLACE=lists` it looks nothing up,
-            // records nothing and runs every one (`runOnceCrash`).
-            // Its v3 twin (`.sanitize-lists-v3`) builds under
-            // `--ownership=v3`, whose channel names the writes to wrap
-            // (`own3/Hoists.zig`).
+            // in-place platform enforces it: every list write the checker
+            // accepted (its channel, `own3/Hoists.zig`) runs on a copy and
+            // poisons the list it wrote, so a holder older than the write
+            // traps. It must print the same golden, or crash as its
+            // `.sanitize-lists-v3-crash` says. Under `BENI_IN_PLACE=lists` it
+            // looks nothing up, records nothing and runs every one
+            // (`runOnceCrash`).
             // A red twin has no marker, only its `-refuses` golden; that
             // golden alone puts the fixture in the pass, so every refusals
             // golden is read by the gates and a twin that stops refusing fails.
@@ -3215,7 +3250,7 @@ const Case = struct {
             // sanitised run must crash has no such golden.
             if (c.goldenExists("sanitize-lists-v3") and !c.goldenExists("sanitize-lists-v3-crash")) {
                 var lists: std.ArrayList([]const u8) = .empty;
-                try lists.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership=v3", "--ownership-everywhere", "--lists-in-place", "--release", "--allow-debug", "--check-call-graph", "--out=release-lists-v3" });
+                try lists.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership-everywhere", "--lists-in-place", "--release", "--allow-debug", "--check-call-graph", "--out=release-lists-v3" });
                 if (c.cfg.mode == .pending) try lists.append(c.arena, "--diagnostics=json");
                 try lists.appendSlice(c.arena, try buildPaths(c.arena, sources));
                 try c.runOnce("release-lists-v3", .release, lists.items, if (separate) "release-expected" else "expected", false);
@@ -3719,7 +3754,7 @@ const Case = struct {
         const script: Script = .{ .name = if (steps != null) steps_name else null, .bytes = steps orelse "" };
 
         // A page that v3 must refuse (`.sanitize-lists-v3-refuses`), on a
-        // chain v3 judges (`"ownership": "v3"`, `boundary.md` §5.2): its
+        // chain that enforces ownership (`boundary.md` §5.2): its
         // plain build is refused, with exactly the writes the file names,
         // and there is no page to run. On any other chain the page runs.
         if (c.goldenExists("sanitize-lists-v3-refuses")) if (try c.ownershipRefusals(platform_arg, &.{}, sources)) |got| {
@@ -3764,10 +3799,9 @@ const Case = struct {
         const in_browser_inline = !platform and c.fixture.platform != null and std.mem.eql(u8, c.fixture.platform.?, "browser-inline");
         const differential: [4]?PagePlan = if (pages[0] != null and in_browser_inline) try c.differentialPages(platform_arg, sources) else @splat(null);
         // A page with a `.sanitize-lists-v3` file (its reason), on any
-        // platform: built under the ownership prototype and the list
+        // platform: built under the ownership checker and the list
         // sanitiser (`v3Page`), against the same golden.
         const v3_pages = [1]?PagePlan{if (pages[0] != null and (c.goldenExists("sanitize-lists-v3") or c.goldenExists("sanitize-lists-v3-refuses"))) try c.v3Page(platform_arg, sources) else null};
-        if (pages[0] != null and c.goldenExists("sanitize-lists-refuses")) try c.v1Refuses(platform_arg, sources);
         if (pages[0] != null) try c.checkCompiledSchemas(pageOut(.dev));
         // The page fuzzer (browser-direct.md §8.3): the fixture's two builds
         // replayed against each other on random sequences, in the same Node
@@ -3902,40 +3936,22 @@ const Case = struct {
         };
     }
 
-    /// A page with a `.sanitize-lists-refuses` file: a fixed soundness
-    /// defect, as `.sanitize-lists-v3-refuses` is, for the ownership
-    /// checker v1. It must refuse exactly the writes the file names. The
-    /// page of the default build runs as every page does.
-    fn v1Refuses(c: Case, platform_arg: []const u8, sources: []const []const u8) !void {
-        const flags: []const []const u8 = &.{"--ownership-everywhere"};
-        if (try c.ownershipRefusals(platform_arg, flags, sources)) |got| {
-            const want = try c.expectedRefusals("sanitize-lists-refuses");
-            if (std.mem.eql(u8, got, want)) return;
-            detail("{s}: v1 refuses, but not what sanitize-lists-refuses names\n--- expected ---\n{s}--- refused ---\n{s}", .{ c.fixture.name, want, got });
-            because("[v1] refuses other writes than sanitize-lists-refuses names", .{});
-            return error.SanitisedRefusalDiffers;
-        }
-        detail("{s}: v1 accepts a page it must refuse (sanitize-lists-refuses)\n", .{c.fixture.name});
-        because("[v1] accepts a page it must refuse", .{});
-        return error.SanitisedRefusalAccepted;
-    }
-
     /// The page of a fixture with a `.sanitize-lists-v3` file (its reason):
-    /// the program built under the ownership prototype with its check
-    /// enforced (`--ownership=v3 --ownership-everywhere`) and under the list
+    /// the program built under the ownership checker with its check
+    /// enforced (`--ownership-everywhere`) and under the list
     /// stale-read sanitiser, against `.expected`. Every list write the
-    /// prototype accepts runs on a copy and poisons the list it wrote, so a
+    /// checker accepts runs on a copy and poisons the list it wrote, so a
     /// runtime that kept a list from a hole and reads it after `update`
     /// wrote it traps (`boundary.md` §9.4.8). The build must wrap a list
     /// write, or the page tests nothing. Never blessed, never cached.
     ///
     /// A page with a `.sanitize-lists-v3-refuses` file instead is a fixed
-    /// soundness defect: the prototype must refuse exactly the writes it
-    /// names, and there is no page to run. When the prototype accepts the
+    /// soundness defect: the checker must refuse exactly the writes it
+    /// names, and there is no page to run. When the checker accepts the
     /// program, the case fails.
     fn v3Page(c: Case, platform_arg: []const u8, sources: []const []const u8) !?PagePlan {
         const out = "out-lists-v3";
-        const flags: []const []const u8 = &.{ "--ownership=v3", "--ownership-everywhere" };
+        const flags: []const []const u8 = &.{"--ownership-everywhere"};
         if (c.goldenExists("sanitize-lists-v3-refuses")) {
             if (try c.ownershipRefusals(platform_arg, flags, sources)) |got| {
                 const want = try c.expectedRefusals("sanitize-lists-v3-refuses");
@@ -3949,7 +3965,7 @@ const Case = struct {
             return error.SanitisedRefusalAccepted;
         }
         var args: std.ArrayList([]const u8) = .empty;
-        try args.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership=v3", "--ownership-everywhere", "--sanitize-lists", "--out=" ++ out });
+        try args.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership-everywhere", "--sanitize-lists", "--out=" ++ out });
         try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
         var plan = try c.builtPage(.dev, out, args.items);
         plan.bless = false;
@@ -3985,8 +4001,6 @@ const Case = struct {
             // `browser-inline` enforces as an in-place platform: no flag
             // makes it.
             .lists => &.{.{ .pass = .dev, .out = "out-lists", .flags = &.{"--sanitize-lists"} }},
-            // No sweep: a page asks for its v3 page with a file (`v3Page`).
-            .lists_v3 => return plans,
         };
         for (passes, 0..) |d, i| {
             var args: std.ArrayList([]const u8) = .empty;
@@ -3996,7 +4010,7 @@ const Case = struct {
             try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
             var plan = try c.builtPage(d.pass, d.out, args.items);
             plan.bless = false;
-            if (c.cfg.in_place == .lists) try c.checkSanitisedSites(platform_arg, &.{}, sources, d.out, "v1");
+            if (c.cfg.in_place == .lists) try c.checkSanitisedSites(platform_arg, &.{"--ownership-everywhere"}, sources, d.out, "v3");
             plans[i] = plan;
         }
         return plans;
@@ -4581,7 +4595,6 @@ const Case = struct {
         var args: std.ArrayList([]const u8) = .empty;
         const platform = if (own_platform) "platform" else c.fixture.platform orelse "node";
         try args.appendSlice(c.arena, &.{ "build", try std.fmt.allocPrint(c.arena, "--platform={s}", .{platform}), "--out=out" });
-        if (c.goldenExists("ownership-v1")) try args.append(c.arena, "--ownership=v1");
         if (!c.fixture.app) try args.append(c.arena, "--library");
         // `--allow-debug` rides with `--release` here for `run/`'s reason:
         // one rule for the whole corpus, so that a shape golden can be about
@@ -4768,10 +4781,7 @@ const Case = struct {
                 const platform = if (everywhere) name[0 .. name.len - everywhere_suffix.len] else name;
                 const flag = try std.fmt.allocPrint(c.arena, "--platform={s}", .{platform});
                 const flags: []const []const u8 = if (everywhere) &.{ flag, "--ownership-everywhere" } else &.{flag};
-                // The report is v1's (`dump` prints the checker its flags
-                // name), so the check is v1's too, on a chain that names v3
-                // as on any other (`"ownership"`, `boundary.md` §5.2).
-                const checked = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json", "--ownership=v1" }, flags, &.{path} }));
+                const checked = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json" }, flags, &.{path} }));
                 const r = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "dump", "--stage=ownership" }, flags, &.{path} }));
                 try expectExit(0, r);
                 try c.ownershipCached(flags, path, checked);
@@ -4829,7 +4839,7 @@ const Case = struct {
         const trace = try std.fmt.allocPrint(c.arena, "ownership-trace-{s}.json", .{name});
         const profile = try std.fmt.allocPrint(c.arena, "--self-profile={s}/{s}", .{ project, trace });
         for ([_][]const u8{ "writes", "reads" }) |pass| {
-            const cmd = try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json", "--ownership=v1" }, flags, if (c.fixture.core) &.{"--core"} else &.{}, &.{ dir, profile, path } });
+            const cmd = try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json" }, flags, if (c.fixture.core) &.{"--core"} else &.{}, &.{ dir, profile, path } });
             const r = try c.w.runWith(cmd, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = c.cfg.timeout_ms });
             if (r.exit_code != checked.exit_code or !std.mem.eql(u8, r.stderr, checked.stderr)) {
                 detail("{s}: the check that {s} the cache disagrees with --no-cache (exit {d}, not {d})\n--- stderr ---\n{s}\n", .{ c.fixture.name, pass, r.exit_code, checked.exit_code, r.stderr });
@@ -4847,8 +4857,14 @@ const Case = struct {
             if (e.args.cache_hits) |v| hits = v;
             if (e.args.cache_misses) |v| misses = v;
         }
-        if (hits == 0 or misses != 0) {
-            detail("{s}: the check that reads the cache installed {d} entries and missed {d}\n", .{ c.fixture.name, hits, misses });
+        // A module the check reported an error in has no entry (the clean
+        // rule of `Session.storeEntries`), so it is the one miss allowed:
+        // one per file the diagnostics name.
+        // Core comes from the checked core, so a project whose every module
+        // fails has no hit: a run that neither hit nor missed read no cache.
+        const failing = if (checked.exit_code != 0) try filesWithAnError(c.arena, checked.stderr) else 0;
+        if (hits + misses == 0 or misses != failing) {
+            detail("{s}: the check that reads the cache installed {d} entries and missed {d}, not the {d} modules with an error\n", .{ c.fixture.name, hits, misses, failing });
             return error.CachedCheckMissed;
         }
     }
@@ -5311,4 +5327,86 @@ fn passName(out_dir: []const u8) []const u8 {
     if (std.mem.eql(u8, out_dir, "release-library")) return "release-library";
     if (std.mem.eql(u8, out_dir, "out-library")) return "dev-library";
     return if (std.mem.eql(u8, out_dir, "release")) "release" else "dev";
+}
+
+// The sanitised-sites comparison on planted inputs: a module whose source
+// writes through a local alias of `List.set` at 3:5 (byte 21), and a second
+// write at 4:5 (byte 37). A wrap is "(\"`List.set` in Main (at byte N)\"".
+const planted_source = "f : List Int\nf =\n    p [ 1 ] 0 2\n    p [ 2 ] 0 3\n";
+
+fn plantedWrap(arena: std.mem.Allocator, byte: u32) ![]const u8 {
+    return std.fmt.allocPrint(arena, "_sanitize$writer(\"`List.set` in Main (at byte {d})\", xs)\n", .{byte});
+}
+
+test "sanitised sites: an accepted call of a writer's alias is the site it wraps" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const report = "  3:5 p <literal>: accepted fresh\n";
+    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+    try testing.expectEqual(@as(usize, 0), got.len);
+}
+
+test "sanitised sites: a wrap of an alias call the checker refused is a mismatch" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const report = "  3:5 p <literal>: rejected later-use: it is read again at 3:7 (<literal>)\n";
+    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+    try testing.expectEqual(@as(usize, 1), got.len);
+    try testing.expect(std.mem.indexOf(u8, got[0], "wraps 3:5 List.set") != null);
+}
+
+test "sanitised sites: a wrap beside an accepted alias call, at another site, is a mismatch" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const report = "  3:5 p <literal>: accepted fresh\n";
+    const written = try std.mem.concat(arena, u8, &.{ try plantedWrap(arena, 21), try plantedWrap(arena, 37) });
+    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, written);
+    try testing.expectEqual(@as(usize, 1), got.len);
+    try testing.expect(std.mem.indexOf(u8, got[0], "wraps 4:5 List.set") != null);
+}
+
+test "sanitised sites: an accepted record update or send does not excuse a list wrap at its site" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for ([_][]const u8{ "  3:5 update p: accepted fresh\n", "  3:5 entry p: accepted fresh\n", "  3:5 construction p: accepted fresh\n", "  3:5 send <literal>: accepted fresh\n" }) |report| {
+        const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+        // The wrap is a mismatch. An accepted construction is also a
+        // wanted `List.append` the build does not wrap, a second one.
+        var wrap_named = false;
+        for (got) |m| if (std.mem.indexOf(u8, m, "wraps 3:5 List.set") != null) {
+            wrap_named = true;
+        };
+        try testing.expect(wrap_named);
+        try testing.expectEqual(@as(usize, if (std.mem.indexOf(u8, report, "construction") != null) 2 else 1), got.len);
+    }
+}
+
+test "sanitised sites: an accepted alias call the build does not wrap is no mismatch; a value wrap there, or an accepted named write it does not wrap, is one" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const unwrapped = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "");
+    try testing.expectEqual(@as(usize, 0), unwrapped.len);
+    const as_value = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "_sanitize$writer(\"`List.set` value in Main (at byte 21)\", xs)\n");
+    try testing.expectEqual(@as(usize, 1), as_value.len);
+    try testing.expect(std.mem.indexOf(u8, as_value[0], "wraps 3:5 value List.set") != null);
+    const named = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "");
+    try testing.expectEqual(@as(usize, 1), named.len);
+    try testing.expect(std.mem.indexOf(u8, named[0], "does not wrap") != null);
+}
+
+test "cached ownership check: one allowed miss per file with an error, warnings none" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const e = "{\"code\":\"list_still_used\",\"severity\":\"error\",\"span\":{\"file\":\"Main.beni\"}}";
+    const e2 = "{\"code\":\"list_still_used\",\"severity\":\"error\",\"span\":{\"file\":\"Trees.beni\"}}";
+    const w = "{\"code\":\"unit_discarded\",\"severity\":\"warning\",\"span\":{\"file\":\"Other.beni\"}}";
+    try testing.expectEqual(@as(usize, 1), try Case.filesWithAnError(arena, "[" ++ e ++ "," ++ e ++ "]"));
+    try testing.expectEqual(@as(usize, 2), try Case.filesWithAnError(arena, "[" ++ e ++ "," ++ e2 ++ "," ++ w ++ "]"));
+    try testing.expectEqual(@as(usize, 0), try Case.filesWithAnError(arena, "[" ++ w ++ "]"));
 }

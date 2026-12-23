@@ -1,13 +1,26 @@
 module DictFocus
-  22:45 construction <call Maybe.withDefault>: rejected supply: Dict.update supplies its parameter 1 borrowed (⊤) (approx)
-  29:26 call Maybe.map m#Just.0: rejected supply: Dict.update supplies its parameter 1 borrowed (⊤) (approx)
-  29:43 List.push v: accepted callback-param (Maybe.map supplies it owned)
-  35:34 call Maybe.map m#Just.0: rejected supply: Dict.update supplies its parameter 1 borrowed (⊤) (approx)
-  35:51 List.push v: accepted callback-param (Maybe.map supplies it owned)
-  summary groups: π1 R; res ~esc1 ~⊤{lost}r{lost}
-  summary twice: res ⊤{lost}r{lost}
-  summary readLater: unused
-  summary reads: unused
-  demands 5: accepted 2 (fresh 0, call 0, param 0, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 3
-total 5: accepted 2 (fresh 0, call 0, param 0, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 3
-cause supply 3
+  21:13 call List.foldl <call Dict.empty>: accepted call
+  22:5 call Dict.update d[*]: accepted callback-param
+  22:5 call Dict.update d: accepted callback-param
+  22:45 construction <call Maybe.withDefault>: accepted callback-param
+  28:9 Dict.insert <call Dict.insert>: accepted call
+  28:22 Dict.insert <call Dict.empty>: accepted call
+  29:5 call Dict.update d[*]: rejected element: one cell can be at two positions of it
+  29:5 call Dict.update d: accepted call
+  29:26 call Maybe.map m#Just.0: accepted callback-param
+  29:43 List.push v: accepted callback-param
+  34:9 Dict.insert <call Dict.empty>: accepted call
+  35:13 call Dict.update d[*]: accepted call
+  35:13 call Dict.update d: rejected later-use: it is read again at 36:5 (<call Dict.size>)
+  35:34 call Maybe.map m#Just.0: accepted callback-param
+  35:51 List.push v: accepted callback-param
+  41:9 Dict.insert <call Dict.empty>: accepted call
+  42:13 call Dict.update d: rejected later-use: it is read again at 43:5 (<call Dict.size>)
+  summary groups: π1 ; res [ fresh2] [[*] fresh3]
+  summary twice:; res [ fresh4] [[*] fresh5 twice]
+  summary readLater:; res
+  summary reads:; res
+  demands 17: accepted 14 (fresh 0, call 7, param 0, callback-param 7, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 17: accepted 14 (fresh 0, call 7, param 0, callback-param 7, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause later-use 2
+cause element 1

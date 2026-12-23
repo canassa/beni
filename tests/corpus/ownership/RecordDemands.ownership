@@ -1,61 +1,58 @@
 module RecordDemands
   55:9 update p: accepted param
-  61:9 update p: accepted param [hoisted 1]
-  66:13 update p: rejected later-use: p is read again at 66:11 [copy]
-  72:9 update p: rejected alias: old holds it and is read at 73:5 [copy]
-  78:12 update model: rejected later-use: model is read again at 79:29 [copy]
+  61:9 update p: accepted param
+  66:13 update p: rejected later-use: it is read again at 66:11 (<tuple>)
+  72:9 update p: rejected later-use: it is read again at 73:5 (old)
+  78:12 update model: rejected later-use: it is read again at 79:29 (<record>)
   79:29 update model: accepted param
   85:5 update model: accepted param
   85:22 update form: accepted param
-  89:16 update item: rejected later-use: item is read again at 89:34 [copy]
-  89:34 update item: rejected held-operand: the value at 89:16, evaluated before it, holds it until its consumer runs [copy]
-  93:13 update link: rejected disjoint: another operand of the same operation reaches it [copy]
-  97:11 update RecordDemands.origin: rejected top-level: RecordDemands.origin is a top-level value [restructure]
-  103:5 update p: rejected escaped: it was given to JavaScript, or kept by a callee (approx) [copy]
-  114:9 update p: accepted param [hoisted 1]
-  121:9 update p: accepted param [hoisted 1]
-  129:9 update p: accepted param [hoisted 1]
-  136:9 update p: accepted param [hoisted 1]
-  150:9 update p: rejected later-use: p is read again at 151:11 [copy]
+  89:16 update item: accepted param
+  89:34 update item: rejected later-use: it is read again at 89:14 (<literal>)
+  93:13 update link: rejected disjoint: another operand of the same operation reaches it
+  97:11 update RecordDemands.origin: rejected unknown: the checker has no claim on this value
+  103:5 update p: rejected escaped: it escaped before the write
+  114:9 update p: accepted param
+  121:9 update p: accepted param
+  129:9 update p: accepted param
+  136:9 update p: rejected later-use: it is read again at 137:5 (<expression>)
+  150:9 update p: rejected later-use: it is read again at 151:11 (<call RecordDemands.getX>)
   162:9 update p: accepted param
-  175:13 update RecordDemands.originAlias: rejected top-level: RecordDemands.origin is a top-level value [restructure]
-  181:5 update answer: accepted call
-  209:9 update r: accepted param [hoisted 1]
-  215:9 update r: accepted param [hoisted 1]
-  226:9 update r: accepted fresh [hoisted 1]
-  hoist p.x: read 62:12; after operands 61:9
-  hoist p.x: read 115:15; after operands 114:9
-  hoist p.tags: read 122:27; after operands 121:9
-  hoist p.x: read 130:11; after operands 129:9
-  hoist p.x: read 137:13; after operands 136:9
-  hoist r.a: read 210:25; after operands 209:9
-  hoist r.a: read 216:28; after operands 215:9
-  hoist r.x: read 227:12; after operands 226:9
-  summary untouched: π1 W{x}, π1.tags R, π1.x R, π1.y R
-  summary hoisted: π1 W{x}, π1.tags R, π1.x R
-  summary whole: π1 RAW{x}, π1.tags RA; res .0 π1◦, .0.tags condition(fresh2) π1.tags, .1 condition(fresh3) π1, condition(fresh1){shared}r{shared}
-  summary bound: π1 RAW{x}, π1.tags R; res π1
-  summary rebased: π1 RW{count, heard}, π1.form R, π1.heard RA; res .form π1.form, .heard fresh1 π1.heard, π1◦
-  summary nested: π1 W{form}, π1.form RW{name}, π1.heard RA; res .form π1.form◦, .heard π1.heard, π1◦
-  summary twice: π1 W{x}, π1.tags RA; res [*] π1◦, [*].tags condition(fresh2) π1.tags, fresh1{shared}r{shared}
-  summary loop: π1 RW{next}; res .next#Just.0#Node.0 π1, π1◦
-  summary moved: res .tags shared(RecordDemands.origin).tags, shared(RecordDemands.origin)◦
-  summary kept: π1 REW{x}, π1.tags RA; res .tags π1.tags, π1◦
-  summary originX: unused
-  summary closureAfter: π1 W{x}, π1.tags R, π1.x R
-  summary closureAfterList: π1 W{tags}, π1.tags R
-  summary readOnce: π1 RW{x}, π1.tags RA, π1.x R; res .0 π1◦, .0.tags π1.tags
-  summary destructure: π1 RW{x}, π1.tags R, π1.x R
-  summary getX: π1.x R
-  summary throughCallee: π1 W{x}, π1.tags R, π1.x R
-  summary getY: π1.y R
-  summary throughCalleeY: π1 W{x}, π1.tags R, π1.x R, π1.y R
-  summary viaCallback: π1 R, π2 R; res .tags cb1.tags{excl cb1.tags}, cb1◦r{excl cb1}; π1 calls ≤1, need owned record, supply 1 π2 owned{excl π2}r{excl π2}
-  summary countItems: π1.items R
-  summary nestedCallee: π1 W{a}, π1.a.b R, π1.a.b.items R, π1.z R
-  summary nestedList: π1 W{a}, π1.a.b.items R, π1.z R
-  summary joined: unused
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 24: accepted 14, pending 0, rejected 10 (copy 8, restructure 2); hoisted 8, eager reads 2
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 24: accepted 14, pending 0, rejected 10 (copy 8, restructure 2); hoisted 8, eager reads 2
+  175:13 update RecordDemands.origin: rejected unknown: the checker has no claim on this value
+  181:5 update answer: accepted param
+  209:9 update r: accepted param
+  215:9 update r: accepted param
+  226:9 update r: rejected later-use: it is read again at 227:12 (r.x)
+  summary origin:; res [.tags= fresh0] [.x= fresh1] [.y= fresh2] [.tags fresh3]
+  summary untouched: π1.tags=  π1.x= W π1.y= ; res
+  summary hoisted: π1.tags=  π1.x= W π1.y= ; res
+  summary whole: π1.tags=  π1.x= W π1.y=  π1.tags ; res [.0.tags= π1@0] [.0.x= π1@1] [.0.y= π1@2] [.0.tags π1@3] [.1.tags= π1@0] [.1.x= π1@1] [.1.y= π1@2] [.1.tags π1@3]
+  summary bound: π1.tags=  π1.x= W π1.y=  π1.tags ; res [.tags= π1@0] [.x= π1@1] [.y= π1@2] [.tags π1@3]
+  summary rebased: π1.count= W π1.form=  π1.heard= W π1.form.count=  π1.form.name=  π1.heard ; res [.count= π1@0] [.form= π1@1] [.heard= π1@2] [.form.count= π1@3] [.form.name= π1@4] [.heard fresh4 π1@5]
+  summary nested: π1.count=  π1.form= W π1.heard=  π1.form.count=  π1.form.name= W π1.heard ; res [.count= π1@0] [.form= π1@1] [.heard= π1@2] [.form.count= π1@3] [.form.name= π1@4] [.heard π1@5]
+  summary twice: π1.tags=  π1.x= W π1.y=  π1.tags ; res [ fresh5] [[*].tags= π1@0 twice] [[*].x= π1@1 twice] [[*].y= π1@2 twice] [[*].tags π1@3 twice]
+  summary loop: π1.label=  π1.next= W π1.label=  π1.next= ; res [.label= π1@0] [.next= π1@1] [.label= π1@0 π1@2] [.next= π1@1 π1@3]
+  summary moved:; res [.tags= outside] [.x= outside] [.y= outside] [.tags outside]
+  summary kept: π1.tags= E π1.x= WE π1.y= E π1.tags E; res [.tags= π1@0] [.x= π1@1] [.y= π1@2] [.tags π1@3]
+  summary originX:; res
+  summary closureAfter: π1.tags=  π1.x= W π1.y= ; res
+  summary closureAfterList: π1.tags= W π1.x=  π1.y=  π1.tags ; res
+  summary readOnce: π1.tags=  π1.x= W π1.y=  π1.tags ; res [.0.tags= π1@0] [.0.x= π1@1] [.0.y= π1@2] [.0.tags π1@3]
+  summary destructure: π1.tags=  π1.x= W π1.y= ; res
+  summary getX: π1.x= ; res
+  summary throughCallee: π1.tags=  π1.x= W π1.y= ; res
+  summary getY: π1.y= ; res
+  summary throughCalleeY: π1.tags=  π1.x= W π1.y= ; res
+  summary originAlias:; res [.tags= outside] [.x= outside] [.y= outside] [.tags outside]
+  summary fromAlias:; res [.tags= outside] [.x= outside] [.y= outside] [.tags outside]
+  summary viaCallback: π1  π1 fn called answer-own (1.tags= π2@0) (1.x= π2@1) (1.y= π2@2) (1.tags π2@3) π2.tags=  π2.x=  π2.y=  π2.tags ; res [.tags= answer1@0] [.x= answer1@1] [.y= answer1@2] [.tags answer1@3]
+  summary countItems: π1.items=  π1.items ; res
+  summary nestedCallee: π1.a= W π1.z=  π1.a.b=  π1.a.b.items=  π1.a.b.items ; res
+  summary nestedList: π1.a= W π1.z=  π1.a.b=  π1.a.b.items=  π1.a.b.items ; res
+  summary joined:; res
+  demands 24: accepted 13 (fresh 0, call 0, param 13, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 11
+total 24: accepted 13 (fresh 0, call 0, param 13, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 11
+cause unknown 2
+cause escaped 1
+cause disjoint 1
+cause later-use 7

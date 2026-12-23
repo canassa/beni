@@ -1,15 +1,16 @@
 module EntryView
   20:18 update model: accepted param
   29:15 construction model.pinned: accepted param
-  40:12 entry EntryView.extends model.pinned: rejected read-only: the runtime hands view the model to read only (§20.3)
-  40:12 update entry EntryView.update model: accepted entry
-  45:5 update entry EntryView.update model: accepted entry
-  summary update: π2 W{recent}, π2.pinned RA; res .pinned π2.pinned, .recent fresh1, π2◦
-  summary row: res ⟨render⟩ fresh1{lost}r{lost}
-  summary extends: π1.pinned RW, π1.recent R, π1.recent[*] R; res ⟨events⟩⋆ ~fresh2{lost}r{lost}, ⟨render⟩ fresh3{lost}r{lost}, ⟨render⟩⋆ ~condition(fresh1) ~fresh1{lost}r{lost}
-  summary concatenates: π1.pinned R, π1.pinned[*] R, π1.recent R, π1.recent[*] R; res ⟨events⟩⋆ ~fresh2{lost}r{lost}, ⟨render⟩ fresh3{lost}r{lost}, ⟨render⟩⋆ ~condition(fresh1) ~fresh1{lost}r{lost}
-  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-  records 3: accepted 3, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-records 3: accepted 3, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-cause read-only 1
+  40:12 value <call Tea.sandbox>: rejected unknown: the runtime calls this function with a value that the function does not own
+  40:12 entry EntryView.update model.recent=: accepted entry
+  45:5 entry EntryView.update model.recent=: accepted entry
+  summary update: π2.pinned=  π2.recent= W π2.pinned ; res [.pinned= π2@0] [.recent= π2@1] [.pinned π2@2] [.recent fresh0]
+  summary row:; res [ outside]
+  summary extends: π1.pinned=  π1.recent=  π1.pinned W π1.recent ; res [ outside fresh1 π1@2]
+  summary concatenates: π1.pinned=  π1.recent=  π1.pinned  π1.recent ; res [ outside fresh2 fresh3]
+  summary extended:; res [ outside]
+  summary concatenated:; res [ outside]
+  summary main:; res [ outside]
+  demands 5: accepted 4 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 1
+total 5: accepted 4 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 1
+cause unknown 1

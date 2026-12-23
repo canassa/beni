@@ -1490,8 +1490,8 @@ test "on an in-place platform a body edit that makes a leaf write its argument f
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // O2: changing Lib's writes moves its public summary and interface
-    // hash despite preserving its type and effect bits. App must re-check.
+    // Changing Lib's writes keeps its type and effect bits, and App must
+    // re-check: its cache key names what it imports, so the edit reaches it.
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -1499,19 +1499,16 @@ test "on an in-place platform a body edit that makes a leaf write its argument f
     defer w.deinit();
     try w.write("src/Lib.beni", own_lib_copies);
     try w.write("src/App.beni", own_app);
-    const args = [_][]const u8{ "build", "--library", "--out=out", "--jobs=1", "--platform=browser-inline", "--ownership=v1", "--diagnostics=json", "--cache-dir=cache", "src" };
+    const args = [_][]const u8{ "build", "--library", "--out=out", "--jobs=1", "--platform=browser-inline", "--diagnostics=json", "--cache-dir=cache", "src" };
     const cold = try runCounted(&w, arena, &args, "own-cold.json");
     try testing.expectEqual(@as(u8, 0), cold.result.exit_code);
-    const before = try w.runWith(&.{ "check", "--platform=browser-inline", "--ownership=v1", "--iface-hash", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 0), before.exit_code);
-    const hashes_before = try parseKeys(arena, before.stdout);
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
     try w.write("src/Lib.beni", own_lib_writes);
     const warm = try runCounted(&w, arena, &args, "own-warm.json");
-    const plain = try w.runWith(&.{ "build", "--library", "--out=plain", "--jobs=1", "--platform=browser-inline", "--ownership=v1", "--diagnostics=json", "--no-cache", "src" }, .{ .raw_diagnostics = true });
+    const plain = try w.runWith(&.{ "build", "--library", "--out=plain", "--jobs=1", "--platform=browser-inline", "--diagnostics=json", "--no-cache", "src" }, .{ .raw_diagnostics = true });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -1520,45 +1517,8 @@ test "on an in-place platform a body edit that makes a leaf write its argument f
     try testing.expect(std.mem.indexOf(u8, plain.stderr, "\"code\":\"list_still_used\"") != null);
     try testing.expectEqual(@as(u8, 1), warm.result.exit_code);
     try testing.expectEqualStrings(plain.stderr, warm.result.stderr);
-    const after = try w.runWith(&.{ "check", "--platform=browser-inline", "--ownership=v1", "--iface-hash", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 1), after.exit_code);
-    const hashes_after = try parseKeys(arena, after.stdout);
-    try testing.expect(!std.mem.eql(u8, lookup(hashes_before, "app:Lib").?, lookup(hashes_after, "app:Lib").?));
-    // Both checked: the edited leaf, and the importer whose summary it moved.
+    // Both checked: the edited leaf, and its importer.
     try testing.expectEqual(@as(u64, 2), warm.counters.checked);
-}
-
-test "an in-place build reuses a clean summary from elsewhere and rechecks a rejected importer" {
-    // ┌─────────────────────────────────────────┐
-    // │ PREPARE                                 │
-    // └─────────────────────────────────────────┘
-    // O2 publishes summaries everywhere. Lib's report is clean and can be
-    // reused; App's previous report rejected the call, so enforcement must
-    // re-check App rather than silently install its non-enforcing entry.
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    try w.write("src/Lib.beni", own_lib_writes);
-    try w.write("src/App.beni", own_app);
-    const tea = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--platform=browser-tea", "--diagnostics=json", "--cache-dir=cache", "src" }, "own-tea.json");
-    // The checker is silent where nothing is edited in place.
-    try testing.expectEqual(@as(u8, 0), tea.result.exit_code);
-
-    // ┌─────────────────────────────────────────┐
-    // │ EXECUTE                                 │
-    // └─────────────────────────────────────────┘
-    const in_place = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--platform=browser-inline", "--ownership=v1", "--diagnostics=json", "--cache-dir=cache", "src" }, "own-in-place.json");
-    const plain = try w.runWith(&.{ "check", "--jobs=1", "--platform=browser-inline", "--ownership=v1", "--diagnostics=json", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-
-    // ┌─────────────────────────────────────────┐
-    // │ VERIFY OUTPUT                           │
-    // └─────────────────────────────────────────┘
-    try testing.expectEqual(@as(u8, 1), plain.exit_code);
-    try testing.expectEqual(@as(u8, 1), in_place.result.exit_code);
-    try testing.expectEqualStrings(plain.stderr, in_place.result.stderr);
-    try testing.expectEqual(@as(u64, 1), in_place.counters.checked);
 }
 
 test "a dependency that comes to suspend makes its importer's sync error appear warm, and go again" {
@@ -1968,9 +1928,10 @@ fn expectConventionEdit(body: []const u8, checked: u64) !void {
     );
     try testing.expectEqual(@as(u8, 0), warm.result.exit_code);
     try testing.expectEqual(@as(u8, 0), oracle.result.exit_code);
-    // An equivalent block keeps Top cached. An explicit parameter list or
-    // lambda changes the ownership summary published with Leaf's interface,
-    // so Top must be re-checked even though its ordinary type is unchanged.
+    // Leaf's interface is unchanged by each rewrite, so Top stays cached:
+    // no ownership summary is published with an interface (until
+    // 2026-12-22 the checker v1's was, and a parameter list or a lambda
+    // moved it). The warm build still emits what a cold one does.
     try testing.expectEqual(checked, warm.counters.checked);
     const hashes_after = try w.runWith(&.{ "check", "--platform=node", "--iface-hash", "--cache-dir=cache", "src" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), hashes_after.exit_code);
@@ -1980,12 +1941,12 @@ fn expectConventionEdit(body: []const u8, checked: u64) !void {
     try w.expectProgram("warm/_main.mjs", .{ .stdout = "2\nb\n5\n7\n9\n1\n" });
 }
 
-test "a constrained function constant rewritten with parameters invalidates its importer through ownership" {
-    try expectConventionEdit("h a b =\n    maxOf a b\n", 2);
+test "a constrained function constant rewritten with parameters keeps its importer's cached calling convention" {
+    try expectConventionEdit("h a b =\n    maxOf a b\n", 1);
 }
 
-test "a constrained function constant rewritten as a lambda invalidates its importer through ownership" {
-    try expectConventionEdit("h =\n    λa b → maxOf a b\n", 2);
+test "a constrained function constant rewritten as a lambda keeps its importer's cached calling convention" {
+    try expectConventionEdit("h =\n    λa b → maxOf a b\n", 1);
 }
 
 test "a constrained function constant rewritten as a block keeps its importer's cached calling convention" {
@@ -3142,12 +3103,12 @@ test "a damaged entry, whatever the byte, is a miss and the warm build is the co
     // └─────────────────────────────────────────┘
     // { section, offset in the section, mask }; sections are `entry_bytes`'
     // order: interface, dispatch, schema_plan, diagnostics, ownership,
-    // type_keys, hoists. An empty section is damaged at the same offset of
+    // type_keys. An empty section is damaged at the same offset of
     // the file instead.
     const rounds = [_][3]u32{
         .{ 0, 172, 0x01 }, .{ 1, 230, 0x80 }, .{ 1, 10, 0x20 }, .{ 0, 5, 0xff },
         .{ 2, 3, 0x80 },   .{ 3, 0, 0x01 },   .{ 4, 50, 0x20 }, .{ 5, 0, 0x80 },
-        .{ 6, 4, 0xff },   .{ 0, 600, 0x20 },
+        .{ 1, 4, 0xff },   .{ 0, 600, 0x20 },
     };
     for (rounds, 0..) |spec, round| {
         for (good, paths) |bytes, path| {
@@ -3204,7 +3165,7 @@ test "a schema plan whose endpoint terms disagree with its declaration is a miss
     const good = try w.read(victim);
     const mangled = try arena.dupe(u8, good);
 
-    // `entry_bytes`: header(56), then seven { offset, len } rows. The schema
+    // `entry_bytes`: header(56), then six { offset, len } rows. The schema
     // plan is section 2. `schema_plan_bytes`: header(16), then 22 column
     // rows. Definitions are column 0 and term tags are column 11. Change
     // both endpoint tags from alias(7) to app(2), leaving every operand and
@@ -5637,128 +5598,37 @@ test "a release build lowers the representation keys a cold check gives from a w
 
 // The hoist table is a cache-entry section, outside the interface hash.
 // Records still spread: these tests pin the channel before stores exist.
-const hoist_source =
-    \\pub old : { x : Int }, Int → Int
-    \\old p n =
+/// A record update the ownership checker accepts: `p` is fresh and read
+/// only through `q`, so a build that enforces writes it in place.
+const in_place_source =
+    \\pub old : Int → Int
+    \\old n =
+    \\    p = { x = 1, y = n }
     \\    q = { p | x = n }
-    \\    q.x + p.x
+    \\    q.x + q.y
     \\
 ;
-
-fn hoistCache(corrupt: enum { version, placement }) !void {
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const a = arena_state.allocator();
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    try w.write("src/Old.beni", hoist_source);
-    // The caller has no BIR symbol for `hidden`. Its imported write still
-    // needs that field in the channel, independent of session symbol ids.
-    try w.write("src/Fields.beni",
-        \\pub type Box
-        \\    = Box { hidden : Int }
-        \\
-        \\
-        \\pub set : Box → Box
-        \\set box =
-        \\    case box of
-        \\        Box p → Box { p | hidden = 1 }
-        \\
-    );
-    try w.write("src/Use.beni",
-        \\import Fields
-        \\
-        \\
-        \\pub set : Fields.Box → Fields.Box
-        \\set p = p.set
-        \\
-    );
-    const args = [_][]const u8{ "build", "--library", "--platform=browser-inline", "--ownership=v1", "--jobs=1", "--cache-dir=cache", "--out=out", "src" };
-    const cold = try runCounted(&w, a, &args, "cold.json");
-    try testing.expectEqual(@as(u8, 0), cold.result.exit_code);
-    const js = try a.dupe(u8, try w.read("out/Old.mjs"));
-    const keys = try keysOf(&w, a, &.{ "--platform=browser-inline", "--ownership=v1", "src" });
-    const use_key = lookup(keys, "app:Use") orelse return error.MissingKey;
-    const use_relative = entryPathFor(use_key);
-    const use_entry = try w.read(try std.fs.path.join(a, &.{ "cache", &use_relative }));
-    const use_base = std.mem.readInt(u32, use_entry[104..108], .little);
-    const use_len = std.mem.readInt(u32, use_entry[108..112], .little);
-    const use_table = use_entry[use_base..][0..use_len];
-    const names_len = std.mem.readInt(u32, use_table[32..36], .little);
-    try testing.expectEqualStrings("hidden\x00", use_table[use_table.len - names_len ..]);
-    const key = lookup(keys, "app:Old") orelse return error.MissingKey;
-    const relative = entryPathFor(key);
-    const victim = try std.fs.path.join(a, &.{ "cache", &relative });
-    const good = try a.dupe(u8, try w.read(victim));
-    // Entry header(56), then seven {offset,len} rows. Hoists is section 6.
-    // Entry format 15: the header carries the file's length and body hash.
-    try testing.expect(good.len >= 112);
-    try testing.expectEqual(@as(u32, 15), std.mem.readInt(u32, good[8..12], .little));
-    try testing.expectEqual(@as(u32, 7), std.mem.readInt(u32, good[12..16], .little));
-    const base = std.mem.readInt(u32, good[104..108], .little);
-    const len = std.mem.readInt(u32, good[108..112], .little);
-    try testing.expect(@as(u64, base) + len <= good.len);
-    const table = good[base..][0..len];
-    try testing.expectEqualStrings("BENIHOI\x00", table[0..8]);
-    // Hoists format 2: a read may be placed after a `let` item (§31.6).
-    try testing.expectEqual(@as(u32, 2), std.mem.readInt(u32, table[8..12], .little));
-    // A module checked under enforcement with every demand accepted is
-    // clean: its records are written in place (ownership-checker.md §31.10).
-    try testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, table[12..16], .little));
-    try testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, table[16..20], .little));
-    try testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, table[20..24], .little));
-
-    const warm = try runCounted(&w, a, &args, "warm.json");
-    try testing.expectEqual(@as(u8, 0), warm.result.exit_code);
-    try testing.expectEqualStrings(cold.result.stderr, warm.result.stderr);
-    try testing.expectEqual(@as(u64, 0), warm.counters.checked);
-    try testing.expectEqualStrings(js, try w.read("out/Old.mjs"));
-    try testing.expectEqualStrings(good, try w.read(victim));
-
-    const bad = try a.dupe(u8, good);
-    switch (corrupt) {
-        .version => std.mem.writeInt(u32, bad[base + 8 ..][0..4], 0, .little),
-        // Header(36), demand(16), then the read's placement word (word 8).
-        .placement => std.mem.writeInt(u32, bad[base + 36 + 16 + 8 * 4 ..][0..4], std.math.maxInt(u32), .little),
-    }
-    resealEntry(bad);
-    try w.write(victim, bad);
-    const repaired = try runCounted(&w, a, &args, "repaired.json");
-    try testing.expectEqual(@as(u8, 0), repaired.result.exit_code);
-    try testing.expectEqualStrings(cold.result.stdout, repaired.result.stdout);
-    try testing.expectEqualStrings(cold.result.stderr, repaired.result.stderr);
-    try testing.expectEqual(@as(u64, 1), repaired.counters.checked);
-    try testing.expectEqualStrings(good, try w.read(victim));
-    try testing.expectEqualStrings(js, try w.read("out/Old.mjs"));
-}
-
-test "a cached hoist table round trips and an unknown version is a miss" {
-    try hoistCache(.version);
-}
-
-test "a cached hoist table with a placement outside its BIR is a miss" {
-    try hoistCache(.placement);
-}
 
 test "whether records are written in place follows the build's mode, not the cache's" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // An entry is shared by builds that enforce ownership and builds that do
-    // not. A module is written in place only in a build that enforces
-    // (ownership-checker.md §31.10), so the entry must not carry that
+    // A module is written in place only in a build that enforces
+    // (ownership-checker.md §31.10), so a cache entry must not carry that
     // decision: each warm build emits what a build of its own mode with no
-    // cache emits, in either order.
+    // cache emits, in either order. A build that enforces walks ownership
+    // and one that does not does not, so their entries are apart: each
+    // warm build of the other mode checks its module again.
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try w.write("src/Old.beni", hoist_source);
+    try w.write("src/Old.beni", in_place_source);
     const plain = [_][]const u8{ "build", "--library", "--platform=browser-tea", "--jobs=1" };
     // `--ownership-everywhere` keeps a cache directory of its own; a chain
     // that edits in place shares the entries of one that does not.
-    const everywhere = [_][]const u8{ "build", "--library", "--platform=browser-inline", "--ownership=v1", "--jobs=1" };
+    const everywhere = [_][]const u8{ "build", "--library", "--platform=browser-inline", "--jobs=1" };
     const Build = struct {
         /// The module's JavaScript; with `checked`, how many modules the
         /// build checked rather than took from the cache.
@@ -5782,192 +5652,15 @@ test "whether records are written in place follows the build's mode, not the cac
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
     _ = try Build.js(&w, a, &plain, "--cache-dir=first", 1);
-    const enforcing_warm = try Build.js(&w, a, &everywhere, "--cache-dir=first", 0);
-    _ = try Build.js(&w, a, &everywhere, "--cache-dir=second", 1);
-    const plain_warm = try Build.js(&w, a, &plain, "--cache-dir=second", 0);
+    const enforcing_warm = try Build.js(&w, a, &everywhere, "--cache-dir=first", null);
+    _ = try Build.js(&w, a, &everywhere, "--cache-dir=second", null);
+    const plain_warm = try Build.js(&w, a, &plain, "--cache-dir=second", 1);
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     try testing.expectEqualStrings(in_place, enforcing_warm);
     try testing.expectEqualStrings(spread, plain_warm);
-}
-
-test "cached full-type casts specialize in a freshly checked consumer" {
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    try w.write("src/Casts.beni",
-        \\import Js
-        \\
-        \\pub listMaker : ⊤ → (Js.Value → List a)
-        \\listMaker _ =
-        \\    decode : Js.Value → List a
-        \\    decode value = Js.to value
-        \\    decode
-        \\
-    );
-    try w.write("src/App.beni",
-        \\import Casts
-        \\import Js
-        \\
-        \\pub change : List Int → List Int
-        \\change xs = List.push ((Casts.listMaker ⊤) (Js.from xs)) 1
-        \\
-    );
-    const args = [_][]const u8{ "check", "--jobs=1", "--platform=browser-inline", "--ownership=v1", "--core", "--diagnostics=json", "--cache-dir=cache", "src" };
-    const cold = try w.runWith(&args, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 0), cold.exit_code);
-    // Rebuild only the consumer, with different type-store allocations.
-    // Its provider's generic cast must come from the portable summary block.
-    try w.write("src/App.beni",
-        \\import Casts
-        \\import Js
-        \\
-        \\pub other : { label : String, rows : List String } → Int
-        \\other record = List.length record.rows + String.length record.label
-        \\
-        \\pub change : List Int → List Int × List Int
-        \\change xs =
-        \\    ys : List Int
-        \\    ys = (Casts.listMaker ⊤) (Js.from xs)
-        \\    ( List.push ys 1, xs )
-        \\
-    );
-    const warm = try runCounted(&w, arena, &args, "cast-warm.json");
-    const plain = try w.runWith(&.{ "check", "--jobs=1", "--platform=browser-inline", "--ownership=v1", "--core", "--diagnostics=json", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 1), plain.exit_code);
-    try testing.expect(std.mem.indexOf(u8, plain.stderr, "\"code\":\"list_still_used\"") != null);
-    try testing.expectEqual(plain.exit_code, warm.result.exit_code);
-    try testing.expectEqualStrings(plain.stderr, warm.result.stderr);
-    try testing.expect(warm.counters.hits > 0);
-    try testing.expectEqual(@as(u64, 1), warm.counters.checked);
-}
-
-test "an in-place body edit with the same ownership summary stops at the interface firewall" {
-    // ┌─────────────────────────────────────────┐
-    // │ PREPARE                                 │
-    // └─────────────────────────────────────────┘
-    // §16.10: the signature and the summary stay fixed. Folding the
-    // source key into the interface hash used to re-check App here.
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    try w.write("src/Lib.beni", own_lib_copies);
-    try w.write("src/App.beni", own_app);
-    const args = [_][]const u8{ "build", "--library", "--out=out", "--jobs=8", "--platform=browser-inline", "--ownership=v1", "--cache-dir=cache", "src" };
-    const cold = try runCounted(&w, arena, &args, "own-stable-cold.json");
-    try testing.expectEqual(@as(u8, 0), cold.result.exit_code);
-    try testing.expectEqualStrings("", cold.result.stderr);
-    const before = try w.runWith(&.{ "check", "--platform=browser-inline", "--ownership=v1", "--iface-hash", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 0), before.exit_code);
-
-    // ┌─────────────────────────────────────────┐
-    // │ EXECUTE                                 │
-    // └─────────────────────────────────────────┘
-    try w.write("src/Lib.beni",
-        \\pub grow : List Int, Int → List Int
-        \\grow acc n = [ …List.copy acc, n + 1 ]
-        \\
-    );
-    const warm = try runCounted(&w, arena, &args, "own-stable-warm.json");
-    const plain = try w.runWith(&.{ "build", "--library", "--out=plain", "--jobs=1", "--platform=browser-inline", "--ownership=v1", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-
-    // ┌─────────────────────────────────────────┐
-    // │ VERIFY OUTPUT                           │
-    // └─────────────────────────────────────────┘
-    try testing.expectEqual(@as(u8, 0), warm.result.exit_code);
-    try testing.expectEqual(@as(u8, 0), plain.exit_code);
-    try testing.expectEqualStrings("", warm.result.stderr);
-    try testing.expectEqualStrings(plain.stderr, warm.result.stderr);
-    const after = try w.runWith(&.{ "check", "--platform=browser-inline", "--ownership=v1", "--iface-hash", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 0), after.exit_code);
-    try testing.expectEqualStrings(before.stdout, after.stdout);
-    const warm_js = try arena.dupe(u8, try w.read("out/Lib.mjs"));
-    try testing.expectEqualStrings(warm_js, try w.read("plain/Lib.mjs"));
-    try testing.expectEqual(@as(u64, 1), warm.counters.checked);
-}
-
-test "renaming a private callable behind a public alias preserves its ownership interface" {
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    const leaf =
-        \\pub grow : List Int, Int → List Int
-        \\grow = helper
-        \\
-        \\
-        \\helper acc n = [ …List.copy acc, n ]
-        \\
-    ;
-    try w.write("src/Lib.beni", leaf);
-    try w.write("src/App.beni", own_app);
-    const args = [_][]const u8{ "check", "--platform=browser-inline", "--ownership=v1", "--iface-hash", "--cache-dir=cache", "src" };
-    const cold = try runCounted(&w, arena, &args, "own-alias-cold.json");
-    try testing.expectEqual(@as(u8, 0), cold.result.exit_code);
-    try testing.expectEqualStrings("", cold.result.stderr);
-    try w.write("src/Lib.beni", try std.mem.replaceOwned(u8, arena, leaf, "helper", "other"));
-    const warm = try runCounted(&w, arena, &args, "own-alias-warm.json");
-    const plain = try w.runWith(&.{ "check", "--platform=browser-inline", "--ownership=v1", "--iface-hash", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 0), warm.result.exit_code);
-    try testing.expectEqual(@as(u8, 0), plain.exit_code);
-    try testing.expectEqualStrings("", warm.result.stderr);
-    try testing.expectEqualStrings(plain.stderr, warm.result.stderr);
-    try testing.expectEqualStrings(cold.result.stdout, warm.result.stdout);
-    try testing.expectEqualStrings(plain.stdout, warm.result.stdout);
-    try testing.expectEqual(@as(u64, 1), warm.counters.checked);
-}
-
-test "an opaque type gaining an ownership slot moves its interface and warm importer" {
-    // ┌─────────────────────────────────────────┐
-    // │ PREPARE                                 │
-    // └─────────────────────────────────────────┘
-    // No exported value in Lib can move a value summary. Change 9's slot
-    // table itself must be part of the interface hash.
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var w = try World.init(testing.allocator, testing.io);
-    defer w.deinit();
-    try w.write("src/Lib.beni", "pub opaque type Token = Token Int\n");
-    try w.write("src/App.beni",
-        \\import Lib
-        \\
-        \\
-        \\pub pass : Lib.Token → Lib.Token
-        \\pass x = x
-        \\
-    );
-    const args = [_][]const u8{ "check", "--jobs=8", "--platform=browser-inline", "--ownership=v1", "--iface-hash", "--cache-dir=cache", "src" };
-    const cold = try runCounted(&w, arena, &args, "own-slot-cold.json");
-    try testing.expectEqual(@as(u8, 0), cold.result.exit_code);
-    try testing.expectEqualStrings("", cold.result.stderr);
-
-    // ┌─────────────────────────────────────────┐
-    // │ EXECUTE                                 │
-    // └─────────────────────────────────────────┘
-    try w.write("src/Lib.beni", "pub opaque type Token = Token (List Int)\n");
-    const warm = try runCounted(&w, arena, &args, "own-slot-warm.json");
-    const plain = try w.runWith(&.{ "check", "--jobs=1", "--platform=browser-inline", "--ownership=v1", "--iface-hash", "--no-cache", "src" }, .{ .raw_diagnostics = true });
-
-    // ┌─────────────────────────────────────────┐
-    // │ VERIFY OUTPUT                           │
-    // └─────────────────────────────────────────┘
-    try testing.expectEqual(@as(u8, 0), warm.result.exit_code);
-    try testing.expectEqual(@as(u8, 0), plain.exit_code);
-    try testing.expectEqualStrings("", warm.result.stderr);
-    try testing.expectEqualStrings(plain.stderr, warm.result.stderr);
-    try testing.expectEqualStrings(plain.stdout, warm.result.stdout);
-    const before = try parseKeys(arena, cold.result.stdout);
-    const after = try parseKeys(arena, warm.result.stdout);
-    try testing.expect(!std.mem.eql(u8, lookup(before, "app:Lib").?, lookup(after, "app:Lib").?));
-    try testing.expectEqual(@as(u64, 2), warm.counters.checked);
 }
 
 test "ownership summary interfaces are deterministic at --jobs=1 and --jobs=8" {

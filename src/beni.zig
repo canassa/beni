@@ -178,14 +178,7 @@ pub const writes = struct {
     pub const Writes = @import("writes/Writes.zig");
     pub const Core = @import("writes/Core.zig");
 };
-pub const own = struct {
-    pub const Ownership = @import("own/Ownership.zig");
-    pub const Enforce = @import("own/Enforce.zig");
-    pub const Message = @import("own/Message.zig");
-    pub const summary_bytes = @import("own/summary_bytes.zig");
-};
-/// The step 0 prototype of research report 110 (`docs/design/research/111-ownership-step0-prototype.md`),
-/// behind the hidden `--ownership=v3`.
+/// The ownership checker (`docs/design/ownership-v3-kernel.md`).
 pub const own3 = struct {
     pub const Loc = @import("own3/Loc.zig");
     pub const Contract = @import("own3/Contract.zig");
@@ -210,7 +203,6 @@ pub const dump = struct {
     pub const typekeys = @import("dump/typekeys.zig");
     pub const writes = @import("dump/writes.zig");
     pub const msg_types = @import("dump/msg_types.zig");
-    pub const ownership = @import("dump/ownership.zig");
 };
 pub const render = struct {
     pub const text = @import("render/text.zig");
@@ -231,7 +223,6 @@ test {
     std.testing.refAllDecls(check);
     std.testing.refAllDecls(dump);
     std.testing.refAllDecls(writes);
-    std.testing.refAllDecls(own);
     std.testing.refAllDecls(own3);
     std.testing.refAllDecls(fmt);
     std.testing.refAllDecls(js);
