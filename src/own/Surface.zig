@@ -301,16 +301,16 @@ pub const View = struct {
 // The digest
 // ---------------------------------------------------------------------------
 
-/// A type declaration of a module by its name's symbol, for `reachOf`.
-const TypeName = struct {
+/// A declaration of a module by its name's symbol, for a sorted lookup.
+const ByName = struct {
     name: u32,
     decl: u32,
 
-    fn less(_: void, a: TypeName, b: TypeName) bool {
+    fn less(_: void, a: ByName, b: ByName) bool {
         return a.name < b.name or (a.name == b.name and a.decl < b.decl);
     }
 
-    fn order(name: u32, t: TypeName) std.math.Order {
+    fn order(name: u32, t: ByName) std.math.Order {
         return std.math.order(name, t.name);
     }
 };
@@ -586,14 +586,14 @@ fn reachOf(gpa: Allocator, bir: *const Bir, provenance: *const Interface.Provena
     // A type of this module that the interface or the plan names, private
     // or not: looked up by name in the module's types, sorted once, so the
     // work is n log n in the module's size and not quadratic.
-    var types: std.ArrayList(TypeName) = .empty;
+    var types: std.ArrayList(ByName) = .empty;
     defer types.deinit(gpa);
     for (bir.decls, 0..) |d, i| {
         if (!isType(d.kind)) continue;
         const n = d.name.unwrap() orelse continue;
         if (n < bir.symbols.len) try types.append(gpa, .{ .name = @backingInt(bir.symbols[n]), .decl = @intCast(i) });
     }
-    std.mem.sort(TypeName, types.items, {}, TypeName.less);
+    std.mem.sort(ByName, types.items, {}, ByName.less);
     for ([_]?*const Interface{ self.iface, self.plan_terms }) |maybe| {
         const iface = maybe orelse continue;
         for (iface.type_refs) |t| {
@@ -601,7 +601,7 @@ fn reachOf(gpa: Allocator, bir: *const Bir, provenance: *const Interface.Provena
             if (@backingInt(t.module) >= iface.symbols.len or @backingInt(t.name) >= iface.symbols.len) continue;
             if (!std.mem.eql(u8, names.interner.slice(iface.symbol(t.module)), self.name)) continue;
             const name = @backingInt(iface.symbol(t.name));
-            var k = std.sort.lowerBound(TypeName, types.items, name, TypeName.order);
+            var k = std.sort.lowerBound(ByName, types.items, name, ByName.order);
             while (k < types.items.len and types.items[k].name == name) : (k += 1) try stack.append(gpa, types.items[k].decl);
         }
     }
@@ -712,7 +712,9 @@ pub fn planTerms(plan: *const SchemaPlan) Interface {
 pub fn planDigest(gpa: Allocator, g: SchemaGraph, m: Graph.Index) Allocator.Error!Digest {
     const plan = g.planOf(m);
     const view = planTerms(plan);
-    var w: PlanWriter = .{ .gpa = gpa, .g = g, .m = m, .plan = plan, .view = &view };
+    const targets = try resolveTargets(gpa, g, m);
+    defer gpa.free(targets);
+    var w: PlanWriter = .{ .gpa = gpa, .g = g, .m = m, .plan = plan, .view = &view, .targets = targets };
     defer w.deinit();
     w.bodies = try .initEmpty(gpa, plan.type_refs.len);
     try w.out.appendSlice(gpa, "BENIPLAN");
@@ -733,12 +735,43 @@ pub fn planDigest(gpa: Allocator, g: SchemaGraph, m: Graph.Index) Allocator.Erro
     return iface_bytes.hash(w.out.items);
 }
 
+/// Each schema target of `m`'s plan, resolved as `SchemaGraph.target`
+/// resolves it, but a target in `m` itself by a sorted lookup of its
+/// schemas, not a scan of its declarations: a plan has a reference for each
+/// field that names a schema, so a scan each would be quadratic.
+fn resolveTargets(gpa: Allocator, g: SchemaGraph, m: Graph.Index) Allocator.Error![]?SchemaGraph.Ref {
+    const plan = g.planOf(m);
+    const bir = g.birOf(m);
+    var local: std.ArrayList(ByName) = .empty;
+    defer local.deinit(gpa);
+    for (bir.decls, 0..) |d, di| {
+        if (d.kind == .schema) try local.append(gpa, .{ .name = @backingInt(bir.symbol(d.name)), .decl = @intCast(di) });
+    }
+    std.mem.sort(ByName, local.items, {}, ByName.less);
+    const out = try gpa.alloc(?SchemaGraph.Ref, plan.schema_targets.len);
+    for (plan.schema_targets, 0..) |t, i| {
+        const module_name = SchemaGraph.symbol(plan, t.module);
+        const here = (g.graph.moduleName(m) == module_name and g.graph.modulePackage(m) == t.package) or
+            if (g.graph.lookup(t.package, module_name)) |o| o == m else false;
+        if (!here) {
+            out[i] = g.target(m, @fromBackingInt(@intCast(i)));
+            continue;
+        }
+        const name = @backingInt(SchemaGraph.symbol(plan, t.schema));
+        const k = std.sort.lowerBound(ByName, local.items, name, ByName.order);
+        out[i] = if (k < local.items.len and local.items[k].name == name) .{ .module = m, .decl = local.items[k].decl } else null;
+    }
+    return out;
+}
+
 const PlanWriter = struct {
     gpa: Allocator,
     g: SchemaGraph,
     m: Graph.Index,
     plan: *const SchemaPlan,
     view: *const Interface,
+    /// `resolveTargets`, by target index.
+    targets: []const ?SchemaGraph.Ref,
     out: std.ArrayList(u8) = .empty,
     /// The alias rows whose body is written, each once, by row.
     bodies: std.DynamicBitSetUnmanaged = .{},
@@ -832,7 +865,8 @@ const PlanWriter = struct {
             switch (tag) {
                 .reference => {
                     try w.int(@intCast(SchemaGraph.args(w.plan, n).len));
-                    if (w.g.target(w.m, @fromBackingInt(@intCast(SchemaGraph.lhs(w.plan, n))))) |r| {
+                    const i = SchemaGraph.lhs(w.plan, n);
+                    if (if (i < w.targets.len) w.targets[i] else null) |r| {
                         try w.int(@backingInt(w.g.graph.modulePackage(r.module)));
                         try w.text(w.g.interner.slice(w.g.graph.moduleName(r.module)));
                         try w.int(r.decl);
