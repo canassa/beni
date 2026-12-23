@@ -21,3 +21,9 @@ comes from hashing what a reader reads (a bound such as a table's length is not 
 what makes that safe to claim. The contract tables are indexed by declaration, so an index stays part of
 the digest: a declaration inserted before others moves them, and that is correct, because an importer's
 block names another module's declarations by index.
+
+A view in the frame of `Frame.call` widened each level of the walk's recursion by a few hundred bytes,
+and `run/WideIdiv`'s 4095-term chain overflowed the checker's 64 MiB stack in a safe build. The gates did
+not see it, because they never walk that fixture; the dumps over every corpus root did. Mutation runs
+show that the new scenarios catch a stale verdict through term (a) alone: dropping (b) or (e) leaves them
+green, so the guard, not a test, holds those two terms for now (#3124).
