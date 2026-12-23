@@ -12,8 +12,9 @@
 //! - an import's body changes its contract and not its type, in both
 //!   directions; an alias of an import changes its target and not its
 //!   interface; an alias chain runs through a module that the importer does
-//!   not import; and, the other way, a comment and a body that keeps its
-//!   contract judge no importer again (the cutoff, kernel §7.1 rule 1);
+//!   not import; and, the other way, a comment, a body that keeps its
+//!   contract and a private type that nothing names judge no importer again
+//!   (the cutoff, kernel §7.1 rule 1);
 //! - a type error in another module hides a refusal, and is then corrected;
 //! - one directory serves a run that does not enforce and one that does,
 //!   `--library` and a program;
@@ -247,7 +248,7 @@ test "an import whose body changes its contract and not its type: the importer i
     }
 }
 
-test "a comment and a body that keeps its contract, in an import: the importer is not judged again" {
+test "a comment, a body that keeps its contract and a private type, in an import: the importer is not judged again" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -258,13 +259,21 @@ test "a comment and a body that keeps its contract, in an import: the importer i
     try testing.expectEqual(@as(u8, 0), cold.result.exit_code);
 
     // The cutoff of a run that checks ownership (kernel §7.1 rule 1): what
-    // `Main`'s walk reads of `Util` is its contracts and its declarations,
-    // and neither edit moves them. Only `Util` is checked again.
+    // `Main`'s walk reads of `Util` is its contracts and the declarations
+    // that it can reach, and no edit moves them: a type that nothing names
+    // is `Util`'s alone. Only `Util` is checked again.
     const edits = [_][]const u8{
         util_fresh ++ "\n-- a comment\n",
         \\pub grow : List Int → List Int
         \\grow ys = List.copy ys
         \\
+        ,
+        util_fresh ++
+            \\
+            \\
+            \\type Hidden
+            \\    = Hidden Int
+            \\
         ,
     };
     for (edits, 0..) |edit, i| {
