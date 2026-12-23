@@ -8,7 +8,8 @@
   ones in a shipped platform. Once every build enforces (#2569), each would stop every build that loads
   `Http`.
 - Rewrote it idiomatically: `Array.from` of the host's `Headers` as a list of pairs, one fold that joins
-  the values of a name seen twice, and one fold over the sorted names. No cell, no copy. Same behaviour;
+  the values of a name seen twice, and one fold over the names the host sorted. No cell, no copy. Same
+  behaviour; a `List.sort` of the keys cost 2.4 kB raw in the release Http pages, so the host sorts as before;
   `dump --stage=ownership` of `browser-base` goes from 2 rejected to 0.
 - A first version kept the cell as core's `Ref`. The review pointed out that a `Js.Ref` that does not
   escape compiles to a `let` (`backend.md` §4) while core's `Ref` is a heap cell and pulled `Ref` into
