@@ -922,7 +922,7 @@ nothing on the page catches: the Svelte 3 failure. So it is **tested three ways,
 from S1**, before any guarantee machinery is built on the design:
 
 1. **The differential corpus** (§12.3): every `browser/` fixture is built for both platforms and
-   the transcripts must be equal after every step; V3's adversarial campaign
+   the transcripts must be equal after every step; the adversarial campaign
    (`compile-away.md` §4) attacks it directly from S4.
 2. **Differential fuzzing, from S1.** `tests/browser/fuzz.mjs` generates random message
    sequences — random `Int`s, `String`s, `Bool`s, constructors of the payload types, and for a
@@ -1313,7 +1313,7 @@ criterion 5's bars hold as written.
 7. **S6**: the S0 numbers re-measured on the built platform disagree with the analysis's — a
    handler calling more groups than its pairs, `patchAll` reached more often than the keys say.
 8. **At every slice**: a transcript that differs between the two platforms, a fuzz sequence that
-   differs, a verify-mode defect, or a V3 program that shows something its model does not hold —
+   differs, a verify-mode defect, or an adversarial program that shows something its model does not hold —
    the Svelte 3 failure, a stale screen from analysis. A single one is a defect with a red-first
    fixture, and a rule corrected in `write-sets.md`.
 
@@ -1374,7 +1374,7 @@ measured on both platforms, P3, vanilla and Solid 1 in one batch. The slices are
   `Defect*`, `Blocks`, `ShowAndBranches`, `LetInMarkup`, `LetOneOwner`, `EveryRender*`,
   `TwoPrograms`, `MountedPrograms`, and the new `BranchReturn`, `LateResponse`, `LetInArm`,
   `SwapAndShow`, `RenderedSends`, `ControlledNoHandler`, `ProgramsByFunction`, `NestedPrograms`,
-  `DefectInAfterRender`. The first V3 campaign runs after it.
+  `DefectInAfterRender`. The first adversarial campaign runs after it.
 - **S5 — effects and TodoMVC.** *Q5 answered before its target is set.* `Tea.element`,
   `document`, `application`; the command driver copied and driven by handlers, subscriptions
   diffed by write set (§10.1), the after-render point and `flush`'s no-op (§10.2), messages
@@ -1383,7 +1383,7 @@ measured on both platforms, P3, vanilla and Solid 1 in one batch. The slices are
   criterion 6.*
 - **S6 — Conduit.** Nested keys and same-variant rebuilds through the handlers, `patchAll` for
   the `*` key, the three Conduit scripts on both platforms, bytes and the three timed messages,
-  the S0 numbers re-measured on the built platform; the second V3 campaign. *Kill criterion 7.*
+  the S0 numbers re-measured on the built platform; the second adversarial campaign. *Kill criterion 7.*
 - *Amended 2026-10-15 (the owner): S7 is rewritten as "replace `core/List`'s representation", with
   the independent review's conditions C1–C5 (the last amendment of this document). The bullet
   below is kept as written.*
@@ -3122,7 +3122,7 @@ Direct Conduit is 32,411 B brotli versus tea's 31,389. Its feed-tab, favorite
 and editor-keystroke medians are 0.465/0.435/0.480 ms versus
 0.370/0.305/0.420 ms in one rotated Chrome batch; traced orderings agree.
 The empty direct page remains 327 B. **S6 stops on criterion 7**; the second
-full V3 campaign and slice acceptance remain owed. The focused helper and
+full adversarial campaign and slice acceptance remain owed. The focused helper and
 nested/opaque-key regressions do not replace that campaign.
 
 ### *Amended 2026-10-15 (document-helper review):* shape and synchronous lifetime
@@ -3347,7 +3347,7 @@ favorite and editor-input medians are 0.400/0.360/0.380 ms, against old direct
 selection lookup/construction and emitted entry functions add costs outside
 the now-correct group visits. Research 95 retains the probes and raw samples.
 No timing/size tuning follows the measurement. Prior S0 tripwires and the
-second full V3 campaign remain open; focused helper coverage does not replace
+second full adversarial campaign remain open; focused helper coverage does not replace
 that campaign. The PR remains draft and unmerged.
 
 *Review/rebase follow-up, 2026-10-15:* research 95's final batch is on master

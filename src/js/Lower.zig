@@ -1240,7 +1240,7 @@ const RecordRep = union(enum) {
     /// that names the fields.
     local: u32,
     /// Another module's: its interface constructor row, which carries the
-    /// names since interface v3 (`checker-v2.md` §14.2) — the
+    /// names since interface version 3 (`checker-v2.md` §14.2) — the
     /// declaring module's Bir is not this backend's to read.
     imported: struct { module: Graph.Index, ctor: u32 },
 };
@@ -6604,7 +6604,7 @@ pub const Lowerer = struct {
             return .{ .boolean = iface.symbols[@backingInt(c.name)] == InternPool.WellKnown.True.symbol() };
         }
         // A record alias's constructor builds the record, whichever module
-        // declared it (backend.md §4's row; interface v3 carries the
+        // declared it (backend.md §4's row; interface version 3 carries the
         // names).
         if (c.result == .record_alias) return .{ .record = .{ .imported = .{ .module = module, .ctor = ctor_index } } };
         // The interface lists a type's constructors in declaration order,
