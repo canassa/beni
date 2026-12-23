@@ -191,6 +191,9 @@ pub const Result = struct {
     /// the same as for any limit: nothing, which an importer reads as
     /// unknown code.
     writes_nothing: bool = false,
+    /// `writes_nothing` on a chain that copies records (`Session.enforce_records`
+    /// false): a record update there copies, so only a list demand is a write.
+    writes_no_list: bool = false,
     /// Each declaration's contract as text, when asked for.
     summaries: []const []const u8,
     /// The worded declarations whose body reaches no JavaScript and whose
@@ -1770,18 +1773,21 @@ pub const Mod = struct {
     /// is covered by its body. Read only for a module that passed a limit,
     /// whose walk judged nothing: a module that writes nothing loses no
     /// judgment to it.
-    fn writesNothing(m: *Mod) Allocator.Error!bool {
+    /// With `records` false, a record update and a callee's write of a
+    /// record's field slot are no write: the chain copies records.
+    fn writesNothing(m: *Mod, records: bool) Allocator.Error!bool {
         if (m.spread_root.count() != 0) return false;
         for (m.tags, 0..) |t, i| switch (t) {
-            .record_update, .markup, .ext_schema_member, .ext_schema_ctor, .schema_member_top => return false,
-            .ext_value => if (!try m.writesNoParam(m.calleeOf(@intCast(i)))) return false,
+            .record_update => if (records) return false,
+            .markup, .ext_schema_member, .ext_schema_ctor, .schema_member_top => return false,
+            .ext_value => if (!try m.writesNoParam(m.calleeOf(@intCast(i)), records)) return false,
             .method_call, .type_dispatch => {
                 const dt = m.in.dispatch orelse return false;
                 const site = dt.siteOf(@fromBackingInt(@as(u32, @intCast(i)))) orelse return false;
                 const ti = site.callee.unwrap() orelse return false;
                 switch (dt.term(ti)) {
                     .top, .derived, .ext_derived, .primitive, .field, .identity, .text => {},
-                    .ext => if (!try m.writesNoParam(m.methodTarget(@intCast(i)))) return false,
+                    .ext => if (!try m.writesNoParam(m.methodTarget(@intCast(i)), records)) return false,
                     .param, .undetermined, .codec => return false,
                 }
             },
@@ -1797,12 +1803,22 @@ pub const Mod = struct {
     /// its fiber masked or lent nor hosts a writer or a reader of a cell in
     /// another fiber (kernel §13 item 12, *A defect*, (d)): `edgeEffect`'s
     /// facts, each of them.
-    fn writesNoParam(m: *Mod, target: ?[2]u32) Allocator.Error!bool {
+    /// With `records` false, a write of a parameter's field slot is none.
+    fn writesNoParam(m: *Mod, target: ?[2]u32, records: bool) Allocator.Error!bool {
         const t = target orelse return false;
         if (t[0] == m.in.module) return true;
         const c = (try m.declContract(t)) orelse return false;
-        if (c.writes() or c.renews() or c.asksOwn() or c.runs_on or c.hosts or c.hosts_forked) return false;
-        for (c.flags) |x| if (x & (Contract.flag_w | Contract.flag_s) != 0) return false;
+        if (c.renews() or c.asksOwn() or c.runs_on or c.hosts or c.hosts_forked) return false;
+        for (c.flags) |x| if (x & Contract.flag_s != 0) return false;
+        for (0..c.arity) |k| {
+            const es = m.loc.layoutEntries(c.layouts[k]);
+            for (c.flags[c.off[k]..c.off[k + 1]], 0..) |x, e| {
+                if (x & Contract.flag_w == 0) continue;
+                if (records or e >= es.len or es[e].kind != .field) return false;
+            }
+        }
+        // A flag past the parameters' entries (the answer's) that writes.
+        for (c.flags[c.off[c.arity]..]) |x| if (x & Contract.flag_w != 0) return false;
         return true;
     }
 
@@ -5821,8 +5837,11 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         published.views = try published.arena.allocator().dupe(bool, m.view_absent.?);
     }
     try m.checkPieces();
-    const writes_nothing = m.limits.items.len != 0 and m.lines.items.len == 0 and try m.writesNothing();
-    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
+    const writes_nothing = m.limits.items.len != 0 and m.lines.items.len == 0 and try m.writesNothing(true);
+    const writes_no_list = m.limits.items.len != 0 and for (m.lines.items) |l| {
+        if (!l.record) break false;
+    } else try m.writesNothing(false);
+    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
 }
 
 fn eqlAny(s: []const u8, xs: []const []const u8) bool {

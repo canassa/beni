@@ -1670,8 +1670,12 @@ test "ownership enforced: a module past a limit that writes nothing checks, and 
         const writer = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Writer.beni" }, .{});
         try testing.expectEqual(write_exit, writer.exit_code);
         if (write_exit == 1) {
-            try testing.expectEqual(@as(usize, 1), writer.diagnostics.len);
-            try testing.expectEqual(@as(u32, 5), writer.diagnostics[0].span.start.line);
+            // The push, refused at line 5, and nothing else.
+            try testing.expect(writer.diagnostics.len != 0);
+            for (writer.diagnostics) |d| {
+                try testing.expectEqual(diagnostic.Code.list_still_used, d.code);
+                try testing.expectEqual(@as(u32, 5), d.span.start.line);
+            }
         }
         const reader = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Reader.beni" }, .{});
         try testing.expectEqual(@as(u8, 0), reader.exit_code);

@@ -4506,7 +4506,9 @@ is the budgets that meet the type): a loud refusal, never a cut toward "holds no
 other declaration of the module is walked after a type passes the limit (`Mod.stopped`, research
 report 131: 5 000 `==` sites over 5 000 recursive types walked on to the module budget, 6.5 s). *Amended 2026-12-23 (#1640, the manager's call):* a limit of a program's module that can make no
 write demand (no record update, no list spread, no markup, and no call of another module's code that
-may write what it is handed: `Check.writesNothing`) judges no write away, so its `ownership_limit` line
+may write what it is handed, renew a cell, park its fiber masked or lent, or host a writer or a reader
+in another fiber: `Check.writesNothing`; on a chain that copies records, a record update and a write of
+a field slot are none) judges no write away, so its `ownership_limit` line
 is not reported and the module checks. The cap is not raised, and what the limit touched still publishes
 nothing (a declaration past its budget, every declaration after a type past the layout limit): an
 importer reads each such export as unknown code, so a write through one is refused. A
