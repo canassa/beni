@@ -1,4 +1,16 @@
 -- load
 <body>
-  <p>"1"</p>
+  <button id="push">"1"</button>
+</body>
+-- click #push
+<body>
+  <button id="push">"2"</button>
+</body>
+-- click #push
+<body>
+  <button id="push">"3"</button>
+</body>
+-- click #push
+<body>
+  <button id="push">"4"</button>
 </body>
