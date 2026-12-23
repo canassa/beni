@@ -54,4 +54,4 @@ both = [ a, b ]
 
 
 main : Program
-main = Node.printLines (List.map (k ++ both ++ [ retag a ]) String.fromInt)
+main = Node.printLines (List.map (List.copy k ++ both ++ [ retag a ]) String.fromInt)
