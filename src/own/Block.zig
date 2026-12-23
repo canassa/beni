@@ -461,13 +461,32 @@ pub fn write(gpa: Allocator, m: Module, names: Names) Allocator.Error!?[]u8 {
 /// The hash of what a walk of another module reads of `p`
 /// (`ownership-kernel.md` §7.1 rule 1, (a)): the published section as
 /// `write` writes it, of the declarations `reached` names alone, each with
-/// its index, and of the derived facts `fact` names alone. Null where the
+/// its index, of the layouts their contracts name, each with its number, and
+/// of the derived facts `fact` names alone. A count of a table is read as a
+/// bound alone. Null where the
 /// session cannot name an id that they hold, or past `max_bytes`.
 pub fn reachedHash(gpa: Allocator, p: *const Contract.Published, reached: []const bool, fact: []const bool, names: Names) Allocator.Error!?[16]u8 {
     var w: Writer = .{ .gpa = gpa, .names = names };
     defer w.deinit();
-    try w.int(u32, @intCast(p.layouts.len));
-    for (p.layouts) |lo| {
+    // The layouts that those contracts name, at any depth (`Contract.eachLayout`),
+    // each with its number: a reader reads no other (`Contract.Reader`).
+    var named: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, p.layouts.len);
+    defer named.deinit(gpa);
+    const Mark = struct {
+        set: *std.DynamicBitSetUnmanaged,
+        pub fn layouts(e: @This(), ls: []const u32) Allocator.Error!void {
+            for (ls) |l| if (l < e.set.bit_length) e.set.set(l);
+        }
+    };
+    for (reached, 0..) |r, i| {
+        if (!r or i >= p.contracts.len) continue;
+        if (p.contracts[i]) |c| try Contract.eachLayout(c, Mark{ .set = &named });
+    }
+    try w.int(u32, @intCast(named.count()));
+    var it = named.iterator(.{});
+    while (it.next()) |id| {
+        try w.int(u32, @intCast(id));
+        const lo = p.layouts[id];
         try w.byte(@intFromBool(lo != null));
         const es = lo orelse continue;
         try w.int(u32, @intCast(es.len));
@@ -491,7 +510,6 @@ pub fn reachedHash(gpa: Allocator, p: *const Contract.Published, reached: []cons
         try w.byte(if (i < p.views.len) @intFromBool(p.views[i]) else 2);
         if (w.over()) return null;
     }
-    try w.int(u32, @intCast(p.contracts.len));
     for (p.derived, 0..) |f, k| {
         if (k < fact.len and !fact[k]) continue;
         try w.byte(1);

@@ -659,6 +659,7 @@ pub fn planDigest(gpa: Allocator, g: SchemaGraph, m: Graph.Index) Allocator.Erro
     view.symbols = plan.symbols;
     var w: PlanWriter = .{ .gpa = gpa, .g = g, .m = m, .plan = plan, .view = &view };
     defer w.deinit();
+    w.bodies = try .initEmpty(gpa, plan.type_refs.len);
     try w.out.appendSlice(gpa, "BENIPLAN");
     try w.int(version);
     try w.int(@intCast(g.birOf(m).decls.len));
@@ -684,8 +685,8 @@ const PlanWriter = struct {
     plan: *const SchemaPlan,
     view: *const Interface,
     out: std.ArrayList(u8) = .empty,
-    /// The alias rows whose body is written, each once.
-    bodies: std.AutoHashMapUnmanaged(u32, void) = .empty,
+    /// The alias rows whose body is written, each once, by row.
+    bodies: std.DynamicBitSetUnmanaged = .{},
     nodes: std.ArrayList(SchemaPlan.NodeIndex) = .empty,
 
     fn deinit(w: *PlanWriter) void {
@@ -735,9 +736,12 @@ const PlanWriter = struct {
                 try w.int(@intCast(args.len));
                 for (args) |a| try w.term(@fromBackingInt(a), depth + 1);
                 if (x.tag == .alias) {
-                    const seen = try w.bodies.getOrPut(w.gpa, x.lhs);
-                    try w.int(@intFromBool(seen.found_existing));
-                    if (!seen.found_existing) try w.term(w.view.aliasBody(x.lhs), depth + 1);
+                    const seen = x.lhs >= w.bodies.bit_length or w.bodies.isSet(x.lhs);
+                    try w.int(@intFromBool(seen));
+                    if (!seen) {
+                        w.bodies.set(x.lhs);
+                        try w.term(w.view.aliasBody(x.lhs), depth + 1);
+                    }
                 }
             },
             .tuple => {
