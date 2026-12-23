@@ -75,7 +75,7 @@ pub fn closeCoreSurface(d: *Driver, scratch: *Arena) Error!void {
     for (0..d.graph.count()) |i| {
         const m: Graph.Index = @fromBackingInt(@intCast(i));
         if (d.graph.modulePackage(m) != .core) continue;
-        // The keys in use under `--ownership=v3` (`Cutoff.transitive`): over
+        // The keys in use under the checker (`Cutoff.transitive`): over
         // the implicit core modules only, as `core_surface` is
         // (`ownership-v3-kernel.md` §7.1 item 1). Every other core module
         // that a check or a walk reads is an import of the module, directly
@@ -144,7 +144,6 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
                 cutoff.interner,
                 &d.interfaces[m.int()],
             );
-            dropWithoutBlock(d, cutoff, m);
             if (d.options.cached[m.int()] != null) {
                 cutoff.hit[m.int()] = true;
                 if (m.int() < cutoff.embedded.len) cutoff.embedded[m.int()] = true;
@@ -160,20 +159,7 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
         cutoff.interner,
         &d.interfaces[m.int()],
     );
-    dropWithoutBlock(d, cutoff, m);
     cutoff.hit[m.int()] = d.options.cached[m.int()] != null;
-}
-
-/// An enforcing run may reuse a report from another platform only when
-/// every list demand was accepted. A report-only run can cache a rejected
-/// module; installing it silently under enforcement would miss its error.
-fn dropWithoutBlock(d: *Driver, cutoff: *Check.Cutoff, m: Graph.Index) void {
-    if (!cutoff.ownership) return;
-    if (d.options.cached[m.int()]) |*loaded| {
-        if (@import("../own/summary_bytes.zig").clean(loaded.ownership)) return;
-        loaded.deinit(d.gpa);
-        d.options.cached[m.int()] = null;
-    }
 }
 
 /// `--cutoff-compare`: `m`'s key under the older TRANSITIVE recipe, beside
@@ -181,7 +167,7 @@ fn dropWithoutBlock(d: *Driver, cutoff: *Check.Cutoff, m: Graph.Index) void {
 ///
 /// It is itself inductive — over `compare`, not over the keys in use — so
 /// it reproduces the old recipe exactly, including its `core_epoch` term;
-/// under `--ownership=v3` (`Cutoff.transitive`) that term is over the
+/// under the checker (`Cutoff.transitive`) that term is over the
 /// implicit core modules only (`closeCoreSurface`), and the key is the one
 /// in use.
 /// Nothing is ever stored under it: it exists for the one invariant, **old
@@ -314,8 +300,6 @@ pub fn install(d: *Driver, m: Graph.Index, loaded: *CacheEntry.Loaded) Error!voi
     d.interfaces[m.int()].deinit(gpa);
     d.interfaces[m.int()] = loaded.record;
     loaded.record = .empty;
-
-    if (d.options.ownership) |ctx| ctx.ins.blocks[m.int()] = d.interfaces[m.int()].ownership;
 
     // 2. The dispatch table, once its two reference tables are this
     //    session's ids, and the schema plan.

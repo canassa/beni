@@ -17,13 +17,13 @@
 //! sections  in table order, each 4-byte aligned
 //! ```
 //!
-//! Seven sections, in this order and no other: `interface`, `dispatch`,
-//! `schema_plan`, `diagnostics`, `ownership`, `type_keys`, `hoists`. The fifth is the
-//! module's ownership summary block (`ownership-checker.md` §28.4,
-//! `own/summary_bytes.zig`), empty when the run that wrote the entry did
-//! not summarise the module. The sixth is its type-key artifact
+//! Six sections, in this order and no other: `interface`, `dispatch`,
+//! `schema_plan`, `diagnostics`, `ownership`, `type_keys`. The fifth is the
+//! block of the module's ownership walk (`ownership-v3-kernel.md` §7.1,
+//! `own3/Block.zig`), empty when the run that wrote the entry did not walk
+//! the module. The sixth is its type-key artifact
 //! (checker-v2.md §36, `cache/type_keys_bytes.zig`), empty for a module
-//! whose keys are all wild. The seventh is `own/Hoists.zig` format 1.
+//! whose keys are all wild.
 //!
 //! **`interface` is the bytes `iface_bytes.write` produced, verbatim**, so
 //! `iface_bytes.hash` over that section IS the interface hash the firewall
@@ -90,9 +90,11 @@ pub const magic = "BENICAC\x00";
 /// 14: embedded interfaces publish declaration totality.
 /// 15: the header gained `total_len`, a reserved word and `body_hash`, so a
 /// damaged entry is a miss and never a read of bad indices.
-pub const format_version: u32 = 15;
+/// 16: the hoist table of the ownership checker v1 is gone, and with it the
+/// seventh section.
+pub const format_version: u32 = 16;
 
-/// The seven sections, in this order and no other.
+/// The six sections, in this order and no other.
 pub const Section = enum(u32) {
     interface,
     dispatch,
@@ -100,7 +102,6 @@ pub const Section = enum(u32) {
     diagnostics,
     ownership,
     type_keys,
-    hoists,
 
     pub const count: u32 = @typeInfo(Section).@"enum".field_names.len;
 };
@@ -119,7 +120,7 @@ pub const ReadError = error{
     BadEntry,
 } || Allocator.Error;
 
-/// What an entry holds, as seven opaque byte strings plus the key it was
+/// What an entry holds, as six opaque byte strings plus the key it was
 /// written for. Borrowed from the file's bytes on the way in and out.
 pub const Entry = struct {
     key: [16]u8,
@@ -131,12 +132,11 @@ pub const Entry = struct {
     schema_plan: []const u8,
     /// `writeDiagnostics`' output.
     diagnostics: []const u8,
-    /// `summary_bytes.write`'s output, or empty: a run that did not
-    /// summarise the module wrote none.
+    /// `own3/Block.zig`'s block of the module's walk, or empty: a run that
+    /// did not walk the module wrote none.
     ownership: []const u8 = &.{},
     /// `type_keys_bytes.write`'s output (checker-v2.md §36).
     type_keys: []const u8 = &.{},
-    hoists: []const u8 = &.{},
 
     fn section(e: *const Entry, s: Section) []const u8 {
         return switch (s) {
@@ -146,7 +146,6 @@ pub const Entry = struct {
             .diagnostics => e.diagnostics,
             .ownership => e.ownership,
             .type_keys => e.type_keys,
-            .hoists => e.hoists,
         };
     }
 };
@@ -239,7 +238,6 @@ pub fn read(bytes: []const u8) ReadError!Entry {
             .diagnostics => entry.diagnostics = slice,
             .ownership => entry.ownership = slice,
             .type_keys => entry.type_keys = slice,
-            .hoists => entry.hoists = slice,
         }
     }
     return entry;
@@ -369,7 +367,6 @@ fn sampleEntry() Entry {
         .diagnostics = "rows and a blob!!",
         .ownership = "summaries",
         .type_keys = "keys",
-        .hoists = "hoists",
     };
 }
 
@@ -387,7 +384,6 @@ test "an entry round-trips, sections and key alike" {
     try testing.expectEqualStrings(entry.diagnostics, back.diagnostics);
     try testing.expectEqualStrings(entry.ownership, back.ownership);
     try testing.expectEqualStrings(entry.type_keys, back.type_keys);
-    try testing.expectEqualStrings(entry.hoists, back.hoists);
 
     // Writing the loaded entry again gives the same bytes, which is what
     // makes two processes that compute one key write one file.

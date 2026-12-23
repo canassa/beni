@@ -1,22 +1,22 @@
 module DeepReadCycle
-  36:17 List.push l: rejected alias: r.kids[*]⟨Tree⟩#Tree.0.v holds it and is read at 37:28
-  51:9 List.push l: rejected alias: t#Rose.1[*]⟨Rose⟩#Rose.0 holds it and is read at 52:20
-  66:9 List.push l: rejected alias: t#Leaf.1⟨Leaf⟩#Leaf.0 holds it and is read at 67:20
-  81:9 List.push l: rejected alias: t#Leaf.1⟨Leaf⟩#Leaf.0 holds it and is read at 82:20
+  36:17 List.push l: rejected later-use: it is read again at 37:28 (<call Debug.toString>)
+  51:9 List.push l: rejected later-use: it is read again at 52:20 (<call DeepReadCycle.showKids>)
+  66:9 List.push l: rejected later-use: it is read again at 67:20 (<call DeepReadCycle.showWood>)
+  81:9 List.push l: rejected later-use: it is read again at 82:20 (<call DeepReadCycle.showLeaves>)
   91:17 List.push l: accepted fresh
-  105:17 List.push l: rejected alias: r.kids[*]⟨Tree⟩#Tree.0.v holds it and is read at 106:13
-  135:17 List.push l: rejected alias: r.kids[*]⟨Tree⟩#Tree.0.v holds it and is read at 136:13
-  summary inlineField: unused
-  summary showKids: π1 R, π1#Rose.1 R
-  summary viaHelper: unused
-  summary showWood: π1 R, π1#Leaf.1 R
-  summary mutual: unused
-  summary showLeaves: π1 R, π1#Leaf.1#Wood.0 R
-  summary twoBelow: unused
-  summary outside: unused
-  summary scrutinee: unused
-  summary grand: π1 R, π1[*]#Tree.0.kids R, π1[*]⟨Tree⟩⁺#Tree.0.v R
-  summary viaGrand: unused
+  105:17 List.push l: rejected later-use: it is read again at 106:19 (r.kids)
+  135:17 List.push l: rejected later-use: it is read again at 136:13 (<call DeepReadCycle.grand>)
+  summary inlineField:; res
+  summary showKids: π1#Rose.1  π1#Rose.0  π1⟨List⟩ ; res
+  summary viaHelper:; res
+  summary showWood: π1#Leaf.1#Wood.0  π1#Leaf.0  π1⟨List⟩ ; res
+  summary mutual:; res
+  summary showLeaves: π1#Leaf.1#Wood.0  π1#Leaf.0  π1⟨List⟩ ; res
+  summary twoBelow:; res
+  summary outside:; res
+  summary scrutinee:; res
+  summary grand: π1  π1[*]#Tree.0.kids=  π1⟨List⟩  π1.v=  π1.v  π1[*]#Tree.0.v ; res
+  summary viaGrand:; res
   demands 7: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 total 7: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
-cause alias 6
+cause later-use 6

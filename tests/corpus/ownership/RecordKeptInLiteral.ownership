@@ -1,15 +1,12 @@
 module RecordKeptInLiteral
-  25:10 update r: accepted param
-  32:10 update r: accepted param
-  37:13 update <record>: accepted fresh (RecordKeptInLiteral.inList writes it)
-  37:20 value BoxL: rejected supply: RecordKeptInLiteral.inList changes what it hands this function (π2) after the call, itself or through another function, and the function's result may keep it (approx) [copy]
-  41:15 update <record>: accepted fresh (RecordKeptInLiteral.inRecord writes it)
-  41:24 value BoxW: rejected supply: RecordKeptInLiteral.inRecord changes what it hands this function (π2) after the call, itself or through another function, and the function's result may keep it (approx) [copy]
-  summary inList: π1 R, π2 RW{x}; res .0 cb1{excl cb1}r{excl cb1}, .1 π2◦, condition(fresh1)r{sep π2 cb1}; π1 calls ≤1, supply 1 fresh ownedr{excl π2}, supply 1[*] π2 borrowedr{excl π2}
-  summary inRecord: π1 R, π2 RW{x}; res .0 cb1r{excl cb1}, .1 π2◦, condition(fresh1)r{sep π2 cb1}; π1 calls ≤1, supply 1 fresh501◦ borrowedr{excl π2}, supply 1.w π2 borrowedr{excl π2}
-  summary useList: res .0#BoxL.0 fresh2{lost}r{lost}, .1 fresh501◦, condition(fresh1)
-  summary useRecord: res .1 fresh501◦, condition(fresh1)
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 6: accepted 4, pending 0, rejected 2 (copy 2, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 6: accepted 4, pending 0, rejected 2 (copy 2, restructure 0); hoisted 0, eager reads 0
+  25:10 update r: rejected later-use: it is read again at 26:5 (<tuple>)
+  32:10 update r: rejected later-use: it is read again at 33:5 (<tuple>)
+  37:13 call RecordKeptInLiteral.inList <record>.x=: accepted fresh
+  41:15 call RecordKeptInLiteral.inRecord <record>.x=: accepted fresh
+  summary inList: π1  π1 fn called rewrites (1 fresh0) (1[*].x= π2@0) π2.x= W; res [.0#BoxL.0 answer1@0] [.0#BoxL.0[*].x= answer1@1] [.1.x= π2@0]
+  summary inRecord: π1  π1 fn called rewrites (1.w= fresh1) (1.w.x= π2@0) π2.x= W; res [.0#BoxW.0.w= answer1@0] [.0#BoxW.0.w.x= answer1@1] [.1.x= π2@0]
+  summary useList:; res [.0#BoxL.0 fresh2] [.0#BoxL.0[*].x= fresh3] [.1.x= fresh3]
+  summary useRecord:; res [.0#BoxW.0.w= fresh4] [.0#BoxW.0.w.x= fresh5] [.1.x= fresh5]
+  demands 4: accepted 2 (fresh 2, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 4: accepted 2 (fresh 2, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause later-use 2

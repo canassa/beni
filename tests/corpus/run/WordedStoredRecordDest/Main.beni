@@ -6,7 +6,7 @@
 -- result's elements are `twice` (ownership-v3-kernel.md §4.4, §6 rule 10).
 -- Before, the marker read `stored` beside any `written returned` parameter
 -- as one store and the safe-build check did not: every build of the
--- platform under `--ownership=v3` panicked in `checkWordedTwice`. Now the
+-- platform panicked in `checkWordedTwice`. Now the
 -- parts of `gg`'s pattern are not apart, and the update of `b` is refused.
 import Dest
 import Node exposing (Program)

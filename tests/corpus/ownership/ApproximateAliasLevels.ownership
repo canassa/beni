@@ -1,21 +1,22 @@
 module ApproximateAliasLevels
-  32:23 List.push a: accepted param
-  46:13 call ApproximateAliasLevels.wr <RN …>⟨R⟩⁺#RN.0: rejected exclusive: the callee needs the list's elements not to share, and they may (ApproximateAliasLevels.wr writes π1⟨R⟩⁺#RN.0) (approx)
-  59:21 call ApproximateAliasLevels.wr <RN …>⟨R⟩⁺#RN.0: rejected exclusive: the callee needs the list's elements not to share, and they may (ApproximateAliasLevels.wr writes π1⟨R⟩⁺#RN.0) (approx)
-  74:13 call ApproximateAliasLevels.wr <call>⟨R⟩⁺#RN.0: rejected exclusive: the callee needs the list's elements not to share, and they may (ApproximateAliasLevels.wr writes π1⟨R⟩⁺#RN.0) (approx)
-  89:13 call ApproximateAliasLevels.wr <call ApproximateAliasLevels.node>⟨R⟩⁺#RN.0: rejected exclusive: the callee needs the list's elements not to share, and they may (ApproximateAliasLevels.wr writes π1⟨R⟩⁺#RN.0) (approx)
-  109:13 call ApproximateAliasLevels.wr <call ApproximateAliasLevels.node>⟨R⟩⁺#RN.0: accepted call (ApproximateAliasLevels.wr writes π1⟨R⟩⁺#RN.0)
-  120:13 call ApproximateAliasLevels.wr <call ApproximateAliasLevels.node>⟨R⟩⁺#RN.0: accepted fresh (ApproximateAliasLevels.wr writes π1⟨R⟩⁺#RN.0)
-  summary wrap: π2 RA; res #Leaf.0 π2, ⟨T⟩⁺#Leaf.0 fresh1{excl π2}r{excl π2} fresh2{excl π2}r{excl π2} fresh3{excl π2}r{excl π2} ~fresh4{excl π2}r{excl π2} ~fresh5{excl π2}r{excl π2}, ⟨T⟩⁺#Leaf.0[*] fresh2{excl π2}r{excl π2} ~fresh3{excl π2}r{excl π2} ~fresh4{excl π2}r{excl π2} ~fresh5{excl π2}r{excl π2} π2, ⟨T⟩⁺#Leaf.0[*]⋆ ~fresh3{excl π2}r{excl π2} ~fresh5{excl π2}r{excl π2} ~π2
-  summary wr: π1 R, π1⟨R⟩⁺#RN.0 RAW[storage], π1⟨R⟩⁺#RN.0[*] A, π1⟨R⟩⁺#RN.0[*][*] RA; res .0 condition(fresh3) fresh3 π1⟨R⟩⁺#RN.0, .0[*] ~condition(fresh1) ~fresh1 ~π1⟨R⟩⁺#RN.0[*], .1 fresh5 ~condition(fresh4) π1⟨R⟩⁺#RN.0[*][*]{excl π1#RN.1⟨R⟩#RN.0}, condition(fresh2){lost}
-  summary projectedThenBuilt: res .0 condition(fresh9) fresh9 ~condition(fresh4) ~fresh1 ~fresh4, .0[*] ~condition(fresh3) ~fresh3, .0[*][*] ~condition(fresh5) ~condition(fresh6) ~fresh ~fresh1 ~fresh2, .0[*][*]⋆ ~condition(fresh2) ~condition(fresh7) ~fresh1 ~fresh2, .1 fresh12 ~condition(fresh10) ~condition(fresh5) ~fresh ~fresh1 ~fresh10 ~fresh2, .1⋆ ~condition(fresh11) ~condition(fresh2) ~fresh1 ~fresh2, condition(fresh8){lost}
-  summary bothProjected: res .0 condition(fresh11) fresh11 ~condition(fresh5) ~fresh ~fresh1 ~fresh2 ~fresh5, .0[*] ~condition(fresh4) ~fresh ~fresh4, .0[*][*] ~condition(fresh6) ~condition(fresh7) ~fresh ~fresh1 ~fresh3, .0[*][*]⋆ ~condition(fresh3) ~condition(fresh9) ~fresh1 ~fresh3, .0[*]⋆ ~condition(fresh2) ~condition(fresh8) ~fresh1 ~fresh2, .0⋆ ~condition(fresh12) ~condition(fresh2) ~fresh1 ~fresh2, .1 fresh15 ~condition(fresh13) ~condition(fresh6) ~fresh ~fresh1 ~fresh13 ~fresh3, .1⋆ ~condition(fresh14) ~condition(fresh2) ~condition(fresh3) ~fresh1 ~fresh2 ~fresh3, condition(fresh10){lost}
-  summary constructorAlias: res .0 condition(fresh8) fresh8 ~fresh1 ~fresh4, .0[*] ~condition(fresh3) ~fresh3, .0[*][*] ~condition(fresh5) ~fresh ~fresh1 ~fresh2, .0[*][*]⋆ ~condition(fresh6) ~fresh1 ~fresh2, .1 fresh11 ~condition(fresh9) ~fresh ~fresh1 ~fresh2 ~fresh9, .1⋆ ~condition(fresh10) ~fresh1 ~fresh2, condition(fresh7){lost}
-  summary node: π1 RA, π2 RA; res #RN.0 condition(fresh2) π1, #RN.1 condition(fresh3) π2, condition(fresh1){sep π1 π2}r{sep π1 π2}
-  summary throughHelper: res .0 condition(fresh9) fresh9 ~condition(fresh4) ~fresh1 ~fresh4, .0[*] ~condition(fresh3) ~fresh3, .0[*][*] ~condition(fresh5) ~condition(fresh6) ~fresh ~fresh1 ~fresh2, .0[*][*]⋆ ~condition(fresh2) ~condition(fresh7) ~fresh1 ~fresh2, .1 fresh12 ~condition(fresh10) ~condition(fresh5) ~fresh ~fresh1 ~fresh10 ~fresh2, .1⋆ ~condition(fresh11) ~condition(fresh2) ~fresh1 ~fresh2, condition(fresh8){lost}
-  summary chooseNode: π2 RA, π3 RA; res #RN.0 fresh1 π2, #RN.1 π3
-  summary exclusiveArms: res .0 condition(fresh9) fresh9 ~condition(fresh4) ~fresh1 ~fresh4, .0[*] ~condition(fresh3) ~fresh3, .0[*][*] ~condition(fresh6) ~fresh ~fresh1 ~fresh2, .0[*][*]⋆ ~condition(fresh7) ~fresh1 ~fresh2, .1 fresh11 ~condition(fresh5) ~fresh ~fresh1 ~fresh2 ~fresh5, .1⋆ ~condition(fresh10) ~fresh1 ~fresh2, condition(fresh8){lost}
-  summary distinctFresh: res .0 condition(fresh8) fresh8 ~condition(fresh1) ~fresh1, .0[*] ~condition(fresh4) ~fresh4, .0[*][*] ~condition(fresh5) ~fresh ~fresh2 ~fresh3, .0[*][*]⋆ ~condition(fresh6) ~fresh2 ~fresh3, .1 fresh11 ~condition(fresh9) ~fresh ~fresh2 ~fresh3 ~fresh9, .1⋆ ~condition(fresh10) ~fresh2 ~fresh3, condition(fresh7){lost}
-  demands 7: accepted 3 (fresh 1, call 1, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-total 7: accepted 3 (fresh 1, call 1, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-cause exclusive 4
+  32:23 List.push a: rejected later-use: it is read again at 32:21 (<tuple>)
+  46:13 call ApproximateAliasLevels.wr <constructor …>#RN.0: rejected unknown: the checker has no claim on this value
+  59:21 call ApproximateAliasLevels.wr <constructor …>#RN.0: rejected unknown: the checker has no claim on this value
+  74:13 call ApproximateAliasLevels.wr <call>#RN.0: rejected unknown: the checker has no claim on this value
+  89:13 call ApproximateAliasLevels.wr <call ApproximateAliasLevels.node>#RN.0: rejected unknown: the checker has no claim on this value
+  109:13 call ApproximateAliasLevels.wr <call ApproximateAliasLevels.node>#RN.0: rejected unknown: the checker has no claim on this value
+  120:13 call ApproximateAliasLevels.wr <call ApproximateAliasLevels.node>#RN.0: rejected unknown: the checker has no claim on this value
+  summary wrap: π2 E; res [#Leaf.0 π2@0 π2@0] [#Leaf.0 fresh0 fresh0! fresh1! π2@0 twice]
+  summary wr: π1#RN.0  π1#RN.0[*]  π1#RN.0 W π1#RN.0[*] E; res [.0 fresh2 fresh3 π1@2] [.0[*] fresh4 π1@3] [.1 outside fresh5 fresh6 π1@0 π1@1 π1@2 π1@3]
+  summary projectedThenBuilt:; res [.0 outside fresh7! fresh8! fresh9! fresh10! fresh11! fresh12 fresh13 fresh14] [.0[*] outside fresh7! fresh8! fresh9! fresh10! fresh11! fresh15 twice] [.1 outside fresh7! fresh8! fresh9! fresh10! fresh11! fresh16 fresh17 fresh18 fresh19]
+  summary bothProjected:; res [.0 outside fresh20! fresh21! fresh22! fresh23! fresh24! fresh25! fresh26! fresh27 fresh28 fresh29 fresh30] [.0[*] outside fresh20! fresh21! fresh22! fresh23! fresh24! fresh25! fresh26! fresh31 twice] [.1 outside fresh20! fresh21! fresh22! fresh23! fresh24! fresh25! fresh26! fresh32 fresh33 fresh34 fresh35 fresh36]
+  summary constructorAlias:; res [.0 outside fresh37! fresh38! fresh39! fresh40! fresh41! fresh42! fresh43 fresh44 fresh45] [.0[*] outside fresh37! fresh38! fresh39! fresh40! fresh41! fresh42! fresh46 twice] [.1 outside fresh37! fresh38! fresh39! fresh40! fresh41! fresh42! fresh47 fresh48 fresh49]
+  summary node: π1  π1[*]  π2#RN.0  π2#RN.0[*]  π2#RN.0  π2#RN.0[*] ; res [#RN.0 π1@0] [#RN.0[*] π1@1] [#RN.0 π2@0 π2@2] [#RN.0[*] π2@1 π2@3]
+  summary throughHelper:; res [.0 outside fresh50! fresh51! fresh52! fresh53! fresh54! fresh55! fresh56 fresh57 fresh58] [.0[*] outside fresh50! fresh51! fresh52! fresh53! fresh54! fresh55! fresh59 twice] [.1 outside fresh50! fresh51! fresh52! fresh53! fresh54! fresh55! fresh60 fresh61 fresh62]
+  summary chooseNode: π2  π2[*]  π3#RN.0  π3#RN.0[*]  π3#RN.0  π3#RN.0[*] ; res [#RN.0 fresh63 π2@0] [#RN.0[*] π2@1] [#RN.0 π3@0 π3@2] [#RN.0[*] π3@1 π3@3]
+  summary exclusiveArms:; res [.0 outside fresh64! fresh65! fresh66! fresh67! fresh68! fresh69! fresh70! fresh71 fresh72 fresh73] [.0[*] outside fresh64! fresh65! fresh66! fresh67! fresh68! fresh69! fresh70! fresh74 twice] [.1 outside fresh64! fresh65! fresh66! fresh67! fresh68! fresh69! fresh70! fresh75 fresh76 fresh77]
+  summary distinctFresh:; res [.0 outside fresh78! fresh79! fresh80! fresh81! fresh82! fresh83! fresh84! fresh85 fresh86 fresh87] [.0[*] outside fresh78! fresh79! fresh80! fresh81! fresh82! fresh83! fresh84! fresh88 twice] [.1 outside fresh78! fresh79! fresh80! fresh81! fresh82! fresh83! fresh84! fresh89 fresh90 fresh91]
+  demands 7: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+total 7: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+cause unknown 6
+cause later-use 1

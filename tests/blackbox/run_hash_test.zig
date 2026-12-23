@@ -292,7 +292,7 @@ test "a lists pass that does not crash as its golden says writes no digest" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // The lists pass (`out-lists`, `runOnceCrash` with `.sanitize-lists-crash`)
+    // The lists pass (`out-lists-v3`, `runOnceCrash` with `.sanitize-lists-v3-crash`)
     // must record only after its own verdict, like every pass that shares
     // the function with it. The development pass passes and writes its
     // digest; the lists pass must crash, does not, and writes none. The
@@ -301,8 +301,8 @@ test "a lists pass that does not crash as its golden says writes no digest" {
     defer w.deinit();
     try w.write("corpus/run/Hello.beni", hello);
     try w.write("corpus/run/Hello.expected", "hello\n");
-    try w.write("corpus/run/Hello.sanitize-lists", "a lists pass that must crash and does not\n");
-    try w.write("corpus/run/Hello.sanitize-lists-crash", "the list sanitiser trapped\n");
+    try w.write("corpus/run/Hello.sanitize-lists-v3", "a lists pass that must crash and does not\n");
+    try w.write("corpus/run/Hello.sanitize-lists-v3-crash", "the list sanitiser trapped\n");
 
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │

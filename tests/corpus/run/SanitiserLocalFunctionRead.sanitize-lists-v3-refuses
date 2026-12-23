@@ -1,0 +1,5 @@
+# A runtime catch for a local function that writes a capture and reads a later binding that holds the same list (ownership-checker.md 18.8, #1956): built again under the list stale-read sanitiser. v1 refuses each write; were it to accept one, the sanitised run would print the edited length twice. (The checker v1's marker until 2026-12-22.)
+14:13 list_still_used List.push
+15:5 list_still_used call
+21:13 list_still_used List.push
+22:5 list_still_used call

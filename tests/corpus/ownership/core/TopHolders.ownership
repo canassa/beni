@@ -2,13 +2,14 @@ module TopHolders
   14:12 construction xs: accepted param
   21:12 construction xs: accepted param
   29:10 List.push xs: accepted fresh
-  39:17 List.push first: rejected call: a⋆ may hold it through the call at 35:9, and is read at 42:14 (approx)
-  50:12 construction xs: rejected call: back⋆ may hold it through the call at 47:9, and is read at 51:22 (approx)
-  summary other: π1 RAW, π2 RA; res fresh2{lost}r{lost}, ⋆ ~condition(fresh1) ~fresh1{lost}r{lost} ~π1 ~π2
-  summary fresh: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~fresh1{lost}r{lost} ~π1
-  summary localOther: res fresh2{lost}r{lost}, ⋆ ~fresh1{lost}r{lost}
-  summary deepThroughTop: π1 RA, π1[*] RAW[storage], π1[*][*] RA; res fresh2{lost}r{lost}, ⋆ ~condition(fresh1) ~fresh1{lost}r{lost} ~π1 ~π1[*][*]{excl π1} ~π1[*]{excl π1}; xreq excl π1
-  summary toBack: π1 RW
+  39:17 List.push first: rejected later-use: it is read again at 42:5 (<call Js.array>)
+  50:12 construction xs: rejected escaped: it escaped before the write
+  summary other: π1 W π2 ; res [ outside fresh0 fresh1 π1@0 π2@0]
+  summary fresh: π1 W; res [ outside fresh2 fresh3 fresh4 π1@0]
+  summary localOther:; res [ outside fresh5 fresh6 fresh7 fresh8]
+  summary deepThroughTop: π1  π1[*] W; res [ outside fresh9 fresh10 fresh11 π1@0 π1@1]
+  summary toBack: π1 WE; res
   demands 5: accepted 3 (fresh 1, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 5: accepted 3 (fresh 1, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-cause call 2
+cause escaped 1
+cause later-use 1

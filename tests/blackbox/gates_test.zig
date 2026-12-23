@@ -61,8 +61,7 @@ fn expectRefused(option: []const u8, named: []const u8) !void {
     try testing.expect(std.mem.indexOf(u8, r.stderr, named) != null);
 }
 
-test "gates refuses an ownership checker broken on purpose" {
-    try expectRefused("-Downership-record-mutation=hoist-whole", "drop -Downership-record-mutation");
+test "gates refuses a harness prefix and a corpus exception" {
     try expectRefused("-Dharness-prefix=/nowhere", "drop -Dharness-prefix");
     try expectRefused("-Dcorpus-except=Adt", "drop -Dcorpus-except");
 }

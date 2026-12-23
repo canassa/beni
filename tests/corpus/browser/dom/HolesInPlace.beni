@@ -1,7 +1,7 @@
 -- The `dom` runtime reads the lists in a view's holes only while it renders
 -- the view (boundary.md §9.4.8). The model's lists are in a keyed `For`, a
 -- positional `For`, a `class`, text and a helper's argument; `update`
--- pushes onto both lists in place (`--ownership=v3`), and each render
+-- pushes onto both lists in place, and each render
 -- shows the lists as they are then. A runtime that kept a list from an
 -- earlier render and read it after the push traps under the sanitiser;
 -- one that compared it with the new list by identity shows a stale page.

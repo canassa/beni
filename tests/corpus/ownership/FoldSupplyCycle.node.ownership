@@ -1,5 +1,8 @@
 module FoldSupplyCycle
+  14:20 call List.foldl <tuple>.0#Set.0: accepted call
+  19:11 call Set.insert acc.0#Set.0: accepted callback-param
   26:30 List.push p.1: accepted call
-  summary firsts: π1 R, π2 R; res .0#Set.0 ~condition(fresh4) ~esc1 ~⊤{lost}r{lost}, .1 ~condition(fresh2) ~fresh2, ~condition(fresh3){lost}; π2 calls many, supply 1 π1[*] owned taken{excl π1}r{excl π1}
-  demands 1: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 1: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  summary firsts: π1  π1[*]  ‖park pre0 pre5 π2  π2 fn called (1 π1@1); res [.0#Set.0 fresh1] [.1 fresh2 fresh3]
+  summary main:; res [ fresh4]
+  demands 3: accepted 3 (fresh 0, call 2, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 3: accepted 3 (fresh 0, call 2, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0

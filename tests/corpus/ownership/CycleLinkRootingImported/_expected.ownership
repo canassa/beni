@@ -1,56 +1,56 @@
 module Main
-  14:18 call Roses.incLabels <literal>[*]#Rose.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Roses.incLabels writes π1[*]#Rose.0)
-  18:29 call Roses.incLabels <literal>[*]#Rose.0: accepted fresh (Roses.incLabels writes π1[*]#Rose.0)
-  24:18 call Roses.incLabels <call Roses.kidsOf>[*]#Rose.0: rejected level: another operand may hold it at another level: the checker keeps one place for the levels of a recursive value (Roses.incLabels writes π1[*]#Rose.0) (approx)
-  29:18 call Roses.incLabels <call Roses.kidsOf>[*]#Rose.0: rejected level: another operand may hold it at another level: the checker keeps one place for the levels of a recursive value (Roses.incLabels writes π1[*]#Rose.0) (approx)
-  35:18 call Roses.incLabels <call Roses.innerKids>[*]#Rose.0: rejected call: another operand may be it, through the call at 35:35 (Roses.incLabels writes π1[*]#Rose.0) (approx)
-  40:18 call Roses.incLabels <call Roses.innerKids>[*]#Rose.0: rejected call: another operand may be it, through the call at 40:35 (Roses.incLabels writes π1[*]#Rose.0) (approx)
-  46:5 call Roses.incKids <call Roses.wrap>⟨Rose⟩⁺#Rose.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Roses.incKids writes π1⟨Rose⟩⁺#Rose.0)
-  50:24 call Roses.incKids <call Roses.wrap>⟨Rose⟩⁺#Rose.0: accepted fresh (Roses.incKids writes π1⟨Rose⟩⁺#Rose.0)
-  56:5 call Roses.incKids <call Roses.wrap2>⟨Rose⟩⁺#Rose.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Roses.incKids writes π1⟨Rose⟩⁺#Rose.0)
-  62:5 call Roses.incKidsM <call Roses.wrapM>⟨M⟩⁺#M.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Roses.incKidsM writes π1⟨M⟩⁺#M.0)
-  66:16 call Roses.incKidsM <call Roses.wrapM>⟨M⟩⁺#M.0: accepted fresh (Roses.incKidsM writes π1⟨M⟩⁺#M.0)
-  72:5 call Roses.incKidsA <call Roses.wrapA>#A.1[*]#B.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Roses.incKidsA writes π1#A.1[*]#B.0)
-  76:17 call Roses.incKidsA <call Roses.wrapA>#A.1[*]#B.0: accepted fresh (Roses.incKidsA writes π1#A.1[*]#B.0)
-  summary alone: unused
-  summary aloneApart: unused
-  summary underOne: unused
-  summary underOneApart: unused
-  summary underTwo: unused
-  summary underTwoApart: unused
-  summary kidsOfWrapped: res #Rose.0 fresh3 ~condition(fresh11), #Rose.1 ~fresh8{lost}r{lost} ~fresh9{lost}r{lost}, #Rose.1[*] ~condition(fresh4){lost}r{lost} ~fresh4{lost}r{lost} ~fresh9{lost}r{lost}, condition(fresh10), ⟨Rose⟩⁺#Rose.0 condition(fresh1){shared} fresh1{shared} ~condition(fresh6), ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh7), ⟨Rose⟩⁺#Rose.1 condition(fresh2){shared}r{shared} fresh2{shared}r{shared} ~condition(fresh5)
-  summary kidsOfWrappedApart: res #Rose.0 fresh3 ~condition(fresh11), #Rose.1 ~fresh8{lost}r{lost} ~fresh9{lost}r{lost}, #Rose.1[*] ~condition(fresh4){lost}r{lost} ~fresh4{lost}r{lost} ~fresh9{lost}r{lost}, condition(fresh10), ⟨Rose⟩⁺#Rose.0 condition(fresh1) fresh1 ~condition(fresh6), ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh7), ⟨Rose⟩⁺#Rose.1 condition(fresh2) fresh2 ~condition(fresh5)
-  summary siblingsApart: res #Rose.0 fresh3 ~condition(fresh15), #Rose.1 ~fresh12{lost}r{lost} ~fresh13{lost}r{lost}, #Rose.1[*] ~condition(fresh5){lost}r{lost} ~fresh13{lost}r{lost} ~fresh5{lost}r{lost}, condition(fresh14), ⟨Rose⟩⁺#Rose.0 condition(fresh1){shared} fresh1{shared}r{shared} ~condition(fresh9), ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh4) ~fresh4{shared}r{shared}, ⟨Rose⟩⁺#Rose.0[*]⟨Rose⟩#Rose.0 ~condition(fresh10), ⟨Rose⟩⁺#Rose.0[*]⟨Rose⟩#Rose.1 ~condition(fresh11), ⟨Rose⟩⁺#Rose.0⟨Rose⟩#Rose.0 ~condition(fresh6), ⟨Rose⟩⁺#Rose.0⟨Rose⟩#Rose.1 ~condition(fresh7), ⟨Rose⟩⁺#Rose.1 condition(fresh2){shared}r{shared} fresh2{shared}r{shared} ~condition(fresh8)
-  summary maybeShared: res #M.0 fresh3 ~condition(fresh13), #M.1 ~fresh10{lost}r{lost} ~fresh7{lost}r{lost}, #M.1[*] ~condition(fresh11){lost}r{lost} ~condition(fresh8) ~fresh10{lost}r{lost} ~fresh8{lost}r{lost}, #M.1[*]#Just.0 ~condition(fresh11){lost}r{lost} ~condition(fresh4){lost}r{lost}, condition(fresh12), ⟨M⟩⁺#M.0 condition(fresh1){shared} fresh1{shared} ~condition(fresh9), ⟨M⟩⁺#M.0[*] ~condition(fresh6), ⟨M⟩⁺#M.1 condition(fresh2){shared}r{shared} fresh2{shared}r{shared} ~condition(fresh5)
-  summary maybeApart: res #M.0 fresh3 ~condition(fresh13), #M.1 ~fresh10{lost}r{lost} ~fresh7{lost}r{lost}, #M.1[*] ~condition(fresh11){lost}r{lost} ~condition(fresh8) ~fresh10{lost}r{lost} ~fresh8{lost}r{lost}, #M.1[*]#Just.0 ~condition(fresh11){lost}r{lost} ~condition(fresh4){lost}r{lost}, condition(fresh12), ⟨M⟩⁺#M.0 condition(fresh1) fresh1 ~condition(fresh9), ⟨M⟩⁺#M.0[*] ~condition(fresh6), ⟨M⟩⁺#M.1 condition(fresh2) fresh2 ~condition(fresh5)
-  summary mutualShared: res #A.0 fresh3 ~condition(fresh11), #A.1 ~fresh7{lost}r{lost} ~fresh9{lost}r{lost}, #A.1[*] ~condition(fresh4) ~fresh4{lost}r{lost} ~fresh9{lost}r{lost}, #A.1[*]#B.0 condition(fresh1){shared} fresh1{shared} ~condition(fresh8), #A.1[*]#B.0[*] ~condition(fresh6), #A.1[*]#B.1 condition(fresh2){shared}r{shared} fresh2{shared}r{shared} ~condition(fresh5), condition(fresh10)
-  summary mutualApart: res #A.0 fresh3 ~condition(fresh11), #A.1 ~fresh7{lost}r{lost} ~fresh9{lost}r{lost}, #A.1[*] ~condition(fresh4) ~fresh4{lost}r{lost} ~fresh9{lost}r{lost}, #A.1[*]#B.0 condition(fresh1) fresh1 ~condition(fresh8), #A.1[*]#B.0[*] ~condition(fresh6), #A.1[*]#B.1 condition(fresh2) fresh2 ~condition(fresh5), condition(fresh10)
+  14:18 call Roses.incLabels <literal>[*]#Rose.0: rejected element: one cell can be at two positions of it
+  18:29 call Roses.incLabels <literal>[*]#Rose.0: accepted fresh
+  24:18 call Roses.incLabels <call Roses.kidsOf>[*]#Rose.0: rejected element: one cell can be at two positions of it
+  29:18 call Roses.incLabels <call Roses.kidsOf>[*]#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  35:18 call Roses.incLabels <call Roses.innerKids>[*]#Rose.0: rejected element: one cell can be at two positions of it
+  40:18 call Roses.incLabels <call Roses.innerKids>[*]#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  46:5 call Roses.incKids <call Roses.wrap>#Rose.0: rejected element: one cell can be at two positions of it
+  50:24 call Roses.incKids <call Roses.wrap>#Rose.0: accepted fresh
+  56:5 call Roses.incKids <call Roses.wrap2>#Rose.0: rejected element: one cell can be at two positions of it
+  62:5 call Roses.incKidsM <call Roses.wrapM>#M.0: rejected element: one cell can be at two positions of it
+  66:16 call Roses.incKidsM <call Roses.wrapM>#M.0: accepted fresh
+  72:5 call Roses.incKidsA <call Roses.wrapA>#A.1[*]#B.0: rejected element: one cell can be at two positions of it
+  76:17 call Roses.incKidsA <call Roses.wrapA>#A.1[*]#B.0: accepted fresh
+  summary alone:; res
+  summary aloneApart:; res
+  summary underOne:; res
+  summary underOneApart:; res
+  summary underTwo:; res
+  summary underTwoApart:; res
+  summary kidsOfWrapped:; res [#Rose.0 fresh0] [#Rose.1 fresh1 fresh2 fresh3] [#Rose.0 fresh4 twice] [⟨List⟩ fresh5 twice]
+  summary kidsOfWrappedApart:; res [#Rose.0 fresh6] [#Rose.1 fresh7 fresh8 fresh9] [#Rose.0 fresh10 fresh11] [⟨List⟩ fresh12 fresh13]
+  summary siblingsApart:; res [#Rose.0 fresh14] [#Rose.1 fresh15 fresh16 fresh17] [#Rose.0 fresh18 fresh19 twice] [⟨List⟩ fresh20 fresh21 twice]
+  summary maybeShared:; res [#M.0 fresh22] [#M.1 fresh23 fresh24 fresh25 fresh26 fresh27] [#M.0 fresh28 twice] [⟨List⟩ fresh29 twice]
+  summary maybeApart:; res [#M.0 fresh30] [#M.1 fresh31 fresh32 fresh33 fresh34 fresh35] [#M.0 fresh36 fresh37] [⟨List⟩ fresh38 fresh39]
+  summary mutualShared:; res [#A.0 fresh40] [#A.1 fresh41 fresh42 fresh43] [#A.1[*]#B.0 fresh44 twice] [#A.1[*]#B.1 fresh45 twice] [#A.0 twice] [⟨List⟩] [#B.0]
+  summary mutualApart:; res [#A.0 fresh46] [#A.1 fresh47 fresh48 fresh49] [#A.1[*]#B.0 fresh50 fresh51] [#A.1[*]#B.1 fresh52 fresh53] [#A.0] [⟨List⟩] [#B.0]
   demands 13: accepted 4 (fresh 4, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
 module Roses
   18:21 List.push l: accepted param
-  18:40 call Roses.incLabels rest[*]#Rose.0: accepted param (Roses.incLabels writes π1[*]#Rose.0)
-  28:21 call Roses.incLabels ks[*]#Rose.0: accepted param (Roses.incLabels writes π1[*]#Rose.0)
+  18:40 call Roses.incLabels rest[*]#Rose.0: accepted param
+  28:21 call Roses.incLabels ks[*]#Rose.0: rejected later-use: it is read again at 28:13 (<constructor …>)
   60:24 List.push l: accepted param
-  60:44 call Roses.incLabelsM rest[*]#Just.0#M.0: accepted param (Roses.incLabelsM writes π1[*]#Just.0#M.0)
-  63:25 call Roses.incLabelsM rest[*]#Just.0#M.0: accepted param (Roses.incLabelsM writes π1[*]#Just.0#M.0)
-  73:18 call Roses.incLabelsM ks[*]#Just.0#M.0: accepted param (Roses.incLabelsM writes π1[*]#Just.0#M.0)
+  60:44 call Roses.incLabelsM rest[*]#Just.0#M.0: accepted param
+  63:25 call Roses.incLabelsM rest[*]#Just.0#M.0: accepted param
+  73:18 call Roses.incLabelsM ks[*]#Just.0#M.0: rejected later-use: it is read again at 73:13 (<constructor …>)
   92:18 List.push l: accepted param
-  92:37 call Roses.incLabelsB rest[*]#B.0: accepted param (Roses.incLabelsB writes π1[*]#B.0)
-  102:18 call Roses.incLabelsB ks[*]#B.0: accepted param (Roses.incLabelsB writes π1[*]#B.0)
-  summary wrap: π1 RA; res #Rose.0 fresh1, #Rose.1 π1
-  summary wrap2: π1 RA; res #Rose.0 fresh1, #Rose.1 fresh3{excl π1}r{excl π1}, ⟨Rose⟩⁺#Rose.0 fresh2, ⟨Rose⟩⁺#Rose.1 π1
-  summary incLabels: π1 R, π1[*]#Rose.0 RAW[storage], π1[*]#Rose.0[*] RA, π1[*]#Rose.1 RA; res [*] condition(fresh1){sep π1[*]#Rose.0 π1[*]#Rose.1, sep π1[*]#Rose.0[*] π1[*]#Rose.1}r{sep π1[*]#Rose.0[*] π1[*]#Rose.1} fresh1{excl π1, sep π1[*]#Rose.0 π1[*]#Rose.1, sep π1[*]#Rose.0[*] π1[*]#Rose.1}r{excl π1, sep π1[*]#Rose.0[*] π1[*]#Rose.1} ~condition(fresh9){sep π1[*]#Rose.0 π1[*]#Rose.1, sep π1[*]#Rose.0[*] π1[*]#Rose.1}r{sep π1[*]#Rose.0[*] π1[*]#Rose.1} ~fresh8{lost}r{lost} ~fresh9{lost}r{lost}, [*]#Rose.0 condition(fresh2) ~condition(fresh7) π1[*]#Rose.0{excl π1}, [*]#Rose.0[*] ~condition(fresh4) ~π1[*]#Rose.0[*]{excl π1}r{excl π1}, [*]#Rose.1 ~condition(fresh3) π1[*]#Rose.1{excl π1}r{excl π1}, fresh5{lost}r{lost} ~fresh6{excl π1, sep π1[*]#Rose.0 π1[*]#Rose.1, sep π1[*]#Rose.0[*] π1[*]#Rose.1}r{excl π1, sep π1[*]#Rose.0[*] π1[*]#Rose.1} ~fresh8{lost}r{lost}; xreq excl π1
-  summary incKids: π1 R, π1#Rose.0 RA, π1#Rose.1 R, π1⟨Rose⟩⁺#Rose.0 RAW[storage], π1⟨Rose⟩⁺#Rose.0[*] RA, π1⟨Rose⟩⁺#Rose.1 RA; res #Rose.0 ~condition(fresh9) π1#Rose.0, #Rose.1 ~fresh5{lost}r{lost} ~fresh7{lost}r{lost}, #Rose.1[*] ~condition(fresh1){lost}r{lost} ~fresh1{lost}r{lost} ~fresh7{lost}r{lost}, condition(fresh8){sep π1#Rose.0 π1#Rose.1[*]⟨Rose⟩#Rose.0, sep π1#Rose.0 π1#Rose.1[*]⟨Rose⟩#Rose.0[*], sep π1#Rose.0 π1#Rose.1[*]⟨Rose⟩#Rose.1}, ⟨Rose⟩⁺#Rose.0 condition(fresh2) ~condition(fresh6) π1⟨Rose⟩⁺#Rose.0{excl π1#Rose.1}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh4) ~π1⟨Rose⟩⁺#Rose.0[*]{excl π1#Rose.1}r{excl π1#Rose.1}, ⟨Rose⟩⁺#Rose.1 condition(fresh10) ~condition(fresh3) π1⟨Rose⟩⁺#Rose.1{excl π1#Rose.1}r{excl π1#Rose.1}; xreq excl π1#Rose.1
-  summary kidsOf: π1 R, π1#Rose.1 RA; res π1#Rose.1
-  summary innerKids: π1 R, π1⟨Rose⟩⁺#Rose.1 RA; res fresh1 π1⟨Rose⟩⁺#Rose.1{excl π1#Rose.1}r{excl π1#Rose.1}
-  summary wrapM: π1 RA; res #M.0 fresh1, #M.1 π1
-  summary incLabelsM: π1 R, π1[*]#Just.0#M.0 RAW[storage], π1[*]#Just.0#M.0[*] RA, π1[*]#Just.0#M.1 RA; res [*] fresh7{excl π1, sep π1[*]#Just.0#M.0 π1[*]#Just.0#M.1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1}r{excl π1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1} fresh9{lost}r{lost} ~condition(fresh10) ~condition(fresh12){sep π1[*]#Just.0#M.0 π1[*]#Just.0#M.1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1}r{sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1} ~condition(fresh13){sep π1[*]#Just.0#M.0 π1[*]#Just.0#M.1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1}r{sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1} ~fresh10{lost}r{lost} ~fresh11{lost}r{lost}, [*]#Just.0 condition(fresh1){sep π1[*]#Just.0#M.0 π1[*]#Just.0#M.1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1}r{sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1} condition(fresh12){sep π1[*]#Just.0#M.0 π1[*]#Just.0#M.1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1}r{sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1} ~condition(fresh13){sep π1[*]#Just.0#M.0 π1[*]#Just.0#M.1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1}r{sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1}, [*]#Just.0#M.0 condition(fresh2) ~condition(fresh8) π1[*]#Just.0#M.0{excl π1}, [*]#Just.0#M.0[*] ~condition(fresh4) ~π1[*]#Just.0#M.0[*]{excl π1}r{excl π1}, [*]#Just.0#M.1 ~condition(fresh3) π1[*]#Just.0#M.1{excl π1}r{excl π1}, fresh5{lost}r{lost} ~fresh11{lost}r{lost} ~fresh6{excl π1, sep π1[*]#Just.0#M.0 π1[*]#Just.0#M.1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1}r{excl π1, sep π1[*]#Just.0#M.0[*] π1[*]#Just.0#M.1} ~fresh9{lost}r{lost}; xreq excl π1
-  summary incKidsM: π1 R, π1#M.0 RA, π1#M.1 R, π1⟨M⟩⁺#M.0 RAW[storage], π1⟨M⟩⁺#M.0[*] RA, π1⟨M⟩⁺#M.1 RA; res #M.0 ~condition(fresh11) π1#M.0, #M.1 ~fresh5{lost}r{lost} ~fresh8{lost}r{lost}, #M.1[*] ~condition(fresh6) ~condition(fresh9){lost}r{lost} ~fresh6{lost}r{lost} ~fresh8{lost}r{lost}, #M.1[*]#Just.0 ~condition(fresh1){lost}r{lost} ~condition(fresh9){lost}r{lost}, condition(fresh10){sep π1#M.0 π1#M.1⟨M⟩#M.0, sep π1#M.0 π1#M.1⟨M⟩#M.0[*], sep π1#M.0 π1#M.1⟨M⟩#M.1}, ⟨M⟩⁺#M.0 condition(fresh2) ~condition(fresh7) π1⟨M⟩⁺#M.0{excl π1#M.1}, ⟨M⟩⁺#M.0[*] ~condition(fresh4) ~π1⟨M⟩⁺#M.0[*]{excl π1#M.1}r{excl π1#M.1}, ⟨M⟩⁺#M.1 condition(fresh12) ~condition(fresh3) π1⟨M⟩⁺#M.1{excl π1#M.1}r{excl π1#M.1}; xreq excl π1#M.1
-  summary wrapA: π1 RA; res #A.0 fresh1, #A.1 π1
-  summary incLabelsB: π1 R, π1[*]#B.0 RAW[storage], π1[*]#B.0[*] RA, π1[*]#B.1 RA; res [*] condition(fresh1){sep π1[*]#B.0 π1[*]#B.1, sep π1[*]#B.0[*] π1[*]#B.1}r{sep π1[*]#B.0[*] π1[*]#B.1} fresh1{excl π1, sep π1[*]#B.0 π1[*]#B.1, sep π1[*]#B.0[*] π1[*]#B.1}r{excl π1, sep π1[*]#B.0[*] π1[*]#B.1} ~condition(fresh9){sep π1[*]#B.0 π1[*]#B.1, sep π1[*]#B.0[*] π1[*]#B.1}r{sep π1[*]#B.0[*] π1[*]#B.1} ~fresh8{lost}r{lost} ~fresh9{lost}r{lost}, [*]#B.0 condition(fresh2) ~condition(fresh7) π1[*]#B.0{excl π1}, [*]#B.0[*] ~condition(fresh4) ~π1[*]#B.0[*]{excl π1}r{excl π1}, [*]#B.1 ~condition(fresh3) π1[*]#B.1{excl π1}r{excl π1}, fresh5{lost}r{lost} ~fresh6{excl π1, sep π1[*]#B.0 π1[*]#B.1, sep π1[*]#B.0[*] π1[*]#B.1}r{excl π1, sep π1[*]#B.0[*] π1[*]#B.1} ~fresh8{lost}r{lost}; xreq excl π1
-  summary incKidsA: π1 R, π1#A.0 RA, π1#A.1 R, π1#A.1[*]#B.0 RAW[storage], π1#A.1[*]#B.0[*] RA, π1#A.1[*]#B.1 RA; res #A.0 ~condition(fresh9) π1#A.0, #A.1 ~fresh5{lost}r{lost} ~fresh7{lost}r{lost}, #A.1[*] ~condition(fresh1){sep π1#A.1[*]#B.0 π1#A.1[*]#B.1, sep π1#A.1[*]#B.1 π1#A.1[*]#B.0[*]}r{sep π1#A.1[*]#B.1 π1#A.1[*]#B.0[*]} ~fresh1{lost}r{lost} ~fresh7{lost}r{lost}, #A.1[*]#B.0 condition(fresh2) ~condition(fresh6) π1#A.1[*]#B.0{excl π1#A.1}, #A.1[*]#B.0[*] ~condition(fresh4) ~π1#A.1[*]#B.0[*]{excl π1#A.1}r{excl π1#A.1}, #A.1[*]#B.1 condition(fresh10) ~condition(fresh3) π1#A.1[*]#B.1{excl π1#A.1}r{excl π1#A.1}, condition(fresh8){sep π1#A.0 π1#A.1[*]#B.0, sep π1#A.0 π1#A.1[*]#B.0[*], sep π1#A.0 π1#A.1[*]#B.1}; xreq excl π1#A.1
-  demands 10: accepted 10 (fresh 0, call 0, param 10, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 23: accepted 14 (fresh 4, call 0, param 10, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
-cause call 2
-cause exclusive 5
-cause level 2
+  92:37 call Roses.incLabelsB rest[*]#B.0: accepted param
+  102:18 call Roses.incLabelsB ks[*]#B.0: accepted param
+  summary wrap: π1  π1[*]#Rose.0  π1⟨List⟩  π1#Rose.0 ; res [#Rose.0 fresh0] [#Rose.1 π1@0] [#Rose.0 π1@1 π1@3] [⟨List⟩ π1@2]
+  summary wrap2: π1  π1[*]#Rose.0  π1⟨List⟩  π1#Rose.0 ; res [#Rose.0 fresh1] [#Rose.1 fresh2] [#Rose.0 fresh3 π1@1 π1@3] [⟨List⟩ π1@0 π1@2]
+  summary incLabels: π1  π1[*]#Rose.0 W π1⟨List⟩  π1#Rose.0 ; res [ fresh4 fresh5 fresh6] [[*]#Rose.0 π1@1] [⟨List⟩ π1@2] [#Rose.0 π1@3]
+  summary incKids: π1#Rose.0  π1#Rose.1  π1#Rose.0 W π1⟨List⟩ ; res [#Rose.0 π1@0] [#Rose.1 fresh7 fresh8 fresh9] [#Rose.0 π1@2] [⟨List⟩ π1@3]
+  summary kidsOf: π1#Rose.1  π1#Rose.0  π1⟨List⟩ ; res [ π1@1] [[*]#Rose.0 π1@2] [⟨List⟩ π1@3] [#Rose.0 π1@2]
+  summary innerKids: π1#Rose.0  π1#Rose.1  π1#Rose.0  π1⟨List⟩ ; res [ fresh10 π1@3] [[*]#Rose.0 π1@2] [⟨List⟩ π1@3] [#Rose.0 π1@2]
+  summary wrapM: π1  π1[*]#Just.0#M.0  π1⟨List⟩  π1#M.0 ; res [#M.0 fresh11] [#M.1 π1@0] [#M.0 π1@1 π1@3] [⟨List⟩ π1@2]
+  summary incLabelsM: π1  π1[*]#Just.0#M.0 W π1⟨List⟩  π1#M.0 ; res [ fresh12 fresh13 fresh14 fresh15 fresh16] [[*]#Just.0#M.0 π1@1] [⟨List⟩ π1@2] [#M.0 π1@3]
+  summary incKidsM: π1#M.0  π1#M.1  π1#M.0 W π1⟨List⟩ ; res [#M.0 π1@0] [#M.1 fresh17 fresh18 fresh19 fresh20 fresh21] [#M.0 π1@2] [⟨List⟩ π1@3]
+  summary wrapA: π1  π1[*]#B.0  π1[*]#B.1  π1[*]#B.1[*]#A.0  π1⟨List⟩  π1#B.0  π1#A.0 ; res [#A.0 fresh22] [#A.1 π1@0] [#A.1[*]#B.0 π1@1] [#A.1[*]#B.1 π1@2] [#A.0 π1@3 π1@6] [⟨List⟩ π1@4] [#B.0 π1@5]
+  summary incLabelsB: π1  π1[*]#B.0 W π1[*]#B.1  π1[*]#B.1[*]#A.0  π1⟨List⟩  π1#B.0  π1#A.0 ; res [ fresh23 fresh24 fresh25] [[*]#B.0 π1@1] [[*]#B.1 π1@2] [[*]#B.1[*]#A.0 π1@3] [⟨List⟩ π1@4] [#B.0 π1@5] [#A.0 π1@6]
+  summary incKidsA: π1#A.0  π1#A.1  π1#A.1[*]#B.0 W π1#A.1[*]#B.1  π1#A.0  π1⟨List⟩  π1#B.0 ; res [#A.0 π1@0] [#A.1 fresh26 fresh27 fresh28] [#A.1[*]#B.0 π1@2] [#A.1[*]#B.1 π1@3] [#A.0 π1@4] [⟨List⟩ π1@5] [#B.0 π1@6]
+  demands 10: accepted 8 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 23: accepted 12 (fresh 4, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 11
+cause disjoint 2
+cause later-use 2
+cause element 7

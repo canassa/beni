@@ -1,7 +1,7 @@
-// ownership-v3-cache.mjs: the module cache under `--ownership=v3` gives what a run with no cache
+// ownership-v3-cache.mjs: the module cache of a run that walks ownership gives what a run with no cache
 // gives (`ownership-v3-kernel.md` §7.1), over every root of `bench/ownership-roots.mjs`.
 //
-// For each root, `beni check --ownership=v3 --ownership-everywhere --diagnostics=json` runs three
+// For each root, `beni check --ownership-everywhere --diagnostics=json` runs three
 // times: with `--no-cache` (the oracle), then two times with a cache directory. Each run with the
 // cache must have the oracle's exit code and its diagnostics, byte for byte. The second of them must
 // install each module that it can: a root that checks clean has no miss.
@@ -40,7 +40,7 @@ mkdirSync(out, { recursive: true });
 const scratch = mkdtempSync(join(process.env.TMPDIR, "roots-"));
 const roots = o1Roots(repo, scratch).filter((r) => (!only || r.name.includes(only)) && (!buildMode || r.argv[0]?.startsWith("--platform=")));
 const jobs = Number(jobsArg ?? 6);
-const base = ["check", "--ownership=v3", "--ownership-everywhere", "--diagnostics=json"];
+const base = ["check", "--ownership-everywhere", "--diagnostics=json"];
 
 function run(argv) {
   return new Promise((res) => {
@@ -84,8 +84,8 @@ function tree(dir) {
 }
 
 const buildSets = [
-  { name: "lists", flags: ["--ownership=v3", "--ownership-everywhere", "--lists-in-place"] },
-  { name: "records", flags: ["--ownership=v3", "--records-in-place", "--lists-in-place"] },
+  { name: "lists", flags: ["--ownership-everywhere", "--lists-in-place"] },
+  { name: "records", flags: ["--records-in-place", "--lists-in-place"] },
 ];
 
 const results = [];

@@ -1,12 +1,10 @@
 module RecordCopy
-  17:19 construction copy.items: rejected alias: box.items holds it and is read at 17:38
+  17:19 construction copy.items: rejected later-use: it is read again at 17:38 (<call List.length>)
   23:19 construction <call List.copy>: accepted call
   27:15 update <call Record.copy>: accepted fresh
-  summary shallow: π1 R, π1.items RW
-  summary deep: π1 R, π1.items R, π1.items[*] R
-  summary again: π1 RA, π1.items A; res .0 fresh501◦, .0.items condition(fresh2) π1.items, .1 condition(fresh3) π1, condition(fresh1){shared}
-  demands 2: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-  records 1: accepted 1, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 2: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-records 1: accepted 1, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-cause alias 1
+  summary shallow: π1.count=  π1.items=  π1.items W; res
+  summary deep: π1.count=  π1.items=  π1.items ; res
+  summary again: π1.count=  π1.items=  π1.items ; res [.0.count= fresh0] [.0.items= fresh1] [.0.items π1@2] [.1.count= π1@0] [.1.items= π1@1] [.1.items π1@2]
+  demands 3: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 3: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause later-use 1

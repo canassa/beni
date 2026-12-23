@@ -1,0 +1,19 @@
+module DictHelperAlias
+  10:14 Dict.insert d: accepted param
+  14:10 call Maybe.map m#Just.0.0: accepted param
+  14:29 List.push p.0: accepted callback-param
+  20:5 call Dict.update <call DictHelperAlias.put>[*].0: rejected element: one cell can be at two positions of it
+  20:5 call Dict.update <call DictHelperAlias.put>: accepted call
+  20:18 call DictHelperAlias.put <call DictHelperAlias.put>: accepted call
+  20:23 call DictHelperAlias.put <call Dict.empty>: accepted call
+  24:11 call Dict.update <call DictHelperAlias.put>[*].0: accepted call
+  24:11 call Dict.update <call DictHelperAlias.put>: accepted call
+  24:24 call DictHelperAlias.put <call DictHelperAlias.put>: accepted call
+  24:29 call DictHelperAlias.put <call Dict.empty>: accepted call
+  summary put: π1 W π1[*].0  π3 ; res [ π1@0] [[*].0 π3@0 π1@1[≠π2]]
+  summary grow: π1#Just.0.0 W; res [#Just.0.0 π1@0]
+  summary shared:; res [ fresh0] [[*].0 fresh1 twice]
+  summary fresh:; res [ fresh2] [[*].0 fresh3 fresh4]
+  demands 11: accepted 10 (fresh 0, call 7, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 11: accepted 10 (fresh 0, call 7, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

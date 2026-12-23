@@ -3,7 +3,7 @@
 -- `w2` at `w`, and the `Bump` arm answers `w` at `w`. Each run answers each
 -- record at one place, as the contract of `update` says (no cell of a
 -- parameter at two places of its answer), so `w` is `update`'s own and
--- `Bump` writes its `c` in place under `--ownership=v3`. Before, `w` was
+-- `Bump` writes its `c` in place. Before, `w` was
 -- answered at two places across the arms, and no write of it was `own`.
 
 import Html exposing (Html)

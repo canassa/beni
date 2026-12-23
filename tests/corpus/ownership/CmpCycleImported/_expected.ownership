@@ -1,13 +1,20 @@
 module Inner
   9:26 List.push l: accepted param
-  summary eq: π1 R, π1#Inner.0 RW[storage]
+  summary eq: π1#Inner.0 W; res
   demands 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 module Main
-  summary viaTree: π1 R
-  summary callerTree: π1 RA; res .1 π1
-  summary viaDeepTree: π1 R
-  summary callerDeepTree: π1 RA; res .1 π1
-  summary viaMutual: π1 R
-  summary callerMutual: π1 RA; res .1 π1
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  20:41 call <derived method> <constructor …>: accepted param
+  24:19 call Main.viaTree xs: rejected later-use: it is read again at 24:17 (<tuple>)
+  28:69 call <derived method> <constructor …>: accepted param
+  32:23 call Main.viaDeepTree xs: rejected later-use: it is read again at 32:21 (<tuple>)
+  36:77 call <derived method> <constructor …>: accepted param
+  40:21 call Main.viaMutual xs: rejected later-use: it is read again at 40:19 (<tuple>)
+  summary viaTree: π1 W; res
+  summary callerTree: π1 W; res [.1 π1@0]
+  summary viaDeepTree: π1 W; res
+  summary callerDeepTree: π1 W; res [.1 π1@0]
+  summary viaMutual: π1 W; res
+  summary callerMutual: π1 W; res [.1 π1@0]
+  demands 6: accepted 3 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 7: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause later-use 3

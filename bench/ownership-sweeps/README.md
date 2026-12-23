@@ -14,8 +14,9 @@ node bench/ownership-sweeps/folds-callbacks.mjs /path/to/out/folds        # writ
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --jobs=16 --tmp=/path/on/disk /path/to/out/folds
 ```
 
-- The runner builds each program twice: plain (the oracle, no list edited in place) and with
-  `--ownership=<checker> --ownership-everywhere --sanitize-lists`. It runs both outputs and compares them.
+- The runner builds each program twice: plain (the oracle, no list edited in place; on a platform whose chain
+  edits in place, its copying twin) and with
+  `--ownership-everywhere --sanitize-lists`. It runs both outputs and compares them.
   Results go to `<outdir>.<checker>.txt`, one line per program. A rerun skips the programs that already have
   a line.
 - `--mode=inplace` builds the second time with `--lists-in-place` in place of `--sanitize-lists`: each

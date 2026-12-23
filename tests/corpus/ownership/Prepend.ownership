@@ -1,27 +1,24 @@
 module Prepend
-  33:39 call Prepend.recurse <literal>: accepted fresh (Prepend.recurse writes π1)
-  40:13 call Prepend.recurse <construction>: accepted param (Prepend.recurse writes π1)
+  33:39 call Prepend.recurse <literal>: accepted fresh
+  40:13 call Prepend.recurse <construction>: accepted param
   40:23 construction acc: accepted param
-  47:32 call Prepend.recurse <literal>: accepted fresh (Prepend.recurse writes π1)
-  52:18 update points[*]: rejected later-use: points[*] is read again at 53:24 (List.map writes it) [copy]
-  52:39 update q: accepted callback-param (List.map supplies it owned)
-  65:15 construction s: rejected later-use: s is read again at 66:25
-  71:18 construction s: rejected later-use: s is read again at 72:25
-  78:15 construction top: rejected call: s may hold it through the call at 77:16, and is read at 79:25 (approx)
+  47:32 call Prepend.recurse <literal>: accepted fresh
+  52:18 call List.map points[*].x=: accepted param
+  52:39 update q: accepted callback-param
+  65:15 construction s: rejected later-use: it is read again at 66:25 (<call List.length>)
+  71:18 construction s: rejected later-use: it is read again at 72:25 (<call List.length>)
+  78:15 construction top: rejected later-use: it is read again at 79:25 (<call List.length>)
   85:7 construction top: accepted param
-  summary keepsBase: π2 R, π2[*] R
-  summary suffix: π1 R; res [*] ~condition(fresh1) ~fresh1, fresh2
-  summary recurse: π1 RAW, π2 R, π2[*] R, π2[*].x R; res π1
-  summary suffixRead: π1 R, π1[*] R, π1[*].x R
-  summary mapped: π1 R, π1[*] RW{x}, π2 R; rxreq excl π1
-  summary stack: π1 R
-  summary pushed: π1 RW
-  summary between: π2 RW
-  summary grownAfter: π2 Rw
-  summary grownDead: π2 RAw; res fresh1{excl π2} ~π2
-  demands 8: accepted 5 (fresh 2, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-  records 2: accepted 1, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
-total 8: accepted 5 (fresh 2, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-records 2: accepted 1, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
-cause later-use 2
-cause call 1
+  summary keepsBase: π2 ; res
+  summary suffix: π1  π1[*]  π1[*][*].x=  π1[*][*].y= ; res [ fresh1] [[*] fresh2]
+  summary recurse: π1 W π2  π2[*].x= ; res [ π1@0]
+  summary suffixRead: π1  π1[*].x= ; res
+  summary mapped: π1  π1[*].x= W π1[*].y= ; res
+  summary stack: π1 ; res
+  summary pushed: π1 W; res
+  summary between: π2 W; res
+  summary grownAfter: π2 W; res
+  summary grownDead: π2 W; res [ fresh3 π2@0]
+  demands 10: accepted 7 (fresh 2, call 0, param 4, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 10: accepted 7 (fresh 2, call 0, param 4, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause later-use 3

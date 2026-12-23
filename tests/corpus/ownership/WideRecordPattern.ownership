@@ -1,5 +1,5 @@
 module WideRecordPattern
   110:5 List.push f1: accepted param
-  summary g: π1.f1 RAW[storage], π1.f1[*] A; res [*] ~π1.f1[*], π1.f1
+  summary g: π1.f1=  π1.f10=  π1.f100=  π1.f11=  π1.f12=  π1.f13=  π1.f14=  π1.f15=  π1.f16=  π1.f17=  π1.f18=  π1.f19=  π1.f2=  π1.f20=  π1.f21=  π1.f22=  π1.f23=  π1.f24=  π1.f25=  π1.f26=  π1.f27=  π1.f28=  π1.f29=  π1.f3=  π1.f30=  π1.f31=  π1.f32=  π1.f33=  π1.f34=  π1.f35=  π1.f36=  π1.f37=  π1.f38=  π1.f39=  π1.f4=  π1.f40=  π1.f41=  π1.f42=  π1.f43=  π1.f44=  π1.f45=  π1.f46=  π1.f47=  π1.f48=  π1.f49=  π1.f5=  π1.f50=  π1.f51=  π1.f52=  π1.f53=  π1.f54=  π1.f55=  π1.f56=  π1.f57=  π1.f58=  π1.f59=  π1.f6=  π1.f60=  π1.f61=  π1.f62=  π1.f63=  π1.f64=  π1.f65=  π1.f66=  π1.f67=  π1.f68=  π1.f69=  π1.f7=  π1.f70=  π1.f71=  π1.f72=  π1.f73=  π1.f74=  π1.f75=  π1.f76=  π1.f77=  π1.f78=  π1.f79=  π1.f8=  π1.f80=  π1.f81=  π1.f82=  π1.f83=  π1.f84=  π1.f85=  π1.f86=  π1.f87=  π1.f88=  π1.f89=  π1.f9=  π1.f90=  π1.f91=  π1.f92=  π1.f93=  π1.f94=  π1.f95=  π1.f96=  π1.f97=  π1.f98=  π1.f99=  π1.f1 W; res [ π1@100]
   demands 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
