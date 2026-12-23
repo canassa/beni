@@ -702,21 +702,25 @@ pub const Table = struct {
         fn pathNode(b: *Building, gpa: Allocator) Allocator.Error!u32 {
             var k = b.steps.items.len;
             while (k > 0 and b.step_nodes.items[k - 1] == none) k -= 1;
+            const reused = k;
             while (k < b.steps.items.len) : (k += 1) {
                 const up = if (k == 0) none else b.step_nodes.items[k - 1];
                 b.step_nodes.items[k] = @intCast(b.rep_nodes.items.len);
                 try b.rep_nodes.append(gpa, .{ up, b.steps.items[k] });
             }
             const top = if (k == 0) none else b.step_nodes.items[k - 1];
-            // Safe builds: the node's path is the path in work.
+            // Safe builds: the node's path is the path in work. Only `push`
+            // and `pop` change the steps, and each node of the reused prefix
+            // was checked here when it was made, so the nodes made now and
+            // the one they hang from are checked. A walk of the whole path
+            // cost its depth at each entry: the layouts of a record nested
+            // 4 095 deep took 40 s in a safe build.
             if (std.debug.runtime_safety) {
-                var x = top;
-                var i = b.steps.items.len;
-                while (x != none) : (x = b.rep_nodes.items[x][0]) {
-                    i -= 1;
+                for ((if (reused == 0) 0 else reused - 1)..b.steps.items.len) |i| {
+                    const x = b.step_nodes.items[i];
                     std.debug.assert(b.rep_nodes.items[x][1] == b.steps.items[i]);
+                    std.debug.assert(b.rep_nodes.items[x][0] == if (i == 0) none else b.step_nodes.items[i - 1]);
                 }
-                std.debug.assert(i == 0);
             }
             return top;
         }
