@@ -1,3 +1,3 @@
 # A function writes one part of what its function parameter answers, and that part has another holder that reads it after the call: each call is refused where the function meets it (ownership-kernel.md §6 rule 8, *The entries the write reaches*; #2821).
-40:14 list_still_used call
-47:11 record_still_used call
+39:14 list_still_used call
+46:11 record_still_used call
