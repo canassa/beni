@@ -3207,7 +3207,7 @@ checked and walked each module of core and of the platform. On the branch's CI, 
   differently: a `dump` never enforces, and `--ownership-everywhere` (test-only) enforces on each
   chain. Such a run finds no row where its term is the other value, and checks and walks core and the
   platform from source, as before: a row for each value would double the v3 rows for test-only
-  runs (measured on 2026-12-23: the pack was 18.1 MB, 57.5 MB with both values and MB_ONE with
+  runs (measured on 2026-12-23: the pack was 18.1 MB, 57.5 MB with both values and 37.8 MB with
   one). Each run is the run of `beni check --platform=<name>` with each module of core and of the
   chain a root (`Session.isLazy`). A module of core or of a platform is never stored without a block,
   and the maker refuses a pack that does not hold an entry and the edge lists for each module of each
