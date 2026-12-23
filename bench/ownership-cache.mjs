@@ -84,7 +84,7 @@ function tree(dir) {
 }
 
 const buildSets = [
-  { name: "lists", flags: ["--lists-in-place"] },
+  { name: "lists", flags: ["--records-in-place", "--lists-in-place"] },
   { name: "records", flags: ["--records-in-place", "--lists-in-place"] },
 ];
 

@@ -4488,7 +4488,10 @@ for all of them filled the 24 with the answers of a wide message type, and the m
 `updateWith` escaped through `Cmd.map`'s function, research report 143); a `partsOf` deeper than 8 claims nothing (the parts are not apart); `isView` deeper
 than 4 is no view (its answer is kept); an alias of `sender` deeper than 8 is no sender (a message
 sent through it is not a demand, and it is never `own` anyway, rule 13); a frame nested past 200 or a group of local functions past 16
-rounds gives up (§3.3); a group of declarations past 64 rounds is a `limit` line that names the member first by name, and none of its members
+rounds gives up (§3.3); an evaluation of expressions nested past 1 024 gives up (`Check.max_eval_depth`;
+*amended 2026-12-23*: the walk recurses for each nested expression, and the compiler on WebAssembly
+runs on its host's call stack, which `run/WideIdiv`'s chain of 4 095 calls overflowed in Node 24, so one
+bound on every target keeps the verdicts the same); a group of declarations past 64 rounds is a `limit` line that names the member first by name, and none of its members
 publishes a contract (a round's contract that is not the last says less than the group does, and a limit
 line of a module outside the app is no error, so an importer would read it). A limit line of a declaration
 points at its name (`Check.declLimit`; research report 141: every limit line pointed at the module's

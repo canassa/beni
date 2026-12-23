@@ -8820,6 +8820,52 @@ test "the in-place oracle edits an accepted write's own array, where the plain b
 // levels (#1426). Their records per n·log₂(n + 2) fall with n in every
 // family. `Rose [ r, r ]` is counted below, but not in n log n (#1420).
 
+test "an oracle of list writes on a chain that copies records needs --records-in-place" {
+    // Each oracle writes the record updates the checker accepted in place,
+    // and `bump`'s is accepted, relying on its callers. `bump a` is
+    // refused, since `a` is read again, but a record's refusal stops no
+    // build on `node`, which copies records (`backend.md` §4, amended
+    // 2026-12-23). So the oracle ran `bump` in place and printed 2. Now
+    // the build is refused, and with `--records-in-place` the checker
+    // refuses `bump a`.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Node exposing (Program)
+        \\
+        \\
+        \\type alias R =
+        \\    n : Int
+        \\
+        \\
+        \\bump : R → R
+        \\bump r = { r | n = r.n + 1 }
+        \\
+        \\
+        \\main : Program
+        \\main =
+        \\    a = { n = 1 }
+        \\    b = bump a
+        \\    Node.print (String.fromInt (a.n + b.n * 0))
+        \\
+    );
+    const raw: world.RunOptions = .{ .raw_diagnostics = true };
+    for ([_][]const u8{ "--lists-in-place", "--sanitize-lists" }) |flag| {
+        const refused = try w.runWith(&.{ "build", "--platform=node", flag, "--out=out", "Main.beni" }, raw);
+        try testing.expectEqual(@as(u8, 2), refused.exit_code);
+        const want = try std.fmt.allocPrint(testing.allocator, "beni: {s} writes records in place, so on a chain that copies records it needs --records-in-place\n", .{flag});
+        defer testing.allocator.free(want);
+        try testing.expectEqualStrings(want, refused.stderr);
+        const checked = try w.runWith(&.{ "build", "--platform=node", "--records-in-place", flag, "--out=out", "Main.beni" }, .{});
+        try testing.expectEqual(@as(u8, 1), checked.exit_code);
+        try testing.expectEqual(@as(usize, 1), checked.diagnostics.len);
+        try testing.expectEqual(diagnostic.Code.record_still_used, checked.diagnostics[0].code);
+    }
+    const plain = try w.run(&.{ "build", "--platform=node", "--out=plain", "Main.beni" });
+    try testing.expectEqual(@as(u8, 0), plain.exit_code);
+    try w.expectProgram("plain/_main.mjs", .{ .stdout = "1\n" });
+}
+
 test "a sanitised write of a function's answer says whether every caller was checked" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │

@@ -130,7 +130,7 @@ function write(dir, rows) {
 
 function build(dir) {
   return new Promise((resolve) => {
-    const p = spawn(beni, ['build', '--no-cache', '--jobs=1', `--platform=${path.join(dir, '_p')}`, '--lists-in-place', `--out=${path.join(dir, 'o')}`, 'Main.beni'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(beni, ['build', '--no-cache', '--jobs=1', `--platform=${path.join(dir, '_p')}`, '--records-in-place', '--lists-in-place', `--out=${path.join(dir, 'o')}`, 'Main.beni'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';
     p.stdout.on('data', (d) => { log += d; });
     p.stderr.on('data', (d) => { log += d; });

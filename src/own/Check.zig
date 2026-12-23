@@ -50,6 +50,14 @@ const none = Loc.none;
 /// largest declaration of an ownership root (research report 138).
 pub const max_walk_steps: u64 = 1 << 25;
 
+/// How deep one walk's evaluation of nested expressions goes (kernel §8,
+/// amended 2026-12-23): past it the declaration gives up, loudly. The walk
+/// recurses for each nested expression, and the compiler on WebAssembly runs
+/// on its host's call stack, which a chain of 3 072 calls overflowed in
+/// Node 24 (`run/WideIdiv`, 4 095). One bound on every target keeps
+/// every compiler's verdict the same.
+pub const max_eval_depth: u32 = 1024;
+
 /// The units of one call of a walk (`Frame.tick`): about what a call costs
 /// beside the loops inside it, which count their own elements
 /// (`Frame.charge`). So the budget is about a million calls (kernel §8).
@@ -779,6 +787,9 @@ pub const Mod = struct {
     decl_budget: []u64 = &.{},
     /// The budget of the declaration in work.
     decl_limit: u64 = max_walk_steps,
+    /// How deep the evaluation of nested expressions is now, in every frame
+    /// (`Frame.eval`, `max_eval_depth`).
+    eval_depth: u32 = 0,
     /// Per instruction: what it earns (`earnedUnits`), but for its layout.
     inst_earn: []u64 = &.{},
     /// Per declaration: a walk of it gave up or passed its steps, so some
@@ -1779,13 +1790,18 @@ pub const Mod = struct {
         return true;
     }
 
-    /// Whether declaration `t` of another module has a contract and it
-    /// writes none of its parameters (`flag_w`) and hands none to a
-    /// function that can write it (`flag_s`).
+    /// Whether declaration `t` of another module has a contract and a
+    /// call of it does nothing that a walk would judge: it writes none of its
+    /// parameters (`flag_w`) and hands none to a function that can write it
+    /// (`flag_s`), renews no cell, asks for no own answer, and neither parks
+    /// its fiber masked or lent nor hosts a writer or a reader of a cell in
+    /// another fiber (kernel §13 item 12, *A defect*, (d)): `edgeEffect`'s
+    /// facts, each of them.
     fn writesNoParam(m: *Mod, target: ?[2]u32) Allocator.Error!bool {
         const t = target orelse return false;
         if (t[0] == m.in.module) return true;
         const c = (try m.declContract(t)) orelse return false;
+        if (c.writes() or c.renews() or c.asksOwn() or c.runs_on or c.hosts or c.hosts_forked) return false;
         for (c.flags) |x| if (x & (Contract.flag_w | Contract.flag_s) != 0) return false;
         return true;
     }

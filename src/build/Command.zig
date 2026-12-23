@@ -104,6 +104,14 @@ pub fn run(gpa: Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Writer, optio
         return fail(stderr, "beni: --lists-in-place needs a build that enforces ownership, which a chain on browser's dom lowering does only with --records-in-place", .{});
     }
 
+    // Each oracle writes the record updates the checker accepted in place
+    // (`Lower.Input.records_checked`), so it judges records too: on a chain
+    // that copies records, a refused record line stops nothing, and its
+    // update would run in place (`backend.md` §4, amended 2026-12-23).
+    if ((build.sanitize_lists or build.lists_in_place) and !session.enforce_records) {
+        return fail(stderr, "beni: {s} writes records in place, so on a chain that copies records it needs --records-in-place", .{if (build.sanitize_lists) "--sanitize-lists" else "--lists-in-place"});
+    }
+
     const summary = session.run(build.paths, Session.check_phases, stderr) catch |err| switch (err) {
         error.InputPath => {
             const failure = session.io_failure.?;

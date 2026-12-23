@@ -7989,6 +7989,10 @@ fn eval(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     // deeper; the declaration gave up, and a write it did not reach has no
     // line, so it is not authorised.
     if (f.tick()) return f.giveUp(inst);
+    // Past the depth one walk may nest (kernel §8): the declaration gives up.
+    if (m.eval_depth >= Check.max_eval_depth) return f.giveUp(inst);
+    m.eval_depth += 1;
+    defer m.eval_depth -= 1;
     // A `let` and a `case` are answered here; every other instruction is
     // `evalInner`'s, whose switch names every tag.
     if (m.tags[inst] == .let) {
