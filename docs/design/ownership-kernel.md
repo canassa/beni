@@ -3372,6 +3372,11 @@ it is the same as a new walk makes.** Four rules keep that true.
    reports an error (`Enforce.restore`, `Driver.dependencyErrors`), which is the run where the walk
    is skipped too; in any other the block is a miss and the module is walked. So the block stands
    for no verdict that a walk would make.
+   *The same day:* a layout whose last entries are another layout's, each under one label (a record type
+   whose field holds the next record type), is written as its own entries, that layout's number and
+   the label (`Block.Writer.tailOf`), and a reader appends them back (`Reader.resolveTails`; a tail that
+   comes back to its layout is a bad block). Written whole, a chain of nested record types gave a
+   block that grew with the square of its depth.
 3. **The entry holds the checker's block** (`own/Block.zig`), in the `ownership` section of the cache entry:
    - the module's contracts as its importers read them (`Contract.Published`): each layout, each
      contract with the functions that it answers and their contracts (`Contract.Made`), each fact of
