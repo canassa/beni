@@ -1519,6 +1519,31 @@ test "ownership enforced: a node program that writes a top-level list is refused
     try testing.expectEqual(diagnostic.Code.list_still_used, forced.diagnostics[0].code);
 }
 
+test "ownership enforced: a platform read from disk may not say it is a copying oracle" {
+    // `"copyingOracle"` exempts a chain from ownership (`backend.md` §4,
+    // amended 2026-12-23): only a test platform `build.zig` embeds from
+    // `tests/` may say it. On disk no check can tell where a package came
+    // from, so the key is refused there, and nothing is checked.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("plat/beni.json",
+        \\{ "platform": true, "name": "plat", "copyingOracle": true, "program": "Base.Program", "runtime": "run.js" }
+        \\
+    );
+    try w.write("plat/Base.beni",
+        \\pub foreign type Program
+        \\
+    );
+    try w.write("Main.beni",
+        \\pub bump : List Int → List Int
+        \\bump xs = List.push xs 1
+        \\
+    );
+    const r = try w.runWith(&.{ "check", "--platform=plat", "Main.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 2), r.exit_code);
+    try testing.expectEqualStrings("beni: platform 'plat' says \"copyingOracle\" in its beni.json, which only a test platform built into the compiler may say; every other platform's build enforces ownership\n", r.stderr);
+}
+
 test "ownership enforced: a record update is enforced where records are written in place" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
