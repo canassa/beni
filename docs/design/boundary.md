@@ -1208,11 +1208,12 @@ in-place one does, and `--sanitize-lists`, `--sanitize-records`, `--lists-in-pla
 `--records-in-place` are the oracle's legs (`bench/ownership-sweeps/run.mjs`).
 
 *Amended 2026-12-23 (#2569; `backend.md` §4, the amendment of the same date to *Every platform edits in
-place*):* the withdrawal above is built. `"lists"` is read no more: `Manifest` reads it as an unknown key
-and ignores it, whatever its value, and `browser-inline`'s manifest drops it. Every `check` and `build`
-enforces, on every chain and with none, and core's and the chain's own modules are judged like the
-program's. `--ownership-everywhere` is deleted. Whether a chain writes records in place is not a
-manifest key either: it is its markup lowering's `arm_fields` (§9.4.6), or the hidden `--records-in-place`.
+place*; specified, not built):* that amendment's slice 1 builds the withdrawal above. `"lists"` is read no
+more: `Manifest` reads it as an unknown key and ignores it, whatever its value, and `browser-inline`'s
+manifest drops it. Every `check` and `build` enforces every list demand, on every chain and with none, and
+core's and the chain's own modules are judged like the program's. `--ownership-everywhere` is deleted.
+Whether a chain enforces record demands and writes records in place is not a manifest key either: it is
+its markup lowering's `arm_fields` (§9.4.6), or the hidden `--records-in-place`.
 
 **The entry file's named exports are part of that shape, and it is `"exports"`** (*added
 2026-10-20*, §9.12 (c)). A platform whose host finds code by the entry module's export names — a

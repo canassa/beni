@@ -1188,64 +1188,99 @@ whose table is clean — an application module checked under enforcement, every 
 platforms and any module checked without enforcement keep `({ ...r, a: x })` until O4, so their output did not
 move. `--sanitize-records` (hidden, development only) is the stale-read sanitiser for records.
 
-*Amended 2026-12-23 (#2569, the owner's decision of 2026-12-22; specified before it is built):* **how
-"every platform edits in place" is switched on, now that one ownership checker remains** (`src/own/`,
+*Amended 2026-12-23 (#2569, the owner's decision of 2026-12-22; specified, not built):* **how "every
+platform edits in place" is switched on, now that one ownership checker remains** (`src/own/`,
 [`ownership-kernel.md`](ownership-kernel.md)). It replaces the *Builds* of `ownership-checker.md` §30.7
-O4a and O5 where they name flags or keys that no longer exist, and it is built in four slices, in this
-order. Each slice keeps the gates green.
+O4a and O5 where they name flags or keys that no longer exist, and it keeps O4b's split of list
+enforcement from record enforcement. It is built in three slices, in this order; each keeps the gates
+green.
 
-1. **Enforcement in every build.** `beni check` and `beni build` judge every program on every chain and
-   with no platform, `--library` builds and the playground's wasm compiler included: one source has one
-   verdict everywhere. A refused write, a refused writer value, a false word and a walk's limit are
-   errors (exit 1), with the codes and messages a build on `browser-inline` gives today. `beni dump
-   --stage=ownership` reports what a build would enforce and never fails on a verdict. **Core and the
-   platforms are judged like the program** (kernel §7, amended the same day): a refused or limited line
-   in a module of `core/` or of a platform is an error in every build that loads the module, and the
-   gates hold that `core/` and every shipped platform have none. Nothing emitted moves in this slice:
-   the writers still copy.
-2. **What goes and what stays.**
-   - `"lists"` is read no more (`boundary.md` §5.2, amended the same day): a manifest that writes it
-     has an unknown key, ignored, and `browser-inline`'s manifest drops it.
-   - `--ownership-everywhere` is deleted, with the cache's `ownership-everywhere/` subdirectory: every
-     run is what it made.
-   - `--records-in-place` stays, hidden and test-only, as the switch of record lowering alone: records
-     are written in place where the chain's markup lowering takes a key's leaf fields
-     (`Lowering.arm_fields`, `browser-inline`'s `inline`; §30.7 O4b's predicate, which replaces the
-     key), or where this flag says so. Records in place on every other chain but `browser` and
-     `browser-tea` (O4b) is a later slice with its own issue; it does not hold this one.
-   - `--sanitize-lists` and `--sanitize-records` stay, hidden and development only: the reference leg
-     of the oracle (each accepted writer runs on a fresh copy and poisons the old one). They no longer
-     need a chain that enforces, since every build does.
-   - `--lists-in-place` and `src/js/inplace_runtime.mjs` are deleted by slice 4, when the default
-     build is what they emulate.
-3. **`Dict` and `Set` in place.** `core/Dict.js`'s public writers (`insert`, `remove`, `swap`,
-   `insertAt`, `permute`) edit the storage they are given and answer it; `cloned` stays only in
+1. **Lists enforced in every build; nothing emitted moves.**
+   - `beni check` and `beni build` judge every **list demand** (a `List`'s, a `Dict`'s or a `Set`'s
+     storage, `ownership-checker.md` §28.5) on every chain and with no platform, `--library` builds and
+     the playground's wasm compiler included: one source has one verdict everywhere. A refused list
+     write, a refused writer value, a false word and a walk's limit are errors (exit 1), with the codes
+     and messages a build on `browser-inline` gives today.
+   - **Record demands** are enforced where records are written in place, and only there (O4b): a chain
+     whose markup lowering takes a key's leaf fields (`Lowering.arm_fields`, §9.4.6 of `boundary.md`;
+     `browser-inline`'s `inline`), or a build with the hidden `--records-in-place`. A `check` reads the
+     same predicate off its chain; with no platform, no record demand is enforced. The predicate also
+     switches the in-place record lowering (`Emit`'s `records_checked_plain`, `Lower.recordWrittenChecked`),
+     which today follows the whole enforcement switch: it must not move to `node` or `browser-tea`
+     with this slice. Records in place on every other chain but `browser` and `browser-tea` is its own
+     later slice (#3114).
+   - **Core's and the platforms' list refusals stop the build** (kernel §7, amended the same day): a
+     refused or limited list line in a module of `core/` or of a platform is an error in every build
+     that loads the module, and the gates hold that `core/` and every shipped platform have none. Their
+     writes are still not authorised: their channels stay empty and their writes copy, so nothing they
+     emit moves.
+   - **What goes.** `"lists"` is read no more (`boundary.md` §5.2, amended the same day): `Manifest`
+     reads it as an unknown key, and `browser-inline`'s manifest drops it. `--ownership-everywhere`
+     goes, with the cache's `ownership-everywhere/` subdirectory; `--records-in-place` becomes a term of
+     the cache key's option string instead, since it changes what a build reports. `build/Command.zig`'s
+     refusal of `--sanitize-lists` and `--lists-in-place` without an enforcing chain goes, since every
+     build enforces. The checked core pack's `none` pass goes: every run walks. The measurement scripts
+     (`bench/ownership-*.mjs`, `bench/ownership-sweeps/`) drop the flag.
+   - **The copying twin is retired** (`ownership-checker.md` §28.10, amended the same day): no chain
+     builds without enforcing, so a `build/bad/` project has no copying build to succeed on. What the
+     twin stood for, that a project is refused for what it writes and not for its platform, is now that
+     it is refused with the same diagnostics on `node` as on `browser-inline` (§30.7 O4's
+     *`Ownership…` projects fail on every platform with the same golden*).
+   - **A fixture that expects a list refusal stops building.** A `run/` fixture or page whose
+     `-refuses` marker names a refused list write is built and expected to exit 1 with exactly those
+     refusals; its run and its `.expected` retire, and its safe twin (`…Dead`, `…Apart`) still runs.
+   - **What it waits for** (the owner's rule: a safe real program is never newly refused), below.
+2. **`Dict` and `Set` in place.** `core/Dict.js`'s writers (`insert`, `remove`, `swap`, `insertAt`
+   and the private `permute`) edit the storage they are given and answer it; `cloned` stays only in
    `copy`. `Set`'s writers are `Dict`'s through its box, and their write-set rows land first
-   (`write-sets.md`, #3104). A fold of `n` inserts is then O(n), as the tree's was O(n log n).
-4. **Lists in place.** *The representation: a plain array* and the in-place lowering of every demand,
+   (`write-sets.md`, #3104). The accepted `Dict` and `Set` writes of core's and the platforms' modules
+   are authorised in the same slice (kernel §7): their channels keep those writes, and their record
+   updates stay spreads, so they need no read-first rows and no `record_calls`. A fold of `n` inserts
+   is then O(n). `--lists-in-place`'s path for a dictionary (`inplace_runtime.mjs`'s `settleKeyed`)
+   has nothing left to do and is deleted with it.
+3. **Lists in place.** *The representation: a plain array* and the in-place lowering of every demand,
    together, as this section's earlier text and §30.7 O5 specify: `core/List`'s public writers are the
    in-place writers (`set`, `update`, `swap`, `push`, `pop`, `insertAt`, `removeAt`, `append`), the
-   trie and every reader's test for it go, a view is never written, and an accepted construction or
-   `++` chain extends its base.
+   trie and every reader's test for it go, a view is never written, an accepted construction or `++`
+   chain extends its base, and core's and the platforms' accepted list writes are authorised.
+   `--lists-in-place` and `src/js/inplace_runtime.mjs` are deleted: the default build is what they
+   emulated. `--sanitize-lists` and `--sanitize-records` stay, hidden and development only, as the
+   reference leg (each accepted writer runs on a fresh copy and poisons the old one).
 
-**No writer call is unjudged.** Once the public writers write in place, a call of one that the
-checker did not judge would write in place unchecked. The walk gives a line to every call of a
-writer, every writer named as a value and every construction in each module it walks, and a module it
-does not walk does not build (it holds a type error, which is reported). A safe build of beni checks
-this at the lowering: a writer call or construction that the module's channel neither accepts nor
-refuses is a compiler defect (`ownership-kernel.md` §9).
+**No writer call is unjudged.** Once the public writers write in place, a call of one that the checker
+did not judge would write in place unchecked. So:
 
-**Slice 1 waits for the real programs** (the owner's rule: a safe real program is never newly refused).
-Measured on `ownership-v2-design-review` at `015e94940e` (`bench/ownership-ledger.mjs --roots=real`,
-1 686 demands on 33 real roots): 33 refused. `examples/conduit`, on `browser-tea`, 30 (the entry: the
-runtime does not hand `update` the model's lists as its own, #2529, #2508 item 3; #966 moves it to
-`browser-inline`); `bench/corpus` `NotesApp` 116:19, 1 (`disjoint`, a precision gap); `browser-base`
-`Http` 1090:23 and 1097:26, 2 (`headersFrom`'s `Dict.update` of a `Js.read`, #969: rewritten over
-core's `Ref`). Each is won, or rewritten idiomatically in core or the platform, before slice 1 turns on.
-The corpus follows (the same head, `bench/ownership-dumps.mjs` over 3 501 roots): 612 fixtures whose
-`-refuses` marker expects a refusal stop building, and each becomes a refusal fixture whose marker
-names the refused writes; 53 other fixtures and 2 test platforms are refused, and each takes the copy its
-message names where it shares for real, a precision win, or a move to `check/bad` or `build/bad`.
+- **Source.** The walk gives a line to every call of a core writer, every writer named as a value and
+  every construction or `++` of the modules it walks. A safe build of beni checks this where the
+  lowering emits such a call from source: one that the module's channel neither accepts nor refuses is
+  a compiler defect (a row of kernel §9, added with slice 2).
+- **A module the walk skips.** `Enforce.walkModule` skips a module with no kept types, which only a
+  module whose check reported an error has. A safe build asserts that the skipped module carries an
+  error, so it cannot build.
+- **Code the compiler writes.** A derived row, a dispatch edge, the entry protocol, a schema worker or
+  a codec (kernel §6.14's calls that no line covers) never calls a public writer on a value the program
+  holds: each builds what it answers in fresh storage with core's private builders (invariant 1 above).
+  Slice 3 pins it with a search of the emitted runtime, as it pins the trie's absence.
+- **A worded body.** A worded declaration's contract is its words, and where its body reaches
+  JavaScript its walk is not compared with them (kernel §6 rule 10). An accepted write in such a body
+  that rests on its callers (a parameter's ground) would never be judged at a call. Such a line is
+  refused (kernel §7, amended the same day), and core's and the platforms' bodies are measured for it
+  before slice 2.
+
+**Slice 1 waits for the real programs.** Measured on `ownership-v2-design-review` at `015e94940e`
+(azathoth; `bench/ownership-ledger.mjs --roots=real`, ReleaseSafe, and `bench/ownership-dumps.mjs`
+over 3 501 roots, ReleaseFast), with lists and records both enforced as `--ownership-everywhere` did:
+
+- **The real roots:** 33 of 1 686 demands refused. `examples/conduit`, on `browser-tea`, 30, of which 3
+  are list demands (the entry: the runtime does not hand `update` the model's lists as its own; #2529,
+  #2508 item 3, and #966 moves it to `browser-inline`). `bench/corpus` `NotesApp` 116:19, 1, a list
+  demand (`disjoint`, #2821). `browser-base` `Http` 1090:23 and 1097:26, 2, list demands (`headersFrom`'s
+  `Dict.update` of a `Js.read`, #969; rewritten with two folds in #3113).
+- **The corpus:** 678 roots have a refused line. 612 carry a `-refuses` marker that expects it, 8 are
+  dump-only `ownership/` goldens (`dump` never enforces), and 58 do not expect it: the three real roots
+  above, 53 fixtures and 2 test platforms (`gpu`, `reference`). 38 of those 58 have a refused list line.
+  Each takes the copy its message names where it shares for real, a precision win, or a move to
+  `check/bad` or `build/bad`. The per-site list is #2569's comment of the same date.
 
 #### The representation: E1t
 
