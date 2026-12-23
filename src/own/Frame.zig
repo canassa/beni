@@ -8252,6 +8252,23 @@ fn keepsOwn(f: *const Frame, c: *const Contract, own: u32) bool {
     return false;
 }
 
+/// Whether every location of the first `own` parameters that the body
+/// writes (`flag_w`, as `writesOwn` reads them) is a record's field slot
+/// (`Loc`'s `.field` entry, kernel §11). False where the parameter list
+/// is not the contract's, `writesOwn`'s pessimistic side.
+fn writesOnlySlots(f: *const Frame, c: *const Contract, own: u32) bool {
+    if (own > c.arity) return false;
+    _ = f.charge(Loc.scanUnits(c.off[own] / 4));
+    for (0..own) |k| {
+        const es = f.m.loc.layoutEntries(c.layouts[k]);
+        for (c.flags[c.off[k]..c.off[k + 1]], 0..) |x, e| {
+            if (x & flag_w == 0) continue;
+            if (e >= es.len or es[e].kind != .field) return false;
+        }
+    }
+    return true;
+}
+
 fn writesOwn(f: *const Frame, c: *const Contract, own: u32) bool {
     // No such parameter list: every location is one of them (the pessimistic side).
     const n = if (own <= c.arity) c.off[own] else c.flags.len;
@@ -20558,7 +20575,12 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
         // (kernel §6.8). It writes no parameter, and the holder hands each of
         // its function parameters a function in the default state, which
         // keeps what it is handed (`defaultParams`).
-        if (!use.entry and f.writesOwn(lc, code.own_params)) try f.refuse(&use, .call, "a function that writes its parameter goes where the checker does not follow it");
+        if (!use.entry and f.writesOwn(lc, code.own_params)) {
+            const detail = "a function that writes its parameter goes where the checker does not follow it";
+            // One whose every write is of a record's field slot replaces a
+            // field and edits no list: a record's refusal (kernel §11).
+            if (f.writesOnlySlots(lc, code.own_params)) try f.m.addRecordRefusal(f, use.site.inst, .call, detail) else try f.refuse(&use, .call, detail);
+        }
         // A capture of a cell the frame made, which the function writes or
         // renews only through the cell's rows, is a writer: it runs at the
         // frame's later switch points (kernel §13 item 12).
