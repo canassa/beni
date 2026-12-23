@@ -1,0 +1,12 @@
+# The live twins of CellRunsWithinKept: a frame starts a fiber that writes a cell in place, then calls a helper that runs a function which parks the fiber masked or lends it, and also starts it, keeps it in a list a fiber runs, answers it or runs it from a record, directly, through a closure that runs it, through a function that only hands it to the helper, through a second helper, or through a function that makes such a call: the call can park the frame's fiber, so each writer is refused at its start (ownership-kernel.md §13 item 12, *A defect*, (d), *In the frame*, amended 2026-12-23; #3108).
+99:9 list_still_used value
+112:9 list_still_used value
+125:9 list_still_used value
+138:9 list_still_used value
+151:9 list_still_used value
+164:9 list_still_used value
+177:9 list_still_used value
+190:9 list_still_used value
+203:9 list_still_used value
+216:9 list_still_used value
+229:9 list_still_used value
