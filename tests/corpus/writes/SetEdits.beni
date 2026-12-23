@@ -1,0 +1,68 @@
+-- writes: `Set`'s five writers, each its `Dict` row through the wrapper
+-- (`write-sets.md`, amended 2026-12-23). Each key writes the model's set
+-- through one writer, a sequence of two, or a choice of two; `Union` is a
+-- `Set` function with no row, and stays `Fresh`.
+import Browser
+import Html exposing (Html)
+import Set exposing (Set)
+import Tea
+
+
+type alias Model =
+    ids : Set Int
+    order : List Int
+    count : Int
+
+
+type Msg
+    = Add Int
+    | Remove Int
+    | Swap Int Int
+    | Front Int
+    | Sort
+    | Move Int
+    | Toggle Int
+    | Union
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add id →
+            { model | ids = Set.insert model.ids id }
+
+        Remove id →
+            { model | ids = Set.remove model.ids id }
+
+        Swap a b →
+            { model | ids = Set.swap model.ids a b }
+
+        Front id →
+            { model | ids = Set.insertAt model.ids 0 id }
+
+        Sort →
+            { model | ids = Set.sortBy model.ids λid → id * model.count }
+
+        Move id →
+            { model | ids = Set.insert (Set.remove model.ids id) id }
+
+        Toggle id →
+            if Set.member model.ids id then
+                { model | ids = Set.remove model.ids id }
+            else
+                { model | ids = Set.insert model.ids id }
+
+        Union →
+            { model | ids = Set.union model.ids (Set.fromList model.order) }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <p>{Set.size model.ids}</p>
+        <p>{model.count}</p>
+    </div>
+
+
+main : Browser.Program
+main = Tea.sandbox { init = λ⊤ → { ids = Set.empty ⊤, order = [], count = 0 }, update = update, view = view }
