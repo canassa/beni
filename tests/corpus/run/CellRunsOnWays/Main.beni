@@ -6,7 +6,7 @@
 -- inside a closure, or after a function that the helper hands to another;
 -- and a fiber started by one that is masked, before or after the fork.
 -- Each runs in a fiber of its own, and each update writes a copy of the
--- contents, accepted (ownership-v3-kernel.md §13 item 12, *A defect*, (d),
+-- contents, accepted (ownership-kernel.md §13 item 12, *A defect*, (d),
 -- *The ways in*, *Descendants of a masked fiber*; #2633, #2638). Its live
 -- twin is CellRunsOnWaysLive.
 import Duration

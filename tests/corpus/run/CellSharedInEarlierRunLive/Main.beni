@@ -9,7 +9,7 @@
 -- module (`Runs`); the sharing way comes first in the source, and once
 -- last. Last, the first run answers the handle, and the runner hands it to
 -- another function it runs, which offers it to a queue. Each call is
--- refused (`ownership-v3-kernel.md` §13 item 12, *What the body stored*,
+-- refused (`ownership-kernel.md` §13 item 12, *What the body stored*,
 -- amended 2026-12-12; #2967). Before, the caller judged the parked write
 -- against the handle as it was before the call, and each was wholly
 -- accepted: in place the holder printed `7,9` where copying prints `7`.

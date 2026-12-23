@@ -2,7 +2,7 @@
 -- snapshot, then commit; through a wrapper, `List.map` and a local closure); the caller then
 -- writes the stored contents in place and reads what the closure kept: the closure read the cell
 -- before the store, so each program is accepted under v3 and written in place
--- (`ownership-v3-kernel.md` §13 item 11, amended 2026-12-16; #3002, #3005). Its live twin,
+-- (`ownership-kernel.md` §13 item 11, amended 2026-12-16; #3002, #3005). Its live twin,
 -- `CellRunThenRenewLive`, runs the closure after the store.
 import Io
 import List

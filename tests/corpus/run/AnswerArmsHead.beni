@@ -2,7 +2,7 @@
 -- parameter) writes the list it is handed only in the arm that answers
 -- `Just`. The caller's `Nothing` arm reads the list. No run that answers
 -- `Nothing` wrote it, so the write is accepted under v3 and prints what
--- the copying program prints (`ownership-v3-kernel.md` §6 rule 7, *A
+-- the copying program prints (`ownership-kernel.md` §6 rule 7, *A
 -- callee's answers*). `zero`'s `case` on a callee's arms has a `_` arm
 -- that matches either constructor: neither arm is placed inside an arm of
 -- the call, so the two stay apart and its write is accepted, as before

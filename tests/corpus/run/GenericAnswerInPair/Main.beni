@@ -1,7 +1,7 @@
 -- A function whose result is a pair with a type variable, read by its
 -- caller as `List Int × Int`: the second part of its result holds its
 -- parameter, and the caller's instance has no location there. That part
--- escapes at the call (ownership-v3-kernel.md §3.4); before, the call read
+-- escapes at the call (ownership-kernel.md §3.4); before, the call read
 -- the first part only.
 import Node exposing (Program)
 import Pun

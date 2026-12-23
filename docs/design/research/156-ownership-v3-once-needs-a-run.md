@@ -1,9 +1,9 @@
 # 156 — Ownership v3: "once" needs a run
 
-*Research report, 2026-11-18. A blind round (#2557) found that the checker v3 (`--ownership=v3`, `src/own3/`)
+*Research report, 2026-11-18. A blind round (#2557) found that the checker v3 (`--ownership=v3`, `src/own/`)
 read a worded row's result as holding each cell once. This report fixes it at its root, audits the other
 sources of a "once" fact, and parks the readings it rests on as an owner decision (#2558). It revises the
-kernel (`ownership-v3-kernel.md`) §4.2, §4.4, §6 rule 10 and §9.*
+kernel (`ownership-kernel.md`) §4.2, §4.4, §6 rule 10 and §9.*
 
 ---
 
@@ -101,6 +101,6 @@ folds, `update`, `copy`, `sortWith`), `Js.pure`, `Js.finally`, `Js.array`, `Js.o
 ```sh
 node bench/ownership-sweeps/worded-twice.mjs <dir>/wt
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=20 --tmp=<disk> <dir>/wt
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox-corpus -Dcorpus=Worded
 ```

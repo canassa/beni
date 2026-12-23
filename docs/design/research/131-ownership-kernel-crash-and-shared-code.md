@@ -1,7 +1,7 @@
 # 131 — The ownership kernel v3: a schema's constructor, and the shared code made linear
 
-*Research report, 2026-11-14. A fix of `src/own3/` and of the code in `src/own2/` that v3 calls, for
-what research report 130 §10 left open. The kernel is `ownership-v3-kernel.md`; this report changes its
+*Research report, 2026-11-14. A fix of `src/own/` and of the code in `src/own2/` that v3 calls, for
+what research report 130 §10 left open. The kernel is `ownership-kernel.md`; this report changes its
 §6.14, §8 and §9. Nothing in `src/own/` or in a platform runtime changed. v2's answers did not change.*
 
 ---
@@ -295,7 +295,7 @@ same in every folder:
   four of §3.3 past the layout limit.
 - **The sanitiser corpus** (`bench/ownership-step0-sanitiser.mjs`, 347 fixtures): 93 same, 254 refused, 0
   traps, differences or crashes, before and after.
-- **Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
+- **Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
   judges, v3 accepts 287, refuses 20 and has no line for 1, before and after, line for line. **No write is
   lost or won.**
 - **Speed** (ReleaseFast LLVM compilers, `--checkers=v1,v2,v3 --runs=3 --jobs=1`, two runs each): v3 on
@@ -363,9 +363,9 @@ asked for a v3 check that panics, takes more than a few seconds, or a limit that
 # the sweeps, as report 130 §11; and every sweep program dumped under --ownership=v2, hashed
 node bench/ownership-sweeps/run.mjs --beni=<compiler> --checker=v3 --tag=<tag> --jobs=24 --tmp=tmp <folder>
 node bench/ownership-step0-sanitiser.mjs --beni=<compiler> --jobs=14
-node bench/ownership-v2-review.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
+node bench/ownership-ledger.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
 zig build test-perf "-Dtest-filter=generated module of §7.6"
-node bench/ownership-v2-review.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
+node bench/ownership-ledger.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
 # the tests on the commit before, with the test file copied in
 (cd base && zig build test-blackbox-check "-Dtest-filter=a tagged schema's constructor" \
   "-Dtest-filter=a long chain of nominal types" "-Dtest-filter=a diamond of aliases is read" \

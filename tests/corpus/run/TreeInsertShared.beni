@@ -1,6 +1,6 @@
 -- The live twin of `TreeInsertRebalanced`: one record inserted at two keys
 -- is at two places of the tree, so the tree's levels are no claim that its
--- lists are apart (`ownership-v3-kernel.md` §4.4), and the push of the list at
+-- lists are apart (`ownership-kernel.md` §4.4), and the push of the list at
 -- key 1, whose other place is read after, is refused.
 import List
 import Node exposing (Program)

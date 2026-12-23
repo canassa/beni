@@ -1,0 +1,2 @@
+# v3 refuses the push: the list a `taken` row answers is `x`, which the program reads after (ownership-kernel.md §6 rule 10, *A taken element holds what its list's element held*).
+14:9 list_still_used List.push

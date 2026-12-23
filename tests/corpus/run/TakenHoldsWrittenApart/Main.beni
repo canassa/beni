@@ -1,6 +1,6 @@
 -- The safe twin of `TakenHoldsWritten`: the element a `taken` row answers
 -- holds another list than the one written, so each write is accepted
--- (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its
+-- (ownership-kernel.md §6 rule 10, *A taken element holds what its
 -- list's element held*).
 import Node exposing (Program)
 import Taken

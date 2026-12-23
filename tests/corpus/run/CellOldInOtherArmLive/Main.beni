@@ -6,7 +6,7 @@
 -- live name old from the other arm's time, and every push was accepted: in
 -- place `1,2,5` where copying prints `1,2`. Only a name a run of this call
 -- made old is old there, and only in its own arm, so each push is refused,
--- read again where the cell is read last (ownership-v3-kernel.md §5.3,
+-- read again where the cell is read last (ownership-kernel.md §5.3,
 -- amended 2026-12-18; #3022).
 import Io
 import List

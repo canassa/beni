@@ -1,12 +1,12 @@
 # 148 — Ownership v3: an audit of every absence read as nothing
 
 *Research report, 2026-11-16. Reports 146 and 147 each found, by a blind reader, the same mistake in
-the checker v3 (`--ownership=v3`, `src/own3/`): where it had no fact about a part of a value, it answered
-"holds nothing" in place of "could hold anything" (ownership-v3-kernel.md §1, §3). This report closes the
-class by inspection: it lists every site in `src/own3/`, and in the `own2` code that v3 calls, where a
+the checker v3 (`--ownership=v3`, `src/own/`): where it had no fact about a part of a value, it answered
+"holds nothing" in place of "could hold anything" (ownership-kernel.md §1, §3). This report closes the
+class by inspection: it lists every site in `src/own/`, and in the `own2` code that v3 calls, where a
 lookup that misses can turn into an empty answer, says of each whether a positive fact proves the answer
 empty, reaches each site that none proves with programs, and fixes what they reach. The kernel is
-`ownership-v3-kernel.md`; this report revises its §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11.*
+`ownership-kernel.md`; this report revises its §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11.*
 
 ---
 
@@ -404,7 +404,7 @@ variable. v1 accepts it too; v1 is frozen, so it is one line of `ownership-v2-kn
   and `copyof`, and `wordedFn`'s undescribed answer.
 
 The ten fixtures fail on the base, each by the harness's own test (a stale read, or for
-`RecordPunNumberUpdate` a refusal its `.sanitize-lists-v3-refuses` names that the base does not make), and
+`RecordPunNumberUpdate` a refusal its `.sanitize-lists-refuses` names that the base does not make), and
 pass on the fix; `HostValueFromInt` and the four `HostValueVar*` fail on the first fix as well.
 
 **A rule that was tried and dropped.** A list write whose atoms are none could write `outside`, as 147's
@@ -469,7 +469,7 @@ change lines, each a program the base refused already:
 The `Apart` twins are safe programs that change lines (the same precision loss on folded types as #2538,
 report 146), but each was refused before on another line.
 
-**The real-writes ledger** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308
+**The real-writes ledger** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308
 list writes v1 judges, v3 accepts **294** and refuses 11 (3 with no line), before and after, and every v3
 demand of the 32 real roots has the same count. **No real program is newly refused.**
 
@@ -544,7 +544,7 @@ compiler gives the base's verdicts on all 70.
 
 ## 10. Speed
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=1 --jobs=1 --roots=real` on ReleaseFast LLVM compilers of
+`bench/ownership-ledger.mjs --checkers=v3 --runs=1 --jobs=1 --roots=real` on ReleaseFast LLVM compilers of
 the base and of the fix, five rounds alternated, the least of each root kept (load average 4 to 15).
 
 | Measure | Base | Fix | Change |
@@ -600,6 +600,6 @@ On the final fix the reader's programs are 451 `REFUSED`, 2 `SAME`, 71 that do n
 ```sh
 node bench/ownership-sweeps/build-read.mjs <dir>/build-read
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=20 --tmp=<disk> <dir>/build-read
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox-corpus -Dcorpus=HostValue     # and CycleVarOtherPlace, RecordPunNumberUpdate
 ```

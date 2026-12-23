@@ -1,7 +1,7 @@
 # 118. The ownership kernel v3: a blind test, reader A
 
-*Research report, 2026-11-13. A blind soundness test of `src/own3/` at commit `ca2fc63410` (branch
-`ownership-v2-design-review`, PR #2451), against `docs/design/ownership-v3-kernel.md`. Reader A worked
+*Research report, 2026-11-13. A blind soundness test of `src/own/` at commit `ca2fc63410` (branch
+`ownership-v2-design-review`, PR #2451), against `docs/design/ownership-kernel.md`. Reader A worked
 from the code, the kernel text and the other sweep generators. It did not read reports 110 to 117, the
 earlier blind generators, their fault folders or the black-box tests of v3.*
 
@@ -256,6 +256,6 @@ of a list of new lists, a push in a fold, a field update of a record, `List.set`
 
 ## Sources
 
-`docs/design/ownership-v3-kernel.md` §1, §5, §6.8, §6.11, §6.13; `src/own3/Frame.zig` (`entryCall`,
+`docs/design/ownership-kernel.md` §1, §5, §6.8, §6.11, §6.13; `src/own/Frame.zig` (`entryCall`,
 `answerOwn`, `methodCall`, `evidenceTerm`); `static-dispatch-spike.md` §3.3; `tests/platforms/page`;
 `bench/ownership-sweeps/README.md`.

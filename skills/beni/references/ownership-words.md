@@ -145,4 +145,4 @@ pub small : List Int
 small = [ 1 ]
 ```
 
-Source: `docs/design/ownership-checker.md` §31.8; `docs/design/language.md` §5.4, §9, §10; `docs/design/ownership-v2.md` §2.13.5, §2.13.6, §4.4; `docs/design/ownership-v3-kernel.md` §6 rule 10, §7, §12 item 8.
+Source: `docs/design/ownership-checker.md` §31.8; `docs/design/language.md` §5.4, §9, §10; `docs/design/ownership-v2.md` §2.13.5, §2.13.6, §4.4; `docs/design/ownership-kernel.md` §6 rule 10, §7, §12 item 8.

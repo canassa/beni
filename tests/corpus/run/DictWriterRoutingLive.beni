@@ -1,7 +1,7 @@
 -- The live twin of `DictWriterRouting`: each written dictionary, set or
 -- list is read through its old name after the write, so in place the read
 -- would see the write. v3 refuses each call, whatever form names the
--- writer (`ownership-v3-kernel.md` §12, *Lowering*). With v3's later-read
+-- writer (`ownership-kernel.md` §12, *Lowering*). With v3's later-read
 -- test broken, each of them is accepted, and the oracle routes it: the
 -- sanitised build traps and the in-place build prints another line.
 import Dict exposing (Dict)

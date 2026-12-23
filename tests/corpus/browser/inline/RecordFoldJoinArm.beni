@@ -1,6 +1,6 @@
 -- The dead twin of `RecordFoldJoinArmLive`: each function `h` can be answers
 -- its own argument or a record it makes, so the fold is accepted and the
--- build users get updates the accumulator in place (ownership-v3-kernel.md
+-- build users get updates the accumulator in place (ownership-kernel.md
 -- §6 rule 8, *A question in work is one part of the answer*; #2771).
 import List
 import Tea

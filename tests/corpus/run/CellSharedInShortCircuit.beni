@@ -4,7 +4,7 @@
 -- in it or in a `case`, and an `if` without `else` of the same shape. The
 -- list the cell held before is written in place after, and no other holder
 -- is made on every way, so each write is accepted under v3 and prints what
--- the copying program prints (`ownership-v3-kernel.md` §13 item 6, amended
+-- the copying program prints (`ownership-kernel.md` §13 item 6, amended
 -- 2026-12-12; #2966). Its live twin is `CellSharedInShortCircuitLive`.
 import Duration
 import Io

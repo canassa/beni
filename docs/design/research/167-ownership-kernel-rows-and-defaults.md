@@ -2,8 +2,8 @@
 
 *Numbered 125 until 2026-12-22, when it was renumbered 167: master's research report 125 has that number.*
 
-*Research report, 2026-11-13. It answers report 124, the sixth blind test of `src/own3/`
-(`--ownership=v3`, pull request #2451). It is not normative: `docs/design/ownership-v3-kernel.md` is, and
+*Research report, 2026-11-13. It answers report 124, the sixth blind test of `src/own/`
+(`--ownership=v3`, pull request #2451). It is not normative: `docs/design/ownership-kernel.md` is, and
 this work changed its §4.1, §5 (the theorem's argument), §6.2, §6.8 and §6.13. It compares the branch head
 `37ec2e1971` (before) with this work (after), on the same programs, with ReleaseSafe compilers of each.*
 
@@ -144,7 +144,7 @@ before: the four faults, the six siblings of §3 (`HolderRewrite`, `HolderAnswer
 `CycleEscape`, `CycleAncestor`, `CycleRow`, `CycleRowField`, `CycleNested`, `CycleMerged`,
 `CycleAboveVariable`). On this work they pass.
 
-A page under the `.sanitize-lists-v3` convention, `tests/corpus/browser/dom/RowModelInPlace`, is the
+A page under the `.sanitize-lists` convention, `tests/corpus/browser/dom/RowModelInPlace`, is the
 page form of `entry-row-view.dead`: a view over `{ r | n : Int, items : List Int }` whose row holds a list
 of the model, a bubbling outer handler, and an `update` that pushes onto both lists in place. It is built
 under `--ownership=v3 --sanitize-lists` and its transcript is the plain one. Its two `entry` lines are in
@@ -152,7 +152,7 @@ under `--ownership=v3 --sanitize-lists` and its transcript is the plain one. Its
 
 ## 3. The sibling audit
 
-Every place in `src/own3/` that compares locations by label path, and every place that reads a `Use`, a
+Every place in `src/own/` that compares locations by label path, and every place that reads a `Use`, a
 contract or a cover answer that may be unknown.
 
 ### 3.1 Fixed
@@ -328,10 +328,10 @@ node bench/ownership-sweeps/<generator>.mjs sweeps/<generator>
 node bench/ownership-sweeps/run.mjs --beni=<compiler> --checker=v3 --tag=<before|after> --jobs=24 --tmp=tmp sweeps/<name>
 # the sanitiser corpus and the real writes
 node bench/ownership-step0-sanitiser.mjs --beni=<compiler> --jobs=14
-node bench/ownership-v2-review.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
+node bench/ownership-ledger.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
 # speed: a ReleaseFast LLVM compiler of each tree
 zig build test-perf "-Dtest-filter=generated module of §7.6"
-node bench/ownership-v2-review.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
+node bench/ownership-ledger.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
 # the tests before the fix: the test file copied into base
 (cd base && zig build test-blackbox-check "-Dtest-filter=sixth blind test")
 ```

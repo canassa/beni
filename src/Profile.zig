@@ -156,8 +156,8 @@ pub const Phase = enum {
     /// for it, after checking: its cost is a number beside `check`. A build
     /// for a lowering that compiles programs whole runs it inside `emit`.
     writes,
-    /// The ownership checker's walk of one module (`ownership-v3-kernel.md` §7), on the module's worker.
-    ownership3_module,
+    /// The ownership checker's walk of one module (`ownership-kernel.md` §7), on the module's worker.
+    ownership_module,
 };
 
 pub const Counter = enum {

@@ -1,6 +1,6 @@
 -- A `taken` row answers a list that another holder, `x`, holds: the item of
 -- a literal. A push onto the answer writes `x`'s array, and `x` is read
--- after, so the push is refused (ownership-v3-kernel.md §6 rule 10, *A
+-- after, so the push is refused (ownership-kernel.md §6 rule 10, *A
 -- taken element holds what its list's element held*). Before, the answer
 -- was apart from every cell: in place, `x` grew. The twin that does not
 -- read `x` after is `TakenWrittenHeldDead`.

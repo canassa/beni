@@ -1,0 +1,2 @@
+# v3 refuses the update: the record escapes in `boxR` (ownership-kernel.md §3.4; research report 151).
+20:9 record_still_used update

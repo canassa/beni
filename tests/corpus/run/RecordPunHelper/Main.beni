@@ -1,7 +1,7 @@
 -- A tuple of numbers read as a record, handed to a function that updates
 -- it: the slot that `setA` writes is a slot that the tuple's own layout
 -- has no location for, so no cell of the frame names the object, and v3
--- refuses the call (ownership-v3-kernel.md §3.4). The tuple held no cell,
+-- refuses the call (ownership-kernel.md §3.4). The tuple held no cell,
 -- the write was a write of nothing, and in place `t` read 5.
 import Node exposing (Program)
 import Pun

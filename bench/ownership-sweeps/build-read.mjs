@@ -1,6 +1,6 @@
 // build-read.mjs <outdir> [filter]: research report 148, every way a value is built crossed with every way it
 // is read. Reports 146 and 147 found one mistake in three code paths: where the checker had no fact about a
-// part of a value, it answered "holds nothing" in place of "could hold anything" (ownership-v3-kernel.md §1,
+// part of a value, it answered "holds nothing" in place of "could hold anything" (ownership-kernel.md §1,
 // §3, §3.4). Each was found by a blind reader one shape at a time. This sweep crosses the shapes.
 //
 // A program makes an item `x0` (a list, or a record of numbers), puts it in a container `c` in one of the ways

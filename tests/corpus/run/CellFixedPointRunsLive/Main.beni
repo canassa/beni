@@ -1,6 +1,6 @@
 -- The live twin of CellFixedPointRuns: a closure that a callee runs again and
 -- again, and writer fibers that run in any order, are read to their fixed point
--- (ownership-v3-kernel.md §13 item 12, amendment of 2026-11-26, #2701-#2703). A
+-- (ownership-kernel.md §13 item 12, amendment of 2026-11-26, #2701-#2703). A
 -- fold rotates three, four or five parts of a cell's contents and pushes onto
 -- one: a later run pushes onto a part the frame took out before and prints after
 -- (in the frame, in a helper, and a record's fields); a renewal that moves the

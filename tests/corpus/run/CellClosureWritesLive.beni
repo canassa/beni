@@ -1,4 +1,4 @@
--- The live twins of `CellClosureWrites` (`ownership-v3-kernel.md` §13 item
+-- The live twins of `CellClosureWrites` (`ownership-kernel.md` §13 item
 -- 11): a closure writes the contents of a cell it captured, and another
 -- holder reads the old contents, so each write is refused. A value taken out
 -- of the cell before a direct call and read after; the same, the closure

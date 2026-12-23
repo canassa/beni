@@ -6,7 +6,7 @@
 -- bound; the fiber that runs a helper over its own function parameter after a
 -- function that lends the fiber is refused at the helper; a fiber that starts
 -- one in which a writer runs is refused where it is masked, and so is a mask
--- after the start. On Node no throw happens here (ownership-v3-kernel.md §13
+-- after the start. On Node no throw happens here (ownership-kernel.md §13
 -- item 12, *A defect*, (d), *The ways in*, *Descendants of a masked fiber*;
 -- #2633, #2638).
 import Duration

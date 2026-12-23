@@ -1,8 +1,0 @@
-# The live twin of CellOldInOtherArm: the arm that pushes onto the cell's contents in place stores nothing back, and the other arm renews the cell; a call then parks, forks a closure and parks again. Its later park made the pushing arm's live name old from the renewing arm's time, and each push was accepted; only a name a run of the call made old is old there, and only in its own arm, so each push is refused (ownership-v3-kernel.md §5.3, amended 2026-12-18; #3022).
-55:13 list_still_used List.push
-68:13 list_still_used List.push
-83:17 list_still_used List.push
-98:13 list_still_used List.push
-113:13 list_still_used List.push
-126:13 list_still_used List.push
-140:13 record_still_used update

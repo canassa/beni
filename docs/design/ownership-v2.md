@@ -1,6 +1,6 @@
 # The ownership checker v2 — design and implementation plan
 
-> **Status, 2026-12-22: superseded, and its code is deleted.** The ownership checker v3 (`src/own3/`) is beni's only ownership checker. Its contract is [`ownership-v3-kernel.md`](ownership-v3-kernel.md), and [research report 166](research/166-ownership-v3-enforcement.md) is the plan that retired v1 and v2. The checker v2 that it specifies (`src/own2/`) is deleted; the parts of it that v3 reads moved into `src/own3/`. This document is kept for its history and for the `§` references into it. Where the kernel or another contract cites one of its sections for the meaning of a word or a row, that section still gives that meaning; nothing else in it binds code.
+> **Status, 2026-12-22: superseded, and its code is deleted.** The ownership checker v3 (`src/own/`) is beni's only ownership checker. Its contract is [`ownership-kernel.md`](ownership-kernel.md), and [research report 166](research/166-ownership-v3-enforcement.md) is the plan that retired v1 and v2. The checker v2 that it specifies (`src/own2/`) is deleted; the parts of it that v3 reads moved into `src/own/`. This document is kept for its history and for the `§` references into it. Where the kernel or another contract cites one of its sections for the meaning of a word or a row, that section still gives that meaning; nothing else in it binds code.
 
 *Normative design and implementation plan. Part of #1006. The WHAT is
 [`ownership-requirements.md`](ownership-requirements.md) (R-n.m below); this document is the HOW. Where they

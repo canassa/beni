@@ -3,7 +3,7 @@
 -- A run goes through one arm, so after the call the old `present` is in
 -- `future` only on a run where nothing wrote it: the callee publishes what
 -- each arm writes and leaves in the cell, and the caller reads the call as
--- a `case` of those paths (ownership-v3-kernel.md §13 item 13). Each write
+-- a `case` of those paths (ownership-kernel.md §13 item 13). Each write
 -- is accepted and runs in place.
 import List
 import Maybe

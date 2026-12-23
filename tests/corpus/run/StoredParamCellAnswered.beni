@@ -4,7 +4,7 @@
 -- capture of a lambda run at once, of a local function or of a lambda
 -- `List.map` runs, with the forms of the live twin. The cell holds no cell
 -- the write writes, so each write is accepted under v3 and runs in place
--- (`ownership-v3-kernel.md` §5.3, *A return point is a time of its own*;
+-- (`ownership-kernel.md` §5.3, *A return point is a time of its own*;
 -- #2866). Its live twin, which stores the value itself, is
 -- `StoredParamCellAnsweredLive`.
 import Dict exposing (Dict)

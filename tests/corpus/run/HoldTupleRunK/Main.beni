@@ -2,7 +2,7 @@
 -- holder (`hold x = λ⊤ → x`) and is run by a generic `runK`. `hold`'s
 -- contract was read as an identity's, so `runK` was handed the tuple as the
 -- function it runs, and the safe build stopped in `checkSharedRun`
--- (ownership-v3-kernel.md §6 rule 2, *A function that comes back out of its
+-- (ownership-kernel.md §6 rule 2, *A function that comes back out of its
 -- holder*, added 2026-12-20; §9; #3048). Now `runK` runs the closure that
 -- `hold` answers, whose answer is the tuple, and the program is accepted.
 import Io

@@ -1,11 +1,11 @@
 # 151 — Ownership v3: casts at type variables, and what a value was made from
 
 *Research report, 2026-11-17. A blind round (T) found three faults of the checker v3 (`--ownership=v3`,
-`src/own3/`) with one cause: when a caller fills in `a → b` with two types of the same layout, v3 took the
+`src/own/`) with one cause: when a caller fills in `a → b` with two types of the same layout, v3 took the
 answer to be the argument itself, while the JavaScript could put the argument one level down, at a part of no
 location. This report traces the cause to its root, finds it in ten places, closes the residuals that
 research report 150 left in issue #2544, and measures what the fix costs. It revises the kernel's
-(`ownership-v3-kernel.md`) §3.4, §6 rules 10 and 11 and §9.*
+(`ownership-kernel.md`) §3.4, §6 rules 10 and 11 and §9.*
 
 ---
 
@@ -199,7 +199,7 @@ escape is for walked callees; (3) `conv v = Js.to (Js.from v)` at `a → b` cast
 call of it was no identity: 46 safe `build-read` probes and four refusals' causes moved; a body that
 answers its parameter itself is an identity (`Contract.exact`), and all moved back.
 
-**The real-writes ledger** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 list
+**The real-writes ledger** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 list
 writes v1 judges, v3 accepts **294**, refuses 11 and has no line for 3, before and after, row for row. No
 safe real program is newly refused.
 
@@ -291,7 +291,7 @@ T's six fault folders (its `JsArrayAtVarRecord` is in `JsArrayAtVar`) and its fa
 
 ## 9. Speed
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=1 --jobs=1 --roots=real` on ReleaseFast LLVM compilers
+`bench/ownership-ledger.mjs --checkers=v3 --runs=1 --jobs=1 --roots=real` on ReleaseFast LLVM compilers
 of the base and of the fix, five rounds alternated, the least of each root kept (load average about 1).
 
 | Measure | Base | Fix | Change |
@@ -353,6 +353,6 @@ probes that print the same).
 ```sh
 node bench/ownership-sweeps/casts-at-vars.mjs <dir>/cav
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=24 --tmp=<disk> <dir>/cav
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox-corpus -Dcorpus=CastRow     # and CastVar, JsArrayAt, JsObjectAtVar, JsValueMaybeInThunk
 ```

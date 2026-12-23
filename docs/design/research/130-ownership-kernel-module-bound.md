@@ -1,8 +1,8 @@
 # 130 — The ownership kernel v3: one budget for each module, in proportion to its size
 
-*Research report, 2026-11-14. A fix of `src/own3/` for the open finding of research report 129 §10: the
+*Research report, 2026-11-14. A fix of `src/own/` for the open finding of research report 129 §10: the
 budget was per declaration, so declarations that each stayed under it added up. The kernel is
-`ownership-v3-kernel.md`; this report changes its §8. Nothing in `src/own/`, `src/own2/` or a platform
+`ownership-kernel.md`; this report changes its §8. Nothing in `src/own/`, `src/own2/` or a platform
 runtime changed.*
 
 ---
@@ -225,7 +225,7 @@ timeout. SAME is unchanged in every folder:**
 
 - **The sanitiser corpus** (`bench/ownership-step0-sanitiser.mjs`, 347 fixtures): 93 same, 254 refused,
   0 traps, differences or crashes, as before.
-- **Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
+- **Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
   judges, v3 accepts 287, refuses 20 and has no line for 1. The list is the same as on `7c8a25550e`, line
   for line. **No write is lost or won.**
 - **Speed** (ReleaseFast LLVM compilers, `--checkers=v1,v2,v3 --runs=3 --jobs=1`): v3 on v2's modules

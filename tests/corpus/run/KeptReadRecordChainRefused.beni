@@ -2,7 +2,7 @@
 -- into another and update the record, with calls that update a field on the
 -- way (blind round GL's form validator). A call keeps its read of the
 -- chained record for its later writes (`Frame.otherLeaves`), and a safe
--- build reads it again and compares (`ownership-v3-kernel.md` §9). The
+-- build reads it again and compares (`ownership-kernel.md` §9). The
 -- re-read tagged no arm's context, so it merged two names of a cell that the
 -- kept read held in two contexts (§8, *A run keeps each name of a cell
 -- once*): every safe beni panicked here before the readings of a name were

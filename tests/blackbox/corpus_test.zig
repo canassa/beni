@@ -2729,7 +2729,7 @@ const Case = struct {
         checker: []const u8,
     };
     const lists_passes = [_]ListsPass{
-        .{ .golden = "sanitize-lists-v3", .crash = "sanitize-lists-v3-crash", .refuses = "sanitize-lists-v3-refuses", .out = "out-lists-v3", .flags = &.{"--ownership-everywhere"}, .mode = .lists, .slot = 9, .checker = "v3" },
+        .{ .golden = "sanitize-lists", .crash = "sanitize-lists-crash", .refuses = "sanitize-lists-refuses", .out = "out-lists", .flags = &.{"--ownership-everywhere"}, .mode = .lists, .slot = 9, .checker = "the checker" },
     };
 
     fn ownershipRefuses(c: Case, platform_arg: []const u8, flags: []const []const u8, sources: []const []const u8) !bool {
@@ -2757,7 +2757,7 @@ const Case = struct {
         return text.items;
     }
 
-    /// The lines of a `.sanitize-lists-v3-refuses` file that name a refusal
+    /// The lines of a `.sanitize-lists-refuses` file that name a refusal
     /// (`line:col code writer`); a line that starts with `#` is the reason.
     fn expectedRefusals(c: Case, ext: []const u8) ![]const u8 {
         const text = try Io.Dir.cwd().readFileAlloc(testing.io, try c.goldenPath(ext), c.arena, .limited(1 << 20));
@@ -2879,7 +2879,7 @@ const Case = struct {
         // v3's accepted `call` lines, by "line:col": a walked writer
         // called method-style or through an alias (`call upd xs`), and a
         // call that hands a writer on as a value (`call Main.apply xs`),
-        // each wrapped at its call (ownership-v3-kernel.md §12).
+        // each wrapped at its call (ownership-kernel.md §12).
         var calls: std.StringArrayHashMapUnmanaged(void) = .empty;
         // v3's accepted calls of a local alias of a writer, by "line:col".
         var aliases: std.StringArrayHashMapUnmanaged(void) = .empty;
@@ -2893,7 +2893,7 @@ const Case = struct {
             _ = std.fmt.parseUnsigned(u32, at[colon + 1 ..], 10) catch continue;
             const verdict = std.mem.indexOf(u8, line, ": accepted") orelse continue;
             var rest = line[space + 1 .. verdict];
-            if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call ")) try calls.put(arena, at, {});
+            if (std.mem.eql(u8, checker, "the checker") and std.mem.startsWith(u8, rest, "call ")) try calls.put(arena, at, {});
             var value = false;
             if (std.mem.startsWith(u8, rest, "value ")) {
                 value = true;
@@ -2901,24 +2901,24 @@ const Case = struct {
             }
             // v3 says `List.update`, which has no words, at the call
             // (`call List.update xs`); the build wraps it as a writer.
-            if (std.mem.eql(u8, checker, "v3") and std.mem.startsWith(u8, rest, "call List.update ")) rest = rest["call ".len..];
+            if (std.mem.eql(u8, checker, "the checker") and std.mem.startsWith(u8, rest, "call List.update ")) rest = rest["call ".len..];
             // And a walked writer of `Dict` or `Set` (`call Dict.update d`),
             // whose sites v3's oracle wraps beside `Dict`'s and `Set`'s
-            // primitives (ownership-v3-kernel.md §12).
-            if (std.mem.eql(u8, checker, "v3") and (std.mem.startsWith(u8, rest, "call Dict.") or std.mem.startsWith(u8, rest, "call Set."))) rest = rest["call ".len..];
+            // primitives (ownership-kernel.md §12).
+            if (std.mem.eql(u8, checker, "the checker") and (std.mem.startsWith(u8, rest, "call Dict.") or std.mem.startsWith(u8, rest, "call Set."))) rest = rest["call ".len..];
             const op_end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
             const op = rest[0..op_end];
             // A call of a local bound to a writer (`p = List.set`, then
             // `p xs 0 8`): v3 names the local, `p <literal>`, and a
             // writer's wrap at the call is excused, but a value wrap there is
             // not. A wrap at the call is not required: a writer value is
-            // routed where it is made (`ownership-v3-kernel.md` §12 item 5,
+            // routed where it is made (`ownership-kernel.md` §12 item 5,
             // `run/WriterValuesRouted`), and its wrap there is a wanted
             // `value` line. The other lower-case words of a report line are
             // no local.
-            if (std.mem.eql(u8, checker, "v3") and !value and isLocalName(op)) try aliases.put(arena, at, {});
+            if (std.mem.eql(u8, checker, "the checker") and !value and isLocalName(op)) try aliases.put(arena, at, {});
             if (std.mem.indexOf(u8, rest[op_end..], "[*]") != null) continue;
-            const keyed = std.mem.eql(u8, checker, "v3") and keyedWriter(op);
+            const keyed = std.mem.eql(u8, checker, "the checker") and keyedWriter(op);
             const writer: []const u8 = if (std.mem.startsWith(u8, op, "List.") or keyed)
                 op
             else if (!value and (std.mem.eql(u8, op, "construction") or std.mem.eql(u8, op, "++")))
@@ -2936,7 +2936,7 @@ const Case = struct {
         while (it.next()) |piece| {
             const tick = std.mem.indexOfScalar(u8, piece, '`') orelse continue;
             // A site of `List`, or under v3 of `Dict` or `Set`.
-            if (!std.mem.startsWith(u8, piece, "List.") and !(std.mem.eql(u8, checker, "v3") and keyedWriter(piece[0..tick]))) continue;
+            if (!std.mem.startsWith(u8, piece, "List.") and !(std.mem.eql(u8, checker, "the checker") and keyedWriter(piece[0..tick]))) continue;
             const value = std.mem.startsWith(u8, piece[tick + 1 ..], " value in ");
             const at = std.mem.indexOf(u8, piece, "(at byte ") orelse continue;
             const digits = piece[at + "(at byte ".len ..];
@@ -3172,21 +3172,21 @@ const Case = struct {
                 try release_stores.appendSlice(c.arena, try buildPaths(c.arena, sources));
                 try c.runOnce("release-stores", .release, release_stores.items, if (c.goldenExists("release-expected")) "release-expected" else "expected", false);
             }
-            // A fixture of the lists' differential corpus (`.sanitize-lists-v3`,
+            // A fixture of the lists' differential corpus (`.sanitize-lists`,
             // its reason; `ownership-v2.md` §7.3) is built once more under
             // the list sanitiser, with the ownership check enforced as an
             // in-place platform enforces it: every list write the checker
-            // accepted (its channel, `own3/Hoists.zig`) runs on a copy and
+            // accepted (its channel, `own/Hoists.zig`) runs on a copy and
             // poisons the list it wrote, so a holder older than the write
             // traps. It must print the same golden, or crash as its
-            // `.sanitize-lists-v3-crash` says. Under `BENI_IN_PLACE=lists` it
+            // `.sanitize-lists-crash` says. Under `BENI_IN_PLACE=lists` it
             // looks nothing up, records nothing and runs every one
             // (`runOnceCrash`).
             // A red twin has no marker, only its `-refuses` golden; that
             // golden alone puts the fixture in the pass, so every refusals
             // golden is read by the gates and a twin that stops refusing fails.
             for (lists_passes) |lp| if (c.cfg.in_place == lp.mode or c.goldenExists(lp.golden) or c.goldenExists(lp.refuses)) lists: {
-                // A fixture whose `.sanitize-lists-v3-refuses` says the checker
+                // A fixture whose `.sanitize-lists-refuses` says the checker
                 // must refuse it: a fixed soundness defect, whose program the
                 // sanitiser catches when the checker accepts it again. Refused,
                 // the pass is done; accepted, the sanitised run is the evidence,
@@ -3241,19 +3241,19 @@ const Case = struct {
                 if (separate) "release-expected" else "expected",
                 c.bless and separate,
             );
-            // A fixture of v3's list pass (`.sanitize-lists-v3`) is built
+            // A fixture of v3's list pass (`.sanitize-lists`) is built
             // once more as a release with its accepted list writes edited
             // in place (`--lists-in-place`): the specialiser and the
             // optimiser over the in-place lowering, which keeps a call
             // where a plain release has a read it drops (research report
             // 152). It must print the release golden; a fixture whose
             // sanitised run must crash has no such golden.
-            if (c.goldenExists("sanitize-lists-v3") and !c.goldenExists("sanitize-lists-v3-crash")) {
+            if (c.goldenExists("sanitize-lists") and !c.goldenExists("sanitize-lists-crash")) {
                 var lists: std.ArrayList([]const u8) = .empty;
-                try lists.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership-everywhere", "--lists-in-place", "--release", "--allow-debug", "--check-call-graph", "--out=release-lists-v3" });
+                try lists.appendSlice(c.arena, &.{ "build", platform_arg, "--ownership-everywhere", "--lists-in-place", "--release", "--allow-debug", "--check-call-graph", "--out=release-lists" });
                 if (c.cfg.mode == .pending) try lists.append(c.arena, "--diagnostics=json");
                 try lists.appendSlice(c.arena, try buildPaths(c.arena, sources));
-                try c.runOnce("release-lists-v3", .release, lists.items, if (separate) "release-expected" else "expected", false);
+                try c.runOnce("release-lists", .release, lists.items, if (separate) "release-expected" else "expected", false);
             }
         }
     }
@@ -3753,18 +3753,18 @@ const Case = struct {
         if (steps) |bytes| try c.w.write(steps_name, bytes);
         const script: Script = .{ .name = if (steps != null) steps_name else null, .bytes = steps orelse "" };
 
-        // A page that v3 must refuse (`.sanitize-lists-v3-refuses`), on a
+        // A page that v3 must refuse (`.sanitize-lists-refuses`), on a
         // chain that enforces ownership (`boundary.md` §5.2): its
         // plain build is refused, with exactly the writes the file names,
         // and there is no page to run. On any other chain the page runs.
-        if (c.goldenExists("sanitize-lists-v3-refuses")) if (try c.ownershipRefusals(platform_arg, &.{}, sources)) |got| {
-            const want = try c.expectedRefusals("sanitize-lists-v3-refuses");
+        if (c.goldenExists("sanitize-lists-refuses")) if (try c.ownershipRefusals(platform_arg, &.{}, sources)) |got| {
+            const want = try c.expectedRefusals("sanitize-lists-refuses");
             if (!std.mem.eql(u8, got, want)) {
-                detail("{s}: its build refuses, but not what sanitize-lists-v3-refuses names\n--- expected ---\n{s}--- refused ---\n{s}", .{ c.fixture.name, want, got });
-                because("[out] the build refuses other writes than sanitize-lists-v3-refuses names", .{});
+                detail("{s}: its build refuses, but not what sanitize-lists-refuses names\n--- expected ---\n{s}--- refused ---\n{s}", .{ c.fixture.name, want, got });
+                because("[out] the build refuses other writes than sanitize-lists-refuses names", .{});
                 return error.SanitisedRefusalDiffers;
             }
-            _ = try c.v3Page(platform_arg, sources);
+            _ = try c.sanitisedPage(platform_arg, sources);
             return;
         };
 
@@ -3798,10 +3798,10 @@ const Case = struct {
         // `BENI_IN_PLACE`'s pages, for a page of `browser-inline`.
         const in_browser_inline = !platform and c.fixture.platform != null and std.mem.eql(u8, c.fixture.platform.?, "browser-inline");
         const differential: [4]?PagePlan = if (pages[0] != null and in_browser_inline) try c.differentialPages(platform_arg, sources) else @splat(null);
-        // A page with a `.sanitize-lists-v3` file (its reason), on any
+        // A page with a `.sanitize-lists` file (its reason), on any
         // platform: built under the ownership checker and the list
-        // sanitiser (`v3Page`), against the same golden.
-        const v3_pages = [1]?PagePlan{if (pages[0] != null and (c.goldenExists("sanitize-lists-v3") or c.goldenExists("sanitize-lists-v3-refuses"))) try c.v3Page(platform_arg, sources) else null};
+        // sanitiser (`sanitisedPage`), against the same golden.
+        const sanitised_pages = [1]?PagePlan{if (pages[0] != null and (c.goldenExists("sanitize-lists") or c.goldenExists("sanitize-lists-refuses"))) try c.sanitisedPage(platform_arg, sources) else null};
         if (pages[0] != null) try c.checkCompiledSchemas(pageOut(.dev));
         // The page fuzzer (browser-direct.md §8.3): the fixture's two builds
         // replayed against each other on random sequences, in the same Node
@@ -3810,7 +3810,7 @@ const Case = struct {
         var entries: std.ArrayList(browser.Entry) = .empty;
         for (pages) |plan| if (plan) |p| if (!p.skip) try entries.append(c.arena, .{ .path = p.entry, .fiber = p.pass == .dev_fiber });
         for (differential) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
-        for (v3_pages) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
+        for (sanitised_pages) |plan| if (plan) |p| try entries.append(c.arena, .{ .path = p.entry });
         if (fuzz_plan) |f| if (!f.skip) try entries.append(c.arena, .{ .path = FuzzPlan.pair_spec, .fuzz = true });
         var shown: browser.Pages = .{ .run = undefined, .pages = &.{} };
         if (entries.items.len != 0) {
@@ -3841,7 +3841,7 @@ const Case = struct {
             next += 1;
             try c.pageVerdict(p, shown.run, page);
         }
-        for (v3_pages) |plan| {
+        for (sanitised_pages) |plan| {
             const p = plan orelse continue;
             const page = shown.pages[next];
             next += 1;
@@ -3936,7 +3936,7 @@ const Case = struct {
         };
     }
 
-    /// The page of a fixture with a `.sanitize-lists-v3` file (its reason):
+    /// The page of a fixture with a `.sanitize-lists` file (its reason):
     /// the program built under the ownership checker with its check
     /// enforced (`--ownership-everywhere`) and under the list
     /// stale-read sanitiser, against `.expected`. Every list write the
@@ -3945,23 +3945,23 @@ const Case = struct {
     /// wrote it traps (`boundary.md` §9.4.8). The build must wrap a list
     /// write, or the page tests nothing. Never blessed, never cached.
     ///
-    /// A page with a `.sanitize-lists-v3-refuses` file instead is a fixed
+    /// A page with a `.sanitize-lists-refuses` file instead is a fixed
     /// soundness defect: the checker must refuse exactly the writes it
     /// names, and there is no page to run. When the checker accepts the
     /// program, the case fails.
-    fn v3Page(c: Case, platform_arg: []const u8, sources: []const []const u8) !?PagePlan {
-        const out = "out-lists-v3";
+    fn sanitisedPage(c: Case, platform_arg: []const u8, sources: []const []const u8) !?PagePlan {
+        const out = "out-lists";
         const flags: []const []const u8 = &.{"--ownership-everywhere"};
-        if (c.goldenExists("sanitize-lists-v3-refuses")) {
+        if (c.goldenExists("sanitize-lists-refuses")) {
             if (try c.ownershipRefusals(platform_arg, flags, sources)) |got| {
-                const want = try c.expectedRefusals("sanitize-lists-v3-refuses");
+                const want = try c.expectedRefusals("sanitize-lists-refuses");
                 if (std.mem.eql(u8, got, want)) return null;
-                detail("{s}: v3 refuses, but not what sanitize-lists-v3-refuses names\n--- expected ---\n{s}--- refused ---\n{s}", .{ c.fixture.name, want, got });
-                because("[" ++ out ++ "] v3 refuses other writes than sanitize-lists-v3-refuses names", .{});
+                detail("{s}: the checker refuses, but not what sanitize-lists-refuses names\n--- expected ---\n{s}--- refused ---\n{s}", .{ c.fixture.name, want, got });
+                because("[" ++ out ++ "] the checker refuses other writes than sanitize-lists-refuses names", .{});
                 return error.SanitisedRefusalDiffers;
             }
-            detail("{s}: v3 accepts a page it must refuse (sanitize-lists-v3-refuses)\n", .{c.fixture.name});
-            because("[" ++ out ++ "] v3 accepts a page it must refuse", .{});
+            detail("{s}: the checker accepts a page it must refuse (sanitize-lists-refuses)\n", .{c.fixture.name});
+            because("[" ++ out ++ "] the checker accepts a page it must refuse", .{});
             return error.SanitisedRefusalAccepted;
         }
         var args: std.ArrayList([]const u8) = .empty;
@@ -3970,7 +3970,7 @@ const Case = struct {
         var plan = try c.builtPage(.dev, out, args.items);
         plan.bless = false;
         if (!c.w.exists(out ++ "/_core/_sanitize.mjs")) {
-            detail("{s}: its .sanitize-lists-v3 build writes no list in place, so its page tests nothing\n", .{c.fixture.name});
+            detail("{s}: its .sanitize-lists build writes no list in place, so its page tests nothing\n", .{c.fixture.name});
             because("[" ++ out ++ "] no list written in place", .{});
             return error.SanitisedNothing;
         }
@@ -4010,7 +4010,7 @@ const Case = struct {
             try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
             var plan = try c.builtPage(d.pass, d.out, args.items);
             plan.bless = false;
-            if (c.cfg.in_place == .lists) try c.checkSanitisedSites(platform_arg, &.{"--ownership-everywhere"}, sources, d.out, "v3");
+            if (c.cfg.in_place == .lists) try c.checkSanitisedSites(platform_arg, &.{"--ownership-everywhere"}, sources, d.out, "the checker");
             plans[i] = plan;
         }
         return plans;
@@ -5323,7 +5323,7 @@ fn passName(out_dir: []const u8) []const u8 {
     if (std.mem.eql(u8, out_dir, "out-in-place")) return "dev-in-place";
     if (std.mem.eql(u8, out_dir, "out-stores")) return "dev-stores";
     if (std.mem.eql(u8, out_dir, "release-stores")) return "release-stores";
-    if (std.mem.eql(u8, out_dir, "release-lists-v3")) return "release-lists-v3";
+    if (std.mem.eql(u8, out_dir, "release-lists")) return "release-lists";
     if (std.mem.eql(u8, out_dir, "release-library")) return "release-library";
     if (std.mem.eql(u8, out_dir, "out-library")) return "dev-library";
     return if (std.mem.eql(u8, out_dir, "release")) "release" else "dev";
@@ -5343,7 +5343,7 @@ test "sanitised sites: an accepted call of a writer's alias is the site it wraps
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const report = "  3:5 p <literal>: accepted fresh\n";
-    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+    const got = try Case.sanitisedSiteMismatches(arena, "the checker", report, planted_source, try plantedWrap(arena, 21));
     try testing.expectEqual(@as(usize, 0), got.len);
 }
 
@@ -5352,7 +5352,7 @@ test "sanitised sites: a wrap of an alias call the checker refused is a mismatch
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const report = "  3:5 p <literal>: rejected later-use: it is read again at 3:7 (<literal>)\n";
-    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+    const got = try Case.sanitisedSiteMismatches(arena, "the checker", report, planted_source, try plantedWrap(arena, 21));
     try testing.expectEqual(@as(usize, 1), got.len);
     try testing.expect(std.mem.indexOf(u8, got[0], "wraps 3:5 List.set") != null);
 }
@@ -5363,7 +5363,7 @@ test "sanitised sites: a wrap beside an accepted alias call, at another site, is
     const arena = arena_state.allocator();
     const report = "  3:5 p <literal>: accepted fresh\n";
     const written = try std.mem.concat(arena, u8, &.{ try plantedWrap(arena, 21), try plantedWrap(arena, 37) });
-    const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, written);
+    const got = try Case.sanitisedSiteMismatches(arena, "the checker", report, planted_source, written);
     try testing.expectEqual(@as(usize, 1), got.len);
     try testing.expect(std.mem.indexOf(u8, got[0], "wraps 4:5 List.set") != null);
 }
@@ -5373,7 +5373,7 @@ test "sanitised sites: an accepted record update or send does not excuse a list 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     for ([_][]const u8{ "  3:5 update p: accepted fresh\n", "  3:5 entry p: accepted fresh\n", "  3:5 construction p: accepted fresh\n", "  3:5 send <literal>: accepted fresh\n" }) |report| {
-        const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
+        const got = try Case.sanitisedSiteMismatches(arena, "the checker", report, planted_source, try plantedWrap(arena, 21));
         // The wrap is a mismatch. An accepted construction is also a
         // wanted `List.append` the build does not wrap, a second one.
         var wrap_named = false;
@@ -5389,12 +5389,12 @@ test "sanitised sites: an accepted alias call the build does not wrap is no mism
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const unwrapped = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "");
+    const unwrapped = try Case.sanitisedSiteMismatches(arena, "the checker", "  3:5 p <literal>: accepted fresh\n", planted_source, "");
     try testing.expectEqual(@as(usize, 0), unwrapped.len);
-    const as_value = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "_sanitize$writer(\"`List.set` value in Main (at byte 21)\", xs)\n");
+    const as_value = try Case.sanitisedSiteMismatches(arena, "the checker", "  3:5 p <literal>: accepted fresh\n", planted_source, "_sanitize$writer(\"`List.set` value in Main (at byte 21)\", xs)\n");
     try testing.expectEqual(@as(usize, 1), as_value.len);
     try testing.expect(std.mem.indexOf(u8, as_value[0], "wraps 3:5 value List.set") != null);
-    const named = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "");
+    const named = try Case.sanitisedSiteMismatches(arena, "the checker", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "");
     try testing.expectEqual(@as(usize, 1), named.len);
     try testing.expect(std.mem.indexOf(u8, named[0], "does not wrap") != null);
 }

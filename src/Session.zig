@@ -83,7 +83,7 @@ const platform_packages = @import("platform_packages");
 const platform_chain = @import("platform.zig");
 const Manifest = @import("js/Manifest.zig");
 const artifact_bytes = @import("frontend/artifact_bytes.zig");
-const Enforce3 = @import("own3/Enforce.zig");
+const Enforce = @import("own/Enforce.zig");
 const stamped = @import("stamped.zig");
 const EntryPlan = @import("entry/Plan.zig");
 
@@ -201,17 +201,17 @@ pack_frontend: []?[]u8 = &.{},
 /// (`ownership-checker.md` §28.3): this run enforces.
 enforce_ownership: bool = false,
 /// The run enforces ownership and is no dump: a build writes in place every
-/// record update the checker accepted (`Lower.Input.records_v3_plain`).
-ownership_v3_platform: bool = false,
-/// When the run walks ownership (`Options.ownership_v3`): each module's
+/// record update the checker accepted (`Lower.Input.records_checked_plain`).
+ownership_platform: bool = false,
+/// When the run walks ownership (`Options.ownership_walk`): each module's
 /// contracts for its importers, and its report for the dump.
-ownership3: ?*Enforce3.State = null,
+ownership_context: ?*Enforce.State = null,
 
 pub const DiagnosticsFormat = enum { text, json };
 
 pub fn freeOwnershipBlocks(session: *Session) void {
-    if (session.ownership3) |s| s.deinit(session.gpa);
-    session.ownership3 = null;
+    if (session.ownership_context) |s| s.deinit(session.gpa);
+    session.ownership_context = null;
 }
 
 /// One compile-time text import a build read from the file system
@@ -388,15 +388,15 @@ pub const Options = struct {
     /// O0): every chain enforces as an in-place one does, and every platform
     /// module is in place for the entry rows. Hidden and test-only.
     ownership_everywhere: bool = false,
-    /// The run walks ownership with the checker (`src/own3/`,
-    /// `ownership-v3-kernel.md`): set by `init` when the run enforces
-    /// ownership or dumps it, never by a caller. `ownership_v3_dump`: the
+    /// The run walks ownership with the checker (`src/own/`,
+    /// `ownership-kernel.md`): set by `init` when the run enforces
+    /// ownership or dumps it, never by a caller. `ownership_dump`: the
     /// check keeps each module's report for `dump --stage=ownership`.
-    ownership_v3: bool = false,
+    ownership_walk: bool = false,
     /// `target` is the dump's path as the store writes paths: its modules
     /// are walked, never installed from the checked core
     /// (`walksForDump`).
-    ownership_v3_dump: ?struct { summaries: bool, target: []const u8 = "" } = null,
+    ownership_dump: ?struct { summaries: bool, target: []const u8 = "" } = null,
     /// `build --library`: host JavaScript calls every value the root
     /// package's modules export, with values that it may still hold
     /// (`Reach.collectRoots`). The checker v3 reads it (kernel §6.14).
@@ -613,14 +613,14 @@ pub fn init(gpa: Allocator, io: Io, asked: Options) Allocator.Error!Session {
     }
     // The checker walks a run whose answer is read: one that enforces, or a
     // dump of its report. Elsewhere nothing reads it, so it does not run.
-    session.options.ownership_v3 = session.enforce_ownership or options.ownership_v3_dump != null;
-    session.ownership_v3_platform = session.enforce_ownership;
+    session.options.ownership_walk = session.enforce_ownership or options.ownership_dump != null;
+    session.ownership_platform = session.enforce_ownership;
     // The checked core holds the checker's block of each embedded module
-    // under the key that an enforcing run computes (`ownership-v3-kernel.md`
+    // under the key that an enforcing run computes (`ownership-kernel.md`
     // §7.1, *The checked core*), so such a run reads it as every run does.
     // A dump's report is of the walk: a dump reads and writes no cache, and
     // walks each module it reports on (`walksForDump`).
-    if (session.options.ownership_v3 and options.ownership_v3_dump != null) session.options.cache = null;
+    if (session.options.ownership_walk and options.ownership_dump != null) session.options.cache = null;
     // A core read from `--core-root` is not the core the pack was checked
     // from, and a run that makes a pack reads only the rows it was handed.
     if (options.pack_out != null) {
@@ -1493,7 +1493,7 @@ pub fn packCovers(session: *const Session, file: SourceStore.Index) bool {
 /// modules: the path, or every module under it, and under `.` no embedded
 /// one).
 fn walksForDump(session: *const Session, file: SourceStore.Index) bool {
-    const dump = session.options.ownership_v3_dump orelse return false;
+    const dump = session.options.ownership_dump orelse return false;
     const target = dump.target;
     const p = session.store.path(file);
     if (std.mem.eql(u8, p, target)) return true;
@@ -2237,8 +2237,8 @@ fn checkSerial(session: *Session) RunError!void {
     // Under the checker the keys in use are the transitive ones
     // (`Check.Cutoff.transitive`), which `compare_keys` holds. A run with no
     // cache directory makes them too: the checked core is looked up under
-    // them (`ownership-v3-kernel.md` §7.1, *The checked core*).
-    const transitive = session.options.ownership_v3;
+    // them (`ownership-kernel.md` §7.1, *The checked core*).
+    const transitive = session.options.ownership_walk;
     if (session.options.cutoff_compare or transitive) {
         session.compare_keys = try gpa.alloc(Key.Key, n);
         @memset(session.compare_keys, Key.none);
@@ -2359,10 +2359,10 @@ fn storeEntries(session: *Session, cached: []const ?CacheEntry.Loaded) RunError!
         // measurement 3 exists to watch.
         if (i < cached.len and cached[i] != null) continue;
         // Under the ownership checker an entry holds the block of the module's
-        // walk (`ownership-v3-kernel.md` §7.1). A module with no block is
+        // walk (`ownership-kernel.md` §7.1). A module with no block is
         // not stored: it was not walked, or its walk made a diagnostic,
         // which the check can have dropped since (`Check.run`).
-        if (session.options.ownership_v3 and session.ownershipBlock(m).len == 0) continue;
+        if (session.options.ownership_walk and session.ownershipBlock(m).len == 0) continue;
 
         const entry = session.entryBytes(gpa, m) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -2405,7 +2405,7 @@ fn packEntries(session: *Session, writer: *CorePack.Writer, cached: []const ?Cac
         if (!session.keys.isCacheable(m) or !clean[i]) continue;
         // Under the checker, as in `storeEntries`: a module with no
         // block has no row, and `core_pack_main.zig` refuses the pack.
-        if (session.options.ownership_v3 and session.ownershipBlock(m).len == 0) continue;
+        if (session.options.ownership_walk and session.ownershipBlock(m).len == 0) continue;
         const entry = try session.entryBytes(gpa, m);
         defer gpa.free(entry);
         try writer.add(gpa, .entry, session.keys.of(m), entry);
@@ -2427,10 +2427,10 @@ fn crossing(session: *const Session) bool {
 }
 
 /// The `ownership` section of module `m`'s entry: the block of the
-/// module's walk (`ownership-v3-kernel.md` §7.1); empty when the run made
+/// module's walk (`ownership-kernel.md` §7.1); empty when the run made
 /// none.
 fn ownershipBlock(session: *const Session, m: Graph.Index) []const u8 {
-    const state = session.ownership3 orelse return &.{};
+    const state = session.ownership_context orelse return &.{};
     return state.block(m.int()) orelse &.{};
 }
 
@@ -2544,7 +2544,7 @@ fn computeKeys(session: *Session, reported: []const bool) RunError!void {
             .reported = reported,
             .embedded = embedded.items,
             .io = session.io,
-            .ownership3 = if (session.options.ownership_v3) .{ .enforce = session.enforce_ownership, .library = session.options.library } else null,
+            .ownership_context = if (session.options.ownership_walk) .{ .enforce = session.enforce_ownership, .library = session.options.library } else null,
         },
     );
     worker.arena.reset(.keep_all);
@@ -2651,16 +2651,16 @@ fn entryConstructors(session: *const Session, a: Allocator) Allocator.Error![]co
 fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEntry.Loaded, cutoff: *Check.Cutoff) RunError!Check {
     session.freeOwnershipBlocks();
     // The checker's inputs, when the run walks ownership.
-    var ins3: Enforce3.Inputs = if (session.options.ownership_v3) try Enforce3.inputs(session.gpa, session) else .{ .birs = &.{}, .names = &.{}, .ranks = &.{}, .rank_names = &.{} };
-    defer if (session.options.ownership_v3) ins3.deinit(session.gpa);
-    if (session.options.ownership_v3) session.ownership3 = try Enforce3.State.init(session.gpa, session.graph.count());
-    const ownership3: ?Enforce3.Context = if (session.ownership3) |state| .{ .session = session, .ins = &ins3, .state = state } else null;
+    var ins3: Enforce.Inputs = if (session.options.ownership_walk) try Enforce.inputs(session.gpa, session) else .{ .birs = &.{}, .names = &.{}, .ranks = &.{}, .rank_names = &.{} };
+    defer if (session.options.ownership_walk) ins3.deinit(session.gpa);
+    if (session.options.ownership_walk) session.ownership_context = try Enforce.State.init(session.gpa, session.graph.count());
+    const ownership_context: ?Enforce.Context = if (session.ownership_context) |state| .{ .session = session, .ins = &ins3, .state = state } else null;
     const Runner = struct {
         session: *Session,
         quiet: []const bool,
         cached: []?CacheEntry.Loaded,
         cutoff: *Check.Cutoff,
-        ownership3: ?*const Enforce3.Context,
+        ownership_context: ?*const Enforce.Context,
         entry_constructors: []const []const u8,
         entry_kinds: []const @import("js/Manifest.zig").EntryKind,
         result: Check.Error!Check = undefined,
@@ -2676,7 +2676,7 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
                 r.session.resolution.provenance,
                 &r.session.interner,
                 .{
-                    .ownership3 = r.ownership3,
+                    .ownership_context = r.ownership_context,
                     .profile = &r.session.profile,
                     .entry_constructors = r.entry_constructors,
                     .entry_kinds = r.entry_kinds,
@@ -2708,7 +2708,7 @@ fn runCheckOnBigStack(session: *Session, quiet: []const bool, cached: []?CacheEn
             try kinds.append(session.gpa, kind);
         }
     };
-    var runner: Runner = .{ .session = session, .entry_kinds = kinds.items, .entry_constructors = entry_constructors, .quiet = quiet, .cached = cached, .cutoff = cutoff, .ownership3 = if (ownership3) |*c| c else null };
+    var runner: Runner = .{ .session = session, .entry_kinds = kinds.items, .entry_constructors = entry_constructors, .quiet = quiet, .cached = cached, .cutoff = cutoff, .ownership_context = if (ownership_context) |*c| c else null };
     // A build with no threads checks here: its main stack is sized for it
     // (fast-compiler.md §10, *A build with no threads*).
     if (builtin.single_threaded) {

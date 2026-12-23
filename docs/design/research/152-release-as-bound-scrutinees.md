@@ -24,7 +24,7 @@ already fixed for #2512 and the branch `ownership-v2-design-review` did not have
 - **`master`** does not have #2547: a ReleaseSafe build of `origin/master` (f9d21509ac) prints `6`.
 - **New evidence:** `run/ReleaseAsBoundScrutinee` (#2547's shape, a variable arm with no `as`, `as`
   one level down in a pair, `as` over `…rest`), `run/ReleaseAsListInPlace` with a new corpus leg — a
-  `.sanitize-lists-v3` fixture is also built as a release under `--lists-in-place` — and a sweep
+  `.sanitize-lists` fixture is also built as a release under `--lists-in-place` — and a sweep
   family `as-scrutinees.mjs` (468 programs, 82 faults before the fix, 0 after).
 
 ## 2. Where the same mistake could be

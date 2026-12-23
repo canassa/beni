@@ -5,7 +5,7 @@
 -- `Progress` or `Maybe`. Its `new Map`s are the table of fiber scopes
 -- (`children`, `closed`, `finalizer`), which `HttpSendTracked` ships too,
 -- and, on the ownership v3 branch, `core/Dict`'s index of the headers
--- (`ownership-v3-kernel.md` §12).
+-- (`ownership-kernel.md` §12).
 -- `HttpSendTracked` is the same page with a tracker name and a `track`.
 -- The claim `emit/release/tea/HttpSendUntracked` makes on `browser-tea`.
 import Cmd exposing (Cmd)

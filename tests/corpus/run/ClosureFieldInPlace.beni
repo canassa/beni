@@ -1,7 +1,7 @@
 -- The safe twin of `ClosureFieldLive`: `mk` answers a closure that reads
 -- `m.key` beside the record, and the push of `m.items` in place is accepted:
 -- a closure is observed only through its runs, so in the answer it holds the
--- one field its run reads (`ownership-v3-kernel.md` §6 rule 3, *Every holder
+-- one field its run reads (`ownership-kernel.md` §6 rule 3, *Every holder
 -- of a closure observes it only through its runs*).
 import List
 import Node exposing (Program)

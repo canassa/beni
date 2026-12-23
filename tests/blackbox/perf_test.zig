@@ -31,7 +31,7 @@
 const std = @import("std");
 const world = @import("world.zig");
 const abuse_support = @import("abuse_support.zig");
-const own3_programs = @import("own3_programs.zig");
+const ownership_programs = @import("ownership_programs.zig");
 const World = world.World;
 const Io = std.Io;
 const testing = std.testing;
@@ -1212,7 +1212,7 @@ test "a derived comparison per declaration checks within 2.5× its a < b control
 }
 
 // A body that runs each of its `n` function parameters once: each run is a
-// moment kind of the contract (`ownership-v3-kernel.md` §13 item 11, (B)),
+// moment kind of the contract (`ownership-kernel.md` §13 item 11, (B)),
 // and the kinds before each event were found by comparing every kind with
 // every event, cubic in `n` and charged to no budget: 600 parameters took
 // 27 s of ReleaseFast (#3009). They are read off the events before it, one
@@ -1526,19 +1526,19 @@ test "updating every field of a wide record is linear in its width" {
 // instance of the record type that the type check made for each reference,
 // whole, and every later read of a field projected the record by a scan of
 // its parts and compared its slot with every slot written. Each is a
-// lookup now (ownership-v3-kernel.md §8). Calibration (ReleaseFast, the
-// `ownership3_module` event of the file): before, 184.5 / 810.8 ms at
+// lookup now (ownership-kernel.md §8). Calibration (ReleaseFast, the
+// `ownership_module` event of the file): before, 184.5 / 810.8 ms at
 // 1 500 / 3 000 fields, a ratio of 4.4; after, 3.2 / 6.3 ms, 2.0. The type
 // check of the same file takes 4.3 s at 3 000 and is not timed here.
 // n = 1 500, and the 3 000 of the fault within 200 ms.
-test "the v3 ownership check of an update of every field of a wide record is linear in its width" {
+test "the ownership check of an update of every field of a wide record is linear in its width" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("W.beni", try wholeUpdate(s.arena(), 1_500));
     try s.w.write("W2.beni", try wholeUpdate(s.arena(), 3_000));
     const own: []const []const u8 = &.{"--ownership-everywhere"};
-    try s.finish("v3 on an update of every field", try s.eventRatio("W.beni", "W2.beni", 1_500, "ownership3_module", own));
-    try s.finish("v3 on an update of 3 000 fields", try s.eventBound(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json", "--ownership-everywhere", "W2.beni" }, "W2.beni", "ownership3_module", 200));
+    try s.finish("the checker on an update of every field", try s.eventRatio("W.beni", "W2.beni", 1_500, "ownership_module", own));
+    try s.finish("the checker on an update of 3 000 fields", try s.eventBound(&.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json", "--ownership-everywhere", "W2.beni" }, "W2.beni", "ownership_module", 200));
 }
 
 // #2762: a later read of a written field that the lowering reads first
@@ -1546,22 +1546,22 @@ test "the v3 ownership check of an update of every field of a wide record is lin
 // read of each row, `hoistsApart` scanned the list of all rows, and
 // `runsBefore` copied the operands of the block for each row, so `n` rows
 // cost n² with 64 units counted for each. Each is a lookup now
-// (ownership-v3-kernel.md §11). Calibration (ReleaseFast, the
-// `ownership3_module` event of the file, 100 updates): before, 656.2 /
+// (ownership-kernel.md §11). Calibration (ReleaseFast, the
+// `ownership_module` event of the file, 100 updates): before, 656.2 /
 // 2 629.1 ms at 1 000 / 2 000 reads, a ratio of 4.0; after, 31.4 /
 // 51.4 ms, 1.6. n = 1 000 reads.
-test "the v3 ownership check of reads that are read first is linear in their number" {
+test "the ownership check of reads that are read first is linear in their number" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("H.beni", try rowsOfReads(s.arena(), 100, 1_000));
     try s.w.write("H2.beni", try rowsOfReads(s.arena(), 100, 2_000));
     const own: []const []const u8 = &.{"--ownership-everywhere"};
-    try s.finish("v3 on reads that are read first", try s.eventRatio("H.beni", "H2.beni", 1_000, "ownership3_module", own));
+    try s.finish("the checker on reads that are read first", try s.eventRatio("H.beni", "H2.beni", 1_000, "ownership_module", own));
 }
 
 // #2847: what a walk of v3 holds has a bound of its own, 2^28 bytes for the
 // walk of one declaration, whatever the declaration earns
-// (ownership-v3-kernel.md §8, *What a walk holds has a bound of its own*).
+// (ownership-kernel.md §8, *What a walk holds has a bound of its own*).
 // Each empty list of `h` is a root with an entry for each of the 2 001
 // locations of its type, with no unit of work for them: 24 092 bytes of the
 // count for one list. `h` does almost no work, so only this bound stops it.
@@ -1572,7 +1572,7 @@ test "the v3 ownership check of reads that are read first is linear in their num
 // because of its memory: the process holds about 900 MB at the bound, 3.5
 // times the bytes of the count, because the arena of a walk keeps each old
 // buffer of a list that grew.
-test "a v3 walk that holds more than 2^28 bytes is a limit, and one under them is judged" {
+test "an ownership walk that holds more than 2^28 bytes is a limit, and one under them is judged" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     const limit_line = "limit h: the walk holds more than 268435456 bytes";
@@ -1587,7 +1587,7 @@ test "a v3 walk that holds more than 2^28 bytes is a limit, and one under them i
             return error.PerfRunFailed;
         }
     }
-    try s.finish("the bound of what a v3 walk holds", .{ .green = true, .detail = "11 100 wide empty lists are judged, 11 180 are a limit" });
+    try s.finish("the bound of what an ownership walk holds", .{ .green = true, .detail = "11 100 wide empty lists are judged, 11 180 are a limit" });
 }
 
 // #2847, the third pass of the adversarial review: a function parameter
@@ -1599,7 +1599,7 @@ test "a v3 walk that holds more than 2^28 bytes is a limit, and one under them i
 // review, and 556 calls were judged with 1.5 GB of peak memory. Counted,
 // the largest `calls` that is judged is 342 and 343 is a limit; the two
 // programs here are 22 and 28 calls from that edge.
-test "a v3 walk whose function parameter is handed a large list many times is a limit of the bytes it holds" {
+test "an ownership walk whose function parameter is handed a large list many times is a limit of the bytes it holds" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     const limit_line = "limit h: the walk holds more than 268435456 bytes";
@@ -1651,13 +1651,13 @@ fn wideEmptyLists(arena: std.mem.Allocator, lists: usize) ![]const u8 {
 // differ at 20 fibers, three quarters of the instructions of the walk. The
 // repeats go first now. The walk spends its whole budget and ends as a
 // limit, so the time is that of one budget. Calibration (ReleaseFast, the
-// `ownership3_module` event of the file): before, 481 ms; after, 162 ms.
+// `ownership_module` event of the file): before, 481 ms; after, 162 ms.
 // The bound is 300 ms.
-test "the v3 ownership check of fibers that write one cell does not sort the repeats of an atom" {
+test "the ownership check of fibers that write one cell does not sort the repeats of an atom" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("F.beni", try fibersOfOneCell(s.arena(), 20));
-    try s.finish("v3 on 20 fibers that turn the lists of one cell", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "F.beni" }, "F.beni", "ownership3_module", 300));
+    try s.finish("the checker on 20 fibers that turn the lists of one cell", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "F.beni" }, "F.beni", "ownership_module", 300));
 }
 
 // The other side of #2711's change (its adversarial review): a cell that
@@ -1666,15 +1666,15 @@ test "the v3 ownership check of fibers that write one cell does not sort the rep
 // almost in order, a few rising runs, which a merge sort joins cheaply; an
 // unstable sort moved these 48-byte atoms nine times as much. 60 cells of 40
 // lists, a fiber that reads each, and one switch point: the walk ends as a
-// limit. Calibration (ReleaseFast, the `ownership3_module` event of the
+// limit. Calibration (ReleaseFast, the `ownership_module` event of the
 // file): with an unstable sort after the pass, 466.5 ms; with the stable
 // sort after the pass, 124.0 ms. Before the change the walk took 111 ms.
 // The bound is 300 ms.
-test "the v3 ownership check of cells that fibers only read sorts their states as before" {
+test "the ownership check of cells that fibers only read sorts their states as before" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("G.beni", try cellsOnlyRead(s.arena(), 60, 40));
-    try s.finish("v3 on 60 cells that fibers only read", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "G.beni" }, "G.beni", "ownership3_module", 300));
+    try s.finish("the checker on 60 cells that fibers only read", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "G.beni" }, "G.beni", "ownership_module", 300));
 }
 
 // #2981: n fibers that each read one cell, spawned one after another. Each
@@ -1684,14 +1684,14 @@ test "the v3 ownership check of cells that fibers only read sorts their states a
 // A reader whose capture reads as it did at its last run, in the same
 // context, with no write and no probe since, does not run again now
 // (`readerSame`), and a state is kept once by its number. Calibration
-// (ReleaseFast, the `ownership3_module` event of the file, two runs each):
+// (ReleaseFast, the `ownership_module` event of the file, two runs each):
 // before, 6 975 and 6 844 ms, a limit (the budget ran out); after, 26.7 ms
 // twice, wholly accepted. The bound is 300 ms.
-test "the v3 ownership check of many fibers that read one cell does not run each reader at each spawn" {
+test "the ownership check of many fibers that read one cell does not run each reader at each spawn" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("R.beni", try readersOfOneCell(s.arena(), 640));
-    try s.finish("v3 on 640 fibers that read one cell", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "R.beni" }, "R.beni", "ownership3_module", 300));
+    try s.finish("the checker on 640 fibers that read one cell", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "R.beni" }, "R.beni", "ownership_module", 300));
 }
 
 /// `n` fibers that each read the one list of a cell, each spawned on a line
@@ -1736,16 +1736,16 @@ fn cellsOnlyRead(arena: std.mem.Allocator, cells: usize, fields: usize) ![]const
 // write. The scenario bounds the one against the other, because the change
 // takes a quarter of the time and a bound in ms that near moves with the
 // load of the machine (the review of the change). Calibration (ReleaseFast,
-// the `ownership3_module` event, two runs each): before, 630.2 ms against
+// the `ownership_module` event, two runs each): before, 630.2 ms against
 // 411.7 ms and 633.7 against 393.6, ratios 1.53 and 1.61; after, 479.0
 // against 400.2 and 493.4 against 431.3, ratios 1.20 and 1.14. The bound is
 // 1.38.
-test "the v3 ownership check of fibers that push onto one list does not sort a write that comes in reverse" {
+test "the ownership check of fibers that push onto one list does not sort a write that comes in reverse" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("P.beni", try fibersThatPush(s.arena(), 100));
     try s.w.write("C.beni", try fibersOfOneCell(s.arena(), 60));
-    try s.finish("v3 on 100 fibers that push onto one list of a cell", try s.eventAgainst(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" }, "P.beni", "C.beni", "ownership3_module", 1.38));
+    try s.finish("the checker on 100 fibers that push onto one list of a cell", try s.eventAgainst(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" }, "P.beni", "C.beni", "ownership_module", 1.38));
 }
 
 /// `n` fibers that each push onto the one list of a cell (#2711).
@@ -1773,22 +1773,22 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
 // `then` arm holds the next level, nested n deep: the cell's version after
 // each level is a join of the one below and the one before, so the walk of
 // the read at the end met, at each join, every atom of the joins below it
-// again, and climbed each one's context to the arm (ownership-v3-kernel.md
+// again, and climbed each one's context to the arm (ownership-kernel.md
 // §8, *A climb of the arms is a few steps*, *A join keeps the run of an arm
 // that is a join of arms inside it*). The two forms of the fault, an `if`
 // on an `Int` 400 deep and a `case` on a list 300 deep. Calibration
-// (ReleaseFast, the `ownership3_module` event of the file): before, 6 673 ms
+// (ReleaseFast, the `ownership_module` event of the file): before, 6 673 ms
 // and 3 286 ms, each a limit; after, 160 ms and 125 ms, each a limit of steps
 // (at 100 deep the `if` is judged, in 0.1 s), and 281 ms and 136 ms on a
 // loaded machine. The bound is 1 500 ms.
-test "the v3 ownership check of writes before arms nested deep is bounded in time" {
+test "the ownership check of writes before arms nested deep is bounded in time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("I.beni", try nestedArmWrites(s.arena(), 400, false));
     try s.w.write("L.beni", try nestedArmWrites(s.arena(), 300, true));
     const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" };
-    try s.finish("v3 on writes before ifs 400 deep", try s.eventBound(&(args ++ [_][]const u8{"I.beni"}), "I.beni", "ownership3_module", 1_500));
-    try s.finish("v3 on writes before cases on a list 300 deep", try s.eventBound(&(args ++ [_][]const u8{"L.beni"}), "L.beni", "ownership3_module", 1_500));
+    try s.finish("the checker on writes before ifs 400 deep", try s.eventBound(&(args ++ [_][]const u8{"I.beni"}), "I.beni", "ownership_module", 1_500));
+    try s.finish("the checker on writes before cases on a list 300 deep", try s.eventBound(&(args ++ [_][]const u8{"L.beni"}), "L.beni", "ownership_module", 1_500));
 }
 
 /// `go` writes the cell `r` with `Ref.update` and then holds the next level
@@ -1832,27 +1832,27 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
 // met with its arm. The write's index sorted that run, and counted
 // nothing for it (seven tenths of the walk); the work done after the
 // budget was passed made a run of the whole anyway; and the arena kept
-// each old buffer of the lists that grew (ownership-v3-kernel.md §8, *A
+// each old buffer of the lists that grew (ownership-kernel.md §8, *A
 // write of more than 32 atoms is indexed*, *Work past the budget is not
 // done*, *What it is not*). Calibration (ReleaseFast, the
-// `ownership3_module` event of the file, and the peak memory of the
+// `ownership_module` event of the file, and the peak memory of the
 // process, on a loaded machine): before, 3 582 ms and 1.1 GB, a limit of
 // the bytes the walk holds; after, 839 ms and 395 MB, the same limit. The
 // bounds are 1 500 ms and 700 MB.
-test "the v3 ownership check of chained wide joins reaches its limit in bounded time and memory" {
+test "the ownership check of chained wide joins reaches its limit in bounded time and memory" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("J.beni", try chainedWideJoins(s.arena(), 60));
     const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "J.beni" };
-    try s.finish("v3 on two chained joins 60 wide", try s.eventBound(&args, "J.beni", "ownership3_module", 1_500));
+    try s.finish("the checker on two chained joins 60 wide", try s.eventBound(&args, "J.beni", "ownership_module", 1_500));
     const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
     try Perf.expectClean(run.result);
     const bound_kb = 700 * 1024;
     const kb = run.result.max_rss_kb orelse {
-        try s.finish("the memory of v3 on two chained joins 60 wide", .{ .green = true, .detail = "no peak memory on this platform" });
+        try s.finish("the memory of the checker on two chained joins 60 wide", .{ .green = true, .detail = "no peak memory on this platform" });
         return;
     };
-    try s.finish("the memory of v3 on two chained joins 60 wide", .{
+    try s.finish("the memory of the checker on two chained joins 60 wide", .{
         .green = kb <= bound_kb,
         .detail = try std.fmt.allocPrint(s.arena(), "{d} MB at its peak, bound {d} MB", .{ kb / 1024, bound_kb / 1024 }),
     });
@@ -1864,25 +1864,25 @@ test "the v3 ownership check of chained wide joins reaches its limit in bounded 
 // each) and 108 bytes of state for each name, none of it counted toward the
 // bytes the walk holds, and each lookup hashed by Wyhash. The tables hold the
 // places of the atoms now, a state is made only for a name of two readings
-// or more, and they count (ownership-v3-kernel.md §8, *The tables of a run
+// or more, and they count (ownership-kernel.md §8, *The tables of a run
 // hold its places, and the walk counts them*). Calibration (ReleaseFast, the
-// `ownership3_module` event, the peak memory of the process, a quiet
+// `ownership_module` event, the peak memory of the process, a quiet
 // machine): before, 985 ms and 789 MB, a limit of the walk's bytes; after,
 // 437 ms and 406 MB, the same limit. The bounds are 850 ms and 560 MB.
-test "the v3 ownership check of chained joins 140 wide reaches its limit in bounded time and memory" {
+test "the ownership check of chained joins 140 wide reaches its limit in bounded time and memory" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("J.beni", try chainedWideJoins(s.arena(), 140));
     const args = [_][]const u8{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "J.beni" };
-    try s.finish("v3 on two chained joins 140 wide", try s.eventBound(&args, "J.beni", "ownership3_module", 850));
+    try s.finish("the checker on two chained joins 140 wide", try s.eventBound(&args, "J.beni", "ownership_module", 850));
     const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
     try Perf.expectClean(run.result);
     const bound_kb = 560 * 1024;
     const kb = run.result.max_rss_kb orelse {
-        try s.finish("the memory of v3 on two chained joins 140 wide", .{ .green = true, .detail = "no peak memory on this platform" });
+        try s.finish("the memory of the checker on two chained joins 140 wide", .{ .green = true, .detail = "no peak memory on this platform" });
         return;
     };
-    try s.finish("the memory of v3 on two chained joins 140 wide", .{
+    try s.finish("the memory of the checker on two chained joins 140 wide", .{
         .green = kb <= bound_kb,
         .detail = try std.fmt.allocPrint(s.arena(), "{d} MB at its peak, bound {d} MB", .{ kb / 1024, bound_kb / 1024 }),
     });
@@ -1916,21 +1916,21 @@ fn chainedWideJoins(arena: std.mem.Allocator, width: usize) ![]const u8 {
 
 // #2962: a chain of calls that each write a record in one arm of a callee
 // and answer it as it was in the other, `rᵢ = Maybe.withDefault
-// (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` (ownership-v3-kernel.md §6 rule 7, *A
+// (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` (ownership-kernel.md §6 rule 7, *A
 // callee's arms*), held each cell once for each later write that made its
 // name old: the n-th line's value held about n²/2 atoms, and the walk grew
 // as n³. A run keeps each name of a cell once now (§8, *A run keeps each
 // name of a cell once*). The control is the same chain with no arms,
-// `rᵢ = bump rᵢ₋₁ i`. Calibration (ReleaseFast, the `ownership3_module`
+// `rᵢ = bump rᵢ₋₁ i`. Calibration (ReleaseFast, the `ownership_module`
 // event, 240 lines): before, the walk passed its budget (712 ms, a limit)
 // against 14 ms of the control; after, 110 ms against 15 ms, a ratio of
 // 7.3. At 120 lines: 409 ms before, 31 ms after.
-test "the v3 ownership check of a chain of calls applied by their arms is not cubic in its length" {
+test "the ownership check of a chain of calls applied by their arms is not cubic in its length" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("A.beni", try armsChain(s.arena(), 240, true));
     try s.w.write("B.beni", try armsChain(s.arena(), 240, false));
-    try s.finish("v3 on a chain of 240 calls applied by their arms", try s.eventAgainst(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" }, "A.beni", "B.beni", "ownership3_module", 20));
+    try s.finish("the checker on a chain of 240 calls applied by their arms", try s.eventAgainst(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" }, "A.beni", "B.beni", "ownership_module", 20));
 }
 
 /// A function of `lines` lines, each of which writes the record of the
@@ -1957,16 +1957,16 @@ fn armsChain(arena: std.mem.Allocator, lines: usize, arms: bool) ![]const u8 {
 // each line and for each write: the walk grew about 2× every 4 lines, and 40
 // lines of lists (20 of records) passed the budget. A run keeps few readings
 // of a name, a join is walked once, and the later reads of a write walk each
-// value once now (ownership-v3-kernel.md §8). And a chain of `if k > i then
+// value once now (ownership-kernel.md §8). And a chain of `if k > i then
 // Ref.set r [ i ] else ⊤` statements, whose version of the cell after the
 // chain is a join as deep as the chain, gave the walk up at 65 lines
 // (`readCapsNow`, §13 item 5): it reads each value once at no depth bound
 // now. The control is a list chain of 40 lines, and `check` exits 1 at a
 // limit, so each chain must be judged and accepted. Calibration (ReleaseFast,
-// the `ownership3_module` event): before, each passed its budget (160 lists
+// the `ownership_module` event): before, each passed its budget (160 lists
 // 463 ms, 40 records 185 ms, 80 stores 272 ms); after, 112 ms, 101 ms and
 // 39 ms against 6 ms of the control.
-test "the v3 ownership check of a chain of value-giving ifs that write is not exponential in its length" {
+test "the ownership check of a chain of value-giving ifs that write is not exponential in its length" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("L.beni", try ifChain(s.arena(), .list, 160, true));
@@ -1976,9 +1976,9 @@ test "the v3 ownership check of a chain of value-giving ifs that write is not ex
     try s.w.write("S.beni", try ifChain(s.arena(), .store, 80, true));
     // `check` exits 1 at a limit or a refusal: each chain must be judged and accepted.
     const args: []const []const u8 = &.{ "check", "--no-cache", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json" };
-    try s.finish("v3 on a chain of 160 ifs that push", try s.eventAgainst(args, "L.beni", "LD.beni", "ownership3_module", 40));
-    try s.finish("v3 on a chain of 40 ifs that update a record", try s.eventAgainst(args, "R.beni", "L40.beni", "ownership3_module", 30));
-    try s.finish("v3 on a chain of 80 ifs that store into a cell", try s.eventAgainst(args, "S.beni", "L40.beni", "ownership3_module", 20));
+    try s.finish("the checker on a chain of 160 ifs that push", try s.eventAgainst(args, "L.beni", "LD.beni", "ownership_module", 40));
+    try s.finish("the checker on a chain of 40 ifs that update a record", try s.eventAgainst(args, "R.beni", "L40.beni", "ownership_module", 30));
+    try s.finish("the checker on a chain of 80 ifs that store into a cell", try s.eventAgainst(args, "S.beni", "L40.beni", "ownership_module", 20));
 }
 
 /// A function of `lines` lines, each of which writes the value of the line
@@ -2024,16 +2024,16 @@ fn ifChain(arena: std.mem.Allocator, kind: enum { list, record, store }, lines: 
 // markup in an arm) made a column as long as the module's instructions, so
 // `n` such declarations in one module cost n² with nothing counted. The
 // column is as long as the declaration now. Calibration (the gates' safe
-// compiler, the `ownership3_module` event, 1 500 declarations in a module
+// compiler, the `ownership_module` event, 1 500 declarations in a module
 // of a million instructions): 3 864 ms before, 555 ms after. n = 4 000
 // declarations with two rows each.
-test "the v3 ownership check of many declarations with a read that is read first is linear in their number" {
+test "the ownership check of many declarations with a read that is read first is linear in their number" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("D.beni", try declsWithRows(s.arena(), 4_000));
     try s.w.write("D2.beni", try declsWithRows(s.arena(), 8_000));
     const own: []const []const u8 = &.{"--ownership-everywhere"};
-    try s.finish("v3 on declarations with rows", try s.eventRatio("D.beni", "D2.beni", 4_000, "ownership3_module", own));
+    try s.finish("the checker on declarations with rows", try s.eventRatio("D.beni", "D2.beni", 4_000, "ownership_module", own));
 }
 
 /// `count` functions that each update their parameter and then read the
@@ -2048,16 +2048,16 @@ fn declsWithRows(arena: std.mem.Allocator, count: usize) ![]const u8 {
 // #2769: a field path that closures capture after an update of a local is
 // read first, a row for each closure, and the test that the local is bound
 // where the update runs copied the operands of the block for each row.
-// Calibration (the gates' safe compiler, the `ownership3_module` event):
+// Calibration (the gates' safe compiler, the `ownership_module` event):
 // 111.0 / 273.9 / 741.8 ms at 2 000 / 4 000 / 8 000 closures before. n =
 // 4 000 closures.
-test "the v3 ownership check of captured field paths that are read first is linear in their number" {
+test "the ownership check of captured field paths that are read first is linear in their number" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("C.beni", try capturedPaths(s.arena(), 4_000));
     try s.w.write("C2.beni", try capturedPaths(s.arena(), 8_000));
     const own: []const []const u8 = &.{"--ownership-everywhere"};
-    try s.finish("v3 on captured field paths", try s.eventRatio("C.beni", "C2.beni", 4_000, "ownership3_module", own));
+    try s.finish("the checker on captured field paths", try s.eventRatio("C.beni", "C2.beni", 4_000, "ownership_module", own));
 }
 
 // #2986: a cell nested `n` deep in one expression, `Ref.make (Ref.make (…
@@ -2067,18 +2067,18 @@ test "the v3 ownership check of captured field paths that are read first is line
 // entry of the signature that covers it (`Loc.Table.cover`), and each kept a
 // copy of its path (`Loc.Table.reps`). The work grew as n³ and more beside
 // the units the walk counted. Each layout climbs each location once now
-// (ownership-v3-kernel.md §8, *A layout's locations are climbed once*). Both
-// files end as a limit. Calibration (ReleaseFast, the `ownership3_module`
+// (ownership-kernel.md §8, *A layout's locations are climbed once*). Both
+// files end as a limit. Calibration (ReleaseFast, the `ownership_module`
 // event of `check`, 600 deep): before, 9 378 ms nested (the whole check of
 // the record form took 54 s, #2986); after, 400 to 700 ms each, up to 900 ms
 // on a loaded machine. The bound is 2 000 ms.
-test "the v3 ownership check of a cell nested deep in one expression is not cubic in its depth" {
+test "the ownership check of a cell nested deep in one expression is not cubic in its depth" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("N.beni", try nestedCells(s.arena(), 600, false));
     try s.w.write("R.beni", try nestedCells(s.arena(), 600, true));
-    try s.finish("v3 on a cell nested 600 deep", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "N.beni" }, "N.beni", "ownership3_module", 2_000));
-    try s.finish("v3 on a cell nested 600 deep, each level in a record", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "R.beni" }, "R.beni", "ownership3_module", 2_000));
+    try s.finish("the checker on a cell nested 600 deep", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "N.beni" }, "N.beni", "ownership_module", 2_000));
+    try s.finish("the checker on a cell nested 600 deep, each level in a record", try s.eventBound(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--jobs=1", "--platform=node", "--self-profile=trace.json", "R.beni" }, "R.beni", "ownership_module", 2_000));
 }
 
 /// `c = Ref.make (Ref.make (… [ 1 ]))`, `depth` cells deep in one
@@ -2130,10 +2130,10 @@ fn capturedPaths(arena: std.mem.Allocator, count: usize) ![]const u8 {
 // parts and few answers, and the test of its parts in pairs scanned every
 // pair and skipped the ones with no answer with no unit: the square of the
 // parts, uncounted. The pairs with an answer are enumerated now, with the
-// same units (ownership-v3-kernel.md §8). Calibration (ReleaseFast, the
+// same units (ownership-kernel.md §8). Calibration (ReleaseFast, the
 // whole `check`): before, 19.6 s and 396 G instructions to the limit of
 // `run`; after, 1.0 s and 4.0 G. The bound is 3 s of CPU time.
-test "a chain of two-arm helpers read at many call sites reaches its v3 limit within 3 s" {
+test "a chain of two-arm helpers read at many call sites reaches its ownership limit within 3 s" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     try s.w.write("Main.beni", try helperChain(s.arena(), 15, 150));
@@ -2142,7 +2142,7 @@ test "a chain of two-arm helpers read at many call sites reaches its v3 limit wi
 }
 
 // The v3 checks of `check_test.zig` whose claim is a bound on time
-// (`own3_programs.zig`): two sweeps' programs that walk to their step limit
+// (`ownership_programs.zig`): two sweeps' programs that walk to their step limit
 // (research reports 129, 138), a module of 30 records of 1 000 lists (130),
 // 1 000 results of nested pairs of 4 096 lists (130), the chains of case
 // reads and writes (135), eighteen chains of 400 writes against the most
@@ -2154,27 +2154,27 @@ test "a chain of two-arm helpers read at many call sites reaches its v3 limit wi
 // time, the 10 s over the 5 times ReleaseFast is faster than the gates'
 // compiler on `locals-after-limit.dead` (1.0 s against 4.9 s). Each run
 // also gives its verdict: the limit, or a clean check.
-test "the v3 checks whose claim is a bound on time end within 2 s" {
+test "the ownership checks whose claim is a bound on time end within 2 s" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     // Several programs write `Main.beni`, so each is written just before
     // it runs.
     var red = false;
-    for (own3_programs.sweep_limits) |dir| red = !try boundOwn3(&s, try own3_programs.sweep(&s.w, dir)) or red;
-    red = !try boundOwn3(&s, try own3_programs.budgetModule(&s.w)) or red;
-    red = !try boundOwn3(&s, try own3_programs.resultPairs(&s.w)) or red;
-    red = !try boundOwn3(&s, try own3_programs.moduleCap(&s.w)) or red;
-    red = !try boundOwn3(&s, try own3_programs.literals(&s.w)) or red;
-    red = !try boundOwn3(&s, try own3_programs.nominalChain(&s.w)) or red;
-    for (own3_programs.chains) |c| red = !try boundOwn3(&s, try own3_programs.chain(&s.w, c)) or red;
+    for (ownership_programs.sweep_limits) |dir| red = !try boundOwnership(&s, try ownership_programs.sweep(&s.w, dir)) or red;
+    red = !try boundOwnership(&s, try ownership_programs.budgetModule(&s.w)) or red;
+    red = !try boundOwnership(&s, try ownership_programs.resultPairs(&s.w)) or red;
+    red = !try boundOwnership(&s, try ownership_programs.moduleCap(&s.w)) or red;
+    red = !try boundOwnership(&s, try ownership_programs.literals(&s.w)) or red;
+    red = !try boundOwnership(&s, try ownership_programs.nominalChain(&s.w)) or red;
+    for (ownership_programs.chains) |c| red = !try boundOwnership(&s, try ownership_programs.chain(&s.w, c)) or red;
     if (red) return error.PerfRegression;
 }
 
-/// `Perf.bounded` of one of `own3_programs`: within 2 s of CPU time, with
+/// `Perf.bounded` of one of `ownership_programs`: within 2 s of CPU time, with
 /// its verdict. False when red, after printing the line.
-fn boundOwn3(s: *Perf, p: own3_programs.Program) !bool {
+fn boundOwnership(s: *Perf, p: ownership_programs.Program) !bool {
     var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(s.arena(), try own3_programs.args(&s.w, p));
+    try argv.appendSlice(s.arena(), try ownership_programs.args(&s.w, p));
     try argv.append(s.arena(), "--diagnostics=json");
     for (p.files) |f| {
         if (std.mem.eql(u8, f, "--jobs=1")) break;
@@ -2183,7 +2183,7 @@ fn boundOwn3(s: *Perf, p: own3_programs.Program) !bool {
         .accepted => null,
         .refused => "ownership_limit",
     });
-    s.finish(try std.fmt.allocPrint(s.arena(), "v3: {s}", .{p.name}), v) catch return false;
+    s.finish(try std.fmt.allocPrint(s.arena(), "ownership: {s}", .{p.name}), v) catch return false;
     return true;
 }
 

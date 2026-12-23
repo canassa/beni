@@ -2,7 +2,7 @@
 -- item the callback pushes is a list a run made or a distinct item of the
 -- input list. The two parts of the later `[ u, v ]` are two lists, so the
 -- write of `a` in place changes no other holder, and each fold is accepted
--- (ownership-v3-kernel.md §6 rule 8, *A question in work is one part of the
+-- (ownership-kernel.md §6 rule 8, *A question in work is one part of the
 -- answer*; #2770).
 import Dict
 import List

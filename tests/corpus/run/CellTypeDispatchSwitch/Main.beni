@@ -1,5 +1,5 @@
 -- A return-type dispatch `a.make n` whose binding sleeps is a call where
--- another fiber can run (ownership-v3-kernel.md §13 item 12, *A switch
+-- another fiber can run (ownership-kernel.md §13 item 12, *A switch
 -- point*; #2697). The fiber that runs while the method sleeps writes a copy
 -- of the cell's contents, so the list taken out of the cell before the
 -- dispatch is the one read after it: in a generic that makes the cell, is

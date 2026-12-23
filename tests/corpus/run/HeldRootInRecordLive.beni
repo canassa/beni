@@ -3,7 +3,7 @@
 -- function answers handed what the callee hands it, never a cell of its own.
 -- Each callback here answers the list it is handed, so each `List.push` of
 -- the answer writes the list the scenario hands in, which it reads after: each
--- push is refused (ownership-v3-kernel.md §6 rule 2, *What a lost draft is
+-- push is refused (ownership-kernel.md §6 rule 2, *What a lost draft is
 -- handed*). Were one accepted, the list read after would show the push.
 import Io
 import List

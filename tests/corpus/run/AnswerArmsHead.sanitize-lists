@@ -1,0 +1,1 @@
+The helper writes the list only in the arm of its `case` that answers `Just`, and the caller's `Nothing` arm reads it: the write is accepted and runs in place (ownership-kernel.md §6 rule 7, *A callee's answers*).

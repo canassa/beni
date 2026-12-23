@@ -3,7 +3,7 @@
 *Numbered 127 until 2026-12-22, when it was renumbered 169: master's research report 127 has that number.*
 
 *Research report, 2026-11-13. Fixes the fault of research report 168 (a v3 check that does not end) in
-`src/own3/`, branch `ownership-v2-design-review`, from `36ad2cb1fb`. Kernel §6.8, §6.9 and §8 are
+`src/own/`, branch `ownership-v2-design-review`, from `36ad2cb1fb`. Kernel §6.8, §6.9 and §8 are
 revised. This report is not normative.*
 
 ---
@@ -204,7 +204,7 @@ and `blind6e`'s seven `PLAINFAIL`, the same before and after.
 
 - **The sanitiser corpus** (`bench/ownership-step0-sanitiser.mjs`, 347 fixtures): 93 same, 254 refused,
   0 traps, differences or crashes, before and after.
-- **Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
+- **Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
   judges, v3 accepts 287, refuses 20 and has no line for 1, before and after; the list of refused writes
   is the same line for line. No write is lost or won.
 - **Speed** (ReleaseFast LLVM compilers, `zig build test-perf`, the same script, best of three, one

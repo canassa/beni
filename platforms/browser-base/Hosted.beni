@@ -103,7 +103,7 @@ comparer _ = λa b → a.compare b
 --| key's fields and calling its `compare` run no effect, so the body is
 --| `Js.pure`, as the sibling was `foreign pure`.
 --|
---| The words are a trusted row (`ownership-v3-kernel.md` §6 rule 10, *A
+--| The words are a trusted row (`ownership-kernel.md` §6 rule 10, *A
 --| platform's trusted row*): the body runs a comparer the checker cannot
 --| follow, but every comparer in `comparers` is a key type's own
 --| `compare`, judged as evidence where `key` is called: it writes and

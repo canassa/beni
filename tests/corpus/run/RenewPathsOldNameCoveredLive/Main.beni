@@ -6,7 +6,7 @@
 -- named the contents old on one path and live on the other, which covers
 -- it, and the safe beni stopped on a lost old name where a release beni
 -- refused. The old names are checked on each path before its repeats go,
--- so each push is refused (ownership-v3-kernel.md §8, *A run keeps each
+-- so each push is refused (ownership-kernel.md §8, *A run keeps each
 -- name of a cell once*, amended 2026-12-18; #3024).
 import Io
 import List

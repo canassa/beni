@@ -114,7 +114,7 @@ const fresh = (xs) => {
   return { length, h: own(h), hc, T: tree, t: own(t), p: null, $plain };
 };
 
-// Dictionaries and sets (`ownership-v3-kernel.md` §12): a `Dict` is a header
+// Dictionaries and sets (`ownership-kernel.md` §12): a `Dict` is a header
 // `{ entries, index }` (`core/Dict.js`), and a `Set` is a box around one
 // (a constructor's object, or, unboxed, the header itself). A site names a
 // writer of `Dict` or `Set` by its first word.
@@ -217,7 +217,7 @@ const groups = new WeakMap();
 // `values` holds the fields the update names. The copy takes each of them
 // from it and every other field from the base, in the base's order; a field
 // the update names is not read of the base, since in place the update writes
-// it and reads nothing of it (`ownership-v3-kernel.md` §11 item 3).
+// it and reads nothing of it (`ownership-kernel.md` §11 item 3).
 export const record = (base, values, site) => {
   const copy = {};
   for (const key of Object.keys(base)) copy[key] = Object.hasOwn(values, key) ? values[key] : base[key];

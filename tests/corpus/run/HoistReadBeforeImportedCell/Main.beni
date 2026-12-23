@@ -1,6 +1,6 @@
 -- The record a cell holds, or a fold's state, written in place by an
 -- imported function after a read of its field that a closure keeps: the
--- read is read first, before the call that writes (`ownership-v3-kernel.md`
+-- read is read first, before the call that writes (`ownership-kernel.md`
 -- §11 item 10, §13). This module updates no record of its own (#2827).
 import H exposing (Q, bump, peek)
 import Io

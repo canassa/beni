@@ -2,7 +2,7 @@
 -- the list it pushed onto through the answer: refused. Before, the reader read
 -- the facts of the function the holder hands on (`Fn.hands`) at other layouts
 -- of its own table, and the build users get, with no flag, pushed in place
--- (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+-- (ownership-kernel.md §7, *A contract crosses a module whole*; #2920).
 import Html exposing (Html)
 import Lib
 import List

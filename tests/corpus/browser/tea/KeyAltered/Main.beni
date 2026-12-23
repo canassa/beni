@@ -1,5 +1,5 @@
 -- A real key altered by a project's own platform layer
--- (`ownership-v3-kernel.md` §6 rule 10, *A platform's trusted row*): the key
+-- (`ownership-kernel.md` §6 rule 10, *A platform's trusted row*): the key
 -- `k` comes from `Hosted.key`, and the layer then writes a function that
 -- keeps what it is handed where a key once carried its comparer.
 -- `Hosted.compare k (Hosted.key ys)` reads a type's comparer from its own

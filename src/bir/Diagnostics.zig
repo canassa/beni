@@ -113,16 +113,16 @@ pub const Item = struct {
         /// contradicts it; a result selector without its parameters' words.
         own_stored_callback,
         own_selector,
-        /// v3's `position` (`ownership-v3-kernel.md` §6 rule 10): not on one
+        /// v3's `position` (`ownership-kernel.md` §6 rule 10): not on one
         /// parameter of a value beside a container that the words read.
         own_position_word,
-        /// v3's `shallow` (`ownership-v3-kernel.md` §12): not on one
+        /// v3's `shallow` (`ownership-kernel.md` §12): not on one
         /// parameter that is a value read by the words.
         own_shallow_word,
-        /// v3's `hollow` (`ownership-v3-kernel.md` §12 item 8): not on a
+        /// v3's `hollow` (`ownership-kernel.md` §12 item 8): not on a
         /// result that is `fresh`.
         own_hollow_word,
-        /// v3's `iterates` (`ownership-v3-kernel.md` §6 rule 10): not on
+        /// v3's `iterates` (`ownership-kernel.md` §6 rule 10): not on
         /// one function parameter after the first parameter.
         own_iterates_word,
         /// `invalid_ownership_summary_size` (ownership-v2.md §4.4): why.

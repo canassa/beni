@@ -2,7 +2,7 @@
 -- spawned one after another, where something a reader reads is written in
 -- place between two spawns. A reader whose last run read the cell before
 -- the write runs again at the next switch point and reads the written value,
--- so the write is refused (`ownership-v3-kernel.md` §13 item 12, *A reader's
+-- so the write is refused (`ownership-kernel.md` §13 item 12, *A reader's
 -- run that reads nothing new*; #2981): a list stored in the cell and then
 -- written, a loan of the contents written with no store, the same in an arm
 -- of an `if`, and a write of the stored list in a callee.

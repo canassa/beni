@@ -305,7 +305,7 @@ pub fn isImported(g: *const Graph, m: Index) bool {
 }
 
 /// Fact 1 of the ownership checker v3 as its walk and its key read it
-/// (`ownership-v3-kernel.md` §6 rule 13, *A message a command builds*;
+/// (`ownership-kernel.md` §6 rule 13, *A message a command builds*;
 /// §7.1 item 2): `isImported` for a module of the root package, and true
 /// for a module of core or of a platform, which is never the program's
 /// entry module. True is the side on which the fact does not hold, and it

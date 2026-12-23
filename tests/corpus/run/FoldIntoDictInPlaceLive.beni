@@ -1,6 +1,6 @@
 -- The live twins of `FoldIntoDictInPlace`: a fold whose dictionary holds one
 -- list at two keys, or a list another holder reads after the write, keeps
--- the write refused (ownership-v3-kernel.md §3.4, *a walked body's own type
+-- the write refused (ownership-kernel.md §3.4, *a walked body's own type
 -- variables*).
 import Dict exposing (Dict)
 import Node exposing (Program)

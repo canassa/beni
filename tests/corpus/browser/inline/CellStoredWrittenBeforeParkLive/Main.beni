@@ -1,7 +1,7 @@
 -- The page form of `run/CellStoredWrittenBeforeParkLive`: a spawned body
 -- stores a fresh record in a cell, updates a field of the stored record in
 -- place, and yields, while the frame reads the cell at its own yield. The
--- spawn is refused (`ownership-v3-kernel.md` §13 item 12, *What the body
+-- spawn is refused (`ownership-kernel.md` §13 item 12, *What the body
 -- stored*, amended 2026-12-13; #2976). Before, the page was wholly
 -- accepted, and built in place it showed `9 9` where the copying page
 -- shows `7 9`.

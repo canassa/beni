@@ -2,7 +2,7 @@
 -- writing it (blind round AZ, #2594): the reader takes no loan across a
 -- switch point of its own, lets none escape and answers none, so it runs at
 -- the frame's switch points as a writer does and gives the handle no other
--- holder. Each write is accepted and runs in place (ownership-v3-kernel.md
+-- holder. Each write is accepted and runs in place (ownership-kernel.md
 -- §13 item 12, amended 2026-11-22).
 import Io
 import List

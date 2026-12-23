@@ -1,7 +1,7 @@
 -- `List.map` of a function that casts, read as a list of `List Int × Int`:
 -- the elements' second parts hold the list. The function handed to
 -- `List.map` casts, so the call's wide element location, read with a part
--- of no location below it, escapes (ownership-v3-kernel.md §3.4).
+-- of no location below it, escapes (ownership-kernel.md §3.4).
 import Node exposing (Program)
 import Pun
 

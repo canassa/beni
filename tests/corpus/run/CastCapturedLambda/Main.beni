@@ -4,7 +4,7 @@
 -- v3 read the answer as a list nobody held and wrote it in place, while `xs`
 -- was read after (research report 158's second review, on the base too). A
 -- cast function's answer read at a location that is not wide is lost now
--- (`ownership-v3-kernel.md` §3.4, *A cast function in a holder*): each push is
+-- (`ownership-kernel.md` §3.4, *A cast function in a holder*): each push is
 -- refused.
 import List
 import Node exposing (Program)

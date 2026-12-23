@@ -1,6 +1,6 @@
 -- A generic function that calls the cast row `returned a → b` (JavaScript `{a: a, b:
 -- []}`), handed to `apply` and read as `Int × List Int`. The row was an identity, so
--- `g` did not cast either (ownership-v3-kernel.md §3.4, §6 rule 10).
+-- `g` did not cast either (ownership-kernel.md §3.4, §6 rule 10).
 import Node exposing (Program)
 import Pun
 

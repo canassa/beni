@@ -4,7 +4,7 @@
 -- a callee made, one in a `case`, in a record or a tuple of the answer, a second level, a recursive
 -- group, another module's callee, a callee that runs it twice or after a park). The caller's `k` stores
 -- its list in the caller's cell and a writer fiber pushes onto it in place at the park
--- (`ownership-v3-kernel.md` §13 item 11, (C) 3, amended 2026-12-17; #3014). Each call is refused.
+-- (`ownership-kernel.md` §13 item 11, (C) 3, amended 2026-12-17; #3014). Each call is refused.
 -- Before, each was wholly accepted, and in place the callee read the push: `1,2,3` where copying
 -- prints `1,2`.
 import Io

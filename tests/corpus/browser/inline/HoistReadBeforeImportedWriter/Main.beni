@@ -1,6 +1,6 @@
 -- `update` hands the model to an imported function that writes its field
 -- in place, then a closure reads that field of the old model: the read is
--- read first, before the call (`ownership-v3-kernel.md` §11 item 10). This
+-- read first, before the call (`ownership-kernel.md` §11 item 10). This
 -- module updates no record of its own, and its channel published none of
 -- its rows, so the shipped build read the written field (#2827).
 import H exposing (M)

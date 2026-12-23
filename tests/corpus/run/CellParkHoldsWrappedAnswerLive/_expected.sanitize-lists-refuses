@@ -1,0 +1,17 @@
+# A wrapper hands its callee, which runs it, keeps its answer across a park and reads it after, a function that answers what its own function answers (a lambda, a local, a partial, a nested lambda, a record field, a Just, a tuple, a lambda a callee made, one in a case, a record or a tuple of the answer, a second level, a recursive group, another module's callee, a callee that runs it twice or after a park), while a writer fiber of the caller pushes in place onto what that function answered: each call is refused (ownership-kernel.md §13 item 11, (C) 3, amended 2026-12-17; #3014).
+76:9 list_still_used value
+96:9 list_still_used value
+114:9 list_still_used value
+132:9 list_still_used value
+152:9 list_still_used value
+175:9 list_still_used value
+196:9 list_still_used value
+214:9 list_still_used value
+232:9 list_still_used value
+250:9 list_still_used value
+273:9 list_still_used value
+291:9 list_still_used value
+309:9 list_still_used value
+327:9 list_still_used value
+349:9 list_still_used value
+375:9 list_still_used value

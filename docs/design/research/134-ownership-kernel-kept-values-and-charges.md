@@ -1,7 +1,7 @@
 # 134 — The ownership kernel v3: what a lowering keeps, and every walk counted
 
-*Research report, 2026-11-14. A fix of `src/own3/` and of the markup lowering interface for the two
-faults of research report 133. The kernel is `ownership-v3-kernel.md`; this report changes its §5, §5.3,
+*Research report, 2026-11-14. A fix of `src/own/` and of the markup lowering interface for the two
+faults of research report 133. The kernel is `ownership-kernel.md`; this report changes its §5, §5.3,
 §6.12, §6.14, §8 and §9, and `boundary.md` §9.4.6 and §9.4.8. Nothing in `src/own/`, `src/own2/` or a
 runtime changed, and no lowering emits anything new.*
 
@@ -78,8 +78,8 @@ checker; the lowering still keeps the `let`, and a program that writes one is re
 - *The contexts that a pair of a write and a read climb are counted*: writes 200 cases deep beside
   10 000 reads in the other arm. Before: accepted, with the climb uncounted. After: the walk's limit.
 - Pages: `browser/dom/KeptLetInPlace` and `browser/tea/KeptLetInPlace` carry a new
-  `.sanitize-lists-v3-refuses` file: v3 must refuse exactly the push of the kept `let`. Before the fix
-  both fail (`SanitisedRefusalAccepted`). `browser/dom/KeptLetRemade` (`.sanitize-lists-v3`) is the safe
+  `.sanitize-lists-refuses` file: v3 must refuse exactly the push of the kept `let`. Before the fix
+  both fail (`SanitisedRefusalAccepted`). `browser/dom/KeptLetRemade` (`.sanitize-lists`) is the safe
   twin, written in place under the sanitiser. The corpus harness reads the new file for a page
   (`corpus_test.zig`, `v3Page`).
 - Two older tests pinned `later-use` for a `let` that is now kept. Each program was changed so that its
@@ -91,7 +91,7 @@ The first test and the pages were run on the base commit in a second worktree an
 ## 4. The charges
 
 Report 133 found `markAtomIn` recursing through the runs of `version` entries with no unit counted, once
-for each write. The audit of `src/own3/` looked at every recursive function and every loop over versions,
+for each write. The audit of `src/own/` looked at every recursive function and every loop over versions,
 atoms, parts, places, escapes, uses, demands and answers.
 
 **Fixed:**
@@ -186,7 +186,7 @@ is right. The two `view-let-wrap` programs, written after the sweeps were genera
 
 **The sanitiser corpus** (`bench/ownership-step0-sanitiser.mjs`): 347 fixtures, before and after the same: 93 same, 254 refused, 0 traps, differences or crashes.
 
-**Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1 judges, v3 accepts 287, refuses 20 and has no line for 1, before and after, line for line. No write is lost or won.
+**Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1 judges, v3 accepts 287, refuses 20 and has no line for 1, before and after, line for line. No write is lost or won.
 
 **Speed** (ReleaseFast LLVM, v3 on v2's modules): `--checkers=v1,v2,v3 --runs=3 --jobs=1`, two runs each, 169 846 lines: **545k and 545k lines/s before, 539k and 535k after** (311.6 → 316.3 ms, 1.5% slower). The cost is the markup tree that the check now builds for each module of a build whose lowering groups, and the units counted.
 
@@ -235,8 +235,8 @@ git worktree add --detach base e267acd081
 for g in bench/ownership-sweeps/*.mjs; do node $g sweeps/$(basename $g .mjs); done   # not run.mjs
 node bench/ownership-sweeps/run.mjs --beni=<compiler> --checker=v3 --tag=<tag> --jobs=24 --tmp=<disk> sweeps/<name>
 node bench/ownership-step0-sanitiser.mjs --beni=<compiler> --jobs=14
-node bench/ownership-v2-review.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
-node bench/ownership-v2-review.mjs --beni=<ReleaseFast compiler> --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
+node bench/ownership-ledger.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
+node bench/ownership-ledger.mjs --beni=<ReleaseFast compiler> --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
 zig build test-blackbox-check "-Dtest-filter=a let that a markup lowering keeps" \
   "-Dtest-filter=the contexts that a pair"
 zig build test-blackbox-corpus -Dcorpus=KeptLet

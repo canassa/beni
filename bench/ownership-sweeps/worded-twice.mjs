@@ -1,7 +1,7 @@
 // worded-twice.mjs <outdir> [filter]: research report 156, a worded row whose result holds one cell at two
 // places of a summary location (a list's elements). A row builds no run, so nothing derives that each cell
 // is at one place; the result's summary locations are `twice` unless a word states the positions
-// (ownership-v3-kernel.md §4.4, §6 rule 10). Before the report v3 read a row's result as holding each cell
+// (ownership-kernel.md §4.4, §6 rule 10). Before the report v3 read a row's result as holding each cell
 // once, so the parts of a list pattern (`[ b, …rest ]`) were apart and an in-place write of `b` was
 // accepted while `rest` held the same record. Families:
 //

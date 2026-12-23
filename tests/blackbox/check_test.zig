@@ -21,14 +21,14 @@ const diagnostic = @import("diagnostic");
 const world = @import("world.zig");
 const World = world.World;
 const testing = std.testing;
-const own3_programs = @import("own3_programs.zig");
+const ownership_programs = @import("ownership_programs.zig");
 
-/// The verdict of one of `own3_programs`, under the hang guard only: its
+/// The verdict of one of `ownership_programs`, under the hang guard only: its
 /// bound on time is a scenario of `perf_test.zig`, run by `zig build
 /// test-perf` on the ReleaseFast compiler (#2737, #3064).
-fn expectOwn3(w: *World, p: own3_programs.Program) !void {
-    const r = try w.runWith(try own3_programs.args(w, p), .{ .raw_diagnostics = true });
-    if (!own3_programs.holds(p, r)) {
+fn expectOwnership(w: *World, p: ownership_programs.Program) !void {
+    const r = try w.runWith(try ownership_programs.args(w, p), .{ .raw_diagnostics = true });
+    if (!ownership_programs.holds(p, r)) {
         std.debug.print("{s}: wanted {any}; exit {d}:\n{s}\n", .{ p.name, p.verdict, r.exit_code, r.stderr[0..@min(r.stderr.len, 3000)] });
         return error.TestUnexpectedVerdict;
     }
@@ -1977,9 +1977,9 @@ test "P-sync: every platform's bodies are listed and pinned, and no listener is 
     try testing.expect(ok);
 }
 
-// ---- the ownership checker v3 (`src/own3/`; research reports 110 and 111) ----
+// ---- the ownership checker v3 (`src/own/`; research reports 110 and 111) ----
 
-const own3_cases =
+const ownership_cases =
     \\import List
     \\
     \\
@@ -2037,10 +2037,10 @@ const own3_cases =
     \\
 ;
 
-test "ownership v3: the write rule on one module" {
+test "ownership: the write rule on one module" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try w.write("Cases.beni", own3_cases);
+    try w.write("Cases.beni", ownership_cases);
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     try testing.expectEqualStrings(
@@ -2080,16 +2080,16 @@ test "ownership v3: the write rule on one module" {
     }
 }
 
-test "ownership v3: a refusal is an error under enforcement, and the entry hands `update` its model" {
+test "ownership: a refusal is an error under enforcement, and the entry hands `update` its model" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try w.write("Cases.beni", own3_cases);
+    try w.write("Cases.beni", ownership_cases);
     const refused = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 1), refused.exit_code);
     try testing.expect(std.mem.indexOf(u8, refused.stderr, "List.push xs is refused: later-use") != null);
     try testing.expect(std.mem.indexOf(u8, refused.stderr, "call Cases.five xs is refused: disjoint") != null);
     // A writer kept where no rule follows it: the message names the fix
-    // (ownership-v3-kernel.md §12 item 5).
+    // (ownership-kernel.md §12 item 5).
     try w.write("Kept.beni",
         \\import Dict exposing (Dict)
         \\
@@ -2171,7 +2171,7 @@ fn answerThrough(a: std.mem.Allocator, n: u32) ![]const u8 {
     return out.items;
 }
 
-test "ownership v3: the answer of a function parameter, read at each of 512 locations, is judged" {
+test "ownership: the answer of a function parameter, read at each of 512 locations, is judged" {
     // The one wide location of `through`'s result holds the answer of `mk`,
     // and `run` reads it at each of the 512 locations of `T`. Each of them
     // built the same run of 512 atoms and removed its repeats: 262 144 atoms
@@ -2189,7 +2189,7 @@ test "ownership v3: the answer of a function parameter, read at each of 512 loca
     }
 }
 
-test "ownership v3: the check of a shared run stops on no correct program" {
+test "ownership: the check of a shared run stops on no correct program" {
     // Two programs that the first check of a shared run stopped the safe
     // compiler on (the review of #2539). In the first, the answer of an
     // unknown function is lost, and the argument is a join of two lists of
@@ -2427,7 +2427,7 @@ fn rowsOfReads(a: std.mem.Allocator, updates: u32, reads: u32) ![]const u8 {
     return out.items;
 }
 
-test "ownership v3: a field path that closures capture after an update of a local is read first" {
+test "ownership: a field path that closures capture after an update of a local is read first" {
     // `w` is a local of a `let`; `q` updates it, and two closures made after
     // the update capture `w.f1`. The captured path is read where the update
     // is, before its stores (kernel §6 rule 3, §11 item 10), so the update
@@ -2481,7 +2481,7 @@ test "ownership v3: a field path that closures capture after an update of a loca
     };
 }
 
-test "ownership v3: the reads that are read first are placed in time linear in their number" {
+test "ownership: the reads that are read first are placed in time linear in their number" {
     // 100 record updates of `p.a`, then 800 reads of `p.a.g0`: 80 000 rows
     // of a read that the lowering reads first. `hoistsApart` asked for each
     // field read of each row whether it is among the rows by a scan of all
@@ -2501,7 +2501,7 @@ test "ownership v3: the reads that are read first are placed in time linear in t
     }
 }
 
-test "ownership v3: a call that writes 464 locations of a new record is judged" {
+test "ownership: a call that writes 464 locations of a new record is judged" {
     // `grow` writes the slot and the list of each of 232 fields, and `main`
     // hands it a new record. Each of the 464 writes of the call is tested
     // against each other location of the record (kernel §5, test 2), and the
@@ -2535,7 +2535,7 @@ fn recordThroughCalls(a: std.mem.Allocator, n: u32, calls: u32) ![]const u8 {
     return out.items;
 }
 
-test "ownership v3: a record of 100 fields through 10 calls that write each field is judged" {
+test "ownership: a record of 100 fields through 10 calls that write each field is judged" {
     // Each of the 1 000 writes of `go` is tested against each later read of
     // the record (kernel §5, test 4), and a read of a record that the frame
     // made tests each of its 100 runs. Each run is an old name for the
@@ -2552,7 +2552,7 @@ test "ownership v3: a record of 100 fields through 10 calls that write each fiel
     }
 }
 
-test "ownership v3: a record of 250 fields through 10 calls that write each field is judged" {
+test "ownership: a record of 250 fields through 10 calls that write each field is judged" {
     // The shape of #2535 itself: 2 500 writes. The walk of `go` needed 38
     // million units and earns 2.19 million. Three rules of kernel §8 take
     // it to 1.4 million: a write passes only the kept reads that it marked,
@@ -2568,7 +2568,7 @@ test "ownership v3: a record of 250 fields through 10 calls that write each fiel
     }
 }
 
-test "ownership v3: a write with two entries of one root marks the kept reads at each" {
+test "ownership: a write with two entries of one root marks the kept reads at each" {
     // `l` is the list of `p.a` or of `p.b`: two atoms of one root, at two
     // entries. `q.f0` holds `l` and `q.f3` holds the list of `p.b`. The
     // write of `q.f0` marks the kept reads at the root and entry of each of
@@ -2633,7 +2633,7 @@ test "ownership v3: a write with two entries of one root marks the kept reads at
     };
 }
 
-test "ownership v3: a location that the callee only answers is passed by a later write" {
+test "ownership: a location that the callee only answers is passed by a later write" {
     // `o` holds the record `i` at `x` and at `y`. `g` writes the four
     // locations of `o.x` and only answers `o.y`. The first write is of the
     // slot `v`: of the answered locations it passes only the slot `v` of
@@ -2704,7 +2704,7 @@ test "ownership v3: a location that the callee only answers is passed by a later
     };
 }
 
-test "ownership v3: a later read of a function parameter's answer is tested against the write" {
+test "ownership: a later read of a function parameter's answer is tested against the write" {
     // `ys` is the answer of the function parameter `f`, which was handed
     // `xs` and can answer it. The write of `xs` has no atom of the answer's
     // root, and the answer has no run; but what the function was handed can
@@ -2747,7 +2747,7 @@ test "ownership v3: a later read of a function parameter's answer is tested agai
     };
 }
 
-test "ownership v3: a write is compared with a kept read that holds a function parameter's answer" {
+test "ownership: a write is compared with a kept read that holds a function parameter's answer" {
     // `grow` writes 8 locations of `r`, so the call keeps an index of its
     // kept reads by the root and entry of their atoms, and a write passes
     // only the kept reads that have an atom at a root and entry of it
@@ -2821,7 +2821,7 @@ test "ownership v3: a write is compared with a kept read that holds a function p
 // it goes), a function that keeps what it is handed, two parts of one handed
 // value, a prepend that answers the spread's array, evidence, and an `entry`
 // record of an unknown shape.
-test "ownership v3: the sanitiser fixtures that the first full run accepted are refused" {
+test "ownership: the sanitiser fixtures that the first full run accepted are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -2887,7 +2887,7 @@ test "ownership v3: the sanitiser fixtures that the first full run accepted are 
 // call of the fold. It is refused while `q` is read later, and accepted when
 // it is not. Report 111's prototype made no demand at first (a trap), and
 // then refused both.
-test "ownership v3: a function that a lambda captured is judged where the lambda goes" {
+test "ownership: a function that a lambda captured is judged where the lambda goes" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Captured.beni",
@@ -2945,7 +2945,7 @@ test "ownership v3: a function that a lambda captured is judged where the lambda
 // - `ansTwice`: one answer of a function parameter at two elements of a list.
 //
 // The last seven are not in a sweep: the rule predicted them.
-test "ownership v3: the faults of round 2 are refused" {
+test "ownership: the faults of round 2 are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Round2.beni",
@@ -3166,7 +3166,7 @@ test "ownership v3: the faults of round 2 are refused" {
 //
 // Each `…Dead` function is the safe twin: nothing reads the list after the
 // edit, and it stays accepted.
-test "ownership v3: code that names a later binding holds what it reads" {
+test "ownership: code that names a later binding holds what it reads" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Early.beni",
@@ -3425,7 +3425,7 @@ test "ownership v3: code that names a later binding holds what it reads" {
 //   evaluate the hole itself where it renders, from the lists the hole reads
 //   (`dom`'s inputs, #2505): the markup holds `q`, and the render reads it
 //   after the push (research report 120).
-test "ownership v3: the walk reads and writes in the order of the program" {
+test "ownership: the walk reads and writes in the order of the program" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Order.beni",
@@ -3598,7 +3598,7 @@ test "ownership v3: the walk reads and writes in the order of the program" {
 // Each `…Apart` twin has two lists, and is accepted. A twin with one list
 // at two places that writes one and does not read the other is refused:
 // the callee's contract does not say which cells of the location it reads.
-test "ownership v3: one list twice in a deep level makes the location shared" {
+test "ownership: one list twice in a deep level makes the location shared" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Deep.beni",
@@ -3732,7 +3732,7 @@ test "ownership v3: one list twice in a deep level makes the location shared" {
 // accepted. `deepCallee` hands such a value to a callee that writes one
 // place of the location: it is refused, because the callee's contract does
 // not say which cells of the location it reads.
-test "ownership v3: one list at two places keeps its claim" {
+test "ownership: one list at two places keeps its claim" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Two.beni",
@@ -3893,7 +3893,7 @@ test "ownership v3: one list at two places keeps its claim" {
 //   in the markup's value, and reads them where it renders, after the
 //   frame. So `q` is read again at the frame's end, and the push after
 //   the markup is refused.
-test "ownership v3: the faults of the review of report 114 are refused" {
+test "ownership: the faults of the review of report 114 are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Review.beni",
@@ -4065,7 +4065,7 @@ test "ownership v3: the faults of the review of report 114 are refused" {
 //   nothing of one cell at two places. `aliasTwiceApart` is the safe twin.
 // - `tryTwice`: the same through `?`, whose success was a `smear` of the
 //   scrutinee. `tryApart` is the safe twin.
-test "ownership v3: a value that the walk cannot follow holds its cells" {
+test "ownership: a value that the walk cannot follow holds its cells" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Unfollowed.beni",
@@ -4204,7 +4204,7 @@ test "ownership v3: a value that the walk cannot follow holds its cells" {
 //   `oneOfSeveralApart` is the safe twin, and it stays accepted.
 //
 // The prototype that passed the first gate accepted each of these demands.
-test "ownership v3: the faults that a search by hand found are refused" {
+test "ownership: the faults that a search by hand found are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Hand.beni",
@@ -4416,7 +4416,7 @@ test "ownership v3: the faults that a search by hand found are refused" {
 // The accepted twins of the same fixtures stay accepted: the rules that
 // refuse the 19 programs do not refuse the programs beside them, where each
 // write is safe.
-test "ownership v3: the accepted twins of the refused fixtures stay accepted" {
+test "ownership: the accepted twins of the refused fixtures stay accepted" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -4447,7 +4447,7 @@ test "ownership v3: the accepted twins of the refused fixtures stay accepted" {
 // literal gives a location with no claim. The location still holds the
 // list, so a write of the list while the literal is read is refused
 // (report 111 §3.5).
-test "ownership v3: the two faults that the generator found are refused" {
+test "ownership: the two faults that the generator found are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Gen.beni",
@@ -4504,7 +4504,7 @@ test "ownership v3: the two faults that the generator found are refused" {
 
 // The three classes of research report 115, each a state of the holder model
 // that meant "unknown" and read as "empty" (report 116 §2), closed by the
-// kernel of `docs/design/ownership-v3-kernel.md`:
+// kernel of `docs/design/ownership-kernel.md`:
 //
 // - `twoOf`, `withG`, `both`: a cell a callee made had no name (`fresh` was a
 //   flag), so one answer at two places was two cells, a cell handed to a
@@ -4522,7 +4522,7 @@ test "ownership v3: the two faults that the generator found are refused" {
 //   escaped nothing. Now a function parameter the words do not describe is
 //   handed every cell of every parameter, not `free` (kernel §6.10): the
 //   elements escape, and the later writes are refused.
-test "ownership v3: the faults of the third blind test are refused" {
+test "ownership: the faults of the third blind test are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Third.beni",
@@ -4668,7 +4668,7 @@ test "ownership v3: the faults of the third blind test are refused" {
 //   caller reads the cell's renewed contents as the new name of `x` that
 //   `keep` wrote (§5.1), as it reads an answer of a written parameter: the
 //   callee's refusal is the one that a store before a write needs.
-test "ownership v3: the faults that the review of the kernel proved are refused" {
+test "ownership: the faults that the review of the kernel proved are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Fourth.beni",
@@ -4728,7 +4728,7 @@ test "ownership v3: the faults that the review of the kernel proved are refused"
 // `held` wrote it in place while JavaScript could read it. It is `unknown`
 // over its elements now (kernel §3.2, §6.4). `bound` names the literal
 // first, which gave it a list type, and was refused before.
-test "ownership v3: a list literal with no element location holds its elements" {
+test "ownership: a list literal with no element location holds its elements" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("beni.json",
@@ -4777,7 +4777,7 @@ test "ownership v3: a list literal with no element location holds its elements" 
 // So a list handed to a comparison and then written in place could be read
 // by what kept it. The operands carry no word now, and escape (kernel
 // §6.10). `same` coerces nothing and keeps its row: `identical` is accepted.
-test "ownership v3: a JavaScript comparison can keep its operands" {
+test "ownership: a JavaScript comparison can keep its operands" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("beni.json",
@@ -4823,7 +4823,7 @@ test "ownership v3: a JavaScript comparison can keep its operands" {
 // kernel judges cells at a later stage, §0), a model location that no
 // function reads (`entry-fresh-twice`), and the number of clicks
 // (`entry-message.dead` is the live program with one click fewer).
-test "ownership v3: the faults of the fourth blind test, reader A, are refused" {
+test "ownership: the faults of the fourth blind test, reader A, are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -4867,7 +4867,7 @@ test "ownership v3: the faults of the fourth blind test, reader A, are refused" 
 // - `nominal`: `==` on a type of the program whose part's type declares a
 //   writing `eq` (the derived row's body, through `Edges.termsEdges`);
 // - `sortNominal`: the same derived `compare` handed as evidence.
-test "ownership v3: the siblings of the fourth blind test are refused" {
+test "ownership: the siblings of the fourth blind test are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Tm.beni",
@@ -4946,7 +4946,7 @@ test "ownership v3: the siblings of the fourth blind test are refused" {
 // halves repeat at each level has a location for each of its 2³² paths; past
 // `Loc.max_layout_entries` the module is refused with a loud limit (kernel §8).
 // `EvidenceDagBuildDepth32` is that type, with `==` on it.
-test "ownership v3: a chain of writes and a type of repeated halves finish" {
+test "ownership: a chain of writes and a type of repeated halves finish" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const quick: i64 = 10_000;
@@ -4974,7 +4974,7 @@ test "ownership v3: a chain of writes and a type of repeated halves finish" {
 //   location of the markup is another place of the answer that holds it);
 // - `Inputs`: markup holds the lists its holes read, not only the holes'
 //   values: the `dom` lowering evaluates the hole where it renders (#2505).
-test "ownership v3: the entry's siblings and markup's inputs are refused" {
+test "ownership: the entry's siblings and markup's inputs are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -5141,7 +5141,7 @@ test "ownership v3: the entry's siblings and markup's inputs are refused" {
 //   is a type variable with no element step, so the subscription body's
 //   captures were dropped. A literal whose place names no part for its
 //   items is `unknown` over them (kernel §3.2, §6.4).
-test "ownership v3: the faults of the review of report 120 are refused" {
+test "ownership: the faults of the review of report 120 are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -5266,7 +5266,7 @@ test "ownership v3: the faults of the review of report 120 are refused" {
 // gives up (`Model.beni`): each line of a walk that gave up is refused, and
 // only the limit is an error. Its
 // safe twin, the same program with no deep lambda, keeps the accepted line.
-test "ownership v3: a walk that gave up accepts no send" {
+test "ownership: a walk that gave up accepts no send" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -5405,70 +5405,70 @@ fn fifthBlindCases(cases: []const FifthBlindCase) !void {
     }
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5c-faults/entry-tuple-pair" {
+test "ownership: the faults of the fifth blind test are refused: blind5c-faults/entry-tuple-pair" {
     try fifthBlindCases(&.{
         .{ .name = "blind5c-faults/entry-tuple-pair.live", .platform = "platforms/browser-tea", .accepted = false, .why = "entry Main.update model.0" },
         .{ .name = "blind5c-faults/entry-tuple-pair.dead", .platform = "platforms/browser-tea", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5c-faults/entry-unknown-settle" {
+test "ownership: the faults of the fifth blind test are refused: blind5c-faults/entry-unknown-settle" {
     try fifthBlindCases(&.{
         .{ .name = "blind5c-faults/entry-unknown-settle.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.items" },
         .{ .name = "blind5c-faults/entry-unknown-settle.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5c-faults/entry-unknown-view" {
+test "ownership: the faults of the fifth blind test are refused: blind5c-faults/entry-unknown-view" {
     try fifthBlindCases(&.{
         .{ .name = "blind5c-faults/entry-unknown-view.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.items" },
         .{ .name = "blind5c-faults/entry-unknown-view.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5c-faults/hole-closure" {
+test "ownership: the faults of the fifth blind test are refused: blind5c-faults/hole-closure" {
     try fifthBlindCases(&.{
         .{ .name = "blind5c-faults/hole-closure.live", .platform = "platforms/browser", .accepted = false, .why = "later-use" },
         .{ .name = "blind5c-faults/hole-closure.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5c-faults/row-parameter" {
+test "ownership: the faults of the fifth blind test are refused: blind5c-faults/row-parameter" {
     try fifthBlindCases(&.{
         .{ .name = "blind5c-faults/row-parameter.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.rows[*]" },
         .{ .name = "blind5c-faults/row-parameter.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5d-faults/for-row-keeps" {
+test "ownership: the faults of the fifth blind test are refused: blind5d-faults/for-row-keeps" {
     try fifthBlindCases(&.{
         .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "escaped" },
         .{ .name = "blind5d-faults/for-row-keeps.dead", .platform = "node", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5d-faults/for-row-message" {
+test "ownership: the faults of the fifth blind test are refused: blind5d-faults/for-row-message" {
     try fifthBlindCases(&.{
         .{ .name = "blind5d-faults/for-row-message.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.rows[*]" },
         .{ .name = "blind5d-faults/for-row-message.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5d-faults/pair-model" {
+test "ownership: the faults of the fifth blind test are refused: blind5d-faults/pair-model" {
     try fifthBlindCases(&.{
         .{ .name = "blind5d-faults/pair-model.live", .platform = "platforms/browser-tea", .accepted = false, .why = "entry Main.update model.0" },
         .{ .name = "blind5d-faults/pair-model.dead", .platform = "platforms/browser-tea", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5d-faults/settle-no-code" {
+test "ownership: the faults of the fifth blind test are refused: blind5d-faults/settle-no-code" {
     try fifthBlindCases(&.{
         .{ .name = "blind5d-faults/settle-no-code.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.items" },
         .{ .name = "blind5d-faults/settle-no-code.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
-test "ownership v3: the faults of the fifth blind test are refused: blind5d-faults/view-no-code" {
+test "ownership: the faults of the fifth blind test are refused: blind5d-faults/view-no-code" {
     try fifthBlindCases(&.{
         .{ .name = "blind5d-faults/view-no-code.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.items" },
         .{ .name = "blind5d-faults/view-no-code.dead", .platform = "platforms/browser", .accepted = true },
@@ -5487,7 +5487,7 @@ test "ownership v3: the faults of the fifth blind test are refused: blind5d-faul
 // - `Children`: a component's children are a value that its code is handed
 //   whole, markup that holds what its holes read: the component keeps them
 //   in a message here, and `update` keeps that in the model.
-test "ownership v3: the siblings of the fifth blind test are refused" {
+test "ownership: the siblings of the fifth blind test are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -5723,7 +5723,7 @@ test "ownership v3: the siblings of the fifth blind test are refused" {
 //   runs it hands a function that keeps what it is handed (kernel §6.8).
 //
 // Each `.live` twin is refused and each `.dead` twin is accepted.
-test "ownership v3: the faults of the sixth blind test are refused" {
+test "ownership: the faults of the sixth blind test are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -5806,7 +5806,7 @@ test "ownership v3: the faults of the sixth blind test are refused" {
 // - `EvidenceRewrite`: a method handed as evidence writes a list after it
 //   handed it to its function parameter; the code that runs evidence hands
 //   it the default (kernel §6.11, `Contract.Effect.rewrites`).
-test "ownership v3: the siblings of the sixth blind test are refused" {
+test "ownership: the siblings of the sixth blind test are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -6440,7 +6440,7 @@ test "ownership v3: the siblings of the sixth blind test are refused" {
 //   closures to one that keeps it in a `Ref`. Past 16 holders the walk sent
 //   the function to the default without letting what it was handed escape,
 //   so the write was accepted and the `Ref` read the new value.
-test "ownership v3: walks that reach one function or value by many paths end" {
+test "ownership: walks that reach one function or value by many paths end" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -6520,12 +6520,12 @@ test "ownership v3: walks that reach one function or value by many paths end" {
 // - `locals-after-limit` (the review): 200 local functions over a record of
 //   2 040 lists. Past the budget, each round still built and compared
 //   contracts of the record's size; it stops at the budget now.
-test "ownership v3: runtime calls into the program, and one step budget per declaration" {
+test "ownership: runtime calls into the program, and one step budget per declaration" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
     // `perf`: a case that walks to its step limit. Its bound on time is
-    // `perf_test.zig`'s (`own3_programs.sweep_limits`); here it has the
+    // `perf_test.zig`'s (`ownership_programs.sweep_limits`); here it has the
     // hang guard only.
     const Case = struct { dir: []const u8, name: []const u8, platform: []const u8 = "node", accepted: bool, why: []const u8 = "", perf: bool = false };
     const g = "blind8g-faults";
@@ -6592,10 +6592,10 @@ test "ownership v3: runtime calls into the program, and one step budget per decl
 // field kept an entry for each location of the record, so the projections of
 // its fields cost the square of its width. A projection is the size of the
 // field's layout now, and the module is accepted, well within the time.
-test "ownership v3: one budget for each module, in proportion to its size" {
+test "ownership: one budget for each module, in proportion to its size" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try expectOwn3(&w, try own3_programs.budgetModule(&w));
+    try expectOwnership(&w, try ownership_programs.budgetModule(&w));
 }
 // Research report 130's review: the end of a walk tests each pair of
 // locations of the result for a cell that both hold, and counted the test
@@ -6605,10 +6605,10 @@ test "ownership v3: one budget for each module, in proportion to its size" {
 // gates' compiler before they reached the module's budget. Only
 // locations that hold an atom are paired now, and each pair is a unit
 // (kernel §8): the check reaches the loud limit at once.
-test "ownership v3: the pairs of a result's locations count against the budget" {
+test "ownership: the pairs of a result's locations count against the budget" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try expectOwn3(&w, try own3_programs.resultPairs(&w));
+    try expectOwnership(&w, try ownership_programs.resultPairs(&w));
 }
 
 // Research report 130's third review: the facts that a module publishes
@@ -6617,7 +6617,7 @@ test "ownership v3: the pairs of a result's locations count against the budget" 
 // 7 s of v3 with no other code, and no unit counted it. A row's answer is
 // kept until a contract that it read changes (`Check.Mod.rowInfo`), and
 // an imported fact is found by a binary search.
-test "ownership v3: each derived row is read once" {
+test "ownership: each derived row is read once" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -6648,7 +6648,7 @@ test "ownership v3: each derived row is read once" {
 // as for a type's): in a pattern a tag test, in a call a value made with
 // no code run (kernel §6.14). This module's schema and another module's,
 // each matched and built.
-test "ownership v3: a tagged schema's constructor is a constructor" {
+test "ownership: a tagged schema's constructor is a constructor" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Shapes.beni",
@@ -6726,10 +6726,10 @@ test "ownership v3: a tagged schema's constructor is a constructor" {
 // instructions, so 2 000 nominal types that each hold 32 of the types
 // before them, and one function over the last, took 9 s of v3 on an LLVM
 // compiler against 0.2 s of type check. The table is a sparse map now.
-test "ownership v3: a long chain of nominal types is described in linear time" {
+test "ownership: a long chain of nominal types is described in linear time" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try expectOwn3(&w, try own3_programs.nominalChain(&w));
+    try expectOwnership(&w, try ownership_programs.nominalChain(&w));
 }
 
 // Issue #2121 and report 131: `own2`'s adapter and its family table read an
@@ -6737,7 +6737,7 @@ test "ownership v3: a long chain of nominal types is described in linear time" {
 // (`A{i} a = A{i-1} (A{i-1} a)`) cost 4⁶⁴ readings and v3 never ended on
 // `check/good/AliasDiamondChain`. Each reading of an alias under one list of
 // arguments is kept now, where a second one would do nothing more.
-test "ownership v3: a diamond of aliases is read in time linear in its depth" {
+test "ownership: a diamond of aliases is read in time linear in its depth" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const dir = "tests/corpus/check/good/AliasDiamondChain";
@@ -6757,8 +6757,8 @@ test "ownership v3: a diamond of aliases is read in time linear in its depth" {
 // 300 types, each holding 32 of the types before it, cost v3 about 3 s
 // on an LLVM compiler against 0.05 s of type check (a module with no
 // constant: the type check's cycle pass, which walks the same rows, does
-// not run). Each term's edges are found once now (`own3/TopEdges.zig`).
-test "ownership v3: many `==` sites read each derived row once" {
+// not run). Each term's edges are found once now (`own/TopEdges.zig`).
+test "ownership: many `==` sites read each derived row once" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -6787,7 +6787,7 @@ test "ownership v3: many `==` sites read each derived row once" {
 // of such an alias was not used there, and each level cost four times the
 // one below: 16 levels did not end in 60 s. A kept reading now hands the
 // same arguments on again, each at its last place.
-test "ownership v3: a diamond of aliases under a family head is read in linear time" {
+test "ownership: a diamond of aliases under a family head is read in linear time" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -6823,7 +6823,7 @@ test "ownership v3: a diamond of aliases under a family head is read in linear t
 // the module judge no write, but the walk went on to the module's budget:
 // 6.5 s of v3 against 0.08 s of type check on an LLVM compiler, and 11.6 s
 // before this work. No declaration is walked after a type passes the limit.
-test "ownership v3: a module past the layout limit walks no other declaration" {
+test "ownership: a module past the layout limit walks no other declaration" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -6846,7 +6846,7 @@ test "ownership v3: a module past the layout limit walks no other declaration" {
 // host JavaScript calls them with arrays that it still holds and reads
 // after. An export is a function in the default location (kernel §6.14), so
 // one that writes its parameter is refused; one that writes a copy is not.
-test "ownership v3: a library's exported function is called by the host" {
+test "ownership: a library's exported function is called by the host" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni",
@@ -6922,7 +6922,7 @@ fn keptLetCases(cases: []const KeptLetCase) !void {
     if (bad) return error.TestUnexpectedVerdict;
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: view-let-kept" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-kept" {
     try keptLetCases(&.{
         .{ .name = "view-let-kept.live", .accepted = false, .why = kept_let_escaped },
         .{ .name = "view-let-kept.kept", .accepted = false, .why = "List.push xs is refused" },
@@ -6930,46 +6930,46 @@ test "ownership v3: a let that a markup lowering keeps, and a long chain of writ
     });
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: view-let-scalar" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-scalar" {
     try keptLetCases(&.{
         .{ .name = "view-let-scalar.live", .accepted = false, .why = kept_let_escaped },
     });
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: view-let-record" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-record" {
     try keptLetCases(&.{
         .{ .name = "view-let-record.live", .accepted = false, .why = "List.push r.l is refused: escaped" },
         .{ .name = "view-let-record.dead", .accepted = true },
     });
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: view-let-nested" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-nested" {
     try keptLetCases(&.{
         .{ .name = "view-let-nested.live", .accepted = false, .why = "is refused: escaped" },
     });
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: view-let-chain" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-chain" {
     try keptLetCases(&.{
         .{ .name = "view-let-chain.live", .accepted = false, .why = kept_let_escaped },
     });
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: view-let-helper" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-helper" {
     try keptLetCases(&.{
         .{ .name = "view-let-helper.live", .accepted = false, .why = kept_let_escaped },
         .{ .name = "view-let-helper.dead", .accepted = true },
     });
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: view-let-comp" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-comp" {
     try keptLetCases(&.{
         .{ .name = "view-let-comp.live", .accepted = false, .why = kept_let_escaped },
         .{ .name = "view-let-comp.dead", .accepted = true },
     });
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: view-let-wrap" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-wrap" {
     try keptLetCases(&.{
         // Found by the review of report 134: a root that is a component call
         // alone has no row in the markup section of the dispatch table.
@@ -6978,7 +6978,7 @@ test "ownership v3: a let that a markup lowering keeps, and a long chain of writ
     });
 }
 
-test "ownership v3: a let that a markup lowering keeps, and a long chain of writes: chain-of-writes" {
+test "ownership: a let that a markup lowering keeps, and a long chain of writes: chain-of-writes" {
     try keptLetCases(&.{
         // 400 writes of one list: refused by the module's budget until research
         // report 135, which reads an old run of a chain in one step.
@@ -6997,7 +6997,7 @@ test "ownership v3: a let that a markup lowering keeps, and a long chain of writ
 // are judged, and 240 writes make enough pairs, each counted by the
 // contexts it reads, that the walk stops at its budget. Counted as one
 // unit a pair, they would be judged.
-test "ownership v3: the contexts that a pair of a write and a read climb are counted" {
+test "ownership: the contexts that a pair of a write and a read climb are counted" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -7048,12 +7048,12 @@ fn indent(a: std.mem.Allocator, n: usize) ![]const u8 {
 // atoms and the copy of a run were not counted. Each shape below took 3
 // to 4 s of an LLVM compiler before its limit, or was refused at 100
 // writes; each now ends, and the accepted ones are accepted. How fast it
-// ends is a scenario of `perf_test.zig` (`own3_programs`).
-test "ownership v3: chains of case reads and of writes end, and a unit tracks time" {
+// ends is a scenario of `perf_test.zig` (`ownership_programs`).
+test "ownership: chains of case reads and of writes end, and a unit tracks time" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     var bad = false;
-    for (own3_programs.chains) |c| expectOwn3(&w, try own3_programs.chain(&w, c)) catch {
+    for (ownership_programs.chains) |c| expectOwnership(&w, try ownership_programs.chain(&w, c)) catch {
         bad = true;
     };
     if (bad) return error.TestUnexpectedVerdict;
@@ -7068,10 +7068,10 @@ test "ownership v3: chains of case reads and of writes end, and a unit tracks ti
 // module's tokens would allow more than that. (Eight did until research
 // report 145: a write that names a chain of old names is indexed, so each
 // chain costs half its units.)
-test "ownership v3: no module does more than the most for any module" {
+test "ownership: no module does more than the most for any module" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try expectOwn3(&w, try own3_programs.moduleCap(&w));
+    try expectOwnership(&w, try ownership_programs.moduleCap(&w));
 }
 
 // Research report 136: a module earned 16 384 units for each token of its
@@ -7084,10 +7084,10 @@ test "ownership v3: no module does more than the most for any module" {
 // only what its own instructions earn (kernel §8): the functions cost what
 // their layouts earn, about linear in them since research report 138, and
 // the program is accepted, with no limit.
-test "ownership v3: a literal earns what its walk costs, not what its tokens would" {
+test "ownership: a literal earns what its walk costs, not what its tokens would" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try expectOwn3(&w, try own3_programs.literals(&w));
+    try expectOwnership(&w, try ownership_programs.literals(&w));
 }
 
 // The reviews of research report 136: a list whose rows are literal lists
@@ -7096,7 +7096,7 @@ test "ownership v3: a literal earns what its walk costs, not what its tokens wou
 // budget; and so did 8 groups of 250 rows, each headed by the name. A
 // construction earns the pairs of the literal cells in it now, at any
 // depth, whether or not it is a literal itself (kernel §8).
-test "ownership v3: a table of literal rows beside a name is accepted" {
+test "ownership: a table of literal rows beside a name is accepted" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -7132,7 +7132,7 @@ test "ownership v3: a table of literal rows beside a name is accepted" {
 // its parts' cells. The test groups the cells by their root and entry now,
 // about linear in them (`Frame.runsShare`), with the same answers: 20 such
 // functions and 5 such lists are accepted, with no limit.
-test "ownership v3: the duplicate test of a value is linear in its cells" {
+test "ownership: the duplicate test of a value is linear in its cells" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -7159,7 +7159,7 @@ test "ownership v3: the duplicate test of a value is linear in its cells" {
 // round, and `chunks` (from `tests/corpus/run/TailModConsBranches`) never
 // settled: 66 walks and the limit. That contract is a draft while the rounds
 // run (`Frame.solveCodes`), and the group settles.
-test "ownership v3: a group whose local function calls itself settles" {
+test "ownership: a group whose local function calls itself settles" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni",
@@ -7214,7 +7214,7 @@ test "ownership v3: a group whose local function calls itself settles" {
 // hold that the rest of the module is judged: a write of another
 // declaration of the module, and the writes of an app through two other
 // functions of a module that it imports.
-test "ownership v3: a group that does not settle is a limit of the group, not of its module" {
+test "ownership: a group that does not settle is a limit of the group, not of its module" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -7300,7 +7300,7 @@ fn pushesOntoParameter(a: std.mem.Allocator, n: u32, tail: []const u8) ![]const 
     return out.items;
 }
 
-test "ownership v3: a function that writes 1 000 parts of a parameter is judged" {
+test "ownership: a function that writes 1 000 parts of a parameter is judged" {
     // `go` pushes onto each of the 1 000 list fields of its parameter. Each
     // push is tested against the later reads of the other fields: 999 000
     // pairs of a write and a later read, two steps and more for each, 68.6
@@ -7319,7 +7319,7 @@ test "ownership v3: a function that writes 1 000 parts of a parameter is judged"
     }
 }
 
-test "ownership v3: a later read of a part of a parameter that reaches a write refuses it" {
+test "ownership: a later read of a part of a parameter that reaches a write refuses it" {
     // The pairs that the rule above settles have two answers. `go` reads
     // `r.f5` again after its push, and hands `r` to `total`, which reads
     // `r.f0` and `r.f63`: those three pushes are refused for the later
@@ -7342,7 +7342,7 @@ test "ownership v3: a later read of a part of a parameter that reaches a write r
     };
 }
 
-test "ownership v3: 80 records of 30 fields, each written by a helper, are judged" {
+test "ownership: 80 records of 30 fields, each written by a helper, are judged" {
     // The second shape of #2534: `upd` updates each of the 80 records of
     // its parameter with `bump`, which writes each of their 30 fields. Each
     // of the 4 800 writes of those calls is tested against the later reads
@@ -7374,7 +7374,7 @@ test "ownership v3: 80 records of 30 fields, each written by a helper, are judge
     }
 }
 
-test "ownership v3: each entry of a masked later read counts against the budget" {
+test "ownership: each entry of a masked later read counts against the budget" {
     // `h` pushes onto 120 list fields of its parameter and then hands the
     // parameter 25 times to `g`, which reads 1 000 other fields: each of
     // the 3 000 pairs of a push and such a call is a masked later read of
@@ -7405,7 +7405,7 @@ test "ownership v3: each entry of a masked later read counts against the budget"
     }
 }
 
-test "ownership v3: a later read of a part of a made record reaches a write through the part's run" {
+test "ownership: a later read of a part of a made record reaches a write through the part's run" {
     // `mk` puts its three lists in a record of 40, so `r` is a root that
     // `go` made, with a list of its runs (more than 32 entries) and a run
     // for each of `f0`, `f1` and `f2`. After the push onto `xs`, `go` reads
@@ -7453,7 +7453,7 @@ test "ownership v3: a later read of a part of a made record reaches a write thro
     };
 }
 
-test "ownership v3: a record of 600 lists, each pushed by one update, is judged" {
+test "ownership: a record of 600 lists, each pushed by one update, is judged" {
     // The first shape of #2534. The function that pushes reads each field
     // of its parameter after the pushes of the fields before it (the rule
     // of the settled pair: its walk needs 20.7 million units, where one
@@ -7474,7 +7474,7 @@ test "ownership v3: a record of 600 lists, each pushed by one update, is judged"
     }
 }
 
-test "ownership v3: a loop over a chain of 26 states is judged" {
+test "ownership: a loop over a chain of 26 states is judged" {
     // #2567. The answer of `loop` can be its input after 0, 1, 2, … steps, so
     // each round of its group learns one more constructor: 27 rounds, each
     // with a larger draft contract. Each round tests the answer for one cell
@@ -7495,7 +7495,7 @@ test "ownership v3: a loop over a chain of 26 states is judged" {
     }
 }
 
-test "ownership v3: one cell in two fields is found among the other atoms of a group" {
+test "ownership: one cell in two fields is found among the other atoms of a group" {
     // The adversarial review of #2845. `use` builds a record from the fields
     // of two results of calls, `s` and `u`, where `u` is `s` turned by one
     // place: each of the two holds each cell once, but one cell of `r` can be
@@ -7539,7 +7539,7 @@ test "ownership v3: one cell in two fields is found among the other atoms of a g
     });
 }
 
-test "ownership v3: one cell in two fields is found where a run with an answer of a function parameter is selected" {
+test "ownership: one cell in two fields is found where a run with an answer of a function parameter is selected" {
     // The adversarial review of #2845. The result of `ap` holds an answer of
     // its function parameter at two fields, and the fields of `rot`'s result
     // at the others. The callee's claim covers the pairs of its own sources;
@@ -7584,7 +7584,7 @@ test "ownership v3: one cell in two fields is found where a run with an answer o
     });
 }
 
-test "ownership v3: one cell in two fields is found where two atoms were read through one entry of a root" {
+test "ownership: one cell in two fields is found where two atoms were read through one entry of a root" {
     // The adversarial review of #2845. The function that `ap` calls answers
     // a field of `s0`, so the result of `ap` can hold one cell of `s0` at its
     // first field and at the field that it came from: two atoms that were
@@ -7630,7 +7630,7 @@ test "ownership v3: one cell in two fields is found where two atoms were read th
     });
 }
 
-test "ownership v3: a record of 230 lists through 10 calls in a pipe is judged" {
+test "ownership: a record of 230 lists through 10 calls in a pipe is judged" {
     // #2746. `go` hands a new record through ten calls of `step`, which
     // pushes onto each field, with no name for a version. Its walk reads the
     // leaves of each location of the record many times, and each read of a
@@ -7650,7 +7650,7 @@ test "ownership v3: a record of 230 lists through 10 calls in a pipe is judged" 
     }
 }
 
-test "ownership v3: what a reader holds is trimmed by the read that makes it, and the walk is judged" {
+test "ownership: what a reader holds is trimmed by the read that makes it, and the walk is judged" {
     // The adversarial review of #2847. The bytes that a walk holds never
     // get smaller, and a safe build tests that for each store of a frame
     // (kernel §9, `Frame.heldGrew`). One store did get shorter: the list of
@@ -7672,7 +7672,7 @@ test "ownership v3: what a reader holds is trimmed by the read that makes it, an
     }
 }
 
-test "ownership v3: a walk that holds many items is judged as before where a read of a location counts one call" {
+test "ownership: a walk that holds many items is judged as before where a read of a location counts one call" {
     // The adversarial review of #2746. Before #2847 a walk could hold no
     // more items than the units that it had counted and 2^20, tested at
     // each 512th call. Each of the 600 empty lists of `h` is a root with an
@@ -7703,7 +7703,7 @@ test "ownership v3: a walk that holds many items is judged as before where a rea
     }
 }
 
-test "ownership v3: a comparison of two constants of a type whose platform module passed a limit is accepted" {
+test "ownership: a comparison of two constants of a type whose platform module passed a limit is accepted" {
     // The adversarial review of #2743. `Big`, a module of the platform, has
     // a type of more than 4 096 locations: it passes the layout limit,
     // which is no error for a module that is not the application's, and it
@@ -7761,7 +7761,7 @@ test "ownership v3: a comparison of two constants of a type whose platform modul
 // list of 45 references and answers nested pairs of 4 096 lists costs about
 // what its layouts earn: two modules of 30 such functions are accepted,
 // with no limit. On `a982e4641d` each module reached its budget.
-test "ownership v3: a declaration spends what its own instructions earn" {
+test "ownership: a declaration spends what its own instructions earn" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -7800,7 +7800,7 @@ test "ownership v3: a declaration spends what its own instructions earn" {
 // module's declarations. The module publishes no contract now (kernel §8).
 // The heavy declaration is a literal list nested 200 deep, whose location
 // table passes the module's budget (research report 138).
-test "ownership v3: a module past its budget publishes no contract, in any order" {
+test "ownership: a module past its budget publishes no contract, in any order" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
@@ -7926,26 +7926,26 @@ fn expectNestedArms(depth: u32, case: bool, live: bool, want: []const u8) !void 
     }
 }
 
-test "ownership v3: nested arms 8 deep that write a cell the frame made are judged, each push accepted" {
+test "ownership: nested arms 8 deep that write a cell the frame made are judged, each push accepted" {
     try expectNestedArms(8, false, false, "total 510: accepted 510 ");
     try expectNestedArms(8, true, false, "total 510: accepted 510 ");
 }
 
-test "ownership v3: nested arms 9 deep are judged, and a loan read after them refuses each push of its list" {
+test "ownership: nested arms 9 deep are judged, and a loan read after them refuses each push of its list" {
     try expectNestedArms(9, false, false, "total 1022: accepted 1022 ");
     // The pushes on the way through the first arms write the loaned list.
     try expectNestedArms(9, true, true, "rejected 9\ncause later-use 9\n");
 }
 
-test "ownership v3: nested `if` arms 10 deep end in a limit" {
+test "ownership: nested `if` arms 10 deep end in a limit" {
     try expectNestedArms(10, false, false, "limits 1\n");
 }
 
-test "ownership v3: nested `case` arms 10 deep end in a limit" {
+test "ownership: nested `case` arms 10 deep end in a limit" {
     try expectNestedArms(10, true, false, "limits 1\n");
 }
 
-test "ownership v3: a limit is a pending demand in the totals of the dump" {
+test "ownership: a limit is a pending demand in the totals of the dump" {
     // Before #2567 the total said `pending 0, rejected 0` beside `limits 1`,
     // which reads as a program that a build accepts; the build stops on it.
     try expectNestedArms(10, false, false, "total 2047: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 2046\nlimits 1\n");
@@ -7978,7 +7978,7 @@ fn constructorLoop(a: std.mem.Allocator, n: u32) ![]const u8 {
     return out.items;
 }
 
-test "ownership v3: a loop over a case of 14 constructors is judged, each push accepted" {
+test "ownership: a loop over a case of 14 constructors is judged, each push accepted" {
     // Each write of the recursive call read every other location of its
     // argument again: 28 x 28 reads in each of 14 rounds, and the walk of
     // `loop` passed its budget (#2567). A call now reads each location once

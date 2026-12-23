@@ -2,7 +2,7 @@
 -- not run, the handle is stored in another cell (a share on every way), and
 -- the list the cell held on the way where the operand did not run is
 -- written in place and read through that cell. Each write is refused
--- (`ownership-v3-kernel.md` §13 item 6, amended 2026-12-12; #2966). Before,
+-- (`ownership-kernel.md` §13 item 6, amended 2026-12-12; #2966). Before,
 -- the share in the operand stayed a share on every way after the join, the
 -- later share found the mark and did nothing, and the write was accepted:
 -- in place `f5,6,9 5,6,9`, copying `f5,6,9 5,6`. The other parts that may

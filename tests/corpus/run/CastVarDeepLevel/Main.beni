@@ -3,7 +3,7 @@
 -- a recursive type). `deepCast` reads the payload `v : a` of the second node at
 -- `b`: the place graph has one place for every type variable, so this was no cast,
 -- and the call's escape test skipped the path. The types tell the two variables
--- apart now (ownership-v3-kernel.md §3.4).
+-- apart now (ownership-kernel.md §3.4).
 import Node exposing (Program)
 import Pun
 

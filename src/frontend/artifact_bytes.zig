@@ -140,8 +140,8 @@ pub const magic = "BENIFE\x00\x00";
 /// 30 (2026-11-05): `^^` (language.md §6.5) — `Token.Tag` gained
 /// `op_caret_caret` and `Ast.Node.Tag` `int_pow`, which shifted later tags.
 /// 31 (2026-11-18, on the branch of the ownership checker v3, merged 2026-12-22): a declaration row
-/// carries the v3 column `own3_start`/`own3_end` (`Ast.OwnWord3`,
-/// `ownership-v3-kernel.md` §6 rule 10), and lowering's
+/// carries the v3 column `own_walk_start`/`own_walk_end` (`Ast.OwnWord3`,
+/// `ownership-kernel.md` §6 rule 10), and lowering's
 /// `misplaced_ownership_word` has a new reading.
 /// 31 (2026-12-03, master): a declaration row retains its compile-time text
 /// import path (`language.md` §5.5), one more word.

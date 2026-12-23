@@ -19,8 +19,8 @@
 //!
 //! Six sections, in this order and no other: `interface`, `dispatch`,
 //! `schema_plan`, `diagnostics`, `ownership`, `type_keys`. The fifth is the
-//! block of the module's ownership walk (`ownership-v3-kernel.md` §7.1,
-//! `own3/Block.zig`), empty when the run that wrote the entry did not walk
+//! block of the module's ownership walk (`ownership-kernel.md` §7.1,
+//! `own/Block.zig`), empty when the run that wrote the entry did not walk
 //! the module. The sixth is its type-key artifact
 //! (checker-v2.md §36, `cache/type_keys_bytes.zig`), empty for a module
 //! whose keys are all wild.
@@ -132,7 +132,7 @@ pub const Entry = struct {
     schema_plan: []const u8,
     /// `writeDiagnostics`' output.
     diagnostics: []const u8,
-    /// `own3/Block.zig`'s block of the module's walk, or empty: a run that
+    /// `own/Block.zig`'s block of the module's walk, or empty: a run that
     /// did not walk the module wrote none.
     ownership: []const u8 = &.{},
     /// `type_keys_bytes.write`'s output (checker-v2.md §36).

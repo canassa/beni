@@ -3,7 +3,7 @@
 -- copy, so nothing else holds the list and each push edits it in place:
 -- every call is accepted, called directly, through a function that forwards
 -- its own parameter, or captured by a closure that the holder loses
--- (ownership-v3-kernel.md §6 rule 2, *A holder that loses it*; #2862).
+-- (ownership-kernel.md §6 rule 2, *A holder that loses it*; #2862).
 import List
 import Maybe
 import Node exposing (Program)

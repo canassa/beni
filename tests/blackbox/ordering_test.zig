@@ -385,7 +385,7 @@ test "a top-level record's update lines and summaries are the same reversed" {
     });
 }
 
-// `ownership-v3-kernel.md` §6 rule 9 (research report 141): each round of a
+// `ownership-kernel.md` §6 rule 9 (research report 141): each round of a
 // recursive group walks its members callees first, in an order that the call
 // graph and the names give. Walked in the module's order, a ring of functions
 // written callers first moved its contract one member a round and did not
@@ -393,8 +393,8 @@ test "a top-level record's update lines and summaries are the same reversed" {
 // orders build under v3 with the push in place, and print the same. The ring
 // is written here, not in the corpus: v1 and v2 stop at their own round
 // limits on it, and the corpus compares them on every `run/` program.
-test "ownership v3: a ring of 64 functions settles in either order" {
-    var s = try Scenario.init("a ring of 64 functions under v3, written and reversed");
+test "ownership: a ring of 64 functions settles in either order" {
+    var s = try Scenario.init("a ring of 64 functions under the ownership checker, written and reversed");
     defer s.deinit();
     const a = s.arena();
     const n = 64;

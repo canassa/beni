@@ -1,0 +1,1 @@
+A frame calls a function it does not know with a cell and a list it made, the function stores the one in the other, and the frame writes a copy of the stored value: accepted under v3, and it prints what the copying program prints (ownership-kernel.md §6 rule 2, *A store between two of the holder's values*, added 2026-12-19; #3035). Its live twin is StoreBetweenArgsLive.

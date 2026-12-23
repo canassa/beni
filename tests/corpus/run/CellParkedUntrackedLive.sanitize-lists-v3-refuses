@@ -1,6 +1,0 @@
-# A callee stores a list in a cell, parks, renews the cell and then writes the list in place, where the caller does not follow the cell and another holder read it at the park (a maker's tuple with a reader fiber, a maker handed as a function, one made under List.map, a Log sink, a callee that updates the contents after its park): each call is refused (ownership-v3-kernel.md §13 item 12, amended 2026-12-14; #2996).
-67:9 list_still_used value
-75:9 list_still_used value
-87:17 list_still_used value
-98:9 list_still_used value
-105:9 list_still_used value

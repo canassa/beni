@@ -5,7 +5,7 @@
 -- and `b`, and the run after writes `a`: in place, `b` would change too. The
 -- check that what a run writes is the callback's own follows `a` back to the
 -- items of `s`, and finds the captured list or the repeated item there. So
--- each fold is refused (ownership-v3-kernel.md §6 rule 8, *A question in work
+-- each fold is refused (ownership-kernel.md §6 rule 8, *A question in work
 -- is one part of the answer*; #2770). `capturedOnce` needs no pattern: the
 -- captured list itself moves to `a` and is written, and `c` is printed after.
 -- The same in `List.foldr`, `Dict.foldl`, `Dict.foldr`, a fold the program

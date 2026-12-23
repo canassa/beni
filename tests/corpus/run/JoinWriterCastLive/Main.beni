@@ -2,7 +2,7 @@
 -- answers the writer as it is at `Box`'s place, as an identity's argument
 -- (`myId (if …)`), so the join is at a constructor's place and holds a
 -- function that met no use. It goes into a list, is cast back and run on a
--- list read after, so the write is refused (ownership-v3-kernel.md §6 rule 2,
+-- list read after, so the write is refused (ownership-kernel.md §6 rule 2,
 -- *No function reaches a value unmet*, added 2026-12-21; #3052). Head wrote
 -- the list in place; an intermediate fix that asked only a join at a
 -- function's place panicked the safe build here.

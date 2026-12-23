@@ -1,5 +1,5 @@
 -- A callee can run a closure more than once within one call
--- (`ownership-v3-kernel.md` §13 item 11, amended 2026-11-22): a closure
+-- (`ownership-kernel.md` §13 item 11, amended 2026-11-22): a closure
 -- that writes the contents of a cell it captured, then stores there a list
 -- it made and lets that list escape, writes the list in place on its next
 -- run, while the holder it escaped to still reads it. So each program here

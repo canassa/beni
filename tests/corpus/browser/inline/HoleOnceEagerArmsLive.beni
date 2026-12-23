@@ -1,6 +1,6 @@
 -- Both arms of a branch whose values are pure and total are evaluated, one
 -- after the other, on one dictionary (browser-inline.md §8.2): the inserts in
--- place are refused (ownership-v3-kernel.md §6 rule 12,
+-- place are refused (ownership-kernel.md §6 rule 12,
 -- *A hole evaluated once*).
 import Browser
 import Dict exposing (Dict)

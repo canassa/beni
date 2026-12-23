@@ -1,7 +1,7 @@
 // worded-no-location.mjs <outdir> [filter]: research report 150, a parameter that a contract puts in a
 // result whose type, once filled in, has no location to hold it. The answer is the same JavaScript value,
 // and a cast (`Js.to (Js.from v)`) reads it back as the list; so the list must escape where it went in,
-// as a walked cast's does (`narrowed`, ownership-v3-kernel.md §3.4). Before the report the cells went
+// as a walked cast's does (`narrowed`, ownership-kernel.md §3.4). Before the report the cells went
 // nowhere, and a push of the list in place changed what the cast read back. Three families:
 //
 // - `row.<row>.<carrier>`: a test platform (`wordedrow`, written next to the programs) has a `foreign` row

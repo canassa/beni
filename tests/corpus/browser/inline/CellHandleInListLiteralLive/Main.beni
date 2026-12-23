@@ -3,7 +3,7 @@
 -- in place (a field, or a push onto its list field), and then a list
 -- literal holds the handle and the cell is read through it. The literal
 -- reads the handle as it is now, so it holds the stored record and each
--- write is refused (`ownership-v3-kernel.md` §13 item 4, amended
+-- write is refused (`ownership-kernel.md` §13 item 4, amended
 -- 2026-12-12; #2969). Before, the literal held the record from before the
 -- store, and the page built in place showed the written record through
 -- the list.

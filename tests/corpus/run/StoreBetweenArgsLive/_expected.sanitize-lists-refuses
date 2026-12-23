@@ -1,0 +1,8 @@
+# The live twin of StoreBetweenArgs: a frame calls a function it does not know (its parameter, handed `setT`, `Ref.set` or a lambda; a captured local handed to `List.foldl`, `List.map2` or a helper) with a cell and a list it made, the function stores the one in the other, and the frame writes the stored value in place and reads the cell. The function keeps what it stores, so each write is refused (ownership-kernel.md §6 rule 2, *A store between two of the holder's values*, added 2026-12-19; #3035). Before, each write was accepted, and the in-place build printed `1,2,9/1,2,9` for `1,2,9/1,2`.
+62:5 list_still_used value
+75:5 list_still_used value
+88:5 list_still_used value
+94:11 list_still_used value
+95:11 list_still_used value
+96:11 list_still_used value
+97:11 list_still_used value

@@ -4,7 +4,7 @@
 -- parameter, a capture of a lambda run at once or of a local function,
 -- through a second callee or `Ref.update`. The cell holds no record the
 -- update writes, so each update is accepted under v3 and runs in place
--- (`ownership-v3-kernel.md` §5.3, *A return point is a time of its own*;
+-- (`ownership-kernel.md` §5.3, *A return point is a time of its own*;
 -- #2866). Its live twin, which stores the record itself, is
 -- `StoredParamCellAnsweredLive`.
 import Html exposing (Html)

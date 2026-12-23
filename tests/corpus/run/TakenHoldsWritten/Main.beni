@@ -2,7 +2,7 @@
 -- item `Node b` of a literal, of a local, of one arm, or of what a function
 -- answers that was handed `b`. Stored into `b`,
 -- it makes `b` hold itself. The element holds what its list's element held,
--- so each write is refused (ownership-v3-kernel.md §6 rule 10, *A taken
+-- so each write is refused (ownership-kernel.md §6 rule 10, *A taken
 -- element holds what its list's element held*). Before, the element was
 -- apart from every cell: in place, `b` held itself and the walk below ran
 -- out of fuel. The twin that stores another list is `TakenHoldsWrittenApart`.

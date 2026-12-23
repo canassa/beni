@@ -1,0 +1,1 @@
+Built again and the list stale-read sanitiser: List.map runs the closure that edits what its captured cell holds many times within the call, and nothing reads the old contents between; each write is accepted (ownership-kernel.md §13 item 11). The sanitised run prints the golden.

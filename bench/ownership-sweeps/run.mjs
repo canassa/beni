@@ -18,7 +18,7 @@
 // The fifth leg, the build users get: with `--mode=both`, a program on a platform of its own (`PLATFORM`)
 // whose shipped chain edits in place (`"lists": "in-place"`, its first `"lists"` down the chain, `boundary.md`
 // §5.2: `browser-inline`'s pages) is built four more times with no ownership flag, as `beni build` builds it for
-// a user (records written in place where the checker accepted, `src/js/Emit.zig`'s `records_v3_plain`):
+// a user (records written in place where the checker accepted, `src/js/Emit.zig`'s `records_checked_plain`):
 // in development cold and warm (two builds on one `--cache-dir`), and under `--release` with the cache and
 // with `--no-cache`. The platform of this leg is the REAL `platforms/<name>`. A copy of a platform outside
 // `platforms/` (the blind rounds' `browser-inline` copy, whose `"lists"` key is removed so that the other legs'
@@ -50,10 +50,9 @@ const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith(
 }));
 const dir = process.argv.slice(2).find((a) => !a.startsWith('--'));
 if (!dir || !opt.beni) {
-  console.error('usage: node bench/ownership-sweeps/run.mjs --beni=<beni> [--checker=v3] [--jobs=N] [--tmp=<dir>] <outdir>');
+  console.error('usage: node bench/ownership-sweeps/run.mjs --beni=<beni> [--jobs=N] [--tmp=<dir>] <outdir>');
   process.exit(2);
 }
-opt.checker ??= 'v3';
 const beni = path.resolve(opt.beni);
 const jobs = Number(opt.jobs ?? Math.max(1, os.cpus().length >> 1));
 const tmpRoot = path.resolve(opt.tmp ?? os.tmpdir());
@@ -63,7 +62,7 @@ if (!['sanitize', 'inplace', 'both'].includes(mode)) {
   console.error('--mode is sanitize, inplace or both');
   process.exit(2);
 }
-const results = `${path.resolve(dir)}.${opt.tag ?? (mode === 'sanitize' ? opt.checker : `${opt.checker}-${mode}`)}.txt`;
+const results = `${path.resolve(dir)}${opt.tag ? `.${opt.tag}` : mode === 'sanitize' ? '' : `.${mode}`}.txt`;
 const shard = (opt.shard ?? '0/1').match(/^(\d+)\/(\d+)$/);
 if (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2])) {
   console.error('--shard is K/N with 0 <= K < N');

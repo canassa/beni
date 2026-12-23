@@ -2,7 +2,7 @@
 -- answering it as it was in the other, then a call that writes two of its
 -- operands and reads the third, the chain. The call keeps its read of the
 -- third operand for its second write (`Frame.otherLeaves`), and a safe build
--- reads it again and compares (`ownership-v3-kernel.md` §9). The kept read
+-- reads it again and compares (`ownership-kernel.md` §9). The kept read
 -- tagged the atoms of each arm with the arm's context and kept a few readings
 -- of each name for each context; the re-read tagged none and kept others, so
 -- from six lines on every safe beni panicked (#2972). `r20` reads the third

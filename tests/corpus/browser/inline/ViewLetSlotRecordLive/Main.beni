@@ -2,7 +2,7 @@
 -- into a slot that every other entry of the pass reads (`programViewLetSlots`), and each entry
 -- evaluates `zs = { ys | … }` again: an update in place would write the slot once per entry. The
 -- checker reads the slot's `let` as kept, refuses the update, and every build copies
--- (ownership-v3-kernel.md §5.3, §6.14, amended 2026-12-12; #2975). Its dead twin is
+-- (ownership-kernel.md §5.3, §6.14, amended 2026-12-12; #2975). Its dead twin is
 -- `ViewLetSlotRecordDead`.
 
 import Html exposing (Html)

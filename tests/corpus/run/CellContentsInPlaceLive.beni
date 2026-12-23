@@ -1,4 +1,4 @@
--- The live twins of `CellContentsInPlace` (`ownership-v3-kernel.md` §13): each
+-- The live twins of `CellContentsInPlace` (`ownership-kernel.md` §13): each
 -- write of a cell's contents here has another holder of the old contents, so
 -- each is refused. A loan taken before the update and read after it; a value
 -- stored in the cell and read after the cell's update; a value the cell was

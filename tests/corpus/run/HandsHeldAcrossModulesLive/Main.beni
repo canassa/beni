@@ -2,7 +2,7 @@
 -- it a function it knows (`Fn.hands` of `Contract.held`); the caller reads
 -- field `a` after it pushed onto field `c` of the answer, the same list:
 -- refused. Before, the reader read the facts of the function at other layouts
--- of its table and accepted the push (ownership-v3-kernel.md §7, *A contract
+-- of its table and accepted the push (ownership-kernel.md §7, *A contract
 -- crosses a module whole*; #2920). The program with no read after is refused
 -- too, as it is in one module: no live-dead pair.
 import Io

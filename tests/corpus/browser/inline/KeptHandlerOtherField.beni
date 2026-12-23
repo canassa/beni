@@ -1,5 +1,5 @@
 -- A handler the runtime keeps is observed only through its calls
--- (`ownership-v3-kernel.md` §6 rule 3, *A kept closure is observed only
+-- (`ownership-kernel.md` §6 rule 3, *A kept closure is observed only
 -- through its calls*). The pick button's handler captures the model and
 -- reads its `id` alone, so `update` writes `label` and `n` in place under
 -- the ownership checker, and a pick after a rename still picks the id.

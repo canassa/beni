@@ -1,5 +1,5 @@
 -- A closure that writes a field of a record it captured, where the write
--- is not safe in place (ownership-v3-kernel.md §11 item 11), each refused:
+-- is not safe in place (ownership-kernel.md §11 item 11), each refused:
 -- `rev` runs `a` after `u`, so `a` would read the written field; `twice`
 -- runs `u` twice, so its second run would write the record the first
 -- answered; `both` runs `u` before `v`, and `u` answers the record that `v`

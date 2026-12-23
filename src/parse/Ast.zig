@@ -708,24 +708,24 @@ pub const OwnWord = enum(u5) {
 };
 
 /// The ownership words only the ownership checker v3 reads
-/// (`ownership-v3-kernel.md` §6 rule 10, *A position*): `Ast.OwnWord` is
+/// (`ownership-kernel.md` §6 rule 10, *A position*): `Ast.OwnWord` is
 /// `enum(u5)` and full, and v1 and v2 must read every signature as before,
-/// so lowering keeps these in a column of their own (`Bir.Decl.own3_start`),
+/// so lowering keeps these in a column of their own (`Bir.Decl.own_walk_start`),
 /// beside the signature's other words, which stay where they were.
 pub const OwnWord3 = enum(u5) {
     /// The parameter names one position of the list that parameter 0 is.
     position,
     /// The operation reads the parameter's storage and no value it holds:
     /// a length, a key, the index, or the values' references moved, never
-    /// their contents (`ownership-v3-kernel.md` §12, research report 161).
+    /// their contents (`ownership-kernel.md` §12, research report 161).
     shallow,
     /// The result holds no value of a type variable: an empty dictionary,
     /// a builder's holes, the answer of a call that never answers
-    /// (`ownership-v3-kernel.md` §12 item 8). Beside `fresh`.
+    /// (`ownership-kernel.md` §12 item 8). Beside `fresh`.
     hollow,
     /// The function parameter is handed what parameter 0 holds, or a value
     /// from outside the program, and nothing else: `each`'s
-    /// `for (const x of xs) f(x)` (`ownership-v3-kernel.md` §6 rule 10,
+    /// `for (const x of xs) f(x)` (`ownership-kernel.md` §6 rule 10,
     /// *What a function is handed*).
     iterates,
 
@@ -746,7 +746,7 @@ pub const OwnWord3 = enum(u5) {
 /// before `type alias` (the temporary alias form of `Send`'s protocol),
 /// `keyed` before a two-parameter `foreign type` (storage of kind list whose
 /// one `[*]` child is the second parameter, the value: a keyed collection
-/// whose keys hold no cell, `ownership-v3-kernel.md` §12).
+/// whose keys hold no cell, `ownership-kernel.md` §12).
 /// `failure` stands before a constructor instead: the token before a
 /// `constructor` node's name.
 pub const OwnTypeWord = enum(u8) {

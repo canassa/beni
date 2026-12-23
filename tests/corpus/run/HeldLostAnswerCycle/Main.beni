@@ -3,7 +3,7 @@
 -- a caller: the walk of what the use hands read the same lost answer inside
 -- itself at a greater depth each time, and v3 never ended (memory, then a
 -- stack overflow, no limit). It is read once at a time now, and bounded
--- (ownership-v3-kernel.md §8, *The lost answer of a held function is walked
+-- (ownership-kernel.md §8, *The lost answer of a held function is walked
 -- once at a time*, added 2026-12-21; #3054).
 import List
 import Node exposing (Program)

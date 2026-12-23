@@ -1,7 +1,7 @@
 -- The live twin of CellEntryHosts: each fiber that the functions start reads
 -- a cell its parent made, so `init`, `update` and `view` host, and the runtime
 -- can run each where a masked ancestor keeps the reader running after a throw:
--- refused at the entry, one refusal there (ownership-v3-kernel.md §13 item 12,
+-- refused at the entry, one refusal there (ownership-kernel.md §13 item 12,
 -- *A defect*, (d), *The ways in, from the code*, item 12; #2695). The `where`
 -- method is refused at its binding, as before (*The ways in*, row 5).
 import Cmd exposing (Cmd)

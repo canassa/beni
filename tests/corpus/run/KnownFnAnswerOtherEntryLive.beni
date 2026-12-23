@@ -11,7 +11,7 @@
 -- captured, a `Ref` the holder hands it, a top-level `Ref`, a fiber) and
 -- answers the other entry, which is the same list. The caller pushes the
 -- holder's answer and then reads what escaped: each push is refused
--- (ownership-v3-kernel.md §6 rule 2, *One cell, wherever that answer holds
+-- (ownership-kernel.md §6 rule 2, *One cell, wherever that answer holds
 -- it*; #2892).
 import Deferred exposing (Deferred)
 import Dict exposing (Dict)

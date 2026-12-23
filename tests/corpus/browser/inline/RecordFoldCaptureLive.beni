@@ -4,7 +4,7 @@
 -- writes `a.n`. `u` and `v` are one record, so a write in place would show
 -- through `b` in the build users get. The check that what a run writes is
 -- the callback's own follows `a` back to the items of `s` and finds `c`
--- there, so the fold is refused (ownership-v3-kernel.md §6 rule 8, *A
+-- there, so the fold is refused (ownership-kernel.md §6 rule 8, *A
 -- question in work is one part of the answer*; #2770).
 import List
 import Tea

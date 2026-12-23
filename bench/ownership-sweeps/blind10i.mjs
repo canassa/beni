@@ -617,7 +617,7 @@ for (const kind of Object.keys(CODECS)) for (const twin of ['live', 'dead']) {
 // ---- slow: a chain of in-place writes, each of the list the one before answered -------------------------------
 
 // `x1 = List.push x0 k`, `x2 = List.push x1 k`, … in one function (`chain`), and the control with as many
-// pushes on lists apart (`apart`). Time v3's own phase with `--self-profile` (its `ownership3_module`
+// pushes on lists apart (`apart`). Time v3's own phase with `--self-profile` (its `ownership_module`
 // events). Set `BLIND10I_CHAINS` to a comma-separated list of lengths (default 50,100,200,400).
 const CHAINS = (process.env.BLIND10I_CHAINS ?? '50,100,200,400').split(',').map(Number);
 for (const n of CHAINS) for (const kind of ['chain', 'apart']) {

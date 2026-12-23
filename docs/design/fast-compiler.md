@@ -1238,7 +1238,7 @@ import contributes its key (until 2026-12-22 that was a run under the hidden `--
 then it is every run that the checker walks, one that enforces or a dump of its report, v3 being the
 only checker). The ownership walk of v3 reads the bodies, the ownership words and the
 private types of the modules that a module imports, and the pair below covers none of them
-(`ownership-v3-kernel.md` §7.1).*
+(`ownership-kernel.md` §7.1).*
 
 **An import contributes `(interface hash, dependency digest)`, and that pair replaces its key.** The
 key's recipe is otherwise unchanged and `key_version` bumps to 2:
@@ -1622,7 +1622,7 @@ marks is `backend.md` §9, *The embedded modules' printed text, in the pack*.
   slices land; `backend.md` §9 lists them as the acceptance.
 
 *Amended 2026-12-23 (#2719, #3091):* **the pack holds the entries of the ownership checker v3 too.**
-A run under v3 computes other keys (`ownership-v3-kernel.md` §7.1: the transitive recipe, and a v3
+A run under v3 computes other keys (`ownership-kernel.md` §7.1: the transitive recipe, and a v3
 term in the option string), and until this amendment it read nothing from the pack
 (`Session.Options.no_pack`), so each `--no-cache` build and each first build of a cache directory
 checked and walked core and the platform from source: `browser-inline`, whose chain names v3, paid
@@ -1642,7 +1642,7 @@ it on every page.
   amendment of 2026-10-01; and fact 1 of v3's message rule reads as imported for each module of core
   or of a platform (`Graph.readsAsImported`). Every input of the walk is then a term: the build id, the
   module's sources, the run's options and the chain's markup settings, and the key of each import.
-  `ownership-v3-kernel.md` §7.1, *The checked core*, holds the argument.
+  `ownership-kernel.md` §7.1, *The checked core*, holds the argument.
 - **Which runs read it.** Each run whose core is the embedded one, with or without a cache
   directory, where its enforcing term is the one the rows were made with.
   `dump --stage=ownership` never enforces: it reads the rows of a chain that is not in

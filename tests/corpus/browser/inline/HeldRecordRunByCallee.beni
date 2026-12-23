@@ -1,7 +1,7 @@
 -- Validators held in a record, `{ first, others }`, are run by the closure
 -- `runRules` answers, which builds a new record of the rest and hands the
 -- next validator what the one before answered. Each answers a list of its
--- own, so the push of the errors writes in place (ownership-v3-kernel.md §6
+-- own, so the push of the errors writes in place (ownership-kernel.md §6
 -- rule 2, *A function held in a value*, *Handed to a callee that runs it*).
 -- Its live twin is HeldRecordRunByCalleeLive.
 import Browser

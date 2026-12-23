@@ -1,14 +1,14 @@
 // precision-153.mjs <outdir> [filter]: the acceptances of research report 153 crossed with live twins.
 //
 // `hoist.<place>.<read>.<twin>`: an update of a record handed as a parameter, then a read of the
-// parameter after it (`ownership-v3-kernel.md` §11 item 10, *A read of a written field, read first*).
+// parameter after it (`ownership-kernel.md` §11 item 10, *A read of a written field, read first*).
 // `<place>` is where the update and the read stand; `<read>` what is read: `wx` the written field, `wy`
 // another, `whole` the record, `alias` the written field through a `let` bound before the update. A
 // read of the written field that the lowering reads first is accepted where the update runs on every
 // path to it; every other reader of the old value is refused.
 //
 // `kept.<handler>.<twin>` (pages on `browser-inline`): a handler the runtime keeps captures the model
-// (`ownership-v3-kernel.md` §6 rule 3, *A kept closure is observed only through its calls*); `update`
+// (`ownership-kernel.md` §6 rule 3, *A kept closure is observed only through its calls*); `update`
 // writes `label`. `dead` handlers read other fields; `live` ones read `label` or hand the record on.
 import fs from 'fs';
 import path from 'path';

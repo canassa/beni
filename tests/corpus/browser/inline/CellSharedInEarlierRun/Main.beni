@@ -2,7 +2,7 @@
 -- its first run, and in its second stores a fresh record in a captured cell,
 -- yields and updates a field of the stored record; the fiber that took the
 -- other cell keeps a loan of that one. The call is accepted, and the page
--- shows what the copying page shows (`ownership-v3-kernel.md` §13 item 12,
+-- shows what the copying page shows (`ownership-kernel.md` §13 item 12,
 -- *What the body stored*, amended 2026-12-12; #2967). Its live twin is
 -- `CellSharedInEarlierRunLive`.
 import Cmd exposing (Cmd)

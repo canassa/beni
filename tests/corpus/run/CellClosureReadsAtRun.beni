@@ -1,5 +1,5 @@
 -- A closure that writes the contents of a cell it captured reads them where
--- the code that runs it runs it (`ownership-v3-kernel.md` §13 item 11): a
+-- the code that runs it runs it (`ownership-kernel.md` §13 item 11): a
 -- value taken out of the cell and written in place before the call is
 -- refused, since the closure reads the cell's old contents there. By
 -- `List.map`, by a function that calls it, and by `Task.scope`; and a cell

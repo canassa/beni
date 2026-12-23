@@ -1,8 +1,8 @@
 # 154 — Ownership v3: records precision, round 2
 
 *Research report, 2026-11-18. The second lane of the records precision round of the checker v3
-(`--ownership=v3`, `src/own3/`): win back safe programs v3 refuses, without losing soundness. Issues #2552,
-#2548 and #2532. It revises kernel (`ownership-v3-kernel.md`) §4.4 (*The parts of a list pattern are
+(`--ownership=v3`, `src/own/`): win back safe programs v3 refuses, without losing soundness. Issues #2552,
+#2548 and #2532. It revises kernel (`ownership-kernel.md`) §4.4 (*The parts of a list pattern are
 apart*), §5 test 1, §6 rules 1 and 10, and `boundary.md` §9.8.3.*
 
 ---
@@ -15,7 +15,7 @@ apart*), §5 test 1, §6 rules 1 and 10, and `boundary.md` §9.8.3.*
 | #2548 item 1, element walks | the parts of a list pattern are apart where the list holds each cell once (§3) | 55 lines of 22 roots: `PrettyPrinter`, the `dom`/`tea` `Keyed` pages' `rotate`, 11 corpus fixtures | a scrutinee that is a call's answer whose root is not `linear` (`List.map`) |
 | #2548 items 2–4, #2532 items 2 and 4, #2518 | not built: each needs a fact of its own (§5) | — | see §5 |
 
-- **Real-writes ledger** (`ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): **294 of 308 before and
+- **Real-writes ledger** (`ownership-ledger.mjs --checkers=v1,v3 --roots=real`): **294 of 308 before and
   after**, row for row. v3 refusals at positions v1 has no line for: **39 → 18** (Tea's five evidence lines;
   `bench/corpus` `PrettyPrinter`'s sixteen).
 - **Verdicts on every ownership root** (§6): refused → accepted 61 lines; accepted → refused 14 lines, in two
@@ -143,7 +143,7 @@ Two fresh adversarial readers (Opus).
 
 ## 9. Timing
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, ReleaseFast LLVM compilers of the
+`bench/ownership-ledger.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, ReleaseFast LLVM compilers of the
 base and the last commit: v3 on the 33 real roots **1 308.8 ms → 1 297.9 ms** (−0.8 %, within noise).
 
 ## 10. Reproduce
@@ -151,6 +151,6 @@ base and the last commit: v3 on the 33 real roots **1 308.8 ms → 1 297.9 ms** 
 ```sh
 node bench/ownership-sweeps/precision-154.mjs <dir>/p154
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=20 --tmp=<disk> <dir>/p154
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox-corpus -Dcorpus=PatternParts   # and HandedListElements, tea/Key
 ```
