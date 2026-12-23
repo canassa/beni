@@ -2538,8 +2538,8 @@ pub const Mod = struct {
         // A `foreign` that does not suspend (`pure`, `impure`) cannot park
         // its fiber masked or lent, and starts no fiber of its own: the
         // evidence it calls is an edge of its own (kernel §13 item 12, *A
-        // defect*, (d)). What it does with its operands is unknown.
-        if (m.declOf(target)) |d| if (d.kind == .foreign_value and d.rung != .suspends) return .{ .writes = true, .keeps = true, .no_contract = true };
+        // defect*, (d)). It has no contract, as the fallback below says.
+        if (m.declOf(target)) |d| if (d.kind == .foreign_value and d.rung != .suspends) return .{ .no_contract = true };
         if (try m.isFunction(target)) return .{ .no_contract = true, .runs_on = true, .hosts = true };
         if (m.valueIsFunction(target)) |is_fn| if (!is_fn) return .{};
         return .{ .no_contract = true, .runs_on = true, .hosts = true };
