@@ -1247,8 +1247,9 @@ dependency digest, over the closed list of what a walk reads of a module (the de
 another module can read, with no position, and their contracts, its provenance, its schema plan as a
 walk reads it) and over the walk digest of each of its edges (`ownership-kernel.md` §7.1 rule 1 holds the list, the argument and the guard that holds a
 walk to the list; `own/Surface.zig`, `Key.finishWalked`). So a comment, or a body edit that changes
-no contract, checks no importer of a run that checks ownership either, and the cache tests below
-hold for it as for a plain build. The dependency digest and the interface hash do not change, and
+no contract, checks no importer of a run that checks ownership either. One edit costs more than in
+a plain build: a value added or removed, even a private one, checks each importer again, because it
+moves the module's contracts (there is one for each value). The dependency digest and the interface hash do not change, and
 `--dependency-digests` prints the same lines.
 
 **An import contributes `(interface hash, dependency digest)`, and that pair replaces its key.** The
