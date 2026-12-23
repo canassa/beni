@@ -600,7 +600,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     const session = ctx.session;
     const gpa = d.gpa;
     const mi_u = m.int();
-    // A module with no kept types is not walked (v2's hook has the same
+    // A module with no kept types is not walked (v2's hook had the same
     // test). It has no line, so the lowering channel has no accepted write
     // of it: a build edits none of its lists in place. It publishes no
     // contract, and an importer reads a callee with no contract as unknown
@@ -738,7 +738,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     }
     // Whether every record update of the module is one v3 accepted, so the
     // lowering writes each in place (`Lower.recordWrittenV3`): what v1's
-    // clean table says of a module (`ownership-checker.md` §31.10), from
+    // clean table said of a module (`ownership-checker.md` §31.10), from
     // v3's own lines. A refused or limited module, core and the platforms
     // publish no write, so none of theirs is (`Lower.Input.records_clean_v3`).
     if (mi_u < d.records_in_place.len) d.records_in_place[mi_u] = everyUpdateAccepted(bir, table);

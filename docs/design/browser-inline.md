@@ -907,7 +907,7 @@ beni over `Js` in `Inline.beni`:
     (`Function.view_lets`), placed before every other entry, whose read sets are the union of
     every entry's that enters the `view`: it evaluates the `view`'s `let`s in the order they are
     written and writes each such `let` into a slot of the mount (`programViewLetSlots`,
-    `programViewLetsEnter`, interface 1.45), and every other entry binds that `let` to its slot
+    `programViewLetsEnter`, interface 1.49, master's 1.45), and every other entry binds that `let` to its slot
     and evaluates none of it (its pure `let`s are still evaluated where they are read, as before).
     A `let` an arm's markup root takes (`markupMovedLet`) is not one of them: it is evaluated with
     that arm's values, in the region's entry alone.
@@ -1192,7 +1192,7 @@ beni over `Js` in `Inline.beni`:
     `<></>` one of an empty comment, as a row of an empty arm is (§9); and `Html.map html f` one
     whose instance shows `html`'s, its messages handed to the dispatcher through the `f` its last
     `s` kept. The two primitives bind to the runtime's `valueText` and `valueMap`
-    (`Lowering.primitives`, interface 1.43), since `text` is the runtime's text binding.
+    (`Lowering.primitives`, interface 1.47, master's 1.43), since `text` is the runtime's text binding.
   - **A value hole.** An `html` hole that no walk enters in place — a call of a function that
     returns markup it computes, of a view helper that calls itself, has `let`s no hole reads or is
     under `Html.map`, of another module's function that is not written as pieces, or a branch with
@@ -1220,7 +1220,7 @@ beni over `Js` in `Inline.beni`:
   - **A `view` that computes its markup.** A `view` whose body is a call, or a branch with an arm
     that is markup computed at run time (`Program.view_branch`), is one value hole at the mount
     node, in the read set of the whole `view` (`programHole` of no node), whose value is `view
-    model` evaluated as code (`programField(.view)`, interface 1.43). A document's (§10.2) is
+    model` evaluated as code (`programField(.view)`, interface 1.47, master's 1.43). A document's (§10.2) is
     evaluated once per pass: its `body` shown and its `title` written from the one value
     (`programRecordField`), so a `let` of the helper that makes both runs once.
   - **Events and controls.** A block's events go through the dispatcher with the message `s` last
@@ -1245,7 +1245,7 @@ beni over `Js` in `Inline.beni`:
     keyed `For` where rows move.
   - **What stays refused.** Markup that the `view` reads from its model — a hole of the `view`'s
     own markup whose value is the model parameter or a path through it, `{model.header}`, or a
-    `view` whose body is one (`programModelValue`, `programViewModel`, interface 1.43) — is §8.7's
+    `view` whose body is one (`programModelValue`, `programViewModel`, interface 1.47, master's 1.43) — is §8.7's
     language rule, class 3 (the owner's decision for #966): keep in the model the data the markup
     shows, and write the markup in `view`. Markup that reaches the model through `update` and is
     read through a call (`Maybe.withDefault none model.picture`) is not told apart from any other
@@ -1263,7 +1263,7 @@ beni over `Js` in `Inline.beni`:
     `view`'s own markup whose value is the model or a path through it (`{model.header}`), and a
     `view` whose body is one, are value holes like any other: written when the key's writes name
     the path they read, never on an identity check (rule 8). `programModelValue` and
-    `programViewModel` (interface 1.43) are still given and no longer read. §8.7's row and the
+    `programViewModel` (interface 1.47, master's 1.43) are still given and no longer read. §8.7's row and the
     plan's "markup in the model stays class 3" go with it. `build/bad/inline/MarkupInModel/`
     builds and is withdrawn into the page `browser/inline/MarkupInModel`;
     `browser/tea/TemplateMixedValue` and `TemplateRootValue` move with their transcripts but for
@@ -1391,7 +1391,7 @@ beni over `Js` in `Inline.beni`:
     `ownership-checker.md` §31.6 binds to a temporary at the start of the enclosing row's
     function, since records are written in place; the block's `s` is hoisted out of that
     function and cannot see it. The lowering asks the compiler whether the code it emitted for
-    the rows read such a temporary (`Context.openFence`, `closeFence`, interface 1.44), and
+    the rows read such a temporary (`Context.openFence`, `closeFence`, interface 1.48, master's 1.44), and
     refuses the `For` when it did (`build/bad/inline/BlockRowsOuterRead/`,
     `BlockRowsNamedFunction/`). A temporary the rows name before the item that binds it is
     lowered (#2658) counts as such a read, wherever it is placed: the check may refuse a row
@@ -3325,7 +3325,7 @@ refusal reordered.*
   `*` key that is no declared `replace` is: *"Key `Change` writes the whole model, a record of
   several fields, with `Mutate.attributes model`, the result of a `foreign` function, which no
   analysis of the compiler sees into … Write the fields the arm changes, as a record update of the
-  model"* (`StarForeign/`; `Program.Key.Lost.kind` `foreign`, interface 1.45). A model of one value
+  model"* (`StarForeign/`; `Program.Key.Lost.kind` `foreign`, interface 1.49, master's 1.45). A model of one value
   written by a `foreign` stays accepted, as any whole write of one is, and a `foreign` result
   written to one field is a write of that field. `browser/dom/InPlaceAttributes`, whose test
   platform's `foreign` edits both lists of the model in place and returns it, is retired with this

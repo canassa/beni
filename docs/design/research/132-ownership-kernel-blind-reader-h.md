@@ -2,7 +2,7 @@
 
 *Research report, 2026-11-14. A blind soundness test of the prototype ownership checker v3
 (`src/own3/`, `--ownership=v3`) at commit `f632c907b5` (branch `ownership-v2-design-review`, pull
-request #2451). The reader did not read research reports 110 to 131, the earlier blind generators,
+request #2451). The reader did not read research reports 110 to 131 and 167 to 170, the earlier blind generators,
 their fault folders, the v3 black-box tests, the corpus fixtures with a `.sanitize-lists-v3` file,
 or the diary from 2026-11-12 on. Nothing under `src/` was changed. This report is not normative.*
 

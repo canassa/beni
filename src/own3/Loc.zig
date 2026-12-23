@@ -1245,7 +1245,7 @@ pub const Table = struct {
             // names the container again (`Tree2 T`, where `T` holds a
             // `List (Tree2 T)`) puts places of the caller's cycle under a
             // wide entry of the signature. Then one label path names two sets
-            // of cells, and no entry covers it (research report 125 §6).
+            // of cells, and no entry covers it (research report 167 §6).
             const deep = t.deepEntry(e.loc);
             const wider = deep != none and t.cycleWider(sig, deep);
             // Every match the walk can take — the location itself, a wide

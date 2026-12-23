@@ -599,6 +599,21 @@ take O(n); iteration, copying and rebuilding an index take O(n). Sorting takes
 O(n log n), plus the callback's work. These are representation costs, not
 measurements or claims about a browser benchmark.
 
+*Amended 2026-12-22 — why `Dict` is `foreign` JavaScript.* `plans/core-in-beni.md` moves core's
+JavaScript into beni over `Js`, and `core/Dict` goes the other way: until 2026-11-19 it was a beni
+tree with nothing `foreign`, and now its storage and primitives are `core/Dict.js`. That is #294,
+"replace `core/Dict.beni`'s left-leaning red-black tree with a `foreign` type backed by a JavaScript
+`Map`", whose representation the owner decided on 2026-10-17 (entries in insertion order and a `Map`
+index), on the precedent of `core/List` (a `foreign type` with its primitives in `core/List.js`). It stays there
+for the ownership checker. v3 reads what each write does from the words on its primitive's `foreign`
+signature (`written`, `returned`, `stored`, `copyof`, `elementof`, `taken`, `hollow`, `position`), which are its trusted rows
+(`ownership-v3-kernel.md` §6 rule 10 and §12), and `keyed foreign type` is what makes the place graph
+read the values as a list's elements and a key as a position (§12 item 1). A `Dict` written in beni
+over `Js` would hold its storage in a `Js` value, and v3 does not follow what a `Js` value holds
+(#2569, #969), so every write would be `unknown` and refused, and none could be made in place. The
+commit that made the change (`ca2ca38cf5`, research report 160) did not record this reason. Whether a
+`Dict` over `Js` can carry the same rows with no loss of size, speed or verdicts is #3068.
+
 Every accepted writer mutates this storage on every platform. Ownership is
 required even when the dynamic operation does nothing. There is one writer,
 with no persistent alternative or silent copy. `copy` allocates a new header,
@@ -642,8 +657,10 @@ prefix range used by `cancelAll`. W47's type identities and comparison evidence
 remain unchanged. Dict and Set themselves no longer have `compare` and are
 refused as keys with the reason named in the diagnostic.
 
-*Amended 2026-11-19 (research report 160):* built on the ownership checker v3's
-branch with the pair index below. Until v3 is the checker a build enforces, every
+*Amended 2026-11-19 (research report 160):* built
+with the pair index below (*amended 2026-12-22:* v3 is now beni's ownership
+checker; the copies below stay until #2569). Until an accepted write is made in
+place in a user's build, every
 public writer of `core/Dict.js` copies (new header, entries, pairs and `Map`) and
 leaves its argument as it was; only a write v3 accepts is made in place, and only
 under its oracle (`--lists-in-place`, `ownership-v3-kernel.md` §12). The one
@@ -3839,7 +3856,7 @@ The cases, decided:
 | a self-call inside a nested lambda | no | a different function |
 | a self-call through an alias, or `f` passed as a value | no | the callee must be the name itself, in callee position |
 | the function's name shadowed | can't happen | shadowing is an error (`language.md` Â§7); `tests/corpus/parse/bad/ShadowingParam.beni` pins exactly a parameter named like a top-level value. The backend needs no scope test |
-| a function with both tail and non-tail self-calls | yes | only the tail ones become jumps. `core/Dict.beni:128`'s `sizeHelp (sizeHelp (n + 1) right) left` is this shape in core today |
+| a function with both tail and non-tail self-calls | yes | only the tail ones become jumps. `core/Dict.beni:128`'s `sizeHelp (sizeHelp (n + 1) right) left` was this shape in core until 2026-11-19, when the tree it walked was replaced (§4, *Ordered dictionaries*) |
 | a function with no tail self-call | no | its emitted shape is unchanged, byte for byte |
 
 ### The emitted shape
@@ -14170,10 +14187,10 @@ no type state. Search-only inspection of the other passes is not proof of absenc
 Two results under `--release` follow from JavaScript and not from an optimiser: `compare` answers
 `EQ` for `NaN` in every unchecked path, because `orderOf` (`src/js/Lower.zig:9555`) reads "not less
 and not greater" as equal; and a tail-call loop on a `NaN` counter does not end, where its recursive
-form would overflow the stack. `language.md` §13.7 states both. *The note in §4, *Ordered
-dictionaries*, that SameValueZero agrees with key identity describes a `Map` that is specified, not
-built: `core/Dict.beni` is a red-black tree and an `Int` key that is `NaN` compares `EQ` to every
-key.*
+form would overflow the stack. `language.md` §13.7 states both. *Amended 2026-12-22: the `Map` of §4, "Ordered
+dictionaries", is built (`core/Dict.js`, research report 160), so an `Int` key that is `NaN` is one
+key of its own, as SameValueZero says. This note said that `core/Dict.beni` was a red-black tree in
+which such a key compared `EQ` to every key; that was true until 2026-11-19.*
 
 ### 16.6 `--release-safe` and the optimiser
 

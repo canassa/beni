@@ -1195,20 +1195,17 @@ and `browser-direct`'s manifest drops it. What a platform does owe instead:
 - **the direct row's obligations** that its runtime keeps: P1–P4 and P7, in
   `ownership-checker.md` §30.3 and `backend.md` §15.5's amendment of 2026-10-15.
 
-**Which ownership checker judges the chain's programs is `"ownership"`** (*added 2026-11-27, on the
-ownership checker v3's branch only, #2657*; [`ownership-v3-kernel.md`](ownership-v3-kernel.md)).
-`"ownership": "v3"` says that `check` and `build` of a program built for the chain judge its
-ownership with the checker v3 (`src/own3/`), as the hidden `--ownership=v3` does, and enforce
-what it refuses; a `--ownership=` flag still names the checker, and `dump` prints the one its flags
-name. Such a build writes in place each record update v3 accepted, with v3's reads read first
-(`Lower.Input.records_v3_plain`), as v1's build writes a clean module's (`ownership-checker.md`
-§31.10), and reads the per-module facts that v1's clean table gives (kernel §11, last paragraph); its
-refusals name neither the prototype nor the flag; its lists are written as every build without an oracle writes them. Under
-`--ownership=v3` on the command line, with no oracle flag, nothing is written in place: that build
-is the oracle's copying leg (`bench/ownership-sweeps/run.mjs`). v3 reads no cache and no block of
-the checked core, so these builds check core from source (*a cost, #2657*). No other value is accepted, and a chain that does not say it is judged by v1. Inherited
-first-found down the chain like every field (§9.1). `browser-inline` declares it
-(`Chain.ownershipV3`, `Session.Options.ownership_chosen`).
+**Which ownership checker judged the chain's programs was `"ownership"`** (*added 2026-11-27, #2657;
+removed 2026-12-22*; [`ownership-v3-kernel.md`](ownership-v3-kernel.md)). `"ownership": "v3"` said that
+a chain's programs were judged by the checker v3 rather than v1, and a hidden `--ownership=` flag
+named the checker. Both went with v1 and v2 (research report 166 §2.9): there is one ownership
+checker, `src/own3/`, and `"lists"` alone decides what it does to a build. On a chain whose first
+`"lists"` is `"in-place"` (`browser-inline`), `check` and `build` enforce what it refuses, and the
+build writes in place each record update it accepted, with the reads that come after the write read
+first (kernel §11); its lists, dictionaries and cells are written as every build without an oracle
+writes them (#2569). The hidden, test-only `--ownership-everywhere` makes every chain enforce as an
+in-place one does, and `--sanitize-lists`, `--sanitize-records`, `--lists-in-place` and
+`--records-in-place` are the oracle's legs (`bench/ownership-sweeps/run.mjs`).
 
 **The entry file's named exports are part of that shape, and it is `"exports"`** (*added
 2026-10-20*, §9.12 (c)). A platform whose host finds code by the entry module's export names — a
@@ -2899,6 +2896,18 @@ that says only that each is written against an interface that has `numberText`: 
 between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
 what those versions add.
 
+*The numbers 1.42 to 1.49, amended 2026-12-22.* Master and the branch of the ownership checker v3
+both added minor versions from 1.42 on, and the merges of December renumbered master's. So the
+branch's 1.42 to 1.45 keep their numbers (1.44, `Lowering.evaluates_hole_once`, is §9.4.8, *A hole
+evaluated once*), and master's 1.42 to 1.45 are now **1.46** (`numberText`, above), **1.47** (run-time
+markup values, `Lowering.markup_values` and `Lowering.primitives`), **1.48** (`Context.openFence` and
+`closeFence`) and **1.49** (`Context.programViewLetSlots` and `programViewLetsEnter`), which
+`browser-inline.md` §8.2's amendments of 2026-12-10 and 2026-12-11 specify. A text written before the
+merge that names master's 1.43 to 1.45 means 1.47 to 1.49 (`src/markup/Interface.zig`'s history). A
+lowering outside the tree that targeted master's 1.43 to 1.45 must target 1.47 to 1.49:
+`tests/platforms/reference` targeted master's 1.43 and was moved to 1.47 in the merge, and
+`tests/platforms/toy` targets 1.0.
+
 **Version 1.50** (*added 2026-12-12*, additive, gated on nothing; #2975): `Tree.letReaders(v)`, for a
 value that is a root's `let` (`Root.lets`), the root's values (`Root.values`) that read it, directly
 or through a later `let` of the root, in ascending order; null where the tree does not say, which a
@@ -3009,7 +3018,8 @@ reports `trusted_types_sink` for `dom`'s three (a `<script>` in any case), for a
 name begins with `on`, an event handler's content attribute, and for an attribute a vocabulary
 writes through `innerHTML`, `outerHTML` or `srcdoc`.
 
-#### 9.4.8 A hole's value is read while the markup renders, and never kept
+#### 9.4.8 A hole's value is read while the markup renders, and kept only where the lowering says so
+*Heading amended 2026-12-22: it ended "and never kept", which the paragraph "What a lowering keeps" below makes false; the number is unchanged.*
 
 *Added 2026-11-13, the owner's decision.* **The checker counts a `view`'s markup as holding none of
 the lists in its holes once the runtime has it. In return, every platform's runtime reads a hole's
@@ -3157,8 +3167,8 @@ about the runtime, so the checker uses it only where the program gives markup to
 - A markup primitive of the vocabulary (`Html.map`) answers markup that holds its arguments. The
   markup it gets is not escaped. Its other arguments (`map`'s function) escape.
 
-**The tests.** A fixture with a `.sanitize-lists-v3` file is built again under `--ownership=v3
---ownership-everywhere --sanitize-lists`, and must print or show its `.expected`
+**The tests.** A fixture with a `.sanitize-lists-v3` file is built again under
+`--ownership-everywhere --sanitize-lists`, and must print or show its `.expected`
 (`tests/corpus/README.md`). Its model's lists are in holes, and `update` pushes onto them in place.
 Under the sanitiser each accepted write poisons the old list. So a runtime that kept a list from an
 earlier render and reads it traps. One fixture for each platform that renders markup:

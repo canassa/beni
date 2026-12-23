@@ -1,4 +1,4 @@
--- Fault 1 of research report 126: a compile that does not end. Each level
+-- Fault 1 of research report 168: a compile that does not end. Each level
 -- makes three closures, and each captures the three of the level below.
 -- The checker follows every path through what a closure captured
 -- (`flow`, `flowCaptures`), with no memo, so the work triples with each
