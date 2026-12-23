@@ -1667,7 +1667,9 @@ test "ownership enforced: a module past a limit that writes nothing checks, and 
         , .{ module, module });
         defer testing.allocator.free(reader_src);
         try w.write("Reader.beni", reader_src);
-        const writer = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Writer.beni" }, .{});
+        const lib_path = try std.fmt.allocPrint(testing.allocator, "{s}.beni", .{module});
+        defer testing.allocator.free(lib_path);
+        const writer = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Writer.beni", lib_path }, .{});
         try testing.expectEqual(write_exit, writer.exit_code);
         if (write_exit == 1) {
             // The push, refused at line 5, and nothing else.
@@ -1677,7 +1679,7 @@ test "ownership enforced: a module past a limit that writes nothing checks, and 
                 try testing.expectEqual(@as(u32, 5), d.span.start.line);
             }
         }
-        const reader = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Reader.beni" }, .{});
+        const reader = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Reader.beni", lib_path }, .{});
         try testing.expectEqual(@as(u8, 0), reader.exit_code);
         try testing.expectEqual(@as(usize, 0), reader.diagnostics.len);
     }
@@ -5114,8 +5116,10 @@ test "ownership: the siblings of the fourth blind test are refused" {
 // cost time that doubled with each write; each entry of a version's run is
 // now visited once (`Frame.markAtom`, `groundOf`, `atomSrcs`). A type whose
 // halves repeat at each level has a location for each of its 2³² paths; past
-// `Loc.max_layout_entries` the module is refused with a loud limit (kernel §8).
-// `EvidenceDagBuildDepth32` is that type, with `==` on it.
+// `Loc.max_layout_entries` the module judges no write, with a loud limit
+// line (kernel §8). `EvidenceDagBuildDepth32` is that type, with `==` on
+// it, in a module that writes nothing: the limit is no error there (kernel
+// §8, amended 2026-12-23), and the check accepts it.
 test "ownership: a chain of writes and a type of repeated halves finish" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -5127,8 +5131,8 @@ test "ownership: a chain of writes and a type of repeated halves finish" {
     try testing.expectEqual(@as(u8, 0), dag.exit_code);
     try testing.expect(std.mem.indexOf(u8, dag.stdout, "a type has more than 4096 locations") != null);
     const corpus = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "tests/corpus/run/EvidenceDagBuildDepth32.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
-    try testing.expectEqual(@as(u8, 1), corpus.exit_code);
-    try testing.expect(std.mem.indexOf(u8, corpus.stderr, "a type has more than 4096 locations") != null);
+    try testing.expectEqual(@as(u8, 0), corpus.exit_code);
+    try testing.expectEqualStrings("", corpus.stderr);
 }
 
 // The siblings of report 118's entry faults that the sibling audit of research
@@ -6721,7 +6725,9 @@ test "ownership: runtime calls into the program, and one step budget per declara
         .{ .dir = r, .name = "via-copy.dead", .accepted = true },
         .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "List.push xs is refused: escaped" },
         .{ .dir = r, .name = "constant-method.dead", .accepted = true },
-        .{ .dir = r, .name = "locals-after-limit.dead", .accepted = false, .why = limit, .perf = true },
+        // It writes nothing: its limit is no error (kernel §8, amended
+        // 2026-12-23), and the claim is the time.
+        .{ .dir = r, .name = "locals-after-limit.dead", .accepted = true, .perf = true },
     };
     // Every case is run, so a run before the fix names each one it gets wrong.
     var bad = false;
@@ -7006,8 +7012,18 @@ test "ownership: a module past the layout limit walks no other declaration" {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
-    if (!(r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "a type has more than 4096 locations") != null)) {
-        std.debug.print("wanted the layout limit; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr });
+    // The module writes nothing: the limit is no error (kernel §8, amended
+    // 2026-12-23), and the dump names it.
+    if (r.exit_code != 0) {
+        std.debug.print("wanted the module accepted; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+    const d = w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+        std.debug.print("the dump did not end in 10 s ({s})\n", .{@errorName(err)});
+        return err;
+    };
+    if (std.mem.indexOf(u8, d.stdout, "a type has more than 4096 locations") == null or std.mem.indexOf(u8, d.stdout, "so the limit is no error") == null) {
+        std.debug.print("wanted the layout limit, no error; dump:\n{s}\n", .{d.stdout[0..@min(d.stdout.len, 3000)]});
         return error.TestUnexpectedVerdict;
     }
 }
@@ -7968,6 +7984,8 @@ test "ownership: a declaration spends what its own instructions earn" {
 // the contracts of the declarations walked before the one that passed it,
 // so whether an importer's write was accepted depended on the order of the
 // module's declarations. The module publishes no contract now (kernel §8).
+// `A` writes nothing, so its limit is no error (kernel §8, amended
+// 2026-12-23): what stops the check is the importer's push.
 // The heavy declaration is a literal list nested 200 deep, whose location
 // table passes the module's budget (research report 138).
 test "ownership: a module past its budget publishes no contract, in any order" {
@@ -7997,8 +8015,8 @@ test "ownership: a module past its budget publishes no contract, in any order" {
         };
         const limit = std.mem.indexOf(u8, r.stderr, "limit heavy: the walks of the module took more than") != null;
         const refused = std.mem.indexOf(u8, r.stderr, "List.push l is refused") != null;
-        if (!(r.exit_code == 1 and limit and refused)) {
-            std.debug.print("len {s}: wanted A's limit and the push refused; exit {d}:\n{s}\n", .{ if (len_first) "first" else "last", r.exit_code, r.stderr[0..@min(r.stderr.len, 2000)] });
+        if (!(r.exit_code == 1 and !limit and refused)) {
+            std.debug.print("len {s}: wanted the push refused and no limit of A, which writes nothing; exit {d}:\n{s}\n", .{ if (len_first) "first" else "last", r.exit_code, r.stderr[0..@min(r.stderr.len, 2000)] });
             bad = true;
         }
         // The dump prints the contracts the module publishes: none of a walk.

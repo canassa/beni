@@ -779,7 +779,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         for (r.false_words) |x| try others.append(arena, x.text);
         // A limit of a module that writes nothing is no error (below): its
         // line says so.
-        for (r.limits) |l| try others.append(arena, if (if (records) r.writes_nothing else r.writes_no_list) try std.fmt.allocPrint(arena, "{s}; the module can make no write demand, so the limit is no error", .{l.text}) else l.text);
+        for (r.limits) |l| try others.append(arena, if (if (records) r.writes_nothing else r.writes_no_list) try std.fmt.allocPrint(arena, "{s}; the module can make no write demand that this build enforces, so the limit is no error", .{l.text}) else l.text);
         ctx.state.reports[mi_u] = try Report.Kept.of(gpa, .{ .module = mi_u, .lines = report_lines.items, .others = others.items, .limits = @intCast(r.limits.len) });
     }
     if (!session.enforce_ownership) return;
