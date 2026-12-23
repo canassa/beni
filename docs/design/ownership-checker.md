@@ -4214,6 +4214,16 @@ platform with the same code.
 
 ### 24.6 The trusted surface
 
+*Amended 2026-12-23, when v1 was deleted (#3105, part of #2585). This section is history in part.* The
+catalogue tests that the first paragraph and the first amendment describe were deleted with v1: they read
+`trusted-surface.txt` against the `(words)` lines of v1's dump, and flipped each row's words with
+`--ownership-flips`, and the dump of the checker that remains prints no `(words)` line and has no such flag.
+Nothing checks now that every worded declaration is listed, or that a wrong word changes a verdict: that
+check is owed, #3094. The pin of the bodies (the second amendment) still runs, and reads
+`trusted-surface.txt` for the declarations to pin. One check was ported to the checker that remains: every
+`pub` core function that writes a parameter has a write-set row (`check_test.zig`), with `Set`'s five writers
+its known gap (#3104).
+
 §20.9 gains every declaration with words: each is privileged code whose wrong word is a correctness bug, as an
 asserted row is (thesis §6.5). Each word is justified by reading the sibling's export, or the `Js` operations
 the body is compiled to (§24.8), and **each annotated declaration is pinned by a test program** whose verdict
