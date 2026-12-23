@@ -103,8 +103,11 @@ pub fn main(init: std.process.Init) u8 {
     var made: []u8 = &.{};
     defer gpa.free(made);
 
-    // Core alone, then each platform's chain over the rows made so far.
-    for (0..table.len + 1) |run| {
+    // Core alone, then each platform's chain over the rows made so far:
+    // first as the checker v1 judges them, then as the checker v3 does
+    // (`ownership-v3-kernel.md` §7.1, *The checked core*), as `check` and
+    // `build` run it.
+    for ([_]Checker{ .v1, .v3 }) |checker| for (0..table.len + 1) |run| {
         var chain_failure: ?platform.Failure = null;
         const chain: ?platform.Chain = if (run == 0) null else platform.resolveChainIn(arena, io, table[run - 1].name, table, &chain_failure) catch |err| switch (err) {
             error.OutOfMemory => return fail(stderr, "out of memory", .{}),
@@ -114,18 +117,30 @@ pub fn main(init: std.process.Init) u8 {
             },
         };
         const what = if (run == 0) "the core" else table[run - 1].name;
-        const blob = check(gpa, io, stderr, core_dir, build_id, &writer, made, if (chain) |*c| c else null, what) catch |err| switch (err) {
+        const blob = check(gpa, io, stderr, core_dir, build_id, &writer, made, if (chain) |*c| c else null, what, checker) catch |err| switch (err) {
             error.OutOfMemory => return fail(stderr, "out of memory", .{}),
             error.Reported => return 1,
         };
         gpa.free(made);
         made = blob;
-    }
+    };
 
     std.Io.Dir.cwd().writeFile(io, .{ .sub_path = args[3], .data = made }) catch |err|
         return fail(stderr, "cannot write '{s}': {t}", .{ args[3], err });
     return 0;
 }
+
+/// Which checker judges a run's modules.
+const Checker = enum {
+    /// The ownership checker v1, as `beni check` runs it.
+    v1,
+    /// The checker v3, as `beni check` and `beni build` run it: enforcing
+    /// where the chain says `"lists": "in-place"` (`Session.enforce_ownership`),
+    /// which is a term of v3's key. A `dump` never enforces, and
+    /// `--ownership-everywhere` enforces on every chain: a run that gives the
+    /// term the other value reads no row of v3 and walks core again.
+    v3,
+};
 
 /// One run: check `core_dir` and, with `chain`, every module of it, adding
 /// the rows `made` does not already hold to `writer`. Returns the blob of
@@ -141,7 +156,9 @@ fn check(
     made: []const u8,
     chain: ?*const platform.Chain,
     what: []const u8,
+    checker: Checker,
 ) error{ OutOfMemory, Reported }![]u8 {
+    const v3 = checker != .v1;
     const cpus: u32 = @intCast(@min(std.Thread.getCpuCount() catch 1, 64));
     // `beni check`'s options, every one that is a term of a key
     // (`cache/Key.zig`'s option string), and `--platform`'s: a pack made with
@@ -160,7 +177,10 @@ fn check(
         // Every build installs these records: they carry the crossing bits.
         .crossing_always = true,
         // The ownership checker v2 reads the solved types after the run.
-        .keep_type_stores = true,
+        .keep_type_stores = !v3,
+        .ownership_v3 = v3,
+        // `check`'s and `build`'s option (`Session.Options.ownership`).
+        .ownership = v3,
     });
     defer session.deinit();
 
@@ -181,8 +201,15 @@ fn check(
         return error.Reported;
     }
     try addEdges(gpa, &session, writer, made);
-    try addOwn2(gpa, stderr, &session, writer, made, what);
-    try addEmit(gpa, stderr, &session, writer, made, chain, what);
+    // A v3 run's keys are its own (`ownership-v3-kernel.md` §7.1, item 2):
+    // it adds the entries, which hold v3's blocks, and the edge lists,
+    // which are the same bytes as a v1 run's under another key. No v2 block
+    // is read under them, and no emitted text is: the text that a build
+    // under v3 lowers reads v3's channel.
+    if (!v3) {
+        try addOwn2(gpa, stderr, &session, writer, made, what);
+        try addEmit(gpa, stderr, &session, writer, made, chain, what);
+    }
 
     // Every core and platform file and module of the run, or no pack.
     const blob = try writer.write(gpa);
@@ -223,7 +250,7 @@ fn check(
         // §9, *The maker*; `fast-compiler.md` §8): no embedded module is
         // refused today, and the day one is, its emit rows are simply
         // absent, exactly as its edge lists' rule would have them.
-        if (refuses(&session, calls, m, session.artifacts.bir(session.graph.moduleFile(m)))) continue;
+        if (v3 or refuses(&session, calls, m, session.artifacts.bir(session.graph.moduleFile(m)))) continue;
         for (EmitPack.every_options) |options| {
             if (pack.find(.emit, EmitPack.key(session.keys.of(m), options)) == null) {
                 _ = fail(stderr, "checking {s}, the module '{s}' left no emitted text", .{ what, session.store.path(session.graph.moduleFile(m)) });

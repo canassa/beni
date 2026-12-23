@@ -273,7 +273,10 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     // `--stage=ownership --ownership=v2`: the check's run of the checker v2
     // keeps what the dump prints, so v2 runs once (#1193).
     if (dump.stage == .ownership and dump.common.ownership == .v2) options.ownership_v2_dump = .{ .summaries = !dump.ownership_totals, .below = dump.ownership_below, .short_candidates = dump.ownership_short_candidates };
-    if (dump.stage == .ownership and dump.common.ownership == .v3) options.ownership_v3_dump = .{ .summaries = !dump.ownership_totals };
+    // Its modules are walked, as the report needs: the path as the targets
+    // name it (`dumpOwnershipV2`).
+    var target_buffer: [SourceStore.max_path_bytes]u8 = undefined;
+    if (dump.stage == .ownership and dump.common.ownership == .v3) options.ownership_v3_dump = .{ .summaries = !dump.ownership_totals, .target = storePath(&target_buffer, dump.file) };
     // A summary is read off solved types, which only a module this run
     // checks keeps (§16.9). A module the report prints is checked here;
     // every other one installed from the checked core keeps its ownership
@@ -281,8 +284,10 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     // facts of the module that declares it, so `--ownership-flips` checks
     // core from source.
     options.no_pack = dump.stage == .ownership and dump.ownership_flips != null;
-    // The step 0 prototype has no block in the checked core: it checks core from source.
-    if (dump.common.ownership == .v3) options.no_pack = true;
+    // Under `--ownership=v3` the checked core gives each embedded module's
+    // block, as it does to `check` (`ownership-v3-kernel.md` §7.1, *The
+    // checked core*): the report is of the modules the path names, which
+    // the pack never holds, and these are walked.
     // The chain is read before any source, as `check` and `build` read it
     // (platform.zig): a `--platform` that names nothing is the same exit 2
     // and the same line.
