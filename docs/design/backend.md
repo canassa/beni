@@ -1256,7 +1256,11 @@ copies, so no in-place writer meets a value the checker did not judge. Every oth
 no platform, enforces as the slices say; `--records-in-place` still enforces on such a chain, as a test's
 leg. The exemption is the package's lowering and not a manifest key, so no other platform can take it,
 and it is no fallback (*There is no fallback anywhere*, above). This paragraph, the predicate that reads
-it (`platform.Chain.copiesLists`) and every copy it keeps go with #966.
+it (`platform.Chain.copiesLists`) and every copy it keeps go with #966. Until then the checked core
+pack keeps its `none` pass, which such a chain reads, so *What goes*'s "the `none` pass goes" waits for #966 too; its `walk` pass also holds the emitted text of a
+chain that enforces list demands and no record demand (`node`), whose emit rows match the walk's keys.
+And the refusal of `--sanitize-lists` and `--lists-in-place` stays for such a chain without
+`--records-in-place`, where nothing enforces and the flags would judge nothing.
 
 **No writer call is unjudged.** Once the public writers write in place, a call of one that the checker
 did not judge would write in place unchecked. So:
