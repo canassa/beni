@@ -5613,8 +5613,8 @@ pub const Lowerer = struct {
 
     /// The links of this module's constructions and `++` chains
     /// (`InPlaceWriter.links`), made at the first write that asks.
-    fn chainLinks(l: *Lowerer) InPlaceWriter.Links {
-        if (l.chain_links == null) l.chain_links = InPlaceWriter.links(l.scratch, l.bir, l.in.dispatch) catch InPlaceWriter.Links{};
+    fn chainLinks(l: *Lowerer) !InPlaceWriter.Links {
+        if (l.chain_links == null) l.chain_links = try InPlaceWriter.links(l.scratch, l.bir, l.in.dispatch);
         return l.chain_links.?;
     }
 
@@ -5627,8 +5627,8 @@ pub const Lowerer = struct {
     /// refused, and a refused one stops the build, so a write it does not
     /// list is one no line judged. A later link of a construction or a `++`
     /// chain is no write of the program's, and copies.
-    fn inPlaceAuthorised(l: *Lowerer, inst: Inst.Index, w: InPlaceWriter.Writer) bool {
-        switch (InPlaceWriter.verdict(l.in.list_writes, l.chainLinks(), inst)) {
+    fn inPlaceAuthorised(l: *Lowerer, inst: Inst.Index, w: InPlaceWriter.Writer) !bool {
+        switch (InPlaceWriter.verdict(l.in.list_writes, try l.chainLinks(), inst)) {
             .authorised => return true,
             .rest => return false,
             .unauthorised => {},
@@ -5663,7 +5663,7 @@ pub const Lowerer = struct {
     fn inPlaceWritten(l: *Lowerer, inst: Inst.Index, written: []const Node.Index, p: u32) ![]const Node.Index {
         if (written.len == 0) return written;
         const w = l.inPlaceSite(inst) orelse return written;
-        if (l.inPlaceAuthorised(inst, w)) return written;
+        if (try l.inPlaceAuthorised(inst, w)) return written;
         const copied = try l.scratch.dupe(Node.Index, written);
         copied[0] = try l.call(try l.inPlaceCopy(w, p), &.{written[0]}, p);
         return copied;
@@ -5677,7 +5677,7 @@ pub const Lowerer = struct {
     fn appendWritten(l: *Lowerer, inst: Inst.Index, values: []const Node.Index, p: u32) ![]const Node.Index {
         const list = l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) orelse return values;
         const w: InPlaceWriter.Writer = .{ .module = list, .name = "append", .arity = 2 };
-        if (l.inPlaceAuthorised(inst, w)) return values;
+        if (try l.inPlaceAuthorised(inst, w)) return values;
         const copied = try l.scratch.dupe(Node.Index, values);
         copied[0] = try l.call(try l.inPlaceCopy(w, p), &.{values[0]}, p);
         return copied;
@@ -5688,7 +5688,7 @@ pub const Lowerer = struct {
     /// own reference, since the alias's value copies at each of its calls
     /// (`inPlaceValue`) and the base is copied here already.
     fn inPlaceCallee(l: *Lowerer, inst: Inst.Index, callee_inst: Inst.Index, callee: Node.Index) !Node.Index {
-        if (l.inPlaceSite(inst) == null or InPlaceWriter.verdict(l.in.list_writes, l.chainLinks(), inst) == .authorised) return callee;
+        if (l.inPlaceSite(inst) == null or InPlaceWriter.verdict(l.in.list_writes, try l.chainLinks(), inst) == .authorised) return callee;
         const ref = l.aliasedWriterRef(callee_inst) orelse return callee;
         return l.referenceBare(ref);
     }
@@ -5698,7 +5698,7 @@ pub const Lowerer = struct {
     /// copies its base at the call (`inPlaceWritten`).
     fn inPlaceValue(l: *Lowerer, inst: Inst.Index, value: Node.Index) !Node.Index {
         const w = l.inPlaceSite(inst) orelse return value;
-        if (l.inPlaceAuthorised(inst, w)) return value;
+        if (try l.inPlaceAuthorised(inst, w)) return value;
         return l.inPlaceWrap(w, value, l.pos(inst));
     }
 
