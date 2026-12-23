@@ -89,7 +89,7 @@ const enforced = [_][]const u8{ "build", "--ownership-everywhere", "--lists-in-p
 // Running
 // ---------------------------------------------------------------------------
 
-const Counters = struct { hits: u64 = 0, misses: u64 = 0, checked: u64 = 0, frontend_hits: u64 = 0, modules: u64 = 0 };
+const Counters = struct { hits: u64 = 0, misses: u64 = 0, checked: u64 = 0, frontend_hits: u64 = 0, modules: u64 = 0, embedded: u64 = 0 };
 
 const Run = struct { result: world.Result, counters: Counters };
 
@@ -112,6 +112,7 @@ fn run(w: *World, arena: std.mem.Allocator, base: []const []const u8, extra: []c
             modules_checked: ?u64 = null,
             frontend_hits: ?u64 = null,
             modules: ?u64 = null,
+            embedded_modules: ?u64 = null,
         } = .{},
     };
     const parsed = try std.json.parseFromSlice(struct { traceEvents: []Event }, testing.allocator, try w.read(trace), .{ .ignore_unknown_fields = true });
@@ -124,6 +125,7 @@ fn run(w: *World, arena: std.mem.Allocator, base: []const []const u8, extra: []c
         if (e.args.modules_checked) |v| counters.checked = v;
         if (e.args.frontend_hits) |v| counters.frontend_hits = v;
         if (e.args.modules) |v| counters.modules = v;
+        if (e.args.embedded_modules) |v| counters.embedded = v;
     }
     return .{ .result = r, .counters = counters };
 }
@@ -184,9 +186,12 @@ test "a second build that enforces installs every module and writes the same Jav
     try testing.expect(!std.mem.eql(u8, try w.read("out-plain/Main.mjs"), try w.read("out-warm/Main.mjs")));
 
     // Cold: nothing to install, and every module of the graph is checked,
-    // core's too (the checked core has no block of v3). Warm: every module
-    // is installed and none is checked or walked.
+    // core's too: the checked core holds the rows of a run that enforces
+    // only on a chain that edits lists in place, and `--ownership-everywhere`
+    // enforces on `node` (`ownership-v3-kernel.md` §7.1, *The checked
+    // core*). Warm: every module is installed and none is checked or walked.
     try testing.expectEqual(@as(u64, 0), cold.counters.hits);
+    try testing.expectEqual(@as(u64, 0), cold.counters.embedded);
     try testing.expectEqual(cold.counters.modules, cold.counters.checked);
     try testing.expect(cold.counters.modules > 2);
     try testing.expectEqual(warm.counters.modules, warm.counters.hits);
@@ -280,9 +285,9 @@ test "one cache directory: a run that does not enforce, then one that does" {
     const loose = try run(&w, arena, &report_only, &.{ "--cache-dir=cache", "--out=out-loose" });
     try testing.expectEqual(@as(u8, 0), loose.result.exit_code);
     const loose_warm = try run(&w, arena, &report_only, &.{ "--cache-dir=cache", "--out=out-loose-warm" });
-    // A run that does not enforce walks no ownership and reads core from
-    // the checked core the binary carries: the program's two modules are
-    // the ones the cache holds.
+    // A run that does not enforce walks no ownership: the program's two
+    // modules come from the cache, and core from the checked core.
+    try testing.expectEqual(loose_warm.counters.modules, loose_warm.counters.hits + loose_warm.counters.embedded);
     try testing.expectEqual(@as(u64, 2), loose_warm.counters.hits);
     try expectSame(&w, arena, loose, "out-loose", loose_warm, "out-loose-warm");
 
@@ -864,7 +869,7 @@ test "a platform that chooses v3 in its manifest: a build with no ownership flag
         // Each module comes from the cache.
         const warm = try run(&w, arena, base, &.{ "--cache-dir=cache", "--out=out-warm" });
         try expectSame(&w, arena, oracle, "out-oracle", warm, "out-warm");
-        try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+        try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
         // `Main` is walked again, against the block of `Step`.
         try w.write("src/Main.beni", try inlineMain(arena, "-- walked again\n"));
         const oracle2 = try run(&w, arena, base, &.{ "--no-cache", "--out=out-oracle2" });
@@ -900,7 +905,7 @@ test "the page of a write inside a callee: a release build from the cache keeps 
         try expectSame(&w, arena, oracle, "out-oracle", cold, "out-cold");
         const warm = try run(&w, arena, base, &.{ "--cache-dir=cache", "--out=out-warm" });
         try expectSame(&w, arena, oracle, "out-oracle", warm, "out-warm");
-        try testing.expectEqual(warm.counters.modules, warm.counters.hits);
+        try testing.expectEqual(warm.counters.modules, warm.counters.hits + warm.counters.embedded);
         // `Notes` is walked again, and `Main` with it: each comes from a
         // walk, against the blocks of core and the platform.
         try w.write("src/Notes.beni", try std.mem.concat(arena, u8, &.{ notes, "\n-- walked again\n" }));
@@ -917,4 +922,46 @@ fn resealEntry(bytes: []u8) void {
     var digest: [16]u8 = undefined;
     std.hash.SipHash128(1, 3).create(&digest, bytes[56..], &@as([16]u8, @splat(0)));
     @memcpy(bytes[40..56], &digest);
+}
+
+test "the checked core under v3: a cold build installs core and the platform and writes what a build that walks them writes" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // The checked core holds each embedded module's entry, with the
+    // checker's block under the key an enforcing run computes (`ownership-v3-kernel.md` §7.1,
+    // *The checked core*). A core read with `--core-root` reads no row, of
+    // core or of the platform, so that build checks and walks each module:
+    // it is the oracle. Two runs, each with no cache directory: a program on
+    // `node`, whose build walks no ownership, and a page of `browser-inline`,
+    // whose build enforces.
+    const Case = struct { manifest: []const u8, base: []const []const u8 };
+    const cases = [_]Case{
+        .{ .manifest = manifest, .base = &.{"build"} },
+        .{ .manifest = inline_manifest, .base = &.{"build"} },
+    };
+    for (cases) |case| {
+        var w = try World.init(testing.allocator, testing.io);
+        defer w.deinit();
+        try w.copyTreeInto("core", "mycore", "_");
+        try w.write("beni.json", case.manifest);
+        if (case.manifest.ptr == inline_manifest.ptr) {
+            try w.write("src/Step.beni", inline_step);
+            try w.write("src/Main.beni", try inlineMain(arena, ""));
+        } else {
+            try w.write("src/Util.beni", util_fresh);
+            try w.write("src/Main.beni", main_source);
+        }
+        const walked = try run(&w, arena, case.base, &.{ "--no-cache", "--no-source-maps", "--core-root=mycore", "--out=out-walked" });
+        const packed_run = try run(&w, arena, case.base, &.{ "--no-cache", "--no-source-maps", "--out=out-packed" });
+        try testing.expectEqual(@as(u8, 0), walked.result.exit_code);
+        try expectSame(&w, arena, walked, "out-walked", packed_run, "out-packed");
+        // The oracle walked each module; the build with the checked core
+        // walked the two modules of the project and installed every other.
+        try testing.expectEqual(@as(u64, 0), walked.counters.embedded);
+        try testing.expectEqual(walked.counters.modules, walked.counters.checked);
+        try testing.expectEqual(walked.counters.modules, packed_run.counters.modules);
+        try testing.expectEqual(@as(u64, 2), packed_run.counters.checked);
+        try testing.expectEqual(packed_run.counters.modules - 2, packed_run.counters.embedded);
+    }
 }

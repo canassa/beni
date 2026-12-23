@@ -4,10 +4,10 @@
 //!
 //! A module's contracts go to its importers through `State.shared`, one slot
 //! for each module, written by the worker that checked it, or that read it
-//! from the module cache (`restore`), before any importer runs. Nothing is
-//! in the interface or the checked core: a run that checks ownership checks
-//! `core/` from its sources one time, and the module cache keeps each
-//! module's block after that (`Block.zig`, kernel §7.1).
+//! from the module cache or the checked core (`restore`), before any importer
+//! runs. Nothing is in the interface: the cache entry of a module holds its
+//! block (`Block.zig`), and the checked core holds the entry of each module
+//! that the binary carries (kernel §7.1).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -559,14 +559,16 @@ pub fn checkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Al
 }
 
 /// Module `m`'s block, from what its walk left (kernel §7.1), when the run
-/// has a cache to store it in. A safe build makes it in every run, reads it
+/// has a cache or a checked core to store it in. A safe build makes it in every run, reads it
 /// back and compares: a block that is not what the walk made is a defect of
 /// `Block.zig`, found here and not at an importer of a later build.
 fn keepBlock(ctx: *const Context, d: *Driver, m: Graph.Index, before: usize) Allocator.Error!void {
     const session = ctx.session;
     const gpa = d.gpa;
     const mi = m.int();
-    const stores = session.options.cache != null;
+    // A run that makes the checked core stores its blocks there
+    // (`Session.packEntries`, kernel §7.1, *The checked core*).
+    const stores = session.options.cache != null or session.options.pack_out != null;
     if (!stores and !std.debug.runtime_safety) return;
     if (mi >= ctx.state.blocks.len or mi >= d.per_module.len or mi >= d.channels.len or mi >= d.hoist_reads.len) return;
     // A module whose walk made a diagnostic is never stored: the check can
@@ -657,7 +659,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .rows = session.graph.modulePackage(m) != .app,
         .deps = try depsOf(arena, session, m),
         .platform = try platformModules(arena, session),
-        .imported = session.graph.isImported(m),
+        .imported = session.graph.readsAsImported(m),
     });
     ctx.state.shared.published[mi_u] = r.published;
 

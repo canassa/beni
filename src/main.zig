@@ -263,13 +263,11 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     // nothing once its store is gone (checker.md §5).
     // `--msg-types` reads the checker's scheme of each program's `update`.
     options.keep_type_stores = dump.stage == .types or dump.stage == .ownership or dump.msg_types;
-    // The ownership report is the checker's walk of each module, kept by the
-    // check (`ownership-v3-kernel.md` §7.1); the checker has no block in the
-    // checked core, so the dump checks core from source.
-    if (dump.stage == .ownership) {
-        options.ownership_v3_dump = .{ .summaries = !dump.ownership_totals };
-        options.no_pack = true;
-    }
+    // The ownership report is the checker's walk of each module the path
+    // names (`walksForDump`); every other module's block comes from the
+    // checked core, as it does to `check` (`ownership-v3-kernel.md` §7.1).
+    var target_buffer: [SourceStore.max_path_bytes]u8 = undefined;
+    if (dump.stage == .ownership) options.ownership_v3_dump = .{ .summaries = !dump.ownership_totals, .target = storePath(&target_buffer, dump.file) };
     // The chain is read before any source, as `check` and `build` read it
     // (platform.zig): a `--platform` that names nothing is the same exit 2
     // and the same line.

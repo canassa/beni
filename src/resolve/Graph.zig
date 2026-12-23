@@ -304,6 +304,17 @@ pub fn isImported(g: *const Graph, m: Index) bool {
     return false;
 }
 
+/// Fact 1 of the ownership checker v3 as its walk and its key read it
+/// (`ownership-v3-kernel.md` §6 rule 13, *A message a command builds*;
+/// §7.1 item 2): `isImported` for a module of the root package, and true
+/// for a module of core or of a platform, which is never the program's
+/// entry module. True is the side on which the fact does not hold, and it
+/// makes the key of such a module the same in every build that holds it,
+/// as the checked core needs (§7.1, *The checked core*).
+pub fn readsAsImported(g: *const Graph, m: Index) bool {
+    return g.modulePackage(m) != .app or g.isImported(m);
+}
+
 /// The module `(package, name)` EXACTLY, with none of `lookup`'s fallback:
 /// what an `Interface.TypeRef` names is the module that DECLARES a type,
 /// already decided, so falling back to another package would resolve a

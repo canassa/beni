@@ -630,14 +630,15 @@ fn ownTermsOf(
     // through modules that write no markup, and the `let`s that a lowering
     // keeps are read off the vocabulary (`own3/Enforce.keptLets`).
     // `--library` changes the walk of a module of the root package only.
-    // Whether another module imports it changes every walk's message
-    // facts (`Graph.isImported`, kernel §6 rule 13, fact 1).
+    // Whether another module imports a module of the root package changes
+    // its walk's message facts (`Graph.readsAsImported`, kernel §6 rule
+    // 13, fact 1); a module of core or of a platform reads as imported.
     const final_text = if (options.ownership3) |o|
         try std.fmt.allocPrint(scratch, "{s};ownership=v3,enforce={d},library={d},imported={d},markup={t},{s},{s}.{s},lowering={s}", .{
             option_text,
             @intFromBool(o.enforce),
             @intFromBool(o.library and module.package == .app),
-            @intFromBool(graph.isImported(m)),
+            @intFromBool(graph.readsAsImported(m)),
             markup.status,
             if (markup.vocabulary) |v| interner.slice(graph.moduleName(v)) else "",
             if (markup.type_module.unwrap()) |s| interner.slice(s) else "",

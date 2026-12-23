@@ -75,6 +75,13 @@ pub fn closeCoreSurface(d: *Driver, scratch: *Arena) Error!void {
     for (0..d.graph.count()) |i| {
         const m: Graph.Index = @fromBackingInt(@intCast(i));
         if (d.graph.modulePackage(m) != .core) continue;
+        // The keys in use under the checker (`Cutoff.transitive`): over
+        // the implicit core modules only, as `core_surface` is
+        // (`ownership-v3-kernel.md` §7.1 item 1). Every other core module
+        // that a check or a walk reads is an import of the module, directly
+        // or not, whose key is in the key that way; and the term is then
+        // the same in every build, which the checked core needs.
+        if (cutoff.transitive and !d.graph.isImplicitCore(m)) continue;
         try old.append(scratch.allocator(), .{
             .name = d.interner.slice(d.graph.moduleName(m)),
             .key = cutoff.compare[i],
@@ -159,7 +166,10 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
 /// the cutoff key the run is now driven by.
 ///
 /// It is itself inductive — over `compare`, not over the keys in use — so
-/// it reproduces the old recipe exactly, including its `core_epoch` term.
+/// it reproduces the old recipe exactly, including its `core_epoch` term;
+/// under the checker (`Cutoff.transitive`) that term is over the
+/// implicit core modules only (`closeCoreSurface`), and the key is the one
+/// in use.
 /// Nothing is ever stored under it: it exists for the one invariant, **old
 /// key equal ⇒ new key equal**, which needs both keys of one run.
 pub fn compareKey(d: *Driver, m: Graph.Index, scratch: *Arena) Error!void {
