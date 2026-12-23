@@ -27,7 +27,6 @@ const Facts = @import("Facts.zig");
 const Message = @import("Message.zig");
 const Report = @import("Report.zig");
 const Hoists = @import("Hoists.zig");
-const KeyedWriter = @import("KeyedWriter.zig");
 const Reads = @import("Reads.zig");
 const InternPool = @import("../InternPool.zig");
 const MarkupTree = @import("../js/MarkupTree.zig");
@@ -970,25 +969,17 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         }
     }
     var table = try channel.finish(arena, gpa, r.limits.len != 0);
-    // Core and the platforms authorise their writes of `Dict` and `Set`
-    // and no other (`backend.md` §4, *Every platform edits in place*,
-    // amended 2026-12-23, item 2; kernel §7): `core/Dict.js` edits in place
-    // in every build, and a write of theirs that their channel does not
-    // list copies its base at the call (`KeyedWriter`). Their list writes
-    // still copy, and their record updates stay spreads.
+    // Core and the platforms authorise their writes of `List`, `Dict` and
+    // `Set` and no record update (`backend.md` §4, *Every platform edits in
+    // place*, amended 2026-12-23, items 2 and 3; kernel §7): their writers
+    // edit in place in every build, and a write of theirs that their channel
+    // does not list copies its base at the call (`InPlaceWriter`). Their
+    // record updates stay spreads.
     if (session.graph.modulePackage(m) != .app) {
-        const cx: KeyedWriter.Ctx = .{ .graph = &session.graph, .interfaces = session.resolution.interfaces, .provenance = session.resolution.provenance, .birs = ctx.ins.birs, .interner = &session.interner };
-        const dispatch: *const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else &Dispatch.empty;
         const writes: []Hoists.Write = @constCast(table.writes);
         var n: usize = 0;
         for (writes) |w| {
-            const at: Bir.Inst.Index = @fromBackingInt(w.inst);
-            const keyed = switch (bir.instTag(at)) {
-                .call, .method_call => KeyedWriter.ofCall(cx, m, bir, dispatch, at) != null,
-                .ext_value, .top => KeyedWriter.ofReference(cx, m, bir, at) != null,
-                else => false,
-            };
-            if (!keyed) continue;
+            if (!Hoists.isListWrite(w.kind)) continue;
             writes[n] = w;
             n += 1;
         }
