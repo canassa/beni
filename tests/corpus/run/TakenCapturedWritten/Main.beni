@@ -5,7 +5,7 @@
 -- (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its
 -- list's element held*). Before, the push was done in place: `twice` saw
 -- the first push in its second run, and `held` saw it in `l`. The twin
--- whose closure runs once and reads nothing after is
+-- whose closures run once and read nothing after is
 -- `TakenCapturedWrittenDead`.
 import Node exposing (Program)
 import Taken
