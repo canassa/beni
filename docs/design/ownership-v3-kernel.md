@@ -35,7 +35,8 @@ chain that writes in place (`"lists": "in-place"`, `boundary.md` §5.2; `browser
 a write that it refuses is a compile error, and a record update that it accepts is written in place
 (§11). A list, a dictionary and a cell's contents are still written by core's copying writers in every
 build; only the oracle (`--lists-in-place`, `--sanitize-lists`) makes their accepted writes in place,
-until #2569. Before this amendment this paragraph said that v3 ran only behind `--ownership=v3` and that
+until #2569. On any other chain the checker does not run, except under `dump --stage=ownership`
+(`Session.init`). Before this amendment this paragraph said that v3 ran only behind `--ownership=v3` and that
 v1 was the production checker.
 
 ## 1. The principle
@@ -612,7 +613,7 @@ types with no annotation in the source: the checker expands each from the declar
 plan, the endpoint written as a term (`Types.planEndpoint`). A type of the store (the type of a
 parameter, a local, the model) has that expansion, a record with its fields and so its slots (§11
 item 1). A type a declaration writes (a constructor's argument, an alias's body) is read from the
-declaration's terms (`own2/Applied.zig`, the place graph's `applied`), and there an endpoint was a `var` place, one wide
+declaration's terms (`own3/Applied.zig`, the place graph's `applied`), and there an endpoint was a `var` place, one wide
 entry (§3.4). So one type had two layouts by where it was read: in `type Msg = Loaded (Result E (List
 Todo.Type))` the rows were one wide entry, `#Loaded.0#Ok.0[*]`, where the model's `todos : List
 Todo.Type` had `.todos[*].done=`, `.id=`, `.title=`. `update` answered the wide entry at the list and
@@ -2241,7 +2242,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     more than the walk found (a conservative word) are allowed. Where the walk's contract is not
     below the words', the declaration is refused, `false_ownership_word` at its name, in the build
     of every program that loads the package that declares it, wherever its lines are enforced
-    (`--ownership=v3` with `--ownership-everywhere` or a chain that writes in place), naming the
+    (`--ownership-everywhere` or a chain that writes in place), naming the
     declaration, the parameter or the result, and the word. It is a refusal, not a panic: the
     mistake is the platform's, and every build makes it. The check runs when the module's walks and
     budgets are done, and counts no work: no limit and no other verdict depends on it.
@@ -3096,7 +3097,8 @@ else was refused, `unknown` (`browser/inline/InitializationTransfer`).*
 *Added 2026-11-27 (#2549). Before, a run under `--ownership=v3` read and wrote no cache, so each build
 checked every module again.*
 
-A run under `--ownership=v3` reads and writes the module cache (`fast-compiler.md` §8, *The persistent
+A run of the checker reads and writes the module cache (*since 2026-12-22, every run that the checker
+walks, one that enforces or a dump; before, only a run under the hidden `--ownership=v3`*; `fast-compiler.md` §8, *The persistent
 cache, and its key*). **A module that the cache gives is not walked: what its walk made is read back, and
 it is the same as a new walk makes.** Four rules keep that true.
 
@@ -3126,14 +3128,15 @@ it is the same as a new walk makes.** Four rules keep that true.
    imported in every build, *amended 2026-12-23*, #2719), and the chain's markup
    settings (its vocabulary module, its markup type and its lowering; `Key.Options.ownership3`). These
    are what a walk reads of the run and of no source (`Enforce.checkModule`, `Enforce.keptLets`). So no
-   entry of a run under v1 is read under v3, and the reverse; and a run that enforces reads no entry of
+   entry of a run that the checker does not walk is read by a run that it walks, and the reverse (*until
+   2026-12-22: no entry of a run under v1 was read under v3*); and a run that enforces reads no entry of
    a run that does not.
 3. **The entry holds v3's block** (`own3/Block.zig`), in the `ownership` section of the cache entry:
    - the module's contracts as its importers read them (`Contract.Published`): each layout, each
      contract with the functions that it answers and their contracts (`Contract.Made`), each fact of
      a derived method, which bodies reach JavaScript, whether the module can keep a message, and
      which declarations an importer may name only as a piece of a view (`Published.views`);
-   - the lowering channel (`own2/Hoists.Table`), the reads that the lowering reads first
+   - the lowering channel (`own3/Hoists.Table`), the reads that the lowering reads first
      (`Reads.Read`, §11 item 10), and the calls that write a record argument in place
      (`Driver.record_calls`). Whether each record update of the module is accepted
      (`Driver.records_in_place`) is read off the channel again, as the walk reads it.
@@ -3202,7 +3205,7 @@ checked and walked each module of core and of the platform. On the branch's CI, 
   what `Enforce.keepBlock` writes and `Enforce.restore` reads, and no other thing: a field that a walk
   leaves and the block does not hold is a defect of item 3 for the directory too. The pack also holds
   the module's reachability edge lists under the v3 key (`EdgePack`): they are a function of the
-  module's check and not of its walk, and the same bytes as the v1 run's. It holds no printed text
+  module's check and not of its walk, and the same bytes as those of the run that checks no ownership. It holds no printed text
   under a v3 key: the text that a build under v3 lowers reads v3's channel and reads, which the rows of
   `EmitPack` were not made with. A build under v3 lowers and prints each module.
 - **The key.** The row's key is the module's key as a run under v3 computes it (items 1 and 2): the
@@ -3218,7 +3221,7 @@ checked and walked each module of core and of the platform. On the branch's CI, 
   of the same inputs, and the kernel's rule holds: a module that the pack gives is the same as a new
   walk makes.
 - **Which rows the maker makes.** `core_pack_main.zig` runs v3 over core alone and over each chain,
-  after the runs of v1, as `check` and `build` run it: it enforces on a chain that edits lists in place
+  after the runs that check no ownership, as `check` and `build` run it: it enforces on a chain that edits lists in place
   and on no other. Whether a run enforces is the one term of the v3 key that the commands give
   differently: a `dump` never enforces, and `--ownership-everywhere` (test-only) enforces on each
   chain. Such a run finds no row where its term is the other value, and checks and walks core and the
@@ -4314,7 +4317,7 @@ contract that `finish` built).
 it gave before, so v2's verdicts do not move:
 
 - **The pre-pass** (`Prepass.run`) orders the declarations by their edges, and the third leg of
-  `check/Edges.zig` is every derived row below a declaration's sites. `own2/TopEdges.zig` finds the
+  `check/Edges.zig` is every derived row below a declaration's sites. `own3/TopEdges.zig` finds the
   same `top` edges in the same order, each target at its first place (a repeated edge does nothing in
   Tarjan), from the sequence of each term, made once: a term on no cycle merges its arguments' and its
   row's, and a term on a cycle of rows walks its group, splicing in what lies outside. The cost is
@@ -4408,7 +4411,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | a run that a read skips as old holds only old names, for runs of at most 64 atoms | `Frame.runReaches` | §5.1, §8 |
 | an entry that a write gave a new name (`.version`) keeps its old names beside it, with `dead` set: every atom of the storage of a push or an update is old (`Frame.checkAllOld`), and a location a callee wrote and answers keeps at least one old name where it had any, or a name of its cell that covers the first one made old (code reader CR14's U1; #3058). The check counts no work | `Frame.checkOldNames`, where each such entry is made, before its repeats go: in a renewal through a callee's paths, on each path's run (§8, *A run keeps each name of a cell once*, amended 2026-12-18 and 2026-12-22) | §5.1, §13 item 12 (e) |
 | the entries whose runs `rootReach` reads, listed once, are the ones a scan of every entry finds | `Frame.runEntries` | §8 |
-| the pre-pass's edges of each declaration are `Edges.declEdges`', each target at its first place, for a dispatch table of at most 4 096 terms | `own2/TopEdges.crossCheck` | §8 |
+| the pre-pass's edges of each declaration are `Edges.declEdges`', each target at its first place, for a dispatch table of at most 4 096 terms | `own3/TopEdges.crossCheck` | §8 |
 | a location of a frame's result with no source holds no cell in the entry of the result value's own layout that holds its cells (the wide entry above it, `Loc.holes`): its emptiness comes from a rule, not from a reading that had no step for it; the check counts no work. A cell is what an atom stands for, as `finish` reads it (`atomSrcsIn`, `atomCells`), not the atom: a new name of no old cell (a `version` entry whose run is empty, a fold's accumulator that started empty and stayed so) holds none. *#2773: the check counted atoms, and a function that answered such a fold through a name of a generalised type panicked, on every leg and in the build users get on `browser-inline` (`run/FoldEmptyAccAnswered`, `browser/inline/FoldEmptyAccAnswered`)* | `Frame.checkEmpty`, in `finish` | §3.4 |
 | a construction at a record's place holds the record's object (a part at the object's step): no rule makes a record of its fields alone, whose slots would hold no cell (a record alias's constructor did); the check counts no work | `Frame.built` | §6.4, §11.2 |
 | each location that a reader of a value asks for at another reading than the value's own (`leavesSet`, `argEntries`) is placed in the value's own layout: an entry is at it (the map, or `Loc.all`), a wide entry above it holds it (`Loc.holes`), or the value's own place has its steps and they reach a type of no cell (`Loc.emptyAlong`; a slot, a row and a deep level's member are read by other rules). With `Loc.holes` turned off (research report 146's fault), the first program the gates build panics. The check counts no work | `Frame.checkPlaced` | §3.4 |
@@ -4523,8 +4526,8 @@ cells, and an update is a write of some of them.
 7. **`Record.copy`** has the words `borrowed { r | } → copyof { r | }` (`Contract.record_copy`). A
    direct call reads every slot of its argument and answers a record the frame makes whose fields hold
    the argument's values (`Frame.recordCopy`): new slots, the same values. Its contract says, for every
-   other use, that each location of the answer holds a new cell and each of the argument's. v2 reads the
-   declaration as the `foreign` with no word it was (`own2/Rows.fromWords`).
+   other use, that each location of the answer holds a new cell and each of the argument's. v2 read the
+   declaration as the `foreign` with no word it was (`own2/Rows.fromWords`, deleted with v2 on 2026-12-22).
 8. **The entry** (§6.13): a slot of the model is a model location like any other. The runtime hands
    the model only at the model parameter (`Mod.entryShape`): a consumer's other parameter (a `Url`, an
    event) is a value the runtime made, and its locations are not compared with the model's.
@@ -4675,9 +4678,9 @@ value first. The oracle (research report 142) writes each update that v3 accepte
 `--lists-in-place`, and under `--sanitize-lists` copies it and poisons, on every older name of the
 object, each field whose value an in-place store would change; `Js.same` traps two names of one object.
 
-A build that v3 judges with no oracle (`boundary.md` §5.2, `"ownership": "v3"`) also gets two facts per
-module from v3's lines, which v1's clean table gives a build that v1 judges (`ownership-checker.md`
-§31.10) (*added 2026-11-27, #2724*). The first: every `record_update` of the module is an update
+A build on a chain that writes in place (`boundary.md` §5.2), with no oracle, also gets two facts per
+module from v3's lines, as v1's clean table once gave a build that v1 judged (`ownership-checker.md`
+§31.10) (*added 2026-11-27, #2724; until 2026-12-22 the chain also said `"ownership": "v3"`*). The first: every `record_update` of the module is an update
 that v3 accepted, so the lowering writes each in place (`Check.records_in_place`). Only then does
 the lowering trust that an update keeps its base's object: a nested update skips the store of its
 field's own object, a callee answers its argument's object, and the write-set pass keeps a model
@@ -4698,8 +4701,8 @@ No copy is a fallback.*
 A dictionary is judged by the principle of §1 and the write rule of §5, unchanged: it is a list whose
 elements are its values.
 
-1. **A keyed collection's storage is a list's** (`Bir.OwnKind.keyed`, `own2/Groups.zig`'s place
-   graph). `pub equatable keyed foreign type Dict k v` has a place of kind `list` whose one element
+1. **A keyed collection's storage is a list's** (`Bir.OwnKind.keyed`, `own3/Source.zig`'s place graph;
+   `own2/Groups.zig` until 2026-12-22). `pub equatable keyed foreign type Dict k v` has a place of kind `list` whose one element
    step is its second parameter, the value. Its storage location names the header, the entries
    array, every entry pair and the `Map`: they are one cell to the checker, written together. Keys
    are `Int` or `String` (`checker-v2.md` §37) and hold no cell, so the first parameter has no step.
@@ -4711,9 +4714,10 @@ elements are its values.
    readers borrow, and `valueFor` and `valueAt` answer `elementof`; `traverseAt` answers `taken`,
    asserted for the loops of the module that read each position once, in order, as
    `List.traverseAt` is; `empty` is `fresh exclusive hollow` (item 8). The words a writer carries are v2's and v3's
-   only (`written`, `stored`, `elementof`, `copyof`), so v1 reads no word on them, and v2 reads a row
-   over a keyed place as a `foreign` with no word (`own2/Keyed.zig`): neither judges a write of a
-   dictionary, and neither checker authorises one (no lowering reads their verdicts on it).
+   only (`written`, `stored`, `elementof`, `copyof`), so v1 read no word on them, and v2 read a row
+   over a keyed place as a `foreign` with no word (`own2/Keyed.zig`): neither judged a write of a
+   dictionary, and neither checker authorised one (no lowering read their verdicts on it). Both were
+   deleted on 2026-12-22.
 3. **A write.** `insert d k v` of a key that is there replaces the value at its position, and of a
    new key appends one; both write the storage and put `v` at the result's elements. `remove` and
    `swap` write the storage and keep the other values; `insertAt` stores one more. Each answers its

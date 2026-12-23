@@ -225,9 +225,11 @@ old value, from named positive facts only. Its contract is
 [`ownership-v3-kernel.md`](docs/design/ownership-v3-kernel.md). It met its soundness bar on
 2026-12-22: two clean round sets in a row, each of four blind testers and one code reader
 ([`research/171`](docs/design/research/171-ownership-v3-the-soundness-bar.md)). It enforces on a
-chain that writes in place (`"lists": "in-place"`; `browser-inline`, whose manifest also says
-`"ownership": "v3"`, `boundary.md` §5.2): there a refused write is a compile error that names a
-`List.copy`, `Record.copy` or `Dict.copy` fix, and an accepted record update is written in place.
+chain that writes in place (`"lists": "in-place"`; `browser-inline`, `boundary.md` §5.2): there
+a refused write is a compile error that names a `List.copy`, `Record.copy` or `Dict.copy` fix,
+and an accepted record update is written in place. On any other chain it does not run, except
+under `dump --stage=ownership`. Core and the platforms are walked when beni is built, into the
+checked core (kernel §7.1, *The checked core*).
 Lists, dictionaries and cells are still written by copying writers in every build; only the
 oracle (`--lists-in-place`, `--sanitize-lists`) runs their accepted writes in place, and making that
 the default is #2569 ([`research/166`](docs/design/research/166-ownership-v3-enforcement.md)).

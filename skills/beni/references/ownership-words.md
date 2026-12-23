@@ -91,11 +91,11 @@ place it causes `misplaced_ownership_word`.
 pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
 ```
 
-The ownership checker v3 checks a declaration that has words and a beni
+The ownership checker checks a declaration that has words and a beni
 body that calls no JavaScript. It compares the words with what it finds in
 the body. A word that says less than the body does causes
-`false_ownership_word` at the declaration's name, and every build that
-loads the package stops.
+`false_ownership_word` at the declaration's name, in a check or a build that
+enforces ownership.
 For example, `shallow` on a parameter whose values the body reads, `borrowed`
 on a parameter that the body writes or keeps, or `fresh` on a result that is
 a parameter. A word that says more than the body does is permitted.
