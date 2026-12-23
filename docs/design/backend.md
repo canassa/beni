@@ -1240,14 +1240,14 @@ green.
    has nothing left to do and is deleted with it.
 
    *As built 2026-12-23 (#2569):* `core/Dict.js`'s writers edit in place and `cloned` is `copy`'s
-   alone. One reading of the BIR, `own/KeyedWriter.zig`, names the writer of `Dict` or `Set` that a
+   alone. One reading of the BIR, `own/InPlaceWriter.zig`, names the writer of `Dict` or `Set` that a
    call or a reference runs (a direct call, a method call, a local alias, a platform's top-level
    alias, a `top` inside `Dict` and `Set` themselves, and the private `permute`), and `Lower` and
    `Reach` both read it. A call that the module's channel accepted is the plain call. Every other
    call copies its base with the writer module's `copy` before the writer runs
-   (`Lower.keyedWritten`), and a writer named as a value that the channel does not accept is
-   `(a, …) => writer(copy(a), …)` (`keyedValue`); `Reach` keeps that `copy` exactly where the
-   lowering names it (`keyedEdges`, the same channel, packed edge rows included). So a chain that
+   (`Lower.inPlaceWritten`), and a writer named as a value that the channel does not accept is
+   `(a, …) => writer(copy(a), …)` (`inPlaceValue`); `Reach` keeps that `copy` exactly where the
+   lowering names it (`inPlaceEdges`, the same channel, packed edge rows included). So a chain that
    copies, a run with no channel, and a module whose channel publishes nothing (a refused or a
    limited module of core or of a platform) copy at the call, and core's walked writers
    (`Dict.update`, `Dict.sortBy`, `Set`'s) copy inside their bodies in the checked core's `none`
@@ -1266,6 +1266,29 @@ green.
    `--lists-in-place` and `src/js/inplace_runtime.mjs` are deleted: the default build is what they
    emulated. `--sanitize-lists` and `--sanitize-records` stay, hidden and development only, as the
    reference leg (each accepted writer runs on a fresh copy and poisons the old one).
+
+   *As built 2026-12-23 (#2569):* `core/List.beni`'s `set`, `update`, `swap`, `push`, `pop`,
+   `insertAt`, `removeAt` and `append` edit the array they are given and answer it; handed a view,
+   each first makes a plain array of the view's elements (`editable`), so a view is never written.
+   The trie, `fromPlain`, every reader's test for a trie and the thresholds are gone from
+   `core/List.beni`, the sanitiser and every runtime. The view keeps its shape `{ b, o, length, p,
+   $plain }` for now: the rename to `$b`/`$o` and the withdrawal of `$plain()` from the reader
+   protocol are #3131's. `own/InPlaceWriter.zig` (it was `KeyedWriter.zig`) names the writers of
+   `List` as it names those of `Dict` and `Set`, with the private `focus` beside `permute`, and the
+   one rule of item 2 holds for all three: a write the module's channel accepts is the plain call,
+   every other copies its base at the call with the writer module's `copy`, and a writer named as a
+   value or handed as evidence that the channel does not accept is wrapped so that each run copies.
+   A construction or a `++` chain makes one demand, on its base: the call of its first spread is
+   judged by the line of the construction's root (a `List.cons` when items lead), and a later link —
+   a later spread's `List.append`, or a `++` that is the right operand of another — copies its base
+   at the call (`InPlaceWriter.links`). An item in front of the base, `[ x, …xs, y ]`, is still
+   `List.cons`'s, which copies: the base was consumed, so no program can tell that it did not take
+   the item in place. `Enforce` keeps every list write of a module of core or of a platform in its
+   channel, and drops its record updates, which stay spreads. A chain that copies (the `dom`
+   exemption and the copying oracle) has no channel, so every list write there copies at the call,
+   where the trie made a push amortised O(log₃₂ n): a loop that pushes onto a list is O(n²) on those
+   chains until #966. The sanitiser's sweep is `zig build test-sanitize-lists` (it was
+   `test-lists-in-place`); the in-place legs of the corpus are the plain builds.
 
 *Amended 2026-12-23 (the owner's decision of the same date): **`browser-tea` and `browser`'s `dom`
 renderer are exempt until #966 deletes them.*** A chain whose markup lowering is the `dom` lowering of
