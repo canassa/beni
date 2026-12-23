@@ -2259,7 +2259,8 @@ pub const Mod = struct {
         const r = try m.viewRootsOf();
         // A `--library` build has no view root; another reads `library`
         // only where it finds one (`Result.library_read`).
-        if (m.library or std.mem.indexOfScalar(bool, r, true) != null or std.mem.indexOfScalar(bool, m.view_absent orelse &.{}, true) != null) m.library_read = true;
+        if (m.library or std.mem.indexOfScalar(bool, r, true) != null or std.mem.indexOfScalar(bool, m.view_absent orelse &.{}, true) != null or
+            std.mem.indexOfScalar(bool, m.view_fields orelse &.{}, true) != null) m.library_read = true;
         return r;
     }
 
