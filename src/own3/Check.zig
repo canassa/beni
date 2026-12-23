@@ -4977,7 +4977,7 @@ pub const Mod = struct {
             const a = w orelse return;
             if (a.arity != c.arity or !std.mem.eql(u32, a.layouts, c.layouts)) return;
             arms[k] = .{ .contract = a, .inst = none, .decl = .{ none, none }, .own_params = c.arity, .caps = &.{} };
-            if (!Contract.eql(a, c)) differs = true;
+            if (lessDemand(a, c)) differs = true;
         }
         if (!differs) return;
         const out = try m.arena.create(Contract.Contract);
@@ -4988,6 +4988,20 @@ pub const Mod = struct {
         out.arm_param = Contract.arm_any;
         m.contracts[di] = out;
         m.contractChanged(di);
+    }
+
+    /// Whether arm `a` of a callee's answers asks less of some location than
+    /// the walk of the whole body `c` does (kernel §6 rule 7, *A callee's
+    /// answers*): a write, an escape, a hand to a function that can write it,
+    /// an escape before a write, or a mark of a cell's handle. Arms that differ
+    /// only in what they answer or read are not published: a caller applies
+    /// each arm of a call, so arms cost it twice the work of one contract,
+    /// and only an arm that asks less lets it accept a write it would refuse.
+    fn lessDemand(a: *const Contract.Contract, c: *const Contract.Contract) bool {
+        const demand = Contract.flag_w | Contract.flag_e | Contract.flag_s | Contract.flag_b | Contract.flag_m;
+        if (a.flags.len != c.flags.len) return true;
+        for (a.flags, c.flags) |x, y| if (y & demand & ~x != 0) return true;
+        return false;
     }
 
     // ---- text -----------------------------------------------------------------------------

@@ -1824,7 +1824,12 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      `applyArms`): a run that answers the failure and reaches that `?` leaves there, so the call
      answered the failure. The
      arms are published only where the body can answer each constructor, some tail expression
-     cannot answer one (`ansCase`), and one arm says less than the union (`Contract.eql`). Their
+     cannot answer one (`ansCase`), and one arm asks less of some location than the union does: no
+     write, escape, hand to a function that can write it, escape before a write or mark of a cell's
+     handle where the union has one (`lessDemand`). Arms that differ only in what they answer or read
+     would cost each caller two applications for no write it could accept: a callee handed to a
+     function and walked at its instance there (`Make.batchIn` of the `Gpu` platform) is applied
+     on each of that walk's runs, and `browser/gpu/Batches` passed its budget so. Their
      `arm_ans` are the two constructors, which tell them apart; they match no parameter
      (`arm_param` is `arm_any`, and `arm_sel` is `arm_any`), so no fact of an argument selects
      them. The walks come before the walk of the body and leave the module as they found it, as the
