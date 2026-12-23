@@ -893,7 +893,7 @@ insertText parent marker value =
 -- ---- Lists and conditionals (backend.md §15.5) ---------------------------
 
 -- A list's elements, by backend.md §4's protocol: the array itself, or a
--- view's or a trie's plain copy (made once per list and cached). Read,
+-- view's plain copy (made once per view and cached). Read,
 -- never written. `pub` for `runtime.js`'s class and style lists.
 pub elements : V → V
 elements list =

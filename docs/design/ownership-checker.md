@@ -4384,8 +4384,23 @@ or appends a new pair; `insertAt` makes its pair new), stores no value but the o
 keeps no host reference after the call, and returns `d`. That is the row the words say (§32.2: read
 and `W ε` of argument 1, return root `D`, retain the old values and the supplied one); the clone
 they replace was the words' over-approximation, never a claim of them. A call the checker does not
-authorise copies its base at the call (`Lower.keyedCopy`), so no word changes, and word-bodies.txt
+authorise copies its base at the call (`Lower.inPlaceCopy`), so no word changes, and word-bodies.txt
 pins the new bodies.
+
+*Amended 2026-12-23 (#2569, `backend.md` §4's slice 3):* `core/List.beni`'s `set`, `push`, `pop`,
+`insertAt`, `removeAt` and `append` now write their first argument's own array and return it, where
+they copied it (a `slice`, a `concat`) or built a trie; `swap` and `focus` are unchanged and run
+`set` twice and once. Read again: a plain argument 1 is the array written, a view is first copied
+to a fresh plain array (`editable`) that is written and returned, so a view's base is never written.
+`set` stores only `v` at index `i`; `push` appends only `v`; `pop` drops the last element;
+`insertAt` splices in only `v`; `removeAt` splices one element out; `append` pushes argument 2's
+elements, read by index up to a length read before the first push, so argument 2 may be argument 1
+itself. None keeps a host reference after the call. Each result is argument 1's array (or the
+view's fresh copy), which is `A(a₁)` with the stored value or argument 2's elements at `[*]`: the
+rows of §3.8 and §22.5 as written. The copy each replaced was an over-approximation of the words,
+never a claim of them, so no word changes. `cons`, `unsafeGet`, `view`, `base` and `offset` lose
+their trie branches only, and `pushFrom` takes its bound as an argument. word-bodies.txt pins the
+new bodies and drops the trie's helpers.
 
 ### 24.9 The decoder in `Expect`
 

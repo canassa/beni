@@ -11,8 +11,9 @@
 // write. A program that runs clean under it reads no old version of any list
 // it writes, so its in-place run prints the same.
 //
-// A list is a plain array, a view `{ b, o, length, p, $plain }` or a trie
-// header `{ length, h, hc, T, t, p, $plain }` (`core/List.beni`).
+// A list is a plain array or a view `{ b, o, length, p, $plain }`
+// (`core/List.beni`). `core/List`'s writers edit the array they are given;
+// here each runs on a fresh copy, so the base is left to poison.
 //
 // - A plain array loses its elements, and its `length` becomes the written
 //   list's: JavaScript makes an array's `length` non-configurable, so it
@@ -27,16 +28,6 @@
 //   (`slice`, `concat`, the iterator).
 // - A view's own properties throw, `length` included, and its base array is
 //   poisoned as well: a view aliases its base's cells.
-// - A trie header's own properties throw, and so do its tree's (`T`), the
-//   head, the tail, the plain copy `p` and the tree's root array. Another
-//   list over that storage — `List.drop` of a trie is a header over the same
-//   `T`, or a new `T` over the same root, head and tail, and a loop holds
-//   `p` — aliases the trie, so its read after the write is stale, and every
-//   way into the storage passes one of those. A writer's result never shares
-//   them: it is built from the copy. Poisoning them is O(1); the nodes and
-//   leaves below the root are left alone, since only the root reaches them.
-//   An empty tree (`tc` 0) may be `core/List`'s one shared `noTree`, and
-//   holds nothing, so it is never poisoned.
 //
 // A poisoned list traps where it is read, but `===` reads nothing. So each
 // write also links its base to what it answered, and `same`, which `Js.same`
@@ -64,10 +55,31 @@ const staleSites = new WeakMap();
 // written base that is not a view (a view is never written in place: its
 // write makes a new array) is linked to what its write answered, with the
 // site; `same` follows the links to the list each operand is now, in place.
+//
+// A lineage of writes — `acc` pushed again and again by a fold — shares one
+// cell, which holds only the newest list: each base keeps its site and the
+// cell, never the list that replaced it. A base still held (a fold's first
+// `[]`, which the frame of `foldl` keeps) then keeps one cell alive, not
+// every poisoned list after it, which a chain of links did: O(n²) memory
+// over a fold of n pushes, now that each write copies a plain array.
 const successors = new WeakMap();
 
+// The cell of each list a write answered, for the write of it that follows.
+const cellOf = new WeakMap();
+
+const link = (base, result, site) => {
+  const cell = cellOf.get(base) ?? { current: null };
+  cell.current = result;
+  if (typeof result === "object" && result !== null) cellOf.set(result, cell);
+  successors.set(base, { cell, site });
+};
+
 const latest = (v) => {
-  while (typeof v === "object" && v !== null && successors.has(v)) v = successors.get(v).next;
+  while (typeof v === "object" && v !== null && successors.has(v)) {
+    const next = successors.get(v).cell.current;
+    if (next === v) break;
+    v = next;
+  }
   return v;
 };
 
@@ -87,32 +99,15 @@ const poisonObject = (o, site) => {
 // `n`: the written list's length, which a plain base takes.
 const poison = (xs, site, n) => {
   if (Array.isArray(xs)) return poisonArray(xs, site, n);
-  // Every part is read before any is poisoned.
-  const view = xs.o !== undefined;
-  const { b, p, h, t, T } = xs;
+  // A view: every part is read before any is poisoned.
+  const { b, p } = xs;
   poisonObject(xs, site);
-  for (const a of view ? [b, p] : [h, t, p]) if (Array.isArray(a)) poisonArray(a, site);
-  if (!view && T !== undefined && T.tc > 0) {
-    const { r } = T;
-    poisonObject(T, site);
-    if (Array.isArray(r)) poisonArray(r, site);
-  }
+  for (const a of [b, p]) if (Array.isArray(a)) poisonArray(a, site);
 };
 
-const own = (a) => (Array.isArray(a) ? a.slice() : a);
-
-// The list a write runs on: a fresh copy of `xs` that shares none of the
-// storage `poison` poisons. A plain array or a view is copied whole. A trie is
-// copied as its header, head, tail, tree and root, O(32): the nodes below the
-// root are shared, which no writer writes (they path-copy), and which
-// `poison` leaves alone.
-const fresh = (xs) => {
-  if (Array.isArray(xs)) return xs.slice();
-  if (xs.o !== undefined || xs.T === undefined) return xs.$plain().slice();
-  const { length, h, hc, T, t, $plain } = xs;
-  const tree = T.tc > 0 ? { r: own(T.r), s: T.s, off: T.off, tc: T.tc } : T;
-  return { length, h: own(h), hc, T: tree, t: own(t), p: null, $plain };
-};
+// The list a write runs on: a fresh plain copy of `xs`, which shares none of
+// the storage `poison` poisons.
+const fresh = (xs) => (Array.isArray(xs) ? xs.slice() : xs.$plain().slice());
 
 // Dictionaries and sets (`ownership-kernel.md` §12): a `Dict` is a header
 // `{ entries, index }` (`core/Dict.js`), and a `Set` is a box around one
@@ -167,12 +162,12 @@ export const start = (site, writer, base, ...rest) => writer(keyedSite(site) ? f
 export const settle = (base, result, site) => {
   if (keyedSite(site)) {
     poisonKeyed(base, site);
-    successors.set(base, { next: result, site });
+    link(base, result, site);
     return result;
   }
-  const view = !Array.isArray(base) && base.o !== undefined;
+  const view = !Array.isArray(base);
   poison(base, site, result.length);
-  if (!view) successors.set(base, { next: result, site });
+  if (!view) link(base, result, site);
   return result;
 };
 
@@ -181,7 +176,7 @@ export const settle = (base, result, site) => {
 // *Writes*); here it is a new list, linked to the written base's answer.
 export const front = (x, xs, site) => {
   const result = [x, ...(Array.isArray(xs) ? xs : xs.$plain())];
-  if (Array.isArray(xs) || xs.o === undefined) successors.set(xs, { next: result, site });
+  if (Array.isArray(xs)) link(xs, result, site);
   return result;
 };
 
@@ -197,8 +192,8 @@ export const writer = (site, f) => (base, ...rest) => list(site, f, base, ...res
 export const writerWait = (site, f, andThen) => (base, ...rest) => andThen(start(site, f, base, ...rest), (a) => settle(base, a, site));
 
 // `xs.length` under the sanitiser. A stale plain array answers its length
-// without throwing, so a read of it that goes through here traps. A view or a
-// trie header throws on its own.
+// without throwing, so a read of it that goes through here traps. A view
+// throws on its own.
 export const len = (xs) => {
   if (Array.isArray(xs) && staleSites.has(xs)) stale(staleSites.get(xs), "read length");
   return xs.length;
