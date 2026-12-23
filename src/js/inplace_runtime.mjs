@@ -136,3 +136,11 @@ export const record = (base, values) => {
   for (const key of Object.keys(values)) if (!Object.hasOwn(copy, key)) copy[key] = values[key];
   return copy;
 };
+
+// A writer of `Dict` or `Set` that takes evidence first (`sortBy`), and the
+// first half of such a write that may park. `core/Dict`'s writers edit in
+// place, so the base already holds the write: these run the writer. They
+// are here so that the two runtimes have one set of exports.
+export const listAt = (site, writer, k, ...args) => writer(...args);
+
+export const startAt = (site, writer, k, ...args) => writer(...args);

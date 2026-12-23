@@ -140,22 +140,6 @@ pub fn ofCall(cx: Ctx, m: Graph.Index, bir: *const Bir, dispatch: *const Dispatc
     }
 }
 
-/// The first writer that evidence term `ti` hands on, at any depth of its
-/// arguments: a writer passed as `where` evidence (`d.insert k v` in a
-/// body whose `insert` is a requirement). The checker refuses such a
-/// function on a chain that enforces (kernel §12 item 5); on one that
-/// copies, each run of it copies (`Lower.termValue`).
-pub fn ofTerm(cx: Ctx, dispatch: *const Dispatch, ti: Dispatch.TermIndex, depth: u32) ?Writer {
-    if (depth > 64 or ti.int() >= dispatch.terms.len) return null;
-    const t = dispatch.term(ti);
-    switch (t) {
-        .ext => |u| if (ofExt(cx, u.module, @backingInt(u.value))) |w| return w,
-        else => {},
-    }
-    for (dispatch.argsOfTerm(ti)) |a| if (ofTerm(cx, dispatch, a, depth + 1)) |w| return w;
-    return null;
-}
-
 /// Whether the write at instruction `inst` is one the module's channel
 /// authorises: the channel lists it accepted. No channel authorises none.
 pub fn authorised(channel: ?*const Channel.Table, inst: Bir.Inst.Index) bool {

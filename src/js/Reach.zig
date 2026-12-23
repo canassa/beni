@@ -1418,16 +1418,28 @@ pub const Builder = struct {
         }
         // A writer handed as evidence copies at each run (`Lower.termValue`):
         // the terms of each site's evidence, and of its callee's arguments.
+        // Each term once: evidence is a DAG, and a walk of its paths is not
+        // linear in it (`EvidenceDagBuildDepth32`).
+        var seen: std.AutoHashMapUnmanaged(u32, void) = .empty;
+        var stack: std.ArrayList(Dispatch.TermIndex) = .empty;
         for (dispatch.sitesIn(@intCast(start), @intCast(end))) |site| {
-            var terms: [2][]const Dispatch.TermIndex = .{ dispatch.argsAt(site.evidence), &.{} };
-            if (site.callee.unwrap()) |c| terms[1] = dispatch.argsOfTerm(c);
-            for (terms) |ts| for (ts) |ti| {
-                const w = KeyedWriter.ofTerm(cx, dispatch, ti, 0) orelse continue;
+            try stack.appendSlice(b.scratch, dispatch.argsAt(site.evidence));
+            if (site.callee.unwrap()) |c| try stack.appendSlice(b.scratch, dispatch.argsOfTerm(c));
+        }
+        while (stack.pop()) |ti| {
+            if (ti.int() >= dispatch.terms.len) continue;
+            if ((try seen.getOrPut(b.scratch, ti.int())).found_existing) continue;
+            try stack.appendSlice(b.scratch, dispatch.argsOfTerm(ti));
+            {
+                const w = switch (dispatch.term(ti)) {
+                    .ext => |u| KeyedWriter.ofExt(cx, u.module, @backingInt(u.value)),
+                    else => null,
+                } orelse continue;
                 if (kept[0] == w.module or kept[1] == w.module) continue;
                 if (kept[0] == null) kept[0] = w.module else kept[1] = w.module;
                 const decl = KeyedWriter.copyDecl(cx, w) orelse continue;
                 try out.append(b.scratch, .{ .node = .{ .module = w.module, .kind = .decl, .index = decl }, .chain = 0 });
-            };
+            }
         }
     }
 

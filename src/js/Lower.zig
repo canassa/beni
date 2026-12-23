@@ -8808,7 +8808,7 @@ pub const Lowerer = struct {
                 const value = if (l.listRuntime(t)) |which| try l.runtimeValue(which, p) else try l.termName(t, p);
                 // A writer of `Dict` or `Set` handed as evidence: no channel
                 // authorises it (the checker refuses it where it enforces,
-                // kernel §12 item 5), so each run copies (`KeyedWriter.ofTerm`).
+                // kernel §12 item 5), so each run copies (`Reach.keyedEdges`).
                 const writer: ?KeyedWriter.Writer = switch (t) {
                     .ext => |u| KeyedWriter.ofExt(l.keyedCx(), u.module, @backingInt(u.value)),
                     else => null,
