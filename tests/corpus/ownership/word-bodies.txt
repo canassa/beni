@@ -364,11 +364,11 @@ core/Dict.js                  Dict.traverseAt     185baff58cd20cef1573cd00e2c3e5
 core/Dict.js                  Dict.keySame        8730bec376bd1a27aad898e9a585b8d105e394467f338b3921ec5e8d1fd4faa0
 core/Dict.js                  Dict.copy           7b5716159cc6dfcb80ecf45dcec01ca362a245a588b1c605206ec85fbe698433
 core/Dict.js                  Dict.put            2f02a94ba96a3c16adb8bb5785474335375187d1310db48c0873e94fb5d2980f
-core/Dict.js                  Dict.insert         3fd835670f13b57f63ed9a0b069332fef1fe4caa576af741af49c1eafcbf2145
-core/Dict.js                  Dict.remove         b544f2ace0b171ff2adfadbd9f97cdff4fa181a7a6550afe401bbfb0f9c510f2
-core/Dict.js                  Dict.swap           8e98dee1a4bad4e0e6523ab838f8434dbcb9d976581066bc862508c18e128904
-core/Dict.js                  Dict.insertAt       f307f0edd806b07d9fa7a9d699de396f086652e4369b81262621e0117b661bc6
-core/Dict.js                  Dict.permute        18b3caeaefaf90f957ea88140b98ab25ca8ed6becf06f35ee9f7c4ae62b6c36a
+core/Dict.js                  Dict.insert         2187f8c8a01066b07b3f7d657426c2700c03f843ea73026d5ddd022cf73bbebf
+core/Dict.js                  Dict.remove         7ab065c7c7daf7308f4da7dc88f894e5c7f553d504353ee6bb3593cb47ea7970
+core/Dict.js                  Dict.swap           0dc1110d9f7d43c11ab4a87dce327a516aabd7a5efa92109806d4aafb28cc126
+core/Dict.js                  Dict.insertAt       acbc2834c94ff3f0e8f3d9f22560509d18be0e429bcb975e9529b2b9b88d40b8
+core/Dict.js                  Dict.permute        cef260c7b4023ffd325971968517c5b249a95d002f2f21399ca84a467af4808e
 core/Dict.beni                Dict.foldlFrom      73f377653e6fec9dcc7261b6e65d55ca630afdd00a93c8ac1ca5aa3c1ef836e2
 core/Dict.beni                Dict.foldrFrom      c6e9cc387de0021b50e98c55f485802cfb947b2bd1df38a17c23baf3f734f81d
 core/Dict.beni                Dict.mapFrom        3389a86ffd7cf8fc7035371cce16d175c15c160e48bf4a316163d1adfa78c355

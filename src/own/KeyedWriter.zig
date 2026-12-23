@@ -39,7 +39,7 @@ pub const Writer = struct {
 };
 
 const dict_writers = [_]struct { []const u8, u32 }{
-    .{ "insert", 3 }, .{ "remove", 2 }, .{ "swap", 3 }, .{ "insertAt", 4 }, .{ "update", 3 }, .{ "sortBy", 2 },
+    .{ "insert", 3 },  .{ "remove", 2 }, .{ "swap", 3 }, .{ "insertAt", 4 }, .{ "update", 3 }, .{ "sortBy", 2 },
     // Private: `sortBy`'s writer, called only by `Dict.beni`.
     .{ "permute", 2 },
 };

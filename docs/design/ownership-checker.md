@@ -4377,6 +4377,16 @@ pushes onto `noted` only. A `List` result that is a fresh array nothing else hol
 claims (`boundary.md` §4, *What a sibling returns*); the argument is `⊤` and carries no list.
 word-bodies.txt pins the sibling and `trusted-surface.txt` catalogues the row under `gpu-test`.
 
+*Amended 2026-12-23 (#2569):* `core/Dict.js`'s `insert`, `remove`, `swap`, `insertAt` and `permute`
+now write their argument's own storage and return it, where they cloned it first. Read again: each
+writes only `entries` and `index` of argument 1 (`insert` through `put`, which replaces a pair's value
+or appends a new pair; `insertAt` makes its pair new), stores no value but the one it is handed,
+keeps no host reference after the call, and returns `d`. That is the row the words say (§32.2: read
+and `W ε` of argument 1, return root `D`, retain the old values and the supplied one); the clone
+they replace was the words' over-approximation, never a claim of them. A call the checker does not
+authorise copies its base at the call (`Lower.keyedCopy`), so no word changes, and word-bodies.txt
+pins the new bodies.
+
 ### 24.9 The decoder in `Expect`
 
 `Http.request r` calls the function `r.expect` holds — `transfer`'s pattern `(Expect accept read)` binds it and

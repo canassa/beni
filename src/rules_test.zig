@@ -50,6 +50,7 @@ const allowlist = [_]Allowed{
     .{ .path = "check/Schema.zig", .needle = "var memo: std.AutoHashMapUnmanaged(Var, Var)", .why = "a schema endpoint's copy, once per schema declaration; the store's own copy memo is the instantiator's while this runs" },
     .{ .path = "check/Generalize.zig", .needle = "var keys: std.HashMapUnmanaged(Var, void, Ctx,", .why = "hash-consing (`share`, checker-v2.md §38): the key is a node's head and child roots, hashed by `Ctx`, not the `Var` id, so no column indexed by the id can find an equal node" },
     .{ .path = "check/Publish.zig", .needle = "var seen: std.AutoHashMapUnmanaged(Types.TypeId, void)", .why = "once per module, over the few types its interface names" },
+    .{ .path = "js/Reach.zig", .needle = "var seen: std.AutoHashMapUnmanaged(u32, void)", .why = "the evidence terms one declaration's sites reach, a few of the module's whole term table: a column would be that table per declaration" },
     .{ .path = "check/Publish.zig", .needle = "slots: InternPool.Symbol.Map(u32)", .why = "a constructor's payload fields by name, once per published constructor" },
     .{ .path = "check/Schemes.zig", .needle = "ref_index: int_hash.Map(TypeStore.TypeId, u32)", .why = "an interface's type references, few per module, from a session-wide id space; measured in place" },
     .{ .path = "check/Render.zig", .needle = "by_var: std.AutoHashMapUnmanaged(Var, []const u8)", .why = "the error path: a message's variable names" },
