@@ -31,3 +31,24 @@
   `OwnershipAnnotationDag`) are now refused.
 - `playground/src/Syntax.beni`, a real program, is refused under `--library`: an exported `line`
   writes the list in its state parameter, and host JavaScript holds that state.
+
+**Later the same day (15:03)**
+
+- #1640, the manager's call: a limit in a module that can make no write demand is no error, and
+  the cap is not raised (`Check.writesNothing`). What the limit touched still publishes nothing,
+  so an importer that writes through it is refused and one that only reads it is accepted. A
+  `check_test` pins both sides; `ownership-kernel.md` §8 has the dated line.
+- The playground copies the stack of the state the editor shares between calls (`List.copy`).
+- A call whose callee writes a field slot is a record's write, also when the argument's cells are
+  unknown (a value a schema decoded) and when the slot is below a type variable. A `node` build
+  copies records, so eight `run/` fixtures that were refused as list writes run again.
+- A platform's top-level alias of a writer (`ins = Dict.insert`) is no write of its own; a
+  `foreign` that does not suspend parks no fiber, so evidence handed to one is no fiber window.
+- `emit/` fixtures can pin a refusal: a `--library` export that writes its parameter is refused,
+  so three shape goldens retired. A writer's `output_path_collision` is not a release refusal.
+
+**What I learned, later**
+
+- The record/list split of a refusal decides whether it stops a `node` build. It was read off the
+  caller's atoms, which say nothing of their kind when the value is unknown. The callee's written
+  location says it.
