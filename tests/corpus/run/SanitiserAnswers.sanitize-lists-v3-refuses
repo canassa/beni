@@ -1,4 +1,4 @@
-# A callback's answers that are not apart (ownership-v2.md §2.11.3, a traversal's supply): built again under the checker v2 and (The checker v2's marker until 2026-12-22.)
+# A callback's answers that are not apart (ownership-v2.md §2.11.3, a traversal's supply): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each element write; with the reading unasked, the sanitised runs trap or print the edit. (The checker v2's marker until 2026-12-22.)
 85:16 list_still_used call
 87:15 list_still_used call
 88:14 list_still_used call

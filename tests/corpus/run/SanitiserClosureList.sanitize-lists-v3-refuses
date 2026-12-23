@@ -1,4 +1,4 @@
-# A closure in a list, run as unknown code (ownership-v2.md §2.11.3): built again under the checker v2 and the list (The checker v2's marker until 2026-12-22.)
+# A closure in a list, run as unknown code (ownership-v2.md §2.11.3): built again under the checker v2 and the list stale-read sanitiser. v2 refuses the writer each closure captures; judged by nobody, the sanitised run traps on a stale read. (The checker v2's marker until 2026-12-22.)
 72:21 list_still_used value
 112:16 list_still_used value
 113:16 list_still_used value

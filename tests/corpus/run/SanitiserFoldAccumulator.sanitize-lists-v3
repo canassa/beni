@@ -1,1 +1,1 @@
-A fold's accumulator edited in place (ownership-v2.md §2.11.3, a label's answer handed back to it): List.foldl, (The checker v2's marker until 2026-12-22.)
+A fold's accumulator edited in place (ownership-v2.md §2.11.3, a label's answer handed back to it): List.foldl, List.foldr and a user-written fold hand their callback's answer back to it. Built again under the checker v2 and the list stale-read sanitiser. v2 accepts each edit, and no holder older than an edit reads the list it changed. (The checker v2's marker until 2026-12-22.)

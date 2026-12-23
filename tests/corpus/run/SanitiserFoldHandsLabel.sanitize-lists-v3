@@ -1,1 +1,1 @@
-A fold's callback hands its accumulator to a predicate that keeps nothing (ownership-v2.md §2.11.3, a need on (The checker v2's marker until 2026-12-22.)
+A fold's callback hands its accumulator to a predicate that keeps nothing (ownership-v2.md §2.11.3, a need on a supply, #2386): built again under the checker v2 and the list stale-read sanitiser. Each fold is accepted; the sanitised run prints the same. (The checker v2's marker until 2026-12-22.)

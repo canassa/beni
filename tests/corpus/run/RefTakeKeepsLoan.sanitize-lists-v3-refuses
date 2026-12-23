@@ -1,4 +1,4 @@
-# A runtime catch for Ref.modify's loan (ownership-v2.md §2.13.7, #1977): where the stored .1 may hold what .0 answers, (The checker v2's marker until 2026-12-22.)
+# A runtime catch for Ref.modify's loan (ownership-v2.md §2.13.7, #1977): where the stored .1 may hold what .0 answers, the result is a loan of the cell. Built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit of the loan; were .0 read as owned, every edit would be accepted and the sanitised run would trap where the cell is read after the edit. (The checker v2's marker until 2026-12-22.)
 42:17 list_still_used List.push
 54:17 list_still_used List.push
 69:5 list_still_used call

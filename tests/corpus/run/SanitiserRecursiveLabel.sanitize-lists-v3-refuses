@@ -1,4 +1,4 @@
-# A runtime catch for a callback a recursive function calls and also hands to itself (ownership-v2.md §2.11.3): built (The checker v2's marker until 2026-12-22.)
+# A runtime catch for a callback a recursive function calls and also hands to itself (ownership-v2.md §2.11.3): built again under the checker v2 and the list stale-read sanitiser. v2 refuses the program; were it to accept it, the sanitised run would show the stale read of `xs` by the closure's second call. (The checker v2's marker until 2026-12-22.)
 26:34 list_still_used construction
 30:35 list_still_used construction
 34:43 list_still_used List.push

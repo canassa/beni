@@ -1,3 +1,3 @@
-# A runtime catch for a callback handed on through another callee's label (ownership-v2.md §2.11.3): built again under (The checker v2's marker until 2026-12-22.)
+# A runtime catch for a callback handed on through another callee's label (ownership-v2.md §2.11.3): built again under the checker v2 and the list stale-read sanitiser. v2 refuses the program; were it to accept it, the sanitised run would show the stale reads of `b` and `ys`. (The checker v2's marker until 2026-12-22.)
 35:16 list_still_used call
 37:16 list_still_used call

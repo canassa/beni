@@ -1,4 +1,4 @@
-# A runtime catch for the loan rule at a cell callback (ownership-v2.md §2.13.7): a Ref.update or Ref.modify callback (The checker v2's marker until 2026-12-22.)
+# A runtime catch for the loan rule at a cell callback (ownership-v2.md §2.13.7): a Ref.update or Ref.modify callback edits the contents in place while a loan of them is live. Built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit; were it to accept one, the sanitised run would show the stale read of the loan, or of the list the cell shares. (The checker v2's marker until 2026-12-22.)
 26:5 list_still_used call
 34:5 list_still_used call
 42:5 list_still_used call
