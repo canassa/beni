@@ -577,8 +577,13 @@ test "a chain of nested record types: an entry that a build reads back, and twic
     // the block grew with the cube of the depth: 83 MB at 240 levels, above
     // what the cache reads, so each build wrote the entry and none read it
     // (the review of #2549). The entries of a layout share their first labels
-    // now. The two depths here gave 81 kB and 476 kB (5.9 times) with whole
-    // paths, and give 73 kB and 133 kB (1.8 times).
+    // now, and a layout whose last entries are the next level's layout under
+    // `next` names that layout (`Block.Writer.tailOf`). The two depths here gave
+    // 81 kB and 476 kB (5.9 times) with whole paths; with shared labels,
+    // 44 kB and 140 kB (3.2 times), the layouts growing with the square of
+    // the depth; with tails, 25 kB and 61 kB (2.4 times). (Until 2026-12-23
+    // the largest entry here was a core module's, the same at both depths:
+    // the bound read that, not `Deep`.)
     const library = [_][]const u8{ "build", "--library", "--records-in-place", "--lists-in-place" };
     var largest: [2]usize = .{ 0, 0 };
     for ([_]usize{ 20, 40 }, 0..) |depth, i| {
