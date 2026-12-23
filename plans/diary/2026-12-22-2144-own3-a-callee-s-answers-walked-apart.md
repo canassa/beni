@@ -33,3 +33,7 @@
   p3 v1 all build under the enforcing build and are SAME. On GitHub's runners, fix343's 34 560
   programs keep their verdicts, and `answer-arms.mjs` goes from 216 refused to 80 SAME, 0
   faults, every live body refused. ReleaseSafe and ReleaseFast agree. The gaps left are #3098.
+- Arms cost a caller two applications of a contract. Published wherever they differed at
+  all (the answers always do), they pushed `browser/gpu/Batches` past its budget: `Gpu`'s
+  `Make.batchIn` walks the batch body at its instance. They are published now only where an
+  arm lacks a write, escape or mark that the union has, which is the only case they help.
