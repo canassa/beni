@@ -1,1 +1,1 @@
-Set's writers edit a model set in place under the ownership check: each hole over the set refreshes after each write.
+The write runs on a copy and the old set is poisoned (the list sanitiser): each hole over the set must still refresh after each of Set's writers, by the write set alone.
