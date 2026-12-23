@@ -1124,16 +1124,17 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker finds in its body: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
-    // A walk's limit stops the build of a module of the program only. In a
-    // module of core or of a platform it authorises no write: there the
-    // module's writes copy, and a limit says only that none was judged
-    // (kernel §7, amended 2026-12-23: a *limited list line* there stops the
-    // build, which a walk that judged no line cannot name).
-    if (!app) return;
+    // A walk's limit stops the build of every package's module (kernel §7,
+    // amended 2026-12-23: a module of core or of a platform authorises its
+    // accepted writes, and one whose walk reached a limit authorises none,
+    // and the limit is the error). The module's own writes copy, but a call
+    // it makes of another module's writer, which writes in place on its
+    // callers' ground, was judged at no call.
     // A module that can make no write demand loses no judgment to its
     // limit: no error (kernel §8, amended 2026-12-23; #1640). Its importers
-    // read it as unknown code, which refuses a write through it.
-    if (if (records) r.writes_nothing else r.writes_no_list) return;
+    // read it as unknown code, which refuses a write through it. A module
+    // of core or of a platform writes records as spreads in every run.
+    if (if (records and app) r.writes_nothing else r.writes_no_list) return;
     for (r.limits) |o| try dest.append(gpa, .{ .ownership = true, .code = .ownership_limit, .module = m, .region = @fromBackingInt(0), .token = o.token orelse 0, .message = try gpa.dupe(u8, o.text) });
 }
 
