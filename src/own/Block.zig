@@ -458,6 +458,61 @@ pub fn write(gpa: Allocator, m: Module, names: Names) Allocator.Error!?[]u8 {
     return try bytes.toOwnedSlice(gpa);
 }
 
+/// The hash of what a walk of another module reads of `p`
+/// (`ownership-kernel.md` §7.1 rule 1, (a)): the published section as
+/// `write` writes it, of the declarations `reached` names alone, each with
+/// its index, and of the derived facts `fact` names alone. Null where the
+/// session cannot name an id that they hold, or past `max_bytes`.
+pub fn reachedHash(gpa: Allocator, p: *const Contract.Published, reached: []const bool, fact: []const bool, names: Names) Allocator.Error!?[16]u8 {
+    var w: Writer = .{ .gpa = gpa, .names = names };
+    defer w.deinit();
+    try w.int(u32, @intCast(p.layouts.len));
+    for (p.layouts) |lo| {
+        try w.byte(@intFromBool(lo != null));
+        const es = lo orelse continue;
+        try w.int(u32, @intCast(es.len));
+        for (es) |e| {
+            try w.put(Loc.Kind, e.kind);
+            try w.int(u32, @intCast(e.labels.len));
+            for (e.labels) |l| try w.putLabel(l);
+        }
+        if (w.over()) return null;
+    }
+    // Per declaration reached: its index, its contract, whether its body
+    // reaches JavaScript and whether it is a view's root, each as `write`
+    // reads it past the end of its table.
+    for (reached, 0..) |r, i| {
+        if (!r) continue;
+        try w.int(u32, @intCast(i));
+        const co = if (i < p.contracts.len) p.contracts[i] else null;
+        try w.byte(@intFromBool(co != null));
+        if (co) |c| try w.put(Contract.Contract, c.*);
+        try w.byte(if (i < p.js.len) @intFromBool(p.js[i]) else 2);
+        try w.byte(if (i < p.views.len) @intFromBool(p.views[i]) else 2);
+        if (w.over()) return null;
+    }
+    try w.int(u32, @intCast(p.contracts.len));
+    for (p.derived, 0..) |f, k| {
+        if (k < fact.len and !fact[k]) continue;
+        try w.byte(1);
+        try w.typeName(f.type);
+        try w.byte(f.kind);
+        try w.put(Contract.Effect, f.effect);
+    }
+    try w.byte(0);
+    try w.put(bool, p.keeps_messages);
+    if (w.bad or w.over()) return null;
+    var bytes: std.ArrayList(u8) = .empty;
+    defer bytes.deinit(gpa);
+    try bytes.ensureTotalCapacityPrecise(gpa, 4 + w.strings.items.len + w.out.items.len);
+    var buf: [4]u8 = undefined;
+    std.mem.writeInt(u32, &buf, w.string_count, .little);
+    bytes.appendSliceAssumeCapacity(&buf);
+    bytes.appendSliceAssumeCapacity(w.strings.items);
+    bytes.appendSliceAssumeCapacity(w.out.items);
+    return iface_bytes.hash(bytes.items);
+}
+
 // ---- reading -----------------------------------------------------------------
 
 const Reader = struct {

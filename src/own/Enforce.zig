@@ -502,9 +502,9 @@ fn fitsBir(birs: []const *const Bir, mi: u32, l: *const Block.Loaded) bool {
 }
 
 /// Module `m`'s walk digest (kernel §7.1 rule 1, `own/Surface.zig`): a
-/// hash of what a walk of another module reads of `m` (the contracts, as
-/// its block writes them; its declarations with no position and its
-/// provenance, `Surface.digest`; its key, where it has a schema plan) and
+/// hash of what a walk of another module reads of `m` (the declarations
+/// that it can read, with no position, and the provenance, `Surface.digest`;
+/// their contracts, `Block.reachedHash`; the plan, `Surface.planDigest`) and
 /// of the walk digest of each edge of `m`, which `walk` holds: each was
 /// published before `m` was released. Made from what is in memory after
 /// `m`'s walk or its restore, so a hit and a miss give one digest. `key` is
@@ -520,43 +520,71 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
     try bytes.append(gpa, @backingInt(session.graph.modulePackage(m)));
     try appendText(gpa, &bytes, session.interner.slice(session.graph.moduleName(m)));
 
-    // (a) The contracts. A module that was not walked has none; one whose
-    // contracts no block can write gives its key.
-    const published = if (mi < ctx.state.shared.published.len) ctx.state.shared.published[mi] else null;
-    if (published) |p| {
-        var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
-        if (try Block.write(gpa, .{ .published = p }, bc.names())) |block| {
-            defer gpa.free(block);
-            try bytes.append(gpa, 1);
-            try bytes.appendSlice(gpa, &iface_bytes.hash(block));
-        } else {
-            try bytes.append(gpa, 2);
-            try bytes.appendSlice(gpa, &key);
-        }
-    } else try bytes.append(gpa, 0);
-
-    // (b), (c) The declarations with no position, and the provenance.
+    // (b), (c) The declarations that another module's walk can read, with
+    // no position, and the provenance.
     const provenance = session.resolution.provenance;
     const empty: @TypeOf(provenance[0]) = .empty;
     var cover: Surface.Cover = .{};
+    var reach: Surface.Reach = .{};
+    defer reach.deinit(gpa);
     const surface = try Surface.digest(
         gpa,
         ctx.ins.birs[mi],
         if (mi < provenance.len) &provenance[mi] else &empty,
+        .{
+            .package = @backingInt(session.graph.modulePackage(m)),
+            .name = session.interner.slice(session.graph.moduleName(m)),
+            .iface = &d.interfaces[mi],
+        },
         .{ .graph = &session.graph, .interner = &session.interner },
         if (Surface.guarded) &cover else null,
+        &reach,
     );
     if (Surface.guarded and mi < ctx.state.covers.len) {
         if (ctx.state.covers[mi]) |*old| old.deinit(gpa);
         ctx.state.covers[mi] = cover;
     } else cover.deinit(gpa);
+
+    // (a) The contracts of those declarations, and the derived facts of all
+    // but this module's types that none of them reaches. A module that was
+    // not walked has none; one whose contracts cannot be written gives its
+    // key.
+    const published = if (mi < ctx.state.shared.published.len) ctx.state.shared.published[mi] else null;
+    if (published) |p| {
+        var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
+        const reached = try gpa.alloc(bool, reach.decls.bit_length);
+        defer gpa.free(reached);
+        for (reached, 0..) |*r, i| r.* = reach.decls.isSet(i);
+        const fact = try gpa.alloc(bool, p.derived.len);
+        defer gpa.free(fact);
+        for (fact, p.derived) |*f, x| {
+            f.* = true;
+            if (x.type >= d.types.entries.len) continue;
+            const e = d.types.entries[x.type];
+            if (e.module == m and e.decl.int() < reached.len and !reached[e.decl.int()]) f.* = false;
+        }
+        if (try Block.reachedHash(gpa, p, reached, fact, bc.names())) |h| {
+            try bytes.append(gpa, 1);
+            try bytes.appendSlice(gpa, &h);
+        } else {
+            try bytes.append(gpa, 2);
+            try bytes.appendSlice(gpa, &key);
+        }
+    } else try bytes.append(gpa, 0);
     try bytes.appendSlice(gpa, &surface);
 
-    // (d) The schema plan, where the module has a definition or a codec
-    // (`Applied.schemaRoot`, `js/SchemaGraph.zig`): its key.
+    // (d) The schema plan as a walk reads it (`Surface.planDigest`).
     if (mi < d.plans.len and (d.plans[mi].definitions.len != 0 or d.plans[mi].codecs.len != 0)) {
+        const graph: SchemaGraph = .{
+            .graph = &session.graph,
+            .plans = d.plans,
+            .birs = ctx.ins.birs,
+            .interfaces = session.resolution.interfaces,
+            .provenance = session.resolution.provenance,
+            .interner = &session.interner,
+        };
         try bytes.append(gpa, 1);
-        try bytes.appendSlice(gpa, &key);
+        try bytes.appendSlice(gpa, &try Surface.planDigest(gpa, graph, m));
     } else try bytes.append(gpa, 0);
 
     // (e) The walk digest of each edge, sorted by package and name, once.
@@ -593,7 +621,7 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
 }
 
 /// Bumped when the meaning of a byte of `walkDigest` changes.
-const walk_version: u32 = 1;
+const walk_version: u32 = 2;
 
 fn appendU32(gpa: Allocator, out: *std.ArrayList(u8), v: u32) Allocator.Error!void {
     var b: [4]u8 = undefined;

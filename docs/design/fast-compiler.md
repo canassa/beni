@@ -1243,9 +1243,9 @@ private types of the modules that a module imports, and the pair below covers no
 *Amended 2026-12-23 (#2718): a run of the ownership checker has the cutoff too.* Its key is the
 cutoff key below, followed by a walk term: the **walk digest** of each edge, and `walk_core` over the
 walk digest of each implicit core module. A walk digest is a second inductive hash beside the
-dependency digest, over the closed list of what a walk reads of a module (its contracts, its
-declarations with no position, its provenance, its schema plan) and over the walk digest of each of
-its edges (`ownership-kernel.md` §7.1 rule 1 holds the list, the argument and the guard that holds a
+dependency digest, over the closed list of what a walk reads of a module (the declarations that
+another module can read, with no position, and their contracts, its provenance, its schema plan as a
+walk reads it) and over the walk digest of each of its edges (`ownership-kernel.md` §7.1 rule 1 holds the list, the argument and the guard that holds a
 walk to the list; `own/Surface.zig`, `Key.finishWalked`). So a comment, or a body edit that changes
 no contract, checks no importer of a run that checks ownership either, and the cache tests below
 hold for it as for a plain build. The dependency digest and the interface hash do not change, and

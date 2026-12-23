@@ -30,7 +30,7 @@ pub const Names = struct {
     guard: ?*const Surface.Guard = null,
 
     pub fn declName(n: Names, module: u32, decl: u32) []const u8 {
-        if (n.guard) |g| g.module(module);
+        if (n.guard) |g| g.declaration(module, decl);
         const bir = n.birs[module];
         return n.interner.slice(bir.symbol(bir.decls[decl].name));
     }
