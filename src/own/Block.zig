@@ -88,8 +88,11 @@ pub const magic = "OWN3BLK\x00";
 /// function that comes back out of its holder*). 11: arms that match no
 /// parameter (`Contract.arm_param` is `arm_any`; kernel §6 rule 7, *A
 /// callee's answers*). 12: `Fn.within` (kernel §13 item 12, *A defect*,
-/// (d), *In the frame*; #3108). 13: `Fn.ans_own_at`.
-pub const version: u32 = 13;
+/// (d), *In the frame*; #3108). 13: `Fn.ans_own_at`. 14: `records_read`,
+/// `records`, `library_read` and `library` (kernel §7.1 rule 2, amended
+/// 2026-12-23), and `unwalked`. 15: a layout's tail, another layout
+/// that its last entries repeat under one label (`Writer.tailOf`).
+pub const version: u32 = 15;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -140,6 +143,26 @@ pub const Module = struct {
     /// instruction, ascending, each once (`Driver.record_calls`): the
     /// lowering marks each as a store.
     record_calls: []const u32 = &.{},
+    /// Whether the walk's verdict reads whether the run enforces record
+    /// demands (kernel §7.1 rule 2, amended 2026-12-23): a refused record
+    /// line, which a run that enforces them stops on and one that does not
+    /// leaves out of the channel, or a limit that is an error only where
+    /// they are enforced. Then `records` is the value it read, and a run of
+    /// the other value reads the block as a miss (`Enforce.restore`). The
+    /// key holds no term of it: a module whose walk does not read it is one
+    /// entry for both.
+    records_read: bool = false,
+    records: bool = false,
+    /// The same of whether host JavaScript calls what the module exports
+    /// (`Check.Result.library_read`, `Options.library`).
+    library_read: bool = false,
+    library: bool = false,
+    /// The module was not walked because an import of it, at some depth,
+    /// reported an error (`Driver.tainted`): the block of such a run, which
+    /// publishes nothing and authorises no write, as a cold run leaves the
+    /// module. A run reads it only where an import still reports an error
+    /// (`Enforce.restore`), so the walk it stands for is skipped there too.
+    unwalked: bool = false,
 };
 
 /// A block read back. `published` is its own (`Contract.Published.deinit`);
@@ -149,6 +172,11 @@ pub const Loaded = struct {
     channel: Hoists.Table = .empty,
     reads: []const Reads.Read = &.{},
     record_calls: []const u32 = &.{},
+    records_read: bool = false,
+    records: bool = false,
+    library_read: bool = false,
+    library: bool = false,
+    unwalked: bool = false,
 
     pub fn deinit(l: *Loaded, gpa: Allocator) void {
         if (l.published) |p| p.deinit(gpa);
@@ -391,11 +419,52 @@ const Writer = struct {
         return true;
     }
 
+    const Tail = struct { layout: u32 = 0, label: u64 = 0, len: usize = 0 };
+
+    /// The last entries of layout `i` (`es`) that are, each under one
+    /// label, the entries of another layout in order: their count, that
+    /// layout's number plus one, and the label. None when no such layout is.
+    fn tailOf(p: *const Contract.Published, by_entries: *const std.AutoHashMapUnmanaged(u64, u32), i: u32, es: []const Contract.ExEntry) Tail {
+        if (es.len == 0) return .{};
+        const last = es[es.len - 1].labels;
+        if (last.len == 0) return .{};
+        var k = es.len;
+        while (k > 0 and es[k - 1].labels.len != 0 and es[k - 1].labels[0] == last[0]) k -= 1;
+        const run = es[k..];
+        const j = by_entries.get(entriesHash(run, 1)) orelse return .{};
+        if (j == i) return .{};
+        const other = p.layouts[j] orelse return .{};
+        if (other.len != run.len) return .{};
+        for (other, run) |o, e| {
+            if (o.kind != e.kind or !std.mem.eql(u64, o.labels, e.labels[1..])) return .{};
+        }
+        return .{ .layout = j + 1, .label = last[0], .len = run.len };
+    }
+
     fn putPublished(w: *Writer, p: *const Contract.Published) Allocator.Error!void {
+        // Each layout by its entries: a layout whose last entries are
+        // another layout's under one label is written as its own entries
+        // and that layout's number (`tailOf`). A record type that holds the
+        // next one has a layout with every entry of the layouts below it,
+        // so written whole the block grows with the square of the depth.
+        var by_entries: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+        defer by_entries.deinit(w.gpa);
+        for (p.layouts, 0..) |lo, j| if (lo) |es| {
+            if (es.len == 0) continue;
+            const slot = try by_entries.getOrPut(w.gpa, entriesHash(es, 0));
+            if (!slot.found_existing) slot.value_ptr.* = @intCast(j);
+        };
+        // The labels a reader adds to read the tails back, which it bounds by
+        // `max_bytes` (`Reader.resolveTails`): a block past it is not made.
+        var added: usize = 0;
         try w.int(u32, @intCast(p.layouts.len));
-        for (p.layouts) |lo| {
+        for (p.layouts, 0..) |lo, i| {
             try w.byte(@intFromBool(lo != null));
-            const es = lo orelse continue;
+            const all = lo orelse continue;
+            const tail = tailOf(p, &by_entries, @intCast(i), all);
+            for (all[all.len - tail.len ..]) |e| added += e.labels.len;
+            if (added > max_bytes) w.bad = true;
+            const es = all[0 .. all.len - tail.len];
             try w.int(u32, @intCast(es.len));
             var prev: []const u64 = &.{};
             for (es) |e| {
@@ -407,6 +476,10 @@ const Writer = struct {
                 for (e.labels[shared..]) |l| try w.putLabel(l);
                 prev = e.labels;
             }
+            // The tail: 0, or the number of the layout it repeats plus one,
+            // then the label above each of its entries.
+            try w.int(u32, tail.layout);
+            if (tail.layout != 0) try w.putLabel(tail.label);
             if (w.over()) return;
         }
         try w.int(u32, @intCast(p.contracts.len));
@@ -427,6 +500,18 @@ const Writer = struct {
     }
 };
 
+/// A hash of layout entries `es`, each without its first `skip` labels.
+fn entriesHash(es: []const Contract.ExEntry, skip: usize) u64 {
+    var h = std.hash.Wyhash.init(0);
+    for (es) |e| {
+        h.update(std.mem.asBytes(&e.kind));
+        const ls = e.labels[@min(skip, e.labels.len)..];
+        h.update(std.mem.asBytes(&ls.len));
+        h.update(std.mem.sliceAsBytes(ls));
+    }
+    return h.final();
+}
+
 /// The block of `m`, in `gpa`, or null when the session cannot name an id
 /// that the module's contracts hold: the module is then not stored.
 pub fn write(gpa: Allocator, m: Module, names: Names) Allocator.Error!?[]u8 {
@@ -438,6 +523,11 @@ pub fn write(gpa: Allocator, m: Module, names: Names) Allocator.Error!?[]u8 {
     try w.put([]const Hoists.Write, m.channel.writes);
     try w.put([]const Reads.Read, m.reads);
     try w.put([]const u32, m.record_calls);
+    try w.put(bool, m.records_read);
+    try w.put(bool, m.records);
+    try w.put(bool, m.library_read);
+    try w.put(bool, m.library);
+    try w.put(bool, m.unwalked);
     if (w.bad or w.over()) return null;
 
     var bytes: std.ArrayList(u8) = .empty;
@@ -649,10 +739,58 @@ const Reader = struct {
         return l.word();
     }
 
+    /// Each layout with its tail appended, the tails in the order they
+    /// depend on each other: a tail that names a layout with none, or one
+    /// that comes back to itself, is a bad block.
+    fn resolveTails(a: Allocator, layouts: []?[]const Contract.ExEntry, tails: []Writer.Tail) Error!void {
+        // 0 for a layout not yet whole, 1 while its chain is followed, 2 when whole.
+        const state = try a.alloc(u8, layouts.len);
+        @memset(state, 0);
+        // The labels the tails add, at most `max_bytes` of them: a block that
+        // would add more (one made by hand, whose tails each add a label to
+        // every entry below) is a bad block, read as a miss.
+        var budget: usize = max_bytes;
+        var chain: std.ArrayList(u32) = .empty;
+        for (0..layouts.len) |start| {
+            var at: u32 = @intCast(start);
+            chain.clearRetainingCapacity();
+            while (state[at] == 0 and tails[at].layout != 0) {
+                state[at] = 1;
+                try chain.append(a, at);
+                at = tails[at].layout - 1;
+            }
+            if (state[at] == 1) return error.BadBlock;
+            state[at] = 2;
+            while (chain.pop()) |i| {
+                const t = tails[i];
+                const own = layouts[i] orelse return error.BadBlock;
+                const under = layouts[t.layout - 1] orelse return error.BadBlock;
+                for (under) |e| {
+                    if (e.labels.len + 1 > budget) return error.BadBlock;
+                    budget -= e.labels.len + 1;
+                }
+                const whole = try a.alloc(Contract.ExEntry, own.len + under.len);
+                @memcpy(whole[0..own.len], own);
+                for (under, whole[own.len..]) |e, *to| {
+                    const labels = try a.alloc(u64, e.labels.len + 1);
+                    labels[0] = t.label;
+                    @memcpy(labels[1..], e.labels);
+                    to.* = .{ .labels = labels, .kind = e.kind };
+                }
+                layouts[i] = whole;
+                state[i] = 2;
+            }
+        }
+    }
+
     fn getPublished(r: *Reader, p: *Contract.Published) Error!void {
         const layouts = try r.a.alloc(?[]const Contract.ExEntry, try r.count());
         p.layouts = layouts;
-        for (layouts) |*lo| {
+        // Each layout's tail (`Writer.tailOf`): the layout it repeats plus
+        // one, 0 for none, and the label above it.
+        const tails = try r.a.alloc(Writer.Tail, layouts.len);
+        @memset(tails, .{});
+        for (layouts, tails) |*lo, *tail| {
             lo.* = null;
             if (!try r.get(bool)) continue;
             const es = try r.a.alloc(Contract.ExEntry, try r.count());
@@ -669,7 +807,11 @@ const Reader = struct {
                 prev = labels;
             }
             lo.* = es;
+            tail.layout = try r.int(u32);
+            if (tail.layout > layouts.len) return error.BadBlock;
+            if (tail.layout != 0) tail.label = try r.getLabel();
         }
+        try resolveTails(r.a, layouts, tails);
         const contracts = try r.a.alloc(?*const Contract.Contract, try r.count());
         p.contracts = contracts;
         for (contracts) |*co| {
@@ -734,6 +876,12 @@ pub fn read(gpa: Allocator, bytes: []const u8, remap: Remap) Error!Loaded {
     out.channel.writes = try r.get([]const Hoists.Write);
     out.reads = try r.get([]const Reads.Read);
     out.record_calls = try r.get([]const u32);
+    out.records_read = try r.get(bool);
+    out.records = try r.get(bool);
+    out.library_read = try r.get(bool);
+    out.library = try r.get(bool);
+    out.unwalked = try r.get(bool);
+    if (out.unwalked and (out.published != null or out.channel.writes.len != 0)) return error.BadBlock;
     if (r.left() != 0) return error.BadBlock;
     // The calls by instruction, ascending, each once (`Lower.checkedRecordCall`'s search).
     for (out.record_calls, 0..) |c, i| {
@@ -927,7 +1075,12 @@ pub fn same(m: Module, l: *const Loaded) bool {
         m.channel.clean == l.channel.clean and
         eq([]const Hoists.Write, m.channel.writes, l.channel.writes) and
         eq([]const Reads.Read, m.reads, l.reads) and
-        eq([]const u32, m.record_calls, l.record_calls);
+        eq([]const u32, m.record_calls, l.record_calls) and
+        m.records_read == l.records_read and
+        m.records == l.records and
+        m.library_read == l.library_read and
+        m.library == l.library and
+        m.unwalked == l.unwalked;
 }
 
 // ---- tests ---------------------------------------------------------------------

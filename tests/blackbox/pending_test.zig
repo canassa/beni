@@ -366,14 +366,14 @@ const Scenario = struct {
 
 // `OwnershipAnnotationDag` has no list writes, yet a type of it has more than
 // 4096 locations (a location for each path of labels through its repeated
-// tuple), so an explicit `--ownership-everywhere` refuses it with
+// tuple), so a check that enforces refuses it with
 // `ownership_limit` (#1509 made the flag count without a platform chain).
 // The claim: the checker checks it clean. Until 2026-12-22 the red was the
 // checker v1's summary limit; v2 checked it in 0.03 s.
-test "scenario/CK-316: the checker checks a write-free tuple DAG under --ownership-everywhere" {
+test "scenario/CK-316: the checker checks a write-free tuple DAG where it enforces" {
     var s = try Scenario.init("CK-316");
     defer s.deinit();
-    const r = try s.w.runWith(&.{ "check", "--diagnostics=json", "--ownership-everywhere", "--no-cache", "tests/corpus/check/good/OwnershipAnnotationDag.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = 170_000 });
+    const r = try s.w.runWith(&.{ "check", "--diagnostics=json", "--records-in-place", "--no-cache", "tests/corpus/check/good/OwnershipAnnotationDag.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = 170_000 });
     if (r.exit_code == 0) return s.finish(.{ .green = true, .signature = "", .detail = "" });
     try s.finish(try s.failed(r));
 }

@@ -16,8 +16,8 @@ outputs: stdout, the JSON diagnostics on stderr, and the exit code.
 | `fmt/` | `fmt --stdout` | `<name>.expected` | formatter output; `.expected` must be a fixed point and parse to the same AST as the input |
 | `bir/` | `dump --stage=bir` | `<name>.bir` | lowering golden: resolution, desugaring, interface skeleton |
 | `check/good/` | `check`, then `dump --stage=interface` | `<name>.iface` | resolves clean against the project and core; the golden is the module's public face |
-| `writes/` | `check` on the copying twin of `browser-inline`, then `dump --stage=writes --platform=browser-inline` | `<name>.writes` | the write-set pass (`write-sets.md` §8.1): per message key its write set and class, per view hole its class and reads; a project may name its sources elsewhere (`_expected.sources`), carry the hidden `--writes-work` cap (`.writes-work`), and be the gate of §8.2 (`.gate`: its `keys` lines must show two thirds bounded) |
-| `ownership/` | `check`, then `dump --stage=ownership` | `<name>.ownership` | the ownership checker's report ([`ownership-kernel.md`](../../docs/design/ownership-kernel.md)): each list, dictionary and record write it judges, with its verdict (`accepted` or `rejected`) and the reason, a summary of each top-level value and the totals of each module; a project takes `_expected.ownership`. Beside a `.platform` file, one platform per line, the fixture is a case per platform (`<name> [<platform>]`), checked and dumped under it, with one golden per platform (`<name>.<platform>.ownership`, the last part of a path); a token `<platform>+everywhere` is that platform with the hidden `--ownership-everywhere`. Where the chain edits lists in place (its first `"lists"`, read from the manifests) or the token says `+everywhere`, the `check` must fail, with the ownership codes alone, exactly when the report has a rejected or pending line or a `limit` line, and elsewhere it must pass (§28.10, §16.7). With a `.cached` file (its reason), each such `check` is run twice more with a cache directory of its own — writing every cache entry and summary block, then installing them — and both must agree with the `--no-cache` one (§28.4). |
+| `writes/` | `check` on `browser-inline` (only the ownership checker's codes may refuse it), then `dump --stage=writes --platform=browser-inline` | `<name>.writes` | the write-set pass (`write-sets.md` §8.1): per message key its write set and class, per view hole its class and reads; a project may name its sources elsewhere (`_expected.sources`), carry the hidden `--writes-work` cap (`.writes-work`), and be the gate of §8.2 (`.gate`: its `keys` lines must show two thirds bounded) |
+| `ownership/` | `check`, then `dump --stage=ownership` | `<name>.ownership` | the ownership checker's report ([`ownership-kernel.md`](../../docs/design/ownership-kernel.md)): each list, dictionary and record write it judges, with its verdict (`accepted` or `rejected`) and the reason, a summary of each top-level value and the totals of each module; a project takes `_expected.ownership`. Beside a `.platform` file, one platform per line, the fixture is a case per platform (`<name> [<platform>]`), checked and dumped under it, with one golden per platform (`<name>.<platform>.ownership`, the last part of a path); a fixture with no `.platform` file is checked and dumped with no platform. Where the chain enforces (every chain but one on `browser`'s `dom` lowering, and no platform; `backend.md` §4, amended 2026-12-23), the `check` must fail, with the ownership codes alone, at the position of each, exactly when the report has a rejected line that stops it, a false word or a `limit` line, and elsewhere it must pass (§28.10, §16.7). A rejected line of a record (its operation `update`, or its place a field slot, `…f=`) stops it only on a chain whose lowering writes records in place (`browser-inline`). With a `.cached` file (its reason), each such `check` is run twice more with a cache directory of its own — writing every cache entry and summary block, then installing them — and both must agree with the `--no-cache` one (§28.4). |
 | `typekeys/` | `check`, then `dump --stage=typekeys` | `<name>.typekeys` | the checker's type-key artifact (`checker-v2.md` §36): every node, the keys the module adds to the wild set, each local's key and each allocating instruction's; a project takes `_expected.typekeys`; the fixture must check clean, and a `core/` fixture is checked with `--core` |
 | `repkeys/` | `build --release --rep-keys` (hidden) | `<name>.repkeys` | the representation keys a release build lowers with (`js/RepKeys.zig`, `backend.md` §9): the build's table of canonical closed types, each with what it is at run time and whether it is in the wild set, then per module every name and node lowering keyed; a project takes `_expected.repkeys` and may carry a `platform/` of its own; `repkeys/inline/` builds for `browser-inline`; the build must say nothing |
 | `check/bad/` | `check --diagnostics=json` | `<name>.diag` | must fail resolution; the **whole** diagnostic list is the golden |
@@ -298,7 +298,7 @@ project) is built three more times with its records written in place
 recorded under spreads (`ownership-checker.md` §31.12).
 
 A `run/` fixture with a `<name>.sanitize-lists` file (its reason) is built
-once more with the ownership check enforced (`--ownership-everywhere`) and
+once more with list and record demands enforced (`--records-in-place`) and
 under the list stale-read sanitiser (`--sanitize-lists`, `ownership-v2.md`
 §7.3): every list write the checker accepted (its lowering channel,
 `src/own/Hoists.zig`) runs on a copy and poisons the list it wrote, so a
@@ -306,15 +306,15 @@ holder older than the write traps where it reads it. It must print
 `.expected`, or, with a `<name>.sanitize-lists-crash` file, crash as
 `.crash` says a program must, with that file's text: a crash only this pass
 makes. Then each module it wrote is checked against its `dump
---stage=ownership` under the same flags: the sites the build wraps must be
+--stage=ownership`: the sites the build wraps must be
 exactly the list and dictionary writes the dump accepts, by position and
 writer. Such a fixture with no `-crash` file is also built as a release with
-its accepted writes edited in place (`--ownership-everywhere --lists-in-place
+its accepted writes edited in place (`--records-in-place --lists-in-place
 --release`), in the release part, and must print the release golden: the
 specialiser and the optimiser over the in-place lowering (research report 152).
 
 A `browser/` page may carry a `.sanitize-lists` file too, on any
-platform: the page is built once more under `--ownership-everywhere
+platform: the page is built once more under `--records-in-place
 --sanitize-lists` and must show `.expected`, and the build must wrap at least
 one list write. These are the tests of `boundary.md` §9.4.8, one per platform
 that renders markup (`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`,
@@ -322,12 +322,19 @@ that renders markup (`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`,
 kept a list from a hole and reads it after `update` wrote it traps.
 
 A fixture or a page with a `<name>.sanitize-lists-refuses` file is a fixed
-soundness defect: the checker must refuse it under `--ownership-everywhere`
-with exactly the refusals the file names (below). When the checker accepts it
-instead, a `run/` fixture's sanitised build is run anyway and the case fails,
-its trap or its other output the evidence; a page fails at once
-(`browser/dom/KeptLetInPlace`). Such a file alone puts a fixture in the pass,
-so the gates read every one and a fixture that stops being refused fails.
+soundness defect: the checker must refuse it under `--records-in-place`,
+which enforces list and record demands on any chain, with exactly the
+refusals the file names (below). Where its plain build refuses some of them —
+every one on `browser-inline`, every one but a record's (`record_still_used`)
+on any other chain that enforces (`backend.md` §4, amended 2026-12-23) — the
+plain build must exit 1 with exactly those, and the fixture has no program to
+run: no run, no release pass, and no `.expected`, which the harness refuses
+to see kept. Otherwise it runs as every fixture does, and when the checker
+accepts it under `--records-in-place`, a `run/` fixture's sanitised build
+is run anyway and the case fails, its trap or its other output the evidence;
+a page fails at once (`browser/dom/KeptLetInPlace`). Such a file alone puts
+a fixture in the pass, so the gates read every one and a fixture that stops
+being refused fails.
 
 The `-refuses` file names the refusal it expects. A line that starts with `#`
 is the reason. Every other line is one refusal, `line:col code writer`: the
@@ -1105,8 +1112,7 @@ separate, DOM-free comparison of template strings and walks:
 
 **The `direct` lowering was retired on 2026-10-19** (issue #423) with the `browser-direct`
 platform; git history is the reference. Its pages are `browser/tea/` pages, built for
-`browser-tea` alone; its ownership fixtures read on `browser-inline` (on
-`browser-tea+everywhere` too until #966's C4); its refusals that are not the lowering's are under
+`browser-tea` alone; its ownership fixtures read on `browser-inline`; its refusals that are not the lowering's are under
 `build/bad/inline/`, `build/bad/everywhere/` and `check/bad/inline/`.
 
 **The `inline` lowering's fixtures** (`docs/design/browser-inline.md`) are
@@ -1211,39 +1217,21 @@ it, since the mount takes it out. Three more checks:
 `browser-inline`, each `main` saying `Browser.prerender`, as `emit/inline/` and
 `emit/release/inline/` applications: their goldens pin the hydrating mount.
 
-Every enforcing `build/bad/` project is also checked for its release refusal
-— under `inline/`, on a project's own `platform/`
-whose chain edits lists in place, and under `everywhere/`: built again with
+Every enforcing `build/bad/` project — on every chain but one on
+`browser`'s `dom` lowering — is also checked for its release refusal: built again with
 `--release --allow-debug`, it must be refused with the same diagnostics and
 nothing written (`--allow-debug` because `Debug`'s own refusal is
 `build/bad-release/`'s claim). `check/bad/inline/` fixtures are checked with
 `--platform=browser-inline`, so the ownership checker enforces there.
 
-**`build/bad/everywhere/`** projects are built for the copying twin of
-`browser-inline` with the hidden `--ownership-everywhere`
-(`ownership-checker.md` §30.7): the ownership checker's refusals on a chain
-that edits nothing in place, apart from any lowering's. The twin is a copy of
-`platforms/browser-inline/` whose manifest has no `"lists"` key, which the
-harness writes into each build's temporary copy of the project, at
-`_copying/browser-inline`, and never keeps in the repository (`corpus_test.zig`, `writeCopyingTwin`). One whose golden holds only the
-ownership checker's codes is also built without the flag, which must succeed
-silently (§28.10, amended 2026-12-10). A project that the twin cannot build yet
-has its own `platform/`, layered on `browser-tea`, and its line in the port
-ledger names the slice that moves it.
-
-**The copying build.** Every enforcing `build/bad/` project whose golden holds
-only the ownership checker's codes must build clean where nothing is edited in
-place: under `everywhere/` the same build without the flag, and under
-`inline/` and `prerender/` on the copying twin of `browser-inline`, the same
-lowering. A project whose program the twin refuses for another reason names
-its copying build in `_expected.copying`: `#` lines say why, the first other
-word is a platform whose chain must not edit in place: `browser-reference`,
-the test-only oracle platform (`docs/design/browser-reference.md`), which
-the harness builds with the compiler that carries it (`BENI_REFERENCE_EXE`),
-or a platform the port retires, with a port-ledger line. The harness also builds such a project on the twin,
-which must still refuse it with a code that is not the ownership checker's:
-once the twin takes it, the file must go. A project with its own `platform/` on an in-place
-chain has no copying build, so such a golden there fails the harness.
+**`build/bad/everywhere/`** projects are built for `browser-inline`: the
+ownership checker's refusals, apart from any lowering's. They were built on
+its copying twin with the hidden `--ownership-everywhere`, which was the same
+build; both went when every chain but `browser`'s `dom` came to enforce
+(`backend.md` §4, amended 2026-12-23). **The copying build** that an
+enforcing `build/bad/` project of the ownership checker's codes had beside
+it, and the `_expected.copying` file that named one, are retired with them:
+no chain that enforces builds without enforcing.
 
 **The page fuzzer** (`docs/design/browser-direct.md` §8.3 and its
 2026-10-09 amendment, `tests/browser/fuzz.mjs`) runs on every
@@ -1319,7 +1307,6 @@ whose line still says `blocked`. A fixture "names" one when:
   own `platform/`; `browser/gpu/` was on `tests/platforms/gpu` until A10
   re-based that platform on `browser-inline`);
 - an ownership fixture's `.platform` file has a token that does;
-- it is a `build/bad/` project whose `_expected.copying` names it;
 - it is a `build/bad/` golden that tells the developer to build for
   `browser-tea` (slice F0 changes the text). `Browser.Worker` is a module of
   `browser-base` since A9, so a golden that names it no longer counts;

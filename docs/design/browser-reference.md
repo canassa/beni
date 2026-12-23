@@ -42,6 +42,7 @@ The two other ways the plan weighed stay rejected: keeping `browser-tea` as a te
 | Program | `Browser.Program` |
 | Entry host | `"entryHost": "window"`, as `browser-inline`'s, so the realm check allows its host operations |
 | Lists | no `"lists"` key, on purpose: a platform chain without it copies lists and records (`backend.md` §4), never writes them in place, so a miscompiled in-place write on `browser-inline` shows as a difference |
+| Ownership | *Amended 2026-12-23:* `"copyingOracle": true`. The `"lists"` key is gone and every other chain enforces ownership and will edit in place (`backend.md` §4, *Every platform edits in place*, amended 2026-12-23); this key keeps the platform the copying oracle the row above describes: it enforces no ownership demand and copies every write. Only a test platform under `tests/` may carry it |
 | Markup | `{ "lowering": "reference", "module": "Reference" }` |
 | Zig | `zig/root.zig`, the `reference` lowering (§6) |
 

@@ -52,6 +52,14 @@ const none = Loc.none;
 /// largest declaration of an ownership root (research report 138).
 pub const max_walk_steps: u64 = 1 << 25;
 
+/// How deep one walk's evaluation of nested expressions goes (kernel §8,
+/// amended 2026-12-23): past it the declaration gives up, loudly. The walk
+/// recurses for each nested expression, and the compiler on WebAssembly runs
+/// on its host's call stack, which a chain of 3 072 calls overflowed in
+/// Node 24 (`run/WideIdiv`, 4 095). One bound on every target keeps
+/// every compiler's verdict the same.
+pub const max_eval_depth: u32 = 1024;
+
 /// The units of one call of a walk (`Frame.tick`): about what a call costs
 /// beside the loops inside it, which count their own elements
 /// (`Frame.charge`). So the budget is about a million calls (kernel §8).
@@ -179,6 +187,21 @@ pub const Result = struct {
     published: *Contract.Published,
     /// Declarations that the walk gave up on (a nesting too deep, a group that did not settle).
     limits: []const Limit,
+    /// With `limits`: nothing in the module can make a write demand
+    /// (`Mod.writesNothing`), so a limit judges no write away and is no
+    /// error (kernel §8, amended 2026-12-23). What the module publishes is
+    /// the same as for any limit: nothing, which an importer reads as
+    /// unknown code.
+    writes_nothing: bool = false,
+    /// `writes_nothing` on a chain that copies records (`Session.enforce_records`
+    /// false): a record update there copies, so only a list demand is a write.
+    writes_no_list: bool = false,
+    /// Whether the walk read `Options.library` where its value changes what
+    /// it finds (kernel §7.1 rule 2, amended 2026-12-23): an export that
+    /// host JavaScript calls, a view root, a constant read once, or a
+    /// message that no other module can build. A walk that did not reads
+    /// the same with either value.
+    library_read: bool = false,
     /// Each declaration's contract as text, when asked for.
     summaries: []const []const u8,
     /// The worded declarations whose body reaches no JavaScript and whose
@@ -202,6 +225,11 @@ pub const MarkupType = struct { module: InternPool.Symbol, name: InternPool.Symb
 pub const Options = struct {
     summaries: bool = false,
     markup_type: ?MarkupType = null,
+    /// Whether the module's key names the chain's markup settings
+    /// (`cache/Key.Keys.reads_markup`, kernel §7.1 rule 2, amended
+    /// 2026-12-23). A safe build asserts that a walk of a module whose key
+    /// does not reads no value of the markup type (`Mod.isMarkup`).
+    markup_reached: bool = true,
     /// A `--library` build of a module of the root package: host
     /// JavaScript calls each value it exports (kernel §6.14).
     library: bool = false,
@@ -577,6 +605,8 @@ pub const Mod = struct {
     shared: *const Shared,
     /// The build's markup type, when it has one (`Options.markup_type`).
     markup_type: ?MarkupType = null,
+    /// `Options.markup_reached`.
+    markup_reached: bool = true,
     /// `Options.kept_lets`.
     kept_lets: []const u32 = &.{},
     /// `Options.handlers_at_event`.
@@ -606,6 +636,9 @@ pub const Mod = struct {
     typed_at: Loc.FastMap([2]u32, Var.Optional) = .empty,
     /// `Options.library`.
     library: bool = false,
+    /// Whether the walk read `library` where its value changes what the
+    /// walk finds (`Result.library_read`).
+    library_read: bool = false,
     /// `Options.deps`.
     deps: []const u32 = &.{},
     /// `Options.platform`.
@@ -775,6 +808,9 @@ pub const Mod = struct {
     decl_budget: []u64 = &.{},
     /// The budget of the declaration in work.
     decl_limit: u64 = max_walk_steps,
+    /// How deep the evaluation of nested expressions is now, in every frame
+    /// (`Frame.eval`, `max_eval_depth`).
+    eval_depth: u32 = 0,
     /// Per instruction: what it earns (`earnedUnits`), but for its layout.
     inst_earn: []u64 = &.{},
     /// Per declaration: a walk of it gave up or passed its steps, so some
@@ -1130,7 +1166,12 @@ pub const Mod = struct {
                     const id = a.type.int();
                     if (id >= m.in.types.entries.len) return false;
                     const e = m.in.types.entries[id];
-                    return e.package == .platform and e.module_name == mt.module and e.name == mt.name;
+                    const markup = e.package == .platform and e.module_name == mt.module and e.name == mt.name;
+                    // The key of a module that cannot reach the markup
+                    // type's module names no markup setting: its walk
+                    // reads none (`Options.markup_reached`).
+                    if (std.debug.runtime_safety and markup and !m.markup_reached) std.debug.panic("ownership: a walk read the markup type in a module whose cache key names no markup setting", .{});
+                    return markup;
                 },
                 else => return false,
             },
@@ -1742,6 +1783,68 @@ pub const Mod = struct {
         return t;
     }
 
+    /// Whether no instruction of the module can make a write demand (kernel
+    /// §8, amended 2026-12-23): no record update, no list spread, no markup
+    /// (an entry's demands), and every declaration of another module that it
+    /// names, or that a method call or a type dispatch reaches, has a
+    /// contract that writes none of its parameters and hands none to a
+    /// function that can write it. A declaration with no contract is unknown
+    /// code, which may write: the module then may write. A method call that
+    /// a derived or primitive method answers writes nothing; one whose
+    /// callee is evidence, a codec or not yet known may. A write inside a
+    /// function of the module is one of these instructions, so a call of it
+    /// is covered by its body. Read only for a module that passed a limit,
+    /// whose walk judged nothing: a module that writes nothing loses no
+    /// judgment to it.
+    /// With `records` false, a record update and a callee's write of a
+    /// record's field slot are no write: the chain copies records.
+    fn writesNothing(m: *Mod, records: bool) Allocator.Error!bool {
+        if (m.spread_root.count() != 0) return false;
+        for (m.tags, 0..) |t, i| switch (t) {
+            .record_update => if (records) return false,
+            .markup, .ext_schema_member, .ext_schema_ctor, .schema_member_top => return false,
+            .ext_value => if (!try m.writesNoParam(m.calleeOf(@intCast(i)), records)) return false,
+            .method_call, .type_dispatch => {
+                const dt = m.in.dispatch orelse return false;
+                const site = dt.siteOf(@fromBackingInt(@as(u32, @intCast(i)))) orelse return false;
+                const ti = site.callee.unwrap() orelse return false;
+                switch (dt.term(ti)) {
+                    .top, .derived, .ext_derived, .primitive, .field, .identity, .text => {},
+                    .ext => if (!try m.writesNoParam(m.methodTarget(@intCast(i)), records)) return false,
+                    .param, .undetermined, .codec => return false,
+                }
+            },
+            else => {},
+        };
+        return true;
+    }
+
+    /// Whether declaration `t` of another module has a contract and a
+    /// call of it does nothing that a walk would judge: it writes none of its
+    /// parameters (`flag_w`) and hands none to a function that can write it
+    /// (`flag_s`), renews no cell, asks for no own answer, and neither parks
+    /// its fiber masked or lent nor hosts a writer or a reader of a cell in
+    /// another fiber (kernel §13 item 12, *A defect*, (d)): `edgeEffect`'s
+    /// facts, each of them.
+    /// With `records` false, a write of a parameter's field slot is none.
+    fn writesNoParam(m: *Mod, target: ?[2]u32, records: bool) Allocator.Error!bool {
+        const t = target orelse return false;
+        if (t[0] == m.in.module) return true;
+        const c = (try m.declContract(t)) orelse return false;
+        if (c.renews() or c.asksOwn() or c.runs_on or c.hosts or c.hosts_forked) return false;
+        for (c.flags) |x| if (x & Contract.flag_s != 0) return false;
+        for (0..c.arity) |k| {
+            const es = m.loc.layoutEntries(c.layouts[k]);
+            for (c.flags[c.off[k]..c.off[k + 1]], 0..) |x, e| {
+                if (x & Contract.flag_w == 0) continue;
+                if (records or e >= es.len or es[e].kind != .field) return false;
+            }
+        }
+        // A flag past the parameters' entries (the answer's) that writes.
+        for (c.flags[c.off[c.arity]..]) |x| if (x & Contract.flag_w != 0) return false;
+        return true;
+    }
+
     pub fn methodTarget(m: *const Mod, inst: u32) ?[2]u32 {
         const dt = m.in.dispatch orelse return null;
         const site = dt.siteOf(@fromBackingInt(inst)) orelse return null;
@@ -2153,6 +2256,15 @@ pub const Mod = struct {
     /// an arm or a helper's call (code reader CR15's U2).
     fn viewRoots(m: *Mod) Allocator.Error![]const bool {
         if (m.view_roots) |r| return r;
+        const r = try m.viewRootsOf();
+        // A `--library` build has no view root; another reads `library`
+        // only where it finds one (`Result.library_read`).
+        if (m.library or std.mem.indexOfScalar(bool, r, true) != null or std.mem.indexOfScalar(bool, m.view_absent orelse &.{}, true) != null or
+            std.mem.indexOfScalar(bool, m.view_fields orelse &.{}, true) != null) m.library_read = true;
+        return r;
+    }
+
+    fn viewRootsOf(m: *Mod) Allocator.Error![]const bool {
         const r = try m.arena.alloc(bool, m.tags.len);
         @memset(r, false);
         m.view_roots = r;
@@ -2383,7 +2495,19 @@ pub const Mod = struct {
     /// a `via` keeps unresolved (`schema_value_ref`, `schema_expr_ref`) is
     /// read by its text, so a module with one has no such instruction.
     pub fn soleReference(m: *Mod, d: u32) Allocator.Error!u32 {
-        if (m.library or d >= m.bir.decls.len) return none;
+        if (d >= m.bir.decls.len) return none;
+        // A `--library` build has no such instruction; another reads
+        // `library` only where it finds one (`Result.library_read`).
+        if (m.library) {
+            m.library_read = true;
+            return none;
+        }
+        const x = try m.soleReferenceOf(d);
+        if (x != none) m.library_read = true;
+        return x;
+    }
+
+    fn soleReferenceOf(m: *Mod, d: u32) Allocator.Error!u32 {
         const refs = m.sole_refs orelse blk: {
             const r = try m.arena.alloc(u32, m.bir.decls.len);
             @memset(r, none);
@@ -2504,6 +2628,11 @@ pub const Mod = struct {
         // of it does: a method written `pub eq = keeper` has no fact here,
         // nor has a function whose walk gave up. Only a declaration whose
         // own type is no function names no code (research report 129 §6).
+        // A `foreign` that does not suspend (`pure`, `impure`) cannot park
+        // its fiber masked or lent, and starts no fiber of its own: the
+        // evidence it calls is an edge of its own (kernel §13 item 12, *A
+        // defect*, (d)). It has no contract, as the fallback below says.
+        if (m.declOf(target)) |d| if (d.kind == .foreign_value and d.rung != .suspends) return .{ .no_contract = true };
         if (try m.isFunction(target)) return .{ .no_contract = true, .runs_on = true, .hosts = true };
         if (m.valueIsFunction(target)) |is_fn| if (!is_fn) return .{};
         return .{ .no_contract = true, .runs_on = true, .hosts = true };
@@ -4467,6 +4596,19 @@ pub const Mod = struct {
     /// in the default location (rule 8): one that writes its parameter is
     /// refused. A constant that holds a function put it there where it was
     /// made, and its walk sent it to the `top` use already.
+    /// Whether `walkExports` walks a declaration: a function exported, or
+    /// the entry declaration.
+    fn hasFunctionExport(m: *Mod) Allocator.Error!bool {
+        for (m.bir.decls, 0..) |d, i| {
+            if (d.kind != .value or d.body == .none) continue;
+            const exported = for (m.bir.interface) |index| {
+                if (index.int() == i) break true;
+            } else m.bir.symbol(d.name) == InternPool.WellKnown.main.symbol();
+            if (exported and try m.isFunction(.{ m.in.module, @intCast(i) })) return true;
+        }
+        return false;
+    }
+
     fn walkExports(m: *Mod) Allocator.Error!void {
         var dis: std.ArrayList(u32) = .empty;
         defer dis.deinit(m.gpa);
@@ -5146,15 +5288,23 @@ pub const Mod = struct {
     }
 
     pub fn addRefusal(m: *Mod, f: *const Frame, inst: u32, cause: Facts.Cause, detail: []const u8) Allocator.Error!void {
-        return m.addRefusalOf(f, inst, cause, detail, false);
+        return m.addRefusalOf(f, inst, cause, detail, false, false);
+    }
+
+    /// `addRefusal` of a function value whose every write is of a record's
+    /// field slot (kernel §11): a record's refusal, which a run that does
+    /// not enforce record demands does not stop on (`Session.enforce_records`;
+    /// `backend.md` §4, amended 2026-12-23).
+    pub fn addRecordRefusal(m: *Mod, f: *const Frame, inst: u32, cause: Facts.Cause, detail: []const u8) Allocator.Error!void {
+        return m.addRefusalOf(f, inst, cause, detail, false, true);
     }
 
     /// `addRefusal` of a function handed as evidence (kernel §6 rule 11).
     pub fn addEvidenceRefusal(m: *Mod, f: *const Frame, inst: u32, detail: []const u8) Allocator.Error!void {
-        return m.addRefusalOf(f, inst, .call, detail, true);
+        return m.addRefusalOf(f, inst, .call, detail, true, false);
     }
 
-    fn addRefusalOf(m: *Mod, f: *const Frame, inst: u32, cause: Facts.Cause, detail: []const u8, evidence: bool) Allocator.Error!void {
+    fn addRefusalOf(m: *Mod, f: *const Frame, inst: u32, cause: Facts.Cause, detail: []const u8, evidence: bool, record: bool) Allocator.Error!void {
         // One line for each refusal: a walk can meet one refusal on each of
         // many paths (kernel §8), and each would be a diagnostic.
         const key: RefusalKey = .{ .inst = inst, .cause = @backingInt(cause), .detail = std.hash.Wyhash.hash(0, detail) };
@@ -5167,7 +5317,7 @@ pub const Mod = struct {
             }
         }
         got.value_ptr.* = @intCast(m.lines.items.len);
-        try m.lines.append(m.gpa, .{ .inst = inst, .token = m.tokens[inst], .kind = .callsite, .op = "value", .base = try m.baseText(f, inst), .refused = true, .cause = cause, .detail = detail, .evidence = evidence });
+        try m.lines.append(m.gpa, .{ .inst = inst, .token = m.tokens[inst], .kind = .callsite, .op = "value", .base = try m.baseText(f, inst), .refused = true, .cause = cause, .detail = detail, .evidence = evidence, .record = record });
     }
 
     pub fn addEntryLine(m: *Mod, f: *const Frame, inst: u32, code: anytype, model: bool, loc: u32, ok: bool) Allocator.Error!void {
@@ -5474,6 +5624,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         .names = names,
         .shared = shared,
         .markup_type = options.markup_type,
+        .markup_reached = options.markup_reached,
         .kept_lets = options.kept_lets,
         .handlers_at_event = options.handlers_at_event,
         .holes_once = options.holes_once,
@@ -5693,7 +5844,12 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         try m.walkSchema(@intCast(di));
         _ = m.walk_arena.reset(.retain_capacity);
     }
-    if (options.library) try m.walkExports();
+    // The exports that host JavaScript calls in a `--library` build: a
+    // walk reads `library` where the module has one (`Result.library_read`).
+    if (try m.hasFunctionExport()) {
+        m.library_read = true;
+        if (options.library) try m.walkExports();
+    }
     checkCovered(&m);
     // A walk that gave up publishes nothing (kernel §3.3).
     if (std.debug.runtime_safety) for (m.contracts, m.failed_decl) |c, failed| std.debug.assert(!(failed and c != null));
@@ -5761,7 +5917,11 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         published.views = try published.arena.allocator().dupe(bool, m.view_absent.?);
     }
     try m.checkPieces();
-    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
+    const writes_nothing = m.limits.items.len != 0 and m.lines.items.len == 0 and try m.writesNothing(true);
+    const writes_no_list = m.limits.items.len != 0 and for (m.lines.items) |l| {
+        if (!l.record) break false;
+    } else try m.writesNothing(false);
+    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .library_read = m.library_read, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
 }
 
 fn eqlAny(s: []const u8, xs: []const []const u8) bool {

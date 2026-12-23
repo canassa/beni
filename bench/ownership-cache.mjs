@@ -1,7 +1,7 @@
 // ownership-cache.mjs: the module cache of a run that walks ownership gives what a run with no cache
 // gives (`ownership-kernel.md` §7.1), over every root of `bench/ownership-roots.mjs`.
 //
-// For each root, `beni check --ownership-everywhere --diagnostics=json` runs three
+// For each root, `beni check --records-in-place --diagnostics=json` runs three
 // times: with `--no-cache` (the oracle), then two times with a cache directory. Each run with the
 // cache must have the oracle's exit code and its diagnostics, byte for byte. The second of them must
 // install each module that it can: a root that checks clean has no miss.
@@ -20,9 +20,9 @@
 //
 // `--build` compares the emitted JavaScript instead: each root that names a platform is built three
 // times as above, under two sets of flags that make the output depend on the accepted writes
-// (`--ownership-everywhere --lists-in-place`, and `--records-in-place --lists-in-place`), and each
-// build with the cache must also have the oracle's output tree, byte for byte. Both sets share the one
-// cache directory: neither flag is in a module's key, so one entry serves both lowerings.
+// (`--lists-in-place`, and `--records-in-place --lists-in-place`), and each build with the cache must
+// also have the oracle's output tree, byte for byte. Both sets share the one cache directory:
+// `--records-in-place` is a term of a module's key, so each set has its own entries there.
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -40,7 +40,7 @@ mkdirSync(out, { recursive: true });
 const scratch = mkdtempSync(join(process.env.TMPDIR, "roots-"));
 const roots = o1Roots(repo, scratch).filter((r) => (!only || r.name.includes(only)) && (!buildMode || r.argv[0]?.startsWith("--platform=")));
 const jobs = Number(jobsArg ?? 6);
-const base = ["check", "--ownership-everywhere", "--diagnostics=json"];
+const base = ["check", "--records-in-place", "--diagnostics=json"];
 
 function run(argv) {
   return new Promise((res) => {
@@ -84,7 +84,7 @@ function tree(dir) {
 }
 
 const buildSets = [
-  { name: "lists", flags: ["--ownership-everywhere", "--lists-in-place"] },
+  { name: "lists", flags: ["--records-in-place", "--lists-in-place"] },
   { name: "records", flags: ["--records-in-place", "--lists-in-place"] },
 ];
 

@@ -16,7 +16,7 @@ const world = @import("world.zig");
 const World = world.World;
 
 /// The flags of every check here.
-pub const own: []const []const u8 = &.{ "--ownership-everywhere", "--no-cache", "--platform=node" };
+pub const own: []const []const u8 = &.{ "--records-in-place", "--no-cache", "--platform=node" };
 
 /// What a check must answer: accepted, or refused with a text in its
 /// diagnostics.
@@ -97,7 +97,9 @@ pub fn resultPairs(w: *World) !Program {
     for (0..1000) |n| try main.print(a, "\n\ng{d} : Int → T12\ng{d} n =\n    g{d} n\n", .{ n, n, n });
     try main.appendSlice(a, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.done\n");
     try w.write("Main.beni", main.items);
-    return .{ .name = "the pairs of a result's locations", .files = &.{"Main.beni"}, .verdict = .{ .refused = "the walks of the module took more than" } };
+    // The module writes nothing: its limit is no error (kernel §8, amended
+    // 2026-12-23), and the claim is the time.
+    return .{ .name = "the pairs of a result's locations", .files = &.{"Main.beni"}, .verdict = .accepted };
 }
 
 /// The shapes of research report 135's chains.

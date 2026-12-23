@@ -196,7 +196,7 @@ function seqsOf(sh) {
 }
 
 // The shape's helpers a program uses: `w*` for a deep read, `rb*` for a rebuild, `sz` to
-// count. Each helper is checked too (--ownership-everywhere), so an unused one that is
+// count. Each helper is checked too (a node build enforces), so an unused one that is
 // refused would poison every program of the shape.
 function helpers(sh, need) {
   return sh.fns.split(/\n(?=\w+ : )/).filter((f) => {

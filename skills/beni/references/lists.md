@@ -109,13 +109,13 @@ function throws on an `Int` that is not a whole number:
 A write — `List.push`, `List.set`, `[ …xs, x ]` — gives a new list and keeps the old one. No build
 edits a list in place yet: each write has the cost in the table above, on every platform. The
 ownership checker proves that nothing reads the old list after a write, so that the write can
-later edit the array in place. It runs per platform:
+later edit the array in place. It runs on every platform except `browser` and `browser-tea`:
 
-- On `browser-inline`, a write to a list that is read again later is the error `list_still_used`
+- A write to a list that is read again later is the error `list_still_used`
   (title LIST CHANGED WHILE STILL IN USE). A write to a top-level list is
   `top_level_list_changed`. The fix is `List.copy xs` at the point where the old list must stay:
   the copy is written, the original is kept.
-- On every other platform, the checker does not run, and no write is refused.
+- On `browser` and `browser-tea`, the checker does not stop the build, and no write is refused.
 
 The same program checks on every platform when it copies where it keeps an old version. Keeping
 every version of a list (an undo stack, a history) costs O(n) per version; keep the edits instead,
@@ -135,7 +135,9 @@ snapshot xs =
     ( xs, after )
 ```
 
-A record update `{ p | x = 1 }` is checked where list writes are. A later read of a field of the
+A record update `{ p | x = 1 }` is checked on `browser-inline`, the platform that writes records in
+place. On the other platforms a record update always gives a new record, and no update is refused.
+A later read of a field of the
 old `p` is accepted: the compiler reads the old value first. A later use of the old `p` whole is
 the error `record_still_used`. An update of a top-level record is `top_level_record_changed`. An
 update the checker cannot prove safe is `record_may_be_shared`. The fix is

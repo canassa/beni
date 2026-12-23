@@ -6201,6 +6201,10 @@ const DemandIn = struct {
     /// The written location is a list's: a record's field slot among the
     /// atoms (an `unknown` value's, which can be any cell) is no cell of it.
     list_only: bool = false,
+    /// The written location is a record's field slot (`Loc`'s `.field`
+    /// entry, nothing below it): the write is a record's, whatever cells the
+    /// atoms are (an `unknown` value's say nothing of their kind).
+    field_only: bool = false,
     /// Where set, the atoms that the other operands are compared with
     /// (test 2) in place of the written ones: an exact write through a
     /// cell's row (`ownSupply`) is compared as every cell below the written
@@ -6884,7 +6888,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         const rk = f.roots.items[a.root].kind;
         if (f.isSlotAtom(a)) slots = true else if (rk != .outside and rk != .fresh) lists = true;
     }
-    d.record = in.op == .update or (slots and !lists);
+    d.record = in.op == .update or in.field_only or (slots and !lists);
     // The permission (kernel §5, test 1): a cell outside the frame, a
     // capture and the answer of a function parameter are never `own`.
     for (0..wn) |i| {
@@ -7985,6 +7989,10 @@ fn eval(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     // deeper; the declaration gave up, and a write it did not reach has no
     // line, so it is not authorised.
     if (f.tick()) return f.giveUp(inst);
+    // Past the depth one walk may nest (kernel §8): the declaration gives up.
+    if (m.eval_depth >= Check.max_eval_depth) return f.giveUp(inst);
+    m.eval_depth += 1;
+    defer m.eval_depth -= 1;
     // A `let` and a `case` are answered here; every other instruction is
     // `evalInner`'s, whose switch names every tag.
     if (m.tags[inst] == .let) {
@@ -8250,6 +8258,23 @@ fn keepsOwn(f: *const Frame, c: *const Contract, own: u32) bool {
         .outside, .fresh, .decoded => {},
     };
     return false;
+}
+
+/// Whether every location of the first `own` parameters that the body
+/// writes (`flag_w`, as `writesOwn` reads them) is a record's field slot
+/// (`Loc`'s `.field` entry, kernel §11). False where the parameter list
+/// is not the contract's, `writesOwn`'s pessimistic side.
+fn writesOnlySlots(f: *const Frame, c: *const Contract, own: u32) bool {
+    if (own > c.arity) return false;
+    _ = f.charge(Loc.scanUnits(c.off[own] / 4));
+    for (0..own) |k| {
+        const es = f.m.loc.layoutEntries(c.layouts[k]);
+        for (c.flags[c.off[k]..c.off[k + 1]], 0..) |x, e| {
+            if (x & flag_w == 0) continue;
+            if (e >= es.len or es[e].kind != .field) return false;
+        }
+    }
+    return true;
 }
 
 fn writesOwn(f: *const Frame, c: *const Contract, own: u32) bool {
@@ -13005,6 +13030,7 @@ fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, call
             .arg = if (in_sig) arg else std.math.maxInt(usize),
             .se = if (in_sig) g[1] else none,
             .loc = if (in_sig) f.m.loc.layoutEntries(c.layouts[arg])[g[1]].loc else 0,
+            .field_only = in_sig and f.m.loc.layoutEntries(c.layouts[arg])[g[1]].kind == .field,
             .kind = .callsite,
             .play = true,
             .old_at = old_at,
@@ -15847,6 +15873,7 @@ fn runWriter(f: *Frame, w: Writer, inst: u32, ops: []const Val, followed: []cons
             .others = others.items,
             .dup = (dup or stored.twice) and !ses[e].single,
             .list_only = ses[e].kind == .list,
+            .field_only = ses[e].kind == .field,
             .kind = .callsite,
         });
     }
@@ -17553,6 +17580,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 .se = @intCast(se),
                 .dup = dup and !m.loc.layoutEntries(sig)[se].single,
                 .list_only = m.loc.layoutEntries(sig)[se].kind == .list,
+                .field_only = m.loc.layoutEntries(sig)[se].kind == .field,
                 .kind = if (code.decl[0] != none and m.isWorded(code.decl)) .writer else .callsite,
                 .paths = on,
                 .old_at = old_at,
@@ -20566,7 +20594,12 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
         // (kernel §6.8). It writes no parameter, and the holder hands each of
         // its function parameters a function in the default state, which
         // keeps what it is handed (`defaultParams`).
-        if (!use.entry and f.writesOwn(lc, code.own_params)) try f.refuse(&use, .call, "a function that writes its parameter goes where the checker does not follow it");
+        if (!use.entry and f.writesOwn(lc, code.own_params)) {
+            const detail = "a function that writes its parameter goes where the checker does not follow it";
+            // One whose every write is of a record's field slot replaces a
+            // field and edits no list: a record's refusal (kernel §11).
+            if (f.writesOnlySlots(lc, code.own_params)) try f.m.addRecordRefusal(f, use.site.inst, .call, detail) else try f.refuse(&use, .call, detail);
+        }
         // A capture of a cell the frame made, which the function writes or
         // renews only through the cell's rows, is a writer: it runs at the
         // frame's later switch points (kernel §13 item 12).
@@ -21383,6 +21416,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
                 .se = @intCast(e),
                 .dup = (dup or stored.twice) and !ses[e].single,
                 .list_only = ses[e].kind == .list,
+                .field_only = ses[e].kind == .field,
                 .kind = .callsite,
             });
         };
@@ -21570,6 +21604,7 @@ fn captureSlots(f: *Frame, code: Code, use: *const Use) Error!void {
                 .arg = first + k,
                 .se = @intCast(e),
                 .dup = dup and !se.single,
+                .field_only = true,
                 .kind = .callsite,
             });
         }
@@ -22849,6 +22884,9 @@ const OwnSink = struct {
             .se = if (h.a == none) none else h.e,
             .suffix = h.suffix,
             .dup = (h.dup or deep_dup) and !single,
+            // The written location: the handed entry, or the last label of
+            // the part below it.
+            .field_only = h.a != none and (if (h.suffix.len == 0) m.loc.layoutEntries(h.use.c.layouts[h.a])[h.e].kind == .field else @as(Loc.Label, @bitCast(h.suffix[h.suffix.len - 1])).kind == .fslot),
             .kind = .callsite,
         });
     }
@@ -25966,7 +26004,10 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
     // one, call `update`, or hand this module a function that is handed a
     // message: no module of the build imports this one, and host
     // JavaScript calls none of its exports (fact 1).
-    if (m.imported or m.library) return null;
+    if (m.imported) return null;
+    // Read where it changes the answer (`Check.Result.library_read`).
+    m.library_read = true;
+    if (m.library) return null;
     // `update` is a declaration of this module.
     if (u.code.inst != none or u.code.decl[0] != m.in.module) return null;
     const c = u.code.contract;

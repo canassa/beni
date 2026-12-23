@@ -8711,15 +8711,15 @@ test "the list sanitiser runs only where ownership is enforced, and writes its r
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
     const raw: world.RunOptions = .{ .raw_diagnostics = true };
-    const refused = try w.runWith(&.{ "build", "--platform=node", "--sanitize-lists", "--out=refused", "Main.beni" }, raw);
-    const plain = try w.run(&.{ "build", "--platform=node", "--ownership-everywhere", "--out=plain", "Main.beni" });
-    const sanitised = try w.run(&.{ "build", "--platform=node", "--ownership-everywhere", "--sanitize-lists", "--out=out", "Main.beni" });
+    const refused = try w.runWith(&.{ "build", "--platform=browser", "--sanitize-lists", "--out=refused", "Main.beni" }, raw);
+    const plain = try w.run(&.{ "build", "--platform=node", "--records-in-place", "--out=plain", "Main.beni" });
+    const sanitised = try w.run(&.{ "build", "--platform=node", "--records-in-place", "--sanitize-lists", "--out=out", "Main.beni" });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     try testing.expectEqual(@as(u8, 2), refused.exit_code);
-    try testing.expectEqualStrings("beni: --sanitize-lists needs a build that enforces ownership: an in-place platform, --ownership-everywhere or --records-in-place\n", refused.stderr);
+    try testing.expectEqualStrings("beni: --sanitize-lists needs a build that enforces ownership, which a chain on browser's dom lowering does only with --records-in-place\n", refused.stderr);
     try testing.expectEqual(@as(u8, 0), plain.exit_code);
     try testing.expectEqual(@as(u8, 0), sanitised.exit_code);
     try w.expectProgram("out/_main.mjs", .{ .stdout = "3\n" });
@@ -8793,15 +8793,15 @@ test "the in-place oracle edits an accepted write's own array, where the plain b
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
     const raw: world.RunOptions = .{ .raw_diagnostics = true };
-    const refused = try w.runWith(&.{ "build", "--platform=platform", "--lists-in-place", "--out=refused", "Main.beni" }, raw);
+    const refused = try w.runWith(&.{ "build", "--platform=browser", "--lists-in-place", "--out=refused", "Main.beni" }, raw);
     const plain = try w.run(&.{ "build", "--platform=platform", "--out=plain", "Main.beni" });
-    const in_place = try w.run(&.{ "build", "--platform=platform", "--ownership-everywhere", "--lists-in-place", "--out=out", "Main.beni" });
+    const in_place = try w.run(&.{ "build", "--platform=platform", "--records-in-place", "--lists-in-place", "--out=out", "Main.beni" });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     try testing.expectEqual(@as(u8, 2), refused.exit_code);
-    try testing.expectEqualStrings("beni: --lists-in-place needs a build that enforces ownership: an in-place platform, --ownership-everywhere or --records-in-place\n", refused.stderr);
+    try testing.expectEqualStrings("beni: --lists-in-place needs a build that enforces ownership, which a chain on browser's dom lowering does only with --records-in-place\n", refused.stderr);
     try testing.expectEqual(@as(u8, 0), plain.exit_code);
     try testing.expectEqual(@as(u8, 0), in_place.exit_code);
     try w.expectProgram("plain/_main.mjs", .{ .stdout = "3 1 6\n" });
@@ -8819,6 +8819,52 @@ test "the in-place oracle edits an accepted write's own array, where the plain b
 // walk), so the sizes are what a test budget of 1 s holds: 10 / 40 / 160
 // levels (#1426). Their records per n·log₂(n + 2) fall with n in every
 // family. `Rose [ r, r ]` is counted below, but not in n log n (#1420).
+
+test "an oracle of list writes on a chain that copies records needs --records-in-place" {
+    // Each oracle writes the record updates the checker accepted in place,
+    // and `bump`'s is accepted, relying on its callers. `bump a` is
+    // refused, since `a` is read again, but a record's refusal stops no
+    // build on `node`, which copies records (`backend.md` §4, amended
+    // 2026-12-23). So the oracle ran `bump` in place and printed 2. Now
+    // the build is refused, and with `--records-in-place` the checker
+    // refuses `bump a`.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Node exposing (Program)
+        \\
+        \\
+        \\type alias R =
+        \\    n : Int
+        \\
+        \\
+        \\bump : R → R
+        \\bump r = { r | n = r.n + 1 }
+        \\
+        \\
+        \\main : Program
+        \\main =
+        \\    a = { n = 1 }
+        \\    b = bump a
+        \\    Node.print (String.fromInt (a.n + b.n * 0))
+        \\
+    );
+    const raw: world.RunOptions = .{ .raw_diagnostics = true };
+    for ([_][]const u8{ "--lists-in-place", "--sanitize-lists" }) |flag| {
+        const refused = try w.runWith(&.{ "build", "--platform=node", flag, "--out=out", "Main.beni" }, raw);
+        try testing.expectEqual(@as(u8, 2), refused.exit_code);
+        const want = try std.fmt.allocPrint(testing.allocator, "beni: {s} writes records in place, so on a chain that copies records it needs --records-in-place\n", .{flag});
+        defer testing.allocator.free(want);
+        try testing.expectEqualStrings(want, refused.stderr);
+        const checked = try w.runWith(&.{ "build", "--platform=node", "--records-in-place", flag, "--out=out", "Main.beni" }, .{});
+        try testing.expectEqual(@as(u8, 1), checked.exit_code);
+        try testing.expectEqual(@as(usize, 1), checked.diagnostics.len);
+        try testing.expectEqual(diagnostic.Code.record_still_used, checked.diagnostics[0].code);
+    }
+    const plain = try w.run(&.{ "build", "--platform=node", "--out=plain", "Main.beni" });
+    try testing.expectEqual(@as(u8, 0), plain.exit_code);
+    try w.expectProgram("plain/_main.mjs", .{ .stdout = "1\n" });
+}
 
 test "a sanitised write of a function's answer says whether every caller was checked" {
     // ┌─────────────────────────────────────────┐
@@ -8845,7 +8891,7 @@ test "a sanitised write of a function's answer says whether every caller was che
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const built = try w.run(&.{ "build", "--ownership-everywhere", "--sanitize-lists", "--platform=node", "--out=o", "Main.beni" });
+    const built = try w.run(&.{ "build", "--records-in-place", "--sanitize-lists", "--platform=node", "--out=o", "Main.beni" });
     const emitted = try w.read("o/Main.mjs");
 
     // ┌─────────────────────────────────────────┐

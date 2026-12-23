@@ -215,7 +215,8 @@ editSelected : Model, (Note → Note) → Model
 editSelected model f =
     case model.selected of
         Just id →
-            editNote model id f
+            -- The host may keep its argument (kernel §6 rule 14).
+            editNote (copyNotes model) id f
 
         Nothing →
             model

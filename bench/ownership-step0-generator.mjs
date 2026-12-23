@@ -16,7 +16,7 @@
 // of it makes the program that it made before the second family was there.
 //
 // Each program is built and run as the oracle (a plain build: no list is
-// edited in place), and then under each checker with `--ownership-everywhere
+// edited in place), and then under each checker with `--records-in-place
 // --sanitize-lists`: each accepted write runs on a copy and poisons the list
 // it wrote. For each checker a program is one of:
 //
@@ -332,7 +332,7 @@ function run(cmd, argv, timeoutMs = 60000) {
   });
 }
 
-const flagsOf = { checker: ["--ownership-everywhere", "--sanitize-lists"] };
+const flagsOf = { checker: ["--records-in-place", "--sanitize-lists"] };
 
 async function one(i) {
   const seed = seed0 + i;

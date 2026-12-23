@@ -1,0 +1,7 @@
+# A write-set fixture whose program browser-inline refuses (it shares on purpose, or it is a known precision gap). dump --stage=writes never enforces, so its write sets are dumped all the same.
+30:43 list_still_used List.push
+32:53 list_still_used ++
+33:43 list_still_used List.insertAt
+34:26 list_still_used List.removeAt
+35:43 list_still_used List.swap
+40:8 list_still_used value

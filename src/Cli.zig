@@ -178,24 +178,6 @@ pub const Common = struct {
     /// Makes `check` print one `<package>:<Module> <32 hex digits>` line per
     /// module, `core` and the platform included, sorted by that key.
     iface_hash: bool = false,
-    /// `--ownership-everywhere` — **hidden**, test-only and temporary
-    /// (`ownership-checker.md` §30.7, slice O0): run the ownership checker
-    /// as if every platform edited lists in place. Every chain enforces, as
-    /// one that says `"lists": "in-place"` does; every platform module is in
-    /// place for §20.2's entry rows; and the name table also gives the
-    /// direct row to `browser-tea`'s `Tea.*`, `browser`'s `Browser.program`
-    /// and the test platform `page`'s `Page.sandbox`. It is §30.2's
-    /// measurement patch, whole, so that the measurement is a script
-    /// (`bench/ownership-everywhere.mjs`) and not a patch. The checked core
-    /// is read as built, its blocks made under the ordinary rows, as the
-    /// patch read it; a cache's entries go to its `ownership-everywhere/`
-    /// subdirectory (`cache/Dir.zig`'s `into`).
-    ///
-    /// On `Common` for `--roundtrip-dispatch`'s reason: `check` and `build`
-    /// enforce with it, and `dump --stage=ownership` must report under the
-    /// same rows. Absent from `usage`, for `--allow-debug`'s reason. It is
-    /// deleted when enforcement becomes the language's (§30.7, O4).
-    ownership_everywhere: bool = false,
 };
 
 /// The persistent cache's flags (`frontend.md` §1, `fast-compiler.md` §8).
@@ -289,6 +271,9 @@ pub const Check = struct {
     /// made it useless on every program that imports its platform for
     /// `Program`.
     platform: ?[]const u8 = null,
+    /// `--records-in-place` — **hidden**: as `Build.records_in_place`, so
+    /// that a check judges what the build it stands for judges.
+    records_in_place: bool = false,
     paths: []const []const u8,
 };
 
@@ -361,13 +346,11 @@ pub const Build = struct {
     /// that enforces ownership, and never with `--sanitize-lists`.
     lists_in_place: bool = false,
     /// `--records-in-place` — **hidden**, for `--allow-debug`'s reason:
-    /// the build enforces the ownership check, as an in-place platform's
-    /// does, and so writes the records of every module whose demands were
-    /// all accepted in place (`ownership-checker.md` §30.7, *O4a*; R-8.5).
-    /// It is the records differential's switch, which needs neither
-    /// `--ownership-everywhere`'s other rows nor an in-place platform.
-    /// Until record enforcement is apart from list enforcement (O4a), it
-    /// enforces both.
+    /// the build enforces record demands as well as list demands, on any
+    /// chain, and so writes the records of every module whose demands were
+    /// all accepted in place (`ownership-checker.md` §30.7, *O4a*; R-8.5;
+    /// `Session.enforce_records`). It is the records differential's switch,
+    /// which needs no chain whose lowering writes records in place.
     records_in_place: bool = false,
     /// `--schema-shapes=always|never` — **hidden**, for `--allow-debug`'s
     /// reason: every validator run with a shape takes it, or none does,
@@ -722,12 +705,6 @@ fn applyCommon(common: *Common, name: []const u8, value: ?[]const u8) Allocator.
         common.iface_hash = true;
         return null;
     }
-    // Hidden and test-only (see `Common.ownership_everywhere`).
-    if (std.mem.eql(u8, name, "--ownership-everywhere")) {
-        if (value != null) return noValue(name);
-        common.ownership_everywhere = true;
-        return null;
-    }
     if (std.mem.eql(u8, name, "--core-root")) {
         const v = value orelse return needsValue(name, "<dir>");
         if (v.len == 0) return needsValue(name, "<dir>");
@@ -788,11 +765,19 @@ fn applyCache(cache: *Cache, consumed: *bool, name: []const u8, value: ?[]const 
 const CheckSpecific = struct {
     consumed: bool = false,
     platform: ?[]const u8 = null,
+    records_in_place: bool = false,
     cache: Cache = .{},
 
     fn apply(self: *CheckSpecific, name: []const u8, value: ?[]const u8) Allocator.Error!?Usage {
         if (std.mem.eql(u8, name, "--platform")) {
             if (applyPlatform(&self.platform, &self.consumed, value)) |u| return u;
+            return null;
+        }
+        // A hidden flag (see `Check.records_in_place`).
+        if (std.mem.eql(u8, name, "--records-in-place")) {
+            if (value != null) return noValue(name);
+            self.records_in_place = true;
+            self.consumed = true;
             return null;
         }
         // `check`'s alone: a `build` that printed keys on stdout would put
@@ -852,6 +837,7 @@ fn parseCheck(gpa: Allocator, args: []const [:0]const u8) Allocator.Error!Result
         .common = s.common,
         .cache = s.specific.cache,
         .platform = s.specific.platform,
+        .records_in_place = s.specific.records_in_place,
         .paths = try s.positionals.toOwnedSlice(gpa),
     } } };
 }
@@ -1753,20 +1739,14 @@ test "the hidden flags parse, take no value, and are absent from the usage text"
     try expectUsage("beni: unknown option '--msg-types'; run 'beni help' for usage", &.{ "check", "--msg-types", "src" });
     try testing.expect(std.mem.indexOf(u8, usage, "msg-types") == null);
 
-    // `--ownership-everywhere` (ownership-checker.md §30.7): `check` and
-    // `build` enforce with it, and `dump --stage=ownership` reports under
-    // the same rows, so it is on `Common`.
+    // `--ownership-everywhere` is gone: every build but one on `browser`'s
+    // `dom` lowering enforces (`backend.md` §4, *Every platform edits in
+    // place*, amended 2026-12-23).
+    try expectUsage("beni: unknown option '--ownership-everywhere'; run 'beni help' for usage", &.{ "check", "--ownership-everywhere", "src" });
+    // `check` takes `--records-in-place` too, to judge as the build does.
     try expectCommand(
-        .{ .check = .{ .common = .{ .ownership_everywhere = true }, .platform = "node", .paths = &.{"src"} } },
-        &.{ "check", "--ownership-everywhere", "--platform=node", "src" },
-    );
-    try expectCommand(
-        .{ .dump = .{ .common = .{ .ownership_everywhere = true }, .stage = .ownership, .file = "M.beni" } },
-        &.{ "dump", "--stage=ownership", "--ownership-everywhere", "M.beni" },
-    );
-    try expectUsage(
-        "beni: option '--ownership-everywhere' does not take a value",
-        &.{ "check", "--ownership-everywhere=1", "src" },
+        .{ .check = .{ .platform = "node", .records_in_place = true, .paths = &.{"src"} } },
+        &.{ "check", "--records-in-place", "--platform=node", "src" },
     );
     try testing.expect(std.mem.indexOf(u8, usage, "everywhere") == null);
 

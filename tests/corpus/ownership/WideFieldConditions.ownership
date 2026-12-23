@@ -832,7 +832,7 @@ module WideFieldConditions
   240:11 call WideFieldConditions.step m11.f7.b=: rejected limit: the walk of this declaration gave up
   240:11 call WideFieldConditions.step m11.f8.b=: rejected limit: the walk of this declaration gave up
   240:11 call WideFieldConditions.step m11.f9.b=: rejected limit: the walk of this declaration gave up
-  limit run: the walk took more than 3960576 units of work (what the declaration earns), so the checker judges no write of the module
+  limit run: the walk took more than 3960576 units of work (what the declaration earns), so the checker judges no write of the module; the module can make no write demand that this build enforces, so the limit is no error
   demands 834: accepted 65 (fresh 0, call 0, param 65, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 768
 total 834: accepted 65 (fresh 0, call 0, param 65, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 768
 limits 1

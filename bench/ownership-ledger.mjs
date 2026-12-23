@@ -3,7 +3,8 @@
 // checker v2, deleted), kept for the checker that remains: what it costs and
 // what it decides on the real code of the repository.
 //
-// For each root, `beni dump --stage=ownership --ownership-everywhere` runs
+// For each root, `beni dump --stage=ownership` (or, with `--mode=check`,
+// `beni check --records-in-place`, which enforces as `browser-inline` does) runs
 // with `--self-profile`, `--runs` times. The tables give, per root:
 //
 //   - the lines of the modules that the ownership pass walked;
@@ -163,7 +164,7 @@ async function measure(root, i) {
     let dump = null;
     for (let k = 0; k < runs; k += 1) {
       const trace = join(scratch, `t-${i}-${own}-${k}.json`);
-      const c = await run([...command, "--ownership-everywhere", "--jobs=1", `--self-profile=${trace}`, ...root.argv]);
+      const c = await run([...command, ...(mode === "check" ? ["--records-in-place"] : []), "--jobs=1", `--self-profile=${trace}`, ...root.argv]);
       if (c.signal !== null || !existsSync(trace)) {
         r[own] = { failed: c.signal ?? `exit ${c.code}: ${c.err.split("\n")[0]}` };
         break;

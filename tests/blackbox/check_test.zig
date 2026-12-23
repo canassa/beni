@@ -1479,69 +1479,260 @@ test "ownership words: a taken result is followed through every form that forwar
 }
 
 // ---------------------------------------------------------------------------
-// `--ownership-everywhere` (ownership-checker.md §30.7, slice O0): the hidden
-// flag that enforces on every platform until enforcement is the language's
+// Every chain but `browser`'s `dom` enforces ownership (`backend.md` §4,
+// *Every platform edits in place*, amended 2026-12-23)
 // ---------------------------------------------------------------------------
 
-test "ownership everywhere: a node program that writes a top-level list is refused only under the flag" {
+test "ownership enforced: a node program that writes a top-level list is refused, and not on an exempt chain" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try w.write("Main.beni",
-        \\import Node
-        \\
-        \\
+    const program =
         \\xs : List Int
         \\xs = [ 1, 2, 3 ]
         \\
         \\
-        \\main : Node.Program
-        \\main = Node.printLines [ String.fromInt (bump 9) ]
-        \\
-        \\
-        \\bump : Int → Int
+        \\pub bump : Int → Int
         \\bump n = List.length (List.set xs 0 n)
         \\
-    );
-    const plain = try w.run(&.{ "check", "--platform=node", "--cache-dir=c", "Main.beni" });
-    try testing.expectEqual(@as(u8, 0), plain.exit_code);
-    const forced = try w.run(&.{ "check", "--platform=node", "--ownership-everywhere", "--cache-dir=c", "Main.beni" });
-    try testing.expectEqual(@as(u8, 1), forced.exit_code);
-    try testing.expectEqual(@as(usize, 1), forced.diagnostics.len);
-    // A write of a top-level list is refused as every list write is.
-    try testing.expectEqual(diagnostic.Code.list_still_used, forced.diagnostics[0].code);
-    // `build` enforces with it too.
-    const built = try w.run(&.{ "build", "--platform=node", "--ownership-everywhere", "--no-cache", "--out=out", "Main.beni" });
+    ;
+    try w.write("Main.beni", "import Node\n\n\nmain : Node.Program\nmain = Node.printLines [ String.fromInt (bump 9) ]\n\n\n" ++ program);
+    // A write of a top-level list is refused as every list write is, by
+    // `check` and by `build`, with no flag.
+    const checked = try w.run(&.{ "check", "--platform=node", "--cache-dir=c", "Main.beni" });
+    try testing.expectEqual(@as(u8, 1), checked.exit_code);
+    try testing.expectEqual(@as(usize, 1), checked.diagnostics.len);
+    try testing.expectEqual(diagnostic.Code.list_still_used, checked.diagnostics[0].code);
+    const built = try w.run(&.{ "build", "--platform=node", "--no-cache", "--out=out", "Main.beni" });
     try testing.expectEqual(@as(u8, 1), built.exit_code);
     try testing.expectEqual(diagnostic.Code.list_still_used, built.diagnostics[0].code);
+    // With no platform too.
+    try w.write("Lib.beni", program);
+    const bare = try w.run(&.{ "check", "--no-cache", "Lib.beni" });
+    try testing.expectEqual(@as(u8, 1), bare.exit_code);
+    try testing.expectEqual(diagnostic.Code.list_still_used, bare.diagnostics[0].code);
+    // `browser`'s `dom` lowering is exempt until #966 deletes it: nothing
+    // is enforced there, unless `--records-in-place` says so.
+    const exempt = try w.run(&.{ "check", "--platform=browser", "--no-cache", "Lib.beni" });
+    try testing.expectEqual(@as(u8, 0), exempt.exit_code);
+    const forced = try w.run(&.{ "check", "--platform=browser", "--records-in-place", "--no-cache", "Lib.beni" });
+    try testing.expectEqual(@as(u8, 1), forced.exit_code);
+    try testing.expectEqual(diagnostic.Code.list_still_used, forced.diagnostics[0].code);
 }
 
-test "ownership everywhere: its cache entries are kept in a subdirectory of their own" {
+test "ownership enforced: a function value that writes only record fields stops only where records are enforced" {
+    // `bump` replaces a field of its parameter and `push` edits its list;
+    // each goes into a list, where the checker does not follow it. `node`
+    // enforces list demands alone (`backend.md` §4, amended 2026-12-23), so
+    // only `push`'s value is refused there; `browser-inline` writes records
+    // in place, and refuses both.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    try w.write("Main.beni",
-        \\import Node
+    try w.write("Lib.beni",
+        \\type alias P =
+        \\    x : Int
+        \\    y : Int
         \\
         \\
-        \\main : Node.Program
-        \\main = Node.printLines [ "ok" ]
+        \\bump : P → P
+        \\bump p = { p | x = p.x + 1 }
+        \\
+        \\
+        \\push : List Int → List Int
+        \\push xs = List.push xs 1
+        \\
+        \\
+        \\pub records : ⊤ → List (P → P)
+        \\records _ = [ bump ]
+        \\
+        \\
+        \\pub lists : ⊤ → List (List Int → List Int)
+        \\lists _ = [ push ]
         \\
     );
-    // A summary block made under the flag's rows must never meet an
-    // ordinary run, so its entries are written below `ownership-everywhere/`
-    // and nowhere else.
-    const forced = try w.run(&.{ "check", "--platform=node", "--ownership-everywhere", "--cache-dir=c", "Main.beni" });
-    try testing.expectEqual(@as(u8, 0), forced.exit_code);
-    try testing.expect(w.exists("c/ownership-everywhere/v1"));
-    try testing.expect(!w.exists("c/v1"));
-    const plain = try w.run(&.{ "check", "--platform=node", "--cache-dir=c", "Main.beni" });
-    try testing.expectEqual(@as(u8, 0), plain.exit_code);
-    try testing.expect(w.exists("c/v1"));
-    // A subdirectory that cannot be made is the cache directory's own
-    // usage failure: exit 2, the directory named.
-    try w.write("d/ownership-everywhere", "a file\n");
-    const blocked = try w.runWith(&.{ "check", "--platform=node", "--ownership-everywhere", "--cache-dir=d", "Main.beni" }, .{ .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 2), blocked.exit_code);
-    try testing.expect(std.mem.startsWith(u8, blocked.stderr, "beni: cannot write 'd'"));
+    for ([_][]const u8{ "--platform=node", "--platform=browser-inline" }, [_]usize{ 1, 2 }) |platform, n| {
+        const r = try w.runWith(&.{ "check", "--no-cache", platform, "Lib.beni" }, .{});
+        try testing.expectEqual(@as(u8, 1), r.exit_code);
+        try testing.expectEqual(n, r.diagnostics.len);
+        try testing.expectEqual(diagnostic.Code.list_still_used, r.diagnostics[n - 1].code);
+        try testing.expectEqual(@as(u32, 19), r.diagnostics[n - 1].span.start.line);
+        if (n == 2) try testing.expectEqual(diagnostic.Code.record_still_used, r.diagnostics[0].code);
+    }
+}
+
+test "ownership enforced: a module past a limit that writes nothing checks, and an importer cannot write through it" {
+    // `Lib` writes nothing, and its types pass the layout limit (kernel §8,
+    // amended 2026-12-23; #1640): the limit is no error, and `Lib`
+    // publishes no contract. `Main` reads `Lib.same` as unknown code,
+    // whose answer may be shared: writing it is refused, reading it is not.
+    // With a `Lib` under the limit the same write checks.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Lib.beni",
+        \\w1 x = ( x, x )
+        \\
+        \\
+        \\u1 ( p, _ ) = p
+        \\
+        \\
+        \\w2 x = w1 (w1 x)
+        \\
+        \\
+        \\u2 t = u1 (u1 t)
+        \\
+        \\
+        \\w3 x = w2 (w2 x)
+        \\
+        \\
+        \\u3 t = u2 (u2 t)
+        \\
+        \\
+        \\w4 x = w3 (w3 x)
+        \\
+        \\
+        \\u4 t = u3 (u3 t)
+        \\
+        \\
+        \\w5 x = w4 (w4 x)
+        \\
+        \\
+        \\u5 t = u4 (u4 t)
+        \\
+        \\
+        \\w6 x = w5 (w5 x)
+        \\
+        \\
+        \\u6 t = u5 (u5 t)
+        \\
+        \\
+        \\w7 x = w6 (w6 x)
+        \\
+        \\
+        \\u7 t = u6 (u6 t)
+        \\
+        \\
+        \\w8 x = w7 (w7 x)
+        \\
+        \\
+        \\u8 t = u7 (u7 t)
+        \\
+        \\
+        \\w9 x = w8 (w8 x)
+        \\
+        \\
+        \\u9 t = u8 (u8 t)
+        \\
+        \\
+        \\w10 x = w9 (w9 x)
+        \\
+        \\
+        \\u10 t = u9 (u9 t)
+        \\
+        \\
+        \\g t = t == w10 (u10 t)
+        \\
+        \\
+        \\v = g (w10 1)
+        \\
+        \\
+        \\pub same : List Int → List Int
+        \\same xs = xs
+        \\
+    );
+    try w.write("Small.beni",
+        \\pub same : List Int → List Int
+        \\same xs = xs
+        \\
+    );
+    const lib_alone = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Lib.beni" }, .{});
+    try testing.expectEqual(@as(u8, 0), lib_alone.exit_code);
+    try testing.expectEqual(@as(usize, 0), lib_alone.diagnostics.len);
+    for ([_][]const u8{ "Lib", "Small" }, [_]u8{ 1, 0 }) |module, write_exit| {
+        const writer_src = try std.fmt.allocPrint(testing.allocator,
+            \\import {s}
+            \\
+            \\
+            \\pub grown : ⊤ → Int
+            \\grown _ = List.length (List.push ({s}.same [ 1, 2 ]) 3)
+            \\
+        , .{ module, module });
+        defer testing.allocator.free(writer_src);
+        try w.write("Writer.beni", writer_src);
+        const reader_src = try std.fmt.allocPrint(testing.allocator,
+            \\import {s}
+            \\
+            \\
+            \\pub size : ⊤ → Int
+            \\size _ = List.length ({s}.same [ 1, 2 ])
+            \\
+        , .{ module, module });
+        defer testing.allocator.free(reader_src);
+        try w.write("Reader.beni", reader_src);
+        const lib_path = try std.fmt.allocPrint(testing.allocator, "{s}.beni", .{module});
+        defer testing.allocator.free(lib_path);
+        const writer = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Writer.beni", lib_path }, .{});
+        try testing.expectEqual(write_exit, writer.exit_code);
+        if (write_exit == 1) {
+            // The push, refused at line 5, and nothing else.
+            try testing.expect(writer.diagnostics.len != 0);
+            for (writer.diagnostics) |d| {
+                try testing.expectEqual(diagnostic.Code.list_still_used, d.code);
+                try testing.expectEqual(@as(u32, 5), d.span.start.line);
+            }
+        }
+        const reader = try w.runWith(&.{ "check", "--no-cache", "--platform=node", "Reader.beni", lib_path }, .{});
+        try testing.expectEqual(@as(u8, 0), reader.exit_code);
+        try testing.expectEqual(@as(usize, 0), reader.diagnostics.len);
+    }
+}
+
+test "ownership enforced: a platform outside tests/platforms/ may not say it is a copying oracle" {
+    // `"copyingOracle"` exempts a chain from ownership (`backend.md` §4,
+    // amended 2026-12-23): only a test platform may say it, one `build.zig`
+    // embeds from `tests/` or one read from a `tests/platforms/` directory.
+    // Anywhere else the key is refused, and nothing is checked.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("plat/beni.json",
+        \\{ "platform": true, "name": "plat", "copyingOracle": true, "program": "Base.Program", "runtime": "run.js" }
+        \\
+    );
+    try w.write("plat/Base.beni",
+        \\pub foreign type Program
+        \\
+    );
+    try w.write("Main.beni",
+        \\pub bump : List Int → List Int
+        \\bump xs = List.push xs 1
+        \\
+    );
+    const r = try w.runWith(&.{ "check", "--platform=plat", "Main.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 2), r.exit_code);
+    try testing.expectEqualStrings("beni: platform 'plat' says \"copyingOracle\" in its beni.json, which only a test platform under tests/platforms/ may say; every other platform's build enforces ownership\n", r.stderr);
+}
+
+test "ownership enforced: a record update is enforced where records are written in place" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    // `{ p | x = 1 }` while `p` is used whole again: a record demand,
+    // refused on `browser-inline`, whose lowering writes records in place,
+    // and under `--records-in-place`, and not on `node`, which spreads.
+    try w.write("Lib.beni",
+        \\type alias P =
+        \\    x : Int
+        \\    y : Int
+        \\
+        \\
+        \\pub both : P → P × P
+        \\both p = ( { p | x = 1 }, p )
+        \\
+    );
+    const node = try w.run(&.{ "check", "--platform=node", "--no-cache", "Lib.beni" });
+    try testing.expectEqual(@as(u8, 0), node.exit_code);
+    for ([_][]const []const u8{ &.{ "check", "--platform=browser-inline", "--no-cache", "Lib.beni" }, &.{ "check", "--platform=node", "--records-in-place", "--no-cache", "Lib.beni" } }) |argv| {
+        const r = try w.run(argv);
+        try testing.expectEqual(@as(u8, 1), r.exit_code);
+        try testing.expectEqual(diagnostic.Code.record_still_used, r.diagnostics[0].code);
+    }
 }
 
 /// §30.5, §30.7 (O1): under the flag, the modules of core or of a platform
@@ -1565,7 +1756,7 @@ fn expectPlatformClean(argv: []const []const u8) !void {
 }
 
 fn expectCoreClean() !void {
-    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "core" });
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "core" });
 }
 
 test "ownership everywhere: core holds no rejected or pending line" {
@@ -1573,19 +1764,19 @@ test "ownership everywhere: core holds no rejected or pending line" {
 }
 
 test "ownership everywhere: the node platform holds no rejected or pending line" {
-    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=node", "platforms/node" });
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "platforms/node" });
 }
 
 test "ownership everywhere: the html platform holds no rejected or pending line" {
-    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=html", "platforms/html" });
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=html", "platforms/html" });
 }
 
 test "ownership everywhere: the browser platform holds no rejected or pending line" {
-    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser", "platforms/browser" });
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=browser", "platforms/browser" });
 }
 
 test "ownership everywhere: the browser-inline platform holds no rejected or pending line" {
-    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-inline", "platforms/browser-inline" });
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=browser-inline", "platforms/browser-inline" });
 }
 
 // `browser-base`'s `Http.headersFrom` built its dictionaries through a
@@ -1593,11 +1784,11 @@ test "ownership everywhere: the browser-inline platform holds no rejected or pen
 // `Dict.update`s were refused (#969). It gathers them in core's `Ref` now.
 // One module: the whole platform walks for seconds in a safe build.
 test "ownership everywhere: browser-base's Http holds no rejected or pending line" {
-    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-base", "platforms/browser-base/Http.beni" });
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=browser-base", "platforms/browser-base/Http.beni" });
 }
 
 fn expectTeaClean() !void {
-    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-tea", "platforms/browser-tea" });
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=browser-tea", "platforms/browser-tea" });
 }
 
 test "ownership everywhere: the browser-tea platform holds no rejected or pending line" {
@@ -1624,73 +1815,55 @@ test "ownership entry: Page.sandbox reports its row without the enforcement flag
     );
     const main = try std.fs.path.join(w.arena.allocator(), &.{ try w.projectPath(), "Main.beni" });
     const page = "--platform=tests/platforms/page";
-    const checked = try w.runWith(&.{ "check", page, "--ownership-everywhere", "--no-cache", main }, .{ .cwd = .inherit });
+    const checked = try w.runWith(&.{ "check", page, "--records-in-place", "--no-cache", main }, .{ .cwd = .inherit });
     try testing.expectEqual(@as(u8, 0), checked.exit_code);
     const report = try w.runWith(&.{ "dump", "--stage=ownership", page, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
     try testing.expect(std.mem.indexOf(u8, report.stdout, "entry Main.update model: accepted entry") != null);
 }
 
-fn expectRendererIndependentEntry(platform: []const u8, path: []const u8) !void {
+/// The report of `path` on `platform` holds an accepted `entry` line. It
+/// compared the report under a copying and an enforcing mode of one renderer
+/// until both modes but the enforcing one went (`backend.md` §4, amended
+/// 2026-12-23): a dump never depended on the mode.
+fn expectAcceptedEntry(platform: []const u8, path: []const u8) !void {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const ordinary = try w.runWith(&.{ "dump", "--stage=ownership", platform, path }, .{ .cwd = .inherit, .raw_diagnostics = true });
-    const universal = try w.runWith(&.{ "dump", "--stage=ownership", platform, "--ownership-everywhere", path }, .{ .cwd = .inherit, .raw_diagnostics = true });
-    try testing.expectEqual(@as(u8, 0), ordinary.exit_code);
-    try testing.expectEqual(@as(u8, 0), universal.exit_code);
-    try testing.expectEqualStrings("", ordinary.stderr);
-    try testing.expectEqualStrings("", universal.stderr);
-    try testing.expect(std.mem.indexOf(u8, universal.stdout, "accepted entry") != null);
-    try testing.expectEqualStrings(universal.stdout, ordinary.stdout);
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", platform, path }, .{ .cwd = .inherit, .raw_diagnostics = true });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    try testing.expectEqualStrings("", r.stderr);
+    try testing.expect(std.mem.indexOf(u8, r.stdout, "accepted entry") != null);
 }
 
-// `browser-inline`'s `Tea` row reports the same on its copying twin, a
-// copy of the platform whose manifest has no `"lists"` key
-// (`ownership-checker.md` §28.10, amended 2026-12-10), where the check does
-// not enforce: the enforcing and the copying mode of one renderer, which
-// `browser-tea` without and with `--ownership-everywhere` stood for until
-// #966's C4.
-test "ownership entry: renderer mode does not change Tea's row" {
+// `browser-inline`'s `Tea` row: `EntryPush` is accepted `entry`, and
+// `EntryTakenElement` is refused, so its check fails, the platform being one
+// that enforces.
+test "ownership entry: Tea's row on browser-inline" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const arena = w.arena.allocator();
-    try w.copyTreeInto("platforms/browser-inline", "_copying/browser-inline", null);
-    const bytes = try std.Io.Dir.cwd().readFileAlloc(testing.io, "platforms/browser-inline/beni.json", arena, .limited(64 * 1024));
-    var manifest = try std.json.parseFromSliceLeaky(std.json.Value, arena, bytes, .{});
-    try testing.expect(manifest == .object and manifest.object.orderedRemove("lists"));
-    try w.write("_copying/browser-inline/beni.json", try std.json.Stringify.valueAlloc(arena, manifest, .{ .whitespace = .indent_2 }));
-    const twin = try std.fmt.allocPrint(arena, "--platform={s}", .{try w.projectSubPath(arena, "_copying/browser-inline")});
-    // `EntryPush` is accepted `entry`; `EntryTakenElement` is refused,
-    // so its check fails where the platform enforces and passes on the twin.
     for ([_][]const u8{ "tests/corpus/ownership/EntryPush.beni", "tests/corpus/ownership/EntryTakenElement.beni" }, [_]bool{ false, true }) |path, refused| {
-        const copying = try w.runWith(&.{ "dump", "--stage=ownership", twin, path }, .{ .cwd = .inherit, .raw_diagnostics = true });
         const in_place = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=browser-inline", path }, .{ .cwd = .inherit, .raw_diagnostics = true });
-        try testing.expectEqual(@as(u8, 0), copying.exit_code);
         try testing.expectEqual(@as(u8, 0), in_place.exit_code);
-        try testing.expectEqualStrings("", copying.stderr);
         try testing.expectEqualStrings("", in_place.stderr);
         if (!refused) try testing.expect(std.mem.indexOf(u8, in_place.stdout, "accepted entry") != null);
-        try testing.expectEqualStrings(in_place.stdout, copying.stdout);
-        const on_twin = try w.runWith(&.{ "check", twin, path }, .{ .cwd = .inherit });
-        try testing.expectEqual(@as(u8, 0), on_twin.exit_code);
         const enforced = try w.runWith(&.{ "check", "--platform=browser-inline", path }, .{ .cwd = .inherit });
         try testing.expectEqual(@as(u8, if (refused) 1 else 0), enforced.exit_code);
     }
 }
 
-test "ownership entry: renderer mode does not change Browser's row" {
-    // A fresh init is owned; the top-level init remains refused in both modes.
-    try expectRendererIndependentEntry("--platform=browser", "tests/corpus/ownership/EntryInitProgram.beni");
+test "ownership entry: Browser's row accepts a fresh init" {
+    // A fresh init is owned; the top-level init remains refused.
+    try expectAcceptedEntry("--platform=browser", "tests/corpus/ownership/EntryInitProgram.beni");
 }
 
-test "ownership entry: renderer mode does not change hosted rows" {
-    try expectRendererIndependentEntry("--platform=browser", "tests/corpus/ownership/HostedEntry.beni");
+test "ownership entry: the hosted rows accept their state" {
+    try expectAcceptedEntry("--platform=browser", "tests/corpus/ownership/HostedEntry.beni");
 }
 
 test "ownership entry: hosted update and settle own their state" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const out = try std.fmt.allocPrint(w.arena.allocator(), "--out={s}/out", .{try w.projectPath()});
-    const built = try w.runWith(&.{ "build", "--platform=browser", "--ownership-everywhere", "--no-cache", out, "tests/corpus/ownership/HostedEntry.beni" }, .{ .cwd = .inherit });
+    const built = try w.runWith(&.{ "build", "--platform=browser", "--records-in-place", "--no-cache", out, "tests/corpus/ownership/HostedEntry.beni" }, .{ .cwd = .inherit });
     try testing.expectEqual(@as(u8, 0), built.exit_code);
     try testing.expectEqual(@as(usize, 0), built.diagnostics.len);
 }
@@ -1698,7 +1871,7 @@ test "ownership entry: hosted update and settle own their state" {
 fn expectHostedRefusal(path: []const u8) !void {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const result = try w.runWith(&.{ "check", "--platform=browser", "--ownership-everywhere", "--no-cache", path }, .{ .cwd = .inherit });
+    const result = try w.runWith(&.{ "check", "--platform=browser", "--records-in-place", "--no-cache", path }, .{ .cwd = .inherit });
     try testing.expectEqual(@as(u8, 1), result.exit_code);
     try testing.expect(result.diagnostics.len != 0);
     // The checker refuses every list write with one code.
@@ -1732,7 +1905,7 @@ test "ownership entry: settle cannot write state retained by Host" {
 test "ownership entry: an unsupported settle shape leaves its writer pending" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const r = try w.runWith(&.{ "check", "--diagnostics=json", "--no-cache", "--platform=tests/platforms/entry-shape", "--ownership-everywhere", "tests/corpus/ownership/EntryMalformedSettle.beni" }, .{ .cwd = .inherit });
+    const r = try w.runWith(&.{ "check", "--diagnostics=json", "--no-cache", "--platform=tests/platforms/entry-shape", "--records-in-place", "tests/corpus/ownership/EntryMalformedSettle.beni" }, .{ .cwd = .inherit });
     try testing.expectEqual(@as(u8, 1), r.exit_code);
     try testing.expect(r.diagnostics.len != 0);
     for (r.diagnostics) |d| try testing.expectEqual(.list_still_used, d.code);
@@ -1741,7 +1914,7 @@ test "ownership entry: an unsupported settle shape leaves its writer pending" {
 test "ownership everywhere: Tea private key tables have no refused writer" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const r = try w.runWith(&.{ "check", "--platform=browser-tea", "--ownership-everywhere", "--no-cache", "platforms/browser-tea/Tea.beni" }, .{ .cwd = .inherit });
+    const r = try w.runWith(&.{ "check", "--platform=browser-tea", "--records-in-place", "--no-cache", "platforms/browser-tea/Tea.beni" }, .{ .cwd = .inherit });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     try testing.expectEqual(@as(usize, 0), r.diagnostics.len);
 }
@@ -1868,25 +2041,27 @@ test "ownership: every pub core function that writes a parameter has a write-set
     try testing.expectEqual(@as(usize, 19), rowed);
 }
 
-test "explicit standalone ownership enforcement checks list sharing" {
+test "a chainless check enforces list sharing, with and without --records-in-place" {
+    // A check with no platform enforces (`backend.md` §4, amended
+    // 2026-12-23); `--records-in-place` adds record demands and changes
+    // nothing here, a program of lists alone.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const path = "tests/corpus/check/good/StandaloneOwnershipFlag.beni";
-    const ordinary = try w.runWith(&.{ "check", "--no-cache", path }, .{ .cwd = .inherit });
-    try testing.expectEqual(@as(u8, 0), ordinary.exit_code);
-    try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{}), ordinary.diagnostics);
-    const enforced = try w.runWith(&.{ "check", "--no-cache", "--ownership-everywhere", path }, .{ .cwd = .inherit });
-    try testing.expectEqual(@as(u8, 1), enforced.exit_code);
-    try testing.expectEqualStrings("", enforced.stdout);
-    // The push on line 4 is refused: `values` is read again on line 5.
-    try testing.expectEqual(@as(usize, 1), enforced.diagnostics.len);
-    const d = enforced.diagnostics[0];
-    try testing.expectEqual(diagnostic.Code.list_still_used, d.code);
-    try testing.expectEqual(diagnostic.Severity.@"error", d.severity);
-    try testing.expectEqualStrings(path, d.span.file);
-    try testing.expectEqual(@as(u32, 4), d.span.start.line);
-    try testing.expectEqual(@as(u32, 15), d.span.start.col);
-    try testing.expect(std.mem.indexOf(u8, d.message, "read again at 5:") != null);
+    const path = "tests/corpus/check/bad/StandaloneOwnership.beni";
+    for ([_][]const []const u8{ &.{ "check", "--no-cache", path }, &.{ "check", "--no-cache", "--records-in-place", path } }) |argv| {
+        const enforced = try w.runWith(argv, .{ .cwd = .inherit });
+        try testing.expectEqual(@as(u8, 1), enforced.exit_code);
+        try testing.expectEqualStrings("", enforced.stdout);
+        // The push on line 4 is refused: `values` is read again on line 5.
+        try testing.expectEqual(@as(usize, 1), enforced.diagnostics.len);
+        const d = enforced.diagnostics[0];
+        try testing.expectEqual(diagnostic.Code.list_still_used, d.code);
+        try testing.expectEqual(diagnostic.Severity.@"error", d.severity);
+        try testing.expectEqualStrings(path, d.span.file);
+        try testing.expectEqual(@as(u32, 4), d.span.start.line);
+        try testing.expectEqual(@as(u32, 15), d.span.start.col);
+        try testing.expect(std.mem.indexOf(u8, d.message, "read again at 5:") != null);
+    }
 }
 
 const p_sync_list = "tests/corpus/ownership/p-sync.txt";
@@ -2038,7 +2213,7 @@ test "ownership: the write rule on one module" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Cases.beni", ownership_cases);
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     try testing.expectEqualStrings(
         \\total 13: accepted 10 (fresh 2, call 0, param 7, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 3
@@ -2046,7 +2221,7 @@ test "ownership: the write rule on one module" {
         \\cause later-use 2
         \\
     , r.stdout);
-    const full = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
+    const full = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), full.exit_code);
     for ([_][]const u8{
         // A parameter that the body writes: the contract asks the caller for it.
@@ -2081,7 +2256,7 @@ test "ownership: a refusal is an error under enforcement, and the entry hands `u
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Cases.beni", ownership_cases);
-    const refused = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
+    const refused = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 1), refused.exit_code);
     try testing.expect(std.mem.indexOf(u8, refused.stderr, "List.push xs is refused: later-use") != null);
     try testing.expect(std.mem.indexOf(u8, refused.stderr, "call Cases.five xs is refused: disjoint") != null);
@@ -2097,7 +2272,7 @@ test "ownership: a refusal is an error under enforcement, and the entry hands `u
         \\    ops.ins (Dict.fromList [ ( 1, 10 ) ]) 3 30
         \\
     );
-    const kept = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Kept.beni" }, .{ .raw_diagnostics = true });
+    const kept = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Kept.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 1), kept.exit_code);
     // The message is wrapped at 80 columns: read it with each line break
     // as a space.
@@ -2121,9 +2296,9 @@ test "ownership: a refusal is an error under enforcement, and the entry hands `u
     );
     const main = try std.fs.path.join(w.arena.allocator(), &.{ try w.projectPath(), "Main.beni" });
     const page = "--platform=tests/platforms/page";
-    const checked = try w.runWith(&.{ "check", page, "--ownership-everywhere", "--no-cache", main }, .{ .cwd = .inherit });
+    const checked = try w.runWith(&.{ "check", page, "--records-in-place", "--no-cache", main }, .{ .cwd = .inherit });
     try testing.expectEqual(@as(u8, 0), checked.exit_code);
-    const report = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", page, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
+    const report = try w.runWith(&.{ "dump", "--stage=ownership", page, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
     try testing.expect(std.mem.indexOf(u8, report.stdout, "entry Main.update model: accepted entry") != null);
 }
 
@@ -2179,7 +2354,7 @@ test "ownership: the answer of a function parameter, read at each of 512 locatio
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try answerThrough(w.arena.allocator(), 256));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 2: accepted 2 (fresh 1, call 0, param 1,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 2: accepted 2 (fresh 1, call 0, param 1,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -2274,7 +2449,7 @@ test "ownership: the check of a shared run stops on no correct program" {
         var w = try World.init(testing.allocator, testing.io);
         defer w.deinit();
         try w.write("Main.beni", source);
-        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
         if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total ") == null) {
             std.debug.print("wanted a dump and exit 0; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr[0..@min(r.stderr.len, 2000)] });
             return error.TestUnexpectedVerdict;
@@ -2330,7 +2505,7 @@ fn recordOfNew(out: *std.ArrayList(u8), a: std.mem.Allocator, n: u32) !void {
 /// The dump of the checker for `src` has each line of `want`.
 fn expectVerdicts(w: *World, src: []const u8, want: []const []const u8) !void {
     try w.write("Main.beni", src);
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     for (want) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
         std.debug.print("wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -2465,7 +2640,7 @@ test "ownership: a field path that closures capture after an update of a local i
         \\main = Node.print (String.fromInt (h { f0 = 1, f1 = 2 } 3))
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     const want = [_][]const u8{
         "11:5 update r: accepted param",
         "18:9 call Main.bump p.f0=: accepted param",
@@ -2488,7 +2663,7 @@ test "ownership: the reads that are read first are placed in time linear in thei
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try rowsOfReads(w.arena.allocator(), 100, 800));
-    const r = w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("80 000 rows: did not end in 10 s ({s})\n", .{@errorName(err)});
         return error.TestUnexpectedTime;
     };
@@ -2509,7 +2684,7 @@ test "ownership: a call that writes 464 locations of a new record is judged" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try recordOfLists(w.arena.allocator(), 232));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 697: accepted 697 (fresh 0, call 464, param 233,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 697: accepted 697 (fresh 0, call 464, param 233,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -2542,7 +2717,7 @@ test "ownership: a record of 100 fields through 10 calls that write each field i
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try recordThroughCalls(w.arena.allocator(), 100, 10));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1001: accepted 1001 (fresh 0, call 1000, param 1,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 1001: accepted 1001 (fresh 0, call 1000, param 1,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -2558,7 +2733,7 @@ test "ownership: a record of 250 fields through 10 calls that write each field i
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try recordThroughCalls(w.arena.allocator(), 250, 10));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 2501: accepted 2501 (fresh 0, call 2500, param 1,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 2501: accepted 2501 (fresh 0, call 2500, param 1,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -2616,7 +2791,7 @@ test "ownership: a write with two entries of one root marks the kept reads at ea
         \\main = Node.print (String.fromInt (go { a = [ 7 ], b = [ 8, 9 ] } False))
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     const want = [_][]const u8{
         "35:9 call Main.grow q.f0: rejected disjoint: another operand of the same operation reaches it",
         "35:9 call Main.grow q.f1: accepted fresh",
@@ -2688,7 +2863,7 @@ test "ownership: a location that the callee only answers is passed by a later wr
         \\main = Node.print (String.fromInt (go { v = [ 7 ], w = [ 8, 9 ] }))
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     const want = [_][]const u8{
         "39:9 call Main.g o.x.v=: rejected disjoint: another operand of the same operation reaches it",
         "39:9 call Main.g o.x.w=: rejected disjoint: another operand of the same operation reaches it",
@@ -2733,7 +2908,7 @@ test "ownership: a later read of a function parameter's answer is tested against
         \\main = Node.print (String.fromInt (run (λxs → xs) [ 7, 8 ] + keep (λxs → xs) 3))
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     const want = [_][]const u8{
         "7:10 List.push xs: rejected later-use: it is read again at 8:5 (<call List.length>)",
         "15:10 List.push xs: rejected later-use: it is read again at 16:5 (<call List.length>)",
@@ -2796,7 +2971,7 @@ test "ownership: a write is compared with a kept read that holds a function para
         \\main = Node.print (String.fromInt (run (λxs → xs) [ 7, 8 ]))
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     const want = [_][]const u8{
         "30:9 call Main.grow r.a: rejected disjoint: another operand of the same operation reaches it",
         "30:9 call Main.grow r.c: accepted fresh",
@@ -2846,7 +3021,7 @@ test "ownership: the sanitiser fixtures that the first full run accepted are ref
         .{ .name = "SanitiserRecordCallbackShared", .at = "47:9", .cause = "disjoint", .count = 4 },
     };
     var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(a, &.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node" });
+    try argv.appendSlice(a, &.{ "check", "--records-in-place", "--no-cache", "--platform=node" });
     for (single) |want| try argv.append(a, try std.fmt.allocPrint(a, dir ++ "{s}.beni", .{want.name}));
     const r = try w.runWith(argv.items, .{ .raw_diagnostics = true, .cwd = .inherit });
     try testing.expectEqual(@as(u8, 1), r.exit_code);
@@ -2867,12 +3042,12 @@ test "ownership: the sanitiser fixtures that the first full run accepted are ref
     }
     // A method that writes its parameter, handed as `where` evidence at a call.
     const ev = dir ++ "SanitiserEvidenceWriter";
-    const evidence = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "--root=" ++ ev, ev ++ "/Main.beni", ev ++ "/Stack.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit });
+    const evidence = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "--root=" ++ ev, ev ++ "/Main.beni", ev ++ "/Stack.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit });
     try testing.expectEqual(@as(u8, 1), evidence.exit_code);
     try testing.expect(std.mem.indexOf(u8, evidence.stderr, "handed as evidence") != null);
     // An `entry` record that fails the shape test of the state protocol.
     const en = dir ++ "SanitiserEntryUnsupported";
-    const entry = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=" ++ en ++ "/platform", "--root=" ++ en, en ++ "/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit });
+    const entry = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=" ++ en ++ "/platform", "--root=" ++ en, en ++ "/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit });
     try testing.expectEqual(@as(u8, 1), entry.exit_code);
     try testing.expect(std.mem.indexOf(u8, entry.stderr, "goes where") != null);
 }
@@ -2905,7 +3080,7 @@ test "ownership: a function that a lambda captured is judged where the lambda go
         \\    List.length r
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Captured.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Captured.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  7:9 call List.foldl q: rejected later-use: it is read again at 8:5 (<call List.length>)\n",
@@ -3100,7 +3275,7 @@ test "ownership: the faults of round 2 are refused" {
         \\    List.length ys + List.foldl xs 0 λl n → n + List.length l
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Round2.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Round2.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         // `nest`: `comp` runs its first function with a value that has no claim.
@@ -3361,7 +3536,7 @@ test "ownership: code that names a later binding holds what it reads" {
         \\    ys = List.set xs 0 9
         \\    "${ints ys} ${first fs2}"
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Early.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Early.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         // `call` and its twin: `h 1` runs `g`, which reads `xs`.
@@ -3550,7 +3725,7 @@ test "ownership: the walk reads and writes in the order of the program" {
         \\    q = [ n, 2 ]
         \\    Ssr.render (<div><ul><For each={[ 4 ]}>{λi → <li>{String.fromInt i}</li>}</For></ul>{show (List.push q 9)}</div>)
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Order.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Order.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  27:19 List.push q: rejected later-use: it is read again at 27:5 (<call Order.show>)\n",
@@ -3693,7 +3868,7 @@ test "ownership: one list twice in a deep level makes the location shared" {
         \\    q = [ n, 2 ]
         \\    g (Tree [ 0 ] [ Tree q [ Tree [ 5 ] [] ] ])
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Deep.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Deep.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  22:17 List.set a: accepted param\n",
@@ -3850,7 +4025,7 @@ test "ownership: one list at two places keeps its claim" {
         \\pub deepCallee : Int → String
         \\deepCallee n = touch (makeDeep n)
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Two.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Two.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  24:9 List.set r.0: rejected later-use: it is read again at 25:22 (<call Two.show>)\n",
@@ -3979,7 +4154,7 @@ test "ownership: the faults of the review of report 114 are refused" {
         \\    Ssr.render (<div title={show q}>{show (List.push q 9)}</div>)
     );
     {
-        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Review.beni" }, .{ .raw_diagnostics = true });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Review.beni" }, .{ .raw_diagnostics = true });
         try testing.expectEqual(@as(u8, 0), r.exit_code);
         for ([_][]const u8{
             "  20:19 List.push a: accepted param\n",
@@ -4033,7 +4208,7 @@ test "ownership: the faults of the review of report 114 are refused" {
         \\main = Browser.program { init = λ⊤ → { step = 0, items = [] }, update = update, view = view }
     );
     {
-        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=browser", "Page.beni" }, .{ .raw_diagnostics = true });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=browser", "Page.beni" }, .{ .raw_diagnostics = true });
         try testing.expectEqual(@as(u8, 0), r.exit_code);
         for ([_][]const u8{
             // `q` reads a list of the model, so the root makes it again on each
@@ -4140,7 +4315,7 @@ test "ownership: a value that the walk cannot follow holds its cells" {
         \\pub tryApart : Int → String
         \\tryApart c = Result.withDefault (apartThrough [ c, 2, 3 ]) ""
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Unfollowed.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Unfollowed.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         // `aliasFunction` and its twin: the elements of `bs` hold `xs`.
@@ -4384,7 +4559,7 @@ test "ownership: the faults that a search by hand found are refused" {
         \\    List.length w
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Hand.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Hand.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  19:9 call List.update r: accepted call\n",
@@ -4426,7 +4601,7 @@ test "ownership: the accepted twins of the refused fixtures stay accepted" {
     // `Ref.update` and `Ref.modify` functions update the cell's record, which
     // is written in place now, and a cell's contents are never `own` (#2518).
     var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(a, &.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node" });
+    try argv.appendSlice(a, &.{ "check", "--records-in-place", "--no-cache", "--platform=node" });
     for (twins) |name| try argv.append(a, try std.fmt.allocPrint(a, "tests/corpus/run/{s}.beni", .{name}));
     const r = try w.runWith(argv.items, .{ .raw_diagnostics = true, .cwd = .inherit });
     if (r.exit_code != 0) std.debug.print("{s}\n", .{r.stderr});
@@ -4483,7 +4658,7 @@ test "ownership: the two faults that the generator found are refused" {
         \\    List.length v3 + List.foldl v0 0 λl n → n + List.length l
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Gen.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Gen.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  18:21 List.push v0.a: rejected later-use: it is read again at 19:5 (<call List.length>)\n",
@@ -4625,7 +4800,7 @@ test "ownership: the faults of the third blind test are refused" {
         \\    List.length s + List.length w + List.sum (Ref.get cell)
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Third.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Third.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  37:9 List.set p.0: rejected later-use: it is read again at 38:18 (<call List.sum>)\n",
@@ -4704,7 +4879,7 @@ test "ownership: the faults that the review of the kernel proved are refused" {
         \\    w = keep cell (λl → l) [ n, 2 ]
         \\    List.sum w + List.sum (Ref.get cell)
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Fourth.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Fourth.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  13:5 List.set x: rejected later-use: it is read again at 13:5 (<expression>)\n",
@@ -4755,7 +4930,7 @@ test "ownership: a list literal with no element location holds its elements" {
         \\    _ = Js.call store "push" args
         \\    List.set xs 0 9
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=.", "Probe.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=.", "Probe.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  8:5 List.set xs: rejected escaped: it escaped before the write\n",
@@ -4796,7 +4971,7 @@ test "ownership: a JavaScript comparison can keep its operands" {
         \\    _ = Js.same (Js.from xs) n
         \\    List.set xs 0 9
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=.", "Probe.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=.", "Probe.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         "  8:5 List.set xs: rejected escaped: it escaped before the write\n",
@@ -4843,7 +5018,7 @@ test "ownership: the faults of the fourth blind test, reader A, are refused" {
     };
     for (cases) |c| {
         var argv: std.ArrayList([]const u8) = .empty;
-        try argv.appendSlice(a, &.{ "check", "--ownership-everywhere", "--no-cache" });
+        try argv.appendSlice(a, &.{ "check", "--records-in-place", "--no-cache" });
         try argv.append(a, try std.fmt.allocPrint(a, "--platform={s}", .{c.platform}));
         try argv.append(a, try std.fmt.allocPrint(a, "--root=" ++ dir ++ "{s}", .{c.name}));
         for (c.files) |file| try argv.append(a, try std.fmt.allocPrint(a, dir ++ "{s}/{s}", .{ c.name, file }));
@@ -4922,7 +5097,7 @@ test "ownership: the siblings of the fourth blind test are refused" {
         \\    List.length s + List.sum xs
         \\
     );
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "--root=.", "." }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "--root=.", "." }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
         " value <call List.foldl>: rejected supply: the function answers a cell that it made and let go, and the callee hands it back\n",
@@ -4941,21 +5116,23 @@ test "ownership: the siblings of the fourth blind test are refused" {
 // cost time that doubled with each write; each entry of a version's run is
 // now visited once (`Frame.markAtom`, `groundOf`, `atomSrcs`). A type whose
 // halves repeat at each level has a location for each of its 2³² paths; past
-// `Loc.max_layout_entries` the module is refused with a loud limit (kernel §8).
-// `EvidenceDagBuildDepth32` is that type, with `==` on it.
+// `Loc.max_layout_entries` the module judges no write, with a loud limit
+// line (kernel §8). `EvidenceDagBuildDepth32` is that type, with `==` on
+// it, in a module that writes nothing: the limit is no error there (kernel
+// §8, amended 2026-12-23), and the check accepts it.
 test "ownership: a chain of writes and a type of repeated halves finish" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const quick: i64 = 10_000;
-    const chain = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "bench/ownership-sweeps/blind4b-faults/version-chain.hang/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
+    const chain = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "bench/ownership-sweeps/blind4b-faults/version-chain.hang/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
     try testing.expectEqual(@as(u8, 0), chain.exit_code);
     try testing.expect(std.mem.indexOf(u8, chain.stdout, "List.push v39: accepted call") != null);
-    const dag = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "bench/ownership-sweeps/blind4b-faults/dag-type.hang/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
+    const dag = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "bench/ownership-sweeps/blind4b-faults/dag-type.hang/Main.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
     try testing.expectEqual(@as(u8, 0), dag.exit_code);
     try testing.expect(std.mem.indexOf(u8, dag.stdout, "a type has more than 4096 locations") != null);
-    const corpus = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "tests/corpus/run/EvidenceDagBuildDepth32.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
-    try testing.expectEqual(@as(u8, 1), corpus.exit_code);
-    try testing.expect(std.mem.indexOf(u8, corpus.stderr, "a type has more than 4096 locations") != null);
+    const corpus = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "tests/corpus/run/EvidenceDagBuildDepth32.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = quick });
+    try testing.expectEqual(@as(u8, 0), corpus.exit_code);
+    try testing.expectEqualStrings("", corpus.stderr);
 }
 
 // The siblings of report 118's entry faults that the sibling audit of research
@@ -5119,7 +5296,7 @@ test "ownership: the entry's siblings and markup's inputs are refused" {
         const file = try std.fmt.allocPrint(a, "{s}/Main.beni", .{c.name});
         try w.write(file, c.text);
         const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
-        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", c.platform, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", c.platform, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
         if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.line) == null) {
             std.debug.print("{s}: missing line {s}; exit {d}:\n{s}{s}\n", .{ c.name, c.line, r.exit_code, r.stdout, r.stderr });
             return error.TestExpectedLine;
@@ -5245,7 +5422,7 @@ test "ownership: the faults of the review of report 120 are refused" {
         const file = try std.fmt.allocPrint(a, "{s}/Main.beni", .{c.name});
         try w.write(file, c.text);
         const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
-        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", c.platform, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", c.platform, main }, .{ .raw_diagnostics = true, .cwd = .inherit });
         if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.line) == null) {
             std.debug.print("{s}: missing line {s}; exit {d}:\n{s}{s}\n", .{ c.name, c.line, r.exit_code, r.stdout, r.stderr });
             return error.TestExpectedLine;
@@ -5340,7 +5517,7 @@ test "ownership: a walk that gave up accepts no send" {
             "  limit main: the walk gave up\n",
         } },
     }) |c| {
-        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=browser-tea", c.file }, .{ .raw_diagnostics = true });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=browser-tea", c.file }, .{ .raw_diagnostics = true });
         try testing.expectEqual(@as(u8, 0), r.exit_code);
         for (c.lines) |line| if (std.mem.indexOf(u8, r.stdout, line) == null) {
             std.debug.print("{s}: missing line {s}in:\n{s}\n", .{ c.file, line, r.stdout });
@@ -5349,7 +5526,7 @@ test "ownership: a walk that gave up accepts no send" {
     }
     // Enforced, the module's limit is its one error: a line refused because
     // the walk gave up is no write of a list, and has no `List.copy` fix.
-    const r = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=browser-tea", "Model.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=browser-tea", "Model.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 1), r.exit_code);
     try testing.expect(std.mem.indexOf(u8, r.stderr, "limit main: the walk gave up") != null);
     try testing.expect(std.mem.indexOf(u8, r.stderr, "List.copy") == null);
@@ -5388,7 +5565,7 @@ fn fifthBlindCases(cases: []const FifthBlindCase) !void {
     for (cases) |c| {
         const r = try w.runWith(&.{
             "check",
-            "--ownership-everywhere",
+            "--records-in-place",
             "--no-cache",
             try std.fmt.allocPrint(a, "--platform={s}", .{c.platform}),
             try std.fmt.allocPrint(a, "--root=bench/ownership-sweeps/{s}", .{c.name}),
@@ -5681,7 +5858,7 @@ test "ownership: the siblings of the fifth blind test are refused" {
         try w.write(file, c.text);
         const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
         var argv: std.ArrayList([]const u8) = .empty;
-        try argv.appendSlice(a, &.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=browser", main });
+        try argv.appendSlice(a, &.{ "dump", "--stage=ownership", "--platform=browser", main });
         if (c.card) {
             const card = try std.fmt.allocPrint(a, "{s}/Card.beni", .{c.name});
             try w.write(card,
@@ -5746,7 +5923,7 @@ test "ownership: the faults of the sixth blind test are refused" {
     for (cases) |c| {
         const r = try w.runWith(&.{
             "check",
-            "--ownership-everywhere",
+            "--records-in-place",
             "--no-cache",
             try std.fmt.allocPrint(a, "--platform={s}", .{c.platform}),
             try std.fmt.allocPrint(a, "--root=bench/ownership-sweeps/blind6e-faults/{s}", .{c.name}),
@@ -6404,7 +6581,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
             try w.write(file, text);
             const root = try std.fs.path.join(a, &.{ try w.projectPath(), dir });
             const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
-            const r = try w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", try std.fmt.allocPrint(a, "--root={s}", .{root}), main }, .{ .raw_diagnostics = true, .cwd = .inherit });
+            const r = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", try std.fmt.allocPrint(a, "--root={s}", .{root}), main }, .{ .raw_diagnostics = true, .cwd = .inherit });
             const ok = if (dead) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, c.why) != null;
             if (!ok) {
                 std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ dir, if (dead) "accepted" else "refused", c.why, r.exit_code, r.stderr });
@@ -6466,7 +6643,7 @@ test "ownership: walks that reach one function or value by many paths end" {
     for (cases) |c| {
         const r = w.runWith(&.{
             "check",
-            "--ownership-everywhere",
+            "--records-in-place",
             "--no-cache",
             "--platform=node",
             try std.fmt.allocPrint(a, "--root=bench/ownership-sweeps/{s}/{s}", .{ c.dir, c.name }),
@@ -6548,14 +6725,16 @@ test "ownership: runtime calls into the program, and one step budget per declara
         .{ .dir = r, .name = "via-copy.dead", .accepted = true },
         .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "List.push xs is refused: escaped" },
         .{ .dir = r, .name = "constant-method.dead", .accepted = true },
-        .{ .dir = r, .name = "locals-after-limit.dead", .accepted = false, .why = limit, .perf = true },
+        // It writes nothing: its limit is no error (kernel §8, amended
+        // 2026-12-23), and the claim is the time.
+        .{ .dir = r, .name = "locals-after-limit.dead", .accepted = true, .perf = true },
     };
     // Every case is run, so a run before the fix names each one it gets wrong.
     var bad = false;
     for (cases) |c| {
         const dir = try std.fmt.allocPrint(a, "bench/ownership-sweeps/{s}/{s}", .{ c.dir, c.name });
         var args: std.ArrayList([]const u8) = .empty;
-        try args.appendSlice(a, &.{ "check", "--ownership-everywhere", "--no-cache", try std.fmt.allocPrint(a, "--platform={s}", .{c.platform}), try std.fmt.allocPrint(a, "--root={s}", .{dir}) });
+        try args.appendSlice(a, &.{ "check", "--records-in-place", "--no-cache", try std.fmt.allocPrint(a, "--platform={s}", .{c.platform}), try std.fmt.allocPrint(a, "--root={s}", .{dir}) });
         try args.append(a, try std.fmt.allocPrint(a, "{s}/Main.beni", .{dir}));
         if (std.mem.eql(u8, c.name, "via-module.live")) try args.append(a, try std.fmt.allocPrint(a, "{s}/Util.beni", .{dir}));
         const res = w.runWith(args.items, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = if (c.perf) world.default_timeout_ms else 10_000 }) catch |err| {
@@ -6627,7 +6806,7 @@ test "ownership: each derived row is read once" {
     }
     try main.appendSlice(a, "\n\nmain : Program\nmain =\n    Io.run λ⊤ → Node.done\n");
     try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
@@ -6708,7 +6887,7 @@ test "ownership: a tagged schema's constructor is a constructor" {
         \\    Io.run λ⊤ → Node.done
         \\
     );
-    const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni", "Shapes.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Main.beni", "Shapes.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
@@ -6738,7 +6917,7 @@ test "ownership: a diamond of aliases is read in time linear in its depth" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const dir = "tests/corpus/check/good/AliasDiamondChain";
-    const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "--root=" ++ dir, dir ++ "/Main.beni", dir ++ "/Chain.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "--root=" ++ dir, dir ++ "/Main.beni", dir ++ "/Chain.beni" }, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
@@ -6768,7 +6947,7 @@ test "ownership: many `==` sites read each derived row once" {
     }
     for (0..1500) |k| try main.appendSlice(a, try std.fmt.allocPrint(a, "\n\ng{d} : T300, T300 → Bool\ng{d} x y =\n    x == y\n", .{ k, k }));
     try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
@@ -6805,7 +6984,7 @@ test "ownership: a diamond of aliases under a family head is read in linear time
         \\
     );
     try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
@@ -6829,12 +7008,22 @@ test "ownership: a module past the layout limit walks no other declaration" {
     for (0..n) |i| try main.appendSlice(a, try std.fmt.allocPrint(a, "{s}type M{d}\n    = A{d} (List Int) M{d}\n    | B{d} (List M{d})\n", .{ if (i == 0) "" else "\n\n", i, i, (i + 1) % n, i, (i * 13 + 5) % n }));
     for (0..n) |k| try main.appendSlice(a, try std.fmt.allocPrint(a, "\n\ng{d} : M{d}, M{d} → Bool\ng{d} x y =\n    x == y\n", .{ k, k % n, k % n, k }));
     try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
-    if (!(r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "a type has more than 4096 locations") != null)) {
-        std.debug.print("wanted the layout limit; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr });
+    // The module writes nothing: the limit is no error (kernel §8, amended
+    // 2026-12-23), and the dump names it.
+    if (r.exit_code != 0) {
+        std.debug.print("wanted the module accepted; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr });
+        return error.TestUnexpectedVerdict;
+    }
+    const d = w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+        std.debug.print("the dump did not end in 10 s ({s})\n", .{@errorName(err)});
+        return err;
+    };
+    if (std.mem.indexOf(u8, d.stdout, "a type has more than 4096 locations") == null or std.mem.indexOf(u8, d.stdout, "so the limit is no error") == null) {
+        std.debug.print("wanted the layout limit, no error; dump:\n{s}\n", .{d.stdout[0..@min(d.stdout.len, 3000)]});
         return error.TestUnexpectedVerdict;
     }
 }
@@ -6851,7 +7040,7 @@ test "ownership: a library's exported function is called by the host" {
         \\push3 l = List.push l 3
         \\
     );
-    const live = try w.run(&.{ "build", "--no-cache", "--library", "--platform=node", "--ownership-everywhere", "--out=out", "Main.beni" });
+    const live = try w.run(&.{ "build", "--no-cache", "--library", "--platform=node", "--records-in-place", "--out=out", "Main.beni" });
     try testing.expectEqual(@as(u8, 1), live.exit_code);
     try testing.expect(std.mem.indexOf(u8, live.stderr, "is refused: call: a function that writes its") != null);
     try w.write("Main.beni",
@@ -6859,7 +7048,7 @@ test "ownership: a library's exported function is called by the host" {
         \\push3 l = List.push (List.copy l) 3
         \\
     );
-    const dead = try w.run(&.{ "build", "--no-cache", "--library", "--platform=node", "--ownership-everywhere", "--out=out", "Main.beni" });
+    const dead = try w.run(&.{ "build", "--no-cache", "--library", "--platform=node", "--records-in-place", "--out=out", "Main.beni" });
     try testing.expectEqual(@as(u8, 0), dead.exit_code);
 }
 
@@ -6899,7 +7088,7 @@ fn keptLetCases(cases: []const KeptLetCase) !void {
         const dir = try std.fmt.allocPrint(a, "bench/ownership-sweeps/blind10i-faults/{s}", .{c.name});
         const platform = std.mem.trim(u8, std.Io.Dir.cwd().readFileAlloc(testing.io, try std.fmt.allocPrint(a, "{s}/PLATFORM", .{dir}), a, .limited(256)) catch "node", " \r\n");
         var args: std.ArrayList([]const u8) = .empty;
-        try args.appendSlice(a, &.{ "check", "--ownership-everywhere", "--no-cache", try std.fmt.allocPrint(a, "--platform={s}", .{platform}), try std.fmt.allocPrint(a, "--root={s}", .{dir}) });
+        try args.appendSlice(a, &.{ "check", "--records-in-place", "--no-cache", try std.fmt.allocPrint(a, "--platform={s}", .{platform}), try std.fmt.allocPrint(a, "--root={s}", .{dir}) });
         try args.append(a, try std.fmt.allocPrint(a, "{s}/Main.beni", .{dir}));
         for ([_][]const u8{ "Comp.beni", "Wrap.beni" }) |other| {
             const path = try std.fmt.allocPrint(a, "{s}/{s}", .{ dir, other });
@@ -7019,7 +7208,7 @@ test "ownership: the contexts that a pair of a write and a read climb are counte
     }
     try main.appendSlice(a, "\n\nmain : Program\nmain = Node.print (String.fromInt (go 1))\n");
     try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
@@ -7112,7 +7301,7 @@ test "ownership: a table of literal rows beside a name is accepted" {
         if (groups != 1) try src.appendSlice(a, "    ]\n");
         try src.appendSlice(a, "\n\nmain : Program\nmain =\n    Node.print (String.fromInt (List.length table))\n");
         try w.write("Main.beni", src.items);
-        const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "--jobs=1", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+        const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "--jobs=1", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
             std.debug.print("{d} groups: the check did not end in 10 s ({s})\n", .{ groups, @errorName(err) });
             return err;
         };
@@ -7140,7 +7329,7 @@ test "ownership: the duplicate test of a value is linear in its cells" {
     for (0..5) |g| try src.print(a, "\n\npub g{d} : P11 → List P11\ng{d} p =\n    [ p, p, p, p, p, p, p, p ]\n", .{ g, g });
     try w.write("A.beni", src.items);
     try w.write("Main.beni", "import A\nimport Node exposing (Program)\n\n\nmain : Program\nmain =\n    Node.print \"ok\"\n");
-    const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "--jobs=1", "Main.beni", "A.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "--jobs=1", "Main.beni", "A.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
@@ -7190,7 +7379,7 @@ test "ownership: a group whose local function calls itself settles" {
         \\    Node.print (String.fromInt (List.length (chunks [ 1, 2, 3, 4, 5 ] 2)))
         \\
     );
-    const d = w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const d = w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("the dump did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
@@ -7243,7 +7432,7 @@ test "ownership: a group that does not settle is a limit of the group, not of it
         \\main = Node.print (String.fromInt (other 5))
         \\
     , .{r.items}));
-    const one = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const one = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     for ([_][]const u8{ "limit r: the group did not settle", "List.push xs: accepted fresh" }) |line| if (std.mem.indexOf(u8, one.stdout, line) == null) {
         std.debug.print("one module: wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, one.exit_code, one.stdout[0..@min(one.stdout.len, 3000)], one.stderr });
         return error.TestUnexpectedVerdict;
@@ -7277,7 +7466,7 @@ test "ownership: a group that does not settle is a limit of the group, not of it
         \\main = Node.print (String.fromInt (go 3))
         \\
     );
-    const two = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "--root=.", "." }, .{ .raw_diagnostics = true });
+    const two = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "--root=.", "." }, .{ .raw_diagnostics = true });
     for ([_][]const u8{ "limit r: the group did not settle", "List.push xs: accepted param", "List.push <call Lib.mk>: accepted call", "call Lib.add <literal>: accepted fresh" }) |line| if (std.mem.indexOf(u8, two.stdout, line) == null) {
         std.debug.print("two modules: wanted `{s}`; exit {d}:\n{s}{s}\n", .{ line, two.exit_code, two.stdout[0..@min(two.stdout.len, 3000)], two.stderr });
         return error.TestUnexpectedVerdict;
@@ -7309,7 +7498,7 @@ test "ownership: a function that writes 1 000 parts of a parameter is judged" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try pushesOntoParameter(w.arena.allocator(), 1000, "List.length a0"));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1000: accepted 1000 (fresh 0, call 0, param 1000,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 1000: accepted 1000 (fresh 0, call 0, param 1000,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -7324,7 +7513,7 @@ test "ownership: a later read of a part of a parameter that reaches a write refu
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try pushesOntoParameter(w.arena.allocator(), 64, "List.length a0 + List.length r.f5 + total r"));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     const want = [_][]const u8{
         "77:10 List.push r.f0: rejected later-use: it is read again at 141:41 (<call Main.total>)",
         "78:10 List.push r.f1: accepted param",
@@ -7364,7 +7553,7 @@ test "ownership: 80 records of 30 fields, each written by a helper, are judged" 
     for (0..n) |i| try src.print(a, "        {s} r{d} = bump o.r{d}\n", .{ if (i == 0) "|" else ",", i, i });
     try src.appendSlice(a, "    }\n\n\nmain : Node.Program\nmain = Node.print (String.fromInt (upd (start 1)).r0.g0)\n");
     try w.write("Main.beni", src.items);
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 4882: accepted 4882 (fresh 0, call 2480, param 2402,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 4882: accepted 4882 (fresh 0, call 2480, param 2402,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -7395,7 +7584,7 @@ test "ownership: each entry of a masked later read counts against the budget" {
     for (0..25) |j| try src.print(a, "    s{d} = g r\n", .{j});
     try src.appendSlice(a, "    List.length a0 + s0 + s24\n\n\nmain : Node.Program\nmain = Node.print \"m\"\n");
     try w.write("Main.beni", src.items);
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (std.mem.indexOf(u8, r.stdout, "limits 1") == null or std.mem.indexOf(u8, r.stdout, "cause limit") == null) {
         std.debug.print("wanted `limits 1` (the walk of `h` passes its budget); exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -7438,7 +7627,7 @@ test "ownership: a later read of a part of a made record reaches a write through
         \\
     );
     try w.write("Main.beni", src.items);
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     const want = [_][]const u8{
         "95:9 List.push xs: rejected later-use: it is read again at 97:24 (<call List.length>)",
         "96:9 List.push ys: accepted param",
@@ -7464,7 +7653,7 @@ test "ownership: a record of 600 lists, each pushed by one update, is judged" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try recordOfLists(w.arena.allocator(), 600));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 1801: accepted 1801 (fresh 0, call 1200, param 601,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 1801: accepted 1801 (fresh 0, call 1200, param 601,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -7485,7 +7674,7 @@ test "ownership: a loop over a chain of 26 states is judged" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try chainOfStates(w.arena.allocator(), 26));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 104: accepted 104 (fresh 26, call 0, param 78,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 104: accepted 104 (fresh 26, call 0, param 78,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -7640,7 +7829,7 @@ test "ownership: a record of 230 lists through 10 calls in a pipe is judged" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try listsThroughCalls(w.arena.allocator(), 230, 10));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 4831: accepted 4831 (fresh 0, call 4600, param 231,") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 4831: accepted 4831 (fresh 0, call 4600, param 231,` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -7662,7 +7851,7 @@ test "ownership: what a reader holds is trimmed by the read that makes it, and t
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try readerBehindJoins(w.arena.allocator(), 700));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 0: … pending 0, rejected 0` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr[0..@min(r.stderr.len, 800)] });
         return error.TestUnexpectedVerdict;
@@ -7692,7 +7881,7 @@ test "ownership: a walk that holds many items is judged as before where a read o
         var w = try World.init(testing.allocator, testing.io);
         defer w.deinit();
         try w.write("Main.beni", try wideListsAfterPipe(w.arena.allocator(), c.nw, c.calls, c.pad, c.lists, c.more));
-        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+        const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
         if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, c.want) == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
             std.debug.print("{d} lists through {d} calls: wanted `{s}` and no limit; exit {d}:\n{s}{s}\n", .{ c.nw, c.calls, c.want, r.exit_code, r.stdout, r.stderr });
             return error.TestUnexpectedVerdict;
@@ -7745,7 +7934,7 @@ test "ownership: a comparison of two constants of a type whose platform module p
         \\main = Base.say (if Red < Green then "lt" else "ge")
         \\
     );
-    const r = try w.runWith(&.{ "build", "--ownership-everywhere", "--lists-in-place", "--no-cache", "--out=out" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "build", "--records-in-place", "--lists-in-place", "--no-cache", "--out=out" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stderr, "is refused") != null) {
         std.debug.print("wanted a build with no refusal; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
@@ -7763,7 +7952,7 @@ test "ownership: a declaration spends what its own instructions earn" {
     defer w.deinit();
     const a = w.arena.allocator();
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "--jobs=1", "Main.beni" });
+    try args.appendSlice(a, &.{ "check", "--records-in-place", "--no-cache", "--platform=node", "--jobs=1", "Main.beni" });
     var main: std.ArrayList(u8) = .empty;
     for (0..2) |k| {
         var src: std.ArrayList(u8) = .empty;
@@ -7795,6 +7984,8 @@ test "ownership: a declaration spends what its own instructions earn" {
 // the contracts of the declarations walked before the one that passed it,
 // so whether an importer's write was accepted depended on the order of the
 // module's declarations. The module publishes no contract now (kernel §8).
+// `A` writes nothing, so its limit is no error (kernel §8, amended
+// 2026-12-23): what stops the check is the importer's push.
 // The heavy declaration is a literal list nested 200 deep, whose location
 // table passes the module's budget (research report 138).
 test "ownership: a module past its budget publishes no contract, in any order" {
@@ -7818,18 +8009,18 @@ test "ownership: a module past its budget publishes no contract, in any order" {
     for ([_]bool{ true, false }) |len_first| {
         const src = if (len_first) try std.mem.concat(a, u8, &.{ types, len, heavy.items }) else try std.mem.concat(a, u8, &.{ types, heavy.items, len });
         try w.write("A.beni", src);
-        const r = w.runWith(&.{ "check", "--ownership-everywhere", "--no-cache", "--platform=node", "Main.beni", "A.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+        const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Main.beni", "A.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
             std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
             return err;
         };
         const limit = std.mem.indexOf(u8, r.stderr, "limit heavy: the walks of the module took more than") != null;
         const refused = std.mem.indexOf(u8, r.stderr, "List.push l is refused") != null;
-        if (!(r.exit_code == 1 and limit and refused)) {
-            std.debug.print("len {s}: wanted A's limit and the push refused; exit {d}:\n{s}\n", .{ if (len_first) "first" else "last", r.exit_code, r.stderr[0..@min(r.stderr.len, 2000)] });
+        if (!(r.exit_code == 1 and !limit and refused)) {
+            std.debug.print("len {s}: wanted the push refused and no limit of A, which writes nothing; exit {d}:\n{s}\n", .{ if (len_first) "first" else "last", r.exit_code, r.stderr[0..@min(r.stderr.len, 2000)] });
             bad = true;
         }
         // The dump prints the contracts the module publishes: none of a walk.
-        const d = w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "A.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+        const d = w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "A.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
             std.debug.print("the dump did not end in 10 s ({s})\n", .{@errorName(err)});
             return err;
         };
@@ -7913,7 +8104,7 @@ fn expectNestedArms(depth: u32, case: bool, live: bool, want: []const u8) !void 
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try nestedArms(w.arena.allocator(), depth, case, live));
-    const r = w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+    const r = w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
         std.debug.print("depth {d}: the dump did not end in 10 s ({s})\n", .{ depth, @errorName(err) });
         return err;
     };
@@ -7984,7 +8175,7 @@ test "ownership: a loop over a case of 14 constructors is judged, each push acce
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Main.beni", try constructorLoop(w.arena.allocator(), 14));
-    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 20_000 });
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 20_000 });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 112: accepted 112 ") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
         std.debug.print("wanted `total 112: accepted 112` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;

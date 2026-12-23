@@ -1,7 +1,10 @@
--- ownership: the walk of a 4095-term chain of `//`, each a call of `Basics.idiv`,
--- fits the checker's stack. Each term is a level of the walk's own recursion, so a
--- frame that grows by a few hundred bytes overflows it in a self-hosted build:
--- the walk digest's view of another module's BIR did, in the frame of `call`.
+-- ownership: a 4095-term chain of `//`, each a call of `Basics.idiv`, does not
+-- overflow the checker's stack: the walk stops at its nesting cap
+-- (`Check.max_eval_depth`, 1 024; kernel §8), loudly. `b` publishes no contract,
+-- so an importer reads it as unknown code, and its limit is no error only
+-- because the module makes no write demand (#1640). Before the cap the walk
+-- went the whole chain, and a frame a few hundred bytes wider overflowed
+-- the stack of a self-hosted build.
 import Node exposing (Program)
 
 

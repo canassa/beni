@@ -1247,6 +1247,31 @@ green.
    emulated. `--sanitize-lists` and `--sanitize-records` stay, hidden and development only, as the
    reference leg (each accepted writer runs on a fresh copy and poisons the old one).
 
+*Amended 2026-12-23 (the owner's decision of the same date): **`browser-tea` and `browser`'s `dom`
+renderer are exempt until #966 deletes them.*** A chain whose markup lowering is the `dom` lowering of
+the package `browser` (`browser`, `browser-tea`, and a platform layered on either) enforces nothing:
+`check` and `build` there do not run the ownership checker, and every write copies, as every build did
+before slice 1. Slices 2 and 3 keep it so: on such a chain every `Dict`, `Set` and list write still
+copies, so no in-place writer meets a value the checker did not judge. Every other chain, and a build with
+no platform, enforces as the slices say; `--records-in-place` still enforces on such a chain, as a test's
+leg. The exemption is the package's lowering and not a manifest key, so no other platform can take it,
+and it is no fallback (*There is no fallback anywhere*, above). This paragraph, the predicate that reads
+it (`platform.Chain.copiesLists`) and every copy it keeps go with #966. Until then the checked core
+pack keeps its `none` pass, which such a chain reads, so *What goes*'s "the `none` pass goes" waits for #966 too; its `walk` pass also holds the emitted text of a
+chain that enforces list demands and no record demand (`node`), whose emit rows match the walk's keys.
+And the refusal of `--sanitize-lists` and `--lists-in-place` stays for such a chain without
+`--records-in-place`, where nothing enforces and the flags would judge nothing.
+
+*Amended again 2026-12-23 (the manager's reading of the owner's goal, to be confirmed by the owner):
+**a copying oracle is exempt too.*** A test platform whose manifest says `"copyingOracle": true` —
+today only `browser-reference`, the oracle `browser-inline` is compared against (`browser-reference.md`
+§2) — enforces nothing and copies every write, as the chains above do, and for its own reason: an oracle
+that edited in place would no longer be independent of the build it judges. It is a category of its own,
+not part of the `dom` exemption, and it does not go with #966. No shipped platform can take it:
+`build.zig` refuses the key on a platform outside `tests/`, and `platform.zig` refuses it on a platform
+read from a directory whose real path has no `tests/platforms/` (`copying_oracle_outside_tests`). The
+predicate is the same `platform.Chain.copiesLists`.
+
 **No writer call is unjudged.** Once the public writers write in place, a call of one that the checker
 did not judge would write in place unchecked. So:
 

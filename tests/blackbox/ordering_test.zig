@@ -408,7 +408,7 @@ test "ownership: a ring of 64 functions settles in either order" {
         }
         try text.print(a, "\n\nf : List Int → String\nf xs =\n    ys = s0 ( [ 5 ], [ 6 ], xs ) {d}\n    show (List.push ys 9)\n\n\nmain : Program\nmain = Node.print (f [ 1, 2 ])\n", .{n - 1});
         try s.w.write("Main.beni", text.items);
-        const built = try s.w.runWith(&.{ "build", "--no-cache", "--diagnostics=json", "--platform=node", "--ownership-everywhere", "--lists-in-place", "--out=out", "Main.beni" }, .{ .raw_diagnostics = true });
+        const built = try s.w.runWith(&.{ "build", "--no-cache", "--diagnostics=json", "--platform=node", "--records-in-place", "--lists-in-place", "--out=out", "Main.beni" }, .{ .raw_diagnostics = true });
         if (built.exit_code != 0) return s.finish(try s.failed(built));
         if (try s.w.checkProgram(world.entry_file, .{ .stdout = "5,9\n" })) |program| return s.finish(.{
             .green = false,

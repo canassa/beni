@@ -570,8 +570,12 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
             try bytes.append(gpa, 1);
             try bytes.appendSlice(gpa, &h);
         } else {
+            // The module's key, and what the key no longer names that its
+            // contracts read: whether the run is `--library` (kernel §7.1
+            // rule 2, amended 2026-12-23; `libraryOf`).
             try bytes.append(gpa, 2);
             try bytes.appendSlice(gpa, &key);
+            try bytes.append(gpa, @intFromBool(libraryOf(session, m)));
         }
     } else try bytes.append(gpa, 0);
     try bytes.appendSlice(gpa, &surface);
@@ -624,7 +628,7 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
 }
 
 /// Bumped when the meaning of a byte of `walkDigest` changes.
-const walk_version: u32 = 2;
+const walk_version: u32 = 3;
 
 fn appendU32(gpa: Allocator, out: *std.ArrayList(u8), v: u32) Allocator.Error!void {
     var b: [4]u8 = undefined;
@@ -674,6 +678,22 @@ pub fn restore(ctx: *const Context, d: *Driver, m: Graph.Index, bytes: []const u
         error.OutOfMemory => return error.OutOfMemory,
         error.BadBlock => return false,
     };
+    // A walk that read whether the run enforces record demands, or whether
+    // host JavaScript calls the module's exports, holds for a run of the
+    // value it read alone (`Block.Module.records_read`, `library_read`).
+    if ((loaded.records_read and loaded.records != ctx.session.enforce_records) or
+        (loaded.library_read and loaded.library != libraryOf(ctx.session, m)))
+    {
+        loaded.deinit(gpa);
+        return false;
+    }
+    // A block of a module that was not walked stands for a run where an
+    // import of it reports an error, and for no other (`Block.Module.unwalked`):
+    // where none does, the module is walked.
+    if (loaded.unwalked and !d.dependencyErrors(m)) {
+        loaded.deinit(gpa);
+        return false;
+    }
     if (!fitsBir(ctx.ins.birs, mi, &loaded)) {
         loaded.deinit(gpa);
         return false;
@@ -754,6 +774,10 @@ fn keepBlock(ctx: *const Context, d: *Driver, m: Graph.Index, before: usize) All
         .channel = d.channels[mi],
         .reads = d.hoist_reads[mi],
         .record_calls = if (mi < d.record_calls.len) d.record_calls[mi] else &.{},
+        .records_read = mi < d.records_read.len and d.records_read[mi],
+        .records = session.enforce_records,
+        .library_read = mi < d.library_read.len and d.library_read[mi],
+        .library = libraryOf(session, m),
     };
     var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
     const bytes = (try Block.write(gpa, module, bc.names())) orelse return;
@@ -768,6 +792,31 @@ fn keepBlock(ctx: *const Context, d: *Driver, m: Graph.Index, before: usize) All
         if (!fitsBir(ctx.ins.birs, mi, &back)) std.debug.panic("ownership: the block of module {s} does not fit its BIR", .{ctx.ins.names[mi]});
     }
     if (stores) ctx.state.blocks[mi] = bytes else gpa.free(bytes);
+}
+
+/// Whether host JavaScript calls what module `m` exports (`Check.Options.library`).
+fn libraryOf(session: *const Session, m: Graph.Index) bool {
+    return session.options.library and session.graph.modulePackage(m) == .app;
+}
+
+/// The Driver's hook for a module that it does not walk because an import
+/// of it, at some depth, reported an error (`Driver.check`, `tainted`), and
+/// whose own check reported none: its block says so (`Block.Module.unwalked`),
+/// so that a later run with the same key, whose import still reports the
+/// error, reads the module as this run left it and checks it no more
+/// (kernel §7.1, amended 2026-12-23). It publishes nothing and authorises no
+/// write, as the module is in a cold run.
+pub fn keepUnwalked(ctx: *const Context, d: *Driver, m: Graph.Index) Allocator.Error!void {
+    const session = ctx.session;
+    const gpa = d.gpa;
+    const mi = m.int();
+    const stores = session.options.cache != null or session.options.pack_out != null;
+    if (!stores) return;
+    if (mi >= ctx.state.blocks.len) return;
+    var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
+    const bytes = (try Block.write(gpa, .{ .unwalked = true }, bc.names())) orelse return;
+    if (ctx.state.blocks[mi]) |old| gpa.free(old);
+    ctx.state.blocks[mi] = bytes;
 }
 
 fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocator.Error!void {
@@ -832,17 +881,24 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .interner = &session.interner,
     };
     const lowered = try keptByLowering(arena, session, d, m, bir);
+    // The key of a module that cannot reach the markup type's module names
+    // no markup setting (kernel §7.1 rule 2, amended 2026-12-23): its walk
+    // reads none, and its lowering keeps nothing of it.
+    const markup_reached = m.int() >= session.keys.reads_markup.len or session.keys.reads_markup[m.int()];
+    if (std.debug.runtime_safety and !markup_reached and (lowered.kept_lets.len != 0 or lowered.handlers_at_event.len != 0 or lowered.holes_once.len != 0))
+        std.debug.panic("ownership: the lowering keeps a part of module {s}, whose cache key names no markup setting", .{session.interner.slice(session.graph.moduleName(m))});
     var walk_names = nc.names();
     if (Surface.guarded) walk_names.guard = &guard;
     const r = try Check.checkModule(gpa, arena, &mi, &ctx.state.shared, walk_names, .{
         .schema_graph = &schema_graph,
         .summaries = if (kept) |k| k.summaries else false,
         .markup_type = markup_type,
+        .markup_reached = markup_reached,
         .kept_lets = lowered.kept_lets,
         .handlers_at_event = lowered.handlers_at_event,
         .holes_once = lowered.holes_once,
         .not_total_calls = if (lowered.holes_once.len != 0) try notTotalCalls(arena, d, m, bir) else &.{},
-        .library = session.options.library and session.graph.modulePackage(m) == .app,
+        .library = libraryOf(session, m),
         .rows = session.graph.modulePackage(m) != .app,
         .deps = try depsOf(arena, session, m),
         .platform = try platformModules(arena, session),
@@ -852,6 +908,11 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
 
     const lines = try arena.alloc(Facts.Line, r.lines.len);
     var channel: Hoists.Builder = .{};
+    // A run that does not enforce record demands (`Session.enforce_records`)
+    // writes no record in place, so a refused record line stops nothing and
+    // empties no channel: the module's list writes are judged on their own
+    // (O4b, `backend.md` §4, amended 2026-12-23).
+    const records = session.enforce_records;
     for (r.lines, lines) |l, *to| {
         to.* = .{
             .position = NameCtx.position(&nc, mi_u, l.token),
@@ -868,6 +929,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         // as the writer it is (`backend.md` §4), so the channel names it as one.
         const dispatch: ?*const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else null;
         const kind = if (l.kind == .callsite and callsCoreWriter(session, birs, bir, dispatch, l.inst)) .writer else l.kind;
+        if (l.refused and l.record and !records) continue;
         try channel.add(arena, l.inst, kind, l.refused, Hoists.reliesOnCallers(l.accepted));
     }
     // A writer of core named as a value (`apply Dict.insert d`, `w = idW
@@ -929,6 +991,15 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // the checker's own lines. A refused or limited module, core and the platforms
     // publish no write, so none of theirs is (`Lower.Input.records_clean`).
     if (mi_u < d.records_in_place.len) d.records_in_place[mi_u] = everyUpdateAccepted(bir, table);
+    // Whether the verdict reads whether the run enforces record demands
+    // (`Block.Module.records_read`; kernel §7.1 rule 2, amended 2026-12-23):
+    // a refused record line, which stops a run that enforces them and stays
+    // out of the channel of one that does not, or a limit that is an error
+    // only where they are enforced. Nothing else of the walk reads it.
+    if (mi_u < d.library_read.len) d.library_read[mi_u] = r.library_read;
+    if (mi_u < d.records_read.len) d.records_read[mi_u] = (r.limits.len != 0 and r.writes_nothing != r.writes_no_list) or for (r.lines) |l| {
+        if (l.refused and l.record) break true;
+    } else false;
     // The calls whose callee writes a record argument in place, each accepted:
     // the lowering marks each as a store (`JsIr.Node.stores`), which the
     // release optimiser never drops (§31.10, *The optimiser barrier*). Of a
@@ -958,15 +1029,21 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         var others: std.ArrayList([]const u8) = .empty;
         try others.appendSlice(arena, r.summaries);
         for (r.false_words) |x| try others.append(arena, x.text);
-        for (r.limits) |l| try others.append(arena, l.text);
+        // A limit of a module that writes nothing is no error (below): its
+        // line says so.
+        for (r.limits) |l| try others.append(arena, if (if (records) r.writes_nothing else r.writes_no_list) try std.fmt.allocPrint(arena, "{s}; the module can make no write demand that this build enforces, so the limit is no error", .{l.text}) else l.text);
         ctx.state.reports[mi_u] = try Report.Kept.of(gpa, .{ .module = mi_u, .lines = report_lines.items, .others = others.items, .limits = @intCast(r.limits.len) });
     }
     if (!session.enforce_ownership) return;
-    // Core and the platforms authorise no write of their own, so only a
-    // refusal of evidence stops their build: a function handed as evidence
-    // can be kept and run later on another package's values (`Hosted.key`
-    // stores a key type's `compare`, which `Hosted.compare` runs on the
-    // program's keys; kernel §6 rules 10 and 11).
+    // What stops a build (`backend.md` §4, *Every platform edits in place*,
+    // amended 2026-12-23; kernel §7, amended the same day): a refused list
+    // line, in every package, so core and the platforms are judged like the
+    // program even while they authorise no write of their own; a refused
+    // record line of the program's own modules, where record demands are
+    // enforced (`records`); and in every package a refusal of evidence: a
+    // function handed as evidence can be kept and run later on another
+    // package's values (`Hosted.key` stores a key type's `compare`, which
+    // `Hosted.compare` runs on the program's keys; kernel §6 rules 10 and 11).
     const app = session.graph.modulePackage(m) == .app;
     const dest = &d.per_module[mi_u];
     const checker: []const u8 = "The ownership checker";
@@ -984,7 +1061,14 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         // is not kept: every reader reads it as what it names
         // (`Mod.calleeOf`, `coreValueOf`), and each run is judged there.
         const kept_writer = !app and session.graph.modulePackage(m) != .core and std.mem.eql(u8, l.op, "value") and rl.cause == .call and !isAliasBody(bir, rl.inst);
-        if (!app and !rl.evidence and !kept_writer) continue;
+        // A record's line stops only where record demands are enforced: a
+        // run that does not enforce them copies every record it writes.
+        // A top-level alias of a writer in core or a platform is no write:
+        // each reader reads it as the writer it names, and judges each run
+        // there (above).
+        const alias = !app and std.mem.eql(u8, l.op, "value") and rl.cause == .call and isAliasBody(bir, rl.inst);
+        const stops = rl.evidence or (if (rl.record) records and (app or kept_writer) else !alias);
+        if (!stops) continue;
         // A write of a record's field slot is a record's refusal (kernel §11).
         // A function that writes, as a value, where no rule follows it:
         // the fix is to call it where it writes, or to hand it straight to
@@ -1009,7 +1093,16 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker finds in its body: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
+    // A walk's limit stops the build of a module of the program only. In a
+    // module of core or of a platform it authorises no write: there the
+    // module's writes copy, and a limit says only that none was judged
+    // (kernel §7, amended 2026-12-23: a *limited list line* there stops the
+    // build, which a walk that judged no line cannot name).
     if (!app) return;
+    // A module that can make no write demand loses no judgment to its
+    // limit: no error (kernel §8, amended 2026-12-23; #1640). Its importers
+    // read it as unknown code, which refuses a write through it.
+    if (if (records) r.writes_nothing else r.writes_no_list) return;
     for (r.limits) |o| try dest.append(gpa, .{ .ownership = true, .code = .ownership_limit, .module = m, .region = @fromBackingInt(0), .token = o.token orelse 0, .message = try gpa.dupe(u8, o.text) });
 }
 

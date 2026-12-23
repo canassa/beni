@@ -1837,8 +1837,9 @@ test "a custom eq made private invalidates and rejects the importer that derives
 // `Top` calls it, passes it to a fold, and defines its own point-free
 // `mine = Leaf.h`. Each edit rewrites `h` in another shape — a function of
 // two parameters, a lambda, a `let` whose body is `maxOf` again. A changed
-// ownership summary now invalidates Top even with an unchanged type; the
-// equivalent block still exercises its cached calling convention. Every
+// ownership contract has Top's walk judged again with an unchanged
+// interface (kernel §7.1 rule 1); the calling convention stays the cached
+// interface's. Every
 // warm tree is byte-compared with a `--no-cache` build and RUN.
 
 const convention_leaf =
@@ -1884,7 +1885,7 @@ const convention_top =
     \\        , String.fromInt (List.foldl [ 1, 5, 2 ] 0 Leaf.h)
     \\        , String.fromInt (mine 7 3)
     \\        , String.fromInt (List.foldl [ 4, 9 ] 0 mine)
-    \\        , String.fromInt (List.length (Leaf.blank ++ [ 1 ]))
+    \\        , String.fromInt (List.length (List.copy Leaf.blank ++ [ 1 ]))
     \\        ]
     \\
 ;
@@ -1928,29 +1929,36 @@ fn expectConventionEdit(body: []const u8, checked: u64) !void {
     );
     try testing.expectEqual(@as(u8, 0), warm.result.exit_code);
     try testing.expectEqual(@as(u8, 0), oracle.result.exit_code);
-    // Leaf's interface is unchanged by each rewrite, so Top stays cached:
-    // no ownership summary is published with an interface (until
-    // 2026-12-22 the checker v1's was, and a parameter list or a lambda
-    // moved it). The warm build still emits what a cold one does.
+    // Leaf's interface is unchanged by each rewrite (below), so the calling
+    // convention that Top reads of `h` does not move: no ownership summary
+    // is published with an interface (until 2026-12-22 the checker v1's was,
+    // and a parameter list or a lambda moved it). The warm build emits what
+    // a cold one does, byte for byte, and runs.
+    //
+    // Top is checked again all the same, for its ownership walk: each
+    // rewrite moves `h`'s contract (`h = maxOf` answers a function, `h a b`
+    // answers its parameters), so the walk digest of Leaf in Top's key moves,
+    // and kernel §7.1 rule 1 has Top's walk judged again. `checked` counts
+    // Leaf and Top.
     try testing.expectEqual(checked, warm.counters.checked);
     const hashes_after = try w.runWith(&.{ "check", "--platform=node", "--iface-hash", "--cache-dir=cache", "src" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), hashes_after.exit_code);
     try testing.expectEqualStrings("", hashes_after.stderr);
-    try expectMoved("a function definition's published ownership", try parseKeys(arena, hashes_before.stdout), try parseKeys(arena, hashes_after.stdout), if (checked == 1) &.{} else &.{"app:Leaf"});
+    try expectMoved("a function definition's published ownership", try parseKeys(arena, hashes_before.stdout), try parseKeys(arena, hashes_after.stdout), &.{});
     try expectSameTree(&w, arena, "oracle", "warm");
     try w.expectProgram("warm/_main.mjs", .{ .stdout = "2\nb\n5\n7\n9\n1\n" });
 }
 
 test "a constrained function constant rewritten with parameters keeps its importer's cached calling convention" {
-    try expectConventionEdit("h a b =\n    maxOf a b\n", 1);
+    try expectConventionEdit("h a b =\n    maxOf a b\n", 2);
 }
 
 test "a constrained function constant rewritten as a lambda keeps its importer's cached calling convention" {
-    try expectConventionEdit("h =\n    λa b → maxOf a b\n", 1);
+    try expectConventionEdit("h =\n    λa b → maxOf a b\n", 2);
 }
 
 test "a constrained function constant rewritten as a block keeps its importer's cached calling convention" {
-    try expectConventionEdit("h =\n    f = maxOf\n    f\n", 1);
+    try expectConventionEdit("h =\n    f = maxOf\n    f\n", 2);
 }
 
 test "a truncated or foreign .bef is a miss and is then overwritten" {
@@ -3065,8 +3073,8 @@ test "a damaged entry, whatever the byte, is a miss and the warm build is the co
         \\import Dict exposing (Dict)
         \\
         \\
-        \\pub fresh : Dict Int Int
-        \\fresh =
+        \\pub fresh : ⊤ → Dict Int Int
+        \\fresh ⊤ =
         \\    Dict.empty ⊤
         \\
         \\
@@ -3082,7 +3090,7 @@ test "a damaged entry, whatever the byte, is a miss and the warm build is the co
         \\
         \\pub size : Int → Int
         \\size n =
-        \\    Dict.size (Base.count Base.fresh n)
+        \\    Dict.size (Base.count (Base.fresh ⊤) n)
         \\
     );
 
@@ -5626,8 +5634,8 @@ test "whether records are written in place follows the build's mode, not the cac
     defer w.deinit();
     try w.write("src/Old.beni", in_place_source);
     const plain = [_][]const u8{ "build", "--library", "--platform=browser-tea", "--jobs=1" };
-    // `--ownership-everywhere` keeps a cache directory of its own; a chain
-    // that edits in place shares the entries of one that does not.
+    // `browser-tea` is exempt from ownership and does not walk; a chain
+    // that enforces shares the cache directory with it.
     const everywhere = [_][]const u8{ "build", "--library", "--platform=browser-inline", "--jobs=1" };
     const Build = struct {
         /// The module's JavaScript; with `checked`, how many modules the

@@ -5,9 +5,11 @@
 // `--shard=K/N` judges only the programs at positions K, K+N, K+2N, … of the LIST (counted from 0), so N
 // runs with K = 0 to N-1 judge each program once (`.github/workflows/sweep.yml`).
 // <outdir> is a directory that a generator of this folder wrote (it has a LIST). The oracle is a plain
-// build: no list is edited in place, and on a platform whose chain edits in place (`"lists": "in-place"`) it is
-// built on that platform's copying twin (`copyingTwin`). The second build has `--ownership-everywhere
-// --sanitize-lists` (`--mode=sanitize`, the default): each accepted write copies and poisons, and an
+// build: it enforces (every chain but `browser`'s `dom` does, `backend.md` §4, amended 2026-12-23), no list is
+// edited in place, and on a chain whose lowering writes records in place (`inline`) the records the checker
+// accepted are; the copying twin that a platform with `"lists": "in-place"` had went with the key. The second
+// build has `--records-in-place --sanitize-lists` (`--mode=sanitize`, the default), which enforces list and
+// record demands on any chain: each accepted write copies and poisons, and an
 // identity compare an in-place write would change traps. `--mode=inplace` builds with `--lists-in-place`
 // instead: each accepted write edits its base's own array, so the output is the in-place truth.
 // `--mode=both` builds all three, and an in-place fault is IPTRAP or IPDIFF when the sanitised run passes
@@ -16,16 +18,14 @@
 // RIPTRAP or RIPDIFF when every other leg passes (else the line ends with `rip=<verdict>`: PLAINRUNFAIL, a plain
 // release run that fails, is a defect of the release build).
 // The fifth leg, the build users get: with `--mode=both`, a program on a platform of its own (`PLATFORM`)
-// whose shipped chain edits in place (`"lists": "in-place"`, its first `"lists"` down the chain, `boundary.md`
-// §5.2: `browser-inline`'s pages) is built four more times with no ownership flag, as `beni build` builds it for
+// whose shipped chain writes records in place (its first markup `lowering` is `inline`, `Lowering.arm_fields`:
+// `browser-inline`'s pages) is built four more times with no ownership flag, as `beni build` builds it for
 // a user (records written in place where the checker accepted, `src/js/Emit.zig`'s `records_checked_plain`):
 // in development cold and warm (two builds on one `--cache-dir`), and under `--release` with the cache and
 // with `--no-cache`. The platform of this leg is the REAL `platforms/<name>`. A copy of a platform outside
-// `platforms/` (the blind rounds' `browser-inline` copy, whose `"lists"` key is removed so that the other legs'
-// plain build copies) is not what a user runs: with no flags it neither enforces nor writes in place, and the
-// leg would compare two copying builds. So a page judged on a copy is built here on the real platform whose name
-// its manifest `name` carries (`shippedPlatform`), and each run is judged against the copying plain run of its
-// own mode. A blind round that judges pages on a copy gets this leg from `--mode=both` and needs no script of
+// `platforms/` (the blind rounds' `browser-inline` copy) is not what a user runs, so a page judged on a copy is
+// built here on the real platform whose name its manifest `name` carries (`shippedPlatform`), and each run is
+// judged against the plain run of its own mode. A blind round that judges pages on a copy gets this leg from `--mode=both` and needs no script of
 // its own. A fault there is SHTRAP or SHDIFF (development, cold), SHWTRAP or SHWDIFF (warm) or RSHTRAP or
 // RSHDIFF (release) when every other leg passes, and SHFAIL, SHWFAIL or RSHFAIL when that build fails where the
 // checked builds passed (code reader CR15's U3: no leg built that mode before).
@@ -70,9 +70,9 @@ if (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2])) {
 }
 const [shardK, shardN] = [Number(shard[1]), Number(shard[2])];
 
-// Whether the chain of the platform at `dir` edits lists in place: its first `"lists"`, the platform's own
-// manifest first and then each platform it layers on, in order (`platform.zig`'s `Chain.inPlace`). A layer
-// is a directory of `platforms/` or a sibling of `dir`.
+// Whether the chain of the platform at `dir` writes records in place: its first markup `lowering` is `inline`,
+// whose `Lowering.arm_fields` is set, the platform's own manifest first and then each platform it layers on, in
+// order (`Session.zig`'s `recordsInPlace`). A layer is a directory of `platforms/` or a sibling of `dir`.
 function chainInPlace(dir) {
   const first = (d, seen) => {
     if (seen.has(d)) return undefined;
@@ -80,7 +80,7 @@ function chainInPlace(dir) {
     const file = path.join(d, 'beni.json');
     if (!fs.existsSync(file)) return undefined;
     const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (manifest.lists !== undefined) return manifest.lists;
+    if (manifest.markup?.lowering !== undefined) return manifest.markup.lowering;
     for (const p of manifest.platforms ?? []) {
       const layer = [path.join(root, 'platforms', p), path.join(path.dirname(d), p)].find((x) => fs.existsSync(path.join(x, 'beni.json')));
       const o = layer ? first(layer, seen) : undefined;
@@ -88,21 +88,7 @@ function chainInPlace(dir) {
     }
     return undefined;
   };
-  return first(dir, new Set()) === 'in-place';
-}
-
-// The copying twin of the platform at `dir` in `tmp` (`tests/blackbox/corpus_test.zig`'s `writeCopyingTwin`):
-// a copy whose manifest has no `"lists"` key, so that its chain does not enforce and its build copies every list
-// and record it writes, which is the oracle. A chain whose `"lists"` is a layer's has no twin: an error.
-function copyingTwin(dir, tmp) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'beni.json'), 'utf8'));
-  if (manifest.lists === undefined) throw new Error(`${dir}: the chain edits in place through a layer, so it has no copying twin`);
-  delete manifest.lists;
-  const twin = path.join(tmp, 'copying', path.basename(dir));
-  fs.cpSync(dir, twin, { recursive: true });
-  fs.writeFileSync(path.join(twin, 'beni.json'), JSON.stringify(manifest, null, 2));
-  if (chainInPlace(twin)) throw new Error(`${dir}: its copying twin still edits in place`);
-  return twin;
+  return first(dir, new Set()) === 'inline';
 }
 
 // The platform the fifth leg builds on. A platform directory outside `platforms/` that is a copy of one (its
@@ -155,11 +141,12 @@ async function judge(prog) {
       : run('node', [path.join(tmp, dir, '_main.mjs')], prog, 20_000);
     const build = (extra, out, ms, on = platform) =>
       run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);
-    // On a platform of its own (`PLATFORM`) whose chain edits in place, a build with no flag writes in place
-    // what the checker accepted: the plain build, the oracle, is built on its copying twin.
-    const plainOn = fs.existsSync(pf) && chainInPlace(platform) ? copyingTwin(platform, tmp) : platform;
+    // The plain build, the oracle, on the program's platform: it copies every list, and on a chain whose
+    // lowering writes records in place it writes the records the checker accepted in place, which the
+    // sanitised leg, a copy and a poison for each, judges.
+    const plainOn = platform;
     const oracle = mode === 'inplace' ? '--lists-in-place' : '--sanitize-lists';
-    const flags = ['--ownership-everywhere', oracle];
+    const flags = ['--records-in-place', oracle];
     const refusal = (checked) => {
       if (checked.code !== 1 || checked.out.includes('panic:')) return `CRASH ${checked.code}`;
       // A limit of either checker: v2's `ownership_summary_size` and every `ownership_limit` line.
@@ -223,7 +210,7 @@ async function judge(prog) {
     };
     const first = await verdict('s');
     if (mode !== 'both') return first;
-    const inPlace = await build(['--ownership-everywhere', '--lists-in-place'], 'i', 120_000);
+    const inPlace = await build(['--records-in-place', '--lists-in-place'], 'i', 120_000);
     if (inPlace.code !== 0) return `CRASH in-place ${inPlace.code}`;
     const second = await verdict('i');
     // BOTHFAIL is a pass of a leg: both runs stopped the same way, with the same output.
@@ -241,15 +228,14 @@ async function judge(prog) {
     // A plain release run that fails where the development run passed is a defect of the release build,
     // not of the checker: no oracle. Where the development run failed too (a defect), it is the oracle.
     if (plainRelRun.code !== 0 && plainRun.code === 0) return 'SAME ip=SAME rip=PLAINRUNFAIL';
-    const inPlaceRel = await build([...rel, '--ownership-everywhere', '--lists-in-place'], 'ir', 120_000);
+    const inPlaceRel = await build([...rel, '--records-in-place', '--lists-in-place'], 'ir', 120_000);
     if (inPlaceRel.code !== 0) return `CRASH release-in-place ${inPlaceRel.code}`;
     const third = await verdict('ir', plainRelRun);
     if (third === 'TIMEOUT') return `${pass} ip=${second} rip=TIMEOUT`;
     if (!ok(third)) return `RIP${third}`;
     const all = pass === 'SAME' && third === 'SAME' ? 'SAME' : 'BOTHFAIL';
-    // The fifth leg: the build users get, where the shipped chain edits in place (the header). A page judged on a copy of
-    // `browser-inline` (the blind rounds' copy has no `"lists"` key, so a build with no flags copies) is built on
-    // the real platform, `shippedPlatform`: its build is the one a user runs. Cold and warm are two builds on one
+    // The fifth leg: the build users get, where the shipped chain writes records in place (the header). A page judged
+    // on a copy of `browser-inline` is built on the real platform, `shippedPlatform`: its build is the one a user runs. Cold and warm are two builds on one
     // cache directory, and `--release` is built with the cache and without it.
     if (!fs.existsSync(pf)) return all;
     const shipPlatform = shippedPlatform(platform);
