@@ -626,8 +626,8 @@ is the type's, as every other place is, and claims nothing the type does not say
 stay `var` places, the pessimistic side, in both readings: a tagged schema's (a nominal type whose
 constructors no term of the plan describes, as the store has it), one met again while it is being
 read (a record schema that names itself, which the type check refuses today as a recursive alias:
-the guard keeps the read finite), and one whose module has no plan. v2 reads every endpoint as a
-`var` place still (its input has no graph). *`browser/inline/CommandSchemaRecords`, refused before
+the guard keeps the read finite), and one whose module has no plan. The deleted v2 read every endpoint as a
+`var` place still (its input had no graph). *`browser/inline/CommandSchemaRecords`, refused before
 at its push onto the model's list, and its live twin `CommandSchemaRecordsLive`, one record at two
 places of the message's list.*
 
@@ -2248,7 +2248,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     place of the element there, and the result's other elements are parameter 0's at the other
     positions (`set : written returned List a, borrowed position Int, stored a → List a`). Only the checker
     reads it: it is kept in a column of its own (`Ast.OwnWord3`, `Bir.ownSlotsWalk`), beside the
-    signature's other words, which stay in v1's or v2's column, so v1 and v2 read the row as before.
+    signature's other words, which stay in v1's or v2's column, so v1 and v2 read the row as before while they ran (both deleted 2026-12-22).
     Lowering accepts it on one parameter after the first, a value, in a signature whose parameter 0
     the words read so (`own_position_word`). The row marks each source of parameter 0 at or below
     its element location (`Src.p`; the dump writes `π1@1[π2]` at the position and `π1@1[≠π2]` at the
@@ -2320,7 +2320,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     asked for every `Key` to come from `Hosted.key`; that alone would not close the second program, which
     alters a real key.) What a forged key still has is `Js.to`'s general hazard, which every type has: a
     value whose reads run a getter or a proxy's trap, the platform's duty (`boundary.md` §4.2). The words
-    are v1's too, and v1 reads them. The test is `browser/tea/KeyCompareKept`: a key type whose `compare`
+    were v1's too, and v1 read them (v1 is deleted). The test is `browser/tea/KeyCompareKept`: a key type whose `compare`
     writes its key is refused where `Cmd.keyed` hands it to `Hosted.key`. The platforms write nothing in
     place of their own, so the row wins verdicts of `Tea`'s tables (`tableInsert`, `tableRemove`,
     `tableGet`, `tableLower`, `tableMember`), not stores.
@@ -4842,8 +4842,8 @@ elements are its values.
 5. **Lowering.** The writers of `core/Dict.js` copy: they answer new storage and leave their
    argument as it was, so a build that no acceptance of the checker reaches edits no dictionary a program can
    name: only the private `put` writes in place, into storage the loop that calls it made, as
-   `List`'s `Builder` is written (the checker accepts each such write in `core/`). Under either
-   oracle (`Lower.Input.records_checked`) a call of a `Dict` or `Set` writer that the checker accepted is
+   `List`'s `Builder` is written (the checker accepts each such write in `core/`). Under
+   `Lower.Input.records_checked` (either oracle, or a run that enforces) a call of a `Dict` or `Set` writer that the checker accepted is
    `_sanitize$list` with a site that names it (`Lower.listWriterAt`): `--sanitize-lists` runs the
    writer on a copy of the storage, then poisons the old header and its entries array, so a read
    through an older name traps, and links the two for `same`; `--lists-in-place` moves the written
