@@ -47,3 +47,20 @@ item 12 (d), *In the frame*, is amended. A block is version 12.
   (`callTwice g = callSpawn g`). Its draft is lost there, and `flowDraft`
   returns before the facts of a kept draft. `within` goes above that
   return.
+- The adversarial reviewer found a closure shape that the change still
+  missed: `callSpawn λ⊤ → masker ⊤`. The lost branch of `flowCode` flows a
+  closure's captures under a `top` use, and a `top` use stops every chain of
+  holders. That use now says whether the holder runs the closure within the
+  call (`Use.ran_within`, `Use.run_within`).
+
+**Evidence**
+
+- `runs-within-kept.mjs`, 180 programs, `--mode=both`: on the base, 70 live
+  twins accepted; with the fix, 80 REFUSED live, and 10 SAME live (the
+  `spawnOnly` control, which is safe), 90 SAME dead, no fault.
+- The dumps over the 3 504 roots: only the new live twins change verdict.
+  Some summaries gain a function's `runs-on` or `after-call`, or a contract's
+  `runs-on`. These are precision costs, and no verdict changes. In
+  `ownership/ConditionalCallbackKeep`, a caller cannot see the order of two
+  functions that `wrapped` runs within one call.
+- The ledger did not change: 1 686 demands, 1 653 accepted.
