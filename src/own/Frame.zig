@@ -26004,7 +26004,10 @@ fn msgOwn(f: *Frame, fields: anytype, codes: []const Code, mes: []const Loc.Entr
     // one, call `update`, or hand this module a function that is handed a
     // message: no module of the build imports this one, and host
     // JavaScript calls none of its exports (fact 1).
-    if (m.imported or m.library) return null;
+    if (m.imported) return null;
+    // Read where it changes the answer (`Check.Result.library_read`).
+    m.library_read = true;
+    if (m.library) return null;
     // `update` is a declaration of this module.
     if (u.code.inst != none or u.code.decl[0] != m.in.module) return null;
     const c = u.code.contract;

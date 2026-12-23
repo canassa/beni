@@ -3344,6 +3344,34 @@ it is the same as a new walk makes.** Four rules keep that true.
    entry of a run that the checker does not walk is read by a run that it walks, and the reverse (*until
    2026-12-22: no entry of a run under v1 was read by this checker*); and a run that enforces reads no entry of
    a run that does not.
+
+   *Amended 2026-12-23 (#3122, the manager's decision by #2718's principle: a module's term names only what
+   its walk reads):* the chain's markup settings are in the term of a module whose walk can read them, and
+   only there: a module of a platform, one that imports a module of a platform at some depth, the
+   vocabulary module, and one that writes markup (`Key.ownTermsOf`, `reads_markup`). A walk reads them
+   only of a value of a platform's type (`Check.Mod.isMarkup`), of a program's `view` slots or of a
+   module's markup roots (`Enforce.keptByLowering`), and a type is declared in a module of the import
+   closure, so the walk of any other module is the same under every chain: `check` with no platform and
+   `build --platform=node` read each other's entries of core and of a program that imports no platform.
+   Whether the run enforces record demands (`Session.enforce_records`) is no term of the key: no walk
+   reads it (`Check` has no field of it), and of the verdict only a refused record line (which stops a
+   run that enforces them and stays out of the channel of one that does not) and a limit that is an
+   error only where they are enforced read it (`Enforce.walkModule`). The block says whether its
+   verdict read it and the value it read (`Block.Module.records_read`, `records`, block version 14),
+   and a run of the other value reads such a block as a miss (`Enforce.restore`) and walks the
+   module again. `--library` is the same (`Check.Result.library_read`, `library`): a walk reads it at an
+   export that host JavaScript calls (`walkExports`), a view root (`viewRoots`), a constant read once
+   (`soleReference`) and a message that no other module can build (§6 rule 13, fact 1), and where it
+   reads none of them the walk is the same with either value, so `check` and `build --library` read
+   each other's entries of such a module. Before, the term named `records=`, `library=` and the markup
+   settings in every key, so every key of core and of the program moved between two runs that both walk.
+   *The same day:* a module that the Driver does not walk because an import of it, at some depth,
+   reported an error, and whose own check reported none, is stored with a block that says so
+   (`Block.Module.unwalked`, `Enforce.keepUnwalked`): it publishes nothing and authorises no write, as
+   the module is in a cold run. A run reads such a block only where an import of the module still
+   reports an error (`Enforce.restore`, `Driver.dependencyErrors`), which is the run where the walk
+   is skipped too; in any other the block is a miss and the module is walked. So the block stands
+   for no verdict that a walk would make.
 3. **The entry holds the checker's block** (`own/Block.zig`), in the `ownership` section of the cache entry:
    - the module's contracts as its importers read them (`Contract.Published`): each layout, each
      contract with the functions that it answers and their contracts (`Contract.Made`), each fact of
@@ -4668,6 +4696,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the writes and the probes of a frame are made in the order of their times, which `readerSame`'s test (`judgedSince`) reads back from the last of each; the check counts no work | `Frame.demand`, `Frame.probeCells` | §13 item 12 |
 | each closure and each of the frame's own function parameters that a value holds where it reaches a value position (`mention`), or an argument at a parameter of no function type of a call that is no identity's (`heldOutTop`), met the `top` use: an arm of a join or a part of a construction, to a depth of 6 and for the first 256 values reached; the check reads nodes only and counts no work | `Frame.checkMet` | §6 rule 2 |
 | each check of this table that counts no work restores every count it could change (the declaration's steps, the module's units, `Loc.Table.units`, the walk's give-up), and builds nothing that a later step reads by key or by index: no entry of the location table (a location, a layout, a projection, a path, a map, a memo's answer; `Loc.Table.no_fill`), no place, and no node, root or memo entry of the frame: each list and map of `Frame.quiet_parts` keeps its length (an answer a check could write into a slot made before it is not compared; no check reaches one today). A walk of leaves inside such a check tags each atom with the context of a join's arm as a step's walk does, but only by a meeting of two arms that the frame has made (`meet` looks it up, an entry of `Frame.ctxs`): it builds none, and where the meeting is not there the atom keeps its context and the miss is noted (`Frame.quiet_missed`). The two checks that compare a run a step kept with what they read again (`Frame.otherLeaves`, `Frame.checkSharedRun`) compare the contexts too, and a miss fails them: the step made each meeting of its walk. No other check reads an atom's context. *Amended 2026-12-12 (#2972): the walk inside a check tagged no context, so two names of a cell that the step held in two contexts were one name to it, and it kept the one that covers the other (§8, *A run keeps each name of a cell once*, since 2026-12-11); and it grouped the readings of a name across the arms of a join, so a run of 32 atoms or more kept other readings than the step's run (§8, *A run keeps few readings of a name*). A call that writes two operands and reads a third panicked every safe beni: after a chain of six value-giving `if`s (`run/KeptReadChainOfIfs`), and after a record threaded through such `if`s and `case`s, from 2026-12-11 on (`run/KeptReadRecordChainRefused`) and in other shapes from 2026-12-12 on (`run/KeptReadRecordChain`); blind round GL found it in most of its generated form validators.* Nor does it keep a closure's atoms for the reads after `finish` (`Frame.whole_at`). A check that reads again what a step read walks it by that step's route: `Frame.checkMadeEscaped` reads a join arm by arm, each at its own place, as the escape it checks did (`Frame.madeLeaves`). Before, it read the join whole, at the join's place: where a `Js.Value` was made in two `if`s in a row it built the meeting of their arms, and where an arm was a list (`if c then Js.from [ x ] else Js.null`) a map of the two layouts, and safe builds panicked (`run/JsJoinAtVar`, `run/JsJoinOfList`; master's `browser-inline` code reaches the first in every build). A later lookup of an entry a check built would be free in the safe build and counted in a release build, so the two would read the budget differently. So a safe build reaches a release build's verdicts, limits included; a check that would build such an entry panics | `Check.Mod.quiet`, `Frame.quiet`, `Loc.Table.building` | §8 |
+| a walk of a module whose cache key names no markup setting (one that is no platform's, writes no markup, is not the vocabulary module and imports no platform module at any depth) reads no value of the markup type, and the lowering keeps no part of it (amended 2026-12-23) | `Check.Mod.isMarkup`, `Enforce.walkModule` | §7.1 rule 2 |
 
 ## 10. What the kernel costs
 

@@ -2555,7 +2555,7 @@ fn computeKeys(session: *Session, reported: []const bool) RunError!void {
             .reported = reported,
             .embedded = embedded.items,
             .io = session.io,
-            .ownership_context = if (session.options.ownership_walk) .{ .enforce = session.enforce_ownership, .records = session.enforce_records, .library = session.options.library } else null,
+            .ownership_context = if (session.options.ownership_walk) .{ .enforce = session.enforce_ownership } else null,
         },
     );
     worker.arena.reset(.keep_all);

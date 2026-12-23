@@ -146,6 +146,13 @@ hoist_reads: [][]const Reads.Read = &.{},
 /// v1's clean table was (`ownership-checker.md` §31.10). Every slot false unless
 /// the ownership checker ran.
 records_in_place: []bool = &.{},
+/// Per module, whether its walk's verdict reads whether the run enforces
+/// record demands (`Block.Module.records_read`), written by the worker that
+/// walked it.
+records_read: []bool = &.{},
+/// Per module, whether its walk read whether host JavaScript calls its
+/// exports (`Block.Module.library_read`), written by the worker that walked it.
+library_read: []bool = &.{},
 /// Owned: per module, ascending, the calls at which the checker accepted
 /// a write of a record argument in place (`own/Enforce.zig`): what v1's
 /// table said of a call (`Hoists.Table.writesAt`). Every slot empty unless
@@ -161,6 +168,8 @@ pub fn deinit(check: *Check, gpa: Allocator) void {
     for (check.hoist_reads) |r| gpa.free(r);
     gpa.free(check.hoist_reads);
     gpa.free(check.records_in_place);
+    gpa.free(check.records_read);
+    gpa.free(check.library_read);
     for (check.record_calls) |c| gpa.free(c);
     gpa.free(check.record_calls);
     check.types.deinit(gpa);
@@ -391,6 +400,10 @@ pub fn run(
     @memset(check.hoist_reads, &.{});
     check.records_in_place = try gpa.alloc(bool, modules);
     @memset(check.records_in_place, false);
+    check.records_read = try gpa.alloc(bool, modules);
+    @memset(check.records_read, false);
+    check.library_read = try gpa.alloc(bool, modules);
+    @memset(check.library_read, false);
     check.record_calls = try gpa.alloc([]const u32, modules);
     @memset(check.record_calls, &.{});
     const type_keys = try gpa.alloc(TypeKeys.Artifact, modules);
@@ -447,6 +460,8 @@ pub fn run(
         .channels = check.channels,
         .hoist_reads = check.hoist_reads,
         .records_in_place = check.records_in_place,
+        .records_read = check.records_read,
+        .library_read = check.library_read,
         .record_calls = check.record_calls,
         .dispatch = dispatch,
         .type_keys = type_keys,

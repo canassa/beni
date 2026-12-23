@@ -196,6 +196,12 @@ pub const Result = struct {
     /// `writes_nothing` on a chain that copies records (`Session.enforce_records`
     /// false): a record update there copies, so only a list demand is a write.
     writes_no_list: bool = false,
+    /// Whether the walk read `Options.library` where its value changes what
+    /// it finds (kernel §7.1 rule 2, amended 2026-12-23): an export that
+    /// host JavaScript calls, a view root, a constant read once, or a
+    /// message that no other module can build. A walk that did not reads
+    /// the same with either value.
+    library_read: bool = false,
     /// Each declaration's contract as text, when asked for.
     summaries: []const []const u8,
     /// The worded declarations whose body reaches no JavaScript and whose
@@ -219,6 +225,11 @@ pub const MarkupType = struct { module: InternPool.Symbol, name: InternPool.Symb
 pub const Options = struct {
     summaries: bool = false,
     markup_type: ?MarkupType = null,
+    /// Whether the module's key names the chain's markup settings
+    /// (`cache/Key.Keys.reads_markup`, kernel §7.1 rule 2, amended
+    /// 2026-12-23). A safe build asserts that a walk of a module whose key
+    /// does not reads no value of the markup type (`Mod.isMarkup`).
+    markup_reached: bool = true,
     /// A `--library` build of a module of the root package: host
     /// JavaScript calls each value it exports (kernel §6.14).
     library: bool = false,
@@ -594,6 +605,8 @@ pub const Mod = struct {
     shared: *const Shared,
     /// The build's markup type, when it has one (`Options.markup_type`).
     markup_type: ?MarkupType = null,
+    /// `Options.markup_reached`.
+    markup_reached: bool = true,
     /// `Options.kept_lets`.
     kept_lets: []const u32 = &.{},
     /// `Options.handlers_at_event`.
@@ -623,6 +636,9 @@ pub const Mod = struct {
     typed_at: Loc.FastMap([2]u32, Var.Optional) = .empty,
     /// `Options.library`.
     library: bool = false,
+    /// Whether the walk read `library` where its value changes what the
+    /// walk finds (`Result.library_read`).
+    library_read: bool = false,
     /// `Options.deps`.
     deps: []const u32 = &.{},
     /// `Options.platform`.
@@ -1150,7 +1166,12 @@ pub const Mod = struct {
                     const id = a.type.int();
                     if (id >= m.in.types.entries.len) return false;
                     const e = m.in.types.entries[id];
-                    return e.package == .platform and e.module_name == mt.module and e.name == mt.name;
+                    const markup = e.package == .platform and e.module_name == mt.module and e.name == mt.name;
+                    // The key of a module that cannot reach the markup
+                    // type's module names no markup setting: its walk
+                    // reads none (`Options.markup_reached`).
+                    if (std.debug.runtime_safety and markup and !m.markup_reached) std.debug.panic("ownership: a walk read the markup type in a module whose cache key names no markup setting", .{});
+                    return markup;
                 },
                 else => return false,
             },
@@ -2235,6 +2256,14 @@ pub const Mod = struct {
     /// an arm or a helper's call (code reader CR15's U2).
     fn viewRoots(m: *Mod) Allocator.Error![]const bool {
         if (m.view_roots) |r| return r;
+        const r = try m.viewRootsOf();
+        // A `--library` build has no view root; another reads `library`
+        // only where it finds one (`Result.library_read`).
+        if (m.library or std.mem.indexOfScalar(bool, r, true) != null or std.mem.indexOfScalar(bool, m.view_absent orelse &.{}, true) != null) m.library_read = true;
+        return r;
+    }
+
+    fn viewRootsOf(m: *Mod) Allocator.Error![]const bool {
         const r = try m.arena.alloc(bool, m.tags.len);
         @memset(r, false);
         m.view_roots = r;
@@ -2465,7 +2494,19 @@ pub const Mod = struct {
     /// a `via` keeps unresolved (`schema_value_ref`, `schema_expr_ref`) is
     /// read by its text, so a module with one has no such instruction.
     pub fn soleReference(m: *Mod, d: u32) Allocator.Error!u32 {
-        if (m.library or d >= m.bir.decls.len) return none;
+        if (d >= m.bir.decls.len) return none;
+        // A `--library` build has no such instruction; another reads
+        // `library` only where it finds one (`Result.library_read`).
+        if (m.library) {
+            m.library_read = true;
+            return none;
+        }
+        const x = try m.soleReferenceOf(d);
+        if (x != none) m.library_read = true;
+        return x;
+    }
+
+    fn soleReferenceOf(m: *Mod, d: u32) Allocator.Error!u32 {
         const refs = m.sole_refs orelse blk: {
             const r = try m.arena.alloc(u32, m.bir.decls.len);
             @memset(r, none);
@@ -4554,6 +4595,19 @@ pub const Mod = struct {
     /// in the default location (rule 8): one that writes its parameter is
     /// refused. A constant that holds a function put it there where it was
     /// made, and its walk sent it to the `top` use already.
+    /// Whether `walkExports` walks a declaration: a function exported, or
+    /// the entry declaration.
+    fn hasFunctionExport(m: *Mod) Allocator.Error!bool {
+        for (m.bir.decls, 0..) |d, i| {
+            if (d.kind != .value or d.body == .none) continue;
+            const exported = for (m.bir.interface) |index| {
+                if (index.int() == i) break true;
+            } else m.bir.symbol(d.name) == InternPool.WellKnown.main.symbol();
+            if (exported and try m.isFunction(.{ m.in.module, @intCast(i) })) return true;
+        }
+        return false;
+    }
+
     fn walkExports(m: *Mod) Allocator.Error!void {
         var dis: std.ArrayList(u32) = .empty;
         defer dis.deinit(m.gpa);
@@ -5569,6 +5623,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         .names = names,
         .shared = shared,
         .markup_type = options.markup_type,
+        .markup_reached = options.markup_reached,
         .kept_lets = options.kept_lets,
         .handlers_at_event = options.handlers_at_event,
         .holes_once = options.holes_once,
@@ -5788,7 +5843,12 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         try m.walkSchema(@intCast(di));
         _ = m.walk_arena.reset(.retain_capacity);
     }
-    if (options.library) try m.walkExports();
+    // The exports that host JavaScript calls in a `--library` build: a
+    // walk reads `library` where the module has one (`Result.library_read`).
+    if (try m.hasFunctionExport()) {
+        m.library_read = true;
+        if (options.library) try m.walkExports();
+    }
     checkCovered(&m);
     // A walk that gave up publishes nothing (kernel §3.3).
     if (std.debug.runtime_safety) for (m.contracts, m.failed_decl) |c, failed| std.debug.assert(!(failed and c != null));
@@ -5860,7 +5920,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     const writes_no_list = m.limits.items.len != 0 and for (m.lines.items) |l| {
         if (!l.record) break false;
     } else try m.writesNothing(false);
-    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
+    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .library_read = m.library_read, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
 }
 
 fn eqlAny(s: []const u8, xs: []const []const u8) bool {

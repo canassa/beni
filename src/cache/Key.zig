@@ -488,12 +488,18 @@ pub const Keys = struct {
     /// pass while the recipe is `core_epoch` over core's KEYS, which a serial
     /// pass can still see because a core module imports nothing outside core.
     core_epoch: Key = none,
+    /// Owned, per module: whether its key names the chain's markup settings
+    /// (`ownTermsOf`, `reads_markup`): a walk of a module that it does not
+    /// name reads none of them, which a safe build asserts
+    /// (`own/Check.Options.markup_reached`).
+    reads_markup: []bool = &.{},
 
     pub const empty: Keys = .{ .keys = &.{}, .uncacheable = &.{} };
 
     pub fn deinit(k: *Keys, gpa: Allocator) void {
         gpa.free(k.keys);
         gpa.free(k.uncacheable);
+        gpa.free(k.reads_markup);
         for (k.own) |blob| gpa.free(blob);
         gpa.free(k.own);
         k.* = empty;
@@ -560,15 +566,14 @@ pub const Options = struct {
 };
 
 /// What a walk of the ownership checker reads of the run and not of a
-/// source (`own/Enforce.checkModule`): whether the run enforces, whether
-/// it enforces record demands too (`Session.enforce_records`: the chain's
-/// lowering, or `--records-in-place`), and whether host JavaScript calls
-/// what a module of the root package exports.
-/// The build's markup type and lowering are the graph's.
+/// source (`own/Enforce.checkModule`) and that every walk reads: whether
+/// the run enforces. The build's markup type and lowering are the graph's.
+/// Whether the run enforces record demands and whether host JavaScript
+/// calls what a module of the root package exports are read by some walks
+/// only, and the block says which (`own/Block.Module.records_read`,
+/// `library_read`; kernel §7.1 rule 2, amended 2026-12-23).
 pub const Ownership3 = struct {
     enforce: bool,
-    records: bool = false,
-    library: bool,
 };
 
 /// Every module's `own_terms` blob and cacheability bit — everything about a
@@ -597,17 +602,28 @@ pub fn build(
         .keys = try gpa.alloc(Key, n),
         .uncacheable = try gpa.alloc(bool, n),
         .own = try gpa.alloc([]u8, n),
+        .reads_markup = try gpa.alloc(bool, n),
     };
     errdefer out.deinit(gpa);
+    @memset(out.reads_markup, false);
     @memset(out.keys, none);
     @memset(out.uncacheable, true);
     @memset(out.own, &.{});
 
+    // Whether each module imports a module of a platform at some depth
+    // (`ownTermsOf`'s ownership term), along the same order.
+    const platform_reach = try scratch.alloc(bool, n);
+    @memset(platform_reach, false);
     // Every module's own terms, and its cacheability. Uncacheability
     // propagates along import edges and needs no key at all, so it stays
     // serial: `graph.order` visits an import before its importer.
     for (graph.order) |m| {
-        out.own[m.int()] = try ownTermsOf(gpa, scratch, graph, store, artifacts, interner, options, m);
+        for (graph.dependencies(m)) |dep| {
+            if (dep == m) continue;
+            if (graph.modulePackage(dep) == .platform or platform_reach[dep.int()]) platform_reach[m.int()] = true;
+        }
+        out.own[m.int()] = try ownTermsOf(gpa, scratch, graph, store, artifacts, interner, options, m, platform_reach);
+        out.reads_markup[m.int()] = readsMarkup(graph, artifacts, m, platform_reach);
         var cacheable = !graph.isPoisoned(m) and
             !(m.int() < options.reported.len and options.reported[m.int()]);
         for (graph.dependencies(m)) |dep| {
@@ -639,6 +655,12 @@ fn coreEntryLessThan(_: void, a: CoreEntry, b: CoreEntry) bool {
     return std.mem.lessThan(u8, a.name, b.name);
 }
 
+/// Whether a walk of `m` can read the chain's markup settings (`ownTermsOf`).
+fn readsMarkup(graph: *const Graph, artifacts: *const Artifacts, m: Graph.Index, platform_reach: []const bool) bool {
+    return graph.modulePackage(m) == .platform or artifacts.bir(graph.moduleFile(m)).uses_markup or graph.markup.vocabulary == m or
+        (m.int() < platform_reach.len and platform_reach[m.int()]);
+}
+
 fn ownTermsOf(
     gpa: Allocator,
     scratch: Allocator,
@@ -648,6 +670,7 @@ fn ownTermsOf(
     interner: *const InternPool.Global,
     options: Options,
     m: Graph.Index,
+    platform_reach: []const bool,
 ) Allocator.Error![]u8 {
     const file = graph.moduleFile(m);
     const module = graph.module(m);
@@ -701,25 +724,45 @@ fn ownTermsOf(
     // markup type and its lowering): a value of the markup type goes
     // through modules that write no markup, and the `let`s that a lowering
     // keeps are read off the vocabulary (`own/Enforce.keptLets`).
-    // `--library` changes the walk of a module of the root package only.
+    // `--library` changes the walk of a module of the root package only,
+    // and the block says whether it did (below).
     // Whether another module imports a module of the root package changes
     // its walk's message facts (`Graph.readsAsImported`, kernel §6 rule
     // 13, fact 1); a module of core or of a platform reads as imported.
-    const final_text = if (options.ownership_context) |o|
-        try std.fmt.allocPrint(scratch, "{s};ownership,enforce={d},records={d},library={d},imported={d},markup={t},{s},{s}.{s},lowering={s}", .{
+    //
+    // *Amended 2026-12-23 (kernel §7.1 rule 2):* the term names only what the
+    // walk reads. The chain's markup settings are read where a value can be
+    // of a platform's type or the module writes markup: a module of a
+    // platform, one that imports one at some depth (`platform_reach`), the
+    // vocabulary module, or one that writes markup. A type is declared in a
+    // module of the import closure, and the walk reads the settings only of
+    // such a value (`Check.Mod.isMarkup`, its program's `view` slots, its
+    // markup roots), so a module of core or of an application that reaches
+    // no platform walks the same under every chain and has one key for all.
+    // Whether the run enforces record demands is read only by a verdict
+    // with a refused record line or a limit that it makes an error, and
+    // `--library` by a walk of an export that host JavaScript calls, a view
+    // root, a constant read once or a message no other module builds: the
+    // block says so and holds the value it read (`Block.Module.records_read`,
+    // `library_read`), and no key holds either.
+    const reads_markup = readsMarkup(graph, artifacts, m, platform_reach);
+    const final_text = if (options.ownership_context) |o| (if (!reads_markup)
+        try std.fmt.allocPrint(scratch, "{s};ownership,enforce={d},imported={d}", .{
             option_text,
             @intFromBool(o.enforce),
-            @intFromBool(o.records),
-            @intFromBool(o.library and module.package == .app),
+            @intFromBool(graph.readsAsImported(m)),
+        })
+    else
+        try std.fmt.allocPrint(scratch, "{s};ownership,enforce={d},imported={d},markup={t},{s},{s}.{s},lowering={s}", .{
+            option_text,
+            @intFromBool(o.enforce),
             @intFromBool(graph.readsAsImported(m)),
             markup.status,
             if (markup.vocabulary) |v| interner.slice(graph.moduleName(v)) else "",
             if (markup.type_module.unwrap()) |s| interner.slice(s) else "",
             if (markup.type_name.unwrap()) |s| interner.slice(s) else "",
             if (markup.lowering.unwrap()) |s| interner.slice(s) else "",
-        })
-    else
-        option_text;
+        })) else option_text;
 
     var bytes: std.ArrayList(u8) = .empty;
     errdefer bytes.deinit(gpa);

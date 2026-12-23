@@ -674,6 +674,22 @@ pub fn restore(ctx: *const Context, d: *Driver, m: Graph.Index, bytes: []const u
         error.OutOfMemory => return error.OutOfMemory,
         error.BadBlock => return false,
     };
+    // A walk that read whether the run enforces record demands, or whether
+    // host JavaScript calls the module's exports, holds for a run of the
+    // value it read alone (`Block.Module.records_read`, `library_read`).
+    if ((loaded.records_read and loaded.records != ctx.session.enforce_records) or
+        (loaded.library_read and loaded.library != libraryOf(ctx.session, m)))
+    {
+        loaded.deinit(gpa);
+        return false;
+    }
+    // A block of a module that was not walked stands for a run where an
+    // import of it reports an error, and for no other (`Block.Module.unwalked`):
+    // where none does, the module is walked.
+    if (loaded.unwalked and !d.dependencyErrors(m)) {
+        loaded.deinit(gpa);
+        return false;
+    }
     if (!fitsBir(ctx.ins.birs, mi, &loaded)) {
         loaded.deinit(gpa);
         return false;
@@ -754,6 +770,10 @@ fn keepBlock(ctx: *const Context, d: *Driver, m: Graph.Index, before: usize) All
         .channel = d.channels[mi],
         .reads = d.hoist_reads[mi],
         .record_calls = if (mi < d.record_calls.len) d.record_calls[mi] else &.{},
+        .records_read = mi < d.records_read.len and d.records_read[mi],
+        .records = session.enforce_records,
+        .library_read = mi < d.library_read.len and d.library_read[mi],
+        .library = libraryOf(session, m),
     };
     var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
     const bytes = (try Block.write(gpa, module, bc.names())) orelse return;
@@ -768,6 +788,31 @@ fn keepBlock(ctx: *const Context, d: *Driver, m: Graph.Index, before: usize) All
         if (!fitsBir(ctx.ins.birs, mi, &back)) std.debug.panic("ownership: the block of module {s} does not fit its BIR", .{ctx.ins.names[mi]});
     }
     if (stores) ctx.state.blocks[mi] = bytes else gpa.free(bytes);
+}
+
+/// Whether host JavaScript calls what module `m` exports (`Check.Options.library`).
+fn libraryOf(session: *const Session, m: Graph.Index) bool {
+    return session.options.library and session.graph.modulePackage(m) == .app;
+}
+
+/// The Driver's hook for a module that it does not walk because an import
+/// of it, at some depth, reported an error (`Driver.check`, `tainted`), and
+/// whose own check reported none: its block says so (`Block.Module.unwalked`),
+/// so that a later run with the same key, whose import still reports the
+/// error, reads the module as this run left it and checks it no more
+/// (kernel §7.1, amended 2026-12-23). It publishes nothing and authorises no
+/// write, as the module is in a cold run.
+pub fn keepUnwalked(ctx: *const Context, d: *Driver, m: Graph.Index) Allocator.Error!void {
+    const session = ctx.session;
+    const gpa = d.gpa;
+    const mi = m.int();
+    const stores = session.options.cache != null or session.options.pack_out != null;
+    if (!stores) return;
+    if (mi >= ctx.state.blocks.len) return;
+    var bc: BlockCtx = .{ .session = session, .ins = ctx.ins, .types = d.types };
+    const bytes = (try Block.write(gpa, .{ .unwalked = true }, bc.names())) orelse return;
+    if (ctx.state.blocks[mi]) |old| gpa.free(old);
+    ctx.state.blocks[mi] = bytes;
 }
 
 fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocator.Error!void {
@@ -832,17 +877,24 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .interner = &session.interner,
     };
     const lowered = try keptByLowering(arena, session, d, m, bir);
+    // The key of a module that cannot reach the markup type's module names
+    // no markup setting (kernel §7.1 rule 2, amended 2026-12-23): its walk
+    // reads none, and its lowering keeps nothing of it.
+    const markup_reached = m.int() >= session.keys.reads_markup.len or session.keys.reads_markup[m.int()];
+    if (std.debug.runtime_safety and !markup_reached and (lowered.kept_lets.len != 0 or lowered.handlers_at_event.len != 0 or lowered.holes_once.len != 0))
+        std.debug.panic("ownership: the lowering keeps a part of module {s}, whose cache key names no markup setting", .{session.interner.slice(session.graph.moduleName(m))});
     var walk_names = nc.names();
     if (Surface.guarded) walk_names.guard = &guard;
     const r = try Check.checkModule(gpa, arena, &mi, &ctx.state.shared, walk_names, .{
         .schema_graph = &schema_graph,
         .summaries = if (kept) |k| k.summaries else false,
         .markup_type = markup_type,
+        .markup_reached = markup_reached,
         .kept_lets = lowered.kept_lets,
         .handlers_at_event = lowered.handlers_at_event,
         .holes_once = lowered.holes_once,
         .not_total_calls = if (lowered.holes_once.len != 0) try notTotalCalls(arena, d, m, bir) else &.{},
-        .library = session.options.library and session.graph.modulePackage(m) == .app,
+        .library = libraryOf(session, m),
         .rows = session.graph.modulePackage(m) != .app,
         .deps = try depsOf(arena, session, m),
         .platform = try platformModules(arena, session),
@@ -935,6 +987,15 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // the checker's own lines. A refused or limited module, core and the platforms
     // publish no write, so none of theirs is (`Lower.Input.records_clean`).
     if (mi_u < d.records_in_place.len) d.records_in_place[mi_u] = everyUpdateAccepted(bir, table);
+    // Whether the verdict reads whether the run enforces record demands
+    // (`Block.Module.records_read`; kernel §7.1 rule 2, amended 2026-12-23):
+    // a refused record line, which stops a run that enforces them and stays
+    // out of the channel of one that does not, or a limit that is an error
+    // only where they are enforced. Nothing else of the walk reads it.
+    if (mi_u < d.library_read.len) d.library_read[mi_u] = r.library_read;
+    if (mi_u < d.records_read.len) d.records_read[mi_u] = (r.limits.len != 0 and r.writes_nothing != r.writes_no_list) or for (r.lines) |l| {
+        if (l.refused and l.record) break true;
+    } else false;
     // The calls whose callee writes a record argument in place, each accepted:
     // the lowering marks each as a store (`JsIr.Node.stores`), which the
     // release optimiser never drops (§31.10, *The optimiser barrier*). Of a
