@@ -80,7 +80,14 @@ pub const Chain = struct {
     /// edits in place*, amended 2026-12-23; `boundary.md` §5.2). Every
     /// other chain enforces. The package's lowering, not a manifest key: no
     /// other platform can ask for it.
+    ///
+    /// A chain with a layer whose manifest says `"copyingOracle"` is exempt
+    /// too (the same amendment): a test platform, `browser-reference`, the
+    /// copying oracle `browser-inline` is compared against
+    /// (`browser-reference.md` §2). Only `build.zig` embeds one, and only
+    /// from `tests/`.
     pub fn copiesLists(chain: *const Chain) bool {
+        for (chain.layers) |layer| if (layer.manifest.copyingOracle) return true;
         const lowering = chain.firstMarkup("lowering") orelse return false;
         return std.mem.eql(u8, lowering.value, "dom") and std.mem.eql(u8, chain.layers[lowering.layer].name, "browser");
     }
@@ -157,6 +164,9 @@ pub const Failure = union(enum) {
     no_manifest: []const u8,
     /// A manifest that does not say `"platform": true`.
     not_a_platform: []const u8,
+    /// A platform read from disk whose manifest says `"copyingOracle"`,
+    /// which only a test platform the compiler embeds may say: its name.
+    copying_oracle_on_disk: []const u8,
     /// A manifest that is not a JSON object of the expected shape: its root.
     malformed: []const u8,
     /// A `"platforms"` entry that names nothing.
@@ -341,6 +351,9 @@ const Resolver = struct {
             return r.fail(.{ .no_manifest = spelling });
         };
         if (!manifest.platform) return r.fail(.{ .not_a_platform = spelling });
+        // `build.zig` embeds a copying oracle only from `tests/`; on disk no
+        // check can say where a package came from, so none may be one.
+        if (manifest.copyingOracle and embedded == null) return r.fail(.{ .copying_oracle_on_disk = manifest.name orelse spelling });
 
         const index: u32 = @intCast(r.layers.items.len);
         const name = manifest.name orelse spelling;
@@ -415,6 +428,11 @@ pub fn report(stderr: *Io.Writer, f: Failure) u8 {
             stderr,
             "beni: '{s}' is not a platform package; its {s} must say \"platform\": true",
             .{ requested, Manifest.file_name },
+        ),
+        .copying_oracle_on_disk => |name| fail(
+            stderr,
+            "beni: platform '{s}' says \"copyingOracle\" in its {s}, which only a test platform built into the compiler may say; every other platform's build enforces ownership",
+            .{ name, Manifest.file_name },
         ),
         .malformed => |root| fail(
             stderr,

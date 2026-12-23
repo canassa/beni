@@ -833,8 +833,12 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker finds in its body: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
-    // A walk's limit stops the build of every package's module: no line of
-    // the module was judged.
+    // A walk's limit stops the build of a module of the program only. In a
+    // module of core or of a platform it authorises no write: there the
+    // module's writes copy, and a limit says only that none was judged
+    // (kernel §7, amended 2026-12-23: a *limited list line* there stops the
+    // build, which a walk that judged no line cannot name).
+    if (!app) return;
     for (r.limits) |o| try dest.append(gpa, .{ .ownership = true, .code = .ownership_limit, .module = m, .region = @fromBackingInt(0), .token = o.token orelse 0, .message = try gpa.dupe(u8, o.text) });
 }
 

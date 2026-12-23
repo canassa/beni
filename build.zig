@@ -1850,6 +1850,14 @@ fn buildInputPath(b: *std.Build, path: []const u8) std.Build.LazyPath {
     return if (std.fs.path.isAbsolute(path)) .{ .cwd_relative = path } else b.path(path);
 }
 
+/// Whether `dir`, absolute or relative to the build root, is under the
+/// build root's `tests/`.
+fn underTests(b: *std.Build, dir: []const u8) bool {
+    const tests = std.fs.path.resolvePosix(b.allocator, &.{sourcePath(b, "tests")}) catch @panic("OOM");
+    const full = std.fs.path.resolvePosix(b.allocator, &.{if (std.fs.path.isAbsolute(dir)) dir else sourcePath(b, dir)}) catch @panic("OOM");
+    return full.len > tests.len and std.mem.startsWith(u8, full, tests) and full[tests.len] == '/';
+}
+
 fn sourcePath(b: *std.Build, rel: []const u8) []const u8 {
     return b.root.joinString(b.allocator, rel) catch @panic("OOM");
 }
@@ -2135,12 +2143,14 @@ fn platformSources(b: *std.Build, added: []const []const u8) []const PlatformSou
     for (names.items) |name| {
         const dir = b.fmt("{s}/{s}", .{ platforms_dir, name });
         const m = readPlatformManifest(b, dir);
+        if (m.copyingOracle) std.debug.panic("the platform {s} says \"copyingOracle\", which only a test platform under tests/ may say", .{dir});
         out.append(b.allocator, .{ .name = name, .dir = dir, .zig = m.zig, .deps = m.platforms }) catch @panic("OOM");
     }
     for (added) |spelled| {
         const dir = if (std.fs.path.isAbsolute(spelled)) b.dupe(spelled) else sourcePath(b, spelled);
         const m = readPlatformManifest(b, dir);
         const name = m.name orelse std.fs.path.basename(dir);
+        if (m.copyingOracle and !underTests(b, dir)) std.debug.panic("the platform {s} says \"copyingOracle\", which only a test platform under tests/ may say", .{dir});
         out.append(b.allocator, .{ .name = name, .dir = dir, .zig = m.zig, .deps = m.platforms }) catch @panic("OOM");
     }
     for (out.items, 0..) |x, i| for (out.items[0..i]) |y| {
@@ -2151,6 +2161,10 @@ fn platformSources(b: *std.Build, added: []const []const u8) []const PlatformSou
 
 const PlatformManifest = struct {
     name: ?[]const u8 = null,
+    /// A test platform that enforces no ownership (`src/js/Manifest.zig`'s
+    /// `copyingOracle`): refused outside `tests/` (`backend.md` §4,
+    /// amended 2026-12-23).
+    copyingOracle: bool = false,
     zig: ?[]const u8 = null,
     platforms: []const []const u8 = &.{},
 };

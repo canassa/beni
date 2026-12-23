@@ -549,13 +549,18 @@ fn fixtureGoldenPath(arena: std.mem.Allocator, fixture: Fixture, ext: []const u8
 const Enforces = enum { nothing, lists, records };
 
 fn chainEnforces(arena: std.mem.Allocator, spelling: []const u8) !Enforces {
+    // The copying oracle, embedded in the compiler `BENI_REFERENCE_EXE`
+    // names and in no directory a spelling reaches (`"copyingOracle"`).
+    if (std.mem.eql(u8, spelling, reference_platform)) return .nothing;
     const found = (try chainLowering(arena, spelling, null, 0)) orelse return .lists;
+    if (found.oracle) return .nothing;
     if (std.mem.eql(u8, found.lowering, "dom") and std.mem.eql(u8, found.name, "browser")) return .nothing;
     if (std.mem.eql(u8, found.lowering, "inline")) return .records;
     return .lists;
 }
 
-const FoundLowering = struct { lowering: []const u8, name: []const u8 };
+/// `oracle`: a layer up to the one found says `"copyingOracle"`.
+const FoundLowering = struct { lowering: []const u8, name: []const u8, oracle: bool = false };
 
 fn chainLowering(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const u8, depth: u32) !?FoundLowering {
     // The compiler's own limit on a chain is far below this; a cycle the
@@ -568,9 +573,11 @@ fn chainLowering(arena: std.mem.Allocator, spelling: []const u8, from: ?[]const 
     const bytes = try Io.Dir.cwd().readFileAlloc(testing.io, try std.fs.path.join(arena, &.{ root, "beni.json" }), arena, .limited(64 * 1024));
     const manifest = try std.json.parseFromSliceLeaky(struct {
         name: []const u8 = "",
+        copyingOracle: bool = false,
         markup: struct { lowering: ?[]const u8 = null } = .{},
         platforms: []const []const u8 = &.{},
     }, arena, bytes, .{ .ignore_unknown_fields = true });
+    if (manifest.copyingOracle) return .{ .lowering = "", .name = "", .oracle = true };
     if (manifest.markup.lowering) |l| return .{ .lowering = l, .name = if (manifest.name.len != 0) manifest.name else spelling };
     for (manifest.platforms) |dep| {
         if (try chainLowering(arena, dep, root, depth + 1)) |found| return found;

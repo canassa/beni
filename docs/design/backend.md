@@ -1262,6 +1262,16 @@ chain that enforces list demands and no record demand (`node`), whose emit rows 
 And the refusal of `--sanitize-lists` and `--lists-in-place` stays for such a chain without
 `--records-in-place`, where nothing enforces and the flags would judge nothing.
 
+*Amended again 2026-12-23 (the manager's reading of the owner's goal, to be confirmed by the owner):
+**a copying oracle is exempt too.*** A test platform whose manifest says `"copyingOracle": true` —
+today only `browser-reference`, the oracle `browser-inline` is compared against (`browser-reference.md`
+§2) — enforces nothing and copies every write, as the chains above do, and for its own reason: an oracle
+that edited in place would no longer be independent of the build it judges. It is a category of its own,
+not part of the `dom` exemption, and it does not go with #966. No shipped platform can take it:
+`build.zig` refuses the key on a platform outside `tests/`, and `platform.zig` refuses it on a platform
+read from disk (`copying_oracle_on_disk`), where no check can say where the package came from. The
+predicate is the same `platform.Chain.copiesLists`.
+
 **No writer call is unjudged.** Once the public writers write in place, a call of one that the checker
 did not judge would write in place unchecked. So:
 

@@ -88,6 +88,12 @@ pub const max_bytes = 64 * 1024;
 
 /// Owned by the arena the caller passed to `parse`.
 platform: bool = false,
+/// `"copyingOracle": true`: a test platform that copies every write and
+/// enforces no ownership demand, the oracle an enforcing build is compared
+/// against (`backend.md` §4, *Every platform edits in place*, amended
+/// 2026-12-23; `browser-reference.md` §2). `build.zig` refuses it on a
+/// platform outside `tests/`, and `platform.zig` on one read from disk.
+copyingOracle: bool = false,
 name: ?[]const u8 = null,
 program: ?[]const u8 = null,
 runtime: ?[]const u8 = null,
@@ -192,6 +198,7 @@ pub const ParseError = error{
 pub fn parse(arena: Allocator, bytes: []const u8) ParseError!Manifest {
     const Schema = struct {
         platform: ?bool = null,
+        copyingOracle: ?bool = null,
         name: ?[]const u8 = null,
         program: ?[]const u8 = null,
         runtime: ?[]const u8 = null,
@@ -232,6 +239,7 @@ pub fn parse(arena: Allocator, bytes: []const u8) ParseError!Manifest {
     if (parsed.build) |b| if (b.data) |d| if (d.paths.len == 0) return error.Malformed;
     return .{
         .platform = parsed.platform orelse false,
+        .copyingOracle = parsed.copyingOracle orelse false,
         .name = parsed.name,
         .program = parsed.program,
         .runtime = parsed.runtime,

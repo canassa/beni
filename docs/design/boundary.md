@@ -1221,6 +1221,11 @@ does not enforce, and every write there copies (`backend.md` §4, *Every platfor
 amendment of the same date). That is the package's lowering, not a manifest key: no manifest can ask
 for it, and it goes with the two platforms.
 
+*Amended a third time 2026-12-23:* `"copyingOracle": true` is the one manifest key that exempts a chain:
+a test platform that is a copying oracle (`browser-reference`, `browser-reference.md` §2) enforces nothing
+and copies every write. The compiler accepts it only on a platform `build.zig` embeds from `tests/`
+(`backend.md` §4, the second amendment of that date).
+
 **The entry file's named exports are part of that shape, and it is `"exports"`** (*added
 2026-10-20*, §9.12 (c)). A platform whose host finds code by the entry module's export names — a
 Durable Object class, under Cloudflare Workers — declares `"exports": "program"`: the entry file
