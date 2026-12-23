@@ -1,1 +1,1 @@
-v2 keeps a list in place below the fold a result is read off at when it is not live (§2.1, One below, #2359): built again under --ownership=v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+v2 keeps a list in place below the fold a result is read off at when it is not live (§2.1, One below, #2359): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)

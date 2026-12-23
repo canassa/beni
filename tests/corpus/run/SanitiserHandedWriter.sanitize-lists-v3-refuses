@@ -1,4 +1,4 @@
-# A callee that hands its own writer to its caller's callback (ownership-v2.md §2.11.3): built again under --ownership=v2 and the list stale-read sanitiser. v2 refuses each writer handed so, which escapes at the callback; were it to accept one, the sanitised run would show the stale read. (The checker v2's marker until 2026-12-22.)
+# A callee that hands its own writer to its caller's callback (ownership-v2.md §2.11.3): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each writer handed so, which escapes at the callback; were it to accept one, the sanitised run would show the stale read. (The checker v2's marker until 2026-12-22.)
 23:20 list_still_used value
 27:20 list_still_used value
 31:28 list_still_used List.push

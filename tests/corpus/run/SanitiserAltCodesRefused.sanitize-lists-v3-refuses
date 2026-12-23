@@ -1,4 +1,4 @@
-# A label whose function value is an `alt` of known codes, where one alternative would make an edit in place change a list something else still reads (ownership-v2.md §2.11.3): built again under --ownership=v2 and the list stale-read sanitiser. v2 refuses the program; were it to accept it, the sanitised run would show the stale read of each pushed list. (The checker v2's marker until 2026-12-22.)
+# A label whose function value is an `alt` of known codes, where one alternative would make an edit in place change a list something else still reads (ownership-v2.md §2.11.3): built again under the checker v2 and the list stale-read sanitiser. v2 refuses the program; were it to accept it, the sanitised run would show the stale read of each pushed list. (The checker v2's marker until 2026-12-22.)
 68:22 list_still_used List.push
 80:22 list_still_used List.push
 90:62 list_still_used List.push

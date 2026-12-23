@@ -1,4 +1,4 @@
-# v2 refuses edits under a record built by its alias constructor (§2.1, #2056): built again under --ownership=v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+# v2 refuses edits under a record built by its alias constructor (§2.1, #2056): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
 34:9 list_still_used List.push
 37:9 list_still_used List.push
 40:9 list_still_used List.push

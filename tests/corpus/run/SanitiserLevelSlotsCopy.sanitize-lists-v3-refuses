@@ -1,2 +1,2 @@
-# v2 refuses a write through a walker that rebuilds its argument, read at one level path (§2.1, #2197): built again under --ownership=v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+# v2 refuses a write through a walker that rebuilds its argument, read at one level path (§2.1, #2197): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
 63:9 list_still_used call

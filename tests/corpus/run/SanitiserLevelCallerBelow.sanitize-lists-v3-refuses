@@ -1,2 +1,2 @@
-# v2 refuses a deep write of a supply below a slot whose folds are above it (§2.1, #2223): built again under --ownership=v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+# v2 refuses a deep write of a supply below a slot whose folds are above it (§2.1, #2223): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
 38:9 list_still_used call

@@ -1,4 +1,4 @@
-# A value of another module with no parameters, called (ownership-v2.md §2.11.1, #2132), under --ownership=v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+# A value of another module with no parameters, called (ownership-v2.md §2.11.1, #2132), under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
 97:10 list_still_used value
 101:9 list_still_used value
 32:9 list_still_used List.push

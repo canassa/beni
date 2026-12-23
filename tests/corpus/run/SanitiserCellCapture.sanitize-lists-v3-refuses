@@ -1,4 +1,4 @@
-# A safe program that the checker refuses, a precision gap: A runtime check for closures that only operate on a captured Ref, called many times (ownership-v2.md §2.11.4, §2.13.7): built again under --ownership=v2 and the list stale-read sanitiser. v2 accepts every call, and the sanitised run prints what the plain run prints. (The checker v2's marker until 2026-12-22.)
+# A safe program that the checker refuses, a precision gap: A runtime check for closures that only operate on a captured Ref, called many times (ownership-v2.md §2.11.4, §2.13.7): built again under the checker v2 and the list stale-read sanitiser. v2 accepts every call, and the sanitised run prints what the plain run prints. (The checker v2's marker until 2026-12-22.)
 54:14 list_still_used value
 57:9 record_still_used call
 58:15 record_still_used call
