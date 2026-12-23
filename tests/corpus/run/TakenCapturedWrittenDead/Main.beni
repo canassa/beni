@@ -1,0 +1,26 @@
+-- The safe twin of `TakenCapturedWritten`: each closure runs once and nothing
+-- reads what its push wrote. v3 refuses each push as `captured`, a precision
+-- gap (#3093; ownership-v3-kernel.md §6 rule 10).
+import Node exposing (Program)
+import Taken
+
+
+run : (⊤ → String) → String
+run f = f ⊤
+
+
+once : List (List Int) → String
+once b = run λ⊤ → String.fromInt (List.length (List.push (Taken.takeAt b 0) 5))
+
+
+held : List Int → String
+held l =
+    b = [ l ]
+    run λ⊤ →
+        t = Taken.takeAt b 0
+        y = List.push t 5
+        String.fromInt (List.length y)
+
+
+main : Program
+main = Node.print "${once [ [ 1, 2 ] ]} ${held [ 1, 2 ]}"
