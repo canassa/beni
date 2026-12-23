@@ -1,6 +1,6 @@
 # The ownership checker — the in-compiler contract
 
-> **Status, 2026-12-22: superseded, and its code is deleted.** The ownership checker v3 (`src/own/`) is beni's only ownership checker. Its contract is [`ownership-kernel.md`](ownership-kernel.md), and [research report 166](research/166-ownership-v3-enforcement.md) is the plan that retired v1 and v2. The checker v1 that it specifies (`src/own/`) is deleted, and so are its flags. This document is kept for its history and for the `§` references into it. Where the kernel or another contract cites one of its sections for the meaning of a word or a row, that section still gives that meaning; nothing else in it binds code.
+> **Status, 2026-12-22: superseded, and its code is deleted.** The ownership checker of [`ownership-kernel.md`](ownership-kernel.md) (`src/own/`) is beni's only ownership checker. Its contract is [`ownership-kernel.md`](ownership-kernel.md), and [research report 166](research/166-ownership-v3-enforcement.md) is the plan that retired v1 and v2. The checker v1 that it specifies (`src/own/`) is deleted, and so are its flags. This document is kept for its history and for the `§` references into it. Where the kernel or another contract cites one of its sections for the meaning of a word or a row, that section still gives that meaning; nothing else in it binds code.
 
 > Test policy, 2026-10-22: per-test instruction limits, grants and reference CPU
 > requirements were removed (#740). Each test or corpus case now has a
@@ -4284,7 +4284,7 @@ names the fixture that pins each (§24.6).
 |---|---|---|
 | `Js.from`, `Js.to` | `returned a → Value`, `returned Value → a` | `Js.js`: `(v) => v`, compiled to nothing |
 | `Js.same` (amended 2026-11-15, research report 140) | `borrowed` arguments, `fresh` result | `a === b`: nothing dereferenced, but an in-place write keeps its base's object, so what a reference kept from before the write is `===` to changes with the write: the compare reads both operands |
-| `Record.copy` (2026-11-15, research report 142) | `borrowed { r \| } → copyof { r \| }`, read by v3 alone | `Record.js`: `({ ...r })`, a new object whose fields hold the argument's values; nothing is kept. v3 applies a direct call as a record the frame makes (`ownership-kernel.md` §11); v2 reads the declaration as the `foreign` with no word it was |
+| `Record.copy` (2026-11-15, research report 142) | `borrowed { r \| } → copyof { r \| }`, read by the current checker alone | `Record.js`: `({ ...r })`, a new object whose fields hold the argument's values; nothing is kept. The current checker applies a direct call as a record the frame makes (`ownership-kernel.md` §11); v2 reads the declaration as the `foreign` with no word it was |
 | `isNull`, `isUndefined`, `isNullish` | `unused` arguments, `fresh` result | `v === null`, `v == null`: a reference compared with a constant, nothing dereferenced, a boolean made |
 | `Js.entryWindow` (private, 2026-11-06; Part of #2120) | no data inputs or writes, `fresh` Boolean result | `Lower.entryWindowValue` returns a Boolean literal per entry, or a library-only `typeof` comparison: no argument or reference is retained. The foreign signature and the generator body are both pinned; there is no sibling export. `browser/managed/Network` exercises the row through Http; no unsafe flip applies to a fresh primitive Boolean. |
 | `Browser.Worker.runDefinition` (P-sync helper pin, 2026-11-06 review) | retains transport listeners and peer state; no borrowed/pure shortcut | Removed only the stored global-self endpoint. Root lifetime, boot, queue/control listeners, cancellation and final close were reread and remain unchanged; `workers.md` records the retention justification. |
@@ -4309,8 +4309,8 @@ names the fixture that pins each (§24.6).
 | `Node.print`, `Node.exitWith` | `→ fresh Program` | `Node.beni` (2026-10-23, #877): `Js.object [ ( "$c", code ), ( "$o", out ) ]`, a new object of a number and a string |
 | `Node.printLines` | `borrowed List String → fresh Program` | `Node.beni`: `Js.get` of the list's `length`, then `String.join` on it, which keeps nothing |
 | `Ssr.render` | `borrowed Html msg → String` | `Ssr.beni`: `Js.get (Js.from html) "t"`, the markup's text |
-| `List.builder` (re-read 2026-11-24, #2657) | `unused Int → fresh exclusive hollow Builder a` | `List.beni`: `new Array(n)`, an array made for the call with no elements. `n` is a number, read as a length and not kept. The body was `new Array(n > 0 ? n : 0)` until #990: every caller now gives a whole number from 0 up, so the test went and the words stay. v3's `hollow` (`ownership-kernel.md` §12 item 8): the array has no elements, so it holds no value of `a` |
-| `List.unsafeGet`, `List.set` (re-read 2026-11-18, research report 159) | `borrowed position Int` beside `elementof a`, and beside `written returned List a` and `stored a`, read by v3 alone (`ownership-kernel.md` §6 rule 10, *A position*) | `List.beni`: `unsafeGet` reads `Js.at v i`, `b[o + i]` of a view, or `trieGet v i`, the element at index `i` of the list and no other. `set` answers `xs` itself out of range or where the element at `i` is already `v`, else a copy of the list (`slice`, or `trieSet`, which copies the path) whose index `i` holds `v` and whose other indices hold the list's elements at them: the element that was at `i` is in no part of the answer. `i` is a number, read as an index and not kept. The other words are as before |
+| `List.builder` (re-read 2026-11-24, #2657) | `unused Int → fresh exclusive hollow Builder a` | `List.beni`: `new Array(n)`, an array made for the call with no elements. `n` is a number, read as a length and not kept. The body was `new Array(n > 0 ? n : 0)` until #990: every caller now gives a whole number from 0 up, so the test went and the words stay. The current checker's `hollow` (`ownership-kernel.md` §12 item 8): the array has no elements, so it holds no value of `a` |
+| `List.unsafeGet`, `List.set` (re-read 2026-11-18, research report 159) | `borrowed position Int` beside `elementof a`, and beside `written returned List a` and `stored a`, read by the current checker alone (`ownership-kernel.md` §6 rule 10, *A position*) | `List.beni`: `unsafeGet` reads `Js.at v i`, `b[o + i]` of a view, or `trieGet v i`, the element at index `i` of the list and no other. `set` answers `xs` itself out of range or where the element at `i` is already `v`, else a copy of the list (`slice`, or `trieSet`, which copies the path) whose index `i` holds `v` and whose other indices hold the list's elements at them: the element that was at `i` is in no part of the answer. `i` is a number, read as an index and not kept. The other words are as before |
 | `List.rightGrow`, `List.collapse`, `List.twoTo` (re-read 2026-11-05, #1985) | none of their own: helpers pinned beside the trie writers they serve (`push`, `pop`) | `2 ^ (s + 5)` and `2 ^ s` became `twoTo (s + 5)` and `twoTo s`, because `^` gives a `Float` now (`language.md` §6.5). `twoTo` is a private helper that doubles an `Int` with `*` (Cesar's decision, 2026-11-05). It is the same whole number, an `Int` made from `Int`s; it reads no element and keeps nothing, so the writers' words stay |
 
 *Amended 2026-11-03 (#1736):* `Task.spawn`, `spawnIn`, `spawnDetached` (`escaped` work and scope, `cellempty Fiber
@@ -5354,7 +5354,7 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   *Amended 2026-12-11 (#2784, slice C4):* `TaskWords`' flips and the `html` surface are read on
   `browser-inline`; the test that the renderer mode does not change `Tea`'s row compares `browser-inline`
   with its copying twin, the enforcing and the copying mode of one renderer, on a fixture accepted `entry`
-  and on one refused, whose check passes on the twin and fails on `browser-inline`; the v3 cases `Listen`,
+  and on one refused, whose check passes on the twin and fails on `browser-inline`; the current checker's cases `Listen`,
   `Burst`, `Cached` and `Inputs` and `wasm_test.zig`'s TodoMVC builds run on `browser-inline`. What stays on
   `browser` and `browser-tea` is of two kinds. Tests whose subject is their own modules (the `browser` and
   `browser-tea` surfaces and clean dumps, `Browser`'s constructor and hosted rows, `Tea`'s private key
@@ -5362,7 +5362,7 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   that name them: each is still printed by its package's dump, which the registry tests require.
   `browser-tea`'s `Tea.sandbox`, `element` and `application` rows lost the ownership fixtures that pinned them,
   which read on `browser-inline` now; until F2 they are pinned, as `Tea.document` was already, by
-  `browser/tea/` pages that name them. The v3 tests that still build blind-round programs on `browser` or
+  `browser/tea/` pages that name them. The current checker's tests that still build blind-round programs on `browser` or
   `browser-tea` (the faults of the review of report 114, of the fifth blind test and its siblings) are
   #2878's, with the rounds they come from.
 - **`build/bad/everywhere/`** projects are built for the copying twin of `browser-inline` with
@@ -5396,9 +5396,9 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
 - **The blind sweeps** (`bench/ownership-sweeps/run.mjs`) judge a checked build (`--ownership-everywhere
   --sanitize-lists`) against a plain build, which must copy. A round that judges `Tea` programs on
   `browser-inline` builds them on the copying twin, which its generator writes beside the programs, as the
-  ownership v3 blind rounds already do. The three older rounds that name `browser-tea` (`blind5c.mjs`,
+  current checker's blind rounds already do. The three older rounds that name `browser-tea` (`blind5c.mjs`,
   `blind5d.mjs`, `blind6e.mjs`, 894 programs, and 7 committed fault programs) stay on it, because they cannot
-  keep their claim on the twin: on 2026-12-10, under `--checker=v3`, 508 of the 894 do not build there (294 hand
+  keep their claim on the twin: on 2026-12-10, under the current checker, 508 of the 894 do not build there (294 hand
   `view` or the program's record over as a value computed at run time, which `browser-inline` refuses as a
   rule, class 3; 184 meet a lowering limit, A1 and A5; 30 use `Browser.Send`, Q3), and 9 programs that trap
   on `browser-tea` give 5 that do not build and 4 that pass. They test the entry rule through code the

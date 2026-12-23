@@ -283,7 +283,7 @@ main = Tea.element { init = init, update = update, view = view, subscriptions = 
 
 The same `Tea` programs as `browser-tea`, `document` and `application` included, so one source
 builds on both. The program is compiled, not run: each constructor is recognised where it is called,
-and the page ships only what it reaches. Lists are edited in place here, so the ownership checker's
+and the page ships only what it reaches. The platform checks ownership, so the ownership checker's
 errors apply (`lists.md`, *Ownership*). View helpers: `markup.md`. Routing: `routing.md`. Pages: `prerender.md`.
 
 `Time`, `Browser.Events`, `Dom`, `Http`, `Storage`, `WebSocket`, `Random`, `Gpu` and the media modules use the shared base. `Cmd.afterRender` runs after the page is written; `Dom.rendered` waits for it. Stop cancels waiting work. `Cmd.perform` in a log scope is supported: bodies keep creation log context; updates use program context.

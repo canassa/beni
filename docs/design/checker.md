@@ -984,7 +984,7 @@ Padding exists because alignment demands it, is written as zeros and is hashed l
 It is **not** a reserved field: an interface change is a `format_version` bump and a cache discard,
 never a migration into spare bytes (`plans/m4-plan.md`).
 
-**`format_version` 3 is interface v3** (2026-09-25; `checker-v2.md` §14.2 is the
+**`format_version` 3 is interface version 3** (2026-09-25; `checker-v2.md` §14.2 is the
 contract and says why each change exists). The type row's `arity` is a `u16` (lowering
 refuses a 65 536th parameter with `too_many_type_parameters`, so nothing saturates). A constructor
 row says what it builds: `result` 0 `nominal`, 1 `record_alias`, and a `record_alias` row's `fields`
@@ -1176,7 +1176,7 @@ READ.** The two are different sets, and the gap between them is where a firewall
 alone answers exit 0 to a program the compiler rejects. Two such gaps are demonstrated rather than
 argued (`plans/m4-3.md` §6): a private type whose payload becomes a function stops being `equatable`
 without moving one byte of its module's record, and a `pub type alias` whose body no scheme of its
-own module mentions has its expansion nowhere in the record at all. *(Since interface v3: a
+own module mentions has its expansion nowhere in the record at all. *(Since interface version 3: a
 RECORD alias is not that case — it declares a constructor, whose argument types were already in the
 record and whose field names now are. `digest_test.zig`'s row 13 therefore uses a tuple alias.)*
 

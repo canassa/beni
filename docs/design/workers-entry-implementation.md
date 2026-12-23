@@ -119,7 +119,7 @@ quantifier retains either a whole-value obligation or a field-path obligation;
 ordinary instantiation discharges it. The immutable interface includes both,
 so a cached helper cannot lose a requirement. Local parameter roles do not
 acquire Wire obligations. Interface v19 adds these summaries; type-key artifact
-v3 retains concrete representation graphs for worker definitions.
+version 3 retains concrete representation graphs for worker definitions.
 
 The compiler supplies a reserved `$wire` representation plan on an emitted
 worker descriptor and its worker-side Program value. It describes the manifest

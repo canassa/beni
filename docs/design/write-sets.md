@@ -1664,7 +1664,7 @@ The dump's name (O6) is `writes`; core functions' rules live in a table in the c
 `backend.md` §9 gets its sentence when R3 lands (O7).
 
 **Checking the "never wrong" claim.** Every consumer keeps the run-time comparison and the
-full-render fallback (§9). Beyond the fixtures in §8.3, `plans/compile-away.md` V3 sends
+full-render fallback (§9). Beyond the fixtures in §8.3, `plans/compile-away.md` §4 sends
 adversarial agents to write beni pages that try to make a page show something the model doesn't
 hold.
 

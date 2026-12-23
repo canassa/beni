@@ -14,7 +14,7 @@
 //!     into the
 //!     arguments whose parameter occurs in a constructor payload (§11.4,
 //!     `payload_params`): computed from this module's own declaration, or
-//!     read from interface v3 for another module's, so a phantom function
+//!     read from interface version 3 for another module's, so a phantom function
 //!     argument is fine and an opaque type's hidden
 //!     payloads are never read;
 //!   - **propagates** the flag to every flex it met — only once the answer is

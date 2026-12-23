@@ -44,7 +44,7 @@ A list grows at its **end**. *n* is the list's length.
 | a pattern's `rest`, `List.tail xs`, `List.drop xs k` | O(1), a read-only view |
 | `List.push xs x`, `[ …xs, x ]` | amortised O(1) |
 | `[ x, …xs ]`, `List.cons x xs` | O(n), a copy |
-| `List.set xs i x`, `List.update xs i f` | O(1) in place, else O(n) |
+| `List.set xs i x`, `List.update xs i f` | a copy up to 256 elements; above, near O(1) |
 | `List.map`, `List.filter`, `List.reverse`, the sorts | O(n) or O(n log n), a fresh list |
 
 A loop that puts elements in front of its accumulator gets the warning `prepend_in_loop`: push at
@@ -106,14 +106,16 @@ function throws on an `Int` that is not a whole number:
 
 ## Ownership
 
-A write — `List.push`, `List.set`, `[ …xs, x ]` — edits the array in place when the compiler can
-prove that nothing reads the old list afterwards. The ownership checker proves it per platform:
+A write — `List.push`, `List.set`, `[ …xs, x ]` — gives a new list and keeps the old one. No build
+edits a list in place yet: each write has the cost in the table above, on every platform. The
+ownership checker proves that nothing reads the old list after a write, so that the write can
+later edit the array in place. It runs per platform:
 
-- On `browser-inline`, every write it accepts is edited in place. A write to a list that is read
-  again later is the error `list_still_used` (title LIST CHANGED WHILE STILL IN USE). A write to a
-  top-level list is `top_level_list_changed`. The fix is `List.copy xs` at the point where the old
-  list must stay: the copy is written, the original is kept.
-- On `node`, `browser` and `browser-tea`, a write that the checker cannot prove safe copies.
+- On `browser-inline`, a write to a list that is read again later is the error `list_still_used`
+  (title LIST CHANGED WHILE STILL IN USE). A write to a top-level list is
+  `top_level_list_changed`. The fix is `List.copy xs` at the point where the old list must stay:
+  the copy is written, the original is kept.
+- On `node`, `browser` and `browser-tea`, the checker does not run, and no write is refused.
 
 The same program checks on every platform when it copies where it keeps an old version. Keeping
 every version of a list (an undo stack, a history) costs O(n) per version; keep the edits instead,
@@ -137,7 +139,8 @@ A record update `{ p | x = 1 }` is checked where list writes are. A later read o
 old `p` is accepted: the compiler reads the old value first. A later use of the old `p` whole is
 the error `record_still_used`. An update of a top-level record is `top_level_record_changed`. An
 update the checker cannot prove safe is `record_may_be_shared`. The fix is
-`{ Record.copy p | x = 1 }`.
+`{ Record.copy p | x = 1 }`. On `browser-inline`, an update that the checker accepts edits the
+record in place.
 
 ```beni platform=browser-inline
 type alias Point =
