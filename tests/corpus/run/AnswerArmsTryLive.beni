@@ -1,0 +1,90 @@
+-- The live twin of `AnswerArmsTry`: each helper writes the record before
+-- a `?` that can fail (`apply`: before the only one; `apply2`: between two;
+-- `apply3`: a callee that writes where it answers `Ok`, then a `?` after
+-- it), so a run that answers `Err` wrote it, and the caller's `Err` arm
+-- reads the written record. Each write is refused (`ownership-v3-kernel.md`
+-- §6 rule 7, *A callee's answers*): in place the failure arm would print
+-- the pushed line.
+import Node exposing (Program)
+
+
+type alias Bank =
+    log : List String
+    n : Int
+
+
+apply : Bank, Int → Result String Bank
+apply bank k =
+    b2 = { bank | log = List.push bank.log "try ${k}" }
+    ok = (if k > 0 then Ok k else Err "bad")?
+    Ok { b2 | n = ok }
+
+
+apply2 : Bank, Int → Result String Bank
+apply2 bank k =
+    a = (if k > 5 then Ok k else Err "small")?
+    b2 = { bank | log = List.push bank.log "try2 ${k}" }
+    ok = (if k < 8 then Ok a else Err "bad2")?
+    Ok { b2 | n = ok }
+
+
+step : Bank, Int → Bank
+step bank k =
+    case apply bank k of
+        Ok next →
+            next
+
+        Err p →
+            { bank | log = List.push bank.log p }
+
+
+step2 : Bank, Int → Bank
+step2 bank k =
+    r = apply2 bank k
+    case r of
+        Ok next →
+            next
+
+        Err p →
+            { bank | log = List.push bank.log p }
+
+
+bump : Bank, Int → Result String Bank
+bump b k = if k > 0 then Ok { b | log = List.push b.log "bump ${k}" } else Err "neg"
+
+
+apply3 : Bank, Int → Result String Bank
+apply3 bank k =
+    x = (bump bank k)?
+    y = (if k < 8 then Ok k else Err "big")?
+    Ok { x | n = y }
+
+
+step3 : Bank, Int → Bank
+step3 bank k =
+    case apply3 bank k of
+        Ok next →
+            next
+
+        Err p →
+            { bank | log = List.push bank.log p }
+
+
+fresh : ⊤ → Bank
+fresh _ = { log = [ "s" ], n = 0 }
+
+
+show : Bank → String
+show b = String.join b.log ","
+
+
+main : Program
+main =
+    Node.printLines
+        [ show (step (fresh ⊤) 1)
+        , show (step (fresh ⊤) (negate 1))
+        , show (step2 (fresh ⊤) 7)
+        , show (step2 (fresh ⊤) 9)
+        , show (step3 (fresh ⊤) 3)
+        , show (step3 (fresh ⊤) 9)
+        ]

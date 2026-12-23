@@ -644,6 +644,19 @@ pub const Mod = struct {
     /// (`Frame.solveCodes`): their contracts are forgotten after it, so the
     /// walk of the whole body solves each from the start, as before.
     arm_codes: std.ArrayList(u32) = .empty,
+    /// A walk of the runs of a declaration that answer one constructor of
+    /// its `Result` or `Maybe` answer (kernel §6 rule 7, *A callee's
+    /// answers*): its ordinal (`Frame.caseOf`, `Frame.eval`'s `let`);
+    /// `arm_any` while no such walk runs.
+    only_ans: u16 = Contract.arm_any,
+    /// Per instruction of the module, a column: for one of the body's tail
+    /// (the body, a `let`'s answer, an arm of a `case` there), the
+    /// constructors a run through it can answer, bit `k` for ordinal `k`,
+    /// with `ans_mark` (`ansMask`); 0 for any other. Filled for the walks of
+    /// `only_ans` alone.
+    ans_can: []u8 = &.{},
+    /// The instructions whose `ans_can` is set, to clear them.
+    ans_set: std.ArrayList(u32) = .empty,
     /// The next match of a list pattern whose parts are apart (`Frame.listParts`,
     /// kernel §4.4): one for each run of its binding in the module's walks.
     next_match: u32 = 0,
@@ -4557,6 +4570,9 @@ pub const Mod = struct {
         // parameter: the contract of each arm first (kernel §6 rule 7, *A
         // callee's arms*), then the walk of the body as before.
         const arm_walks: ?[]const ?*const Contract.Contract = if (!recursive and members.len == 1) try m.armWalks(members[0]) else null;
+        // Else, one whose answer is a `Result` or a `Maybe`: the contract of
+        // the runs that answer each constructor (*A callee's answers*).
+        const ans_walks: ?[]const ?*const Contract.Contract = if (!recursive and members.len == 1 and m.armCase(members[0]) == null) try m.ansWalks(members[0]) else null;
         for (members) |di| {
             m.state[di] = .working;
             m.contracts[di] = if (recursive) try m.bottom(di) else null;
@@ -4634,6 +4650,7 @@ pub const Mod = struct {
             }
         }
         if (arm_walks) |aw| try m.publishArms(members[0], aw);
+        if (ans_walks) |aw| try m.publishAnswers(members[0], aw);
         for (members) |di| m.state[di] = .done;
     }
 
@@ -4705,10 +4722,32 @@ pub const Mod = struct {
         return @intCast(info.ordinal);
     }
 
+    /// The ordinal of the constructor that every value pattern `pat`
+    /// matches is made with: a constructor's pattern (not a record alias's),
+    /// whatever its arguments' patterns are. Null for any other pattern.
+    pub fn patCtor(m: *const Mod, pat: u32) ?u16 {
+        if (m.tags[pat] != .pat_ctor) return null;
+        const ref = m.datas[pat].lhs;
+        if (m.isRecordAliasCtor(ref)) return null;
+        const info = m.ctorInfo(ref) orelse return null;
+        if (info.ordinal >= Contract.arm_any) return null;
+        return @intCast(info.ordinal);
+    }
+
+    /// Whether the constructor's pattern `pat` matches every value of its
+    /// constructor: each argument's pattern is a variable or `_`.
+    pub fn ctorPatWhole(m: *const Mod, pat: u32) bool {
+        for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[pat].rhs)), Inst.Index)) |a| switch (m.tags[a.int()]) {
+            .pat_var, .pat_wild => {},
+            else => return false,
+        };
+        return true;
+    }
+
     /// Whether the expression at `inst` holds a `?` that leaves the
     /// declaration itself (a `try` with no target; one of a local function
     /// names it). The scan is of an arm that its walk counted (kernel §8).
-    fn returnsEarly(m: *Mod, inst: u32) Allocator.Error!bool {
+    pub fn returnsEarly(m: *Mod, inst: u32) Allocator.Error!bool {
         var stack: std.ArrayList(Inst.Index) = .empty;
         defer stack.deinit(m.gpa);
         try stack.append(m.gpa, @fromBackingInt(inst));
@@ -4813,6 +4852,156 @@ pub const Mod = struct {
         out.arm_param = ac.param;
         m.contracts[di] = out;
         m.contractChanged(di);
+    }
+
+    /// The bit of each constructor of a `Result` or a `Maybe` (`ansMask`).
+    const ans_all: u8 = 0b11;
+    /// The failure's: `Err` and `Nothing` are each the second constructor
+    /// of its type (language.md §6.6).
+    const ans_fail: u8 = 0b10;
+    /// The bit of an instruction whose `ans_can` is set.
+    const ans_mark: u8 = 0x80;
+
+    /// The constructors a run through tail instruction `inst` can answer
+    /// (`ans_can`), or null for an instruction of no tail.
+    pub fn ansGet(m: *const Mod, inst: u32) ?u8 {
+        const x = m.ans_can[inst];
+        return if (x == 0) null else x & ans_all;
+    }
+
+    fn ansClear(m: *Mod) void {
+        for (m.ans_set.items) |x| m.ans_can[x] = 0;
+        m.ans_set.clearRetainingCapacity();
+    }
+
+    /// Kernel §6 rule 7, *A callee's answers*: the constructors that a run
+    /// through the tail expression `inst` of a body that answers a `Result`
+    /// or a `Maybe` can answer, as bits (`ans_all`). A `?` of the
+    /// declaration in it can answer the failure; a `let` answers what its
+    /// answer does, a `case` what its arms do; a constructor applied, or
+    /// one of no argument, answers that constructor; any other expression
+    /// any. Each tail instruction's bits are kept in `ans_can`. Each
+    /// instruction of the body is scanned once (kernel §8).
+    fn ansMask(m: *Mod, inst: u32) Allocator.Error!u8 {
+        var mask: u8 = 0;
+        switch (m.tags[inst]) {
+            .let => {
+                for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[inst].lhs)), Inst.Index)) |b| {
+                    if (try m.returnsEarly(b.int())) mask |= ans_fail;
+                }
+                mask |= try m.ansMask(m.datas[inst].rhs);
+            },
+            .case => {
+                if (try m.returnsEarly(m.datas[inst].lhs)) mask |= ans_fail;
+                for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[inst].rhs)), Inst.Index)) |br| mask |= try m.ansMask(m.datas[br.int()].rhs);
+            },
+            else => {
+                if (try m.returnsEarly(inst)) mask |= ans_fail;
+                const k = try m.madeCtor(inst);
+                mask |= if (k >= 2) ans_all else @as(u8, 1) << @intCast(k);
+            },
+        }
+        if (m.ans_can[inst] == 0) try m.ans_set.append(m.gpa, inst);
+        m.ans_can[inst] = mask | ans_mark;
+        return mask;
+    }
+
+    /// Whether declaration `di` has answers to walk apart (kernel §6 rule 7,
+    /// *A callee's answers*): a function with no markup that answers a
+    /// `Result` or a `Maybe`, whose body can answer each constructor and
+    /// has a tail expression that cannot answer one. Fills `ans_can`.
+    fn ansCase(m: *Mod, di: u32) Allocator.Error!bool {
+        const d = m.bir.decls[di];
+        const body = (d.body.unwrap() orelse return false).int();
+        if (di < m.has_markup.len and m.has_markup[di]) return false;
+        const params = m.bir.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Inst.Index);
+        if (params.len == 0) return false;
+        const sig = (try m.sigOf(di)) orelse return false;
+        if (sig.params.len != params.len) return false;
+        const at = sig.result;
+        if (m.places.kind(at) != .ctor) return false;
+        const wk = m.in.types.well_known;
+        if (m.places.head(at) != wk.result.int() and m.places.head(at) != wk.maybe.int()) return false;
+        m.ansClear();
+        if (try m.ansMask(body) != ans_all) return false;
+        for (m.ans_set.items) |x| if (m.ans_can[x] & ans_all != ans_all) return true;
+        return false;
+    }
+
+    /// Kernel §6 rule 7, *A callee's answers*: the contract of a walk of the
+    /// runs of declaration `di` that answer each constructor of its answer,
+    /// made as `armWalks` makes those of the arms, before the walk of the
+    /// whole body and leaving the module as it found it. Null where the
+    /// body has no such answers (`ansCase`), or where a walk gave up.
+    fn ansWalks(m: *Mod, di: u32) Allocator.Error!?[]const ?*const Contract.Contract {
+        if (m.stopped()) return null;
+        if (!try m.ansCase(di)) return null;
+        const out = try m.arena.alloc(?*const Contract.Contract, 2);
+        const saved = m.armSave(di);
+        defer {
+            m.only_ans = Contract.arm_any;
+            m.ansClear();
+            m.armRestore(di, saved);
+            _ = m.walk_arena.reset(.retain_capacity);
+            for (m.arm_codes.items) |x| {
+                m.code_contract[x] = null;
+                m.code_caps[x] = &.{};
+            }
+            m.arm_codes.clearRetainingCapacity();
+        }
+        for (out, 0..) |*o, k| {
+            m.only_ans = @intCast(k);
+            m.state[di] = .working;
+            const got = try m.walkDecl(di);
+            const over = m.steps_over or m.module_over or m.stopped();
+            _ = m.walk_arena.reset(.retain_capacity);
+            m.armRestore(di, saved);
+            if (got == null or over) return null;
+            o.* = got;
+        }
+        return out;
+    }
+
+    /// Kernel §6 rule 7, *A callee's answers*: the contract of declaration
+    /// `di` with an arm for each constructor of its answer, the contract of
+    /// the runs that answer it (`ansWalks`), where its walk ended well and
+    /// one says less than the whole body. The arms match no parameter
+    /// (`arm_param` is `arm_any`).
+    fn publishAnswers(m: *Mod, di: u32, walks: []const ?*const Contract.Contract) Allocator.Error!void {
+        const c = m.contracts[di] orelse return;
+        if (m.failed_decl[di] or m.incomplete[di]) return;
+        if (walks.len != 2) return;
+        const arms = try m.arena.alloc(Contract.Made, 2);
+        var differs = false;
+        for (walks, 0..) |w, k| {
+            const a = w orelse return;
+            if (a.arity != c.arity or !std.mem.eql(u32, a.layouts, c.layouts)) return;
+            arms[k] = .{ .contract = a, .inst = none, .decl = .{ none, none }, .own_params = c.arity, .caps = &.{} };
+            if (lessDemand(a, c)) differs = true;
+        }
+        if (!differs) return;
+        const out = try m.arena.create(Contract.Contract);
+        out.* = c.*;
+        out.arms = arms;
+        out.arm_sel = try m.arena.dupe(u16, &.{ Contract.arm_any, Contract.arm_any });
+        out.arm_ans = try m.arena.dupe(u16, &.{ 0, 1 });
+        out.arm_param = Contract.arm_any;
+        m.contracts[di] = out;
+        m.contractChanged(di);
+    }
+
+    /// Whether arm `a` of a callee's answers asks less of some location than
+    /// the walk of the whole body `c` does (kernel §6 rule 7, *A callee's
+    /// answers*): a write, an escape, a hand to a function that can write it,
+    /// an escape before a write, or a mark of a cell's handle. Arms that differ
+    /// only in what they answer or read are not published: a caller applies
+    /// each arm of a call, so arms cost it twice the work of one contract,
+    /// and only an arm that asks less lets it accept a write it would refuse.
+    fn lessDemand(a: *const Contract.Contract, c: *const Contract.Contract) bool {
+        const demand = Contract.flag_w | Contract.flag_e | Contract.flag_s | Contract.flag_b | Contract.flag_m;
+        if (a.flags.len != c.flags.len) return true;
+        for (a.flags, c.flags) |x, y| if (y & demand & ~x != 0) return true;
+        return false;
     }
 
     // ---- text -----------------------------------------------------------------------------
@@ -5307,6 +5496,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     defer m.lines.deinit(gpa);
     defer m.refusals.deinit(gpa);
     defer m.arm_codes.deinit(gpa);
+    defer m.ans_set.deinit(gpa);
     defer m.spread_root.deinit(gpa);
     m.var_place = m.adapter.placeOfVar(.none) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -5392,6 +5582,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     m.incomplete = try gpa.alloc(bool, nd);
     defer gpa.free(m.incomplete);
     @memset(m.incomplete, false);
+    m.ans_can = try gpa.alloc(u8, bir.insts.len);
+    defer gpa.free(m.ans_can);
+    @memset(m.ans_can, 0);
     if (std.debug.runtime_safety) m.walked = try std.DynamicBitSetUnmanaged.initEmpty(gpa, bir.insts.len);
     defer if (std.debug.runtime_safety) m.walked.deinit(gpa);
     if (std.debug.runtime_safety) m.judged = try std.DynamicBitSetUnmanaged.initEmpty(gpa, bir.insts.len);
