@@ -1,0 +1,4 @@
+--! A test platform: `List.traverseAt`'s row on a row of its own.
+
+--| JavaScript `(xs, i) => xs[i]`: an element taken out of its list.
+pub foreign pure takeAt : borrowed List a, borrowed Int → taken a

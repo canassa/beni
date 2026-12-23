@@ -1,0 +1,46 @@
+-- The safe twin of `TakenHoldsWritten`: the element a `taken` row answers
+-- holds another list than the one written, so each write is accepted
+-- (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its
+-- list's element held*).
+import Node exposing (Program)
+import Taken
+
+
+type Tree
+    = Node (List Tree)
+
+
+depth : Int, Tree → Int
+depth fuel t =
+    if fuel ≤ 0 then
+        -1000
+    else
+        case t of
+            Node kids →
+                1 + List.foldl kids 0 λk acc → max acc (depth (fuel - 1) k)
+
+
+total : List Tree → String
+total l = String.fromInt (List.foldl l 0 λt acc → acc + depth 50 t)
+
+
+literal : List Tree, List Tree → List Tree
+literal xs b = List.set b 0 (Taken.takeAt [ Node xs ] 0)
+
+
+local : List Tree, List Tree → List Tree
+local xs b =
+    n = Node xs
+    List.set b 0 (Taken.takeAt [ n ] 0)
+
+
+arm : Bool, List Tree, List Tree → List Tree
+arm c xs b = List.set b 0 (Taken.takeAt (if c then xs else [ Node xs ]) 0)
+
+
+main : Program
+main =
+    a = literal [ Node [] ] [ Node [], Node [] ]
+    l = local [ Node [] ] [ Node [], Node [] ]
+    c = arm False [ Node [] ] [ Node [], Node [] ]
+    Node.print "${total a} ${total l} ${total c}"
