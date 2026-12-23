@@ -308,10 +308,12 @@ holder older than the write traps where it reads it. It must print
 makes. Then each module it wrote is checked against its `dump
 --stage=ownership`: the sites the build wraps must be
 exactly the list and dictionary writes the dump accepts, by position and
-writer. Such a fixture with no `-crash` file is also built as a release with
-its accepted writes edited in place (`--records-in-place --lists-in-place
---release`), in the release part, and must print the release golden: the
-specialiser and the optimiser over the in-place lowering (research report 152).
+writer. Such a fixture with no `-crash` file is also built as a release with its
+records written in place too (`--records-in-place --release`), in the release
+part, and must print the release golden: the specialiser and the optimiser
+over the in-place lowering (research report 152). Every build writes its
+accepted list writes in place, so the plain builds print the in-place answer,
+and the sanitised pass is their reference (`backend.md` §4, amended 2026-12-23).
 
 A `browser/` page may carry a `.sanitize-lists` file too, on any
 platform: the page is built once more under `--records-in-place
@@ -348,7 +350,7 @@ These files hold their reason, are written by hand and never blessed, and their
 passes' digests go to the run-hash cache as every pass's do. `BENI_IN_PLACE=all` (`zig build
 test-records-in-place`) gives every `run/` fixture and every
 `browser/inline/` page the record passes, and `BENI_IN_PLACE=lists` (`zig
-build test-lists-in-place`) the list pass; there a program the ownership
+build test-sanitize-lists`) the list pass; there a program the ownership
 checker refuses under the pass's flags is skipped, and nothing is recorded.
 
 ### A Worker

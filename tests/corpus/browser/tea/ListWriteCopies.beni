@@ -1,0 +1,67 @@
+-- On `browser-tea` the ownership checker does not run, so every write of a
+-- list copies its base at the call (`backend.md` §4, *Every platform edits
+-- in place*, amended 2026-12-23, item 3): each old version keeps what it
+-- held. `core/List`'s writers edit in place, so without the copy each old
+-- version here would read the writes made after it. Every writer, a method
+-- call, a local alias, a walked writer (`List.update`), a writer handed on
+-- as a value, one handed as `where` evidence (`grow`), a construction, a
+-- construction with items in front, and a `++` chain, whose later link
+-- reads its base and must not write it either.
+import Tea
+
+
+twice : (List Int, Int → List Int), List Int → List Int
+twice f xs = f (f xs 8) 9
+
+
+grow : c, Int → c
+    where c.push : c, Int → c
+grow xs v = xs.push v
+
+
+shown : List Int → String
+shown xs = String.join (List.map xs String.fromInt) ","
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                a = [ 1, 2 ]
+                b = List.push a 3
+                c = List.set b 0 10
+                d = c.push 4
+                put = List.push
+                v5 = put d 5
+                f = List.update v5 1 λx → x * 10
+                g = List.swap f 0 4
+                h = List.insertAt g 1 7
+                i = List.removeAt h 2
+                j = List.pop i
+                k = twice List.push j
+                l = grow k 6
+                m = [ …l, 11 ]
+                n = [ 0, …m, 12 ]
+                o = a ++ b ++ c
+                p = List.append o a
+                [ shown a
+                , shown b
+                , shown c
+                , shown d
+                , shown v5
+                , shown f
+                , shown g
+                , shown h
+                , shown i
+                , shown j
+                , shown k
+                , shown l
+                , shown m
+                , shown n
+                , shown o
+                , shown p
+                ]
+        , update = λ_ model → model
+        , view = λmodel → <ol><For each={model} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+        }
