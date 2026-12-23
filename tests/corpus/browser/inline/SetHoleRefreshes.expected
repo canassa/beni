@@ -1,0 +1,78 @@
+-- load
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="drop">"drop"</button>
+    <button id="swap">"swap"</button>
+    <button id="front">"front"</button>
+    <button id="sort">"sort"</button>
+    <p id="size">"3"</p>
+    <p id="tags">"a,b,c"</p>
+    <p id="b">"has b"</p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="drop">"drop"</button>
+    <button id="swap">"swap"</button>
+    <button id="front">"front"</button>
+    <button id="sort">"sort"</button>
+    <p id="size">"4"</p>
+    <p id="tags">"a,b,c,n1"</p>
+    <p id="b">"has b"</p>
+  </main>
+</body>
+-- click #drop
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="drop">"drop"</button>
+    <button id="swap">"swap"</button>
+    <button id="front">"front"</button>
+    <button id="sort">"sort"</button>
+    <p id="size">"3"</p>
+    <p id="tags">"a,c,n1"</p>
+    <p id="b">"no b"</p>
+  </main>
+</body>
+-- click #swap
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="drop">"drop"</button>
+    <button id="swap">"swap"</button>
+    <button id="front">"front"</button>
+    <button id="sort">"sort"</button>
+    <p id="size">"3"</p>
+    <p id="tags">"c,a,n1"</p>
+    <p id="b">"no b"</p>
+  </main>
+</body>
+-- click #front
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="drop">"drop"</button>
+    <button id="swap">"swap"</button>
+    <button id="front">"front"</button>
+    <button id="sort">"sort"</button>
+    <p id="size">"4"</p>
+    <p id="tags">"z,c,a,n1"</p>
+    <p id="b">"no b"</p>
+  </main>
+</body>
+-- click #sort
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <button id="drop">"drop"</button>
+    <button id="swap">"swap"</button>
+    <button id="front">"front"</button>
+    <button id="sort">"sort"</button>
+    <p id="size">"4"</p>
+    <p id="tags">"a,c,n1,z"</p>
+    <p id="b">"no b"</p>
+  </main>
+</body>

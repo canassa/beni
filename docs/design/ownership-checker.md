@@ -5408,6 +5408,16 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   differential run becomes the `--sanitize-lists` development build, and the default and `--release` builds are
   compared against it. The cross-build's claim is stated again then; until then the twin is the copying build.
 
+  *Amended 2026-12-23 (#2569; `backend.md` §4, the amendment of the same date to *Every platform edits in
+  place*, slice 1; specified, not built):* that slice is the point "after E5" names. Every build enforces list
+  demands, so no chain builds a project without judging it and the copying twin cannot be written (it was the
+  chain's manifest without `"lists"`, which is read no more). `writeCopyingTwin`, `_expected.copying` and the
+  copying cross-build go. The claim is stated again: a `build/bad/` ownership project is refused for what it
+  writes, so it is refused with the same diagnostics on `node` as on `browser-inline` wherever its sources build
+  on both, and the corpus checks that pair for each project with a `node` twin (§30.7 O4). Once slice 3 makes
+  the plain build edit in place, the blind sweeps' reference is the `--sanitize-lists` development build, and the default and `--release` builds are compared
+  against it (research report 166 §4.3).
+
 ### 28.11 Open questions
 
 1. **The pass on the DAG, and the block in the interface.** §16.9 and §16.10 put the summaries in the interface
@@ -6498,6 +6508,12 @@ it, because enforcement and the in-place lowering follow one switch, record enfo
 refusal of record writes that are still copies, the spreads, which cannot break the guarantee. Nothing is accepted that an
 in-place write would make unsafe, and no refusal becomes a silent copy: there is no fallback, because a spread is
 how the record is written there, not a substitute for a write the checker could not prove.
+
+*Amended 2026-12-23 (#2569):* with one ownership checker left (`src/own/`, `ownership-kernel.md`), O4a and O5
+are built in the three slices of `backend.md` §4's amendment of the same date to *Every platform edits in
+place*: list demands enforced in every build with core and the platforms judged and the flags and the key
+gone, then `Dict` and `Set` in place, then lists in place. O4b's record predicate stays the lowering's
+`arm_fields`; records enforced and in place on the other chains is its own later slice (#3114).
 
 ### 30.8 Open questions
 

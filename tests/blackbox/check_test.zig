@@ -1588,6 +1588,14 @@ test "ownership everywhere: the browser-inline platform holds no rejected or pen
     try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-inline", "platforms/browser-inline" });
 }
 
+// `browser-base`'s `Http.headersFrom` built its dictionaries through a
+// `Js.ref`, whose contents the checker does not follow, so its two
+// `Dict.update`s were refused (#969). It gathers them in core's `Ref` now.
+// One module: the whole platform walks for seconds in a safe build.
+test "ownership everywhere: browser-base's Http holds no rejected or pending line" {
+    try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-base", "platforms/browser-base/Http.beni" });
+}
+
 fn expectTeaClean() !void {
     try expectPlatformClean(&.{ "dump", "--stage=ownership", "--ownership-totals", "--ownership-everywhere", "--platform=browser-tea", "platforms/browser-tea" });
 }
@@ -1799,21 +1807,15 @@ test "dict keys: late schema facts survive a cached opaque boundary" {
 
 // A `pub` core function that writes a parameter must have a write-set row
 // (`writes/Core.zig` `row`): a write the write sets do not see leaves a UI
-// hole over the written value stale (CLAUDE.md rule 8). `List`'s eight and
-// `Dict`'s six have one. `Set`'s five have none and read as fresh: #3104.
+// hole over the written value stale (CLAUDE.md rule 8). `List`'s eight,
+// `Dict`'s six and `Set`'s five have one.
 // A black-box test does not import the compiler, so the names are here.
 fn hasWriteRow(module: []const u8, name: []const u8) bool {
     const list = [_][]const u8{ "set", "update", "push", "pop", "swap", "insertAt", "removeAt", "append" };
     const dict = [_][]const u8{ "insert", "remove", "update", "swap", "insertAt", "sortBy" };
-    const names: []const []const u8 = if (std.mem.eql(u8, module, "List")) &list else if (std.mem.eql(u8, module, "Dict")) &dict else return false;
+    const set = [_][]const u8{ "insert", "remove", "swap", "insertAt", "sortBy" };
+    const names: []const []const u8 = if (std.mem.eql(u8, module, "List")) &list else if (std.mem.eql(u8, module, "Dict")) &dict else if (std.mem.eql(u8, module, "Set")) &set else return false;
     for (names) |x| if (std.mem.eql(u8, x, name)) return true;
-    return false;
-}
-
-/// The writers of #3104: `pub`, writing a parameter, and no write-set row.
-fn knownRowless(module: []const u8, name: []const u8) bool {
-    if (!std.mem.eql(u8, module, "Set")) return false;
-    for ([_][]const u8{ "insert", "remove", "swap", "insertAt", "sortBy" }) |x| if (std.mem.eql(u8, x, name)) return true;
     return false;
 }
 
@@ -1825,7 +1827,6 @@ test "ownership: every pub core function that writes a parameter has a write-set
     try testing.expectEqual(@as(u8, 0), r.exit_code);
 
     var rowed: usize = 0;
-    var rowless: usize = 0;
     var module: []const u8 = "";
     var lines = std.mem.splitScalar(u8, r.stdout, '\n');
     while (lines.next()) |line| {
@@ -1858,17 +1859,13 @@ test "ownership: every pub core function that writes a parameter has a write-set
             }
         }
         if (!is_pub) continue;
-        if (hasWriteRow(module, name)) {
-            rowed += 1;
-        } else if (knownRowless(module, name)) {
-            rowless += 1;
-        } else {
+        if (!hasWriteRow(module, name)) {
             std.debug.print("core's pub {s}.{s} writes a parameter and has no write-set row (writes/Core.zig `row`)\n", .{ module, name });
             return error.UnlistedCoreWriter;
         }
+        rowed += 1;
     }
-    try testing.expectEqual(@as(usize, 14), rowed);
-    try testing.expectEqual(@as(usize, 5), rowless);
+    try testing.expectEqual(@as(usize, 19), rowed);
 }
 
 test "explicit standalone ownership enforcement checks list sharing" {

@@ -1,0 +1,63 @@
+-- A hole over a model `Set` refreshes after each of `Set`'s five writers,
+-- whose rows are their `Dict` rows through the wrapper (write-sets.md,
+-- amended 2026-12-23). The page passed before the rows too: a `Fresh` set
+-- was a `value` write of the field. It guards the rows for when `Set`
+-- writes go in place (CLAUDE.md rule 8); `writes/SetEdits` pins each tag.
+import Html exposing (Html)
+import Set exposing (Set)
+import Tea
+
+
+type Msg
+    = Add
+    | Drop
+    | Exchange
+    | Front
+    | Sort
+
+
+type alias Model =
+    tags : Set String
+    n : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | tags = Set.insert model.tags "n${String.fromInt model.n}", n = model.n + 1 }
+
+        Drop →
+            { model | tags = Set.remove model.tags "b" }
+
+        Exchange →
+            { model | tags = Set.swap model.tags "a" "c" }
+
+        Front →
+            { model | tags = Set.insertAt model.tags 0 "z" }
+
+        Sort →
+            { model | tags = Set.sortBy model.tags λs → s }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="add" onClick={Add}>add</button>
+        <button id="drop" onClick={Drop}>drop</button>
+        <button id="swap" onClick={Exchange}>swap</button>
+        <button id="front" onClick={Front}>front</button>
+        <button id="sort" onClick={Sort}>sort</button>
+        <p id="size">{Set.size model.tags}</p>
+        <p id="tags">{String.join (Set.toList model.tags) ","}</p>
+        <p id="b">{if Set.member model.tags "b" then "has b" else "no b"}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { tags = Set.fromList [ "a", "b", "c" ], n = 1 }
+        , update = update
+        , view = view
+        }
