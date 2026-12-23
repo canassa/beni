@@ -6,8 +6,9 @@ at 337ed41e65, 65 had no `-refuses` marker that expects it; 57 needed a class (t
 (`BranchValueInPlace`, `HeldElementInPlace`, `ViewBelowInPlace`) get markers, each proven by a build
 with every write accepted under `--sanitize-lists`, which traps. Two test platforms wrote values still
 in use: `GpuDiff`'s `operation` read `g1` after `draw` advanced its seed, and the reference `Tea`
-appended to the running list a queued fiber waits on; `Mount.hosted` now takes an `entry` record, as
-`Browser.hosted` does. Six `run/` fixtures that write a top-level value, a lambda stored in data or a
+appended to the running list a queued fiber waits on. An `entry` word on `Mount.hosted` would accept
+its `update` and `settle`, but it puts the declaration on the trusted surface (a pinned body, a fixture,
+a flip, an audit), so it is left for a decision and those four lines stay refused. Six `run/` fixtures that write a top-level value, a lambda stored in data or a
 list JavaScript handed back copy it, and three `writes/` fixtures build their `init` model.
 
 **What I learned.** The `writes/` harness never reads a `-refuses` marker, and several `writes/`
