@@ -12,6 +12,10 @@ import Set
 main : Program
 main =
     Node.printLines
-        [ String.join (List.map (Dict.toList (Dict.update (Dict.empty ⊤) 1 λ_ → Just 2)) λ( k, _ ) → String.fromInt k) ","
+        [ String.join
+            (List.map (Dict.toList (Dict.update (Dict.empty ⊤) 1 λ_ → Just 2)) λ( k, _ ) →
+                String.fromInt k
+            )
+            ","
         , String.fromInt (Set.size (Set.insert (Set.empty ⊤) 3))
         ]
