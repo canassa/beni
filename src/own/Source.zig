@@ -34,6 +34,7 @@ const Graph = @import("../resolve/Graph.zig");
 const InternPool = @import("../InternPool.zig");
 const stamped = @import("../stamped.zig");
 const Ast = @import("../parse/Ast.zig");
+const Surface = @import("Surface.zig");
 
 pub const PlaceId = Ids.PlaceId;
 pub const Error = Ids.ChargeError;
@@ -51,7 +52,9 @@ pub const Input = struct {
     decl_scheme: []const Var.Optional,
     types: *const Types,
     /// Per module: its BIR, for constructor templates and callees' words.
-    birs: []const *const Bir,
+    /// Another module's is read through a `Surface.View`, which holds a walk
+    /// to what its walk digest hashed (`ownership-kernel.md` §7.1 rule 1).
+    birs: Surface.Birs,
     provenance: []const Interface.Provenance,
     dispatch: ?*const Dispatch,
     /// Per global symbol, its rank in text order (§3.8).
@@ -382,7 +385,7 @@ pub const Adapter = struct {
     /// so a module's describing cost its arguments times its size (research
     /// report 130 §10, report 131).
     pub fn ofTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32) Error!u32 {
-        const bir = a.in.birs[m];
+        const bir = a.in.birs.at(m);
         const Frame = struct { inst: Bir.Inst.Index, expanded: bool };
         var stack: std.ArrayList(Frame) = .empty;
         defer stack.deinit(a.gpa);
@@ -406,7 +409,7 @@ pub const Adapter = struct {
     }
 
     fn closeTerm(a: *Adapter, m: u32, inst: Bir.Inst.Index, env: u32, done: *const std.AutoHashMapUnmanaged(u32, u32)) Error!u32 {
-        const bir = a.in.birs[m];
+        const bir = a.in.birs.at(m);
         const d = bir.instData(inst);
         const tag = bir.instTag(inst);
         switch (tag) {
@@ -467,7 +470,7 @@ pub const Adapter = struct {
         return t == wk.int or t == wk.float or t == wk.char or t == wk.string;
     }
 
-    fn crossingWord(bir: *const Bir, d: Bir.Decl) bool {
+    fn crossingWord(bir: Surface.View, d: Bir.Decl) bool {
         for (bir.ownSlotsV2(d)) |s| if (s[0] == Bir.own_type and s[1] & Ast.OwnWord.crossing.bit() != 0) return true;
         return false;
     }
@@ -502,7 +505,7 @@ pub const Adapter = struct {
         const e = a.in.types.entries[t.int()];
         const arg0 = a.listAt(n.a, 0);
         if (e.schema_endpoint) return .{ .kind = .@"var" };
-        const bir = a.in.birs[e.module.int()];
+        const bir = a.in.birs.at(e.module.int());
         const decl = bir.decl(e.decl);
         switch (decl.own_kind) {
             .sequence, .keyed => if (a.listAt(n.a, @intFromBool(decl.own_kind == .keyed)) != none) { // `keyed`'s elements are its values (kernel §12)
@@ -546,7 +549,7 @@ pub const Adapter = struct {
         defer a.contexts = saved;
         for (a.families.members(family)) |h| {
             const e = a.in.types.entries[h];
-            const bir = a.in.birs[e.module.int()];
+            const bir = a.in.birs.at(e.module.int());
             const xs = try a.gpa.alloc(u32, e.arity);
             defer a.gpa.free(xs);
             @memset(xs, x);
