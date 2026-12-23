@@ -1,0 +1,50 @@
+-- A subscription that hands the same captured list to `update` at every
+-- tick, and an `update` that writes it in place: the second tick would see
+-- the first one's write. The checker refuses the write at the entry
+-- (the runtime does not hand the message as `update`'s own). Until
+-- 2026-12-22 `CapturedSubscriptionShared` was here, refused by the checker
+-- v1 at the supplier although nothing wrote the list.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type Msg
+    = Got (List Int)
+
+
+type alias Model =
+    items : List Int
+
+
+every : msg → Sub msg
+every msg = Time.every (Time.millis 100) λ_ → msg
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Got xs →
+            ( { model | items = List.push xs 9 }, Cmd.none )
+
+
+subscriptions : Model → Sub Msg
+subscriptions _ = every (Got [ 1 ])
+
+
+view : Model → Html Msg
+view model =
+    <p>{String.fromInt (List.length model.items)}</p>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { items = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }
