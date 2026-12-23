@@ -30,4 +30,7 @@
 - Evidence: 3 493 v3 dumps identical to the base's (11 differ only in the worktree path in an error);
   128 multi-module fixtures warm against `--no-cache`, 0 differ, with and without
   `--ownership-everywhere`. Cold `build --no-cache` on a loaded azathoth, least of 5: sternhalma 194 → 48 ms,
-  todo/page 203 → 80 ms, a gpu page 1 161 → 265 ms.
+  todo/page 203 → 80 ms, a gpu page 1 161 → 265 ms. CI's `tests` job: 27 min 41 s, where the
+  branch's runs took 50 to more than 60. The 34 560 programs of `ex.mjs` on `sweep.yml`: identical
+  verdicts, but they run `--ownership-everywhere` on `node`, which reads no v3 row: the pack's evidence
+  is the dumps, `warm.mjs` with plain `--ownership=v3`, the new cache test and the gates' pages.
