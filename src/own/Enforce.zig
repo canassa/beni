@@ -19,6 +19,7 @@ const Types = @import("../check/Types.zig");
 const CheckModule = @import("../check/Check.zig").Module;
 const Dispatch = @import("../check/Dispatch.zig");
 const SchemaGraph = @import("../js/SchemaGraph.zig");
+const Interface = @import("../resolve/Interface.zig");
 const Driver = @import("../check/Driver.zig");
 const CheckDiagnostics = @import("../check/Diagnostics.zig");
 const Source = @import("Source.zig");
@@ -527,6 +528,7 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
     var cover: Surface.Cover = .{};
     var reach: Surface.Reach = .{};
     defer reach.deinit(gpa);
+    const plan_terms: ?Interface = if (mi < d.plans.len) Surface.planTerms(&d.plans[mi]) else null;
     const surface = try Surface.digest(
         gpa,
         ctx.ins.birs[mi],
@@ -535,6 +537,7 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
             .package = @backingInt(session.graph.modulePackage(m)),
             .name = session.interner.slice(session.graph.moduleName(m)),
             .iface = &d.interfaces[mi],
+            .plan_terms = if (plan_terms) |*v| v else null,
         },
         .{ .graph = &session.graph, .interner = &session.interner },
         if (Surface.guarded) &cover else null,

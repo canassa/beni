@@ -526,6 +526,9 @@ pub const Self = struct {
     package: u8,
     name: []const u8,
     iface: *const Interface,
+    /// The type terms of the module's schema plan (`planDigest`'s view):
+    /// `Applied.ofPlanTerm` reads each type that one names.
+    plan_terms: ?*const Interface = null,
 };
 
 fn reachOf(gpa: Allocator, bir: *const Bir, provenance: *const Interface.Provenance, self: Self, names: Names) Allocator.Error!Reach {
@@ -546,15 +549,20 @@ fn reachOf(gpa: Allocator, bir: *const Bir, provenance: *const Interface.Provena
     for (bir.decls, 0..) |d, i| if (!isType(d.kind)) try stack.append(gpa, @intCast(i));
     for (provenance.type_decl) |t| try stack.append(gpa, t.int());
     for (provenance.ctor_index) |c| if (c < owner.len) try stack.append(gpa, owner[c]);
-    // A type of this module that the interface names, private or not.
-    for (self.iface.type_refs) |t| {
-        if (@backingInt(t.package) != self.package) continue;
-        if (!std.mem.eql(u8, names.interner.slice(self.iface.symbol(t.module)), self.name)) continue;
-        const name = self.iface.symbol(t.name);
-        for (bir.decls, 0..) |d, i| {
-            if (!isType(d.kind)) continue;
-            const n = d.name.unwrap() orelse continue;
-            if (n < bir.symbols.len and bir.symbols[n] == name) try stack.append(gpa, @intCast(i));
+    // A type of this module that the interface or the plan names, private
+    // or not.
+    for ([_]?*const Interface{ self.iface, self.plan_terms }) |maybe| {
+        const iface = maybe orelse continue;
+        for (iface.type_refs) |t| {
+            if (@backingInt(t.package) != self.package) continue;
+            if (@backingInt(t.module) >= iface.symbols.len or @backingInt(t.name) >= iface.symbols.len) continue;
+            if (!std.mem.eql(u8, names.interner.slice(iface.symbol(t.module)), self.name)) continue;
+            const name = iface.symbol(t.name);
+            for (bir.decls, 0..) |d, i| {
+                if (!isType(d.kind)) continue;
+                const n = d.name.unwrap() orelse continue;
+                if (n < bir.symbols.len and bir.symbols[n] == name) try stack.append(gpa, @intCast(i));
+            }
         }
     }
     var trees: std.ArrayList(Inst.Index) = .empty;
@@ -650,13 +658,19 @@ pub fn digest(gpa: Allocator, bir: *const Bir, provenance: *const Interface.Prov
 /// the declaration that it names (`SchemaGraph.target`), and a derived
 /// codec's virtual declaration (`codecTarget`). A conversion's expression,
 /// a parameter's name, a token and a literal's text are read by none.
-pub fn planDigest(gpa: Allocator, g: SchemaGraph, m: Graph.Index) Allocator.Error!Digest {
-    const plan = g.planOf(m);
+/// A plan's type terms as an interface (`Applied.planView`).
+pub fn planTerms(plan: *const SchemaPlan) Interface {
     var view = Interface.empty;
     view.terms = plan.terms;
     view.extra = plan.type_extra;
     view.type_refs = plan.type_refs;
     view.symbols = plan.symbols;
+    return view;
+}
+
+pub fn planDigest(gpa: Allocator, g: SchemaGraph, m: Graph.Index) Allocator.Error!Digest {
+    const plan = g.planOf(m);
+    const view = planTerms(plan);
     var w: PlanWriter = .{ .gpa = gpa, .g = g, .m = m, .plan = plan, .view = &view };
     defer w.deinit();
     w.bodies = try .initEmpty(gpa, plan.type_refs.len);
