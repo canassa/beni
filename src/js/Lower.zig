@@ -5677,7 +5677,12 @@ pub const Lowerer = struct {
     fn keyedValue(l: *Lowerer, inst: Inst.Index, value: Node.Index) !Node.Index {
         const w = l.keyedSite(inst) orelse return value;
         if (l.keyedAuthorised(inst, w)) return value;
-        const p = l.pos(inst);
+        return l.keyedWrap(w, value, l.pos(inst));
+    }
+
+    /// `value`, a writer `w`, as a function whose every run copies its
+    /// first argument first.
+    fn keyedWrap(l: *Lowerer, w: KeyedWriter.Writer, value: Node.Index, p: u32) !Node.Index {
         var params: std.ArrayList(JsIr.NameIndex) = .empty;
         var args: std.ArrayList(Node.Index) = .empty;
         for (0..w.arity) |k| {
@@ -8801,9 +8806,17 @@ pub const Lowerer = struct {
                 // `List`'s `eq` and `compare` as derived code calls them: the
                 // runtime's, which take a depth (`listRuntime`).
                 const value = if (l.listRuntime(t)) |which| try l.runtimeValue(which, p) else try l.termName(t, p);
-                if (args.len == 0) return value;
+                // A writer of `Dict` or `Set` handed as evidence: no channel
+                // authorises it (the checker refuses it where it enforces,
+                // kernel §12 item 5), so each run copies (`KeyedWriter.ofTerm`).
+                const writer: ?KeyedWriter.Writer = switch (t) {
+                    .ext => |u| KeyedWriter.ofExt(l.keyedCx(), u.module, @backingInt(u.value)),
+                    else => null,
+                };
+                const run = if (writer) |w| try l.keyedWrap(w, value, p) else value;
+                if (args.len == 0) return run;
                 const arity = l.termArity(t) + @intFromBool(l.takesDepth(t));
-                return l.etaExpand(value, try l.termValues(args, kind, p), arity, p);
+                return l.etaExpand(run, try l.termValues(args, kind, p), arity, p);
             },
             .param => return l.termName(t, p),
             .field => {

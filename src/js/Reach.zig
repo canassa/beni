@@ -1416,6 +1416,19 @@ pub const Builder = struct {
             const decl = KeyedWriter.copyDecl(cx, w) orelse continue;
             try out.append(b.scratch, .{ .node = .{ .module = w.module, .kind = .decl, .index = decl }, .chain = 0 });
         }
+        // A writer handed as evidence copies at each run (`Lower.termValue`):
+        // the terms of each site's evidence, and of its callee's arguments.
+        for (dispatch.sitesIn(@intCast(start), @intCast(end))) |site| {
+            var terms: [2][]const Dispatch.TermIndex = .{ dispatch.argsAt(site.evidence), &.{} };
+            if (site.callee.unwrap()) |c| terms[1] = dispatch.argsOfTerm(c);
+            for (terms) |ts| for (ts) |ti| {
+                const w = KeyedWriter.ofTerm(cx, dispatch, ti, 0) orelse continue;
+                if (kept[0] == w.module or kept[1] == w.module) continue;
+                if (kept[0] == null) kept[0] = w.module else kept[1] = w.module;
+                const decl = KeyedWriter.copyDecl(cx, w) orelse continue;
+                try out.append(b.scratch, .{ .node = .{ .module = w.module, .kind = .decl, .index = decl }, .chain = 0 });
+            };
+        }
     }
 
     /// Whether the call `data` could be a step of a building loop (§8,

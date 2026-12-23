@@ -4,7 +4,8 @@
 -- keeps what it held. `core/Dict.js`'s writers edit in place, so without
 -- the copy each old version here would read the writes made after it. A
 -- call, a method call, a local alias, a walked writer (`Dict.update`,
--- `Dict.sortBy`, `Set`'s) and a writer handed on as a value.
+-- `Dict.sortBy`, `Set`'s), a writer handed on as a value, and one handed
+-- as `where` evidence (`bump`).
 import Dict exposing (Dict)
 import Set exposing (Set)
 import Tea
@@ -16,6 +17,15 @@ twice f d = f (f d "x" 8) "y" 9
 
 shown : Dict String Int → String
 shown d = String.join (List.map (Dict.toList d) λ( k, v ) → k ++ "=" ++ String.fromInt v) ","
+
+
+bump : c, Int → c
+    where c.insert : c, Int, Int → c
+bump d k = d.insert k 1
+
+
+numbered : Dict Int Int → String
+numbered d = String.join (List.map (Dict.toList d) λ( k, v ) → String.fromInt k ++ "=" ++ String.fromInt v) ","
 
 
 members : Set Int → String
@@ -41,7 +51,9 @@ main =
                 s = Set.fromList [ 1, 2 ]
                 t = Set.insert s 3
                 u = Set.remove t 1
-                [ shown a, shown b, shown c, shown d, shown v5, shown f, shown g, shown h, shown i, shown j, members s, members t, members u ]
+                k0 = Dict.fromList [ ( 1, 0 ) ]
+                k1 = bump k0 2
+                [ shown a, shown b, shown c, shown d, shown v5, shown f, shown g, shown h, shown i, shown j, members s, members t, members u, numbered k0, numbered k1 ]
         , update = λ_ model → model
         , view = λmodel → <ol><For each={model} keyed={False}>{λline → <li>{line}</li>}</For></ol>
         }
