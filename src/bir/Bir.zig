@@ -1090,7 +1090,7 @@ pub const Decl = struct {
     own2_end: u32 = 0,
     /// The checker's column (`ownSlotsWalk`): `OwnSlot` pairs in
     /// `extra[own_walk_start..own_walk_end]` of the words only the ownership checker
-    /// The checker reads (`Ast.OwnWord3`, `ownership-kernel.md` §6 rule 10), bit
+    /// reads (`Ast.OwnWord3`, `ownership-kernel.md` §6 rule 10), bit
     /// `@intFromEnum(w)` of `Ast.OwnWord3`. The signature's other words stay
     /// in v1's or v2's column, so v1 and v2 read it as before. Empty for
     /// every declaration without one.

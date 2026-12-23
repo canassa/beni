@@ -4285,7 +4285,7 @@ const Emitter = struct {
 
     /// Whether module `i`'s record updates are all written in place by the
     /// checker's verdicts (`Check.records_in_place`): a build of a chain
-    /// The checker judges, with no oracle (`Lower.Input.records_checked_plain`), of a
+    /// the checker judges, with no oracle (`Lower.Input.records_checked_plain`), of a
     /// module whose every update the checker accepted (§31.10).
     fn recordsInPlaceChecked(e: *const Emitter, i: usize) bool {
         const s = e.session;

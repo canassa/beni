@@ -126,7 +126,7 @@ pub const Adapter = struct {
     /// Whether an expansion that reserved is expanded again, so that each
     /// reservation is made again in the same order: v2's accounts are part
     /// of its verdict (§4.4). The checker's account has no allowance to pass and
-    /// The checker counts its own work (its kernel §8), so it keeps them.
+    /// the checker counts its own work (its kernel §8), so it keeps them.
     repeat_reservations: bool = true,
     /// The variables closed and the fields read: work, which the checker counts.
     var_work: u64 = 0,

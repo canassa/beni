@@ -28,7 +28,7 @@
 // A `trap` or a `differs` is an accepted program that the copying program
 // does not agree with: a hole of the checker (or of the sanitiser's harness).
 //
-//     TMPDIR=<a directory on disk> node bench/ownership-step0-generator.mjs [--beni=zig-out/bin/beni] [--count=500] [--seed=1] [--jobs=4] [--checkers=the checker] [--family=first|higher] [--bias=0.85] [--keep=<dir>] [--print=<n>]
+//     TMPDIR=<a directory on disk> node bench/ownership-step0-generator.mjs [--beni=zig-out/bin/beni] [--count=500] [--seed=1] [--jobs=4] [--checkers=checker] [--family=first|higher] [--bias=0.85] [--keep=<dir>] [--print=<n>]
 
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

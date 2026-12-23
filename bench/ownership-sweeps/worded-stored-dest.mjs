@@ -3,7 +3,7 @@
 // (ownership-kernel.md §4.4); where the `written returned` parameter is a record or an `Int`, or the result
 // is no list at its root, the words state no position and the result's elements are `twice`. Before the
 // report the marker read such a store as one position and the safe-build check did not: a record destination
-// panicked every the checker build of its platform (#2559), and an `Int` destination with a list result was read as
+// panicked every build of its platform that the checker judged (#2559), and an `Int` destination with a list result was read as
 // once, so `[ b, …rest ]` over `[v, v]` wrote `b` in place while `rest` held it. Families:
 //
 // - `row.<row>.<carrier>.<twin>`: a test platform (`_storeddest`, written next to the programs) has rows whose

@@ -1,7 +1,7 @@
 # harvest-v2-records
 
 The test programs of the 31 pull requests that built checker v2's record pass (`own2-*`), run under
-The checker with the four-leg oracle (`--mode=both`) at `47aeb7854a`. The pull requests are closed.
+the checker with the four-leg oracle (`--mode=both`) at `47aeb7854a`. The pull requests are closed.
 v2's expectation files (`.v2`, `.v2.ownership`, `.in-place-v2`, `ownership-v2-known.txt`) are not kept.
 
 ```sh
@@ -19,7 +19,7 @@ each call a fresh value for that reason.
 Pull request 2469 adds no program. Verdict: every program is SAME, REFUSED or LIMIT. There is no fault (no TRAP, DIFF, IPTRAP, IPDIFF,
 RIPTRAP, RIPDIFF or CRASH). Safe = writing in place at the refused site would be correct.
 
-| Program | Source PR | the checker verdict | Judgement |
+| Program | Source PR | Verdict of the checker | Judgement |
 |---|---|---|---|
 | RecordBesideLists | 2438 | REFUSED disjoint | correct: `pushA`, `both`, `pair` and `keepIn` get one list or record at two places; `apart` passes |
 | RecordBesideListsSupplied | 2441 | REFUSED disjoint, element | correct: `shared` and `twice`; `apart` passes |
