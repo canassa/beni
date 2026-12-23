@@ -1,30 +1,30 @@
 module RunsWithinKept
-  92:9 value <call Task.spawn>: rejected call: a function that writes the contents of a cell it captured runs in another fiber, and the frame then makes a call that can run where its fiber is masked or under a scheduler of its own, where code runs on after a throw
-  92:9 call call <value>◆: accepted call
-  92:9 call call <value>◆: accepted call
-  92:9 call call <value>◆: accepted call
-  92:25 call Ref.update r◆: accepted callback-param
-  92:43 List.push l: accepted callback-param
-  93:5 call call <value>◆: accepted call
-  93:5 call call <value>◆: accepted call
-  93:5 call call <value>◆: accepted call
-  93:5 call call <value>◆: accepted call
-  94:5 call call <value>◆: accepted call
-  94:5 call call <value>◆: accepted call
-  94:18 call call <value>◆: accepted call
-  94:18 call call <value>◆: accepted call
-  100:9 value <call Task.spawn>: rejected call: a function that writes the contents of a cell it captured runs in another fiber, and the frame then makes a call that can run where its fiber is masked or under a scheduler of its own, where code runs on after a throw
-  100:9 call call <value>◆: accepted call
-  100:9 call call <value>◆: accepted call
-  100:9 call call <value>◆: accepted call
-  100:25 call Ref.update r◆: accepted callback-param
-  100:43 List.push l: accepted callback-param
-  101:5 call call <value>◆: accepted call
-  101:5 call call <value>◆: accepted call
-  102:5 call call <value>◆: accepted call
-  102:5 call call <value>◆: accepted call
-  102:18 call call <value>◆: accepted call
-  102:18 call call <value>◆: accepted call
+  107:9 value <call Task.spawn>: rejected call: a function that writes the contents of a cell it captured runs in another fiber, and the frame then makes a call that can run where its fiber is masked or under a scheduler of its own, where code runs on after a throw
+  107:9 call call <value>◆: accepted call
+  107:9 call call <value>◆: accepted call
+  107:9 call call <value>◆: accepted call
+  107:25 call Ref.update r◆: accepted callback-param
+  107:43 List.push l: accepted callback-param
+  108:5 call call <value>◆: accepted call
+  108:5 call call <value>◆: accepted call
+  108:5 call call <value>◆: accepted call
+  108:5 call call <value>◆: accepted call
+  109:5 call call <value>◆: accepted call
+  109:5 call call <value>◆: accepted call
+  109:18 call call <value>◆: accepted call
+  109:18 call call <value>◆: accepted call
+  115:9 value <call Task.spawn>: rejected call: a function that writes the contents of a cell it captured runs in another fiber, and the frame then makes a call that can run where its fiber is masked or under a scheduler of its own, where code runs on after a throw
+  115:9 call call <value>◆: accepted call
+  115:9 call call <value>◆: accepted call
+  115:9 call call <value>◆: accepted call
+  115:25 call Ref.update r◆: accepted callback-param
+  115:43 List.push l: accepted callback-param
+  116:5 call call <value>◆: accepted call
+  116:5 call call <value>◆: accepted call
+  117:5 call call <value>◆: accepted call
+  117:5 call call <value>◆: accepted call
+  117:18 call call <value>◆: accepted call
+  117:18 call call <value>◆: accepted call
   summary callSpawn: π1 E ‖park pre0 pre1 π1 fn called lost; res
   summary callTwice: π1 E π1 fn lost kept-out; res
   summary callAnswer: π1  π1 fn called lost kept-out; res [ π1@0]
@@ -36,6 +36,9 @@ module RunsWithinKept
   summary closureVia: runs-on; res
   summary wrapS: π1 E ‖park pre0 pre2 π1 fn lost kept-out; res
   summary wrapSVia: runs-on; res
+  summary apply2: π1  π1 fn called (1 π2@0) π2 ; res [ answer1@0]
+  summary handVia: runs-on; res
+  summary foldVia: runs-on; res
   summary answerVia: runs-on; res
   summary plainVia: runs-on; res
   summary spawnVia:; res
