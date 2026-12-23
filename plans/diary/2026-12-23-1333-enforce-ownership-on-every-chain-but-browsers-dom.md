@@ -52,3 +52,23 @@
 - The record/list split of a refusal decides whether it stops a `node` build. It was read off the
   caller's atoms, which say nothing of their kind when the value is unknown. The callee's written
   location says it.
+
+**Later again (16:27)**
+
+- An adversarial review found two defects. First, `--sanitize-lists` and `--lists-in-place` on a
+  chain that copies records wrote records in place: they are now refused without
+  `--records-in-place`. Second, `writesNothing` was narrower than the walk's own reading of a
+  call. Both are fixed. Coverage that the retired shape goldens lost is #3123.
+- On a chain that copies records, a record update is no write, so a wide record module that only
+  updates its records keeps its limit as no error.
+- `Frame.eval` nests at most 1 024 calls deep (`Check.max_eval_depth`). The WebAssembly compiler
+  runs on V8's stack and overflowed on long arithmetic chains between 2 048 and 3 072 deep.
+- A safe build's check of a location's path walked the whole path at each entry. A record
+  nested 4 095 deep took 40 s to check, and the no-thread compiler's deep-tree test timed out.
+
+**What I learned, again**
+
+- A test that pinned "the limit is an error" stays a time bound when the limit is no error. Its
+  verdict follows the decision, and its time budget does not change.
+- Some `bench/corpus` programs export functions that write their parameters under `--library`.
+  The design refuses those, and the benchmark programs stay as they are.
