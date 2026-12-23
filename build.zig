@@ -35,7 +35,6 @@
 //!   zig build test-pending        tests/pending/ and the non-timing scenarios
 //!   zig build test-pending-perf   the timing scenarios, on a ReleaseFast beni
 //!                                 (plans/checker-rewrite.md §2)
-//!   zig build test-own2-mutations each rule of ownership v2 broken: which fixture fails
 //!   zig build test-perf           the FIXED timing scenarios, on a ReleaseFast
 //!                                 beni (promoted from test-pending-perf)
 //! And where the test time goes, not a gate either:
@@ -230,43 +229,10 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const llvm = b.option(bool, "llvm", "Build the ReleaseSafe compiler the black-box suites spawn with LLVM, the code users get, instead of Zig's self-hosted backend: about a minute's compile instead of seconds") orelse false;
     const test_filters = b.option([]const []const u8, "test-filter", "Compile only the tests whose name contains this text (repeatable); `gates` refuses it") orelse &.{};
-    const no_v2_parity = b.option(bool, "no-v2-parity", "Run the corpus without the v1/v2 parity net, for `test-own2-mutations`; `gates` refuses it") orelse false;
     const corpus_except = b.option([]const u8, "corpus-except", "Leave out the corpus fixtures whose path holds one of these comma-separated texts; unlike -Dcorpus the net still runs. `gates` refuses it") orelse "";
     const corpus_only = b.option([]const u8, "corpus", "Run only the corpus fixtures whose repo-relative path contains this text; `gates` refuses it") orelse "";
-    // The ownership checker's own cross-check of an indexed spine condition
-    // against the pairwise one runs in safety builds for values of eight
-    // entries or fewer; this runs it for every value, at a cost in time.
     stable_generated = b.option(bool, "stable-generated", "Copy the build id and the checked core to fixed paths under .zig-cache/stable/, so `--watch -fincremental` sees their new contents instead of keeping the first build's") orelse false;
     harness_prefix = b.option([]const u8, "harness-prefix", "The tests find the binaries this build installs here, not under zig-out: the same absolute path as --prefix");
-    const own_full_check = b.option(bool, "ownership-full-cross-check", "Cross-check every ownership spine condition against the pairwise one, not only those of values of eight entries or fewer (safety builds; slow)") orelse false;
-    const own_opts = b.addOptions();
-    own_opts.addOption(bool, "full_cross_check", own_full_check);
-    // §31.12's mutation controls for the record demand: a checker broken one
-    // way on purpose, which `test-record-mutations` runs against the record
-    // fixtures and which must fail at least one. Hidden from usage; never
-    // given to the gates.
-    const own_record_mutation = b.option([]const u8, "ownership-record-mutation", "Test-only: break the record demand one way (hoist-whole, no-held-operand, no-disjoint, call-as-hoist, wrong-placement); `gates` refuses it") orelse "none";
-    own_opts.addOption([]const u8, "record_mutation", own_record_mutation);
-    // The v2 checker with one rule broken on purpose (`src/own2/Mutate.zig`),
-    // which `test-own2-mutations` runs against the fixtures. Hidden; never given
-    // to the gates.
-    const own2_mutation = b.option([]const u8, "ownership-v2-mutation", "Test-only: break one rule of the v2 checker, a member of `src/own2/Mutate.zig`'s `Name`; `gates` refuses it") orelse "none";
-    own_opts.addOption([]const u8, "v2_mutation", own2_mutation);
-    // The v2 checker's order reversed on purpose, to show that a verdict does
-    // not depend on it (ownership-v2.md §2.9 rule 4 (a′), §2.11 item 3 (d)):
-    // `otherPaths-spine-first`, `cert-params-reversed`, comma-separated.
-    // Hidden; never given to the gates.
-    const own2_switch = b.option([]const u8, "ownership-v2-switch", "Test-only: reverse an order of the v2 checker (otherPaths-spine-first, cert-params-reversed; comma-separated); `gates` refuses it") orelse "none";
-    own_opts.addOption([]const u8, "v2_switch", own2_switch);
-    // The v2 checker's data-oriented measurement (`src/own2/Counters.zig`): what its
-    // dictionaries, columns and pools are asked, and a census of its sets, maps and
-    // nodes, appended to a module's dump. Off, it is compiled away. Hidden; never given
-    // to the gates.
-    const own2_counters = b.option(bool, "ownership-v2-counters", "Count the v2 checker's container operations and census its data, in its dump (off: compiled away); `gates` refuses it") orelse false;
-    own_opts.addOption(bool, "counters", own2_counters);
-    const own2_trace = b.option([]const u8, "ownership-v2-trace", "With -Downership-v2-counters: a directory the dump writes every table dictionary's operation trace to, for bench/own2-dict") orelse "";
-    own_opts.addOption([]const u8, "trace_dir", own2_trace);
-    ownership_options = own_opts.createModule();
     // #608: a release build lowers a module once when the walk from the
     // narrower runtime roots leaves every answer its lowering read as it
     // was (`Emit.reusableLowerings`); this lowers each such module again
@@ -322,7 +288,6 @@ pub fn build(b: *std.Build) void {
     // time, which is correct and costs ~2 ms of a 15 ms warm budget.
     const default_id = compilerBuildId(b, target, optimize, null, shipped_core, platform_sources);
     beni_mod.addImport("build_options", default_id.options);
-    beni_mod.addImport("ownership_options", ownership_options.?);
     beni_mod.addImport("emit_options", emit_options.?);
     // The hermetic suite's library carries no checked core: its tests build
     // their own projects, and the pack is the installed compilers' (below).
@@ -346,7 +311,6 @@ pub fn build(b: *std.Build) void {
     exe_beni.addImport("markup_lowerings", markup.registry);
     exe_beni.addImport("markup_entity_table", entityTable(b));
     exe_beni.addImport("build_options", default_id.stable.module);
-    exe_beni.addImport("ownership_options", ownership_options.?);
     exe_beni.addImport("emit_options", emit_options.?);
     const default_pack = corePack(b, shipped_core, platform_sources, default_id);
     exe_beni.addImport("core_pack", default_pack.module);
@@ -686,7 +650,6 @@ pub fn build(b: *std.Build) void {
         .filters = test_filters,
         .corpus_only = corpus_only,
         .corpus_except = corpus_except,
-        .no_v2_parity = no_v2_parity,
         .safe_dir = safe_dir,
         .safe_install = &safe_install.step,
         .perf_install = &perf_install.step,
@@ -862,34 +825,6 @@ pub fn build(b: *std.Build) void {
     const pending_test = bb.artifact("tests/blackbox/pending_test.zig");
     pending_step.dependOn(&bb.run(pending_test, .{ .root = "tests/pending", .mode = "pending", .scenarios = "fast" }).step);
 
-    // §31.12's mutation controls: each breaks the record demand one way and
-    // must fail at least one `ownership/Record*` fixture. Not a gate: each
-    // builds the compiler again with its mutation, so it runs child builds.
-    // Each rule of the v2 checker broken on purpose (`src/own2/Mutate.zig`,
-    // `docs/design/ownership-v2.md` §7 item 7): a child build of the compiler per
-    // mutation, and which fixtures fail. It writes its table; it reports, and
-    // fails only when a mutant cannot be built or the control is not green.
-    const own2_mutations_step = b.step("test-own2-mutations", "Build beni with each rule of the v2 checker broken and say which fixtures catch it (`-- --help`); not a gate");
-    const own2_mutations = b.addSystemCommand(&.{ "node", "tests/own2-mutations.mjs", b.graph.zig_exe });
-    own2_mutations.has_side_effects = true;
-    own2_mutations.stdio = .inherit;
-    own2_mutations.addPassthruArgs();
-    own2_mutations_step.dependOn(&own2_mutations.step);
-    const mutations_step = b.step("test-record-mutations", "Build beni with each record-demand mutation (ownership-checker.md §31.12) and check that the record fixtures catch it; not a gate");
-    const mutations = b.addSystemCommand(&.{ "node", "tests/record-mutations.mjs", b.graph.zig_exe });
-    mutations.has_side_effects = true;
-    mutations_step.dependOn(&mutations.step);
-
-    // §31.4 item 6: no list verdict reads a record condition. Every program
-    // of the corpus checked twice, the second time with every record
-    // condition failing, and its list lines compared byte for byte. Not a
-    // gate: two ownership runs over a thousand programs.
-    const lost_step = b.step("test-records-lost", "Check every corpus program with every record condition failing, and compare its list lines with the ordinary run's (ownership-checker.md §31.4 item 6); not a gate");
-    const lost = b.addSystemCommand(&.{ "node", "tests/records-lost.mjs" });
-    lost.addArtifactArg(safe.exe);
-    lost.has_side_effects = true;
-    lost_step.dependOn(&lost.step);
-
     // Every `run/` program and every `browser/inline/` page built again with
     // its records written in place (`--records-in-place`) — under the hidden
     // stale-read sanitiser, as shipped and as a release ships them —
@@ -910,13 +845,6 @@ pub fn build(b: *std.Build) void {
     const lists_step = b.step("test-lists-in-place", "Build every run/ program and browser/inline/ page under the list stale-read sanitiser, and compare its output with its golden (ownership-v2.md §7.3); not a gate");
     lists_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/corpus", .part = "run_dev", .in_place = "lists" }).step);
     lists_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/corpus", .part = "browser", .in_place = "lists" }).step);
-    // The same under `--ownership=v2`: its channel (`src/own2/Hoists.zig`,
-    // ownership-v2.md §3.7) names the writes the sanitiser wraps, so a v2
-    // accept the program contradicts traps. Not a gate; the gates run the
-    // `.sanitize-lists-v2` fixtures.
-    const lists_v2_step = b.step("test-lists-in-place-v2", "Build every run/ program and browser/inline/ page under --ownership=v2 and the list stale-read sanitiser, and compare its output with its golden (ownership-v2.md §7.3); not a gate");
-    lists_v2_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/corpus", .part = "run_dev", .in_place = "lists-v2" }).step);
-    lists_v2_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/corpus", .part = "browser", .in_place = "lists-v2" }).step);
 
     const perf_step = b.step("test-pending-perf", "Time the pending performance scenarios on a ReleaseFast compiler");
     perf_step.dependOn(&bb.run(pending_test, .{ .root = "tests/pending", .mode = "pending", .scenarios = "perf", .exe = .fast }).step);
@@ -1461,12 +1389,6 @@ fn gatesRefusal(b: *std.Build, filtered: bool) ?[]const u8 {
     if (filtered) return "`gates` runs every test: drop -Dtest-filter and -Dcorpus, or give them to a test step";
     if (b.user_input_options.contains("harness-prefix")) return "`gates` tests the binary it builds: drop -Dharness-prefix";
     if (b.user_input_options.contains("corpus-except")) return "`gates` runs every test: drop -Dcorpus-except";
-    if (b.user_input_options.contains("no-v2-parity")) return "`gates` requires the v1/v2 parity net: drop -Dno-v2-parity";
-    if (b.user_input_options.contains("ownership-record-mutation")) return "`gates` requires the intended checker: drop -Downership-record-mutation, which breaks it on purpose; use test-record-mutations";
-    if (b.user_input_options.contains("ownership-v2-mutation")) return "`gates` requires the intended checker: drop -Downership-v2-mutation, which breaks it on purpose; use test-own2-mutations";
-    if (b.user_input_options.contains("ownership-v2-switch")) return "`gates` requires the intended checker: drop -Downership-v2-switch, which reverses one of its orders on purpose";
-    if (b.user_input_options.contains("ownership-v2-counters")) return "`gates` requires the intended checker: drop -Downership-v2-counters, which adds counters to its dump";
-    if (b.user_input_options.contains("ownership-v2-trace")) return "`gates` requires the intended checker: drop -Downership-v2-trace";
     return null;
 }
 
@@ -1545,7 +1467,6 @@ fn compiler(
     beni.addImport("markup_entity_table", entityTable(b));
     const id = compilerBuildId(b, target, mode, backend, core, sources);
     beni.addImport("build_options", id.stable.module);
-    beni.addImport("ownership_options", ownership_options.?);
     beni.addImport("emit_options", emit_options.?);
     const pack = corePack(b, core, sources, id);
     beni.addImport("core_pack", pack.module);
@@ -1705,7 +1626,6 @@ fn corePackMaker(b: *std.Build) *std.Build.Step.Compile {
     // of the compiler it makes the pack for.
     const maker_id = compilerBuildId(b, host, mode, .self_hosted, shipped_core, &.{});
     beni.addImport("build_options", maker_id.stable.module);
-    beni.addImport("ownership_options", ownership_options.?);
     beni.addImport("emit_options", emit_options.?);
     beni.addImport("core_pack", emptyCorePack(b));
     const exe = b.addExecutable(.{
@@ -2169,10 +2089,6 @@ var entity_table_module: ?*std.Build.Module = null;
 /// binary it installed gives this too.
 var harness_prefix: ?[]const u8 = null;
 
-/// `-Downership-full-cross-check`, as the module `ownership_options` every
-/// build of the compiler imports (`src/own/Ownership.zig`).
-var ownership_options: ?*std.Build.Module = null;
-
 /// `-Demit-lower-reuse-cross-check`, as the module `emit_options` every
 /// build of the compiler imports (`src/js/Emit.zig`).
 var emit_options: ?*std.Build.Module = null;
@@ -2572,8 +2488,6 @@ const Blackbox = struct {
     corpus_only: []const u8,
     /// `-Dcorpus-except`, pinned as `BENI_CORPUS_EXCEPT` on every run.
     corpus_except: []const u8,
-    /// `-Dno-v2-parity`, pinned as `BENI_NO_V2_PARITY` on every run.
-    no_v2_parity: bool,
     /// Where the ReleaseSafe compiler is installed under the prefix:
     /// `safe_bin_dir`, or `safe_llvm_bin_dir` under `-Dllvm`.
     safe_dir: []const u8,
@@ -2676,7 +2590,6 @@ const Blackbox = struct {
         r.setEnvironmentVariable("BENI_CORPUS_PART", env.part);
         r.setEnvironmentVariable("BENI_CORPUS_ONLY", bb.corpus_only);
         r.setEnvironmentVariable("BENI_CORPUS_EXCEPT", bb.corpus_except);
-        r.setEnvironmentVariable("BENI_NO_V2_PARITY", if (bb.no_v2_parity) "1" else "");
         r.setEnvironmentVariable("BENI_PORT_PLAN", "");
         r.setEnvironmentVariable("BENI_PENDING_SCENARIOS", env.scenarios);
         r.setEnvironmentVariable("BENI_PERF_SHARD", env.perf_shard);

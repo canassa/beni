@@ -1,0 +1,7 @@
+# A worded row reads what its callback holds (ownership-v2.md §2.11.5): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit of a capture the row still runs. (The checker v2's marker until 2026-12-22.)
+28:9 list_still_used List.push
+38:9 list_still_used List.push
+39:9 list_still_used call
+49:9 list_still_used List.push
+67:9 list_still_used List.push
+75:9 list_still_used List.push

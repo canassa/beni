@@ -1,14 +1,16 @@
 module LevelPlacesCall
   19:15 List.push xs: accepted param
   19:31 List.push a: accepted param
-  29:13 call LevelPlacesCall.two l#Node.0⟨Tree⟩#Node.1: accepted param (LevelPlacesCall.two writes π1#Node.0⟨Tree⟩#Node.1)
-  29:13 call LevelPlacesCall.two l#Node.1: accepted param (LevelPlacesCall.two writes π1#Node.1)
-  38:5 call LevelPlacesCall.viaLeft <Node …>#Node.0⟨Tree⟩#Node.1: rejected exclusive: the callee needs the list's elements not to share, and they may (LevelPlacesCall.viaLeft writes π1#Node.0⟨Tree⟩#Node.1)
-  44:5 call LevelPlacesCall.two <Node …>#Node.0⟨Tree⟩#Node.1: rejected disjoint: another operand of the same operation reaches it (LevelPlacesCall.two writes π1#Node.0⟨Tree⟩#Node.1)
-  44:5 call LevelPlacesCall.two <Node …>#Node.1: rejected disjoint: another operand of the same operation reaches it (LevelPlacesCall.two writes π1#Node.1)
-  summary two: π1 R, π1#Node.0⟨Tree⟩#Node.1 RAW[storage], π1#Node.0⟨Tree⟩#Node.1[*] A, π1#Node.1 RAW[storage], π1#Node.1[*] A; res .0 fresh6 ~condition(fresh2) π1#Node.1, .0[*] ~condition(fresh3) ~π1#Node.1[*], .1 fresh7 ~condition(fresh4) π1#Node.0⟨Tree⟩#Node.1, .1[*] ~condition(fresh5) ~π1#Node.0⟨Tree⟩#Node.1[*], condition(fresh1){sep π1#Node.0⟨Tree⟩#Node.1 π1#Node.1, sep π1#Node.0⟨Tree⟩#Node.1 π1#Node.1[*], sep π1#Node.1 π1#Node.0⟨Tree⟩#Node.1[*], sep π1#Node.1[*] π1#Node.0⟨Tree⟩#Node.1[*]}r{sep π1#Node.1[*] π1#Node.0⟨Tree⟩#Node.1[*]}
-  summary viaLeft: π1 R, π1#Node.0 R, π1#Node.0⟨Tree⟩#Node.1 RAW[storage], π1#Node.0⟨Tree⟩#Node.1[*] RA; res .0 fresh6 ~condition(fresh2) ~fresh2 ~π1#Node.0⟨Tree⟩#Node.1, .0[*] ~condition(fresh3) ~π1#Node.0⟨Tree⟩#Node.1[*], .1 fresh7 ~condition(fresh4) ~fresh4 ~π1#Node.0⟨Tree⟩#Node.1, .1[*] ~condition(fresh5) ~π1#Node.0⟨Tree⟩#Node.1[*], condition(fresh1){lost}; xreq excl π1#Node.0
+  29:13 call LevelPlacesCall.two l#Node.1: accepted param
+  29:13 call LevelPlacesCall.two l#Node.1: accepted param
+  38:5 call LevelPlacesCall.viaLeft <constructor …>#Node.1: rejected element: one cell can be at two positions of it
+  44:5 call LevelPlacesCall.two <constructor …>#Node.1: rejected disjoint: another operand of the same operation reaches it
+  44:5 call LevelPlacesCall.two <constructor …>#Node.1: rejected disjoint: another operand of the same operation reaches it
+  summary two: π1#Node.1 W π1#Node.1 W; res [.0 fresh0 π1@1] [.1 fresh1 π1@0]
+  summary viaLeft: π1#Node.1 W; res [.0 fresh2 fresh4 π1@0] [.1 fresh3 fresh5 π1@0]
+  summary demo:; res [.0 fresh6 fresh7 fresh8] [.1 fresh6 fresh9 fresh10]
+  summary demoDirect:; res [.0 fresh11 fresh12] [.1 fresh11 fresh13]
   demands 7: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 total 7: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 cause disjoint 2
-cause exclusive 1
+cause element 1

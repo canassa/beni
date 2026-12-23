@@ -1,12 +1,21 @@
 module CmpFresh
   13:26 List.push l: accepted param
-  25:27 value CmpFresh.eq: pending: it is passed as evidence, whose calls the checker does not see
-  summary eq: π1 R, π1#Inner.0 RW[storage]
-  summary viaTuple: π1 R, π2 R
-  summary callerTuple: π1 RA; res .1 π1
-  summary viaList: π1 R
-  summary callerList: π1 RA; res .1 π1
-  summary viaRecord: π1 R
-  summary callerRecord: π1 RA; res .1 π1
-  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
-total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
+  17:35 call <derived method> <tuple>: accepted param
+  17:35 call <derived method> <tuple>: accepted fresh
+  21:20 call CmpFresh.viaTuple xs: rejected later-use: it is read again at 21:18 (<tuple>)
+  21:20 call CmpFresh.viaTuple <literal>: accepted fresh
+  25:27 value <call List.eq>: rejected call: a function that writes its parameter is handed as evidence
+  33:48 call <derived method> <record>: accepted param
+  33:48 call <derived method> <record>: accepted fresh
+  37:21 call CmpFresh.viaRecord xs: rejected later-use: it is read again at 37:19 (<tuple>)
+  summary eq: π1#Inner.0 W; res
+  summary viaTuple: π1 W π2 W; res
+  summary callerTuple: π1 W; res [.1 π1@0]
+  summary viaList: π1 ; res
+  summary callerList: π1 ; res [.1 π1@0]
+  summary viaRecord: π1 W; res
+  summary callerRecord: π1 W; res [.1 π1@0]
+  demands 9: accepted 6 (fresh 3, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 9: accepted 6 (fresh 3, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause later-use 2
+cause call 1

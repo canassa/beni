@@ -1,11 +1,12 @@
 // run.mjs: build each generated program two times, run both, and compare.
 //
-//   node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v3 [--mode=sanitize|inplace|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
+//   node bench/ownership-sweeps/run.mjs --beni=<beni> [--checker=v3] [--mode=sanitize|inplace|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
 //
 // `--shard=K/N` judges only the programs at positions K, K+N, K+2N, … of the LIST (counted from 0), so N
 // runs with K = 0 to N-1 judge each program once (`.github/workflows/sweep.yml`).
 // <outdir> is a directory that a generator of this folder wrote (it has a LIST). The oracle is a plain
-// build: no list is edited in place. The second build has `--ownership=<checker> --ownership-everywhere
+// build: no list is edited in place, and on a platform whose chain edits in place (`"lists": "in-place"`) it is
+// built on that platform's copying twin (`copyingTwin`). The second build has `--ownership-everywhere
 // --sanitize-lists` (`--mode=sanitize`, the default): each accepted write copies and poisons, and an
 // identity compare an in-place write would change traps. `--mode=inplace` builds with `--lists-in-place`
 // instead: each accepted write edits its base's own array, so the output is the in-place truth.
@@ -14,10 +15,10 @@
 // and in place, so the release optimiser is inside the oracle (research report 141): a release in-place fault is
 // RIPTRAP or RIPDIFF when every other leg passes (else the line ends with `rip=<verdict>`: PLAINRUNFAIL, a plain
 // release run that fails, is a defect of the release build).
-// The fifth leg, the build users get: with `--checker=v3` and `--mode=both`, a program on a platform of its
-// own (`PLATFORM`) whose chain names the checker v3 (`"ownership": "v3"`, its first `"ownership"` down the chain,
-// `boundary.md` §5.2: `browser-inline`'s pages) is built four more times with no ownership flag, as `beni build`
-// builds it for a user (records written in place where v3 accepted, `src/js/Emit.zig`'s `records_v3_plain`):
+// The fifth leg, the build users get: with `--mode=both`, a program on a platform of its own (`PLATFORM`)
+// whose shipped chain edits in place (`"lists": "in-place"`, its first `"lists"` down the chain, `boundary.md`
+// §5.2: `browser-inline`'s pages) is built four more times with no ownership flag, as `beni build` builds it for
+// a user (records written in place where the checker accepted, `src/js/Emit.zig`'s `records_v3_plain`):
 // in development cold and warm (two builds on one `--cache-dir`), and under `--release` with the cache and
 // with `--no-cache`. The platform of this leg is the REAL `platforms/<name>`. A copy of a platform outside
 // `platforms/` (the blind rounds' `browser-inline` copy, whose `"lists"` key is removed so that the other legs'
@@ -33,7 +34,7 @@
 // CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL (both runs fail, and
 // what they printed agrees once the stack frames and the output directories are set aside; it differs:
 // DIFF, #2605), TIMEOUT (a build or a run reached its time limit). The results
-// go to <outdir>.<checker>.txt, one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
+// go to <outdir>.<checker>.txt (`--checker`, `v3` by default, names the file only), one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
 // results of two compilers apart). A rerun skips the programs that have a line.
 // Last, a tally by verdict and by the program's last name part (`live`, `kept`, `dead`, …): a dead
 // twin reads nothing after the write, so a refusal of it is a precision loss, and a TRAP or DIFF of any
@@ -48,10 +49,11 @@ const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith(
   return [k, v ?? 'true'];
 }));
 const dir = process.argv.slice(2).find((a) => !a.startsWith('--'));
-if (!dir || !opt.beni || !opt.checker) {
-  console.error('usage: node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v2|v3 [--jobs=N] [--tmp=<dir>] <outdir>');
+if (!dir || !opt.beni) {
+  console.error('usage: node bench/ownership-sweeps/run.mjs --beni=<beni> [--checker=v3] [--jobs=N] [--tmp=<dir>] <outdir>');
   process.exit(2);
 }
+opt.checker ??= 'v3';
 const beni = path.resolve(opt.beni);
 const jobs = Number(opt.jobs ?? Math.max(1, os.cpus().length >> 1));
 const tmpRoot = path.resolve(opt.tmp ?? os.tmpdir());
@@ -69,17 +71,17 @@ if (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2])) {
 }
 const [shardK, shardN] = [Number(shard[1]), Number(shard[2])];
 
-// Whether the chain of the platform at `dir` names the checker v3: its first `"ownership"`, the platform's own
-// manifest first and then each platform it layers on, in order (`platform.zig`'s `Chain.ownershipV3`). A layer
+// Whether the chain of the platform at `dir` edits lists in place: its first `"lists"`, the platform's own
+// manifest first and then each platform it layers on, in order (`platform.zig`'s `Chain.inPlace`). A layer
 // is a directory of `platforms/` or a sibling of `dir`.
-function chainNamesV3(dir) {
+function chainInPlace(dir) {
   const first = (d, seen) => {
     if (seen.has(d)) return undefined;
     seen.add(d);
     const file = path.join(d, 'beni.json');
     if (!fs.existsSync(file)) return undefined;
     const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (manifest.ownership !== undefined) return manifest.ownership;
+    if (manifest.lists !== undefined) return manifest.lists;
     for (const p of manifest.platforms ?? []) {
       const layer = [path.join(root, 'platforms', p), path.join(path.dirname(d), p)].find((x) => fs.existsSync(path.join(x, 'beni.json')));
       const o = layer ? first(layer, seen) : undefined;
@@ -87,7 +89,21 @@ function chainNamesV3(dir) {
     }
     return undefined;
   };
-  return first(dir, new Set()) === 'v3';
+  return first(dir, new Set()) === 'in-place';
+}
+
+// The copying twin of the platform at `dir` in `tmp` (`tests/blackbox/corpus_test.zig`'s `writeCopyingTwin`):
+// a copy whose manifest has no `"lists"` key, so that its chain does not enforce and its build copies every list
+// and record it writes, which is the oracle. A chain whose `"lists"` is a layer's has no twin: an error.
+function copyingTwin(dir, tmp) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'beni.json'), 'utf8'));
+  if (manifest.lists === undefined) throw new Error(`${dir}: the chain edits in place through a layer, so it has no copying twin`);
+  delete manifest.lists;
+  const twin = path.join(tmp, 'copying', path.basename(dir));
+  fs.cpSync(dir, twin, { recursive: true });
+  fs.writeFileSync(path.join(twin, 'beni.json'), JSON.stringify(manifest, null, 2));
+  if (chainInPlace(twin)) throw new Error(`${dir}: its copying twin still edits in place`);
+  return twin;
 }
 
 // The platform the fifth leg builds on. A platform directory outside `platforms/` that is a copy of one (its
@@ -138,14 +154,13 @@ async function judge(prog) {
     const exec = async (dir) => prerender ? pages(dir) : page
       ? run('node', [path.join(root, 'tests/browser/driver.mjs'), `--dom=${path.join(root, 'tests/browser/happy-dom.mjs')}`, `--parser=${path.join(root, 'tests/browser/parse5.mjs')}`, path.join(tmp, dir, '_main.mjs'), path.join(prog, 'steps')], prog, 20_000)
       : run('node', [path.join(tmp, dir, '_main.mjs')], prog, 20_000);
-    const build = (extra, out, ms) =>
-      run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${platform}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);
-    // On a platform of its own (`PLATFORM`), the plain build names the checker v3: a chain that names it
-    // (`"ownership": "v3"`, `boundary.md` §5.2) writes in place what v3 accepted, and `--ownership=v3` on
-    // the command line keeps the copying build, which is the oracle.
-    const plainFlags = opt.checker === 'v3' && fs.existsSync(pf) ? ['--ownership=v3'] : [];
+    const build = (extra, out, ms, on = platform) =>
+      run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);
+    // On a platform of its own (`PLATFORM`) whose chain edits in place, a build with no flag writes in place
+    // what the checker accepted: the plain build, the oracle, is built on its copying twin.
+    const plainOn = fs.existsSync(pf) && chainInPlace(platform) ? copyingTwin(platform, tmp) : platform;
     const oracle = mode === 'inplace' ? '--lists-in-place' : '--sanitize-lists';
-    const flags = [`--ownership=${opt.checker}`, '--ownership-everywhere', oracle];
+    const flags = ['--ownership-everywhere', oracle];
     const refusal = (checked) => {
       if (checked.code !== 1 || checked.out.includes('panic:')) return `CRASH ${checked.code}`;
       // A limit of either checker: v2's `ownership_summary_size` and every `ownership_limit` line.
@@ -156,12 +171,12 @@ async function judge(prog) {
     };
     // A build or a run that its time limit stopped is TIMEOUT, never CRASH or TRAP: a slow machine (a hosted
     // runner, `.github/workflows/sweep.yml`) must not give a false fault.
-    const plain = await build(plainFlags, 'p', 60_000);
+    const plain = await build([], 'p', 60_000, plainOn);
     if (plain.timedOut) return 'TIMEOUT plain-build';
     if (plain.code !== 0) {
       if (plain.code !== 1 || plain.out.includes('panic:')) return `CRASH plain ${plain.code}`;
-      // The plain build of a platform v3 judges enforces it: a program v3 refuses is REFUSED.
-      if (plainFlags.length > 0 && /refused: [a-z_-]+/.test(plain.out)) {
+      // A plain build that enforces: a program the checker refuses is REFUSED.
+      if (/refused: [a-z_-]+/.test(plain.out)) {
         const checked = await build(flags, 's', 120_000);
         if (checked.code !== 0) return refusal(checked);
       }
@@ -209,7 +224,7 @@ async function judge(prog) {
     };
     const first = await verdict('s');
     if (mode !== 'both') return first;
-    const inPlace = await build([`--ownership=${opt.checker}`, '--ownership-everywhere', '--lists-in-place'], 'i', 120_000);
+    const inPlace = await build(['--ownership-everywhere', '--lists-in-place'], 'i', 120_000);
     if (inPlace.code !== 0) return `CRASH in-place ${inPlace.code}`;
     const second = await verdict('i');
     // BOTHFAIL is a pass of a leg: both runs stopped the same way, with the same output.
@@ -220,25 +235,26 @@ async function judge(prog) {
     // The release leg: the plain release build is its oracle, the in-place release build is judged against it.
     // `--allow-debug`: a program whose instrument is `Debug.log` is built as the corpus's release pass builds it.
     const rel = ['--release', '--allow-debug'];
-    const plainRel = await build([...rel, ...plainFlags], 'pr', 60_000);
+    const plainRel = await build(rel, 'pr', 60_000, plainOn);
     if (plainRel.code !== 0) return `${pass} ip=${second} rip=${plainRel.code === 1 && !plainRel.out.includes('panic:') ? 'PLAINFAIL' : `CRASH-${plainRel.code}`}`;
     const plainRelRun = await exec('pr');
     if (plainRelRun.timedOut) return `${pass} ip=${second} rip=TIMEOUT-plain`;
     // A plain release run that fails where the development run passed is a defect of the release build,
     // not of the checker: no oracle. Where the development run failed too (a defect), it is the oracle.
     if (plainRelRun.code !== 0 && plainRun.code === 0) return 'SAME ip=SAME rip=PLAINRUNFAIL';
-    const inPlaceRel = await build([...rel, `--ownership=${opt.checker}`, '--ownership-everywhere', '--lists-in-place'], 'ir', 120_000);
+    const inPlaceRel = await build([...rel, '--ownership-everywhere', '--lists-in-place'], 'ir', 120_000);
     if (inPlaceRel.code !== 0) return `CRASH release-in-place ${inPlaceRel.code}`;
     const third = await verdict('ir', plainRelRun);
     if (third === 'TIMEOUT') return `${pass} ip=${second} rip=TIMEOUT`;
     if (!ok(third)) return `RIP${third}`;
     const all = pass === 'SAME' && third === 'SAME' ? 'SAME' : 'BOTHFAIL';
-    // The fifth leg: the build users get, where the chain names v3 (the header). A page judged on a copy of
+    // The fifth leg: the build users get, where the shipped chain edits in place (the header). A page judged on a copy of
     // `browser-inline` (the blind rounds' copy has no `"lists"` key, so a build with no flags copies) is built on
     // the real platform, `shippedPlatform`: its build is the one a user runs. Cold and warm are two builds on one
     // cache directory, and `--release` is built with the cache and without it.
-    if (!plainFlags.length || !chainNamesV3(platform)) return all;
+    if (!fs.existsSync(pf)) return all;
     const shipPlatform = shippedPlatform(platform);
+    if (!chainInPlace(shipPlatform)) return all;
     const cache = path.join(tmp, 'cache');
     const ship = (extra, out, ms) =>
       run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);

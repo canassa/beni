@@ -1,6 +1,6 @@
-//! own3, layer 5: the prototype in a session (research report 111 §2), behind
-//! the hidden `--ownership=v3`: the Driver's hook, the lowering channel for
-//! `--sanitize-lists`, and `dump --stage=ownership --ownership=v3`.
+//! own3, layer 5: the checker in a session (research report 111 §2): the
+//! Driver's hook, the lowering channel for `--sanitize-lists`, and
+//! `dump --stage=ownership`.
 //!
 //! A module's contracts go to its importers through `State.shared`, one slot
 //! for each module, written by the worker that checked it, or that read it
@@ -21,23 +21,71 @@ const Dispatch = @import("../check/Dispatch.zig");
 const SchemaGraph = @import("../js/SchemaGraph.zig");
 const Driver = @import("../check/Driver.zig");
 const CheckDiagnostics = @import("../check/Diagnostics.zig");
-const Enforce2 = @import("../own2/Enforce.zig");
-const Groups = @import("../own2/Groups.zig");
-const Facts = @import("../own2/Facts.zig");
-const Message = @import("../own2/Message.zig");
-const Report = @import("../own2/Report.zig");
-const Hoists = @import("../own2/Hoists.zig");
+const Source = @import("Source.zig");
+const Facts = @import("Facts.zig");
+const Message = @import("Message.zig");
+const Report = @import("Report.zig");
+const Hoists = @import("Hoists.zig");
 const Reads = @import("Reads.zig");
 const InternPool = @import("../InternPool.zig");
 const MarkupTree = @import("../js/MarkupTree.zig");
 const Check = @import("Check.zig");
 const Contract = @import("Contract.zig");
 const Block = @import("Block.zig");
-const Prepass = @import("../own2/Prepass.zig");
+const Prepass = @import("Prepass.zig");
 const SourceStore = @import("../SourceStore.zig");
 
-pub const Inputs = Enforce2.Inputs;
-pub const inputs = Enforce2.inputs;
+/// What a walk borrows of the session, per module and per symbol.
+pub const Inputs = struct {
+    birs: []*const Bir,
+    names: [][]const u8,
+    /// Per module, whether it is in the core package (`Session.fileIsCore`):
+    /// its comparisons compose their evidence.
+    core: []bool = &.{},
+    /// Per global symbol its rank in text order, and per rank its symbol.
+    ranks: []u32,
+    rank_names: []InternPool.Symbol,
+
+    pub fn deinit(i: *Inputs, gpa: Allocator) void {
+        gpa.free(i.birs);
+        gpa.free(i.names);
+        gpa.free(i.core);
+        gpa.free(i.ranks);
+        gpa.free(i.rank_names);
+    }
+};
+
+pub fn inputs(gpa: Allocator, session: *const Session) Allocator.Error!Inputs {
+    const n = session.graph.count();
+    var out: Inputs = .{
+        .birs = try gpa.alloc(*const Bir, n),
+        .names = try gpa.alloc([]const u8, n),
+        .core = try gpa.alloc(bool, n),
+        .ranks = &.{},
+        .rank_names = &.{},
+    };
+    for (0..n) |i| {
+        const f = session.graph.moduleFile(@fromBackingInt(@intCast(i)));
+        out.birs[i] = session.artifacts.bir(f);
+        out.names[i] = session.store.moduleName(f);
+        out.core[i] = session.fileIsCore(f);
+    }
+    // Every symbol by its text, once (§3.8: steps order by text, never by
+    // a session id).
+    const interner = &session.interner;
+    const count = interner.count();
+    out.rank_names = try gpa.alloc(InternPool.Symbol, count);
+    for (out.rank_names, 0..) |*s, i| s.* = @fromBackingInt(@intCast(i));
+    std.mem.sort(InternPool.Symbol, out.rank_names, interner, struct {
+        fn lessThan(in: *const InternPool.Global, a: InternPool.Symbol, b: InternPool.Symbol) bool {
+            if (in.textRank(a)) |ra| if (in.textRank(b)) |rb| return ra < rb;
+            return std.mem.lessThan(u8, in.slice(a), in.slice(b));
+        }
+    }.lessThan);
+    out.ranks = try gpa.alloc(u32, count);
+    for (out.rank_names, 0..) |s, r| out.ranks[@backingInt(s)] = @intCast(r);
+    return out;
+}
 
 /// What one run keeps: each module's contracts, its report when a dump asked
 /// for it, and its block when the run has a cache to store it in.
@@ -403,7 +451,7 @@ fn madesFit(birs: []const *const Bir, mi: u32, xs: []const Contract.Made, depth:
 
 /// Whether what a block gave for module `mi` names only what the module's
 /// BIR has: the lowering indexes the BIR with each number of a row
-/// (`Lower.hoistReads`, as `own/Hoists.Table.verifyAgainstBir` checks v1's
+/// (`Lower.hoistReads`, as the checker v1's hoist table was checked against
 /// rows), and a walk with each instruction and declaration of a function
 /// that a contract answers.
 fn fitsBir(birs: []const *const Bir, mi: u32, l: *const Block.Loaded) bool {
@@ -562,7 +610,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     const km = &d.kept[mi_u];
     const bir = ctx.ins.birs[mi_u];
     if (km.inst_type.len != bir.insts.len or km.local_type.len != bir.locals.len) return;
-    const mi: Groups.Input = .{
+    const mi: Source.Input = .{
         .gpa = gpa,
         .module = mi_u,
         .bir = bir,
@@ -734,10 +782,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // program's keys; kernel §6 rules 10 and 11).
     const app = session.graph.modulePackage(m) == .app;
     const dest = &d.per_module[mi_u];
-    // A chain that names v3 (`"ownership": "v3"`, `boundary.md` §5.2) is
-    // judged by it with no flag: its text names neither the prototype nor
-    // the flag.
-    const checker: []const u8 = if (session.ownership_v3_platform) "The ownership checker" else "The step 0 prototype of the ownership checker (`--ownership=v3`)";
+    const checker: []const u8 = "The ownership checker";
     for (lines, r.lines) |l, rl| {
         if (!l.refused) continue;
         // A line refused because its walk gave up is no write of a list or
@@ -774,7 +819,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // (kernel §6 rule 10, *A worded body is checked against its walk*): a
     // fact of the words, so every package's build stops on it.
     for (r.false_words) |x| {
-        const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker{s} finds in its body: a word may say more than the body does, never less. Correct the words.", .{ x.text, if (session.ownership_v3_platform) "" else " (`--ownership=v3`)" });
+        const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker finds in its body: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
     if (!app) return;
@@ -917,7 +962,7 @@ const markup_lowerings = @import("markup_lowerings").all;
 
 pub const DumpOptions = struct { totals_only: bool = false };
 
-/// `dump --stage=ownership --ownership=v3` over `targets`: the reports that the session's check kept.
+/// `dump --stage=ownership` over `targets`: the reports that the session's check kept.
 pub fn dump(gpa: Allocator, session: *Session, targets: []const u32, w: *std.Io.Writer, options: DumpOptions) (Allocator.Error || std.Io.Writer.Error)!void {
     var ins = try inputs(gpa, session);
     defer ins.deinit(gpa);
@@ -931,7 +976,7 @@ pub fn dump(gpa: Allocator, session: *Session, targets: []const u32, w: *std.Io.
     try writeReport(w, reports.items, ins.names, options.totals_only);
 }
 
-/// The counts of one module's lines, or of all: `own2/Report.zig`'s, with
+/// The counts of one module's lines, or of all, as the checker v2's report counted them, with
 /// the limits as pending demands.
 const Counts = struct {
     accepted: [@typeInfo(Facts.Verdict.Accepted).@"enum".field_names.len]u32 = @splat(0),
@@ -959,8 +1004,8 @@ const Counts = struct {
     }
 };
 
-/// The report of `dump --stage=ownership --ownership=v3`: the grammar of
-/// `own2/Report.write`, with one difference (kernel §8, *A limit in the
+/// The report of `dump --stage=ownership`: the grammar of
+/// the checker v2's report (`own2/Report.write`, deleted with v2), with one difference (kernel §8, *A limit in the
 /// dump*). Each `limit` line of a module is one pending demand, in the
 /// module's count and in the total: the walk that passed the limit judged
 /// no write, and a build of the program stops on it. Before, the total said

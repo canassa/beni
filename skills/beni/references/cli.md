@@ -77,12 +77,10 @@ A `<path>` is a `.beni` file or a directory, walked recursively. Inside a projec
 The types dump accepts a file or a project directory. A directory prints each project
 module in path order, including the types of local bindings.
 
-The ownership dump shows where a field is read before a record write, and where a closure
-reads a field it captures. Each location uses source line and column numbers.
-A cast path shows the complete type after `as`. The first boundary is exact.
-A repeated complete type folds deeper paths and uses the `⁺` marker.
-Inside a recursive group, a later growing call can fold a growing type argument
-to `⋆`; the surrounding type stays complete and the first crossing stays exact.
+The ownership dump shows each list write and record write that the ownership checker
+judges, with its verdict (`accepted` or `rejected`) and the reason. It also shows a
+summary of each top-level value and the totals of each module. Each location uses
+source line and column numbers.
 
 ## Notation conversion
 

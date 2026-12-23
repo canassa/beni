@@ -1,32 +1,32 @@
 module T59
-  17:15 List.update rows: accepted call
-  17:15 List.update rows[*]: accepted call (<lambda> writes what List.update supplies it)
-  17:15 List.update rows[*][*]: accepted call (<lambda> writes what List.update supplies it)
-  17:42 List.update pair: rejected exclusive: List.update hands its parameter 1 an element of rows, whose elements may share one list
-  17:42 List.update pair[*]: rejected exclusive: List.update hands its parameter 1 an element of rows, whose elements may share one list
-  17:69 construction xs: accepted callback-param (List.update supplies it owned)
-  24:15 List.update rows: accepted call
-  24:15 List.update rows[*]: accepted call (<lambda> writes what List.update supplies it)
-  24:15 List.update rows[*][*]: accepted call (<lambda> writes what List.update supplies it)
-  24:42 List.update pair: accepted callback-param (List.update supplies it owned)
-  24:42 List.update pair[*]: accepted callback-param (List.update supplies it owned)
-  24:69 construction xs: accepted callback-param (List.update supplies it owned)
-  33:15 List.update rows: accepted call
-  33:15 List.update rows[*]: accepted call (<lambda> writes what List.update supplies it)
-  33:15 List.update rows[*][*]: accepted call (<lambda> writes what List.update supplies it)
-  33:42 List.update pair: rejected exclusive: List.update hands its parameter 1 an element of rows, whose elements may share one list
-  33:42 List.update pair[*]: rejected exclusive: List.update hands its parameter 1 an element of rows, whose elements may share one list
-  33:69 construction xs: accepted callback-param (List.update supplies it owned)
-  40:15 List.update rows: accepted call
-  40:15 List.update rows[*]: accepted call (<lambda> writes what List.update supplies it)
-  40:15 List.update rows[*][*]: accepted call (<lambda> writes what List.update supplies it)
-  40:42 List.update pair: accepted callback-param (List.update supplies it owned)
-  40:42 List.update pair[*]: accepted callback-param (List.update supplies it owned)
-  40:69 construction xs: accepted callback-param (List.update supplies it owned)
-  summary t59: unused
-  summary distinct: unused
-  summary mappedShared: unused
-  summary mapped: unused
-  demands 24: accepted 20 (fresh 0, call 12, param 0, callback-param 8, once 0, entry 0; assumed 0), pending 0, rejected 4
-total 24: accepted 20 (fresh 0, call 12, param 0, callback-param 8, once 0, entry 0; assumed 0), pending 0, rejected 4
-cause exclusive 4
+  17:15 call List.update rows[*]: rejected element: one cell can be at two positions of it
+  17:15 call List.update rows[*][*]: rejected element: one cell can be at two positions of it
+  17:15 call List.update rows: accepted call
+  17:42 call List.update pair[*]: accepted callback-param
+  17:42 call List.update pair: accepted callback-param
+  17:69 construction xs: accepted callback-param
+  24:15 call List.update rows[*]: accepted call
+  24:15 call List.update rows[*][*]: accepted call
+  24:15 call List.update rows: accepted call
+  24:42 call List.update pair[*]: accepted callback-param
+  24:42 call List.update pair: accepted callback-param
+  24:69 construction xs: accepted callback-param
+  33:15 call List.update rows[*]: rejected element: one cell can be at two positions of it
+  33:15 call List.update rows[*][*]: rejected element: one cell can be at two positions of it
+  33:15 call List.update rows: accepted call
+  33:42 call List.update pair[*]: accepted callback-param
+  33:42 call List.update pair: accepted callback-param
+  33:69 construction xs: accepted callback-param
+  40:15 call List.update rows[*]: accepted call
+  40:15 call List.update rows[*][*]: accepted call
+  40:15 call List.update rows: accepted call
+  40:42 call List.update pair[*]: accepted callback-param
+  40:42 call List.update pair: accepted callback-param
+  40:69 construction xs: accepted callback-param
+  summary t59:; res
+  summary distinct:; res
+  summary mappedShared:; res
+  summary mapped:; res
+  demands 24: accepted 20 (fresh 0, call 8, param 0, callback-param 12, once 0, entry 0; assumed 0), pending 0, rejected 4
+total 24: accepted 20 (fresh 0, call 8, param 0, callback-param 12, once 0, entry 0; assumed 0), pending 0, rejected 4
+cause element 4

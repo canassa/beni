@@ -1,0 +1,6 @@
+# A runtime catch for a function value whose captures hold the list a closure edits in place (#1956): built again under the list stale-read sanitiser. v1 refuses each edit; were it to accept one, the sanitised run would print the edited list through the function. A runtime catch for a function value whose captures hold the list a closure edits in place, both taken from one tuple (ownership-v2.md §2.9.1, #1956). Built again under the checker v2 and the list stale-read sanitiser. v2 refuses each call; were it to accept one, the sanitised run would print the edited list through the function. (The markers of the checkers v1 and v2 until 2026-12-22.)
+18:15 list_still_used List.push
+19:5 list_still_used call
+29:13 list_still_used call
+39:28 list_still_used call
+39:50 list_still_used call

@@ -2,40 +2,42 @@ module RecordFoldBelow
   27:9 update c: accepted param
   28:5 update acc: accepted param
   28:29 List.push acc.hist: accepted param
-  32:17 call List.foldl <record>.hist: accepted fresh (<lambda> writes what List.foldl supplies it)
-  32:17 update <record>: accepted fresh (List.foldl writes it)
-  32:17 update <record>.cur: accepted param (List.foldl writes it)
-  32:61 call RecordFoldBelow.bumpKeep a.hist: accepted callback-param (List.foldl supplies it owned)
-  32:61 update a: rejected supply: List.foldl supplies its parameter 2 borrowed (cb3) [copy]
-  32:61 update a.cur: rejected supply: List.foldl supplies its parameter 2 borrowed (cb3) [copy]
+  32:17 value <call List.foldl>: rejected supply: the function can answer one cell at two places, and the callee hands the answer back
+  32:17 call List.foldl <record>.cur=: accepted fresh
+  32:17 call List.foldl <record>.hist=: accepted fresh
+  32:17 call List.foldl <record>.cur.count=: accepted param
+  32:17 call List.foldl <record>.hist: accepted fresh
+  32:61 call RecordFoldBelow.bumpKeep a.cur=: accepted callback-param
+  32:61 call RecordFoldBelow.bumpKeep a.hist=: accepted callback-param
+  32:61 call RecordFoldBelow.bumpKeep a.cur.count=: accepted callback-param
+  32:61 call RecordFoldBelow.bumpKeep a.hist: accepted callback-param
   37:9 update d: accepted param
   38:10 List.push hist: accepted param
-  42:18 call List.foldl <tuple>.1: accepted fresh (<lambda> writes what List.foldl supplies it)
-  42:18 update <tuple>.0: accepted param (List.foldl writes it)
-  42:49 call RecordFoldBelow.step t.1: accepted callback-param (List.foldl supplies it owned)
-  42:49 update t.0: rejected supply: List.foldl supplies its parameter 2 borrowed (cb3) [copy]
+  42:18 value <call List.foldl>: rejected supply: the function can answer one cell at two places, and the callee hands the answer back
+  42:18 call List.foldl <tuple>.0.count=: accepted param
+  42:18 call List.foldl <tuple>.1: accepted fresh
+  42:49 call RecordFoldBelow.step t.0.count=: accepted callback-param
+  42:49 call RecordFoldBelow.step t.1: accepted callback-param
   48:11 update x: accepted param
-  52:17 update w: accepted param (List.foldl writes it)
-  52:17 update w.a: accepted param (List.foldl writes it)
-  52:40 update v.a: accepted callback-param (List.foldl supplies it owned)
+  52:17 call List.foldl w.a.count=: accepted param
+  52:40 call RecordFoldBelow.wrapped v.a.count=: accepted callback-param
   61:12 update d: accepted param
-  65:15 update w: accepted param (List.foldl writes it)
-  65:15 update w.a: accepted param (List.foldl writes it)
-  65:44 update v.a: accepted callback-param (List.foldl supplies it owned)
-  70:9 update v.a: accepted param (RecordFoldBelow.bump writes it)
-  75:17 update t.a: accepted param (List.foldl writes it)
-  75:40 update v.a: rejected supply: List.foldl supplies its parameter 2 borrowed (cb3) [copy]
-  summary bumpKeep: π2 W{cur, hist}, π2.cur RW{count}, π2.cur.count R, π2.hist RAW[storage]; res .cur π2.cur◦, .hist π2.histr{excl π2.cur, sep π2.cur π2.hist[*]}, .hist[*] ~π2.cur◦ ~π2.hist[*], π2◦
-  summary histFold: π1 R, π2 RW{count}; res .cur ~π2 ~π2◦, .hist ~fresh1r{lost}, .hist[*] ~π2◦, ~fresh501◦
-  summary step: π2.0 RW{count}, π2.0.count R, π2.1 RAW[storage]; res .0 π2.0◦, .1 π2.1r{excl π2.0, sep π2.0 π2.1[*]}, .1[*] ~π2.0◦ ~π2.1[*], condition(fresh1){lost}r{lost}
-  summary tupleFold: π1 R, π2 RW{count}; res .0 ~π2 ~π2◦, .1 ~fresh1r{lost}, .1[*] ~π2◦, ~condition(fresh2){lost}r{lost}
-  summary wrapped: π2.a RW{count}, π2.a.count R; res .a π2.a◦, fresh501◦
-  summary wrapFold: π1 R, π2 RW{a}, π2.a W{count}; res .a ~π2.a◦, ~fresh501◦ ~π2
-  summary bump: π2 W{count}, π2.count R; res π2◦
-  summary rewrap: π1 R, π2 RW{a}, π2.a W{count}; res .a ~π2.a◦, ~fresh501◦ ~π2
-  summary twin: π2.a RW{count}, π2.a.count R; res .a π2.a◦, .b π2.a◦, condition(fresh1){shared}r{shared} fresh501◦
-  summary twinFold: π1 R, π2 R, π2.a W{count}; res .a ~π2.a◦, .b ~π2.a◦, ~condition(fresh1){shared}r{shared} ~fresh501◦ ~π2
-  demands 6: accepted 6 (fresh 2, call 0, param 2, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 20: accepted 16, pending 0, rejected 4 (copy 4, restructure 0); hoisted 0, eager reads 0
-total 6: accepted 6 (fresh 2, call 0, param 2, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 20: accepted 16, pending 0, rejected 4 (copy 4, restructure 0); hoisted 0, eager reads 0
+  65:15 call List.foldl w.a.count=: accepted param
+  65:44 call RecordFoldBelow.bump v.a.count=: accepted callback-param
+  70:9 call RecordFoldBelow.bump v.a.count=: accepted param
+  75:17 value <call List.foldl>: rejected supply: the function can answer one cell at two places, and the callee hands the answer back
+  75:17 call List.foldl t.a.count=: accepted param
+  75:40 call RecordFoldBelow.twin v.a.count=: accepted callback-param
+  summary bumpKeep: π2.cur= W π2.hist= W π2.cur.count= W π2.cur.tag=  π2.hist W π2.hist[*].count=  π2.hist[*].tag= ; res [.cur= π2@0] [.hist= π2@1] [.cur.count= π2@2] [.cur.tag= π2@3] [.hist π2@4] [.hist[*].count= π2@2 π2@5] [.hist[*].tag= π2@3 π2@6]
+  summary histFold: π1  π2.count= W π2.tag= ; res [.cur= fresh0] [.hist= fresh1] [.cur.count= π2@0] [.cur.tag= π2@1] [.hist fresh2] [.hist[*].count= π2@0 twice] [.hist[*].tag= π2@1 twice]
+  summary step: π2.0.count= W π2.0.tag=  π2.1 W π2.1[*].count=  π2.1[*].tag= ; res [.0.count= π2@0] [.0.tag= π2@1] [.1 π2@2] [.1[*].count= π2@0 π2@3] [.1[*].tag= π2@1 π2@4]
+  summary tupleFold: π1  π2.count= W π2.tag= ; res [.0.count= π2@0] [.0.tag= π2@1] [.1 fresh3] [.1[*].count= π2@0 twice] [.1[*].tag= π2@1 twice]
+  summary wrapped: π2.a=  π2.a.count= W π2.a.tag= ; res [.a= fresh4] [.a.count= π2@1] [.a.tag= π2@2]
+  summary wrapFold: π1  π2.a=  π2.a.count= W π2.a.tag= ; res [.a= fresh6 π2@0] [.a.count= π2@1] [.a.tag= π2@2]
+  summary bump: π2.count= W π2.tag= ; res [.count= π2@0] [.tag= π2@1]
+  summary rewrap: π1  π2.a=  π2.a.count= W π2.a.tag= ; res [.a= fresh8 π2@0] [.a.count= π2@1] [.a.tag= π2@2]
+  summary twin: π2.a=  π2.a.count= W π2.a.tag= ; res [.a= fresh9] [.b= fresh10] [.a.count= π2@2] [.a.tag= π2@3] [.b.count= π2@2] [.b.tag= π2@3]
+  summary twinFold: π1  π2.a=  π2.b=  π2.a.count= W π2.a.tag=  π2.b.count=  π2.b.tag= ; res [.a= fresh13 π2@0] [.b= fresh14 π2@1] [.a.count= π2@2] [.a.tag= π2@3] [.b.count= π2@2 π2@4] [.b.tag= π2@3 π2@5]
+  demands 29: accepted 26 (fresh 4, call 0, param 13, callback-param 9, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 29: accepted 26 (fresh 4, call 0, param 13, callback-param 9, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause supply 3

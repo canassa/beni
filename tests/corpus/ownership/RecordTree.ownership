@@ -1,21 +1,34 @@
 module RecordTree
   23:18 update n: accepted param
-  23:44 update n.kids[*]⟨Tree⟩#Tree.0: accepted param (List.map writes it)
+  23:44 call List.map n.kids[*]#Tree.0.kids=: accepted param
+  23:44 call List.map n.kids[*]#Tree.0.label=: accepted param
+  23:44 call List.map n.kids[*].kids=: accepted param
+  23:44 call List.map n.kids[*].label=: accepted param
+  23:44 call List.map n.kids[*]⟨List⟩: accepted param
   32:26 update n: accepted param
-  32:41 update k#Tree.0: accepted param (RecordTree.deepest writes it)
-  32:41 update k⟨Tree⟩⁺#Tree.0: accepted param (RecordTree.deepest writes it)
+  32:41 call RecordTree.deepest k#Tree.0.kids=: accepted param
+  32:41 call RecordTree.deepest k#Tree.0.label=: accepted param
+  32:41 call RecordTree.deepest k.kids=: accepted param
+  32:41 call RecordTree.deepest k.label=: accepted param
   35:26 update n: accepted param
-  39:12 update t⟨Tree⟩#Tree.0: rejected later-use: t⟨Tree⟩#Tree.0 is read again at 39:10 (RecordTree.relabel writes it) [copy]
-  43:16 update t#Tree.0: rejected later-use: t#Tree.0 is read again at 43:14 (RecordTree.deepest writes it) [copy]
-  43:16 update t⟨Tree⟩⁺#Tree.0: rejected later-use: t⟨Tree⟩⁺#Tree.0 is read again at 43:14 (RecordTree.deepest writes it) [copy]
-  47:11 update <Tree …>#Tree.0: accepted fresh (RecordTree.deepest writes it)
-  47:11 update <Tree …>⟨Tree⟩⁺#Tree.0: accepted fresh (RecordTree.deepest writes it)
-  summary relabel: π1 R, π1#Tree.0.kids R, π1⟨Tree⟩#Tree.0 W{kids, label}; res #Tree.0 π1#Tree.0◦, #Tree.0.kids fresh2r{excl π1#Tree.0.kids}, #Tree.0.kids[*] ~condition(fresh1) ~fresh1r{excl π1#Tree.0.kids}, #Tree.0.kids[*]⟨Tree⟩#Tree.0 ~π1#Tree.0.kids[*]⟨Tree⟩#Tree.0◦, ⟨Tree⟩⁺#Tree.0.kids ~condition(fresh3) ~fresh3r{excl π1#Tree.0.kids[*]⟨Tree⟩#Tree.0.kids}, ⟨Tree⟩⁺#Tree.0.kids[*] ~condition(fresh4) ~fresh4r{excl π1#Tree.0.kids[*]⟨Tree⟩#Tree.0.kids}; rxreq excl π1#Tree.0.kids
-  summary deepest: π1 R, π1#Tree.0 W{kids, label}, π1⟨Tree⟩#Tree.0.kids RA, π1⟨Tree⟩#Tree.0.kids[*] R, π1⟨Tree⟩⁺#Tree.0 RW{kids, label}; res #Tree.0 π1#Tree.0◦, #Tree.0.kids fresh1{excl π1#Tree.0.kids}r{excl π1#Tree.0.kids} π1#Tree.0.kids, #Tree.0.kids[*]⟨Tree⟩#Tree.0 π1#Tree.0.kids[*]⟨Tree⟩#Tree.0◦r{excl π1#Tree.0.kids}, ⟨Tree⟩⁺#Tree.0.kids ~fresh2{excl π1#Tree.0.kids}r{excl π1#Tree.0.kids} ~π1⟨Tree⟩⁺#Tree.0.kids{excl π1#Tree.0.kids}r{excl π1#Tree.0.kids}
-  summary keep: π1 RA, π1#Tree.0.kids R, π1⟨Tree⟩#Tree.0 RW{kids, label}; res .0#Tree.0 π1#Tree.0◦, .0#Tree.0.kids fresh2r{excl π1#Tree.0.kids}, .0#Tree.0.kids[*] ~condition(fresh1) ~fresh1r{excl π1#Tree.0.kids}, .0#Tree.0.kids[*]⟨Tree⟩#Tree.0 ~π1#Tree.0.kids[*]⟨Tree⟩#Tree.0◦, .0⟨Tree⟩⁺#Tree.0.kids ~condition(fresh3) ~fresh3r{excl π1#Tree.0.kids[*]⟨Tree⟩#Tree.0.kids}, .0⟨Tree⟩⁺#Tree.0.kids[*] ~condition(fresh4) ~fresh4r{excl π1#Tree.0.kids[*]⟨Tree⟩#Tree.0.kids}, .1 π1, condition(fresh5)r{shared}; rxreq excl π1#Tree.0.kids
-  summary keepDeep: π1 RA, π1#Tree.0 RW{kids, label}, π1#Tree.0.kids A, π1⟨Tree⟩#Tree.0.kids R, π1⟨Tree⟩#Tree.0.kids[*] R, π1⟨Tree⟩⁺#Tree.0 RW{kids, label}, π1⟨Tree⟩⁺#Tree.0.kids A; res .0#Tree.0 π1#Tree.0◦, .0#Tree.0.kids ~condition(fresh1) ~fresh1{excl π1#Tree.0.kids}r{excl π1#Tree.0.kids} ~π1#Tree.0.kids, .0#Tree.0.kids[*]⟨Tree⟩#Tree.0 π1#Tree.0.kids[*]⟨Tree⟩#Tree.0◦r{excl π1#Tree.0.kids}, .0⟨Tree⟩⁺#Tree.0.kids ~condition(fresh2) ~fresh2{excl π1#Tree.0.kids}r{excl π1#Tree.0.kids} ~π1⟨Tree⟩⁺#Tree.0.kids{excl π1#Tree.0.kids}r{excl π1#Tree.0.kids}, .1 ~condition(fresh4) π1, condition(fresh3){lost}r{shared}
-  summary fresh: res #Tree.0 fresh501◦, #Tree.0.kids ~fresh2, #Tree.0.kids[*]⟨Tree⟩#Tree.0 fresh502◦, ⟨Tree⟩⁺#Tree.0 ~fresh502◦, ⟨Tree⟩⁺#Tree.0.kids ~fresh1 ~fresh3
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 11: accepted 8, pending 0, rejected 3 (copy 3, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 11: accepted 8, pending 0, rejected 3 (copy 3, restructure 0); hoisted 0, eager reads 0
+  39:12 call RecordTree.relabel t#Tree.0.kids=: rejected later-use: it is read again at 39:10 (<tuple>)
+  39:12 call RecordTree.relabel t#Tree.0.label=: rejected later-use: it is read again at 39:10 (<tuple>)
+  39:12 call RecordTree.relabel t.kids=: rejected later-use: it is read again at 39:10 (<tuple>)
+  39:12 call RecordTree.relabel t.label=: rejected later-use: it is read again at 39:10 (<tuple>)
+  39:12 call RecordTree.relabel t⟨List⟩: rejected later-use: it is read again at 39:10 (<tuple>)
+  43:16 call RecordTree.deepest t#Tree.0.kids=: rejected later-use: it is read again at 43:14 (<tuple>)
+  43:16 call RecordTree.deepest t#Tree.0.label=: rejected later-use: it is read again at 43:14 (<tuple>)
+  43:16 call RecordTree.deepest t.kids=: rejected later-use: it is read again at 43:14 (<tuple>)
+  43:16 call RecordTree.deepest t.label=: rejected later-use: it is read again at 43:14 (<tuple>)
+  47:11 call RecordTree.deepest <constructor …>#Tree.0.kids=: accepted fresh
+  47:11 call RecordTree.deepest <constructor …>#Tree.0.label=: accepted fresh
+  47:11 call RecordTree.deepest <constructor …>.kids=: accepted fresh
+  47:11 call RecordTree.deepest <constructor …>.label=: accepted fresh
+  summary relabel: π1#Tree.0.kids= W π1#Tree.0.label= W π1#Tree.0.kids  π1.kids= W π1.label= W π1⟨List⟩ W; res [#Tree.0.kids= π1@0] [#Tree.0.label= π1@1] [#Tree.0.kids fresh0] [.kids= fresh1 π1@3 π1@4 π1@5 twice] [.label= fresh1 π1@3 π1@4 π1@5 twice] [⟨List⟩ fresh1 π1@3 π1@4 π1@5 twice]
+  summary deepest: π1#Tree.0.kids= W π1#Tree.0.label= W π1#Tree.0.kids  π1.kids= W π1.label= W π1⟨List⟩ ; res [#Tree.0.kids= π1@0] [#Tree.0.label= π1@1] [#Tree.0.kids fresh2 π1@2] [.kids= π1@3] [.label= π1@4] [⟨List⟩ fresh3 π1@5]
+  summary keep: π1#Tree.0.kids= W π1#Tree.0.label= W π1#Tree.0.kids  π1.kids= W π1.label= W π1⟨List⟩ W; res [.0#Tree.0.kids= π1@0] [.0#Tree.0.label= π1@1] [.0#Tree.0.kids fresh4] [.0.kids= fresh5 π1@3 π1@4 π1@5 twice] [.0.label= fresh5 π1@3 π1@4 π1@5 twice] [.0⟨List⟩ fresh5 π1@3 π1@4 π1@5 twice] [.1#Tree.0.kids= π1@0] [.1#Tree.0.label= π1@1] [.1#Tree.0.kids π1@2] [.1.kids= π1@3] [.1.label= π1@4] [.1⟨List⟩ π1@5]
+  summary keepDeep: π1#Tree.0.kids= W π1#Tree.0.label= W π1#Tree.0.kids  π1.kids= W π1.label= W π1⟨List⟩ ; res [.0#Tree.0.kids= π1@0] [.0#Tree.0.label= π1@1] [.0#Tree.0.kids fresh6 π1@2] [.0.kids= π1@3] [.0.label= π1@4] [.0⟨List⟩ fresh7 π1@5] [.1#Tree.0.kids= π1@0] [.1#Tree.0.label= π1@1] [.1#Tree.0.kids π1@2] [.1.kids= π1@3] [.1.label= π1@4] [.1⟨List⟩ π1@5]
+  summary fresh:; res [#Tree.0.kids= fresh8] [#Tree.0.label= fresh9] [#Tree.0.kids fresh10 fresh11] [.kids= fresh12] [.label= fresh13] [⟨List⟩ fresh14 fresh15]
+  demands 25: accepted 16 (fresh 4, call 0, param 12, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
+total 25: accepted 16 (fresh 4, call 0, param 12, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
+cause later-use 9

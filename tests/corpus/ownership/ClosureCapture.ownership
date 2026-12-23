@@ -1,14 +1,12 @@
 module ClosureCapture
-  18:12 construction xs: rejected captured: g, a closure holding it, is used at 19:5
+  18:12 construction xs: rejected later-use: it is read again at 19:5 (<call>)
   25:5 update model: accepted param
   25:24 construction model.rows: accepted param
-  29:21 construction acc: pending: it is returned
-  capture model.name: read 24:23; before 24:13
-  summary t7: π1 RW
-  summary perPath: π1 W{name, rows}, π1.name R, π1.rows RAW; res .rows π1.rows, π1◦
-  summary pusher: π1 RAW; res λ?r{lost}, ◇ π1
-  demands 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 1
-  records 1: accepted 1, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 1
-total 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 1
-records 1: accepted 1, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 1
+  29:21 construction acc: rejected captured: a function captured it
+  summary t7: π1 W; res
+  summary perPath: π1.name= W π1.rows= W π1.rows W; res [.name= π1@0] [.rows= π1@1] [.rows π1@2]
+  summary pusher: π1  answers1; res [ π1@0]
+  demands 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause later-use 1
 cause captured 1

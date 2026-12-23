@@ -1,0 +1,1 @@
+A limit of the checker v1 (its hoisted record reads, browser-inline.md §8.2); the checker builds the page, and its sanitised build shows the same as the plain one (until 2026-12-22 a build/bad/inline/ fixture).

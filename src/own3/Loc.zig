@@ -1,7 +1,7 @@
 //! own3, layer 1: locations (research report 110 §6.2, report 111 §2).
 //!
 //! A **location** names the cells of a value by the type alone. It is a path
-//! of labels through the place graph (`own2/Place.zig`).
+//! of labels through the place graph (`own3/Place.zig`).
 //!
 //! - Outside a cycle of the type, a location is the path of steps to a place.
 //! - Inside a cycle, the **entry level** is every place that a path reaches
@@ -32,8 +32,8 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const Ids = @import("../own2/Ids.zig");
-const Place = @import("../own2/Place.zig");
+const Ids = @import("Ids.zig");
+const Place = @import("Place.zig");
 
 pub const PlaceId = Ids.PlaceId;
 pub const Step = Place.Step;

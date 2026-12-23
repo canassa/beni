@@ -1,24 +1,25 @@
 module UnitListHeld
-  71:10 List.push xs: rejected call: b⋆ may hold it through the call at 70:12, and is read at 71:5 (approx)
-  78:10 List.push xs: rejected call: b⋆ may hold it through the call at 77:12, and is read at 78:5 (approx)
-  85:10 List.push xs: rejected call: b⋆ may hold it through the call at 84:12, and is read at 85:5 (approx)
-  92:10 List.push xs: rejected call: b⋆ may hold it through the call at 91:12, and is read at 92:5 (approx)
-  99:10 List.push xs: rejected call: b⋆ may hold it through the call at 98:12, and is read at 99:5 (approx)
-  106:10 List.push xs: rejected call: b⋆ may hold it through the call at 105:12, and is read at 106:5 (approx)
+  71:10 List.push xs: rejected escaped: it escaped before the write
+  78:10 List.push xs: rejected escaped: it escaped before the write
+  85:10 List.push xs: rejected escaped: it escaped before the write
+  92:10 List.push xs: rejected escaped: it escaped before the write
+  99:10 List.push xs: rejected escaped: it escaped before the write
+  106:10 List.push xs: rejected escaped: it escaped before the write
   113:10 List.push xs: accepted call
-  summary mkBox: π1 RA; res #Box.0 π1
-  summary mkMaybe: π1 RA; res #BoxM.0#Just.0 π1
-  summary mkNested: π1 RA; res #BoxN.0 fresh1{excl π1}, #BoxN.0[*] π1
-  summary mkInt: π1 RA; res #BoxI.0 π1
-  summary mkRecord: π1 RA; res .xs π1, fresh501◦
-  summary mkTuple: π1 RA; res .0 π1
-  summary pushBox: res .0 ~condition(fresh5) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh3) ~condition(fresh6) ~fresh1{lost} ~fresh3{lost}, .1 fresh1{lost} ~condition(fresh7), .1[*] ~condition(fresh2) ~condition(fresh3) ~fresh2{lost} ~fresh3{lost}, condition(fresh4){lost}r{lost}
-  summary pushMaybe: res .0 ~condition(fresh5) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh3) ~condition(fresh6) ~fresh1{lost} ~fresh3{lost}, .1 fresh1{lost} ~condition(fresh7), .1[*] ~condition(fresh2) ~condition(fresh3) ~fresh2{lost} ~fresh3{lost}, condition(fresh4){lost}r{lost}
-  summary pushNested: res .0 ~condition(fresh5) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh3) ~condition(fresh6) ~fresh1{lost} ~fresh3{lost}, .1 fresh1{lost} ~condition(fresh7), .1[*] ~condition(fresh2) ~condition(fresh3) ~fresh2{lost} ~fresh3{lost}, condition(fresh4){lost}r{lost}
-  summary pushInt: res .0 ~condition(fresh5) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh3) ~condition(fresh6) ~fresh1{lost}r{lost} ~fresh3{lost}r{lost}, .1 fresh1{lost}r{lost} ~condition(fresh7), .1[*] ~condition(fresh2) ~condition(fresh3) ~fresh2{lost}r{lost} ~fresh3{lost}r{lost}, condition(fresh4){lost}r{lost}
-  summary pushRecord: res .0 ~condition(fresh5) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh3) ~condition(fresh6) ~fresh1{lost} ~fresh3{lost}, .1 fresh1{lost} ~condition(fresh7), .1[*] ~condition(fresh2) ~condition(fresh3) ~fresh2{lost} ~fresh3{lost}, condition(fresh4){lost}r{lost}
-  summary pushTuple: res .0 ~condition(fresh5) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh3) ~condition(fresh6) ~fresh1{lost} ~fresh3{lost}, .1 fresh1{lost} ~condition(fresh7), .1[*] ~condition(fresh2) ~condition(fresh3) ~fresh2{lost} ~fresh3{lost}, condition(fresh4){lost}r{lost}
-  summary pushOther: res .0 ~condition(fresh5) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh3) ~fresh3{lost}, .1 fresh1{lost} ~condition(fresh6), .1[*] ~condition(fresh2) ~fresh2{lost}, condition(fresh4){lost}r{lost}
+  summary fns: answers1@6 answers1@7 answers1@8 answers1@9 answers1@10 answers1@11; res [.f= fresh3] [.fi= fresh4] [.fm= fresh5] [.fn= fresh6] [.fr= fresh7] [.ft= fresh8] [.f] [.fi] [.fm] [.fn] [.fr] [.ft]
+  summary mkBox: π1 ; res [#Box.0 π1@0]
+  summary mkMaybe: π1 ; res [#BoxM.0#Just.0 π1@0]
+  summary mkNested: π1 ; res [#BoxN.0 fresh0] [#BoxN.0[*] π1@0]
+  summary mkInt: π1 ; res [#BoxI.0 π1@0]
+  summary mkRecord: π1 ; res [.k= fresh1] [.xs= fresh2] [.xs π1@0]
+  summary mkTuple: π1 ; res [.0 π1@0]
+  summary pushBox: runs-on; res [.0#Box.0 outside fresh9!] [.1 fresh9!]
+  summary pushMaybe: runs-on; res [.0#BoxM.0#Just.0 outside fresh10!] [.1 fresh10!]
+  summary pushNested: runs-on; res [.0#BoxN.0 outside fresh11!] [.0#BoxN.0[*] outside fresh11!] [.1 fresh11!]
+  summary pushInt: runs-on; res [.0#BoxI.0 outside fresh12!] [.1 fresh12!]
+  summary pushRecord: runs-on; res [.0.k= outside fresh13!] [.0.xs= outside fresh13!] [.0.xs outside fresh13!] [.1 fresh13!]
+  summary pushTuple: runs-on; res [.0.0 outside fresh14!] [.1 fresh14!]
+  summary pushOther: runs-on; res [.0#Box.0 outside fresh15!] [.1 fresh16]
   demands 7: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 total 7: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
-cause call 6
+cause escaped 6

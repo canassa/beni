@@ -1,0 +1,11 @@
+-- load
+<body>
+  <section>
+    <p>"first"</p>
+    <button id="grow">"grow"</button>
+  </section>
+</body>
+-- click #grow
+(the DOM did not change)
+-- click #grow
+(the DOM did not change)

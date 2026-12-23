@@ -70,16 +70,15 @@ dispatch: []Dispatch,
 /// One per module, beside `dispatch` (checker-v2.md §36).
 type_keys: []TypeKeys.Artifact,
 plans: []SchemaPlan,
-hoists: []@import("../own/Hoists.zig").Table,
-/// v2's lowering channel per module (`own2/Hoists.zig`), written by the
-/// worker that checked it; empty unless `--ownership=v2`.
-channels: []@import("../own2/Hoists.zig").Table = &.{},
+/// v3's lowering channel per module (`own3/Hoists.zig`), written by the
+/// worker that checked it; empty unless the ownership checker ran.
+channels: []@import("../own3/Hoists.zig").Table = &.{},
 /// v3's reads read first per module (`own3/Reads.zig`), written by the
-/// worker that checked it; empty unless `--ownership=v3`.
+/// worker that checked it; empty unless the ownership checker ran.
 hoist_reads: [][]const @import("../own3/Reads.zig").Read = &.{},
 /// Per module, whether v3 accepted every record update of it
 /// (`Check.records_in_place`), written by the worker that checked it; all
-/// false unless `--ownership=v3`.
+/// false unless the ownership checker ran.
 records_in_place: []bool = &.{},
 /// Per module, the calls at which v3 accepted a write of a record argument
 /// (`Check.record_calls`), written by the worker that checked it.
@@ -453,8 +452,6 @@ fn check(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid: u32
         // Ownership errors do not poison solved types or suppress a caller's
         // independent verdict. Taint was settled by checkInner, before this.
         if (!hit and !d.tainted[m.int()]) {
-            if (d.options.ownership) |ctx| try @import("../own/Enforce.zig").checkModule(ctx, d, m, tid);
-            if (d.options.ownership2) |ctx| try @import("../own2/Enforce.zig").checkModule(ctx, d, m, tid);
             if (d.options.ownership3) |ctx| try @import("../own3/Enforce.zig").checkModule(ctx, d, m, tid);
         }
         try d.verifyReads(m, recorder);
@@ -476,10 +473,10 @@ fn checkInner(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid
             const file = d.graph.moduleFile(m);
             const bir = d.artifacts.bir(file);
             const token_count: u32 = @intCast(d.artifacts.spans(file).len());
-            // Under `--ownership=v3` the entry's block is read last, in place
+            // When the run walks ownership, the entry's block is read last, in place
             // of the module's walk (`ownership-v3-kernel.md` §7.1): a block
             // that this session cannot read is a miss as the others are.
-            if (loaded.hoists.verifyAgainstBir(bir, d.interner, &loaded.sidecar.table) and loaded.plan.verifyAgainstBir(bir, token_count) and
+            if (loaded.plan.verifyAgainstBir(bir, token_count) and
                 loaded.plan.verifyTargets(m, bir, d.graph, d.interfaces, d.interner, d.types) and
                 (if (d.options.ownership3) |ctx| try @import("../own3/Enforce.zig").restore(ctx, d, m, loaded.ownership) else true))
                 return d.install(m, loaded);

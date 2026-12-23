@@ -3,7 +3,7 @@
 //! written field that the lowering reads before an accepted update's stores,
 //! and the field paths that closures captured, read where each closure is
 //! made (§6 rule 3, *A field path a closure captures*).
-//! Rows hold only BIR identities, as `own2/Hoists.zig`'s do; the lowering
+//! Rows hold only BIR identities, as `own3/Hoists.zig`'s do; the lowering
 //! reads each as v1's row (`own/Hoists.zig`, `Read`).
 
 const std = @import("std");

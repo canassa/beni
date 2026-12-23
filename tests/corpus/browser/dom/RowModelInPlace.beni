@@ -2,7 +2,7 @@
 -- (`{ r | n : Int, items : List Int }`): its row holds `saved`, which it
 -- does not read. The entry compares the model's locations with the view's
 -- through the call map (kernel §6.13), so the view keeps neither list, and
--- `update` pushes onto both in place (`--ownership=v3`). The outer handler
+-- `update` pushes onto both in place. The outer handler
 -- runs when a click on the button bubbles; it keeps nothing of the model.
 -- Each render shows `items` as it is then.
 import Browser

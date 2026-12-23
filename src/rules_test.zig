@@ -72,27 +72,13 @@ const allowlist = [_]Allowed{
     .{ .path = "bir/Lower.zig", .needle = "set: U32Set", .why = "a record's field names, only past 16 fields" },
     .{ .path = "u32_set.zig", .needle = "var set: U32Set = .{};", .why = "the set's own test" },
     .{ .path = "check/Edges.zig", .needle = "var seen: U32Set", .why = "the evidence terms one edge walk reaches, a few of the session's" },
-    .{ .path = "own2/Groups.zig", .needle = "var done: std.AutoHashMapUnmanaged(u32, u32) = .empty;", .why = "the instructions of one type term read: terms nest as aliases expand, each with its own table, and a column as long as the module, made for each, cost a chain of types its arguments times its size (research report 131)" },
-    .{ .path = "own2/Family.zig", .needle = "var done: std.AutoHashMapUnmanaged(u32, u32) = .empty;", .why = "the instructions of one type term scanned: terms nest as aliases expand, each with its own table, and a column as long as the module, made for each, cost a chain of types its arguments times its size (research report 131)" },
+    .{ .path = "own3/Source.zig", .needle = "var done: std.AutoHashMapUnmanaged(u32, u32) = .empty;", .why = "the instructions of one type term read: terms nest as aliases expand, each with its own table, and a column as long as the module, made for each, cost a chain of types its arguments times its size (research report 131)" },
+    .{ .path = "own3/Family.zig", .needle = "var done: std.AutoHashMapUnmanaged(u32, u32) = .empty;", .why = "the instructions of one type term scanned: terms nest as aliases expand, each with its own table, and a column as long as the module, made for each, cost a chain of types its arguments times its size (research report 131)" },
     .{ .path = "check/Report.zig", .needle = "error_regions: U32Set", .why = "the error path: the instructions already reported" },
     .{ .path = "js/Lower.zig", .needle = "calls: U32Set", .why = "the calls one derived body makes" },
     .{ .path = "js/Lower.zig", .needle = "requests: U32Set", .why = "the derived rows one module requests" },
     .{ .path = "js/Spec.zig", .needle = "name_index: std.AutoHashMapUnmanaged(JsIr.Name, u32)", .why = "`Copy.property`'s first index of a name in one destination module (#608): a composite key (module, base, tag), not a dense id, over the few of the session's symbols one module's copies ask for, kept and extended for the whole pass; a column over the symbols would be pool-sized per destination module" },
-    .{ .path = "own/summary_bytes.zig", .needle = "path_index: std.AutoHashMapUnmanaged(u32, u32)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "module_index: std.AutoHashMapUnmanaged(u32, u32)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "string_index: std.AutoHashMapUnmanaged(u32, u32)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "var seen_path: std.AutoHashMapUnmanaged(u32, void)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "var seen_module: std.AutoHashMapUnmanaged(u32, void)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "var seen_string: std.AutoHashMapUnmanaged(u32, void)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "var key_of: std.AutoHashMapUnmanaged(u32, []const u8)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "key_of: *const std.AutoHashMapUnmanaged(u32, []const u8)", .why = own_block },
 };
-
-/// `own/summary_bytes.zig` writes one block per sealed declaration
-/// (`ownership-checker.md` §28.3): the handful of paths, modules and field
-/// names one summary names, out of session-wide id spaces a column would
-/// have to span on every write.
-const own_block = "a summary block's few paths, modules and field names, from session-wide id spaces, once per block written";
 
 /// The spellings of a hash map type whose first argument is its key.
 const keyed = [_][]const u8{ "HashMapUnmanaged(", "HashMap(", "int_hash.Map(" };
