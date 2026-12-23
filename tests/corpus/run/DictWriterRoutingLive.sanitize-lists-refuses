@@ -1,4 +1,4 @@
-# Each write's old name is read after it, whatever form names the writer: v3 refuses every one (ownership-kernel.md §12, Lowering).
+# Each write's old name is read after it, whatever form names the writer: the checker refuses every one (ownership-kernel.md §12, Lowering).
 44:11 list_still_used call
 46:11 list_still_used call
 48:9 list_still_used call

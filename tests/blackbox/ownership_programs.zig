@@ -1,4 +1,4 @@
-//! The programs of the v3 ownership checks whose claim is a bound on time.
+//! The programs of the ownership checks whose claim is a bound on time.
 //!
 //! Each one is checked twice. `check_test.zig` asserts its verdict in the
 //! gates, under the 120-second hang guard only. `perf_test.zig` asserts

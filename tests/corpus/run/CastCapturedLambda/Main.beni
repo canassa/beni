@@ -1,7 +1,7 @@
 -- A function that casts, captured by a lambda: `k = Pun.conv` reads the `Int`
 -- that `Pun.hide` made of `xs` back as a list. The lambda hands `k` a value of
 -- no location, so the holder's layout names nothing of what `k` answers, and
--- v3 read the answer as a list nobody held and wrote it in place, while `xs`
+-- The checker read the answer as a list nobody held and wrote it in place, while `xs`
 -- was read after (research report 158's second review, on the base too). A
 -- cast function's answer read at a location that is not wide is lost now
 -- (`ownership-kernel.md` §3.4, *A cast function in a holder*): each push is

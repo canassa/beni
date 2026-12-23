@@ -309,7 +309,7 @@ pub const Input = struct {
     dispatches: []const Dispatch = &.{},
     /// In a build that enforces, the module's
     /// lowering channel (`own/Hoists.zig`, `ownership-v2.md` §3.7): the
-    /// list writes v3 accepted, which `sanitize_lists` wraps one by one.
+    /// list writes the checker accepted, which `sanitize_lists` wraps one by one.
     /// Null: no checker ran, and no write of the module is sanitised
     /// (`sanitizesLists`).
     list_writes: ?*const Channel.Table = null,
@@ -420,28 +420,28 @@ pub const Input = struct {
     /// 140). Core's identity compares are judged by hand there.
     identity_trap: bool = false,
     /// With either oracle (research report 142): each
-    /// record update the v3 channel (`list_writes`) accepted is written in
+    /// record update the checker's channel (`list_writes`) accepted is written in
     /// place (`--lists-in-place`), or copied with its old object poisoned
     /// (`--sanitize-lists`, `recordUpdateSanitized`).
     /// Also the writers of `Dict` and `Set` (`ownership-kernel.md` §12):
     /// only under it does a call of one go through the oracle.
     records_checked: bool = false,
     /// A build that enforces ownership (`boundary.md` §5.2), with neither
-    /// oracle: each record update v3's channel accepted is written in place,
-    /// with v3's reads read first (§31.10). Lists are written as every build
+    /// oracle: each record update the checker's channel accepted is written in place,
+    /// with the checker's reads read first (§31.10). Lists are written as every build
     /// without an oracle writes them. With `records_checked`.
     records_checked_plain: bool = false,
-    /// With `records_checked_plain`: the checker v3 accepted every record update
+    /// With `records_checked_plain`: the checker accepted every record update
     /// of this module (`Check.records_in_place`), so each is written in
     /// place, as of a module whose v1 table is clean (§31.10). What lets a
     /// nested update skip the store of its field's own object
     /// (`sameFieldObject`).
     records_clean: bool = false,
-    /// With `records_checked_plain`: the calls, ascending, at which v3 accepted a
+    /// With `records_checked_plain`: the calls, ascending, at which the checker accepted a
     /// write of a record argument in place (`Check.record_calls`), each a
     /// store (`suspension`), as v1's `ownership.writesAt` says of a call.
     checked_record_calls: []const u32 = &.{},
-    /// The v3 oracle's reads read before an update's stores (`own/Reads.zig`).
+    /// The checker's oracle's reads read before an update's stores (`own/Reads.zig`).
     checked_reads: []const OwnReads.Read = &.{},
     /// The specifier of `_core/_sanitize.mjs`, relative to this module's
     /// output file: what `sanitize_lists` imports.
@@ -1372,7 +1372,7 @@ pub const Lowerer = struct {
     /// `List.append` of that item. A column by instruction, made on the
     /// first question.
     spread_roots: []u32 = &.{},
-    /// Under the v3 oracle, per instruction whether it is the callee of a
+    /// Under the checker's oracle, per instruction whether it is the callee of a
     /// `call`: a writer of core named anywhere else is a writer value,
     /// routed where it is made (`routedWriterValue`). A column by
     /// instruction, made on the first question.
@@ -4450,7 +4450,7 @@ pub const Lowerer = struct {
         }
     }
 
-    /// Whether v3 accepted a write of a record argument in place at the call
+    /// Whether the checker accepted a write of a record argument in place at the call
     /// `inst` (`Input.checked_record_calls`).
     fn checkedWritesAt(l: *const Lowerer, inst: Inst.Index) bool {
         return std.sort.binarySearch(u32, l.in.checked_record_calls, inst.int(), struct {
@@ -5629,10 +5629,10 @@ pub const Lowerer = struct {
         return l.coreWriterAt(@fromBackingInt(@intCast(d.lhs)), d.rhs);
     }
 
-    /// `listWriterAt`, and under the v3 oracle (`Input.records_checked`) also
+    /// `listWriterAt`, and under the checker's oracle (`Input.records_checked`) also
     /// for a value of another package that is a top-level alias of such a
     /// writer, through any number of aliases and modules (a platform's
-    /// `pub ins = Dict.insert`), as v3 reads the callee (`Mod.calleeOf`).
+    /// `pub ins = Dict.insert`), as the checker reads the callee (`Mod.calleeOf`).
     fn coreWriterAt(l: *Lowerer, module: Graph.Index, value: u32) ?[]const u8 {
         if (l.listWriterAt(module, value)) |w| return w;
         if (!l.in.records_checked or module.int() >= l.in.provenance.len) return null;
@@ -5662,7 +5662,7 @@ pub const Lowerer = struct {
         return if (l.bir.instTag(at) == .ext_value) at else null;
     }
 
-    /// The callee a write through a writer is lowered with: under the v3
+    /// The callee a write through a writer is lowered with: under the checker
     /// oracle, a local alias of the writer is the writer's own reference,
     /// since the alias's value is routed where it is made (`reference`)
     /// and the write here is routed at its call: no write is routed twice.
@@ -5673,8 +5673,8 @@ pub const Lowerer = struct {
     }
 
     /// Whether this module's writer values are routed where they are made
-    /// (ownership-kernel.md §12 item 5): under the v3 oracle, each
-    /// reference whose line v3's channel lists as an accepted write
+    /// (ownership-kernel.md §12 item 5): under the checker's oracle, each
+    /// reference whose line the checker's channel lists as an accepted write
     /// (`Enforce.valueWriter`; `sanitizesAt`).
     fn routesWriterValues(l: *const Lowerer) bool {
         return l.in.records_checked and l.in.list_writes != null and l.sanitizesLists();
@@ -5695,7 +5695,7 @@ pub const Lowerer = struct {
         return inst.int() < l.callee_marks.len and l.callee_marks[inst.int()];
     }
 
-    /// A writer of core named as a value under the v3 oracle: every call
+    /// A writer of core named as a value under the checker's oracle: every call
     /// of it writes under the oracle (`_sanitize$writer`). Its suspendable
     /// twin (`Dict.sortBy$s`, its callback may park) answers a `Task`
     /// where the callback waits: `_sanitize$writerWait(site, value,
@@ -5750,9 +5750,9 @@ pub const Lowerer = struct {
     }
 
     /// `listWriterOf` for value `value` of module `module`'s interface: the
-    /// writer's qualified name. Under the v3 oracle (`Input.records_checked`) the
+    /// writer's qualified name. Under the checker's oracle (`Input.records_checked`) the
     /// writers of core's `Dict` and `Set` are writers too
-    /// (`ownership-kernel.md` §12): their rows are v3's alone, so no other
+    /// (`ownership-kernel.md` §12): their rows are the checker's alone, so no other
     /// checker accepts a write of theirs.
     fn listWriterAt(l: *Lowerer, module: Graph.Index, value: u32) ?[]const u8 {
         if (module.int() >= l.in.interfaces.len) return null;
@@ -5857,7 +5857,7 @@ pub const Lowerer = struct {
     }
 
     /// A writer of `Dict` or `Set` that takes evidence first (`sortBy`),
-    /// under the v3 oracle (kernel §12): `_sanitize$listAt(site, writer, k,
+    /// under the checker's oracle (kernel §12): `_sanitize$listAt(site, writer, k,
     /// …args)`, its base `args[k]`, the argument after the evidence. One
     /// that may park here (its callback may wait) is
     /// `_sanitize$startAt(…)` behind the marker, then
@@ -7210,19 +7210,19 @@ pub const Lowerer = struct {
     /// invalidate one read at different depths, and the first placement the
     /// lowering meets binds it (§31.14, *before the first accepted write*).
     /// The reads a module's channel has the lowering read before an
-    /// update's stores: the v3
+    /// update's stores: the checker
     /// oracle's (`ownership-kernel.md` §11, *A read of a written field,
     /// read first*), whose updates `recordWrittenChecked` writes. Null: none.
     fn hoistReads(l: *Lowerer) Allocator.Error!?[]const Hoists.Read {
         const checked = l.in.records_checked and (l.sanitizesLists() or l.in.records_checked_plain) and l.in.list_writes != null;
-        // A row v3 published is one its acceptance of a write rests on
+        // A row the checker published is one its acceptance of a write rests on
         // (`ownership-kernel.md` §11 item 10): a build that writes the
-        // records v3 accepted in place reads every one, never
+        // records the checker accepted in place reads every one, never
         // none (#2827).
         if (std.debug.runtime_safety and l.in.records_checked and l.in.checked_reads.len != 0 and !checked)
             std.debug.panic("ownership: a build that writes records in place drops the {d} reads the checker reads first", .{l.in.checked_reads.len});
         if (!checked) return null;
-        // v3's rows, as v1's: a chain of field reads from a local, read
+        // The checker's rows, as v1's were: a chain of field reads from a local, read
         // whole, and a closure's read where it is made (`capture`).
         const rows = try l.scratch.alloc(Hoists.Read, l.in.checked_reads.len);
         for (l.in.checked_reads, rows) |r, *to| to.* = .{ .decl = r.decl, .demand = r.demand, .inst = r.inst, .holder = r.holder, .path_start = 0, .path_len = r.path_len, .prefix_len = r.path_len, .placement = r.placement, .phase = r.phase, .capture = r.capture };
@@ -7446,7 +7446,7 @@ pub const Lowerer = struct {
         return null;
     }
 
-    /// Whether the record update `inst` is one the v3 oracle writes
+    /// Whether the record update `inst` is one the checker's oracle writes
     /// (`Input.records_checked`): a module whose list writes go through either
     /// oracle, and an update its channel lists as accepted.
     fn recordWrittenChecked(l: *const Lowerer, inst: Inst.Index) bool {
@@ -7456,7 +7456,7 @@ pub const Lowerer = struct {
         return w.kind == .update;
     }
 
-    /// `{ r | f₁ = v₁, … }` under the sanitiser of the v3 oracle (research
+    /// `{ r | f₁ = v₁, … }` under the sanitiser of the checker's oracle (research
     /// report 142): the spread the plain build writes, its base bound to a
     /// name, and the runtime's `record(base, copy, site)`, which poisons each
     /// field of every older name of the object whose value an in-place store
@@ -7844,7 +7844,7 @@ pub const Lowerer = struct {
             .list => return l.arrayNode(try l.exprList(out, Bir.inlineRange(d)), p),
             .record => return l.recordNode(out, Bir.inlineRange(d), p),
             .record_update => {
-                // The v3 oracle (research report 142): an update v3 accepted is
+                // The checker's oracle (research report 142): an update the checker accepted is
                 // written in place under `--lists-in-place`, or copied and its
                 // old object poisoned under `--sanitize-lists`.
                 if (l.recordWrittenChecked(inst)) {
@@ -11736,7 +11736,7 @@ pub const Lowerer = struct {
         @memcpy(args[0..evidence.len], evidence);
         @memcpy(args[evidence.len..], written);
         // A writer of `Dict` or `Set` that takes evidence (`sortBy`) under
-        // the v3 oracle (kernel §12): its base is the argument after the
+        // the checker's oracle (kernel §12): its base is the argument after the
         // evidence (`sanitizedWriteAt`).
         if (written.len != 0 and l.sanitizesAt(inst)) if (l.listWriterOf(callee_inst)) |writer|
             return l.sanitizedWriteAt(out, try l.unroutedCallee(callee_inst, callee), writer, args, evidence.len, p, inst);

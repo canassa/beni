@@ -416,7 +416,7 @@ const Dumper = struct {
         try d.w.writeByte('\n');
     }
 
-    /// `  own3 π2 position`: the words only the ownership checker v3 reads
+    /// `  own_walk π2 position`: the words only the ownership checker reads
     /// (`Ast.OwnWord3`), when the signature has one.
     fn ownRow3(d: *Dumper, words: []const u32) !void {
         if (words.len == 0) return;

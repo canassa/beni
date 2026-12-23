@@ -390,7 +390,7 @@ test "a top-level record's update lines and summaries are the same reversed" {
 // graph and the names give. Walked in the module's order, a ring of functions
 // written callers first moved its contract one member a round and did not
 // settle in 64 rounds, and the same ring reversed settled in a few. Both
-// orders build under v3 with the push in place, and print the same. The ring
+// orders build under the checker with the push in place, and print the same. The ring
 // is written here, not in the corpus: v1 and v2 stop at their own round
 // limits on it, and the corpus compares them on every `run/` program.
 test "ownership: a ring of 64 functions settles in either order" {

@@ -1,4 +1,4 @@
-//! own3, layer 3: one walk of one code (`docs/design/ownership-kernel.md`,
+//! The ownership checker, layer 3: one walk of one code (`docs/design/ownership-kernel.md`,
 //! the normative text; research report 110 §6.3, §6.7; report 111 §2). A
 //! code is a declaration's body, a lambda or a local function. The walk goes
 //! over the expression tree once, in evaluation order, and gives each

@@ -1,4 +1,4 @@
-//! The v3 oracle's half of the lowering channel for records
+//! The checker's oracle's half of the lowering channel for records
 //! (`ownership-kernel.md` §11, item 10): per module, the later reads of a
 //! written field that the lowering reads before an accepted update's stores,
 //! and the field paths that closures captured, read where each closure is

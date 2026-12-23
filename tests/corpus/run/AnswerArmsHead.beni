@@ -1,7 +1,7 @@
 -- A helper that answers a `Maybe` from a `case` on another value (not a
 -- parameter) writes the list it is handed only in the arm that answers
 -- `Just`. The caller's `Nothing` arm reads the list. No run that answers
--- `Nothing` wrote it, so the write is accepted under v3 and prints what
+-- `Nothing` wrote it, so the write is accepted by the checker and prints what
 -- the copying program prints (`ownership-kernel.md` §6 rule 7, *A
 -- callee's answers*). `zero`'s `case` on a callee's arms has a `_` arm
 -- that matches either constructor: neither arm is placed inside an arm of

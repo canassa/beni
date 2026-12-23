@@ -1,4 +1,4 @@
--- Every form of a call of a writer of `Dict`, `Set` or `List` that v3
+-- Every form of a call of a writer of `Dict`, `Set` or `List` that the checker
 -- accepts is routed through the oracle (`ownership-kernel.md` §12,
 -- *Lowering*): a walked writer called method-style (`d.update k f`,
 -- `d.sortBy f`, `s.insert x`) or through a local alias (`upd =

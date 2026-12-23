@@ -1,7 +1,7 @@
 -- The safe twin of `TodoArmAliasLive`: one arm of `pick` is `Debug.todo`,
 -- which never answers, so its result holds no cell (`Js.throw` is `fresh
 -- hollow a`, `ownership-kernel.md` §6 rule 10, *A call that never
--- answers*), and the other arm answers the list once. v3 accepts the push in
+-- answers*), and the other arm answers the list once. The checker accepts the push in
 -- place.
 import List
 import Node exposing (Program)

@@ -5,7 +5,7 @@
 -- nor by the `insert` inside `Dict.update` whose callback pushes the value
 -- it is handed. Nothing reads the old list after, so each write is accepted
 -- and every leg prints what the plain build prints. Before, each of these
--- primitives read every value, and v3 refused the write.
+-- primitives read every value, and the checker refused the write.
 import Dict exposing (Dict)
 import Node exposing (Program)
 

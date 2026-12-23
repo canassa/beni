@@ -611,7 +611,7 @@ fn argumentDag(arena: std.mem.Allocator, depth: usize) ![]const u8 {
 // Ownership v1, the default checker, walks the value's 2^depth paths and
 // grows ×4 a level (pending_test.zig's "the default checker's check of a
 // doubling record is not exponential in its depth"), so this claim is the
-// type checker's and v3's (until v2 was deleted it
+// type checker's and the ownership checker's (until v2 was deleted it
 // was v2's; the calibration is that run's). Calibration
 // (ReleaseFast, master 2350de11b1, instructions above an empty module's
 // 16.1 M): 4.8 / 14.1 / 47 / 171 / 502 / 1 533 M at depth 16 / 32 / 64 /
@@ -1522,7 +1522,7 @@ test "updating every field of a wide record is linear in its width" {
 }
 
 // Research report 145: a literal of n number fields and one update that
-// writes all n cost the v3 ownership check n²: the budget read the
+// writes all n cost the ownership check n²: the budget read the
 // instance of the record type that the type check made for each reference,
 // whole, and every later read of a field projected the record by a scan of
 // its parts and compared its slot with every slot written. Each is a
@@ -1559,7 +1559,7 @@ test "the ownership check of reads that are read first is linear in their number
     try s.finish("the checker on reads that are read first", try s.eventRatio("H.beni", "H2.beni", 1_000, "ownership_module", own));
 }
 
-// #2847: what a walk of v3 holds has a bound of its own, 2^28 bytes for the
+// #2847: what a walk of the checker holds has a bound of its own, 2^28 bytes for the
 // walk of one declaration, whatever the declaration earns
 // (ownership-kernel.md §8, *What a walk holds has a bound of its own*).
 // Each empty list of `h` is a root with an entry for each of the 2 001
@@ -2141,7 +2141,7 @@ test "a chain of two-arm helpers read at many call sites reaches its ownership l
     try s.finish("a chain of two-arm helpers at many call sites", verdict);
 }
 
-// The v3 checks of `check_test.zig` whose claim is a bound on time
+// The checker's checks of `check_test.zig` whose claim is a bound on time
 // (`ownership_programs.zig`): two sweeps' programs that walk to their step limit
 // (research reports 129, 138), a module of 30 records of 1 000 lists (130),
 // 1 000 results of nested pairs of 4 096 lists (130), the chains of case

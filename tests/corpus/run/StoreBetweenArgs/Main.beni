@@ -1,7 +1,7 @@
 -- The dead twin of StoreBetweenArgsLive: a frame calls a function it does
 -- not know with a cell and a list it made, and the function stores the one
 -- in the other; the frame then writes a copy (`List.copy`), so no write
--- reaches what the function stored. Accepted under v3, and it prints what
+-- reaches what the function stored. Accepted by the checker, and it prints what
 -- the copying program prints (ownership-kernel.md §6 rule 2, *A store
 -- between two of the holder's values*, added 2026-12-19; #3035).
 import Io

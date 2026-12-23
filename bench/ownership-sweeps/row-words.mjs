@@ -1,4 +1,4 @@
-// row-words.mjs: a fuzzer of worded rows' signatures, for panics of the checker v3's reader of rows and
+// row-words.mjs: a fuzzer of worded rows' signatures, for panics of the checker's reader of rows and
 // its safe-build checks (ownership-kernel.md §6 rule 10, §9; research reports 156, 157).
 //
 //   node bench/ownership-sweeps/row-words.mjs --beni=<beni> --out=<dir> [--rows=27000] [--seed=1] [--batch=60] [--jobs=N]

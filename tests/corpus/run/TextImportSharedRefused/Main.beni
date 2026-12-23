@@ -1,5 +1,5 @@
 -- A list made from a text import at the top level is shared: a push on
--- it would change `table` for every later reader, so v3 refuses it.
+-- it would change `table` for every later reader, so the checker refuses it.
 import "./assets/words.txt" as words : String
 import Node exposing (Program)
 

@@ -1,1 +1,1 @@
-v3 takes each of two records that a command makes and sends as update's own: update writes each one's field in place (ownership-kernel.md §6 rule 13, *A message a command builds*).
+The checker takes each of two records that a command makes and sends as update's own: update writes each one's field in place (ownership-kernel.md §6 rule 13, *A message a command builds*).

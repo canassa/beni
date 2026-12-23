@@ -1,7 +1,7 @@
 -- The live twin of `DecodedRunInPlace`: a `via` whose function answers a
 -- top-level list puts that list in the run's answer, so the run is not one
 -- whose worker built what it answers (ownership-kernel.md §6 rule 14,
--- *What a decoding run answers*), and v3 refuses the push. In place, the
+-- *What a decoding run answers*), and the checker refuses the push. In place, the
 -- push would change `shared`, which the last line prints.
 import List
 import Node exposing (Program)

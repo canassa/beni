@@ -4,7 +4,7 @@
 -- last and which writes only where it answers `Ok` (`apply3`). The
 -- caller's `Err` arm, or its `_` arm (`step4`), writes the record again. A
 -- run that answers `Err` left at a `?` and wrote nothing, so each write is
--- accepted under v3 and prints what the copying program prints
+-- accepted by the checker and prints what the copying program prints
 -- (`ownership-kernel.md` §6 rule 7, *A callee's answers*). Its live
 -- twin is `AnswerArmsTryLive`.
 import Node exposing (Program)

@@ -2,10 +2,10 @@
 -- whose accumulator starts empty and stays empty, at a type with a level
 -- below the list. The name's type is generalised (`∀a. List a`), so the
 -- function's answer is read at a type with more locations than the name's
--- own; the level below holds no cell, and safe builds of v3 panicked in
+-- own; the level below holds no cell, and safe builds of the checker panicked in
 -- `checkEmpty`, counting the new name of the accumulator's empty level as a
 -- cell (ownership-kernel.md §3.4, §9; #2773). Each bare list answered is
--- then written in place, which v3 accepts: the answer is the function's own.
+-- then written in place, which the checker accepts: the answer is the function's own.
 import Dict
 import List
 import Node exposing (Program)

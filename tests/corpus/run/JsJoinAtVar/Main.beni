@@ -5,7 +5,7 @@
 -- such a value escaped reads its cells again, and counts no work; it built
 -- the meeting of the two arms, a context of the frame that a later step
 -- reads by index, and panicked (ownership-kernel.md §9, the row of
--- `Frame.quiet`). The argument escapes, so v3 refuses the push (§3.4).
+-- `Frame.quiet`). The argument escapes, so the checker refuses the push (§3.4).
 import Node exposing (Program)
 import Pun
 

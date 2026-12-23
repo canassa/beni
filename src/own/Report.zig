@@ -1,4 +1,4 @@
-//! own3: a module's report as `dump --stage=ownership` prints it
+//! The ownership checker: a module's report as `dump --stage=ownership` prints it
 //! (`ownership-kernel.md` §8): its verdict lines, its own lines (`summary`,
 //! `limit`, a false word), and the count of its limits. `Enforce.writeReport`
 //! prints the counts and the totals; `writeLine` prints one verdict line.

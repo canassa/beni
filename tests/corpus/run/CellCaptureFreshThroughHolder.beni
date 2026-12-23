@@ -11,7 +11,7 @@
 -- that also answers the closure, and `Task.timeout`; and a function that
 -- hands the list it made to a function it is handed or captured, which
 -- stores it, run by `Maybe.map` or a fold. Each answer is copied
--- before it is written, so each write in place is accepted under v3 and the
+-- before it is written, so each write in place is accepted by the checker and the
 -- cell keeps the list the closure stored (`ownership-kernel.md` §13
 -- item 9, amended again 2026-12-07; #2831). Its live twin is
 -- `CellCaptureFreshThroughHolderLive`.

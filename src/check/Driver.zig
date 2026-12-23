@@ -70,17 +70,17 @@ dispatch: []Dispatch,
 /// One per module, beside `dispatch` (checker-v2.md §36).
 type_keys: []TypeKeys.Artifact,
 plans: []SchemaPlan,
-/// v3's lowering channel per module (`own/Hoists.zig`), written by the
+/// The checker's lowering channel per module (`own/Hoists.zig`), written by the
 /// worker that checked it; empty unless the ownership checker ran.
 channels: []@import("../own/Hoists.zig").Table = &.{},
-/// v3's reads read first per module (`own/Reads.zig`), written by the
+/// The checker's reads read first per module (`own/Reads.zig`), written by the
 /// worker that checked it; empty unless the ownership checker ran.
 hoist_reads: [][]const @import("../own/Reads.zig").Read = &.{},
-/// Per module, whether v3 accepted every record update of it
+/// Per module, whether the checker accepted every record update of it
 /// (`Check.records_in_place`), written by the worker that checked it; all
 /// false unless the ownership checker ran.
 records_in_place: []bool = &.{},
-/// Per module, the calls at which v3 accepted a write of a record argument
+/// Per module, the calls at which the checker accepted a write of a record argument
 /// (`Check.record_calls`), written by the worker that checked it.
 record_calls: [][]const u32 = &.{},
 /// Per module, written by the worker that checked it before `finish`

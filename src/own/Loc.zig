@@ -1,4 +1,4 @@
-//! own3, layer 1: locations (research report 110 §6.2, report 111 §2).
+//! The ownership checker, layer 1: locations (research report 110 §6.2, report 111 §2).
 //!
 //! A **location** names the cells of a value by the type alone. It is a path
 //! of labels through the place graph (`own/Place.zig`).

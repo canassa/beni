@@ -1,1 +1,1 @@
-A record update that v3 accepts in place, its fields read later at two placements: the build must reach one of them and read its temporary (ownership-kernel.md §11 item 10, #2810).
+A record update that the checker accepts in place, its fields read later at two placements: the build must reach one of them and read its temporary (ownership-kernel.md §11 item 10, #2810).

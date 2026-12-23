@@ -7,7 +7,7 @@
 -- leaves the list, so the `coord` records of the new list are each at one
 -- place: `move` writes the first one in place, after a fold of `setOcc`
 -- (the shape of Sternhalma's `setOccupant`). Before, the list's `coord`
--- records were `twice`, and v3 refused the fold.
+-- records were `twice`, and the checker refused the fold.
 import List
 import Node exposing (Program)
 import String

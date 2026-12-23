@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The measurements of research report 110 (the design review of ownership
-// checker v2), kept for the checkers that remain after v2 was deleted: what
-// each checker costs and what it decides on the real code of the repository.
+// checker v2, deleted), kept for the checker that remains: what it costs and
+// what it decides on the real code of the repository.
 //
 // For each root, `beni dump --stage=ownership --ownership-everywhere` runs
 // with `--self-profile`, `--runs` times. The tables give, per root:
@@ -18,11 +18,10 @@
 // `--roots=all` takes every root (slow), `--roots=<text>` those whose name
 // contains the text.
 //
-// It also gives v3's own table (it reads no block of the checked core, so it
-// walks `core/` in each root and its lines are its own), and says, for each
-// list write that the checker v1 judged, what v3 says at the same position:
-// the ledger's figure, "v3 accepts N of the M list writes v1 judges". v1 is
-// deleted; its lines on the real roots, as the last compiler that had it
+// It also gives the checker's own table, and says, for each list write
+// that the checker v1 (deleted) judged, what the checker says at the same
+// position: the ledger's figure, "the checker accepts N of the M list
+// writes v1 judged". v1 is deleted; its lines on the real roots, as the last compiler that had it
 // printed them, are `bench/ownership-v1-writes.tsv` (root, module,
 // position, text, verdict), so the figure is measured against them. A
 // root whose sources moved since then compares against stale positions.
@@ -280,7 +279,7 @@ if (mode === "dump") {
   console.log(`| **all** | ${t3.lines} | ${f1(t3.ms)} | ${kls(t3.lines, t3.ms)} | ${t3.d} | ${t3.a} | ${t3.r} | |`);
   console.log(`\nThe checker's run: its type check takes ${f1(t3.check)} ms for the ${t3.lines} lines (${kls(t3.lines, t3.check)} lines/s).`);
 
-  // What v3 says at each list write that v1 judged: a line of v1's report
+  // What the checker says at each list write that v1 judged: a line of v1's report
   // that is no record update, by module and position (the frozen file).
   const frozen = new Map();
   for (const row of readFileSync(resolve(repo, "bench/ownership-v1-writes.tsv"), "utf8").split("\n")) {
@@ -321,7 +320,7 @@ if (mode === "dump") {
         if (l.text.startsWith("update ")) continue;
         tally.v1 += 1;
         // Several lines at one position (the entry judges each model location
-        // there): the v3 line with the same text, when there is one.
+        // there): the checker's line with the same text, when there is one.
         const atPos = o.filter((x) => x.pos === l.pos);
         const same = atPos.filter((x) => x.text === l.text);
         const at = same.length !== 0 ? same : atPos;

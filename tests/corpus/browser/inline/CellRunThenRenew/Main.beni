@@ -1,6 +1,6 @@
 -- The page form of a callee that runs a closure that captured a cell and then stores into the
 -- cell (emit, then clear); a command's work writes the stored contents in place and reads what the
--- closure kept: accepted under v3 and written in place (`ownership-kernel.md` §13 item 11,
+-- closure kept: accepted by the checker and written in place (`ownership-kernel.md` §13 item 11,
 -- amended 2026-12-16; #3002, #3005). Its live twin is `CellRunThenRenewLive`.
 import Cmd exposing (Cmd)
 import Html exposing (Html)

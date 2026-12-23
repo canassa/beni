@@ -1,1 +1,1 @@
-v3 takes a record that a batched command makes and sends inside a Maybe as update's own: update writes its field in place while the view reads the model's record (ownership-kernel.md §6 rule 13, *A message a command builds*).
+The checker takes a record that a batched command makes and sends inside a Maybe as update's own: update writes its field in place while the view reads the model's record (ownership-kernel.md §6 rule 13, *A message a command builds*).

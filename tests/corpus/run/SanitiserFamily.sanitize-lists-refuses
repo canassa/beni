@@ -1,4 +1,4 @@
-# v3 reads a family's place at no layout of its own: a write its concrete caller holds is refused, and the identity cover of a regular type does not apply to it (ownership-kernel.md §4.1, *A reading with the signature's own layout*)
+# The checker reads a family's place at no layout of its own: a write its concrete caller holds is refused, and the identity cover of a regular type does not apply to it (ownership-kernel.md §4.1, *A reading with the signature's own layout*)
 57:12 list_still_used call
 57:12 list_still_used call
 57:12 list_still_used call

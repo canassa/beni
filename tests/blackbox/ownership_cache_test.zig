@@ -24,7 +24,7 @@
 //!   symbols and other types than the one that stored it;
 //! - a module whose contract answers one of its own declarations is installed
 //!   in a session where it has another module index;
-//! - a platform that chooses v3 in its manifest, with no ownership flag: the
+//! - a platform that chooses the checker in its manifest, with no ownership flag: the
 //!   record writes that the lowering reads off the walk, and the corpus's own
 //!   page for a write inside a callee under `--release`.
 //!
@@ -130,7 +130,7 @@ fn run(w: *World, arena: std.mem.Allocator, base: []const []const u8, extra: []c
     return .{ .result = r, .counters = counters };
 }
 
-/// The interface hash of module `Util` under the enforced v3 run.
+/// The interface hash of module `Util` under the enforced the checker run.
 fn interfaceHash(w: *World, arena: std.mem.Allocator) ![]const u8 {
     const r = try w.runWith(&.{ "check", "--iface-hash", "--no-cache", "--ownership-everywhere", "--platform=node", "src" }, .{ .raw_diagnostics = true });
     var lines = std.mem.splitScalar(u8, r.stdout, '\n');
@@ -848,8 +848,8 @@ test "a platform that edits lists in place: a build with no ownership flag write
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    // `browser-inline` names the checker v3 in its manifest and writes
-    // records in place where v3 accepts each update of a module. The walk
+    // `browser-inline` names the checker in its manifest and writes
+    // records in place where the checker accepts each update of a module. The walk
     // tells the lowering two things of a module beyond its channel: whether
     // each of its record updates is accepted (`Driver.records_in_place`,
     // read off the channel), and the calls that write a record argument

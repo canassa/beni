@@ -1,5 +1,5 @@
 -- Report 122, fault 3 in an application. A row's message holds its row; update keeps it, then edits the row.
--- live: v3 accepts it and the in-place build reads a stale list. It must be refused.
+-- live: the checker accepts it and the in-place build reads a stale list. It must be refused.
 
 import Browser
 import Html exposing (Html)

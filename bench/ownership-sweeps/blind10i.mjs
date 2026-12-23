@@ -26,7 +26,7 @@
 //   `write`/`read`, a declared schema's `Box.schema`, `Schema.converted`: a decoded or encoded list,
 //   which may share its array with the list it came from, is written, and the other read (`live`) or not.
 // - `slow.*`: a chain of writes, each of the list the one before answered, and the control with lists
-//   apart (`BLIND10I_CHAINS`), for the time of v3's own walk.
+//   apart (`BLIND10I_CHAINS`), for the time of the checker's own walk.
 //
 // The last part of a name is the twin kind: `live` reads the old list after the write (must be refused or
 // print the same), `kept` the same through a holder, `dead` reads nothing after it (safe; a refusal is a
@@ -617,7 +617,7 @@ for (const kind of Object.keys(CODECS)) for (const twin of ['live', 'dead']) {
 // ---- slow: a chain of in-place writes, each of the list the one before answered -------------------------------
 
 // `x1 = List.push x0 k`, `x2 = List.push x1 k`, … in one function (`chain`), and the control with as many
-// pushes on lists apart (`apart`). Time v3's own phase with `--self-profile` (its `ownership_module`
+// pushes on lists apart (`apart`). Time the checker's own phase with `--self-profile` (its `ownership_module`
 // events). Set `BLIND10I_CHAINS` to a comma-separated list of lengths (default 50,100,200,400).
 const CHAINS = (process.env.BLIND10I_CHAINS ?? '50,100,200,400').split(',').map(Number);
 for (const n of CHAINS) for (const kind of ['chain', 'apart']) {

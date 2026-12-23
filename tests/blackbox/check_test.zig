@@ -1977,7 +1977,7 @@ test "P-sync: every platform's bodies are listed and pinned, and no listener is 
     try testing.expect(ok);
 }
 
-// ---- the ownership checker v3 (`src/own/`; research reports 110 and 111) ----
+// ---- the ownership checker (`src/own/`; research reports 110 and 111) ----
 
 const ownership_cases =
     \\import List
@@ -2330,7 +2330,7 @@ fn recordOfNew(out: *std.ArrayList(u8), a: std.mem.Allocator, n: u32) !void {
     try out.appendSlice(a, " }");
 }
 
-/// The dump of v3 for `src` has each line of `want`.
+/// The dump of the checker for `src` has each line of `want`.
 fn expectVerdicts(w: *World, src: []const u8, want: []const []const u8) !void {
     try w.write("Main.beni", src);
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-everywhere", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
@@ -4812,7 +4812,7 @@ test "ownership: a JavaScript comparison can keep its operands" {
     }
 }
 
-// Research report 118, the fourth blind test (reader A): six programs that v3
+// Research report 118, the fourth blind test (reader A): six programs that the checker
 // accepted and that then read a list after an in-place write, each with a
 // twin that is safe at run time. Every live program is refused. Of the twins,
 // `derived-method.dead` is accepted: the derived `eq` of a tuple calls the
@@ -5150,7 +5150,7 @@ test "ownership: the faults of the review of report 120 are refused" {
         // On `browser`'s `dom` lowering, which keeps a handler's closure from
         // the render that made it. `browser-inline` reads such a handler where
         // the event fires (`Lowering.reads_handler_at_event`, `boundary.md`
-        // §9.4.8), so there v3 accepts this program: the fault is the `dom`
+        // §9.4.8), so there the checker accepts this program: the fault is the `dom`
         // lowering's, and the case stays on `browser` until #966 retires it.
         .{ .name = "Burst", .platform = "--platform=browser", .line = "entry Main.update model: rejected", .text =
         \\import Browser
@@ -5359,7 +5359,7 @@ test "ownership: a walk that gave up accepts no send" {
 }
 
 // Research reports 121 and 122, the fifth blind test (readers C and D): ten
-// programs that v3 accepted and that then read a list after an in-place
+// programs that the checker accepted and that then read a list after an in-place
 // write, each with a safe twin. Every live program is refused, and every twin
 // is accepted:
 //
@@ -5376,9 +5376,9 @@ test "ownership: a walk that gave up accepts no send" {
 // - `row-parameter`, `for-row-message`, `for-row-keeps`: the runtime calls a
 //   `For` row with each item of `each`; the row is applied to them as at a
 //   call site, so what it keeps of its item escapes (kernel §6.12).
-/// One case of the fifth blind test's faults: `check` with v3 of one
+/// One case of the fifth blind test's faults: `check` with the checker of one
 /// program of `bench/ownership-sweeps/`. Each test below judges one program
-/// and its twin: each run passes `--no-cache`, so v3 checks the
+/// and its twin: each run passes `--no-cache`, so the checker checks the
 /// platform's modules in every process and each run costs seconds; twenty
 /// in one test came close
 /// to its 120-second guard under load (#2603).
@@ -6614,7 +6614,7 @@ test "ownership: the pairs of a result's locations count against the budget" {
 // Research report 130's third review: the facts that a module publishes
 // of its derived methods walked, for each derived row, every row below it
 // again, so 1 000 types that each hold 32 of the types before them took
-// 7 s of v3 with no other code, and no unit counted it. A row's answer is
+// 7 s of the checker with no other code, and no unit counted it. A row's answer is
 // kept until a contract that it read changes (`Check.Mod.rowInfo`), and
 // an imported fact is found by a binary search.
 test "ownership: each derived row is read once" {
@@ -6724,7 +6724,7 @@ test "ownership: a tagged schema's constructor is a constructor" {
 // Research report 130 §10 and report 131: `own2`'s adapter made, for each
 // constructor argument it described, a table as long as the module's
 // instructions, so 2 000 nominal types that each hold 32 of the types
-// before them, and one function over the last, took 9 s of v3 on an LLVM
+// before them, and one function over the last, took 9 s of the checker on an LLVM
 // compiler against 0.2 s of type check. The table is a sparse map now.
 test "ownership: a long chain of nominal types is described in linear time" {
     var w = try World.init(testing.allocator, testing.io);
@@ -6734,7 +6734,7 @@ test "ownership: a long chain of nominal types is described in linear time" {
 
 // Issue #2121 and report 131: `own2`'s adapter and its family table read an
 // alias again at each place it was named, so a diamond of aliases 64 deep
-// (`A{i} a = A{i-1} (A{i-1} a)`) cost 4⁶⁴ readings and v3 never ended on
+// (`A{i} a = A{i-1} (A{i-1} a)`) cost 4⁶⁴ readings and the checker never ended on
 // `check/good/AliasDiamondChain`. Each reading of an alias under one list of
 // arguments is kept now, where a second one would do nothing more.
 test "ownership: a diamond of aliases is read in time linear in its depth" {
@@ -6754,7 +6754,7 @@ test "ownership: a diamond of aliases is read in time linear in its depth" {
 // Research report 130 §9 and report 131: `own2`'s pre-pass collected each
 // declaration's dispatch edges by walking every derived row below its
 // sites again, so 1 500 functions that compare two values of the last of
-// 300 types, each holding 32 of the types before it, cost v3 about 3 s
+// 300 types, each holding 32 of the types before it, cost the checker about 3 s
 // on an LLVM compiler against 0.05 s of type check (a module with no
 // constant: the type check's cycle pass, which walks the same rows, does
 // not run). Each term's edges are found once now (`own/TopEdges.zig`).
@@ -6821,7 +6821,7 @@ test "ownership: a diamond of aliases under a family head is read in linear time
 // Research report 131's review: 5 000 mutually recursive types, each
 // holding a list, and 5 000 `==` sites. A type past the layout limit makes
 // the module judge no write, but the walk went on to the module's budget:
-// 6.5 s of v3 against 0.08 s of type check on an LLVM compiler, and 11.6 s
+// 6.5 s of the checker against 0.08 s of type check on an LLVM compiler, and 11.6 s
 // before this work. No declaration is walked after a type passes the limit.
 test "ownership: a module past the layout limit walks no other declaration" {
     var w = try World.init(testing.allocator, testing.io);
@@ -6882,9 +6882,9 @@ test "ownership: a library's exported function is called by the host" {
 // run walked is counted, and the walk stops at the budget (kernel §8). Since
 // research report 135 an old run of the chain is read in one step, and the
 // chain is accepted.
-/// One group of the cases of the test below: `check` with v3 of each
+/// One group of the cases of the test below: `check` with the checker of each
 /// program of `bench/ownership-sweeps/blind10i-faults/`. One test per program
-/// and its twins: each run passes `--no-cache`, so v3 checks the
+/// and its twins: each run passes `--no-cache`, so the checker checks the
 /// platform's modules in every process and each run costs seconds; sixteen
 /// in one test came close
 /// to its 120-second guard under load (#2603).
@@ -7910,7 +7910,7 @@ fn nestedLevel(a: std.mem.Allocator, out: *std.ArrayList(u8), depth: u32, case: 
     try nestedLevel(a, out, depth, case, i + 1, at);
 }
 
-/// The totals of v3's dump of `nestedArms(depth, case, live)`, which must
+/// The totals of the checker's dump of `nestedArms(depth, case, live)`, which must
 /// end in 10 s and hold `want`.
 fn expectNestedArms(depth: u32, case: bool, live: bool, want: []const u8) !void {
     var w = try World.init(testing.allocator, testing.io);

@@ -1,5 +1,5 @@
 -- Safe twin of view-let-kept.live: `xs` reads a list of the model, so the root makes it again on every
--- render (language.md §11.11, amended 2026-10-15: a list path is always changed). v3 accepts it.
+-- render (language.md §11.11, amended 2026-10-15: a list path is always changed). The checker accepts it.
 import Browser
 import Html exposing (Html)
 

@@ -1,5 +1,5 @@
 // blind2.mjs <outdir> [filter]: a generator for research report 114, a second blind test of the prototype
-// (`--ownership=v3`). It covers first-order values: one list `q` at two places of a value, made in several ways,
+// the checker. It covers first-order values: one list `q` at two places of a value, made in several ways,
 // taken apart in several ways, and then one place written in place and the other read.
 //
 // Five families, one program per directory `<outdir>/<family>.<…>.<twin>/Main.beni`, and `<outdir>/LIST`:

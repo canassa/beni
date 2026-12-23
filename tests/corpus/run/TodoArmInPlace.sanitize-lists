@@ -1,1 +1,1 @@
-The push is accepted under v3 and runs in place: the Debug.todo arm of pick answers no cell (ownership-kernel.md §6 rule 10, *A call that never answers*).
+The push is accepted by the checker and runs in place: the Debug.todo arm of pick answers no cell (ownership-kernel.md §6 rule 10, *A call that never answers*).

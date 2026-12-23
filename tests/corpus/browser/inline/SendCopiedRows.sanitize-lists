@@ -1,1 +1,1 @@
-v3 takes the rows of a list of new records that a command makes from the model's rows and sends as update's own: update writes a row's field in place while the view reads the model's rows (ownership-kernel.md §6 rule 13, *A message a command builds*).
+The checker takes the rows of a list of new records that a command makes from the model's rows and sends as update's own: update writes a row's field in place while the view reads the model's rows (ownership-kernel.md §6 rule 13, *A message a command builds*).

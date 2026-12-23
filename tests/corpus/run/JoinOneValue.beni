@@ -1,7 +1,7 @@
 -- `wrapN` answers its tree at the root in one arm and below new nodes in the
 -- other. A run answers one of the two, so no list of the tree is at two
 -- places of the answer (`ownership-kernel.md` §4.4, *One value of a join
--- at a time*); v3 read the two arms together, called `wrapN` nonlinear, and
+-- at a time*); the checker read the two arms together, called `wrapN` nonlinear, and
 -- refused `incAll`'s writes of the answer's lists (`element`). The run prints
 -- what the copying run prints.
 import List

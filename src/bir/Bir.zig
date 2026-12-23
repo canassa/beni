@@ -990,7 +990,7 @@ pub fn ownSlotsV2(b: *const Bir, d: Decl) []const [2]u32 {
     return @as([*]const [2]u32, @ptrCast(words.ptr))[0 .. words.len / 2];
 }
 
-/// The words of declaration `d` that only the ownership checker v3 reads
+/// The words of declaration `d` that only the ownership checker reads
 /// (`Ast.OwnWord3`), as `OwnSlot` pairs in position order: read beside
 /// `ownSlotsV2`, never in place of it.
 pub fn ownSlotsWalk(b: *const Bir, d: Decl) []const [2]u32 {
@@ -1023,8 +1023,8 @@ pub fn spreadItems(b: *const Bir, s: Spread) []const [2]u32 {
 /// checked by lowering: `sequence` on a unary `foreign type`, `cell` on a
 /// unary opaque `type` or `foreign type`, `sender` on a one-argument
 /// function alias returning `⊤`, `keyed` on a binary `foreign type`
-/// (`ownership-kernel.md` §12). Metadata of the ownership checkers v2
-/// and v3: no type, no interface entry v1 reads and no emitted byte depends
+/// (`ownership-kernel.md` §12). Metadata of the ownership checker (and of
+/// v2, deleted): no type, no interface entry v1 read and no emitted byte depends
 /// on it.
 pub const OwnKind = enum(u8) { none, sequence, cell, sender, keyed };
 
@@ -1088,9 +1088,9 @@ pub const Decl = struct {
     /// one only the ownership checker v2 reads. Empty otherwise.
     own2_start: u32 = 0,
     own2_end: u32 = 0,
-    /// The v3 column (`ownSlotsWalk`): `OwnSlot` pairs in
+    /// The checker's column (`ownSlotsWalk`): `OwnSlot` pairs in
     /// `extra[own_walk_start..own_walk_end]` of the words only the ownership checker
-    /// v3 reads (`Ast.OwnWord3`, `ownership-kernel.md` §6 rule 10), bit
+    /// The checker reads (`Ast.OwnWord3`, `ownership-kernel.md` §6 rule 10), bit
     /// `@intFromEnum(w)` of `Ast.OwnWord3`. The signature's other words stay
     /// in v1's or v2's column, so v1 and v2 read it as before. Empty for
     /// every declaration without one.

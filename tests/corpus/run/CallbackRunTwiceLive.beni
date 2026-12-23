@@ -1,6 +1,6 @@
 -- The live twin of `CallbackRunOnceInPlace`: `hold` runs its function twice,
 -- so the captured list is at two places of its answer, and a push of each
--- element in place would push twice onto one list. v3 refuses it
+-- element in place would push twice onto one list. The checker refuses it
 -- (`ownership-kernel.md` §12 item 8, `Fn.single`).
 import List
 import Node exposing (Program)

@@ -1,6 +1,6 @@
 -- The live twin of `TodoArmInPlace`: the arm of `pick` that answers answers
 -- the list twice, so a push of one part in place would change the other.
--- The arm that is `Debug.todo` answers nothing, and v3 still refuses the
+-- The arm that is `Debug.todo` answers nothing, and the checker still refuses the
 -- push (`ownership-kernel.md` §6 rule 10, *A call that never answers*).
 import List
 import Node exposing (Program)

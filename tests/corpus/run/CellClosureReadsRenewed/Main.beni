@@ -1,7 +1,7 @@
 -- A callee renews a cell it was handed, or one it captured, then runs a closure that captured the
 -- same handle and keeps what it reads there past its run (the 31 forms of
 -- `CellClosureReadsRenewedLive`); the caller then writes the contents in place but reads only the
--- cell, or writes a copy where the other holder escaped: each program is accepted under v3 and
+-- cell, or writes a copy where the other holder escaped: each program is accepted by the checker and
 -- written in place (`ownership-kernel.md` §13 item 11, amended 2026-12-14; #3001).
 import Deferred exposing (Deferred)
 import Dict exposing (Dict)

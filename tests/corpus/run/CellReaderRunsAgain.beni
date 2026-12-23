@@ -6,7 +6,7 @@
 -- reader's run that reads nothing new*; #2981). Here nothing a reader reads
 -- is written in place: a write of another list between two spawns, a write
 -- in place through the cell's own `Ref.update`, and a store of a new list
--- that nothing writes after. Each is accepted under v3 and runs in place.
+-- that nothing writes after. Each is accepted by the checker and runs in place.
 -- Its live twin is `CellReaderRunsAgainLive`.
 import Io
 import List

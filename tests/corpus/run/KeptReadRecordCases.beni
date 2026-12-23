@@ -4,7 +4,7 @@
 -- (`Frame.otherLeaves`), and a safe build reads it again and compares
 -- (`ownership-kernel.md` §9). The re-read tagged no arm's context, so it
 -- kept other names and readings than the step, and every safe beni panicked
--- (#2972). Each write is accepted under v3 and prints what the copying
+-- (#2972). Each write is accepted by the checker and prints what the copying
 -- program prints.
 import Io
 import List

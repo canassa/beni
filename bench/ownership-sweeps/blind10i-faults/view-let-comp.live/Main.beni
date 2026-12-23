@@ -1,5 +1,5 @@
 -- Research report 134, a sibling of view-let-kept.live: the kept `let` is in the root of the component
--- `Comp.counter` (Comp.beni). v3 must refuse the push there.
+-- `Comp.counter` (Comp.beni). The checker must refuse the push there.
 import Browser
 import Comp
 import Html exposing (Html)

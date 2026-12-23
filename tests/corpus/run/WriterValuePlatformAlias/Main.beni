@@ -1,5 +1,5 @@
 -- A platform's top-level alias of a writer of core (`pub ins =
--- Dict.insert`), called and handed on as a value: v3 reads the callee
+-- Dict.insert`), called and handed on as a value: the checker reads the callee
 -- through the alias as the writer (`Mod.calleeOf`), and the oracle routes
 -- the call at its site and the value where it is made
 -- (`ownership-kernel.md` §12 item 5). Nothing reads a written value's

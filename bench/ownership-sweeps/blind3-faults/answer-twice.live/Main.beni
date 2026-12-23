@@ -1,4 +1,4 @@
--- One answer of `g` at two places of the result: v3 reads them as two lists.
+-- One answer of `g` at two places of the result: the checker reads them as two lists.
 import List
 import Node exposing (Program)
 import String

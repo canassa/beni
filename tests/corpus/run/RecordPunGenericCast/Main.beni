@@ -2,7 +2,7 @@
 -- record: `toR`'s answer's slot `.a=` holds the cells of its parameter's
 -- one location. The caller hands it a tuple, whose cells are its list's,
 -- and the tuple's object, which the update writes, is no cell of it, so
--- the slot holds `outside` (ownership-kernel.md §3.4) and v3 refuses the
+-- the slot holds `outside` (ownership-kernel.md §3.4) and the checker refuses the
 -- update. It wrote the list's cell alone before, and in place `t`'s number
 -- read 5.
 import Node exposing (Program)

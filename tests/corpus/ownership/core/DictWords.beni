@@ -3,8 +3,8 @@
 -- `Dict.size`, `Dict.member` (`has`), `Dict.keyAt` (`isIndex`, `keyIndex`)
 -- and `Dict.eq` (`keySame`) borrow theirs: each list below is
 -- pushed while the dictionary that was read holds no list, so each push is
--- accepted. The rows that write a dictionary carry words only v2 and v3
--- read, so v1 judges no write of one.
+-- accepted. The rows that write a dictionary carry words only v2 and the
+-- checker read, so v1 judged no write of one.
 import Dict exposing (Dict)
 
 

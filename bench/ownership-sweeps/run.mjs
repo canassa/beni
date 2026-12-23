@@ -1,6 +1,6 @@
 // run.mjs: build each generated program two times, run both, and compare.
 //
-//   node bench/ownership-sweeps/run.mjs --beni=<beni> [--checker=v3] [--mode=sanitize|inplace|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
+//   node bench/ownership-sweeps/run.mjs --beni=<beni> [--mode=sanitize|inplace|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
 //
 // `--shard=K/N` judges only the programs at positions K, K+N, K+2N, … of the LIST (counted from 0), so N
 // runs with K = 0 to N-1 judge each program once (`.github/workflows/sweep.yml`).
@@ -34,7 +34,7 @@
 // CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL (both runs fail, and
 // what they printed agrees once the stack frames and the output directories are set aside; it differs:
 // DIFF, #2605), TIMEOUT (a build or a run reached its time limit). The results
-// go to <outdir>.<checker>.txt (`--checker`, `v3` by default, names the file only), one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
+// go to <outdir>.txt (<outdir>.<mode>.txt for another mode), one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
 // results of two compilers apart). A rerun skips the programs that have a line.
 // Last, a tally by verdict and by the program's last name part (`live`, `kept`, `dead`, …): a dead
 // twin reads nothing after the write, so a refusal of it is a precision loss, and a TRAP or DIFF of any

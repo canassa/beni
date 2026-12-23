@@ -1,5 +1,5 @@
 -- An undo history: `applyEdits` stores a fresh document and, through `List.map`, runs the
--- caller's snapshot before each edit; each edit updates a copy of the document: accepted under v3
+-- caller's snapshot before each edit; each edit updates a copy of the document: accepted by the checker
 -- and written in place (`ownership-kernel.md` §13 item 11, amended 2026-12-17; #3008). Its
 -- live twin is `CellRunWithinWritesAfterLive`.
 import Cmd exposing (Cmd)

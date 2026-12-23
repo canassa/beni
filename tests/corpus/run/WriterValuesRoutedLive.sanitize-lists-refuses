@@ -1,4 +1,4 @@
-# Each write's old name is read after it, however the writer value was reached: v3 refuses every one (ownership-kernel.md §12 item 5).
+# Each write's old name is read after it, however the writer value was reached: the checker refuses every one (ownership-kernel.md §12 item 5).
 81:9 list_still_used w
 84:9 list_still_used ww
 87:9 list_still_used lw

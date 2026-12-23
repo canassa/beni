@@ -1,4 +1,4 @@
-//! own3, layer 1: the place source (`docs/design/ownership-v2.md` §2.1, which
+//! The ownership checker, layer 1: the place source (`docs/design/ownership-v2.md` §2.1, which
 //! the kernel reads; `ownership-kernel.md` §2). `Place` reads a type through
 //! `Place.Source`; this file is that source over the checker's tables, and with
 //! `Place` the one part of the checker that reads a type's structure. A node of
@@ -125,10 +125,10 @@ pub const Adapter = struct {
     term_tests: u32 = 0,
     /// Whether an expansion that reserved is expanded again, so that each
     /// reservation is made again in the same order: v2's accounts are part
-    /// of its verdict (§4.4). v3's account has no allowance to pass and
-    /// v3 counts its own work (its kernel §8), so it keeps them.
+    /// of its verdict (§4.4). The checker's account has no allowance to pass and
+    /// The checker counts its own work (its kernel §8), so it keeps them.
     repeat_reservations: bool = true,
-    /// The variables closed and the fields read: work, which v3 counts.
+    /// The variables closed and the fields read: work, which the checker counts.
     var_work: u64 = 0,
     /// The schema endpoints whose plan terms are being read (`Applied.ofSchema`).
     schema_open: stamped.Column(u32, void) = .{},
@@ -505,7 +505,7 @@ pub const Adapter = struct {
         const bir = a.in.birs[e.module.int()];
         const decl = bir.decl(e.decl);
         switch (decl.own_kind) {
-            .sequence, .keyed => if (a.listAt(n.a, @intFromBool(decl.own_kind == .keyed)) != none) { // `keyed`'s elements are its values (v3 kernel §12)
+            .sequence, .keyed => if (a.listAt(n.a, @intFromBool(decl.own_kind == .keyed)) != none) { // `keyed`'s elements are its values (kernel §12)
                 try out.append(a.gpa, .{ .step = Step.elem, .@"var" = a.listAt(n.a, @intFromBool(decl.own_kind == .keyed)) });
                 return .{ .kind = .list, .head = n.head };
             },

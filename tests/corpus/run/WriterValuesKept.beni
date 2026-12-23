@@ -1,6 +1,6 @@
 -- A writer of core kept in a holder no rule follows into: a record's field,
 -- a list, a `Maybe`, a tuple, a constructor's argument, a top-level value,
--- the answer of a function. No call of it is judged where it runs, so v3
+-- the answer of a function. No call of it is judged where it runs, so the checker
 -- refuses each at the reference, and the message names the fix: call the
 -- writer directly, hand it straight to the call that runs it, or copy
 -- (`ownership-kernel.md` §12 item 5). There is no form in which a

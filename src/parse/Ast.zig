@@ -707,7 +707,7 @@ pub const OwnWord = enum(u5) {
     }
 };
 
-/// The ownership words only the ownership checker v3 reads
+/// The ownership words only the ownership checker reads
 /// (`ownership-kernel.md` §6 rule 10, *A position*): `Ast.OwnWord` is
 /// `enum(u5)` and full, and v1 and v2 must read every signature as before,
 /// so lowering keeps these in a column of their own (`Bir.Decl.own_walk_start`),

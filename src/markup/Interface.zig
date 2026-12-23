@@ -144,7 +144,7 @@ const std = @import("std");
 /// Version 1.46 adds `numberText`: the text of a `number` constant's value,
 /// which a lowering writes where it writes the constant into markup
 /// (`boundary.md` §9.4.6, amended 2026-12-03, #2753; master's 1.42,
-/// numbered 1.46 when it merged in after the 1.42–1.45 of the ownership checker v3's branch).
+/// numbered 1.46 when it merged in after the 1.42–1.45 of the ownership checker's branch).
 /// Version 1.47 adds run-time markup values beside `no_markup_values`
 /// (`Lowering.markup_values`, `Lowering.primitives`; `browser-inline.md`
 /// §8.2, amended 2026-12-10, *A markup value at run time*).
@@ -156,7 +156,7 @@ const std = @import("std");
 /// that may have an effect of `Debug`'s, computed once per pass into slots
 /// (`browser-inline.md` §8.2, amended 2026-12-11).
 /// 1.47, 1.48 and 1.49 are master's 1.43, 1.44 and 1.45, numbered so when
-/// they merged in after the 1.43–1.46 of the ownership checker v3's branch (1.49 in the merge of
+/// they merged in after the 1.43–1.46 of the ownership checker's branch (1.49 in the merge of
 /// 2026-12-12); the amendments of `browser-inline.md` name them by master's
 /// numbers.
 /// Version 1.50 adds `Tree.letReaders`: per `let` of a root, the root's

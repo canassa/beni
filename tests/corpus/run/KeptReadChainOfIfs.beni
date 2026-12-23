@@ -7,7 +7,7 @@
 -- of each name for each context; the re-read tagged none and kept others, so
 -- from six lines on every safe beni panicked (#2972). `r20` reads the third
 -- operand as two fields of a record. Each write is accepted
--- under v3 and prints what the copying program prints (§8, *A run keeps few
+-- under the checker and prints what the copying program prints (§8, *A run keeps few
 -- readings of a name*).
 import List
 import Node exposing (Program)

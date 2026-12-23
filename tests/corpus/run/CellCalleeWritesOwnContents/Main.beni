@@ -1,7 +1,7 @@
 -- A callee or a closure writes the contents of a cell in place without storing them back, reaches a
 -- switch point, then stores another value in the cell; the fiber that reads (or writes) the cell is
 -- spawned after the call, so nothing reads the written contents during the park, and each is
--- accepted under v3 and written in place (`ownership-kernel.md` §13 item 12, *A write the callee
+-- accepted by the checker and written in place (`ownership-kernel.md` §13 item 12, *A write the callee
 -- parks after*, amended 2026-12-13; #2989). A helper that writes the contents through `Ref.update` and
 -- then parks and stores, with a reader spawned before, is accepted too, and so is such a call while a
 -- writer fiber of another cell runs. Its live twin is

@@ -1,5 +1,5 @@
 -- The live twin of `HoistFieldRead`: after the update the old name is read
--- whole, which no temporary stands for, so v3 refuses the update
+-- whole, which no temporary stands for, so the checker refuses the update
 -- (`ownership-kernel.md` §11, *A read of a written field, read first*).
 import Node exposing (Program)
 import String

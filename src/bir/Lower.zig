@@ -191,7 +191,7 @@ own_slot: u32 = no_own_slot,
 sig_root: u32 = no_own_slot,
 /// The words met while lowering one signature: position, word, token.
 own_seen: std.ArrayList([3]u32) = .empty,
-/// The words only the ownership checker v3 reads (`Ast.OwnWord3`), met
+/// The words only the ownership checker reads (`Ast.OwnWord3`), met
 /// while lowering one signature: position, word, token.
 own_walk_seen: std.ArrayList([3]u32) = .empty,
 /// The current declaration's spread chains (`Bir.Spread`, three words
@@ -2418,7 +2418,7 @@ fn recordOwnWords(l: *Lower, t: Index) Allocator.Error!void {
 
 /// The words `own_walk_seen` holds (`Ast.OwnWord3`, `ownership-kernel.md` §6
 /// rule 10, *A position*), checked against their positions and the
-/// signature's other words, and kept in the v3 column
+/// signature's other words, and kept in the checker's column
 /// (`Bir.Decl.own_walk_start`). The other words are recorded already
 /// (`recordOwnWords`) and are not touched: v1 and v2 read the signature as
 /// before. `position` stands on one parameter after the first, a value, in a
