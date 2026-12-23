@@ -22872,7 +22872,9 @@ const OwnSink = struct {
             .se = if (h.a == none) none else h.e,
             .suffix = h.suffix,
             .dup = (h.dup or deep_dup) and !single,
-            .field_only = h.a != none and h.suffix.len == 0 and m.loc.layoutEntries(h.use.c.layouts[h.a])[h.e].kind == .field,
+            // The written location: the handed entry, or the last label of
+            // the part below it.
+            .field_only = h.a != none and (if (h.suffix.len == 0) m.loc.layoutEntries(h.use.c.layouts[h.a])[h.e].kind == .field else @as(Loc.Label, @bitCast(h.suffix[h.suffix.len - 1])).kind == .fslot),
             .kind = .callsite,
         });
     }
