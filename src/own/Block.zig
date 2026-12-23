@@ -454,11 +454,16 @@ const Writer = struct {
             const slot = try by_entries.getOrPut(w.gpa, entriesHash(es, 0));
             if (!slot.found_existing) slot.value_ptr.* = @intCast(j);
         };
+        // The labels a reader adds to read the tails back, which it bounds by
+        // `max_bytes` (`Reader.resolveTails`): a block past it is not made.
+        var added: usize = 0;
         try w.int(u32, @intCast(p.layouts.len));
         for (p.layouts, 0..) |lo, i| {
             try w.byte(@intFromBool(lo != null));
             const all = lo orelse continue;
             const tail = tailOf(p, &by_entries, @intCast(i), all);
+            for (all[all.len - tail.len ..]) |e| added += e.labels.len;
+            if (added > max_bytes) w.bad = true;
             const es = all[0 .. all.len - tail.len];
             try w.int(u32, @intCast(es.len));
             var prev: []const u64 = &.{};
