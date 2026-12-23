@@ -1,0 +1,55 @@
+-- A `taken` row answers an element of a pushed list, of a spread or of a
+-- pattern's rest, and the element may hold the list being written. The
+-- element holds what its list's element held, so each write is refused
+-- (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its
+-- list's element held*): `pushed` when `a` is empty and `spread` store `b`
+-- into itself. `viewed` is safe, since its rest holds only `Node []`, and is
+-- refused because the literal's elements are read as one (a precision gap).
+-- `ownership/core/TakenTree` has the same shapes; `TakenHoldsWritten` has
+-- a literal, a local, an arm and an answer.
+import Node exposing (Program)
+import Taken
+
+
+type Tree
+    = Node (List Tree)
+
+
+depth : Int, Tree → Int
+depth fuel t =
+    if fuel ≤ 0 then
+        -1000
+    else
+        case t of
+            Node kids →
+                1 + List.foldl kids 0 λk acc → max acc (depth (fuel - 1) k)
+
+
+total : List Tree → String
+total l = String.fromInt (List.foldl l 0 λt acc → acc + depth 50 t)
+
+
+pushed : List Tree, List Tree → List Tree
+pushed a b = List.set b 0 (Taken.takeAt (List.push a (Node b)) 0)
+
+
+spread : List Tree, List Tree → List Tree
+spread xs b = List.set b 0 (Taken.takeAt [ …xs, Node b ] 0)
+
+
+viewed : List Tree → List Tree
+viewed b =
+    case [ Node b, Node [] ] of
+        [ _, …rest ] →
+            List.set b 0 (Taken.takeAt rest 0)
+
+        [] →
+            b
+
+
+main : Program
+main =
+    p = pushed [] [ Node [], Node [] ]
+    s = spread [] [ Node [], Node [] ]
+    v = viewed [ Node [ Node [] ], Node [] ]
+    Node.print "${total p} ${total s} ${total v}"

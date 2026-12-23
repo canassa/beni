@@ -1,0 +1,55 @@
+-- A `taken` row answers an element that holds the list being written: the
+-- item `Node b` of a literal, of a local, of one arm, or of what a function
+-- answers that was handed `b`. Stored into `b`,
+-- it makes `b` hold itself. The element holds what its list's element held,
+-- so each write is refused (ownership-v3-kernel.md §6 rule 10, *A taken
+-- element holds what its list's element held*). Before, the element was
+-- apart from every cell: in place, `b` held itself and the walk below ran
+-- out of fuel. The twin that stores another list is `TakenHoldsWrittenApart`.
+import Node exposing (Program)
+import Taken
+
+
+type Tree
+    = Node (List Tree)
+
+
+depth : Int, Tree → Int
+depth fuel t =
+    if fuel ≤ 0 then
+        -1000
+    else
+        case t of
+            Node kids →
+                1 + List.foldl kids 0 λk acc → max acc (depth (fuel - 1) k)
+
+
+total : List Tree → String
+total l = String.fromInt (List.foldl l 0 λt acc → acc + depth 50 t)
+
+
+literal : List Tree → List Tree
+literal b = List.set b 0 (Taken.takeAt [ Node b ] 0)
+
+
+local : List Tree → List Tree
+local b =
+    n = Node b
+    List.set b 0 (Taken.takeAt [ n ] 0)
+
+
+arm : Bool, List Tree, List Tree → List Tree
+arm c xs b = List.set b 0 (Taken.takeAt (if c then xs else [ Node b ]) 0)
+
+
+answered : (List Tree → List Tree), List Tree → List Tree
+answered f b = List.set b 0 (Taken.takeAt (f b) 0)
+
+
+main : Program
+main =
+    a = literal [ Node [], Node [] ]
+    l = local [ Node [], Node [] ]
+    c = arm False [ Node [] ] [ Node [], Node [] ]
+    f = answered (λx → [ Node x ]) [ Node [], Node [] ]
+    Node.print "${total a} ${total l} ${total c} ${total f}"

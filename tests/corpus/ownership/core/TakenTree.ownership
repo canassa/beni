@@ -1,11 +1,11 @@
 module TakenTree
-  16:10 List.set b: accepted param
-  22:5 List.set b: accepted param
-  26:14 List.set b: accepted param
+  16:10 List.set b: rejected disjoint: another operand of the same operation reaches it
+  22:5 List.set b: rejected disjoint: another operand of the same operation reaches it
+  26:14 List.set b: rejected disjoint: another operand of the same operation reaches it
   26:36 List.push a: accepted param
-  30:17 List.set b: accepted param
-  37:13 List.set b: accepted param
-  44:18 List.set b: accepted param
+  30:17 List.set b: rejected disjoint: another operand of the same operation reaches it
+  37:13 List.set b: rejected disjoint: another operand of the same operation reaches it
+  44:18 List.set b: rejected disjoint: another operand of the same operation reaches it
   44:41 construction xs: accepted param
   48:18 List.set b: accepted param
   summary takeAt: π1  π1[*] ; res [ π1@1]
@@ -16,5 +16,6 @@ module TakenTree
   summary viewed: π1 W π1⟨List⟩ ; res [ π1@0] [⟨List⟩ fresh0 π1@0 π1@1 twice]
   summary spreadSet: π1 W π1⟨List⟩  π2 W π2⟨List⟩ ; res [ π2@0] [⟨List⟩ π1@1 π2@0 π2@1 twice]
   summary apartNode: π1  π1⟨List⟩  π2 W π2⟨List⟩ ; res [ π2@0] [⟨List⟩ π1@0 π1@1 π2@1 twice]
-  demands 9: accepted 9 (fresh 0, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 9: accepted 9 (fresh 0, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  demands 9: accepted 3 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+total 9: accepted 3 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+cause disjoint 6
