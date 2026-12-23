@@ -1,8 +1,8 @@
 module Keep
   summary keepThenEdit: π1.edit=  π1.keep=  π1.edit E π1.keep E ‖park !3: held3@0 pre0 pre7 π1.edit held2 called receiver π1.keep held3 called receiver π2 E runs-on; res [.0 held3@0] [.1 held2@0]
   summary wrapped: π1 E π1 fn lost kept-out (1 held fresh0!) π2 E π2 fn lost runs-on kept-out (1 held fresh0!) runs-on; res [.0.0 answer1@0] [.1 answer2@0]
-  summary recursive: π2 E π2 fn lost kept-out (1 held fresh1! fresh3!) π3 E π3 fn lost runs-on kept-out (1 held fresh1! fresh3!) runs-on; res [.0.0 answer2@0] [.1 answer3@0]
-  summary relay: π2 E π2 fn lost kept-out (1 held fresh2!) π3 E π3 fn lost runs-on kept-out (1 held fresh2!) runs-on; res [.0.0 answer2@0] [.1 answer3@0]
+  summary recursive: π2 E π2 fn lost runs-on kept-out after-call (1 held fresh1! fresh3!) π3 E π3 fn lost runs-on kept-out after-call (1 held fresh1! fresh3!) runs-on; res [.0.0 answer2@0] [.1 answer3@0]
+  summary relay: π2 E π2 fn lost runs-on kept-out (1 held fresh2!) π3 E π3 fn lost runs-on kept-out (1 held fresh2!) runs-on; res [.0.0 answer2@0] [.1 answer3@0]
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 module Main
   12:12 value <call Keep.wrapped>: rejected call: a function that writes its parameter goes where the checker does not follow it

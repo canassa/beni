@@ -1,0 +1,49 @@
+module RunsWithinKept
+  107:9 value <call Task.spawn>: rejected call: a function that writes the contents of a cell it captured runs in another fiber, and the frame then makes a call that can run where its fiber is masked or under a scheduler of its own, where code runs on after a throw
+  107:9 call call <value>◆: accepted call
+  107:9 call call <value>◆: accepted call
+  107:9 call call <value>◆: accepted call
+  107:25 call Ref.update r◆: accepted callback-param
+  107:43 List.push l: accepted callback-param
+  108:5 call call <value>◆: accepted call
+  108:5 call call <value>◆: accepted call
+  108:5 call call <value>◆: accepted call
+  108:5 call call <value>◆: accepted call
+  109:5 call call <value>◆: accepted call
+  109:5 call call <value>◆: accepted call
+  109:18 call call <value>◆: accepted call
+  109:18 call call <value>◆: accepted call
+  115:9 value <call Task.spawn>: rejected call: a function that writes the contents of a cell it captured runs in another fiber, and the frame then makes a call that can run where its fiber is masked or under a scheduler of its own, where code runs on after a throw
+  115:9 call call <value>◆: accepted call
+  115:9 call call <value>◆: accepted call
+  115:9 call call <value>◆: accepted call
+  115:25 call Ref.update r◆: accepted callback-param
+  115:43 List.push l: accepted callback-param
+  116:5 call call <value>◆: accepted call
+  116:5 call call <value>◆: accepted call
+  117:5 call call <value>◆: accepted call
+  117:5 call call <value>◆: accepted call
+  117:18 call call <value>◆: accepted call
+  117:18 call call <value>◆: accepted call
+  summary callSpawn: π1 E ‖park pre0 pre1 π1 fn called lost; res
+  summary callTwice: π1 E π1 fn lost kept-out; res
+  summary callAnswer: π1  π1 fn called lost kept-out; res [ π1@0]
+  summary plain: π1  π1 fn called; res
+  summary spawnOnly: π1 E π1 fn called; res
+  summary masker: runs-on; res
+  summary parkVia: runs-on; res
+  summary twiceVia: runs-on; res
+  summary closureVia: runs-on; res
+  summary wrapS: π1 E ‖park pre0 pre2 π1 fn lost kept-out; res
+  summary wrapSVia: runs-on; res
+  summary apply2: π1  π1 fn called (1 π2@0) π2 ; res [ answer1@0]
+  summary handVia: runs-on; res
+  summary foldVia: runs-on; res
+  summary answerVia: runs-on; res
+  summary plainVia: runs-on; res
+  summary spawnVia:; res
+  summary frame: runs-on hosts; res
+  summary plainFrame: runs-on hosts; res
+  demands 26: accepted 24 (fresh 0, call 20, param 0, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 26: accepted 24 (fresh 0, call 20, param 0, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause call 2
