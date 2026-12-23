@@ -552,8 +552,9 @@ pub fn walkDigest(ctx: *const Context, d: *Driver, m: Graph.Index, walk: []const
     } else cover.deinit(gpa);
     try bytes.appendSlice(gpa, &surface);
 
-    // (d) The schema plan, where the module has a definition: its key.
-    if (mi < d.plans.len and d.plans[mi].definitions.len != 0) {
+    // (d) The schema plan, where the module has a definition or a codec
+    // (`Applied.schemaRoot`, `js/SchemaGraph.zig`): its key.
+    if (mi < d.plans.len and (d.plans[mi].definitions.len != 0 or d.plans[mi].codecs.len != 0)) {
         try bytes.append(gpa, 1);
         try bytes.appendSlice(gpa, &key);
     } else try bytes.append(gpa, 0);
