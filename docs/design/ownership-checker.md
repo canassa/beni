@@ -6499,6 +6499,12 @@ refusal of record writes that are still copies, the spreads, which cannot break 
 in-place write would make unsafe, and no refusal becomes a silent copy: there is no fallback, because a spread is
 how the record is written there, not a substitute for a write the checker could not prove.
 
+*Amended 2026-12-23 (#2569):* with one ownership checker left (`src/own/`, `ownership-kernel.md`), O4a and O5
+are built in the four slices of `backend.md` §4's amendment of the same date to *Every platform edits in
+place*: enforcement in every build with core and the platforms judged, the flags and the key, `Dict` and `Set`
+in place, then lists in place. O4b's record predicate stays the lowering's `arm_fields`; records in place on
+the other chains is its own later slice.
+
 ### 30.8 Open questions
 
 The platform question is closed, and the slices have no open question. One decision is the owner's,
