@@ -1280,7 +1280,7 @@ const Config = struct {
     /// `all` (`zig build test-records-in-place`): the three passes a
     /// `.in-place` fixture has, records written in place
     /// (`ownership-checker.md` §31.12 slice 3). `lists`
-    /// (`zig build test-lists-in-place`): the pass a `.sanitize-lists`
+    /// (`zig build test-sanitize-lists`): the pass a `.sanitize-lists`
     /// fixture has, under the list sanitiser (`ownership-v2.md` §7.3).
     in_place: InPlace = .none,
 
@@ -2906,6 +2906,15 @@ const Case = struct {
         // As sets: a lowering may write one site twice (a `browser-inline`
         // arm is also its lifted piece), each a wrap of the one write.
         for (wanted.keys(), wanted.values()) |k, n| if (!got.contains(k)) {
+            // A write the build does not emit: its arm is dead, as an arm
+            // of a constructor no code makes, which the lowering drops
+            // (`browser/inline/MessageDeepRecordClosure`, #3130). The module
+            // then names its writer nowhere, wrapped or not.
+            const op = k[(std.mem.indexOfScalar(u8, k, ' ') orelse k.len - 1) + 1 ..];
+            const writer = if (std.mem.startsWith(u8, op, "value ")) op["value ".len..] else op;
+            const js = try arena.dupe(u8, writer);
+            std.mem.replaceScalar(u8, js, '.', '$');
+            if (std.mem.indexOf(u8, written, js) == null) continue;
             try out.append(arena, try std.fmt.allocPrint(arena, "{s} accepts the list write {s} ({d}), which the sanitised build does not wrap", .{ checker, k, n }));
         };
         for (got.keys(), got.values()) |k, n| if (!wanted.contains(k)) {
@@ -3193,15 +3202,16 @@ const Case = struct {
                 c.bless and separate,
             );
             // A fixture of the checker's list pass (`.sanitize-lists`) is built
-            // once more as a release with its accepted list writes edited
-            // in place (`--lists-in-place`): the specialiser and the
-            // optimiser over the in-place lowering, which keeps a call
-            // where a plain release has a read it drops (research report
-            // 152). It must print the release golden; a fixture whose
-            // sanitised run must crash has no such golden.
+            // once more as a release with its records written in place too
+            // (`--records-in-place`): the specialiser and the optimiser over
+            // the in-place lowering of both, which keeps a call where a
+            // plain release has a read it drops (research report 152). It
+            // must print the release golden; a fixture whose sanitised run
+            // must crash has no such golden. The lists are written in place
+            // in every build (`backend.md` §4, amended 2026-12-23, item 3).
             if (c.goldenExists("sanitize-lists") and !c.goldenExists("sanitize-lists-crash")) {
                 var lists: std.ArrayList([]const u8) = .empty;
-                try lists.appendSlice(c.arena, &.{ "build", platform_arg, "--records-in-place", "--lists-in-place", "--release", "--allow-debug", "--check-call-graph", "--out=release-lists" });
+                try lists.appendSlice(c.arena, &.{ "build", platform_arg, "--records-in-place", "--release", "--allow-debug", "--check-call-graph", "--out=release-lists" });
                 if (c.cfg.mode == .pending) try lists.append(c.arena, "--diagnostics=json");
                 try lists.appendSlice(c.arena, try buildPaths(c.arena, sources));
                 try c.runOnce("release-lists", .release, lists.items, if (separate) "release-expected" else "expected", false);
@@ -3946,8 +3956,14 @@ const Case = struct {
                 };
             },
             // `browser-inline` enforces as an in-place platform: no flag
-            // makes it.
-            .lists => &.{.{ .pass = .dev, .out = "out-lists", .flags = &.{"--sanitize-lists"} }},
+            // makes it. A page with a `.sanitize-lists` file has this build
+            // already, in the same directory (`sanitisedPage`), and a page
+            // that only Chrome can run has no page here (#3130).
+            .lists => blk: {
+                if (c.goldenExists("sanitize-lists") or c.goldenExists("sanitize-lists-refuses")) return plans;
+                if (c.cfg.chrome == null and c.goldenExists("chrome-only")) return plans;
+                break :blk &.{.{ .pass = .dev, .out = "out-lists", .flags = &.{"--sanitize-lists"} }};
+            },
         };
         for (passes, 0..) |d, i| {
             var args: std.ArrayList([]const u8) = .empty;
@@ -5438,7 +5454,9 @@ test "sanitised sites: an accepted record update or send does not excuse a list 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     for ([_][]const u8{ "  3:5 update p: accepted fresh\n", "  3:5 entry p: accepted fresh\n", "  3:5 construction p: accepted fresh\n", "  3:5 send <literal>: accepted fresh\n" }) |report| {
-        const got = try Case.sanitisedSiteMismatches(arena, "the checker", report, planted_source, try plantedWrap(arena, 21));
+        // The build also calls `List.append` unwrapped somewhere.
+        const written = try std.fmt.allocPrint(arena, "{s}List$append(a, b);\n", .{try plantedWrap(arena, 21)});
+        const got = try Case.sanitisedSiteMismatches(arena, "the checker", report, planted_source, written);
         // The wrap is a mismatch. An accepted construction is also a
         // wanted `List.append` the build does not wrap, a second one.
         var wrap_named = false;
@@ -5459,9 +5477,19 @@ test "sanitised sites: an accepted alias call the build does not wrap is no mism
     const as_value = try Case.sanitisedSiteMismatches(arena, "the checker", "  3:5 p <literal>: accepted fresh\n", planted_source, "_sanitize$writer(\"`List.set` value in Main (at byte 21)\", xs)\n");
     try testing.expectEqual(@as(usize, 1), as_value.len);
     try testing.expect(std.mem.indexOf(u8, as_value[0], "wraps 3:5 value List.set") != null);
-    const named = try Case.sanitisedSiteMismatches(arena, "the checker", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "");
+    const named = try Case.sanitisedSiteMismatches(arena, "the checker", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "List$set(xs, 0, 1);\n");
     try testing.expectEqual(@as(usize, 1), named.len);
     try testing.expect(std.mem.indexOf(u8, named[0], "does not wrap") != null);
+}
+
+test "sanitised sites: an accepted write the build does not emit is no mismatch" {
+    // A write in an arm the lowering drops, as an arm of a constructor no
+    // code makes (#3130): the module names its writer nowhere.
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const dropped = try Case.sanitisedSiteMismatches(arena, "the checker", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "List$map(xs, f);\n");
+    try testing.expectEqual(@as(usize, 0), dropped.len);
 }
 
 test "cached ownership check: one allowed miss per file with an error, warnings none" {
