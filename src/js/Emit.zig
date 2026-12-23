@@ -7629,8 +7629,12 @@ const Emitter = struct {
             // and must compare with the first lowering's.
             // A guarded module must be lowered for this entry, not from the unknown-realm pack.
             // Under the sanitiser a module's `Js.same` is its trap, which no pack row holds.
+            // A run that enforces record demands lowers with its record facts,
+            // which no row holds: the maker writes rows only from a run that
+            // does not (`core_pack_main`), and a module's key no longer names
+            // the setting (kernel §7.1 rule 2, amended 2026-12-23).
             const realm_sensitive = JsIntrinsic.entryWindow(e.options.platform.entry_host, e.options.library) != null and JsIntrinsic.hasEntryWindow(e.graph(), e.session.resolution.interfaces, e.bir(m), &e.session.interner);
-            if (!realm_sensitive and !e.options.sanitize_lists and read_rows and event_constructors.items.len == 0 and e.worker_wire_direct_module != m and e.workerHostModule() != m and (e.workerHostClient()) != m and !t.lower_only and !e.options.release and !e.options.test_hooks and e.session.packCovers(file) and e.session.keys.isCacheable(m)) {
+            if (!realm_sensitive and !e.options.sanitize_lists and !e.session.enforce_records and read_rows and event_constructors.items.len == 0 and e.worker_wire_direct_module != m and e.workerHostModule() != m and (e.workerHostClient()) != m and !t.lower_only and !e.options.release and !e.options.test_hooks and e.session.packCovers(file) and e.session.keys.isCacheable(m)) {
                 const key = EmitPack.key(e.session.keys.of(m), .{});
                 if (e.session.pack.find(.emit, key)) |bytes| {
                     if (try EmitPack.decode(scratch, bytes)) |decoded| {

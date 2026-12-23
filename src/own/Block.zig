@@ -741,6 +741,10 @@ const Reader = struct {
         // 0 for a layout not yet whole, 1 while its chain is followed, 2 when whole.
         const state = try a.alloc(u8, layouts.len);
         @memset(state, 0);
+        // The labels the tails add, at most `max_bytes` of them: a block that
+        // would add more (one made by hand, whose tails each add a label to
+        // every entry below) is a bad block, read as a miss.
+        var budget: usize = max_bytes;
         var chain: std.ArrayList(u32) = .empty;
         for (0..layouts.len) |start| {
             var at: u32 = @intCast(start);
@@ -756,6 +760,10 @@ const Reader = struct {
                 const t = tails[i];
                 const own = layouts[i] orelse return error.BadBlock;
                 const under = layouts[t.layout - 1] orelse return error.BadBlock;
+                for (under) |e| {
+                    if (e.labels.len + 1 > budget) return error.BadBlock;
+                    budget -= e.labels.len + 1;
+                }
                 const whole = try a.alloc(Contract.ExEntry, own.len + under.len);
                 @memcpy(whole[0..own.len], own);
                 for (under, whole[own.len..]) |e, *to| {
